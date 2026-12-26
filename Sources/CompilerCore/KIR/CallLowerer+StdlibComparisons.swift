@@ -11,12 +11,13 @@ extension CallLowerer {
         instructions: inout [KIRInstruction]
     ) -> KIRExprID? {
         let callBinding = sema.bindings.callBindings[exprID]
-        guard let chosenCallee = callBinding?.chosenCallee,
-              chosenCallee != .invalid,
-              let chosenSymbol = sema.symbols.symbol(chosenCallee)
+        guard let callBinding,
+              callBinding.chosenCallee != .invalid,
+              let chosenSymbol = sema.symbols.symbol(callBinding.chosenCallee)
         else {
             return nil
         }
+        let chosenCallee = callBinding.chosenCallee
 
         let knownNames = KnownCompilerNames(interner: interner)
         let isStdlibComparisonsFn = chosenSymbol.fqName.count >= 3
@@ -88,7 +89,7 @@ extension CallLowerer {
     private func lowerRemainingComparisonCallExpr(
         _ exprID: ExprID,
         args: [CallArgument],
-        callBinding: CallBinding?,
+        callBinding: CallBinding,
         chosenCallee: SymbolID,
         isMin: Bool,
         ast: ASTModule,
@@ -155,9 +156,6 @@ extension CallLowerer {
         case .comparable:
             comparisonStrategy = .genericComparable
         case .comparator:
-            guard let callBinding else {
-                return nil
-            }
             guard let comparatorParamIndex = signature.parameterTypes.indices.last else {
                 return nil
             }
@@ -176,7 +174,7 @@ extension CallLowerer {
 
         if plan.foldFromRight {
             // The three-value maxOf overload compares the second and third values first.
-            let parameterMapping = callBinding?.parameterMapping ?? [:]
+            let parameterMapping = callBinding.parameterMapping
             comparisonArgIndices.sort { (parameterMapping[$0] ?? $0) > (parameterMapping[$1] ?? $1) }
         }
 
@@ -187,7 +185,7 @@ extension CallLowerer {
 
         for argIndex in comparisonArgIndices.dropFirst() {
             let candidateExpr = loweredArgIDs[argIndex]
-            let conditionExpr: KIRExprID
+            let comparisonOperands: (lhs: KIRExprID, rhs: KIRExprID)
             switch comparisonStrategy {
             case let .floatingPoint(runtimeCallee):
                 let newCurrent = arena.appendTemporary(type: resultType)
@@ -195,9 +193,7 @@ extension CallLowerer {
                 currentExpr = newCurrent
                 continue
             case .primitive:
-                conditionExpr = arena.appendTemporary(type: boolType
-                )
-                instructions.append(.binary(op: plan.predicate, lhs: candidateExpr, rhs: currentExpr, result: conditionExpr))
+                comparisonOperands = (candidateExpr, currentExpr)
             case .genericComparable:
                 let compareResultExpr = arena.appendTemporary(type: intType
                 )
@@ -207,14 +203,7 @@ extension CallLowerer {
                     result: compareResultExpr,
                     canThrow: false
                 ))
-                conditionExpr = arena.appendTemporary(type: boolType
-                )
-                instructions.append(.binary(
-                    op: plan.predicate,
-                    lhs: compareResultExpr,
-                    rhs: zeroExpr,
-                    result: conditionExpr
-                ))
+                comparisonOperands = (compareResultExpr, zeroExpr)
             case let .comparator(comparatorArgIndex):
                 let candidateType = sema.bindings.exprType(for: args[argIndex].expr) ?? resultType
                 let currentType = arena.exprType(currentExpr) ?? resultType
@@ -252,15 +241,15 @@ extension CallLowerer {
                     result: compareResultExpr,
                     canThrow: true
                 ))
-                conditionExpr = arena.appendTemporary(type: boolType
-                )
-                instructions.append(.binary(
-                    op: plan.predicate,
-                    lhs: compareResultExpr,
-                    rhs: zeroExpr,
-                    result: conditionExpr
-                ))
+                comparisonOperands = (compareResultExpr, zeroExpr)
             }
+            let conditionExpr = arena.appendTemporary(type: boolType)
+            instructions.append(.binary(
+                op: plan.predicate,
+                lhs: comparisonOperands.lhs,
+                rhs: comparisonOperands.rhs,
+                result: conditionExpr
+            ))
             currentExpr = selectComparisonCandidate(
                 lhs: plan.foldFromRight ? currentExpr : candidateExpr,
                 rhs: plan.foldFromRight ? candidateExpr : currentExpr,
