@@ -1,5 +1,20 @@
 
 extension CallLowerer {
+    private func intrinsicArrayMemberSignature(
+        _ chosen: SymbolID,
+        named name: String,
+        sema: SemaModule,
+        interner: StringInterner
+    ) -> FunctionSignature? {
+        guard let symbol = sema.symbols.symbol(chosen),
+              symbol.fqName.count == 3,
+              symbol.fqName[0] == interner.intern("kotlin"),
+              KnownCompilerNames(interner: interner).isArrayLikeName(symbol.fqName[1]),
+              symbol.fqName[2] == interner.intern(name),
+              let signature = sema.symbols.functionSignature(for: chosen)
+        else { return nil }
+        return signature
+    }
 
     private func isSafeChainIndexedReceiver(_ receiverExpr: ExprID, ast: ASTModule, sema: SemaModule) -> Bool {
         guard !ast.arena.isParenthesized(receiverExpr) else { return false }
@@ -100,12 +115,7 @@ extension CallLowerer {
         let chosenGetIsIntrinsic: Bool = if receiverIsIntrinsicArray,
             indices.count == 1,
             let chosenGet = resolvedCallBinding?.chosenCallee,
-            let symbol = sema.symbols.symbol(chosenGet),
-            symbol.fqName.count == 3,
-            symbol.fqName[0] == interner.intern("kotlin"),
-            KnownCompilerNames(interner: interner).isArrayLikeName(symbol.fqName[1]),
-            symbol.fqName[2] == interner.intern("get"),
-            let signature = sema.symbols.functionSignature(for: chosenGet)
+            let signature = intrinsicArrayMemberSignature(chosenGet, named: "get", sema: sema, interner: interner)
         {
             signature.parameterTypes == [sema.types.intType]
         } else {
@@ -405,12 +415,7 @@ extension CallLowerer {
         let chosenSetIsIntrinsic: Bool = if assignReceiverIsArrayLike,
             indices.count == 1,
             let chosenSet = resolvedCallBinding?.chosenCallee,
-            let symbol = sema.symbols.symbol(chosenSet),
-            symbol.fqName.count == 3,
-            symbol.fqName[0] == interner.intern("kotlin"),
-            KnownCompilerNames(interner: interner).isArrayLikeName(symbol.fqName[1]),
-            symbol.fqName[2] == interner.intern("set"),
-            let signature = sema.symbols.functionSignature(for: chosenSet)
+            let signature = intrinsicArrayMemberSignature(chosenSet, named: "set", sema: sema, interner: interner)
         {
             signature.parameterTypes.count == 2
                 && signature.parameterTypes[0] == sema.types.intType

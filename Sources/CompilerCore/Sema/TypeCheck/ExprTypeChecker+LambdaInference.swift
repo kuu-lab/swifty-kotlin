@@ -443,30 +443,12 @@ extension ExprTypeChecker {
             expectedReturnType: expectedLambdaReturnType
         )
         bodyCtx.lambdaReturnScopes.append(returnScope)
-        let lambdaTailIsElselessIf: Bool = {
-            let tailExpr: ExprID = if case let .blockExpr(_, trailingExpr, _) = ast.arena.expr(body),
-                                      let trailingExpr {
-                trailingExpr
-            } else {
-                body
-            }
-            guard case let .ifExpr(_, _, elseExpr, _) = ast.arena.expr(tailExpr) else { return false }
-            return elseExpr == nil
-        }()
-        let lambdaTailIsWhenWithoutElse: Bool = {
-            let tailExpr: ExprID = if case let .blockExpr(_, trailingExpr, _) = ast.arena.expr(body),
-                                      let trailingExpr {
-                trailingExpr
-            } else {
-                body
-            }
-            guard !ast.arena.isParenthesized(tailExpr),
-                  case let .whenExpr(_, _, elseExpr, _) = ast.arena.expr(tailExpr)
-            else {
-                return false
-            }
-            return elseExpr == nil
-        }()
+        let tailExpr: ExprID = if case let .blockExpr(_, trailingExpr, _) = ast.arena.expr(body),
+                                  let trailingExpr {
+            trailingExpr
+        } else {
+            body
+        }
         // A `try` at the end of a lambda is likewise a statement position:
         // kotlinc does not propagate expression context into its branches even
         // when the lambda is expected to return a value -- a mismatch is
@@ -474,27 +456,22 @@ extension ExprTypeChecker {
         // wrongly flag an else-less `if` nested in the try/catch bodies (e.g.
         // `thread { try { if (c) { ... } } catch ... }` on an unresolved
         // callee). Parentheses keep the expression form on the normal path.
-        let lambdaTailIsTry: Bool = {
-            let tailExpr: ExprID = if case let .blockExpr(_, trailingExpr, _) = ast.arena.expr(body),
-                                      let trailingExpr {
-                trailingExpr
-            } else {
-                body
-            }
-            guard !ast.arena.isParenthesized(tailExpr),
-                  case .tryExpr = ast.arena.expr(tailExpr)
-            else {
-                return false
-            }
-            return true
-        }()
+        let lambdaTailIsStatement: Bool = switch ast.arena.expr(tailExpr) {
+        case let .ifExpr(_, _, elseExpr, _):
+            elseExpr == nil
+        case let .whenExpr(_, _, elseExpr, _):
+            !ast.arena.isParenthesized(tailExpr) && elseExpr == nil
+        case .tryExpr:
+            !ast.arena.isParenthesized(tailExpr)
+        default:
+            false
+        }
         let fallthroughType = driver.inferExpr(
             body,
             ctx: bodyCtx,
             locals: &lambdaLocals,
             expectedType: bodyExpectedType,
-            isStatementContext: lambdaUsesUnitCoercion || lambdaTailIsElselessIf || lambdaTailIsWhenWithoutElse
-                || lambdaTailIsTry
+            isStatementContext: lambdaUsesUnitCoercion || lambdaTailIsStatement
         )
         // The declared `T` of `() -> T` — not the contextually substituted
         // `Any?` — is the ABI slot the tail value actually flows into: KIR

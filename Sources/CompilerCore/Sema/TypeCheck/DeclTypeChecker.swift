@@ -435,6 +435,16 @@ final class DeclTypeChecker {
                 range: property.range
             )
         }
+        // Visibility-only (default) accessors have no body and remain valid.
+        if property.getter.map({ $0.body != .unit }) == true
+            || property.setter.map({ $0.body != .unit }) == true
+        {
+            diagnostics.error(
+                "KSWIFTK-SEMA-LATEINIT",
+                "'lateinit' modifier is not allowed on properties with a custom getter or setter.",
+                range: property.range
+            )
+        }
         if property.initializer != nil {
             diagnostics.error(
                 "KSWIFTK-SEMA-LATEINIT",
@@ -473,8 +483,10 @@ final class DeclTypeChecker {
             if classType.nullability == .nullable {
                 emitLateinitMustBeNonNullDiagnostic(for: property, diagnostics: diagnostics)
             }
-        case let .typeParam(typeParam):
-            if typeParam.nullability == .nullable {
+        case .typeParam:
+            // As with local storage, an unmarked type parameter is not
+            // definitely non-null unless a declared upper bound proves it.
+            if !lateinitTypeIsDefinitelyNonNull(finalPropertyType, sema: sema) {
                 emitLateinitMustBeNonNullDiagnostic(for: property, diagnostics: diagnostics)
             }
         case let .functionType(functionType):

@@ -1,0 +1,297 @@
+@testable import CompilerBackend
+@testable import CompilerCore
+import Testing
+
+extension WasmCodegenTests {
+
+    @Test(arguments: [false, true])
+    func wasmCallResultHandlesWasiStackAndThrownGlobal(capturesThrown: Bool) throws {
+        let arena = KIRArena()
+        let mainSymbol = SymbolID(rawValue: 1)
+        let returnsValue = makeFunction(
+            symbol: SymbolID(rawValue: 2),
+            name: "returnsValue",
+            params: [],
+            body: [.returnValue(arena.appendExpr(.intLiteral(41)))]
+        )
+        let throwsMarker = makeFunction(
+            symbol: SymbolID(rawValue: 3),
+            name: "throwsMarker",
+            params: [],
+            body: [.rethrow(value: arena.appendExpr(.intLiteral(7)))]
+        )
+        let result = arena.appendExpr(.unit)
+        let thrown = arena.appendExpr(.unit)
+        let printer = interner.intern("__kk_println_any")
+        let main = makeFunction(symbol: mainSymbol, name: "main", params: [], body: [
+            .call(symbol: returnsValue.symbol, callee: returnsValue.name, arguments: [],
+                  result: result, canThrow: true),
+            println(printer, result),
+            .call(symbol: throwsMarker.symbol, callee: throwsMarker.name, arguments: [],
+                  result: nil, canThrow: true, thrownResult: capturesThrown ? thrown : nil),
+            println(printer, thrown),
+            .call(symbol: returnsValue.symbol, callee: returnsValue.name, arguments: [],
+                  result: nil, canThrow: true),
+            .call(symbol: returnsValue.symbol, callee: returnsValue.name, arguments: [],
+                  result: nil, canThrow: false, thrownResult: thrown),
+            println(printer, thrown),
+            .returnUnit,
+        ])
+        let declarations = [main, returnsValue, throwsMarker].map { arena.appendDecl(.function($0)) }
+        let module = KIRModule(
+            files: [KIRFile(fileID: FileID(rawValue: 0), decls: declarations)],
+            arena: arena
+        )
+        let bytes = try emit(module, entry: mainSymbol)
+        guard let run = try runUnderNode(bytes) else { return }
+        if capturesThrown {
+            #expect(run.status == 0, "\(run.stderr)")
+            #expect(run.stdout == "41\n7\n0\n")
+        } else {
+            #expect(run.status == 70, "\(run.stderr)")
+            #expect(run.stdout == "41\n")
+            #expect(run.stderr.contains("Uncaught Kotlin exception:"))
+        }
+    }
+}
+
+extension WasmCodegenTests {
+    @Test
+    func externSymbolAddressCallsClosureAndItableUnderNodeWASI() throws {
+        guard nodePath() != nil else { return }
+        let arena = KIRArena()
+        let symbols = SymbolTable()
+        let types = TypeSystem()
+        let mainSymbol = SymbolID(rawValue: 100)
+        let adapterName = "kk_closure_thunk_adapter_17"
+        let adapterSymbol = symbols.define(
+            kind: .function,
+            name: interner.intern(adapterName),
+            fqName: [interner.intern(adapterName)],
+            declSite: nil,
+            visibility: .public,
+            flags: []
+        )
+        let explicitLinkName = "linked.adapter"
+        symbols.setExternalLinkName(explicitLinkName, for: adapterSymbol)
+        let capture = SymbolID(rawValue: 101)
+        let adapter = makeFunction(
+            symbol: adapterSymbol, name: adapterName,
+            params: [KIRParameter(symbol: capture, type: types.intType)],
+            body: [.returnValue(arena.appendExpr(.symbolRef(capture)))]
+        )
+
+        var body: [KIRInstruction] = []
+        func constant(_ value: KIRExprKind) -> KIRExprID {
+            let id = arena.appendExpr(.unit)
+            body.append(.constValue(result: id, value: value))
+            return id
+        }
+        func address(_ name: String) -> KIRExprID {
+            constant(.externSymbolAddress(interner.intern(name)))
+        }
+        func call(_ name: String, _ arguments: [KIRExprID], result: KIRExprID? = nil) {
+            body.append(.call(
+                symbol: nil, callee: interner.intern(name), arguments: arguments,
+                result: result, canThrow: false, thrownResult: nil
+            ))
+        }
+        func printInt(_ value: KIRExprID) {
+            let string = arena.appendExpr(.unit)
+            call("kk_any_to_string", [value], result: string)
+            call("__kk_println_raw", [string])
+        }
+
+        let closure = arena.appendExpr(.unit)
+        let value = arena.appendExpr(.unit)
+        let syntheticLinkName = "kk_fn_kk__closure__thunk__adapter__17_s31__test"
+        for (linkName, captured) in [(syntheticLinkName, Int64(42)), (explicitLinkName, 43)] {
+            call("kk_function_create_0", [address(linkName), constant(.intLiteral(captured))], result: closure)
+            call("kk_function_invoke_0", [closure], result: value)
+            printInt(value)
+        }
+
+        let lazy = arena.appendExpr(.unit)
+        let methodSlot = constant(.intLiteral(0))
+        let interfaceSlot = constant(.intLiteral(1))
+        let interfaceID: Int64 = 54321
+        call("kk_lazy_of", [constant(.intLiteral(99))], result: lazy)
+        call("kk_object_register_itable_iface", [lazy, constant(.intLiteral(interfaceID)), interfaceSlot])
+        call("kk_object_register_itable_method", [lazy, interfaceSlot, methodSlot, address("kk_fn_isInitialized_2__test")])
+        body.append(.virtualCall(
+            symbol: nil, callee: interner.intern("isInitialized"), receiver: lazy,
+            arguments: [], result: value, canThrow: false, thrownResult: nil,
+            dispatch: .itableDynamic(interfaceTypeID: interfaceID, methodSlot: 0)
+        ))
+        printInt(value)
+        printInt(address("kk_fn_missing_3__test"))
+        body.append(.returnUnit)
+
+        let main = makeFunction(symbol: mainSymbol, name: "main", params: [], body: body)
+        let declarations = [adapter, main].map { arena.appendDecl(.function($0)) }
+        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: declarations)], arena: arena)
+        let diagnostics = DiagnosticEngine()
+        let wasm = try WasmEmitter().emitModule(
+            module: module, interner: interner, symbols: symbols, types: types,
+            entrySymbol: mainSymbol, target: .wasmWASI, diagnostics: diagnostics
+        )
+        #expect(!diagnostics.hasError)
+        let result = try runUnderNode(wasm.bytes)
+        let run = try #require(result)
+        #expect(run.status == 0, "\(run.stderr)")
+        #expect(run.stdout == "42\n43\n1\n0\n")
+    }
+}
+
+extension WasmCodegenTests {
+
+    @Test
+    func materializedShimStopsAfterTheWinningHelper() {
+        let symbols = SymbolTable()
+        let shortName = interner.intern("lazyOf")
+        let symbol = symbols.define(
+            kind: .function,
+            name: shortName,
+            fqName: [interner.intern("sample"), shortName],
+            declSite: nil,
+            visibility: .public,
+            flags: [.importedLibrary]
+        )
+        let name = "kk_fn_lazyOf_s1__sample"
+        let context = WasmModuleContext(
+            kir: KIRModule(files: [], arena: KIRArena()),
+            interner: interner,
+            symbols: symbols,
+            types: nil,
+            isWASI: true
+        )
+        context.thrownGlobal = context.module.addGlobal(name: "$thrown")
+        context.heapGlobal = context.module.addGlobal(name: "$heap")
+        context.edgeHeadGlobal = context.module.addGlobal(name: "$typeEdges")
+        context.dataEndGlobal = context.module.addGlobal(name: "$dataEnd")
+        context.functionIndexBySymbol[symbol] = 42
+        context.helperIndexByName["\(name)/1"] = 43
+        symbols.setExternalLinkName("kk_string_length", for: symbol)
+        func resolve() -> WasmModuleContext.CalleeResolution {
+            context.resolveCallee(name: name, symbol: symbol, argumentCount: 1, argumentTypes: [nil])
+        }
+
+        if case let .emittedHelper(index) = resolve() {
+            #expect(index == 43)
+        } else {
+            Issue.record("Expected the existing helper")
+        }
+        #expect(context.helperIndexByName == ["\(name)/1": 43])
+
+        context.helperIndexByName.removeAll()
+        if case let .emittedHelper(index) = resolve() {
+            #expect(context.helperIndexByName["kk_string_length/1"] == index)
+        } else {
+            Issue.record("Expected the stdlib intrinsic")
+        }
+        #expect(context.helperIndexByName["kk_lazy_of/1"] == nil)
+
+        symbols.setExternalLinkName(name, for: symbol)
+        if case let .emittedHelper(index) = resolve() {
+            #expect(context.helperIndexByName["kk_lazy_of/1"] == index)
+        } else {
+            Issue.record("Expected the demangled shim")
+        }
+    }
+
+    @Test
+    func materializedShimUsesTheMemberThunkArity() {
+        let symbols = SymbolTable()
+        let shortName = interner.intern("hashCode")
+        let symbol = symbols.define(
+            kind: .function,
+            name: shortName,
+            fqName: [interner.intern("kotlin"), interner.intern("Any"), shortName],
+            declSite: nil,
+            visibility: .public,
+            flags: [.importedLibrary]
+        )
+        let context = WasmModuleContext(
+            kir: KIRModule(files: [], arena: KIRArena()),
+            interner: interner,
+            symbols: symbols,
+            types: nil,
+            isWASI: true
+        )
+        context.functionIndexBySymbol[symbol] = 42
+        let resolution = context.resolveCallee(
+            name: "kk_fn_hashCode_s1__kotlin_Any", symbol: symbol, argumentCount: 0
+        )
+        if case let .emittedHelper(index) = resolution {
+            #expect(context.helperIndexByName["__kk_wasm_identity_hash/1"] == index)
+        } else {
+            Issue.record("Expected the member thunk")
+        }
+        #expect(context.helperIndexByName["__kk_wasm_identity_hash/0"] == nil)
+    }
+    @Test
+    func collectionShimRequiresTheDeclaredReceiverLayout() {
+        let symbols = SymbolTable()
+        let types = TypeSystem()
+        let context = WasmModuleContext(
+            kir: KIRModule(files: [], arena: KIRArena()),
+            interner: interner,
+            symbols: symbols,
+            types: types,
+            isWASI: true
+        )
+        context.thrownGlobal = context.module.addGlobal(name: "$thrown")
+        context.heapGlobal = context.module.addGlobal(name: "$heap")
+        context.edgeHeadGlobal = context.module.addGlobal(name: "$typeEdges")
+        context.dataEndGlobal = context.module.addGlobal(name: "$dataEnd")
+
+        func receiver(_ path: [String]) -> TypeID {
+            let name = path.map(interner.intern)
+            let symbol = symbols.define(kind: .class, name: name.last!, fqName: name, declSite: nil, visibility: .public)
+            return types.make(.classType(ClassType(classSymbol: symbol, args: [], nullability: .nonNull)))
+        }
+        let array = receiver(["kotlin", "ByteArray"])
+        let list = receiver(["kotlin", "collections", "List"])
+        let set = receiver(["kotlin", "collections", "Set"])
+        let unrelated = receiver(["sample", "List"])
+        func check(_ name: String, receiver: TypeID, argumentCount: Int = 1, result: TypeID? = nil, helper: String?) {
+            let shortName = interner.intern(name)
+            let symbol = symbols.define(
+                kind: .function, name: shortName, fqName: ["kotlin", "collections"].map(interner.intern) + [shortName],
+                declSite: nil, visibility: .public, flags: [.importedLibrary]
+            )
+            let link = "kk_fn_\(name)_\(symbol.rawValue)__sample"
+            symbols.setExternalLinkName(link, for: symbol)
+            symbols.setFunctionSignature(FunctionSignature(
+                receiverType: receiver,
+                parameterTypes: Array(repeating: types.intType, count: argumentCount - 1),
+                returnType: result ?? types.booleanType
+            ), for: symbol)
+            context.functionIndexBySymbol[symbol] = 42
+            let resolved = context.resolveCallee(name: link, symbol: symbol, argumentCount: argumentCount)
+            switch (resolved, helper) {
+            case let (.direct(index), nil):
+                #expect(index == 42)
+            case let (.emittedHelper(index), .some(helper)):
+                #expect(context.helperIndexByName["\(helper)/\(argumentCount)"] == index)
+            default:
+                Issue.record("Unexpected route for \(name) on \(receiver)")
+            }
+        }
+
+        check("isEmpty", receiver: array, helper: nil)
+        check("isEmpty", receiver: unrelated, helper: nil)
+        check("isEmpty", receiver: list, helper: "__kk_list_is_empty")
+        check("indexOf", receiver: array, argumentCount: 2, result: types.intType, helper: nil)
+        check("indexOf", receiver: list, argumentCount: 2, result: types.intType, helper: "__kk_list_index_of")
+        check("lastIndexOf", receiver: array, argumentCount: 2, result: types.intType, helper: nil)
+        check("lastIndexOf", receiver: list, argumentCount: 2, result: types.intType, helper: "__kk_list_last_index_of")
+        check("contains", receiver: array, argumentCount: 2, helper: nil)
+        check("contains", receiver: list, argumentCount: 2, helper: "__kk_set_contains")
+        check("isEmpty", receiver: set, helper: "__kk_list_is_empty")
+        check("contains", receiver: set, argumentCount: 2, helper: "__kk_set_contains")
+        check("toList", receiver: array, result: list, helper: "__kk_byteArray_toList")
+        check("toList", receiver: list, result: list, helper: "__kk_list_to_list")
+    }
+
+}

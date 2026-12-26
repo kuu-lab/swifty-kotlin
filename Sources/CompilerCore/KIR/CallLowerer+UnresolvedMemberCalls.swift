@@ -13,10 +13,7 @@ extension CallLowerer {
         case interner.intern("requireNoNulls"): interner.intern("kk_sequence_requireNoNulls")
         case interner.intern("firstOrNull"): interner.intern("kk_sequence_firstOrNull")
         case interner.intern("count"): interner.intern("kk_sequence_count")
-        case interner.intern("unzip"): interner.intern("kk_sequence_unzip")
         case interner.intern("toSortedSet"): interner.intern("kk_sequence_toSortedSet")
-        case interner.intern("toMutableList"):
-            interner.intern(useIterableFallback() ? "__kk_collection_toMutableList" : "kk_sequence_toMutableList")
         default: nil
         }
     }
@@ -41,6 +38,9 @@ extension CallLowerer {
             case interner.intern("shuffled"): interner.intern("kk_sequence_shuffled")
             case interner.intern("any"): interner.intern("kk_sequence_any")
             case interner.intern("none"): interner.intern("kk_sequence_none")
+            case interner.intern("unzip"): interner.intern("kk_sequence_unzip")
+            case interner.intern("toMutableList"):
+                interner.intern(useIterableFallback() ? "__kk_collection_toMutableList" : "kk_sequence_toMutableList")
             default:
                 sequenceTerminalCompatibilityRuntimeCallee(
                     memberName: memberName, useIterableFallback: useIterableFallback(), interner: interner
@@ -72,6 +72,25 @@ extension CallLowerer {
         }
     }
 
+    /// The right-fold ABI is an Iterable compatibility implementation, not
+    /// an operation on Kotlin Sequence (which can be one-pass or infinite).
+    /// Never fabricate it for a nominal or bounded Sequence receiver.
+    func rightReductionCompatibilityRuntimeCallee(
+        memberName: InternedString,
+        sourceArgumentCount: Int,
+        isSequenceReceiver: Bool,
+        interner: StringInterner
+    ) -> InternedString? {
+        guard !isSequenceReceiver, sourceArgumentCount == 1 else { return nil }
+        return switch memberName {
+        case interner.intern("reduceRight"): interner.intern("kk_sequence_reduceRight")
+        case interner.intern("reduceRightIndexed"): interner.intern("kk_sequence_reduceRightIndexed")
+        case interner.intern("reduceRightOrNull"): interner.intern("kk_sequence_reduceRightOrNull")
+        case interner.intern("reduceRightIndexedOrNull"): interner.intern("kk_sequence_reduceRightIndexedOrNull")
+        default: nil
+        }
+    }
+
     /// Shared receiver classification for the compatibility operations.
     /// Resolved source declarations keep their normal binding.
     func sequenceMemberCompatibilityCallee(
@@ -82,6 +101,13 @@ extension CallLowerer {
         sema: SemaModule,
         interner: StringInterner
     ) -> InternedString? {
+        let nonNullReceiverType = sema.types.makeNonNullable(receiverType)
+        if isSequenceLikeType(nonNullReceiverType, sema: sema, interner: interner),
+           memberName == interner.intern("flatMap") || memberName == interner.intern("flatMapIndexed") {
+            // No unresolved static Sequence fallback; preserve the selected declaration.
+            // Iterable compatibility is intentionally unchanged.
+            return nil
+        }
         func useIterableFallback(_ nonNullType: TypeID) -> Bool {
             (sema.bindings.isCollectionExpr(receiverExpr)
                 || isIterableOrCollectionInterfaceType(nonNullType, sema: sema, interner: interner))
@@ -102,6 +128,7 @@ extension CallLowerer {
     func runtimeBackedULongProgressionMemberCallee(
         memberName: InternedString,
         receiverType: TypeID,
+        chosenCallee: SymbolID?,
         sema: SemaModule,
         interner: StringInterner
     ) -> InternedString? {
@@ -115,6 +142,23 @@ extension CallLowerer {
                 || symbol.fqName == knownNames.kotlinRangesULongProgressionFQName
         else {
             return nil
+        }
+        // A real extension selected in lexical scope is not an opaque
+        // progression's nominal member, even if it has the same name.
+        if let chosenCallee,
+           let declaration = sema.symbols.symbol(chosenCallee),
+           sema.symbols.isSourceBackedSymbol(chosenCallee),
+           !sema.symbols.isSyntheticStubSymbol(chosenCallee),
+           sema.symbols.functionSignature(for: chosenCallee)?.receiverType != nil,
+           !declaration.fqName.starts(with: knownNames.kotlinRangesPackage)
+        {
+            let owner = sema.symbols.parentSymbol(for: chosenCallee).flatMap(sema.symbols.symbol)
+            let ownsNominalMember = owner.map {
+                $0.kind != .package && $0.fqName + [declaration.name] == declaration.fqName
+            } ?? false
+            if !ownsNominalMember || sema.symbols.memberExtensionOwnerSymbol(for: chosenCallee) != nil {
+                return nil
+            }
         }
         switch memberName {
         case knownNames.equals: return interner.intern("kk_any_member_equals")
@@ -154,6 +198,18 @@ extension CallLowerer {
     ) -> InternedString? {
         let nonNullReceiverType = sema.types.makeNonNullable(receiverType)
         let knownNames = KnownCompilerNames(interner: interner)
+        // The runtime table implements stdlib Set contracts, not a source
+        // extension selected by overload resolution in a user scope.
+        if let chosenCallee,
+           let declaration = sema.symbols.symbol(chosenCallee),
+           declaration.kind == .function,
+           sema.symbols.isSourceBackedSymbol(chosenCallee),
+           !sema.symbols.isSyntheticStubSymbol(chosenCallee),
+           sema.symbols.functionSignature(for: chosenCallee)?.receiverType != nil,
+           !declaration.fqName.starts(with: knownNames.kotlinCollectionsPackage)
+        {
+            return nil
+        }
         if isSourceBackedHashSetType(nonNullReceiverType, sema: sema, interner: interner) {
             switch memberName {
             case knownNames.equals:
@@ -569,10 +625,8 @@ extension CallLowerer {
                 return interner.intern("kk_string_compareTo_flat")
             case knownNames.get:
                 return interner.intern("__kk_string_get_flat")
-            case interner.intern("toRegex"):
-                return argumentCount == 0
-                    ? interner.intern("__kk_string_toRegex_flat")
-                    : interner.intern("__kk_string_toRegex_with_option_flat")
+            case interner.intern("toRegex") where argumentCount == 0:
+                return interner.intern("__kk_string_toRegex_flat")
             default:
                 break
             }
@@ -724,20 +778,17 @@ extension CallLowerer {
                 return interner.intern("kk_sequence_reduceOrNull")
             case interner.intern("reduce"):
                 return interner.intern("kk_sequence_reduce")
-            case interner.intern("reduceRight"):
-                return interner.intern("kk_sequence_reduceRight")
             case interner.intern("reduceIndexed"):
                 return interner.intern("kk_sequence_reduceIndexed")
             case interner.intern("reduceIndexedOrNull"):
                 return interner.intern("kk_sequence_reduceIndexedOrNull")
-            case interner.intern("reduceRightIndexed"):
-                return interner.intern("kk_sequence_reduceRightIndexed")
-            case interner.intern("reduceRightOrNull"):
-                return interner.intern("kk_sequence_reduceRightOrNull")
-            case interner.intern("reduceRightIndexedOrNull"):
-                return interner.intern("kk_sequence_reduceRightIndexedOrNull")
             default:
-                break
+                if let runtimeCallee = rightReductionCompatibilityRuntimeCallee(
+                    memberName: memberName, sourceArgumentCount: hofArity,
+                    isSequenceReceiver: useSequenceRuntimeForCollectionFallback, interner: interner
+                ) {
+                    return runtimeCallee
+                }
             }
         }
 
@@ -985,43 +1036,5 @@ extension CallLowerer {
         default:
             return nil
         }
-    }
-
-    /// Preserve the historical receiver-only bridge when no call binding
-    /// exists, including a binding recovered from a callable target.
-    func emitUnresolvedCollectionIsNullOrEmpty(
-        memberName: InternedString,
-        sourceArgumentCount: Int,
-        binding: CallBinding?,
-        receiverExpr: ExprID,
-        receiver: KIRExprID,
-        result: KIRExprID,
-        sema: SemaModule,
-        interner: StringInterner,
-        instructions: inout [KIRInstruction]
-    ) -> Bool {
-        guard sourceArgumentCount == 0,
-              memberName == interner.intern("isNullOrEmpty"),
-              binding == nil,
-              let (_, symbol) = resolveClassTypeSymbol(
-                  sema.bindings.exprTypes[receiverExpr] ?? sema.types.anyType,
-                  sema: sema
-              )
-        else { return false }
-
-        let knownNames = KnownCompilerNames(interner: interner)
-        let runtimeName: String
-        switch collectionKindWithSupertypes(of: symbol, sema: sema, knownNames: knownNames) {
-        case .map?: runtimeName = "__kk_map_is_empty"
-        case .set?: runtimeName = "__kk_set_is_empty"
-        case .array?: runtimeName = "kk_array_is_empty"
-        case .list?: runtimeName = "kk_list_is_empty"
-        case .collection?: runtimeName = "__kk_collection_isEmpty"
-        case .sequence?, nil: return false
-        }
-        instructions.append(.call(
-            callee: interner.intern(runtimeName), arguments: [receiver], result: result, canThrow: false
-        ))
-        return true
     }
 }
