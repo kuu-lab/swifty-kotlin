@@ -157,17 +157,20 @@ extension NameMangler {
     }
 
     package static func enumEntryNameHelperName(for entrySymbol: SemanticSymbol, interner: StringInterner) -> InternedString {
-        let entryName = interner.resolve(entrySymbol.name)
-        let classFqName = Array(entrySymbol.fqName.dropLast())
-        let suffix = enumClassNameSuffix(for: classFqName, interner: interner)
-        return interner.intern("\(entryName)$enumName$\(suffix)")
+        enumEntryHelperName(for: entrySymbol, kind: "enumName", interner: interner)
     }
 
     package static func enumEntryOrdinalHelperName(for entrySymbol: SemanticSymbol, interner: StringInterner) -> InternedString {
+        enumEntryHelperName(for: entrySymbol, kind: "enumOrdinal", interner: interner)
+    }
+
+    private static func enumEntryHelperName(
+        for entrySymbol: SemanticSymbol, kind: String, interner: StringInterner
+    ) -> InternedString {
         let entryName = interner.resolve(entrySymbol.name)
         let classFqName = Array(entrySymbol.fqName.dropLast())
         let suffix = enumClassNameSuffix(for: classFqName, interner: interner)
-        return interner.intern("\(entryName)$enumOrdinal$\(suffix)")
+        return interner.intern("\(entryName)$\(kind)$\(suffix)")
     }
 
     package static func enumEntryDispatchHelperName(
