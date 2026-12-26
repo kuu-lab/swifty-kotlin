@@ -668,7 +668,6 @@ extension CallLowerer {
             // finalArguments count, which a prepended receiver inflates by
             // one and would misroute a one-arg `add` to `__kk_*_add_at`.
             argumentCount: callArgumentCount,
-            sourceArgumentCount: callArgumentCount,
             hasHOFLambdaArg: hasHOFLambdaArg,
             sema: sema,
             interner: interner
