@@ -421,7 +421,7 @@ extension DataFlowSemaPhase {
             }
             if !resolvedBounds.isEmpty {
                 symbols.setTypeParameterUpperBounds(resolvedBounds, for: typeParamSym)
-                symbols.recordTypeParameterForBoundConflictCheck(typeParamSym, declSite: declSite)
+                symbols.recordTypeParameterForBoundConflictCheck(typeParamSym, declSite: declSite, declaredBounds: resolvedBounds)
             }
         }
 

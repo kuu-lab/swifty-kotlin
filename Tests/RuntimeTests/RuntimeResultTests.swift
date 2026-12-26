@@ -127,4 +127,79 @@ struct RuntimeResultTests {
         #expect(runtimeResultValueOrDefault(runtimeNullSentinelInt, 7) == 7)
     }
 }
+
+@_cdecl("runtime_result_throwing_transform_lambda")
+private func runtime_result_throwing_transform_lambda(
+    _: Int,
+    _: Int,
+    _ outThrown: UnsafeMutablePointer<Int>?
+) -> Int {
+    outThrown?.pointee = runtimeAllocateThrowable(message: "transform failed")
+    return 0
+}
+
+@Suite(.runtimeIsolation(.all))
+struct RuntimeResultExportBridgeTests {
+    private func invoke(_ body: (UnsafeMutablePointer<Int>) -> Int) -> (value: Int, thrown: Int) {
+        var thrown = Int.max
+        let value = body(&thrown)
+        return (value, thrown)
+    }
+
+    private func expectBridge(_ result: (value: Int, thrown: Int), _ value: Int, _ thrown: Int) {
+        #expect(result.value == value)
+        #expect(result.thrown == thrown)
+    }
+
+    @Test func exportsClearStaleThrownAndPreserveResultValues() {
+        let successFn = unsafeBitCast(runtime_result_success_lambda as @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int, to: Int.self)
+        let failureFn = unsafeBitCast(runtime_result_failure_lambda as @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int, to: Int.self)
+        let transform = unsafeBitCast(runtime_result_transform_lambda as @convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int, to: Int.self)
+        let throwingTransform = unsafeBitCast(runtime_result_throwing_transform_lambda as @convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int, to: Int.self)
+
+        let success = invoke { kk_runtime_result_run_catching(successFn, 0, $0) }
+        let failure = invoke { kk_runtime_result_run_catching(failureFn, 0, $0) }
+        #expect(success.thrown == 0)
+        #expect(failure.thrown == 0)
+        let exception = kk_runtime_result_exception_or_null(failure.value)
+        #expect(exception != runtimeNullSentinelInt)
+        expectBridge(invoke { kk_runtime_result_get_or_throw(success.value, $0) }, 42, 0)
+        expectBridge(invoke { kk_runtime_result_get_or_throw(failure.value, $0) }, 0, exception)
+        expectBridge(invoke { kk_runtime_result_get_or_else(failure.value, transform, 0, $0) }, 1, 0)
+
+        let mapped = invoke { kk_runtime_result_map(success.value, transform, 0, $0) }
+        #expect(mapped.thrown == 0)
+        #expect(kk_runtime_result_value_or_null(mapped.value) == 1)
+        expectBridge(invoke { kk_runtime_result_fold(success.value, transform, 0, throwingTransform, 0, $0) }, 1, 0)
+        expectBridge(invoke { kk_runtime_result_fold(failure.value, throwingTransform, 0, transform, 0, $0) }, 1, 0)
+        expectBridge(invoke { kk_runtime_result_on_success(success.value, transform, 0, $0) }, success.value, 0)
+        expectBridge(invoke { kk_runtime_result_on_success(failure.value, throwingTransform, 0, $0) }, failure.value, 0)
+        expectBridge(invoke { kk_runtime_result_on_failure(failure.value, transform, 0, $0) }, failure.value, 0)
+        expectBridge(invoke { kk_runtime_result_on_failure(success.value, throwingTransform, 0, $0) }, success.value, 0)
+        let recovered = invoke { kk_runtime_result_recover(failure.value, transform, 0, $0) }
+        #expect(recovered.thrown == 0)
+        #expect(kk_runtime_result_value_or_null(recovered.value) == 1)
+        let caught = invoke { kk_runtime_result_recover_catching(failure.value, throwingTransform, 0, $0) }
+        #expect(caught.thrown == 0)
+        #expect(kk_runtime_result_is_failure(caught.value) == 1)
+        #expect(kk_runtime_result_exception_or_null(caught.value) != runtimeNullSentinelInt)
+    }
+
+    @Test func exportsPropagateThrowingTransformAndRejectNullResult() {
+        let success = kk_runtime_result_success(42)
+        let failure = runtimeResultFailure(runtimeAllocateThrowable(message: "original"))
+        let throwingTransform = unsafeBitCast(runtime_result_throwing_transform_lambda as @convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int, to: Int.self)
+        let results = [
+            invoke { kk_runtime_result_map(success, throwingTransform, 0, $0) },
+            invoke { kk_runtime_result_on_success(success, throwingTransform, 0, $0) },
+            invoke { kk_runtime_result_on_failure(failure, throwingTransform, 0, $0) },
+            invoke { kk_runtime_result_recover(failure, throwingTransform, 0, $0) },
+            invoke { kk_runtime_result_get_or_throw(runtimeNullSentinelInt, $0) },
+        ]
+        for result in results {
+            #expect(result.value == 0)
+            #expect(result.thrown != 0 && result.thrown != Int.max)
+        }
+    }
+}
 #endif
