@@ -34,6 +34,47 @@ private func makeCheckedBoundComparator() -> Int {
     return object
 }
 
+private let checkedSortedComparableID = runtimeStableNominalTypeID(fqName: "kotlin.Comparable")
+private let failingSortedComparable: @convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int = {
+    receiver, _, outThrown in
+    outThrown?.pointee = kk_array_get(receiver, 0, nil)
+    return kk_box_int(0)
+}
+
+private let sortedCollectionIterableID = runtimeStableNominalTypeID(fqName: "kotlin.collections.Iterable")
+private let sortedCollectionIteratorID = runtimeStableNominalTypeID(fqName: "kotlin.collections.Iterator")
+private let sortedCollectionIterator: KKFunctionEntryPoint1 = { receiver, outThrown in
+    outThrown?.pointee = 0
+    return kk_array_get(receiver, 0, nil)
+}
+private let sortedCollectionHasNext: KKFunctionEntryPoint1 = { receiver, outThrown in
+    let count = kk_array_get(receiver, 1, nil)
+    outThrown?.pointee = count == 1 ? kk_array_get(receiver, 2, nil) : 0
+    return count < 2 ? 1 : 0
+}
+private let sortedCollectionNext: KKFunctionEntryPoint1 = { receiver, outThrown in
+    let count = kk_array_get(receiver, 1, nil)
+    _ = kk_array_set(receiver, 1, count + 1, nil)
+    outThrown?.pointee = 0
+    return kk_array_get(receiver, 0, nil)
+}
+private func sortedCollectionIterable(value: Int, iterationFailure: Int = 0) -> (Int, Int) {
+    let iterator = kk_object_new(3, 0)
+    _ = kk_array_set(iterator, 0, value, nil)
+    _ = kk_array_set(iterator, 1, 0, nil)
+    _ = kk_array_set(iterator, 2, iterationFailure, nil)
+    runtimeRegisterObjectType(rawValue: iterator, classID: sortedCollectionIteratorID)
+    _ = kk_object_register_itable_iface(iterator, Int(sortedCollectionIteratorID), 0)
+    _ = kk_object_register_itable_method(iterator, 0, 0, unsafeBitCast(sortedCollectionHasNext, to: Int.self))
+    _ = kk_object_register_itable_method(iterator, 0, 1, unsafeBitCast(sortedCollectionNext, to: Int.self))
+    let iterable = kk_object_new(1, 0)
+    _ = kk_array_set(iterable, 0, iterator, nil)
+    runtimeRegisterObjectType(rawValue: iterable, classID: sortedCollectionIterableID)
+    _ = kk_object_register_itable_iface(iterable, Int(sortedCollectionIterableID), 0)
+    _ = kk_object_register_itable_method(iterable, 0, 0, unsafeBitCast(sortedCollectionIterator, to: Int.self))
+    return (iterable, iterator)
+}
+
 private func makeReverseComparator() -> Int {
     let object = kk_object_new(0, 0)
     runtimeRegisterObjectType(rawValue: object, classID: comparatorInterfaceTypeID)
@@ -137,6 +178,57 @@ struct RuntimeSortedCollectionTests {
         _ = kk_mutable_set_add(populated, 4, &thrown)
         #expect(thrown != 0)
         #expect(setElements(populated) == [1, 2, 3, 5])
+    }
+
+    @Test
+    func checkedTreeSetCollectionConstructorPropagatesComparableFailure() throws {
+        let failure = kk_illegal_state_exception_new()
+        let comparable = kk_object_new(1, 0)
+        _ = kk_array_set(comparable, 0, failure, nil)
+        runtimeRegisterObjectType(rawValue: comparable, classID: checkedSortedComparableID)
+        _ = kk_object_register_itable_iface(comparable, Int(checkedSortedComparableID), 0)
+        _ = kk_object_register_itable_method(comparable, 0, 0, unsafeBitCast(failingSortedComparable, to: Int.self))
+        let collection = registerRuntimeObject(RuntimeListBox(elements: [comparable]))
+        var thrown = 0
+        #expect(kk_tree_set_new_collection(collection, &thrown) == runtimeNullSentinelInt)
+        #expect(thrown == failure)
+        let (iterable, iterator) = sortedCollectionIterable(value: comparable)
+        #expect(kk_tree_set_new_collection(iterable, &thrown) == runtimeNullSentinelInt)
+        #expect(thrown == failure)
+        #expect(kk_array_get(iterator, 1, nil) == 1)
+        let (failingIterable, failingIterator) = sortedCollectionIterable(value: 7, iterationFailure: failure)
+        #expect(kk_tree_set_new_collection(failingIterable, &thrown) == runtimeNullSentinelInt)
+        #expect(thrown == failure)
+        #expect(kk_array_get(failingIterator, 1, nil) == 1)
+        let normal = registerRuntimeObject(RuntimeListBox(elements: [3, 1, 2, 1]))
+        let copied = kk_tree_set_new_collection(normal, &thrown)
+        #expect(thrown == 0)
+        #expect(setElements(copied) == [1, 2, 3])
+        // A direct sorted source with the same comparator is copied without
+        // comparing the elements again.
+        let legacySorted = kk_tree_set_new_collection(collection)
+        let sortedCopy = kk_tree_set_new_collection(legacySorted, &thrown)
+        #expect(thrown == 0)
+        #expect(setElements(sortedCopy) == [comparable])
+    }
+
+    @Test
+    func checkedSortedBulkInsertionKeepsOnlyCompletedPrefix() throws {
+        let comparator = makeCheckedBoundComparator()
+        let base = makeTreeSet([1, 3, 5], comparatorRaw: comparator)
+        var thrown = 0
+        let view = kk_sorted_set_sub_set(base, 1, 5, &thrown)
+        #expect(thrown == 0)
+        let source = registerRuntimeObject(RuntimeListBox(elements: [2, 6, 4]))
+        _ = kk_mutable_collection_addAll_throwing(view, source, &thrown)
+        #expect(thrown != 0)
+        #expect(setElements(base) == [1, 2, 3, 5])
+        let failure = kk_illegal_state_exception_new()
+        _ = kk_array_set(comparator, 0, failure, nil)
+        let source2 = registerRuntimeObject(RuntimeListBox(elements: [4, 2]))
+        _ = kk_mutable_collection_addAll_throwing(base, source2, &thrown)
+        #expect(thrown == failure)
+        #expect(setElements(base) == [1, 2, 3, 5])
     }
 
     @Test
