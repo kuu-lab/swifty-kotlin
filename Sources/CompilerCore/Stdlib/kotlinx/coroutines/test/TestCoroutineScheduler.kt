@@ -12,7 +12,11 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 // KSP-1583: the scheduler is an opaque runtime handle. The clock and task
 // queue remain in RuntimeTestScheduler; the Kotlin declaration owns only
 // the existing public constructor and has no Kotlin object storage.
-public class TestCoroutineScheduler @KsSymbolName("kk_test_scheduler_new") constructor()
+public class TestCoroutineScheduler @KsSymbolName("kk_test_scheduler_new") constructor() {
+    @ExperimentalCoroutinesApi
+    public val currentTime: Long
+        get() = kkTestSchedulerCurrentTime(this)
+}
 
 @KsSymbolName("kk_test_scheduler_current_time")
 private external fun kkTestSchedulerCurrentTime(scheduler: TestCoroutineScheduler): Long
@@ -25,10 +29,6 @@ private external fun kkTestSchedulerAdvanceUntilIdle(scheduler: TestCoroutineSch
 
 @KsSymbolName("kk_test_scheduler_run_current")
 private external fun kkTestSchedulerRunCurrent(scheduler: TestCoroutineScheduler)
-
-@ExperimentalCoroutinesApi
-public val TestCoroutineScheduler.currentTime: Long
-    get() = kkTestSchedulerCurrentTime(this)
 
 @ExperimentalCoroutinesApi
 public fun TestCoroutineScheduler.advanceTimeBy(delayTimeMillis: Long) {
