@@ -640,4 +640,70 @@ extension BuildKIRRegressionTests {
     }
 }
 
+
+extension BuildKIRRegressionTests {
+    @Test func testBareSequenceReductionReceiverAndCallbackABI() throws {
+        let ctx = try kirContext(from: """
+        fun reduceDirect(v: Sequence<Int>): Int = v.reduce { a,b -> a+b }
+        fun reduceCaptured(v: Sequence<Int>, x:Int): Int = v.reduce { a,b -> a+b+x }
+        fun reduceOpaque(v: Sequence<Int>, op:(Int,Int)->Int): Int = v.reduce(op)
+        fun reduceSafe(v: Sequence<Int>?): Int? = v?.reduce { a,b -> a+b }
+        fun reduceSafeCaptured(v: Sequence<Int>?, x:Int): Int? = v?.reduce { a,b -> a+b+x }
+        fun reduceSafeOpaque(v: Sequence<Int>?, op:(Int,Int)->Int): Int? = v?.reduce(op)
+        fun nullableDirect(v: Sequence<Int>): Int? = v.reduceOrNull { a,b -> a+b }
+        fun nullableCaptured(v: Sequence<Int>, x:Int): Int? = v.reduceOrNull { a,b -> a+b+x }
+        fun nullableOpaque(v: Sequence<Int>, op:(Int,Int)->Int): Int? = v.reduceOrNull(op)
+        fun nullableSafe(v: Sequence<Int>?): Int? = v?.reduceOrNull { a,b -> a+b }
+        fun nullableSafeCaptured(v: Sequence<Int>?, x:Int): Int? = v?.reduceOrNull { a,b -> a+b+x }
+        fun nullableSafeOpaque(v: Sequence<Int>?, op:(Int,Int)->Int): Int? = v?.reduceOrNull(op)
+        """, includeStdlib: false)
+        let module = try #require(ctx.kir)
+        for (prefix, abiName) in [("reduce", "kk_sequence_reduce"),
+                                  ("nullable", "kk_sequence_reduceOrNull")] {
+            let abi = try #require(RuntimeABISpec.byName[abiName])
+            #expect(abi.isThrowing)
+            #expect(abi.parameters.last?.isThrownResult == true)
+            for suffix in ["Direct", "Captured", "Opaque", "Safe", "SafeCaptured", "SafeOpaque"] {
+                let name = prefix + suffix
+                let body = try findKIRFunctionBody(named: name, in: module, interner: ctx.interner)
+                let calls = body.enumerated().compactMap { index, instruction -> (Int, [KIRExprID], Bool)? in
+                    guard case let .call(_, callee, arguments, _, canThrow, _, _, _) = instruction,
+                          ctx.interner.resolve(callee) == abi.name else { return nil }
+                    return (index, arguments, canThrow)
+                }
+                #expect(calls.count == 1)
+                let call = try #require(calls.first)
+                #expect(call.1.count == abi.parameters.count - 1)
+                #expect(call.2)
+                if suffix.hasPrefix("Safe") {
+                    let check = try #require(body.firstIndex(where: {
+                        if case .jumpIfNotNull = $0 { return true }
+                        return false
+                    }))
+                    #expect(check < call.0)
+                    if case let .jumpIfNotNull(value, _) = body[check] {
+                        #expect(call.1.first == value, "Receiver must be the value guarded by the safe call")
+                    }
+                }
+                if suffix.hasSuffix("Opaque"), call.1.count == 3 {
+                    let extraction = body.compactMap { instruction -> (String, KIRExprID)? in
+                        guard case let .call(_, callee, _, result?, _, _, _, _) = instruction else { return nil }
+                        return (ctx.interner.resolve(callee), result)
+                    }
+                    #expect(extraction.contains { $0.0 == "kk_function_value_fn_ptr" && $0.1 == call.1[1] })
+                    #expect(extraction.contains { $0.0 == "kk_function_value_closure_raw" && $0.1 == call.1[2] })
+                }
+                if suffix.hasSuffix("Captured"), call.1.count == 3 {
+                    #expect(!body.contains { instruction in
+                        if case let .constValue(result, .intLiteral(value)) = instruction {
+                            return result == call.1[2] && value == 0
+                        }
+                        return false
+                    })
+                }
+            }
+        }
+    }
+}
+
 #endif

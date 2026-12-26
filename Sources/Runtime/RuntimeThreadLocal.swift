@@ -2,6 +2,17 @@ import Foundation
 
 private final class RuntimeThreadLocalBox {}
 
+/// The caller holds the thread-local lock. Remove an owner's value and any
+/// resulting empty receiver row without changing its reverse owner index.
+private func removeThreadLocalValue(
+    receiver: UInt, owner: ObjectIdentifier, values: inout [UInt: [ObjectIdentifier: Int]]
+) {
+    values[receiver]?.removeValue(forKey: owner)
+    if values[receiver]?.isEmpty == true {
+        values.removeValue(forKey: receiver)
+    }
+}
+
 /// The pthread owns this token until the thread actually terminates. A
 /// Foundation Thread object's address alone does not provide that lifetime.
 private final class RuntimeThreadLocalOwner {
@@ -12,10 +23,7 @@ private final class RuntimeThreadLocalOwner {
                 return
             }
             for receiver in receivers {
-                state.threadLocalValues[receiver]?.removeValue(forKey: owner)
-                if state.threadLocalValues[receiver]?.isEmpty == true {
-                    state.threadLocalValues.removeValue(forKey: receiver)
-                }
+                removeThreadLocalValue(receiver: receiver, owner: owner, values: &state.threadLocalValues)
             }
         }
     }
@@ -99,10 +107,7 @@ public func __kk_thread_local_remove(_ receiver: Int) -> Int {
     let threadKey = ObjectIdentifier(owner)
     let receiverKey = UInt(bitPattern: receiver)
     runtimeStorage.withThreadLocalLock { state in
-        state.threadLocalValues[receiverKey]?.removeValue(forKey: threadKey)
-        if state.threadLocalValues[receiverKey]?.isEmpty == true {
-            state.threadLocalValues.removeValue(forKey: receiverKey)
-        }
+        removeThreadLocalValue(receiver: receiverKey, owner: threadKey, values: &state.threadLocalValues)
         state.threadLocalReceiversByOwner[threadKey]?.remove(receiverKey)
         if state.threadLocalReceiversByOwner[threadKey]?.isEmpty == true {
             state.threadLocalReceiversByOwner.removeValue(forKey: threadKey)
