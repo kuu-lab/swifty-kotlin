@@ -840,6 +840,12 @@ public final class ASTArena: @unchecked Sendable {
         return _operatorFunctionExpressions.contains(exprID)
     }
 
+    func explicitLocalOperatorFunctionIDs() -> [ExprID] {
+        lock.lock()
+        defer { lock.unlock() }
+        return _operatorFunctionExpressions.sorted { $0.rawValue < $1.rawValue }
+    }
+
     public func markLocalTailrecFunction(_ exprID: ExprID) {
         lock.lock()
         defer { lock.unlock() }

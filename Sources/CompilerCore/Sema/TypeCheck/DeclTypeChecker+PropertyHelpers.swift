@@ -419,9 +419,6 @@ extension DeclTypeChecker {
             )
         }
 
-        if let inferredPropertyType {
-            return inferredPropertyType
-        }
         return result ?? sema.types.nullableAnyType
     }
 
@@ -438,14 +435,10 @@ extension DeclTypeChecker {
         default:
             return false
         }
-        guard let lastArgument = args.last else { return false }
-        guard let expression = ast.arena.expr(lastArgument.expr) else {
-            return false
-        }
-        if case .lambdaLiteral = expression {
-            return true
-        }
-        return false
+        guard let lastArgument = args.last,
+              case .lambdaLiteral? = ast.arena.expr(lastArgument.expr)
+        else { return false }
+        return true
     }
 
     private func resolvePropertyDelegateFunction(
@@ -858,7 +851,16 @@ extension DeclTypeChecker {
             for: propertySymbol,
             ctx: ctx
         )
-        let kPropertyType: TypeID = if let kPropertySymbol = sema.symbols.lookup(fqName: [
+        let kPropertyType = delegateKPropertyType(sema: sema, ctx: ctx)
+        var result = [thisRefType, kPropertyType]
+        if let valueType {
+            result.append(valueType)
+        }
+        return result
+    }
+
+    private func delegateKPropertyType(sema: SemaModule, ctx: TypeInferenceContext) -> TypeID {
+        return if let kPropertySymbol = sema.symbols.lookup(fqName: [
             ctx.interner.intern("kotlin"),
             ctx.interner.intern("reflect"),
             ctx.interner.intern("KProperty"),
@@ -871,11 +873,6 @@ extension DeclTypeChecker {
         } else {
             sema.types.anyType
         }
-        var result = [thisRefType, kPropertyType]
-        if let valueType {
-            result.append(valueType)
-        }
-        return result
     }
 
     func propertyDelegateProvideDelegateArgumentTypes(
@@ -927,19 +924,7 @@ extension DeclTypeChecker {
             dispatchReceiverTypes: implicitReceiverEntries.map(\.type),
             sema: sema
         )
-        let kPropertyType: TypeID = if let kPropertySymbol = sema.symbols.lookup(fqName: [
-            ctx.interner.intern("kotlin"),
-            ctx.interner.intern("reflect"),
-            ctx.interner.intern("KProperty"),
-        ]) {
-            sema.types.make(.classType(ClassType(
-                classSymbol: kPropertySymbol,
-                args: [.star],
-                nullability: .nonNull
-            )))
-        } else {
-            sema.types.anyType
-        }
+        let kPropertyType = delegateKPropertyType(sema: sema, ctx: ctx)
         return [thisRefType, kPropertyType]
     }
 
@@ -1044,7 +1029,7 @@ extension DeclTypeChecker {
             )
         }
         guard let ownerSymbol = sema.symbols.lookup(
-            fqName: stdlibDelegateInterfaceFQName(for: kind).map { interner.intern($0) }
+            fqName: ["kotlin", "Lazy"].map { interner.intern($0) }
         ) else {
             return nil
         }
@@ -1054,12 +1039,11 @@ extension DeclTypeChecker {
     }
 
     private func customDelegateFactoryReturnsReadWriteProperty(
-        _ delegateExpr: ExprID?,
+        _ delegateExpr: ExprID,
         ctx: TypeInferenceContext
     ) -> Bool {
         let sema = ctx.sema
-        guard let delegateExpr,
-              case let .call(callee, _, arguments, _) = ctx.ast.arena.expr(delegateExpr),
+        guard case let .call(callee, _, arguments, _) = ctx.ast.arena.expr(delegateExpr),
               arguments.isEmpty,
               case let .nameRef(name, _) = ctx.ast.arena.expr(callee),
               let readWriteProperty = sema.symbols.lookup(
@@ -1106,10 +1090,6 @@ extension DeclTypeChecker {
             args: [.in(sema.types.makeNullable(sema.types.anyType)), .invariant(valueType)],
             nullability: .nonNull
         )))
-    }
-
-    private func stdlibDelegateInterfaceFQName(for kind: StdlibDelegateKind) -> [String] {
-        kind == .lazy ? ["kotlin", "Lazy"] : ["kotlin", "properties", "ReadWriteProperty"]
     }
 
     func typeCheckSetter(

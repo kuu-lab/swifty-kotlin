@@ -55,7 +55,7 @@ private func resetAutoCloseableFactoryTestState() {
     autoCloseableFactoryState.reset()
 }
 
-@Suite(.runtimeIsolation(.gcOnly, resetAdditionalState: resetAutoCloseableFactoryTestState))
+@Suite(.runtimeIsolation(.gcAndMetadata, resetAdditionalState: resetAutoCloseableFactoryTestState))
 struct RuntimeAutoCloseableFactoryTests {
     @Test func factoryRegistersCloseMethod() {
         let resourceRaw = kk_auto_closeable_create(
@@ -96,6 +96,43 @@ struct RuntimeAutoCloseableFactoryTests {
         let snapshot = autoCloseableFactoryState.snapshot()
         #expect(snapshot.count == 1)
         #expect(snapshot.closureRaw == 77)
+    }
+
+    @Test func factoryNominalAliasesAndRepeatedCloseDispatch() {
+        let fn = unsafeBitCast(autoCloseableCloseAction, to: Int.self)
+        let auto = kk_auto_closeable_create(fn, 51)
+        let closeable = kk_closeable_create(fn, 52)
+        let autoNames = ["kotlin.AutoCloseable", "java.lang.AutoCloseable"]
+        let closeNames = ["kotlin.io.Closeable", "java.io.Closeable"]
+        for name in autoNames + closeNames {
+            let id = runtimeStableNominalTypeID(fqName: name)
+            let token = Int((id << RuntimeTypeTokenEncoding.payloadShift) | RuntimeTypeTokenEncoding.nominalBase)
+            #expect(kk_op_is(closeable, token) == 1)
+            #expect(kk_op_is(auto, token) == (autoNames.contains(name) ? 1 : 0))
+            let entry = kk_itable_lookup_dynamic(closeable, Int(id), 0)
+            #expect(entry != 0)
+            if entry != 0 {
+                let close = unsafeBitCast(entry, to: (@convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int).self)
+                var thrown = 0
+                #expect(close(closeable, &thrown) == 0)
+                #expect(thrown == 0)
+            }
+        }
+        #expect(autoCloseableFactoryState.snapshot().count == 4)
+        #expect(autoCloseableFactoryState.snapshot().closureRaw == 52)
+        for name in autoNames {
+            let id = runtimeStableNominalTypeID(fqName: name)
+            let entry = kk_itable_lookup_dynamic(auto, Int(id), 0)
+            #expect(entry != 0)
+            if entry != 0 {
+                let close = unsafeBitCast(entry, to: (@convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int).self)
+                var thrown = 0
+                #expect(close(auto, &thrown) == 0)
+                #expect(thrown == 0)
+            }
+        }
+        #expect(autoCloseableFactoryState.snapshot().count == 6)
+        #expect(autoCloseableFactoryState.snapshot().closureRaw == 51)
     }
 
     @Test func factoryClosePropagatesCloseException() {

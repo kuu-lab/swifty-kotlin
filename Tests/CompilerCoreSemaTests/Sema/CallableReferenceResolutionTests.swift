@@ -484,4 +484,17 @@ struct CallableReferenceMemberPropertyFunctionOverloadTests {
         #expect(sema.symbols.functionSignature(for: function)?.returnType == sema.types.stringType)
     }
 }
+
+@Suite
+struct CallableReferenceExtensionNullabilityTests {
+    @Test func explicitExtensionReferencePreservesReceiverNullability() throws {
+        let declarations = "open class Box\nfun Box.render(): Int = 1\nfun Box?.nullableRender(): Int = 2\nfun <T> T.copyGeneric(): T = this\n"
+        _ = try semaContext(from: declarations + "fun good(a: Box?): () -> Int = a::nullableRender\nfun unbound(): (Box?) -> Int = Box?::nullableRender\nfun nonNull(a: Box): () -> Int = a::render\nfun generic(a: Box?): () -> Box? = a::copyGeneric", includeStdlib: false)
+        _ = try semaContext(from: declarations + "fun bad(a: Box?): () -> Int = a::render", expecting: [.error(atLeast: true)], includeStdlib: false)
+        _ = try semaContext(from: declarations + "fun bad(): (Box?) -> Int = Box?::render", expecting: [.error(atLeast: true)], includeStdlib: false)
+        let shadow = "class Box { fun render(): String = \"member\" }\n"
+        _ = try semaContext(from: shadow + "fun Box?.render(): Int = 1\nfun good(a: Box?): () -> Int = a::render", includeStdlib: false)
+        _ = try semaContext(from: shadow + "fun Box.render(): Int = 1\nfun bad(a: Box?): () -> Int = a::render", expecting: [.error(atLeast: true)], includeStdlib: false)
+    }
+}
 #endif

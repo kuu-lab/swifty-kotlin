@@ -21,8 +21,6 @@ struct NativeEmitter {
     static let dwarfLangC99: UInt32 = 11
     static let dwarfATESigned: UInt32 = 5
 
-    static let knownVoidNoArgCallees: Set<String> = []
-
     static let functionValueInvokeCallees: Set<String> = Set([
         "kk_function_invoke", "kk_function_invoke_0",
         "kk_function_invoke_2", "kk_function_invoke_3", "kk_function_invoke_4",
@@ -56,6 +54,7 @@ struct NativeEmitter {
     }
 
     let phaseTimer: PhaseTimer?
+    let profileLinuxLLVMProcessLock: Bool
     let target: TargetTriple
     let optLevel: OptimizationLevel
     let debugInfo: Bool
@@ -99,9 +98,11 @@ struct NativeEmitter {
         linkOnceODRSymbols: Set<SymbolID> = [],
         parallelJobs: Int = 1,
         maxInstructionsPerObjectPartition: Int = CompilerOptions.defaultCodegenPartitionInstructions,
-        phaseTimer: PhaseTimer? = nil
+        phaseTimer: PhaseTimer? = nil,
+        profileLinuxLLVMProcessLock: Bool = false
     ) {
         self.phaseTimer = phaseTimer
+        self.profileLinuxLLVMProcessLock = profileLinuxLLVMProcessLock
         self.target = target
         self.optLevel = optLevel
         self.debugInfo = debugInfo
@@ -190,9 +191,19 @@ struct NativeEmitter {
             interner.intern("kk_array_set"),
             interner.intern("kk_coroutine_launcher_arg_set"),
         ]
+        var topLevelStringCallableRefThunkSymbols: Set<SymbolID> = []
+        var needsTopLevelNameRescan = false
         let lambdaSymbols = Set(module.arena.declarations.compactMap { declaration -> SymbolID? in
             guard case let .function(function) = declaration else { return nil }
-            guard interner.resolve(function.name).hasPrefix("kk_lambda_")
+            let name = interner.resolve(function.name)
+            // Nonempty names are immutable. If an ID is unresolved (or empty),
+            // retain the original later scan rather than snapshotting emptiness.
+            if name.isEmpty {
+                needsTopLevelNameRescan = true
+            } else if name.hasPrefix("kk_top_level_string_callable_ref_") {
+                topLevelStringCallableRefThunkSymbols.insert(function.symbol)
+            }
+            guard name.hasPrefix("kk_lambda_")
                 || symbols?.isAnonymousFunction(function.symbol, interner: interner) == true
             else { return nil }
             return function.symbol
@@ -201,14 +212,16 @@ struct NativeEmitter {
             guard case let .global(global) = declaration else { return nil }
             return global.symbol
         })
-        let topLevelStringCallableRefThunkSymbols = Set(module.arena.declarations.compactMap { declaration -> SymbolID? in
-            guard case let .function(function) = declaration,
-                  interner.resolve(function.name).hasPrefix("kk_top_level_string_callable_ref_")
-            else {
-                return nil
-            }
-            return function.symbol
-        })
+        if needsTopLevelNameRescan {
+            topLevelStringCallableRefThunkSymbols = Set(module.arena.declarations.compactMap { declaration -> SymbolID? in
+                guard case let .function(function) = declaration,
+                      interner.resolve(function.name).hasPrefix("kk_top_level_string_callable_ref_")
+                else {
+                    return nil
+                }
+                return function.symbol
+            })
+        }
         let anonymousFunctionSymbols = Set(module.arena.declarations.compactMap { declaration -> SymbolID? in
             guard case let .function(function) = declaration else { return nil }
             guard symbols?.isAnonymousFunction(function.symbol, interner: interner) == true
@@ -515,6 +528,29 @@ struct NativeEmitter {
         }
     }
 
+    // Opt in with -Xfrontend time-phases -Xfrontend time-llvm-lock.
+    func makeLinuxLLVMProcessLockProfile() -> LinuxLLVMProcessLockProfile? {
+        guard profileLinuxLLVMProcessLock, phaseTimer != nil, target.os.hasPrefix("linux") else { return nil }
+        return LinuxLLVMProcessLockProfile()
+    }
+
+    func reportLinuxLLVMProcessLockProfile(
+        _ profile: LinuxLLVMProcessLockProfile, logicalWorkers: Int, objectPartitions: Int
+    ) {
+        func escaped(_ value: String) -> String {
+            value.addingPercentEncoding(
+                withAllowedCharacters: .alphanumerics.union(CharacterSet(charactersIn: "-._/"))
+            ) ?? "unavailable"
+        }
+        // The loaded path is provenance, not a content digest. Paired
+        // benchmarks must also pin the actual LLVM library bytes.
+        profile.report(identity: [
+            "target=\(escaped(targetTripleString()))", "llvmPath=\(escaped(bindings.libraryPath))",
+            "configuredJobs=\(parallelJobs)", "logicalWorkers=\(logicalWorkers)",
+            "objectPartitions=\(objectPartitions)", "partitionInstructions=\(maxInstructionsPerObjectPartition)",
+        ].joined(separator: "\t"))
+    }
+
     func emitObject(outputPath: String, bitcodeOutputPath: String? = nil) throws {
         let built = try withSubPhaseTiming("emit", timer: phaseTimer) {
             try buildModule()
@@ -529,7 +565,15 @@ struct NativeEmitter {
             }
         }
 
-        try CodegenCriticalSection.withLinuxLLVMProcessLock(target: target) {
+        let lockProfile = makeLinuxLLVMProcessLockProfile()
+        defer {
+            if let lockProfile {
+                reportLinuxLLVMProcessLockProfile(lockProfile, logicalWorkers: 1, objectPartitions: 1)
+            }
+        }
+        try CodegenCriticalSection.withLinuxLLVMProcessLock(
+            target: target, profile: lockProfile, label: "serial\tworker=0\tpartition=0\topt=\(optLevel.rawValue)"
+        ) {
             let targetMachine = try withSubPhaseTiming("initTarget", timer: phaseTimer) {
                 try configuredTargetMachine(for: built.module)
             }
@@ -683,15 +727,48 @@ struct NativeEmitter {
         return referencedSymbols
     }
 
+    /// LLVM globals must be created separately in each context, but their
+    /// names and deterministic declaration order are shared immutable input.
+    /// Construct this only after the parallel-emission eligibility check has
+    /// excluded lazy symbol materialization.
+    struct GlobalDeclarationPlan {
+        let declarations: [(slotName: String, global: KIRGlobal)]
+        let importedReferences: [(slotName: String, symbol: SymbolID)]
+    }
+
+    func makeGlobalDeclarationPlan() -> GlobalDeclarationPlan {
+        GlobalDeclarationPlan(
+            declarations: sortedGlobalDeclarations(),
+            importedReferences: sortedImportedGlobalReferences()
+        )
+    }
+
+    private func sortedImportedGlobalReferences() -> [(slotName: String, symbol: SymbolID)] {
+        importedGlobalReferenceCandidates
+            .map { (slotName: stableGlobalSlotName(for: $0), symbol: $0) }
+            .sorted { $0.slotName < $1.slotName }
+    }
+
     func ensureImportedGlobalReferences(
         llvmModule: LLVMCAPIBindings.LLVMModuleRef,
         int64Type: LLVMCAPIBindings.LLVMTypeRef,
         emitDefinitions: Bool,
         globalVariables: inout [SymbolID: LLVMCAPIBindings.LLVMValueRef]
     ) {
-        let sortedReferencedSymbols = importedGlobalReferenceCandidates
-            .map { (slotName: stableGlobalSlotName(for: $0), symbol: $0) }
-            .sorted { $0.slotName < $1.slotName }
+        ensureImportedGlobalReferences(
+            llvmModule: llvmModule, int64Type: int64Type, emitDefinitions: emitDefinitions,
+            globalVariables: &globalVariables, plan: nil
+        )
+    }
+
+    func ensureImportedGlobalReferences(
+        llvmModule: LLVMCAPIBindings.LLVMModuleRef,
+        int64Type: LLVMCAPIBindings.LLVMTypeRef,
+        emitDefinitions: Bool,
+        globalVariables: inout [SymbolID: LLVMCAPIBindings.LLVMValueRef],
+        plan: GlobalDeclarationPlan?
+    ) {
+        let sortedReferencedSymbols = plan?.importedReferences ?? sortedImportedGlobalReferences()
         for (slotName, symbol) in sortedReferencedSymbols {
             guard globalVariables[symbol] == nil,
                   shouldEmitImportedGlobalReference(for: symbol) || shouldUseWeakImportedGlobalReference(for: symbol)
@@ -864,14 +941,31 @@ struct NativeEmitter {
         emitDefinitions: Bool,
         definitionsUsedOnlyByOtherObjects: Bool = false
     ) -> [SymbolID: LLVMCAPIBindings.LLVMValueRef] {
-        var llvmGlobalVariables: [SymbolID: LLVMCAPIBindings.LLVMValueRef] = [:]
-        let globalDecls = module.arena.declarations.compactMap { decl -> (slotName: String, global: KIRGlobal)? in
+        declareGlobals(
+            llvmModule: llvmModule, int64Type: int64Type, emitDefinitions: emitDefinitions,
+            definitionsUsedOnlyByOtherObjects: definitionsUsedOnlyByOtherObjects, plan: nil
+        )
+    }
+
+    private func sortedGlobalDeclarations() -> [(slotName: String, global: KIRGlobal)] {
+        module.arena.declarations.compactMap { decl -> (slotName: String, global: KIRGlobal)? in
             guard case let .global(global) = decl else { return nil }
             return (stableGlobalSlotName(for: global.symbol), global)
         }.sorted { lhs, rhs in
             if lhs.slotName != rhs.slotName { return lhs.slotName < rhs.slotName }
             return lhs.global.symbol.rawValue < rhs.global.symbol.rawValue
         }
+    }
+
+    func declareGlobals(
+        llvmModule: LLVMCAPIBindings.LLVMModuleRef,
+        int64Type: LLVMCAPIBindings.LLVMTypeRef,
+        emitDefinitions: Bool,
+        definitionsUsedOnlyByOtherObjects: Bool = false,
+        plan: GlobalDeclarationPlan?
+    ) -> [SymbolID: LLVMCAPIBindings.LLVMValueRef] {
+        var llvmGlobalVariables: [SymbolID: LLVMCAPIBindings.LLVMValueRef] = [:]
+        let globalDecls = plan?.declarations ?? sortedGlobalDeclarations()
         for (slotName, global) in globalDecls {
             let isImported = symbols?.symbol(global.symbol)?.flags.contains(.importedLibrary) == true
                 && symbols?.isKlibDefinedGlobal(global.symbol) != true

@@ -145,27 +145,12 @@ namespace ParserProofs.Runtime.FloatingPointRangeContains
 
 open ParserProofs.FloatingPointRangeContains
 
-structure ContainsInput where
-  hasElementType : Bool
-  elementType : UInt64
-  valueType : UInt64
-  floatType : UInt64
-  doubleType : UInt64
-  rangeOperator : UInt8
-
 structure ContainsResult where
   plan : UInt8
 
 -- @describe word ParserProofs.Runtime.FloatingPointRangeContains.run
-def run (input : ContainsInput) : ContainsResult :=
-  ⟨encodePlan (plan {
-    hasElementType := input.hasElementType
-    elementType := input.elementType
-    valueType := input.valueType
-    floatType := input.floatType
-    doubleType := input.doubleType
-    rangeOperator := input.rangeOperator
-  })⟩
+def run (input : ParserProofs.FloatingPointRangeContains.Input) : ContainsResult :=
+  ⟨encodePlan (plan input)⟩
 
 end ParserProofs.Runtime.FloatingPointRangeContains
 
@@ -181,14 +166,9 @@ structure Input where
   operation : Operation
   resultKind : ResultKind
 
-structure Result where
-  shift : Option ShiftCallee
-  wrapper : Option Wrapper
-
 -- @describe scalar ParserProofs.Runtime.IntegerNarrowing.run
-def run (input : Input) : Result :=
-  let plan := selectPlan input.operation input.resultKind
-  ⟨plan.shift, plan.wrapper⟩
+def run (input : Input) : ParserProofs.IntegerNarrowing.Plan :=
+  selectPlan input.operation input.resultKind
 
 end ParserProofs.Runtime.IntegerNarrowing
 

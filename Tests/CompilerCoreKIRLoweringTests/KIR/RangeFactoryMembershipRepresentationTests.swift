@@ -1,0 +1,120 @@
+#if canImport(Testing)
+@testable import CompilerCore
+import Testing
+@testable import CompilerTestSupport
+
+@Suite
+struct FloatingPointRangeContainsTests {
+    @Test
+    func directFloatRangePromotesBoundsForInclusiveEnd() throws {
+        let ctx = makeContextFromSource("""
+        fun inclusive(x: Double): Boolean = x in 0.0f..1.0f
+        """, includeStdlib: false)
+        try runToKIR(ctx)
+        #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
+        let module = try #require(ctx.kir)
+
+        let inclusiveBody = try findKIRFunctionBody(named: "inclusive", in: module, interner: ctx.interner)
+        let inclusiveCallees = extractCallees(from: inclusiveBody, interner: ctx.interner)
+        #expect(kirCalls(to: .doubleToFloat, in: inclusiveBody, interner: ctx.interner).isEmpty)
+        #expect(!inclusiveCallees.contains(runtimeCallee(.floatRangeContains)), "got: \(inclusiveCallees)")
+        let inclusiveOps = binaryOperators(in: inclusiveBody)
+        #expect(inclusiveOps.filter { $0 == .lessOrEqual }.count == 2, "got: \(inclusiveOps)")
+        #expect(!inclusiveOps.contains(.lessThan), "got: \(inclusiveOps)")
+    }
+
+    @Test
+    func rangeMembershipDoesNotUseTheWrongPrecisionConversions() throws {
+        let ctx = makeContextFromSource("""
+        fun stored(x: Double): Boolean {
+            val range = 0.0f..1.0f
+            return x in range
+        }
+        fun floatDirect(x: Float): Boolean = x in 0.0f..1.0f
+        fun doubleDirect(x: Double): Boolean = x in 0.0..1.0
+        """, includeStdlib: false)
+        try runToKIR(ctx)
+        #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
+        let module = try #require(ctx.kir)
+
+        let interner = ctx.interner
+        let checks: [(function: String, prohibited: [KIRRuntimeFunction])] = [
+            ("stored", [.floatRangeStart]),
+            ("floatDirect", [.doubleToFloat, .floatToDoubleBits]),
+            ("doubleDirect", [.floatToDoubleBits]),
+        ]
+        for check in checks {
+            let body = try findKIRFunctionBody(named: check.function, in: module, interner: interner)
+            for prohibited in check.prohibited {
+                #expect(kirCalls(to: prohibited, in: body, interner: interner).isEmpty,
+                        "Unexpected precision bridge in \(check.function)")
+            }
+        }
+    }
+
+    private func binaryOperators(in body: [KIRInstruction]) -> [KIRBinaryOp] {
+        body.compactMap { instruction in
+            guard case let .binary(op, _, _, _) = instruction else { return nil }
+            return op
+        }
+    }
+}
+#endif
+
+@testable import CompilerCore
+@testable import CompilerTestSupport
+import RuntimeABI
+import Testing
+
+@Suite
+struct RuntimeRangeFactoryTests {
+    @Test
+    func existingRangeFactoryABIAndLegacyResultConversionPolicyAreDistinct() throws {
+        for factory in RuntimeRangeFactory.allCases {
+            let abi = try #require(RuntimeABISpec.byName[factory.rawValue])
+            #expect(abi.returnType == .intptr)
+            #expect(abi.parameters.count == 2)
+            #expect(!abi.isThrowing)
+        }
+        let legacy = Set(RuntimeRangeFactory.allCases.filter(\.suppressesLegacyResultConversion))
+        #expect(legacy == Set([.intOpen, .longOpen, .charOpen, .uintOpen]))
+        #expect(RuntimeRangeFactory.ulongOpen.nominalClassName == "ULongRange")
+        #expect(!RuntimeRangeFactory.ulongOpen.suppressesLegacyResultConversion)
+        #expect(RuntimeRangeFactory.doubleOpen.nominalClassName == nil)
+        #expect(RuntimeRangeFactory(rawValue: "__kk_range_first") == nil)
+    }
+
+    @Test
+    func ordinaryUntilDeclarationsKeepNominalRangeResults() throws {
+        let ctx = try kirContext(from: """
+        fun ints(): IntRange = 1 until 4
+        fun longs(): LongRange = 1L until 4L
+        fun chars(): CharRange = 'a' until 'd'
+        fun uints(): UIntRange = 1u until 4u
+        fun ulongs(): ULongRange = 1uL until 4uL
+        """, includeStdlib: true)
+        let module = try #require(ctx.kir)
+        let sema = try #require(ctx.sema)
+        for (function, expectedClass) in [
+            ("ints", "IntRange"), ("longs", "LongRange"), ("chars", "CharRange"),
+            ("uints", "UIntRange"), ("ulongs", "ULongRange"),
+        ] {
+            let body = try findKIRFunctionBody(named: function, in: module, interner: ctx.interner)
+            let call = try #require(kirCalls(in: body).first { call in
+                guard let symbol = call.symbol else { return false }
+                return sema.symbols.symbol(symbol)?.name == ctx.interner.intern("until")
+            })
+            let symbol = try #require(call.symbol)
+            #expect(sema.symbols.isSourceBackedSymbol(symbol))
+            #expect(RuntimeRangeFactory(rawValue: ctx.interner.resolve(call.callee)) == nil)
+            let result = try #require(call.result)
+            let type = try #require(module.arena.exprType(result))
+            guard case let .classType(nominal) = sema.types.kind(of: type) else {
+                Issue.record("Expected nominal range result for \(function), got \(sema.types.kind(of: type))")
+                continue
+            }
+            #expect(sema.symbols.symbol(nominal.classSymbol)?.fqName
+                == ["kotlin", "ranges", expectedClass].map(ctx.interner.intern))
+        }
+    }
+}

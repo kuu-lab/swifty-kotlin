@@ -23,7 +23,7 @@ extension CallLowerer {
     ) {
         let intType = sema.types.make(.primitive(.int, .nonNull))
         var activations: [KClassActivation] = []
-        var pendingToken: (symbol: SymbolID, type: TypeID, expr: KIRExprID)?
+        var pendingToken: KClassActivation?
         var lastExited: KClassActivation?
 
         for action in actions {
@@ -35,12 +35,12 @@ extension CallLowerer {
                 let token = RuntimeTypeCheckToken.encode(type: type, sema: sema, interner: interner)
                 let tokenExpr = arena.appendExpr(.intLiteral(token), type: intType)
                 instructions.append(.constValue(result: tokenExpr, value: .intLiteral(token)))
-                pendingToken = (symbol, type, tokenExpr)
+                pendingToken = KClassActivation(symbol: symbol, type: type, tokenExpr: tokenExpr)
             case let .enter(symbol):
                 let activation: KClassActivation
                 if let pending = pendingToken {
                     precondition(pending.symbol == symbol, "Lean KClass token activation mismatch")
-                    activation = KClassActivation(symbol: symbol, type: pending.type, tokenExpr: pending.expr)
+                    activation = pending
                     pendingToken = nil
                 } else {
                     precondition(activations.isEmpty && symbol == rootSymbol, "Lean KClass root activation mismatch")
