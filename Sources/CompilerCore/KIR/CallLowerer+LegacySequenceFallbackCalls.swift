@@ -4,7 +4,6 @@ extension CallLowerer {
 
     private static let throwingSequenceSingleArgCallees: Set<String> = [
         "kk_sequence_elementAt",
-        "kk_sequence_min", "kk_sequence_max",
         "kk_sequence_none",
         "kk_sequence_reduceRight", "kk_sequence_reduceRightIndexed",
         "kk_sequence_reduceRightOrNull", "kk_sequence_reduceRightIndexedOrNull",
@@ -60,8 +59,6 @@ extension CallLowerer {
             let runtimeCallee: String?
             switch interner.resolve(calleeName) {
             case "elementAt": runtimeCallee = "kk_sequence_elementAt"
-            case "min": runtimeCallee = "kk_sequence_min"
-            case "max": runtimeCallee = "kk_sequence_max"
             case "none": runtimeCallee = "kk_sequence_none"
             case "requireNoNulls": runtimeCallee = "kk_sequence_requireNoNulls"
             case "plus":
