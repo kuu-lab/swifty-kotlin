@@ -10,72 +10,35 @@ extension DataFlowSemaPhase {
             fqName: [interner.intern("kotlin"), interner.intern("native")],
             symbols: symbols
         )
-        let osFamilyFQName = kotlinNativePkg + [interner.intern("OsFamily")]
-        let osFamilySymbol = symbols.lookup(fqName: osFamilyFQName)
-            ?? ensureSyntheticPlatformEnumClass(
-                named: "OsFamily",
-                entries: [
-                    "UNKNOWN", "MACOSX", "IOS", "LINUX", "WINDOWS",
-                    "ANDROID", "WASM", "TVOS", "WATCHOS",
-                ],
-                in: kotlinNativePkg,
-                symbols: symbols,
-                interner: interner
-            )
-        let osFamilyType = types.make(.classType(ClassType(
-            classSymbol: osFamilySymbol,
-            args: [],
-            nullability: .nonNull
-        )))
-        setSyntheticPlatformEnumEntryTypes(
-            enumSymbol: osFamilySymbol,
-            enumType: osFamilyType,
-            symbols: symbols
-        )
-
-        let cpuArchitectureFQName = kotlinNativePkg + [interner.intern("CpuArchitecture")]
-        let cpuArchitectureSymbol = symbols.lookup(fqName: cpuArchitectureFQName)
-            ?? ensureSyntheticPlatformEnumClass(
-                named: "CpuArchitecture",
-                entries: [
-                    "UNKNOWN", "ARM32", "ARM64", "X86",
-                    "X64", "MIPS32", "MIPSEL32", "WASM32",
-                ],
-                in: kotlinNativePkg,
-                symbols: symbols,
-                interner: interner
-            )
-        let cpuArchitectureType = types.make(.classType(ClassType(
-            classSymbol: cpuArchitectureSymbol,
-            args: [],
-            nullability: .nonNull
-        )))
-        setSyntheticPlatformEnumEntryTypes(
-            enumSymbol: cpuArchitectureSymbol,
-            enumType: cpuArchitectureType,
-            symbols: symbols
-        )
-        let memoryModelFQName = kotlinNativePkg + [interner.intern("MemoryModel")]
-        let memoryModelSymbol = symbols.lookup(fqName: memoryModelFQName)
-            ?? ensureSyntheticPlatformEnumClass(
-                named: "MemoryModel",
-                entries: [
-                    "STRICT", "RELAXED", "EXPERIMENTAL",
-                ],
-                in: kotlinNativePkg,
-                symbols: symbols,
-                interner: interner
-            )
-        let memoryModelType = types.make(.classType(ClassType(
-            classSymbol: memoryModelSymbol,
-            args: [],
-            nullability: .nonNull
-        )))
-        setSyntheticPlatformEnumEntryTypes(
-            enumSymbol: memoryModelSymbol,
-            enumType: memoryModelType,
-            symbols: symbols
-        )
+        func enumType(_ name: String, entries: @autoclosure () -> [String]) -> TypeID {
+            let fqName = kotlinNativePkg + [interner.intern(name)]
+            let symbol = symbols.lookup(fqName: fqName)
+                ?? ensureSyntheticPlatformEnumClass(
+                    named: name,
+                    entries: entries(),
+                    in: kotlinNativePkg,
+                    symbols: symbols,
+                    interner: interner
+                )
+            let type = types.make(.classType(ClassType(
+                classSymbol: symbol,
+                args: [],
+                nullability: .nonNull
+            )))
+            setSyntheticPlatformEnumEntryTypes(enumSymbol: symbol, enumType: type, symbols: symbols)
+            return type
+        }
+        let osFamilyType = enumType("OsFamily", entries: [
+            "UNKNOWN", "MACOSX", "IOS", "LINUX", "WINDOWS",
+            "ANDROID", "WASM", "TVOS", "WATCHOS",
+        ])
+        let cpuArchitectureType = enumType("CpuArchitecture", entries: [
+            "UNKNOWN", "ARM32", "ARM64", "X86",
+            "X64", "MIPS32", "MIPSEL32", "WASM32",
+        ])
+        let memoryModelType = enumType("MemoryModel", entries: [
+            "STRICT", "RELAXED", "EXPERIMENTAL",
+        ])
 
         // The source declaration owns the whole object, even when a bundled
         // input omits canAccessUnaligned. Retain the member probe for imported
@@ -101,46 +64,23 @@ extension DataFlowSemaPhase {
             )))
             let booleanType = types.make(.primitive(.boolean, .nonNull))
             symbols.setPropertyType(platformType, for: platformSymbol)
-            registerSyntheticPlatformObjectProperty(
-                ownerSymbol: platformSymbol,
-                name: "canAccessUnaligned",
-                propertyType: booleanType,
-                externalLinkName: "kk_platform_canAccessUnaligned",
-                symbols: symbols,
-                interner: interner
-            )
-            registerSyntheticPlatformObjectProperty(
-                ownerSymbol: platformSymbol,
-                name: "isLittleEndian",
-                propertyType: booleanType,
-                externalLinkName: "kk_platform_isLittleEndian",
-                symbols: symbols,
-                interner: interner
-            )
-            registerSyntheticPlatformObjectProperty(
-                ownerSymbol: platformSymbol,
-                name: "osFamily",
-                propertyType: osFamilyType,
-                externalLinkName: "kk_platform_osFamily",
-                symbols: symbols,
-                interner: interner
-            )
-            registerSyntheticPlatformObjectProperty(
-                ownerSymbol: platformSymbol,
-                name: "cpuArchitecture",
-                propertyType: cpuArchitectureType,
-                externalLinkName: "kk_platform_cpuArchitecture",
-                symbols: symbols,
-                interner: interner
-            )
-            registerSyntheticPlatformObjectProperty(
-                ownerSymbol: platformSymbol,
-                name: "memoryModel",
-                propertyType: memoryModelType,
-                externalLinkName: "kk_platform_memoryModel",
-                symbols: symbols,
-                interner: interner
-            )
+            let properties: [(name: String, type: TypeID, link: String)] = [
+                ("canAccessUnaligned", booleanType, "kk_platform_canAccessUnaligned"),
+                ("isLittleEndian", booleanType, "kk_platform_isLittleEndian"),
+                ("osFamily", osFamilyType, "kk_platform_osFamily"),
+                ("cpuArchitecture", cpuArchitectureType, "kk_platform_cpuArchitecture"),
+                ("memoryModel", memoryModelType, "kk_platform_memoryModel"),
+            ]
+            for property in properties {
+                registerSyntheticPlatformObjectProperty(
+                    ownerSymbol: platformSymbol,
+                    name: property.name,
+                    propertyType: property.type,
+                    externalLinkName: property.link,
+                    symbols: symbols,
+                    interner: interner
+                )
+            }
             registerSyntheticSystemMember(
                 ownerSymbol: platformSymbol,
                 ownerType: platformType,

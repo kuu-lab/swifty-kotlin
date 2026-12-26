@@ -353,8 +353,9 @@ extension BuildASTPhase {
         }
 
         private func leanPrefixUnaryAction(current token: Token) -> UInt64 {
-            let input = [UInt64(2), prefixUnaryTokenWord(token), prefixUnaryTokenWord(peek(1))]
-            let action = requireLeanResult(LeanParser.prefixUnaryDispatch(input))
+            let action = requireLeanResult(LeanParser.prefixUnaryDispatch(
+                current: prefixUnaryTokenWord(token), next: prefixUnaryTokenWord(peek(1))
+            ))
             precondition(action <= 7, "Lean prefix unary dispatch returned a malformed action")
             return action
         }

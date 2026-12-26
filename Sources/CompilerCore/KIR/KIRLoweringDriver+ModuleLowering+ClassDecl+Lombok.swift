@@ -68,7 +68,7 @@ extension KIRLoweringDriver {
            let signature = sema.symbols.functionSignature(for: ctorSym)
         {
             let receiverType = signature.receiverType ?? sema.types.anyType
-            let selfParamSym = makeLombokReceiverParam(
+            let selfParamSym = makePluginSyntheticParam(
                 ownerFQName: sema.symbols.symbol(ctorSym)?.fqName ?? [],
                 shared: shared
             )
@@ -234,13 +234,13 @@ extension KIRLoweringDriver {
         let arena = shared.arena
         let interner = shared.interner
         let receiverType = signature.receiverType ?? sema.types.anyType
-        let selfParam = makeLombokReceiverParam(ownerFQName: sema.symbols.symbol(methodSymbol)?.fqName ?? [], shared: shared)
+        let selfParam = makePluginSyntheticParam(ownerFQName: sema.symbols.symbol(methodSymbol)?.fqName ?? [], shared: shared)
         let selfRef = arena.appendExpr(.symbolRef(selfParam), type: receiverType)
         var body: [KIRInstruction] = [
             .constValue(result: selfRef, value: .symbolRef(selfParam)),
         ]
 
-        if let offset = resolveFieldOffset(ownerClass: ownerClass, propertySymbol: propertySymbol, sema: sema) {
+        if let offset = resolvePluginPropertyOffset(ownerClass: ownerClass, propertySymbol: propertySymbol, sema: sema) {
             let offsetExpr = arena.appendExpr(.intLiteral(Int64(offset)), type: sema.types.intType)
             body.append(.constValue(result: offsetExpr, value: .intLiteral(Int64(offset))))
             let resultExpr = arena.appendTemporary(type: signature.returnType)
@@ -282,7 +282,7 @@ extension KIRLoweringDriver {
         let arena = shared.arena
         let interner = shared.interner
         let receiverType = signature.receiverType ?? sema.types.anyType
-        let selfParam = makeLombokReceiverParam(ownerFQName: sema.symbols.symbol(methodSymbol)?.fqName ?? [], shared: shared)
+        let selfParam = makePluginSyntheticParam(ownerFQName: sema.symbols.symbol(methodSymbol)?.fqName ?? [], shared: shared)
         let selfRef = arena.appendExpr(.symbolRef(selfParam), type: receiverType)
 
         var params = [KIRParameter(symbol: selfParam, type: receiverType)]
@@ -297,7 +297,7 @@ extension KIRLoweringDriver {
             .constValue(result: selfRef, value: .symbolRef(selfParam)),
         ]
         if params.count >= 2,
-           let offset = resolveFieldOffset(ownerClass: ownerClass, propertySymbol: propertySymbol, sema: sema)
+           let offset = resolvePluginPropertyOffset(ownerClass: ownerClass, propertySymbol: propertySymbol, sema: sema)
         {
             let valueParam = params[1]
             let valueRef = arena.appendExpr(.symbolRef(valueParam.symbol), type: valueParam.type)
@@ -342,7 +342,7 @@ extension KIRLoweringDriver {
         let arena = shared.arena
         let interner = shared.interner
         let receiverType = signature.receiverType ?? sema.types.anyType
-        let selfParam = makeLombokReceiverParam(ownerFQName: sema.symbols.symbol(methodSymbol)?.fqName ?? [], shared: shared)
+        let selfParam = makePluginSyntheticParam(ownerFQName: sema.symbols.symbol(methodSymbol)?.fqName ?? [], shared: shared)
         let selfRef = arena.appendExpr(.symbolRef(selfParam), type: receiverType)
         var params = [KIRParameter(symbol: selfParam, type: receiverType)]
         for (idx, paramType) in signature.parameterTypes.enumerated() {
@@ -355,7 +355,7 @@ extension KIRLoweringDriver {
         var body: [KIRInstruction] = [
             .constValue(result: selfRef, value: .symbolRef(selfParam)),
         ]
-        let newObj = emitAllocateLombokInstance(
+        let newObj = emitAllocatePluginNominalInstance(
             ownerSymbol: ownerClass,
             resultType: signature.returnType,
             sema: sema,
@@ -365,7 +365,7 @@ extension KIRLoweringDriver {
         )
 
         if let layout = sema.symbols.nominalLayout(for: ownerClass) {
-            let targetOffset = resolveFieldOffset(ownerClass: ownerClass, propertySymbol: propertySymbol, sema: sema)
+            let targetOffset = resolvePluginPropertyOffset(ownerClass: ownerClass, propertySymbol: propertySymbol, sema: sema)
             let uniqueOffsets = Set(layout.fieldOffsets.values).sorted()
             for offset in uniqueOffsets {
                 let offsetExpr = arena.appendExpr(.intLiteral(Int64(offset)), type: sema.types.intType)
@@ -423,7 +423,7 @@ extension KIRLoweringDriver {
         let interner = shared.interner
         let stringType = sema.types.stringType
         let receiverType = signature.receiverType ?? sema.types.anyType
-        let selfParam = makeLombokReceiverParam(ownerFQName: sema.symbols.symbol(methodSymbol)?.fqName ?? [], shared: shared)
+        let selfParam = makePluginSyntheticParam(ownerFQName: sema.symbols.symbol(methodSymbol)?.fqName ?? [], shared: shared)
         let selfRef = arena.appendExpr(.symbolRef(selfParam), type: receiverType)
         let ownerName = sema.symbols.symbol(ownerClass).map { interner.resolve($0.name) } ?? "Object"
 
@@ -461,7 +461,7 @@ extension KIRLoweringDriver {
 
             let propType = sema.symbols.propertyType(for: propID) ?? sema.types.anyType
             let propVal = arena.appendTemporary(type: propType)
-            if let offset = resolveFieldOffset(ownerClass: ownerClass, propertySymbol: propID, sema: sema) {
+            if let offset = resolvePluginPropertyOffset(ownerClass: ownerClass, propertySymbol: propID, sema: sema) {
                 let offsetExpr = arena.appendExpr(.intLiteral(Int64(offset)), type: sema.types.intType)
                 body.append(.constValue(result: offsetExpr, value: .intLiteral(Int64(offset))))
                 body.append(.call(
@@ -534,8 +534,8 @@ extension KIRLoweringDriver {
         let receiverType = signature.receiverType ?? sema.types.anyType
         let otherType = signature.parameterTypes.first ?? sema.types.nullableAnyType
 
-        let selfParam = makeLombokReceiverParam(ownerFQName: sema.symbols.symbol(methodSymbol)?.fqName ?? [], shared: shared)
-        let otherParam = signature.valueParameterSymbols.first ?? makeLombokReceiverParam(
+        let selfParam = makePluginSyntheticParam(ownerFQName: sema.symbols.symbol(methodSymbol)?.fqName ?? [], shared: shared)
+        let otherParam = signature.valueParameterSymbols.first ?? makePluginSyntheticParam(
             ownerFQName: sema.symbols.symbol(methodSymbol)?.fqName ?? [],
             paramName: "other",
             shared: shared
@@ -580,7 +580,7 @@ extension KIRLoweringDriver {
         body.append(.jumpIfEqual(lhs: isSameType, rhs: zeroExpr, target: falseLabel))
 
         for propID in properties {
-            guard let offset = resolveFieldOffset(ownerClass: ownerClass, propertySymbol: propID, sema: sema) else {
+            guard let offset = resolvePluginPropertyOffset(ownerClass: ownerClass, propertySymbol: propID, sema: sema) else {
                 continue
             }
             let propType = sema.symbols.propertyType(for: propID) ?? sema.types.anyType
@@ -660,7 +660,7 @@ extension KIRLoweringDriver {
         let interner = shared.interner
         let intType = sema.types.intType
         let receiverType = signature.receiverType ?? sema.types.anyType
-        let selfParam = makeLombokReceiverParam(ownerFQName: sema.symbols.symbol(methodSymbol)?.fqName ?? [], shared: shared)
+        let selfParam = makePluginSyntheticParam(ownerFQName: sema.symbols.symbol(methodSymbol)?.fqName ?? [], shared: shared)
         let selfRef = arena.appendExpr(.symbolRef(selfParam), type: receiverType)
 
         var body: [KIRInstruction] = [
@@ -669,7 +669,7 @@ extension KIRLoweringDriver {
 
         var accExpr: KIRExprID?
         for propID in properties {
-            guard let offset = resolveFieldOffset(ownerClass: ownerClass, propertySymbol: propID, sema: sema) else {
+            guard let offset = resolvePluginPropertyOffset(ownerClass: ownerClass, propertySymbol: propID, sema: sema) else {
                 continue
             }
             let propType = sema.symbols.propertyType(for: propID) ?? sema.types.anyType
@@ -754,7 +754,7 @@ extension KIRLoweringDriver {
         let arena = shared.arena
         let interner = shared.interner
         let receiverType = signature.receiverType ?? sema.types.anyType
-        let selfParam = makeLombokReceiverParam(ownerFQName: sema.symbols.symbol(methodSymbol)?.fqName ?? [], shared: shared)
+        let selfParam = makePluginSyntheticParam(ownerFQName: sema.symbols.symbol(methodSymbol)?.fqName ?? [], shared: shared)
         var params = [KIRParameter(symbol: selfParam, type: receiverType)]
         for (idx, paramType) in signature.parameterTypes.enumerated() {
             let pSym = signature.valueParameterSymbols.indices.contains(idx)
@@ -764,7 +764,7 @@ extension KIRLoweringDriver {
         }
 
         var body: [KIRInstruction] = []
-        let allocatedObj = emitAllocateLombokInstance(
+        let allocatedObj = emitAllocatePluginNominalInstance(
             ownerSymbol: targetClass,
             resultType: signature.returnType,
             sema: sema,
@@ -814,13 +814,13 @@ extension KIRLoweringDriver {
         let arena = shared.arena
         let interner = shared.interner
         let receiverType = signature.receiverType ?? sema.types.anyType
-        let selfParam = makeLombokReceiverParam(ownerFQName: sema.symbols.symbol(methodSymbol)?.fqName ?? [], shared: shared)
+        let selfParam = makePluginSyntheticParam(ownerFQName: sema.symbols.symbol(methodSymbol)?.fqName ?? [], shared: shared)
         let selfRef = arena.appendExpr(.symbolRef(selfParam), type: receiverType)
 
         var body: [KIRInstruction] = [
             .constValue(result: selfRef, value: .symbolRef(selfParam)),
         ]
-        let targetObj = emitAllocateLombokInstance(
+        let targetObj = emitAllocatePluginNominalInstance(
             ownerSymbol: targetClass,
             resultType: signature.returnType,
             sema: sema,
@@ -830,8 +830,8 @@ extension KIRLoweringDriver {
         )
 
         for pair in fieldPairs {
-            guard let builderOffset = resolveFieldOffset(ownerClass: builderClass, propertySymbol: pair.builderProp, sema: sema),
-                  let targetOffset = resolveFieldOffset(ownerClass: targetClass, propertySymbol: pair.targetProp, sema: sema)
+            guard let builderOffset = resolvePluginPropertyOffset(ownerClass: builderClass, propertySymbol: pair.builderProp, sema: sema),
+                  let targetOffset = resolvePluginPropertyOffset(ownerClass: targetClass, propertySymbol: pair.targetProp, sema: sema)
             else { continue }
             let propType = sema.symbols.propertyType(for: pair.targetProp) ?? sema.types.anyType
             let bOffsetExpr = arena.appendExpr(.intLiteral(Int64(builderOffset)), type: sema.types.intType)
@@ -866,39 +866,5 @@ extension KIRLoweringDriver {
             isInline: false
         )
         return arena.appendDecl(.function(kirFunc))
-    }
-
-    private func resolveFieldOffset(
-        ownerClass: SymbolID,
-        propertySymbol: SymbolID,
-        sema: SemaModule
-    ) -> Int? {
-        resolvePluginPropertyOffset(ownerClass: ownerClass, propertySymbol: propertySymbol, sema: sema)
-    }
-
-    private func makeLombokReceiverParam(
-        ownerFQName: [InternedString],
-        paramName: String = "$self",
-        shared: KIRLoweringSharedContext
-    ) -> SymbolID {
-        makePluginSyntheticParam(ownerFQName: ownerFQName, paramName: paramName, shared: shared)
-    }
-
-    private func emitAllocateLombokInstance(
-        ownerSymbol: SymbolID,
-        resultType: TypeID,
-        sema: SemaModule,
-        arena: KIRArena,
-        interner: StringInterner,
-        instructions: inout [KIRInstruction]
-    ) -> KIRExprID {
-        emitAllocatePluginNominalInstance(
-            ownerSymbol: ownerSymbol,
-            resultType: resultType,
-            sema: sema,
-            arena: arena,
-            interner: interner,
-            instructions: &instructions
-        )
     }
 }

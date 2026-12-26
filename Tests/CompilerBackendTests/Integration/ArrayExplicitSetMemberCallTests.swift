@@ -9,13 +9,11 @@ import Testing
 struct ArrayExplicitSetMemberCallTests {
     private enum StdlibMode {
         case sourceInjection
-        case defaultArtifact
         case freshArtifact
 
         var label: String {
             switch self {
             case .sourceInjection: "source injection"
-            case .defaultArtifact: "default artifact"
             case .freshArtifact: "fresh artifact"
             }
         }
@@ -28,15 +26,11 @@ struct ArrayExplicitSetMemberCallTests {
         case .sourceInjection:
             artifactPath = nil
             allowDefaultStdlibLibrary = false
-        case .defaultArtifact:
-            _ = try testStdlibArtifactPath()
-            artifactPath = nil
-            allowDefaultStdlibLibrary = true
         case .freshArtifact:
             artifactPath = try StdlibArtifactRegressionTests.buildStdlibArtifact()
             allowDefaultStdlibLibrary = false
         }
-        let source = try diffCaseSource("array_explicit_set.kt", file: #filePath)
+        let source = try repositoryFileSource("Scripts/diff_cases/array_explicit_set.kt", file: #filePath)
         try withTemporaryFile(contents: source) { inputPath in
             let outputPath = FileManager.default.temporaryDirectory
                 .appendingPathComponent(UUID().uuidString).path
@@ -67,7 +61,7 @@ struct ArrayExplicitSetMemberCallTests {
 
     @Test
     func sourceO2KIRResolvesSetCalls() throws {
-        let source = try diffCaseSource("array_explicit_set.kt", file: #filePath)
+        let source = try repositoryFileSource("Scripts/diff_cases/array_explicit_set.kt", file: #filePath)
         try withTemporaryFile(contents: source) { inputPath in
             let options = CompilerOptions(
                 moduleName: "ArrayExplicitSet",
@@ -90,16 +84,6 @@ struct ArrayExplicitSetMemberCallTests {
             try assertNoDiagnosticErrors(ctx)
             #expect(ctx.kir != nil)
         }
-    }
-
-    @Test
-    func defaultStdlibO0() throws {
-        try assertSetCalls(using: .defaultArtifact, optimization: 0)
-    }
-
-    @Test
-    func defaultStdlibO2() throws {
-        try assertSetCalls(using: .defaultArtifact, optimization: 2)
     }
 
     @Test

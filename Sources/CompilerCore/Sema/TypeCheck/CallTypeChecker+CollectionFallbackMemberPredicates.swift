@@ -1,6 +1,51 @@
 import RuntimeABI
 
 extension CallTypeChecker {
+    /// Source-backed List/Set callbacks and Sequence.forEach need ordinary applicability checks for
+    /// non-lambda arguments and unusual arities. Keep lambda contextual
+    /// inference and the stdlib-free compatibility path separate.
+    func requiresDeclaredCollectionCallbackShape(
+        named name: InternedString,
+        args: [CallArgument],
+        receiverType: TypeID,
+        ctx: TypeInferenceContext
+    ) -> Bool {
+        let sema = ctx.sema
+        let interner = ctx.interner
+        let names = KnownCompilerNames(interner: interner)
+        guard name == names.count || name == names.forEach else { return false }
+        let nominalReceiver = resolveClassTypeSymbol(sema.types.makeNonNullable(receiverType), sema: sema)
+        let hasSingleElement = nominalReceiver?.classType.args.count == 1
+        let isNominalSet = hasSingleElement && nominalReceiver?.symbol.fqName == names.kotlinCollectionsSetFQName
+        let isNominalSequenceForEach = name == names.forEach && hasSingleElement
+            && nominalReceiver?.symbol.fqName == names.kotlinSequenceFQName
+        guard ReceiverClassifier(sema: sema, interner: interner).isConcreteListLikeType(receiverType)
+            || isNominalSet || isNominalSequenceForEach
+        else { return false }
+        if name == names.count, args.isEmpty { return false }
+        if args.count == 1,
+           ctx.ast.arena.expr(args[0].expr)?.isLambdaOrCallableRef == true
+        {
+            return false
+        }
+        if isNominalSequenceForEach {
+            return sema.symbols.lookupAll(fqName: Array(names.kotlinSequenceFQName.dropLast()) + [name]).contains { candidate in
+                guard sema.symbols.isSourceBackedSymbol(candidate),
+                      !sema.symbols.isSyntheticStubSymbol(candidate),
+                      let signature = sema.symbols.functionSignature(for: candidate),
+                      let receiver = signature.receiverType,
+                      resolveClassTypeSymbol(receiver, sema: sema)?.symbol.fqName == names.kotlinSequenceFQName,
+                      signature.parameterTypes.count == 1,
+                      case .functionType = sema.types.kind(of: signature.parameterTypes[0])
+                else { return false }
+                return true
+            }
+        }
+        return sema.symbols.lookupAll(fqName: [
+            interner.intern("kotlin"), interner.intern("collections"), name,
+        ]).contains { sema.symbols.isSourceBackedSymbol($0) }
+    }
+
     func stdlibSurfaceOwnerKindsForCollectionFallback(
         isIterableReceiver: Bool,
         isListReceiver: Bool,
@@ -280,7 +325,7 @@ extension CallTypeChecker {
             return isMutableMapReceiver && argCount == 1
         case knownNames.minus:
             return (isListReceiver || isSetReceiver) && argCount == 1
-        case knownNames.foldRight, knownNames.foldIndexed, knownNames.foldRightIndexed:
+        case knownNames.foldIndexed:
             return argCount == 2
         case knownNames.reduceRight, knownNames.reduceRightIndexed, knownNames.reduceRightIndexedOrNull, knownNames.reduceRightOrNull, knownNames.reduceIndexed:
             return argCount == 1
@@ -291,7 +336,9 @@ extension CallTypeChecker {
         case knownNames.count:
             return argCount == 0 || argCount == 1
         default:
-            return true
+            // A cataloged Sequence fallback cannot borrow an unregistered arity.
+            // Real overloads with other signatures use normal resolution.
+            return !isSequenceReceiver || surfaceSpecs.isEmpty
         }
     }
 
@@ -571,5 +618,32 @@ extension CallTypeChecker {
             nullability: .nonNull
         )))
         return sema.types.isSubtype(argumentType, randomType)
+    }
+
+    /// Typed named reduction values must preserve the declared S/T accumulator
+    /// constraints instead of replacing S with the receiver element type.
+    func requiresDeclaredSequenceReductionValue(
+        named name: InternedString, args: [CallArgument], receiverType: TypeID,
+        ctx: TypeInferenceContext
+    ) -> Bool {
+        let sema = ctx.sema
+        let names = KnownCompilerNames(interner: ctx.interner)
+        guard name == names.reduce || name == names.reduceOrNull
+                || name == names.reduceIndexed || name == names.reduceIndexedOrNull,
+              args.count == 1, case .nameRef = ctx.ast.arena.expr(args[0].expr),
+              let (receiver, owner) = resolveClassTypeSymbol(sema.types.makeNonNullable(receiverType), sema: sema),
+              receiver.args.count == 1, owner.fqName == names.kotlinSequenceFQName
+        else { return false }
+        return sema.symbols.lookupAll(fqName: Array(names.kotlinSequenceFQName.dropLast()) + [name]).contains { candidate in
+            guard sema.symbols.isSourceBackedSymbol(candidate),
+                  !sema.symbols.isSyntheticStubSymbol(candidate),
+                  let signature = sema.symbols.functionSignature(for: candidate),
+                  let receiver = signature.receiverType,
+                  resolveClassTypeSymbol(receiver, sema: sema)?.symbol.fqName == names.kotlinSequenceFQName,
+                  signature.parameterTypes.count == 1,
+                  case .functionType = sema.types.kind(of: signature.parameterTypes[0])
+            else { return false }
+            return true
+        }
     }
 }
