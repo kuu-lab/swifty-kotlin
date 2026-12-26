@@ -302,6 +302,24 @@ private fun caseSequenceDrop() {
 
 private fun caseSequenceElementAtOrElse() {
     println(sequenceOf(10, 20, 30).elementAtOrElse(4) { it * 10 })
+    fun probe(index: Int) {
+        val trace = mutableListOf<String>()
+        val source = Sequence { trace.add("iterator"); listOf(4, 5).iterator() }
+        val captured: Int
+        val result = source.elementAtOrElse(index) {
+            captured = it * 10
+            trace.add("default:$captured")
+            captured
+        }
+        println("$index:$result:$trace")
+    }
+    probe(-1)
+    probe(0)
+    probe(2)
+    println(sequenceOf<Int?>(null, 1).elementAtOrElse(0) { error("Unexpected default") })
+    val constrained = sequenceOf(1).constrainOnce()
+    println(constrained.elementAtOrElse(-1) { 7 })
+    println(constrained.elementAtOrElse(0) { error("Unexpected default") })
 }
 
 private fun caseSequenceDropWhile() {
@@ -698,6 +716,41 @@ private fun caseSequenceFindShortCircuit() {
 private fun caseSequenceFindLastRuntime() {
     val lastEven = sequenceOf(1, 2, 3, 4, 5).findLast { value -> value % 2 == 0 }
     println(lastEven)
+    val trace = mutableListOf<String>()
+    val source = object : Sequence<Int?> {
+        override fun iterator(): Iterator<Int?> {
+            trace.add("iterator")
+            val values = listOf(1, null, 3)
+            var index = 0
+            return object : Iterator<Int?> {
+                override fun hasNext(): Boolean {
+                    trace.add("has:$index")
+                    return index < values.size
+                }
+                override fun next(): Int? {
+                    trace.add("next:$index")
+                    return values[index++]
+                }
+            }
+        }
+    }
+    println(source.find { trace.add("predicate:$it"); it == null })
+    println(trace.joinToString(","))
+    trace.clear()
+    println(source.findLast { trace.add("predicate:$it"); it != 1 })
+    println(trace.joinToString(","))
+    println(sequenceFindNonLocalReturn(source))
+    println(sequenceFindLastNonLocalReturn(source))
+}
+
+private fun sequenceFindNonLocalReturn(source: Sequence<Int?>): Int {
+    source.find { if (it == null) return 42; false }
+    return -1
+}
+
+private fun sequenceFindLastNonLocalReturn(source: Sequence<Int?>): Int {
+    source.findLast { if (it == null) return 43; false }
+    return -1
 }
 
 private fun caseObjectLiteralIteratorMutatesOuterReceiverProperties() {
@@ -952,6 +1005,72 @@ private fun caseEdgeSequenceMinus() {
     } catch (_: IllegalStateException) {
         println("right-hand sequence already consumed")
     }
+
+    val effectTrace = mutableListOf<String>()
+    var removeValue = 2
+    val effectful = object : Iterable<Int> {
+        override fun iterator(): Iterator<Int> {
+            effectTrace.add("iterable:$removeValue")
+            return listOf(removeValue).iterator()
+        }
+    }
+    val lazyRemoval = sequenceOf(1, 2, 3).minus(elements = effectful)
+    println("created:$effectTrace")
+    println(lazyRemoval.toList())
+    removeValue = 3
+    println(lazyRemoval.toList())
+    println(effectTrace)
+
+    val live = mutableListOf(2)
+    val liveRemoval = sequenceOf(1, 2, 3).minus(elements = live)
+    live[0] = 1
+    println(liveRemoval.toList())
+    val liveIterator = liveRemoval.iterator()
+    live[0] = 2
+    println(liveIterator.next())
+    println(liveIterator.next())
+    println(liveIterator.hasNext())
+
+    val containsTrace = mutableListOf<String>()
+    val custom = object : Collection<Int> {
+        override val size: Int get() = 1
+        override fun isEmpty(): Boolean = false
+        override fun iterator(): Iterator<Int> {
+            containsTrace.add("iterator")
+            return listOf(99).iterator()
+        }
+        override fun contains(element: Int): Boolean {
+            containsTrace.add("contains:$element")
+            return element == 2
+        }
+        override fun containsAll(elements: Collection<Int>): Boolean = elements.all { contains(it) }
+    }
+    val customRemoval = sequenceOf(1, 2, 3).minus(elements = custom)
+    println(containsTrace)
+    println(customRemoval.toList())
+    println(containsTrace)
+
+    val emptyRhsSource = sequenceOf(1).constrainOnce()
+    val emptyRhs = emptyRhsSource.minus(elements = emptyList<Int>())
+    println(emptyRhs === emptyRhsSource)
+    println(emptyRhs.toList())
+    println(sequenceOf<Int?>(null, 1, null).minus(elements = listOf<Int?>(null)).toList())
+
+    val equalityTrace = mutableListOf<String>()
+    class AsymmetricValue(val label: String, val accepts: Boolean) {
+        override fun equals(other: Any?): Boolean {
+            if (other !is AsymmetricValue) return false
+            equalityTrace.add("$label:${other.label}")
+            return accepts
+        }
+        override fun hashCode(): Int = 0
+    }
+    val stored = AsymmetricValue("stored", false)
+    val matching = AsymmetricValue("matching", true)
+    val nonmatching = AsymmetricValue("nonmatching", false)
+    val asymmetric = sequenceOf(matching, nonmatching).minus(elements = mutableListOf(stored))
+    println(asymmetric.map { it.label }.toList())
+    println(equalityTrace)
 }
 
 private class SequenceMinusEqualityValue(val key: Int, val label: String, val calls: MutableList<String>) {
@@ -1911,6 +2030,22 @@ private fun caseEdgeSequenceAssociateByToRuntime() {
     println(dest[4])
 }
 
+private class SequenceKeyGroupByToPutProbe(
+    private val fail: Boolean,
+    private val backing: MutableMap<Int, MutableList<Int>> = mutableMapOf()
+) : MutableMap<Int, MutableList<Int>> by backing {
+    val snapshots = mutableListOf<List<Int>>()
+    var captured: MutableList<Int>? = null
+
+    override fun put(key: Int, value: MutableList<Int>): MutableList<Int>? {
+        snapshots.add(value.toList())
+        captured = value
+        if (fail) throw IllegalStateException("put-stop")
+        value.add(99)
+        return backing.put(key, value)
+    }
+}
+
 private fun caseEdgeSequenceAssociateWithToRuntime() {
     val src = sequenceOf(1, 2, 3)
     val dest = mutableMapOf<Int, Int>()
@@ -1920,12 +2055,42 @@ private fun caseEdgeSequenceAssociateWithToRuntime() {
     println(dest[3])
 }
 
+private fun escapeSequenceValueGroupDestination(destination: MutableMap<Int, MutableList<String>>): Int {
+    sequenceOf(1, 2).groupByTo(destination, { it }, { return it })
+    return -1
+}
+
 private fun caseEdgeSequenceGroupByToRuntime() {
+    val putProbe = SequenceKeyGroupByToPutProbe(false)
+    val putResult = sequenceOf(1, 3).groupByTo(putProbe) { it % 2 }
+    println("sequence key put=${putProbe.snapshots}:${putProbe[1]}:${putResult === putProbe}")
+    val failingPutProbe = SequenceKeyGroupByToPutProbe(true)
+    try {
+        sequenceOf(1, 3).groupByTo(failingPutProbe) { it % 2 }
+    } catch (error: IllegalStateException) {
+        println("${error.message}:${failingPutProbe.snapshots}:${failingPutProbe.captured}")
+    }
     val src = sequenceOf(1, 2, 3, 4, 5)
     val dest = mutableMapOf<String, MutableList<Int>>()
     src.groupByTo(dest) { if (it % 2 == 0) "even" else "odd" }
     println(dest["even"])
     println(dest["odd"])
+    val transformedDestination = mutableMapOf<Int, MutableList<String>>(0 to mutableListOf("seed"))
+    val transformTrace = mutableListOf<String>()
+    val transformedResult = sequenceOf(1, 2, 3).groupByTo(transformedDestination, { it % 2 }, { value ->
+        transformTrace.add("$value:${transformedDestination[value % 2]}")
+        "v$value"
+    })
+    println("sequence groupByTo=$transformedDestination:${transformedResult === transformedDestination}:$transformTrace")
+    val failedDestination = mutableMapOf<Int, MutableList<String>>()
+    try {
+        sequenceOf(1, 2).groupByTo(failedDestination, { it }, { throw IllegalStateException("value-stop") })
+    } catch (error: IllegalStateException) {
+        println("${error.message}:$failedDestination")
+    }
+    val escapedDestination = mutableMapOf<Int, MutableList<String>>()
+    val escapedValue = escapeSequenceValueGroupDestination(escapedDestination)
+    println("sequence escape=$escapedValue:$escapedDestination")
 }
 
 private fun caseEdgeSequenceMapToStringDestination() {
@@ -2293,6 +2458,14 @@ private fun case_sequence_plus_minus_collection_inputs() {
     println(values.plus(3).toList())
     println(values.plusElement(3).toList())
     println(values.plus(setOf(3, 4)).toList())
+    val namedArray: Sequence<Int> = values.plus(elements = arrayOf(3, 4))
+    val iterable: Iterable<Int> = listOf(5, 6)
+    val namedIterable: Sequence<Int> = values.plus(elements = iterable)
+    val namedSequence: Sequence<Int> = values.plus(elements = sequenceOf(7, 8))
+    println(namedArray.toList())
+    println(namedIterable.toList())
+    println(namedSequence.toList())
+    println(values.plus(element = 9).toList())
 
     println(sequenceOf(1, 2, 2, 3).minus(2).toList())
     println(sequenceOf(1, 2, 2, 3).minusElement(2).toList())
@@ -2302,6 +2475,81 @@ private fun case_sequence_plus_minus_collection_inputs() {
     println(sequenceOf(1, 2, 2, 3).minus(elements = arrayOf(2)).toList())
     println(sequenceOf(1, 2, 2, 3).minus(sequenceOf(2)).toList())
     println(sequenceOf(1, 2, 2, 3).minus(setOf(2)).toList())
+
+    val sequenceRemovalTrace = mutableListOf<String>()
+    var removedValue = 2
+    val removalSource = Sequence {
+        sequenceRemovalTrace.add("source-iterator")
+        listOf(1, 2, 3).iterator()
+    }
+    val removalValues = Sequence {
+        sequenceRemovalTrace.add("rhs-iterator:$removedValue")
+        listOf(removedValue).iterator()
+    }.onEach { sequenceRemovalTrace.add("rhs-next:$it") }
+    val sequenceRemoval = removalSource.minus(elements = removalValues)
+    println(sequenceRemovalTrace)
+    println(sequenceRemoval.toList())
+    removedValue = 3
+    println(sequenceRemoval.toList())
+    println(sequenceRemovalTrace)
+
+    val consumedRemoval = removalSource.minus(elements = sequenceOf(2).constrainOnce())
+    println(consumedRemoval.toList())
+    try {
+        consumedRemoval.iterator()
+        println("unexpected")
+    } catch (_: IllegalStateException) {
+        println("rhs-consumed")
+    }
+    sequenceRemovalTrace.clear()
+    val failingRemoval = removalSource.minus(elements = sequence<Int> {
+        sequenceRemovalTrace.add("rhs-start")
+        yield(2)
+        sequenceRemovalTrace.add("rhs-failure")
+        throw IllegalStateException("rhs")
+    })
+    try {
+        failingRemoval.iterator()
+        println("unexpected")
+    } catch (error: IllegalStateException) {
+        println(error.message)
+    }
+    println(sequenceRemovalTrace)
+    sequenceRemovalTrace.clear()
+    val failingSource = Sequence<Int> {
+        sequenceRemovalTrace.add("source-failure")
+        throw IllegalStateException("source")
+    }.minus(elements = sequenceOf(2).onEach { sequenceRemovalTrace.add("rhs-next:$it") })
+    try {
+        failingSource.iterator()
+        println("unexpected")
+    } catch (error: IllegalStateException) {
+        println(error.message)
+    }
+    println(sequenceRemovalTrace)
+
+    println(sequenceOf<Int?>(null, 1, null, 2, 1).minus(elements = sequenceOf<Int?>(null, 1, 1)).toList())
+    val emptyRemovalSource = sequenceOf(1).constrainOnce()
+    val emptySequenceRemoval = emptyRemovalSource.minus(elements = emptySequence<Int>())
+    println(emptySequenceRemoval === emptyRemovalSource)
+    println(emptySequenceRemoval.toList())
+
+    val sequenceEqualityTrace = mutableListOf<String>()
+    class SequenceRemovalValue(val label: String, val accepts: Boolean) {
+        override fun equals(other: Any?): Boolean {
+            if (other !is SequenceRemovalValue) return false
+            sequenceEqualityTrace.add("$label:${other.label}")
+            return accepts
+        }
+        override fun hashCode(): Int = 0
+    }
+    val removalStored = SequenceRemovalValue("stored", false)
+    val removalMatching = SequenceRemovalValue("matching", true)
+    val removalNonmatching = SequenceRemovalValue("nonmatching", false)
+    val asymmetricRemoval = sequenceOf(removalMatching, removalNonmatching)
+        .minus(elements = sequenceOf(removalStored))
+    println(asymmetricRemoval.map { it.label }.toList())
+    println(sequenceEqualityTrace)
 
     // The selected element overload must not flatten collection-valued T.
     val nestedList: Sequence<List<Int>> = sequenceOf(listOf(1))

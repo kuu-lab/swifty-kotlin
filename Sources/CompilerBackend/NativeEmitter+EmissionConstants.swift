@@ -1,9 +1,3 @@
-#if canImport(Darwin)
-    import Darwin
-#elseif canImport(Glibc)
-    import Glibc
-#endif
-
 import CompilerCore
 
 extension NativeEmitter {
@@ -421,20 +415,12 @@ extension NativeEmitter {
             return bindings.constInt(state.int64Type, value: UInt64(bitPattern: number), signExtend: true) ?? state.zeroValue
         case let .longLiteral(number):
             return bindings.constInt(state.int64Type, value: UInt64(bitPattern: number), signExtend: true) ?? state.zeroValue
-        case let .uintLiteral(number):
-            return bindings.constInt(state.int64Type, value: number, signExtend: false) ?? state.zeroValue
-        case let .ulongLiteral(number):
+        case let .uintLiteral(number), let .ulongLiteral(number):
             return bindings.constInt(state.int64Type, value: number, signExtend: false) ?? state.zeroValue
         case let .floatLiteral(value):
-            var f = Float(value)
-            var bits: UInt32 = 0
-            memcpy(&bits, &f, MemoryLayout<UInt32>.size)
-            return bindings.constInt(state.int64Type, value: UInt64(bits)) ?? state.zeroValue
+            return bindings.constInt(state.int64Type, value: UInt64(Float(value).bitPattern)) ?? state.zeroValue
         case let .doubleLiteral(value):
-            var d = value
-            var bits: UInt64 = 0
-            memcpy(&bits, &d, MemoryLayout<UInt64>.size)
-            return bindings.constInt(state.int64Type, value: bits) ?? state.zeroValue
+            return bindings.constInt(state.int64Type, value: value.bitPattern) ?? state.zeroValue
         case let .charLiteral(scalar):
             return bindings.constInt(state.int64Type, value: UInt64(scalar)) ?? state.zeroValue
         case let .boolLiteral(value):

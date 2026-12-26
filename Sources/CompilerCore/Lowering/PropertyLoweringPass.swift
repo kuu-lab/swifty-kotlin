@@ -130,15 +130,9 @@ final class PropertyLoweringPass: LoweringPass {
                     {
                         let toExpr = module.arena.expr(to)
                         if case let .symbolRef(targetSym) = toExpr,
-                           sema.symbols.symbol(targetSym)?.kind == .backingField
+                           sema.symbols.symbol(targetSym)?.kind == .backingField,
+                           let baseSymbol = self.propertySymbolForBackingField(targetSym, sema: sema)
                         {
-                            let propSym = self.propertySymbolForBackingField(
-                                targetSym, sema: sema
-                            )
-                            guard let baseSymbol = propSym else {
-                                loweredBody.append(instruction)
-                                continue
-                            }
                             let setterSymbol = SyntheticSymbolScheme.propertySetterAccessorSymbol(for: baseSymbol)
                             // If the current function IS one of this property's
                             // own accessors, keep the original copy: Kotlin's
@@ -151,10 +145,6 @@ final class PropertyLoweringPass: LoweringPass {
                             // run the setter's transformation logic a second
                             // time on every read.
                             let getterSymbol = SyntheticSymbolScheme.propertyGetterAccessorSymbol(for: baseSymbol)
-                            if function.symbol == setterSymbol || function.symbol == getterSymbol {
-                                loweredBody.append(instruction)
-                                continue
-                            }
                             // No setter accessor function was actually emitted
                             // for this property — e.g. a `val` with an explicit
                             // backing field (Kotlin 2.0), or a `var` whose only
@@ -166,26 +156,27 @@ final class PropertyLoweringPass: LoweringPass {
                             // backing field copy. This check must not be gated
                             // on mutability: a mutable property can lack a
                             // setter accessor just as easily as an immutable one.
-                            if !emittedFunctionSymbols.contains(setterSymbol) {
-                                loweredBody.append(instruction)
+                            if function.symbol != setterSymbol,
+                               function.symbol != getterSymbol,
+                               emittedFunctionSymbols.contains(setterSymbol)
+                            {
+                                // Member property setter accessors are synthesized
+                                // with signature (receiver, value) -> Unit (see
+                                // lowerAccessorBody), so calling one from outside its
+                                // own body — e.g. this rewrite of the constructor's
+                                // field-initializer copy, or of a getter body that
+                                // caches into `field` — must forward that enclosing
+                                // function's own receiver parameter alongside the
+                                // value. Top-level properties have no receiver.
+                                let callArguments = self.setterCallArguments(
+                                    from: from, propertySymbol: baseSymbol, function: function,
+                                    sema: sema, arena: module.arena, loweredBody: &loweredBody
+                                )
+                                loweredBody.append(
+                                    .call(symbol: setterSymbol, callee: setterName, arguments: callArguments, result: nil, canThrow: false)
+                                )
                                 continue
                             }
-                            // Member property setter accessors are synthesized
-                            // with signature (receiver, value) -> Unit (see
-                            // lowerAccessorBody), so calling one from outside its
-                            // own body — e.g. this rewrite of the constructor's
-                            // field-initializer copy, or of a getter body that
-                            // caches into `field` — must forward that enclosing
-                            // function's own receiver parameter alongside the
-                            // value. Top-level properties have no receiver.
-                            let callArguments = self.setterCallArguments(
-                                from: from, propertySymbol: baseSymbol, function: function,
-                                sema: sema, arena: module.arena, loweredBody: &loweredBody
-                            )
-                            loweredBody.append(
-                                .call(symbol: setterSymbol, callee: setterName, arguments: callArguments, result: nil, canThrow: false)
-                            )
-                            continue
                         }
                     }
                     loweredBody.append(instruction)
@@ -206,9 +197,9 @@ final class PropertyLoweringPass: LoweringPass {
                         loweredBody.append(instruction)
                         continue
                     }
-                    let accessorSymbol = isSetter
-                        ? SyntheticSymbolScheme.propertySetterAccessorSymbol(for: propSymbol)
-                        : SyntheticSymbolScheme.propertyGetterAccessorSymbol(for: propSymbol)
+                    let accessorSymbol = SyntheticSymbolScheme.propertyAccessorSymbol(
+                        for: propSymbol, kind: isSetter ? .setter : .getter
+                    )
                     if function.symbol == accessorSymbol {
                         loweredBody.append(instruction)
                         continue
@@ -238,9 +229,9 @@ final class PropertyLoweringPass: LoweringPass {
                    let symInfo = sema.symbols.symbol(sym),
                    symInfo.kind == .property || symInfo.kind == .backingField
                 {
-                    let accessorSymbol = isSetter
-                        ? SyntheticSymbolScheme.propertySetterAccessorSymbol(for: sym)
-                        : SyntheticSymbolScheme.propertyGetterAccessorSymbol(for: sym)
+                    let accessorSymbol = SyntheticSymbolScheme.propertyAccessorSymbol(
+                        for: sym, kind: isSetter ? .setter : .getter
+                    )
                     loweredBody.append(
                         .call(
                             symbol: accessorSymbol,

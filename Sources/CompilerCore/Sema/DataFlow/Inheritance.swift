@@ -653,6 +653,45 @@ extension DataFlowSemaPhase {
         return candidates
     }
 
+    private func firstVisibleNominalInScopesAndImports(
+        path: [InternedString],
+        currentPackage: [InternedString],
+        imports: [ImportDecl],
+        enclosingClassScopes: [[InternedString]],
+        symbols: SymbolTable,
+        firstVisibleNominal: ([InternedString]) -> SymbolID?
+    ) -> SymbolID? {
+        let scopeCandidatePaths = Set(enclosingClassScopes.map { $0 + path })
+        for scope in enclosingClassScopes.reversed() {
+            if let symbol = firstVisibleNominal(scope + path) {
+                return symbol
+            }
+            if let scopeSymbol = firstVisibleNominal(scope),
+               let member = inheritedMemberClassifierSymbol(
+                   path: path,
+                   owner: scopeSymbol,
+                   symbols: symbols
+               ) {
+                return member
+            }
+        }
+
+        let candidatePaths = inheritanceCandidatePaths(
+            for: path,
+            currentPackage: currentPackage,
+            imports: imports,
+            enclosingClassScopes: enclosingClassScopes,
+            symbols: symbols
+        )
+
+        for candidatePath in candidatePaths where !scopeCandidatePaths.contains(candidatePath) {
+            if let symbol = firstVisibleNominal(candidatePath) {
+                return symbol
+            }
+        }
+        return nil
+    }
+
     private func resolveNominalSymbolAndTypeArgs(
         _ typeRefID: TypeRefID,
         currentPackage: [InternedString],
@@ -683,10 +722,9 @@ extension DataFlowSemaPhase {
             guard contextReceiverRefIDs.isEmpty else {
                 return nil
             }
-            var paramTypes: [TypeID] = []
-            if let receiverRefID {
-                guard let receiverType = resolveTypeRefForInheritance(
-                    receiverRefID, currentPackage: currentPackage,
+            func resolve(_ ref: TypeRefID) -> TypeID? {
+                resolveTypeRefForInheritance(
+                    ref, currentPackage: currentPackage,
                     imports: imports,
                     enclosingTypeParameters: enclosingTypeParameters,
                     enclosingClassScopes: enclosingClassScopes,
@@ -695,34 +733,18 @@ extension DataFlowSemaPhase {
                     candidateIsVisible: candidateIsVisible,
                     diagnostics: diagnostics,
                     usageRange: usageRange
-                ) else { return nil }
+                )
+            }
+            var paramTypes: [TypeID] = []
+            if let receiverRefID {
+                guard let receiverType = resolve(receiverRefID) else { return nil }
                 paramTypes.append(receiverType)
             }
             for paramRef in paramRefIDs {
-                guard let paramType = resolveTypeRefForInheritance(
-                    paramRef, currentPackage: currentPackage,
-                    imports: imports,
-                    enclosingTypeParameters: enclosingTypeParameters,
-                    enclosingClassScopes: enclosingClassScopes,
-                    ast: ast,
-                    symbols: symbols, types: types, interner: interner,
-                    candidateIsVisible: candidateIsVisible,
-                    diagnostics: diagnostics,
-                    usageRange: usageRange
-                ) else { return nil }
+                guard let paramType = resolve(paramRef) else { return nil }
                 paramTypes.append(paramType)
             }
-            guard let returnType = resolveTypeRefForInheritance(
-                returnRefID, currentPackage: currentPackage,
-                imports: imports,
-                enclosingTypeParameters: enclosingTypeParameters,
-                enclosingClassScopes: enclosingClassScopes,
-                ast: ast,
-                symbols: symbols, types: types, interner: interner,
-                candidateIsVisible: candidateIsVisible,
-                diagnostics: diagnostics,
-                usageRange: usageRange
-            ) else { return nil }
+            guard let returnType = resolve(returnRefID) else { return nil }
             let functionSymbol: SymbolID?
             if isSuspend {
                 functionSymbol = types.suspendFunctionNInterfaceSymbols[paramTypes.count]
@@ -827,33 +849,15 @@ extension DataFlowSemaPhase {
         // `Outer.I`, which no `scope + path` child lookup can express
         // (KUU-3250). Innermost scope first, matching the candidate tier
         // order below.
-        let scopeCandidatePaths = Set(enclosingClassScopes.map { $0 + path })
-        for scope in enclosingClassScopes.reversed() {
-            if let symbol = firstVisibleNominal(at: scope + path) {
-                return resolvedSupertype(symbol)
-            }
-            if let scopeSymbol = firstVisibleNominal(at: scope),
-               let member = inheritedMemberClassifierSymbol(
-                   path: path,
-                   owner: scopeSymbol,
-                   symbols: symbols
-               ) {
-                return resolvedSupertype(member)
-            }
-        }
-
-        let candidatePaths = inheritanceCandidatePaths(
-            for: path,
+        if let symbol = firstVisibleNominalInScopesAndImports(
+            path: path,
             currentPackage: currentPackage,
             imports: imports,
             enclosingClassScopes: enclosingClassScopes,
-            symbols: symbols
-        )
-
-        for candidatePath in candidatePaths where !scopeCandidatePaths.contains(candidatePath) {
-            if let symbol = firstVisibleNominal(at: candidatePath) {
-                return resolvedSupertype(symbol)
-            }
+            symbols: symbols,
+            firstVisibleNominal: firstVisibleNominal(at:)
+        ) {
+            return resolvedSupertype(symbol)
         }
 
         do {
@@ -1081,67 +1085,37 @@ extension DataFlowSemaPhase {
         var result: [TypeArg] = []
         result.reserveCapacity(argRefs.count)
         for argRef in argRefs {
+            let innerRef: TypeRefID
+            let wrap: (TypeID) -> TypeArg
             switch argRef {
-            case let .invariant(innerRef):
-                guard let resolved = resolveTypeRefForInheritance(
-                    innerRef,
-                    currentPackage: currentPackage,
-                    imports: imports,
-                    enclosingTypeParameters: enclosingTypeParameters,
-                    enclosingClassScopes: enclosingClassScopes,
-                    ast: ast,
-                    symbols: symbols,
-                    types: types,
-                    interner: interner,
-                    reportUnresolved: reportUnresolved,
-                    candidateIsVisible: candidateIsVisible,
-                    diagnostics: diagnostics,
-                    usageRange: usageRange
-                ) else {
-                    return []
-                }
-                result.append(.invariant(resolved))
-            case let .out(innerRef):
-                guard let resolved = resolveTypeRefForInheritance(
-                    innerRef,
-                    currentPackage: currentPackage,
-                    imports: imports,
-                    enclosingTypeParameters: enclosingTypeParameters,
-                    enclosingClassScopes: enclosingClassScopes,
-                    ast: ast,
-                    symbols: symbols,
-                    types: types,
-                    interner: interner,
-                    reportUnresolved: reportUnresolved,
-                    candidateIsVisible: candidateIsVisible,
-                    diagnostics: diagnostics,
-                    usageRange: usageRange
-                ) else {
-                    return []
-                }
-                result.append(.out(resolved))
-            case let .in(innerRef):
-                guard let resolved = resolveTypeRefForInheritance(
-                    innerRef,
-                    currentPackage: currentPackage,
-                    imports: imports,
-                    enclosingTypeParameters: enclosingTypeParameters,
-                    enclosingClassScopes: enclosingClassScopes,
-                    ast: ast,
-                    symbols: symbols,
-                    types: types,
-                    interner: interner,
-                    reportUnresolved: reportUnresolved,
-                    candidateIsVisible: candidateIsVisible,
-                    diagnostics: diagnostics,
-                    usageRange: usageRange
-                ) else {
-                    return []
-                }
-                result.append(.in(resolved))
+            case let .invariant(ref):
+                (innerRef, wrap) = (ref, TypeArg.invariant)
+            case let .out(ref):
+                (innerRef, wrap) = (ref, TypeArg.out)
+            case let .in(ref):
+                (innerRef, wrap) = (ref, TypeArg.in)
             case .star:
                 result.append(.star)
+                continue
             }
+            guard let resolved = resolveTypeRefForInheritance(
+                innerRef,
+                currentPackage: currentPackage,
+                imports: imports,
+                enclosingTypeParameters: enclosingTypeParameters,
+                enclosingClassScopes: enclosingClassScopes,
+                ast: ast,
+                symbols: symbols,
+                types: types,
+                interner: interner,
+                reportUnresolved: reportUnresolved,
+                candidateIsVisible: candidateIsVisible,
+                diagnostics: diagnostics,
+                usageRange: usageRange
+            ) else {
+                return []
+            }
+            result.append(wrap(resolved))
         }
         return result
     }
@@ -1264,31 +1238,15 @@ extension DataFlowSemaPhase {
                 }
                 return nil
             }
-            let scopeCandidatePaths = Set(enclosingClassScopes.map { $0 + path })
-            for scope in enclosingClassScopes.reversed() {
-                if let nominalSymbol = firstVisibleNominal(at: scope + path) {
-                    return resolvedType(nominalSymbol)
-                }
-                if let scopeSymbol = firstVisibleNominal(at: scope),
-                   let member = inheritedMemberClassifierSymbol(
-                       path: path,
-                       owner: scopeSymbol,
-                       symbols: symbols
-                   ) {
-                    return resolvedType(member)
-                }
-            }
-            let candidatePaths = inheritanceCandidatePaths(
-                for: path,
+            if let nominalSymbol = firstVisibleNominalInScopesAndImports(
+                path: path,
                 currentPackage: currentPackage,
                 imports: imports,
                 enclosingClassScopes: enclosingClassScopes,
-                symbols: symbols
-            )
-            for candidatePath in candidatePaths where !scopeCandidatePaths.contains(candidatePath) {
-                if let nominalSymbol = firstVisibleNominal(at: candidatePath) {
-                    return resolvedType(nominalSymbol)
-                }
+                symbols: symbols,
+                firstVisibleNominal: firstVisibleNominal(at:)
+            ) {
+                return resolvedType(nominalSymbol)
             }
             // Resolve built-in/primitive type names first so they take precedence
             // over the default-import packages (e.g. `Int` is the primitive Int,
@@ -1412,74 +1370,35 @@ extension DataFlowSemaPhase {
         usageRange: SourceRange? = nil
     ) -> TypeID? {
         let nullability: Nullability = nullable ? .nullable : .nonNull
-        var contextReceiverTypes: [TypeID] = []
-        for contextReceiverRef in contextReceiverRefIDs {
-            guard let contextReceiverType = resolveTypeRefForInheritance(
-                contextReceiverRef,
-                currentPackage: currentPackage,
+        func resolve(_ ref: TypeRefID) -> TypeID? {
+            resolveTypeRefForInheritance(
+                ref, currentPackage: currentPackage,
                 imports: imports,
                 enclosingTypeParameters: enclosingTypeParameters,
                 enclosingClassScopes: enclosingClassScopes,
                 ast: ast,
-                symbols: symbols,
-                types: types,
-                interner: interner,
+                symbols: symbols, types: types, interner: interner,
                 candidateIsVisible: candidateIsVisible,
                 diagnostics: diagnostics,
                 usageRange: usageRange
-            ) else { return nil }
+            )
+        }
+        var contextReceiverTypes: [TypeID] = []
+        for contextReceiverRef in contextReceiverRefIDs {
+            guard let contextReceiverType = resolve(contextReceiverRef) else { return nil }
             contextReceiverTypes.append(contextReceiverType)
         }
         var receiverType: TypeID?
         if let receiverRefID {
-            guard let resolved = resolveTypeRefForInheritance(
-                receiverRefID,
-                currentPackage: currentPackage,
-                imports: imports,
-                enclosingTypeParameters: enclosingTypeParameters,
-                enclosingClassScopes: enclosingClassScopes,
-                ast: ast,
-                symbols: symbols,
-                types: types,
-                interner: interner,
-                candidateIsVisible: candidateIsVisible,
-                diagnostics: diagnostics,
-                usageRange: usageRange
-            ) else { return nil }
+            guard let resolved = resolve(receiverRefID) else { return nil }
             receiverType = resolved
         }
         var paramTypes: [TypeID] = []
         for paramRef in paramRefIDs {
-            guard let paramType = resolveTypeRefForInheritance(
-                paramRef,
-                currentPackage: currentPackage,
-                imports: imports,
-                enclosingTypeParameters: enclosingTypeParameters,
-                enclosingClassScopes: enclosingClassScopes,
-                ast: ast,
-                symbols: symbols,
-                types: types,
-                interner: interner,
-                candidateIsVisible: candidateIsVisible,
-                diagnostics: diagnostics,
-                usageRange: usageRange
-            ) else { return nil }
+            guard let paramType = resolve(paramRef) else { return nil }
             paramTypes.append(paramType)
         }
-        guard let returnType = resolveTypeRefForInheritance(
-            returnRefID,
-            currentPackage: currentPackage,
-            imports: imports,
-            enclosingTypeParameters: enclosingTypeParameters,
-            enclosingClassScopes: enclosingClassScopes,
-            ast: ast,
-            symbols: symbols,
-            types: types,
-            interner: interner,
-            candidateIsVisible: candidateIsVisible,
-            diagnostics: diagnostics,
-            usageRange: usageRange
-        ) else { return nil }
+        guard let returnType = resolve(returnRefID) else { return nil }
         return types.make(.functionType(FunctionType(
             contextReceivers: contextReceiverTypes,
             receiver: receiverType, params: paramTypes, returnType: returnType, isSuspend: isSuspend, nullability: nullability
@@ -1874,6 +1793,11 @@ extension DataFlowSemaPhase {
                     delegatedTypeArgs: delegatedTypeArgs,
                     types: types
                 )
+                func substitute(_ type: TypeID) -> TypeID {
+                    substituteDelegationType(
+                        type, substitution: substitution, typeVarBySymbol: typeVarBySymbol, types: types
+                    )
+                }
                 let interfaceMembers = symbols.children(ofFQName: ownerSym.fqName)
                     .compactMap { symbols.symbol($0) }
                     .filter { symbols.parentSymbol(for: $0.id) == ownerInterface }
@@ -1897,22 +1821,10 @@ extension DataFlowSemaPhase {
                             for: memberSym, signature: ifaceSig,
                             extensionReceiverType: symbols.memberExtensionOwnerSymbol(for: memberSym.id) == nil
                                 ? nil
-                                : ifaceSig.receiverType.map {
-                                    substituteDelegationType(
-                                        $0, substitution: substitution, typeVarBySymbol: typeVarBySymbol, types: types
-                                    )
-                                },
-                            parameterTypes: ifaceSig.parameterTypes.map {
-                                substituteDelegationType(
-                                    $0, substitution: substitution, typeVarBySymbol: typeVarBySymbol, types: types
-                                )
-                            },
+                                : ifaceSig.receiverType.map(substitute),
+                            parameterTypes: ifaceSig.parameterTypes.map(substitute),
                             methodUpperBounds: methodTypeParameterBounds(ifaceSig, types: types).map { bounds in
-                                bounds.map {
-                                    substituteDelegationType(
-                                        $0, substitution: substitution, typeVarBySymbol: typeVarBySymbol, types: types
-                                    )
-                                }
+                                bounds.map(substitute)
                             }
                         )
                         guard !seenMethodKeys.contains(where: { key.matches($0, types: types) }) else { continue }
@@ -1928,11 +1840,7 @@ extension DataFlowSemaPhase {
                     case .property:
                         guard let propertyType = symbols.propertyType(for: memberSym.id)
                         else { continue }
-                        let propertyReceiverType = symbols.extensionPropertyReceiverType(for: memberSym.id).map {
-                            substituteDelegationType(
-                                $0, substitution: substitution, typeVarBySymbol: typeVarBySymbol, types: types
-                            )
-                        }
+                        let propertyReceiverType = symbols.extensionPropertyReceiverType(for: memberSym.id).map(substitute)
                         let propertyKey = DelegationPropertyKey(
                             name: memberSym.name,
                             extensionReceiverType: propertyReceiverType

@@ -46,9 +46,7 @@ extension ExprLowerer {
         if let receiverExprID = driver.ctx.activeImplicitReceiverExprID() {
             return receiverExprID
         }
-        let unit = arena.appendExpr(.unit, type: boundType ?? sema.types.errorType)
-        instructions.append(.constValue(result: unit, value: .unit))
-        return unit
+        return emitConstant(.unit, type: boundType ?? sema.types.errorType, arena: arena, into: &instructions)
     }
 
     func lowerThisRefExpr(
@@ -76,9 +74,7 @@ extension ExprLowerer {
                 instructions: &instructions
             )
             let receiverType = boundType ?? sema.symbols.propertyType(for: receiverSymbol) ?? sema.types.anyType
-            let receiver = arena.appendExpr(.symbolRef(receiverSymbol), type: receiverType)
-            instructions.append(.constValue(result: receiver, value: .symbolRef(receiverSymbol)))
-            return receiver
+            return emitConstant(.symbolRef(receiverSymbol), type: receiverType, arena: arena, into: &instructions)
         }
         if let label,
            let receiverExprID = driver.ctx.qualifiedThisReceiverExprID(for: label)
@@ -106,9 +102,7 @@ extension ExprLowerer {
         if let receiverExprID = driver.ctx.activeImplicitReceiverExprID() {
             return receiverExprID
         }
-        let unit = arena.appendExpr(.unit, type: boundType ?? sema.types.errorType)
-        instructions.append(.constValue(result: unit, value: .unit))
-        return unit
+        return emitConstant(.unit, type: boundType ?? sema.types.errorType, arena: arena, into: &instructions)
     }
 
     private func memberExtensionDispatchReceiverExprID(sema: SemaModule) -> KIRExprID? {
