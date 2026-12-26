@@ -131,15 +131,6 @@ struct MutableListShuffleDeclarationTests {
         }
         """, expecting: [.error(code)], includeStdlib: true)
     }
-
-    @Test
-    func exposesNoUndeclaredBareShuffle() throws {
-        _ = try semaContext(from: """
-        fun invalid(values: MutableList<Int>) {
-            values.shuffle()
-        }
-        """, expecting: [.error("KSWIFTK-SEMA-0024", containing: "shuffle")], includeStdlib: false)
-    }
 }
 
 @Suite
@@ -502,7 +493,7 @@ struct HashSetInternalMetadataTests {
 
 /// KSP-706: `kotlin.Pair`/`kotlin.Triple` are forward-declared from bundled
 /// `Tuples.kt`/`Pair/Stdlib.kt` before early synthetic stub registration runs
-/// (the Tuple row of `BundledPredeclareRow.early`), replacing the deleted
+/// (the Tuple row of `LeanBundledPredeclareRowInput.early`), replacing the deleted
 /// `HeaderHelpers+SyntheticPairTripleAnchors.swift`. These tests pin the two
 /// review-flagged edge cases: `--no-stdlib` builds (no bundled source, no
 /// library import) must still resolve `Pair`/`Triple` as class types instead

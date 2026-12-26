@@ -691,7 +691,16 @@ extension ExprTypeChecker {
             }
             for (parameter, symbol) in zip(propertyDecl.typeParams, parameters) {
                 let bounds = parameter.upperBounds.map(resolvePropertyType)
-                if !bounds.isEmpty { sema.symbols.setTypeParameterUpperBounds(bounds, for: symbol) }
+                if !bounds.isEmpty {
+                    if !sema.jvmClasspathStubFiles.contains(propertyDecl.range.start.file) {
+                        DataFlowSemaPhase.checkRepeatedNominalUpperBounds(
+                            typeParamName: parameter.name, bounds: bounds, declSite: propertyDecl.range,
+                            symbols: sema.symbols, types: sema.types, interner: interner,
+                            diagnostics: sema.diagnostics
+                        )
+                    }
+                    sema.symbols.setTypeParameterUpperBounds(bounds, for: symbol)
+                }
                 DataFlowSemaPhase.checkConflictingClassUpperBounds(
                     typeParamName: parameter.name, bounds: bounds, declSite: propertyDecl.range,
                     symbols: sema.symbols, types: sema.types, interner: interner,

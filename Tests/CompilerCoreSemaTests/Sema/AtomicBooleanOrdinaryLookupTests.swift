@@ -137,7 +137,7 @@ struct AtomicBooleanOrdinaryLookupTests {
         let names = KnownCompilerNames(interner: ctx.interner)
         #expect(!names.atomicMigrationReceiverFQNames.contains(pkg + [ctx.interner.intern("AtomicBoolean")]))
         #expect(names.atomicMigrationReceiverFQNames.contains(["kotlin", "concurrent", "AtomicBoolean"].map(ctx.interner.intern)))
-        #expect(names.atomicMigrationReceiverFQNames.contains(["java", "util", "concurrent", "atomic", "AtomicBoolean"].map(ctx.interner.intern)))
+        #expect(!names.atomicMigrationReceiverFQNames.contains(["java", "util", "concurrent", "atomic", "AtomicBoolean"].map(ctx.interner.intern)))
     }
 
     @Test(arguments: [NativeStdlibOwnershipMode.source, .artifact])
@@ -147,8 +147,30 @@ struct AtomicBooleanOrdinaryLookupTests {
             import kotlin.concurrent.atomics.AtomicBoolean
             import kotlin.concurrent.atomics.store as legacyStore
             import kotlin.concurrent.atomics.toString as legacyRender
+            import java.util.concurrent.atomic.AtomicBoolean as JavaAtomicBoolean
+            import java.util.concurrent.atomic.compareAndSet as javaCompare
+            import java.util.concurrent.atomic.weakCompareAndSet as javaWeak
+            import java.util.concurrent.atomic.lazySet as javaLazy
             fun save(flag: AtomicBoolean) { flag.legacyStore(value = true) }
             fun render(flag: AtomicBoolean): String = flag.legacyRender()
+            fun javaMembers(flag: JavaAtomicBoolean): Boolean {
+                flag.load()
+                flag.store(value = true)
+                flag.exchange(new = false)
+                flag.compareAndExchange(expect = false, update = true)
+                flag.get()
+                flag.set(value = false)
+                flag.getAndSet(newValue = true)
+                flag.compareAndSet(expectedValue = true, newValue = false)
+                flag.weakCompareAndSet(expect = false, update = true)
+                flag.lazySet(newValue = false)
+                return flag.value
+            }
+            fun javaAliases(flag: JavaAtomicBoolean) {
+                flag.javaCompare(false, true)
+                flag.javaWeak(true, false)
+                flag.javaLazy(false)
+            }
             """)
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -157,6 +179,34 @@ struct AtomicBooleanOrdinaryLookupTests {
                 .first { isUserSourceExpr($0, in: ctx) })
             let chosen = try #require(sema.bindings.callBinding(for: call)?.chosenCallee)
             #expect(sema.symbols.symbol(chosen)?.fqName == ["kotlin", "concurrent", "atomics", name].map(ctx.interner.intern))
+            #expect(mode.matchesOrigin(of: chosen, in: ctx))
+        }
+        let javaPackage = ["java", "util", "concurrent", "atomic"].map(ctx.interner.intern)
+        let javaFQName = javaPackage + [ctx.interner.intern("AtomicBoolean")]
+        let javaOwner = try #require(sema.symbols.lookupNominal(fqName: javaFQName))
+        let properties = sema.symbols.lookupAll(fqName: javaFQName + [ctx.interner.intern("value")])
+            .filter { sema.symbols.symbol($0)?.kind == .property }
+        let value = try #require(properties.count == 1 ? properties.first : nil)
+        #expect(sema.symbols.parentSymbol(for: value) == javaOwner)
+        #expect(mode.matchesOrigin(of: value, in: ctx))
+        #expect(sema.symbols.propertyType(for: value) == sema.types.booleanType)
+        #expect(sema.symbols.symbol(value)?.flags.contains(.mutable) == true)
+        for name in ["load", "store", "exchange", "compareAndExchange", "get", "set", "getAndSet",
+                     "compareAndSet", "weakCompareAndSet", "lazySet"] {
+            let calls = memberCallExprIDs(named: name, in: ast, interner: ctx.interner)
+                .filter { isUserSourceExpr($0, in: ctx) }
+            let call = try #require(calls.count == 1 ? calls.first : nil)
+            let chosen = try #require(sema.bindings.callBinding(for: call)?.chosenCallee)
+            #expect(sema.symbols.parentSymbol(for: chosen) == javaOwner)
+            #expect(sema.symbols.symbol(chosen)?.fqName == javaFQName + [ctx.interner.intern(name)])
+            #expect(mode.matchesOrigin(of: chosen, in: ctx))
+        }
+        for (alias, name) in [("javaCompare", "compareAndSet"), ("javaWeak", "weakCompareAndSet"), ("javaLazy", "lazySet")] {
+            let calls = memberCallExprIDs(named: alias, in: ast, interner: ctx.interner)
+                .filter { isUserSourceExpr($0, in: ctx) }
+            let call = try #require(calls.count == 1 ? calls.first : nil)
+            let chosen = try #require(sema.bindings.callBinding(for: call)?.chosenCallee)
+            #expect(sema.symbols.symbol(chosen)?.fqName == javaPackage + [ctx.interner.intern(name)])
             #expect(mode.matchesOrigin(of: chosen, in: ctx))
         }
     }
@@ -215,6 +265,7 @@ struct AtomicBooleanOrdinaryLookupTests {
                 flag.compareAndExchange(expect = true, update = false)
                 flag.set(value = true)
                 flag.getAndSet(newValue = false)
+                flag.toString()
                 return flag.get() == flag.value && !flag.load()
             }
             """.utf8))
@@ -297,6 +348,16 @@ struct AtomicBooleanOrdinaryLookupTests {
         let probe = try findKIRFunctionBody(named: "probe", in: module, interner: ctx.interner)
         for name in ["kk_atomic_bool_create", "__kk_atomic_bool_load", "__kk_atomic_bool_exchange", "__kk_atomic_bool_compareAndExchange"] {
             #expect(extractCallees(from: probe, interner: ctx.interner).contains(name))
+        }
+        if hasBundledSource {
+            let ast = try #require(ctx.ast)
+            let call = try #require(memberCallExprIDs(named: "toString", in: ast, interner: ctx.interner)
+                .first { isUserSourceExpr($0, in: ctx) })
+            let member = try #require(sema.bindings.callBinding(for: call)?.chosenCallee)
+            #expect(sema.symbols.parentSymbol(for: member) == owner)
+            #expect(sema.symbols.isSourceBackedSymbol(member))
+            #expect(!sema.symbols.isSyntheticStubSymbol(member))
+            #expect(sema.symbols.functionSignature(for: member)?.returnType == sema.types.stringType)
         }
     }
 }
