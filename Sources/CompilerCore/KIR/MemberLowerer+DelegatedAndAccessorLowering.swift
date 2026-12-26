@@ -204,16 +204,15 @@ extension MemberLowerer {
             )
             let resultExprID = arena.appendTemporary(type: sema.types.unitType
             )
-            let setterExtraArgs = buildCustomDelegateSetterArgs(
+            let setterExtraArgs = buildCustomDelegateGetterArgs(
                 propertySymbol: propertySymbol,
-                valueExprID: valueExprID,
                 delegateValue: delegateHandleExprID,
                 ast: shared.ast,
                 sema: sema,
                 arena: arena,
                 interner: interner,
                 body: &body
-            )
+            ) + [valueExprID]
             body.append(dispatchedDelegateMemberCall(
                 symbol: customSetValueSymbol,
                 callee: setValueName,
@@ -444,7 +443,7 @@ extension MemberLowerer {
 
     private func buildCustomDelegateGetterArgs(
         propertySymbol: SymbolID,
-        delegateValue: KIRExprID? = nil,
+        delegateValue: KIRExprID?,
         ast: ASTModule?,
         sema: SemaModule,
         arena: KIRArena,
@@ -458,37 +457,16 @@ extension MemberLowerer {
             thisRefExprID = arena.appendExpr(.null, type: sema.types.nullableAnyType)
             body.append(.constValue(result: thisRefExprID, value: .null))
         }
-        let kPropertyExprID = buildKPropertyStub(
+        let kPropertyExprID = driver.emitKPropertyStubCreate(
             propertySymbol: propertySymbol,
             sema: sema,
             arena: arena,
             interner: interner,
             delegateValue: delegateValue,
             ast: ast,
-            body: &body
+            emit: &body
         )
         return [thisRefExprID, kPropertyExprID]
-    }
-
-    private func buildCustomDelegateSetterArgs(
-        propertySymbol: SymbolID,
-        valueExprID: KIRExprID,
-        delegateValue: KIRExprID? = nil,
-        ast: ASTModule?,
-        sema: SemaModule,
-        arena: KIRArena,
-        interner: StringInterner,
-        body: inout KIRLoweringEmitContext
-    ) -> [KIRExprID] {
-        buildCustomDelegateGetterArgs(
-            propertySymbol: propertySymbol,
-            delegateValue: delegateValue,
-            ast: ast,
-            sema: sema,
-            arena: arena,
-            interner: interner,
-            body: &body
-        ) + [valueExprID]
     }
 
     /// Unlike a member delegate, whose `thisRef` is the enclosing instance, a
@@ -506,39 +484,17 @@ extension MemberLowerer {
         let thisRefExprID = arena.appendExpr(.null, type: sema.types.nullableAnyType)
         instructions.append(.constValue(result: thisRefExprID, value: .null))
         var body = KIRLoweringEmitContext(instructions)
-        let kPropertyExprID = buildKPropertyStub(
+        let kPropertyExprID = driver.emitKPropertyStubCreate(
             propertySymbol: localSymbol,
             sema: sema,
             arena: arena,
             interner: interner,
             isLocal: true,
             ast: nil,
-            body: &body
+            emit: &body
         )
         instructions = body.instructions
         return [thisRefExprID, kPropertyExprID]
-    }
-
-    private func buildKPropertyStub(
-        propertySymbol: SymbolID,
-        sema: SemaModule,
-        arena: KIRArena,
-        interner: StringInterner,
-        isLocal: Bool = false,
-        delegateValue: KIRExprID? = nil,
-        ast: ASTModule? = nil,
-        body: inout KIRLoweringEmitContext
-    ) -> KIRExprID {
-        driver.emitKPropertyStubCreate(
-            propertySymbol: propertySymbol,
-            sema: sema,
-            arena: arena,
-            interner: interner,
-            isLocal: isLocal,
-            delegateValue: delegateValue,
-            ast: ast,
-            emit: &body
-        )
     }
 
     func lowerAccessorBody(
