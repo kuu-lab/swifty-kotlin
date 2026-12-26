@@ -20,7 +20,7 @@ def parse_target_globs(lakefile_path: str, target_name: str) -> list:
         idx = start_idx
         while "]" not in buf and idx + 1 < len(lines):
             idx += 1
-            buf += " " + lines[idx]
+            buf += " " + lines[idx].split("#", 1)[0]
         bracket_start = buf.find("[")
         bracket_end = buf.find("]", bracket_start + 1)
         if bracket_start == -1 or bracket_end == -1:
@@ -81,11 +81,13 @@ def is_generated_runtime_rel(rel_path: str) -> bool:
 
 def expand_glob(source_dir: str, glob_spec: str) -> list:
     results = []
-    if glob_spec.endswith(".+"):
+    if glob_spec.endswith((".+", ".*")):
         prefix = glob_spec[:-2]
         rel_prefix = prefix.replace(".", "/")
-        root_file = os.path.join(source_dir, rel_prefix + ".lean")
-        if os.path.isfile(root_file):
+        # Lake's .* includes the named module and all descendants; .+
+        # includes descendants only. The required .* root is validated
+        # by the same source-closure check as an imported local module.
+        if glob_spec.endswith(".*"):
             results.append(rel_prefix + ".lean")
         root_dir = os.path.join(source_dir, rel_prefix)
         if os.path.isdir(root_dir):
@@ -94,20 +96,6 @@ def expand_glob(source_dir: str, glob_spec: str) -> list:
                 for filename in sorted(filenames):
                     if filename.endswith(".lean"):
                         full = os.path.join(dirpath, filename)
-                        rel = os.path.relpath(full, source_dir).replace(os.sep, "/")
-                        results.append(rel)
-    elif glob_spec.endswith(".*"):
-        prefix = glob_spec[:-2]
-        rel_prefix = prefix.replace(".", "/")
-        root_file = os.path.join(source_dir, rel_prefix + ".lean")
-        if os.path.isfile(root_file):
-            results.append(rel_prefix + ".lean")
-        root_dir = os.path.join(source_dir, rel_prefix)
-        if os.path.isdir(root_dir):
-            for filename in sorted(os.listdir(root_dir)):
-                if filename.endswith(".lean"):
-                    full = os.path.join(root_dir, filename)
-                    if os.path.isfile(full):
                         rel = os.path.relpath(full, source_dir).replace(os.sep, "/")
                         results.append(rel)
     else:
@@ -194,6 +182,7 @@ def parse_header_imports(path: str) -> list:
     return imports
 
 
+LOCAL_MODULE_ROOTS = {"ParserProofs", "BackendProofs", "SemaProofs", "KIRProofs"}
 RUNTIME_PACKAGES = {"Batteries": "batteries"}
 PROOF_ONLY_PACKAGE_ROOTS = (
     "Mathlib", "Aesop", "Qq", "ProofWidgets", "Plausible", "ImportGraph", "LeanSearchClient", "Cli",
@@ -227,10 +216,12 @@ def resolve_runtime_modules(source_dir: str, target_name: str, exclude_generated
     visited = set()
     stack = []
     for glob_spec in globs:
-        for rel in expand_glob(source_dir, glob_spec):
-            if exclude_generated and is_generated_runtime_rel(rel):
-                continue
-            stack.append(("", rel, None))
+        matches = expand_glob(source_dir, glob_spec)
+        if not matches and not glob_spec.endswith((".+", ".*")):
+            rel = glob_spec.replace(".", "/") + ".lean"
+            if not (exclude_generated and is_generated_runtime_rel(rel)):
+                raise RuntimeImportError(f"{target_name}: missing explicit Lean target module {rel}")
+        stack.extend(("", rel, None) for rel in matches)
 
     while stack:
         root, rel, importer = stack.pop()
@@ -243,7 +234,8 @@ def resolve_runtime_modules(source_dir: str, target_name: str, exclude_generated
         if not os.path.isfile(full_path):
             if root:
                 visited.add((root, rel))
-            continue
+                continue
+            raise RuntimeImportError(f"{importer or target_name}: missing local Lean module {rel}")
         visited.add((root, rel))
         for mod in parse_header_imports(full_path):
             parts = module_components(mod)
@@ -256,7 +248,7 @@ def resolve_runtime_modules(source_dir: str, target_name: str, exclude_generated
                 )
             if head in RUNTIME_PACKAGES:
                 stack.append((RUNTIME_PACKAGES[head], imp_rel, full_path))
-            elif not root and os.path.isfile(os.path.join(source_dir, imp_rel)):
+            elif not root and (head in LOCAL_MODULE_ROOTS or os.path.isfile(os.path.join(source_dir, imp_rel))):
                 stack.append(("", imp_rel, full_path))
 
     return sorted(visited)
@@ -276,6 +268,21 @@ def main() -> int:
     except RuntimeImportError as error:
         print(f"error: {error}", file=sys.stderr)
         return 1
+    # Validate every input before printing any IR paths. Callers consuming a
+    # list must never receive a seemingly usable prefix of an incomplete build.
+    if args.format == "ir":
+        paths = []
+        for root, rel in entries:
+            base = f"{source_dir}/.lake/packages/{root}" if root else source_dir
+            ir = f"{base}/.lake/build/ir/{rel[:-5]}.c"
+            if not os.path.isfile(ir):
+                print(f"error: Missing Lean IR {ir}. Run lake build ParserRuntime first.", file=sys.stderr)
+                return 1
+            paths.append(ir)
+        for ir in paths:
+            print(ir)
+        return 0
+
     for root, rel in entries:
         base = f"{source_dir}/.lake/packages/{root}" if root else source_dir
         if args.format == "paths":
@@ -285,12 +292,6 @@ def main() -> int:
         elif args.format == "modules":
             print(".".join(f"«{part}»" if "." in part else part
                            for part in rel[:-5].split("/")))
-        elif args.format == "ir":
-            ir = f"{base}/.lake/build/ir/{rel[:-5]}.c"
-            if root and not os.path.isfile(ir):
-                print(f"error: Missing Lean IR {ir}. Run lake build ParserRuntime first.", file=sys.stderr)
-                return 1
-            print(ir)
     return 0
 
 

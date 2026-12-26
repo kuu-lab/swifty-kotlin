@@ -71,21 +71,7 @@ public fun <T> List<T>.shuffled(random: Random): List<T> {
         copyIndex++
     }
 
-    var i = result.size - 1
-    while (i > 0) {
-        val j = if (random === Random.Default) {
-            // Random.Default is represented by the runtime singleton handle,
-            // so use the bridge instead of virtual dispatch on that handle
-            // (same workaround as MutableList.shuffle(random) below).
-            __kk_mutable_list_random_nextInt(random, 0..i)
-        } else {
-            random.nextInt(i + 1)
-        }
-        val tmp = result[i]
-        result[i] = result[j]
-        result[j] = tmp
-        i--
-    }
+    result.shuffle(random)
     return result
 }
 
