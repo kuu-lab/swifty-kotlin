@@ -451,6 +451,32 @@ extension JVMBackendTests {
              println(type.java.kotlin == type)
              println(Int::class.java.name)
              println(Int::class.java.kotlin == Int::class)
+             fun report(type: Class<*>) {
+                 val mapped = type.kotlin.javaObjectType
+                 println(type.name + ":" + mapped.name + ":" + (mapped === type))
+             }
+             report(Boolean::class.java)
+             report(Byte::class.java)
+             report(Char::class.java)
+             report(Short::class.java)
+             report(Int::class.java)
+             report(Long::class.java)
+             report(Float::class.java)
+             report(Double::class.java)
+             report(java.lang.Void.TYPE)
+             report(Class.forName("java.lang.Boolean"))
+             report(Class.forName("java.lang.Byte"))
+             report(Class.forName("java.lang.Character"))
+             report(Class.forName("java.lang.Short"))
+             report(Class.forName("java.lang.Integer"))
+             report(Class.forName("java.lang.Long"))
+             report(Class.forName("java.lang.Float"))
+             report(Class.forName("java.lang.Double"))
+             report(Class.forName("java.lang.Void"))
+             report(Class.forName("java.lang.String"))
+             report(Class.forName("java.lang.Object"))
+             report(Class.forName("[I"))
+             report(Class.forName("[Ljava.lang.String;"))
             }
             """
             try source.write(to: root.appendingPathComponent("consumer.kt"), atomically: true, encoding: .utf8)
@@ -458,7 +484,7 @@ extension JVMBackendTests {
             try #require(compilation.exitCode == 0, "\(compilation.stderr)")
             let execution = try java(["-cp", root.appendingPathComponent("consumer.jar").path + ":" + library.path, "ConsumerKt"])
             #expect(execution.exitCode == 0, "\(execution.stderr)")
-            #expect(execution.stdout == "int\njava.lang.Integer\njava.lang.String\n[Ljava.lang.String;\n[I\njava.lang.Integer\njava.lang.String\ntrue\nint\ntrue\n")
+            #expect(execution.stdout == "int\njava.lang.Integer\njava.lang.String\n[Ljava.lang.String;\n[I\njava.lang.Integer\njava.lang.String\ntrue\nint\ntrue\nboolean:java.lang.Boolean:false\nbyte:java.lang.Byte:false\nchar:java.lang.Character:false\nshort:java.lang.Short:false\nint:java.lang.Integer:false\nlong:java.lang.Long:false\nfloat:java.lang.Float:false\ndouble:java.lang.Double:false\nvoid:java.lang.Void:false\njava.lang.Boolean:java.lang.Boolean:true\njava.lang.Byte:java.lang.Byte:true\njava.lang.Character:java.lang.Character:true\njava.lang.Short:java.lang.Short:true\njava.lang.Integer:java.lang.Integer:true\njava.lang.Long:java.lang.Long:true\njava.lang.Float:java.lang.Float:true\njava.lang.Double:java.lang.Double:true\njava.lang.Void:java.lang.Void:true\njava.lang.String:java.lang.String:true\njava.lang.Object:java.lang.Object:true\n[I:[I:true\n[Ljava.lang.String;:[Ljava.lang.String;:true\n")
             #expect(execution.stderr.isEmpty)
         }
     }
