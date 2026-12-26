@@ -978,13 +978,13 @@ extension DataFlowSemaPhase {
             defer { depth -= 1 }
 
             if consume(prefix: "P<") {
-                guard let inner = parseType(), consume(character: ">") else {
+                guard let inner = parseClosedType() else {
                     return nil
                 }
                 return types.withNullability(.platformType, for: inner)
             }
             if consume(prefix: "Q<") {
-                guard let inner = parseType(), consume(character: ">") else {
+                guard let inner = parseClosedType() else {
                     return nil
                 }
                 return makeNullable(inner)
@@ -1059,7 +1059,7 @@ extension DataFlowSemaPhase {
                 return parseIntersectionType()
             }
             if consume(prefix: "KC<") {
-                guard let argument = parseType(), consume(character: ">") else {
+                guard let argument = parseClosedType() else {
                     return nil
                 }
                 return types.make(.kClassType(KClassType(argument: argument, nullability: .nonNull)))
@@ -1136,18 +1136,25 @@ extension DataFlowSemaPhase {
             return types.make(.classType(parsedClassType))
         }
 
+        private mutating func parseClosedType() -> TypeID? {
+            guard let type = parseType(), consume(character: ">") else {
+                return nil
+            }
+            return type
+        }
+
         private mutating func parseTypeArg() -> TypeArg? {
             if consume(character: "*") {
                 return .star
             }
             if consume(prefix: "O<") {
-                guard let type = parseType(), consume(character: ">") else {
+                guard let type = parseClosedType() else {
                     return nil
                 }
                 return .out(type)
             }
             if consume(prefix: "N<") {
-                guard let type = parseType(), consume(character: ">") else {
+                guard let type = parseClosedType() else {
                     return nil
                 }
                 return .in(type)
