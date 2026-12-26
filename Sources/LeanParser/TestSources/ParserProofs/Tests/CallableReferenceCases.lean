@@ -1,6 +1,34 @@
 import ParserProofs.Callable
 import ParserProofs.Runtime.CallableReferenceToRuntime
+import ParserProofs.Runtime.DescriptionTransport
 import ParserProofs.Runtime.SemaLookupImportRuntime
+
+section
+
+/-! ## Callable reference branch byte readers -/
+
+namespace ParserProofs.Tests.CallableReferenceBranchWire
+
+open ParserProofs.Runtime.CallableReferenceBranchAdaptation
+open ParserProofs.Runtime.DescriptionTransport (pushU64LE)
+
+private def bytes (words : List Nat) := words.foldl pushU64LE ByteArray.empty
+private def valid := bytes [1,1,1,1,0,1,1,3,0,11,0,12,2,13]
+
+#guard (run ⟨valid⟩).words == #[1,1,0,13,2,12,11]
+#guard (run ⟨valid ++ ByteArray.mk #[0]⟩).words == #[0]
+#guard (run ⟨valid.extract 0 (valid.size - 1)⟩).words == #[0]
+#guard (run ⟨bytes [2,0,0,0]⟩).words == #[0]
+#guard (run ⟨bytes [1,1,1,1,2,1,1,0]⟩).words == #[0]
+#guard (run ⟨bytes [1,1,1,1,0,2,1,0]⟩).words == #[0]
+#guard (run ⟨bytes [1,1,1,1,0,1,2,0]⟩).words == #[0]
+#guard (run ⟨bytes [1,1,1,1,0,1,1,1,2,0xFFFFFFFFFFFFFFFF]⟩).words ==
+  #[1,1,0,0xFFFFFFFFFFFFFFFF,0]
+#guard (run ⟨bytes [1,1,1,1,0,1,1,1,0xFFFFFFFFFFFFFFFF,0]⟩).words == #[0]
+
+end ParserProofs.Tests.CallableReferenceBranchWire
+
+end
 
 section
 

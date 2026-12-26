@@ -31,6 +31,7 @@ SCAN_INPUT_TYPES = ("ByteArray", "Array UInt64", "List Nat")
 BULK_WORD_SCAN_OUTPUTS = {
     "ParserProofs.Runtime.CompactMetadataStrings.run",
     "ParserProofs.Runtime.DeflateHuffman.run",
+    "ParserProofs.Runtime.SourceLineStarts.run",
 }
 
 # A migrated typed operation may still have an already-shipped raw word-plan
@@ -624,11 +625,12 @@ def lean_word_encode_field(field, typ, idx_at, encode_enums, indent):
     raise ValueError(f"unsupported output field type: {typ}")
 
 
-# Compact string tables and the JVM d1 reader process potentially large
-# packed metadata byte streams. Preserve the v1 frame and operation keys.
+# These scans receive potentially large packed byte arrays (Kotlin metadata
+# and complete source files). Keep the v1 frame and exported keys unchanged.
 BULK_BYTE_SCAN_INPUTS = {
     "ParserProofs.Runtime.CompactMetadataStrings.run",
     "ParserProofs.Runtime.KotlinMetadataD1Decode.run",
+    "ParserProofs.Runtime.SourceLineStarts.run",
 }
 
 

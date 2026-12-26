@@ -493,40 +493,40 @@ def clsArr (arr : List Nat) (i : Nat) : Nat := arr.getD i 0
 -- helper: while=1, lparen=4, rparen=5, lbrace=8, rbrace=9, lt=2, gt=3, tmpls=10, tmple=11
 
 -- basic: [x, while] → found at 1
-#eval decide (dwsFindWhile (clsArr [0, 1]) 2 0 = some 1)
+#guard decide (dwsFindWhile (clsArr [0, 1]) 2 0 = some 1)
 
 -- first token can never match: [while] → none
-#eval decide (dwsFindWhile (clsArr [1]) 1 0 = none)
+#guard decide (dwsFindWhile (clsArr [1]) 1 0 = none)
 
 -- [while, x, while] → second while at 2
-#eval decide (dwsFindWhile (clsArr [1, 0, 1]) 3 0 = some 2)
+#guard decide (dwsFindWhile (clsArr [1, 0, 1]) 3 0 = some 2)
 
 -- while nested in parens never matches: [x, (, while, ), while] → 4
 #eval decide (dwsFindWhile (clsArr [0, 4, 1, 5, 1]) 5 0 = some 4)
 
 -- while nested in braces never matches: [x, {, while, }, while] → 4
-#eval decide (dwsFindWhile (clsArr [0, 8, 1, 9, 1]) 5 0 = some 4)
+#guard decide (dwsFindWhile (clsArr [0, 8, 1, 9, 1]) 5 0 = some 4)
 
 -- unclosed brace hides everything: [x, {, while] → none
-#eval decide (dwsFindWhile (clsArr [0, 8, 1]) 3 0 = none)
+#guard decide (dwsFindWhile (clsArr [0, 8, 1]) 3 0 = none)
 
 -- angle brackets block: [x, <, while, >, while] → 4
-#eval decide (dwsFindWhile (clsArr [0, 2, 1, 3, 1]) 5 0 = some 4)
+#guard decide (dwsFindWhile (clsArr [0, 2, 1, 3, 1]) 5 0 = some 4)
 
 -- unmatched `>` clamps at zero (max 0): [x, >, while] → 2
-#eval decide (dwsFindWhile (clsArr [0, 3, 1]) 3 0 = some 2)
+#guard decide (dwsFindWhile (clsArr [0, 3, 1]) 3 0 = some 2)
 
 -- template depth blocks: [x, tmpls, while, tmple, while] → 4
-#eval decide (dwsFindWhile (clsArr [0, 10, 1, 11, 1]) 5 0 = some 4)
+#guard decide (dwsFindWhile (clsArr [0, 10, 1, 11, 1]) 5 0 = some 4)
 
 -- empty input → none
-#eval decide (dwsFindWhile (clsArr []) 0 0 = none)
+#guard decide (dwsFindWhile (clsArr []) 0 0 = none)
 
 -- startIndex respected: scanning from 1 in [x, x, while] → 2
-#eval decide (dwsFindWhile (clsArr [0, 0, 1]) 3 1 = some 2)
+#guard decide (dwsFindWhile (clsArr [0, 0, 1]) 3 1 = some 2)
 
 -- scanning from 1 means token 1 can't match even if while: [x, while] from 1 → none
-#eval decide (dwsFindWhile (clsArr [0, 1]) 2 1 = none)
+#guard decide (dwsFindWhile (clsArr [0, 1]) 2 1 = none)
 
 -- proof: when found, the result is a while token at a valid index
 theorem dwsfound_is_while :
@@ -541,10 +541,10 @@ theorem dwsfound_after_start :
   omega
 
 -- nested deeper: double nesting still hidden
-#eval decide (dwsFindWhile (clsArr [0, 8, 8, 1, 9, 9, 1]) 7 0 = some 6)
+#guard decide (dwsFindWhile (clsArr [0, 8, 8, 1, 9, 9, 1]) 7 0 = some 6)
 
 -- mixed: while inside bracket hidden, after close visible: [x, [, while, ], while] → 4
-#eval decide (dwsFindWhile (clsArr [0, 6, 1, 7, 1]) 5 0 = some 4)
+#guard decide (dwsFindWhile (clsArr [0, 6, 1, 7, 1]) 5 0 = some 4)
 
 end ParserProofs
 
@@ -684,11 +684,11 @@ def wbAsTok : Nat := wbTok [34, 43]
 def wbDownToTok : Nat := wbTok [29, 35, 36, 44]
 
 -- Immediate delimiters stop before consumption.
-#eval decide (wbScanBodyEnd [wbSemiTok, wbIdentifierTok] = 0)
-#eval decide (wbScanBodyEnd [wbTok [5], wbIdentifierTok] = 0)
+#guard decide (wbScanBodyEnd [wbSemiTok, wbIdentifierTok] = 0)
+#guard decide (wbScanBodyEnd [wbTok [5], wbIdentifierTok] = 0)
 
 -- Nested semicolons are hidden by parentheses; the later top-level one stops.
-#eval decide (wbScanBodyEnd [wbIdentifierTok, wbLParenTok, wbSemiTok, wbRParenTok, wbSemiTok] = 4)
+#guard decide (wbScanBodyEnd [wbIdentifierTok, wbLParenTok, wbSemiTok, wbRParenTok, wbSemiTok] = 4)
 
 -- A newline-leading `else ->` starts the next branch after an expression end.
 #eval decide (wbScanBodyEnd [wbIdentifierTok, wbElseNLTok, wbArrowTok] = 1)
@@ -697,16 +697,16 @@ def wbDownToTok : Nat := wbTok [29, 35, 36, 44]
 #eval decide (wbScanBodyEnd [wbIdentifierTok, wbPlusTok, wbElseNLTok, wbArrowTok] = 4)
 
 -- Guarded catch-all headers are recognized before stopping.
-#eval decide (wbScanBodyEnd [wbIdentifierTok, wbElseNLTok, wbIfTok, wbIdentifierTok, wbArrowTok] = 1)
+#guard decide (wbScanBodyEnd [wbIdentifierTok, wbElseNLTok, wbIfTok, wbIdentifierTok, wbArrowTok] = 1)
 
 -- A closing type argument after `as` can end an expression, unlike a comparison `>`.
-#eval decide (wbScanBodyEnd [wbIdentifierTok, wbAsTok, wbIdentifierTok, wbLessTok,
+#guard decide (wbScanBodyEnd [wbIdentifierTok, wbAsTok, wbIdentifierTok, wbLessTok,
   wbIdentifierTok, wbGreaterTok, wbElseNLTok, wbArrowTok] = 6)
-#eval decide (wbScanBodyEnd [wbIdentifierTok, wbGreaterTok, wbElseNLTok, wbArrowTok] = 4)
+#guard decide (wbScanBodyEnd [wbIdentifierTok, wbGreaterTok, wbElseNLTok, wbArrowTok] = 4)
 
 -- `downTo` at the body start and after a receiver follow the legacy parity rule.
-#eval decide (wbScanBodyEnd [wbDownToTok, wbElseNLTok, wbArrowTok] = 1)
-#eval decide (wbScanBodyEnd [wbIdentifierTok, wbDownToTok, wbElseNLTok, wbArrowTok] = 4)
+#guard decide (wbScanBodyEnd [wbDownToTok, wbElseNLTok, wbArrowTok] = 1)
+#guard decide (wbScanBodyEnd [wbIdentifierTok, wbDownToTok, wbElseNLTok, wbArrowTok] = 4)
 
 theorem wb_stop_position_instance :
     wbScanBodyEnd [wbIdentifierTok, wbElseNLTok, wbArrowTok] = 1 := by

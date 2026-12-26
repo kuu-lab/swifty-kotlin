@@ -136,13 +136,9 @@ structure Result where
 
 -- @describe word ParserProofs.Runtime.EnumHeaderScan.run
 def run (input : Input) : Result :=
-  let outcome := ehScanHeader (input.words.toList.map UInt64.toNat)
-  ⟨match outcome with
-   | .bodyFound _ => 1
-   | .noBody _ => 0,
-   match outcome with
-   | .bodyFound index => UInt64.ofNat index
-   | .noBody index => UInt64.ofNat index⟩
+  match ehScanHeader (input.words.toList.map UInt64.toNat) with
+  | .bodyFound index => ⟨1, UInt64.ofNat index⟩
+  | .noBody index => ⟨0, UInt64.ofNat index⟩
 
 end ParserProofs.Runtime.EnumHeaderScan
 

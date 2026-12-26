@@ -125,22 +125,18 @@ final class ObjectLiteralLowerer {
                     driver.ctx.appendGeneratedCallableDecl(memberDeclID)
                 }
             }
-            lowerObjectLiteralPropertyAccessors(
-                classDecl.memberProperties,
-                ownerFQName: ownerFQName,
-                objectSymbol: ownerSymbol,
-                ast: ast,
-                sema: sema,
-                arena: arena,
-                interner: interner,
-                propertyConstantInitializers: propertyConstantInitializers
-            )
             let shared = KIRLoweringSharedContext(
                 ast: ast,
                 sema: sema,
                 arena: arena,
                 interner: interner,
                 propertyConstantInitializers: propertyConstantInitializers
+            )
+            lowerObjectLiteralPropertyAccessors(
+                classDecl.memberProperties,
+                ownerFQName: ownerFQName,
+                objectSymbol: ownerSymbol,
+                shared: shared
             )
             let forwardingDecls = driver.synthesizeClassDelegationForwardingMethods(
                 classSymbol: ownerSymbol, shared: shared, compilationCtx: nil
@@ -195,38 +191,20 @@ final class ObjectLiteralLowerer {
         if emittedNominal {
             let scopeSnapshot = driver.ctx.saveScope()
             defer { driver.ctx.restoreScope(scopeSnapshot) }
-            lowerObjectLiteralNestedMembers(
-                objectDecl,
-                ast: ast,
-                sema: sema,
-                arena: arena,
-                interner: interner,
-                propertyConstantInitializers: propertyConstantInitializers
-            )
-            lowerObjectLiteralMemberFunctions(
-                objectDecl,
-                ast: ast,
-                sema: sema,
-                arena: arena,
-                interner: interner,
-                propertyConstantInitializers: propertyConstantInitializers
-            )
-            lowerObjectLiteralPropertyAccessors(
-                objectDecl.memberProperties,
-                ownerFQName: sema.symbols.symbol(objectSymbol)?.fqName ?? [objectDecl.name],
-                objectSymbol: objectSymbol,
-                ast: ast,
-                sema: sema,
-                arena: arena,
-                interner: interner,
-                propertyConstantInitializers: propertyConstantInitializers
-            )
             let shared = KIRLoweringSharedContext(
                 ast: ast,
                 sema: sema,
                 arena: arena,
                 interner: interner,
                 propertyConstantInitializers: propertyConstantInitializers
+            )
+            lowerObjectLiteralNestedMembers(objectDecl, shared: shared)
+            lowerObjectLiteralMemberFunctions(objectDecl, shared: shared)
+            lowerObjectLiteralPropertyAccessors(
+                objectDecl.memberProperties,
+                ownerFQName: sema.symbols.symbol(objectSymbol)?.fqName ?? [objectDecl.name],
+                objectSymbol: objectSymbol,
+                shared: shared
             )
             let forwardingDecls = driver.synthesizeClassDelegationForwardingMethods(
                 classSymbol: objectSymbol, shared: shared, compilationCtx: nil
@@ -870,11 +848,7 @@ final class ObjectLiteralLowerer {
 
     private func lowerObjectLiteralMemberFunctions(
         _ objectDecl: ObjectDecl,
-        ast: ASTModule,
-        sema: SemaModule,
-        arena: KIRArena,
-        interner: StringInterner,
-        propertyConstantInitializers: [SymbolID: KIRExprKind]
+        shared: KIRLoweringSharedContext
     ) {
         guard !objectDecl.memberFunctions.isEmpty else {
             return
@@ -884,11 +858,7 @@ final class ObjectLiteralLowerer {
             memberProperties: [],
             nestedClasses: [],
             nestedObjects: [],
-            ast: ast,
-            sema: sema,
-            arena: arena,
-            interner: interner,
-            propertyConstantInitializers: propertyConstantInitializers
+            shared: shared
         )
         for declID in allDecls {
             driver.ctx.appendGeneratedCallableDecl(declID)
@@ -897,11 +867,7 @@ final class ObjectLiteralLowerer {
 
     private func lowerObjectLiteralNestedMembers(
         _ objectDecl: ObjectDecl,
-        ast: ASTModule,
-        sema: SemaModule,
-        arena: KIRArena,
-        interner: StringInterner,
-        propertyConstantInitializers: [SymbolID: KIRExprKind]
+        shared: KIRLoweringSharedContext
     ) {
         guard !objectDecl.nestedClasses.isEmpty || !objectDecl.nestedObjects.isEmpty else {
             return
@@ -911,11 +877,7 @@ final class ObjectLiteralLowerer {
             memberProperties: [],
             nestedClasses: objectDecl.nestedClasses,
             nestedObjects: objectDecl.nestedObjects,
-            ast: ast,
-            sema: sema,
-            arena: arena,
-            interner: interner,
-            propertyConstantInitializers: propertyConstantInitializers
+            shared: shared
         )
         for declID in allDecls {
             driver.ctx.appendGeneratedCallableDecl(declID)
@@ -926,15 +888,15 @@ final class ObjectLiteralLowerer {
         _ memberProperties: [DeclID],
         ownerFQName: [InternedString],
         objectSymbol: SymbolID,
-        ast: ASTModule,
-        sema: SemaModule,
-        arena: KIRArena,
-        interner: StringInterner,
-        propertyConstantInitializers: [SymbolID: KIRExprKind]
+        shared: KIRLoweringSharedContext
     ) {
         guard !memberProperties.isEmpty else {
             return
         }
+        let ast = shared.ast
+        let sema = shared.sema
+        let arena = shared.arena
+        let interner = shared.interner
         var allDecls: [KIRDeclID] = []
         for propertyDeclID in memberProperties {
             guard let propertySymbol = sema.bindings.declSymbols[propertyDeclID],
@@ -958,10 +920,7 @@ final class ObjectLiteralLowerer {
                     propertyType: propertyType,
                     delegateStorageSymbol: delegateStorageSymbol,
                     accessorKind: .getter,
-                    ast: ast,
-                    sema: sema,
-                    arena: arena,
-                    interner: interner,
+                    shared: shared,
                     allDecls: &allDecls
                 )
                 if propertyDecl.isVar {
@@ -970,10 +929,7 @@ final class ObjectLiteralLowerer {
                         propertyType: propertyType,
                         delegateStorageSymbol: delegateStorageSymbol,
                         accessorKind: .setter,
-                        ast: ast,
-                        sema: sema,
-                        arena: arena,
-                        interner: interner,
+                        shared: shared,
                         allDecls: &allDecls
                     )
                 }
@@ -986,11 +942,7 @@ final class ObjectLiteralLowerer {
                     propertyType: propertyType,
                     accessorKind: .getter,
                     setterParamName: nil,
-                    ast: ast,
-                    sema: sema,
-                    arena: arena,
-                    interner: interner,
-                    propertyConstantInitializers: propertyConstantInitializers,
+                    shared: shared,
                     allDecls: &allDecls
                 )
             } else {
@@ -1010,11 +962,7 @@ final class ObjectLiteralLowerer {
                     propertyType: propertyType,
                     accessorKind: .setter,
                     setterParamName: setter.parameterName,
-                    ast: ast,
-                    sema: sema,
-                    arena: arena,
-                    interner: interner,
-                    propertyConstantInitializers: propertyConstantInitializers,
+                    shared: shared,
                     allDecls: &allDecls
                 )
             } else if propertyDecl.isVar {

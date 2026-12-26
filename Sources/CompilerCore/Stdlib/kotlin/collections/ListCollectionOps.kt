@@ -274,12 +274,7 @@ public fun <T> List<T>.asReversed(): List<T> {
     return __kk_list_as_reversed(this)
 }
 
-public fun <T> Iterable<T>.plusElement(element: T): List<T> {
-    val result = mutableListOf<T>()
-    for (item in this) result.add(item)
-    result.add(element)
-    return result
-}
+public fun <T> Iterable<T>.plusElement(element: T): List<T> = plus(element = element)
 
 public fun <T> Iterable<T>.minusElement(element: T): List<T> {
     val result = mutableListOf<T>()
