@@ -126,12 +126,22 @@ extension CallTypeChecker {
               !request.args.isEmpty || request.ast.arena.isExplicitCall(request.id)
         else { return false }
         // A typed callback already provides sufficient information for the
-        // ordinary resolver to establish lexical applicability without
-        // eagerly inferring a contextual lambda.
+        // ordinary resolver to establish applicability without eagerly
+        // inferring a contextual lambda. A stable function value can also
+        // use the actual bundled declaration instead of positional recovery.
+        let hasTypedCallback = if request.args.count == 1,
+                                  case let .nameRef(name, _) = request.ast.arena.expr(request.args[0].expr),
+                                  let local = locals[name],
+                                  case .functionType = request.sema.types.kind(of: request.sema.types.makeNonNullable(local.type))
+        {
+            true
+        } else {
+            false
+        }
         if hasApplicableScopedCollectionExtension(
             callID: request.id, named: request.calleeName, args: request.args,
             receiverType: receiverType, safeCall: request.safeCall, ctx: request.ctx,
-            locals: locals, allowsTypedFunctionArguments: true
+            locals: locals, includesBundledDeclarations: hasTypedCallback, allowsTypedFunctionArguments: true
         ) {
             return true
         }
