@@ -1035,17 +1035,11 @@ private func appendEnumBoxItableMethodRegistrations<C: RangeReplaceableCollectio
                 continue
             }
 
-            let methodSlotExpr = arena.appendExpr(.intLiteral(Int64(methodSlot)), type: intType)
-            instructions.append(.constValue(result: methodSlotExpr, value: .intLiteral(Int64(methodSlot))))
-            let methodFnExpr = arena.appendExpr(.symbolRef(registered), type: intType)
-            instructions.append(.constValue(result: methodFnExpr, value: .symbolRef(registered)))
-            let registerResult = arena.appendTemporary(type: intType)
-            instructions.append(.call(
-                callee: registerCallee,
-                arguments: [boxedValue, ifaceSlotExpr, methodSlotExpr, methodFnExpr],
-                result: registerResult,
-                canThrow: false
-            ))
+            appendItableMethodRegistration(
+                objectValue: boxedValue, ifaceSlotExpr: ifaceSlotExpr, methodSlot: Int64(methodSlot),
+                method: registered, intType: intType, registerCallee: registerCallee,
+                arena: arena, instructions: &instructions
+            )
         }
     }
 }

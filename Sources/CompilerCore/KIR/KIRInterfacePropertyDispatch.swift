@@ -315,6 +315,29 @@ func kirFindOverridePropertySetter(
     kirFindOverridePropertyAccessor(.setter, for: interfaceProperty, in: nominalSymbol, sema: sema)
 }
 
+func appendItableMethodRegistration<C: RangeReplaceableCollection>(
+    objectValue: KIRExprID,
+    ifaceSlotExpr: KIRExprID,
+    methodSlot: Int64,
+    method: SymbolID,
+    intType: TypeID,
+    registerCallee: InternedString,
+    arena: KIRArena,
+    instructions: inout C
+) where C.Element == KIRInstruction {
+    let methodSlotExpr = arena.appendExpr(.intLiteral(methodSlot), type: intType)
+    instructions.append(.constValue(result: methodSlotExpr, value: .intLiteral(methodSlot)))
+    let methodFnExpr = arena.appendExpr(.symbolRef(method), type: intType)
+    instructions.append(.constValue(result: methodFnExpr, value: .symbolRef(method)))
+    let registerResult = arena.appendTemporary(type: intType)
+    instructions.append(.call(
+        callee: registerCallee,
+        arguments: [objectValue, ifaceSlotExpr, methodSlotExpr, methodFnExpr],
+        result: registerResult,
+        canThrow: false
+    ))
+}
+
 func appendObjectItablePropertyGetterRegistrations<C: RangeReplaceableCollection>(
     objectValue: KIRExprID,
     nominalSymbol: SymbolID,
@@ -416,20 +439,11 @@ func appendObjectItablePropertyGetterRegistrations<C: RangeReplaceableCollection
                 }
             }
 
-            let methodSlot = Int64(getterSlot.slot)
-            let methodSlotExpr = arena.appendExpr(.intLiteral(methodSlot), type: intType)
-            instructions.append(.constValue(result: methodSlotExpr, value: .intLiteral(methodSlot)))
-
-            let methodFnExpr = arena.appendExpr(.symbolRef(registeredGetter), type: intType)
-            instructions.append(.constValue(result: methodFnExpr, value: .symbolRef(registeredGetter)))
-
-            let registerResult = arena.appendTemporary(type: intType)
-            instructions.append(.call(
-                callee: registerCallee,
-                arguments: [objectValue, ifaceSlotExpr, methodSlotExpr, methodFnExpr],
-                result: registerResult,
-                canThrow: false
-            ))
+            appendItableMethodRegistration(
+                objectValue: objectValue, ifaceSlotExpr: ifaceSlotExpr, methodSlot: Int64(getterSlot.slot),
+                method: registeredGetter, intType: intType, registerCallee: registerCallee,
+                arena: arena, instructions: &instructions
+            )
         }
     }
 }
@@ -620,20 +634,11 @@ func appendObjectItablePropertySetterRegistrations<C: RangeReplaceableCollection
                 }
             }
 
-            let methodSlot = Int64(setterSlot.slot)
-            let methodSlotExpr = arena.appendExpr(.intLiteral(methodSlot), type: intType)
-            instructions.append(.constValue(result: methodSlotExpr, value: .intLiteral(methodSlot)))
-
-            let methodFnExpr = arena.appendExpr(.symbolRef(registeredSetter), type: intType)
-            instructions.append(.constValue(result: methodFnExpr, value: .symbolRef(registeredSetter)))
-
-            let registerResult = arena.appendTemporary(type: intType)
-            instructions.append(.call(
-                callee: registerCallee,
-                arguments: [objectValue, ifaceSlotExpr, methodSlotExpr, methodFnExpr],
-                result: registerResult,
-                canThrow: false
-            ))
+            appendItableMethodRegistration(
+                objectValue: objectValue, ifaceSlotExpr: ifaceSlotExpr, methodSlot: Int64(setterSlot.slot),
+                method: registeredSetter, intType: intType, registerCallee: registerCallee,
+                arena: arena, instructions: &instructions
+            )
         }
     }
 }
