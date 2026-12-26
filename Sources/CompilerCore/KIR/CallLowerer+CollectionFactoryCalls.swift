@@ -172,7 +172,6 @@ extension CallLowerer {
                 spreadCallee: "__kk_map_of_pairs",
                 loweredArgIDs: loweredArgIDs,
                 args: args,
-                spreadFlags: args.map(\.isSpread),
                 result: result,
                 sema: sema,
                 arena: arena,
@@ -205,7 +204,6 @@ extension CallLowerer {
                 spreadCallee: spreadCallee,
                 loweredArgIDs: loweredArgIDs,
                 args: args,
-                spreadFlags: args.map(\.isSpread),
                 result: result,
                 sema: sema,
                 arena: arena,
@@ -410,14 +408,13 @@ extension CallLowerer {
         spreadCallee: String,
         loweredArgIDs: [KIRExprID],
         args: [CallArgument],
-        spreadFlags: [Bool],
         result: KIRExprID,
         sema: SemaModule,
         arena: KIRArena,
         interner: StringInterner,
         instructions: inout [KIRInstruction]
-    ) -> KIRExprID? {
-        if spreadFlags.contains(true) {
+    ) -> KIRExprID {
+        if args.contains(where: \.isSpread) {
             return emitPackedCollectionFactoryCall(
                 spreadCallee, args: args, loweredArgIDs: loweredArgIDs, result: result,
                 sema: sema, arena: arena, interner: interner,

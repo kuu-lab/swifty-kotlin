@@ -526,6 +526,19 @@ theorem parseArity_some_generated {suffix : List Nat} {arity : Nat}
   intro candidate member
   exact List.mem_range.mp member
 
+private theorem prefixed_arity_generated {expectedPrefix units : List Nat} {arity : Nat}
+    (matched : hasPrefix expectedPrefix units = true)
+    (parsed : parseArity (units.drop expectedPrefix.length) = some arity) :
+    arity < 256 ∧ units = expectedPrefix ++ arityUnits arity := by
+  obtain ⟨bound, generated⟩ := parseArity_some_generated parsed
+  have prefixUnits : units.take expectedPrefix.length = expectedPrefix := by
+    simpa [hasPrefix] using matched
+  refine ⟨bound, ?_⟩
+  calc
+    units = units.take expectedPrefix.length ++ units.drop expectedPrefix.length :=
+      (List.take_append_drop expectedPrefix.length units).symm
+    _ = expectedPrefix ++ arityUnits arity := by rw [prefixUnits, generated]
+
 /-- Accepted ordinary-classifier shapes are exactly a valid generated prefix and
     canonical decimal arity spelling. -/
 theorem function_shape_accepted_generated {units : List Nat} {arity : Nat}
@@ -542,15 +555,7 @@ theorem function_shape_accepted_generated {units : List Nat} {arity : Nat}
       injection parsed with shapeEq
       injection shapeEq with arityEq _
       subst arity
-      obtain ⟨bound, generated⟩ := parseArity_some_generated parsedArity
-      constructor
-      · exact bound
-      · have prefixUnits : units.take functionPrefix.length = functionPrefix := by
-          simpa [hasPrefix] using function
-        calc
-          units = units.take functionPrefix.length ++ units.drop functionPrefix.length := by
-            exact (List.take_append_drop functionPrefix.length units).symm
-          _ = functionPrefix ++ arityUnits value := by rw [prefixUnits, generated]
+      exact prefixed_arity_generated function parsedArity
   · rw [parseShape, ite_eq_right function] at parsed
     by_cases suspend : hasPrefix suspendPrefix units = true
     · rw [ite_eq_left suspend] at parsed
@@ -594,15 +599,7 @@ theorem suspend_shape_accepted_generated {units : List Nat} {arity : Nat}
         injection parsed with shapeEq
         injection shapeEq with arityEq _
         subst arity
-        obtain ⟨bound, generated⟩ := parseArity_some_generated parsedArity
-        constructor
-        · exact bound
-        · have prefixUnits : units.take suspendPrefix.length = suspendPrefix := by
-            simpa [hasPrefix] using suspend
-          calc
-            units = units.take suspendPrefix.length ++ units.drop suspendPrefix.length := by
-              exact (List.take_append_drop suspendPrefix.length units).symm
-            _ = suspendPrefix ++ arityUnits value := by rw [prefixUnits, generated]
+        exact prefixed_arity_generated suspend parsedArity
     · rw [ite_eq_right suspend] at parsed
       contradiction
 

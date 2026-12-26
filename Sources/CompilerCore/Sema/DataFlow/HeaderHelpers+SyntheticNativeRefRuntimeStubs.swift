@@ -53,26 +53,4 @@ extension DataFlowSemaPhase {
         return symbols.lookup(fqName: fqName)
     }
 
-    private func attachExperimentalNativeApi(
-        to symbol: SymbolID,
-        markerFQName: String,
-        symbols: SymbolTable
-    ) {
-        let record = MetadataAnnotationRecord(
-            annotationFQName: markerFQName.isEmpty
-                ? "kotlin.experimental.ExperimentalNativeApi"
-                : markerFQName
-        )
-        if symbols.deferUntilAfterImportedShellMaterializes(symbol, work: { [self] in
-            attachExperimentalNativeApi(to: symbol, markerFQName: markerFQName, symbols: symbols)
-        }) {
-            return
-        }
-        var annotations = symbols.annotations(for: symbol)
-        guard !annotations.contains(record) else {
-            return
-        }
-        annotations.append(record)
-        symbols.setAnnotations(annotations, for: symbol)
-    }
 }

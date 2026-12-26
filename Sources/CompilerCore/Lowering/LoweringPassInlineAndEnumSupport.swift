@@ -147,6 +147,29 @@ struct InlineCallerBodyIndex {
 }
 
 enum InlineExprCloning {
+    static func cloneNonLocalReturnInstruction(
+        _ instruction: KIRInstruction,
+        aliases: [KIRExprID: KIRExprID]
+    ) -> KIRInstruction {
+        switch instruction {
+        case let .nonLocalReturn(value, target):
+            if let value {
+                return .nonLocalReturn(InlineExprAliasing.resolveAlias(of: value, aliases: aliases), target: target)
+            }
+            return .nonLocalReturn(nil, target: target)
+
+        case let .resumeNonLocalReturn(value):
+            return .resumeNonLocalReturn(InlineExprAliasing.resolveAlias(of: value, aliases: aliases))
+
+        case .nop, .beginBlock, .endBlock, .label, .jump, .jumpIfEqual, .constValue,
+             .binary, .unary, .nullAssert, .call, .virtualCall, .jumpIfNotNull, .copy,
+             .storeGlobal, .loadGlobal, .rethrow, .returnIfEqual, .returnUnit, .returnValue,
+             .beginNonLocalReturnScope, .endNonLocalReturnScope, .beginFinallyCleanup,
+             .endFinallyCleanup, .beginFinallyGuard, .endFinallyGuard:
+            preconditionFailure("Expected an inline nonlocal return instruction")
+        }
+    }
+
     /// Clones `source` into a fresh caller-scoped expression the first time it
     /// is encountered within a single inline expansion, and returns that same
     /// clone for every later occurrence of `source`. It is also used for

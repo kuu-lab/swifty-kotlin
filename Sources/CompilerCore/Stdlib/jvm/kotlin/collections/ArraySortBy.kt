@@ -15,18 +15,13 @@ public inline fun <T, R : Comparable<R>> Array<out T>.sortBy(crossinline selecto
 }
 
 public inline fun <T, R : Comparable<R>> Array<out T>.sortedByDescending(crossinline selector: (T) -> R?): List<T> {
+    if (isEmpty()) return asList()
     @Suppress("UNCHECKED_CAST")
     val result = java.util.Arrays.copyOf(this, size) as Array<T>
     java.util.Arrays.sort<T>(result, 0, result.size, object : java.util.Comparator<T> {
         override fun compare(first: T, second: T): Int {
-            val firstKey = selector(first)
-            val secondKey = selector(second)
-            if (firstKey == null) return if (secondKey == null) 0 else 1
-            if (secondKey == null) return -1
-            return secondKey.compareTo(firstKey)
+            return compareValues(selector(second), selector(first))
         }
     })
-    val sorted = java.util.ArrayList<T>(result.size)
-    for (element in result) sorted.add(element)
-    return sorted
+    return result.asList()
 }

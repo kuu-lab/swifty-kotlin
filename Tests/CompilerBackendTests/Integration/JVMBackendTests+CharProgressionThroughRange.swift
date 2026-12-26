@@ -76,6 +76,20 @@ extension JVMBackendTests {
             #expect(externalRun.stderr.isEmpty)
             #expect(externalRun.stdout == expected)
             try assertJVMOutputInWorkspace(fixtureSource, root: root, expected: expected, moduleName: "PrimitiveUntilABI", inputName: fixture, classpath: [stdlib.path], mainClass: "PrimitiveUntilABIKt", useJarLauncher: false, javaOptions: ["-Xverify:all"])
+
+            // Stock compiler lowering of the primitive language member must
+            // target exactly the new physical until overloads.
+            let halfOpenFixture = "primitiveRangeUntilMetadata.kt"
+            let halfOpenSource = try String(contentsOf: fixtures.appendingPathComponent(halfOpenFixture), encoding: .utf8)
+            let halfOpenExpected = try String(contentsOf: fixtures.appendingPathComponent("primitiveRangeUntilMetadata.out"), encoding: .utf8)
+            try halfOpenSource.write(to: root.appendingPathComponent(halfOpenFixture), atomically: true, encoding: .utf8)
+            let halfOpen = root.appendingPathComponent("primitive-range-until.jar").path
+            let halfOpenCompilation = try jvmTool("kotlinc", ["-no-stdlib", "-no-reflect", "-classpath", stdlib.path, halfOpenFixture, "-d", halfOpen], root: root)
+            try #require(halfOpenCompilation.exitCode == 0, "\(halfOpenCompilation.stderr)")
+            let halfOpenRun = try java(["-Xverify:all", "-cp", halfOpen + ":" + stdlib.path, "PrimitiveRangeUntilMetadataKt"])
+            #expect(halfOpenRun.exitCode == 0, "\(halfOpenRun.stderr)")
+            #expect(halfOpenRun.stderr.isEmpty)
+            #expect(halfOpenRun.stdout == halfOpenExpected)
         }
     }
 }
