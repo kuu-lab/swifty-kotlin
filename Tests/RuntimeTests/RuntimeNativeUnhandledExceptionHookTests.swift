@@ -49,6 +49,12 @@ private func runtimeNativeUnhandledExceptionThrowingHook(
     return 0
 }
 
+private func runtimeThrowingCancellationHandler(_ failure: Int, _ cause: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
+    _ = cause
+    outThrown?.pointee = failure
+    return 0
+}
+
 @Suite(
     .runtimeIsolation(
         .gcOnly,
@@ -94,6 +100,33 @@ struct RuntimeNativeUnhandledExceptionHookTests {
         #expect(kk_native_processUnhandledException(throwableRaw, &thrown) == 0)
 
         #expect(thrown == throwableRaw)
+    }
+
+    @Test func cancellationReportsHandlerFailureSeparatelyFromItsResult() {
+        let hookRaw = unsafeBitCast(
+            runtimeNativeUnhandledExceptionHook as @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int,
+            to: Int.self
+        )
+        _ = kk_native_setUnhandledExceptionHook(hookRaw)
+        let handle = __kk_cancellable_continuation_new(kk_coroutine_continuation_new(9003))
+        let cause = runtimeAllocateCancellationException(message: "cancelled")
+        let failure = runtimeAllocateIllegalStateException(message: "cancellation handler failed")
+        let handlerFn = unsafeBitCast(
+            runtimeThrowingCancellationHandler as @convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int,
+            to: Int.self
+        )
+        let handler = kk_function_create_1(handlerFn, failure, nil)
+        var thrown = 0
+        __kk_cancellable_continuation_invoke_on_cancellation(handle, handler, &thrown)
+        #expect(thrown == 0)
+        #expect(__kk_cancellable_continuation_cancel(handle, cause) == 1)
+        #expect(runtimeNativeUnhandledExceptionHookTestState.captured() == failure)
+        runtimeNativeUnhandledExceptionHookTestState.reset()
+        #expect(__kk_cancellable_continuation_cancel(handle, cause) == 0)
+        #expect(runtimeNativeUnhandledExceptionHookTestState.captured() == 0)
+        _ = __kk_cancellable_continuation_get_result(handle, &thrown)
+        #expect(thrown == cause)
+        #expect(runtimeNativeUnhandledExceptionHookTestState.captured() == 0)
     }
 
     @Test func processUnhandledExceptionNoopsWithoutHook() {

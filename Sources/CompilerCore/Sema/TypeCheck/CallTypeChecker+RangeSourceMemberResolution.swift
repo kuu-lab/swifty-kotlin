@@ -137,22 +137,6 @@ extension CallTypeChecker {
         )))
     }
 
-    func sourceLevelRangeMemberReceiverKind(
-        receiverExpr: ExprID,
-        receiverType: TypeID,
-        sema: SemaModule,
-        interner: StringInterner,
-        allowSyntacticRangeExpression: Bool = false
-    ) -> MemberDispatchReceiverKind? {
-        leanRangeSourceMemberResolution(
-            receiverExpr: receiverExpr,
-            receiverType: receiverType,
-            sema: sema,
-            interner: interner,
-            allowSyntacticRangeExpression: allowSyntacticRangeExpression
-        ).receiverKind
-    }
-
     private func leanRangeSourceMemberResolution(
         receiverExpr: ExprID,
         receiverType: TypeID,

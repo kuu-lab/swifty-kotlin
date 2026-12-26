@@ -7,8 +7,6 @@ import Testing
 
 @Suite
 struct ABIMismatchRuntimeExportParityTests {
-    private typealias Symbol = RuntimeABISpecTestSymbol
-
     @Test
     func testOutputStreamAdapterFactoriesDoNotInvokeDownstreamIO() throws {
         let exports = Dictionary(uniqueKeysWithValues: try runtimeExportedABIs().map { ($0.name, $0) })
@@ -49,16 +47,6 @@ struct ABIMismatchRuntimeExportParityTests {
         }
     }
 
-    /// The String/Regex/Locale ABI surface is governed by the branch's flat-only
-    /// contract, so it is reconciled by the dedicated flat-string tests rather than
-    /// the cross-section export/spec parity checks here.
-    private func isFlatOnlyExcludedABIName(_ name: String) -> Bool {
-        Symbol.matchesFamily(.string, namespace: .runtime, name: name)
-            || Symbol.matchesFamily(.string, namespace: .bridge, name: name)
-            || Symbol.matchesFamily(.regex, namespace: .runtime, name: name)
-            || Symbol.matchesFamily(.locale, namespace: .runtime, name: name)
-    }
-
     @Test
     func testFlatStringTransformationsHaveNoThrownResultChannel() throws {
         let exports = Dictionary(uniqueKeysWithValues: try runtimeExportedABIs().map { ($0.name, $0) })
@@ -80,6 +68,30 @@ struct ABIMismatchRuntimeExportParityTests {
             #expect(spec.returnTypeString == export.returnType)
         }
         for name in ["__kk_string_first_flat", "__kk_string_toUIntOrNull_radix_flat"] {
+            let checked = try #require(RuntimeABISpec.byName[name])
+            #expect(checked.isThrowing)
+            let hasThrownResult = checked.parameters.contains(where: \.isThrownResult)
+            #expect(hasThrownResult)
+        }
+    }
+
+    @Test
+    func testNullableDefaultRangeSelectionHasNoThrownResultChannel() throws {
+        let exports = Dictionary(uniqueKeysWithValues: try runtimeExportedABIs().map { ($0.name, $0) })
+        for name in [
+            "__kk_range_firstOrNull", "__kk_range_lastOrNull",
+            "__kk_range_randomOrNull", "__kk_long_range_randomOrNull", "__kk_char_range_randomOrNull",
+            "__kk_uint_range_randomOrNull", "__kk_ulong_range_randomOrNull",
+        ] {
+            let spec = try #require(RuntimeABISpec.byName[name])
+            let export = try #require(exports[name])
+            #expect(!spec.isThrowing)
+            #expect(RuntimeABISpec.nonThrowingRuntimeCalleeNames.contains(name))
+            #expect(spec.parameterTypeStrings == [RuntimeABICType.intptr.rawValue])
+            #expect(spec.parameterTypeStrings == export.parameterTypes)
+            #expect(spec.returnTypeString == export.returnType)
+        }
+        for name in ["__kk_range_firstOrNull_predicate", "__kk_range_lastOrNull_predicate", "__kk_range_random"] {
             let checked = try #require(RuntimeABISpec.byName[name])
             #expect(checked.isThrowing)
             let hasThrownResult = checked.parameters.contains(where: \.isThrownResult)
@@ -128,12 +140,9 @@ struct ABIMismatchRuntimeExportParityTests {
     func testRuntimeExportsHaveMatchingRuntimeABISpecEntries() throws {
         let exported = try runtimeExportedABIs()
         let specNames = Set(RuntimeABISpec.allFunctions.map { $0.name })
-        let missing = exported.map { $0.name }
-            .filter {
-                !isFlatOnlyExcludedABIName($0)
-                    && !specNames.contains($0)
-            }
-            .sorted()
+        let exportedNames = Set(exported.map { $0.name })
+        #expect(exportedNames.count == exported.count, "Runtime export names must be unique across source files")
+        let missing = exportedNames.subtracting(specNames).sorted()
 
         #expect(
             missing.isEmpty,
@@ -180,8 +189,8 @@ struct ABIMismatchRuntimeExportParityTests {
     func testRuntimeExportSignaturesMatchRuntimeABISpec() throws {
         let specsByName = Dictionary(uniqueKeysWithValues: RuntimeABISpec.allFunctions.map { ($0.name, $0) })
         for exported in try runtimeExportedABIs() {
-            guard !isFlatOnlyExcludedABIName(exported.name) else { continue }
-            // Generic functions cannot have their parameter types validated against C ABI types
+            // Generic Swift signatures cannot satisfy this C ABI registry.
+            #expect(exported.returnType != "generic", "Runtime export '\(exported.name)' from \(exported.source) has no concrete C ABI signature")
             guard exported.returnType != "generic" else { continue }
             let spec = try #require(
                 specsByName[exported.name],
@@ -457,6 +466,21 @@ struct ABIMismatchRuntimeExportParityTests {
             #expect(spec.parameterTypeStrings == export.parameterTypes)
             #expect(spec.returnTypeString == export.returnType)
         }
+        // This is a fatal dispatch trap, not a recoverable Kotlin exception.
+        // Keep the physical zero-argument word signature used by NativeEmitter.
+        let trap = try #require(RuntimeABISpec.byName["kk_dispatch_error"])
+        let export = try #require(exports[trap.name])
+        #expect(!trap.isThrowing)
+        #expect(RuntimeABISpec.nonThrowingRuntimeCalleeNames.contains(trap.name))
+        #expect(trap.parameters.isEmpty)
+        #expect(trap.returnType == .intptr)
+        #expect(trap.parameterTypeStrings == export.parameterTypes)
+        #expect(trap.returnTypeString == export.returnType)
+
+        let checked = try #require(RuntimeABISpec.byName["__kk_compare_with_comparator"])
+        #expect(checked.isThrowing)
+        let checkedHasThrownResult = checked.parameters.contains(where: \.isThrownResult)
+        #expect(checkedHasThrownResult)
     }
 
     @Test
@@ -490,6 +514,25 @@ struct ABIMismatchRuntimeExportParityTests {
         }
         let advance = try RuntimeABISpec.testSchedulerAdvanceTimeBySpec.requireRegistration()
         #expect(advance.parameters.map(\.type) == [.intptr, .intptr])
+    }
+
+    @Test
+    func testKConstructorRegistrationIsNonthrowingButInvocationRetainsThrownChannel() throws {
+        let exports = Dictionary(uniqueKeysWithValues: try runtimeExportedABIs().map { ($0.name, $0) })
+        let registration = try #require(RuntimeABISpec.byName["__kk_kconstructor_create"])
+        let export = try #require(exports[registration.name])
+        #expect(!registration.isThrowing)
+        #expect(RuntimeABISpec.nonThrowingRuntimeCalleeNames.contains(registration.name))
+        #expect(registration.parameterTypeStrings == export.parameterTypes)
+        #expect(registration.returnTypeString == export.returnType)
+
+        for name in ["__kk_kcallable_call", "__kk_kcallable_call_by"] {
+            let invocation = try #require(RuntimeABISpec.byName[name])
+            #expect(invocation.isThrowing)
+            let hasThrownResult = invocation.parameters.contains(where: \.isThrownResult)
+            #expect(hasThrownResult)
+            #expect(!RuntimeABISpec.nonThrowingRuntimeCalleeNames.contains(name))
+        }
     }
 
     @Test
@@ -724,35 +767,20 @@ struct ABIMismatchRuntimeExportParityTests {
     }
 
     @Test
-    func testSpecOnlyRuntimeABINamesAreExplicitlyAllowed() throws {
+    func testRuntimeABISpecEntriesHaveMatchingRuntimeExports() throws {
         let exportedNames = Set(try runtimeExportedABIs().map { $0.name })
         let specNames = Set(RuntimeABISpec.allFunctions.map { $0.name })
         // The deprecated Native freeze() is a Kotlin identity. The runtime
         // registry is exercised through Swift-only test support, not a C export.
         #expect(!exportedNames.contains("kk_freeze_object"))
         #expect(!specNames.contains("kk_freeze_object"))
-        let unexpected = Set(specNames.filter { !isFlatOnlyExcludedABIName($0) })
-            .subtracting(exportedNames)
-            .subtracting(try allowedSpecOnlyRuntimeABINames())
-            .sorted()
+        #expect(specNames.count == RuntimeABISpec.allFunctions.count, "RuntimeABISpec names must be unique")
+        let unexpected = specNames.subtracting(exportedNames).sorted()
 
         #expect(
             unexpected.isEmpty,
-            "RuntimeABISpec entries without Runtime exports must be allowlisted: \(unexpected.joined(separator: ", "))"
+            "RuntimeABISpec entries without Runtime exports: \(unexpected.joined(separator: ", "))"
         )
-    }
-
-    private func allowedSpecOnlyRuntimeABINames() throws -> Set<String> {
-        let canonicalSpecs: [RuntimeABIFunctionSpec] = [
-            RuntimeABISpec.charSequenceLengthSpec,
-            // KSP-426: source-backed in ListSortingHOF.kt / ListExtremaHOF.kt;
-            // retained only in RuntimeABISpec and test-only compatibility shims.
-            RuntimeABISpec.listSortedBySpec,
-            // KSP-445: Sequence reduce-indexed compatibility specs.
-            RuntimeABISpec.sequenceReduceIndexedSpec,
-            RuntimeABISpec.sequenceReduceIndexedOrNullSpec,
-        ]
-        return Set(try canonicalSpecs.map { try $0.requireRegistration().name })
     }
 
     private struct RuntimeExportedABI {
@@ -1156,6 +1184,25 @@ struct ABIMismatchRuntimeExportParityTests {
         let completion = try #require(RuntimeABISpec.byName["__kk_cancellable_continuation_complete_resume"])
         #expect(completion.isThrowing)
         let hasThrownResult = completion.parameters.contains(where: \.isThrownResult)
+        #expect(hasThrownResult)
+    }
+
+    @Test
+    func testDispatcherInterceptionWrapperCreationIsNonthrowing() throws {
+        let name = "kk_continuation_interceptor_intercept_continuation"
+        let wrapper = try #require(RuntimeABISpec.byName[name])
+        let export = try #require(try runtimeExportedABIs().first { $0.name == name })
+        #expect(!wrapper.isThrowing)
+        #expect(RuntimeABISpec.nonThrowingRuntimeCalleeNames.contains(name))
+        #expect(wrapper.parameterTypeStrings == [RuntimeABICType.intptr.rawValue, RuntimeABICType.intptr.rawValue])
+        #expect(wrapper.parameterTypeStrings == export.parameterTypes)
+        #expect(wrapper.returnTypeString == export.returnType)
+
+        // The generic ABI has an outThrown parameter.
+        let intercepted = try #require(RuntimeABISpec.byName["__kk_continuation_intercepted"])
+        #expect(intercepted.isThrowing)
+        #expect(!RuntimeABISpec.nonThrowingRuntimeCalleeNames.contains(intercepted.name))
+        let hasThrownResult = intercepted.parameters.contains(where: \.isThrownResult)
         #expect(hasThrownResult)
     }
 

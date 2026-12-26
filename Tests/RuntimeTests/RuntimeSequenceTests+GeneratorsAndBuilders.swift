@@ -1,5 +1,6 @@
 @testable import Runtime
 import Testing
+import RuntimeABI
 
 extension RuntimeSequenceTests {
     @Test(arguments: [false, true])
@@ -447,3 +448,48 @@ extension RuntimeSequenceTests {
     }
 }
 #endif
+
+extension RuntimeSequenceTests {
+    @Test(arguments: [false, true])
+    func filterIndexedAcceptsRawAndBoxedBooleanPredicates(boxed: Bool) throws {
+        let specs = RuntimeABISpec.allFunctions.filter { $0.name == "kk_sequence_filterIndexed" }
+        #expect(specs.count == 1)
+        let spec = try #require(specs.first)
+        #expect(spec.isThrowing && spec.returnType == .intptr)
+        #expect(spec.parameters.map(\.type) == [.intptr, .intptr, .intptr, .nullableIntptrPointer])
+        let predicate: @convention(c) (Int, Int, Int, UnsafeMutablePointer<Int>?) -> Int = { context, index, value, thrown in
+            let state = UnsafeMutablePointer<(Bool, Bool, [Int])>(bitPattern: context)!
+            state.pointee.2.append(index * 100 + value)
+            if state.pointee.1 && index == 1 {
+                thrown?.pointee = runtimeAllocateIllegalStateException(message: "indexed predicate")
+                return kk_box_bool(0)
+            }
+            let keep = index % 2 == 0 ? 1 : 0
+            return state.pointee.0 ? kk_box_bool(keep) : keep
+        }
+        #expect(kk_box_bool(0) != 0)
+        for fails in [false, true] {
+            var state = (boxed, fails, [Int]())
+            try withUnsafeMutablePointer(to: &state) { context in
+                var thrown = 123
+                let filtered = kk_sequence_filterIndexed(
+                    makeSequence([10, 20, 30, 40]), unsafeBitCast(predicate, to: Int.self),
+                    Int(bitPattern: context), &thrown
+                )
+                #expect(thrown == 0 && context.pointee.2.isEmpty)
+                let result = kk_sequence_to_list(filtered, &thrown)
+                if fails {
+                    #expect(result == runtimeNullSentinelInt)
+                    let error = try #require(runtimeThrowableBox(from: thrown))
+                    #expect(error.exceptionFQName == "kotlin.IllegalStateException")
+                    #expect(error.message == "indexed predicate")
+                    #expect(context.pointee.2 == [10, 120])
+                } else {
+                    #expect(thrown == 0)
+                    #expect(runtimeTestListElements(result) == [10, 30])
+                    #expect(context.pointee.2 == [10, 120, 230, 340])
+                }
+            }
+        }
+    }
+}

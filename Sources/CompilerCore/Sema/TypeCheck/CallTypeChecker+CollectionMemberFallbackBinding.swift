@@ -208,6 +208,9 @@ extension CallTypeChecker {
         {
             return nil
         }
+        if requiresDeclaredSequenceIndexedFoldValue(named: calleeName, args: args, receiverType: receiverType, ctx: ctx) {
+            return nil
+        }
         if calleeName == knownNames.containsAll {
             guard let collectionSymbol = sema.symbols.lookup(fqName: knownNames.kotlinCollectionsCollectionFQName),
                   driver.helpers.allNominalSymbols(of: receiverType, types: sema.types, symbols: sema.symbols).contains(where: {
@@ -217,7 +220,7 @@ extension CallTypeChecker {
                 return nil
             }
         }
-        if requiresDeclaredListCallbackShape(
+        if requiresDeclaredCollectionCallbackShape(
             named: calleeName, args: args, receiverType: receiverType, ctx: ctx
         ) {
             return nil
@@ -740,7 +743,8 @@ extension CallTypeChecker {
         ctx: TypeInferenceContext,
         locals: LocalBindings,
         requiresUpperBoundReceiver: Bool = false,
-        includesBundledDeclarations: Bool = false
+        includesBundledDeclarations: Bool = false,
+        allowsTypedFunctionArguments: Bool = false
     ) -> Bool {
         let range: SourceRange
         switch ctx.ast.arena.expr(callID) {
@@ -780,7 +784,9 @@ extension CallTypeChecker {
                               local.type, typeVarBySymbol: [:], typeSystem: sema.types
                           )
                     else { return false }
-                    if case .functionType = sema.types.kind(of: sema.types.makeNonNullable(local.type)) {
+                    if !allowsTypedFunctionArguments,
+                       case .functionType = sema.types.kind(of: sema.types.makeNonNullable(local.type))
+                    {
                         return false
                     }
                     argumentType = local.type
@@ -873,7 +879,7 @@ extension CallTypeChecker {
                 continue
             }
             let memberFQName = ownerSymbol.fqName + [memberName]
-            var allCandidates = sema.symbols.lookupAll(fqName: memberFQName).filter { candidate in
+            func isOwnedFunction(_ candidate: SymbolID) -> Bool {
                 guard let symbol = sema.symbols.symbol(candidate),
                       symbol.kind == .function,
                       sema.symbols.parentSymbol(for: candidate) == owner,
@@ -883,13 +889,9 @@ extension CallTypeChecker {
                 }
                 return true
             }
+            var allCandidates = sema.symbols.lookupAll(fqName: memberFQName).filter(isOwnedFunction)
             for candidate in sema.symbols.lookupByShortName(memberName) {
-                guard !allCandidates.contains(candidate),
-                      let symbol = sema.symbols.symbol(candidate),
-                      symbol.kind == .function,
-                      sema.symbols.parentSymbol(for: candidate) == owner,
-                      sema.symbols.functionSignature(for: candidate) != nil
-                else {
+                guard !allCandidates.contains(candidate), isOwnedFunction(candidate) else {
                     continue
                 }
                 allCandidates.append(candidate)

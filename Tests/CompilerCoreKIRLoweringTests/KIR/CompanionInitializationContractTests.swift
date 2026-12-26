@@ -4,6 +4,65 @@ import Testing
 
 @Suite
 struct CompanionConstructorInitializationTests {
+    @Test
+    func singletonAndCompanionKeepPropertyDelegateAndInitBlockOrder() throws {
+        let context = try kirContext(from: """
+        class Delegate(private val value: Int) {
+            operator fun getValue(thisRef: Any?, property: Any?): Int = value
+        }
+        fun plainFirst(): Int = 1
+        fun plainMiddle(): Int = 2
+        fun plainDelegate(): Int = 3
+        fun plainLast(): Int = 4
+        fun companionFirst(): Int = 5
+        fun companionMiddle(): Int = 6
+        fun companionDelegate(): Int = 7
+        fun companionLast(): Int = 8
+        object Plain {
+            val first = plainFirst()
+            init { plainMiddle() }
+            val delegated by Delegate(plainDelegate())
+            val last = plainLast()
+        }
+        class Holder {
+            companion object {
+                val first = companionFirst()
+                init { companionMiddle() }
+                val delegated by Delegate(companionDelegate())
+                val last = companionLast()
+            }
+        }
+        fun main() {
+            val a = Plain.first + Plain.delegated + Plain.last
+            val b = Holder.first + Holder.delegated + Holder.last
+        }
+        """, includeStdlib: false)
+        let module = try #require(context.kir)
+        let functions = findAllKIRFunctions(in: module)
+        for prefix in ["plain", "companion"] {
+            let names = ["First", "Middle", "Delegate", "Last"].map { prefix + $0 }
+            let symbols = try names.map { try #require(context.symbol($0)) }
+            let initializer = try #require(functions.first { function in
+                kirCalls(in: function.body).contains { $0.symbol == symbols[0] }
+            })
+            let calls = kirCalls(in: initializer.body).filter { call in
+                call.symbol.map { symbols.contains($0) } ?? false
+            }
+            #expect(calls.compactMap(\.symbol) == symbols)
+            try #require(calls.count == 4)
+            let firstResult = try #require(calls[0].result)
+            let lastResult = try #require(calls[3].result)
+            func stores(_ value: KIRExprID, after call: Int, before limit: Int) -> Bool {
+                initializer.body[(call + 1)..<limit].contains { instruction in
+                    if case let .storeGlobal(stored, _) = instruction { return stored == value }
+                    return false
+                }
+            }
+            #expect(stores(firstResult, after: calls[0].index, before: calls[1].index))
+            #expect(stores(lastResult, after: calls[3].index, before: initializer.body.count))
+        }
+    }
+
     @Test(arguments: [false, true], [false, true])
     func guardPreservesConstructorArgumentEvaluationOrder(
         qualified: Bool,
