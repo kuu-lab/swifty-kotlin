@@ -175,7 +175,13 @@ final class InlineLoweringPass: LoweringPass {
         var aliases: [KIRExprID: KIRExprID] = [:]
         var didExpand = false
         var nextPending: [Int: InlinePendingCall] = [:]
-        let callerBodyIndex = InlineCallerBodyIndex(body: callerBody, stats: stats)
+        var callerBodyIndex: InlineCallerBodyIndex?
+        func getCallerBodyIndex() -> InlineCallerBodyIndex {
+            if let callerBodyIndex { return callerBodyIndex }
+            let index = InlineCallerBodyIndex(body: callerBody, stats: stats)
+            callerBodyIndex = index
+            return index
+        }
         var emittedDefinedExprs = InlineDefinedExprIndex(stats: stats)
 
         for (instructionIndex, originalInstruction) in callerBody.enumerated() {
@@ -235,7 +241,7 @@ final class InlineLoweringPass: LoweringPass {
                    argExpr: callableExpr,
                    arena: module.arena,
                    allFunctionsBySymbol: index.allFunctionsBySymbol,
-                   callerBodyIndex: callerBodyIndex,
+                   callerBodyIndex: getCallerBodyIndex(),
                    ctx: ctx
                )
             {
@@ -381,7 +387,7 @@ final class InlineLoweringPass: LoweringPass {
                 allFunctionsBySymbol: index.allFunctionsBySymbol,
                 module: module,
                 ctx: ctx,
-                callerBodyIndex: callerBodyIndex,
+                callerBodyIndex: getCallerBodyIndex(),
                 calleeFacts: calleeFacts,
                 labels: &labels,
                 expansionBudget: budget,
