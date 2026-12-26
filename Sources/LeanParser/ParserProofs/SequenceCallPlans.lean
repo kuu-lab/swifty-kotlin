@@ -135,7 +135,6 @@ def plan (input : Input) : Decision :=
     | none => false
     | some operation =>
       input.runtimeBox &&
-        (!input.sourceBacked || input.runtimeBox) &&
         !input.receiverIsArray &&
         acceptsArity operation input.argumentCount
   let lambdaContext := match operation, useRuntimeBridge with

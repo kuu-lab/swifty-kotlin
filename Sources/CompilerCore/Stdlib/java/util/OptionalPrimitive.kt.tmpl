@@ -1,0 +1,52 @@
+//@ file OptionalInt Int
+//@ file OptionalLong Long
+//@ file OptionalDouble Double
+//@ header
+package java.util
+
+//@ body
+import java.util.function.{{T}}Consumer
+import java.util.function.{{T}}Supplier
+import java.util.stream.{{T}}Stream
+
+public class Optional{{T}} private constructor(private val present: Boolean, private val value: {{T}}) {
+    public fun getAs{{T}}(): {{T}} {
+        if (!present) throw NoSuchElementException("No value present")
+        return value
+    }
+
+    public fun isPresent(): Boolean = present
+    public fun isEmpty(): Boolean = !present
+    public fun orElse(other: {{T}}): {{T}} = if (present) value else other
+    public fun orElseGet(supplier: {{T}}Supplier): {{T}} = if (present) value else supplier.getAs{{T}}()
+    public fun orElseThrow(): {{T}} = getAs{{T}}()
+
+    public fun ifPresent(action: {{T}}Consumer) {
+        if (present) action.accept(value)
+    }
+
+    public fun stream(): {{T}}Stream = if (present) {{T}}Stream.of(value) else {{T}}Stream.empty()
+
+    override fun equals(other: Any?): Boolean =
+//@ only Double
+        this === other || other is Optional{{T}} && present == other.present && (!present || value.toBits() == other.value.toBits())
+//@ else
+        this === other || other is Optional{{T}} && present == other.present && (!present || value == other.value)
+//@ end
+
+    override fun hashCode(): Int = if (present) value.hashCode() else 0
+    override fun toString(): String = if (present) "Optional{{T}}[$value]" else "Optional{{T}}.empty"
+
+    public companion object {
+//@ only Int
+        public fun empty(): Optional{{T}} = Optional{{T}}(false, 0)
+//@ end
+//@ only Long
+        public fun empty(): Optional{{T}} = Optional{{T}}(false, 0L)
+//@ end
+//@ only Double
+        public fun empty(): Optional{{T}} = Optional{{T}}(false, 0.0)
+//@ end
+        public fun of(value: {{T}}): Optional{{T}} = Optional{{T}}(true, value)
+    }
+}

@@ -4,26 +4,6 @@
 @testable import CompilerTestSupport
 import Foundation
 import Testing
-import TestStdlibCache
-
-func prepareCodegenDefaultStdlib(
-    emit: EmitMode,
-    includeStdlib: Bool,
-    allowDefaultStdlibLibrary: Bool,
-    stdlibLibraryPath: String?,
-    prepareTestStdlibCache: Bool,
-    prepare: () -> Void = { TestStdlibCache.shared.prepare() }
-) {
-    if prepareTestStdlibCache && CompilerOptions.shouldUseDefaultStdlib(
-        allowDefaultStdlibLibrary: allowDefaultStdlibLibrary,
-        includeStdlib: includeStdlib,
-        stdlibOnly: false,
-        stdlibLibraryPath: stdlibLibraryPath,
-        emit: emit
-    ) {
-        prepare()
-    }
-}
 
 func runCodegenPipeline(
     inputPath: String,
@@ -38,7 +18,7 @@ func runCodegenPipeline(
     frontendFlags: [String] = [],
     prepareTestStdlibCache: Bool = true
 ) throws -> CompilationContext {
-    prepareCodegenDefaultStdlib(
+    prepareSelectedTestStdlib(
         emit: emit,
         includeStdlib: includeStdlib,
         allowDefaultStdlibLibrary: allowDefaultStdlibLibrary,
@@ -133,7 +113,7 @@ func runKotlinExecutable(
     let outputBase = FileManager.default.temporaryDirectory
         .appendingPathComponent(UUID().uuidString).path
     defer { try? FileManager.default.removeItem(atPath: outputBase) }
-    prepareCodegenDefaultStdlib(
+    prepareSelectedTestStdlib(
         emit: .executable,
         includeStdlib: includeStdlib,
         allowDefaultStdlibLibrary: allowDefaultStdlibLibrary,
@@ -295,14 +275,16 @@ struct CodegenSharedStdlibPreparationTests {
             includeStdlib: Bool = true,
             allowDefault: Bool = true,
             explicitPath: String? = nil,
-            prepareCache: Bool = true
+            prepareCache: Bool = true,
+            stdlibOnly: Bool = false
         ) -> Int {
             var count = 0
-            prepareCodegenDefaultStdlib(
+            prepareSelectedTestStdlib(
                 emit: emit,
                 includeStdlib: includeStdlib,
                 allowDefaultStdlibLibrary: allowDefault,
                 stdlibLibraryPath: explicitPath,
+                stdlibOnly: stdlibOnly,
                 prepareTestStdlibCache: prepareCache
             ) { count += 1 }
             return count
@@ -315,6 +297,8 @@ struct CodegenSharedStdlibPreparationTests {
         #expect(preparations(explicitPath: "/explicit.kklib") == 0)
         #expect(preparations(emit: .jvmJar) == 0)
         #expect(preparations(prepareCache: false) == 0)
+        #expect(preparations(emit: .library) == 1)
+        #expect(preparations(emit: .library, stdlibOnly: true) == 0)
     }
 }
 
