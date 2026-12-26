@@ -7,7 +7,7 @@ fun stackTraceElement(frame: BaseContinuationImpl): java.lang.StackTraceElement?
     val metadata = __jvmClassAnnotation(type, DebugMetadata::class.java) as DebugMetadata?
     if (metadata == null) return null
     var label = -1
-    for (memberField in __jvmDeclaredFields(type)) if ((memberField as java.lang.reflect.Field).getName() == "label") {
+    for (memberField in (type as java.lang.Class<*>).getDeclaredFields()) if ((memberField as java.lang.reflect.Field).getName() == "label") {
         __jvmSetAccessible(memberField, true)
         label = ((memberField as java.lang.reflect.Field).get(frame) as Int) - 1
     }

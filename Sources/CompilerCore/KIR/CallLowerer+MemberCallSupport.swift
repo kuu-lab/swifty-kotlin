@@ -348,14 +348,8 @@ func resolveEnumOrdinalToNameCallee(
     // not resolve. Enums imported from a `.kklib` are `.synthetic`-flagged
     // too, but their helper is serialized with the artifact — keep those
     // when the helper symbol is actually present (KUU-1364: `p.kind`).
-    if symbol.flags.contains(.synthetic) {
-        let probeName = NameMangler.enumOrdinalToNameHelperName(for: symbol, interner: interner)
-        let helperExists = sema.symbols.lookupAll(fqName: symbol.fqName + [probeName]).contains { id in
-            sema.symbols.symbol(id).map { $0.kind == .function } ?? false
-        }
-        guard helperExists else {
-            return nil
-        }
+    guard enumBoxingHasOrdinalNameHelper(symbol, symbols: sema.symbols, interner: interner) else {
+        return nil
     }
     if let override = enumToStringOverrideHelper(for: symbol, symbols: sema.symbols, interner: interner) {
         return (override.name, override.symbol)
@@ -738,14 +732,6 @@ extension CallLowerer {
         }
     }
 
-    func enumOrdinalToNameCallee(
-        for type: TypeID,
-        sema: SemaModule,
-        interner: StringInterner
-    ) -> (callee: InternedString, symbol: SymbolID?)? {
-        resolveEnumOrdinalToNameCallee(for: type, sema: sema, interner: interner)
-    }
-
     /// guarding against the null-sentinel collision for nullable
     /// Float?/Double?/ULong? (tags 5/6/7): their null-sentinel bit pattern
     /// (Int.min) coincides with a legitimate in-range value (-0.0, or a
@@ -819,7 +805,7 @@ extension CallLowerer {
         // Unit values so string interpolation does not invoke Unit.toString()
         // on that sentinel.
         let needsNullGuard = isNullable || isUnit
-        if let nameHelper = enumOrdinalToNameCallee(for: valueType, sema: sema, interner: interner) {
+        if let nameHelper = resolveEnumOrdinalToNameCallee(for: valueType, sema: sema, interner: interner) {
             let name = arena.appendTemporary(type: stringType)
             instructions.append(.call(symbol: nameHelper.symbol, callee: nameHelper.callee, arguments: [valueID], result: name, canThrow: false))
             return name

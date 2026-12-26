@@ -2010,16 +2010,7 @@ extension CallLowerer {
         if sema.symbols.classDelegationForwardingPropertyInfo(for: propertySymbol) != nil {
             return true
         }
-        guard let declID = propertyDeclID(for: propertySymbol, ast: ast, sema: sema),
-              let decl = ast.arena.decl(declID),
-              case let .propertyDecl(propertyDecl) = decl
-        else {
-            return false
-        }
-        if let getter = propertyDecl.getter, getter.body != .unit {
-            return true
-        }
-        return propertyDecl.delegateExpression != nil
+        return objectLiteralPropertyUsesAccessor(propertySymbol, ast: ast, sema: sema)
     }
 
     func tryLowerClassNameMemberValueExpr(

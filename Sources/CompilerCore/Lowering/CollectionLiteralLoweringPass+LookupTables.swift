@@ -127,9 +127,6 @@ final class CollectionLiteralLookupTables {
     var kkListZipTransformBridgeName: InternedString { listLookup.kkListZipTransformBridgeName }
     var kkListZipWithNextBridgeName: InternedString { listLookup.kkListZipWithNextBridgeName }
     var kkListZipWithNextTransformBridgeName: InternedString { listLookup.kkListZipWithNextTransformBridgeName }
-    var kkListChunkedBridgeName: InternedString { listLookup.kkListChunkedBridgeName }
-    var kkListChunkedTransformBridgeName: InternedString { listLookup.kkListChunkedTransformBridgeName }
-    var kkListWindowedBridgeName: InternedString { listLookup.kkListWindowedBridgeName }
     var kkListWindowedTransformBridgeName: InternedString { listLookup.kkListWindowedTransformBridgeName }
     var listIteratorMemberName: InternedString { listLookup.listIteratorMemberName }
     var hasPreviousName: InternedString { listLookup.hasPreviousName }
@@ -235,11 +232,6 @@ final class CollectionLiteralLookupTables {
     var kkSequenceDropName: InternedString { sequenceLookup.kkSequenceDropName }
     var kkSequenceTakeWhileName: InternedString { sequenceLookup.kkSequenceTakeWhileName }
     var kkSequenceDropWhileName: InternedString { sequenceLookup.kkSequenceDropWhileName }
-    var kkSequenceFirstName: InternedString { sequenceLookup.kkSequenceFirstName }
-    var kkSequenceFirstOrNullName: InternedString { sequenceLookup.kkSequenceFirstOrNullName }
-    var kkSequenceLastName: InternedString { sequenceLookup.kkSequenceLastName }
-    var kkSequenceLastOrNullName: InternedString { sequenceLookup.kkSequenceLastOrNullName }
-    var kkSequenceCountName: InternedString { sequenceLookup.kkSequenceCountName }
 
     var emptyArrayName: InternedString { arrayLookup.emptyArrayName }
     var kkEmptyArrayName: InternedString { arrayLookup.kkEmptyArrayName }
@@ -330,12 +322,6 @@ final class CollectionLiteralLookupTables {
     var filterNotName: InternedString { commonLookup.filterNotName }
     var mapNotNullName: InternedString { commonLookup.mapNotNullName }
     var requireNoNullsName: InternedString { commonLookup.requireNoNullsName }
-    var mapToName: InternedString { commonLookup.mapToName }
-    var flatMapToName: InternedString { commonLookup.flatMapToName }
-    var mapNotNullToName: InternedString { commonLookup.mapNotNullToName }
-    var mapIndexedToName: InternedString { commonLookup.mapIndexedToName }
-    var mapIndexedNotNullToName: InternedString { commonLookup.mapIndexedNotNullToName }
-    var flatMapIndexedToName: InternedString { commonLookup.flatMapIndexedToName }
     var forEachName: InternedString { commonLookup.forEachName }
     var flatMapName: InternedString { commonLookup.flatMapName }
     var flatMapIndexedName: InternedString { commonLookup.flatMapIndexedName }
@@ -352,7 +338,6 @@ final class CollectionLiteralLookupTables {
     var associateByName: InternedString { commonLookup.associateByName }
     var associateWithName: InternedString { commonLookup.associateWithName }
     var associateName: InternedString { commonLookup.associateName }
-    var associateToName: InternedString { commonLookup.associateToName }
     var associateByToName: InternedString { commonLookup.associateByToName }
     var associateWithToName: InternedString { commonLookup.associateWithToName }
     var groupByToName: InternedString { commonLookup.groupByToName }
@@ -362,11 +347,8 @@ final class CollectionLiteralLookupTables {
     var filterValuesName: InternedString { commonLookup.filterValuesName }
     var zipName: InternedString { commonLookup.zipName }
     var zipWithNextName: InternedString { commonLookup.zipWithNextName }
-    var unzipName: InternedString { commonLookup.unzipName }
     var onEachName: InternedString { commonLookup.onEachName }
-    var onEachIndexedName: InternedString { commonLookup.onEachIndexedName }
     var mapIndexedName: InternedString { commonLookup.mapIndexedName }
-    var mapIndexedNotNullName: InternedString { commonLookup.mapIndexedNotNullName }
     var foldIndexedName: InternedString { commonLookup.foldIndexedName }
     var reduceIndexedName: InternedString { commonLookup.reduceIndexedName }
     var filterIndexedName: InternedString { commonLookup.filterIndexedName }
@@ -383,11 +365,8 @@ final class CollectionLiteralLookupTables {
     var flattenName: InternedString { commonLookup.flattenName }
     var chunkedName: InternedString { commonLookup.chunkedName }
     var windowedName: InternedString { commonLookup.windowedName }
-    var partitionName: InternedString { commonLookup.partitionName }
     var takeWhileName: InternedString { commonLookup.takeWhileName }
     var dropWhileName: InternedString { commonLookup.dropWhileName }
-    var takeLastWhileName: InternedString { commonLookup.takeLastWhileName }
-    var dropLastWhileName: InternedString { commonLookup.dropLastWhileName }
     var firstOrNullName: InternedString { commonLookup.firstOrNullName }
     var lastOrNullName: InternedString { commonLookup.lastOrNullName }
     var emptyListFQName: [InternedString] { commonLookup.emptyListFQName }

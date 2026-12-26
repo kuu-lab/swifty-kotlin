@@ -1,21 +1,21 @@
 package kotlin.reflect.jvm.internal
 import kotlin.jvm.internal.*
 import kotlin.reflect.KClass
-import kotlin.jvm.getJavaClass
+import kotlin.jvm.java
 internal fun constructAnnotation(type: Any, arguments: Map<String, Any?>): Any {
     val values = mutableMapOf<String, Any?>()
-    for (method in __jvmDeclaredMethods(type)) {
+    for (method in (type as java.lang.Class<*>).getDeclaredMethods()) {
         val name = (method as java.lang.reflect.Method).getName()
         val value = if (arguments.containsKey(name)) arguments[name] else (method as java.lang.reflect.Method).getDefaultValue()
         if (value == null) throw IllegalArgumentException("Missing annotation argument: $name")
         val resultType = (method as java.lang.reflect.Method).getReturnType()
-        values[name] = if (value is KClass<*>) getJavaClass(value)
-        else if (value is Array<*> && (resultType as java.lang.Class<*>).isArray() && __jvmClassName(__jvmComponentType(resultType)) == "java.lang.Class") {
+        values[name] = if (value is KClass<*>) value.java
+        else if (value is Array<*> && (resultType as java.lang.Class<*>).isArray() && __jvmClassName((resultType as java.lang.Class<*>).getComponentType()!!) == "java.lang.Class") {
             val classes = arrayOfNulls<java.lang.Class<*>>(value.size)
             var index = 0
             while (index < value.size) {
                 val element = value[index]
-                classes[index] = if (element is KClass<*>) getJavaClass(element) else element as java.lang.Class<*>
+                classes[index] = if (element is KClass<*>) element.java else element as java.lang.Class<*>
                 index++
             }
             classes
@@ -29,8 +29,8 @@ private class AnnotationHandler(private val type: Any, private val values: Map<S
         if (name == "annotationType") return type
         if (name == "equals") {
             val other = args!![0]
-            if (other == null || !__jvmClassInstance(type, other)) return false
-            for (member in __jvmDeclaredMethods(type)) {
+            if (other == null || !(type as java.lang.Class<*>).isInstance(other)) return false
+            for (member in (type as java.lang.Class<*>).getDeclaredMethods()) {
                 __jvmSetAccessible(member, true)
                 if (!__jvmDeepEquals(values[(member as java.lang.reflect.Method).getName()], invokeMethod(member, other, arrayOf<Any?>()))) return false
             }
@@ -38,7 +38,7 @@ private class AnnotationHandler(private val type: Any, private val values: Map<S
         }
         if (name == "hashCode") {
             var hash = 0
-            for (member in __jvmDeclaredMethods(type)) {
+            for (member in (type as java.lang.Class<*>).getDeclaredMethods()) {
                 val memberName = (member as java.lang.reflect.Method).getName()
                 hash += (127 * memberName.hashCode()) xor (__jvmDeepHash(arrayOf(values[memberName])) - 31)
             }
@@ -47,7 +47,7 @@ private class AnnotationHandler(private val type: Any, private val values: Map<S
         if (name == "toString") {
             val result = StringBuilder("@" + __jvmClassName(type) + "(")
             var first = true
-            for (member in __jvmDeclaredMethods(type)) {
+            for (member in (type as java.lang.Class<*>).getDeclaredMethods()) {
                 if (!first) result.append(", ")
                 first = false
                 val memberName = (member as java.lang.reflect.Method).getName()

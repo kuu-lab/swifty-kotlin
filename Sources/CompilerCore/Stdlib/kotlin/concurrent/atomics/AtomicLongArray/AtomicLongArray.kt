@@ -49,7 +49,10 @@ public class AtomicLongArray private constructor() {
         return __kkExchangeAt(this, index, newValue)
     }
 
-    public fun fetchAndAddAt(index: Int, delta: Long): Long {
+    public fun fetchAndAddAt(index: Int, delta: Long): Long =
+        __kkFetchAndAddChecked(index, delta)
+
+    internal fun __kkFetchAndAddChecked(index: Int, delta: Long): Long {
         val length = this.size
         if (index < 0 || index >= length) {
             throw IndexOutOfBoundsException("Index $index out of bounds for length $length")
@@ -58,7 +61,12 @@ public class AtomicLongArray private constructor() {
     }
 
     public fun addAndFetchAt(index: Int, delta: Long): Long =
-        this.fetchAndAddAt(index, delta) + delta
+        __kkFetchAndAddChecked(index, delta) + delta
+
+    public fun fetchAndIncrementAt(index: Int): Long = fetchAndAddAt(index, 1L)
+    public fun incrementAndFetchAt(index: Int): Long = addAndFetchAt(index, 1L)
+    public fun fetchAndDecrementAt(index: Int): Long = fetchAndAddAt(index, -1L)
+    public fun decrementAndFetchAt(index: Int): Long = addAndFetchAt(index, -1L)
 
     public override fun toString(): String {
         val builder = StringBuilder()

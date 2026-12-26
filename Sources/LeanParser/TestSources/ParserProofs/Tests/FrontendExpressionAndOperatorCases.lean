@@ -24,14 +24,14 @@ def greaterThan : Nat := bit 6
 def dot : Nat := bit 7
 def identifier : Nat := bit 13
 
-#eval afStartsAnonymousFunction [funKeyword, lparen] == true
-#eval afStartsAnonymousFunction [funKeyword, dot, lparen] == true
-#eval afStartsAnonymousFunction [funKeyword, bit 11, lparen] == false
-#eval afStartsAnonymousFunction [funKeyword, rparen, greaterThan, lparen] == false
-#eval afStartsAnonymousFunction [identifier, lparen] == false
-#eval afStartsAnonymousFunction [funKeyword, lparen, identifier, rparen, dot, lparen] == true
-#eval afStartsAnonymousFunction [funKeyword, lparen, identifier, rparen, dot, identifier, lparen] == false
-#eval afStartsAnonymousFunction [funKeyword, lessThan, identifier, greaterThan, lparen, identifier, rparen, bit 14, dot, identifier, lparen] == false
+#guard afStartsAnonymousFunction [funKeyword, lparen] == true
+#guard afStartsAnonymousFunction [funKeyword, dot, lparen] == true
+#guard afStartsAnonymousFunction [funKeyword, bit 11, lparen] == false
+#guard afStartsAnonymousFunction [funKeyword, rparen, greaterThan, lparen] == false
+#guard afStartsAnonymousFunction [identifier, lparen] == false
+#guard afStartsAnonymousFunction [funKeyword, lparen, identifier, rparen, dot, lparen] == true
+#guard afStartsAnonymousFunction [funKeyword, lparen, identifier, rparen, dot, identifier, lparen] == false
+#guard afStartsAnonymousFunction [funKeyword, lessThan, identifier, greaterThan, lparen, identifier, rparen, bit 14, dot, identifier, lparen] == false
 
 theorem generic_parameter_list_accepted :
     afStartsAnonymousFunction [funKeyword, lessThan, identifier, greaterThan, lparen] = true := by
