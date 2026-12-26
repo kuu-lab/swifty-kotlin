@@ -474,7 +474,7 @@ extension LeanParser {
     static let implicitItLambdaExplicitItFlag: UInt64 = 4
 
     /// Runs the typed Lean graph scan. The input rows use the contract documented
-    /// in `ParserProofs/Runtime/ImplicitItUsage.lean`; node zero is the root.
+    /// in `ParserProofs/Runtime/ImplicitItAndLambdaSnapshotRuntime.lean`; node zero is the root.
     static func implicitItUsage(words: [UInt64]) -> Bool? {
         guard let result = runScan(ImplicitItUsageInput(words: words)), result.valid != 0 else {
             return nil

@@ -1896,12 +1896,7 @@ extension CallLowerer {
            pointerType.classSymbol == cPointerSymbol,
            pointerType.args.count == 1
         {
-            switch pointerType.args[0] {
-            case let .invariant(inner), let .out(inner), let .in(inner):
-                pointeeType = inner
-            case .star:
-                break
-            }
+            pointeeType = pointerType.args[0].projectionComponents.type
         }
         let token = pointeeType.map {
             RuntimeTypeCheckToken.encode(type: $0, sema: sema, interner: interner)

@@ -10,8 +10,7 @@ public fun <T : Comparable<T>> naturalOrderFacade(): Comparator<T> = naturalOrde
 public fun <T> compareByFacade(vararg selectors: (T) -> Comparable<*>?): Comparator<T> = compareBySelectors(selectors)
 
 public fun <T : Comparable<*>> compareValues(a: T?, b: T?): Int {
-    if (a === b) return 0
-    if (a == null) return -1
+    if (a == null) return if (b == null) 0 else -1
     if (b == null) return 1
     return (a as Comparable<Any?>).compareTo(b)
 }

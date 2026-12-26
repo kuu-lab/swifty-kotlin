@@ -1,4 +1,5 @@
 import SemaProofs.MemberCallCandidatePlans
+import ParserProofs.Runtime.DescriptionTransport
 
 set_option warningAsError true
 
@@ -135,12 +136,8 @@ def parseCandidate (words : List Nat) (maskWidth : Nat) : Option (CandidateFacts
       mask⟩, remainder)
   | _ => none
 
-def parseCandidates (words : List Nat) (maskWidth : Nat) : Nat → Option (List CandidateFacts × List Nat)
-  | 0 => some ([], words)
-  | count + 1 => do
-    let (candidate, rest) ← parseCandidate words maskWidth
-    let (candidates, remainder) ← parseCandidates rest maskWidth count
-    pure (candidate :: candidates, remainder)
+def parseCandidates (words : List Nat) (maskWidth count : Nat) : Option (List CandidateFacts × List Nat) :=
+  DescriptionTransport.readMany (fun state => parseCandidate state maskWidth) count words
 
 def parseSymbolSection (words : List Nat) : Option (List Nat × List Nat) :=
   match words with

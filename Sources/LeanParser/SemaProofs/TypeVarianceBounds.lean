@@ -1,4 +1,5 @@
 import Std.Data.HashSet.Lemmas
+import ParserProofs.DistinctPath
 
 set_option warningAsError true
 
@@ -182,41 +183,7 @@ def ResolvedType.localSymbol [Monad m] (isLocal : UInt32 → m Bool) :
 
 -- Both syntax-reference and resolved-type IDs are UInt32. A path contains
 -- only distinct IDs from that finite domain; there is no arbitrary depth cap.
-private theorem mappedDistinct (ids : List UInt32) (distinct : ids.Nodup) :
-    (ids.map UInt32.toNat).Nodup := by
-  induction ids with
-  | nil => simp
-  | cons id rest ih =>
-    simp only [List.map_cons, List.nodup_cons] at distinct ⊢
-    refine ⟨?_, ih distinct.2⟩
-    intro present
-    obtain ⟨other, member, equal⟩ := List.mem_map.mp present
-    have same : other = id := UInt32.toNat_inj.mp equal
-    exact distinct.1 (same ▸ member)
-
-private theorem distinctIDsBound (ids : List UInt32) (distinct : ids.Nodup) :
-    ids.length ≤ UInt32.size := by
-  have subset : ids.map UInt32.toNat ⊆ List.range UInt32.size := by
-    intro n present
-    obtain ⟨id, _, equal⟩ := List.mem_map.mp present
-    subst n
-    exact List.mem_range.mpr (UInt32.toNat_lt_size id)
-  simpa using (mappedDistinct ids distinct).length_le_of_subset subset
-
-private abbrev DistinctPath := { ids : List UInt32 // ids.Nodup }
-
-private def emptyPath : DistinctPath := ⟨[], by simp⟩
-
-private def extendPath (path : DistinctPath) (id : UInt32) (fresh : id ∉ path.val) :
-    DistinctPath := ⟨id :: path.val, List.nodup_cons.mpr ⟨fresh, path.property⟩⟩
-
-private theorem extendPathDecreases (path : DistinctPath) (id : UInt32)
-    (fresh : id ∉ path.val) :
-    UInt32.size - (extendPath path id fresh).val.length < UInt32.size - path.val.length := by
-  have bound := distinctIDsBound (id :: path.val) (List.nodup_cons.mpr ⟨fresh, path.property⟩)
-  simp only [List.length_cons] at bound
-  simp only [extendPath, List.length_cons]
-  omega
+open ParserProofs.DistinctPath (DistinctPath emptyPath extendPath extendPathDecreases)
 
 -- The former worklist visited children ++ rest after each step. This is
 -- depth-first, left-to-right traversal with the same state and callback order.

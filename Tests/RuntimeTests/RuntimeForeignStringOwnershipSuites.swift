@@ -4,6 +4,85 @@ import Testing
 import Foundation
 import RuntimeABI
 
+@Suite(.runtimeIsolation(.gcOnly))
+struct RuntimeProcessStreamCacheTests {
+    @Test
+    func processWithoutPipesSharesNullInputButNotOutput() throws {
+        let first = RuntimeProcessBox(process: Process(), pid: 0, stdinPipe: nil, stdoutPipe: nil, stderrPipe: nil)
+        let second = RuntimeProcessBox(process: Process(), pid: 0, stdinPipe: nil, stdoutPipe: nil, stderrPipe: nil)
+
+        let error = first.errorStreamRaw()
+        let input = first.inputStreamRaw()
+        let output = first.outputStreamRaw()
+        try #require(input != 0 && output != 0)
+        #expect(error == input)
+        #expect(output != input)
+        #expect(first.errorStreamRaw() == error)
+        #expect(first.inputStreamRaw() == input)
+        #expect(first.outputStreamRaw() == output)
+        #expect(second.inputStreamRaw() == second.errorStreamRaw())
+        #expect(second.inputStreamRaw() != input)
+        #expect(second.outputStreamRaw() != output)
+        #expect(second.outputStreamRaw() == second.outputStreamRaw())
+        var thrown = 123
+        #expect(__kk_input_stream_read(input, &thrown) == -1)
+        #expect(thrown == 0)
+        let bytes = runtimeTestMakeArray([65])
+        #expect(__kk_output_stream_write_range(output, bytes, 0, 0, &thrown) == 0)
+        #expect(thrown == 0)
+        #expect(__kk_output_stream_write_range(output, bytes, 0, 1, &thrown) == 0)
+        #expect(throwableBox(from: thrown)?.message == "Stream closed")
+    }
+
+    @Test
+    func processPipeAndNullStreamCachesRemainDistinct() throws {
+        let stdout = Pipe()
+        let stderr = Pipe()
+        defer {
+            try? stdout.fileHandleForReading.close()
+            try? stdout.fileHandleForWriting.close()
+            try? stderr.fileHandleForReading.close()
+            try? stderr.fileHandleForWriting.close()
+        }
+        let process = RuntimeProcessBox(process: Process(), pid: 0, stdinPipe: nil, stdoutPipe: stdout, stderrPipe: stderr)
+        try stdout.fileHandleForWriting.write(contentsOf: Data([65]))
+        try stderr.fileHandleForWriting.write(contentsOf: Data([66]))
+        try stdout.fileHandleForWriting.close()
+        try stderr.fileHandleForWriting.close()
+
+        let input = process.inputStreamRaw()
+        let error = process.errorStreamRaw()
+        let output = process.outputStreamRaw()
+        try #require(Set([input, error, output]).count == 3)
+        #expect(process.inputStreamRaw() == input)
+        #expect(process.errorStreamRaw() == error)
+        #expect(process.outputStreamRaw() == output)
+        var thrown = 123
+        #expect(__kk_input_stream_read(input, &thrown) == 65)
+        #expect(thrown == 0)
+        #expect(__kk_input_stream_read(error, &thrown) == 66)
+        #expect(thrown == 0)
+        #expect(__kk_input_stream_read(input, &thrown) == -1)
+        #expect(thrown == 0)
+        #expect(__kk_input_stream_read(error, &thrown) == -1)
+        #expect(thrown == 0)
+
+        let onePipe = Pipe()
+        defer {
+            try? onePipe.fileHandleForReading.close()
+            try? onePipe.fileHandleForWriting.close()
+        }
+        let mixed = RuntimeProcessBox(process: Process(), pid: 0, stdinPipe: nil, stdoutPipe: onePipe, stderrPipe: nil)
+        let nullError = mixed.errorStreamRaw()
+        let pipeInput = mixed.inputStreamRaw()
+        try #require(nullError != pipeInput)
+        #expect(mixed.errorStreamRaw() == nullError)
+        #expect(mixed.inputStreamRaw() == pipeInput)
+        #expect(__kk_input_stream_read(nullError, &thrown) == -1)
+        #expect(thrown == 0)
+    }
+}
+
 /// KUU-815: flat String buffers used to be pinned forever by a strong
 /// process-global registry with no release path. Storages are now managed
 /// runtime objects (`objectPointers` + `kk_flat_string_release`), the index
@@ -204,6 +283,73 @@ struct RuntimeFlatStringOwnershipTests {
 }
 
 @Suite(.runtimeIsolation(.gcOnly))
+struct RuntimeProcessPipeReadTests {
+    @Test
+    func processPipePreservesUnsignedByteSignedChunkSkipAndEOF() throws {
+        let executable = try #require(
+            ["/usr/bin/printf", "/bin/printf"].first { FileManager.default.isExecutableFile(atPath: $0) }
+        )
+        // A bounded ordinary child emits five bytes; no shell or external input.
+        let command = [executable, "%b", "\\0101\\0102\\0377\\0200\\0103"].joined(separator: "\0")
+        let handle = __kk_process_start(runtimeMakeStringRaw(command))
+        try #require(handle != 0)
+        defer {
+            if __kk_process_is_alive(handle) != 0 {
+                __kk_process_destroy_forcibly(handle)
+                _ = __kk_process_wait_for_timeout(handle, 2_000_000_000)
+            }
+        }
+        var thrown = 123
+        let input = __kk_process_input_stream(handle, &thrown)
+        #expect(thrown == 0)
+        try #require(input != 0)
+        let output = __kk_process_output_stream(handle, &thrown)
+        #expect(thrown == 0)
+        let error = __kk_process_error_stream(handle, &thrown)
+        #expect(thrown == 0)
+        defer {
+            _ = __kk_input_stream_close_throwing(input, nil)
+            if output != 0 { _ = __kk_output_stream_close_throwing(output, nil) }
+            if error != 0 { _ = __kk_input_stream_close_throwing(error, nil) }
+        }
+        try #require(__kk_process_wait_for_timeout(handle, 2_000_000_000) == 1)
+        #expect(__kk_process_exit_value(handle) == 0)
+        #expect(__kk_input_stream_skip(input, 0, &thrown) == 0)
+        #expect(thrown == 0)
+        #expect(__kk_input_stream_skip(input, -1, &thrown) == 0)
+        #expect(thrown == 0)
+        #expect(__kk_input_stream_read(input, &thrown) == 65)
+        #expect(thrown == 0)
+        #expect(__kk_input_stream_skip(input, 1, &thrown) == 1)
+        #expect(thrown == 0)
+        let buffer = runtimeTestMakeArray([99, 99, 99, 99])
+        #expect(__kk_input_stream_read_range(input, buffer, 1, 0, &thrown) == 0)
+        #expect(thrown == 0)
+        var copied = 0
+        while copied < 2 {
+            let count = __kk_input_stream_read_range(input, buffer, 1 + copied, 2 - copied, &thrown)
+            try #require(count > 0 && count <= 2 - copied)
+            #expect(thrown == 0)
+            copied += count
+        }
+        #expect(runtimeArrayBox(from: buffer)?.elements == [99, -1, -128, 99])
+        let remainder = __kk_input_stream_readAllBytes(input, &thrown)
+        #expect(thrown == 0)
+        #expect(runtimeArrayBox(from: remainder)?.elements == [67])
+        #expect(__kk_input_stream_read(input, &thrown) == -1)
+        #expect(thrown == 0)
+        #expect(__kk_input_stream_read_range(input, buffer, 0, 1, &thrown) == -1)
+        #expect(thrown == 0)
+        #expect(__kk_input_stream_skip(input, 1, &thrown) == 0)
+        #expect(thrown == 0)
+        _ = __kk_input_stream_close_throwing(input, &thrown)
+        #expect(thrown == 0)
+        #expect(__kk_input_stream_read(input, &thrown) == -1)
+        #expect(thrown == 0)
+    }
+}
+
+@Suite(.runtimeIsolation(.gcOnly))
 struct RuntimeProcessArgumentsTests {
     private func withArgv<T>(
         _ strings: [String],
@@ -351,6 +497,53 @@ struct RuntimeProcessStreamAccessTests {
     }
 
     @Test
+    func outputRedirectsPreserveAppendTruncateAndMergedErrorSkip() throws {
+        let shell = try #require(["/bin/sh", "/usr/bin/sh"].first { FileManager.default.isExecutableFile(atPath: $0) })
+        let command = runtimeMakeStringRaw([shell, "-c", "printf out; printf err >&2"].joined(separator: "\0"))
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let out = dir.appendingPathComponent("stdout")
+        let err = dir.appendingPathComponent("stderr")
+        let missing = dir.appendingPathComponent("absent/stderr")
+        func start(_ stdout: String, _ stderr: String, merge: Bool = false) -> Int {
+            let redirects = kk_array_new(3)
+            for (i, spec) in ["D", stdout, stderr].enumerated() {
+                _ = kk_array_set(redirects, i, runtimeMakeStringRaw(spec), nil)
+            }
+            return __kk_process_start_full(command, runtimeNullSentinelInt, runtimeNullSentinelInt,
+                                           redirects, merge ? 1 : 0)
+        }
+        func finish(_ handle: Int) throws {
+            try #require(handle != 0)
+            defer {
+                if __kk_process_is_alive(handle) != 0 {
+                    __kk_process_destroy_forcibly(handle)
+                    _ = __kk_process_wait_for_timeout(handle, 2_000_000_000)
+                }
+            }
+            try #require(__kk_process_wait_for_timeout(handle, 2_000_000_000) == 1)
+            #expect(__kk_process_exit_value(handle) == 0)
+        }
+
+        try Data("old".utf8).write(to: out)
+        try Data("old".utf8).write(to: err)
+        try finish(start("W" + out.path, "A" + err.path))
+        #expect(try String(contentsOf: out, encoding: .utf8) == "out")
+        #expect(try String(contentsOf: err, encoding: .utf8) == "olderr")
+
+        try finish(start("W" + out.path, "R" + missing.path, merge: true))
+        #expect(try String(contentsOf: out, encoding: .utf8) == "outerr")
+        #expect(!FileManager.default.fileExists(atPath: missing.path))
+        try finish(start("D", "W" + err.path))
+        #expect(try String(contentsOf: err, encoding: .utf8) == "err")
+
+        #expect(start("R" + out.path, "D") == 0)
+        #expect(start("W" + out.path, "W" + missing.path) == 0)
+        #expect(try Data(contentsOf: out).isEmpty)
+    }
+
+    @Test
     func processStreamsReturnTheirOwnCachedHandles() throws {
         let executable = try #require(
             ["/usr/bin/true", "/bin/true"].first { FileManager.default.isExecutableFile(atPath: $0) }
@@ -392,6 +585,71 @@ struct RuntimeProcessStreamAccessTests {
         #expect(thrown == 0)
         #expect(__kk_process_wait_for_timeout(handle, 2_000_000_000) == 1)
         #expect(__kk_process_exit_value(handle) == 0)
+    }
+
+    @Test
+    func startExMatchesFullWithDefaultRedirects() throws {
+        let envProgram = try #require(
+            ["/usr/bin/printenv", "/bin/printenv"].first { FileManager.default.isExecutableFile(atPath: $0) }
+        )
+        let pwdProgram = try #require(
+            ["/usr/bin/pwd", "/bin/pwd"].first { FileManager.default.isExecutableFile(atPath: $0) }
+        )
+        let envArray = kk_array_new(4)
+        _ = kk_array_set(envArray, 0, runtimeMakeStringRaw("KSWIFTK_TEST_PROCESS_ENV=old"), nil)
+        _ = kk_array_set(envArray, 1, runtimeNullSentinelInt, nil)
+        _ = kk_array_set(envArray, 2, runtimeMakeStringRaw("KSWIFTK_TEST_PROCESS_ENV=local=value"), nil)
+        _ = kk_array_set(envArray, 3, runtimeMakeStringRaw("KSWIFTK_TEST_EMPTY"), nil)
+        let directory = URL(fileURLWithPath: NSTemporaryDirectory()).resolvingSymlinksInPath().path
+        let dirRaw = runtimeMakeStringRaw(directory)
+        let starters: [(Int, Int, Int) -> Int] = [
+            __kk_process_start_ex,
+            { __kk_process_start_full($0, $1, $2, runtimeNullSentinelInt, 0) },
+        ]
+
+        for start in starters {
+            func capture(_ program: String, _ envRaw: Int, _ cwdRaw: Int) throws -> String {
+                let handle = start(runtimeMakeStringRaw(program), envRaw, cwdRaw)
+                try #require(handle != 0)
+                defer {
+                    if __kk_process_is_alive(handle) != 0 {
+                        __kk_process_destroy_forcibly(handle)
+                        _ = __kk_process_wait_for_timeout(handle, 2_000_000_000)
+                    }
+                }
+                var thrown = 123
+                let stdout = __kk_process_input_stream(handle, &thrown)
+                #expect(thrown == 0)
+                let stdin = __kk_process_output_stream(handle, &thrown)
+                #expect(thrown == 0)
+                let stderr = __kk_process_error_stream(handle, &thrown)
+                #expect(thrown == 0)
+                defer {
+                    if stdout != 0 { _ = __kk_input_stream_close_throwing(stdout, nil) }
+                    if stderr != 0 { _ = __kk_input_stream_close_throwing(stderr, nil) }
+                    if stdin != 0 { _ = __kk_output_stream_close_throwing(stdin, nil) }
+                }
+                try #require(Set([stdout, stdin, stderr]).count == 3)
+                try #require(__kk_process_wait_for_timeout(handle, 2_000_000_000) == 1)
+                #expect(__kk_process_exit_value(handle) == 0)
+                var bytes: [UInt8] = []
+                for _ in 0..<4096 {
+                    let byte = __kk_input_stream_read(stdout, &thrown)
+                    #expect(thrown == 0)
+                    if byte == -1 { return String(decoding: bytes, as: UTF8.self) }
+                    bytes.append(UInt8(truncatingIfNeeded: byte))
+                }
+                Issue.record("Process output exceeded bounded fixture")
+                return ""
+            }
+
+            #expect(try capture(envProgram + "\0KSWIFTK_TEST_PROCESS_ENV", envArray, dirRaw) == "local=value\n")
+            #expect(try capture(envProgram + "\0KSWIFTK_TEST_EMPTY", envArray, dirRaw) == "\n")
+            #expect(try capture(pwdProgram, runtimeNullSentinelInt, dirRaw) == directory + "\n")
+            #expect(start(runtimeMakeStringRaw(""), envArray, dirRaw) == 0)
+            #expect(start(runtimeMakeStringRaw("/no-such-kswiftk-test-executable"), envArray, dirRaw) == 0)
+            #expect(start(runtimeNullSentinelInt, runtimeNullSentinelInt, runtimeNullSentinelInt) == 0)
+        }
     }
 }
 #endif

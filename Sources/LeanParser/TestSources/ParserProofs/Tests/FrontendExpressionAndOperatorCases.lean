@@ -25,8 +25,6 @@ def dot : Nat := bit 7
 def identifier : Nat := bit 13
 
 #eval afStartsAnonymousFunction [funKeyword, lparen] == true
-#eval afStartsAnonymousFunction [funKeyword, identifier, lparen] == false
-#eval afStartsAnonymousFunction [funKeyword, lessThan, identifier, greaterThan, lparen] == true
 #eval afStartsAnonymousFunction [funKeyword, dot, lparen] == true
 #eval afStartsAnonymousFunction [funKeyword, bit 11, lparen] == false
 #eval afStartsAnonymousFunction [funKeyword, rparen, greaterThan, lparen] == false

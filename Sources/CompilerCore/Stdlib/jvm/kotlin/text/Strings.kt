@@ -169,9 +169,17 @@ public fun CharSequence?.contentEquals(other: CharSequence?, ignoreCase: Boolean
     if (other == null) return false
     val left: CharSequence = value
     val right: CharSequence = other
+    if (left is String && (!ignoreCase || right is String)) {
+        if (left.length != right.length) return false
+        if (ignoreCase && right is String) return __jvmEqualsIgnoreCase(left, right)
+        return regionMatches(left, 0, right, ignoreCase)
+    }
+    if (left === right) return true
     if (left.length != right.length) return false
-    if (ignoreCase && left is String && right is String) return __jvmEqualsIgnoreCase(left, right)
-    return regionMatches(left, 0, right, ignoreCase)
+    for (i in 0 until left.length) {
+        if (!left[i].equals(right[i], ignoreCase)) return false
+    }
+    return true
 }
 
 public fun CharSequence.indexOf(string: String, startIndex: Int = 0, ignoreCase: Boolean = false): Int {
@@ -186,18 +194,20 @@ public fun CharSequence.indexOf(string: String, startIndex: Int = 0, ignoreCase:
 }
 public fun CharSequence.indexOf(char: Char, startIndex: Int = 0, ignoreCase: Boolean = false): Int {
     var i = if (startIndex < 0) 0 else startIndex
-    while (i < this.length) {
-        if (this[i].equals(char, ignoreCase)) return i
+    val end = this.length - 1
+    while (i <= end) {
+        if (char.equals(this[i], ignoreCase)) return i
         i++
     }
     return -1
 }
 public fun CharSequence.indexOfAny(chars: CharArray, startIndex: Int = 0, ignoreCase: Boolean = false): Int {
     var index = if (startIndex < 0) 0 else startIndex
-    while (index < length) {
+    val end = length - 1
+    while (index <= end) {
         val candidate = this[index]
         for (char in chars) {
-            if (candidate.equals(char, ignoreCase)) return index
+            if (char.equals(candidate, ignoreCase)) return index
         }
         index++
     }
@@ -206,15 +216,6 @@ public fun CharSequence.indexOfAny(chars: CharArray, startIndex: Int = 0, ignore
 private fun textSearchForwardStart(startIndex: Int): Int = if (startIndex < 0) 0 else startIndex
 private fun textSearchBackwardStart(startIndex: Int, size: Int): Int =
     if (startIndex < size - 1) startIndex else size - 1
-private fun textSearchCharsMatchAt(value: CharSequence, pos: Int, chars: CharArray, ignoreCase: Boolean): Boolean {
-    if (pos < 0 || pos >= value.length) return false
-    var i = 0
-    while (i < chars.size) {
-        if (value[pos].equals(chars[i], ignoreCase)) return true
-        i++
-    }
-    return false
-}
 private fun textSearchStringMatchesAt(value: CharSequence, pos: Int, string: String, ignoreCase: Boolean): Boolean {
     if (value is String) return __jvmStringRegionMatches(value, ignoreCase, pos, string, 0, string.length)
     return regionMatches(value, pos, string, ignoreCase)
@@ -247,9 +248,9 @@ public fun CharSequence.lastIndexOf(string: String, startIndex: Int = this.lengt
     return -1
 }
 public fun CharSequence.lastIndexOf(char: Char, startIndex: Int = this.length - 1, ignoreCase: Boolean = false): Int {
-    var i = if (startIndex < this.length) startIndex else this.length - 1
+    var i = textSearchBackwardStart(startIndex, length)
     while (i >= 0) {
-        if (this[i].equals(char, ignoreCase)) return i
+        if (char.equals(this[i], ignoreCase)) return i
         i--
     }
     return -1
@@ -257,7 +258,10 @@ public fun CharSequence.lastIndexOf(char: Char, startIndex: Int = this.length - 
 public fun CharSequence.lastIndexOfAny(chars: CharArray, startIndex: Int = this.length - 1, ignoreCase: Boolean = false): Int {
     var index = textSearchBackwardStart(startIndex, length)
     while (index >= 0) {
-        if (textSearchCharsMatchAt(this, index, chars, ignoreCase)) return index
+        val candidate = this[index]
+        for (char in chars) {
+            if (char.equals(candidate, ignoreCase)) return index
+        }
         index--
     }
     return -1

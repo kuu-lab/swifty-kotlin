@@ -3,6 +3,7 @@ package kotlin.collections
 import kotlin.sequences.indexOf as sequenceIndexOf
 import kotlin.comparisons.minOf as comparisonMinOf
 import kotlin.sequences.groupByTo as sequenceGroupByTo
+import kotlin.sequences.joinTo as sequenceJoinTo
 
 // Float/Double maxOf uses these existing shared numeric helpers directly, the
 // shared with Iterables.kt, so NaN and signed-zero behavior stays identical
@@ -436,10 +437,9 @@ public fun <T> Sequence<T>.partition(predicate: (T) -> Boolean): Pair<List<T>, L
     return Pair(matched.toList(), unmatched.toList())
 }
 
-// KSP-1350: Sequence join-family decls carry the Kotlin 2.3.10 signatures —
-// generic `A : Appendable` buffers and `CharSequence` separator/prefix/postfix/
-// truncated — matching the Iterable counterparts in Iterables.kt, whose shared
-// appendJoinToAppendable* helpers they call through iterator() (KSP-621).
+// Preserve explicit imports from the old kotlin.collections package.
+// Ordinary default imports use canonical kotlin.sequences.joinTo.
+@kotlin.internal.LowPriorityInOverloadResolution
 @IgnorableReturnValue
 public fun <T, A : Appendable> Sequence<T>.joinTo(
     buffer: A,
@@ -448,8 +448,9 @@ public fun <T, A : Appendable> Sequence<T>.joinTo(
     postfix: CharSequence = "",
     limit: Int = -1,
     truncated: CharSequence = "..."
-): A = appendJoinToAppendablePlain(this.iterator(), buffer, separator, prefix, postfix, limit, truncated)
+): A = this.sequenceJoinTo(buffer, separator, prefix, postfix, limit, truncated)
 
+@kotlin.internal.LowPriorityInOverloadResolution
 @IgnorableReturnValue
 public fun <T, A : Appendable> Sequence<T>.joinTo(
     buffer: A,
@@ -459,7 +460,9 @@ public fun <T, A : Appendable> Sequence<T>.joinTo(
     limit: Int = -1,
     truncated: CharSequence = "...",
     transform: (T) -> CharSequence
-): A = appendJoinToAppendableTransform(this.iterator(), buffer, separator, prefix, postfix, limit, truncated, transform)
+): A = this.sequenceJoinTo(buffer, separator, prefix, postfix, limit, truncated, transform)
+
+// Existing joinToString helpers retain their source-backed signatures.
 
 public fun <T> Sequence<T>.joinToString(
     separator: CharSequence = ", ",

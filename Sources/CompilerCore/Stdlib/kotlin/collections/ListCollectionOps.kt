@@ -276,15 +276,4 @@ public fun <T> List<T>.asReversed(): List<T> {
 
 public fun <T> Iterable<T>.plusElement(element: T): List<T> = plus(element = element)
 
-public fun <T> Iterable<T>.minusElement(element: T): List<T> {
-    val result = mutableListOf<T>()
-    var removed = false
-    for (item in this) {
-        if (!removed && __valuesEqual(item, element)) {
-            removed = true
-        } else {
-            result.add(item)
-        }
-    }
-    return result
-}
+public fun <T> Iterable<T>.minusElement(element: T): List<T> = minus(element = element)

@@ -4,11 +4,6 @@ import kotlin.comparisons.compareValuesUnchecked
 import kotlin.internal.__kk_list_index_of
 import kotlin.internal.__kk_list_lastIndexOf
 
-public fun <T> List<T>.first(): T {
-    if (size == 0) throw NoSuchElementException("List is empty.")
-    return this[0]
-}
-
 public inline fun <T> List<T>.first(predicate: (T) -> Boolean): T {
     var i = 0
     val sz = size
@@ -40,11 +35,6 @@ public inline fun <T> List<T>.find(predicate: (T) -> Boolean): T? {
         i++
     }
     return null
-}
-
-public fun <T> List<T>.last(): T {
-    if (size == 0) throw NoSuchElementException("List is empty.")
-    return this[size - 1]
 }
 
 public inline fun <T> List<T>.last(predicate: (T) -> Boolean): T {
