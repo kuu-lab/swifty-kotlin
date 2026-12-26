@@ -21,19 +21,25 @@ enum LeanInlineLambdaResolutionPlanner {
         guard let encodedProducerCount = UInt64(exactly: producerCount) else {
             preconditionFailure("Invalid Lean inline lambda producer count")
         }
-        var producerRecords: [UInt64] = [UInt64(producers.count)]
-        for producer in producers {
-            let name = Array(producer.calleeName.utf8)
-            producerRecords.append(UInt64(name.count))
-            producerRecords.append(contentsOf: name.map(UInt64.init))
-            producerRecords.append(producer.argumentSymbol == nil ? 0 : 1)
-            producerRecords.append(producer.argumentSymbol.map(symbolWord) ?? 0)
-            producerRecords.append(producer.captureArgument == nil ? 0 : 1)
-            producerRecords.append(producer.captureArgument.map(expressionWord) ?? 0)
-        }
+        // Build the existing word layout in one array. Preserve both the
+        // function-symbol iteration order and the ordered producer records,
+        // but do not materialize temporary byte/word arrays for each name.
         var words: [UInt64] = [UInt64(functionSymbols.count)]
-        words.append(contentsOf: functionSymbols.map(symbolWord))
-        words.append(contentsOf: producerRecords)
+        for symbol in functionSymbols {
+            words.append(symbolWord(symbol))
+        }
+        words.append(UInt64(producers.count))
+        for producer in producers {
+            let name = producer.calleeName.utf8
+            words.append(UInt64(name.count))
+            for byte in name {
+                words.append(UInt64(byte))
+            }
+            words.append(producer.argumentSymbol == nil ? 0 : 1)
+            words.append(producer.argumentSymbol.map(symbolWord) ?? 0)
+            words.append(producer.captureArgument == nil ? 0 : 1)
+            words.append(producer.captureArgument.map(expressionWord) ?? 0)
+        }
         let input = InlineLambdaResolutionInput(
             words: words,
             producerCount: encodedProducerCount,
