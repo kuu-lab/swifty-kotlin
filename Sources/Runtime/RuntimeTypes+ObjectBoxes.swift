@@ -346,30 +346,18 @@ final class RuntimeObjectBox: RuntimeArrayBox {
     var backingMapRaw: Int = 0
     var throwableMessage: String?
     var throwableMessageRaw: Int = 0
-    var throwableCause: Int
-    var throwableCauseInitialized: Bool
+    var throwableCause: Int = 0
+    var throwableCauseInitialized: Bool = false
     var throwableStackTraceAddresses: [Int]?
     var throwableStackTraceFrames: [RuntimeLogicalStackTraceFrame]?
-    var throwableStackTraceElementsRaw: Int
-    var throwableSuppressed: [Int]
-    var throwableSuppressionEnabled: Bool
-    var throwableWritableStackTrace: Bool
+    var throwableStackTraceElementsRaw: Int = 0
+    var throwableSuppressed: [Int] = []
+    var throwableSuppressionEnabled: Bool = true
+    var throwableWritableStackTrace: Bool = true
     var annotationReflectionMaterialized = false
 
     init(length: Int, classID: Int64) {
         self.classID = classID
-        self.backingListBox = nil
-        self.backingSetBox = nil
-        self.backingMapBox = nil
-        self.throwableMessage = nil
-        self.throwableCause = 0
-        self.throwableCauseInitialized = false
-        self.throwableStackTraceAddresses = nil
-        self.throwableStackTraceFrames = nil
-        self.throwableStackTraceElementsRaw = 0
-        self.throwableSuppressed = []
-        self.throwableSuppressionEnabled = true
-        self.throwableWritableStackTrace = true
         super.init(length: length)
     }
 }
@@ -569,17 +557,23 @@ final class RuntimeFunctionValueBox {
     }
 }
 
+extension RuntimeObjectBox {
+    fileprivate func directChildRefs(jobHandle: Int) -> [Int] {
+        [
+            jobHandle,
+            backingMapRaw,
+            throwableMessageRaw,
+            throwableCause,
+            throwableStackTraceElementsRaw,
+        ] + throwableSuppressed
+    }
+}
+
 extension RuntimeArrayBox: RuntimeChildReferenceProviding {
     var childRefs: [Int] {
         let fieldRefs = values.compactMap(\.childReferenceRawValue)
         if let objectBox = self as? RuntimeObjectBox {
-            let directRefs = [
-                objectBox.coroutineJobHandle,
-                objectBox.backingMapRaw,
-                objectBox.throwableMessageRaw,
-                objectBox.throwableCause,
-                objectBox.throwableStackTraceElementsRaw,
-            ] + objectBox.throwableSuppressed
+            let directRefs = objectBox.directChildRefs(jobHandle: objectBox.coroutineJobHandle)
             let nestedRefs = (objectBox.backingListBox?.childRefs ?? [])
                 + (objectBox.backingSetBox?.childRefs ?? [])
                 + (objectBox.backingMapBox?.childRefs ?? [])
@@ -593,13 +587,7 @@ extension RuntimeArrayBox: RuntimeChildReferenceProviding {
         var references = gcStorageChildRefsLocked(state: state)
         guard let objectBox = self as? RuntimeObjectBox else { return references }
         let owner = UInt(bitPattern: Unmanaged.passUnretained(objectBox).toOpaque())
-        let directRefs = [
-            state.objectJobHandles[owner] ?? 0,
-            objectBox.backingMapRaw,
-            objectBox.throwableMessageRaw,
-            objectBox.throwableCause,
-            objectBox.throwableStackTraceElementsRaw,
-        ] + objectBox.throwableSuppressed
+        let directRefs = objectBox.directChildRefs(jobHandle: state.objectJobHandles[owner] ?? 0)
         references.append(contentsOf: directRefs.filter { $0 != 0 })
         references.append(contentsOf: objectBox.backingListBox?.gcChildRefsLocked(state: state) ?? [])
         references.append(contentsOf: objectBox.backingSetBox?.childRefs ?? [])

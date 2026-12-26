@@ -138,7 +138,7 @@ final class DataFlowSemaPhase: CompilerPhase {
                     }
                 }
             }
-            // Table-driven (`BundledPredeclareRow.early`): the row order fixes SymbolID assignment.
+            // Table-driven (`LeanBundledPredeclareRowInput.early`): the row order fixes SymbolID assignment.
             predeclareBundledEarlyHeaders(
                 ast: ast, fileScopes: fileScopes, symbols: symbols, types: types,
                 sourceManager: ctx.sourceManager, diagnostics: ctx.diagnostics,
@@ -316,6 +316,9 @@ final class DataFlowSemaPhase: CompilerPhase {
         registerBuiltinArraySizeProperties(symbols: symbols, types: types, interner: ctx.interner)
         registerArrayReadIntrinsics(symbols: symbols, types: types, interner: ctx.interner)
         registerMissingCInteropPointerFallbacks(
+            symbols: symbols, types: types, interner: ctx.interner
+        )
+        registerMissingCInteropFreeFallbacks(
             symbols: symbols, types: types, interner: ctx.interner
         )
         // Validate before normalization erases projections in function aliases.

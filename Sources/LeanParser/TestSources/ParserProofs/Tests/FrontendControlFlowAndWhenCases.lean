@@ -422,50 +422,50 @@ def lc : Nat := 5
 def rc : Nat := 6
 
 -- basic: [x, while] → body consumes 1, stops before while
-#eval decide (dbsScanBody [x, wh] = 1)
+#guard decide (dbsScanBody [x, wh] = 1)
 
 -- EOF stop: [x, x] → consumes all 2
-#eval decide (dbsScanBody [x, x] = 2)
+#guard decide (dbsScanBody [x, x] = 2)
 
 -- empty input → 0
-#eval decide (dbsScanBody [] = 0)
+#guard decide (dbsScanBody [] = 0)
 
 -- first while does NOT stop (body empty): [while, x] → 2
-#eval decide (dbsScanBody [wh, x] = 2)
+#guard decide (dbsScanBody [wh, x] = 2)
 
 -- shouldStop on first token → 0 (zero-body fallback case)
-#eval decide (dbsScanBody [stopW, x] = 0)
+#guard decide (dbsScanBody [stopW, x] = 0)
 
 -- shouldStop later: [x, stop] → 1
-#eval decide (dbsScanBody [x, stopW] = 1)
+#guard decide (dbsScanBody [x, stopW] = 1)
 
 -- newline+split after body: [x, nlSplit] → 1
-#eval decide (dbsScanBody [x, nlSplit] = 1)
+#guard decide (dbsScanBody [x, nlSplit] = 1)
 
 -- newline+split as FIRST token doesn't stop: [nlSplit, x] → 2
-#eval decide (dbsScanBody [nlSplit, x] = 2)
+#guard decide (dbsScanBody [nlSplit, x] = 2)
 
 -- newline without split bit: no stop
-#eval decide (dbsScanBody [x, 64] = 2)
+#guard decide (dbsScanBody [x, 64] = 2)
 
 -- semicolon at top level stops AFTER consuming: [x, semi, x] → 2
-#eval decide (dbsScanBody [x, semi, x] = 2)
+#guard decide (dbsScanBody [x, semi, x] = 2)
 
 -- semicolon inside parens doesn't stop: [lp, semi, rp, x] → 4
-#eval decide (dbsScanBody [lp, semi, rp, x] = 4)
+#guard decide (dbsScanBody [lp, semi, rp, x] = 4)
 
 -- while inside braces doesn't stop: [lc, wh, rc, wh] → 3
-#eval decide (dbsScanBody [lc, wh, rc, wh] = 3)
+#guard decide (dbsScanBody [lc, wh, rc, wh] = 3)
 
 -- unclosed brace hides while: [x, lc, wh] → 3 (EOF)
-#eval decide (dbsScanBody [x, lc, wh] = 3)
+#guard decide (dbsScanBody [x, lc, wh] = 3)
 
 -- after braces close, while visible again: [x, lc, rc, wh] → 3
-#eval decide (dbsScanBody [x, lc, rc, wh] = 3)
+#guard decide (dbsScanBody [x, lc, rc, wh] = 3)
 
 -- semicolon inside brackets doesn't stop: [x, 3, semi, 4, semi, x] → 5
 -- (3 = lbracket, 4 = rbracket)
-#eval decide (dbsScanBody [x, 3, semi, 4, semi, x] = 5)
+#guard decide (dbsScanBody [x, 3, semi, 4, semi, x] = 5)
 
 -- theorem instances of the bounded property
 theorem dbs_bounded_instance : dbsScanBody [x, wh, x] ≤ 3 := by decide
@@ -493,40 +493,40 @@ def clsArr (arr : List Nat) (i : Nat) : Nat := arr.getD i 0
 -- helper: while=1, lparen=4, rparen=5, lbrace=8, rbrace=9, lt=2, gt=3, tmpls=10, tmple=11
 
 -- basic: [x, while] → found at 1
-#eval decide (dwsFindWhile (clsArr [0, 1]) 2 0 = some 1)
+#guard decide (dwsFindWhile (clsArr [0, 1]) 2 0 = some 1)
 
 -- first token can never match: [while] → none
-#eval decide (dwsFindWhile (clsArr [1]) 1 0 = none)
+#guard decide (dwsFindWhile (clsArr [1]) 1 0 = none)
 
 -- [while, x, while] → second while at 2
-#eval decide (dwsFindWhile (clsArr [1, 0, 1]) 3 0 = some 2)
+#guard decide (dwsFindWhile (clsArr [1, 0, 1]) 3 0 = some 2)
 
 -- while nested in parens never matches: [x, (, while, ), while] → 4
 #eval decide (dwsFindWhile (clsArr [0, 4, 1, 5, 1]) 5 0 = some 4)
 
 -- while nested in braces never matches: [x, {, while, }, while] → 4
-#eval decide (dwsFindWhile (clsArr [0, 8, 1, 9, 1]) 5 0 = some 4)
+#guard decide (dwsFindWhile (clsArr [0, 8, 1, 9, 1]) 5 0 = some 4)
 
 -- unclosed brace hides everything: [x, {, while] → none
-#eval decide (dwsFindWhile (clsArr [0, 8, 1]) 3 0 = none)
+#guard decide (dwsFindWhile (clsArr [0, 8, 1]) 3 0 = none)
 
 -- angle brackets block: [x, <, while, >, while] → 4
-#eval decide (dwsFindWhile (clsArr [0, 2, 1, 3, 1]) 5 0 = some 4)
+#guard decide (dwsFindWhile (clsArr [0, 2, 1, 3, 1]) 5 0 = some 4)
 
 -- unmatched `>` clamps at zero (max 0): [x, >, while] → 2
-#eval decide (dwsFindWhile (clsArr [0, 3, 1]) 3 0 = some 2)
+#guard decide (dwsFindWhile (clsArr [0, 3, 1]) 3 0 = some 2)
 
 -- template depth blocks: [x, tmpls, while, tmple, while] → 4
-#eval decide (dwsFindWhile (clsArr [0, 10, 1, 11, 1]) 5 0 = some 4)
+#guard decide (dwsFindWhile (clsArr [0, 10, 1, 11, 1]) 5 0 = some 4)
 
 -- empty input → none
-#eval decide (dwsFindWhile (clsArr []) 0 0 = none)
+#guard decide (dwsFindWhile (clsArr []) 0 0 = none)
 
 -- startIndex respected: scanning from 1 in [x, x, while] → 2
-#eval decide (dwsFindWhile (clsArr [0, 0, 1]) 3 1 = some 2)
+#guard decide (dwsFindWhile (clsArr [0, 0, 1]) 3 1 = some 2)
 
 -- scanning from 1 means token 1 can't match even if while: [x, while] from 1 → none
-#eval decide (dwsFindWhile (clsArr [0, 1]) 2 1 = none)
+#guard decide (dwsFindWhile (clsArr [0, 1]) 2 1 = none)
 
 -- proof: when found, the result is a while token at a valid index
 theorem dwsfound_is_while :
@@ -541,10 +541,10 @@ theorem dwsfound_after_start :
   omega
 
 -- nested deeper: double nesting still hidden
-#eval decide (dwsFindWhile (clsArr [0, 8, 8, 1, 9, 9, 1]) 7 0 = some 6)
+#guard decide (dwsFindWhile (clsArr [0, 8, 8, 1, 9, 9, 1]) 7 0 = some 6)
 
 -- mixed: while inside bracket hidden, after close visible: [x, [, while, ], while] → 4
-#eval decide (dwsFindWhile (clsArr [0, 6, 1, 7, 1]) 5 0 = some 4)
+#guard decide (dwsFindWhile (clsArr [0, 6, 1, 7, 1]) 5 0 = some 4)
 
 end ParserProofs
 
@@ -563,11 +563,11 @@ def lparen : Nat := 2 ^ 1
 def rparen : Nat := 2 ^ 2
 def comma : Nat := 2 ^ 8
 
-#eval fhScanForHeaderBoundary [inKeyword] == { stop := .inKeyword, stopOffset := 0, commaOffsets := [] }
-#eval fhScanForHeaderBoundary [lparen, inKeyword, rparen, inKeyword] == { stop := .inKeyword, stopOffset := 3, commaOffsets := [] }
-#eval fhScanForHeaderBoundary [comma, 0, inKeyword] == { stop := .inKeyword, stopOffset := 2, commaOffsets := [0] }
-#eval fhScanForHeaderBoundary [lparen, comma, rparen, rparen] == { stop := .rparen, stopOffset := 3, commaOffsets := [] }
-#eval fhScanForHeaderBoundary [rparen, inKeyword] == { stop := .rparen, stopOffset := 0, commaOffsets := [] }
+#guard fhScanForHeaderBoundary [inKeyword] == { stop := .inKeyword, stopOffset := 0, commaOffsets := [] }
+#guard fhScanForHeaderBoundary [lparen, inKeyword, rparen, inKeyword] == { stop := .inKeyword, stopOffset := 3, commaOffsets := [] }
+#guard fhScanForHeaderBoundary [comma, 0, inKeyword] == { stop := .inKeyword, stopOffset := 2, commaOffsets := [0] }
+#guard fhScanForHeaderBoundary [lparen, comma, rparen, rparen] == { stop := .rparen, stopOffset := 3, commaOffsets := [] }
+#guard fhScanForHeaderBoundary [rparen, inKeyword] == { stop := .rparen, stopOffset := 0, commaOffsets := [] }
 
 end ParserProofs.Tests.ForHeaderBoundary
 
@@ -597,22 +597,19 @@ def tryKw : Nat := bit 15
 def assign : Nat := 0
 def colon : Nat := 0
 
-#eval decide (tlaAccept [] = false)
-#eval decide (tlaAccept [ident, lparen, rparen] = true)
-#eval decide (tlaAccept [lparen, ident, rparen] = false)
-#eval decide (tlaAccept [ident, lparen, ident, lparen, rparen, rparen] = true)
-#eval decide (tlaAccept [ident, lessThan, ident, greaterThan] = true)
-#eval decide (tlaAccept [lessThan, ident, greaterThan] = false)
-#eval decide (tlaAccept [ident, lessThan, ident, lessThan, ident, greaterThan, greaterThan] = true)
-#eval decide (tlaAccept [funKw, ident] = true)
-#eval decide (tlaAccept [classKw, ident] = true)
-#eval decide (tlaAccept [objectKw] = true)
-#eval decide (tlaAccept [valKw, ident] = false)
-#eval decide (tlaAccept [valKw, ident, assign, objectKw] = true)
-#eval decide (tlaAccept [valKw, ident, assign, objectKw, colon, ident] = true)
-#eval decide (tlaAccept [valKw, ident, assign, objectKw, colon, ident, lbrace, rbrace] = false)
-#eval decide (tlaAccept [ident, assign, tryKw] = true)
-#eval decide (tlaAccept [ident] = false)
+#guard decide (tlaAccept [] = false)
+#guard decide (tlaAccept [lparen, ident, rparen] = false)
+#guard decide (tlaAccept [ident, lparen, ident, lparen, rparen, rparen] = true)
+#guard decide (tlaAccept [ident, lessThan, ident, greaterThan] = true)
+#guard decide (tlaAccept [lessThan, ident, greaterThan] = false)
+#guard decide (tlaAccept [ident, lessThan, ident, lessThan, ident, greaterThan, greaterThan] = true)
+#guard decide (tlaAccept [funKw, ident] = true)
+#guard decide (tlaAccept [classKw, ident] = true)
+#guard decide (tlaAccept [valKw, ident, assign, objectKw] = true)
+#guard decide (tlaAccept [valKw, ident, assign, objectKw, colon, ident] = true)
+#guard decide (tlaAccept [valKw, ident, assign, objectKw, colon, ident, lbrace, rbrace] = false)
+#guard decide (tlaAccept [ident, assign, tryKw] = true)
+#guard decide (tlaAccept [ident] = false)
 
 example : tlaAccept [ident, lparen, rparen] := by decide
 example : tlaAccept [valKw, ident] = false := by decide
@@ -687,11 +684,11 @@ def wbAsTok : Nat := wbTok [34, 43]
 def wbDownToTok : Nat := wbTok [29, 35, 36, 44]
 
 -- Immediate delimiters stop before consumption.
-#eval decide (wbScanBodyEnd [wbSemiTok, wbIdentifierTok] = 0)
-#eval decide (wbScanBodyEnd [wbTok [5], wbIdentifierTok] = 0)
+#guard decide (wbScanBodyEnd [wbSemiTok, wbIdentifierTok] = 0)
+#guard decide (wbScanBodyEnd [wbTok [5], wbIdentifierTok] = 0)
 
 -- Nested semicolons are hidden by parentheses; the later top-level one stops.
-#eval decide (wbScanBodyEnd [wbIdentifierTok, wbLParenTok, wbSemiTok, wbRParenTok, wbSemiTok] = 4)
+#guard decide (wbScanBodyEnd [wbIdentifierTok, wbLParenTok, wbSemiTok, wbRParenTok, wbSemiTok] = 4)
 
 -- A newline-leading `else ->` starts the next branch after an expression end.
 #eval decide (wbScanBodyEnd [wbIdentifierTok, wbElseNLTok, wbArrowTok] = 1)
@@ -700,16 +697,16 @@ def wbDownToTok : Nat := wbTok [29, 35, 36, 44]
 #eval decide (wbScanBodyEnd [wbIdentifierTok, wbPlusTok, wbElseNLTok, wbArrowTok] = 4)
 
 -- Guarded catch-all headers are recognized before stopping.
-#eval decide (wbScanBodyEnd [wbIdentifierTok, wbElseNLTok, wbIfTok, wbIdentifierTok, wbArrowTok] = 1)
+#guard decide (wbScanBodyEnd [wbIdentifierTok, wbElseNLTok, wbIfTok, wbIdentifierTok, wbArrowTok] = 1)
 
 -- A closing type argument after `as` can end an expression, unlike a comparison `>`.
-#eval decide (wbScanBodyEnd [wbIdentifierTok, wbAsTok, wbIdentifierTok, wbLessTok,
+#guard decide (wbScanBodyEnd [wbIdentifierTok, wbAsTok, wbIdentifierTok, wbLessTok,
   wbIdentifierTok, wbGreaterTok, wbElseNLTok, wbArrowTok] = 6)
-#eval decide (wbScanBodyEnd [wbIdentifierTok, wbGreaterTok, wbElseNLTok, wbArrowTok] = 4)
+#guard decide (wbScanBodyEnd [wbIdentifierTok, wbGreaterTok, wbElseNLTok, wbArrowTok] = 4)
 
 -- `downTo` at the body start and after a receiver follow the legacy parity rule.
-#eval decide (wbScanBodyEnd [wbDownToTok, wbElseNLTok, wbArrowTok] = 1)
-#eval decide (wbScanBodyEnd [wbIdentifierTok, wbDownToTok, wbElseNLTok, wbArrowTok] = 4)
+#guard decide (wbScanBodyEnd [wbDownToTok, wbElseNLTok, wbArrowTok] = 1)
+#guard decide (wbScanBodyEnd [wbIdentifierTok, wbDownToTok, wbElseNLTok, wbArrowTok] = 4)
 
 theorem wb_stop_position_instance :
     wbScanBodyEnd [wbIdentifierTok, wbElseNLTok, wbArrowTok] = 1 := by

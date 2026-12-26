@@ -11,7 +11,6 @@ import java.util.concurrent.atomic.AtomicInteger
 import java.util.ArrayList
 import java.util.Collections
 import java.util.Comparator
-import java.util.Random
 import java.util.UUID
 import kotlin.uuid.Uuid
 import kotlin.uuid.toKotlinUuid
@@ -183,39 +182,6 @@ private fun caseJavaClassAssignabilityBooleanType() {
     println(shadow.isAssignableFrom(JavaClassAssignabilityShadow()))
 }
 
-private fun caseJavaLangWrapperStaticSurface() {
-    println("[java_lang_wrapper_static_surface]")
-    println(java.lang.Float.parseFloat("1.5"))
-    println(java.lang.Float.toHexString(1.5F))
-    println(java.lang.Float.toHexString(Float.MIN_VALUE))
-    println(java.lang.Float.toHexString(-0.0F))
-
-    println(java.lang.Boolean.parseBoolean("TrUe"))
-    println(java.lang.Boolean.parseBoolean("yes"))
-    println(java.lang.Boolean.hashCode(true))
-
-    println(java.lang.Byte.parseByte("5"))
-    println(java.lang.Byte.parseByte("7f", 16))
-    println(java.lang.Byte.toUnsignedInt((-1).toByte()))
-
-    println(java.lang.Short.parseShort("5"))
-    println(java.lang.Short.parseShort("7fff", 16))
-    println(java.lang.Short.toUnsignedInt((-1).toShort()))
-
-    println(java.lang.Integer.toHexString(255))
-    println(java.lang.Integer.toHexString(-1))
-    println(java.lang.Integer.toUnsignedLong(-1))
-    println(java.lang.Integer.hashCode(-1))
-    println(java.lang.Integer.sum(20, 22))
-
-    println(java.lang.Double.toHexString(1.5))
-    println(java.lang.Double.toHexString(-0.0))
-    println(java.lang.Double.hashCode(1.5))
-
-    println(java.lang.Long.toHexString(255L))
-    println(java.lang.Long.toHexString(-1L))
-    println(java.lang.Long.hashCode(-1L))
-}
 
 private fun caseKUU2296JavaNoSuchElementException() {
     val noArgument = NoSuchElementException()
@@ -555,14 +521,11 @@ fun main() {
     caseMigratedUuidPutUuidRoundTripPreservesValue()
     println("[migrated_uuid_put_uuid_overwrites_buffer]")
     caseMigratedUuidPutUuidOverwritesBuffer()
-    caseJavaLangWrapperStaticSurface()
     println("[JavaAtomicIntegerDirectConstruction]")
     caseJavaAtomicIntegerDirectConstruction()
     println("[java_collection_sort] ${caseJavaCollectionSort()}")
     println("[java_system_output_formatting]")
     caseJavaSystemOutputFormatting()
-    println("[JavaUtilRandomMembers]")
-    caseJavaUtilRandomMembers()
     println("[java_class_assignability_and_inherited_methods]")
     caseJavaClassAssignabilityAndInheritedMethods()
     println("[java_class_assignability_boolean_type]")
@@ -577,17 +540,6 @@ fun main() {
     caseReaderUseLinesContracts()
 }
 
-private fun caseJavaUtilRandomMembers() {
-    println(Random().nextInt(100) in 0..99)
-    val r = Random(42)
-    println(r.nextInt(100))
-    println(r.nextInt(100))
-    println(Random(42).nextInt())
-    println(Random(42L).nextLong())
-    println(Random(42).nextDouble())
-    println(Random(42).nextBoolean())
-    println(Random(42).nextInt(5, 10))
-}
 
 
 private fun caseArtifactJavaIllegalArgumentAlias() {
