@@ -71,7 +71,7 @@ def run (input : ScanInput) : ScanResult :=
       contextParameterCount := input.contextParameterCount.toNat
       valueParameterCount := input.valueParameterCount.toNat
       hasVararg := input.hasVararg == 1
-      varargIndex := if input.varargIndexPlusOne == 0 then 0 else input.varargIndexPlusOne.toNat - 1
+      varargIndex := input.varargIndexPlusOne.toNat - 1
     }
     let plan := ParserProofs.JVMArgumentMappingPlan.plan configuration (decodeArguments bytes count)
     let words := UInt64.ofNat plan.length :: plan.flatMap encodeDecision
@@ -290,7 +290,6 @@ structure ScanResult where
   rows : Array UInt64
 
 private def inputWidth : Nat := 10
-private def outputWidth : Nat := 10
 
 private def wordAt (words : Array UInt64) (index : Nat) : UInt64 :=
   words.getD index 0
@@ -355,12 +354,8 @@ private def encodePlan (plan : CapturePlan) : Array UInt64 :=
     boolWord plan.usesCapturedLocalType
   ]
 
-private def encodePlans (plans : List CapturePlan) : Array UInt64 := Id.run do
-  let mut output := #[]
-  for plan in plans do
-    for word in encodePlan plan do
-      output := output.push word
-  return output
+private def encodePlans (plans : List CapturePlan) : Array UInt64 :=
+  plans.toArray.flatMap encodePlan
 
 -- @describe word ParserProofs.Runtime.JVMNominalCaptureStorage.run
 def run (input : ScanInput) : ScanResult :=

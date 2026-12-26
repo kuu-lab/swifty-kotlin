@@ -267,18 +267,31 @@ public func kk_immutable_blob_of(_ elementsRaw: Int, _: Int) -> Int {
 }
 
 @inline(__always)
-private func runtimeNativeByteArrayLoadUnsigned(
+private func runtimeNativeCheckedByteArrayRange(
     _ arrayRaw: Int,
     _ index: Int,
     byteCount: Int,
     functionName: String
-) -> UInt64 {
+) -> RuntimeArrayBox {
     guard let array = runtimeArrayBox(from: arrayRaw) else {
         fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: invalid array handle in \(functionName)")
     }
     guard index >= 0, index <= array.count, byteCount >= 0, byteCount <= array.count - index else {
         fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: index out of bounds in \(functionName)")
     }
+    return array
+}
+
+@inline(__always)
+private func runtimeNativeByteArrayLoadUnsigned(
+    _ arrayRaw: Int,
+    _ index: Int,
+    byteCount: Int,
+    functionName: String
+) -> UInt64 {
+    let array = runtimeNativeCheckedByteArrayRange(
+        arrayRaw, index, byteCount: byteCount, functionName: functionName
+    )
 
     var value: UInt64 = 0
     for byteOffset in 0..<byteCount {
@@ -296,12 +309,9 @@ private func runtimeNativeByteArrayStoreUnsigned(
     byteCount: Int,
     functionName: String
 ) -> Int {
-    guard let array = runtimeArrayBox(from: arrayRaw) else {
-        fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: invalid array handle in \(functionName)")
-    }
-    guard index >= 0, index <= array.count, byteCount >= 0, byteCount <= array.count - index else {
-        fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: index out of bounds in \(functionName)")
-    }
+    let array = runtimeNativeCheckedByteArrayRange(
+        arrayRaw, index, byteCount: byteCount, functionName: functionName
+    )
 
     for byteOffset in 0..<byteCount {
         let byte = UInt8(truncatingIfNeeded: value >> UInt64(byteOffset * 8))
@@ -565,25 +575,21 @@ final class RuntimeCValuesBox: @unchecked Sendable {
         }
     }
 
-    init(ulongs: [Int]) {
-        let count = ulongs.count
-        storage = UnsafeMutableBufferPointer<Int8>.allocate(capacity: max(1, count * 8))
-        for (i, elem) in ulongs.enumerated() {
-            withUnsafeBytes(of: UInt64(bitPattern: Int64(elem))) { raw in
-                for j in 0..<8 {
-                    storage[i * 8 + j] = Int8(bitPattern: raw[j])
-                }
-            }
-        }
+    convenience init(ulongs: [Int]) {
+        self.init(ulongs, as: UInt64.self)
     }
 
-    init(uints: [Int]) {
-        let count = uints.count
-        storage = UnsafeMutableBufferPointer<Int8>.allocate(capacity: max(1, count * 4))
-        for (i, elem) in uints.enumerated() {
-            withUnsafeBytes(of: UInt32(truncatingIfNeeded: elem)) { raw in
-                for j in 0..<4 {
-                    storage[i * 4 + j] = Int8(bitPattern: raw[j])
+    convenience init(uints: [Int]) {
+        self.init(uints, as: UInt32.self)
+    }
+
+    private init<T: FixedWidthInteger>(_ elements: [Int], as _: T.Type) {
+        let width = MemoryLayout<T>.size
+        storage = UnsafeMutableBufferPointer<Int8>.allocate(capacity: max(1, elements.count * width))
+        for (i, element) in elements.enumerated() {
+            withUnsafeBytes(of: T(truncatingIfNeeded: element)) { raw in
+                for j in 0..<width {
+                    storage[i * width + j] = Int8(bitPattern: raw[j])
                 }
             }
         }

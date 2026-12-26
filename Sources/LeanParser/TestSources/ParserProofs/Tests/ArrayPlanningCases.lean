@@ -1,4 +1,4 @@
-import ParserProofs.Runtime.ArrayClassLiteralFFI
+import ParserProofs.Runtime.ReflectionTypeRuntime
 import SemaProofs.ArrayConstructorPlanning
 import ParserProofs.FrontendLiterals
 
