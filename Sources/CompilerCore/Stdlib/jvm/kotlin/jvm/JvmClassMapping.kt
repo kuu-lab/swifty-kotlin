@@ -21,3 +21,12 @@ public val <T : Any> kotlin.reflect.KClass<T>.javaObjectType: java.lang.Class<T>
 public inline val <T : Any> T.javaClass: java.lang.Class<T>
     @Suppress("UsePropertyAccessSyntax")
     get() = (this as java.lang.Object).getClass() as java.lang.Class<T>
+
+// Deprecated overload based on Kotlin standard library JvmClassMapping.kt.
+// Copyright 2010-2022 JetBrains s.r.o. and Kotlin Programming Language contributors.
+// Licensed under the Apache License, Version 2.0.
+@Deprecated("Use 'java' property to get Java class corresponding to this Kotlin class or cast this instance to Any if you really want to get the runtime Java class of this implementation of KClass.", ReplaceWith("(this as Any).javaClass"), level = DeprecationLevel.ERROR)
+@get:kotlin.jvm.JvmName("getRuntimeClassOfKClassInstance")
+public inline val <T : Any> kotlin.reflect.KClass<T>.javaClass: java.lang.Class<kotlin.reflect.KClass<T>>
+    @Suppress("UsePropertyAccessSyntax")
+    get() = (this as java.lang.Object).getClass() as java.lang.Class<kotlin.reflect.KClass<T>>

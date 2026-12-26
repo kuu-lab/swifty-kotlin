@@ -501,11 +501,6 @@
       "excludeFromStdlibBuild": false
     },
     {
-      "path": "declarations/ClassMapping.kt",
-      "virtualPath": "<kswiftk-jvm>/classMapping.kt",
-      "excludeFromStdlibBuild": false
-    },
-    {
       "path": "kotlin/jvm/JvmClassMapping.kt",
       "virtualPath": "<kswiftk-jvm>/java-class-source.kt",
       "excludeFromStdlibBuild": true,
