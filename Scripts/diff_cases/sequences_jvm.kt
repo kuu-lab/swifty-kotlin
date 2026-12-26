@@ -798,6 +798,14 @@ private fun caseSequenceSortedSelectors() {
     println("${escapeSequenceSortedBy(values)}:${escapeSequenceSortedByDescending(values)}")
 }
 
+private class SequenceSortSharedKey(private val trace: MutableList<String>, private val fail: Boolean) : Comparable<SequenceSortSharedKey> {
+    override fun compareTo(other: SequenceSortSharedKey): Int {
+        trace.add("compare")
+        if (fail) error("compare:shared")
+        return 0
+    }
+}
+
 private fun case_sequence_sorted_by_descending() {
     println(sequenceOf("cc", "a", "bbb").sortedByDescending { it.length }.toList())
     println(sequenceOf(1, 2, 3).sortedByDescending {
@@ -807,6 +815,28 @@ private fun case_sequence_sorted_by_descending() {
             else -> "carrot"
         }
     }.toList())
+    for (descending in listOf(false, true)) {
+        for (fail in listOf(false, true)) {
+            val trace = mutableListOf<String>()
+            val key = SequenceSortSharedKey(trace, fail)
+            val source = Sequence {
+                trace.add("iterator")
+                listOf("b", "a").iterator()
+            }
+            val selector: (String) -> SequenceSortSharedKey = { value -> trace.add("select:$value"); key }
+            val sorted = if (descending) source.sortedByDescending(selector) else source.sortedBy(selector)
+            println(trace)
+            repeat(2) {
+                try {
+                    println(sorted.toList())
+                } catch (e: IllegalStateException) {
+                    println(e.message)
+                }
+                println(trace)
+                trace.clear()
+            }
+        }
+    }
 }
 
 private fun escapeSequenceSelectorExtrema(source: Sequence<String>, mode: Int): String {
