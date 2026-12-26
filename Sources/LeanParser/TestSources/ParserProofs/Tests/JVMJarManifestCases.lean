@@ -21,6 +21,27 @@ example : (run ⟨#[0xffffffff, 0xffffffff - 30 - 0xffff + 1, 0xffff]⟩).fits =
 example : (run ⟨#[0, 0x100000000, 0]⟩).fits = false := by decide +kernel
 example : (run ⟨#[0, 0, 0x10000]⟩).fits = false := by decide +kernel
 
+-- No length word; ten words per combined local/central pair and three for EOCD.
+#guard (run ⟨#[]⟩).packedRecords == #[0x6054b50,0,0]
+#guard
+  let r := run ⟨#[0x12345678,5,3,0xabcdef01,9,7]⟩
+  r.fits && r.packedRecords == #[
+    0x800001404034b50, 0x5678002100000000, 0x5000000051234, 0x4b50000000030000,
+    0x800001400140201, 0x5678002100000000, 0x5000000051234, 0x30000,
+    0x0, 0x0, 0x800001404034b50, 0xef01002100000000,
+    0x900000009abcd, 0x4b50000000070000, 0x800001400140201, 0xef01002100000000,
+    0x900000009abcd, 0x70000, 0x0, 0x26,
+    0x6054b50, 0x6600020002, 0x54]
+#guard
+  let r := run ⟨#[1,2]⟩
+  !r.fits && r.packedRecords.isEmpty
+#guard
+  let r := run ⟨#[0x100000000,0,0]⟩
+  !r.fits && r.packedRecords.isEmpty
+#guard
+  let r := run ⟨#[0,0xffffffff,0]⟩
+  !r.fits && r.packedRecords.isEmpty
+
 end ParserProofs.Tests.JVMJarRecords
 
 end
