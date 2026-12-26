@@ -20,11 +20,6 @@ public inline fun <T> List<T>.first(predicate: (T) -> Boolean): T {
     throw NoSuchElementException("Collection contains no element matching the predicate.")
 }
 
-public fun <T> List<T>.firstOrNull(): T? {
-    if (size == 0) return null
-    return this[0]
-}
-
 public inline fun <T> List<T>.firstOrNull(predicate: (T) -> Boolean): T? {
     var i = 0
     val sz = size
@@ -60,11 +55,6 @@ public inline fun <T> List<T>.last(predicate: (T) -> Boolean): T {
         i--
     }
     throw NoSuchElementException("List contains no element matching the predicate.")
-}
-
-public fun <T> List<T>.lastOrNull(): T? {
-    if (size == 0) return null
-    return this[size - 1]
 }
 
 public fun <T> List<T>.lastOrNull(predicate: (T) -> Boolean): T? {
@@ -196,23 +186,8 @@ private fun checkListBinarySearchBounds(size: Int, fromIndex: Int, toIndex: Int)
     }
 }
 
-public fun <T> List<T>.binarySearch(element: T, fromIndex: Int = 0, toIndex: Int = this.size): Int {
-    checkListBinarySearchBounds(this.size, fromIndex, toIndex)
-    var low = fromIndex
-    var high = toIndex - 1
-    while (low <= high) {
-        val mid = (low + high) ushr 1
-        val cmp = compareValuesUnchecked(this[mid], element)
-        if (cmp < 0) {
-            low = mid + 1
-        } else if (cmp > 0) {
-            high = mid - 1
-        } else {
-            return mid
-        }
-    }
-    return -(low + 1)
-}
+public fun <T> List<T>.binarySearch(element: T, fromIndex: Int = 0, toIndex: Int = this.size): Int =
+    binarySearch(fromIndex = fromIndex, toIndex = toIndex, comparison = { value -> compareValuesUnchecked(value, element) })
 
 public fun <T> List<T>.binarySearch(
     fromIndex: Int = 0,
@@ -241,43 +216,11 @@ public fun <T> List<T>.binarySearch(
     comparator: Comparator<in T>,
     fromIndex: Int = 0,
     toIndex: Int = this.size
-): Int {
-    checkListBinarySearchBounds(this.size, fromIndex, toIndex)
-    var low = fromIndex
-    var high = toIndex - 1
-    while (low <= high) {
-        val mid = (low + high) ushr 1
-        val cmp = comparator.compare(this[mid], element)
-        if (cmp < 0) {
-            low = mid + 1
-        } else if (cmp > 0) {
-            high = mid - 1
-        } else {
-            return mid
-        }
-    }
-    return -(low + 1)
-}
+): Int = binarySearch(fromIndex = fromIndex, toIndex = toIndex, comparison = { value -> comparator.compare(value, element) })
 
 public fun <T, K> List<T>.binarySearchBy(
     key: K,
     fromIndex: Int = 0,
     toIndex: Int = this.size,
     selector: (T) -> K
-): Int {
-    checkListBinarySearchBounds(this.size, fromIndex, toIndex)
-    var low = fromIndex
-    var high = toIndex - 1
-    while (low <= high) {
-        val mid = (low + high) ushr 1
-        val cmp = compareValuesUnchecked(selector(this[mid]), key)
-        if (cmp < 0) {
-            low = mid + 1
-        } else if (cmp > 0) {
-            high = mid - 1
-        } else {
-            return mid
-        }
-    }
-    return -(low + 1)
-}
+): Int = binarySearch(fromIndex = fromIndex, toIndex = toIndex, comparison = { value -> compareValuesUnchecked(selector(value), key) })

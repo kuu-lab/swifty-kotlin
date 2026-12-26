@@ -265,12 +265,7 @@ extension InlineLoweringPass {
             case .returnUnit:
                 hasNormalReturn = true
                 if needsMergeLabel {
-                    if mergeResult == nil {
-                        returnedExpr = nil
-                    }
                     lowered.append(.jump(exitLabel))
-                } else {
-                    returnedExpr = nil
                 }
 
             case let .returnValue(value):
@@ -470,13 +465,13 @@ extension InlineLoweringPass {
             labels: &labels,
             dispatchLabel: dispatchLabel
         )
-        let paths = lambdaExpansion.callPaths
-        let aliasPaths = lambdaExpansion.callExternalLoopAliasPaths
+        let calls = lambdaExpansion.callsInOrder
         var callIndex = 0
         for instruction in routed.instructions {
             if case .call = instruction {
-                callAncestries[lowered.instructions.count] = paths[callIndex]
-                callExternalLoopAliases[lowered.instructions.count] = aliasPaths[callIndex]
+                let call = calls[callIndex]
+                callAncestries[lowered.instructions.count] = call.ancestry
+                callExternalLoopAliases[lowered.instructions.count] = call.externalLoopAliases
                 callIndex += 1
             }
             lowered.append(instruction)

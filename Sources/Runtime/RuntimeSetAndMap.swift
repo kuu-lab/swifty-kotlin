@@ -265,10 +265,7 @@ private func runtimeCollectionSize(_ collRaw: Int, outThrown: UnsafeMutablePoint
     if let set = runtimeSetBox(from: collRaw) {
         return set.count
     }
-    if let sourceSize = runtimeSourceCollectionSize(collRaw, outThrown: outThrown) {
-        return sourceSize
-    }
-    return 0
+    return runtimeSourceCollectionSize(collRaw, outThrown: outThrown) ?? 0
 }
 
 @_cdecl("__kk_collection_isEmpty")
@@ -480,10 +477,8 @@ private func runtimeMapOf(
     var values: [Int] = []
     if count > 0, let arrays = runtimeMapArrayPair(keysRaw: keysArrayRaw, valuesRaw: valuesArrayRaw) {
         let effectiveCount = min(count, arrays.keys.count, arrays.values.count)
-        if effectiveCount > 0 {
-            keys = Array(arrays.keys.prefix(effectiveCount))
-            values = Array(arrays.values.prefix(effectiveCount))
-        }
+        keys = Array(arrays.keys.prefix(effectiveCount))
+        values = Array(arrays.values.prefix(effectiveCount))
     }
     (keys, values) = runtimeNormalizeMapEntries(keys: keys, values: values)
     return registerRuntimeObject(RuntimeMapBox(keys: keys, values: values), typeID: typeID)
@@ -537,22 +532,16 @@ public func kk_map_of(_ keysArrayRaw: Int, _ valuesArrayRaw: Int, _ count: Int) 
     if count == 0 {
         return emptyMapSingletonRaw
     }
-    if count == 1 {
-        let raw = runtimeMapOf(
-            keysArrayRaw: keysArrayRaw,
-            valuesArrayRaw: valuesArrayRaw,
-            count: count,
-            typeID: mapRuntimeTypeID
-        )
-        runtimeMapBox(from: raw)?.freeze()
-        return raw
-    }
-    return runtimeMapOf(
+    let raw = runtimeMapOf(
         keysArrayRaw: keysArrayRaw,
         valuesArrayRaw: valuesArrayRaw,
         count: count,
-        typeID: linkedHashMapRuntimeTypeID
+        typeID: count == 1 ? mapRuntimeTypeID : linkedHashMapRuntimeTypeID
     )
+    if count == 1 {
+        runtimeMapBox(from: raw)?.freeze()
+    }
+    return raw
 }
 
 @_cdecl("__kk_hash_map_of")
@@ -814,10 +803,9 @@ private func runtimeMapGet(_ mapRaw: Int, key: Int) -> Int {
     guard let map = runtimeMapBox(from: mapRaw) else {
         return runtimeSourceMapGet(mapRaw, key: key) ?? runtimeNullSentinelInt
     }
-    guard let index = map.index(ofRawKey: key) else {
-        return runtimeNullSentinelInt
-    }
-    guard let value = map.runtimeValue(at: index) else {
+    guard let index = map.index(ofRawKey: key),
+          let value = map.runtimeValue(at: index)
+    else {
         return runtimeNullSentinelInt
     }
     map.recordAccess(at: index)
@@ -835,10 +823,8 @@ public func kk_map_set_access_order(_ mapRaw: Int, _ accessOrder: Int) -> Int {
 @_cdecl("__kk_map_contains_key")
 public func kk_map_contains_key(_ mapRaw: Int, _ key: Int) -> Int {
     guard let map = runtimeMapBox(from: mapRaw) else {
-        if let sourceResult = runtimeSourceMapContainsKey(mapRaw, key: key) {
-            return sourceResult
-        }
-        return kk_op_contains(kk_map_keys(mapRaw), key)
+        return runtimeSourceMapContainsKey(mapRaw, key: key)
+            ?? kk_op_contains(kk_map_keys(mapRaw), key)
     }
     return map.index(ofRawKey: key) != nil ? 1 : 0
 }
@@ -846,10 +832,8 @@ public func kk_map_contains_key(_ mapRaw: Int, _ key: Int) -> Int {
 @_cdecl("__kk_map_contains_value")
 public func kk_map_contains_value(_ mapRaw: Int, _ value: Int) -> Int {
     guard let map = runtimeMapBox(from: mapRaw) else {
-        if let sourceResult = runtimeSourceMapContainsValue(mapRaw, value: value) {
-            return sourceResult
-        }
-        return kk_op_contains(kk_map_values(mapRaw), value)
+        return runtimeSourceMapContainsValue(mapRaw, value: value)
+            ?? kk_op_contains(kk_map_values(mapRaw), value)
     }
     return map.values.contains(where: { map.valuesEqual($0, value) }) ? 1 : 0
 }

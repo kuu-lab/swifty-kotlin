@@ -26,32 +26,15 @@ enum InlineThrowRerouting {
             rewriteUnprotectedThrows(
                 in: instructions,
                 thrownSlot: callerThrownResult,
-                emitDispatchJumps: true,
                 dispatchLabel: throwLabel
             ),
             throwLabel
         )
     }
 
-    static func routeUnprotectedThrowsToSlot(
-        in instructions: [KIRInstruction],
-        thrownSlot: KIRExprID?
-    ) -> [KIRInstruction] {
-        guard let thrownSlot else {
-            return instructions
-        }
-        return rewriteUnprotectedThrows(
-            in: instructions,
-            thrownSlot: thrownSlot,
-            emitDispatchJumps: false,
-            dispatchLabel: 0
-        )
-    }
-
     private static func rewriteUnprotectedThrows(
         in instructions: [KIRInstruction],
         thrownSlot: KIRExprID,
-        emitDispatchJumps: Bool,
         dispatchLabel: Int32
     ) -> [KIRInstruction] {
         var result: [KIRInstruction] = []
@@ -62,8 +45,7 @@ enum InlineThrowRerouting {
                   let rerouted = callerRoute(
                       for: instruction,
                       thrownSlot: thrownSlot,
-                      dispatchLabel: dispatchLabel,
-                      emitDispatchJumps: emitDispatchJumps
+                      dispatchLabel: dispatchLabel
                   )
             else {
                 result.append(instruction)
@@ -113,13 +95,12 @@ enum InlineThrowRerouting {
     private static func callerRoute(
         for instruction: KIRInstruction,
         thrownSlot: KIRExprID,
-        dispatchLabel: Int32,
-        emitDispatchJumps: Bool
+        dispatchLabel: Int32
     ) -> [KIRInstruction]? {
         switch instruction {
         case let .call(symbol, callee, arguments, callResult, _, thrownResult, isSuperCall, qualifiedSuperType)
             where thrownResult == nil:
-            var routed: [KIRInstruction] = [
+            return [
                 .call(
                     symbol: symbol,
                     callee: callee,
@@ -130,14 +111,11 @@ enum InlineThrowRerouting {
                     isSuperCall: isSuperCall,
                     qualifiedSuperType: qualifiedSuperType
                 ),
+                .jumpIfNotNull(value: thrownSlot, target: dispatchLabel),
             ]
-            if emitDispatchJumps {
-                routed.append(.jumpIfNotNull(value: thrownSlot, target: dispatchLabel))
-            }
-            return routed
         case let .virtualCall(symbol, callee, receiver, arguments, callResult, _, thrownResult, dispatch)
             where thrownResult == nil:
-            var routed: [KIRInstruction] = [
+            return [
                 .virtualCall(
                     symbol: symbol,
                     callee: callee,
@@ -148,19 +126,13 @@ enum InlineThrowRerouting {
                     thrownResult: thrownSlot,
                     dispatch: dispatch
                 ),
+                .jumpIfNotNull(value: thrownSlot, target: dispatchLabel),
             ]
-            if emitDispatchJumps {
-                routed.append(.jumpIfNotNull(value: thrownSlot, target: dispatchLabel))
-            }
-            return routed
         case let .rethrow(value):
-            if emitDispatchJumps {
-                return [
-                    .copy(from: value, to: thrownSlot),
-                    .jump(dispatchLabel),
-                ]
-            }
-            return [.copy(from: value, to: thrownSlot)]
+            return [
+                .copy(from: value, to: thrownSlot),
+                .jump(dispatchLabel),
+            ]
         default:
             return nil
         }

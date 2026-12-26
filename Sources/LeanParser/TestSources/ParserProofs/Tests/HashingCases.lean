@@ -1,4 +1,6 @@
 import ParserProofs.Hashing
+import ParserProofs.Runtime.HashingRuntime
+import ParserProofs.Runtime.DescriptionTransport
 
 section
 
@@ -37,6 +39,34 @@ example : crc32 (bytes "12345678") = 0x9AE0DAAF := by decide +kernel
 example : crc32 [0, 0, 0, 0] = 0x2144DF1C := by decide +kernel
 
 end ParserProofs.Tests
+
+end
+
+section
+
+/-! ## Content-addressed key word reader -/
+
+namespace ParserProofs.Tests.ContentAddressedKeyReadWire
+
+open ParserProofs.Runtime.ContentAddressedKey
+
+private def readRow (bytes : Array UInt8) (count : UInt64) : Bool × UInt64 × Array UInt64 :=
+  let result := run ⟨ByteArray.mk bytes, count⟩
+  (result.valid, result.byteCount, result.packedBytes)
+
+-- Read the header at each actual offset, with strict frame and count bounds.
+#guard readRow #[1, 0, 0, 0, 0, 0, 0, 0, 97] 1 == (true, 3, #[0x613a31])
+#guard readRow #[0, 0, 0, 0, 0, 0, 0] 1 == (false, 0, #[])
+#guard readRow #[1, 0, 0, 0, 0, 0, 0, 0] 1 == (false, 0, #[])
+#guard readRow #[0, 0, 0, 0, 0, 0, 0, 128] 1 == (false, 0, #[])
+#guard readRow #[0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 98] 2 ==
+  (true, 5, #[0x623a313a30])
+#guard readRow #[0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0] 2 ==
+  (false, 0, #[])
+#guard readRow #[0] 0 == (false, 0, #[])
+#guard ((readRow (#[0, 1, 0, 0, 0, 0, 0, 0] ++ Array.replicate 256 97) 1).2.1) == 260
+
+end ParserProofs.Tests.ContentAddressedKeyReadWire
 
 end
 
@@ -84,6 +114,21 @@ section
 namespace ParserProofs.Tests.FingerprintIDNormalization
 
 open ParserProofs.FingerprintIDNormalization
+
+-- Runtime row encoding preserves first occurrence numbering, including separate label IDs.
+private def fingerprintWire (raw : List UInt32) (exprCount labelCount : UInt64) : Array UInt64 :=
+  let bytes := raw.foldl (fun out x =>
+    out ++ ((ParserProofs.Runtime.DescriptionTransport.pushU64LE ByteArray.empty x.toNat).extract 0 4)) ByteArray.empty
+  (ParserProofs.Runtime.FingerprintIDNormalization.run ⟨bytes, exprCount, labelCount⟩).words
+
+#guard fingerprintWire [7, 9, 7] 3 0 == #[3, 0, 0, 0, 1, 0, 1, 1, 0, 0, 0]
+#guard fingerprintWire [7, 7] 1 1 == #[1, 1, 0, 0, 1, 0, 1]
+#guard fingerprintWire [0xFFFFFFFF, 7, 7] 3 0 == #[3, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0]
+#guard fingerprintWire [0xFFFFFFFF, 0xFFFFFFFF] 0 2 == #[0, 2, 0, 1, 0, 0]
+#guard fingerprintWire [9, 8, 9, 7] 0 4 == #[0, 4, 0, 1, 1, 1, 0, 0, 2, 1]
+-- Truncated expression/label rows retain headers and earlier complete rows.
+#guard fingerprintWire [5] 2 1 == #[2, 1, 0, 0, 1]
+#guard fingerprintWire [5, 7] 1 2 == #[1, 2, 0, 0, 1, 0, 1]
 
 example : normalize [7, 9, 7] [] = ⟨[⟨false,0,true⟩, ⟨false,1,true⟩, ⟨false,0,false⟩], []⟩ := by decide
 example : normalize [5] [5] = ⟨[⟨false,0,true⟩], [⟨0,true⟩]⟩ := by decide

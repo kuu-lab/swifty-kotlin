@@ -9,11 +9,13 @@
     "kotlin/collections/ArrayGetOrNull/Arrays.kt.tmpl",
     "kotlin/collections/IterableFilterNotNullTo.kt",
     "kotlin/collections/ArraySliceArrayCollection.kt",
+    "kotlin/collections/CollectionNullableEnds.kt",
     "kotlin/collections/ArraySortedSet.kt",
     "kotlin/Pair/Pair.kt",
     "kotlin/collections/ArraySelectorExtrema.kt",
     "kotlin/collections/ArrayMapFilterDestinations.kt",
     "kotlin/collections/ArrayToPrimitiveArrays.kt",
+    "kotlin/text/CharSequenceEmptyQuantifiers.kt",
     "kotlin/collections/ArrayUnzip.kt",
     "kotlin/collections/ArrayPredicateCount.kt",
     "kotlin/collections/IterableUnzip.kt",
@@ -22,6 +24,7 @@
     "kotlin/collections/IterableFilterDestinations.kt",
     "kotlin/collections/IterableRequireNoNulls.kt",
     "kotlin/sequences/SequenceUnzip.kt",
+    "kotlin/sequences/SequenceJoinTo.kt",
     "kotlin/sequences/SequenceFilterDestinations.kt",
     "kotlin/collections/ArrayFilterPredicates.kt",
     "kotlin/sequences/SequenceToCollection.kt",
@@ -72,17 +75,21 @@
     "kotlin/collections/IterableIndexedRunningFolds.kt",
     "kotlin/collections/ListTakeLastWhile.kt",
     "kotlin/collections/MapFirstNotNull/Maps.kt",
+    "kotlin/collections/ArrayCountSnapshots.kt",
     "kotlin/collections/ArrayFoldIndexed.kt",
     "kotlin/IgnorableReturnValue.kt",
     "kotlin/MustUseReturnValues.kt",
     "kotlin/collections/IterableAssociateDestinations.kt",
     "kotlin/collections/MapOrEmpty/Maps.kt",
+    "kotlin/sequences/SequenceWithIndex.kt",
     "kotlin/collections/ArrayFolds.kt",
+    "kotlin/collections/CollectionOrEmpty.kt",
     "kotlin/Unit.kt",
     "kotlin/collections/ArrayExplicitRandom.kt",
     "kotlin/collections/IterableIndexedReductions.kt",
     "kotlin/annotations/ExperimentalUnsignedTypes.kt",
     "kotlin/collections/ArrayMapIndexedAndNotNull.kt",
+    "kotlin/sequences/SequenceIndexedDestinations.kt",
     "kotlin/io/encoding/Base64.kt",
     "kotlin/collections/ArrayIndexOfLast.kt",
     "kotlin/collections/IterableFilterIndexed.kt",
@@ -93,6 +100,7 @@
     "kotlin/sequences/SequenceFilterIsInstance.kt",
     "kotlin/collections/IterableSortedSelectors.kt",
     "kotlin/collections/ArraySortedWith.kt",
+    "kotlin/collections/ArrayFilterIsInstance.kt",
     "kotlin/collections/IterableFilterIsInstanceTo.kt",
     "kotlin/sequences/SequenceFilterIsInstanceTo.kt",
     "kotlin/collections/IterableShuffled.kt",
@@ -985,6 +993,7 @@
       "path": "kotlin/collections/CollectionNullableEnds.kt",
       "virtualPath": "<kswiftk-jvm>/m20-collection-nullable-ends.kt",
       "excludeFromStdlibBuild": true,
+      "commonSource": true,
       "runtimeFacade": "kotlin/collections/CollectionsKt"
     },
     {
@@ -1644,6 +1653,13 @@
       "runtimeFacade": "kotlin/collections/ArraysKt"
     },
     {
+      "path": "kotlin/collections/ArrayCountSnapshots.kt",
+      "virtualPath": "<kswiftk-jvm>/array-count-snapshots-common.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
+      "runtimeFacade": "kotlin/collections/ArraysKt"
+    },
+    {
       "path": "declarations/ArraySlicing.kt",
       "virtualPath": "<kswiftk-jvm>/array-slicing.kt",
       "excludeFromStdlibBuild": true,
@@ -1666,6 +1682,13 @@
     {
       "path": "kotlin/collections/ArraySortedWith.kt",
       "virtualPath": "<kswiftk-jvm>/array-sorted-with-common.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
+      "runtimeFacade": "kotlin/collections/ArraysKt"
+    },
+    {
+      "path": "kotlin/collections/ArrayFilterIsInstance.kt",
+      "virtualPath": "<kswiftk-jvm>/array-filter-is-instance-common.kt",
       "excludeFromStdlibBuild": true,
       "commonSource": true,
       "runtimeFacade": "kotlin/collections/ArraysKt"
@@ -1736,6 +1759,13 @@
       "virtualPath": "<kswiftk-jvm>/text-quantifiers.kt",
       "publicInlineFacadeReferences": true,
       "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/text/StringsKt"
+    },
+    {
+      "path": "kotlin/text/CharSequenceEmptyQuantifiers.kt",
+      "virtualPath": "<kswiftk-jvm>/charsequence-empty-quantifiers.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
       "runtimeFacade": "kotlin/text/StringsKt"
     },
     {
@@ -2287,6 +2317,14 @@
       "publicInlineFacadeReferences": true
     },
     {
+      "path": "kotlin/sequences/SequenceIndexedDestinations.kt",
+      "virtualPath": "<kswiftk-jvm>/sequence-indexed-destinations-common.kt",
+      "publicInlineFacadeReferences": true,
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
+      "runtimeFacade": "kotlin/sequences/SequencesKt"
+    },
+    {
       "path": "kotlin/sequences/SequenceElementAccess.kt",
       "virtualPath": "<kswiftk-jvm>/sequence-shared-access.kt",
       "excludeFromStdlibBuild": true,
@@ -2299,6 +2337,13 @@
       "commonSource": true,
       "runtimeFacade": "kotlin/collections/CollectionsKt",
       "publicInlineFacadeReferences": true
+    },
+    {
+      "path": "kotlin/sequences/SequenceWithIndex.kt",
+      "virtualPath": "<kswiftk-jvm>/sequence-with-index-common.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
+      "runtimeFacade": "kotlin/sequences/SequencesKt"
     },
     {
       "path": "kotlin/sequences/SequenceNaturalSorting.kt",
@@ -2370,6 +2415,13 @@
       "runtimeFacade": "kotlin/sequences/SequencesKt"
     },
     {
+      "path": "kotlin/collections/CollectionOrEmpty.kt",
+      "virtualPath": "<kswiftk-jvm>/collection-or-empty.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
+      "runtimeFacade": "kotlin/collections/CollectionsKt"
+    },
+    {
       "path": "kotlin/sequences/SequenceContains.kt",
       "virtualPath": "<kswiftk-jvm>/sequence-shared-contains.kt",
       "excludeFromStdlibBuild": true,
@@ -2419,6 +2471,13 @@
       "commonSource": true,
       "runtimeFacade": "kotlin/collections/CollectionsKt",
       "publicInlineFacadeReferences": true
+    },
+    {
+      "path": "kotlin/sequences/SequenceJoinTo.kt",
+      "virtualPath": "<kswiftk-jvm>/sequence-join-to-common.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
+      "runtimeFacade": "kotlin/sequences/SequencesKt"
     },
     {
       "path": "kotlin/sequences/SequenceConcatJoin.kt",
