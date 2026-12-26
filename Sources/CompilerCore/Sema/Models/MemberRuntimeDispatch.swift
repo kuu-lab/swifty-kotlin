@@ -46,11 +46,6 @@ enum MemberDispatchReceiverKind: String, Equatable, Hashable {
     }
 }
 
-enum MemberDispatchLambdaShape: String, Equatable, Hashable {
-    case none
-    case hofLambda
-}
-
 // The Lean String table supplies a callee and throwing bit only. Its branch
 // always forwards the original lowered operands.
 struct MemberRuntimeCallSpec: Equatable, Hashable {
@@ -58,27 +53,10 @@ struct MemberRuntimeCallSpec: Equatable, Hashable {
     let canThrow: Bool
 }
 
-struct MemberDispatchKey: Equatable, Hashable, CustomStringConvertible {
+struct MemberDispatchKey: Equatable, Hashable {
     let receiverKind: MemberDispatchReceiverKind
     let memberName: String
     let arity: Int
-    let lambdaShape: MemberDispatchLambdaShape
-
-    init(
-        receiverKind: MemberDispatchReceiverKind,
-        memberName: String,
-        arity: Int,
-        lambdaShape: MemberDispatchLambdaShape = .none
-    ) {
-        self.receiverKind = receiverKind
-        self.memberName = memberName
-        self.arity = arity
-        self.lambdaShape = lambdaShape
-    }
-
-    var description: String {
-        return "\(receiverKind).\(memberName):\(arity) \(lambdaShape)"
-    }
 }
 
 enum MemberRuntimeDispatch {

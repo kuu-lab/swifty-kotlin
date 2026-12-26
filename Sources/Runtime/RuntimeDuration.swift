@@ -175,14 +175,6 @@ private func runtimeDurationUnitScale(fromOrdinal ordinal: Int) -> Int64 {
     }
 }
 
-private func runtimeDurationSaturatingAdd(_ lhs: Int64, _ rhs: Int64) -> Int64 {
-    let (result, overflow) = lhs.addingReportingOverflow(rhs)
-    if overflow {
-        return lhs >= 0 && rhs >= 0 ? Int64.max : Int64.min
-    }
-    return result
-}
-
 private func runtimeDurationApplySign(_ value: Int64, sign: Int) -> Int64 {
     sign >= 0 ? value : (-(value >> 1) << 1) + (value & 1)
 }
@@ -217,7 +209,7 @@ private func runtimeDurationMultiply(_ rawValue: Int64, _ scale: Int64) -> Int64
     if result != Int64.max, result != Int64.min { return runtimeDurationOfNanos(result) }
     let millis = saturatingMultiply(value / 1_000_000, scale)
     let remainder = saturatingMultiply(value % 1_000_000, scale) / 1_000_000
-    return runtimeDurationOfMillis(runtimeDurationSaturatingAdd(millis, remainder))
+    return runtimeDurationOfMillis(runtimeSaturatingAdd(millis, remainder))
 }
 
 private func runtimeDurationDivide(_ rawValue: Int64, _ scale: Int64) -> Int64 {

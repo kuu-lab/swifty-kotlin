@@ -41,11 +41,46 @@ public class AtomicReference<T> {
     public fun compareAndExchange(expectedValue: T, newValue: T): T =
         __kkAtomicRefCompareAndExchange(expectedValue, newValue)
 
+    public fun compareAndSet(expectedValue: T, newValue: T): Boolean =
+        compareAndExchange(expectedValue, newValue) === expectedValue
+
     public fun getAndSet(newValue: T): T =
         exchange(newValue)
 
     public override fun toString(): String =
         load().toString()
+
+    public fun getAndUpdate(transform: (T) -> T): T {
+        while (true) {
+            val old = load()
+            val newValue = transform(old)
+            if (compareAndExchange(old, newValue) === old) return old
+        }
+    }
+
+    public fun updateAndGet(transform: (T) -> T): T {
+        while (true) {
+            val old = load()
+            val newValue = transform(old)
+            if (compareAndExchange(old, newValue) === old) return newValue
+        }
+    }
+
+    public fun fetchAndUpdate(transform: (T) -> T): T {
+        while (true) {
+            val old = load()
+            val newValue = transform(old)
+            if (compareAndExchange(old, newValue) === old) return old
+        }
+    }
+
+    public fun updateAndFetch(transform: (T) -> T): T {
+        while (true) {
+            val old = load()
+            val newValue = transform(old)
+            if (compareAndExchange(old, newValue) === old) return newValue
+        }
+    }
 
     public var value: T
         get() = load()

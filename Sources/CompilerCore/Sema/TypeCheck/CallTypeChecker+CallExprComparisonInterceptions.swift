@@ -10,6 +10,23 @@ extension CallTypeChecker {
         )))
     }
 
+    private func comparisonElementType(
+        explicitTypeArgs: [TypeID], expectedType: TypeID?, sema: SemaModule
+    ) -> TypeID {
+        return if let explicitT = resolvedExplicitTypeArgument(at: 0, in: explicitTypeArgs) {
+            explicitT
+        } else if let expectedType,
+                  case let .classType(classType) = sema.types.kind(of: expectedType),
+                  let firstArg = classType.args.first {
+            switch firstArg {
+            case let .invariant(t), let .out(t), let .in(t): t
+            case .star: sema.types.anyType
+            }
+        } else {
+            sema.types.anyType
+        }
+    }
+
     func prepareCompareByExpectedTypeOverrides(
         args: [CallArgument],
         callRange: SourceRange,
@@ -399,18 +416,9 @@ extension CallTypeChecker {
         {
             let comparatorFQName: [InternedString] = [interner.intern("kotlin"), interner.intern("Comparator")]
             let comparatorSymbol = sema.symbols.lookup(fqName: comparatorFQName)
-            let elementType: TypeID = if let explicitT = resolvedExplicitTypeArgument(at: 0, in: explicitTypeArgs) {
-                explicitT
-            } else if let expectedType,
-                      case let .classType(classType) = sema.types.kind(of: expectedType),
-                      let firstArg = classType.args.first {
-                switch firstArg {
-                case let .invariant(t), let .out(t), let .in(t): t
-                case .star: sema.types.anyType
-                }
-            } else {
-                sema.types.anyType
-            }
+            let elementType = comparisonElementType(
+                explicitTypeArgs: explicitTypeArgs, expectedType: expectedType, sema: sema
+            )
             let selectorExpectedType = sema.types.make(.functionType(FunctionType(
                 params: [elementType],
                 returnType: comparisonSelectorReturnType(sema: sema, interner: interner),
@@ -480,18 +488,9 @@ extension CallTypeChecker {
         {
             let comparatorFQName: [InternedString] = [interner.intern("kotlin"), interner.intern("Comparator")]
             let comparatorSymbol = sema.symbols.lookup(fqName: comparatorFQName)
-            let elementType: TypeID = if let explicitT = resolvedExplicitTypeArgument(at: 0, in: explicitTypeArgs) {
-                explicitT
-            } else if let expectedType,
-                      case let .classType(classType) = sema.types.kind(of: expectedType),
-                      let firstArg = classType.args.first {
-                switch firstArg {
-                case let .invariant(t), let .out(t), let .in(t): t
-                case .star: sema.types.anyType
-                }
-            } else {
-                sema.types.anyType
-            }
+            let elementType = comparisonElementType(
+                explicitTypeArgs: explicitTypeArgs, expectedType: expectedType, sema: sema
+            )
             let keyType: TypeID = if let explicit = resolvedExplicitTypeArgument(at: 1, in: explicitTypeArgs) {
                 explicit
             } else {
@@ -567,18 +566,9 @@ extension CallTypeChecker {
                ctx: ctx
            ) != nil
         {
-            let elementType: TypeID = if let explicitT = resolvedExplicitTypeArgument(at: 0, in: explicitTypeArgs) {
-                explicitT
-            } else if let expectedType,
-                      case let .classType(classType) = sema.types.kind(of: expectedType),
-                      let firstArg = classType.args.first {
-                switch firstArg {
-                case let .invariant(t), let .out(t), let .in(t): t
-                case .star: sema.types.anyType
-                }
-            } else {
-                sema.types.anyType
-            }
+            let elementType = comparisonElementType(
+                explicitTypeArgs: explicitTypeArgs, expectedType: expectedType, sema: sema
+            )
             let selectorExpectedType = sema.types.make(.functionType(FunctionType(
                 params: [elementType],
                 returnType: comparisonSelectorReturnType(sema: sema, interner: interner),
@@ -647,19 +637,9 @@ extension CallTypeChecker {
                    fqComponents: ["kotlin", "comparisons", interner.resolve(calleeName)],
                    ctx: ctx
                ) != nil {
-                let elementType: TypeID = if let explicitT = resolvedExplicitTypeArgument(at: 0, in: explicitTypeArgs) {
-                    explicitT
-                } else if let expectedType,
-                    case let .classType(classType) = sema.types.kind(of: expectedType),
-                    let firstArg = classType.args.first
-                {
-                    switch firstArg {
-                    case let .invariant(t), let .out(t), let .in(t): t
-                    case .star: sema.types.anyType
-                    }
-                } else {
-                    sema.types.anyType
-                }
+                let elementType = comparisonElementType(
+                    explicitTypeArgs: explicitTypeArgs, expectedType: expectedType, sema: sema
+                )
                 let selectorExpectedType = sema.types.make(.functionType(FunctionType(
                     params: [elementType],
                     returnType: comparisonSelectorReturnType(sema: sema, interner: interner),
@@ -723,19 +703,9 @@ extension CallTypeChecker {
                    fqComponents: ["kotlin", "comparisons", calleeNameStr],
                    ctx: ctx
                ) != nil {
-                let elementType: TypeID = if let explicitTypeArg = resolvedExplicitTypeArgument(at: 0, in: explicitTypeArgs) {
-                    explicitTypeArg
-                } else if let expectedType,
-                    case let .classType(classType) = sema.types.kind(of: expectedType),
-                    let firstArg = classType.args.first
-                {
-                    switch firstArg {
-                    case let .invariant(t), let .out(t), let .in(t): t
-                    case .star: sema.types.anyType
-                    }
-                } else {
-                    sema.types.anyType
-                }
+                let elementType = comparisonElementType(
+                    explicitTypeArgs: explicitTypeArgs, expectedType: expectedType, sema: sema
+                )
 
                 let comparatorFQName: [InternedString] = [interner.intern("kotlin"), interner.intern("Comparator")]
                 let comparatorSymbol = sema.symbols.lookup(fqName: comparatorFQName)

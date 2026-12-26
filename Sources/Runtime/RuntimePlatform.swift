@@ -35,12 +35,7 @@ private let runtimePlatformCanAccessUnaligned: Bool = {
 #endif
 }()
 
-private let runtimePlatformIsLittleEndian: Bool = {
-    var value: UInt32 = 0x0102_0304
-    return withUnsafeBytes(of: &value) { bytes in
-        bytes.first == 0x04
-    }
-}()
+private let runtimePlatformIsLittleEndian = UInt32(1).littleEndian == 1
 
 private let runtimePlatformOsFamily: RuntimePlatformOsFamily = {
 #if os(macOS)
@@ -137,11 +132,7 @@ public func kk_platform_programName(_ platformRaw: Int) -> Int {
     guard let programName = CommandLine.arguments.first else {
         return runtimeNullSentinelInt
     }
-    return Int(bitPattern: programName.withCString { cstr in
-        cstr.withMemoryRebound(to: UInt8.self, capacity: programName.utf8.count) { pointer in
-            kk_string_from_utf8(pointer, Int32(programName.utf8.count))
-        }
-    })
+    return runtimeMakeUTF8StringRaw(programName)
 }
 
 @_cdecl("kk_platform_isMemoryLeakCheckerActive_load")
@@ -163,9 +154,5 @@ public func kk_platform_getAvailableProcessorsEnv(_ platformRaw: Int) -> Int {
     guard let value = ProcessInfo.processInfo.environment["KOTLIN_NATIVE_AVAILABLE_PROCESSORS"] else {
         return runtimeNullSentinelInt
     }
-    return Int(bitPattern: value.withCString { cstr in
-        cstr.withMemoryRebound(to: UInt8.self, capacity: value.utf8.count) { pointer in
-            kk_string_from_utf8(pointer, Int32(value.utf8.count))
-        }
-    })
+    return runtimeMakeUTF8StringRaw(value)
 }

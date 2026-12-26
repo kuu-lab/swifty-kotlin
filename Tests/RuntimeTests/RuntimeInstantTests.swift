@@ -100,6 +100,33 @@ struct RuntimeInstantTests {
     }
 
     @Test
+    func testInstantDurationArithmeticClampsToKotlinBounds() {
+        let minimum = kk_instant_from_epoch_seconds(Int.min, 0)
+        let maximum = kk_instant_from_epoch_seconds(Int.max, 0)
+        let epoch = kk_instant_from_epoch_seconds(0, 0)
+        let oneNano = kk_duration_toDuration_long(1, 0)
+        let negativeNano = kk_duration_toDuration_long(-1, 0)
+        let positiveInfinity = kk_duration_infinite()
+        let negativeInfinity = kk_duration_unary_minus(positiveInfinity)
+        for instant in [minimum, epoch, maximum] {
+            #expect(kk_instant_compare(kk_instant_plus_duration(instant, positiveInfinity), maximum) == 0)
+            #expect(kk_instant_compare(kk_instant_minus_duration(instant, positiveInfinity), minimum) == 0)
+            #expect(kk_instant_compare(kk_instant_plus_duration(instant, negativeInfinity), minimum) == 0)
+            #expect(kk_instant_compare(kk_instant_minus_duration(instant, negativeInfinity), maximum) == 0)
+        }
+        #expect(kk_instant_compare(kk_instant_plus_duration(maximum, oneNano), maximum) == 0)
+        #expect(kk_instant_compare(kk_instant_minus_duration(minimum, oneNano), minimum) == 0)
+        #expect(kk_instant_compare(kk_instant_plus_duration(minimum, negativeNano), minimum) == 0)
+        #expect(kk_instant_compare(kk_instant_minus_duration(maximum, negativeNano), maximum) == 0)
+        let beforeMaximum = kk_instant_minus_duration(maximum, oneNano)
+        #expect(kk_instant_epoch_seconds(beforeMaximum) == 31_556_889_864_403_199)
+        #expect(kk_instant_nano_of_second(beforeMaximum) == 999_999_998)
+        let afterMinimum = kk_instant_plus_duration(minimum, oneNano)
+        #expect(kk_instant_epoch_seconds(afterMinimum) == -31_557_014_167_219_200)
+        #expect(kk_instant_nano_of_second(afterMinimum) == 1)
+    }
+
+    @Test
     func testInstantEpochMillisecondsForBeforeEpochValues() {
         let beforeEpoch = kk_instant_from_epoch_seconds(-2, 500_000_000)
 

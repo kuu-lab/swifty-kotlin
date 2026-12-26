@@ -13,9 +13,13 @@ final class MetadataDecoder {
     }
 
     func decode(_ content: String) -> [MetadataRecord] {
-        if content.hasPrefix("kklib-metadata-v2\n"),
-           let indexed = IndexedMetadataFile(data: Data(content.utf8))
-        {
+        let firstLine = content.split(
+            maxSplits: 1, omittingEmptySubsequences: false, whereSeparator: \.isNewline
+        ).first?.trimmingCharacters(in: .whitespacesAndNewlines)
+        if firstLine == "kklib-metadata-v2" {
+            // An explicitly indexed file must never be reinterpreted as
+            // legacy record text when its index fails to decode.
+            guard let indexed = IndexedMetadataFile(data: Data(content.utf8)) else { return [] }
             return indexed.entries.compactMap { indexed.record(for: $0) }
         }
         var records: [MetadataRecord] = []

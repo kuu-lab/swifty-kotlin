@@ -91,6 +91,39 @@ extension DataFlowSemaPhase {
             interner: interner
         )
 
+        func visit(_ id: DeclID, isMember: Bool, inCompanion: Bool) {
+            validateJsStaticDeclaration(
+                id,
+                isMember: isMember,
+                isClassCompanionMember: inCompanion,
+                file: file,
+                ast: ast,
+                symbols: symbols,
+                bindings: bindings,
+                diagnostics: diagnostics,
+                interner: interner,
+                globalOptInMarkerNames: globalOptInMarkerNames
+            )
+        }
+
+        func visitNominal(
+            members: () -> [DeclID],
+            nested: () -> [DeclID],
+            companion: () -> DeclID?,
+            inCompanion: Bool
+        ) {
+            for memberID in members() {
+                visit(memberID, isMember: true, inCompanion: inCompanion)
+            }
+            let companionID = companion()
+            for nestedID in nested() where nestedID != companionID {
+                visit(nestedID, isMember: false, inCompanion: false)
+            }
+            if let companionID {
+                visit(companionID, isMember: true, inCompanion: true)
+            }
+        }
+
         switch decl {
         case let .funDecl(function):
             guard function.annotations.contains(where: {
@@ -159,145 +192,31 @@ extension DataFlowSemaPhase {
             }
 
         case let .classDecl(classDecl):
-            validateJsStaticMembers(
-                classDecl.memberFunctions + classDecl.memberProperties,
-                inClassCompanion: false,
-                file: file,
-                ast: ast,
-                symbols: symbols,
-                bindings: bindings,
-                diagnostics: diagnostics,
-                interner: interner,
-                globalOptInMarkerNames: globalOptInMarkerNames
+            visitNominal(
+                members: { classDecl.memberFunctions + classDecl.memberProperties },
+                nested: { classDecl.nestedClasses + classDecl.nestedObjects },
+                companion: { classDecl.companionObject },
+                inCompanion: false
             )
-            let companion = classDecl.companionObject
-            for nestedID in classDecl.nestedClasses + classDecl.nestedObjects where nestedID != companion {
-                validateJsStaticDeclaration(
-                    nestedID,
-                    isMember: false,
-                    isClassCompanionMember: false,
-                    file: file,
-                    ast: ast,
-                    symbols: symbols,
-                    bindings: bindings,
-                    diagnostics: diagnostics,
-                    interner: interner,
-                    globalOptInMarkerNames: globalOptInMarkerNames
-                )
-            }
-            if let companion {
-                validateJsStaticDeclaration(
-                    companion,
-                    isMember: true,
-                    isClassCompanionMember: true,
-                    file: file,
-                    ast: ast,
-                    symbols: symbols,
-                    bindings: bindings,
-                    diagnostics: diagnostics,
-                    interner: interner,
-                    globalOptInMarkerNames: globalOptInMarkerNames
-                )
-            }
 
         case let .interfaceDecl(interfaceDecl):
-            validateJsStaticMembers(
-                interfaceDecl.memberFunctions + interfaceDecl.memberProperties,
-                inClassCompanion: false,
-                file: file,
-                ast: ast,
-                symbols: symbols,
-                bindings: bindings,
-                diagnostics: diagnostics,
-                interner: interner,
-                globalOptInMarkerNames: globalOptInMarkerNames
+            visitNominal(
+                members: { interfaceDecl.memberFunctions + interfaceDecl.memberProperties },
+                nested: { interfaceDecl.nestedClasses + interfaceDecl.nestedObjects },
+                companion: { interfaceDecl.companionObject },
+                inCompanion: false
             )
-            let companion = interfaceDecl.companionObject
-            for nestedID in interfaceDecl.nestedClasses + interfaceDecl.nestedObjects where nestedID != companion {
-                validateJsStaticDeclaration(
-                    nestedID,
-                    isMember: false,
-                    isClassCompanionMember: false,
-                    file: file,
-                    ast: ast,
-                    symbols: symbols,
-                    bindings: bindings,
-                    diagnostics: diagnostics,
-                    interner: interner,
-                    globalOptInMarkerNames: globalOptInMarkerNames
-                )
-            }
-            if let companion {
-                validateJsStaticDeclaration(
-                    companion,
-                    isMember: true,
-                    isClassCompanionMember: true,
-                    file: file,
-                    ast: ast,
-                    symbols: symbols,
-                    bindings: bindings,
-                    diagnostics: diagnostics,
-                    interner: interner,
-                    globalOptInMarkerNames: globalOptInMarkerNames
-                )
-            }
 
         case let .objectDecl(objectDecl):
-            validateJsStaticMembers(
-                objectDecl.memberFunctions + objectDecl.memberProperties,
-                inClassCompanion: isClassCompanionMember,
-                file: file,
-                ast: ast,
-                symbols: symbols,
-                bindings: bindings,
-                diagnostics: diagnostics,
-                interner: interner,
-                globalOptInMarkerNames: globalOptInMarkerNames
+            visitNominal(
+                members: { objectDecl.memberFunctions + objectDecl.memberProperties },
+                nested: { objectDecl.nestedClasses + objectDecl.nestedObjects },
+                companion: { nil },
+                inCompanion: isClassCompanionMember
             )
-            for nestedID in objectDecl.nestedClasses + objectDecl.nestedObjects {
-                validateJsStaticDeclaration(
-                    nestedID,
-                    isMember: false,
-                    isClassCompanionMember: false,
-                    file: file,
-                    ast: ast,
-                    symbols: symbols,
-                    bindings: bindings,
-                    diagnostics: diagnostics,
-                    interner: interner,
-                    globalOptInMarkerNames: globalOptInMarkerNames
-                )
-            }
 
         case .typeAliasDecl, .enumEntryDecl:
             break
-        }
-    }
-
-    private func validateJsStaticMembers(
-        _ members: [DeclID],
-        inClassCompanion: Bool,
-        file: ASTFile,
-        ast: ASTModule,
-        symbols: SymbolTable,
-        bindings: BindingTable,
-        diagnostics: DiagnosticEngine,
-        interner: StringInterner,
-        globalOptInMarkerNames: [String]
-    ) {
-        for memberID in members {
-            validateJsStaticDeclaration(
-                memberID,
-                isMember: true,
-                isClassCompanionMember: inClassCompanion,
-                file: file,
-                ast: ast,
-                symbols: symbols,
-                bindings: bindings,
-                diagnostics: diagnostics,
-                interner: interner,
-                globalOptInMarkerNames: globalOptInMarkerNames
-            )
         }
     }
 
