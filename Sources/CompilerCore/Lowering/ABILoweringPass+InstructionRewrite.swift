@@ -197,6 +197,46 @@ extension ABILoweringPass {
             )
             return boxedResult
         }
+        func convertedArgument(
+            at index: Int,
+            sourceType: TypeID,
+            targetType: TypeID,
+            recoversErasedValueClass: Bool
+        ) -> KIRExprID? {
+            if let unboxed = unboxNullableEnum(arguments[index], to: targetType) {
+                return unboxed
+            }
+            if let unboxed = unboxPrimitive(arguments[index], to: targetType) {
+                return unboxed
+            }
+            if let unboxed = unboxNullableUnderlyingValueClass(
+                arguments[index], to: targetType, at: index
+            ) {
+                return unboxed
+            }
+            if recoversErasedValueClass,
+               let unboxed = unboxErasedValueClass(arguments[index], to: targetType)
+            {
+                return unboxed
+            }
+            if let boxCallee = boxingCallee(
+                argType: sourceType,
+                paramType: targetType,
+                callee: callee,
+                types: types,
+                interner: interner,
+                boxingCalleeTable: boxingCalleeTable,
+                symbols: symbols,
+                boxTypeParamBoundary: boxTypeParamArguments,
+                preferStaticPrimitive: true
+            ) {
+                return boxIntoTemporary(
+                    arguments[index], sourceType: sourceType, resultType: targetType,
+                    callee: boxCallee, into: &newBody
+                )
+            }
+            return nil
+        }
         // Context parameters are ordinary hidden ABI parameters after any
         // dispatch/extension receiver and before source value parameters.
         // Normalize them separately so they do not shift onto the first
@@ -208,36 +248,11 @@ extension ABILoweringPass {
             else {
                 continue
             }
-            if let unboxed = unboxNullableEnum(arguments[argumentIndex], to: contextType) {
-                boxedArguments[argumentIndex] = unboxed
-                continue
-            }
-            if let unboxed = unboxPrimitive(arguments[argumentIndex], to: contextType) {
-                boxedArguments[argumentIndex] = unboxed
-                continue
-            }
-            if let unboxed = unboxNullableUnderlyingValueClass(
-                arguments[argumentIndex], to: contextType, at: argumentIndex
+            if let converted = convertedArgument(
+                at: argumentIndex, sourceType: argumentType, targetType: contextType,
+                recoversErasedValueClass: false
             ) {
-                boxedArguments[argumentIndex] = unboxed
-                continue
-            }
-            if let boxCallee = boxingCallee(
-                argType: argumentType,
-                paramType: contextType,
-                callee: callee,
-                types: types,
-                interner: interner,
-                boxingCalleeTable: boxingCalleeTable,
-                symbols: symbols,
-                boxTypeParamBoundary: boxTypeParamArguments,
-                preferStaticPrimitive: true
-            ) {
-                let boxedResult = boxIntoTemporary(
-                    arguments[argumentIndex], sourceType: argumentType, resultType: contextType,
-                    callee: boxCallee, into: &newBody
-                )
-                boxedArguments[argumentIndex] = boxedResult
+                boxedArguments[argumentIndex] = converted
             }
         }
         // A statically called member whose receiver is an interface (an
@@ -350,40 +365,11 @@ extension ABILoweringPass {
             guard let argType else {
                 continue
             }
-            if let unboxed = unboxNullableEnum(arguments[argIndex], to: paramType) {
-                boxedArguments[argIndex] = unboxed
-                continue
-            }
-            if let unboxed = unboxPrimitive(arguments[argIndex], to: paramType) {
-                boxedArguments[argIndex] = unboxed
-                continue
-            }
-            if let unboxed = unboxNullableUnderlyingValueClass(
-                arguments[argIndex], to: paramType, at: argIndex
+            if let converted = convertedArgument(
+                at: argIndex, sourceType: argType, targetType: paramType,
+                recoversErasedValueClass: true
             ) {
-                boxedArguments[argIndex] = unboxed
-                continue
-            }
-            if let unboxed = unboxErasedValueClass(arguments[argIndex], to: paramType) {
-                boxedArguments[argIndex] = unboxed
-                continue
-            }
-            if let boxCallee = boxingCallee(
-                argType: argType,
-                paramType: paramType,
-                callee: callee,
-                types: types,
-                interner: interner,
-                boxingCalleeTable: boxingCalleeTable,
-                symbols: symbols,
-                boxTypeParamBoundary: boxTypeParamArguments,
-                preferStaticPrimitive: true
-            ) {
-                let boxedResult = boxIntoTemporary(
-                    arguments[argIndex], sourceType: argType, resultType: paramType,
-                    callee: boxCallee, into: &newBody
-                )
-                boxedArguments[argIndex] = boxedResult
+                boxedArguments[argIndex] = converted
             }
         }
         return boxedArguments
