@@ -508,6 +508,236 @@ private fun caseOwnedM9NamedArrayAndHigherOrderArguments() {
     println(values.map(transform = { it * 2 })[2])
 }
 
+class Failure(message: String): RuntimeException(message)
+fun returning(): Int {
+    try { return 7 } finally { println("return-finally") }
+}
+fun ownedExceptionNested(): Int {
+    try {
+        try { throw IllegalArgumentException("inner") }
+        finally { println("inner-finally") }
+    } catch (e: RuntimeException) { println(e.message); return 9 }
+    finally { println("outer-finally") }
+}
+private fun caseOwnedExceptionsCatchFinallyAndEscapingControlFlow() {
+    val result = try { throw Failure("failure"); 0 }
+        catch (e: IllegalArgumentException) { 1 }
+        catch (e: Failure) { println(e.message); 42 }
+        finally { println("finally") }
+    println(result)
+    println(returning())
+    println(ownedExceptionNested())
+    for (i in 1..3) {
+        try { if (i == 1) continue; if (i == 2) break }
+        finally { println(i) }
+    }
+    try { println(intArrayOf(1)[5]) }
+    catch (e: IndexOutOfBoundsException) { println("bounds") }
+    try { val n = 0; println(10 / n) }
+    catch (e: ArithmeticException) { println("divide") }
+}
+
+class OwnedFinallyBox(val number: Int)
+open class OwnedFinallyParent(val number: Int)
+class OwnedFinallyChild(): OwnedFinallyParent(try { val zero = 0; 10 / zero } catch(e: ArithmeticException) { 11 })
+fun ownedFinallyShadow(): Int {
+    val x = 1
+    try { val x = 2; return x } finally { println(x) }
+}
+fun replace(): Int { try { return 7 } finally { return 8 } }
+fun replaceException(flag: Boolean): Int {
+    try {
+        try { return 1 }
+        finally { println("inner"); if (flag) throw IllegalStateException("replacement"); return 2 }
+    } finally { println("outer") }
+}
+fun lexicalBreak(): Int {
+    var n = 0
+    while (n < 2) {
+        try { while (n < 2) { n++; return 7 } }
+        finally { break }
+    }
+    return 9
+}
+private fun caseOwnedFinallyLexicalScopesOverridesAndPendingConstructors() {
+    println(ownedFinallyShadow())
+    println(replace())
+    println(replaceException(false))
+    try { println(replaceException(true)) } catch(e: IllegalStateException) { println(e.message) }
+    println(lexicalBreak())
+    val box = OwnedFinallyBox(try { throw IllegalArgumentException("arg"); 0 } catch(e: IllegalArgumentException) { 42 })
+    println(box.number)
+    println(OwnedFinallyChild().number)
+    try {
+        try { throw IllegalArgumentException("first") }
+        catch(e: IllegalArgumentException) { throw IllegalStateException("catch") }
+        finally { println("catch-finally") }
+    } catch(e: IllegalStateException) { println(e.message) }
+    val erased: Any = 42
+    println(erased is Int)
+    println(erased as? String)
+    try { println(erased as String) } catch(e: ClassCastException) { println("cast") }
+}
+
+fun interface Op { fun apply(value: Int): Int; fun tag(): Int = 9 }
+fun interface OwnedSAMTransform<T> { fun apply(value: T): T }
+fun use(op: Op): Int = op.apply(21)
+private fun caseOwnedSamConstructorsConversionsGenericsAndDefaultMethods() {
+    var offset = 1
+    val op = Op { value -> value + offset }
+    offset = 2
+    println(op.apply(40))
+    println(op.tag())
+    println(use { it * 2 })
+    val callback: (Int) -> Int = { it * 3 }
+    println(use(callback))
+    val transform = OwnedSAMTransform<String> { it }
+    println(transform.apply("sam"))
+    val unit = Op { 7 }
+    println(unit.apply(0))
+}
+
+fun interface Action { fun run(value: String): String }
+inline fun <reified T> ownedSAMCast(v: Any?): T = v as T
+inline fun <reified T> ownedSAMIdentity(v: T): T = v
+inline fun <reified T> label(sample: T, klass: kotlin.reflect.KClass<*> = T::class): String? = klass.simpleName
+inline fun <reified U> ownedSAMFactory(): (U) -> String? = ::label
+interface Names { val eager: String; fun ref(): (Any?) -> Any? }
+inline fun <reified T> names(): Names = object: Names {
+    override val eager = T::class.java.name
+    override fun ref(): (Any?) -> T = ::ownedSAMCast
+}
+private fun caseOwnedM16SAMDefaultTokensAndReferenceEquality() {
+    val action: Action = Action(::ownedSAMIdentity); println(action.run("sam"))
+    println(ownedSAMFactory<String>()("x")); println(ownedSAMFactory<Int>()(1))
+    val a: (String) -> String = ::ownedSAMIdentity; val b: (Int) -> Int = ::ownedSAMIdentity
+    println(a == b)
+    val n = names<Array<Int>>(); println(n.eager)
+    println((n.ref()(arrayOf(1)) as Array<Int>)[0])
+}
+
+class OwnedGenericBox<T>(var value: T) { fun get(): T = value }
+fun <T> identity(value: T): T = value
+fun <T: Any> bounded(value: T): T = value
+fun <T: Any> maybe(value: T?): T? = value
+private fun caseOwnedGenericClassesAndFunctionsExecute() {
+    val text = OwnedGenericBox<String>("hello")
+    println(text.get())
+    text.value = "changed"
+    println(text.value)
+    val number = OwnedGenericBox(21)
+    println(number.get() * 2)
+    println(identity<Int>(7))
+    println(identity("inferred"))
+    println(bounded("bound"))
+    println(maybe<String>(null))
+    val optional: Int? = 8
+    println(optional!! + 1)
+    println(optional == 8)
+    println(maybe<Int>(null) ?: 7)
+    val nan: Double? = 0.0 / 0.0
+    val zero: Double? = -0.0
+    println(nan == nan)
+    println(zero == 0.0)
+    val erased: Any? = nan
+    println(erased == nan)
+}
+
+interface Transform<T> { fun apply(value: T): T }
+class Increment: Transform<Int> { override fun apply(value: Int): Int = value + 1 }
+class Echo: Transform<String> { override fun apply(value: String): String = value }
+interface Source<T> { fun get(): T }
+class IntSource: Source<Int> { override fun get(): Int = 12 }
+interface Named { fun name(): String }
+class Name: Named { override fun name(): String = "bounded" }
+fun <T: Named> same(value: T): T = value
+fun <T: Number> number(value: T): Int = value.toInt()
+private fun caseOwnedGenericInterfaceBridgesAndBounds() {
+    val increment: Transform<Int> = Increment()
+    println(increment.apply(41))
+    val echo: Transform<String> = Echo()
+    println(echo.apply("bridge"))
+    val source: Source<Int> = IntSource()
+    println(source.get())
+    println(same(Name()).name())
+    println(number(42L))
+}
+
+fun apply(value: Int, operation: (Int) -> Int): Int = operation(value)
+fun counter(start: Int): () -> Int { var current = start; return { current += 1; current } }
+fun shared(): List<() -> Int> {
+    var current = 0
+    val next = { current += 1; current }
+    val read = { current }
+    return listOf(next, read)
+}
+private fun caseOwnedLambdasClosuresHigherOrderAndSharedMutation() {
+    val scale = 3
+    println(apply(14) { it * scale })
+    val next = counter(8)
+    println(next())
+    println(next.invoke())
+    val callbacks = shared()
+    println(callbacks[0]())
+    println(callbacks[1]())
+    println(callbacks[0]())
+    println(callbacks[1]())
+    var outside = 10
+    val change: (Int) -> Int = { n -> outside += n; outside }
+    outside = 20
+    println(change(22))
+    println(outside)
+    val nested: (Int) -> () -> Int = { x -> { x + scale } }
+    println(nested(4)())
+    val wide: (Long, Double) -> Double = { a, b -> a.toDouble() + b }
+    println(wide(10L, 0.5))
+}
+
+fun Int.ownedReceiverTwice(): Int = this * 2
+fun Int.withOperation(block: Int.() -> Int): Int = block()
+fun String?.orFallback(): String = if (this == null) "fallback" else this!!
+fun <T> T.pipe(block: (T) -> T): T = block(this)
+class Counter(var value: Int) {
+    private fun add(n: Int): Int { value += n; return value }
+    fun make(): (Int) -> Int = { n -> add(n) }
+    fun Int.shift(): Int = this + value
+    fun run(): Int = 2.shift()
+}
+class Outer(val n: Int) { fun score(): Int = n }
+class Inner
+class MemberPriority { fun pick(): Int = 5 }
+fun exercise(): Int {
+    val f: Outer.() -> Int = outer@ {
+        val g: Inner.() -> Int = { score() + this@outer.n }
+        g(Inner())
+    }
+    return f(Outer(7))
+}
+private fun caseOwnedExtensionFunctionsReceiverLambdasAndNestedReceivers() {
+    println(21.ownedReceiverTwice())
+    println(20.withOperation { this + 22 })
+    println((null as String?).orFallback())
+    val c = Counter(1)
+    val change = c.make()
+    println(change(2))
+    println(c.run())
+    val receiver: Int.(Int) -> Int = { other -> this + other }
+    println(20.receiver(22))
+    println(exercise())
+    println(21.pipe { it * 2 })
+    val pick: MemberPriority.() -> Int = { 99 }
+    println(MemberPriority().pick())
+    val increment: Int.() -> Int = { this + 1 }
+    val escaped = { 41.increment() }
+    println(escaped())
+    val outer: Int.() -> Int = {
+        val callback: Int.() -> Int = { this * 2 }
+        val inner: Inner.() -> Int = { callback() }
+        inner(Inner())
+    }
+    println(outer(21))
+}
+
 fun main() {
     println("[inline_generic_result_unit]")
     caseInlineGenericResultUnit()
@@ -555,4 +785,20 @@ fun main() {
     caseOwnedInlineFunctionsExpandCallbacksAndNonLocalReturns()
     println("[owned_m9_named_array_and_higher_order_arguments]")
     caseOwnedM9NamedArrayAndHigherOrderArguments()
+    println("[owned_exceptions_catch_finally_and_escaping_control_flow]")
+    caseOwnedExceptionsCatchFinallyAndEscapingControlFlow()
+    println("[owned_finally_lexical_scopes_overrides_and_pending_constructors]")
+    caseOwnedFinallyLexicalScopesOverridesAndPendingConstructors()
+    println("[owned_sam_constructors_conversions_generics_and_default_methods]")
+    caseOwnedSamConstructorsConversionsGenericsAndDefaultMethods()
+    println("[owned_m16_s_a_m_default_tokens_and_reference_equality]")
+    caseOwnedM16SAMDefaultTokensAndReferenceEquality()
+    println("[owned_generic_classes_and_functions_execute]")
+    caseOwnedGenericClassesAndFunctionsExecute()
+    println("[owned_generic_interface_bridges_and_bounds]")
+    caseOwnedGenericInterfaceBridgesAndBounds()
+    println("[owned_lambdas_closures_higher_order_and_shared_mutation]")
+    caseOwnedLambdasClosuresHigherOrderAndSharedMutation()
+    println("[owned_extension_functions_receiver_lambdas_and_nested_receivers]")
+    caseOwnedExtensionFunctionsReceiverLambdasAndNestedReceivers()
 }

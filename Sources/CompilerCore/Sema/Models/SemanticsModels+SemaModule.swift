@@ -167,7 +167,7 @@ public final class SemaModule {
     var wellKnownSymbols: WellKnownSymbols
     /// Import-alias spellings (`import kotlin.enumValueOf as evo` → `evo`)
     /// that bind one of the enum intrinsic FQ names, computed lazily per file
-    /// by `enumStdlibSpecialCallKind`. Its callee-name guard must admit every
+    /// by `inferEnumStdlibSpecialCall`. Its callee-name guard must admit every
     /// spelling that can resolve to an intrinsic — an alias binds the same
     /// SymbolID — while keeping the common case O(1).
     var enumIntrinsicAliasNamesByFile: [FileID: Set<InternedString>] = [:]

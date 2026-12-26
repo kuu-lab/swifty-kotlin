@@ -1,49 +1,6 @@
 
 extension DataFlowSemaPhase {
 
-    func ensureNativeConcurrentEnum(
-        named name: String,
-        entries: [String],
-        in pkg: [InternedString],
-        pkgSymbol: SymbolID?,
-        symbols: SymbolTable,
-        interner: StringInterner
-    ) -> SymbolID {
-        let internedName = interner.intern(name)
-        let fqName = pkg + [internedName]
-        let enumSymbol: SymbolID
-        if let existing = symbols.lookup(fqName: fqName) {
-            enumSymbol = existing
-        } else {
-            enumSymbol = symbols.define(
-                kind: .enumClass,
-                name: internedName,
-                fqName: fqName,
-                declSite: nil,
-                visibility: .public,
-                flags: [.synthetic]
-            )
-            if let pkgSymbol {
-                symbols.setParentSymbol(pkgSymbol, for: enumSymbol)
-            }
-        }
-        for entry in entries {
-            let entryName = interner.intern(entry)
-            let entryFQName = fqName + [entryName]
-            if symbols.lookup(fqName: entryFQName) != nil { continue }
-            let entrySymbol = symbols.define(
-                kind: .field,
-                name: entryName,
-                fqName: entryFQName,
-                declSite: nil,
-                visibility: .public,
-                flags: [.synthetic]
-            )
-            symbols.setParentSymbol(enumSymbol, for: entrySymbol)
-        }
-        return enumSymbol
-    }
-
     func registerNativeConcurrentMemberFunction(
         ownerSymbol: SymbolID,
         ownerType: TypeID,

@@ -68,20 +68,15 @@ extension LeanParser {
         case truncated(width: Int)
     }
 
-    private typealias ScanDeflateHuffman = @convention(c) (UnsafePointer<Int>, UInt64, UInt8, UInt8) -> UInt64
-
-    private static let scanDeflateHuffman = featureSymbol(
-        "kswiftk_lean_parser_deflate_huffman_decode", as: ScanDeflateHuffman.self
-    )
+    private static let scanDeflateHuffman = DeflateHuffmanDecodeFFIDirect(resolve: resolveFeatureSymbol)
 
     static func decodeDeflateHuffman(
         counts: [Int], word: UInt64, available: Int, maxLength: Int
     ) -> DeflateHuffmanDecode? {
-        guard let scanDeflateHuffman else { return nil }
-        let result = counts.withUnsafeBufferPointer {
-            scanDeflateHuffman($0.baseAddress!, word, UInt8(available), UInt8(maxLength))
-        }
-        guard result != UInt64.max else { return nil }
+        guard let scan = scanDeflateHuffman?.call(
+            counts: counts, word: word, available: UInt8(available), maxLength: UInt8(maxLength)
+        ) else { return nil }
+        let result = scan.encoded
         let width = Int((result >> 2) & 15)
         let index = Int(result >> 6)
         switch result & 3 {

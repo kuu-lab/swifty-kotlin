@@ -15,8 +15,9 @@ public fun <T> Iterable<T>.toMutableList(): MutableList<T> {
 }
 public fun <T> Iterable<T>.toList(): List<T> {
     if (this is Collection<*>) {
-        if (this.size == 0) return emptyList<T>()
-        if (this.size == 1) {
+        val count = this.size
+        if (count == 0) return emptyList<T>()
+        if (count == 1) {
             val element = if (this is List<*>) this[0] as T else this.iterator().next()
             return listOf(element)
         }

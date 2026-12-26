@@ -54,7 +54,7 @@ func integralMemberOperatorCallee(
 
 /// Selects the runtime conversion shared by direct and safe primitive member calls.
 /// Callers still own identity conversions, operand materialization and null handling.
-func primitiveMemberConversionCallee(
+private func primitiveMemberConversionCallee(
     _ name: String,
     receiverType: TypeID,
     resultType: TypeID,
@@ -149,6 +149,52 @@ func primitiveMemberConversionCallee(
     case ("toUShort", ubyteType, ushortType): interner.intern("kk_ubyte_to_ushort")
     default: nil
     }
+}
+
+enum PrimitiveMemberConversionPlan: Equatable {
+    case runtime(InternedString)
+    case identity
+    case representationPreserving
+}
+
+/// Shared primitive conversion selection for ordinary and safe member calls.
+/// The caller still owns nullable storage and boxing; no call is emitted
+/// merely because a receiver happens to be a primitive.
+func primitiveMemberConversionPlan(
+    _ name: String,
+    receiverType: TypeID,
+    resultType: TypeID,
+    types: TypeSystem,
+    interner: StringInterner
+) -> PrimitiveMemberConversionPlan? {
+    if let callee = primitiveMemberConversionCallee(
+        name, receiverType: receiverType, resultType: resultType,
+        types: types, interner: interner
+    ) {
+        return .runtime(callee)
+    }
+    guard case let .primitive(receiver, .nonNull) = types.kind(of: receiverType),
+          case let .primitive(result, .nonNull) = types.kind(of: resultType),
+          receiver != .boolean
+    else { return nil }
+
+    switch (name, receiver, result) {
+    case ("toLong", .ulong, .long),
+         ("toULong", .long, .ulong),
+         ("toInt", .char, .int),
+         ("toInt", .byte, .int), ("toInt", .short, .int),
+         ("toLong", .byte, .long), ("toLong", .short, .long),
+         ("toShort", .byte, .short):
+        return .representationPreserving
+    default:
+        break
+    }
+    // An identity conversion must also name its actual result type. Do
+    // not hijack a different same-named operation with a mismatched result.
+    if receiver == result, name == "to" + receiver.kotlinName {
+        return .identity
+    }
+    return nil
 }
 
 /// Tag scheme shared by every `kk_any_to_string`/`kk_any_hashCode`/`kk_any_equals`
@@ -302,14 +348,8 @@ func resolveEnumOrdinalToNameCallee(
     // not resolve. Enums imported from a `.kklib` are `.synthetic`-flagged
     // too, but their helper is serialized with the artifact — keep those
     // when the helper symbol is actually present (KUU-1364: `p.kind`).
-    if symbol.flags.contains(.synthetic) {
-        let probeName = NameMangler.enumOrdinalToNameHelperName(for: symbol, interner: interner)
-        let helperExists = sema.symbols.lookupAll(fqName: symbol.fqName + [probeName]).contains { id in
-            sema.symbols.symbol(id).map { $0.kind == .function } ?? false
-        }
-        guard helperExists else {
-            return nil
-        }
+    guard enumBoxingHasOrdinalNameHelper(symbol, symbols: sema.symbols, interner: interner) else {
+        return nil
     }
     if let override = enumToStringOverrideHelper(for: symbol, symbols: sema.symbols, interner: interner) {
         return (override.name, override.symbol)
@@ -692,14 +732,6 @@ extension CallLowerer {
         }
     }
 
-    func enumOrdinalToNameCallee(
-        for type: TypeID,
-        sema: SemaModule,
-        interner: StringInterner
-    ) -> (callee: InternedString, symbol: SymbolID?)? {
-        resolveEnumOrdinalToNameCallee(for: type, sema: sema, interner: interner)
-    }
-
     /// guarding against the null-sentinel collision for nullable
     /// Float?/Double?/ULong? (tags 5/6/7): their null-sentinel bit pattern
     /// (Int.min) coincides with a legitimate in-range value (-0.0, or a
@@ -773,7 +805,7 @@ extension CallLowerer {
         // Unit values so string interpolation does not invoke Unit.toString()
         // on that sentinel.
         let needsNullGuard = isNullable || isUnit
-        if let nameHelper = enumOrdinalToNameCallee(for: valueType, sema: sema, interner: interner) {
+        if let nameHelper = resolveEnumOrdinalToNameCallee(for: valueType, sema: sema, interner: interner) {
             let name = arena.appendTemporary(type: stringType)
             instructions.append(.call(symbol: nameHelper.symbol, callee: nameHelper.callee, arguments: [valueID], result: name, canThrow: false))
             return name
@@ -931,19 +963,7 @@ extension CallLowerer {
         guard let (_, symbol) = resolveClassTypeSymbol(receiverType, sema: sema) else {
             return false
         }
-        guard interner.resolve(symbol.name) == "CoroutineContext" else {
-            return false
-        }
-        let kotlinxCoroutinesPkg: [InternedString] = [
-            interner.intern("kotlinx"),
-            interner.intern("coroutines"),
-        ]
-        let kotlinCoroutinesPkg: [InternedString] = [
-            interner.intern("kotlin"),
-            interner.intern("coroutines"),
-        ]
-        return symbol.fqName.starts(with: kotlinxCoroutinesPkg)
-            || symbol.fqName.starts(with: kotlinCoroutinesPkg)
+        return symbol.fqName == KnownCompilerNames(interner: interner).kotlinCoroutinesCoroutineContextFQName
     }
     static let unresolvedCollectionMemberNames: Set<String> = [
         "size", "get", "contains", "containsAll", "containsKey", "containsValue",

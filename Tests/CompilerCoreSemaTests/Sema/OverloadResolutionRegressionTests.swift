@@ -2,10 +2,91 @@
 @testable import CompilerCore
 import Foundation
 import Testing
+import TestStdlibCache
 @testable import CompilerTestSupport
 
 @Suite
 struct OverloadResolutionByLambdaReturnTypeTests {
+
+    @Test
+    func bundledLambdaReturnAnnotationAndOverloadFromArtifact() throws {
+        let source = """
+        package golden.sema
+
+        import kotlin.OptIn
+        import kotlin.OverloadResolutionByLambdaReturnType
+        import kotlin.experimental.ExperimentalTypeInference
+
+        @OptIn(ExperimentalTypeInference::class)
+        fun createMarker(): OverloadResolutionByLambdaReturnType = OverloadResolutionByLambdaReturnType()
+
+        @OptIn(ExperimentalTypeInference::class)
+        @OverloadResolutionByLambdaReturnType
+        fun foo(block: () -> Int): Int = 1
+
+        fun foo(block: () -> String): String = "s"
+
+        fun test(): Int = foo { 42 }
+        """
+        TestStdlibCache.shared.prepare()
+        let artifact = try #require(CompilerOptions.defaultStdlibLibraryPath)
+        let ctx = try semaContext(from: source, includeStdlib: true, stdlibLibraryPath: artifact, allowDefaultStdlibLibrary: false)
+        #expect(!ctx.options.includeStdlib)
+        #expect(ctx.options.stdlibLibraryPath == artifact)
+        #expect(!ctx.diagnostics.hasError)
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let markerSymbol = try #require(ctx.symbol("kotlin.OverloadResolutionByLambdaReturnType"))
+        let marker = sema.types.make(.classType(ClassType(
+            classSymbol: markerSymbol, args: [], nullability: .nonNull
+        )))
+        let intType = sema.types.make(.primitive(.int, .nonNull))
+        let stringType = sema.types.stringType
+        let candidates = sema.symbols.lookupAll(fqName: ["golden", "sema", "foo"].map(ctx.interner.intern))
+            .compactMap { sema.symbols.functionSignature(for: $0) }
+        #expect(candidates.count == 2)
+        #expect(Set(candidates.map(\.returnType)) == Set([intType, stringType]))
+        var markerCalls = 0
+        var optInCalls = 0
+        var chosenCalls = 0
+        for (expression, binding) in sema.bindings.callBindings {
+            guard let range = ast.arena.exprRange(expression),
+                  ctx.sourceManager.origin(of: range.start.file) == .user,
+                  let symbol = sema.symbols.symbol(binding.chosenCallee)
+            else { continue }
+            let name = symbol.fqName.map(ctx.interner.resolve).joined(separator: ".")
+            switch name {
+            case "kotlin.OverloadResolutionByLambdaReturnType.<init>":
+                let signature = try #require(sema.symbols.functionSignature(for: symbol.id))
+                #expect(symbol.kind == .constructor)
+                #expect(signature.parameterTypes.isEmpty)
+                #expect(signature.returnType == marker)
+                #expect(sema.bindings.exprTypes[expression] == marker)
+                markerCalls += 1
+            case "kotlin.OptIn.<init>":
+                optInCalls += 1
+            case "golden.sema.foo":
+                let signature = try #require(sema.symbols.functionSignature(for: symbol.id))
+                #expect(signature.returnType == intType)
+                #expect(sema.bindings.exprTypes[expression] == intType)
+                #expect(signature.parameterTypes.count == 1)
+                let parameter = try #require(signature.parameterTypes.first)
+                guard case let .functionType(function) = sema.types.kind(of: parameter) else {
+                    Issue.record("Expected a function parameter")
+                    continue
+                }
+                #expect(function.params.isEmpty)
+                #expect(function.returnType == intType)
+                chosenCalls += 1
+            default:
+                break
+            }
+        }
+        #expect(markerCalls == 2)
+        #expect(optInCalls == 2)
+        #expect(chosenCalls == 1)
+    }
+
 
     @Test
     func equivalentGenericLambdaParametersKeepOrdinaryArgumentSpecificity() throws {

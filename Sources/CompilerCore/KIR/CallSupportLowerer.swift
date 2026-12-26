@@ -895,13 +895,7 @@ final class CallSupportLowerer {
                     ), let firstArgument = arrayClass.args.first else {
                         return nil
                     }
-                    let elementType: TypeID
-                    switch firstArgument {
-                    case let .invariant(type), let .in(type), let .out(type):
-                        elementType = type
-                    case .star:
-                        return nil
-                    }
+                    guard let elementType = firstArgument.projectionComponents.type else { return nil }
                     guard case let .functionType(functionType) = sema.types.kind(
                         of: sema.types.makeNonNullable(elementType)
                     ) else { return nil }
@@ -1279,8 +1273,17 @@ final class CallSupportLowerer {
         let allSpread = !argIndices.isEmpty && argIndices.allSatisfy { idx in
             idx < spreadFlags.count && spreadFlags[idx]
         }
-        func typedResult(_ expression: KIRExprID) -> KIRExprID {
-            guard !listifyResult, let resultType else {
+        func finish(_ expression: KIRExprID) -> KIRExprID {
+            if listifyResult {
+                return emitArrayToList(
+                    expression,
+                    arena: arena,
+                    interner: interner,
+                    anyType: anyType,
+                    instructions: &instructions
+                )
+            }
+            guard let resultType else {
                 return expression
             }
             let typed = arena.appendTemporary(type: resultType)
@@ -1306,16 +1309,7 @@ final class CallSupportLowerer {
 
         if argIndices.count == 1, allSpread, !forceSpreadPacking {
             let spreadValue = providedArguments[argIndices[0]]
-            if listifyResult {
-                return emitArrayToList(
-                    spreadValue,
-                    arena: arena,
-                    interner: interner,
-                    anyType: anyType,
-                    instructions: &instructions
-                )
-            }
-            return typedResult(spreadValue)
+            return finish(spreadValue)
         }
 
         if hasAnySpread {
@@ -1372,16 +1366,7 @@ final class CallSupportLowerer {
                 result: concatResult,
                 canThrow: false
             ))
-            if listifyResult {
-                return emitArrayToList(
-                    concatResult,
-                    arena: arena,
-                    interner: interner,
-                    anyType: anyType,
-                    instructions: &instructions
-                )
-            }
-            return typedResult(concatResult)
+            return finish(concatResult)
         }
 
         let count = argIndices.count
@@ -1416,16 +1401,7 @@ final class CallSupportLowerer {
                 canThrow: false
             ))
         }
-        if listifyResult {
-            return emitArrayToList(
-                arrayID,
-                arena: arena,
-                interner: interner,
-                anyType: anyType,
-                instructions: &instructions
-            )
-        }
-        return typedResult(arrayID)
+        return finish(arrayID)
     }
 
     // Vararg element type parameters are erased to the array's Any-typed slots,
