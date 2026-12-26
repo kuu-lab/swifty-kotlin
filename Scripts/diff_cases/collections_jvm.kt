@@ -6336,11 +6336,34 @@ private fun caseSharedReifiedFilterDestinations() {
     println(dest2.values)
 }
 
+private fun caseSharedArraySortedByJvm() {
+    val original = arrayOf("aa", null, "b", "cc", "d")
+    val visits = mutableListOf<String?>()
+    val sorted = original.sortedBy { value ->
+        visits.add(value)
+        value?.length
+    }
+    println(sorted)
+    println(visits)
+    println(original.toList())
+    val mutable = sorted as MutableList<String?>
+    mutable[0] = "changed"
+    println(sorted)
+    try {
+        mutable.add("extra")
+        println("unexpected")
+    } catch (e: UnsupportedOperationException) {
+        println("fixed")
+    }
+}
+
 fun main() {
     println("[shared_reified_filter_destinations]")
     caseSharedReifiedFilterDestinations()
     println("[iterable_indexed_reductions]")
     caseIterableIndexedReductions()
+    println("[shared_array_sorted_by_jvm]")
+    caseSharedArraySortedByJvm()
     caseMapFilterDestinations()
     println("[shared_array_reified_filter_jvm]")
     caseSharedArrayReifiedFilterJvm()
