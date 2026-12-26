@@ -26,7 +26,8 @@ struct AnnotationTargetMetadataFactoryTests {
             ("matrix", matrix, "target:single:multiple:source:binary:runtime\nretention:vararg:source:binary:runtime\n"),
             ("control", "fun main() {}", ""),
         ]
-        for (name, source, expected) in cases {
+        // Cached matrix output is covered by callable_reflection_parameters.kt.
+        for (name, source, expected) in cases where fromSource || name != "matrix" {
             let input = directory.appendingPathComponent(name + ".kt").path
             let output = directory.appendingPathComponent(name).path
             try source.write(toFile: input, atomically: true, encoding: .utf8)
@@ -45,8 +46,9 @@ struct AnnotationTargetMetadataFactoryTests {
 
 @Suite(.serialized)
 struct CapturedCallbackExceptionTests {
-    @Test(arguments: [false, true], [0, 2])
-    func capturedCallbacksPropagateExceptionsLikeJVM(fromSource: Bool, optimization: Int) throws {
+    // Cached artifact execution is covered by exceptions.kt.
+    @Test(arguments: [0, 2])
+    func sourceCapturedCallbacksPropagateExceptionsLikeJVM(optimization: Int) throws {
         let repository = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -59,7 +61,7 @@ struct CapturedCallbackExceptionTests {
         try assertCompilationSucceeded(makeTestDriver().runForTesting(options: CompilerOptions(
             moduleName: "CapturedCallbackExceptions", inputs: [input], outputPath: output, emit: .executable,
             target: defaultTargetTriple(), optLevel: try #require(OptimizationLevel(rawValue: optimization)),
-            stdlibLibraryPath: fromSource ? nil : try testStdlibArtifactPath(), allowDefaultStdlibLibrary: !fromSource
+            stdlibLibraryPath: nil, allowDefaultStdlibLibrary: false
         )))
         let result = try CommandRunner.run(executable: output, arguments: [])
         #expect(result.exitCode == 0, "\(result.stderr)")

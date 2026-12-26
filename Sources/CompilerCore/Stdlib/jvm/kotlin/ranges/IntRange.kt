@@ -65,11 +65,7 @@ private class IntProgressionIterator(first: Int, private val last: Int, private 
         if (!available) throw NoSuchElementException()
         val result = current
         if (result == last) available = false
-        else {
-            val next = current + step
-            if (step > 0) { if (next > last || next < result) available = false else current = next }
-            else { if (next < last || next > result) available = false else current = next }
-        }
+        else current += step
         return result
     }
 }

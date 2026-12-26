@@ -14,20 +14,20 @@ expr e@7:17 call callee=e@7:17#1 args=[] type=kotlin.collections.Map<String?, ou
 expr e@7:17#2 memberCall recv=e@7:17 callee=entries args=[] type=kotlin.collections.Set<kotlin.collections.Map.Entry<String?, Int?>> ref=kotlin.collections.Map.entries[kind=prop;type=kotlin.collections.Set<kotlin.collections.Map.Entry<T0,T1>>]
 expr e@10:17 int(2) type=Int
 expr e@15:12 name(values) type=kotlin.collections.Map<String?, Int?> ref=mapCount.$0.values[kind=vparam;origin=fixture]
-expr e@15:12#1 memberCall recv=e@15:12 callee=count args=[] type=Int
+expr e@15:12#1 memberCall recv=e@15:12 callee=count args=[] type=Int call=kotlin.collections.count[kind=fun;recv=kotlin.collections.Map<out T0,T1>;params=;ret=Int;gen=2] targs=[String?,Int?]
 expr e@15:5 return value=e@15:12#1 type=Nothing
 expr e@19:12 name(values) type=kotlin.collections.Map<String?, Int?> ref=mapPredicateCount.$1.values[kind=vparam;origin=fixture]
-expr e@19:27 name(it) type=kotlin.collections.Map.Entry<out String?, out Int?> ref=s-0
+expr e@19:27 name(it) type=kotlin.collections.Map.Entry<String?, Int?> ref=s-0
 expr e@19:27#1 memberCall recv=e@19:27 callee=key args=[] type=String? ref=kotlin.collections.Map.Entry.key[kind=prop;type=T0]
 expr e@19:37 name(null) type=Nothing?
 expr e@19:27#2 binary(equal) lhs=e@19:27#1 rhs=e@19:37 type=Boolean
-expr e@19:45 name(it) type=kotlin.collections.Map.Entry<out String?, out Int?> ref=s-0
+expr e@19:45 name(it) type=kotlin.collections.Map.Entry<String?, Int?> ref=s-0
 expr e@19:45#1 memberCall recv=e@19:45 callee=value args=[] type=Int? ref=kotlin.collections.Map.Entry.value[kind=prop;type=T1]
 expr e@19:57 name(null) type=Nothing?
 expr e@19:45#2 binary(equal) lhs=e@19:45#1 rhs=e@19:57 type=Boolean
 expr e@19:27#3 binary(logicalOr) lhs=e@19:27#2 rhs=e@19:45#2 type=Boolean
-expr e@19:25 lambda params=[] body=e@19:27#3 label=count type=(kotlin.collections.Map.Entry<out String?, out Int?>) -> Boolean
-expr e@19:12#1 memberCall recv=e@19:12 callee=count args=[_:e@19:25] type=Int call=kotlin.collections.count[kind=fun;recv=kotlin.collections.Map<T0,T1>;params=fn{p=kotlin.collections.Map.Entry<T0,T1>;ret=Boolean};ret=Int;gen=2;names=[predicate]] targs=[String?,Int?]
+expr e@19:25 lambda params=[] body=e@19:27#3 label=count type=(kotlin.collections.Map.Entry<String?, Int?>) -> Boolean
+expr e@19:12#1 memberCall recv=e@19:12 callee=count args=[_:e@19:25] type=Int call=kotlin.collections.count[kind=fun;recv=kotlin.collections.Map<out T0,T1>;params=fn{p=kotlin.collections.Map.Entry<T0,T1>;ret=Boolean};ret=Int;gen=2;names=[predicate]] targs=[String?,Int?]
 expr e@19:5 return value=e@19:12#1 type=Nothing
 expr e@23:12 call callee=e@23:12#1 args=[] type=ObservedMap call=ObservedMap.<init>[kind=ctor;recv=ObservedMap;params=;ret=ObservedMap;origin=fixture]
 expr e@23:12#2 memberCall recv=e@23:12 callee=count args=[] type=Int call=kotlin.collections.count[kind=fun;recv=kotlin.collections.Map<out T0,T1>;params=;ret=Int;gen=2] targs=[String?,Int?]

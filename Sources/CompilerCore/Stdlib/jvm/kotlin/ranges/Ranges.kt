@@ -61,6 +61,57 @@ public infix fun Int.downTo(to: Int): IntProgression = IntProgression(this, to, 
 public infix fun Int.until(to: Int): IntRange =
     if (to == Int.MIN_VALUE) IntRange(1, 0) else IntRange(this, to - 1)
 
+// Primitive half-open range overloads also provide the physical JVM targets
+// used by external Kotlin compilers when lowering rangeUntil.
+
+public infix fun Byte.until(to: Byte): IntRange =
+    IntRange(this.toInt(), to.toInt() - 1)
+
+public infix fun Byte.until(to: Short): IntRange =
+    IntRange(this.toInt(), to.toInt() - 1)
+
+public infix fun Byte.until(to: Int): IntRange =
+    if (to == Int.MIN_VALUE) IntRange(1, 0) else IntRange(this.toInt(), to - 1)
+
+public infix fun Byte.until(to: Long): LongRange =
+    if (to == Long.MIN_VALUE) LongRange(1L, 0L) else LongRange(this.toLong(), to - 1L)
+
+public infix fun Short.until(to: Byte): IntRange =
+    IntRange(this.toInt(), to.toInt() - 1)
+
+public infix fun Short.until(to: Short): IntRange =
+    IntRange(this.toInt(), to.toInt() - 1)
+
+public infix fun Short.until(to: Int): IntRange =
+    if (to == Int.MIN_VALUE) IntRange(1, 0) else IntRange(this.toInt(), to - 1)
+
+public infix fun Short.until(to: Long): LongRange =
+    if (to == Long.MIN_VALUE) LongRange(1L, 0L) else LongRange(this.toLong(), to - 1L)
+
+public infix fun Int.until(to: Byte): IntRange =
+    IntRange(this, to.toInt() - 1)
+
+public infix fun Int.until(to: Short): IntRange =
+    IntRange(this, to.toInt() - 1)
+
+public infix fun Int.until(to: Long): LongRange =
+    if (to == Long.MIN_VALUE) LongRange(1L, 0L) else LongRange(this.toLong(), to - 1L)
+
+public infix fun Long.until(to: Byte): LongRange =
+    LongRange(this, to.toLong() - 1L)
+
+public infix fun Long.until(to: Short): LongRange =
+    LongRange(this, to.toLong() - 1L)
+
+public infix fun Long.until(to: Int): LongRange =
+    LongRange(this, to.toLong() - 1L)
+
+public infix fun Long.until(to: Long): LongRange =
+    if (to == Long.MIN_VALUE) LongRange(1L, 0L) else LongRange(this, to - 1L)
+
+public infix fun Char.until(to: Char): CharRange =
+    if (to == '\u0000') CharRange('\u0001', '\u0000') else CharRange(this, (to.code - 1).toChar())
+
 public inline fun IntRange.all(predicate: (Int) -> Boolean): Boolean {
     for (element in this) if (!predicate(element)) return false
     return true
@@ -133,6 +184,11 @@ public infix fun IntProgression.step(step: Int): IntProgression {
     return IntProgression.fromClosedRange(first, last, if (this.step > 0) step else -step)
 }
 
+public infix fun LongProgression.step(step: Long): LongProgression {
+    if (step <= 0L) throw IllegalArgumentException("Step must be positive, was: $step.")
+    return LongProgression.fromClosedRange(first, last, if (this.step > 0L) step else -step)
+}
+
 public infix fun CharProgression.step(step: Int): CharProgression {
     if (step <= 0) throw IllegalArgumentException("Step must be positive, was: $step.")
     return CharProgression.fromClosedRange(first, last, if (this.step > 0) step else -step)
@@ -153,3 +209,9 @@ public operator fun IntProgression.contains(value: Int): Boolean {
 
 public fun IntProgression.reversed(): IntProgression =
     IntProgression.fromClosedRange(last, first, -step)
+
+public fun LongProgression.reversed(): LongProgression =
+    LongProgression.fromClosedRange(last, first, -step)
+
+public fun CharProgression.reversed(): CharProgression =
+    CharProgression.fromClosedRange(last, first, -step)

@@ -1,4 +1,5 @@
 import ParserProofs.Hashing
+import ParserProofs.Runtime.DescriptionTransport
 import Std.Data.HashMap
 
 /-
@@ -22,34 +23,104 @@ def run (input : Input) : Result :=
 
 end ParserProofs.Runtime.CRC32
 
-namespace ParserProofs.Runtime.ContentAddressedEntryHeader
+namespace ParserProofs.Runtime.ContentAddressedHeaderPrefix
 
 open ParserProofs.ContentAddressedEntryHeader
 
-@[export kswiftk_lean_cas_compute_header_prefix_size]
-def headerPrefixSize (size : USize) : USize :=
-  min size headerSize.toUSize
+structure Input where
+  size : UInt64
 
-@[export kswiftk_lean_cas_compute_payload_offset]
-def payloadOffset (header : ByteArray) : USize :=
-  if (scanHeader header.data.toList).isSome then headerSize.toUSize else 0
+structure Result where
+  count : UInt8
 
-@[export kswiftk_lean_cas_compute_digest_match]
-def digestMatches (header digest : ByteArray) : Bool :=
-  matchesDigest header.data.toList digest.data.toList
+-- @describe scalar ParserProofs.Runtime.ContentAddressedHeaderPrefix.run
+def run (input : Input) : Result :=
+  ⟨UInt8.ofNat (min input.size.toNat headerSize)⟩
 
-@[export kswiftk_lean_cas_compute_header]
-def headerBytes (digest : ByteArray) : ByteArray :=
-  let bytes := digest.data.toList
-  if validDigest bytes then ⟨(encodeHeader bytes).toArray⟩ else ByteArray.empty
+end ParserProofs.Runtime.ContentAddressedHeaderPrefix
 
-end ParserProofs.Runtime.ContentAddressedEntryHeader
+namespace ParserProofs.Runtime.ContentAddressedHeaderScan
+
+open ParserProofs.ContentAddressedEntryHeader
+
+structure Input where
+  bytes : ByteArray
+
+structure Result where
+  offset : UInt64
+
+-- @describe word ParserProofs.Runtime.ContentAddressedHeaderScan.run
+def run (input : Input) : Result :=
+  ⟨if (scanHeader input.bytes.data.toList).isSome then headerSize.toUInt64 else 0⟩
+
+end ParserProofs.Runtime.ContentAddressedHeaderScan
+
+namespace ParserProofs.Runtime.ContentAddressedHeaderDigestMatch
+
+open ParserProofs.ContentAddressedEntryHeader
+
+structure Input where
+  bytes : ByteArray
+  headerCount : UInt64
+
+structure Result where
+  matched : Bool
+
+-- @describe word ParserProofs.Runtime.ContentAddressedHeaderDigestMatch.run
+def run (input : Input) : Result :=
+  let count := input.headerCount.toNat
+  if count > input.bytes.size then ⟨false⟩
+  else ⟨matchesDigest (input.bytes.data.extract 0 count).toList
+      (input.bytes.data.extract count input.bytes.size).toList⟩
+
+end ParserProofs.Runtime.ContentAddressedHeaderDigestMatch
+
+namespace ParserProofs.Runtime.ContentAddressedHeaderEncode
+
+open ParserProofs.ContentAddressedEntryHeader
+
+structure Input where
+  digest : ByteArray
+
+structure Result where
+  words : Array UInt64
+
+-- @describe word ParserProofs.Runtime.ContentAddressedHeaderEncode.run
+def run (input : Input) : Result :=
+  let bytes := input.digest.data.toList
+  if validDigest bytes then ⟨(encodeHeader bytes).toArray.map UInt8.toUInt64⟩ else ⟨#[]⟩
+
+end ParserProofs.Runtime.ContentAddressedHeaderEncode
 
 namespace ParserProofs.Runtime.ContentAddressedKey
 
-@[export kswiftk_lean_content_addressed_key_encode]
-def encode (parts : Array ByteArray) : ByteArray :=
-  ParserProofs.ContentAddressedKey.encode parts
+structure Input where
+  bytes : ByteArray
+  partCount : UInt64
+
+structure Result where
+  valid : Bool
+  byteCount : UInt64
+  packedBytes : Array UInt64
+
+private def decode (input : Input) : Option (Array ByteArray) := do
+  let mut offset := 0
+  let mut parts := #[]
+  for _ in [:input.partCount.toNat] do
+    let (length, start) ← DescriptionTransport.readU64 input.bytes offset
+    let stop := start + length
+    if stop > input.bytes.size then failure
+    parts := parts.push ⟨input.bytes.data.extract start stop⟩
+    offset := stop
+  if offset != input.bytes.size then none else some parts
+
+-- @describe word ParserProofs.Runtime.ContentAddressedKey.run
+def run (input : Input) : Result :=
+  match decode input with
+  | none => ⟨false, 0, #[]⟩
+  | some parts =>
+    let bytes := ParserProofs.ContentAddressedKey.encode parts
+    ⟨true, bytes.size.toUInt64, DescriptionTransport.appendPacked #[] bytes⟩
 
 end ParserProofs.Runtime.ContentAddressedKey
 
@@ -116,7 +187,6 @@ def run (input : ScanInput) : ScanResult := Id.run do
   out := out.push (UInt64.ofNat labelCount)
 
   let mut exprMap : Std.HashMap Nat Nat := {}
-  let mut exprNext : Nat := 0
   for i in [0:exprCount] do
     let off := i * 4
     if off + 4 > totalBytes then
@@ -133,16 +203,14 @@ def run (input : ScanInput) : ScanResult := Id.run do
         out := out.push (UInt64.ofNat num)
         out := out.push 0
       | none =>
-        let num := exprNext
+        let num := exprMap.size
         exprMap := exprMap.insert raw num
-        exprNext := exprNext + 1
         out := out.push 0
         out := out.push (UInt64.ofNat num)
         out := out.push 1
 
   let labelBase := exprCount * 4
   let mut labelMap : Std.HashMap Nat Nat := {}
-  let mut labelNext : Nat := 0
   for i in [0:labelCount] do
     let off := labelBase + i * 4
     if off + 4 > totalBytes then
@@ -153,9 +221,8 @@ def run (input : ScanInput) : ScanResult := Id.run do
       out := out.push (UInt64.ofNat num)
       out := out.push 0
     | none =>
-      let num := labelNext
+      let num := labelMap.size
       labelMap := labelMap.insert raw num
-      labelNext := labelNext + 1
       out := out.push (UInt64.ofNat num)
       out := out.push 1
 

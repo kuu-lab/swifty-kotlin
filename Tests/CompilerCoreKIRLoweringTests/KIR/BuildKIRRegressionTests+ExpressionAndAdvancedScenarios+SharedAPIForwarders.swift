@@ -118,7 +118,7 @@ extension BuildKIRRegressionTests {
         #expect(!(emit.instructions.isEmpty))
     }
 
-    @Test func testDirectSharedAPIControlFlowForwardersAreReachable() {
+    @Test func testDirectControlFlowEntryPointsEmitInstructions() {
         let fixture = makeKIRDirectLoweringFixture()
         let range = makeRange()
         let boolType = fixture.types.make(.primitive(.boolean, .nonNull))
@@ -176,40 +176,60 @@ extension BuildKIRRegressionTests {
             iterableExpr: iterable,
             bodyExpr: bodyValue,
             label: nil,
-            shared: shared,
-            emit: &emit
+            ast: shared.ast,
+            sema: shared.sema,
+            arena: shared.arena,
+            interner: shared.interner,
+            propertyConstantInitializers: shared.propertyConstantInitializers,
+            instructions: &emit.instructions
         )
         _ = fixture.driver.controlFlowLowerer.lowerWhileExpr(
             whileExpr,
             conditionExpr: condition,
             bodyExpr: bodyValue,
             label: nil,
-            shared: shared,
-            emit: &emit
+            ast: shared.ast,
+            sema: shared.sema,
+            arena: shared.arena,
+            interner: shared.interner,
+            propertyConstantInitializers: shared.propertyConstantInitializers,
+            instructions: &emit.instructions
         )
         _ = fixture.driver.controlFlowLowerer.lowerDoWhileExpr(
             doWhileExpr,
             bodyExpr: bodyValue,
             conditionExpr: condition,
             label: nil,
-            shared: shared,
-            emit: &emit
+            ast: shared.ast,
+            sema: shared.sema,
+            arena: shared.arena,
+            interner: shared.interner,
+            propertyConstantInitializers: shared.propertyConstantInitializers,
+            instructions: &emit.instructions
         )
         _ = fixture.driver.controlFlowLowerer.lowerIfExpr(
             ifExpr,
             condition: condition,
             thenExpr: bodyValue,
             elseExpr: elseValue,
-            shared: shared,
-            emit: &emit
+            ast: shared.ast,
+            sema: shared.sema,
+            arena: shared.arena,
+            interner: shared.interner,
+            propertyConstantInitializers: shared.propertyConstantInitializers,
+            instructions: &emit.instructions
         )
         _ = fixture.driver.controlFlowLowerer.lowerTryExpr(
             tryExpr,
             bodyExpr: bodyValue,
             catchClauses: [catchClause],
             finallyExpr: nil,
-            shared: shared,
-            emit: &emit
+            ast: shared.ast,
+            sema: shared.sema,
+            arena: shared.arena,
+            interner: shared.interner,
+            propertyConstantInitializers: shared.propertyConstantInitializers,
+            instructions: &emit.instructions
         )
 
         #expect(emit.instructions.contains { instruction in

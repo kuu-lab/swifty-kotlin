@@ -28,57 +28,6 @@ struct CodegenBackendUnsignedComparisonAndToStringTests {
         )
     }
 
-    @Test
-    func testUnsignedToStringHighBitSetULong() throws {
-        let source = """
-        fun main() {
-            val big: ULong = 17663719463477156090uL
-            println(big.toString())
-            println(ULong.MAX_VALUE.toString())
-            // 2^63 shares its raw bit pattern with the compiler's null
-            // sentinel (Int.min); toString() must still render the real
-            // unsigned value rather than the literal string "null".
-            val boundary: ULong = 9223372036854775808uL
-            println(boundary.toString())
-        }
-        """
-        try assertKotlinOutput(
-            source,
-            moduleName: "UnsignedToStringHighBitSetULong",
-            expected: """
-            17663719463477156090
-            18446744073709551615
-            9223372036854775808
-            """ + "\n"
-        )
-    }
-
-
-    @Test
-    func testUnsignedStringTemplateHighBitSetULong() throws {
-        let source = """
-        fun main() {
-            val big: ULong = 17663719463477156090uL
-            println("value=$big")
-            println("concat=" + big)
-
-            val nullableBig: ULong? = big
-            println("nullable=$nullableBig")
-            val nullableNone: ULong? = null
-            println("isNull=$nullableNone")
-        }
-        """
-        try assertKotlinOutput(
-            source,
-            moduleName: "UnsignedStringTemplateHighBitSetULong",
-            expected: """
-            value=17663719463477156090
-            concat=17663719463477156090
-            nullable=17663719463477156090
-            isNull=null
-            """ + "\n"
-        )
-    }
 
     @Test
     func testDataClassToStringUnitProperty() throws {

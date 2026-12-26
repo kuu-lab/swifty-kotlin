@@ -66,12 +66,6 @@ private fun durationOfNanos(value: Long): Duration = Duration(durationRawOfNanos
 
 private fun durationOfMillis(value: Long): Duration = Duration(durationRawOfMillis(value))
 
-private fun saturatingAdd(lhs: Long, rhs: Long): Long {
-    if (rhs > 0L && lhs > Long.MAX_VALUE - rhs) return Long.MAX_VALUE
-    if (rhs < 0L && lhs < Long.MIN_VALUE - rhs) return Long.MIN_VALUE
-    return lhs + rhs
-}
-
 private fun durationFromDouble(value: Double, scale: Long): Duration = Duration(durationRawFromDouble(value, scale))
 
 private fun durationUnitShortName(unit: DurationUnit): String = when (unit) {
@@ -108,11 +102,7 @@ private fun durationFormatToDecimals(value: Double, decimals: Int): String {
     val negative = rounded < 0L
     val absolute = if (negative) -rounded else rounded
     val whole = absolute / factor
-    val fraction = (absolute % factor).toString().let {
-        var padded = it
-        while (padded.length < decimals) padded = "0" + padded
-        padded
-    }
+    val fraction = (absolute % factor).toString().padStart(decimals, '0')
     return (if (negative) "-" else "") + whole + "." + fraction
 }
 
@@ -258,12 +248,7 @@ fun Duration.toIsoString(): String {
                 width = 6
                 divisor = 1_000L
             }
-            val fractionValue = nanos / divisor
-            val frac = fractionValue.toString()
-            var pad = width - frac.length
-            while (pad > 0) { sb.append('0'); pad -= 1 }
-            var i = 0
-            while (i < frac.length) { sb.append(frac[i]); i += 1 }
+            sb.append((nanos / divisor).toString().padStart(width, '0'))
         }
         sb.append('S')
     }

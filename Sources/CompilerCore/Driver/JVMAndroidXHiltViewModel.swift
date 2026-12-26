@@ -4,11 +4,6 @@ extension JVMClasspathIndex {
     static let hiltFacade = "androidx/hilt/navigation/compose/HiltViewModelKt"
     static let viewModelFacade = "androidx/lifecycle/viewmodel/compose/ViewModelKt"
     static let localOwner = "androidx/lifecycle/viewmodel/compose/LocalViewModelStoreOwner"
-    static let storeOwner = "Landroidx/lifecycle/ViewModelStoreOwner;"
-    static let factory = "Landroidx/lifecycle/ViewModelProvider$Factory;"
-    static let model = "Landroidx/lifecycle/ViewModel;"
-    static let extras = "Landroidx/lifecycle/viewmodel/CreationExtras;"
-    static let composerType = "Landroidx/compose/runtime/Composer;"
 
     static func isReifiedHiltViewModel(owner: String, name: String, descriptor: String) -> Bool {
         LeanHiltViewModelPlanner.classifyReified(owner: owner, name: name, descriptor: descriptor) == .legacy
@@ -20,7 +15,7 @@ extension JVMClasspathIndex {
     }
 
     var hiltViewModelMethods: (owner: JVMForeignMethod, factory: JVMForeignMethod, model: JVMForeignMethod)? {
-        let facade = classes[Self.hiltFacade]
+        guard let facade = classes[Self.hiltFacade], facade.hasKotlinMetadata else { return nil }
         let localOwnerInfo = classes[Self.localOwner]
         let viewModelFacade = classes[Self.viewModelFacade]
         let plan = LeanHiltViewModelPlanner.classpathPlan(
@@ -30,12 +25,11 @@ extension JVMClasspathIndex {
             viewModelFacade: viewModelFacade
         )
         guard plan.compatible,
-              let facadeMethods = facade?.methods,
               let ownerMethods = localOwnerInfo?.methods,
               let modelMethods = viewModelFacade?.methods,
-              plan.reifiedIndex.map({ facadeMethods.indices.contains($0) }) == true,
+              plan.reifiedIndex.map({ facade.methods.indices.contains($0) }) == true,
               let owner = selectedHiltMethod(plan.ownerIndex, in: ownerMethods),
-              let factory = selectedHiltMethod(plan.factoryIndex, in: facadeMethods),
+              let factory = selectedHiltMethod(plan.factoryIndex, in: facade.methods),
               let model = selectedHiltMethod(plan.modelIndex, in: modelMethods)
         else { return nil }
         return (owner, factory, model)
