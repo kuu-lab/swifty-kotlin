@@ -3348,6 +3348,12 @@ private fun case_sum_by_double_named_local_extension() {
     println(values.sumByDouble(worker = { n -> "selected:$n" }))
 }
 
+private fun case_sum_by_named_local_extension() {
+    val values: List<Int> = listOf(1, 2)
+    fun List<Int>.sumBy(worker: (Int) -> String): String = worker(size)
+    println(values.sumBy(worker = { n -> "selected:$n" }))
+}
+
 private fun caseTestCodegenListSumByUsesListRuntime() {
     val values = listOf(1, 2, 3)
     println(values.sumBy { it * it })
@@ -7688,6 +7694,7 @@ fun main() {
     case_sum_by_double_named_local_extension()
     println("[codegen_list_sum_by_uses_list_runtime]")
     caseTestCodegenListSumByUsesListRuntime()
+    case_sum_by_named_local_extension()
     println("[list_sumof_maxby_minby]")
     case_list_sumof_maxby_minby()
     println("[TopLevelGenericMaxOf]")
