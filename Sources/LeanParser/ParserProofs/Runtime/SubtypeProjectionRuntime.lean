@@ -9,7 +9,7 @@ structure DecompScalarInput where
 structure DecompScalarResult where
   decomposition : ParserProofs.Decomposition
 
--- @describe scalar
+-- @describe scalar ParserProofs.Runtime.SubtypeDecomposition.run
 def run (input : DecompScalarInput) : DecompScalarResult :=
   ⟨ParserProofs.decomposeToVariable input.rightIsNullable input.shape⟩
 
@@ -27,7 +27,7 @@ structure DecisionInput where
 structure DecisionResult where
   accepted : Bool
 
--- @describe scalar
+-- @describe scalar ParserProofs.Runtime.ProjectionSubtype.run
 def run (input : DecisionInput) : DecisionResult :=
   ⟨ParserProofs.projectionSubtype input.lhs input.rhs ⟨input.oracleForward, input.oracleBackward⟩⟩
 
