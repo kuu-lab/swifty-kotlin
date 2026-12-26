@@ -2885,6 +2885,29 @@ private fun caseCollectionScalarCount() {
     var visits = 0
     println(listOf(1, 2, 3).count { visits++; it > 1 })
     println(visits)
+    for (mode in 0..2) {
+        val observed = QuantifierObserved(listOf(1, null, 3), mode)
+        val input: Iterable<Int?> = observed
+        try { println(input.count { observed.predicate(it) }) }
+        catch (e: IllegalStateException) { println(e.message) }
+        println(observed.trace)
+        val escapeObserved = QuantifierObserved(listOf(1, null, 3), mode)
+        try { println(caseIterableCountNonlocal(escapeObserved)) }
+        catch (e: IllegalStateException) { println(e.message) }
+        println(escapeObserved.trace)
+    }
+    val emptyObserved = QuantifierObserved(emptyList(), 0)
+    val countEmpty: Iterable<Int?> = emptyObserved
+    println(countEmpty.count { emptyObserved.predicate(it) })
+    println(emptyObserved.trace)
+    val countValues: Iterable<Int?> = SearchInput(listOf(1, null, 3))
+    println(countValues.count { it == null })
+    println(caseIterableCountNonlocal(countValues))
+}
+
+private fun caseIterableCountNonlocal(values: Iterable<Int?>): String {
+    values.count { if (it == null) return "nonlocal"; false }
+    return "not returned"
 }
 
 private open class NaturalSortBase(val key: Int, val label: String) : Comparable<NaturalSortBase> {
