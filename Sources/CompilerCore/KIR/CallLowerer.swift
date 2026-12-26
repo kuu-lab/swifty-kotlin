@@ -694,13 +694,7 @@ extension CallLowerer {
         let result = arena.appendTemporary(type: sourceFunction.returnType)
         let thrown = arena.appendTemporary(type: sema.types.nullableAnyType)
         body.append(.call(callee: invoke, arguments: callArguments, result: result, canThrow: true, thrownResult: thrown))
-        let success = driver.ctx.makeLoopLabel()
-        let failure = driver.ctx.makeLoopLabel()
-        body.append(.jumpIfNotNull(value: thrown, target: failure))
-        body.append(.jump(success))
-        body.append(.label(failure))
-        body.append(.rethrow(value: thrown))
-        body.append(.label(success))
+        driver.ctx.emitRethrowIfThrown(thrown, into: &body)
         if sourceFunction.returnType == sema.types.unitType {
             body.append(.returnUnit)
         } else {
