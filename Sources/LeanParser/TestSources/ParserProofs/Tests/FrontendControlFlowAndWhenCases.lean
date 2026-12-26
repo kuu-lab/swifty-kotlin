@@ -717,12 +717,12 @@ def ifKeyword : Nat := bit 35 + bit 38
 def elseKeyword : Nat := bit 34
 def semicolon : Nat := bit 8
 
-#eval whStartsBranchHeader [ident, arrow] == true
-#eval whStartsBranchHeader [newlineIdent, arrow] == true
-#eval whStartsBranchHeader [ident, bit 20 + bit 39, arrow] == true
-#eval whStartsBranchHeader [elseKeyword, arrow] == true
-#eval whStartsBranchHeader [elseKeyword, ifKeyword, ident, semicolon] == false
-#eval whStartsBranchHeader [ident, bit 0, arrow, bit 1, arrow] == true
+#guard whStartsBranchHeader [ident, arrow] == true
+#guard whStartsBranchHeader [newlineIdent, arrow] == true
+#guard whStartsBranchHeader [ident, bit 20 + bit 39, arrow] == true
+#guard whStartsBranchHeader [elseKeyword, arrow] == true
+#guard whStartsBranchHeader [elseKeyword, ifKeyword, ident, semicolon] == false
+#guard whStartsBranchHeader [ident, bit 0, arrow, bit 1, arrow] == true
 
 theorem guarded_else_arrow_accepted :
     whStartsBranchHeader [elseKeyword, ifKeyword, ident, arrow] = true := by
