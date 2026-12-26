@@ -953,7 +953,6 @@ private fun divideMagnitudes(dividend: String, divisor: String): Array<String> {
     }
     var remainder = "0"
     val quotient = CharArray(dividend.length)
-    var quotientLength = 0
     var index = 0
     while (index < dividend.length) {
         remainder = if (remainder == "0") {
@@ -973,20 +972,13 @@ private fun divideMagnitudes(dividend: String, divisor: String): Array<String> {
                 high = mid - 1
             }
         }
-        quotient[quotientLength] = ('0'.code + digit).toChar()
-        quotientLength++
+        quotient[index] = ('0'.code + digit).toChar()
         if (digit != 0) {
             remainder = subtractMagnitudes(remainder, multiplyByDigit(divisor, digit))
         }
         index++
     }
-    val result = CharArray(quotientLength)
-    var resultIndex = 0
-    while (resultIndex < quotientLength) {
-        result[resultIndex] = quotient[resultIndex]
-        resultIndex++
-    }
-    return arrayOf(canonicalMagnitude(result.concatToString()), remainder)
+    return arrayOf(canonicalMagnitude(quotient.concatToString()), remainder)
 }
 
 private fun digitsToMagnitude(digits: IntArray, length: Int): String {
