@@ -758,25 +758,22 @@ extension DataEnumSealedSynthesisPass {
                     let tagValue = computeAnyFallbackTag(for: propType, sema: sema)
                     let tagExpr = module.arena.appendTemporary(type: intType)
                     body.append(.constValue(result: tagExpr, value: .intLiteral(tagValue)))
-                    let hashValue: KIRExprID
+                    let valueForHash: KIRExprID
                     if owner.kind == .annotationClass {
-                        let canonicalValue = annotationCanonicalMemberValue(
+                        valueForHash = annotationCanonicalMemberValue(
                             fieldValueExpr, type: propType, module: module, sema: sema,
                             interner: interner, body: &body
                         )
-                        hashValue = boxSentinelProneValueForAnyDispatch(
-                            canonicalValue, sourceType: propType, sema: sema,
-                            interner: interner, arena: module.arena, into: &body
-                        )
                     } else {
-                        // Full-width primitive payloads (notably Double -0.0)
-                        // can equal the null sentinel. Preserve their non-null
-                        // value before entering generic runtime hash dispatch.
-                        hashValue = boxSentinelProneValueForAnyDispatch(
-                            fieldValueExpr, sourceType: propType, sema: sema,
-                            interner: interner, arena: module.arena, into: &body
-                        )
+                        valueForHash = fieldValueExpr
                     }
+                    // Full-width primitive payloads (notably Double -0.0)
+                    // can equal the null sentinel. Preserve their non-null
+                    // value before entering generic runtime hash dispatch.
+                    let hashValue = boxSentinelProneValueForAnyDispatch(
+                        valueForHash, sourceType: propType, sema: sema,
+                        interner: interner, arena: module.arena, into: &body
+                    )
                     body.append(.call(callee: hashCodeCallee, arguments: [hashValue, tagExpr], result: propHashExpr, canThrow: false))
                 }
 
