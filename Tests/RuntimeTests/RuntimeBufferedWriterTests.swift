@@ -137,6 +137,17 @@ struct RuntimeBufferedWriterTests {
         #expect(thrown == 0)
     }
 
+    @Test func stringWriterRejectsNegativeCapacityWithJDKMessage() throws {
+        for capacity in [-1, Int(Int32.min)] {
+            var thrown = 0
+            let raw = __kk_string_writer_new(capacity, &thrown)
+            #expect(raw == 0)
+            let pointer = try #require(UnsafeMutableRawPointer(bitPattern: thrown))
+            #expect(tryCast(pointer, to: RuntimeIllegalArgumentExceptionBox.self) != nil)
+            #expect(runtimeTestStringValue(__kk_throwable_message(thrown)) == "Negative buffer size")
+        }
+    }
+
     private func makeStringRaw(_ value: String) -> Int {
         let bytes = Array(value.utf8)
         return bytes.withUnsafeBufferPointer { buffer in
@@ -168,6 +179,6 @@ struct RuntimeBufferedWriterTests {
             return 0
         }
         fileHandle.truncateFile(atOffset: 0)
-        return registerRuntimeObject(RuntimeOutputStreamBox(fileHandle: fileHandle))
+        return registerRuntimeObject(RuntimeOutputStreamBox(sink: RuntimeFileHandleOutputStreamSink(fileHandle: fileHandle)))
     }
 }

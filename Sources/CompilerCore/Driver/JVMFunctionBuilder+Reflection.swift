@@ -11,7 +11,43 @@ extension JVMProgramBuilder {
     }
 }
 
+/// The javaClass property is static-type sensitive for the eight real JVM
+/// primitives. Generic, nullable, unsigned and other value class receivers
+/// instead use the ordinary Object.getClass path even if their physical
+/// representation happens to be a primitive.
+func jvmPrimitiveJavaClassType(_ semantic: TypeID?, types: TypeSystem) -> JVMValueType? {
+    guard let semantic, case let .primitive(primitive, .nonNull) = types.kind(of: semantic) else { return nil }
+    switch primitive {
+    case .byte: return .byte
+    case .short: return .short
+    case .int: return .int
+    case .long: return .long
+    case .float: return .float
+    case .double: return .double
+    case .boolean: return .boolean
+    case .char: return .char
+    default: return nil
+    }
+}
+
 extension JVMFunctionBuilder {
+    func staticPrimitiveJavaClassProperty(_ id: ExprID, receiver: ExprID) throws -> JVMValue? {
+        let sema = program.sema
+        guard !arena.isExplicitCall(id),
+              let selected = sema.bindings.callBinding(for: id)?.chosenCallee ?? sema.bindings.identifierSymbol(for: id),
+              let declaration = sema.symbols.symbol(sema.symbols.accessorOwnerProperty(for: selected) ?? selected)
+        else { return nil }
+        let name = declaration.fqName.map(context.interner.resolve)
+        let canonical = ["kotlin", "jvm", "javaClass"]
+        guard name == canonical || name == canonical + ["$get"],
+              let primitive = jvmPrimitiveJavaClassType(sema.bindings.exprType(for: receiver), types: sema.types)
+        else { return nil }
+        // Receiver evaluation can have side effects even though only its
+        // static type determines the resulting primitive class literal.
+        _ = try requireValue(receiver)
+        return try javaClass(primitive)
+    }
+
     func runtimeClass(of source: JVMValue) throws -> JVMValue {
         let receiver = try convert(source, to: .reference("java/lang/Object", nullable: false))
         return try jdkCall("java/lang/Object", "getClass", [], .reference("java/lang/Class", nullable: false), receiver: receiver)!

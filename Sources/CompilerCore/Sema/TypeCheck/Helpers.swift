@@ -4,22 +4,21 @@ func nominalRangeElementType(
     sema: SemaModule,
     interner: StringInterner
 ) -> TypeID? {
-    let nonNullType = sema.types.makeNonNullable(rangeType)
-    guard let (_, symbol) = resolveClassTypeSymbol(nonNullType, sema: sema) else {
+    guard let kind = MemberRuntimeDispatch.rangeReceiverKind(
+        for: rangeType, sema: sema, interner: interner
+    ) else {
         return nil
     }
-
-    let knownNames = KnownCompilerNames(interner: interner)
-    switch symbol.name {
-    case knownNames.intRange, knownNames.intProgression:
+    switch kind {
+    case .intRange, .intProgression:
         return sema.types.intType
-    case knownNames.longRange, knownNames.longProgression:
+    case .longRange, .longProgression:
         return sema.types.longType
-    case knownNames.uintRange, knownNames.uintProgression:
+    case .uintRange, .uintProgression:
         return sema.types.uintType
-    case knownNames.ulongRange, knownNames.ulongProgression:
+    case .ulongRange, .ulongProgression:
         return sema.types.ulongType
-    case knownNames.charRange, knownNames.charProgression:
+    case .charRange, .charProgression:
         return sema.types.charType
     default:
         return nil
@@ -229,6 +228,9 @@ struct TypeCheckHelpers {
             return false
         }
         let knownNames = KnownCompilerNames(interner: interner)
+        guard symbol.fqName == knownNames.kotlinRangesPackageFQName + [symbol.name] else {
+            return false
+        }
         switch symbol.name {
         case knownNames.openEndRange, knownNames.closedRange, knownNames.closedFloatingPointRange,
              knownNames.intRange, knownNames.intProgression,
@@ -247,15 +249,18 @@ struct TypeCheckHelpers {
         sema: SemaModule,
         interner: StringInterner
     ) -> TypeID? {
-        if let fixedElement = nominalRangeElementType(for: rangeType, sema: sema, interner: interner) {
-            return fixedElement
-        }
         guard let (classType, symbol) = resolveClassTypeSymbol(
             sema.types.makeNonNullable(rangeType), sema: sema
         ) else {
             return nil
         }
         let knownNames = KnownCompilerNames(interner: interner)
+        guard symbol.fqName == knownNames.kotlinRangesPackageFQName + [symbol.name] else {
+            return nil
+        }
+        if let fixedElement = nominalRangeElementType(for: rangeType, sema: sema, interner: interner) {
+            return fixedElement
+        }
         switch symbol.name {
         case knownNames.openEndRange, knownNames.closedRange, knownNames.closedFloatingPointRange:
             switch classType.args.first {
@@ -352,7 +357,8 @@ struct TypeCheckHelpers {
         guard let (_, symbol) = resolveClassTypeSymbol(type, sema: sema) else {
             return false
         }
-        return symbol.name == KnownCompilerNames(interner: interner).openEndRange
+        let knownNames = KnownCompilerNames(interner: interner)
+        return symbol.fqName == knownNames.kotlinRangesPackageFQName + [knownNames.openEndRange]
     }
 
     func isRangeInterfaceType(
@@ -366,17 +372,19 @@ struct TypeCheckHelpers {
             return false
         }
         let knownNames = KnownCompilerNames(interner: interner)
-        switch symbol.name {
-        case knownNames.closedRange, knownNames.closedFloatingPointRange, knownNames.openEndRange:
-            return true
-        case knownNames.intRange, knownNames.intProgression,
-             knownNames.longRange, knownNames.longProgression,
-             knownNames.uintRange, knownNames.uintProgression,
-             knownNames.ulongRange, knownNames.ulongProgression,
-             knownNames.charRange, knownNames.charProgression:
-            return false
-        default:
-            break
+        if symbol.fqName == knownNames.kotlinRangesPackageFQName + [symbol.name] {
+            switch symbol.name {
+            case knownNames.closedRange, knownNames.closedFloatingPointRange, knownNames.openEndRange:
+                return true
+            case knownNames.intRange, knownNames.intProgression,
+                 knownNames.longRange, knownNames.longProgression,
+                 knownNames.uintRange, knownNames.uintProgression,
+                 knownNames.ulongRange, knownNames.ulongProgression,
+                 knownNames.charRange, knownNames.charProgression:
+                return false
+            default:
+                break
+            }
         }
         for interface in [knownNames.closedRange, knownNames.closedFloatingPointRange, knownNames.openEndRange] {
             if let rangeSymbol = sema.symbols.lookup(
@@ -413,28 +421,22 @@ struct TypeCheckHelpers {
         if isRangeExpr, iterableType == sema.types.ulongType {
             return sema.types.ulongType
         }
-        if let (_, symbol) = resolveClassTypeSymbol(iterableType, sema: sema)
-        {
-            let knownNames = KnownCompilerNames(interner: interner)
-            switch symbol.name {
-            case knownNames.intRange, knownNames.intProgression:
-                return sema.types.intType
-            case knownNames.longRange, knownNames.longProgression:
-                return sema.types.longType
-            case knownNames.uintRange, knownNames.uintProgression:
-                return sema.types.uintType
-            case knownNames.ulongRange, knownNames.ulongProgression:
-                return sema.types.ulongType
-            case knownNames.charRange, knownNames.charProgression:
-                return sema.types.charType
-            default:
-                break
-            }
+        if let element = nominalRangeElementType(for: iterableType, sema: sema, interner: interner) {
+            return element
         }
         if let entryType = mapEntryElementType(for: iterableType, sema: sema, interner: interner) {
             return entryType
         }
-        if let arrayElement = arrayElementType(for: iterableType, sema: sema, interner: interner) {
+        // The generic element helper also extracts the first type argument
+        // from arbitrary classes. A type argument alone is not an iterator
+        // convention. Keep the bootstrap route only for nominal iterable
+        // receivers and arrays; ordinary operator resolution precedes this.
+        let classifier = ReceiverClassifier(sema: sema, interner: interner)
+        if classifier.isArrayLikeType(iterableType)
+            || classifier.isIterableSubtypeType(iterableType)
+            || classifier.isSequenceSubtypeType(iterableType),
+           let arrayElement = arrayElementType(for: iterableType, sema: sema, interner: interner)
+        {
             return arrayElement
         }
         if let customElement = customIteratorElementType(for: iterableType, sema: sema, interner: interner) {
@@ -751,15 +753,14 @@ struct TypeCheckHelpers {
         case knownNames.collect:
             guard argumentCount >= 1 else { return nil }
             return sema.types.unitType
-        case knownNames.mapMember, knownNames.filter, knownNames.take,
+        case knownNames.take,
              knownNames.transform, knownNames.takeWhile, knownNames.dropWhile,
-             knownNames.flatMapMerge,
              knownNames.buffer, knownNames.conflate, knownNames.flowOn,
              knownNames.debounce, knownNames.sample,
              knownNames.zip, knownNames.combine, knownNames.merge:
             guard argumentCount == 1 || argumentCount == 2 else { return nil }
             return sema.types.nullableAnyType
-        case knownNames.toList, knownNames.first:
+        case knownNames.toList:
             guard argumentCount == 0 || argumentCount == 1 else { return nil }
             return sema.types.anyType
         default:

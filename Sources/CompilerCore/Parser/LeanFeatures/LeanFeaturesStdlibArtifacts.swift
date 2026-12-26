@@ -696,6 +696,9 @@ extension LeanParser {
 
 // MARK: - BundledPredeclare
 
+/// Which declaration kinds count as the target. Set/Map use
+/// `.classOrInterface`: `.any` would define the typealiases of
+/// `CollectionAliases.kt` ahead of their turn.
 enum LeanBundledPredeclareRowKind: UInt8 {
     case classOnly = 0
     case interfaceOnly = 1
@@ -721,6 +724,9 @@ struct LeanBundledPredeclareBasenameNominal: Equatable {
     let nominal: String
 }
 
+/// One early-predeclare target: source files whose top-level nominals must own
+/// their symbols before synthetic stub registration builds signatures that name
+/// them (the normal collectAllHeaders pass reaches them too late).
 struct LeanBundledPredeclareRowInput: Equatable {
     let packageFQName: [String]
     let kind: LeanBundledPredeclareRowKind
@@ -729,9 +735,36 @@ struct LeanBundledPredeclareRowInput: Equatable {
     let basenameNominals: [LeanBundledPredeclareBasenameNominal]
     let bundledStdlibOnly: Bool
     let skipFileIfDefined: [String]
+    /// Skips the whole sweep when this FQ name is already owned. Looked up once,
+    /// before the sweep. SymbolTable.lookup drains lazily imported entries and
+    /// allocates SymbolIDs: the choice and timing of these lookups are observable.
     let skipSweepIfDefined: [String]
     let shells: [String]
     let firstShellTypeParameter: String?
+
+    init(
+        packageFQName: [String] = [],
+        kind: LeanBundledPredeclareRowKind = .any,
+        names: [String] = [],
+        paths: [String] = [],
+        basenameNominals: [LeanBundledPredeclareBasenameNominal] = [],
+        bundledStdlibOnly: Bool = false,
+        skipFileIfDefined: [String] = [],
+        skipSweepIfDefined: [String] = [],
+        shells: [String] = [],
+        firstShellTypeParameter: String? = nil
+    ) {
+        self.packageFQName = packageFQName
+        self.kind = kind
+        self.names = names
+        self.paths = paths
+        self.basenameNominals = basenameNominals
+        self.bundledStdlibOnly = bundledStdlibOnly
+        self.skipFileIfDefined = skipFileIfDefined
+        self.skipSweepIfDefined = skipSweepIfDefined
+        self.shells = shells
+        self.firstShellTypeParameter = firstShellTypeParameter
+    }
 }
 
 struct LeanBundledPredeclareDeclInput: Equatable {
