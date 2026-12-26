@@ -15,6 +15,7 @@ from FieldTypes import (
     lean_ctor_name,
     lean_ident,
     lean_qualified_name,
+    register_enum,
     render_swift_enums,
     swift_enum_type,
     swift_ident,
@@ -396,7 +397,7 @@ def generate_enum_codes(
         "property": 0, "field": 0, "backingField": 0, "typeParameter": 0,
         "valueParameter": 0, "local": 0, "label": 0,
     }
-    if {name for name, _ in symbol_kinds} != set(scope_owner_codes):
+    if symbol_names != set(scope_owner_codes):
         raise ValueError("type-annotation owner-code table must cover every SymbolKind case exactly once")
     swift += ["extension SymbolKind {", "    var typeAnnotationScopeOwnerCode: UInt64 {", "        switch self {"]
     swift.extend(
@@ -405,7 +406,7 @@ def generate_enum_codes(
     swift += ["        }", "    }", "}"]
     for name, symbol in (("other", "package"), ("nominal", "class"), ("typeAlias", "typeAlias")):
         code = scope_owner_codes[symbol]
-        lean.append(f"def typeAnnotationScopeOwner{name[0].upper() + name[1:]} : Nat := {code}")
+        lean.append(f"def {lean_constant('typeAnnotationScopeOwner', name)} : Nat := {code}")
     swift += ["extension PrimitiveType {", "    var typeSignatureOrdinal: UInt8 {", "        switch self {"]
     swift.extend(
         f"        case .{name}: return {ordinal}"
@@ -514,13 +515,7 @@ LEGACY_WORD_PLAN_EXPORTS.update({
 
 
 def register_shard_enum(table, prefix, spec):
-    name = spec["name"]
-    entry = table.get(name)
-    if entry is None:
-        helper = f"{prefix}_{len(table)}"
-        table[name] = (helper, list(spec["cases"]))
-        return helper
-    return entry[0]
+    return register_enum(table, spec["name"], prefix, spec)
 
 
 LEGACY_WORD_PLAN_EXPORTS["ParserProofs.Runtime.DeclarationHashRangesFFI.run"] = (
@@ -994,6 +989,11 @@ def swift_scan_operation(name, inputs, outputs, key):
                   "        words.append(Self.key)",
                   f"        words.append(UInt64(self.{first_field}.count))",
                   f"        words.append(contentsOf: self.{first_field})"]
+    elif name in {"SourceLineStarts", "CompactMetadataStrings"}:
+        # These operations transport whole source files or metadata tables.
+        # Leave other (often short Sema) request encoders unchanged.
+        binding = "var" if fixed else "let"
+        encode = [f"        {binding} words = Self.encodeByteInvocationWords(self.{first_field}, fixedWordCount: {fixed_in_words})"]
     else:
         encode = [f"        var words: [UInt64] = [Self.key, UInt64(self.{first_field}.count)]",
                   "        var index = 0",

@@ -37,6 +37,15 @@ extension CallTypeChecker {
         sema: SemaModule,
         interner: StringInterner
     ) -> [SymbolID] {
+        func candidateReceiverNominal(_ candidate: SymbolID) -> SymbolID? {
+            guard let receiver = sema.symbols.functionSignature(for: candidate)?.receiverType else {
+                return nil
+            }
+            return driver.helpers.nominalSymbol(
+                of: sema.types.makeNonNullable(receiver),
+                types: sema.types
+            )
+        }
         guard let collectionSymbol = sema.symbols.lookup(fqName: [
             interner.intern("kotlin"),
             interner.intern("collections"),
@@ -53,14 +62,7 @@ extension CallTypeChecker {
         ),
         sema.types.isNominalSubtypeSymbol(receiverNominal, of: collectionSymbol),
         candidates.contains(where: { candidate in
-            guard let receiver = sema.symbols.functionSignature(for: candidate)?.receiverType,
-                  let candidateNominal = driver.helpers.nominalSymbol(
-                      of: sema.types.makeNonNullable(receiver),
-                      types: sema.types
-                  )
-            else {
-                return false
-            }
+            guard let candidateNominal = candidateReceiverNominal(candidate) else { return false }
             return candidateNominal == collectionSymbol
         })
         else {
@@ -68,14 +70,7 @@ extension CallTypeChecker {
         }
 
         return candidates.filter { candidate in
-            guard let receiver = sema.symbols.functionSignature(for: candidate)?.receiverType,
-                  let candidateNominal = driver.helpers.nominalSymbol(
-                      of: sema.types.makeNonNullable(receiver),
-                      types: sema.types
-                  )
-            else {
-                return true
-            }
+            guard let candidateNominal = candidateReceiverNominal(candidate) else { return true }
             return candidateNominal != iterableSymbol
         }
     }
@@ -115,17 +110,12 @@ extension CallTypeChecker {
                     return false
                 }
                 let parameterCount = signature.parameterTypes.count
-                func normalizedFlags(_ flags: [Bool]) -> [Bool] {
-                    if flags.count == parameterCount {
-                        return flags
-                    }
-                    if flags.count > parameterCount {
-                        return Array(flags.prefix(parameterCount))
-                    }
-                    return flags + Array(repeating: false, count: parameterCount - flags.count)
-                }
-                let hasDefaultValues = normalizedFlags(signature.valueParameterHasDefaultValues)
-                let isVararg = normalizedFlags(signature.valueParameterIsVararg)
+                let hasDefaultValues = OverloadResolver.normalizeFlags(
+                    signature.valueParameterHasDefaultValues, count: parameterCount
+                )
+                let isVararg = OverloadResolver.normalizeFlags(
+                    signature.valueParameterIsVararg, count: parameterCount
+                )
                 if argumentTypes.count < parameterCount {
                     let omittedParameterIndices = argumentTypes.count ..< parameterCount
                     guard omittedParameterIndices.allSatisfy({
@@ -165,7 +155,6 @@ extension CallTypeChecker {
                 return true
             })
         }
-        let specificityCandidates = potentiallyApplicableCandidates
 
         let collectionFQName = [
             interner.intern("kotlin"),
@@ -179,7 +168,7 @@ extension CallTypeChecker {
         ]
         var remainingCandidates = candidates
         let hasCollectionReceiver = receiverTypes.contains { candidate, receiver in
-            guard specificityCandidates.contains(candidate) else { return false }
+            guard potentiallyApplicableCandidates.contains(candidate) else { return false }
             return driver.helpers.nominalSymbol(of: receiver, types: sema.types)
                 .flatMap { sema.symbols.symbol($0)?.fqName } == collectionFQName
         }
@@ -204,10 +193,10 @@ extension CallTypeChecker {
 
         let actualNominal = driver.helpers.nominalSymbol(of: actualReceiver, types: sema.types)
         let lessSpecific = Set(receiverTypes.compactMap { candidate, candidateReceiver -> SymbolID? in
-            guard remainingCandidates.contains(candidate), specificityCandidates.contains(candidate) else { return nil }
+            guard remainingCandidates.contains(candidate), potentiallyApplicableCandidates.contains(candidate) else { return nil }
             let candidateNominal = driver.helpers.nominalSymbol(of: candidateReceiver, types: sema.types)
             let hasMoreSpecific = receiverTypes.contains { other, otherReceiver in
-                guard remainingCandidates.contains(other), specificityCandidates.contains(other), candidate != other else { return false }
+                guard remainingCandidates.contains(other), potentiallyApplicableCandidates.contains(other), candidate != other else { return false }
                 let nominallyMoreSpecific: Bool = if let actualNominal,
                                                      let candidateNominal,
                                                      let otherNominal = driver.helpers.nominalSymbol(of: otherReceiver, types: sema.types)
@@ -813,39 +802,6 @@ extension CallTypeChecker {
         case .star:
             sema.types.anyType
         }
-    }
-
-    func tryInferNumericCompanionMemberCall(
-        _ id: ExprID,
-        receiverID: ExprID,
-        calleeName: InternedString,
-        args: [CallArgument],
-        ctx: TypeInferenceContext,
-        locals: inout LocalBindings
-    ) -> TypeID? {
-        let ast = ctx.ast
-        let sema = ctx.sema
-        let interner = ctx.interner
-
-        guard case let .nameRef(receiverName, _) = ast.arena.expr(receiverID),
-              locals[receiverName] == nil
-        else {
-            return nil
-        }
-
-        let receiverStr = interner.resolve(receiverName)
-        let memberStr = interner.resolve(calleeName)
-
-        if args.isEmpty,
-           let (constantType, constantValue) = numericCompanionConstant(
-               typeName: receiverStr, memberName: memberStr)
-        {
-            sema.bindings.bindConstExprValue(id, value: constantValue)
-            sema.bindings.bindExprType(id, type: constantType)
-            return constantType
-        }
-
-        return nil
     }
 
 }

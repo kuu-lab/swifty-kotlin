@@ -357,6 +357,10 @@ class RuntimeInputStreamBox: RuntimeChildReferenceProviding, RuntimeReaderInputS
         return copied
     }
 
+    // ByteArrayInputStream checks EOF before the zero-length read case.
+    // In-memory byte-array streams are the only native streams whose close is a no-op.
+    func emptyReadResult() -> Int { closeIsNoOp && offset >= end ? -1 : 0 }
+
     func available() -> Int { closed ? 0 : max(0, end - offset) }
 
     func skip(_ count: Int) -> Int {

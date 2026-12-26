@@ -39,13 +39,9 @@ extension CallTypeChecker {
         )
         guard !classification.isArrayReceiver else { return false }
         let isEagerSelectorSort = isSelectorSort && !classification.isSequenceReceiver
-        if isComparatorSort || (isSelectorSort && classification.isSequenceReceiver) {
-            guard classification.isSequenceReceiver else { return false }
-        } else if isEagerSelectorSort {
-            guard classification.isIterableReceiver || classification.isCollectionReceiver else { return false }
-        } else {
-            guard classification.isSequenceReceiver || classification.isIterableReceiver || classification.isCollectionReceiver else { return false }
-        }
+        guard classification.isSequenceReceiver
+            || (!isComparatorSort && (classification.isIterableReceiver || classification.isCollectionReceiver))
+        else { return false }
         let candidates = collectExtensionCallCandidates(
             named: calleeName, memberLookupType: receiverType, isSuperCall: false,
             supertypeSymbols: [], ctx: ctx, locals: locals,

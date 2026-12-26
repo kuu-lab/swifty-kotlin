@@ -44,12 +44,6 @@ def encodeRepr : PhysicalRepr → UInt64
   | .int64Scalar => 0
   | .stringStructAggregate => 1
 
-def encodeField : StringField → UInt64
-  | .data => 0
-  | .length => 1
-  | .byteCount => 2
-  | .hash => 3
-
 theorem string_struct_uses_aggregate :
     physicalRepr true = .stringStructAggregate := rfl
 
