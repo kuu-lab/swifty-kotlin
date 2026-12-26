@@ -4221,6 +4221,40 @@ private fun caseIterableSetAlgebra() {
     val other: Iterable<String?> = listOf("a", null, "d", "a")
     val empty = emptyList<String?>()
     println(source.intersect(other = other))
+    for (mode in 0..3) {
+        val rhsCollection = mode % 2 == 0
+        val trace = mutableListOf<String>()
+        val leftValues = listOf<String?>("x", null, "x", "z")
+        val rightValues = listOf<String?>(null, "x")
+        val left: Iterable<String?> = object : Iterable<String?> {
+            override fun iterator(): Iterator<String?> {
+                trace.add("left iterator")
+                return leftValues.iterator()
+            }
+        }
+        val right: Iterable<String?> = if (rhsCollection) object : Collection<String?> {
+            override val size: Int get() { trace.add("right size"); return rightValues.size }
+            override fun isEmpty(): Boolean = rightValues.isEmpty()
+            override fun contains(element: String?): Boolean {
+                trace.add("contains:$element")
+                if (mode == 2 && element == null) error("membership")
+                return rightValues.contains(element)
+            }
+            override fun containsAll(elements: Collection<String?>): Boolean = rightValues.containsAll(elements)
+            override fun iterator(): Iterator<String?> {
+                trace.add("right iterator")
+                return rightValues.iterator()
+            }
+        } else object : Iterable<String?> {
+            override fun iterator(): Iterator<String?> {
+                trace.add("right iterator")
+                if (mode == 3) error("right acquisition")
+                return rightValues.iterator()
+            }
+        }
+        try { println("${left intersect right}:$trace") }
+        catch (e: IllegalStateException) { println("${e.message}:$trace") }
+    }
     println(source union other)
     println(source subtract other)
     println(source union empty)
