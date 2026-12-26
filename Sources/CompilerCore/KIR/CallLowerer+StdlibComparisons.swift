@@ -11,12 +11,13 @@ extension CallLowerer {
         instructions: inout [KIRInstruction]
     ) -> KIRExprID? {
         let callBinding = sema.bindings.callBindings[exprID]
-        guard let chosenCallee = callBinding?.chosenCallee,
-              chosenCallee != .invalid,
-              let chosenSymbol = sema.symbols.symbol(chosenCallee)
+        guard let callBinding,
+              callBinding.chosenCallee != .invalid,
+              let chosenSymbol = sema.symbols.symbol(callBinding.chosenCallee)
         else {
             return nil
         }
+        let chosenCallee = callBinding.chosenCallee
 
         let knownNames = KnownCompilerNames(interner: interner)
         let isStdlibComparisonsFn = chosenSymbol.fqName.count >= 3
@@ -54,41 +55,25 @@ extension CallLowerer {
             ?? sema.bindings.exprType(for: args[0].expr)
             ?? sema.types.intType
 
-        if args.count == 2 {
-            return lowerTwoArgComparison(
-                args: args,
-                comparisonOp: plan.predicate,
-                floatingPointRuntimeCallee: plan.floatingPointCallee,
-                boolType: boolType,
-                resultType: resultType,
-                ast: ast,
-                sema: sema,
-                arena: arena,
-                interner: interner,
-                propertyConstantInitializers: propertyConstantInitializers,
-                instructions: &instructions
-            )
-        } else {
-            return lowerThreeArgComparison(
-                args: args,
-                comparisonOp: plan.predicate,
-                floatingPointRuntimeCallee: plan.floatingPointCallee,
-                boolType: boolType,
-                resultType: resultType,
-                ast: ast,
-                sema: sema,
-                arena: arena,
-                interner: interner,
-                propertyConstantInitializers: propertyConstantInitializers,
-                instructions: &instructions
-            )
-        }
+        return lowerFixedComparison(
+            args: args,
+            comparisonOp: plan.predicate,
+            floatingPointRuntimeCallee: plan.floatingPointCallee,
+            boolType: boolType,
+            resultType: resultType,
+            ast: ast,
+            sema: sema,
+            arena: arena,
+            interner: interner,
+            propertyConstantInitializers: propertyConstantInitializers,
+            instructions: &instructions
+        )
     }
 
     private func lowerRemainingComparisonCallExpr(
         _ exprID: ExprID,
         args: [CallArgument],
-        callBinding: CallBinding?,
+        callBinding: CallBinding,
         chosenCallee: SymbolID,
         isMin: Bool,
         ast: ASTModule,
@@ -139,20 +124,6 @@ extension CallLowerer {
         let falseExpr = arena.appendExpr(.boolLiteral(false), type: boolType)
         instructions.append(.constValue(result: falseExpr, value: .boolLiteral(false)))
 
-        func selectCandidate(lhs: KIRExprID, rhs: KIRExprID, conditionExpr: KIRExprID) -> KIRExprID {
-            let useRightLabel = driver.ctx.makeLoopLabel()
-            let endLabel = driver.ctx.makeLoopLabel()
-            let resultExpr = arena.appendTemporary(type: resultType)
-
-            instructions.append(.jumpIfEqual(lhs: conditionExpr, rhs: falseExpr, target: useRightLabel))
-            instructions.append(.copy(from: lhs, to: resultExpr))
-            instructions.append(.jump(endLabel))
-            instructions.append(.label(useRightLabel))
-            instructions.append(.copy(from: rhs, to: resultExpr))
-            instructions.append(.label(endLabel))
-            return resultExpr
-        }
-
         enum ComparisonStrategy {
             case primitive
             case floatingPoint(runtimeCallee: InternedString)
@@ -169,9 +140,6 @@ extension CallLowerer {
         case .comparable:
             comparisonStrategy = .genericComparable
         case .comparator:
-            guard let callBinding else {
-                return nil
-            }
             guard let comparatorParamIndex = signature.parameterTypes.indices.last else {
                 return nil
             }
@@ -190,7 +158,7 @@ extension CallLowerer {
 
         if plan.foldFromRight {
             // The three-value maxOf overload compares the second and third values first.
-            let parameterMapping = callBinding?.parameterMapping ?? [:]
+            let parameterMapping = callBinding.parameterMapping
             comparisonArgIndices.sort { (parameterMapping[$0] ?? $0) > (parameterMapping[$1] ?? $1) }
         }
 
@@ -201,7 +169,7 @@ extension CallLowerer {
 
         for argIndex in comparisonArgIndices.dropFirst() {
             let candidateExpr = loweredArgIDs[argIndex]
-            let conditionExpr: KIRExprID
+            let comparisonOperands: (lhs: KIRExprID, rhs: KIRExprID)
             switch comparisonStrategy {
             case let .floatingPoint(runtimeCallee):
                 let newCurrent = arena.appendTemporary(type: resultType)
@@ -209,9 +177,7 @@ extension CallLowerer {
                 currentExpr = newCurrent
                 continue
             case .primitive:
-                conditionExpr = arena.appendTemporary(type: boolType
-                )
-                instructions.append(.binary(op: plan.predicate, lhs: candidateExpr, rhs: currentExpr, result: conditionExpr))
+                comparisonOperands = (candidateExpr, currentExpr)
             case .genericComparable:
                 let compareResultExpr = arena.appendTemporary(type: intType
                 )
@@ -221,14 +187,7 @@ extension CallLowerer {
                     result: compareResultExpr,
                     canThrow: false
                 ))
-                conditionExpr = arena.appendTemporary(type: boolType
-                )
-                instructions.append(.binary(
-                    op: plan.predicate,
-                    lhs: compareResultExpr,
-                    rhs: zeroExpr,
-                    result: conditionExpr
-                ))
+                comparisonOperands = (compareResultExpr, zeroExpr)
             case let .comparator(comparatorArgIndex):
                 let candidateType = sema.bindings.exprType(for: args[argIndex].expr) ?? resultType
                 let currentType = arena.exprType(currentExpr) ?? resultType
@@ -266,19 +225,20 @@ extension CallLowerer {
                     result: compareResultExpr,
                     canThrow: true
                 ))
-                conditionExpr = arena.appendTemporary(type: boolType
-                )
-                instructions.append(.binary(
-                    op: plan.predicate,
-                    lhs: compareResultExpr,
-                    rhs: zeroExpr,
-                    result: conditionExpr
-                ))
+                comparisonOperands = (compareResultExpr, zeroExpr)
             }
-            currentExpr = selectCandidate(
+            let conditionExpr = arena.appendTemporary(type: boolType)
+            instructions.append(.binary(
+                op: plan.predicate,
+                lhs: comparisonOperands.lhs,
+                rhs: comparisonOperands.rhs,
+                result: conditionExpr
+            ))
+            currentExpr = selectComparisonCandidate(
                 lhs: plan.foldFromRight ? currentExpr : candidateExpr,
                 rhs: plan.foldFromRight ? candidateExpr : currentExpr,
-                conditionExpr: conditionExpr
+                conditionExpr: conditionExpr, falseExpr: falseExpr,
+                resultType: resultType, arena: arena, instructions: &instructions
             )
         }
         return currentExpr
@@ -331,7 +291,29 @@ extension CallLowerer {
         }
     }
 
-    private func lowerTwoArgComparison(
+    private func selectComparisonCandidate(
+        lhs: KIRExprID,
+        rhs: KIRExprID,
+        conditionExpr: KIRExprID,
+        falseExpr: KIRExprID,
+        resultType: TypeID,
+        arena: KIRArena,
+        instructions: inout [KIRInstruction]
+    ) -> KIRExprID {
+        let useRightLabel = driver.ctx.makeLoopLabel()
+        let endLabel = driver.ctx.makeLoopLabel()
+        let resultExpr = arena.appendTemporary(type: resultType)
+
+        instructions.append(.jumpIfEqual(lhs: conditionExpr, rhs: falseExpr, target: useRightLabel))
+        instructions.append(.copy(from: lhs, to: resultExpr))
+        instructions.append(.jump(endLabel))
+        instructions.append(.label(useRightLabel))
+        instructions.append(.copy(from: rhs, to: resultExpr))
+        instructions.append(.label(endLabel))
+        return resultExpr
+    }
+
+    private func lowerFixedComparison(
         args: [CallArgument],
         comparisonOp: KIRBinaryOp,
         floatingPointRuntimeCallee: String?,
@@ -363,7 +345,31 @@ extension CallLowerer {
             instructions: &instructions
         )
 
+        let thirdExpr: KIRExprID?
+        if args.count == 2 {
+            thirdExpr = nil
+        } else {
+            thirdExpr = driver.lowerExpr(
+                args[2].expr,
+                ast: ast,
+                sema: sema,
+                arena: arena,
+                interner: interner,
+                propertyConstantInitializers: propertyConstantInitializers,
+                instructions: &instructions
+            )
+        }
+
         if let floatingPointRuntimeCallee {
+            if let thirdExpr {
+                let calleeID = interner.intern(floatingPointRuntimeCallee)
+                let tmp = arena.appendTemporary(type: resultType)
+                instructions.append(.call(callee: calleeID, arguments: [lhsExpr, rhsExpr], result: tmp, canThrow: false))
+                let result = arena.appendTemporary(type: resultType)
+                instructions.append(.call(callee: calleeID, arguments: [tmp, thirdExpr], result: result, canThrow: false))
+                return result
+            }
+
             let result = arena.appendTemporary(type: resultType)
             instructions.append(.call(
                 callee: interner.intern(floatingPointRuntimeCallee),
@@ -385,99 +391,17 @@ extension CallLowerer {
             result: conditionExpr
         ))
 
-        let useRightLabel = driver.ctx.makeLoopLabel()
-        let endLabel = driver.ctx.makeLoopLabel()
-        let result = arena.appendTemporary(type: resultType)
-
-        instructions.append(.jumpIfEqual(lhs: conditionExpr, rhs: falseExpr, target: useRightLabel))
-        instructions.append(.copy(from: lhsExpr, to: result))
-        instructions.append(.jump(endLabel))
-        instructions.append(.label(useRightLabel))
-        instructions.append(.copy(from: rhsExpr, to: result))
-        instructions.append(.label(endLabel))
-        return result
-    }
-
-    private func lowerThreeArgComparison(
-        args: [CallArgument],
-        comparisonOp: KIRBinaryOp,
-        floatingPointRuntimeCallee: String?,
-        boolType: TypeID,
-        resultType: TypeID,
-        ast: ASTModule,
-        sema: SemaModule,
-        arena: KIRArena,
-        interner: StringInterner,
-        propertyConstantInitializers: [SymbolID: KIRExprKind],
-        instructions: inout [KIRInstruction]
-    ) -> KIRExprID {
-        let aExpr = driver.lowerExpr(
-            args[0].expr,
-            ast: ast,
-            sema: sema,
-            arena: arena,
-            interner: interner,
-            propertyConstantInitializers: propertyConstantInitializers,
-            instructions: &instructions
+        let selected = selectComparisonCandidate(
+            lhs: lhsExpr, rhs: rhsExpr, conditionExpr: conditionExpr, falseExpr: falseExpr,
+            resultType: resultType, arena: arena, instructions: &instructions
         )
-        let bExpr = driver.lowerExpr(
-            args[1].expr,
-            ast: ast,
-            sema: sema,
-            arena: arena,
-            interner: interner,
-            propertyConstantInitializers: propertyConstantInitializers,
-            instructions: &instructions
+        guard let thirdExpr else { return selected }
+
+        let secondCondition = arena.appendTemporary(type: boolType)
+        instructions.append(.binary(op: comparisonOp, lhs: selected, rhs: thirdExpr, result: secondCondition))
+        return selectComparisonCandidate(
+            lhs: selected, rhs: thirdExpr, conditionExpr: secondCondition, falseExpr: falseExpr,
+            resultType: resultType, arena: arena, instructions: &instructions
         )
-        let cExpr = driver.lowerExpr(
-            args[2].expr,
-            ast: ast,
-            sema: sema,
-            arena: arena,
-            interner: interner,
-            propertyConstantInitializers: propertyConstantInitializers,
-            instructions: &instructions
-        )
-
-        if let floatingPointRuntimeCallee {
-            let calleeID = interner.intern(floatingPointRuntimeCallee)
-            let tmp = arena.appendTemporary(type: resultType)
-            instructions.append(.call(callee: calleeID, arguments: [aExpr, bExpr], result: tmp, canThrow: false))
-            let result = arena.appendTemporary(type: resultType)
-            instructions.append(.call(callee: calleeID, arguments: [tmp, cExpr], result: result, canThrow: false))
-            return result
-        }
-
-        let falseExpr = arena.appendExpr(.boolLiteral(false), type: boolType)
-        instructions.append(.constValue(result: falseExpr, value: .boolLiteral(false)))
-
-        let cond1 = arena.appendTemporary(type: boolType)
-        instructions.append(.binary(op: comparisonOp, lhs: aExpr, rhs: bExpr, result: cond1))
-
-        let useBLabel = driver.ctx.makeLoopLabel()
-        let afterFirstLabel = driver.ctx.makeLoopLabel()
-        let tmp = arena.appendTemporary(type: resultType)
-
-        instructions.append(.jumpIfEqual(lhs: cond1, rhs: falseExpr, target: useBLabel))
-        instructions.append(.copy(from: aExpr, to: tmp))
-        instructions.append(.jump(afterFirstLabel))
-        instructions.append(.label(useBLabel))
-        instructions.append(.copy(from: bExpr, to: tmp))
-        instructions.append(.label(afterFirstLabel))
-
-        let cond2 = arena.appendTemporary(type: boolType)
-        instructions.append(.binary(op: comparisonOp, lhs: tmp, rhs: cExpr, result: cond2))
-
-        let useCLabel = driver.ctx.makeLoopLabel()
-        let endLabel = driver.ctx.makeLoopLabel()
-        let result = arena.appendTemporary(type: resultType)
-
-        instructions.append(.jumpIfEqual(lhs: cond2, rhs: falseExpr, target: useCLabel))
-        instructions.append(.copy(from: tmp, to: result))
-        instructions.append(.jump(endLabel))
-        instructions.append(.label(useCLabel))
-        instructions.append(.copy(from: cExpr, to: result))
-        instructions.append(.label(endLabel))
-        return result
     }
 }

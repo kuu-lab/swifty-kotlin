@@ -351,17 +351,6 @@ structure PrefixScan where
   uniqueReversed : List Occurrence := []
   diagnosticsReversed : List Diagnostic := []
 
-def scanPrefix (site : ParameterSite) (entries : List Occurrence) : PrefixScan :=
-  entries.foldl (fun state entry =>
-    let (modifier, index) := entry
-    if isPropertyMarker modifier then
-      if acceptsPropertyMarker site then state
-      else { state with diagnosticsReversed := ⟨index, .valVar⟩ :: state.diagnosticsReversed }
-    else if state.seen.contains modifier then
-      { state with diagnosticsReversed := ⟨index, .repeated⟩ :: state.diagnosticsReversed }
-    else
-      { state with seen := modifier :: state.seen, uniqueReversed := entry :: state.uniqueReversed }) {}
-
 private def scanPrefixStep (site : ParameterSite) (state : PrefixScan) (entry : Occurrence) :
     PrefixScan :=
   let (modifier, index) := entry
@@ -372,6 +361,9 @@ private def scanPrefixStep (site : ParameterSite) (state : PrefixScan) (entry : 
     { state with diagnosticsReversed := ⟨index, .repeated⟩ :: state.diagnosticsReversed }
   else
     { state with seen := modifier :: state.seen, uniqueReversed := entry :: state.uniqueReversed }
+
+def scanPrefix (site : ParameterSite) (entries : List Occurrence) : PrefixScan :=
+  entries.foldl (scanPrefixStep site) {}
 
 private def scanPrefixFastGo (site : ParameterSite) :
     List Occurrence → PrefixScan → Nat → PrefixScan

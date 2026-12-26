@@ -378,9 +378,7 @@ extension CallTypeChecker {
             return sema.types.anyType
         }
 
-        if memberName == knownNames.getValue
-            || memberName == knownNames.getOrPut
-        {
+        if memberName == knownNames.getValue {
             if case let .classType(classType) = sema.types.kind(of: receiverElementType),
                classType.args.count >= 2
             {
@@ -1029,26 +1027,6 @@ extension CallTypeChecker {
             return (argumentIndex: 1, expectedType: expectedType)
         }
 
-        if memberName == knownNames.foldRight, argCount == 2 {
-            let expectedType = sema.types.make(.functionType(FunctionType(
-                params: [sema.types.anyType, sema.types.anyType],
-                returnType: sema.types.anyType,
-                isSuspend: false,
-                nullability: .nonNull
-            )))
-            return (argumentIndex: 1, expectedType: expectedType)
-        }
-
-        if memberName == knownNames.foldRightIndexed, argCount == 2 {
-            let expectedType = sema.types.make(.functionType(FunctionType(
-                params: [sema.types.intType, sema.types.anyType, sema.types.anyType],
-                returnType: sema.types.anyType,
-                isSuspend: false,
-                nullability: .nonNull
-            )))
-            return (argumentIndex: 1, expectedType: expectedType)
-        }
-
         if memberName == knownNames.reduceRight || memberName == knownNames.reduce || memberName == knownNames.reduceOrNull, argCount == 1 {
             let expectedType = sema.types.make(.functionType(FunctionType(
                 params: [sema.types.anyType, sema.types.anyType],
@@ -1103,26 +1081,6 @@ extension CallTypeChecker {
                 sema.types.anyType
             }
             return (argumentIndex: 0, expectedType: expectedType)
-        }
-
-        if argCount == 2, memberName == knownNames.getOrPut, isMutableMapReceiver {
-            let valueType: TypeID = if case let .classType(classType) = sema.types.kind(of: receiverElementType),
-                                       classType.args.count >= 2
-            {
-                switch classType.args[1] {
-                case let .invariant(t), let .out(t), let .in(t): t
-                case .star: sema.types.anyType
-                }
-            } else {
-                sema.types.anyType
-            }
-            let expectedType = sema.types.make(.functionType(FunctionType(
-                params: [],
-                returnType: valueType,
-                isSuspend: false,
-                nullability: .nonNull
-            )))
-            return (argumentIndex: 1, expectedType: expectedType)
         }
 
         if memberName == knownNames.getOrElse, !isMapReceiver, argCount == 2 {

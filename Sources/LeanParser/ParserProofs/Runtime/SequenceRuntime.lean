@@ -45,15 +45,24 @@ def run (input : Input) : Verdict :=
 
 end ParserProofs.Runtime.SequenceBuilderCallRewritePlan
 
-namespace ParserProofs.Runtime.SequenceBuilderExtensionElementTypesFFI
+namespace ParserProofs.Runtime.SequenceBuilderElementTypeScan
 
-@[export kswiftk_lean_sequence_builder_extension_element_types]
-def fromWords (builder : Nat) (words : Array Nat) : IO (Array Nat) := do
-  match ParserProofs.SequenceBuilderExtensionElementTypes.decodeEvents words.toList with
-  | some events => pure (ParserProofs.SequenceBuilderExtensionElementTypes.sequenceBuilderElementTypes builder events).toArray
-  | none => throw (IO.userError "Invalid sequence builder element inference input")
+structure Input where
+  words : Array UInt64
+  builder : UInt64
 
-end ParserProofs.Runtime.SequenceBuilderExtensionElementTypesFFI
+structure Result where
+  valid : Bool
+  elementTypes : Array UInt64
+
+-- @describe word ParserProofs.Runtime.SequenceBuilderElementTypeScan.run
+def run (input : Input) : Result :=
+  match ParserProofs.SequenceBuilderExtensionElementTypes.decodeEvents (input.words.toList.map UInt64.toNat) with
+  | some events =>
+    ⟨true, (ParserProofs.SequenceBuilderExtensionElementTypes.sequenceBuilderElementTypes input.builder.toNat events).map UInt64.ofNat |>.toArray⟩
+  | none => ⟨false, #[]⟩
+
+end ParserProofs.Runtime.SequenceBuilderElementTypeScan
 
 namespace ParserProofs.Runtime.SequenceFlatMapPlan
 

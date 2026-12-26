@@ -191,6 +191,137 @@ fun caseValueClassGenericDispatch(): String {
     return "${values.single().raw}|${values.map { it.raw }.single()}"
 }
 
+// KUU-2092: preserve the invariant and contravariant reproducer from Kotlin's
+// compiler/testData/codegen/ErasedGenericArgumentbox/bridges/test23.kt (Kotlin 2.3.10).
+open class ErasedGenericArgumentFoo(val x: Int)
+
+abstract class ErasedGenericArgumentBase<T> {
+    abstract fun bar(x: T)
+}
+
+class ErasedGenericArgumentDerived<T : ErasedGenericArgumentFoo> : ErasedGenericArgumentBase<T>() {
+    override fun bar(x: T) { }
+}
+
+abstract class ErasedGenericArgumentBase2<in T> {
+    abstract fun bar(x: T)
+}
+
+class ErasedGenericArgumentDerived2<in T : ErasedGenericArgumentFoo> : ErasedGenericArgumentBase2<T>() {
+    override fun bar(x: T) { }
+}
+
+fun ErasedGenericArgumentbox(): String {
+    val d = ErasedGenericArgumentDerived<ErasedGenericArgumentFoo>()
+    try {
+        val x = (d as ErasedGenericArgumentBase<Any>).bar(Any())
+        return "FAIL 1: $x"
+    } catch (e: ClassCastException) {}
+    val d2 = ErasedGenericArgumentDerived2<ErasedGenericArgumentFoo>()
+    try {
+        val x = (d2 as ErasedGenericArgumentBase2<Any>).bar(Any())
+        return "FAIL 2: $x"
+    } catch (e: ClassCastException) {}
+    return "OK"
+}
+
+fun caseErasedGenericArgument() {
+    println(ErasedGenericArgumentbox())
+}
+
+// KUU-3598: an unchecked Comparable<Any> cast must still dispatch through the
+// ErasedComparableArgumentFoo.compareTo bridge, which checks the erased argument against ErasedComparableArgumentFoo.
+class ErasedComparableArgumentFoo(val s: String) : Comparable<ErasedComparableArgumentFoo> {
+    override fun compareTo(other: ErasedComparableArgumentFoo) = s.compareTo(other.s)
+}
+
+fun caseErasedComparableArgument() {
+    val x = ErasedComparableArgumentFoo("1") as Comparable<Any>
+    try {
+        println("FAIL: ${x.compareTo(2)}")
+    } catch (e: ClassCastException) {
+        println("OK")
+    }
+    println(x.compareTo(ErasedComparableArgumentFoo("2")))
+}
+
+// KUU-2092: erased argument checks must precede the body and preserve valid calls.
+open class ErasedReferenceArgumentToken(val n: Int)
+class ErasedReferenceArgumentSubToken(n: Int) : ErasedReferenceArgumentToken(n)
+abstract class ErasedReferenceArgumentParent<T> { abstract fun accept(x: T) }
+class ErasedReferenceArgumentBounded<T : ErasedReferenceArgumentToken> : ErasedReferenceArgumentParent<T>() {
+    var calls = 0
+    override fun accept(x: T) { calls++ }
+}
+class ErasedReferenceArgumentChained<U : ErasedReferenceArgumentToken, T : U> : ErasedReferenceArgumentParent<T>() {
+    var calls = 0
+    override fun accept(x: T) { calls++ }
+}
+class ErasedReferenceArgumentUnbounded<T> : ErasedReferenceArgumentParent<T>() {
+    var calls = 0
+    override fun accept(x: T) { calls++ }
+}
+interface ErasedReferenceArgumentSink<T> { fun accept(first: T, second: T) }
+class ErasedReferenceArgumentNullableSink : ErasedReferenceArgumentSink<ErasedReferenceArgumentToken?> {
+    var calls = 0
+    override fun accept(first: ErasedReferenceArgumentToken?, second: ErasedReferenceArgumentToken?) { calls++ }
+}
+class ErasedReferenceArgumentStringSink : ErasedReferenceArgumentSink<String> {
+    var text = ""
+    override fun accept(first: String, second: String) { text = first + second }
+}
+
+fun caseErasedReferenceArgument() {
+    val bounded = ErasedReferenceArgumentBounded<ErasedReferenceArgumentSubToken>()
+    bounded.accept(ErasedReferenceArgumentSubToken(1))
+    val erased = bounded as ErasedReferenceArgumentParent<Any>
+    // Check the erased ErasedReferenceArgumentToken bound, not the receiver's ErasedReferenceArgumentSubToken argument.
+    erased.accept(ErasedReferenceArgumentToken(2))
+    erased.accept(ErasedReferenceArgumentSubToken(3))
+    try {
+        erased.accept(Any())
+        println("FAIL bounded")
+    } catch (e: ClassCastException) { println("bounded CCE") }
+    println(bounded.calls)
+
+    val chained = ErasedReferenceArgumentChained<ErasedReferenceArgumentToken, ErasedReferenceArgumentSubToken>()
+    val erasedChained = chained as ErasedReferenceArgumentParent<Any>
+    erasedChained.accept(ErasedReferenceArgumentToken(4))
+    try {
+        erasedChained.accept(Any())
+        println("FAIL chained")
+    } catch (e: ClassCastException) { println("chained CCE") }
+    println(chained.calls)
+
+    val unbounded = ErasedReferenceArgumentUnbounded<ErasedReferenceArgumentToken>()
+    (unbounded as ErasedReferenceArgumentParent<Any?>).accept(Any())
+    (unbounded as ErasedReferenceArgumentParent<Any?>).accept(null)
+    println(unbounded.calls)
+
+    val nullable = ErasedReferenceArgumentNullableSink()
+    val erasedNullable = nullable as ErasedReferenceArgumentSink<Any?>
+    erasedNullable.accept(null, ErasedReferenceArgumentToken(5))
+    erasedNullable.accept(ErasedReferenceArgumentSubToken(6), null)
+    try {
+        erasedNullable.accept(Any(), null)
+        println("FAIL first")
+    } catch (e: ClassCastException) { println("first CCE") }
+    try {
+        erasedNullable.accept(null, Any())
+        println("FAIL second")
+    } catch (e: ClassCastException) { println("second CCE") }
+    println(nullable.calls)
+
+    val strings = ErasedReferenceArgumentStringSink()
+    val erasedStrings = strings as ErasedReferenceArgumentSink<Any>
+    erasedStrings.accept("O", "K")
+    try {
+        erasedStrings.accept("bad", Any())
+        println("FAIL string")
+    } catch (e: ClassCastException) { println("string CCE") }
+    println(strings.text)
+}
+
 fun caseErasedComparableDispatch(): String {
     val bronze: Ranked = BronzeRank()
     val gold: Ranked = GoldRank()
@@ -702,7 +833,207 @@ private fun caseIntersectionSmartCastMemberDispatch() {
     println("[intersection_smartcast_member_dispatch] $result")
 }
 
+// KUU-2048: varargs must be packed once per entry, with ordinary call semantics.
+enum class Choice(val label: String, private vararg val targets: Int) {
+    EMPTY("empty"), ONE("one", 1), MANY("many", 1, 2, 3);
+    fun array(): IntArray = targets
+}
+
+enum class Words(vararg val words: String) {
+    EMPTY, ONE("one"), MANY("a", "b", "c"),
+    SPREAD(*arrayOf("s", "t")), NAMED(words = arrayOf("n", "m"))
+}
+
+enum class Boxes(vararg val items: Any) {
+    MIXED(7, "text", true)
+}
+
+enum class Defaults(val label: String, vararg val items: Int = intArrayOf(4, 5)) {
+    DEFAULT("default"), EMPTY("empty", *intArrayOf()),
+    SPREAD("spread", 1, *intArrayOf(2, 3), 4), NAMED(items = intArrayOf(6, 7), label = "named")
+}
+
+object SourceArrays {
+    val ints = intArrayOf(8, 9)
+    val words = arrayOf("u", "v")
+}
+enum class Copies(vararg val items: Int = SourceArrays.ints) {
+    DEFAULT, OTHER_DEFAULT, SPREAD(*SourceArrays.ints), NAMED(items = SourceArrays.ints)
+}
+enum class ReferenceCopies(vararg val items: String) {
+    SPREAD(*SourceArrays.words), NAMED(items = SourceArrays.words)
+}
+
+var calls = 0
+fun next(): Int { calls++; return calls }
+enum class Ordered(val first: Int, vararg val items: Int, val last: Int = first + items.size) {
+    A(next(), next(), next()), B(items = intArrayOf(next(), next()), first = next());
+    val snapshot = calls
+    init { println("init:$first:${items.size}:$last:$snapshot") }
+}
+
+private fun caseEnumEntryVarargConstructor() {
+    println(Choice.EMPTY.array().size)
+    println(Choice.ONE.array().joinToString())
+    val array = Choice.MANY.array()
+    println(array.joinToString())
+    println(array === Choice.MANY.array())
+    array[1] = 9
+    println(Choice.MANY.array().joinToString())
+    println(Words.EMPTY.words.size)
+    println(Words.ONE.words.joinToString())
+    println(Words.MANY.words.joinToString())
+    println(Words.SPREAD.words.joinToString())
+    println(Words.NAMED.words.joinToString())
+    println(Words.MANY.words === Words.MANY.words)
+    println(Boxes.MIXED.items.joinToString())
+    println(Defaults.DEFAULT.items.joinToString())
+    println(Defaults.EMPTY.items.size)
+    println(Defaults.SPREAD.items.joinToString())
+    println(Defaults.NAMED.items.joinToString())
+    println(Copies.DEFAULT.items === SourceArrays.ints)
+    println(Copies.DEFAULT.items === Copies.OTHER_DEFAULT.items)
+    println(Copies.SPREAD.items === SourceArrays.ints)
+    println(Copies.NAMED.items === SourceArrays.ints)
+    SourceArrays.ints[0] = 10
+    println(Copies.DEFAULT.items.joinToString())
+    println(Copies.SPREAD.items.joinToString())
+    println(Copies.NAMED.items.joinToString())
+    println(ReferenceCopies.SPREAD.items === SourceArrays.words)
+    println(ReferenceCopies.NAMED.items === SourceArrays.words)
+    println(calls)
+    println(Ordered.A.items.joinToString())
+    println(Ordered.B.items.joinToString())
+    println(Ordered.A.first)
+    println(Ordered.B.first)
+    println(calls)
+    println(Ordered.A.items === Ordered.A.items)
+}
+
+// KUU-3670 regression adapted from Kotlin 2.4.20 bridges/test20.kt.
+open class BridgeGetterA<T> {
+    val s: T = "zzz" as T
+}
+
+interface BridgeGetterC {
+    val s: String
+}
+
+class BridgeGetterB : BridgeGetterC, BridgeGetterA<String>()
+
+class BridgeGetterData(val x: Int)
+
+fun BridgeGetterbox(): String {
+    val b = BridgeGetterB()
+    try {
+        val s = (b as BridgeGetterA<BridgeGetterData>).s
+        return "FAIL: ${s.x}"
+    } catch (e: ClassCastException) {
+        return "OK"
+    }
+}
+
+fun caseBridgeGetter() {
+    println(BridgeGetterbox())
+}
+
+// KUU-3670 regression adapted from Kotlin 2.4.20 bridges/test21.kt.
+open class BridgeNullablePropertyBase<T> {
+    open var x: T? = null
+}
+
+open class BridgeNullablePropertyDerived : BridgeNullablePropertyBase<String>()
+
+class BridgeNullablePropertyData(val x: Int)
+
+fun BridgeNullablePropertygarble(d: BridgeNullablePropertyDerived) {
+    (d as BridgeNullablePropertyBase<BridgeNullablePropertyData>).x = BridgeNullablePropertyData(42)
+}
+
+fun BridgeNullablePropertybox(): String {
+    val d = BridgeNullablePropertyDerived()
+    BridgeNullablePropertygarble(d)
+    try {
+        val x = d.x
+        return "FAIL: ${x?.length}"
+    } catch (e: ClassCastException) {
+        return "OK"
+    }
+}
+
+fun caseBridgeNullableProperty() {
+    println(BridgeNullablePropertybox())
+}
+
+// KUU-3172 regression adapted from Kotlin 2.4.20 bridges/test22.kt.
+open class BridgePrimitiveBase<T> {
+    open fun foo(x: T): Int = 42
+}
+
+open class BridgePrimitiveDerived : BridgePrimitiveBase<Int>() {
+    override fun foo(x: Int) = x
+}
+
+class BridgePrimitiveData(val s: String)
+
+fun BridgePrimitivebox(): String {
+    val d = BridgePrimitiveDerived()
+    try {
+        val x = (d as BridgePrimitiveBase<BridgePrimitiveData>).foo(BridgePrimitiveData("zzz"))
+        return "FAIL: $x"
+    } catch (e: ClassCastException) {
+        return "OK"
+    }
+}
+
+fun caseBridgePrimitive() {
+    println(BridgePrimitivebox())
+}
+
+// KUU-3172: primitive parameters of generic-base overrides must checkcast
+// the erased argument in the dispatch bridge; wrong types must throw
+// ClassCastException while correct-type calls still dispatch.
+open class BridgeVariantsBase<T> { open fun foo(x: T): Int = 42 }
+open class BridgeVariantsLongB<T> { open fun foo(x: T): Long = 0L }
+class BridgeVariantsDLong : BridgeVariantsLongB<Long>() { override fun foo(x: Long) = x }
+class BridgeVariantsDBool : BridgeVariantsBase<Boolean>() { override fun foo(x: Boolean) = if (x) 1 else 0 }
+class BridgeVariantsDDouble : BridgeVariantsBase<Double>() { override fun foo(x: Double) = x.toInt() }
+class BridgeVariantsData(val s: String)
+
+fun BridgeVariantsbox(): String {
+    try {
+        (BridgeVariantsDLong() as BridgeVariantsLongB<BridgeVariantsData>).foo(BridgeVariantsData("a"))
+        return "FAIL-long"
+    } catch (e: ClassCastException) {}
+    try {
+        (BridgeVariantsDBool() as BridgeVariantsBase<BridgeVariantsData>).foo(BridgeVariantsData("b"))
+        return "FAIL-bool"
+    } catch (e: ClassCastException) {}
+    try {
+        (BridgeVariantsDDouble() as BridgeVariantsBase<BridgeVariantsData>).foo(BridgeVariantsData("c"))
+        return "FAIL-double"
+    } catch (e: ClassCastException) {}
+    val l: BridgeVariantsLongB<Long> = BridgeVariantsDLong()
+    if (l.foo(37L) != 37L) return "FAIL-dispatch-long"
+    val b: BridgeVariantsBase<Boolean> = BridgeVariantsDBool()
+    if (b.foo(true) != 1) return "FAIL-dispatch-bool"
+    return "OK"
+}
+
+fun caseBridgeVariants() {
+    println(BridgeVariantsbox())
+}
+
 fun main() {
+    println("[generic_property_getter_erasure]")
+    caseBridgeGetter()
+    println("[generic_nullable_property_erasure]")
+    caseBridgeNullableProperty()
+    println("[generic_primitive_vtable_argument]")
+    caseBridgePrimitive()
+    println("[generic_primitive_vtable_variants]")
+    caseBridgeVariants()
+
     println("[nested_generic_itable_dispatch]")
     caseNestedGenericItableDispatch()
     println("[custom_mutable_entry_interface_dispatch]")
@@ -723,6 +1054,12 @@ fun main() {
     println("[boxed_ulong_value_class_identity]")
     caseBoxedULongValueClassIdentity()
     println("[erased_comparable_dispatch] ${caseErasedComparableDispatch()}")
+    println("[erased_generic_argument_checks]")
+    caseErasedGenericArgument()
+    println("[erased_comparable_argument_checks]")
+    caseErasedComparableArgument()
+    println("[erased_reference_argument_controls]")
+    caseErasedReferenceArgument()
     caseStringSetterAbstractIntersectionAndEnum()
     caseNestedAbstractGenericStringDispatch()
     println("[anonymous_abstract_collection_inherited_members]")
@@ -753,6 +1090,8 @@ fun main() {
     caseEnumInterfaceDefaultAndCallableReference()
     caseGenericValueClassBoxing()
     caseIntersectionSmartCastMemberDispatch()
+    println("[enum_entry_vararg_constructor]")
+    caseEnumEntryVarargConstructor()
 }
 
 private interface GenericProbe {

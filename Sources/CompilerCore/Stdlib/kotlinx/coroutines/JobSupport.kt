@@ -21,7 +21,7 @@ public abstract class JobSupport(active: Boolean) : Job, ChildJob, ParentJob {
     // the public Job-family members are runtime bridges like on Job itself;
     // Kotlin bodies stay for source-level super calls.
     @KsSymbolName("__kk_job_parent")
-    public var parent: Job? = null
+    public final override var parent: Job? = null
         private set
 
     protected fun initParentJob(parent: Job?) {
