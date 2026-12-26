@@ -532,6 +532,13 @@ struct DeclarationPositionValidator {
         switch diagnostic {
         case .none:
             return
+        case .ordinaryExtensionInitializer:
+            diagnostics?.error(
+                "KSWIFTK-SEMA-EXTENSION-PROPERTY-INITIALIZER",
+                "Extension property cannot be initialized because it has no backing field.",
+                range: decl.initializer.flatMap(astArena.exprRange) ?? decl.range
+            )
+            return
         case .extensionNeedsAccessors:
             diagnostics?.error(
                 "KSWIFTK-SEMA-0425",
@@ -1243,7 +1250,7 @@ struct DeclarationPositionValidator {
         return plan.covered
     }
 
-    private func validateDuplicateTypeParamNames(_ typeParams: [TypeParamDecl], range: SourceRange) {
+    func validateDuplicateTypeParamNames(_ typeParams: [TypeParamDecl], range: SourceRange) {
         guard typeParams.count > 1 else { return }
         let input = DuplicateTypeParameterNamesInput(
             names: typeParams.map { UInt64(UInt32(bitPattern: $0.name.rawValue)) }
@@ -1382,10 +1389,15 @@ struct DeclarationPositionValidator {
         name == "of" || operatorConvention(name) != nil
     }
 
+    static func operatorRequiresAnyEqualsOverride(_ name: String) -> Bool {
+        operatorConvention(name)?.eligibility == .equals
+    }
+
     enum OperatorResultRequirement {
         case boolean
         case int
         case unit
+        case receiverSupertype
     }
 
     static func operatorResultRequirement(_ name: String) -> OperatorResultRequirement? {
@@ -1402,8 +1414,8 @@ struct DeclarationPositionValidator {
         case "setValue": (.setValue, nil)
         case "provideDelegate": (.provideDelegate, nil)
         case "invoke": (.invoke, nil)
-        case "inc": (.increment, nil)
-        case "dec": (.decrement, nil)
+        case "inc": (.increment, .receiverSupertype)
+        case "dec": (.decrement, .receiverSupertype)
         case "equals": (.equals, nil)
         case "hasNext": (.unary, .boolean)
         case "iterator", "next", "unaryPlus", "unaryMinus", "not", "inv":

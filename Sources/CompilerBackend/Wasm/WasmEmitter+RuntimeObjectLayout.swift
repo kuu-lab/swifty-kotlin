@@ -302,11 +302,73 @@ extension WasmRuntimeHelpers {
         code.localGet(output)
     }
 
+    /// The vararg ABI passes a backing ShortArray and a redundant count.
+    /// Native copies the actual carrier length, truncating each Short to Byte.
+    static func emitImmutableBlobBody(_ code: inout WasmCode, ctx: WasmModuleContext) {
+        let count = 2, output = 3, index = 4
+        code.localGet(0)
+        code.op(WasmOpcode.i64Eqz)
+        code.localGet(0)
+        code.i64Const(L.nullSentinel)
+        code.op(WasmOpcode.i64Eq)
+        code.op(WasmOpcode.i32Or)
+        code.openIf()
+        code.i64Const(0)
+        code.op(WasmOpcode.return)
+        code.end()
+        emitLoadAt(&code, baseLocal: 0, byteOffset: L.typeIDOffset)
+        code.i64Const(L.arrayTypeID)
+        code.op(WasmOpcode.i64Eq)
+        emitLoadAt(&code, baseLocal: 0, byteOffset: L.typeIDOffset)
+        code.i64Const(stableNominalTypeID("kotlin.ShortArray"))
+        code.op(WasmOpcode.i64Eq)
+        code.op(WasmOpcode.i32Or)
+        code.op(WasmOpcode.i32Eqz)
+        code.openIf()
+        code.i64Const(0)
+        code.op(WasmOpcode.return)
+        code.end()
+        emitLoadAt(&code, baseLocal: 0, byteOffset: L.metaOffset)
+        code.localTee(count)
+        emitHelperCall(&code, ctx: ctx, "kk_array_new", 1)
+        code.localSet(output)
+        emitStoreAtConst(&code, baseLocal: output, byteOffset: L.typeIDOffset,
+                         value: stableNominalTypeID("kotlin.native.ImmutableBlob"))
+        code.i64Const(0)
+        code.localSet(index)
+        code.openBlock()
+        code.openLoop()
+        code.localGet(index)
+        code.localGet(count)
+        code.op(WasmOpcode.i64GeU)
+        code.brIf(1)
+        code.localGet(output)
+        code.localGet(index)
+        code.localGet(0)
+        code.localGet(index)
+        emitHelperCall(&code, ctx: ctx, "kk_array_get_inbounds", 2)
+        code.i64Const(56)
+        code.op(WasmOpcode.i64Shl)
+        code.i64Const(56)
+        code.op(WasmOpcode.i64ShrS)
+        emitHelperCall(&code, ctx: ctx, "kk_array_set", 3)
+        code.op(WasmOpcode.drop)
+        code.localGet(index)
+        code.i64Const(1)
+        code.op(WasmOpcode.i64Add)
+        code.localSet(index)
+        code.br(0)
+        code.end()
+        code.end()
+        code.localGet(output)
+    }
+
     /// Native byte-array accessors read and write signed i64 byte slots in
     /// little-endian order. Like the Native nonthrowing ABI, invalid spans trap
     /// before any element is accessed or changed.
     static func emitNativeByteArrayIntegralBody(
-        _ code: inout WasmCode, byteCount: Int, signed: Bool, store: Bool
+        _ code: inout WasmCode, byteCount: Int, signed: Bool, store: Bool,
+        allowImmutableBlob: Bool = false
     ) {
         code.localGet(0)
         code.op(WasmOpcode.i64Eqz)
@@ -324,6 +386,14 @@ extension WasmRuntimeHelpers {
         code.i64Const(stableNominalTypeID("kotlin.ByteArray"))
         code.op(WasmOpcode.i64Eq)
         code.op(WasmOpcode.i32Or)
+        // Only the source ImmutableBlob.get bridge uses this read-only carrier.
+        // It must not make the typed setter family accept immutable objects.
+        if allowImmutableBlob {
+            emitLoadAt(&code, baseLocal: 0, byteOffset: L.typeIDOffset)
+            code.i64Const(stableNominalTypeID("kotlin.native.ImmutableBlob"))
+            code.op(WasmOpcode.i64Eq)
+            code.op(WasmOpcode.i32Or)
+        }
         code.op(WasmOpcode.i32Eqz)
         code.openIf()
         code.op(WasmOpcode.unreachable)
@@ -796,6 +866,26 @@ extension WasmRuntimeHelpers {
             code.end()
             code.end()
         }
+        // KClass metadata handles use a private storage tag. Preserve the
+        // class/interface edges needed by the source companionObject safe cast.
+        code.localGet(0)
+        code.i64Const(L.kclassTypeID)
+        code.op(WasmOpcode.i64Eq)
+        code.openIf()
+        for (index, target) in [
+            "kotlin.reflect.KClass", "kotlin.reflect.KClassifier",
+            "kotlin.reflect.KAnnotatedElement", "kotlin.reflect.KDeclarationContainer",
+        ].enumerated() {
+            code.localGet(1)
+            code.i64Const(stableNominalTypeID(target))
+            code.op(WasmOpcode.i64Eq)
+            if index != 0 { code.op(WasmOpcode.i32Or) }
+        }
+        code.openIf()
+        code.i64Const(1)
+        code.op(WasmOpcode.return)
+        code.end()
+        code.end()
         let pending = 2
         let edge = 3
         let current = 4

@@ -125,6 +125,30 @@ struct AccessorBackingFieldLeanTests {
 
 @Suite
 struct LateinitIsInitializedLeanTests {
+    @Test func rejectsMemberLateinitWithoutNonNullGenericBound() throws {
+        _ = try semaContext(from: """
+        class Unbounded<T> { lateinit var value: T }
+        class NullableBound<T: Any?> { lateinit var value: T }
+        class Chain<U, T: U> { lateinit var value: T }
+        class ExplicitNullable<T: Any> { lateinit var value: T? }
+        """, expecting: [
+            .error("KSWIFTK-SEMA-LATEINIT", containing: "property type must be non-null", count: 4),
+        ], includeStdlib: false)
+    }
+
+    @Test func permitsMemberLateinitWithNonNullGenericBound() throws {
+        _ = try semaContext(from: """
+        interface Marker
+        interface Another
+        class Bound<T: Any> { lateinit var value: T }
+        class NominalBound<T: Marker> { lateinit var value: T }
+        class Multi<T> where T: Marker?, T: Another { lateinit var value: T }
+        class Chain<U: Any, T: U> { lateinit var value: T }
+        class Concrete { lateinit var value: String }
+        fun <T: Any> local(input: T): T { lateinit var value: T; value = input; return value }
+        """, includeStdlib: false)
+    }
+
     @Test func acceptsSameFileAndEnclosingClass() throws {
         _ = try semaContext(from: """
         package flags
@@ -163,6 +187,34 @@ struct LateinitIsInitializedLeanTests {
         )
     }
 
+    @Test func rejectsDelegatedLateinitPropertiesButKeepsOrdinaryDelegation() throws {
+        let delegate = """
+        import kotlin.reflect.KProperty
+        class Delegate {
+            operator fun getValue(thisRef: Any?, property: KProperty<*>): String = ""
+            operator fun setValue(thisRef: Any?, property: KProperty<*>, value: String) {}
+        }
+        """
+        _ = try semaContext(from: delegate + """
+
+        lateinit var top: String by Delegate()
+        class Owner {
+            lateinit var item: String by Delegate()
+        }
+        """, expecting: [
+            .error("KSWIFTK-SEMA-LATEINIT", containing: "not allowed on delegated properties", count: 2),
+        ], includeStdlib: false)
+
+        _ = try semaContext(from: delegate + """
+
+        var top: String by Delegate()
+        class Owner {
+            var item: String by Delegate()
+            lateinit var text: String
+        }
+        """, includeStdlib: false)
+    }
+
     @Test func distinguishesValueAndNonLateinitLiteralDiagnostics() throws {
         _ = try semaContext(
             from: """
@@ -180,6 +232,35 @@ struct LateinitIsInitializedLeanTests {
         )
     }
 
+    @Test func rejectsDirectLateinitValueClassPropertiesWithoutRejectingReferenceOrGenericStorage() throws {
+        let marker = """
+        package kotlin.jvm
+        annotation class JvmInline
+        """
+        _ = try semaContext(from: [marker, """
+        import kotlin.jvm.JvmInline
+        @JvmInline value class Word(val value: Int)
+        @JvmInline value class Label(val value: String)
+        lateinit var top: Word
+        class Owner { lateinit var item: Label }
+        typealias Alias = Word
+        class Aliased { lateinit var item: Alias }
+        lateinit var nullable: Word?
+        """], expecting: [
+            .error("KSWIFTK-SEMA-LATEINIT", containing: "property types that are value classes", count: 4),
+            .error("KSWIFTK-SEMA-LATEINIT", containing: "property type must be non-null"),
+        ], includeStdlib: false)
+        _ = try semaContext(from: [marker, """
+        import kotlin.jvm.JvmInline
+        @JvmInline value class Word(val value: Int)
+        class Box(val value: Word)
+        lateinit var top: Box
+        class Owner<T: Any> { lateinit var item: T }
+        class Normal { lateinit var item: String }
+        class Generic<T: Word> { lateinit var item: T }
+        """], includeStdlib: false)
+    }
+
     @Test func preservesOrdinaryMemberResolution() throws {
         _ = try semaContext(from: """
         class Status {
@@ -189,6 +270,42 @@ struct LateinitIsInitializedLeanTests {
 
         fun noArguments(status: Status): Int = status.isInitialized()
         fun oneArgument(status: Status): Int = status.isInitialized(2)
+        """, includeStdlib: false)
+    }
+
+    @Test func rejectsCustomLateinitAccessorsButKeepsVisibilityOnlySetters() throws {
+        _ = try semaContext(from: """
+        lateinit var top: String
+            get() = "x"
+            set(value) {}
+        class Read {
+            lateinit var x: String
+                get() = "x"
+        }
+        class Write {
+            lateinit var x: String
+                set(value) { field = value }
+        }
+        class Both {
+            lateinit var x: String
+                get() = "x"
+                set(value) {}
+        }
+        """, expecting: [
+            .error("KSWIFTK-SEMA-LATEINIT", containing: "custom getter or setter", count: 4),
+        ], includeStdlib: false)
+
+        _ = try semaContext(from: """
+        lateinit var top: String
+        class Plain {
+            lateinit var x: String
+                private set
+            fun assign(input: String) { x = input }
+        }
+        open class Protected {
+            lateinit var x: String
+                protected set
+        }
         """, includeStdlib: false)
     }
 

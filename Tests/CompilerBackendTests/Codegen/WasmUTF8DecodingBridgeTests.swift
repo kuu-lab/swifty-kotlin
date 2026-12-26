@@ -4,8 +4,8 @@ import Foundation
 import Testing
 
 extension WasmCodegenTests {
-    @Test
-    func decodeToStringRangePreservesJDKReplacementAndStrictExceptions() throws {
+    @Test(arguments: [false, true])
+    func decodeToStringRangePreservesJDKReplacementAndStrictExceptions(cinterop: Bool) throws {
         let arena = KIRArena(), type = TypeSystem().anyType
         let lastError = SymbolID(rawValue: 80)
         var declarations = [arena.appendDecl(.global(KIRGlobal(symbol: lastError, type: type)))]
@@ -16,7 +16,7 @@ extension WasmCodegenTests {
             ))))
         }
         let wrappers: [(name: String, callee: String, arity: Int, canThrow: Bool)] = [
-            ("decode", "__kk_bytearray_decodeToString_range_throw", 4, true),
+            ("decode", cinterop ? "__kk_byteArray_toKString" : "__kk_bytearray_decodeToString_range_throw", 4, true),
             ("array", "kk_array_new", 1, false),
             ("set", "kk_array_set", 3, false),
             ("typeID", "kk_object_type_id", 1, false),
@@ -358,6 +358,48 @@ extension WasmCodegenTests {
         18,2,3:65533|ERR:java.nio.charset.MalformedInputException:Input length = 1
         18,3,3:|
         """ + "\n"
-        #expect(output.stdout == expected)
+        if cinterop {
+            // 29 intentionally different rows from the actual Native CInterop
+            // bridge: Swift maximal-subpart replacement, fixed strict error
+            // message, and strict-only initial BOM consumption.
+            let overrides: [String: String] = [
+            "3,0,2": "3,0,2:65533|ERR:java.nio.charset.MalformedInputException:Input length = 1",
+            "4,0,2": "4,0,2:65533|ERR:java.nio.charset.MalformedInputException:Input length = 1",
+            "4,0,3": "4,0,3:65533|ERR:java.nio.charset.MalformedInputException:Input length = 1",
+            "5,0,3": "5,0,3:97,65533|ERR:java.nio.charset.MalformedInputException:Input length = 1",
+            "5,0,4": "5,0,4:97,65533|ERR:java.nio.charset.MalformedInputException:Input length = 1",
+            "5,1,3": "5,1,3:65533|ERR:java.nio.charset.MalformedInputException:Input length = 1",
+            "5,1,4": "5,1,4:65533|ERR:java.nio.charset.MalformedInputException:Input length = 1",
+            "7,0,2": "7,0,2:65533|ERR:java.nio.charset.MalformedInputException:Input length = 1",
+            "8,0,2": "8,0,2:65533|ERR:java.nio.charset.MalformedInputException:Input length = 1",
+            "8,0,3": "8,0,3:65533,65|ERR:java.nio.charset.MalformedInputException:Input length = 1",
+            "9,0,2": "9,0,2:65533,65533|ERR:java.nio.charset.MalformedInputException:Input length = 1",
+            "9,0,3": "9,0,3:65533,65533,65533|ERR:java.nio.charset.MalformedInputException:Input length = 1",
+            "10,0,2": "10,0,2:65533,65533|ERR:java.nio.charset.MalformedInputException:Input length = 1",
+            "10,0,3": "10,0,3:65533,65533,65|ERR:java.nio.charset.MalformedInputException:Input length = 1",
+            "11,0,2": "11,0,2:65533,65533|ERR:java.nio.charset.MalformedInputException:Input length = 1",
+            "11,0,3": "11,0,3:65533,65533,65533|ERR:java.nio.charset.MalformedInputException:Input length = 1",
+            "11,0,4": "11,0,4:65533,65533,65533,65533|ERR:java.nio.charset.MalformedInputException:Input length = 1",
+            "11,0,5": "11,0,5:65533,65533,65533,65533,65533|ERR:java.nio.charset.MalformedInputException:Input length = 1",
+            "11,0,6": "11,0,6:65533,65533,65533,65533,65533,65533|ERR:java.nio.charset.MalformedInputException:Input length = 1",
+            "11,1,5": "11,1,5:65533,65533,65533,65533|ERR:java.nio.charset.MalformedInputException:Input length = 1",
+            "11,1,6": "11,1,6:65533,65533,65533,65533,65533|ERR:java.nio.charset.MalformedInputException:Input length = 1",
+            "11,2,5": "11,2,5:65533,65533,65533|ERR:java.nio.charset.MalformedInputException:Input length = 1",
+            "11,2,6": "11,2,6:65533,65533,65533,65533|ERR:java.nio.charset.MalformedInputException:Input length = 1",
+            "11,3,5": "11,3,5:65533,65533|ERR:java.nio.charset.MalformedInputException:Input length = 1",
+            "11,3,6": "11,3,6:65533,65533,65533|ERR:java.nio.charset.MalformedInputException:Input length = 1",
+            "17,0,2": "17,0,2:65533|ERR:java.nio.charset.MalformedInputException:Input length = 1",
+            "17,0,3": "17,0,3:65279|",
+            "17,0,4": "17,0,4:65279,0|0",
+            "18,0,2": "18,0,2:65533|ERR:java.nio.charset.MalformedInputException:Input length = 1",
+            ]
+            let cinteropExpected = expected.split(separator: "\n").map { row in
+                let key = String(row.prefix(while: { $0 != ":" }))
+                return overrides[key] ?? String(row)
+            }.joined(separator: "\n") + "\n"
+            #expect(output.stdout == cinteropExpected)
+        } else {
+            #expect(output.stdout == expected)
+        }
     }
 }

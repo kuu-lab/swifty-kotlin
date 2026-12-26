@@ -18,6 +18,30 @@ struct RuntimeNativeConcurrentTopLevelTests {
     }
 
     @Test
+    func liveHandleCastsPreserveNilWrongKindAndFutureState() {
+        let wrongKind = registerRuntimeObject(RuntimeStringBox("not a worker or future"))
+        for handle in [0, wrongKind] {
+            #expect(kk_future_is_ready(handle) == 0)
+            #expect(kk_future_getState(handle) == 0)
+            #expect(__kk_native_concurrent_wait_worker_termination(handle) == 0)
+            #expect(kk_worker_process_queue(handle) == 0)
+            #expect(kk_worker_park(handle, 0, 0) == 0)
+            #expect(kk_worker_platform_thread_id(handle) == 0)
+            #expect(kk_worker_execute_after(handle, 0, 0, 0) == 0)
+        }
+
+        let future = kk_future_new()
+        #expect(kk_future_is_ready(future) == 0)
+        #expect(kk_future_getState(future) == 1)
+        _ = kk_future_complete(future, 42)
+        #expect(kk_future_is_ready(future) == 1)
+        #expect(kk_future_getState(future) == 2)
+        #expect(kk_future_consume(future) == 42)
+        #expect(kk_future_is_ready(future) == 1)
+        #expect(kk_future_getState(future) == 0)
+    }
+
+    @Test
     func consumeFutureBridgeIsOneShot() {
         let future = kk_future_new()
         _ = kk_future_complete(future, 42)
@@ -93,6 +117,37 @@ struct RuntimeNativeConcurrentTopLevelTests {
     }
 
     @Test
+    func workerIDsRemainStableAcrossActiveRegistryRemoval() {
+        let first = __kk_native_concurrent_start_worker(1, 0)
+        let second = __kk_native_concurrent_start_worker(1, 0)
+        defer {
+            _ = __kk_native_concurrent_terminate_worker(second)
+            _ = __kk_native_concurrent_wait_worker_termination(second)
+        }
+        #expect(first != 0)
+        #expect(second != 0)
+        #expect(first != second)
+        let firstID = kk_worker_id(first)
+        let secondID = kk_worker_id(second)
+        #expect(firstID > 0)
+        #expect(secondID > 0)
+        #expect(firstID != secondID)
+        #expect(kk_worker_id(first) == firstID)
+        #expect(kk_worker_id(second) == secondID)
+        let firstPointer = kk_cpointer_new(firstID)
+        let secondPointer = kk_cpointer_new(secondID)
+        #expect(__kk_native_concurrent_worker_from_cpointer(firstPointer) == first)
+        #expect(__kk_native_concurrent_worker_from_cpointer(secondPointer) == second)
+
+        _ = __kk_native_concurrent_terminate_worker(first)
+        _ = __kk_native_concurrent_wait_worker_termination(first)
+        #expect(kk_worker_id(first) == firstID)
+        #expect(kk_worker_id(second) == secondID)
+        #expect(__kk_native_concurrent_worker_from_cpointer(firstPointer) == 0)
+        #expect(__kk_native_concurrent_worker_from_cpointer(secondPointer) == second)
+    }
+
+    @Test
     func workerLifecycleBridgesTerminateAndWait() {
         let name = registerRuntimeObject(RuntimeStringBox("top-level-worker"))
         let worker = __kk_native_concurrent_start_worker(1, name)
@@ -153,6 +208,55 @@ private final class ThreadLocalBackgroundValueBox: @unchecked Sendable {
     }
 }
 
+// These contexts contain only inert test identities and scalar values. They
+// exercise production transitions without touching the singleton or test gate.
+@Suite
+struct RuntimeThreadLocalStateContextTests {
+    @Test(arguments: [0, 42, runtimeNullSentinelInt])
+    func independentContextsKeepSameKeysAndOwnerRetirementSeparate(value: Int) {
+        let firstOwner = NSObject()
+        let secondOwner = NSObject()
+        let owner = ObjectIdentifier(firstOwner)
+        let otherOwner = ObjectIdentifier(secondOwner)
+        withExtendedLifetime((firstOwner, secondOwner)) {
+            var first = ThreadLocalState()
+            var second = ThreadLocalState()
+            let receiver: UInt = 1
+            let otherReceiver: UInt = 2
+
+            #expect(first.value(receiver: receiver, owner: owner) == nil)
+            first.store(receiver: receiver, owner: owner, value: value)
+            first.store(receiver: receiver, owner: otherOwner, value: 17)
+            first.store(receiver: otherReceiver, owner: owner, value: 23)
+            second.store(receiver: receiver, owner: owner, value: 101)
+            second.store(receiver: otherReceiver, owner: owner, value: 102)
+            #expect(first.value(receiver: receiver, owner: owner) == value)
+            #expect(second.value(receiver: receiver, owner: owner) == 101)
+            #expect(first.threadLocalReceiversByOwner[owner] == Set([receiver, otherReceiver]))
+
+            first.store(receiver: otherReceiver, owner: owner, value: 24)
+            #expect(first.value(receiver: otherReceiver, owner: owner) == 24)
+            for _ in 0..<2 { first.remove(receiver: otherReceiver, owner: owner) }
+            #expect(first.threadLocalValues[otherReceiver] == nil)
+            #expect(first.threadLocalReceiversByOwner[owner] == Set([receiver]))
+            #expect(second.value(receiver: otherReceiver, owner: owner) == 102)
+
+            for _ in 0..<2 { first.retireOwner(owner) }
+            #expect(first.value(receiver: receiver, owner: owner) == nil)
+            #expect(first.value(receiver: receiver, owner: otherOwner) == 17)
+            #expect(first.threadLocalReceiversByOwner[owner] == nil)
+            #expect(first.threadLocalReceiversByOwner[otherOwner] == Set([receiver]))
+            #expect(second.value(receiver: receiver, owner: owner) == 101)
+            #expect(second.threadLocalReceiversByOwner[owner] == Set([receiver, otherReceiver]))
+
+            first.remove(receiver: receiver, owner: otherOwner)
+            #expect(first.threadLocalValues.isEmpty && first.threadLocalReceiversByOwner.isEmpty)
+            second.retireOwner(owner)
+            #expect(second.threadLocalValues.isEmpty && second.threadLocalReceiversByOwner.isEmpty)
+        }
+    }
+}
+
 @Suite(.runtimeIsolation(.gcAndThreadLocal))
 struct RuntimeThreadLocalTests {
     @Test func removeClearsCurrentThreadValue() {
@@ -162,6 +266,36 @@ struct RuntimeThreadLocalTests {
         #expect(__kk_thread_local_remove(receiver) == 0)
         #expect(__kk_thread_local_has_value(receiver) == 0)
         #expect(__kk_thread_local_value(receiver) == runtimeNullSentinelInt)
+    }
+
+    @Test func repeatedRemovalKeepsOtherReceiverAndCleansBothIndexes() throws {
+        let first = __kk_thread_local_new()
+        let second = __kk_thread_local_new()
+        let firstKey = UInt(bitPattern: first)
+        let secondKey = UInt(bitPattern: second)
+        _ = __kk_thread_local_store(first, 100)
+        _ = __kk_thread_local_store(second, 200)
+        let owner = try #require(runtimeStorage.withThreadLocalLock { state in
+            state.threadLocalValues[firstKey]?.keys.first
+        })
+        for _ in 0..<2 {
+            #expect(__kk_thread_local_remove(first) == 0)
+            #expect(__kk_thread_local_has_value(first) == 0)
+            #expect(__kk_thread_local_value(first) == runtimeNullSentinelInt)
+            #expect(__kk_thread_local_value(second) == 200)
+            runtimeStorage.withThreadLocalLock { state in
+                #expect(state.threadLocalValues[firstKey] == nil)
+                #expect(state.threadLocalValues[secondKey]?[owner] == 200)
+                #expect(state.threadLocalReceiversByOwner[owner]?.contains(firstKey) == false)
+                #expect(state.threadLocalReceiversByOwner[owner]?.contains(secondKey) == true)
+            }
+        }
+        #expect(__kk_thread_local_remove(second) == 0)
+        runtimeStorage.withThreadLocalLock { state in
+            #expect(state.threadLocalValues[firstKey] == nil)
+            #expect(state.threadLocalValues[secondKey] == nil)
+            #expect(state.threadLocalReceiversByOwner[owner] == nil)
+        }
     }
 
     @Test func removingValueReleasesItsGCRoot() {

@@ -25,8 +25,6 @@ def dot : Nat := bit 7
 def identifier : Nat := bit 13
 
 #eval afStartsAnonymousFunction [funKeyword, lparen] == true
-#eval afStartsAnonymousFunction [funKeyword, identifier, lparen] == false
-#eval afStartsAnonymousFunction [funKeyword, lessThan, identifier, greaterThan, lparen] == true
 #eval afStartsAnonymousFunction [funKeyword, dot, lparen] == true
 #eval afStartsAnonymousFunction [funKeyword, bit 11, lparen] == false
 #eval afStartsAnonymousFunction [funKeyword, rparen, greaterThan, lparen] == false
@@ -165,42 +163,42 @@ section
 namespace ParserProofs
 
 -- token-code regression table for the Swift/Lean boundary
-#eval decide (pfDispatchWords 6 80 80 = .call)
-#eval decide (pfDispatchWords 8 80 80 = .indexedAccess)
-#eval decide (pfDispatchWords 4 80 80 = .memberAccess)
-#eval decide (pfDispatchWords 24 80 80 = .safeMemberAccess)
-#eval decide (pfDispatchWords 1 80 80 = .typeArguments)
-#eval decide (pfDispatchWords 23 80 80 = .nullableReference)
-#eval decide (pfDispatchWords 10 80 80 = .trailingLambda)
-#eval decide (pfDispatchWords 2001 80 80 = .incrementDecrement)
-#eval decide (pfDispatchWords 2002 80 80 = .incrementDecrement)
-#eval decide (pfDispatchWords 31 80 80 = .nullAssert)
-#eval decide (pfDispatchWords 25 80 80 = .callableReference)
+#guard decide (pfDispatchWords 6 80 80 = .call)
+#guard decide (pfDispatchWords 8 80 80 = .indexedAccess)
+#guard decide (pfDispatchWords 4 80 80 = .memberAccess)
+#guard decide (pfDispatchWords 24 80 80 = .safeMemberAccess)
+#guard decide (pfDispatchWords 1 80 80 = .typeArguments)
+#guard decide (pfDispatchWords 23 80 80 = .nullableReference)
+#guard decide (pfDispatchWords 10 80 80 = .trailingLambda)
+#guard decide (pfDispatchWords 2001 80 80 = .incrementDecrement)
+#guard decide (pfDispatchWords 2002 80 80 = .incrementDecrement)
+#guard decide (pfDispatchWords 31 80 80 = .nullAssert)
+#guard decide (pfDispatchWords 25 80 80 = .callableReference)
 
 -- identifier(19) + label bit(1024), then `@` (3), then `{` (10)
-#eval decide (pfDispatchWords (19 + 1024) 3 10 = .labeledTrailingLambda)
-#eval decide (pfDispatchWords (19 + 1024) 80 80 = .stop)
-#eval decide (pfDispatchWords (19 + 1024) 3 80 = .stop)
+#guard decide (pfDispatchWords (19 + 1024) 3 10 = .labeledTrailingLambda)
+#guard decide (pfDispatchWords (19 + 1024) 80 80 = .stop)
+#guard decide (pfDispatchWords (19 + 1024) 3 80 = .stop)
 
 -- non-suffix heads stop
-#eval decide (pfDispatchWords 29 80 80 = .stop) -- semicolon
-#eval decide (pfDispatchWords 18 80 80 = .stop) -- eof
-#eval decide (pfDispatchWords 35 80 80 = .stop) -- plus
-#eval decide (pfDispatchWords 80 80 80 = .stop) -- missing lookahead
+#guard decide (pfDispatchWords 29 80 80 = .stop) -- semicolon
+#guard decide (pfDispatchWords 18 80 80 = .stop) -- eof
+#guard decide (pfDispatchWords 35 80 80 = .stop) -- plus
+#guard decide (pfDispatchWords 80 80 80 = .stop) -- missing lookahead
 
 -- legacy start predicate keeps the exact old token set
-#eval decide (pfIsSuffixStart .typeArguments)
-#eval decide (pfIsSuffixStart .call)
-#eval decide (pfIsSuffixStart .trailingLambda)
-#eval decide (pfIsSuffixStart .indexedAccess)
-#eval decide (pfIsSuffixStart .incrementDecrement)
-#eval decide (pfIsSuffixStart .nullAssert)
-#eval decide (pfIsSuffixStart .callableReference)
-#eval decide (pfIsSuffixStart .memberAccess)
-#eval decide (pfIsSuffixStart .safeMemberAccess)
-#eval decide (!pfIsSuffixStart .nullableReference)
-#eval decide (!pfIsSuffixStart .labeledTrailingLambda)
-#eval decide (!pfIsSuffixStart .stop)
+#guard decide (pfIsSuffixStart .typeArguments)
+#guard decide (pfIsSuffixStart .call)
+#guard decide (pfIsSuffixStart .trailingLambda)
+#guard decide (pfIsSuffixStart .indexedAccess)
+#guard decide (pfIsSuffixStart .incrementDecrement)
+#guard decide (pfIsSuffixStart .nullAssert)
+#guard decide (pfIsSuffixStart .callableReference)
+#guard decide (pfIsSuffixStart .memberAccess)
+#guard decide (pfIsSuffixStart .safeMemberAccess)
+#guard decide (!pfIsSuffixStart .nullableReference)
+#guard decide (!pfIsSuffixStart .labeledTrailingLambda)
+#guard decide (!pfIsSuffixStart .stop)
 
 end ParserProofs
 

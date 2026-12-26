@@ -12,6 +12,31 @@ AUDIT = pathlib.Path(__file__).resolve().parents[1] / "validate_jvm_stdlib.py"
 
 
 class RuntimeLinkageAuditTests(unittest.TestCase):
+    def test_method_reference_owner_kind(self):
+        target = self.root / "Shape.java"
+        runner = self.root / "Runner.java"
+        runner.write_text("public class Runner { public static void main(String[] args) { System.out.println(kotlin.probe.Shape.value()); } }")
+        sources = {
+            "class": "package kotlin.probe; public class Shape { public static int value() { return 42; } }",
+            "interface": "package kotlin.probe; public interface Shape { public static int value() { return 42; } }",
+        }
+        for expected, replacement in (("class", "interface"), ("interface", "class")):
+            with self.subTest(expected=expected):
+                target.write_text(sources[expected])
+                self.compile(target, runner)
+                actual = subprocess.run(["java", "-cp", str(self.root), "Runner"], capture_output=True, text=True)
+                self.assertEqual(actual.returncode, 0, actual.stderr)
+                self.assertEqual(actual.stdout.strip(), "42")
+                self.assertEqual(self.audit().returncode, 0)
+                target.write_text(sources[replacement])
+                self.compile(target)
+                actual = subprocess.run(["java", "-cp", str(self.root), "Runner"], capture_output=True, text=True)
+                self.assertNotEqual(actual.returncode, 0)
+                self.assertIn("IncompatibleClassChangeError", actual.stderr)
+                result = self.audit()
+                self.assertEqual(result.returncode, 1)
+                self.assertIn(f"method reference expects {expected} kotlin/probe/Shape.value()I", result.stderr)
+
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory()
         self.addCleanup(self.temporary.cleanup)
@@ -156,6 +181,44 @@ public class JDKChild implements java.util.Comparator<String> {
 
     def audit(self):
         return subprocess.run([sys.executable, str(AUDIT), str(self.root)], capture_output=True, text=True)
+
+    def test_binary_name_must_match_classpath_entry(self):
+        # Supplementary names are valid JVM class names. Use the decoded
+        # binary name, not lossy UTF-8 replacement or a filename heuristic.
+        source = self.root / "𐐀.java"
+        source.write_text("package kotlin.probe; public class 𐐀 { public static int value() { return 42; } }")
+        consumer = self.root / "EntryConsumer.java"
+        consumer.write_text("public class EntryConsumer { public static void main(String[] args) { System.out.println(kotlin.probe.𐐀.value()); } }")
+        self.compile(source, consumer)
+        proper = self.root / "kotlin/probe/𐐀.class"
+        wrong = self.root / "wrong/𐐀.class"
+        wrong.parent.mkdir()
+        def jar(name):
+            artifact = self.root / name
+            with zipfile.ZipFile(artifact, "w") as archive:
+                for path in sorted(self.root.rglob("*.class")):
+                    archive.write(path, path.relative_to(self.root).as_posix())
+            return artifact
+        def audit(path):
+            return subprocess.run([sys.executable, str(AUDIT), str(path)], capture_output=True, text=True)
+        def run(path):
+            return subprocess.run(["java", "-cp", str(path), "EntryConsumer"], capture_output=True, text=True)
+        good = jar("good.jar")
+        for path in (self.root, good):
+            self.assertEqual(audit(path).returncode, 0)
+            runtime = run(path)
+            self.assertEqual(runtime.returncode, 0, runtime.stderr)
+            self.assertEqual(runtime.stdout.strip(), "42")
+        proper.rename(wrong)
+        misplaced = jar("misplaced.jar")
+        for path in (self.root, misplaced):
+            runtime = run(path)
+            self.assertNotEqual(runtime.returncode, 0)
+            self.assertIn("NoClassDefFoundError", runtime.stderr)
+            result = audit(path)
+            with self.subTest(path=path):
+                self.assertEqual(result.returncode, 1, result.stdout)
+                self.assertIn("class entry 'wrong/𐐀.class' does not match binary name 'kotlin/probe/𐐀.class'", result.stderr)
 
     def test_string_literals_and_real_inherited_jdk_methods(self):
         result = self.audit()

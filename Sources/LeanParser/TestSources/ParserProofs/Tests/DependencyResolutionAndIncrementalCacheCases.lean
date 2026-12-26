@@ -3,6 +3,7 @@ import ParserProofs.Contracts.IncrementalBuildKeyProofs
 import ParserProofs.IncrementalCache
 import ParserProofs.LinkageAndOverridePlans
 import ParserProofs.Maven
+import ParserProofs.Runtime.ArtifactCacheLifecycleRuntime
 import ParserProofs.Runtime.IncrementalCachePlanningRuntime
 import ParserProofs.Runtime.IncrementalCacheRuntime
 import ParserProofs.Runtime.MavenRuntime
@@ -40,6 +41,16 @@ example : mrSelect #[request [3], request [1] true, request [2] true, request [2
 example : mrSelect #[request [1], request [1]] = some 0 := by decide
 example : mrSelect #[request [0], request [1], request [1]] = some 1 := by decide
 
+private def wireSelect (words : Array UInt64) : UInt64 × UInt64 :=
+  let result := Runtime.MavenRequests.run ⟨words⟩
+  (result.valid, result.position)
+
+#guard wireSelect #[2, 0, 2, 0, 1, 0, 2, 0, 2] == (1, 1)
+#guard wireSelect #[2, 1, 2, 1, 255, 0, 2, 0, 2] == (1, 0)
+#guard wireSelect #[1, 0, 2, 1, 256] == (0, 0)
+#guard wireSelect #[1, 0, 1, 0] == (0, 0)
+#guard wireSelect #[1, 0, 0, 0] == (0, 0)
+
 end ParserProofs.Tests.MavenRequests
 end
 
@@ -61,48 +72,22 @@ theorem knownQualifierRanks :
       fun word => qualifierRank word.toUTF8.data.toList) = [0, 2, 3, 4, 5, 6, 7] := by
   decide
 
-private theorem comparePart_swap (left right : Part) :
-    (comparePart left right).swap = comparePart right left := by
-  cases left <;> cases right <;> simp only [comparePart, Ordering.swap_then]
-  · exact Nat.compare_swap _ _
-  · rfl
-  · rfl
-  · rw [Nat.compare_swap, ← Std.OrientedOrd.eq_swap]
+private def wireCompare (words : Array UInt64) : UInt64 × UInt64 :=
+  let result := Runtime.MavenVersion.run ⟨words⟩
+  (result.valid, result.comparison)
 
-private theorem comparePart_eq (left right : Part) :
-    comparePart left right = .eq ↔ left = right := by
-  cases left <;> cases right <;>
-    simp [comparePart, Ordering.then_eq_eq]
-  exact congrArg qualifierRank
-
-private theorem compareVersion_cons (left right : Part) (leftRest rightRest : List Part) :
-    compareVersion (left :: leftRest) (right :: rightRest) =
-      (comparePart left right).then (compareVersion leftRest rightRest) := by
-  cases order : comparePart left right <;> simp [compareVersion, order, Ordering.then]
-
-theorem compareVersion_swap (left right : List Part) :
-    (compareVersion left right).swap = compareVersion right left := by
-  induction left generalizing right with
-  | nil => cases right <;> simp [compareVersion]
-  | cons left leftRest ih =>
-    cases right with
-    | nil => rfl
-    | cons right rightRest =>
-      simp only [compareVersion_cons, Ordering.swap_then, comparePart_swap, ih]
-
-/-- Any two spellings with the same normalized parts tie, and no proper prefix ties. -/
-theorem compareVersion_eq (left right : List Part) :
-    compareVersion left right = .eq ↔ left = right := by
-  induction left generalizing right with
-  | nil =>
-    cases right with
-    | nil => simp [compareVersion]
-    | cons right _ => cases right <;> simp [compareVersion, compareExtra]
-  | cons left leftRest ih =>
-    cases right with
-    | nil => cases left <;> simp [compareVersion, compareExtra]
-    | cons right rightRest =>
-      simp [compareVersion_cons, Ordering.then_eq_eq, comparePart_eq, ih]
+#guard wireCompare #[0, 0] == (1, 1)
+#guard wireCompare #[0, 2, 0, 0xFFFFFFFFFFFFFFFF] == (1, 0)
+#guard wireCompare #[2, 0, 0xFFFFFFFFFFFFFFFF, 2, 0, 0] == (1, 2)
+#guard wireCompare #[2, 1, 255, 2, 1, 255] == (1, 1)
+#guard wireCompare #[2, 1, 255, 2, 1, 254] == (1, 2)
+#guard wireCompare #[4, 0, 2, 1, 97, 4, 0, 2, 1, 98] == (1, 0)
+#guard wireCompare #[2, 1, 256, 0] == (0, 0)
+#guard wireCompare #[1, 0, 0] == (0, 0)
+#guard wireCompare #[1, 2, 0] == (0, 0)
+#guard wireCompare #[0, 1, 0] == (0, 0)
+#guard wireCompare #[0, 0, 0] == (0, 0)
+#guard wireCompare #[0xFFFFFFFFFFFFFFFF] == (0, 0)
 
 end ParserProofs.MavenVersion
 end
@@ -148,6 +133,33 @@ namespace ParserProofs.Tests.ManagedCachePrune
 
 open ParserProofs.ManagedCachePrune
 
+private def wireWord (word : UInt64) : ByteArray := Id.run do
+  let mut result := ByteArray.empty
+  for byte in [:8] do
+    result := result.push (word >>> (8 * byte).toUInt64).toUInt8
+  return result
+
+private def wireRow (nameByte : UInt8) (lastUse allocated : UInt64) : ByteArray :=
+  ByteArray.mk (Array.replicate 64 nameByte) ++ wireWord lastUse ++ wireWord allocated
+
+private def wireResult (rows : ByteArray) (byteLimit : UInt64) :
+    UInt64 × UInt64 × UInt64 × Array UInt64 :=
+  let result := ParserProofs.Runtime.ManagedCachePrune.run
+    ⟨rows, (2592000.0 : Float).toBits, byteLimit⟩
+  (result.reclaimLow, result.reclaimHigh, result.mandatoryCount, result.indices)
+
+-- The cutoff is zero; negative time is mandatory, both zero encodings are equal.
+#guard wireResult (wireRow 97 0x8000000000000000 1) 1 == (0, 0, 0, #[])
+#guard wireResult (wireRow 97 0xbff0000000000000 1) 1 == (0, 0, 1, #[0])
+-- All eight allocation bytes and the carry into the high result word are preserved.
+#guard wireResult (wireRow 97 0 0xffffffffffffffff ++ wireRow 98 0 0xffffffffffffffff) 1 ==
+  (0xfffffffffffffffd, 1, 2, #[0, 1, 0, 1])
+-- Input length and UTF-8 validation remain strict.
+#guard wireResult ((wireRow 97 0 1).extract 0 79) 0 == (0, 0, 0, #[])
+#guard wireResult (wireRow 97 0 1 ++ ByteArray.mk #[0]) 0 == (0, 0, 0, #[])
+#guard wireResult (wireRow 255 0 1) 0 == (0, 0, 0, #[])
+
+
 example : (plan 10 8 [⟨"a", 9, 1⟩, ⟨"b", 10, 8⟩, ⟨"c", 11, 9⟩]).mandatory = [0, 2] := by
   decide
 
@@ -184,19 +196,19 @@ private def unit (signatureHash bodyHash : Nat) (references : List Nat := []) : 
 private def oldUnits : Array DIUnit :=
   #[unit 10 20, unit 11 21 [0], unit 12 22 [1]]
 
-#eval diInvalidated #[unit 10 30, unit 11 21 [0], unit 12 22 [1]] oldUnits == [0]
-#eval diInvalidated #[unit 10 20, unit 11 21 [], unit 12 22 [1]] oldUnits == [1]
-#eval diInvalidated #[unit 90 20, unit 11 21 [0], unit 12 22 [1]] oldUnits == [0, 1]
-#eval diInvalidated oldUnits oldUnits == []
+#guard diInvalidated #[unit 10 30, unit 11 21 [0], unit 12 22 [1]] oldUnits == [0]
+#guard diInvalidated #[unit 10 20, unit 11 21 [], unit 12 22 [1]] oldUnits == [1]
+#guard diInvalidated #[unit 90 20, unit 11 21 [0], unit 12 22 [1]] oldUnits == [0, 1]
+#guard diInvalidated oldUnits oldUnits == []
 
 -- Added declarations are invalid by themselves.
-#eval diInvalidated (oldUnits.push (unit 13 23)) (oldUnits.push diAbsent) == [3]
+#guard diInvalidated (oldUnits.push (unit 13 23)) (oldUnits.push diAbsent) == [3]
 
 -- Removal of 0 rebuilds its old direct dependent 1, but not transitively 2.
 private def removedZeroCurrent : Array DIUnit :=
   #[diAbsent, unit 11 21 [], unit 12 22 [1]]
 
-#eval diInvalidated removedZeroCurrent oldUnits == [1]
+#guard diInvalidated removedZeroCurrent oldUnits == [1]
 
 -- If caller and callee were both removed, no current declaration is invalid.
 private def bothRemovedOld : Array DIUnit :=
@@ -204,7 +216,7 @@ private def bothRemovedOld : Array DIUnit :=
 private def removedBothCurrent : Array DIUnit :=
   #[diAbsent, diAbsent, unit 12 22 []]
 
-#eval diInvalidated removedBothCurrent bothRemovedOld == []
+#guard diInvalidated removedBothCurrent bothRemovedOld == []
 
 end ParserProofs.Tests.DeclarationInvalidation
 
@@ -226,39 +238,39 @@ private def file (provided depended : List Nat) (package : Option Nat := none)
 private def chainFiles : Array DGFile :=
   #[file [0] [], file [1] [0], file [] [1], file [] []]
 
-#eval dgAffectedPositions chainFiles 2 1 [0] #[0, 1, 2, 3] == [0, 1, 2]
-#eval dgAffectedPositions chainFiles 2 1 [] #[0, 1, 2, 3] == []
+#guard dgAffectedPositions chainFiles 2 1 [0] #[0, 1, 2, 3] == [0, 1, 2]
+#guard dgAffectedPositions chainFiles 2 1 [] #[0, 1, 2, 3] == []
 
 -- Package wildcard imports follow provider package dependencies.
 private def wildcardFiles : Array DGFile :=
   #[file [] [] (some 1), file [] [] none [1], file [] []]
 
-#eval dgAffectedPositions wildcardFiles 0 2 [0] #[0, 1, 2] == [0, 1]
+#guard dgAffectedPositions wildcardFiles 0 2 [0] #[0, 1, 2] == [0, 1]
 
 -- Empty-package wildcard users are seeds for every non-empty change.
 private def emptyWildcardFiles : Array DGFile :=
   #[file [] [] (some 1), file [] [] none [0], file [] []]
 
-#eval dgAffectedPositions emptyWildcardFiles 0 2 [0] #[0, 1, 2] == [0, 1]
+#guard dgAffectedPositions emptyWildcardFiles 0 2 [0] #[0, 1, 2] == [0, 1]
 
 -- A changed file missing from allFiles still contributes its provided symbols.
 private def missingChangedFiles : Array DGFile :=
   #[file [] [0], file [] [], file [0] []]
 
-#eval dgAffectedPositions missingChangedFiles 1 1 [2] #[0, 1] == [0]
+#guard dgAffectedPositions missingChangedFiles 1 1 [2] #[0, 1] == [0]
 
 -- Files missing from allFiles do not act as reverse dependents. Here missing
 -- file 2 would propagate S1 if it were incorrectly considered affected.
 private def missingDependentFiles : Array DGFile :=
   #[file [0] [], file [] [1], file [1] [0]]
 
-#eval dgAffectedPositions missingDependentFiles 2 1 [0] #[0, 1] == [0]
+#guard dgAffectedPositions missingDependentFiles 2 1 [0] #[0, 1] == [0]
 
 -- Cycles are bounded by the reachability marker set.
 private def cyclicFiles : Array DGFile :=
   #[file [0] [1], file [1] [0]]
 
-#eval dgAffectedPositions cyclicFiles 2 1 [0] #[0, 1] == [0, 1]
+#guard dgAffectedPositions cyclicFiles 2 1 [0] #[0, 1] == [0, 1]
 
 end ParserProofs.Tests.DependencyRecompilation
 
@@ -272,16 +284,14 @@ namespace ParserProofs.Tests.IncrementalBuildKey
 
 open ParserProofs.Runtime.IncrementalBuildKey
 
-private def ascii (s : String) : List UInt8 := s.toUTF8.data.toList
-
 -- Four NUL-terminated field records from the original ordering guard.
 -- Only records with marker 1 participate, ordered by their byte payload.
 #guard (run ⟨⟨#[1, 122, 0, 2, 97, 0, 1, 98, 0, 1, 97, 0]⟩, 4, 0, false, false, false⟩).words ==
   #[0, 3, 0, 3, 2, 0]
 
 example :
-    (selectedFlags [ascii "time-phases", ascii "opt-in=A", ascii "jobs=4",
-      ascii "jobs", [], ascii "opt-in=A"]).map Prod.snd = [1, 3, 4, 5] := by decide
+    (selectedFlags [CLIArguments.asciiBytes "time-phases", CLIArguments.asciiBytes "opt-in=A", CLIArguments.asciiBytes "jobs=4",
+      CLIArguments.asciiBytes "jobs", [], CLIArguments.asciiBytes "opt-in=A"]).map Prod.snd = [1, 3, 4, 5] := by decide
 
 end ParserProofs.Tests.IncrementalBuildKey
 

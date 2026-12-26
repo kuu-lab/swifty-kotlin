@@ -58,6 +58,32 @@ output reports XPASS and fails the run. Use it only for a tracked difference
 and remove it when the case matches `kotlinc`. The same backend markers apply
 to single-file runs. Nightly CI uses Kotlin 2.4.20 with JDK 21.
 
+For a standalone JS/Web export (not a WASI program), opt in with a separate
+first-eight-line marker pair:
+
+```kotlin
+// DIFF_WASM_JS_EXPORT: probe
+// DIFF_SKIP_NATIVE
+fun probe(): Long = -2L
+```
+
+```bash
+DIFF_BACKEND=wasm-js bash Scripts/diff_kotlinc.sh Scripts/diff_cases
+```
+
+The initial JS lane is restricted to a default-package, zero-argument named
+`Long` export with no bundled stdlib, classpath or host imports. It compares
+the exported i64 decimal result in Node (without WASI) with stdout of a
+stock-only Kotlin wrapper that independently requires the function to return
+`Long`. It runs O0 and O2 by default (or select exactly `-O0` or `-O2` with
+`DIFF_KSWIFTC_FLAGS`). Compile/runtime failures, missing/wrong-shape exports,
+stub diagnostics, mismatched output or runtime stderr fail the case.
+`XFAIL`, nonzero-exit markers and other backend markers are not supported by
+this initial success-only lane. The ordinary `DIFF_WASM` WASI/Node and
+Wasmtime lanes are unchanged. This marker does not claim host capabilities
+or source/artifact parity for a full JS stdlib.
+
+
 `collection_construction.kt` groups Native collection factories, capacity, copy constructors,
 and builder/freeze behavior. Keep transformations and ordinary collection usage in
 `collections.kt` rather than creating per-regression files.
@@ -289,3 +315,9 @@ inputs into executable suites.
   owned JVM class/stock-producer fixtures and their fixed adjacent outputs.
   Both declare Api/IntBase/IntLeaf, with explicit overrides versus inherited
   implementations respectively; do not merge their conflicting declarations.
+
+### Java numeric interop
+
+`java_numeric.kt` groups Native Java primitive wrapper methods, Math static imports/bridges,
+and Java seeded random-number interoperability. Keep these together rather than
+introducing one file per numeric regression.

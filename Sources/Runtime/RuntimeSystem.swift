@@ -37,12 +37,47 @@ private let runtimeSystemProperties: [String: String] = {
     ]
 }()
 
-private final class RuntimeSystemPropertyState: @unchecked Sendable {
-    let lock = NSLock()
+final class RuntimeSystemPropertyState: @unchecked Sendable {
+    private let lock = NSLock()
     // Java String keys compare exact UTF-16 code units, not Swift's
     // canonically equivalent grapheme clusters.
-    var overrides: [[UInt16]: String] = [:]
-    var cleared: Set<[UInt16]> = []
+    private var overrides: [[UInt16]: String] = [:]
+    private var cleared: Set<[UInt16]> = []
+
+    func value(_ propertyKey: [UInt16], propertyName: String) -> String? {
+        lock.lock()
+        defer { lock.unlock() }
+        return currentValueLocked(propertyKey, propertyName: propertyName)
+    }
+
+    func set(_ propertyKey: [UInt16], propertyName: String, value: String) -> String? {
+        lock.lock()
+        defer { lock.unlock() }
+        let previous = currentValueLocked(propertyKey, propertyName: propertyName)
+        overrides[propertyKey] = value
+        cleared.remove(propertyKey)
+        return previous
+    }
+
+    func clear(_ propertyKey: [UInt16], propertyName: String) -> String? {
+        lock.lock()
+        defer { lock.unlock() }
+        let previous = currentValueLocked(propertyKey, propertyName: propertyName)
+        overrides.removeValue(forKey: propertyKey)
+        cleared.insert(propertyKey)
+        return previous
+    }
+
+    /// Call while holding lock; preserve Java's exact UTF-16 state keys.
+    private func currentValueLocked(_ propertyKey: [UInt16], propertyName: String) -> String? {
+        if cleared.contains(propertyKey) {
+            nil
+        } else {
+            overrides[propertyKey]
+                ?? runtimeSystemProperties[propertyName]
+                ?? ProcessInfo.processInfo.environment[propertyName]
+        }
+    }
 }
 
 private let runtimeSystemPropertyState = RuntimeSystemPropertyState()
@@ -125,15 +160,7 @@ public func __kk_system_getProperty(_ propertyNameRaw: Int) -> Int {
         return runtimeNullSentinelInt
     }
     let propertyKey = runtimeKotlinStringUTF16CodeUnits(propertyName)
-    runtimeSystemPropertyState.lock.lock()
-    let value: String? = if runtimeSystemPropertyState.cleared.contains(propertyKey) {
-        nil
-    } else {
-        runtimeSystemPropertyState.overrides[propertyKey]
-            ?? runtimeSystemProperties[propertyName]
-            ?? ProcessInfo.processInfo.environment[propertyName]
-    }
-    runtimeSystemPropertyState.lock.unlock()
+    let value = runtimeSystemPropertyState.value(propertyKey, propertyName: propertyName)
     guard let value else { return runtimeNullSentinelInt }
     return runtimeMakeStringRaw(value)
 }
@@ -147,17 +174,7 @@ public func __kk_system_setProperty(_ propertyNameRaw: Int, _ valueRaw: Int) -> 
     }
 
     let propertyKey = runtimeKotlinStringUTF16CodeUnits(propertyName)
-    runtimeSystemPropertyState.lock.lock()
-    let previous: String? = if runtimeSystemPropertyState.cleared.contains(propertyKey) {
-        nil
-    } else {
-        runtimeSystemPropertyState.overrides[propertyKey]
-            ?? runtimeSystemProperties[propertyName]
-            ?? ProcessInfo.processInfo.environment[propertyName]
-    }
-    runtimeSystemPropertyState.overrides[propertyKey] = value
-    runtimeSystemPropertyState.cleared.remove(propertyKey)
-    runtimeSystemPropertyState.lock.unlock()
+    let previous = runtimeSystemPropertyState.set(propertyKey, propertyName: propertyName, value: value)
 
     guard let previous else { return runtimeNullSentinelInt }
     return runtimeMakeStringRaw(previous)
@@ -170,17 +187,7 @@ public func __kk_system_clearProperty(_ propertyNameRaw: Int) -> Int {
     }
 
     let propertyKey = runtimeKotlinStringUTF16CodeUnits(propertyName)
-    runtimeSystemPropertyState.lock.lock()
-    let previous: String? = if runtimeSystemPropertyState.cleared.contains(propertyKey) {
-        nil
-    } else {
-        runtimeSystemPropertyState.overrides[propertyKey]
-            ?? runtimeSystemProperties[propertyName]
-            ?? ProcessInfo.processInfo.environment[propertyName]
-    }
-    runtimeSystemPropertyState.overrides.removeValue(forKey: propertyKey)
-    runtimeSystemPropertyState.cleared.insert(propertyKey)
-    runtimeSystemPropertyState.lock.unlock()
+    let previous = runtimeSystemPropertyState.clear(propertyKey, propertyName: propertyName)
 
     guard let previous else { return runtimeNullSentinelInt }
     return runtimeMakeStringRaw(previous)
@@ -188,12 +195,18 @@ public func __kk_system_clearProperty(_ propertyNameRaw: Int) -> Int {
 
 @_cdecl("__kk_system_getenv")
 public func __kk_system_getenv(_ variableNameRaw: Int) -> Int {
-    guard let variableName = runtimeStringFromRaw(variableNameRaw),
-          let value = ProcessInfo.processInfo.environment[variableName]
-    else {
+    guard let variableName = runtimeStringFromRaw(variableNameRaw) else {
         return runtimeNullSentinelInt
     }
-    return runtimeMakeStringRaw(value)
+    let units = runtimeKotlinStringUTF16CodeUnits(variableName)
+    let decodedName = String(decoding: units, as: UTF16.self)
+    // Decode losslessly representable host names; retain the previous
+    // lookup behavior for malformed UTF-16 (a separate host contract).
+    let hostName = decodedName.utf16.elementsEqual(units) ? decodedName : variableName
+    guard let value = ProcessInfo.processInfo.environment[hostName] else {
+        return runtimeNullSentinelInt
+    }
+    return runtimeMakeUTF8StringRaw(value)
 }
 
 @_cdecl("__kk_system_envCount")
@@ -206,7 +219,7 @@ public func __kk_system_envKeyAt(_ index: Int) -> Int {
     guard runtimeSystemEnvironmentEntries.indices.contains(index) else {
         return runtimeNullSentinelInt
     }
-    return runtimeMakeStringRaw(runtimeSystemEnvironmentEntries[index].key)
+    return runtimeMakeUTF8StringRaw(runtimeSystemEnvironmentEntries[index].key)
 }
 
 @_cdecl("__kk_system_envValueAt")
@@ -214,7 +227,7 @@ public func __kk_system_envValueAt(_ index: Int) -> Int {
     guard runtimeSystemEnvironmentEntries.indices.contains(index) else {
         return runtimeNullSentinelInt
     }
-    return runtimeMakeStringRaw(runtimeSystemEnvironmentEntries[index].value)
+    return runtimeMakeUTF8StringRaw(runtimeSystemEnvironmentEntries[index].value)
 }
 
 @_cdecl("__kk_system_currentTimeMillis")

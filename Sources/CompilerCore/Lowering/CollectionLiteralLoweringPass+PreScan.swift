@@ -110,21 +110,23 @@ extension CollectionLiteralLoweringSupport {
             if arguments.contains(where: { ulongValuedExprIDs.contains($0.rawValue) }) {
                 state.ulongRangeExprIDs.insert(result.rawValue)
             }
-            if callee == lookup.kkOpStepName, !arguments.isEmpty,
-               state.charRangeExprIDs.contains(arguments[0].rawValue)
-            {
-                state.charRangeExprIDs.insert(result.rawValue)
-            }
-            if callee == lookup.kkOpStepName, !arguments.isEmpty,
-               state.ulongRangeExprIDs.contains(arguments[0].rawValue)
-            {
-                state.ulongRangeExprIDs.insert(result.rawValue)
+            if callee == lookup.kkOpStepName, let source = arguments.first {
+                if state.charRangeExprIDs.contains(source.rawValue) {
+                    state.charRangeExprIDs.insert(result.rawValue)
+                }
+                if state.ulongRangeExprIDs.contains(source.rawValue) {
+                    state.ulongRangeExprIDs.insert(result.rawValue)
+                }
             }
         }
         if let result, lookup.stringProducingCallees.contains(callee) {
             state.stringExprIDs.insert(result.rawValue)
         }
-        if let result, lookup.sequenceRuntimeBridgeReturningNames.contains(callee) {
+        if let result,
+           lookup.sequenceRuntimeBridgeReturningNames.contains(callee)
+               || (lookup.sequenceTextProducerNames.contains(callee)
+                   && !selectedCallReturnsUntrackedNominal(symbol: symbol, sema: sema, lookup: lookup))
+        {
             state.sequenceExprIDs.insert(result.rawValue)
         }
         // KUU-3850: The public `kotlin.sequences` factories cannot join the
@@ -241,7 +243,9 @@ extension CollectionLiteralLoweringSupport {
                     || callee == lookup.kkTreeSetNewCollectionName
                     || callee == lookup.kkTreeSetNewSortedSetName {
             state.setExprIDs.insert(result.rawValue)
-        } else if lookup.mapFactoryNames.contains(callee) || mutableMapConstructorName != nil
+        } else if (lookup.mapFactoryNames.contains(callee)
+                    && isStdlibCollectionFactory(symbol: symbol, lookup: lookup, sema: sema))
+                    || mutableMapConstructorName != nil
                     || callee == lookup.kkMapOfName
                     || callee == lookup.treeMapName
                     || callee == lookup.sortedMapOfName
@@ -341,11 +345,15 @@ extension CollectionLiteralLoweringSupport {
         {
             state.listExprIDs.insert(result.rawValue)
         }
-        if facts.addMap { state.mapExprIDs.insert(result.rawValue) }
+        if facts.addMap,
+           !selectedCallReturnsUntrackedNominal(symbol: symbol, sema: sema, lookup: lookup)
+        {
+            state.mapExprIDs.insert(result.rawValue)
+        }
     }
 
     /// Name-based propagation cannot turn a selected source declaration
-    /// returning an ordinary nominal object into a runtime list.
+    /// returning an ordinary nominal object into a runtime collection.
     /// Unknown, generic and synthetic compatibility results are unchanged.
     private func selectedCallReturnsUntrackedNominal(
         symbol: SymbolID?,
@@ -373,51 +381,50 @@ extension CollectionLiteralLoweringSupport {
         sema: SemaModule?,
         state: inout CollectionRewriteState
     ) {
+        guard let result else { return }
         if callee == lookup.asSequenceName
         {
-            if let result {
-                let isSourceBacked = {
-                    guard let sema, let symbol, sema.symbols.symbol(symbol) != nil else { return false }
-                    return sema.symbols.isSourceBackedSymbol(symbol)
-                }()
-                if !isSourceBacked {
-                    state.sequenceExprIDs.insert(result.rawValue)
-                } else if let sema, let symbol,
-                          isKnownSourceObjectConstructingAsSequenceReceiver(
-                              symbol: symbol, sema: sema, lookup: lookup
-                          )
-                {
-                    state.sequenceSourceObjectExprIDs.insert(result.rawValue)
-                }
+            let isSourceBacked = {
+                guard let sema, let symbol, sema.symbols.symbol(symbol) != nil else { return false }
+                return sema.symbols.isSourceBackedSymbol(symbol)
+            }()
+            if !isSourceBacked {
+                state.sequenceExprIDs.insert(result.rawValue)
+            } else if let sema, let symbol,
+                      isKnownSourceObjectConstructingAsSequenceReceiver(
+                          symbol: symbol, sema: sema, lookup: lookup
+                      )
+            {
+                state.sequenceSourceObjectExprIDs.insert(result.rawValue)
             }
             return
         }
         if callee == lookup.kkStringSplitName
         {
-            if let result { state.listExprIDs.insert(result.rawValue) }
+            state.listExprIDs.insert(result.rawValue)
             return
         }
 
         let receiverRaw = receiver.rawValue
         if state.sequenceExprIDs.contains(receiverRaw) {
             if callee == lookup.toListName {
-                if let result { state.listExprIDs.insert(result.rawValue) }
+                state.listExprIDs.insert(result.rawValue)
             } else if callee == lookup.mapName || callee == lookup.filterName || callee == lookup.takeName
                 || callee == lookup.flatMapName || callee == lookup.flatMapIndexedName || callee == lookup.dropName
                 || callee == lookup.distinctName || callee == lookup.zipName
                 || callee == lookup.shuffledName
             {
-                if let result { state.sequenceExprIDs.insert(result.rawValue) }
+                state.sequenceExprIDs.insert(result.rawValue)
             }
             return
         }
 
         if state.mapExprIDs.contains(receiverRaw) {
             if callee == lookup.mapName || callee == lookup.toListName {
-                if let result { state.listExprIDs.insert(result.rawValue) }
+                state.listExprIDs.insert(result.rawValue)
             } else if callee == lookup.filterName || callee == lookup.mapValuesName || callee == lookup.mapKeysName
                         || callee == lookup.filterKeysName || callee == lookup.filterValuesName {
-                if let result { state.mapExprIDs.insert(result.rawValue) }
+                state.mapExprIDs.insert(result.rawValue)
             }
             return
         }
@@ -428,34 +435,32 @@ extension CollectionLiteralLoweringSupport {
                 || callee == lookup.associateByToName || callee == lookup.associateWithToName
                 || callee == lookup.groupByToName
             {
-                if let result { state.mapExprIDs.insert(result.rawValue) }
+                state.mapExprIDs.insert(result.rawValue)
             } else if callee == lookup.takeName || callee == lookup.dropName
                 || callee == lookup.reversedName || callee == lookup.asReversedName || callee == lookup.sortedName || callee == lookup.distinctName
                 || callee == lookup.shuffledName
                 || callee == lookup.scanName || callee == lookup.runningFoldName
             {
-                if let result { state.listExprIDs.insert(result.rawValue) }
+                state.listExprIDs.insert(result.rawValue)
             }
         }
 
         if state.rangeExprIDs.contains(receiverRaw) {
             if callee == lookup.reversedName {
-                if let result {
-                    state.rangeExprIDs.insert(result.rawValue)
-                    if state.charRangeExprIDs.contains(receiverRaw) {
-                        state.charRangeExprIDs.insert(result.rawValue)
-                    }
-                    if state.ulongRangeExprIDs.contains(receiverRaw) {
-                        state.ulongRangeExprIDs.insert(result.rawValue)
-                    }
+                state.rangeExprIDs.insert(result.rawValue)
+                if state.charRangeExprIDs.contains(receiverRaw) {
+                    state.charRangeExprIDs.insert(result.rawValue)
+                }
+                if state.ulongRangeExprIDs.contains(receiverRaw) {
+                    state.ulongRangeExprIDs.insert(result.rawValue)
                 }
             } else if callee == lookup.toListName || callee == lookup.mapName {
-                if let result { state.listExprIDs.insert(result.rawValue) }
+                state.listExprIDs.insert(result.rawValue)
             }
         }
 
         if state.stringExprIDs.contains(receiverRaw) {
-            if callee == lookup.mapName || callee == lookup.filterName, let result {
+            if callee == lookup.mapName || callee == lookup.filterName {
                 state.stringExprIDs.insert(result.rawValue)
             }
         }

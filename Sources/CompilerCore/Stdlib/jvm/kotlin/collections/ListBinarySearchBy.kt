@@ -14,9 +14,10 @@ public inline fun <T, K : Comparable<K>> List<T>.binarySearchBy(
 public fun <T> List<T>.binarySearch(
     fromIndex: Int = 0, toIndex: Int = size, comparison: (T) -> Int
 ): Int {
+    val listSize = size
     if (fromIndex > toIndex) throw IllegalArgumentException("fromIndex ($fromIndex) is greater than toIndex ($toIndex).")
     if (fromIndex < 0) throw IndexOutOfBoundsException("fromIndex ($fromIndex) is less than zero.")
-    if (toIndex > size) throw IndexOutOfBoundsException("toIndex ($toIndex) is greater than size ($size).")
+    if (toIndex > listSize) throw IndexOutOfBoundsException("toIndex ($toIndex) is greater than size ($listSize).")
     var low = fromIndex
     var high = toIndex - 1
     while (low <= high) {

@@ -42,13 +42,7 @@ func runtimeStringsEqual(_ lhs: String, _ rhs: String) -> Bool {
 /// surrogate markers itself so isolated surrogates reach ICU as real UTF-16
 /// code units instead of being repaired to U+FFFD up front (KUU-4319).
 func runtimeStringFromRaw(_ raw: Int) -> String? {
-    if raw == runtimeNullSentinelInt {
-        return nil
-    }
-    guard let pointer = UnsafeMutableRawPointer(bitPattern: raw) else {
-        return nil
-    }
-    return extractString(from: pointer)
+    extractString(from: UnsafeMutableRawPointer(bitPattern: raw))
 }
 
 func runtimeStringFromRawOrPanic(_ raw: Int, caller: StaticString) -> String {

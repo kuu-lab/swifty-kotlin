@@ -368,4 +368,82 @@ struct ToCollectionRewriteLeanTests {
     }
 
 }
+
+@Suite
+struct RangeCallbackVirtualRewriteTests {
+    @Test
+    func preservesCallbackArityEffectsAndResultTracking() throws {
+        let (sema, _, types, interner) = makeSemaModule()
+        let lookup = CollectionLiteralLookupTables(interner: interner)
+        let pass = CollectionVirtualCallRewriteLoweringPass(
+            sourceBackedPreservation: SourceBackedCallPreservationPolicy()
+        )
+        // Rows exercise list and scalar callbacks, unsigned and character
+        // runtime selection, and both rejected and zero-argument routes.
+        let cases: [(callee: InternedString, arity: Int, receiverType: TypeID, charRange: Bool,
+                     expected: InternedString?, tagsList: Bool, callback: Bool)] = [
+            (lookup.mapName, 1, types.intType, false, lookup.kkRangeMapName, true, true),
+            (lookup.filterNotName, 1, types.intType, false, lookup.kkRangeFilterNotName, true, true),
+            (lookup.reduceName, 1, types.intType, false, lookup.kkRangeReduceName, false, true),
+            (lookup.foldName, 2, types.uintType, false, interner.intern("__kk_uint_range_fold"), false, true),
+            (lookup.forEachName, 1, types.charType, true, lookup.kkCharRangeForEachName, false, true),
+            (lookup.anyName, 1, types.uintType, false, interner.intern("__kk_uint_range_any"), false, true),
+            (lookup.mapName, 1, types.uintType, false, nil, false, true),
+            (lookup.foldName, 1, types.intType, false, nil, false, true),
+            (lookup.firstOrNullName, 0, types.intType, false, interner.intern("__kk_range_firstOrNull"), false, false),
+        ]
+        for row in cases {
+            for hasResult in [false, true] {
+                let arena = KIRArena()
+                let module = KIRModule(files: [], arena: arena)
+                let receiver = arena.appendTemporary(type: row.receiverType)
+                let args = (0..<row.arity).map { _ in arena.appendTemporary(type: nil) }
+                let result = hasResult ? arena.appendTemporary(type: nil) : nil
+                let thrown = arena.appendTemporary(type: nil)
+                var state = CollectionLiteralLoweringSupport.CollectionRewriteState()
+                state.insert(.range, receiver)
+                if row.charRange { state.insert(.charRange, receiver) }
+                var body = KIRLoweringEmitContext()
+                let initialCount = arena.expressions.count
+                let rewritten = pass.rewriteRangeVirtualCall(
+                    callee: row.callee, receiver: receiver, arguments: args, result: result,
+                    origCanThrow: true, origThrownResult: thrown, module: module, lookup: lookup,
+                    sema: sema, interner: interner, state: &state, loweredBody: &body
+                )
+                guard let expected = row.expected else {
+                    #expect(!rewritten)
+                    #expect(body.isEmpty)
+                    #expect(arena.expressions.count == initialCount)
+                    #expect(state.listExprIDs.isEmpty)
+                    continue
+                }
+                #expect(rewritten)
+                if row.callback {
+                    let calls = kirCalls(in: body.instructions)
+                    try #require(calls.count == 1)
+                    let call = try #require(calls.first)
+                    let environment = try #require(call.arguments.last)
+                    let temporary = try #require(call.result)
+                    #expect(call.callee == expected)
+                    #expect(call.arguments == [receiver] + args + [environment])
+                    #expect(call.canThrow)
+                    #expect(call.thrownResult == thrown)
+                    #expect(body.instructions.first == .constValue(result: environment, value: .intLiteral(0)))
+                    #expect(body.instructions.count == (hasResult ? 3 : 2))
+                    #expect(call.index == 1)
+                    #expect(arena.expressions.count == initialCount + 2)
+                    if let result {
+                        #expect(body.instructions.last == .copy(from: temporary, to: result))
+                        #expect(state.contains(.list, result) == row.tagsList)
+                    }
+                    #expect(state.contains(.list, temporary) == row.tagsList)
+                } else {
+                    #expect(body.instructions == [.call(callee: expected, arguments: [receiver], result: result, canThrow: false)])
+                    #expect(arena.expressions.count == initialCount)
+                    #expect(state.listExprIDs.isEmpty)
+                }
+            }
+        }
+    }
+}
 #endif

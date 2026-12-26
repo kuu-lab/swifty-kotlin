@@ -59,6 +59,19 @@ private func collectionFlowTypeMatches(
 }
 
 extension CallTypeChecker.MemberCallCollectionFlowContext {
+    private func bindSelectedBundledSource(
+        _ chosen: SymbolID,
+        typeArguments: @autoclosure () -> [TypeID],
+        parameterMapping: @autoclosure () -> [Int: Int]
+    ) {
+        sema.bindings.bindCall(id, binding: CallBinding(
+            chosenCallee: chosen,
+            substitutedTypeArguments: typeArguments(),
+            parameterMapping: parameterMapping()
+        ))
+        sema.bindings.bindCallableTarget(id, target: .symbol(chosen))
+    }
+
     @discardableResult
     func bindBundledSequenceDestinationSourceFunction(
         typeArguments: [TypeID],
@@ -75,10 +88,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             calleeName,
         ]
         guard let chosenCallee = sema.symbols.lookupAll(fqName: sourceFQName).first(where: { candidate in
-            guard let symbol = sema.symbols.symbol(candidate),
-                  symbol.kind == .function,
-                  sema.symbols.isSourceBackedSymbol(candidate),
-                  let signature = sema.symbols.functionSignature(for: candidate),
+            guard let signature = sourceBackedFunctionSignature(candidate),
                   signature.parameterTypes.count == args.count,
                   let signatureReceiver = signature.receiverType,
                   receiverClassifier.isSequenceLikeType(signatureReceiver)
@@ -110,12 +120,11 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
         }) else {
             return false
         }
-        sema.bindings.bindCall(id, binding: CallBinding(
-            chosenCallee: chosenCallee,
-            substitutedTypeArguments: typeArguments,
+        bindSelectedBundledSource(
+            chosenCallee,
+            typeArguments: typeArguments,
             parameterMapping: parameterMapping
-        ))
-        sema.bindings.bindCallableTarget(id, target: .symbol(chosenCallee))
+        )
         for arg in args {
             if let expr = ast.arena.expr(arg.expr), expr.isLambdaOrCallableRef {
                 sema.bindings.unmarkCollectionHOFLambdaExpr(arg.expr)
@@ -147,10 +156,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             calleeName,
         ]
         guard let chosenCallee = sema.symbols.lookupAll(fqName: sourceFQName).first(where: { candidate in
-            guard let symbol = sema.symbols.symbol(candidate),
-                  symbol.kind == .function,
-                  sema.symbols.isSourceBackedSymbol(candidate),
-                  let signature = sema.symbols.functionSignature(for: candidate),
+            guard let signature = sourceBackedFunctionSignature(candidate),
                   signature.parameterTypes.count == args.count,
                   let signatureReceiver = signature.receiverType
             else {
@@ -194,12 +200,11 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
         }) else {
             return false
         }
-        sema.bindings.bindCall(id, binding: CallBinding(
-            chosenCallee: chosenCallee,
-            substitutedTypeArguments: typeArguments,
+        bindSelectedBundledSource(
+            chosenCallee,
+            typeArguments: typeArguments,
             parameterMapping: parameterMapping
-        ))
-        sema.bindings.bindCallableTarget(id, target: .symbol(chosenCallee))
+        )
         return true
     }
 
@@ -213,10 +218,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
         }
         let sourceFQName = [interner.intern("kotlin"), interner.intern("collections"), calleeName]
         let candidates = sema.symbols.lookupAll(fqName: sourceFQName).filter { candidate in
-            guard let symbol = sema.symbols.symbol(candidate),
-                  symbol.kind == .function,
-                  sema.symbols.isSourceBackedSymbol(candidate),
-                  let signature = sema.symbols.functionSignature(for: candidate),
+            guard let signature = sourceBackedFunctionSignature(candidate),
                   let signatureReceiver = signature.receiverType
             else {
                 return false
@@ -276,10 +278,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
         }
         let actualClassSymbol = actualReceiverClassType.classSymbol
         guard let chosenCallee = sema.symbols.lookupAll(fqName: sourceFQName).first(where: { candidate in
-            guard let symbol = sema.symbols.symbol(candidate),
-                  symbol.kind == .function,
-                  sema.symbols.isSourceBackedSymbol(candidate),
-                  let signature = sema.symbols.functionSignature(for: candidate),
+            guard let signature = sourceBackedFunctionSignature(candidate),
                   signature.parameterTypes.count == args.count,
                   let signatureReceiver = signature.receiverType
             else {
@@ -355,13 +354,22 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
         }) else {
             return false
         }
-        sema.bindings.bindCall(id, binding: CallBinding(
-            chosenCallee: chosenCallee,
-            substitutedTypeArguments: typeArguments,
+        bindSelectedBundledSource(
+            chosenCallee,
+            typeArguments: typeArguments,
             parameterMapping: Dictionary(uniqueKeysWithValues: args.indices.map { ($0, $0) })
-        ))
-        sema.bindings.bindCallableTarget(id, target: .symbol(chosenCallee))
+        )
         return true
+    }
+
+    private func sourceBackedFunctionSignature(_ candidate: SymbolID) -> FunctionSignature? {
+        guard let symbol = sema.symbols.symbol(candidate),
+              symbol.kind == .function,
+              sema.symbols.isSourceBackedSymbol(candidate)
+        else {
+            return nil
+        }
+        return sema.symbols.functionSignature(for: candidate)
     }
 
     func isComparatorTypedArgument(_ argExprID: ExprID) -> Bool {
@@ -394,10 +402,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             calleeName,
         ]
         let chosen = sema.symbols.lookupAll(fqName: sourceFQName).first { candidate in
-            guard let symbol = sema.symbols.symbol(candidate),
-                  symbol.kind == .function,
-                  sema.symbols.isSourceBackedSymbol(candidate),
-                  let signature = sema.symbols.functionSignature(for: candidate),
+            guard let signature = sourceBackedFunctionSignature(candidate),
                   signature.parameterTypes.isEmpty,
                   let signatureReceiver = signature.receiverType,
                   receiverClassifier.isIterableLikeType(signatureReceiver)
@@ -415,12 +420,11 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
         else {
             return nil
         }
-        sema.bindings.bindCall(id, binding: CallBinding(
-            chosenCallee: chosen,
-            substitutedTypeArguments: [],
+        bindSelectedBundledSource(
+            chosen,
+            typeArguments: [],
             parameterMapping: [:]
-        ))
-        sema.bindings.bindCallableTarget(id, target: .symbol(chosen))
+        )
         return signature.returnType
     }
 
@@ -438,10 +442,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             interner.intern("Iterable"),
         ]
         let chosen = sema.symbols.lookupAll(fqName: sourceFQName).first { candidate in
-            guard let symbol = sema.symbols.symbol(candidate),
-                  symbol.kind == .function,
-                  sema.symbols.isSourceBackedSymbol(candidate),
-                  let signature = sema.symbols.functionSignature(for: candidate),
+            guard let signature = sourceBackedFunctionSignature(candidate),
                   signature.parameterTypes.count == 1,
                   let signatureReceiver = signature.receiverType,
                   let (_, receiverSymbol) = resolveClassTypeSymbol(signatureReceiver, sema: sema),
@@ -482,12 +483,11 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
         else {
             return nil
         }
-        sema.bindings.bindCall(id, binding: CallBinding(
-            chosenCallee: chosen,
-            substitutedTypeArguments: [collectionElementType],
+        bindSelectedBundledSource(
+            chosen,
+            typeArguments: [collectionElementType],
             parameterMapping: [0: 0]
-        ))
-        sema.bindings.bindCallableTarget(id, target: .symbol(chosen))
+        )
         return signature.returnType
     }
 
@@ -558,10 +558,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             interner.intern("Sequence"),
         ]
         guard let chosenCallee = sema.symbols.lookupAll(fqName: sourceFQName).first(where: { candidate in
-            guard let symbol = sema.symbols.symbol(candidate),
-                  symbol.kind == .function,
-                  sema.symbols.isSourceBackedSymbol(candidate),
-                  let signature = sema.symbols.functionSignature(for: candidate),
+            guard let signature = sourceBackedFunctionSignature(candidate),
                   signature.parameterTypes.count == args.count,
                   let signatureReceiver = signature.receiverType,
                   let receiverSymbol = resolveClassTypeSymbol(signatureReceiver, sema: sema)?.1,
@@ -580,14 +577,13 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
         }) else {
             return false
         }
-        sema.bindings.bindCall(id, binding: CallBinding(
-            chosenCallee: chosenCallee,
-            substitutedTypeArguments: destinationType.map {
+        bindSelectedBundledSource(
+            chosenCallee,
+            typeArguments: destinationType.map {
                 [collectionElementType, resultElementType, $0]
             } ?? [collectionElementType, resultElementType],
             parameterMapping: Dictionary(uniqueKeysWithValues: args.indices.map { ($0, $0) })
-        ))
-        sema.bindings.bindCallableTarget(id, target: .symbol(chosenCallee))
+        )
         for argument in args {
             if let lambdaExpr = ast.arena.expr(argument.expr), lambdaExpr.isLambdaOrCallableRef {
                 sema.bindings.unmarkCollectionHOFLambdaExpr(argument.expr)
@@ -729,10 +725,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
         }
         let actualClassSymbol = actualReceiverClassType.classSymbol
         let sourceCandidates = sema.symbols.lookupAll(fqName: sourceFQName).filter { candidate in
-            guard let symbol = sema.symbols.symbol(candidate),
-                  symbol.kind == .function,
-                  sema.symbols.isSourceBackedSymbol(candidate),
-                  let signature = sema.symbols.functionSignature(for: candidate),
+            guard let signature = sourceBackedFunctionSignature(candidate),
                   signature.parameterTypes.count == args.count,
                   let signatureReceiver = signature.receiverType
             else {
@@ -852,12 +845,11 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 typeArguments.append(contentsOf: Array(repeating: sema.types.anyType, count: signature.typeParameterSymbols.count - typeArguments.count))
             }
         }
-        sema.bindings.bindCall(id, binding: CallBinding(
-            chosenCallee: chosenCallee,
-            substitutedTypeArguments: typeArguments,
+        bindSelectedBundledSource(
+            chosenCallee,
+            typeArguments: typeArguments,
             parameterMapping: Dictionary(uniqueKeysWithValues: args.indices.map { ($0, $0) })
-        ))
-        sema.bindings.bindCallableTarget(id, target: .symbol(chosenCallee))
+        )
         return true
     }
 
@@ -895,10 +887,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
         ]
         let sourceCandidates = sema.symbols.lookupAll(fqName: sourceFQName)
         return sourceCandidates.first(where: { candidate in
-            guard let symbol = sema.symbols.symbol(candidate),
-                  symbol.kind == .function,
-                  sema.symbols.isSourceBackedSymbol(candidate),
-                  let signature = sema.symbols.functionSignature(for: candidate),
+            guard let signature = sourceBackedFunctionSignature(candidate),
                   signature.parameterTypes.count == args.count,
                   signature.typeParameterSymbols.count == typeArgumentCount,
                   let signatureReceiver = signature.receiverType,
@@ -934,12 +923,11 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
         guard let chosenCallee = bundledGenericOnEachSourceFunction(typeArgumentCount: typeArguments.count) else {
             return false
         }
-        sema.bindings.bindCall(id, binding: CallBinding(
-            chosenCallee: chosenCallee,
-            substitutedTypeArguments: typeArguments,
+        bindSelectedBundledSource(
+            chosenCallee,
+            typeArguments: typeArguments,
             parameterMapping: [0: 0]
-        ))
-        sema.bindings.bindCallableTarget(id, target: .symbol(chosenCallee))
+        )
         return true
     }
 
@@ -980,10 +968,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
         var chosenCallee: SymbolID?
         for packageFQName in sourcePackages {
             if let candidate = sema.symbols.lookupAll(fqName: packageFQName + [calleeName]).first(where: { candidate in
-                guard let symbol = sema.symbols.symbol(candidate),
-                      symbol.kind == .function,
-                      sema.symbols.isSourceBackedSymbol(candidate),
-                      let signature = sema.symbols.functionSignature(for: candidate),
+                guard let signature = sourceBackedFunctionSignature(candidate),
                       signature.parameterTypes.count == args.count,
                       let signatureReceiver = signature.receiverType
                 else {
@@ -1002,12 +987,11 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
         guard let chosenCallee else {
             return
         }
-        sema.bindings.bindCall(id, binding: CallBinding(
-            chosenCallee: chosenCallee,
-            substitutedTypeArguments: typeArguments,
+        bindSelectedBundledSource(
+            chosenCallee,
+            typeArguments: typeArguments,
             parameterMapping: Dictionary(uniqueKeysWithValues: args.indices.map { ($0, $0) })
-        ))
-        sema.bindings.bindCallableTarget(id, target: .symbol(chosenCallee))
+        )
         for arg in args {
             if let expr = ast.arena.expr(arg.expr), expr.isLambdaOrCallableRef {
                 sema.bindings.unmarkCollectionHOFLambdaExpr(arg.expr)
@@ -1026,10 +1010,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
         ]
         for packageFQName in sourcePackages {
             if let chosen = sema.symbols.lookupAll(fqName: packageFQName + [calleeName]).first(where: { candidate in
-                guard let symbol = sema.symbols.symbol(candidate),
-                      symbol.kind == .function,
-                      sema.symbols.isSourceBackedSymbol(candidate),
-                      let signature = sema.symbols.functionSignature(for: candidate),
+                guard let signature = sourceBackedFunctionSignature(candidate),
                       signature.parameterTypes.isEmpty,
                       let signatureReceiver = signature.receiverType
                 else {
@@ -1041,12 +1022,11 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                         actualElementType: collectionElementType
                     )
             }) {
-                sema.bindings.bindCall(id, binding: CallBinding(
-                    chosenCallee: chosen,
-                    substitutedTypeArguments: [],
+                bindSelectedBundledSource(
+                    chosen,
+                    typeArguments: [],
                     parameterMapping: [:]
-                ))
-                sema.bindings.bindCallableTarget(id, target: .symbol(chosen))
+                )
                 return sema.symbols.functionSignature(for: chosen)?.returnType
             }
         }
@@ -1062,10 +1042,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
         ]
         for packageFQName in sourcePackages {
             if let chosen = sema.symbols.lookupAll(fqName: packageFQName + [calleeName]).first(where: { candidate in
-                guard let symbol = sema.symbols.symbol(candidate),
-                      symbol.kind == .function,
-                      sema.symbols.isSourceBackedSymbol(candidate),
-                      let signature = sema.symbols.functionSignature(for: candidate),
+                guard let signature = sourceBackedFunctionSignature(candidate),
                       signature.parameterTypes.count == 1,
                       let signatureReceiver = signature.receiverType,
                       receiverClassifier.isSequenceLikeType(signatureReceiver),
@@ -1100,12 +1077,11 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 }
                 return selectorType.returnType == selectorReturnType
             }) {
-                sema.bindings.bindCall(id, binding: CallBinding(
-                    chosenCallee: chosen,
-                    substitutedTypeArguments: [collectionElementType],
+                bindSelectedBundledSource(
+                    chosen,
+                    typeArguments: [collectionElementType],
                     parameterMapping: [0: 0]
-                ))
-                sema.bindings.bindCallableTarget(id, target: .symbol(chosen))
+                )
                 return sema.symbols.functionSignature(for: chosen)?.returnType
             }
         }
@@ -1144,10 +1120,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
         var chosenCallee: SymbolID?
         for packageFQName in sourcePackages {
             let candidates = sema.symbols.lookupAll(fqName: packageFQName + [calleeName]).filter { candidate in
-                guard let symbol = sema.symbols.symbol(candidate),
-                      symbol.kind == .function,
-                      sema.symbols.isSourceBackedSymbol(candidate),
-                      let signature = sema.symbols.functionSignature(for: candidate),
+                guard let signature = sourceBackedFunctionSignature(candidate),
                       signature.parameterTypes.count == args.count,
                       let signatureReceiver = signature.receiverType
                 else {
@@ -1184,12 +1157,11 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
         } else {
             []
         }
-        sema.bindings.bindCall(id, binding: CallBinding(
-            chosenCallee: chosenCallee,
-            substitutedTypeArguments: typeArguments,
+        bindSelectedBundledSource(
+            chosenCallee,
+            typeArguments: typeArguments,
             parameterMapping: Dictionary(uniqueKeysWithValues: args.indices.map { ($0, $0) })
-        ))
-        sema.bindings.bindCallableTarget(id, target: .symbol(chosenCallee))
+        )
         for arg in args {
             if let expr = ast.arena.expr(arg.expr), expr.isLambdaOrCallableRef {
                 sema.bindings.unmarkCollectionHOFLambdaExpr(arg.expr)

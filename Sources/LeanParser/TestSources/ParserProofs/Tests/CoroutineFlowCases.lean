@@ -538,14 +538,6 @@ theorem stateWeight_mono_aux (left right : Array (Array Bool)) : ∀ count value
       simp only [stateWeight]
       exact Nat.add_le_add hPrefix hRow
 
-theorem stateWeight_mono (program : Program) {left right : State program}
-    (hLe : stateLe program left right) :
-    stateWeight left.val program.instructionCount program.variableCount ≤
-      stateWeight right.val program.instructionCount program.variableCount :=
-  stateWeight_mono_aux left.val right.val program.instructionCount program.variableCount
-    (fun instruction hInstruction value hValue hLive =>
-      hLe instruction hInstruction value hValue hLive)
-
 theorem stateWeight_strict_aux (left right : Array (Array Bool)) : ∀ count values,
     (∀ instruction, instruction < count →
       ∀ value, value < values → stateBit left instruction value = true →
@@ -768,19 +760,8 @@ structure OrderedFinite (α : Type) [DecidableEq α] where
   le : α → α → Prop
   rank : α → Nat
   bound : Nat
-  le_refl : ∀ state, le state state
-  le_trans : ∀ {first second third}, le first second → le second third → le first third
   rank_le : ∀ state, rank state ≤ bound
   rank_strict : ∀ {first second}, le first second → first ≠ second → rank first < rank second
-theorem run_eq_of_fixed {α : Type} [DecidableEq α] (step : α → α) :
-    ∀ fuel state, step state = state → ParserProofs.CoroutineLiveness.FiniteFixpoint.run step fuel state = state := by
-  intro fuel
-  induction fuel with
-  | zero => intro state h; rfl
-  | succ fuel ih =>
-      intro state h
-      simp [ParserProofs.CoroutineLiveness.FiniteFixpoint.run, h]
-
 theorem run_stable {α : Type} [DecidableEq α] (order : OrderedFinite α) (step : α → α)
     (inflationary : ∀ state, order.le state (step state)) :
     ∀ fuel state, order.bound - order.rank state < fuel →
@@ -832,10 +813,6 @@ def orderedFinite (program : Program) : LivenessProof.OrderedFinite (ProgressSta
   le := fun left right => stateLe program left.val right.val
   rank := fun state => stateWeight state.val.val program.instructionCount program.variableCount
   bound := program.instructionCount * program.variableCount
-  le_refl := fun state => stateLe_refl program state.val
-  le_trans := by
-    intro first second third hFirstSecond hSecondThird
-    exact stateLe_trans program hFirstSecond hSecondThird
   rank_le := by
     intro state
     exact stateWeight_bound state.val.val program.instructionCount program.variableCount
@@ -883,9 +860,7 @@ theorem fixedProgress_least (program : Program) (candidate : State program)
     (iterationBound program) (initialProgressState program) candidateProgress hStart hStepFixed
   exact hLeast
 
-#eval stateBit (liveOutState branchLoopCaptureProgram (solve branchLoopCaptureProgram)) 1 2
 #eval stateBit (liveOutState branchLoopCaptureProgram (solve branchLoopCaptureProgram)) 1 1
-#eval stateBit (liveOutState branchLoopCaptureProgram (solve branchLoopCaptureProgram)) 2 0
 
 theorem captureUsedAfterSuspendIsLiveOut :
     stateBit (liveOutState branchLoopCaptureProgram (solve branchLoopCaptureProgram)) 1 2 = true := by
@@ -913,4 +888,25 @@ theorem branchLoopCaptureSolverIsLeast (candidate : State branchLoopCaptureProgr
 
 end ParserProofs.Tests.CoroutineLiveness
 
+end
+
+section
+namespace ParserProofs.Tests.SharedFlowReachability
+
+open ParserProofs.FlowArgumentClosure
+
+-- Two root components, a cycle, duplicate seeds, and an unreachable vertex.
+#guard reachableNodes ⟨6, [4, 1, 4], #[[], [2], [1], [], [], []],
+    #[[], [], [], [], [3], []]⟩ == [1, 2, 3, 4]
+
+#guard reachableNodes ⟨3, [], #[[1], [2], []], #[]⟩ == []
+
+-- Even malformed direct model inputs skip out-of-bounds vertices.
+#guard reachableNodes ⟨3, [8, 1], #[[], [0, 9]], #[[], [2, 7]]⟩ ==
+    [0, 1, 2]
+
+#guard CoroutineReachability.reachableMask #[[1], [0], [], [2]] [3, 9] ==
+    #[false, false, true, true]
+
+end ParserProofs.Tests.SharedFlowReachability
 end

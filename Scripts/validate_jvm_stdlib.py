@@ -24,6 +24,7 @@ class ClassInfo:
     classes: set[str]
     members: list[tuple[int, str, str, str]]
     noninherited_interface_methods: set[tuple[str, str]]
+    is_interface: bool
 
 
 class Reader:
@@ -216,14 +217,23 @@ def read_class(data):
             members.append((entry[0], classname(entry[1]), utf8(pair[1]), utf8(pair[2])))
     for descriptor in descriptors:
         references.update(re.findall(r"L(kotlin/[^;<>()\[\s]+)(?=[;<])", descriptor))
-    return ClassInfo(name, parents, methods, fields, references, members, noninherited)
+    return ClassInfo(name, parents, methods, fields, references, members, noninherited, is_interface)
+
+
+def class_at_entry(data, entry, artifact):
+    info = read_class(data)
+    expected = info.name + ".class"
+    if entry != expected:
+        raise ValueError(f"{artifact}: class entry {entry!r} does not match binary name {expected!r}")
+    return info
 
 
 def classes_in(path):
     if path.is_dir():
-        return [read_class(p.read_bytes()) for p in sorted(path.rglob("*.class"))]
+        return [class_at_entry(p.read_bytes(), p.relative_to(path).as_posix(), path)
+                for p in sorted(path.rglob("*.class"))]
     with zipfile.ZipFile(path) as archive:
-        return [read_class(archive.read(name)) for name in sorted(archive.namelist())
+        return [class_at_entry(archive.read(name), name, path) for name in sorted(archive.namelist())
                 if name.endswith(".class") and not name.startswith("META-INF/")]
 
 
@@ -280,7 +290,7 @@ def main():
                 previous = line
         if not parents and owner != "java/lang/Object":
             parents.append("java/lang/Object")
-        return ClassInfo(owner, parents, methods, fields, set(), [], noninherited)
+        return ClassInfo(owner, parents, methods, fields, set(), [], noninherited, is_interface)
 
     def contains(owner, name, descriptor, field=False, seen=None, inherited=False):
         seen = set() if seen is None else seen
@@ -309,6 +319,9 @@ def main():
             references += 1
             if owner not in classes:
                 failures.add(f"{info.name}: missing class {owner}")
+            elif tag in (10, 11) and classes[owner].is_interface != (tag == 11):
+                expected = "interface" if tag == 11 else "class"
+                failures.add(f"{info.name}: method reference expects {expected} {owner}.{name}{descriptor}")
             elif not contains(owner, name, descriptor, tag == 9):
                 failures.add(f"{info.name}: missing {'field' if tag == 9 else 'method'} {owner}.{name}{descriptor}")
     for failure in sorted(failures):

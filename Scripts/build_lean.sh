@@ -21,6 +21,18 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 source_dir=Sources/LeanParser
 binding_tools=Scripts/lean_bindings
 binding_swift=Sources/CompilerCore/Parser/GeneratedLeanBindings.swift
+# Argument order is the Generate.py enum-code contract.
+enum_sources=(
+    Sources/CompilerCore/Sema/Models/SemanticsModels.swift
+    Sources/CompilerCore/AST/ASTModels.swift
+    Sources/CompilerCore/Sema/TypeSystem/TypeModels.swift
+    Sources/CompilerCore/Sema/NameMangler.swift
+    Sources/CompilerCore/Parser/LeanFeatures/LeanFeaturesAnnotations.swift
+    Sources/CompilerCore/Parser/LeanEnumModels.swift
+    Sources/CompilerCore/Sema/DataFlow/DeclarationPositionValidation.swift
+    Sources/CompilerCore/Driver/JVMProgram.swift
+    Sources/CompilerCore/AST/ASTExprModels.swift
+)
 case "$(uname -s)" in
     Darwin)
         library=liblean_parser.dylib
@@ -60,14 +72,7 @@ source_fingerprint() {
         uname -sm || return
         # Generated binding outputs are excluded: they are derived artifacts rewritten on every build.
         # LeanParser.swift is the Swift bridge. Its transport enums live in LeanEnumModels.swift.
-        "${hash[@]}" Sources/CompilerCore/Sema/Models/SemanticsModels.swift Sources/CompilerCore/AST/ASTModels.swift \
-            Sources/CompilerCore/Sema/TypeSystem/TypeModels.swift \
-            Sources/CompilerCore/Sema/NameMangler.swift \
-            Sources/CompilerCore/Sema/DataFlow/DeclarationPositionValidation.swift \
-            Sources/CompilerCore/Parser/LeanFeatures/LeanFeaturesAnnotations.swift \
-            Sources/CompilerCore/Parser/LeanEnumModels.swift \
-            Sources/CompilerCore/Driver/JVMProgram.swift \
-            Sources/CompilerCore/AST/ASTExprModels.swift || return
+        "${hash[@]}" "${enum_sources[@]}" || return
         "${hash[@]}" Scripts/build_lean.sh "$binding_tools"/*.py "$binding_tools"/*.lean "$source_dir/Bridge.c" "$source_dir/BridgeSupport.h" \
             "$source_dir/lakefile.toml" "$source_dir/lake-manifest.json" "$source_dir/lean-toolchain" || return
         { python3 -B "$binding_tools/RuntimeModules.py" --source-dir "$source_dir" --exclude-generated --format paths &&
@@ -156,31 +161,32 @@ else
     runtime_link=(-L "$lean_lib" -lleanshared "-Wl,-rpath,\$ORIGIN")
 fi
 
-ir_compile_flags=(-fPIC -O2 -I "$lean_prefix/include")
-ir_compile_key_flags=(-fPIC -O2 -I "<lean_prefix>/include")
 # Bridges see the Lean FFI prototypes through GeneratedLeanFFI.h, written below from the Lean IR.
 ffi_include_dir="$source_dir/.lake/build/kswiftk-ffi"
 ffi_header="$ffi_include_dir/GeneratedLeanFFI.h"
-bridge_compile_flags=(-fPIC -O2 -I "$lean_prefix/include" -I "$source_dir" -I "$ffi_include_dir")
-bridge_compile_key_flags=(-fPIC -O2 -I "<lean_prefix>/include" -I "$source_dir" -I "$ffi_include_dir")
-if [[ $(uname -s) == Darwin ]]; then
-    ir_compile_flags+=(-isysroot "$sdk_root" -mmacosx-version-min=12.0)
-    ir_compile_key_flags+=(-isysroot "<sdk_root>" -mmacosx-version-min=12.0)
-    bridge_compile_flags+=(-isysroot "$sdk_root" -mmacosx-version-min=12.0)
-    bridge_compile_key_flags+=(-isysroot "<sdk_root>" -mmacosx-version-min=12.0)
-fi
+
+set_compile_flags() {
+    compile_flags=(-fPIC -O2 -I "$2/include")
+    if [[ "$1" == bridge ]]; then
+        compile_flags+=(-I "$source_dir" -I "$ffi_include_dir")
+    fi
+    if [[ $(uname -s) == Darwin ]]; then
+        compile_flags+=(-isysroot "$3" -mmacosx-version-min=12.0)
+    fi
+}
+set_compile_flags ir "$lean_prefix" "${sdk_root:-}"
+ir_compile_flags=("${compile_flags[@]}")
+set_compile_flags bridge "$lean_prefix" "${sdk_root:-}"
+bridge_compile_flags=("${compile_flags[@]}")
 
 compile_config_key() {
     local scope=${1:-bridge}
-    local -a key_flags=()
-    if [[ "$scope" == ir ]]; then
-        key_flags=("${ir_compile_key_flags[@]}")
-    elif [[ "$scope" == bridge ]]; then
-        key_flags=("${bridge_compile_key_flags[@]}")
-    else
+    local -a compile_flags=()
+    if [[ "$scope" != ir && "$scope" != bridge ]]; then
         echo "error: Unknown compile config key scope: $scope" >&2
         return 1
     fi
+    set_compile_flags "$scope" '<lean_prefix>' '<sdk_root>'
     local fingerprint
     fingerprint=$({
         uname -sm || return
@@ -189,7 +195,7 @@ compile_config_key() {
         command -v "$c_compiler" 2>/dev/null || printf '%s\n' "$c_compiler"
         "$c_compiler" --version 2>/dev/null || true
         printf 'flags='
-        printf ' %q' "${key_flags[@]}"
+        printf ' %q' "${compile_flags[@]}"
         printf '\n'
         printf 'toolchain=%s\n' "$toolchain"
         if [[ $(uname -s) == Darwin ]]; then
@@ -216,17 +222,7 @@ fi
 build_dir=$(mktemp -d "$resource_dir/.build.XXXXXX")
 trap 'rm -rf "$build_dir"' EXIT
 generate_enum_codes() {
-    python3 -B "$binding_tools/Generate.py" --enum-codes \
-        "$PWD/Sources/CompilerCore/Sema/Models/SemanticsModels.swift" \
-        "$PWD/Sources/CompilerCore/AST/ASTModels.swift" \
-        "$PWD/Sources/CompilerCore/Sema/TypeSystem/TypeModels.swift" \
-        "$PWD/Sources/CompilerCore/Sema/NameMangler.swift" \
-        "$PWD/Sources/CompilerCore/Parser/LeanFeatures/LeanFeaturesAnnotations.swift" \
-        "$PWD/Sources/CompilerCore/Parser/LeanEnumModels.swift" \
-        "$PWD/Sources/CompilerCore/Sema/DataFlow/DeclarationPositionValidation.swift" \
-        "$PWD/Sources/CompilerCore/Driver/JVMProgram.swift" \
-        "$PWD/Sources/CompilerCore/AST/ASTExprModels.swift" \
-        "$build_dir"
+    python3 -B "$binding_tools/Generate.py" --enum-codes "${enum_sources[@]}" "$build_dir"
     binding_output GeneratedEnumCodes.lean "$source_dir/ParserProofs/GeneratedEnumCodes.lean"
 }
 generate_bindings() {
@@ -382,10 +378,15 @@ for index, src in enumerate(all_sources):
     obj_dir = bridge_dir if kind == "bridge" else ir_dir
     h = hashlib.sha256()
     h.update(f"{len(src)}:{src}\0".encode())
-    with open(src, "rb") as f:
-        src_bytes = f.read()
-    h.update(src_bytes)
-    if kind == "bridge":
+    if kind == "ir":
+        with open(src, "rb") as f:
+            for chunk in iter(lambda: f.read(1024 * 1024), b""):
+                h.update(chunk)
+    else:
+        # Bridge keys also need the source text to select referenced prototypes.
+        with open(src, "rb") as f:
+            src_bytes = f.read()
+        h.update(src_bytes)
         if prototypes is None:
             ffi_key = ffi_header
         else:
@@ -421,6 +422,10 @@ done < "$object_plan"
 compile_script="$build_dir/compile_one.sh"
 {
     printf '#!/usr/bin/env bash\nset -euo pipefail\nkind="$1"\nsrc="$2"\nobj="$3"\noutput_tmp="$obj.tmp.$$"\n'
+    # The compiler writes into the persistent cache only through this
+    # process-owned temporary path. Graceful interruption must not strand it.
+    printf '%s\n' 'cleanup_temp() { rm -f "$output_tmp"; }' 'trap cleanup_temp EXIT'
+    printf '%s\n' 'trap "exit 143" TERM' 'trap "exit 130" INT'
     printf 'if [[ "$kind" == ir ]]; then\n    cmd=('
     for arg in "$c_compiler" "${ir_compile_flags[@]}"; do
         printf ' %q' "$arg"
@@ -432,7 +437,7 @@ compile_script="$build_dir/compile_one.sh"
     printf ' )\nfi\n'
     printf 'if "${cmd[@]}" -c "$src" -o "$output_tmp"; then\n'
     printf '    mv "$output_tmp" "$obj"\n'
-    printf 'else\n    status=$?\n    rm -f "$output_tmp"\n    exit "$status"\nfi\n'
+    printf 'else\n    status=$?\n    exit "$status"\nfi\n'
 } > "$compile_script"
 
 if (( missing_count > 0 )); then
