@@ -1,6 +1,7 @@
 import ParserProofs.JVMClassfile
-import ParserProofs.PhysicalTypeLowering
+import BackendProofs.PhysicalValueClassPlans
 import ParserProofs.StdlibRuntimeSupport
+import ParserProofs.Runtime.DescriptionTransport
 
 namespace ParserProofs.Runtime.BoxingDecision
 
@@ -8,9 +9,21 @@ structure Verdict where
   unbox : Bool
   boxForCopy : Bool
 
--- @describe word ParserProofs.Runtime.BoxingDecision.run
-def run (input : ParserProofs.BoxInput) : Verdict :=
-  ⟨ParserProofs.needsUnboxing input, ParserProofs.needsBoxingForCopy input⟩
+structure Input where
+  sourceCategory : UInt64
+  sourcePrimitive : UInt64
+  targetIsPrimitiveNonNull : Bool
+  targetPrimitive : UInt64
+  targetIsPrimitiveNullable : Bool
+  targetIsNonNullStringStruct : Bool
+
+-- @describe scalar ParserProofs.Runtime.BoxingDecision.run
+def run (input : Input) : Verdict :=
+  let model : ParserProofs.BoxInput :=
+    ⟨input.sourceCategory.toNat, input.sourcePrimitive.toNat,
+      input.targetIsPrimitiveNonNull, input.targetPrimitive.toNat,
+      input.targetIsPrimitiveNullable, input.targetIsNonNullStringStruct⟩
+  ⟨ParserProofs.needsUnboxing model, ParserProofs.needsBoxingForCopy model⟩
 
 end ParserProofs.Runtime.BoxingDecision
 
@@ -46,12 +59,8 @@ def readText (bytes : List UInt8) : Option (Text × List UInt8) := do
   let (length, rest) ← readU32 bytes
   takeBytes rest length
 
-def readTextList (bytes : List UInt8) : Nat → Option (List Text × List UInt8)
-  | 0 => some ([], bytes)
-  | count + 1 => do
-      let (text, rest) ← readText bytes
-      let (texts, remaining) ← readTextList rest count
-      some (text :: texts, remaining)
+def readTextList (bytes : List UInt8) (count : Nat) : Option (List Text × List UInt8) :=
+  DescriptionTransport.readMany readText count bytes
 
 def readTextListPrefixed (bytes : List UInt8) : Option (List Text × List UInt8) := do
   let (count, rest) ← readU32 bytes
@@ -62,12 +71,8 @@ def readBasenameNominal (bytes : List UInt8) : Option (BasenameNominal × List U
   let (nominal, remaining) ← readText rest
   some (⟨basename, nominal⟩, remaining)
 
-def readBasenameNominals (bytes : List UInt8) : Nat → Option (List BasenameNominal × List UInt8)
-  | 0 => some ([], bytes)
-  | count + 1 => do
-      let (entry, rest) ← readBasenameNominal bytes
-      let (entries, remaining) ← readBasenameNominals rest count
-      some (entry :: entries, remaining)
+def readBasenameNominals (bytes : List UInt8) (count : Nat) : Option (List BasenameNominal × List UInt8) :=
+  DescriptionTransport.readMany readBasenameNominal count bytes
 
 def readOptionalText (bytes : List UInt8) : Option (Option Text × List UInt8) := do
   let (present, rest) ← readU8 bytes
@@ -107,24 +112,16 @@ def readRow (bytes : List UInt8) : Option (Row × List UInt8) := do
       firstShellTypeParameter := firstShellTypeParameter
     } : Row), rest)
 
-def readRows (bytes : List UInt8) : Nat → Option (List Row × List UInt8)
-  | 0 => some ([], bytes)
-  | count + 1 => do
-      let (row, rest) ← readRow bytes
-      let (rows, remaining) ← readRows rest count
-      some (row :: rows, remaining)
+def readRows (bytes : List UInt8) (count : Nat) : Option (List Row × List UInt8) :=
+  DescriptionTransport.readMany readRow count bytes
 
 def readNominalDecl (bytes : List UInt8) : Option (NominalDecl × List UInt8) := do
   let (kind, rest) ← readU8 bytes
   let (name, remaining) ← readText rest
   some (⟨kind, name⟩, remaining)
 
-def readNominalDecls (bytes : List UInt8) : Nat → Option (List NominalDecl × List UInt8)
-  | 0 => some ([], bytes)
-  | count + 1 => do
-      let (decl, rest) ← readNominalDecl bytes
-      let (decls, remaining) ← readNominalDecls rest count
-      some (decl :: decls, remaining)
+def readNominalDecls (bytes : List UInt8) (count : Nat) : Option (List NominalDecl × List UInt8) :=
+  DescriptionTransport.readMany readNominalDecl count bytes
 
 def readSourceFile (bytes : List UInt8) : Option (SourceFile × List UInt8) := do
   let (packageFQName, rest) ← readTextListPrefixed bytes
@@ -144,12 +141,8 @@ def readSourceFile (bytes : List UInt8) : Option (SourceFile × List UInt8) := d
       decls := decls
     } : SourceFile), rest)
 
-def readSourceFiles (bytes : List UInt8) : Nat → Option (List SourceFile × List UInt8)
-  | 0 => some ([], bytes)
-  | count + 1 => do
-      let (file, rest) ← readSourceFile bytes
-      let (files, remaining) ← readSourceFiles rest count
-      some (file :: files, remaining)
+def readSourceFiles (bytes : List UInt8) (count : Nat) : Option (List SourceFile × List UInt8) :=
+  DescriptionTransport.readMany readSourceFile count bytes
 
 def parseInput (bytes : List UInt8) : Option (List Row × List SourceFile) := do
   let (version, rest) ← readU32 bytes
@@ -338,11 +331,16 @@ private def decodeProjection (word : UInt64) : Option Projection :=
   | 4 => some .star
   | _ => none
 
-@[export kswiftk_lean_array_component_project]
-def project (word : UInt64) (anyType : UInt32) : UInt64 :=
-  match decodeProjection word with
-  | none => 0
-  | some projection => ((1 : UInt64) <<< 32) ||| (elementType anyType projection).toUInt64
+structure Input where
+  word : UInt64
+  anyType : UInt32
+
+structure Result where
+  element : Option UInt32
+
+-- @describe scalar ParserProofs.Runtime.RuntimeArrayComponentFFI.run
+def run (input : Input) : Result :=
+  ⟨(decodeProjection input.word).map (elementType input.anyType)⟩
 
 @[export kswiftk_lean_array_component_plan]
 def compute (context : USize) (input anyType : UInt32) (useReified : Bool) : IO Unit := do
@@ -477,16 +475,28 @@ def rdWriteWords (context : USize) (words : List UInt64) : IO Unit := do
   for pair in words.zipIdx do
     rdWriteOutput context (UInt64.ofNat pair.2) pair.1
 
+structure Input where
+  words : Array UInt64
+
+structure Result where
+  valid : Bool
+  paths : Array UInt64
+
+private def rdPlanWords (input : Array UInt64) : Option (List UInt64) :=
+  (rdParseInput input).map fun parsed => rdEncodePlan (rdPlan parsed)
+
+-- @describe word ParserProofs.Runtime.RuntimeObjectDiscoveryFFI.run
+def run (input : Input) : Result :=
+  match rdPlanWords input.words with
+  | none => ⟨false, #[]⟩
+  | some paths => ⟨true, paths.toArray⟩
+
 @[export kswiftk_lean_runtime_object_discovery_compute]
 def rdCompute (context : USize) (inputCount : UInt64) : IO UInt64 := do
-  let failure : UInt64 := 18446744073709551615
   let input ← rdReadAll context inputCount.toNat
-  match rdParseInput input with
-  | none => return failure
-  | some parsed =>
-    let encoded := rdEncodePlan (rdPlan parsed)
-    rdWriteWords context encoded
-    return UInt64.ofNat encoded.length
+  let some encoded := rdPlanWords input | return 18446744073709551615
+  rdWriteWords context encoded
+  return UInt64.ofNat encoded.length
 
 end ParserProofs.Runtime.RuntimeObjectDiscoveryFFI
 
@@ -494,51 +504,40 @@ namespace ParserProofs.Runtime.RuntimePackageRootSelection
 
 open ParserProofs.RuntimePackageRootSelection
 
-@[extern "kswiftk_lean_runtime_package_root_read"]
-opaque readWord (context : USize) (index : UInt64) : UInt64
+structure Input where
+  words : Array UInt64
 
-@[extern "kswiftk_lean_runtime_package_root_write"]
-opaque writeWord (context : USize) (word : UInt64) : IO Unit
+structure Result where
+  valid : Bool
+  plan : Array UInt64
 
-private def readCandidates (context : USize) (count : Nat) : Option (Array Candidate) := do
+private def readCandidates (words : Array UInt64) (count : Nat) : Array Candidate := Id.run do
   let mut candidates := Array.mkEmpty count
   for position in [:count] do
     let base := 3 + position * 2
     candidates := candidates.push {
-      origin := (readWord context base.toUInt64).toNat
-      status := (readWord context (base + 1).toUInt64).toNat
+      origin := words[base]!.toNat
+      status := words[base + 1]!.toNat
     }
   return candidates
 
-private def writePlan (context : USize) (plan : Array Nat) : IO Unit := do
-  for word in plan do
-    writeWord context word.toUInt64
-
-@[export kswiftk_lean_runtime_package_root_compute]
-def compute (context : USize) (inputCount : UInt64) : IO UInt64 := do
-  let failure : UInt64 := 18446744073709551615
-  let count := inputCount.toNat
-  if count < 2 then
-    return failure
-  let operation := (readWord context 0).toNat
+-- @describe word ParserProofs.Runtime.RuntimePackageRootSelection.run
+def run (input : Input) : Result := Id.run do
+  let count := input.words.size
+  if count < 2 then return ⟨false, #[]⟩
+  let operation := input.words[0]!
+  let flag := input.words[1]!
+  if flag > 1 then return ⟨false, #[]⟩
   if operation == 0 then
-    if count != 2 then return failure
-    let hasExecutable := readWord context 1
-    if hasExecutable > 1 then return failure
-    let order := searchOrder (hasExecutable == 1)
-    let plan := #[order.size] ++ order
-    writePlan context plan
-    return plan.size.toUInt64
-  if operation != 1 || count < 3 then return failure
-  let isOverride := readWord context 1
-  if isOverride > 1 then return failure
-  let candidateCount := (readWord context 2).toNat
-  if count != 3 + candidateCount * 2 then return failure
-  let some candidates := readCandidates context candidateCount | return failure
-  let plan := select (isOverride == 1) candidates
-  if plan.size != 2 then return failure
-  writePlan context plan
-  return 2
+    if count != 2 then return ⟨false, #[]⟩
+    let order := searchOrder (flag == 1)
+    return ⟨true, (#[order.size] ++ order).map Nat.toUInt64⟩
+  if operation != 1 || count < 3 then return ⟨false, #[]⟩
+  let candidateCount := input.words[2]!.toNat
+  if count != 3 + candidateCount * 2 then return ⟨false, #[]⟩
+  let plan := select (flag == 1) (readCandidates input.words candidateCount)
+  if plan.size != 2 then return ⟨false, #[]⟩
+  return ⟨true, plan.map Nat.toUInt64⟩
 
 end ParserProofs.Runtime.RuntimePackageRootSelection
 
@@ -627,26 +626,26 @@ opaque readInput (context : USize) (index : UInt64) : UInt64
 @[extern "kswiftk_lean_word_plan_write_output"]
 opaque writeOutput (context : USize) (index value : UInt64) : IO Unit
 
-private def readUnits (context : USize) (start count : Nat) : Option (List Nat) := do
+private def readUnits (read : UInt64 → UInt64) (start count : Nat) : Option (List Nat) := do
   let mut units : List Nat := []
   for index in List.range count do
-    let unit := readInput context (UInt64.ofNat (start + index))
+    let unit := read (UInt64.ofNat (start + index))
     if unit > 65535 then
       none
     units := unit.toNat :: units
   return units.reverse
 
-private def readOptionalUnits (context : USize) (inputCount start : Nat) :
+private def readOptionalUnits (read : UInt64 → UInt64) (inputCount start : Nat) :
     Option (Option (List Nat) × Nat) := do
   if start > inputCount || inputCount - start < 2 then
     none
-  let present := readInput context (UInt64.ofNat start)
+  let present := read (UInt64.ofNat start)
   if present > 1 then
     none
-  let count := (readInput context (UInt64.ofNat (start + 1))).toNat
+  let count := (read (UInt64.ofNat (start + 1))).toNat
   if count > inputCount - start - 2 then
     none
-  let units ← readUnits context (start + 2) count
+  let units ← readUnits read (start + 2) count
   return (if present == 1 then some units else none, start + 2 + count)
 
 private def rejectionCode : Rejection → Nat
@@ -663,59 +662,73 @@ private def profileCode : Profile → Nat
   | .full => 0
   | .minimal => 1
 
-private def writeDecision (context : USize) (decision : Decision) : IO UInt64 := do
+private def decisionWords (decision : Decision) : UInt64 × UInt64 × UInt64 :=
   let (code, version, profile) := match decision with
     | .compatible formatVersion declaredProfile =>
       (formatVersion - 1, formatVersion, declaredProfile)
     | .rejected reason declaredProfile =>
       (rejectionCode reason, 0, declaredProfile)
-  writeOutput context 0 (UInt64.ofNat code)
-  writeOutput context 1 (UInt64.ofNat version)
-  writeOutput context 2 (UInt64.ofNat (profileCode profile))
+  (code.toUInt64, version.toUInt64, (profileCode profile).toUInt64)
+
+private def writeDecision (context : USize) (decision : Decision) : IO UInt64 := do
+  let (code, version, profile) := decisionWords decision
+  writeOutput context 0 code
+  writeOutput context 1 version
+  writeOutput context 2 profile
   return 3
 
-@[export kswiftk_lean_stdlib_artifact_compatibility_compute]
-def compute (context : USize) (inputCount : UInt64) : IO UInt64 := do
-  let failure : UInt64 := 18446744073709551615
-  let count := inputCount.toNat
-  if count < 2 then return failure
-  let versionPresent := readInput context 0
-  if versionPresent > 1 then return failure
-  let rawVersion := (readInput context 1).toNat
+private def decodeDecision (read : UInt64 → UInt64) (count : Nat) : Option Decision := do
+  if count < 2 then none
+  let versionPresent := read 0
+  if versionPresent > 1 then none
+  let rawVersion := (read 1).toNat
   let version := if versionPresent == 1 then some rawVersion else none
-  let mut cursor := 2
-  let some (moduleName, afterModuleName) := readOptionalUnits context count cursor | return failure
-  cursor := afterModuleName
-  let some (libraryKind, afterLibraryKind) := readOptionalUnits context count cursor | return failure
-  cursor := afterLibraryKind
-  let some (kotlinVersion, afterKotlinVersion) := readOptionalUnits context count cursor | return failure
-  cursor := afterKotlinVersion
-  let some (expectedKotlinVersion, afterExpectedKotlinVersion) := readOptionalUnits context count cursor | return failure
-  cursor := afterExpectedKotlinVersion
-  let some (compilerVersion, afterCompilerVersion) := readOptionalUnits context count cursor | return failure
-  cursor := afterCompilerVersion
-  let some (expectedCompilerVersion, afterExpectedCompilerVersion) := readOptionalUnits context count cursor | return failure
-  cursor := afterExpectedCompilerVersion
-  let some (target, afterTarget) := readOptionalUnits context count cursor | return failure
-  cursor := afterTarget
-  let some (expectedTarget, afterExpectedTarget) := readOptionalUnits context count cursor | return failure
-  cursor := afterExpectedTarget
-  let some (rawProfile, afterProfile) := readOptionalUnits context count cursor | return failure
-  cursor := afterProfile
-  let some (requestedProfile, afterRequestedProfile) := readOptionalUnits context count cursor | return failure
-  cursor := afterRequestedProfile
-  let some (stdlibManifestHash, afterHash) := readOptionalUnits context count cursor | return failure
-  cursor := afterHash
-  let some (expectedManifestHash, afterExpectedHash) := readOptionalUnits context count cursor | return failure
-  if afterExpectedHash != count then return failure
-  let some expectedKotlinVersion := expectedKotlinVersion | return failure
-  let some expectedCompilerVersion := expectedCompilerVersion | return failure
-  let some expectedTarget := expectedTarget | return failure
-  let some requestedProfile := requestedProfile | return failure
-  let some expectedManifestHash := expectedManifestHash | return failure
-  writeDecision context (compatibilityDecision version moduleName libraryKind kotlinVersion compilerVersion
+  let (moduleName, cursor) ← readOptionalUnits read count 2
+  let (libraryKind, cursor) ← readOptionalUnits read count cursor
+  let (kotlinVersion, cursor) ← readOptionalUnits read count cursor
+  let (expectedKotlinVersion, cursor) ← readOptionalUnits read count cursor
+  let (compilerVersion, cursor) ← readOptionalUnits read count cursor
+  let (expectedCompilerVersion, cursor) ← readOptionalUnits read count cursor
+  let (target, cursor) ← readOptionalUnits read count cursor
+  let (expectedTarget, cursor) ← readOptionalUnits read count cursor
+  let (rawProfile, cursor) ← readOptionalUnits read count cursor
+  let (requestedProfile, cursor) ← readOptionalUnits read count cursor
+  let (stdlibManifestHash, cursor) ← readOptionalUnits read count cursor
+  let (expectedManifestHash, cursor) ← readOptionalUnits read count cursor
+  if cursor != count then none
+  let some expectedKotlinVersion := expectedKotlinVersion | none
+  let some expectedCompilerVersion := expectedCompilerVersion | none
+  let some expectedTarget := expectedTarget | none
+  let some requestedProfile := requestedProfile | none
+  let some expectedManifestHash := expectedManifestHash | none
+  return (compatibilityDecision version moduleName libraryKind kotlinVersion compilerVersion
     target rawProfile stdlibManifestHash expectedKotlinVersion expectedCompilerVersion expectedTarget
     requestedProfile expectedManifestHash)
+
+
+-- Kept by the generated legacy word-plan wrapper for the original C ABI.
+@[export kswiftk_lean_stdlib_artifact_compatibility_compute]
+def compute (context : USize) (inputCount : UInt64) : IO UInt64 := do
+  let some decision := decodeDecision (readInput context) inputCount.toNat
+    | return 18446744073709551615
+  writeDecision context decision
+
+structure Input where
+  words : Array UInt64
+
+structure Result where
+  valid : Bool
+  code : UInt64
+  version : UInt64
+  profile : UInt64
+
+-- @describe word ParserProofs.Runtime.StdlibArtifactCompatibilityFFI.run
+def run (input : Input) : Result :=
+  match decodeDecision (fun index => input.words.getD index.toNat 18446744073709551615) input.words.size with
+  | none => ⟨false, 0, 0, 0⟩
+  | some decision =>
+    let (code, version, profile) := decisionWords decision
+    ⟨true, code, version, profile⟩
 
 end ParserProofs.Runtime.StdlibArtifactCompatibilityFFI
 
@@ -789,13 +802,18 @@ def encodeAction (action : ResolutionAction) : List UInt64 :=
   let (code, index) := actionWords action
   [UInt64.ofNat code, UInt64.ofNat index]
 
+private def candidatePathWords (profile : UInt64) : Option (List UInt64) :=
+  if profile > 1 then none else some (encodeStrings (artifactCandidatePaths profile.toNat))
+
+private def resolutionWords (words : List UInt64) : Option (List UInt64) := do
+  let (explicit, candidateCount, checked, cache) ← parseResolutionInput words
+  return encodeAction (nextAction explicit candidateCount checked cache)
+
 @[export kswiftk_lean_stdlib_artifact_candidate_paths_compute]
 def candidatePathsCompute (context : USize) (inputCount : UInt64) : IO UInt64 := do
   let failure : UInt64 := 18446744073709551615
   if inputCount != 1 then return failure
-  let profile := readWord context 0
-  if profile > 1 then return failure
-  let encoded := encodeStrings (artifactCandidatePaths profile.toNat)
+  let some encoded := candidatePathWords (readWord context 0) | return failure
   writeWords context encoded 0
   return UInt64.ofNat encoded.length
 
@@ -803,15 +821,45 @@ def candidatePathsCompute (context : USize) (inputCount : UInt64) : IO UInt64 :=
 def resolutionCompute (context : USize) (inputCount : UInt64) : IO UInt64 := do
   let failure : UInt64 := 18446744073709551615
   let input ← readAll context inputCount.toNat
-  match parseResolutionInput input with
-  | none => return failure
-  | some (explicit, candidateCount, checked, cache) =>
-    let action := nextAction explicit candidateCount checked cache
-    let encoded := encodeAction action
-    writeWords context encoded 0
-    return UInt64.ofNat encoded.length
+  let some encoded := resolutionWords input | return failure
+  writeWords context encoded 0
+  return UInt64.ofNat encoded.length
 
 end ParserProofs.Runtime.StdlibArtifactResolutionFFI
+
+namespace ParserProofs.Runtime.StdlibArtifactCandidatePaths
+
+open ParserProofs.Runtime.StdlibArtifactResolutionFFI
+structure Input where
+  profile : UInt64
+
+structure Result where
+  valid : Bool
+  words : Array UInt64
+
+-- @describe word ParserProofs.Runtime.StdlibArtifactCandidatePaths.run
+def run (input : Input) : Result :=
+  match candidatePathWords input.profile with
+  | some words => ⟨true, words.toArray⟩
+  | none => ⟨false, #[]⟩
+end ParserProofs.Runtime.StdlibArtifactCandidatePaths
+
+namespace ParserProofs.Runtime.StdlibArtifactResolutionAction
+
+open ParserProofs.Runtime.StdlibArtifactResolutionFFI
+structure Input where
+  words : Array UInt64
+
+structure Result where
+  valid : Bool
+  words : Array UInt64
+
+-- @describe word ParserProofs.Runtime.StdlibArtifactResolutionAction.run
+def run (input : Input) : Result :=
+  match resolutionWords input.words.toList with
+  | some words => ⟨true, words.toArray⟩
+  | none => ⟨false, #[]⟩
+end ParserProofs.Runtime.StdlibArtifactResolutionAction
 
 namespace ParserProofs.Runtime.StdlibDelegateFactory
 
@@ -996,35 +1044,15 @@ Record-shaped value class read plan decision for the generated scalar binding.
 
 namespace ParserProofs.Runtime.ValueClassReadPlan
 
-structure ReadPlanInput where
-  executingConstructorThis : Bool
-  valueClassReceiver : Bool
-  nullableUnderlyingReceiver : Bool
-  nullableUnderlyingRepresentation : Bool
-  primitivePayloadUnbox : Bool
-  nullableReferenceBackedReceiver : Bool
-  nonNullValueClassReceiver : Bool
-  receiverAlreadyRawPayload : Bool
-
 structure ReadPlanResult where
   action : ParserProofs.ValueClassReadPlan.ReadAction
   usesZeroClassID : Bool
 
 -- @describe scalar ParserProofs.Runtime.ValueClassReadPlan.run
-def run (input : ReadPlanInput) : ReadPlanResult :=
-  let semantic : ParserProofs.ValueClassReadPlan.Input := {
-    executingConstructorThis := input.executingConstructorThis
-    valueClassReceiver := input.valueClassReceiver
-    nullableUnderlyingReceiver := input.nullableUnderlyingReceiver
-    nullableUnderlyingRepresentation := input.nullableUnderlyingRepresentation
-    primitivePayloadUnbox := input.primitivePayloadUnbox
-    nullableReferenceBackedReceiver := input.nullableReferenceBackedReceiver
-    nonNullValueClassReceiver := input.nonNullValueClassReceiver
-    receiverAlreadyRawPayload := input.receiverAlreadyRawPayload
-  }
+def run (input : ParserProofs.ValueClassReadPlan.Input) : ReadPlanResult :=
   {
-    action := ParserProofs.ValueClassReadPlan.readAction semantic
-    usesZeroClassID := ParserProofs.ValueClassReadPlan.usesZeroClassID semantic
+    action := ParserProofs.ValueClassReadPlan.readAction input
+    usesZeroClassID := ParserProofs.ValueClassReadPlan.usesZeroClassID input
   }
 
 end ParserProofs.Runtime.ValueClassReadPlan

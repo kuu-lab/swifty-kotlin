@@ -177,19 +177,18 @@ struct LambdaParamTypeAnnotationTests {
         """,
     ]
 
-    private static nonisolated(unsafe) var _shared: (ctx: CompilationContext, paths: [String])?
-
-    private func shared() throws -> (ctx: CompilationContext, paths: [String]) {
-        if let cached = Self._shared { return cached }
+    private static let _shared = Result<(ctx: CompilationContext, paths: [String]), any Error> {
         var result: (ctx: CompilationContext, paths: [String])?
         try withTemporaryFiles(contents: Self.sources) { paths in
             let ctx = makeCompilationContext(inputs: paths, includeStdlib: true)
             try runSema(ctx)
             result = (ctx, paths)
         }
-        let pair = try #require(result)
-        Self._shared = pair
-        return pair
+        return try #require(result)
+    }
+
+    private func shared() throws -> (ctx: CompilationContext, paths: [String]) {
+        try Self._shared.get()
     }
 
     @Test
@@ -444,19 +443,18 @@ struct DirectLambdaInvocationTypeTests {
         """,
     ]
 
-    private static nonisolated(unsafe) var _shared: (ctx: CompilationContext, paths: [String])?
-
-    private func shared() throws -> (ctx: CompilationContext, paths: [String]) {
-        if let cached = Self._shared { return cached }
+    private static let _shared = Result<(ctx: CompilationContext, paths: [String]), any Error> {
         var result: (ctx: CompilationContext, paths: [String])?
         try withTemporaryFiles(contents: Self.sources) { paths in
             let ctx = makeCompilationContext(inputs: paths, includeStdlib: true)
             try runSema(ctx)
             result = (ctx, paths)
         }
-        let pair = try #require(result)
-        Self._shared = pair
-        return pair
+        return try #require(result)
+    }
+
+    private func shared() throws -> (ctx: CompilationContext, paths: [String]) {
+        try Self._shared.get()
     }
 
     @Test

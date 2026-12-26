@@ -252,6 +252,27 @@ struct FunctionValueSamConversionTests {
         #expect(try #require(ctx.sema).bindings.samConversionExprs.isEmpty)
     }
 
+    @Test func anonymousVarargParametersRemainOrdinaryFunctionValueParameters() throws {
+        let ctx = makeSamContext("""
+        val f = fun(vararg x: Int): Int = x
+        val g = fun(vararg x: String) = x
+        @Suppress("USELESS_VARARG_ON_PARAMETER")
+        val quiet = fun(vararg x: Int): Int = x
+        fun use(): Int {
+            fun named(vararg x: Int): Int = 1
+            return f(2) + quiet(3) + named(4, 5)
+        }
+        fun text(): String = g("ok")
+        """)
+        try runSema(ctx)
+        #expect(ctx.errorDiagnostics.isEmpty, "\(ctx.errorDiagnostics)")
+        let warnings = ctx.diagnostics.diagnostics.filter {
+            $0.code == "KSWIFTK-SEMA-USELESS-ANONYMOUS-VARARG"
+        }
+        #expect(warnings.count == 2)
+        #expect(warnings.allSatisfy { $0.severity == .warning })
+    }
+
     @Test func samOverloadWithCallableReferenceStillTypeChecks() throws {
         let ctx = makeSamContext("""
         fun interface Action { fun run(n: Int): Int }

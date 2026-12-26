@@ -13,22 +13,6 @@ private let collectionBridgeBase: [RuntimeABIFunctionSpec] = [
     collectionABI.th("kk_iterable_iterator", "iterableRaw outThrown"),
 ]
 
-private let listClosureBridgeFunctions = [
-    RuntimeABISpec.listMaxOfSpec,
-    RuntimeABISpec.listMaxWithSpec,
-    RuntimeABISpec.listMaxWithOrNullSpec,
-    RuntimeABISpec.listMinOfSpec,
-    RuntimeABISpec.listMinWithSpec,
-    RuntimeABISpec.listMinWithOrNullSpec,
-]
-
-private let listComparatorBridgeFunctions = [
-    RuntimeABISpec.listMaxOfWithSpec,
-    RuntimeABISpec.listMaxOfWithOrNullSpec,
-    RuntimeABISpec.listMinOfWithSpec,
-    RuntimeABISpec.listMinOfWithOrNullSpec,
-]
-
 private let sequenceAndSetBridgeFunctions: [RuntimeABIFunctionSpec] = [
     rangeABI.nt("__kk_range_hasNext", "iterRaw"),
     rangeABI.th("__kk_range_iterator", "rangeRaw outThrown"),
@@ -42,27 +26,17 @@ private let sequenceAndSetBridgeFunctions: [RuntimeABIFunctionSpec] = [
 ]
 
 public extension RuntimeABISpec {
-    static let listMaxOfSpec = collectionABI.th("kk_list_maxOf", "listRaw fnPtr closureRaw outThrown")
-    static let listMaxWithSpec = collectionABI.th("kk_list_maxWith", "listRaw fnPtr closureRaw outThrown")
-    static let listMaxWithOrNullSpec = collectionABI.th("kk_list_maxWithOrNull", "listRaw fnPtr closureRaw outThrown")
-    static let listMinOfSpec = collectionABI.th("kk_list_minOf", "listRaw fnPtr closureRaw outThrown")
-    static let listMinWithSpec = collectionABI.th("kk_list_minWith", "listRaw fnPtr closureRaw outThrown")
-    static let listMinWithOrNullSpec = collectionABI.th("kk_list_minWithOrNull", "listRaw fnPtr closureRaw outThrown")
-    static let listMaxOfWithSpec = collectionABI.th("kk_list_maxOfWith", "listRaw cmpFnPtr cmpClosureRaw selFnPtr selClosureRaw outThrown")
-    static let listMaxOfWithOrNullSpec = collectionABI.th("kk_list_maxOfWithOrNull", "listRaw cmpFnPtr cmpClosureRaw selFnPtr selClosureRaw outThrown")
-    static let listMinOfWithSpec = collectionABI.th("kk_list_minOfWith", "listRaw cmpFnPtr cmpClosureRaw selFnPtr selClosureRaw outThrown")
-    static let listMinOfWithOrNullSpec = collectionABI.th("kk_list_minOfWithOrNull", "listRaw cmpFnPtr cmpClosureRaw selFnPtr selClosureRaw outThrown")
 
     static let sequenceFilterNotSpec: RuntimeABIFunctionSpec = sequenceABI.nt("kk_sequence_filterNot", "seqRaw fnPtr closureRaw")
 
     static let numericRuntimeBridgeFunctions: [RuntimeABIFunctionSpec] = [
-        charABI.th("kk_char_category", "value"),
-        charABI.th("kk_char_code", "value"),
-        charABI.th("kk_char_directionality", "value"),
-        charABI.th("kk_char_toDouble", "value"),
-        charABI.th("kk_char_toDoubleOrNull", "value"),
-        charABI.th("kk_char_toInt", "value"),
-        charABI.th("kk_char_toIntOrNull", "value"),
+        charABI.nt("kk_char_category", "value"),
+        charABI.nt("kk_char_code", "value"),
+        charABI.nt("kk_char_directionality", "value"),
+        charABI.nt("kk_char_toDouble", "value"),
+        charABI.nt("kk_char_toDoubleOrNull", "value"),
+        charABI.nt("kk_char_toInt", "value"),
+        charABI.nt("kk_char_toIntOrNull", "value"),
         numericConversionABI.nt("__kk_double_toBits", "value"),
         numericConversionABI.nt("__kk_double_toRawBits", "value"),
         numericConversionABI.nt("__kk_double_fromBits", "bits"),
@@ -111,8 +85,8 @@ public extension RuntimeABISpec {
         operatorABI.nt("kk_op_fne", "lhs rhs"),
         operatorABI.nt("kk_op_fsub", "lhs rhs"),
         operatorABI.nt("kk_structural_ne", "lhs rhs"),
-        operatorABI.th("kk_op_dfloor_mod", "lhs rhs"),
-        operatorABI.th("kk_op_ffloor_mod", "lhs rhs"),
+        operatorABI.nt("kk_op_dfloor_mod", "lhs rhs"),
+        operatorABI.nt("kk_op_ffloor_mod", "lhs rhs"),
         operatorABI.th("kk_op_notnull", "value outThrown"),
         operatorABI.th("kk_op_notnull_msg", "value messageRaw outThrown"),
         operatorABI.nt("kk_nullable_primitive_eq", "nullableRaw peerRaw peerIsNullable"),
@@ -123,8 +97,6 @@ public extension RuntimeABISpec {
 
     static let collectionBridgeFunctions: [RuntimeABIFunctionSpec] =
         collectionBridgeBase
-        + listClosureBridgeFunctions
-        + listComparatorBridgeFunctions
         + sequenceAndSetBridgeFunctions
 
     static let timeAndPathBridgeFunctions: [RuntimeABIFunctionSpec] = [
@@ -138,7 +110,7 @@ public extension RuntimeABISpec {
         systemABI.nt("kk_instant_now"),
         systemABI.nt("kk_instant_plus_duration", "instantRaw durationRaw"),
         systemABI.nt("kk_instant_until", "fromRaw toRaw"),
-        systemABI.th("kk_instant_from_epoch_seconds", "epochSeconds nanoOfSecond"),
+        systemABI.nt("kk_instant_from_epoch_seconds", "epochSeconds nanoOfSecond"),
         systemABI.nt("kk_platform_memoryModel", "platformRaw"),
         nativeABI.nt("kk_native_identityHashCode", "objectRaw"),
         nativeABI.nt("__kk_immutable_blob_of", "elements count"),
@@ -177,12 +149,12 @@ public extension RuntimeABISpec {
     ]
 
     static let dispatchBridgeFunctions: [RuntimeABIFunctionSpec] = [
-        delegateABI.th("kk_itable_lookup", "receiver ifaceSlot methodSlot"),
-        delegateABI.th("kk_itable_lookup_dynamic", "receiver interfaceTypeID methodSlot"),
-        delegateABI.th("kk_vtable_lookup", "receiver slot"),
+        delegateABI.nt("kk_itable_lookup", "receiver ifaceSlot methodSlot"),
+        delegateABI.nt("kk_itable_lookup_dynamic", "receiver interfaceTypeID methodSlot"),
+        delegateABI.nt("kk_vtable_lookup", "receiver slot"),
         // KUU-3910: guarded vtable lookup for `CoroutineDispatcher.isDispatchNeeded`
         // — native dispatcher objects have no Kotlin vtable, so they resolve the
         // source default while Kotlin dispatchers keep their vtable entry.
-        delegateABI.th("kk_vtable_lookup_or_default", "receiver slot defaultMethod"),
+        delegateABI.nt("kk_vtable_lookup_or_default", "receiver slot defaultMethod"),
     ]
 }

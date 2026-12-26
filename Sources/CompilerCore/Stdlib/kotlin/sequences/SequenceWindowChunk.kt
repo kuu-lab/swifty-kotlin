@@ -261,11 +261,7 @@ public fun <T> Sequence<T>.windowed(
             fun compute() {
                 if (nextState == 0 || nextState == -1) return
                 fill()
-                if (buffer.size == size) {
-                    nextWindow = makeWindow()
-                    advanceStep()
-                    nextState = 0
-                } else if (partialWindows && buffer.isNotEmpty()) {
+                if (buffer.size == size || (partialWindows && buffer.isNotEmpty())) {
                     nextWindow = makeWindow()
                     advanceStep()
                     nextState = 0
@@ -346,11 +342,7 @@ public fun <T, R> Sequence<T>.windowed(
             fun compute() {
                 if (nextState == 0 || nextState == -1) return
                 fill()
-                if (buffer.size == size) {
-                    nextResult = transform(makeWindow())
-                    advanceStep()
-                    nextState = 0
-                } else if (partialWindows && buffer.isNotEmpty()) {
+                if (buffer.size == size || (partialWindows && buffer.isNotEmpty())) {
                     nextResult = transform(makeWindow())
                     advanceStep()
                     nextState = 0

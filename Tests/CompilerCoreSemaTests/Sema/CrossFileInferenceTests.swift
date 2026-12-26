@@ -446,7 +446,7 @@ struct CrossFileForwardReferenceSemaTests {
         class B
         """
         for sources in [[user, later], [later, user]] {
-            let ctx = try semaContext(from: sources, includeStdlib: true)
+            let ctx = try semaContext(from: sources, includeStdlib: false)
             assertNoDiagnostic("KSWIFTK-SEMA-0025", in: ctx)
         }
     }
@@ -461,7 +461,7 @@ struct CrossFileForwardReferenceSemaTests {
         let later = """
         class Later
         """
-        let ctx = try semaContext(from: [user, later], includeStdlib: true)
+        let ctx = try semaContext(from: [user, later], includeStdlib: false)
         assertNoDiagnostic("KSWIFTK-SEMA-0025", in: ctx)
     }
 
@@ -473,12 +473,12 @@ struct CrossFileForwardReferenceSemaTests {
         let later = """
         interface Later
         """
-        let ctx = try semaContext(from: [user, later], includeStdlib: true)
+        let ctx = try semaContext(from: [user, later], includeStdlib: false)
         assertNoDiagnostic("KSWIFTK-SEMA-0025", in: ctx)
     }
 
     @Test func duplicateTopLevelClassAcrossFilesIsStillReported() throws {
-        let ctx = try semaContext(from: ["class Dup", "class Dup"], expecting: [.error(atLeast: true)], includeStdlib: true)
+        let ctx = try semaContext(from: ["class Dup", "class Dup"], expecting: [.error(atLeast: true)], includeStdlib: false)
         #expect(ctx.diagnostics.diagnostics.contains { $0.code.hasPrefix("KSWIFTK-SEMA") })
     }
 }

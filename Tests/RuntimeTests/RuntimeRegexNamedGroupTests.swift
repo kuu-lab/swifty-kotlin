@@ -2,7 +2,7 @@
 @testable import Runtime
 import Testing
 
-@Suite(.serialized)
+@Suite(.serialized, .runtimeIsolation(.noReset))
 struct RuntimeRegexNamedGroupTests {
     private func withFlatString<T>(
         _ value: String,
@@ -41,8 +41,6 @@ struct RuntimeRegexNamedGroupTests {
 
     @Test
     func testNamedGroupsExposeValuesByName() {
-        let lease = RuntimeTestIsolationLease(lockSet: .all)
-        defer { lease.release() }
         let regexRaw = makeRegex("(?<lhs>ab)(?<rhs>cd)")
         let matchRaw = find(regexRaw: regexRaw, input: "zzabcdyy")
 
@@ -57,8 +55,6 @@ struct RuntimeRegexNamedGroupTests {
 
     @Test
     func testMissingNamedGroupReturnsNegativeIndex() {
-        let lease = RuntimeTestIsolationLease(lockSet: .all)
-        defer { lease.release() }
         let regexRaw = makeRegex("(?<lhs>ab)(?<rhs>cd)")
         let matchRaw = find(regexRaw: regexRaw, input: "zzabcdyy")
 
@@ -67,8 +63,6 @@ struct RuntimeRegexNamedGroupTests {
 
     @Test
     func testDeclaredUnmatchedNamedGroupIsDistinguishedFromMissingGroup() {
-        let lease = RuntimeTestIsolationLease(lockSet: .all)
-        defer { lease.release() }
         let regexRaw = makeRegex("(?<optional>a)?")
         let matchRaw = find(regexRaw: regexRaw, input: "")
 
@@ -79,8 +73,6 @@ struct RuntimeRegexNamedGroupTests {
 
     @Test
     func testNamedGroupIndicesForMultipleNames() {
-        let lease = RuntimeTestIsolationLease(lockSet: .all)
-        defer { lease.release() }
         let regexRaw = makeRegex("(?<year>\\d{4})-(?<month>\\d{2})-(?<day>\\d{2})")
         let matchRaw = find(regexRaw: regexRaw, input: "on 2024-05-06.")
 
@@ -91,8 +83,6 @@ struct RuntimeRegexNamedGroupTests {
 
     @Test
     func testPatternBridgeRoundTripsUnnamedPattern() {
-        let lease = RuntimeTestIsolationLease(lockSet: .all)
-        defer { lease.release() }
         let regexRaw = makeRegex("(\\d+)-(\\d+)")
         let matchRaw = find(regexRaw: regexRaw, input: "12-34")
 
@@ -102,8 +92,6 @@ struct RuntimeRegexNamedGroupTests {
 
     @Test
     func testReplaceExpandsNamedGroupReferences() {
-        let lease = RuntimeTestIsolationLease(lockSet: .all)
-        defer { lease.release() }
         let regexRaw = makeRegex("(?<year>\\d{4})-(?<month>\\d{2})")
         let resultRaw = kk_string_replace_regex(
             makeStringRaw("2024-05"),

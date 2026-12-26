@@ -1,6 +1,9 @@
 package kotlin.text
 
-// The String overloads retain the flat-string-safe `toString().toList()` paths.
+import kswiftk.internal.__kk_string_struct_get_length
+
+// Prefix comparisons retain the flat-string-safe `toString().toList()` paths.
+// String length-only checks use the same length primitive as toList() directly.
 // CharSequence remove-family overloads use the interface's UTF-16
 // length/get/subSequence operations so custom implementations keep their
 // indexed dispatch.
@@ -13,21 +16,9 @@ private fun __kkCharSequenceRegionMatches(
     length: Int,
     ignoreCase: Boolean
 ): Boolean {
-    if (length < 0 || thisOffset < 0 || otherOffset < 0 ||
-        thisOffset > self.length - length ||
-        otherOffset > other.length - length
-    ) {
-        return false
-    }
-
-    var index = 0
-    while (index < length) {
-        if (!__kkCharsEqual(self[thisOffset + index], other[otherOffset + index], ignoreCase)) {
-            return false
-        }
-        index++
-    }
-    return true
+    // Keep the stricter negative-length guard for this remove-family helper.
+    if (length < 0) return false
+    return self.regionMatches(thisOffset, other, otherOffset, length, ignoreCase)
 }
 
 public fun CharSequence.startsWith(prefix: CharSequence, ignoreCase: Boolean = false): Boolean {
@@ -60,23 +51,23 @@ public fun CharSequence.endsWith(char: Char, ignoreCase: Boolean = false): Boole
 
 public fun String.removePrefix(prefix: CharSequence): String {
     if (startsWith(prefix)) {
-        return this.substring(prefix.toString().toList().size)
+        return this.substring(__kk_string_struct_get_length(prefix.toString()))
     }
     return this
 }
 
 public fun String.removeSuffix(suffix: CharSequence): String {
     if (endsWith(suffix)) {
-        val selfLength = this.toList().size
-        return this.substring(0, selfLength - suffix.toString().toList().size)
+        val selfLength = __kk_string_struct_get_length(this)
+        return this.substring(0, selfLength - __kk_string_struct_get_length(suffix.toString()))
     }
     return this
 }
 
 public fun String.removeSurrounding(prefix: CharSequence, suffix: CharSequence): String {
-    val selfLength = this.toList().size
-    val prefixLength = prefix.toString().toList().size
-    val suffixLength = suffix.toString().toList().size
+    val selfLength = __kk_string_struct_get_length(this)
+    val prefixLength = __kk_string_struct_get_length(prefix.toString())
+    val suffixLength = __kk_string_struct_get_length(suffix.toString())
     if (selfLength >= prefixLength + suffixLength && startsWith(prefix) && endsWith(suffix)) {
         return this.substring(prefixLength, selfLength - suffixLength)
     }

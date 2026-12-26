@@ -516,3 +516,56 @@ struct ForwardObjectLazyInitKIRTests {
         #expect(kirCalls(in: body).contains { $0.symbol == initializer.symbol })
     }
 }
+
+@Suite
+struct TopLevelPropertyStoreKIRTests {
+    @Test
+    func directAndCompoundAssignmentsRetainExplicitGlobalStores() throws {
+        let source = """
+        private var counter = 0
+        private var nullable: Int? = null
+        fun assign() { counter = 5; counter += 2; nullable = 8; nullable = null }
+        fun shadow(): Int { var counter = 3; counter += 4; return counter }
+        """
+        for optimization in [OptimizationLevel.O0, .O2] {
+            let interner = StringInterner()
+            let diagnostics = DiagnosticEngine()
+            let sourceManager = SourceManager()
+            let context = CompilationContext(
+                options: CompilerOptions(
+                    moduleName: "GlobalStore", inputs: [], outputPath: "unused", emit: .kirDump,
+                    target: .wasmWASI, optLevel: optimization,
+                    includeStdlib: false, allowDefaultStdlibLibrary: false
+                ),
+                sourceManager: sourceManager, diagnostics: diagnostics, interner: interner
+            )
+            _ = sourceManager.addFile(path: "GlobalStore.kt", contents: Data(source.utf8), origin: .user)
+            try LexPhase().run(context)
+            try ParsePhase().run(context)
+            try BuildASTPhase().run(context)
+            try SemaPhase().run(context)
+            try BuildKIRPhase().run(context)
+            try LoweringPhase().run(context)
+            try #require(!diagnostics.hasError)
+            let module = try #require(context.kir)
+            let symbols = try #require(context.sema?.symbols)
+            let counter = try #require(symbols.lookup(fqName: [interner.intern("counter")]))
+            let nullable = try #require(symbols.lookup(fqName: [interner.intern("nullable")]))
+            let functions = module.arena.declarations.compactMap { decl -> KIRFunction? in
+                if case let .function(function) = decl { return function }
+                return nil
+            }
+            let assign = try #require(functions.first { interner.resolve($0.name) == "assign" })
+            let shadow = try #require(functions.first { interner.resolve($0.name) == "shadow" })
+            let writes = assign.body.compactMap { instruction -> SymbolID? in
+                if case let .storeGlobal(_, symbol) = instruction { return symbol }
+                return nil
+            }
+            #expect(writes == [counter, counter, nullable, nullable])
+            #expect(!shadow.body.contains {
+                if case .storeGlobal = $0 { return true }
+                return false
+            })
+        }
+    }
+}

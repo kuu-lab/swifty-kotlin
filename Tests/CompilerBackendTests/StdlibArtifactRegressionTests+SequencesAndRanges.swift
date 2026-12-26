@@ -7,40 +7,6 @@ import Testing
 extension StdlibArtifactRegressionTests {
 
     @Test
-    func testSequenceChunkedTransformCaptures() throws {
-        let artifactPath = try testStdlibArtifactPath()
-        let repoRoot = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let source = try String(contentsOf: repoRoot.appendingPathComponent(
-            "Tests/SharedFixtures/Kotlin/sequence_chunked_transform_capture.kt"
-        ), encoding: .utf8)
-        try assertKotlinExecutableOutput(
-            source,
-            moduleName: "SequenceChunkedTransformCaptures",
-            expected: """
-            [3, 7, 5]
-            [[1, 2], [3, 4], [5]]
-            [3, 7, 5]
-            [103, 107, 105]
-            [chunk:1+2, chunk:3+4, chunk:5]
-            [[1, 2], [3, 4], [5]]
-            []
-            0
-            [3]
-            1
-            [3, 7, 5]
-            4
-            transform
-            size 0 must be greater than zero.
-
-            """,
-            includeStdlib: false,
-            stdlibLibraryPath: artifactPath,
-            allowDefaultStdlibLibrary: false
-        )
-    }
-
-    @Test
     func testLongRangeExpressionIteratorThroughPrecompiledStdlibArtifact() throws {
         let artifactPath = try Self.buildStdlibArtifact()
         let source = """

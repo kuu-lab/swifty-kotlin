@@ -720,8 +720,8 @@ struct RuntimeAppleFoundationTests {
         #expect(__kk_foundation_defaults_object_is_forced_for_key(
             defaults, runtimeMakeStringRaw("count"), &thrown) == 0)
 
-        // Persistent domains round-trip; volatile/persistent name lists are
-        // empty on the modern SDK (the enumeration APIs are unavailable).
+        // Persistent domains round-trip; persistent name enumeration alone
+        // is unavailable in the modern SDK.
         let domain = RuntimeMapBox(keys: [runtimeMakeStringRaw("domainKey")],
                                    values: [kk_box_long(9)])
         let domainRaw = registerRuntimeObject(domain)
@@ -746,9 +746,25 @@ struct RuntimeAppleFoundationTests {
         try #require(thrown == 0)
         #expect(runtimeMapBox(from: removedDomain)?.keyValues.isEmpty == true)
 
-        let volatileNames = __kk_foundation_defaults_volatile_domain_names(defaults, &thrown)
-        try #require(thrown == 0)
-        #expect(runtimeListBox(from: volatileNames)?.elements.isEmpty == true)
+        // Volatile names are still exposed by Foundation. A unique in-memory
+        // domain makes addition and removal observable without writing preferences.
+        let nativeDefaults = try #require(runtimeForeignResource(defaults, as: UserDefaults.self))
+        let volatileDomain = "KSwiftK-volatile-\(UUID().uuidString)"
+        defer { nativeDefaults.removeVolatileDomain(forName: volatileDomain) }
+        func checkVolatileNames(containsDomain: Bool) throws {
+            let volatileNames = __kk_foundation_defaults_volatile_domain_names(defaults, &thrown)
+            try #require(thrown == 0)
+            let namesBox = try #require(runtimeListBox(from: volatileNames))
+            let names = namesBox.elements.compactMap(runtimeStringFromRaw)
+            #expect(names.count == namesBox.elements.count)
+            #expect(Set(names) == Set(nativeDefaults.volatileDomainNames))
+            #expect(names.contains(volatileDomain) == containsDomain)
+        }
+        try checkVolatileNames(containsDomain: false)
+        nativeDefaults.setVolatileDomain(["probe": 1], forName: volatileDomain)
+        try checkVolatileNames(containsDomain: true)
+        nativeDefaults.removeVolatileDomain(forName: volatileDomain)
+        try checkVolatileNames(containsDomain: false)
         let persistentNames = __kk_foundation_defaults_persistent_domain_names(defaults, &thrown)
         try #require(thrown == 0)
         #expect(runtimeListBox(from: persistentNames)?.elements.isEmpty == true)
