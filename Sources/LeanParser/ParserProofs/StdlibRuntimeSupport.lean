@@ -1,6 +1,6 @@
 import Init
 import Init.Omega
-import Std.Data.HashSet
+import Std.Data.HashSet.Lemmas
 import ParserProofs.GeneratedEnumCodes
 
 -- KUU-4859: the boxing/unboxing necessity decision. Whether a value must be
@@ -49,9 +49,7 @@ structure BoxInput where
 def needsUnboxing (input : BoxInput) : Bool :=
   if input.sourceCategory == catAnyOrNullableAny then
     input.targetIsPrimitiveNonNull || input.targetIsNonNullStringStruct
-  else if input.sourceCategory == catNonValueClassReference then
-    input.targetIsPrimitiveNonNull
-  else if input.sourceCategory == catTypeParam then
+  else if input.sourceCategory == catNonValueClassReference || input.sourceCategory == catTypeParam then
     input.targetIsPrimitiveNonNull
   else if input.sourceCategory == catPrimitiveNullable then
     input.targetIsPrimitiveNonNull && input.targetPrimitive == input.sourcePrimitive
@@ -220,9 +218,6 @@ def slashByte : UInt8 := 47
 
 def utf8 (text : String) : Text := text.toUTF8.data.toList
 
-def containsText (values : List Text) (needle : Text) : Bool :=
-  values.any fun value => value == needle
-
 def lastPathComponentLoop : Text → Text → Text → Text
   | [], currentRev, bestRev =>
       (if currentRev.isEmpty then bestRev else currentRev).reverse
@@ -235,13 +230,12 @@ def lastPathComponentLoop : Text → Text → Text → Text
 def lastPathComponent (path : Text) : Text :=
   lastPathComponentLoop path [] []
 
-def lookupBasenameNominal : List BasenameNominal → Text → Option Text
-  | [], _ => none
-  | entry :: rest, basename =>
-      if entry.basename == basename then
-        some entry.nominal
-      else
-        lookupBasenameNominal rest basename
+private def Row.sweeps (row : Row) (file : SourceFile) : Bool :=
+  (row.packageFQName.isEmpty || row.packageFQName == file.packageFQName) &&
+    (!row.bundledStdlibOnly || file.isBundledStdlib)
+
+private def Row.matchesPath (row : Row) (file : SourceFile) : Bool :=
+  row.paths.isEmpty || row.paths.contains file.path
 
 def baseOwnerKind (row : Row) : Nat :=
   if row.skipFileIfDefined.isEmpty then ownerNone else ownerSkipFile
@@ -252,15 +246,10 @@ structure TargetSelection where
   deriving Repr, DecidableEq
 
 def selectTargets (row : Row) (file : SourceFile) : Option TargetSelection :=
-  if row.paths.isEmpty && row.basenameNominals.isEmpty then
-    some ⟨row.names, baseOwnerKind row⟩
-  else if !(row.paths.isEmpty || containsText row.paths file.path) then
-    none
-  else if row.basenameNominals.isEmpty then
-    some ⟨row.names, baseOwnerKind row⟩
-  else do
-    let nominal ← lookupBasenameNominal row.basenameNominals (lastPathComponent file.path)
-    some ⟨[nominal], ownerBasenameNominal⟩
+  if !row.matchesPath file then none
+  else if row.basenameNominals.isEmpty then some ⟨row.names, baseOwnerKind row⟩
+  else (row.basenameNominals.find? (·.basename == lastPathComponent file.path)).map
+    fun entry => ⟨[entry.nominal], ownerBasenameNominal⟩
 
 def declKindSelected (rowKind declKind : Nat) : Bool :=
   if rowKind == rowKindClassOnly then
@@ -275,11 +264,10 @@ def declKindSelected (rowKind declKind : Nat) : Bool :=
 
 def targetsCovered (row : Row) (file : SourceFile) (targets : List Text) : Bool :=
   targets.isEmpty || file.decls.any fun decl =>
-    declKindSelected row.kind decl.kind && containsText targets decl.name
+    declKindSelected row.kind decl.kind && targets.contains decl.name
 
 def fileAction (row : Row) (file : SourceFile) (fileIndex : Nat) : Option FileAction :=
-  if (row.packageFQName.isEmpty || row.packageFQName == file.packageFQName) &&
-      (!row.bundledStdlibOnly || file.isBundledStdlib) && file.hasFileScope then do
+  if row.sweeps file && file.hasFileScope then do
       let selection ← selectTargets row file
       if targetsCovered row file selection.targets then
         some ⟨fileIndex, selection.ownerKind, selection.targets⟩
@@ -288,58 +276,21 @@ def fileAction (row : Row) (file : SourceFile) (fileIndex : Nat) : Option FileAc
   else
     none
 
-def fileActionsFrom (row : Row) : List SourceFile → Nat → List FileAction
-  | [], _ => []
-  | file :: rest, index =>
-      let tail := fileActionsFrom row rest (index + 1)
-      match fileAction row file index with
-      | some action => action :: tail
-      | none => tail
-
 def fileActions (row : Row) (files : List SourceFile) : List FileAction :=
-  fileActionsFrom row files 0
+  files.zipIdx.filterMap fun (file, index) => fileAction row file index
 
-def findBasenameNominalIndexFrom : List BasenameNominal → Text → Nat → Option Nat
-  | [], _, _ => none
-  | entry :: rest, basename, index =>
-      if entry.basename == basename then some index
-      else findBasenameNominalIndexFrom rest basename (index + 1)
-
-def basenameNominalInternAction (row : Row) (file : SourceFile) (fileIndex : Nat) : Option BasenameNominalInternAction :=
-  if (row.packageFQName.isEmpty || row.packageFQName == file.packageFQName) &&
-      (!row.bundledStdlibOnly || file.isBundledStdlib) &&
-      !(row.paths.isEmpty && row.basenameNominals.isEmpty) &&
-      (row.paths.isEmpty || containsText row.paths file.path) &&
-      !row.basenameNominals.isEmpty then
-    let basename := lastPathComponent file.path
-    do
-      let index ← findBasenameNominalIndexFrom row.basenameNominals basename 0
-      some ⟨fileIndex, index⟩
-  else
-    none
-
-def basenameNominalInternActionsFrom (row : Row) : List SourceFile → Nat → List BasenameNominalInternAction
-  | [], _ => []
-  | file :: rest, index =>
-      let tail := basenameNominalInternActionsFrom row rest (index + 1)
-      match basenameNominalInternAction row file index with
-      | some action => action :: tail
-      | none => tail
+def basenameNominalInternAction (row : Row) (file : SourceFile) (fileIndex : Nat) :
+    Option BasenameNominalInternAction :=
+  if row.sweeps file && row.matchesPath file then
+    (row.basenameNominals.findIdx? (·.basename == lastPathComponent file.path)).map (⟨fileIndex, ·⟩)
+  else none
 
 def basenameNominalInternActions (row : Row) (files : List SourceFile) : List BasenameNominalInternAction :=
-  basenameNominalInternActionsFrom row files 0
-
-def shellActionsFrom (firstTypeParameter : Option Text) : List Text → Nat → List ShellAction
-  | [], _ => []
-  | _ :: rest, index =>
-      let hasTypeParameter :=
-        match firstTypeParameter with
-        | some _ => index == 0
-        | none => false
-      ⟨index, hasTypeParameter⟩ :: shellActionsFrom firstTypeParameter rest (index + 1)
+  files.zipIdx.filterMap fun (file, index) => basenameNominalInternAction row file index
 
 def shellActions (row : Row) : List ShellAction :=
-  shellActionsFrom row.firstShellTypeParameter row.shells 0
+  (List.range row.shells.length).map fun index =>
+    ⟨index, row.firstShellTypeParameter.isSome && index == 0⟩
 
 def planRow (row : Row) (files : List SourceFile) : RowPlan :=
   ⟨!row.skipSweepIfDefined.isEmpty, basenameNominalInternActions row files, fileActions row files, shellActions row⟩
@@ -347,18 +298,10 @@ def planRow (row : Row) (files : List SourceFile) : RowPlan :=
 def plan (rows : List Row) (files : List SourceFile) : List RowPlan :=
   rows.map fun row => planRow row files
 
-def basenameNominalIndexPlusOneFrom : List BasenameNominal → Text → Nat → Nat
-  | [], _, _ => 0
-  | entry :: rest, nominal, index =>
-      if entry.nominal == nominal then
-        index + 1
-      else
-        basenameNominalIndexPlusOneFrom rest nominal (index + 1)
-
 def basenameNominalIndexPlusOne (row : Row) (action : FileAction) : Nat :=
   if action.ownerKind == ownerBasenameNominal then
     match action.targets with
-    | [nominal] => basenameNominalIndexPlusOneFrom row.basenameNominals nominal 0
+    | [nominal] => ((row.basenameNominals.findIdx? (·.nominal == nominal)).map (· + 1)).getD 0
     | _ => 0
   else
     0
@@ -376,14 +319,8 @@ def encodeRowPlan (row : Row) (rowPlan : RowPlan) : List Nat :=
     (rowPlan.fileActions.flatMap fun action => encodeFileAction row action) ++
     (rowPlan.shellActions.flatMap encodeShellAction)
 
-def encodePlanRows : List Row → List RowPlan → List Nat
-  | [], [] => []
-  | row :: rows, rowPlan :: rowPlans =>
-      encodeRowPlan row rowPlan ++ encodePlanRows rows rowPlans
-  | _, _ => []
-
 def encodePlan (rows : List Row) (plans : List RowPlan) : List Nat :=
-  [1, plans.length] ++ encodePlanRows rows plans
+  [1, plans.length] ++ (rows.zip plans).flatMap fun (row, plan) => encodeRowPlan row plan
 
 def baseRow : Row :=
   ⟨[], rowKindAny, [], [], [], false, [], [], [], none⟩
@@ -600,9 +537,6 @@ private def selectImportWithSet (packages : Std.HashSet NamePath) : List ImportF
         .parentImport index
       else
         selectImportWithSet packages rest (index + 1)
-
-def selectImport (packages : List NamePath) (imports : List ImportFact) (index : Nat) : Selection :=
-  selectImportWithSet (Std.HashSet.ofList packages) imports index
 
 def choose (input : PlanInput) : Selection :=
   let packages := validPackages input.candidates
@@ -943,6 +877,10 @@ structure RDInput where
   wholeModuleABI : RDABIEvidence
   deriving Repr, DecidableEq
 
+def rdNamedPaths (names : List RDPath) (candidates : List RDNamedPath) : List RDPath :=
+  names.flatMap fun name =>
+    (candidates.filter fun candidate => candidate.name == name).map fun candidate => candidate.path
+
 def rdABIPaths (evidence : RDABIEvidence) : List RDPath :=
   if !evidence.primaryBuildObjects.isEmpty then
     evidence.primaryBuildObjects
@@ -950,8 +888,7 @@ def rdABIPaths (evidence : RDABIEvidence) : List RDPath :=
     evidence.secondaryBuildObjects
   else
     let names := ["RuntimeABI.o".toUTF8.toList, "RuntimeABI.swift.o".toUTF8.toList]
-    names.flatMap fun name =>
-      (evidence.flatObjects.filter fun candidate => candidate.name == name).map fun candidate => candidate.path
+    rdNamedPaths names evidence.flatObjects
 
 def rdProductPaths (evidence : RDProductDirectoryEvidence) : List RDPath :=
   if evidence.objects.isEmpty then [] else evidence.objects ++ rdABIPaths evidence.abi
@@ -971,10 +908,6 @@ def rdFirstRootPaths : List RDSearchRootEvidence → List RDPath
   | root :: rest =>
     let paths := rdRootPaths root
     if paths.isEmpty then rdFirstRootPaths rest else paths
-
-def rdNamedPaths (names : List RDPath) (candidates : List RDNamedPath) : List RDPath :=
-  names.flatMap fun name =>
-    (candidates.filter fun candidate => candidate.name == name).map fun candidate => candidate.path
 
 def rdPlan (input : RDInput) : List RDPath :=
   let normalPaths := rdFirstRootPaths input.roots
@@ -1087,7 +1020,7 @@ def firstWithStatus (candidates : Array Candidate) (status : Nat) : Option Nat :
   (orderedSearchIndices candidates).find? fun position => statusAt candidates position == status
 
 def explicitIndex (candidates : Array Candidate) : Option Nat :=
-  (indicesForOrigin candidates 2).find? fun _ => true
+  (indicesForOrigin candidates 2).head?
 
 def select (isOverride : Bool) (candidates : Array Candidate) : Array Nat :=
   if isOverride then
@@ -1428,11 +1361,6 @@ def artifactCandidatePaths (profile : Nat) : List String :=
    "CompilerCore_CompilerCore.resources/" ++ fileName,
    "../lib/kswiftk/stdlib/" ++ fileName]
 
-def firstValidIndex : List PackagedArtifactStatus → Nat → Option Nat
-  | [], _ => none
-  | .valid :: _, index => some index
-  | _ :: rest, index => firstValidIndex rest (index + 1)
-
 def nextAction
     (explicit : ExplicitArtifactStatus)
     (candidateCount : Option Nat)
@@ -1449,7 +1377,7 @@ def nextAction
     | some count =>
       if checkedCandidates.length > count then .invalidInput
       else
-        match firstValidIndex checkedCandidates 0 with
+        match checkedCandidates.findIdx? (· == .valid) with
         | some index => .usePackaged index
         | none =>
           if checkedCandidates.length < count then
@@ -1764,38 +1692,37 @@ def STLine.flag (l : STLine) (bit : Nat) : Bool := l.flags &&& bit != 0
 def typeMaskOf (l : STLine) : Nat :=
   l.types.foldl (fun acc pos => acc ||| (1 <<< pos)) 0
 
+private def STState.record (st : STState) (role : Nat) (cond : Nat × Nat := (0, 0)) : STState :=
+  { st with roles := role :: st.roles, conds := cond :: st.conds }
+
 /-- One line step. Returns updated state or an error. -/
 def stStep (st : STState) (l : STLine) (line : Nat) : STState ⊕ STError :=
   if l.cls == 0 then
     -- content line
     match st.sect with
     | .header =>
-      .inl { st with roles := 1 :: st.roles, conds := (0, 0) :: st.conds }
+      .inl (st.record 1)
     | .body =>
       if l.flag 1 then .inr (.at line 1)
       else
         let (m, k) := match st.openCond with
           | none => (0, 0)
           | some c => (c.typeMask, if c.keepsListed then 1 else 0)
-        .inl { st with roles := 2 :: st.roles, conds := (m, k) :: st.conds }
+        .inl (st.record 2 (m, k))
     | .prologue =>
-      if l.flag 2 then .inl { st with roles := 0 :: st.roles, conds := (0, 0) :: st.conds }
+      if l.flag 2 then .inl (st.record 0)
       else .inr (.at line 2)
   else if l.cls == 9 then .inr (.at line 3)
   else if l.cls == 10 then .inr (.at line 10)
   else if l.cls == 8 then
     -- note: tolerated everywhere
-    .inl { st with roles := 0 :: st.roles, conds := (0, 0) :: st.conds }
+    .inl (st.record 0)
   else if l.cls == 1 then
     -- file: prologue only, usage validated host-side into flags bit2
     if st.sect != .prologue then .inr (.at line 10)
     else if l.flag 8 then .inr (.at line 13)
     else if l.flag 4 || l.typeCount == 0 then .inr (.at line 4)
-    else .inl { st with
-      sawFile := true
-      knownMask := st.knownMask ||| typeMaskOf l
-      roles := 0 :: st.roles
-      conds := (0, 0) :: st.conds }
+    else .inl ({ st with sawFile := true, knownMask := st.knownMask ||| typeMaskOf l }.record 0)
   else if l.cls == 2 || l.cls == 3 then
     -- header / body transitions
     let target := if l.cls == 2 then STSection.header else STSection.body
@@ -1805,15 +1732,12 @@ def stStep (st : STState) (l : STLine) (line : Nat) : STState ⊕ STError :=
       | _, _ => false
     if !allowed then .inr (.at line 10)
     else if !st.sawFile then .inr (.at line 5)
-    else .inl { st with sect := target, roles := 0 :: st.roles, conds := (0, 0) :: st.conds }
+    else .inl ({ st with sect := target }.record 0)
   else if l.cls == 4 || l.cls == 5 then
     if st.sect != .body then .inr (.at line 10)
     else if st.openCond.isSome then .inr (.at line 6)
     else if l.typeCount == 0 || l.types.any (fun pos => st.knownMask &&& (1 <<< pos) == 0) then .inr (.at line 7)
-    else .inl { st with
-      openCond := some ⟨typeMaskOf l, l.cls == 4, false⟩
-      roles := 0 :: st.roles
-      conds := (0, 0) :: st.conds }
+    else .inl ({ st with openCond := some ⟨typeMaskOf l, l.cls == 4, false⟩ }.record 0)
   else if l.cls == 6 then
     if st.sect != .body then .inr (.at line 10)
     else match st.openCond with
@@ -1822,11 +1746,11 @@ def stStep (st : STState) (l : STLine) (line : Nat) : STState ⊕ STError :=
         if c.hasElse then .inr (.at line 8)
         else
           let c' : STCond := { c with keepsListed := !c.keepsListed, hasElse := true }
-          .inl { st with openCond := some c', roles := 0 :: st.roles, conds := (0, 0) :: st.conds }
+          .inl ({ st with openCond := some c' }.record 0)
   else if l.cls == 7 then
     if st.sect != .body then .inr (.at line 10)
     else if st.openCond.isNone then .inr (.at line 9)
-    else .inl { st with openCond := none, roles := 0 :: st.roles, conds := (0, 0) :: st.conds }
+    else .inl ({ st with openCond := none }.record 0)
   else .inr (.at line 10)
 
 def stScanAux : List STLine → Nat → STState → STState ⊕ STError
@@ -1995,35 +1919,5 @@ theorem nonnull_plain_copy_marks_raw_payload (input : Input)
     (nonNull : input.nonNullValueClassReceiver = true) :
     marksRawPayload input = true := by
   simp [marksRawPayload, action, nonNull]
-
-def encodeAction : ReadAction → UInt64
-  | .keepRuntimeRead => 0
-  | .copyNullableUnderlyingRawPayload => 1
-  | .normalizePrimitivePayload => 2
-  | .unboxNullableReferenceBox => 3
-  | .copyPayload => 4
-
-def encodeInput (input : Input) : UInt64 :=
-  (if input.executingConstructorThis then 1 else 0) +
-  (if input.valueClassReceiver then 2 else 0) +
-  (if input.nullableUnderlyingReceiver then 4 else 0) +
-  (if input.nullableUnderlyingRepresentation then 8 else 0) +
-  (if input.primitivePayloadUnbox then 16 else 0) +
-  (if input.nullableReferenceBackedReceiver then 32 else 0) +
-  (if input.nonNullValueClassReceiver then 64 else 0) +
-  (if input.receiverAlreadyRawPayload then 128 else 0)
-
-def decodeInput (flags : UInt64) : Input :=
-  { executingConstructorThis := flags &&& 1 != 0
-    valueClassReceiver := flags &&& 2 != 0
-    nullableUnderlyingReceiver := flags &&& 4 != 0
-    nullableUnderlyingRepresentation := flags &&& 8 != 0
-    primitivePayloadUnbox := flags &&& 16 != 0
-    nullableReferenceBackedReceiver := flags &&& 32 != 0
-    nonNullValueClassReceiver := flags &&& 64 != 0
-    receiverAlreadyRawPayload := flags &&& 128 != 0 }
-
-def encodePlan (input : Input) : UInt64 :=
-  encodeAction (readAction input) + (if usesZeroClassID input then 8 else 0)
 
 end ParserProofs.ValueClassReadPlan

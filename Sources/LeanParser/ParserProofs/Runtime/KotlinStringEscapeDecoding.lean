@@ -1,4 +1,4 @@
-import ParserProofs.KotlinStringEscapeDecoding
+import ParserProofs.StringLexicalPlans
 
 set_option warningAsError true
 

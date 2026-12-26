@@ -103,7 +103,7 @@ private func runtime_synchronized_reentrant_lambda(
     return result + 1
 }
 
-@Suite(.serialized)
+@Suite(.serialized, .runtimeIsolation(.noReset))
 struct RuntimeSynchronizedTests {
     init() {
         synchronizedCapturedClosureRaw = 0
@@ -113,8 +113,6 @@ struct RuntimeSynchronizedTests {
 
     @Test
     func testSynchronizedReturnsBlockResult() {
-        let lease = RuntimeTestIsolationLease(lockSet: .all)
-        defer { lease.release() }
 
         let fn = unsafeBitCast(
             runtime_synchronized_success_lambda as @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int,
@@ -129,8 +127,6 @@ struct RuntimeSynchronizedTests {
 
     @Test
     func testSynchronizedPropagatesThrownValue() {
-        let lease = RuntimeTestIsolationLease(lockSet: .all)
-        defer { lease.release() }
 
         let fn = unsafeBitCast(
             runtime_synchronized_failure_lambda as @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int,
@@ -145,8 +141,6 @@ struct RuntimeSynchronizedTests {
 
     @Test
     func testSynchronizedPassesClosureRawToThunk() {
-        let lease = RuntimeTestIsolationLease(lockSet: .all)
-        defer { lease.release() }
 
         synchronizedCapturedClosureRaw = 0
         let fn = unsafeBitCast(
@@ -164,8 +158,6 @@ struct RuntimeSynchronizedTests {
 
     @Test
     func testSynchronizedSupportsReentrantLocking() {
-        let lease = RuntimeTestIsolationLease(lockSet: .all)
-        defer { lease.release() }
 
         let nestedFn = unsafeBitCast(
             runtime_synchronized_success_lambda as @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int,
@@ -188,8 +180,6 @@ struct RuntimeSynchronizedTests {
 
     @Test
     func testLazyAndSynchronizedShareLockObject() {
-        let lease = RuntimeTestIsolationLease(lockSet: .all)
-        defer { lease.release() }
 
         let key = 505
         _ = __kk_lazy_sync_lock(key)

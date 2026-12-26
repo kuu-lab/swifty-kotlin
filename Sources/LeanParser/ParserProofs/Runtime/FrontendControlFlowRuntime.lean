@@ -242,12 +242,8 @@ def instructionAt (values : Array UInt64) (index : Nat) : ParserProofs.ControlFl
     a hash map and edges are appended directly instead of rebuilding list accumulators. -/
 -- @describe word ParserProofs.Runtime.ControlFlowBlocks.run
 def run (input : Input) : Result := Id.run do
-  if input.words.size < 1 then
-    return ⟨#[0, 0]⟩
   let instructionCount := natAt input.words 0
-  if input.words.size != 1 + instructionCount * 2 then
-    return ⟨#[0, 0]⟩
-  if instructionCount == 0 then
+  if instructionCount == 0 || input.words.size != 1 + instructionCount * 2 then
     return ⟨#[0, 0]⟩
 
   let mut labelMap : Std.HashMap Nat Nat := {}
@@ -266,8 +262,7 @@ def run (input : Input) : Result := Id.run do
     current := assigned
   let totalBlocks := current + 1
 
-  let mut edgeSources : Array UInt64 := #[]
-  let mut edgeTargets : Array UInt64 := #[]
+  let mut edges : Array UInt64 := #[]
   for index in [0:instructionCount] do
     let block := assignments.getD index 0
     let isEnd := index + 1 == instructionCount || assignments.getD (index + 1) 0 != block
@@ -277,30 +272,20 @@ def run (input : Input) : Result := Id.run do
       let targetBlock? : Option Nat := do
         let targetIndex ← labelMap[target]?
         if targetIndex < instructionCount then assignments[targetIndex]? else none
-      if kind == 2 then
+      if kind == 2 || kind == 3 then
         if let some targetBlock := targetBlock? then
-          edgeSources := edgeSources.push (UInt64.ofNat block)
-          edgeTargets := edgeTargets.push (UInt64.ofNat targetBlock)
-      else if kind == 3 then
-        if let some targetBlock := targetBlock? then
-          edgeSources := edgeSources.push (UInt64.ofNat block)
-          edgeTargets := edgeTargets.push (UInt64.ofNat targetBlock)
-        if block + 1 < totalBlocks then
-          if targetBlock? != some (block + 1) then
-            edgeSources := edgeSources.push (UInt64.ofNat block)
-            edgeTargets := edgeTargets.push (UInt64.ofNat (block + 1))
-      else if kind != 4 && block + 1 < totalBlocks then
-        edgeSources := edgeSources.push (UInt64.ofNat block)
-        edgeTargets := edgeTargets.push (UInt64.ofNat (block + 1))
+          edges := edges.push (UInt64.ofNat block) |>.push (UInt64.ofNat targetBlock)
+      if kind != 2 && kind != 4 && block + 1 < totalBlocks &&
+          !(kind == 3 && targetBlock? == some (block + 1)) then
+        edges := edges.push (UInt64.ofNat block) |>.push (UInt64.ofNat (block + 1))
 
-  let mut output := Array.mkEmpty (2 + instructionCount + edgeSources.size * 2)
+  let mut output := Array.mkEmpty (2 + instructionCount + edges.size)
   output := output.push (UInt64.ofNat totalBlocks)
-  output := output.push (UInt64.ofNat edgeSources.size)
+  output := output.push (UInt64.ofNat (edges.size / 2))
   for assignment in assignments do
     output := output.push (UInt64.ofNat assignment)
-  for index in [0:edgeSources.size] do
-    output := output.push (edgeSources.getD index 0)
-    output := output.push (edgeTargets.getD index 0)
+  for edge in edges do
+    output := output.push edge
   return ⟨output⟩
 
 end ParserProofs.Runtime.ControlFlowBlocks
@@ -345,6 +330,20 @@ def dispatchControlFlowBodyFrom (kind : UInt8) : UInt8 :=
   | .loop => 5
 
 end TypeArguments.FFI
+
+namespace ParserProofs.Runtime.ParserControlFlowBody
+
+structure Input where
+  kind : UInt8
+
+structure Result where
+  dispatch : UInt8
+
+-- @describe scalar ParserProofs.Runtime.ParserControlFlowBody.run
+def run (input : Input) : Result :=
+  ⟨TypeArguments.FFI.dispatchControlFlowBodyFrom input.kind⟩
+
+end ParserProofs.Runtime.ParserControlFlowBody
 
 -- Original module: ParserProofs.Runtime.ControlFlowStatementEnd
 
@@ -1188,18 +1187,32 @@ def run (input : Input) : Result :=
 
 end ParserProofs.Runtime.WhenCoverage
 
--- Original module: ParserProofs.Runtime.WhenCoverageInputSelectionFFI
+namespace ParserProofs.Runtime.WhenCoverageInputPlan
 
-set_option warningAsError true
+structure Input where
+  conditionKind : UInt8
+  conditionValue : UInt8
+  conditionTypeIsBoolean : UInt8
+  checksSubject : UInt8
+  hasTargetType : UInt8
+  isNegated : UInt8
+  isGuarded : UInt8
 
-namespace WhenCoverageInputSelection.FFI
+structure Result where
+  actions : UInt8
 
-@[export kswiftk_lean_when_coverage_input_selection_from_scalars]
-def fromScalars
-    (conditionKind conditionValue conditionTypeIsBoolean checksSubject hasTargetType isNegated isGuarded : UInt8) : IO UInt64 := do
-  let actions := WhenCoverageInputSelection.selectInput
-    conditionKind.toNat conditionValue.toNat conditionTypeIsBoolean.toNat checksSubject.toNat
-    hasTargetType.toNat isNegated.toNat isGuarded.toNat
-  return UInt64.ofNat actions
+-- @describe scalar ParserProofs.Runtime.WhenCoverageInputPlan.run
+def run (input : Input) : Result :=
+  ⟨UInt8.ofNat <| WhenCoverageInputSelection.selectInput
+    input.conditionKind.toNat input.conditionValue.toNat input.conditionTypeIsBoolean.toNat
+    input.checksSubject.toNat input.hasTargetType.toNat input.isNegated.toNat input.isGuarded.toNat⟩
 
-end WhenCoverageInputSelection.FFI
+theorem runActionsExact (input : Input) :
+    (run input).actions.toNat =
+      WhenCoverageInputSelection.selectInput
+        input.conditionKind.toNat input.conditionValue.toNat input.conditionTypeIsBoolean.toNat
+        input.checksSubject.toNat input.hasTargetType.toNat input.isNegated.toNat input.isGuarded.toNat := by
+  unfold run
+  exact UInt8.toNat_ofNat_of_lt' (WhenCoverageInputSelection.selectInputFitsByte ..)
+
+end ParserProofs.Runtime.WhenCoverageInputPlan

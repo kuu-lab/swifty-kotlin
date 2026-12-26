@@ -4,6 +4,8 @@ import java.util.Spliterator
 import java.util.stream.Stream
 import kotlin.internal.NonStableParameterNames
 
+public typealias RandomAccess = java.util.RandomAccess
+
 interface Iterator<out T> { operator fun hasNext(): Boolean; operator fun next(): T }
 interface Iterable<out E> {
     operator fun iterator(): Iterator<E>
@@ -100,6 +102,8 @@ interface MutableMap<K, V>: Map<K, V> {
     interface MutableEntry<K, V>: Map.Entry<K, V> {
         fun setValue(value: V): V
     }
+    override val keys: MutableSet<K>
+    override val values: MutableCollection<V>
     override val entries: MutableSet<MutableEntry<K, V>>
     fun put(key: K, value: V): V?
     fun putIfAbsent(key: K, value: V): V? {
@@ -108,6 +112,7 @@ interface MutableMap<K, V>: Map<K, V> {
         return put(key, value)
     }
     operator fun set(key: K, value: V)
+    fun putAll(from: Map<out K, V>)
     fun remove(key: K): V?
     fun remove(key: K, value: V): Boolean {
         val current = get(key)

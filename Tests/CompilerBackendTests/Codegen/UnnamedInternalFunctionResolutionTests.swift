@@ -76,11 +76,15 @@ struct UnnamedInternalFunctionResolutionTests {
         let ir = try String(contentsOfFile: irPath, encoding: .utf8)
         let intFunctionName = CodegenSymbolSupport.cFunctionSymbol(for: intCandidate, interner: interner)
         let stringFunctionName = CodegenSymbolSupport.cFunctionSymbol(for: stringCandidate, interner: interner)
-        let callLine = try #require(ir.split(separator: "\n").first {
-            $0.contains("call ") && $0.contains("@kk_fn_choose_")
+        let callerName = CodegenSymbolSupport.cFunctionSymbol(for: caller, interner: interner)
+        let lines = ir.split(separator: "\n")
+        let callerStart = try #require(lines.firstIndex {
+            $0.hasPrefix("define ") && $0.contains("@\(callerName)(")
         })
+        let callerEnd = try #require(lines[callerStart...].firstIndex(of: "}"))
+        let calls = lines[callerStart..<callerEnd].filter { $0.contains(" call ") }
 
-        #expect(callLine.contains("@\(intFunctionName)("))
-        #expect(!callLine.contains("@\(stringFunctionName)("))
+        #expect(calls.filter { $0.contains("@\(intFunctionName)(") }.count == 1)
+        #expect(!calls.contains { $0.contains("@\(stringFunctionName)(") })
     }
 }

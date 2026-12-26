@@ -117,15 +117,6 @@ extension CallTypeChecker {
         ) {
             return memberType
         }
-        if let calleeName,
-           let resultMemberType = inferImplicitReceiverResultMemberCall(
-               id, calleeName: calleeName, args: args, range: range,
-               ctx: ctx, locals: &locals, expectedType: expectedType,
-               explicitTypeArgs: explicitTypeArgs
-           )
-        {
-            return resultMemberType
-        }
         if let customBuilderType = inferExperimentalBuilderCallExpr(
             id,
             calleeName: calleeName,
@@ -147,17 +138,6 @@ extension CallTypeChecker {
             locals: &locals,
             expectedType: expectedType,
             explicitTypeArgs: explicitTypeArgs,
-            calleeName: calleeName
-        ) {
-            return inferred
-        }
-
-        if let inferred = inferMemScopedCall(
-            id,
-            args: args,
-            ctx: ctx,
-            locals: &locals,
-            expectedType: expectedType,
             calleeName: calleeName
         ) {
             return inferred
@@ -291,25 +271,12 @@ extension CallTypeChecker {
             return inferred
         }
 
-        if let inferred = inferReflectTypeOfCall(
-            id,
-            args: args,
-            ctx: ctx,
-            explicitTypeArgs: explicitTypeArgs,
-            calleeName: calleeName,
-            calleePath: calleePath,
-            locals: locals
-        ) {
-            return inferred
-        }
-
         if let inferred = inferEnumStdlibSpecialCall(
             id,
             args: args,
             range: range,
             ctx: ctx,
             locals: &locals,
-            expectedType: expectedType,
             explicitTypeArgs: explicitTypeArgs,
             calleeName: calleeName
         ) {
@@ -403,10 +370,6 @@ extension CallTypeChecker {
         ) {
             return inferred
         }
-
-        let withContextExpectedLambdaType = resolveWithContextExpectedLambdaType(
-            calleeName: calleeName, args: args, expectedType: expectedType, ctx: ctx
-        )
 
         var samFactoryCandidates: [SymbolID]?
         var preInferredSamSiblingTypes: [Int: TypeID] = [:]
@@ -686,6 +649,10 @@ extension CallTypeChecker {
         let argumentContextTypeArgs = typeAliasConstructor.map {
             aliasConstructorArgumentContextTypes($0, explicitTypeArgs: explicitTypeArgs, sema: sema)
         } ?? explicitTypeArgs
+        let withContextExpectedLambdaType = resolveWithContextExpectedLambdaType(
+            calleeName: calleeName, args: args, candidates: argumentContextCandidates,
+            expectedType: expectedType, ctx: ctx
+        )
         let expectedTypeHintIndices = prepareCallExprArgumentContexts(
             args: args,
             callRange: range,

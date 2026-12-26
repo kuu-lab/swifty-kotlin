@@ -136,7 +136,8 @@ extension BuildKIRRegressionTests {
             inputs: [],
             outputPath: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path,
             emit: .kirDump,
-            target: defaultTargetTriple()
+            target: defaultTargetTriple(),
+            includeStdlib: true
         )
         let ctx = CompilationContext(
             options: options,
@@ -341,7 +342,8 @@ extension BuildKIRRegressionTests {
                 inputs: [],
                 outputPath: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path,
                 emit: .kirDump,
-                target: defaultTargetTriple()
+                target: defaultTargetTriple(),
+                includeStdlib: false
             ),
             sourceManager: SourceManager(),
             diagnostics: diagnostics,

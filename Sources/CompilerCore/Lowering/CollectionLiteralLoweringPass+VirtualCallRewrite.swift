@@ -162,12 +162,6 @@ extension CollectionVirtualCallRewriteLoweringPass {
             state: &state, loweredBody: &loweredBody
         ) { return true }
 
-        if rewriteToCollectionVirtualCall(
-            callee: callee, receiver: receiver, arguments: arguments,
-            result: result, context: context,
-            state: &state, loweredBody: &loweredBody
-        ) { return true }
-
         return false
     }
 
@@ -224,48 +218,6 @@ extension CollectionVirtualCallRewriteLoweringPass {
         return true
     }
 
-    private func rewriteToCollectionVirtualCall(
-        callee: InternedString,
-        receiver: KIRExprID,
-        arguments: [KIRExprID],
-        result: KIRExprID?,
-        context: VirtualCallRewriteContext,
-        state: inout CollectionRewriteState,
-        loweredBody: inout KIRLoweringEmitContext
-    ) -> Bool {
-        let module = context.module
-        let lookup = context.lookup
-
-        guard callee == lookup.toCollectionName, arguments.count == 1 else {
-            return false
-        }
-
-        let destID = arguments[0]
-        let kkName: InternedString
-        if state.listExprIDs.contains(receiver.rawValue) {
-            kkName = lookup.kkCollectionToCollectionName
-        } else if state.sequenceExprIDs.contains(receiver.rawValue) {
-            kkName = lookup.kkSequenceToCollectionName
-        } else {
-            return false
-        }
-        let hofResult = emitHOFCall(
-            kkName: kkName,
-            receiver: receiver,
-            arguments: [destID],
-            result: result,
-            origCanThrow: false,
-            origThrownResult: nil,
-            module: module,
-            loweredBody: &loweredBody
-        )
-        if let result, state.listExprIDs.contains(destID.rawValue) {
-            state.listExprIDs.insert(result.rawValue)
-            state.listExprIDs.insert(hofResult.rawValue)
-        }
-        return true
-    }
-
     private func classifyReceiverByStaticType(
         receiver: KIRExprID,
         context: VirtualCallRewriteContext,
@@ -289,25 +241,12 @@ extension CollectionVirtualCallRewriteLoweringPass {
         let classSymbol = classType.classSymbol
         guard let symInfo = symbols.symbol(classSymbol) else { return }
 
-        switch trackedStaticTypeKind(of: symInfo, lookup: context.lookup) {
-        case .list:
-            state.listExprIDs.insert(raw)
-        case .set:
-            state.setExprIDs.insert(raw)
-        case .map:
-            state.mapExprIDs.insert(raw)
-        case .array:
-            state.arrayExprIDs.insert(raw)
-        case .sequence:
+        if let kind = trackedStaticTypeKind(of: symInfo, lookup: context.lookup), kind != .string {
             // RF-LOWER-STATE-009: the static type alone does not confirm a
             // RuntimeSequenceBox — see Classification.sequence's doc. Do not
             // insert into `sequenceExprIDs`: direct-call lowering treats that
             // set as evidence of a runtime box, not just a Sequence type.
-            state.sequenceTypeExprIDs.insert(raw)
-        case .string:
-            break
-        case nil:
-            break
+            state.tag(receiver, as: kind)
         }
     }
 

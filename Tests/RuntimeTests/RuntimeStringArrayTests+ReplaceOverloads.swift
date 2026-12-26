@@ -378,6 +378,37 @@ extension RuntimeStringArrayTests {
         #expect(flatStringReturnValue("%.2f", intArg: null, using: __kk_string_format_flat) == "nu")
     }
 
+    @Test
+    func testStringFormatUnknownConversionReportsFirstLogicalUTF16Unit() {
+        let args = makeRuntimeArray([rawFromRuntimeString("abc")])
+        let suffixes: [[UInt16]] = [
+            [0x00E9, 0x0301], [0x03A9, 0x0301], [0xD83D, 0xDE00],
+            [0xD83C, 0xDDEF, 0xD83C, 0xDDF5],
+            [0xD83D, 0xDC69, 0x200D, 0x2764, 0xFE0F, 0x200D, 0xD83D, 0xDC69],
+            [0xD800], [0xDC00], [0xE800], [0xE000],
+            [0xE800, 0xE000], [0xE000, 0x0301], [0xD801, 0xDC00],
+            [0xD800, 0x41], [0xDC00, 0x0301], [0xE800, 0x0301],
+            [0x71], [0x31], [],
+        ]
+        for suffix in suffixes {
+            let template = runtimeKotlinStringFromUTF16CodeUnits([0x25] + suffix)
+            let expected = Array("Conversion = '".utf16) + [suffix.first ?? 0x25] + [0x27]
+            for localized in [false, true] {
+                var thrown = 0
+                if localized {
+                    _ = flatStringReturnValue(template, leadingIntArg: runtimeNullSentinelInt,
+                        trailingIntArg: args, using: __kk_string_format_locale_flat, outThrown: &thrown)
+                } else {
+                    _ = flatStringReturnValue(template, intArg: args, using: __kk_string_format_flat, outThrown: &thrown)
+                }
+                #expect(throwableBox(from: thrown)?.exceptionFQName == "java.util.UnknownFormatConversionException")
+                if thrown != 0 {
+                    #expect(runtimeStringUTF16CodeUnits(__kk_throwable_message(thrown)) == expected)
+                }
+            }
+        }
+    }
+
     /// KUU-4146: java.util.Formatter only accepts Byte/Short/Integer/Long for
     /// %d/%o/%x (and Byte/Short/Integer for %c). UByte/UShort/UInt share
     /// RuntimeIntBox with the signed types and used to slip through as
@@ -526,6 +557,20 @@ extension RuntimeStringArrayTests {
         expectFormatError("%99999999999d", [5], "IllegalFormatWidthException",
             expectedMessage: "-2147483648")
 
+        // Formatter's argument indexes, widths, and precisions accept
+        // ASCII digits only. A malformed specifier reports the first
+        // conversion character rather than a numeric-overflow exception.
+        for digit in ["\u{0661}", "\u{0967}", "\u{FF11}", "\u{2460}", "\u{00B2}"] {
+            expectFormatError("%\(digit)s", [5], "UnknownFormatConversionException",
+                              expectedMessage: "Conversion = '\(digit)'")
+            expectFormatError("%\(digit)$s", [5], "UnknownFormatConversionException",
+                              expectedMessage: "Conversion = '\(digit)'")
+            expectFormatError("%.\(digit)s", [5], "UnknownFormatConversionException",
+                              expectedMessage: "Conversion = '.'")
+            expectFormatError("%1\(digit)s", [5], "UnknownFormatConversionException",
+                              expectedMessage: "Conversion = '1'")
+        }
+
         expectFormatError("%q", [5], "UnknownFormatConversionException",
             expectedMessage: "Conversion = 'q'")
         expectFormatError("%", [], "UnknownFormatConversionException",
@@ -600,6 +645,69 @@ extension RuntimeStringArrayTests {
         let args = makeRuntimeArray([runtimeNullSentinelInt, kk_box_bool(1)])
         #expect(flatStringReturnValue("%1$.2f|%1$.2h|%1$.2b|%2$.2B",
             intArg: args, using: __kk_string_format_flat) == "nu|nu|fa|TR")
+    }
+
+    @Test
+    func testStringFormatRecognizesASCIISyntaxInsideGraphemeClusters() {
+        let argument = rawFromRuntimeString("abc")
+        let args = makeRuntimeArray([argument])
+        let cases: [(String, String)] = [
+            ("%%\u{0301}", "%\u{0301}"), ("%s\u{0301}", "abc\u{0301}"),
+            ("%1$s\u{0301}", "abc\u{0301}"), ("%-5s\u{0301}", "abc  \u{0301}"),
+            ("%.2s\u{0301}", "ab\u{0301}"), ("%n\u{0301}", "\n\u{0301}"),
+            ("before e\u{0301} %s after", "before e\u{0301} abc after"),
+            ("\u{0600}%s", "\u{0600}abc"), ("before \u{0600}%%", "before \u{0600}%"),
+            ("%1$s\u{0301}%1$s", "abc\u{0301}abc"),
+            ("%1$s\u{034F}", "abc\u{034F}"), ("%1$s\u{FE0F}", "abc\u{FE0F}"),
+            ("%s", "abc"), ("a\u{0301}", "a\u{0301}"), ("%%", "%"), ("%5s", "  abc"),
+        ]
+        for (template, expected) in cases {
+            var thrown = 0
+            let actual = flatStringReturnValue(template, intArg: args, using: __kk_string_format_flat, outThrown: &thrown)
+            #expect(thrown == 0)
+            #expect(Array(actual.utf16) == Array(expected.utf16))
+            thrown = 0
+            let localized = flatStringReturnValue(template, leadingIntArg: runtimeNullSentinelInt,
+                trailingIntArg: args, using: __kk_string_format_locale_flat, outThrown: &thrown)
+            #expect(thrown == 0)
+            #expect(Array(localized.utf16) == Array(expected.utf16))
+        }
+        expectFormatError("%\u{0301}", [argument], "UnknownFormatConversionException",
+                          expectedMessage: "Conversion = '\u{0301}'")
+        expectFormatError("%1\u{0301}s", [argument], "UnknownFormatConversionException",
+                          expectedMessage: "Conversion = '1'")
+        expectFormatError("%\r\n", [argument], "UnknownFormatConversionException",
+                          expectedMessage: "Conversion = '\r'")
+
+        // Preserve the intentional byte budget at literal grapheme boundaries,
+        // even when tokenization must split another ASCII-containing cluster.
+        let prefix = String(repeating: "x", count: runtimeFormatMaxOutputBudget - 2)
+        let limited = flatStringReturnValue(prefix + "a\u{0301}%s", intArg: args, using: __kk_string_format_flat)
+        #expect(Array(limited.utf8) == Array(prefix.utf8))
+    }
+
+    @Test
+    func testStringFormatReformsMixedClusterLiteralByteSlices() {
+        let args = makeRuntimeArray([rawFromRuntimeString("abc")])
+        let template = "\u{0600}%s\u{0301}🏳️‍🌈|%%\u{0301}🇯🇵"
+        let expected = "\u{0600}abc\u{0301}🏳️‍🌈|%\u{0301}🇯🇵"
+        var thrown = 0
+        let actual = flatStringReturnValue(template, intArg: args, using: __kk_string_format_flat, outThrown: &thrown)
+        #expect(thrown == 0)
+        #expect(Array(actual.utf16) == Array(expected.utf16))
+
+        let limit = runtimeFormatMaxOutputBudget
+        // The literal combining grapheme fits exactly; the later argument
+        // is omitted by the existing output cap.
+        let prefix = String(repeating: "x", count: limit - 3)
+        let fits = flatStringReturnValue(prefix + "a\u{0301}%s", intArg: args, using: __kk_string_format_flat)
+        #expect(Array(fits.utf8) == Array((prefix + "a\u{0301}").utf8))
+
+        // Here the percent conversion fills the budget before its following
+        // literal mark. Preserve the earlier corrected split-token behavior.
+        let almostFull = String(repeating: "x", count: limit - 1)
+        let capped = flatStringReturnValue(almostFull + "%%\u{0301}", intArg: args, using: __kk_string_format_flat)
+        #expect(Array(capped.utf8) == Array((almostFull + "%").utf8))
     }
 
     @Test

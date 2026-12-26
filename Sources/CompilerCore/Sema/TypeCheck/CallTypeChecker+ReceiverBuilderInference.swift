@@ -34,42 +34,11 @@ extension CallTypeChecker {
         ) else { return nil }
         let actual = sema.types.makeNonNullable(callSiteReceiver)
         let declared = sema.types.makeNonNullable(declaredReceiver)
-        let decomposed = ctx.resolver.decomposeSubtypeConstraint(
-            subtype: actual,
-            supertype: declared,
-            typeVarBySymbol: session.typeVarBySymbol,
-            typeSystem: sema.types,
-            blameRange: blameRange
+        return solvableBuilderReceiverConstraints(
+            actual: actual, declared: declared,
+            variables: session.typeVarBySymbol,
+            session: session, ctx: ctx, blameRange: blameRange
         )
-        guard let constraints = LeanParser.selectBuilderReceiverConstraints(
-            decomposed, variables: session.typeVarBySymbol, types: sema.types
-        ) else { return nil }
-
-        let proposedConstraints = session.constraints + constraints
-        let solution = ConstraintSolver().solve(
-            vars: ctx.resolver.usedTypeVariables(from: proposedConstraints),
-            constraints: proposedConstraints,
-            typeSystem: sema.types
-        )
-        guard solution.isSuccess else { return nil }
-        let resolvedActual = sema.types.substituteTypeParameters(
-            in: actual,
-            substitution: solution.substitution,
-            typeVarBySymbol: session.typeVarBySymbol
-        )
-        let resolvedDeclared = sema.types.substituteTypeParameters(
-            in: declared,
-            substitution: solution.substitution,
-            typeVarBySymbol: session.typeVarBySymbol
-        )
-        guard extensionSyntheticFallbackReceiverMatches(
-            callSiteReceiver: resolvedActual,
-            declaredReceiver: resolvedDeclared,
-            sema: sema
-        ) else {
-            return nil
-        }
-        return constraints
     }
 
     func deferredMemberExtensionReceiverConstraints(
@@ -119,6 +88,22 @@ extension CallTypeChecker {
             variables[symbol] = TypeVarID(rawValue: freshBase + freshIndex)
             freshIndex += 1
         }
+        return solvableBuilderReceiverConstraints(
+            actual: actual, declared: declared,
+            variables: variables,
+            session: session, ctx: ctx, blameRange: blameRange
+        )
+    }
+
+    private func solvableBuilderReceiverConstraints(
+        actual: TypeID,
+        declared: TypeID,
+        variables: [SymbolID: TypeVarID],
+        session: BuilderInferenceSession,
+        ctx: TypeInferenceContext,
+        blameRange: SourceRange?
+    ) -> [VariableConstraint]? {
+        let sema = ctx.sema
         let decomposed = ctx.resolver.decomposeSubtypeConstraint(
             subtype: actual,
             supertype: declared,
@@ -295,7 +280,8 @@ extension CallTypeChecker {
         else { return nil }
         let candidates = candidateOverride ?? ctx.filterByVisibility(ctx.cachedScopeLookup(calleeName)).visible
         if candidateOverride == nil {
-            let importCandidates = explicitImportTopLevelFunctions(named: calleeName, ctx: ctx)
+            let importCandidates = explicitImportFunctionsWithoutReceiver(named: calleeName, ctx: ctx)
+                .filter { ctx.cachedSymbol($0)?.flags.contains(.localFunction) == false }
             guard importCandidates.allSatisfy({ candidates.contains($0) }) else { return nil }
         }
         let placeholderArguments = args.map {
@@ -854,29 +840,5 @@ extension CallTypeChecker {
             return constraints
         }
         return viable.count == 1 ? viable.first : nil
-    }
-
-    private func explicitImportTopLevelFunctions(
-        named name: InternedString,
-        ctx: TypeInferenceContext
-    ) -> [SymbolID] {
-        guard let file = ctx.currentASTFile else { return [] }
-        var result: [SymbolID] = []
-        var seen = Set<SymbolID>()
-        for importDecl in file.imports where !importDecl.isWildcard {
-            guard (importDecl.alias ?? importDecl.path.last) == name else { continue }
-            for imported in ctx.sema.symbols.lookupAll(fqName: importDecl.path)
-            where seen.insert(imported).inserted {
-                guard let symbol = ctx.cachedSymbol(imported),
-                      symbol.kind == .function,
-                      !symbol.flags.contains(.localFunction),
-                      !ctx.isExpectDeclarationSupersededByActual(imported),
-                      let signature = ctx.sema.symbols.functionSignature(for: imported),
-                      signature.receiverType == nil
-                else { continue }
-                result.append(imported)
-            }
-        }
-        return result
     }
 }

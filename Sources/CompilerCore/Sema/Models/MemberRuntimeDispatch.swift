@@ -51,33 +51,11 @@ enum MemberDispatchLambdaShape: String, Equatable, Hashable {
     case hofLambda
 }
 
-enum MemberRuntimeArgumentMode: String, Equatable, Hashable {
-    case lowered
-    case normalized
-}
-
-enum MemberRuntimeThrownResultMode: String, Equatable, Hashable {
-    case none
-    case nullableAny
-}
-
+// The Lean String table supplies a callee and throwing bit only. Its branch
+// always forwards the original lowered operands.
 struct MemberRuntimeCallSpec: Equatable, Hashable {
     let runtimeLinkName: String
     let canThrow: Bool
-    let argumentMode: MemberRuntimeArgumentMode
-    let thrownResultMode: MemberRuntimeThrownResultMode
-
-    init(
-        runtimeLinkName: String,
-        canThrow: Bool = false,
-        argumentMode: MemberRuntimeArgumentMode = .lowered,
-        thrownResultMode: MemberRuntimeThrownResultMode = .none
-    ) {
-        self.runtimeLinkName = runtimeLinkName
-        self.canThrow = canThrow
-        self.argumentMode = argumentMode
-        self.thrownResultMode = thrownResultMode
-    }
 }
 
 struct MemberDispatchKey: Equatable, Hashable, CustomStringConvertible {

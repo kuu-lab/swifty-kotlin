@@ -1,0 +1,133 @@
+//@ file Comparisons Byte Short Int Long Float Double UByte UShort UInt ULong
+//@ header
+package kotlin.comparisons
+
+@PublishedApi
+internal external fun kk_max_float(a: Float, b: Float): Float
+@PublishedApi
+internal external fun kk_min_float(a: Float, b: Float): Float
+@PublishedApi
+internal external fun kk_max_double(a: Double, b: Double): Double
+@PublishedApi
+internal external fun kk_min_double(a: Double, b: Double): Double
+
+public fun <T : Comparable<T>> maxOf(a: T, b: T): T =
+    if (a >= b) a else b
+
+public fun <T : Comparable<T>> maxOf(a: T, b: T, c: T): T =
+    maxOf(a, maxOf(b, c))
+
+public fun <T : Comparable<T>> maxOf(a: T, vararg other: T): T {
+    var result = a
+    var i = 0
+    while (i < other.size) {
+        result = maxOf(result, other[i])
+        i += 1
+    }
+    return result
+}
+
+public fun <T : Comparable<T>> minOf(a: T, b: T): T =
+    if (a.compareTo(b) <= 0) a else b
+
+public fun <T : Comparable<T>> minOf(a: T, b: T, c: T): T =
+    minOf(minOf(a, b), c)
+
+public fun <T : Comparable<T>> minOf(a: T, vararg other: T): T {
+    var result = a
+    var i = 0
+    while (i < other.size) {
+        result = minOf(result, other[i])
+        i += 1
+    }
+    return result
+}
+
+public fun <T> maxWith(comparator: Comparator<in T>, a: T, b: T): T =
+    if (comparator.compare(a, b) >= 0) a else b
+
+public fun <T> minWith(comparator: Comparator<in T>, a: T, b: T): T =
+    if (comparator.compare(a, b) <= 0) a else b
+
+public fun <T> maxOf(a: T, b: T, comparator: Comparator<in T>): T =
+    if (comparator.compare(a, b) >= 0) a else b
+
+public fun <T> maxOf(a: T, b: T, c: T, comparator: Comparator<in T>): T =
+    maxOf(a, maxOf(b, c, comparator), comparator)
+
+public fun <T> maxOf(a: T, vararg other: T, comparator: Comparator<in T>): T {
+    var result = a
+    var i = 0
+    while (i < other.size) {
+        if (comparator.compare(result, other[i]) < 0) result = other[i]
+        i += 1
+    }
+    return result
+}
+
+public fun <T> minOf(a: T, b: T, comparator: Comparator<in T>): T =
+    if (comparator.compare(a, b) <= 0) a else b
+
+public fun <T> minOf(a: T, b: T, c: T, comparator: Comparator<in T>): T =
+    minOf(minOf(a, b, comparator), c, comparator)
+
+public fun <T> minOf(a: T, vararg other: T, comparator: Comparator<in T>): T {
+    var result = a
+    var i = 0
+    while (i < other.size) {
+        result = minOf(result, other[i], comparator)
+        i += 1
+    }
+    return result
+}
+
+//@ body
+//@ only Float
+public inline fun maxOf(a: Float, b: Float): Float = kk_max_float(a, b)
+//@ end
+//@ only Double
+public inline fun maxOf(a: Double, b: Double): Double = kk_max_double(a, b)
+//@ end
+//@ except Float Double
+public inline fun maxOf(a: {{T}}, b: {{T}}): {{T}} = if (a >= b) a else b
+//@ end
+//@ only Byte Short
+public inline fun maxOf(a: {{T}}, b: {{T}}, c: {{T}}): {{T}} = maxOf(a, maxOf(b, c))
+//@ else
+public inline fun maxOf(a: {{T}}, b: {{T}}, c: {{T}}): {{T}} = maxOf(maxOf(a, b), c)
+//@ end
+//@ only UByte UShort UInt ULong
+@ExperimentalUnsignedTypes
+//@ end
+public fun maxOf(a: {{T}}, vararg other: {{T}}): {{T}} {
+    var result = a
+    var i = 0
+    while (i < other.size) {
+        result = maxOf(result, other[i])
+        i += 1
+    }
+    return result
+}
+
+//@ only Float
+public inline fun minOf(a: Float, b: Float): Float = kk_min_float(a, b)
+//@ end
+//@ only Double
+public inline fun minOf(a: Double, b: Double): Double = kk_min_double(a, b)
+//@ end
+//@ except Float Double
+public inline fun minOf(a: {{T}}, b: {{T}}): {{T}} = if (a <= b) a else b
+//@ end
+public inline fun minOf(a: {{T}}, b: {{T}}, c: {{T}}): {{T}} = minOf(minOf(a, b), c)
+//@ only UByte UShort UInt ULong
+@ExperimentalUnsignedTypes
+//@ end
+public fun minOf(a: {{T}}, vararg other: {{T}}): {{T}} {
+    var result = a
+    var i = 0
+    while (i < other.size) {
+        result = minOf(result, other[i])
+        i += 1
+    }
+    return result
+}

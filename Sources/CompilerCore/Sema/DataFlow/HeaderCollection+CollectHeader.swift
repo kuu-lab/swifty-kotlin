@@ -940,7 +940,7 @@ extension DataFlowSemaPhase {
                 symbols.setPropertyHasCustomGetter(true, for: symbol)
             }
 
-            if let receiverType = resolveTypeRef(
+            let receiverType = resolveTypeRef(
                 propertyDecl.receiverType,
                 ast: ast,
                 symbols: symbols,
@@ -953,7 +953,8 @@ extension DataFlowSemaPhase {
                 imports: file.imports,
                 diagnostics: diagnostics,
                 usageRange: propertyDecl.range
-            ) {
+            )
+            if let receiverType {
                 checkAndReportDuplicateExtensionPropertyReceiver(
                     propertySymbol: symbol,
                     receiverType: receiverType,
@@ -964,7 +965,9 @@ extension DataFlowSemaPhase {
                     diagnostics: diagnostics
                 )
                 symbols.setExtensionPropertyReceiverType(receiverType, for: symbol)
+            }
 
+            if receiverType != nil || (propertyDecl.receiverType == nil && !propertyContextParams.paramSymbols.isEmpty) {
                 let getterSymbol = symbols.define(
                     kind: .function,
                     name: interner.intern("get"),
@@ -1002,58 +1005,6 @@ extension DataFlowSemaPhase {
                     symbols.setFunctionSignature(
                         FunctionSignature(
                             receiverType: receiverType,
-                            contextReceiverTypes: propertyContextReceiverTypes,
-                            contextParameterSymbols: propertyContextParams.paramSymbols,
-                            contextParameterTypes: propertyContextParams.paramTypes,
-                            parameterTypes: [resolvedType],
-                            returnType: unitType,
-                            typeParameterSymbols: typeParamResult.typeParameterSymbols,
-                            reifiedTypeParameterIndices: typeParamResult.reifiedIndices,
-                            typeParameterUpperBoundsList: upperBounds
-                        ),
-                        for: setterSymbol
-                    )
-                    symbols.setParentSymbol(symbol, for: setterSymbol)
-                    symbols.setExtensionPropertySetterAccessor(setterSymbol, for: symbol)
-                }
-            }
-
-            if propertyDecl.receiverType == nil, !propertyContextParams.paramSymbols.isEmpty {
-                let getterSymbol = symbols.define(
-                    kind: .function,
-                    name: interner.intern("get"),
-                    fqName: fqName + [interner.intern("$get")],
-                    declSite: propertyDecl.range,
-                    visibility: visibility(from: propertyDecl.modifiers),
-                    flags: [.synthetic]
-                )
-                symbols.setFunctionSignature(
-                    FunctionSignature(
-                        contextReceiverTypes: propertyContextReceiverTypes,
-                        contextParameterSymbols: propertyContextParams.paramSymbols,
-                        contextParameterTypes: propertyContextParams.paramTypes,
-                        parameterTypes: [],
-                        returnType: resolvedType,
-                        typeParameterSymbols: typeParamResult.typeParameterSymbols,
-                        reifiedTypeParameterIndices: typeParamResult.reifiedIndices,
-                        typeParameterUpperBoundsList: upperBounds
-                    ),
-                    for: getterSymbol
-                )
-                symbols.setParentSymbol(symbol, for: getterSymbol)
-                symbols.setExtensionPropertyGetterAccessor(getterSymbol, for: symbol)
-
-                if propertyDecl.isVar {
-                    let setterSymbol = symbols.define(
-                        kind: .function,
-                        name: interner.intern("set"),
-                        fqName: fqName + [interner.intern("$set")],
-                        declSite: propertyDecl.range,
-                        visibility: visibility(from: propertyDecl.modifiers),
-                        flags: [.synthetic]
-                    )
-                    symbols.setFunctionSignature(
-                        FunctionSignature(
                             contextReceiverTypes: propertyContextReceiverTypes,
                             contextParameterSymbols: propertyContextParams.paramSymbols,
                             contextParameterTypes: propertyContextParams.paramTypes,

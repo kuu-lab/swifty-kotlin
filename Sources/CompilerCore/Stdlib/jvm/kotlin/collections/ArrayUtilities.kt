@@ -312,7 +312,8 @@ public fun <T : Comparable<T>> Array<T>.sortedArrayDescending(): Array<T> {
     return result
 }
 
-public fun <T> Array<T>.sortedArrayWith(comparator: Comparator<in T>): Array<T> {
+public fun <T> Array<out T>.sortedArrayWith(comparator: Comparator<in T>): Array<out T> {
+    if (size == 0) return this
     @Suppress("UNCHECKED_CAST")
     val result = java.util.Arrays.copyOf(this, size) as Array<T>
     result.arrayUtilityStableSortWith(comparator)

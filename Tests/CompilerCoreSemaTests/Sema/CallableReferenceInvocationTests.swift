@@ -318,118 +318,53 @@ struct CallableReferenceContextualInputTests {
 }
 
 @Suite
-struct CallableReferenceCallByContextTests {
-    @Test(arguments: [EmitMode.kirDump])
-    func boundCallByContextualizesEmptyMap(mode: EmitMode) throws {
+struct CallableReferenceMetadataPropertyTests {
+    @Test func rawReferenceMetadataPropertyIsNotAFunction() throws {
+        _ = try semaContext(from: """
+        fun target(): Int = 7
+        fun wrong(): String = (::target).name()
+        """, expecting: [.error("KSWIFTK-SEMA-0024")], includeStdlib: true)
+    }
+
+    @Test func reflectionPropertiesWinOnlyOnCallableReferenceReceivers() throws {
         let ctx = try semaContext(from: """
-        import kotlin.reflect.*
-        class Sample { fun value(): Int = 42 }
-        fun check() {
-            val bound = Sample()::value
-            val inferred: Int = bound.callBy(emptyMap())
-            val explicit: Int = bound.callBy(emptyMap<KParameter, Any?>())
-            val cast = bound as KFunction<*>
-            val erased: Any? = cast.callBy(emptyMap())
+        package sample
+        import kotlin.reflect.KType
+
+        val (() -> Int).name: String get() = "extension-name"
+        val (() -> Int).returnType: String get() = "extension-type"
+        val (() -> Int).isSuspend: String get() = "extension-suspend"
+        val (() -> Int).parameters: String get() = "extension-parameters"
+
+        fun target(): Int = 7
+        suspend fun suspended(): Int = 9
+
+        fun metadata() {
+            val ref = ::target
+            val name: String = ref.name
+            val type: KType = ref.returnType
+            val suspendedFlag: Boolean = (::suspended).isSuspend
+            val parameterCount: Int = ref.parameters.size
         }
-        """, emit: mode, includeStdlib: true)
-        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-    }
 
-    @Test(arguments: [EmitMode.kirDump])
-    func incompatibleMapKeyTypeStillReportsAnError(mode: EmitMode) throws {
-        let ctx = try semaContext(from: """
-        import kotlin.reflect.*
-        class Sample { fun value(): Int = 42 }
-        fun check() {
-            val bound = Sample()::value
-            bound.callBy(emptyMap<String, Any?>())
+        fun extensions(value: () -> Int) {
+            val name: String = value.name
+            val type: String = value.returnType
+            val suspendedFlag: String = value.isSuspend
+            val parameters: String = value.parameters
         }
-        """, expecting: [.error(atLeast: true)], emit: mode, includeStdlib: true)
-        #expect(ctx.diagnostics.hasError)
-        #expect(!ctx.diagnostics.diagnostics.contains { $0.code.hasPrefix("KSWIFTK-ICE") })
-    }
-}
-
-@Suite
-struct CallableReferenceCallByExtensionTests {
-    private func check(_ sources: [String], mode: EmitMode, expectsError: Bool = false) throws {
-        try withTemporaryFiles(contents: sources) { paths in
-            let ctx = makeCompilationContext(inputs: paths, emit: mode, includeStdlib: true)
-            try runSema(ctx)
-            #expect(ctx.diagnostics.hasError == expectsError, "\(ctx.diagnostics.diagnostics)")
-            #expect(!ctx.diagnostics.diagnostics.contains { $0.code.hasPrefix("KSWIFTK-ICE") })
+        """, includeStdlib: true)
+        #expect(ctx.errorDiagnostics.isEmpty)
+        let sema = try #require(ctx.sema)
+        let selected = Set(sema.bindings.identifierSymbols.values.compactMap { symbol in
+            sema.symbols.symbol(symbol).map { $0.fqName.map(ctx.interner.resolve).joined(separator: ".") }
+        })
+        for property in ["name", "returnType", "isSuspend", "parameters"] {
+            #expect(selected.contains("kotlin.reflect.KCallable." + property))
+            let extensionProperty = try #require(sema.symbols.lookup(fqName: ["sample", property].map(ctx.interner.intern)))
+            let getter = try #require(sema.symbols.extensionPropertyGetterAccessor(for: extensionProperty))
+            #expect(sema.bindings.extensionPropertyGetterCalls.values.contains { $0.chosenCallee == getter })
         }
-    }
-
-    @Test(arguments: [EmitMode.kirDump])
-    func stringExtensionsKeepTheirExpectedArgumentAndReturnTypes(mode: EmitMode) throws {
-        try check(["""
-        import kotlin.reflect.*
-        fun (() -> Int).callBy(label: String): String = "custom:" + label
-        fun (() -> Int).withLabel(label: String): String = "control:" + label
-        fun <T : String> label(): T = "generic" as T
-        fun value(): Int = 42
-        fun check() {
-            val ref = ::value
-            val control: String = ref.withLabel("x")
-            val custom: String = ref.callBy("x")
-            val generic: String = ref.callBy(label())
-            val member: Int = ref.callBy(emptyMap())
-            val explicit: Int = ref.callBy(emptyMap<KParameter, Any?>())
-            val erased: Any? = (ref as KFunction<*>).callBy(emptyMap())
-        }
-        """], mode: mode)
-    }
-
-    @Test(arguments: [EmitMode.kirDump])
-    func mapExtensionDoesNotDisplaceApplicableReflectiveMember(mode: EmitMode) throws {
-        try check(["""
-        import kotlin.reflect.*
-        fun (() -> Int).callBy(args: Map<String, Any?>): String = "custom"
-        fun value(): Int = 42
-        fun check() {
-            val ref = ::value
-            val custom: String = ref.callBy(emptyMap<String, Any?>())
-            val populated: String = ref.callBy(mapOf("label" to 1))
-            val member: Int = ref.callBy(emptyMap())
-            val explicit: Int = ref.callBy(emptyMap<KParameter, Any?>())
-        }
-        """], mode: mode)
-    }
-
-    @Test(arguments: [EmitMode.kirDump])
-    func explicitlyImportedExtensionIsVisible(mode: EmitMode) throws {
-        try check(["""
-        package extras
-        fun (() -> Int).callBy(label: String): String = label
-        """, """
-        package consumer
-        import extras.callBy
-        fun value(): Int = 42
-        fun check(): String = (::value).callBy("imported")
-        """], mode: mode)
-    }
-
-    @Test(arguments: [EmitMode.kirDump])
-    func unimportedExtensionDoesNotBecomeVisible(mode: EmitMode) throws {
-        try check(["""
-        package extras
-        fun (() -> Int).callBy(label: String): String = label
-        """, """
-        package consumer
-        fun value(): Int = 42
-        fun check(): String = (::value).callBy("unimported")
-        """], mode: mode, expectsError: true)
-    }
-
-    @Test(arguments: [EmitMode.kirDump])
-    func inapplicableExtensionDoesNotAllowAnInvalidMemberMap(mode: EmitMode) throws {
-        try check(["""
-        import kotlin.reflect.*
-        fun (() -> Int).callBy(label: Boolean): String = "custom"
-        fun value(): Int = 42
-        fun check() { (::value).callBy(emptyMap<String, Any?>()) }
-        """], mode: mode, expectsError: true)
     }
 }
 
