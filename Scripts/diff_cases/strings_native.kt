@@ -3034,6 +3034,52 @@ private fun caseEdgeStringHOFMap() {
     println("abc".mapNotNull { if (it != 'b') it else null })
     println("xyz".mapNotNull { if (it == 'a') it else null })
     println("".mapNotNull { it })
+    class MapNotNullText(var value: String) : CharSequence {
+        val events = mutableListOf<String>()
+        override val length: Int
+            get() { events.add("length:${value.length}"); return value.length }
+        override fun get(index: Int): Char {
+            events.add("get:$index")
+            return value[index]
+        }
+        override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = error("unexpected subsequence")
+    }
+    for (input in listOf("", "abz", "\u0000\uD800\uDC00", "zzz")) {
+        val receiver = MapNotNullText(input)
+        val result: List<Int> = receiver.mapNotNull { c ->
+            receiver.events.add("transform:${c.code}")
+            if (c == 'z') null else c.code
+        }
+        println(result)
+        println(receiver.events)
+        val allNull: List<String> = receiver.mapNotNull { null }
+        println(allNull)
+    }
+    for (replacement in listOf("abz", "a", "")) {
+        val receiver = MapNotNullText("ab")
+        var calls = 0
+        try {
+            val result: List<String> = receiver.mapNotNull { c ->
+                receiver.events.add("transform:${c.code}")
+                if (calls++ == 0) receiver.value = replacement
+                if (c == 'a') null else c.toString()
+            }
+            println(result)
+        } catch (_: IndexOutOfBoundsException) { println("mapNotNull:index-error") }
+        println(receiver.events)
+    }
+    val receiver = MapNotNullText("ab")
+    try {
+        receiver.mapNotNull<Int> { c -> receiver.events.add("transform:${c.code}"); if (c == 'b') error("mapNotNull:callback"); null }
+    } catch (e: IllegalStateException) { println("${e.message}:${receiver.events}") }
+    val pairResults: List<Pair<Char, Int>> = "ab".mapNotNull { c -> if (c == 'a') c to c.code else null }
+    println(pairResults)
+    fun mapNotNullNonlocal(): String {
+        val receiver: CharSequence = "ab"
+        receiver.mapNotNull<Int> { if (it == 'b') return "mapNotNull:return"; null }
+        return "missed"
+    }
+    println(mapNotNullNonlocal())
 }
 
 private fun scanCharSequenceWithNone(source: CharSequence): String {

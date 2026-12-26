@@ -279,11 +279,10 @@ public inline fun <R, C : MutableCollection<in R>> CharSequence.mapIndexedTo(
     return destination
 }
 
-public fun <R : Any> CharSequence.mapNotNull(transform: (Char) -> R?): List<R> {
+public inline fun <R : Any> CharSequence.mapNotNull(transform: (Char) -> R?): List<R> {
     val result = mutableListOf<R>()
     var i = 0
-    val sz = this.length
-    while (i < sz) {
+    while (i < this.length) {
         val transformed = transform(this[i])
         if (transformed != null) result.add(transformed)
         i++
