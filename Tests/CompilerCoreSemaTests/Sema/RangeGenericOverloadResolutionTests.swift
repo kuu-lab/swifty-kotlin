@@ -106,4 +106,28 @@ struct RangeGenericOverloadResolutionTests {
         ], includeStdlib: false)
     }
 
+    @Test
+    func bootstrapRangeFiltersRequireDeclarationsWhenNoRuntimeRouteExists() throws {
+        _ = try semaContext(from: """
+        fun keep() = (1..3).filter { it > 1 }
+        fun indexed() = (1..3).filterIndexed { i, n -> i < n }
+        fun exclude() = (1..3).filterNot { it == 2 }
+        """, expecting: [.error("KSWIFTK-SEMA-0024", count: 3)], includeStdlib: false)
+
+        _ = try semaContext(from: [
+            """
+            package kotlin.ranges
+            class IntRange
+            fun IntRange.filter(predicate: (Int) -> Boolean): Boolean = predicate(1)
+            fun IntRange.filterIndexed(predicate: (Int, Int) -> Boolean): Boolean = predicate(0, 1)
+            fun IntRange.filterNot(predicate: (Int) -> Boolean): Boolean = !predicate(1)
+            """,
+            """
+            fun keep(range: IntRange): Boolean = range.filter { it > 1 }
+            fun indexed(range: IntRange): Boolean = range.filterIndexed { i, n -> i < n }
+            fun exclude(range: IntRange): Boolean = range.filterNot { it == 2 }
+            """,
+        ], includeStdlib: false)
+    }
+
 }
