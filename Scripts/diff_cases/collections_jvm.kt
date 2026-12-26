@@ -3433,6 +3433,31 @@ private fun case_list_sort_by_nullable_stable_keys() {
     one.sortBy { _: String -> calls += 1; 42 }
     one.sortByDescending { _: String -> calls += 1; 42 }
     println(calls)
+    for (sizes in listOf(listOf(2, 1), listOf(2, 2), listOf(2, -1))) {
+        val trace = mutableListOf<String>()
+        val backing = mutableListOf("b", "a")
+        var reads = 0
+        val observed: MutableList<String> = object : MutableList<String> by backing {
+            override val size: Int
+                get() {
+                    val read = reads++
+                    trace.add("size")
+                    val reported = if (read < sizes.size) sizes[read] else backing.size
+                    if (reported < 0) error("size failed")
+                    return reported
+                }
+        }
+        val shared = ArraySortSharedKey(trace, false)
+        try {
+            observed.sortByDescending { value ->
+                trace.add("select:$value")
+                shared
+            }
+        } catch (e: IllegalStateException) {
+            println(e.message)
+        }
+        println("$backing:$trace")
+    }
 
     val unsorted = mutableListOf("bad", "22", "2", "1", "xx", "02")
     val iterable: Iterable<String> = unsorted
