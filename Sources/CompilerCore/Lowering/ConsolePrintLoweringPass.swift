@@ -132,12 +132,19 @@ final class ConsolePrintLoweringPass: LoweringPass {
         newBody: inout KIRLoweringEmitContext,
         allocateLabel: () -> Int32
     ) -> Bool {
-        guard let argument else {
-            if isPrintln {
-                let newline = appendStringLiteralConst("\n", arena: arena, interner: interner, stringType: stringType, to: &newBody)
-                appendPrintRaw(newline, rawPrintCallee: rawPrintCallee, to: &newBody)
+        func appendPrint(_ text: KIRExprID?, to body: inout KIRLoweringEmitContext) {
+            if let text {
+                appendPrintRaw(text, rawPrintCallee: rawPrintCallee, to: &body)
             }
-            appendUnitResult(result, to: &newBody)
+            if isPrintln {
+                let newline = appendStringLiteralConst("\n", arena: arena, interner: interner, stringType: stringType, to: &body)
+                appendPrintRaw(newline, rawPrintCallee: rawPrintCallee, to: &body)
+            }
+            appendUnitResult(result, to: &body)
+        }
+
+        guard let argument else {
+            appendPrint(nil, to: &newBody)
             return true
         }
 
@@ -150,12 +157,7 @@ final class ConsolePrintLoweringPass: LoweringPass {
             intType: intType,
             newBody: &newBody
         ) {
-            appendPrintRaw(stringExpr, rawPrintCallee: rawPrintCallee, to: &newBody)
-            if isPrintln {
-                let newline = appendStringLiteralConst("\n", arena: arena, interner: interner, stringType: stringType, to: &newBody)
-                appendPrintRaw(newline, rawPrintCallee: rawPrintCallee, to: &newBody)
-            }
-            appendUnitResult(result, to: &newBody)
+            appendPrint(stringExpr, to: &newBody)
             return true
         }
 
@@ -182,24 +184,14 @@ final class ConsolePrintLoweringPass: LoweringPass {
                 return false
             }
             nonNullBody.append(contentsOf: stringExpr.instructions)
-            appendPrintRaw(stringExpr.value, rawPrintCallee: rawPrintCallee, to: &nonNullBody)
-            if isPrintln {
-                let newline = appendStringLiteralConst("\n", arena: arena, interner: interner, stringType: stringType, to: &nonNullBody)
-                appendPrintRaw(newline, rawPrintCallee: rawPrintCallee, to: &nonNullBody)
-            }
-            appendUnitResult(result, to: &nonNullBody)
+            appendPrint(stringExpr.value, to: &nonNullBody)
 
             let nonNullLabel = allocateLabel()
             let endLabel = allocateLabel()
 
             newBody.append(.jumpIfNotNull(value: argument, target: nonNullLabel))
             let nullString = appendStringLiteralConst("null", arena: arena, interner: interner, stringType: stringType, to: &newBody)
-            appendPrintRaw(nullString, rawPrintCallee: rawPrintCallee, to: &newBody)
-            if isPrintln {
-                let newline = appendStringLiteralConst("\n", arena: arena, interner: interner, stringType: stringType, to: &newBody)
-                appendPrintRaw(newline, rawPrintCallee: rawPrintCallee, to: &newBody)
-            }
-            appendUnitResult(result, to: &newBody)
+            appendPrint(nullString, to: &newBody)
             newBody.append(.jump(endLabel))
 
             newBody.append(.label(nonNullLabel))
@@ -220,12 +212,7 @@ final class ConsolePrintLoweringPass: LoweringPass {
             return false
         }
         newBody.append(contentsOf: stringExpr.instructions)
-        appendPrintRaw(stringExpr.value, rawPrintCallee: rawPrintCallee, to: &newBody)
-        if isPrintln {
-            let newline = appendStringLiteralConst("\n", arena: arena, interner: interner, stringType: stringType, to: &newBody)
-            appendPrintRaw(newline, rawPrintCallee: rawPrintCallee, to: &newBody)
-        }
-        appendUnitResult(result, to: &newBody)
+        appendPrint(stringExpr.value, to: &newBody)
         return true
     }
 

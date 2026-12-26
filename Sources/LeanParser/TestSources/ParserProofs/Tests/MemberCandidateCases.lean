@@ -1,0 +1,251 @@
+import ParserProofs.NullableAnyExtensionFallback
+import SemaProofs.MemberCallCandidatePlans
+
+section
+
+/- Original test module: MemberApplicabilityCases. -/
+
+section
+
+/-! ## MemberApplicabilityScope -/
+
+namespace ParserProofs.Tests.MemberApplicabilityScope
+
+open ParserProofs.MemberApplicabilityScope
+
+private def member (symbol : Nat) (mask : Nat) : CandidateFacts :=
+  ⟨symbol, true, false, false, true, true, [mask]⟩
+
+example : seedPlan 2 [] [member 10 1] =
+    probingPlan [10] 0 [] := by decide
+
+example :
+    let original := [member 20 2]
+    seedPlan 2 original [] = probingPlan [20] 1 [] := by
+  decide
+
+example :
+    let state := ⟨[1, 2], [3], [4]⟩
+    afterProbePlan .deferred state = finalPlan [3] [4] [] := by
+  decide
+
+example :
+    retryAdmission 0 kindFunction 0 1 = true ∧
+      retryAdmission 0 kindConstructor 0 1 = true ∧
+      retryAdmission 1 kindFunction 0 1 = false ∧
+      retryAdmission 0 kindFunction 1 1 = false ∧
+      retryAdmission 0 kindFunction 0 0 = false := by
+  decide
+
+end ParserProofs.Tests.MemberApplicabilityScope
+
+end
+
+section
+
+/-! ## NullableAnyExtensionFallback -/
+
+namespace ParserProofs.Tests.NullableAnyExtensionFallback
+
+open ParserProofs.NullableAnyExtensionFallback
+
+example : selectResult eligibleToString = .stringResult := by decide
+example : selectResult { eligibleToString with memberName := .hashCode } = .intResult := by decide
+example : selectResult { eligibleToString with isClassNameReceiver := true } = .noFallback := by decide
+example : selectResult { eligibleToString with safeCall := true } = .noFallback := by decide
+example : selectResult { eligibleToString with hasArguments := true } = .noFallback := by decide
+example : selectResult { eligibleToString with hasExplicitTypeArguments := true } = .noFallback := by decide
+example : selectResult { eligibleToString with isExplicitCall := false } = .noFallback := by decide
+example : selectResult { eligibleToString with hasInvisibleCandidates := true } = .noFallback := by decide
+example : selectResult { eligibleToString with receiverNullable := false } = .noFallback := by decide
+example : selectResult { eligibleToString with hasApplicableNullableExtension := true } = .noFallback := by decide
+example : selectResult { eligibleToString with memberName := .other } = .noFallback := by decide
+
+end ParserProofs.Tests.NullableAnyExtensionFallback
+
+end
+
+end
+
+section
+
+/- Original test module: MemberCallBinding. -/
+
+open ParserProofs.MemberCallBinding
+
+private def diamondSupertypes (owner : UInt64) : List UInt64 :=
+  if owner == 1 then [2, 3]
+  else if owner == 2 then [4]
+  else if owner == 3 then [4]
+  else []
+
+private def memberCandidate (symbol owner : UInt64) (imported : Bool) : Candidate :=
+  { symbol, owner := some owner, imported }
+
+private def extensionCandidate (symbol : UInt64) (imported : Bool)
+    (arityMatches subtypeMatches nominalMatches : Bool) : Candidate :=
+  { symbol, owner := none, imported, isExtension := true,
+    extensionArityMatches := arityMatches,
+    extensionSubtypeMatches := subtypeMatches,
+    extensionNominalMatches := nominalMatches }
+
+example : bfsOwners diamondSupertypes 1 4 = [1, 2, 3, 4] := by native_decide
+
+example :
+    (selectFirstCompatible
+      (availableCandidates
+        (bfsOwners diamondSupertypes 1 4)
+        false false 0
+        [memberCandidate 90 4 false])
+      (fun _ => true)).map Candidate.symbol = some 90 := by
+  native_decide
+
+example :
+    (selectFirstCompatible
+      (availableCandidates [1] false false 0
+        [memberCandidate 30 1 false,
+          extensionCandidate 40 true true true false])
+      (fun _ => true)).map Candidate.symbol = some 30 := by
+  native_decide
+
+example :
+    (selectFirstCompatible
+      (availableCandidates [1] true false 0
+        [memberCandidate 30 1 false,
+          extensionCandidate 40 true true true false])
+      (fun _ => true)).map Candidate.symbol = some 40 := by
+  native_decide
+
+example :
+    (selectFirstCompatible
+      (availableCandidates [] true true 0
+        [extensionCandidate 12 false true false true])
+      (fun _ => true)).map Candidate.symbol = some 12 := by
+  decide +kernel
+
+example :
+    availableCandidates [] true false 0
+      [extensionCandidate 12 false true false true] = [] := by
+  decide +kernel
+
+example :
+    (selectFirstCompatible
+      (availableCandidates [1] false false 1
+        [memberCandidate 4 1 true,
+          memberCandidate 8 1 true,
+          memberCandidate 2 1 false])
+      (fun symbol => symbol == 8 || symbol == 2)).map Candidate.symbol = some 8 := by
+  native_decide
+
+end
+
+section
+
+/- Original test module: RegularMemberCandidatePlan. -/
+
+set_option warningAsError true
+
+namespace ParserProofs.Tests.RegularMemberCandidatePlan
+
+open ParserProofs.RegularMemberCandidatePlan
+
+private def mapCandidate : CandidateFacts :=
+  { isFunction := true
+    isSourceBacked := true
+    hasMutableMapReceiver := false
+    hasFloatingRangeParameter := false }
+
+private def mutableMapCandidate : CandidateFacts :=
+  { isFunction := true
+    isSourceBacked := true
+    hasMutableMapReceiver := true
+    hasFloatingRangeParameter := false }
+
+private def floatingRangeCandidate : CandidateFacts :=
+  { isFunction := true
+    isSourceBacked := true
+    hasMutableMapReceiver := false
+    hasFloatingRangeParameter := true }
+
+private def syntheticFloatingRangeCandidate : CandidateFacts :=
+  { isFunction := true
+    isSourceBacked := false
+    hasMutableMapReceiver := false
+    hasFloatingRangeParameter := true }
+
+private def ordinaryCandidate : CandidateFacts :=
+  { isFunction := true
+    isSourceBacked := true
+    hasMutableMapReceiver := false
+    hasFloatingRangeParameter := false }
+
+example : plan {
+    adjustment := .withDefault
+    receiverIsMutableMap := true
+    floatingPointRangeArguments := []
+    candidates := [0, 1, 2]
+    genericRangeCandidates := []
+    candidateFacts := [mapCandidate, mutableMapCandidate, mutableMapCandidate]
+  } = [1, 2] := by native_decide
+
+example : plan {
+    adjustment := .withDefault
+    receiverIsMutableMap := true
+    floatingPointRangeArguments := []
+    candidates := [0, 0]
+    genericRangeCandidates := []
+    candidateFacts := [mapCandidate]
+  } = [0, 0] := by native_decide
+
+example : plan {
+    adjustment := .withDefault
+    receiverIsMutableMap := false
+    floatingPointRangeArguments := []
+    candidates := [0, 1]
+    genericRangeCandidates := []
+    candidateFacts := [mapCandidate, mutableMapCandidate]
+  } = [0, 1] := by native_decide
+
+example : plan {
+    adjustment := .coerceIn
+    receiverIsMutableMap := false
+    floatingPointRangeArguments := [false]
+    candidates := [0, 1, 2]
+    genericRangeCandidates := []
+    candidateFacts := [floatingRangeCandidate, ordinaryCandidate, syntheticFloatingRangeCandidate]
+  } = [1] := by native_decide
+
+example : plan {
+    adjustment := .coerceIn
+    receiverIsMutableMap := false
+    floatingPointRangeArguments := [false, true]
+    candidates := [0, 0]
+    genericRangeCandidates := [0, 1, 2, 1]
+    candidateFacts := [
+      floatingRangeCandidate,
+      floatingRangeCandidate,
+      syntheticFloatingRangeCandidate
+    ]
+  } = [0, 0, 1, 1] := by native_decide
+
+example : plan {
+    adjustment := .coerceIn
+    receiverIsMutableMap := false
+    floatingPointRangeArguments := [true]
+    candidates := []
+    genericRangeCandidates := []
+    candidateFacts := []
+  } = [] := by native_decide
+
+example : plan {
+    adjustment := .unchanged
+    receiverIsMutableMap := true
+    floatingPointRangeArguments := [true]
+    candidates := [1, 0, 1]
+    genericRangeCandidates := [2]
+    candidateFacts := [mapCandidate, mutableMapCandidate, floatingRangeCandidate]
+  } = [1, 0, 1] := by native_decide
+
+end ParserProofs.Tests.RegularMemberCandidatePlan
+
+end

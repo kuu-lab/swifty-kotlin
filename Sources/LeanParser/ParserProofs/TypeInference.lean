@@ -505,34 +505,27 @@ structure Step where
   decision : Decision
   deriving DecidableEq
 
+@[inline] private def acceptCandidate (errorType candidate : TypeKey) : Decision :=
+  if candidate = errorType then .candidateError candidate else .selected candidate
+
 private def chooseBounds (errorType : TypeKey) (rowIndex : Nat) (row : Row)
     (lowerCandidate upperCandidate : CandidateAt) (isSubtype : IsSubtype) : Decision :=
   if row.hasLower then
     let lower := lowerCandidate rowIndex
     if row.hasUpper then
       let upper := upperCandidate rowIndex
-      if isSubtype lower upper then
-        if lower = errorType then .candidateError lower else .selected lower
-      else
-        .conflictingBounds lower upper
-    else if lower = errorType then
-      .candidateError lower
-    else
-      .selected lower
+      if isSubtype lower upper then acceptCandidate errorType lower
+      else .conflictingBounds lower upper
+    else acceptCandidate errorType lower
   else if row.hasUpper then
-    let upper := upperCandidate rowIndex
-    if upper = errorType then .candidateError upper else .selected upper
+    acceptCandidate errorType (upperCandidate rowIndex)
   else
     .selected errorType
 
 def chooseRow (errorType : TypeKey) (rowIndex : Nat) (row : Row)
     (lowerCandidate upperCandidate : CandidateAt) (isSubtype : IsSubtype) : Decision :=
-  match row.explicit with
-  | some explicit =>
-    if explicit = errorType then
-      chooseBounds errorType rowIndex row lowerCandidate upperCandidate isSubtype
-    else
-      .selected explicit
+  match row.explicit.filter (· ≠ errorType) with
+  | some explicit => .selected explicit
   | none => chooseBounds errorType rowIndex row lowerCandidate upperCandidate isSubtype
 
 def selectRows (errorType : TypeKey) (rows : List Row)
@@ -542,21 +535,17 @@ where
   go (rowIndex : Nat) : List Row → List Step
     | [] => []
     | row :: rest =>
-      match chooseRow errorType rowIndex row lowerCandidate upperCandidate isSubtype with
-      | .selected candidate =>
-        { row := rowIndex, decision := .selected candidate } ::
-          go (rowIndex + 1) rest
-      | .conflictingBounds lower upper =>
-        [{ row := rowIndex, decision := .conflictingBounds lower upper }]
-      | .candidateError candidate =>
-        [{ row := rowIndex, decision := .candidateError candidate }]
+      let decision := chooseRow errorType rowIndex row lowerCandidate upperCandidate isSubtype
+      ⟨rowIndex, decision⟩ :: match decision with
+        | .selected _ => go (rowIndex + 1) rest
+        | _ => []
 
 theorem explicitBindingWins (errorType explicit : TypeKey) (rowIndex : Nat)
     (row : Row) (lowerCandidate upperCandidate : CandidateAt) (isSubtype : IsSubtype)
     (notError : explicit ≠ errorType) :
     chooseRow errorType rowIndex { row with explicit := some explicit }
       lowerCandidate upperCandidate isSubtype = .selected explicit := by
-  simp [chooseRow, notError]
+  simp [chooseRow, Option.filter, notError]
 
 theorem unconstrainedChoosesErrorType (errorType : TypeKey) (rowIndex : Nat)
     (lowerCandidate upperCandidate : CandidateAt) (isSubtype : IsSubtype) :
@@ -568,20 +557,20 @@ theorem lowerOnlyChoosesLUB (errorType candidate : TypeKey) (rowIndex : Nat)
     (upperCandidate : CandidateAt) (isSubtype : IsSubtype) (notError : candidate ≠ errorType) :
     chooseRow errorType rowIndex { hasLower := true } (fun _ => candidate)
       upperCandidate isSubtype = .selected candidate := by
-  simp [chooseRow, chooseBounds, notError]
+  simp [chooseRow, chooseBounds, acceptCandidate, notError]
 
 theorem upperOnlyChoosesGLB (errorType candidate : TypeKey) (rowIndex : Nat)
     (lowerCandidate : CandidateAt) (isSubtype : IsSubtype) (notError : candidate ≠ errorType) :
     chooseRow errorType rowIndex { hasUpper := true } lowerCandidate
       (fun _ => candidate) isSubtype = .selected candidate := by
-  simp [chooseRow, chooseBounds, notError]
+  simp [chooseRow, chooseBounds, acceptCandidate, notError]
 
 theorem compatibleBoundsChooseLowerLUB (errorType lower upper : TypeKey) (rowIndex : Nat)
     (isSubtype : IsSubtype) (compatible : isSubtype lower upper = true)
     (notError : lower ≠ errorType) :
     chooseRow errorType rowIndex { hasLower := true, hasUpper := true }
       (fun _ => lower) (fun _ => upper) isSubtype = .selected lower := by
-  simp [chooseRow, chooseBounds, compatible, notError]
+  simp [chooseRow, chooseBounds, acceptCandidate, compatible, notError]
 
 theorem conflictingBoundsFailBeforeCandidateError (errorType upper : TypeKey) (rowIndex : Nat)
     (isSubtype : IsSubtype) (conflict : isSubtype errorType upper = false) :
@@ -594,7 +583,7 @@ theorem compatibleErrorCandidateFails (errorType upper : TypeKey) (rowIndex : Na
     (isSubtype : IsSubtype) (compatible : isSubtype errorType upper = true) :
     chooseRow errorType rowIndex { hasLower := true, hasUpper := true }
       (fun _ => errorType) (fun _ => upper) isSubtype = .candidateError errorType := by
-  simp [chooseRow, chooseBounds, compatible]
+  simp [chooseRow, chooseBounds, acceptCandidate, compatible]
 
 theorem selectRowsStopsAtFirstFailure (errorType lower upper : TypeKey)
     (isSubtype : IsSubtype) (compatible : isSubtype lower upper = true)
@@ -608,7 +597,7 @@ theorem selectRowsStopsAtFirstFailure (errorType lower upper : TypeKey)
       isSubtype =
         [{ row := 0, decision := .selected lower },
          { row := 1, decision := .conflictingBounds lower errorType }] := by
-  simp [selectRows, selectRows.go, chooseRow, chooseBounds, compatible, conflict, notError]
+  simp [selectRows, selectRows.go, chooseRow, chooseBounds, acceptCandidate, compatible, conflict, notError]
 
 end ParserProofs.ConstraintSolutionSelection
 
@@ -1115,10 +1104,7 @@ def contextualExpectedType (isLiteral : Bool) (parameterIndex : Nat)
     (candidates : List CandidateFacts) : Option PrimitiveKind :=
   if isLiteral then
     match candidates.filter (eligible parameterIndex) with
-    | [only] =>
-      match only.primitive with
-      | some primitive => if contextualNarrows primitive then some primitive else none
-      | none => none
+    | [only] => only.primitive.filter contextualNarrows
     | _ => none
   else none
 
@@ -1143,9 +1129,7 @@ structure ViewFacts where
 def uncheckedViewExpectedType (facts : ViewFacts) : Option PrimitiveKind :=
   if facts.valueIsLiteral && facts.receiverIsUnsafeCast && facts.castOperandHasType &&
       facts.sourceIsKotlinArray && facts.viewIsKotlinArray && facts.viewElementIsNonNullAny then
-    match facts.sourcePrimitive with
-    | some primitive => if viewNarrows primitive then some primitive else none
-    | none => none
+    facts.sourcePrimitive.filter viewNarrows
   else none
 
 -- Contextual adaptation rules.
@@ -1198,7 +1182,7 @@ theorem contextual_iff (isLiteral : Bool) (parameterIndex : Nat)
     contextualExpectedType isLiteral parameterIndex candidates = some primitive ↔
       isLiteral = true ∧ contextualNarrows primitive = true ∧
         ∃ only, candidates.filter (eligible parameterIndex) = [only] ∧ only.primitive = some primitive := by
-  grind [contextualExpectedType]
+  grind [contextualExpectedType, Option.filter_eq_some_iff]
 
 theorem contextual_ineligible_candidates_are_irrelevant (isLiteral : Bool) (parameterIndex : Nat)
     (candidates extras : List CandidateFacts)
@@ -1242,11 +1226,6 @@ theorem view_none_when_any_gate_fails (facts : ViewFacts)
     uncheckedViewExpectedType facts = none := by
   simp [uncheckedViewExpectedType, gate]
 
-theorem and6_true {a b c d e f : Bool}
-    (conjunction : (a && b && c && d && e && f) = true) :
-    a = true ∧ b = true ∧ c = true ∧ d = true ∧ e = true ∧ f = true := by
-  grind
-
 theorem view_accepts_narrowing_primitive (facts : ViewFacts) (primitive : PrimitiveKind)
     (gates : facts.valueIsLiteral = true ∧ facts.receiverIsUnsafeCast = true ∧
       facts.castOperandHasType = true ∧ facts.sourceIsKotlinArray = true ∧
@@ -1274,7 +1253,7 @@ theorem view_iff (facts : ViewFacts) (primitive : PrimitiveKind) :
         facts.castOperandHasType = true ∧ facts.sourceIsKotlinArray = true ∧
           facts.viewIsKotlinArray = true ∧ facts.viewElementIsNonNullAny = true ∧
             facts.sourcePrimitive = some primitive ∧ viewNarrows primitive = true := by
-  grind [uncheckedViewExpectedType]
+  grind [uncheckedViewExpectedType, Option.filter_eq_some_iff]
 
 end ParserProofs.IndexedLiteralExpectedType
 
@@ -1339,7 +1318,7 @@ def candidateExpectedType (originalIsError : Bool) (candidate : CandidateFact) :
     none
 
 def insertExpectedType (type : Nat) (acc : List Nat) : List Nat :=
-  if acc.any (· == type) then acc else type :: acc
+  acc.insert type
 
 /-- Set-like collection of candidate expected types. Duplicate type IDs collapse
     before the cardinality check. -/

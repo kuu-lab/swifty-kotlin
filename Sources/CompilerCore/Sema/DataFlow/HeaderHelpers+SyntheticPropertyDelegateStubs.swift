@@ -68,18 +68,6 @@ extension DataFlowSemaPhase {
         let kotlinReflectPkg = ensurePackage(
             path: ["kotlin", "reflect"], symbols: symbols, interner: interner
         )
-        if !bundledIndex.contains(
-            ownerFQName: kotlinReflectPkg + [interner.intern("KClass")],
-            name: interner.intern("findAssociatedObject"),
-            arity: 0
-        ) {
-            registerFindAssociatedObjectFunction(
-                kotlinReflectPkg: kotlinReflectPkg,
-                symbols: symbols,
-                types: types,
-                interner: interner
-            )
-        }
         let kPropertySymbol = ensureInterfaceSymbol(
             named: "KProperty", in: kotlinReflectPkg, symbols: symbols, interner: interner
         )
@@ -1009,19 +997,6 @@ extension DataFlowSemaPhase {
             classSymbol: kTypeSymbol, args: [], nullability: .nonNull
         )))
 
-        // KType properties and KTypeProjection members are declared by the bundled sources.
-        // Registering legacy properties here leaves runtime links on those source symbols.
-        _ = ensureClassSymbol(
-            named: "KTypeProjection", in: kotlinReflectPkg, symbols: symbols, interner: interner
-        )
-
-        registerSyntheticKVarianceStub(
-            symbols: symbols,
-            types: types,
-            interner: interner,
-            kotlinReflectPkg: kotlinReflectPkg
-        )
-
         let typeOfName = interner.intern("typeOf")
         let typeOfReflectFQName = kotlinReflectPkg + [typeOfName]
         if !bundledIndex.contains(ownerFQName: kotlinReflectPkg, name: typeOfName, arity: 0),
@@ -1171,135 +1146,6 @@ extension DataFlowSemaPhase {
         symbols.setExternalLinkName(externalLinkName, for: propertySymbol)
     }
 
-
-    private func registerSyntheticKVarianceStub(
-        symbols: SymbolTable,
-        types: TypeSystem,
-        interner: StringInterner,
-        kotlinReflectPkg: [InternedString]
-    ) {
-        let enumName = interner.intern("KVariance")
-        let enumFQName = kotlinReflectPkg + [enumName]
-        let enumSymbol: SymbolID
-        if let existing = symbols.lookup(fqName: enumFQName) {
-            enumSymbol = existing
-        } else {
-            enumSymbol = symbols.define(
-                kind: .enumClass,
-                name: enumName,
-                fqName: enumFQName,
-                declSite: nil,
-                visibility: .public,
-                flags: [.synthetic]
-            )
-            if let pkgSymbol = symbols.lookup(fqName: kotlinReflectPkg), pkgSymbol != .invalid {
-                symbols.setParentSymbol(pkgSymbol, for: enumSymbol)
-            }
-        }
-
-        let enumType = types.make(.classType(ClassType(
-            classSymbol: enumSymbol,
-            args: [],
-            nullability: .nonNull
-        )))
-        if !symbols.isSourceBackedSymbol(enumSymbol) {
-            for entry in ["INVARIANT", "IN", "OUT"] {
-                let entryName = interner.intern(entry)
-                let entryFQName = enumFQName + [entryName]
-                let entrySymbol: SymbolID
-                if let existing = symbols.lookup(fqName: entryFQName) {
-                    entrySymbol = existing
-                } else {
-                    entrySymbol = symbols.define(
-                        kind: .field,
-                        name: entryName,
-                        fqName: entryFQName,
-                        declSite: nil,
-                        visibility: .public,
-                        flags: [.synthetic]
-                    )
-                    symbols.setParentSymbol(enumSymbol, for: entrySymbol)
-                }
-                symbols.setPropertyType(enumType, for: entrySymbol)
-            }
-        }
-    }
-
-    private func registerFindAssociatedObjectFunction(
-        kotlinReflectPkg: [InternedString],
-        symbols: SymbolTable,
-        types: TypeSystem,
-        interner: StringInterner
-    ) {
-        let functionName = interner.intern("findAssociatedObject")
-        let functionFQName = kotlinReflectPkg + [functionName]
-        guard symbols.lookupAll(fqName: functionFQName).isEmpty else { return }
-        let kClassSymbol = ensureInterfaceSymbol(
-            named: "KClass", in: kotlinReflectPkg, symbols: symbols, interner: interner
-        )
-
-        let typeParamName = interner.intern("T")
-        let typeParamSymbol = symbols.define(
-            kind: .typeParameter,
-            name: typeParamName,
-            fqName: functionFQName + [typeParamName],
-            declSite: nil,
-            visibility: .private,
-            flags: [.reifiedTypeParameter]
-        )
-
-        let annotationType: TypeID
-        if let annotationSymbol = types.annotationInterfaceSymbol {
-            annotationType = types.make(.classType(ClassType(
-                classSymbol: annotationSymbol,
-                args: [],
-                nullability: .nonNull
-            )))
-        } else if let annotationSymbol = symbols.lookup(fqName: [interner.intern("kotlin"), interner.intern("Annotation")]) {
-            annotationType = types.make(.classType(ClassType(
-                classSymbol: annotationSymbol,
-                args: [],
-                nullability: .nonNull
-            )))
-        } else {
-            annotationType = types.anyType
-        }
-
-        let functionSymbol = symbols.define(
-            kind: .function,
-            name: functionName,
-            fqName: functionFQName,
-            declSite: nil,
-            visibility: .public,
-            flags: [.synthetic, .inlineFunction]
-        )
-        if let pkg = symbols.lookup(fqName: kotlinReflectPkg), pkg != .invalid {
-            symbols.setParentSymbol(pkg, for: functionSymbol)
-        }
-        symbols.setParentSymbol(functionSymbol, for: typeParamSymbol)
-        symbols.setExternalLinkName("__kk_kclass_find_associated_object", for: functionSymbol)
-        symbols.setFunctionSignature(
-            FunctionSignature(
-                receiverType: types.make(.classType(ClassType(
-                    classSymbol: kClassSymbol,
-                    args: [.star]
-                ))),
-                parameterTypes: [],
-                returnType: types.makeNullable(types.anyType),
-                isSuspend: false,
-                canThrow: false,
-                typeParameterSymbols: [typeParamSymbol],
-                reifiedTypeParameterIndices: [0],
-                typeParameterUpperBoundsList: [[annotationType]],
-                classTypeParameterCount: 0
-            ),
-            for: functionSymbol
-        )
-        symbols.setAnnotations(
-            [MetadataAnnotationRecord(annotationFQName: "kotlin.reflect.ExperimentalAssociatedObjects")],
-            for: functionSymbol
-        )
-    }
 
     func patchKFunctionParametersType(
         symbols: SymbolTable,
