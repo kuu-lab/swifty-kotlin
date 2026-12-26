@@ -3258,6 +3258,48 @@ private fun caseDeclaredMapEntryExtremaJvm() {
     println(values.minByOrNull(selector = { it.value?.length ?: 0 })?.key)
 }
 
+private class ObjectArrayDistinctKey(private val value: String, private val trace: MutableList<String>) {
+    override fun hashCode(): Int { trace.add("hash:$value"); return 1 }
+    override fun equals(other: Any?): Boolean {
+        val key = other as ObjectArrayDistinctKey
+        trace.add("eq:$value:${key.value}")
+        return value == key.value
+    }
+}
+
+@OptIn(ExperimentalStdlibApi::class)
+private fun escapeObjectArrayDistinctBy(values: Array<Int>): Int {
+    values.allDistinctBy { x -> if (x > 0) return x; x }
+    return -1
+}
+
+@OptIn(ExperimentalStdlibApi::class)
+private fun caseObjectArrayDistinctQuantifiers() {
+    for (values in listOf(
+        emptyArray<Any?>(), arrayOf<Any?>(null), arrayOf<Any?>(null, null),
+        arrayOf<Any?>("a", null, "b"), arrayOf<Any?>("a", "b", "a", "c"),
+        arrayOf<Any?>(Double.NaN, Double.NaN), arrayOf<Any?>(-0.0, 0.0),
+        arrayOf<Any?>(Float.NaN, Float.NaN), arrayOf<Any?>(-0.0f, 0.0f)
+    )) {
+        val projected: Array<out Any?> = values
+        println(projected.allDistinct())
+    }
+    for (values in listOf(emptyArray<String?>(), arrayOf<String?>(null), arrayOf<String?>("a", null, "bb"), arrayOf<String?>("a", "b", "cc"))) {
+        val trace = mutableListOf<String?>()
+        println("${values.allDistinctBy(selector = { x -> trace.add(x); x?.length })}:$trace")
+    }
+    val trace = mutableListOf<String>()
+    val keys = arrayOf(ObjectArrayDistinctKey("a", trace), ObjectArrayDistinctKey("b", trace), ObjectArrayDistinctKey("a", trace), ObjectArrayDistinctKey("c", trace))
+    println("${keys.allDistinct()}:$trace")
+    val values = arrayOf("a", "bb", "ccc")
+    trace.clear()
+    println("${values.allDistinctBy { x -> trace.add(x); if (x == "a") values[1] = "changed"; x.length }}:$trace:${values.toList()}")
+    trace.clear()
+    try { values.allDistinctBy { x -> trace.add(x); if (x == "changed") throw IllegalStateException("stop"); x.length } }
+    catch (e: IllegalStateException) { println("${e.message}:$trace") }
+    println(escapeObjectArrayDistinctBy(arrayOf(-1, 4, 8)))
+}
+
 private fun case_list_zip() {
     // Basic zip
     val a = listOf(1, 2, 3)
@@ -6632,6 +6674,8 @@ fun main() {
     case_list_zip()
     println("[jvm_declared_map_entry_extrema]")
     caseDeclaredMapEntryExtremaJvm()
+    println("[object_array_distinct_quantifiers]")
+    caseObjectArrayDistinctQuantifiers()
 }
 
 @OptIn(ExperimentalUnsignedTypes::class)

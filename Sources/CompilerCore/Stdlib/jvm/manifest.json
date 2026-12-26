@@ -142,6 +142,7 @@
     "kotlin/sequences/SequenceSortedNatural.kt",
     "kotlin/collections/ArrayDistinctBy.kt",
     "kotlin/text/IntDigitToChar.kt",
+    "kotlin/collections/ArrayDistinctQuantifiers.kt",
     "kotlin/text/HexFormatFactory.kt",
     "kotlin/text/StringsParsingBoolean.kt",
     "kotlin/collections/IterableDistinctQuantifiers.kt",
@@ -2495,6 +2496,14 @@
       "virtualPath": "<kswiftk-jvm>/sequence-concat-join.kt",
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/sequences/SequencesKt"
+    },
+    {
+      "path": "kotlin/collections/ArrayDistinctQuantifiers.kt",
+      "virtualPath": "<kswiftk-jvm>/array-distinct-quantifiers-common.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
+      "runtimeFacade": "kotlin/collections/ArraysKt",
+      "publicInlineFacadeReferences": true
     },
     {
       "path": "declarations/SequenceNullability.kt",
