@@ -204,6 +204,73 @@ struct RuntimeFlatStringOwnershipTests {
 }
 
 @Suite(.runtimeIsolation(.gcOnly))
+struct RuntimeProcessPipeReadTests {
+    @Test
+    func processPipePreservesUnsignedByteSignedChunkSkipAndEOF() throws {
+        let executable = try #require(
+            ["/usr/bin/printf", "/bin/printf"].first { FileManager.default.isExecutableFile(atPath: $0) }
+        )
+        // A bounded ordinary child emits five bytes; no shell or external input.
+        let command = [executable, "%b", "\\0101\\0102\\0377\\0200\\0103"].joined(separator: "\0")
+        let handle = __kk_process_start(runtimeMakeStringRaw(command))
+        try #require(handle != 0)
+        defer {
+            if __kk_process_is_alive(handle) != 0 {
+                __kk_process_destroy_forcibly(handle)
+                _ = __kk_process_wait_for_timeout(handle, 2_000_000_000)
+            }
+        }
+        var thrown = 123
+        let input = __kk_process_input_stream(handle, &thrown)
+        #expect(thrown == 0)
+        try #require(input != 0)
+        let output = __kk_process_output_stream(handle, &thrown)
+        #expect(thrown == 0)
+        let error = __kk_process_error_stream(handle, &thrown)
+        #expect(thrown == 0)
+        defer {
+            _ = __kk_input_stream_close_throwing(input, nil)
+            if output != 0 { _ = __kk_output_stream_close_throwing(output, nil) }
+            if error != 0 { _ = __kk_input_stream_close_throwing(error, nil) }
+        }
+        try #require(__kk_process_wait_for_timeout(handle, 2_000_000_000) == 1)
+        #expect(__kk_process_exit_value(handle) == 0)
+        #expect(__kk_input_stream_skip(input, 0, &thrown) == 0)
+        #expect(thrown == 0)
+        #expect(__kk_input_stream_skip(input, -1, &thrown) == 0)
+        #expect(thrown == 0)
+        #expect(__kk_input_stream_read(input, &thrown) == 65)
+        #expect(thrown == 0)
+        #expect(__kk_input_stream_skip(input, 1, &thrown) == 1)
+        #expect(thrown == 0)
+        let buffer = runtimeTestMakeArray([99, 99, 99, 99])
+        #expect(__kk_input_stream_read_range(input, buffer, 1, 0, &thrown) == 0)
+        #expect(thrown == 0)
+        var copied = 0
+        while copied < 2 {
+            let count = __kk_input_stream_read_range(input, buffer, 1 + copied, 2 - copied, &thrown)
+            try #require(count > 0 && count <= 2 - copied)
+            #expect(thrown == 0)
+            copied += count
+        }
+        #expect(runtimeArrayBox(from: buffer)?.elements == [99, -1, -128, 99])
+        let remainder = __kk_input_stream_readAllBytes(input, &thrown)
+        #expect(thrown == 0)
+        #expect(runtimeArrayBox(from: remainder)?.elements == [67])
+        #expect(__kk_input_stream_read(input, &thrown) == -1)
+        #expect(thrown == 0)
+        #expect(__kk_input_stream_read_range(input, buffer, 0, 1, &thrown) == -1)
+        #expect(thrown == 0)
+        #expect(__kk_input_stream_skip(input, 1, &thrown) == 0)
+        #expect(thrown == 0)
+        _ = __kk_input_stream_close_throwing(input, &thrown)
+        #expect(thrown == 0)
+        #expect(__kk_input_stream_read(input, &thrown) == -1)
+        #expect(thrown == 0)
+    }
+}
+
+@Suite(.runtimeIsolation(.gcOnly))
 struct RuntimeProcessArgumentsTests {
     private func withArgv<T>(
         _ strings: [String],

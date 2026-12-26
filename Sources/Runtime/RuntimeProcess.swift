@@ -33,24 +33,31 @@ private final class RuntimeProcessPipeInputStreamBox: RuntimeInputStreamBox, Run
 
     override var readError: String? { failure }
 
-    override func readByte() -> Int {
-        failure = nil
-        guard !streamClosed, !reachedEOF else { return -1 }
-        var byte: UInt8 = 0
+    /// Read once successfully or reach EOF/error, retrying EINTR only.
+    /// The operation borrows its storage inside the GC blocking interval.
+    private func readOnce(_ operation: () -> Int) -> Int {
         while true {
             let gcBlocking = runtimeGCSafepoints.beginBlockingIfEnrolled()
-            let count = withUnsafeMutableBytes(of: &byte) { read(fd, $0.baseAddress, 1) }
+            let count = operation()
             let readErrno = errno
             if gcBlocking { runtimeGCSafepoints.endBlocking() }
-            if count == 1 { return Int(byte) }
+            if count > 0 { return count }
             if count == 0 {
                 reachedEOF = true
-                return -1
+                return 0
             }
             if readErrno == EINTR { continue }
             failure = String(cString: strerror(readErrno))
             return -1
         }
+    }
+
+    override func readByte() -> Int {
+        failure = nil
+        guard !streamClosed, !reachedEOF else { return -1 }
+        var byte: UInt8 = 0
+        let count = readOnce { withUnsafeMutableBytes(of: &byte) { read(fd, $0.baseAddress, 1) } }
+        return count == 1 ? Int(byte) : -1
     }
 
     /// One `read(2)` per call: a blocking pipe must not loop for more data
@@ -59,22 +66,9 @@ private final class RuntimeProcessPipeInputStreamBox: RuntimeInputStreamBox, Run
     func readChunk(_ maxCount: Int) -> [Int] {
         guard !streamClosed, !reachedEOF, maxCount > 0 else { return [] }
         var chunk = [UInt8](repeating: 0, count: maxCount)
-        while true {
-            let gcBlocking = runtimeGCSafepoints.beginBlockingIfEnrolled()
-            let count = chunk.withUnsafeMutableBytes { read(fd, $0.baseAddress, $0.count) }
-            let readErrno = errno
-            if gcBlocking { runtimeGCSafepoints.endBlocking() }
-            if count > 0 {
-                return (0 ..< count).map { Int(Int8(bitPattern: chunk[$0])) }
-            }
-            if count == 0 {
-                reachedEOF = true
-                return []
-            }
-            if readErrno == EINTR { continue }
-            failure = String(cString: strerror(readErrno))
-            return []
-        }
+        let count = readOnce { chunk.withUnsafeMutableBytes { read(fd, $0.baseAddress, $0.count) } }
+        guard count > 0 else { return [] }
+        return (0 ..< count).map { Int(Int8(bitPattern: chunk[$0])) }
     }
 
     override func available() -> Int {
@@ -85,21 +79,9 @@ private final class RuntimeProcessPipeInputStreamBox: RuntimeInputStreamBox, Run
         var skipped = 0
         var scratch: UInt8 = 0
         while skipped < max(0, count) {
-            let gcBlocking = runtimeGCSafepoints.beginBlockingIfEnrolled()
-            let n = withUnsafeMutableBytes(of: &scratch) { read(fd, $0.baseAddress, 1) }
-            let readErrno = errno
-            if gcBlocking { runtimeGCSafepoints.endBlocking() }
-            if n > 0 {
-                skipped += 1
-                continue
-            }
-            if n == 0 {
-                reachedEOF = true
-                break
-            }
-            if readErrno == EINTR { continue }
-            failure = String(cString: strerror(readErrno))
-            break
+            let n = readOnce { withUnsafeMutableBytes(of: &scratch) { read(fd, $0.baseAddress, 1) } }
+            guard n > 0 else { break }
+            skipped += 1
         }
         return skipped
     }
