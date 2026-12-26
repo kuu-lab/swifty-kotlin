@@ -26,11 +26,7 @@ extension DataEnumSealedSynthesisPass {
             return
         }
 
-        let receiverType = sema.types.make(.classType(ClassType(
-            classSymbol: owner.id,
-            args: [],
-            nullability: .nonNull
-        )))
+        let receiverType = nominalType(owner.id, types: sema.types)
         let selfParamName = interner.intern("$self")
         let fqName = owner.fqName + [name]
         let selfParamSymbol = sema.symbols.define(
@@ -246,9 +242,7 @@ extension DataEnumSealedSynthesisPass {
         if let throwableSymbol = sema.symbols.lookup(fqName: [
             interner.intern("kotlin"), interner.intern("Throwable"),
         ]) {
-            let throwableType = sema.types.make(.classType(ClassType(
-                classSymbol: throwableSymbol, args: [], nullability: .nonNull
-            )))
+            let throwableType = nominalType(throwableSymbol, types: sema.types)
             if sema.types.isSubtype(receiverType, throwableType) {
                 let captureResult = module.arena.appendTemporary(type: intType)
                 emitNonThrowingCall(
@@ -614,11 +608,7 @@ extension DataEnumSealedSynthesisPass {
             return
         }
 
-        let receiverType = sema.types.make(.classType(ClassType(
-            classSymbol: owner.id,
-            args: [],
-            nullability: .nonNull
-        )))
+        let receiverType = nominalType(owner.id, types: sema.types)
         let boolType = sema.types.make(.primitive(.boolean, .nonNull))
         let nullableAnyType = sema.types.nullableAnyType
         let equalsName = interner.intern("equals")
@@ -695,11 +685,7 @@ extension DataEnumSealedSynthesisPass {
             return
         }
 
-        let receiverType = sema.types.make(.classType(ClassType(
-            classSymbol: owner.id,
-            args: [],
-            nullability: .nonNull
-        )))
+        let receiverType = nominalType(owner.id, types: sema.types)
         let intType = sema.types.make(.primitive(.int, .nonNull))
         let hashCodeName = interner.intern("hashCode")
         let fqName = owner.fqName + [hashCodeName]
@@ -977,11 +963,7 @@ extension DataEnumSealedSynthesisPass {
             return
         }
 
-        let receiverType = sema.types.make(.classType(ClassType(
-            classSymbol: owner.id,
-            args: [],
-            nullability: .nonNull
-        )))
+        let receiverType = nominalType(owner.id, types: sema.types)
         let stringType = sema.types.stringType
         let intType = sema.types.make(.primitive(.int, .nonNull))
         let builderType = sema.types.anyType
@@ -1504,11 +1486,7 @@ extension DataEnumSealedSynthesisPass {
             return
         }
 
-        let receiverType = sema.types.make(.classType(ClassType(
-            classSymbol: owner.id,
-            args: [],
-            nullability: .nonNull
-        )))
+        let receiverType = nominalType(owner.id, types: sema.types)
         let boolType = sema.types.make(.primitive(.boolean, .nonNull))
         let nullableAnyType = sema.types.nullableAnyType
         let layout = sema.symbols.nominalLayout(for: owner.id)
