@@ -41,6 +41,9 @@ public class BigInteger : Number(), Comparable<BigInteger> {
         decimalValue = randomPrimeDecimal(bitLength, random)
     }
 
+    private fun signedInteger(negative: Boolean, magnitude: String): BigInteger =
+        if (magnitude == "0") ZERO else BigInteger(if (negative) "-" + magnitude else magnitude)
+
     public fun add(other: BigInteger): BigInteger {
         val leftNegative = decimalValue[0] == '-'
         val rightNegative = other.decimalValue[0] == '-'
@@ -48,10 +51,7 @@ public class BigInteger : Number(), Comparable<BigInteger> {
         val rightMagnitude = magnitudeOf(other.decimalValue)
         if (leftNegative == rightNegative) {
             val sum = addMagnitudes(leftMagnitude, rightMagnitude)
-            if (sum == "0") {
-                return ZERO
-            }
-            return BigInteger(if (leftNegative) "-" + sum else sum)
+            return signedInteger(leftNegative, sum)
         }
         val order = compareMagnitudes(leftMagnitude, rightMagnitude)
         if (order == 0) {
@@ -63,7 +63,7 @@ public class BigInteger : Number(), Comparable<BigInteger> {
             subtractMagnitudes(rightMagnitude, leftMagnitude)
         }
         val negative = if (order > 0) leftNegative else rightNegative
-        return BigInteger(if (negative) "-" + difference else difference)
+        return signedInteger(negative, difference)
     }
 
     public fun subtract(other: BigInteger): BigInteger = add(other.negate())
@@ -93,11 +93,8 @@ public class BigInteger : Number(), Comparable<BigInteger> {
             magnitudeOf(decimalValue),
             magnitudeOf(divisor.decimalValue)
         )[0]
-        if (quotient == "0") {
-            return ZERO
-        }
         val negative = (decimalValue[0] == '-') != (divisor.decimalValue[0] == '-')
-        return BigInteger(if (negative) "-" + quotient else quotient)
+        return signedInteger(negative, quotient)
     }
 
     public fun remainder(divisor: BigInteger): BigInteger {
@@ -108,10 +105,7 @@ public class BigInteger : Number(), Comparable<BigInteger> {
             magnitudeOf(decimalValue),
             magnitudeOf(divisor.decimalValue)
         )[1]
-        if (remainder == "0") {
-            return ZERO
-        }
-        return BigInteger(if (decimalValue[0] == '-') "-" + remainder else remainder)
+        return signedInteger(decimalValue[0] == '-', remainder)
     }
 
     public fun divideAndRemainder(divisor: BigInteger): Array<BigInteger> {
@@ -123,10 +117,8 @@ public class BigInteger : Number(), Comparable<BigInteger> {
             magnitudeOf(divisor.decimalValue)
         )
         val negative = (decimalValue[0] == '-') != (divisor.decimalValue[0] == '-')
-        val quotient = if (results[0] == "0") ZERO else
-            BigInteger(if (negative) "-" + results[0] else results[0])
-        val remainder = if (results[1] == "0") ZERO else
-            BigInteger(if (decimalValue[0] == '-') "-" + results[1] else results[1])
+        val quotient = signedInteger(negative, results[0])
+        val remainder = signedInteger(decimalValue[0] == '-', results[1])
         return arrayOf(quotient, remainder)
     }
 
