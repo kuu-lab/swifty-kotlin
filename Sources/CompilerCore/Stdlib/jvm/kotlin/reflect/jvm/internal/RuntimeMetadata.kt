@@ -232,20 +232,20 @@ internal fun executableDescriptor(method: Any, constructor: Boolean = false): St
 internal fun hasMethod(owner: Any, signature: String): Boolean {
     var current: Any? = owner
     while (current != null) {
-        for (method in __jvmDeclaredMethods(current!!)) {
+        for (method in (current!! as java.lang.Class<*>).getDeclaredMethods()) {
             if ((method as java.lang.reflect.Method).getName() + executableDescriptor(method) == signature) return true
         }
-        current = __jvmClassSuperclass(current!!)
+        current = (current!! as java.lang.Class<*>).getSuperclass()
     }
     return false
 }
 internal fun findMethod(owner: Any, signature: String): Any {
     var current: Any? = owner
     while (current != null) {
-        for (method in __jvmDeclaredMethods(current!!)) {
+        for (method in (current!! as java.lang.Class<*>).getDeclaredMethods()) {
             if ((method as java.lang.reflect.Method).getName() + executableDescriptor(method) == signature) { __jvmSetAccessible(method, true); return method }
         }
-        current = __jvmClassSuperclass(current!!)
+        current = (current!! as java.lang.Class<*>).getSuperclass()
     }
     throw IllegalStateException("Missing reflected JVM method: $signature")
 }
@@ -254,14 +254,14 @@ internal fun expandAnnotations(annotations: Array<Annotation>): List<Annotation>
     val repeatableType = __jvmLoadClass("java.lang.annotation.Repeatable", false, null)
     for (annotation in annotations) {
         if (annotation is kotlin.Metadata) continue
-        val type = __jvmAnnotationType(annotation)
+        val type = (annotation as java.lang.annotation.Annotation).annotationType()
         var expanded = false
-        for (method in __jvmDeclaredMethods(type)) {
+        for (method in (type as java.lang.Class<*>).getDeclaredMethods()) {
             if ((method as java.lang.reflect.Method).getName() != "value") continue
             val returnType = (method as java.lang.reflect.Method).getReturnType()
             if (!(returnType as java.lang.Class<*>).isArray()) continue
             val component = __jvmComponentType(returnType)
-            if (!__jvmClassIsAnnotation(component)) continue
+            if (!(component as java.lang.Class<*>).isAnnotation()) continue
             val repeatable = __jvmClassAnnotation(component, repeatableType)
             if (repeatable == null || __jvmRepeatableContainer(repeatable) != type) continue
             __jvmSetAccessible(method, true)

@@ -33,6 +33,45 @@ struct CollectionIndexedHOFResolutionTests {
         """, expecting: [.error(atLeast: true)], includeStdlib: true)
     }
 
+    @Test(arguments: ["(String,Int,Int)->Int", "(Int,Int,Int)->String", "(Int,String,Int)->Int", "Int"])
+    func sequenceFoldIndexedRequiresApplicableNamedOperation(operation: String) throws {
+        _ = try semaContext(from: """
+            fun invalid(xs:Sequence<Int>, f:\(operation)) = xs.foldIndexed(0,f)
+            """, expecting: [.error(atLeast: true)], includeStdlib: true)
+    }
+
+    @Test func sequenceFoldIndexedPreservesAccumulatorAndLexicalSelection() throws {
+        let ctx = try semaContext(from: """
+            package probe
+            fun Sequence<Int>.foldIndexed(initial:Int, f:(String,Int,Int)->Int):String = "own:" + f("abc",initial,2)
+            fun Sequence<Int>.foldIndexed(initial:Int, f:Int):String = "scalar:" + f
+            fun a(xs:Sequence<Int>, f:(Int,Int,Int)->Int):Int = xs.foldIndexed(0,f)
+            fun b(xs:Sequence<Int>, f:(String,Int,Int)->Int):String = xs.foldIndexed(0,f)
+            fun c(xs:Sequence<Int>, f:(Int,Any,Int)->Any) = xs.foldIndexed(0,f)
+            fun d(xs:Sequence<Int>, f:Int):String = xs.foldIndexed(0,f)
+            fun e(xs:Sequence<Int>, initial:String, f:(Int,String,Int)->String):String = xs.foldIndexed(initial,f)
+            """, includeStdlib: true)
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let calls = allExprIDs(in: ast, path: ctx.inputPath(), ctx: ctx) { _, expression in
+            guard case let .memberCall(_, name, _, _, _) = expression else { return false }
+            return ctx.interner.resolve(name) == "foldIndexed"
+        }
+        var targets: [String] = []
+        var results: [TypeID] = []
+        for call in calls {
+            let binding = try #require(sema.bindings.callBinding(for: call))
+            let symbol = try #require(sema.symbols.symbol(binding.chosenCallee))
+            targets.append(symbol.fqName.map(ctx.interner.resolve).joined(separator: "."))
+            results.append(try #require(sema.bindings.exprType(for: call)))
+        }
+        #expect(targets.sorted() == [
+            "kotlin.sequences.foldIndexed", "kotlin.sequences.foldIndexed", "kotlin.sequences.foldIndexed",
+            "probe.foldIndexed", "probe.foldIndexed",
+        ])
+        #expect(results.contains(sema.types.anyType))
+    }
+
     @Test(arguments: [
         "fun invalid(xs: List<Int>, f: (Int,Int)->String) = xs.zipWithNext<String,String>(f)",
         "fun invalid(xs: Sequence<Int>, f: (Int,Int)->String) = xs.zipWithNext<Int,Int>(f)",
@@ -64,6 +103,86 @@ struct CollectionIndexedHOFResolutionTests {
             names.append(callee.fqName.map(ctx.interner.resolve).joined(separator: "."))
         }
         #expect(names.sorted() == ["kotlin.collections.zipWithNext", "kotlin.sequences.zipWithNext"])
+    }
+
+    @Test(arguments: [
+        "fun invalid(xs: List<Int>) = xs.zipWithNext(1)",
+        "fun invalid(xs: Sequence<Int>) = xs.zipWithNext(1)",
+        "fun invalid(xs: Set<Int>) = xs.zipWithNext(1)",
+    ])
+    func rejectsScalarZipTransform(source: String) throws {
+        _ = try semaContext(from: source, expecting: [.error(atLeast: true)], includeStdlib: true)
+    }
+
+    @Test func zipTransformPreservesFunctionValuesAndLexicalScalarOverloads() throws {
+        let ctx = try semaContext(from: """
+            package probe
+            fun List<Int>.zipWithNext(a: Int): String = "list:" + a
+            fun Sequence<Int>.zipWithNext(a: Int): String = "seq:" + a
+            fun Set<Int>.zipWithNext(a: Int): String = "set:" + a
+            fun a(xs: List<Int>, f:(Int,Int)->Int): List<Int> = xs.zipWithNext(f)
+            fun b(xs: Sequence<Int>, f:(Int,Int)->Int): Sequence<Int> = xs.zipWithNext(f)
+            fun c(xs: Set<Int>, f:(Int,Int)->Int): List<Int> = xs.zipWithNext(f)
+            fun l(xs:List<Int>): String = xs.zipWithNext(3)
+            fun s(xs:Sequence<Int>): String = xs.zipWithNext(4)
+            fun e(xs:Set<Int>): String = xs.zipWithNext(5)
+            """, includeStdlib: true)
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let calls = allExprIDs(in: ast, path: ctx.inputPath(), ctx: ctx) { _, expression in
+            guard case let .memberCall(_, name, _, _, _) = expression else { return false }
+            return ctx.interner.resolve(name) == "zipWithNext"
+        }
+        var names: [String] = []
+        for call in calls {
+            let binding = try #require(sema.bindings.callBinding(for: call))
+            let callee = try #require(sema.symbols.symbol(binding.chosenCallee))
+            names.append(callee.fqName.map(ctx.interner.resolve).joined(separator: "."))
+        }
+        #expect(names.sorted() == [
+            "kotlin.collections.zipWithNext", "kotlin.collections.zipWithNext",
+            "kotlin.sequences.zipWithNext", "probe.zipWithNext", "probe.zipWithNext", "probe.zipWithNext",
+        ])
+    }
+
+    @Test(arguments: [
+        "fun invalid(xs: List<Int>, f:(Int)->Int) = xs.zipWithNext(f)",
+        "fun invalid(xs: Sequence<Int>, f:(String,Int)->Int) = xs.zipWithNext(f)",
+        "fun invalid(xs: Set<Int>, f:(Int,Int,Int)->Int) = xs.zipWithNext(f)",
+    ])
+    func rejectsInapplicableZipTransformFunctionValues(source: String) throws {
+        _ = try semaContext(from: source, expecting: [.error(atLeast: true)], includeStdlib: true)
+    }
+
+    @Test func zipTransformFunctionValuesResolveAgainstParameterTypes() throws {
+        let ctx = try semaContext(from: """
+            package probe
+            fun List<Int>.zipWithNext(f: (Int)->Int): String = "list:" + f(3)
+            fun Sequence<Int>.zipWithNext(f: (String,Int)->Int): String = "seq:" + f("s",4)
+            fun Set<Int>.zipWithNext(f: (Int,Int,Int)->Int): String = "set:" + f(1,2,3)
+            fun a(xs: List<Int>, f:(Int,Int)->Int): List<Int> = xs.zipWithNext(f)
+            fun b(xs: Sequence<Int>, f:(Int,Int)->Int): Sequence<Int> = xs.zipWithNext(f)
+            fun c(xs: Set<Int>, f:(Int,Int)->Int): List<Int> = xs.zipWithNext(f)
+            fun l(xs: List<Int>, f:(Int)->Int): String = xs.zipWithNext(f)
+            fun s(xs: Sequence<Int>, f:(String,Int)->Int): String = xs.zipWithNext(f)
+            fun e(xs: Set<Int>, f:(Int,Int,Int)->Int): String = xs.zipWithNext(f)
+            """, includeStdlib: true)
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let calls = allExprIDs(in: ast, path: ctx.inputPath(), ctx: ctx) { _, expression in
+            guard case let .memberCall(_, name, _, _, _) = expression else { return false }
+            return ctx.interner.resolve(name) == "zipWithNext"
+        }
+        var names: [String] = []
+        for call in calls {
+            let binding = try #require(sema.bindings.callBinding(for: call))
+            let callee = try #require(sema.symbols.symbol(binding.chosenCallee))
+            names.append(callee.fqName.map(ctx.interner.resolve).joined(separator: "."))
+        }
+        #expect(names.sorted() == [
+            "kotlin.collections.zipWithNext", "kotlin.collections.zipWithNext",
+            "kotlin.sequences.zipWithNext", "probe.zipWithNext", "probe.zipWithNext", "probe.zipWithNext",
+        ])
     }
 }
 

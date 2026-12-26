@@ -202,6 +202,47 @@ private fun case_sequence_scalar_extrema() {
     catch (error: NoSuchElementException) { println("empty-comparable-min"); println(error.message) }
 }
 
+private fun <T> sequenceDistinctTrace(values: Array<T>, trace: MutableList<String>): Sequence<T> =
+    object : Sequence<T> {
+        override fun iterator(): Iterator<T> {
+            trace.add("iterator")
+            return object : Iterator<T> {
+                private var index = 0
+                override fun hasNext(): Boolean { trace.add("has:$index"); return index < values.size }
+                override fun next(): T { trace.add("pull:$index"); return values[index++] }
+            }
+        }
+    }
+
+@OptIn(ExperimentalStdlibApi::class)
+private fun escapeSequenceDistinctBy(values: Sequence<Int>): Int {
+    values.allDistinctBy { x -> if (x > 0) return x; x }
+    return -1
+}
+
+@OptIn(ExperimentalStdlibApi::class)
+private fun caseSequenceDistinctQuantifiers() {
+    for (values in listOf(
+        emptyArray<Any?>(), arrayOf<Any?>(null), arrayOf<Any?>(null, null),
+        arrayOf<Any?>("a", null, "b"), arrayOf<Any?>("a", "b", "a", "c"),
+        arrayOf<Any?>(Double.NaN, Double.NaN), arrayOf<Any?>(-0.0, 0.0)
+    )) {
+        val trace = mutableListOf<String>()
+        println("${sequenceDistinctTrace(values, trace).allDistinct()}:$trace")
+    }
+    for (values in listOf(emptyArray<String?>(), arrayOf<String?>(null), arrayOf<String?>("a", null, "bb"), arrayOf<String?>("a", "b", "cc"))) {
+        val trace = mutableListOf<String>()
+        println("${sequenceDistinctTrace(values, trace).allDistinctBy(selector = { x -> trace.add("select:$x"); x?.length })}:$trace")
+    }
+    val values = arrayOf("a", "bb", "ccc")
+    val trace = mutableListOf<String>()
+    println("${sequenceDistinctTrace(values, trace).allDistinctBy { x -> trace.add("select:$x"); if (x == "a") values[1] = "changed"; x.length }}:$trace:${values.toList()}")
+    trace.clear()
+    try { sequenceDistinctTrace(values, trace).allDistinctBy { x -> trace.add("select:$x"); if (x == "changed") throw IllegalStateException("stop"); x.length } }
+    catch (e: IllegalStateException) { println("${e.message}:$trace") }
+    println(escapeSequenceDistinctBy(sequenceOf(-1, 4, 8)))
+}
+
 private fun case_sequence_distinct_reiterate() {
     val distinct = sequenceOf(1, 2, 1, 3, 2).distinct()
     println(distinct.toList())
@@ -1810,6 +1851,7 @@ private fun case_sequence_views_laziness_and_once() {
     println(iterable.toList())
     println("${source.iteratorCalls}/${source.nextCalls}")
     val once = source.constrainOnce()
+    println(once === once.constrainOnce())
     println("${source.iteratorCalls}/${source.nextCalls}")
     val first = once.iterator()
     println("${source.iteratorCalls}/${source.nextCalls}")
@@ -1821,8 +1863,23 @@ private fun case_sequence_views_laziness_and_once() {
     println("${source.iteratorCalls}/${source.nextCalls}")
     val raw = listOf("c", "d").iterator()
     val adapted = raw.asSequence()
+    println(adapted === adapted.constrainOnce())
     println(adapted.toList())
     println(rejectSecond(adapted))
+
+    var acquisitions = 0
+    val failing = object : Sequence<String> {
+        override fun iterator(): Iterator<String> {
+            acquisitions++
+            throw IllegalArgumentException("acquisition")
+        }
+    }.constrainOnce()
+    val sameFailing = failing.constrainOnce()
+    println(failing === sameFailing)
+    println(acquisitions)
+    try { failing.iterator() } catch (e: IllegalArgumentException) { println(e.message) }
+    try { sameFailing.iterator() } catch (e: IllegalStateException) { println(e.message) }
+    println(acquisitions)
 
     val shortSource = CountingSequence(listOf("x", "y", "z"))
     val shortOnce = shortSource.constrainOnce()
@@ -1978,6 +2035,8 @@ fun main() {
     case_sequence_scalar_extrema()
     println("[sequence_distinct_reiterate]")
     case_sequence_distinct_reiterate()
+    println("[sequence_distinct_quantifiers]")
+    caseSequenceDistinctQuantifiers()
     println("[sequence_drop_distinct_zip]")
     case_sequence_drop_distinct_zip()
     println("[sequence_element_access]")
