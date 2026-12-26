@@ -1,3 +1,4 @@
+import ParserProofs.Runtime.ClassMemberLookupRuntime
 import ParserProofs.NullableAnyExtensionFallback
 import SemaProofs.MemberCallCandidatePlans
 
@@ -247,5 +248,30 @@ example : plan {
   } = [1, 0, 1] := by native_decide
 
 end ParserProofs.Tests.RegularMemberCandidatePlan
+
+end
+
+section
+
+namespace ParserProofs.Tests.StaticMethodTierWire
+
+open ParserProofs.Runtime.StaticMethodTier
+
+private def visibility (words : Array UInt64) : UInt64 × Array UInt64 :=
+  let result := run ⟨words, 1⟩
+  (result.valid, result.words)
+
+#guard visibility #[0] == (1, #[0])
+#guard visibility #[4, 1, 0, 1, 0] == (1, #[2, 2, 0, 2])
+#guard visibility #[4, 1, 2, 1, 2] == (1, #[1, 1])
+#guard visibility #[3, 0, 1, 3] == (0, #[])
+#guard visibility #[3, 3, 2, 0] == (0, #[])
+#guard visibility #[2, 0, 1, 2] == (0, #[])
+#guard visibility #[2, 1] == (0, #[])
+#guard visibility #[1, 0xFFFFFFFFFFFFFFFF] == (0, #[])
+#guard visibility #[] == (0, #[])
+#guard visibility (#[512] ++ Array.replicate 511 0 ++ #[2]) == (1, #[1, 511])
+
+end ParserProofs.Tests.StaticMethodTierWire
 
 end
