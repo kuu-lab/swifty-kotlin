@@ -5,7 +5,11 @@ package kotlin.collections
 public fun <T> Iterable<T>.take(n: Int): List<T> {
     if (n < 0) throw IllegalArgumentException("Requested element count $n is less than zero.")
     if (n == 0) return emptyList<T>()
-    val result = mutableListOf<T>()
+    if (this is Collection<*>) {
+        if (n >= this.size) return toList()
+        if (n == 1) return listOf(first())
+    }
+    val result = java.util.ArrayList<T>(n)
     var remaining = n
     for (element in this) {
         result.add(element)

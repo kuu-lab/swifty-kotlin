@@ -1216,6 +1216,27 @@ private fun case_iterable_list_copy_routes() {
         println(emptySource.toList())
         println(empty.trace)
     }
+    for (mode in 0..1) {
+        val observed = ListCopySizeObserved(listOf(null), mode)
+        val source: Iterable<String?> = observed
+        try { println(source.take(1)) }
+        catch (e: IllegalStateException) { println(e.message) }
+        println(observed.trace)
+    }
+    for (count in listOf(0, 1, 2, 4)) {
+        val trace = mutableListOf<String>()
+        val backing = listOf<String?>(null, "second", "third")
+        val observed: Iterable<String?> = object : AbstractList<String?>() {
+            override val size: Int get() { trace.add("size"); return backing.size }
+            override fun isEmpty(): Boolean { trace.add("empty"); return false }
+            override fun get(index: Int): String? { trace.add("get:$index"); return backing[index] }
+            override fun iterator(): Iterator<String?> {
+                trace.add("iterator")
+                return backing.iterator()
+            }
+        }
+        println("${observed.take(count)}:$trace")
+    }
     val values = mutableListOf("first", null, "last")
     val iterable: Iterable<String?> = values
     val collection: Collection<String?> = values
