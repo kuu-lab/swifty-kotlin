@@ -43,18 +43,40 @@ extension JVMFunctionBuilder {
         guard program.methods[symbol] == nil, context.jvmImports?.method(for: symbol) == nil, program.references[symbol] == nil,
               !signature.isSuspend, let semanticReceiver = signature.receiverType,
               let declared = program.sema.symbols.symbol(symbol) else { return nil }
+        var publicInlineFacade: String?
         if program.inlineDeclarations[symbol] != nil {
             guard declared.visibility == .public, program.textLibraryMethods[symbol] != nil,
                   let file = declared.declSite?.start.file,
                   context.sourceManager.origin(of: file) == .residualStdlib
             else { return nil }
             let path = context.sourceManager.path(of: file)
-            guard try JVMStdlibCatalog.manifest().declarations.contains(where: {
+            guard let facade = try JVMStdlibCatalog.manifest().declarations.first(where: {
                 $0.virtualPath == path && $0.runtimeFacade != nil && $0.publicInlineFacadeReferences == true
-            }) else { return nil }
+            })?.runtimeFacade else { return nil }
+            publicInlineFacade = facade
         }
         if let entry = program.textLibraryMethods[symbol] {
             let method = entry.method
+            // An explicitly catalogued public inline facade carries an ABI
+            // invocation contract independent of the text-operation planner.
+            // Invoke the static facade directly; KCallable.call on a JVM
+            // multifile part can fail even when the facade method is public.
+            // Keep adapted, suspend, context and vararg shapes on their existing
+            // paths and retain FunctionReferenceImpl reflection metadata.
+            if method.owner == publicInlineFacade, entry.adaptation == nil,
+               entry.extensionReceiver != nil, method.isStatic, !method.isConstructor,
+               !method.isSuspend, !entry.declarations.contains(where: \.isVararg),
+               method.name == context.interner.resolve(declared.name),
+               let binding = program.sema.bindings.callableReferenceBinding(for: id),
+               !binding.isCallableReferenceAdapter, binding.boundContextParameterTypes.isEmpty,
+               let function = functionType(id), function.contextReceivers.isEmpty, !function.isSuspend,
+               method.parameters.count == entry.declarations.count + 1,
+               ([function.receiver].compactMap { $0 } + function.params).count
+                   == entry.declarations.count + (unbound ? 1 : 0),
+               entry.declarations.indices.allSatisfy({ (binding.parameterMapping[$0] ?? $0) == $0 }),
+               try program.type(function.returnType) != .unit || method.result == .unit {
+                return .facade(method, entry.declarations)
+            }
             var requiresVarargAdaptation = entry.declarations.contains(where: \.isVararg)
             if requiresVarargAdaptation, try isExactPackedVarargReference(id, entry: entry, unbound: unbound) {
                 requiresVarargAdaptation = false

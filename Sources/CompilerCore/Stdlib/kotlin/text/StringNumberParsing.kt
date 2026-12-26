@@ -225,17 +225,3 @@ private fun parseUnsignedLong(input: CharSequence, radix: Int): ULong? {
 
 public fun String?.toBoolean(): Boolean =
     this != null && this.equals("true", ignoreCase = true)
-
-public fun String.toBooleanStrict(): Boolean =
-    when (this) {
-        "true" -> true
-        "false" -> false
-        else -> throw IllegalArgumentException("The string doesn't represent a boolean value: $this")
-    }
-
-public fun String.toBooleanStrictOrNull(): Boolean? =
-    when (this) {
-        "true" -> true
-        "false" -> false
-        else -> null
-    }

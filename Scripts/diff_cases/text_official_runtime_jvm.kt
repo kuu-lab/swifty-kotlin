@@ -24,6 +24,21 @@ private fun caseStringComparisonThroughAlias() {
     println("prefix".compareText("pre"))
     println("a".compareTo("b"))
     println("a" < "b")
+    val pairs = listOf(
+        "\uD801\uDC00" to "\uD801\uDC28",
+        "\uD801\uDCB0" to "\uD801\uDCD8",
+        "x\uD801\uDC00z" to "X\uD801\uDC28Z",
+        "\uD801\uDC28" to "\uD801\uDC00",
+        "\uD801" to "\uD801\uDC28",
+        "\uD801\uDC00" to "A",
+        "İ" to "i",
+        "ß" to "SS",
+        "abc" to "AB",
+        "" to "abc"
+    )
+    for ((left, right) in pairs) {
+        println("${left.compareText(right, ignoreCase = true)}:${left.compareText(right, ignoreCase = false)}")
+    }
 }
 
 private class RegionObserved(val value: String): CharSequence {
@@ -457,6 +472,27 @@ private fun caseJavaLangStringExposesJDKStaticAndInstanceMembers() {
     checkTextOfficial(java.lang.String("abc").regionMatches(1, "bc", 0, 2), "true")
     val kotlinString: String = "kotlin"
     checkTextOfficial(kotlinString.length, "6")
+}
+
+private fun observeCopiedCharacters(a: CharArray) {
+    var i = 0
+    while (i < a.size) { print(a[i].code); print(','); i++ }
+    println()
+}
+private fun caseStringToCharArrayDestination() {
+    val a = charArrayOf('x','x','x','x','x')
+    val r = "a😀b".toCharArray(destination = a, destinationOffset = 1, startIndex = 1, endIndex = 3)
+    println(r === a); observeCopiedCharacters(a)
+    val b = charArrayOf('x','x','x')
+    println("ab".toCharArray(b) === b); observeCopiedCharacters(b)
+    val c = charArrayOf('x','x','x')
+    "z".toCharArray(c, destinationOffset = 2); observeCopiedCharacters(c)
+    val d = charArrayOf('x','x')
+    println("ab".toCharArray(d, 2, 2, 2) === d); observeCopiedCharacters(d)
+    try { "ab".toCharArray(d, startIndex = -1) } catch(e: IndexOutOfBoundsException) { println("source bounds") }; observeCopiedCharacters(d)
+    try { "ab".toCharArray(d, destinationOffset = 1) } catch(e: IndexOutOfBoundsException) { println("destination bounds") }; observeCopiedCharacters(d)
+    try { "ab".toCharArray(d, startIndex = 2, endIndex = 1) } catch(e: IndexOutOfBoundsException) { println("reversed") }; observeCopiedCharacters(d)
+    observeCopiedCharacters("abc".toCharArray()); observeCopiedCharacters("abc".toCharArray(1, 3))
 }
 
 private fun caseJvmCharSurrogatesAndCaseMapping() {
@@ -923,6 +959,8 @@ fun main() {
     caseFindAnyOfAndFindLastAnyOfMatchKotlinRuntime()
     println("[javaLangStringExposesJDKStaticAndInstanceMembers]")
     caseJavaLangStringExposesJDKStaticAndInstanceMembers()
+    println("[string_to_char_array_destination]")
+    caseStringToCharArrayDestination()
     println("[check_not_null_variants]")
     caseCheckNotNullVariants()
     println("[utf8TextEncoding]")

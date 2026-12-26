@@ -17,32 +17,23 @@ fi
 GOLDEN_UPDATE_CMD="UPDATE_GOLDEN=1 bash Scripts/swift_test.sh --filter matchesGolden -Xswiftc -swift-version -Xswiftc 6"
 
 detect_workers() {
-    local detected
-
-    # Linux: use nproc if available.
-    if detected="$(nproc 2>/dev/null)" \
-        && [[ "$detected" =~ ^[0-9]+$ ]] \
-        && (( detected > 0 )); then
-        printf "%s" "$detected"
-        return
-    fi
-
-    # macOS: use logical cores by default to maximize XCTest worker concurrency.
-    if detected="$(sysctl -n hw.logicalcpu 2>/dev/null)" \
-        && [[ "$detected" =~ ^[0-9]+$ ]] \
-        && (( detected > 0 )); then
-        printf "%s" "$detected"
-        return
-    fi
-
-    if detected="$(sysctl -n hw.physicalcpu 2>/dev/null)" \
-        && [[ "$detected" =~ ^[0-9]+$ ]] \
-        && (( detected > 0 )); then
-        printf "%s" "$detected"
-        return
-    fi
-
-    printf ""
+    local probe detected
+    local -a command
+    # Linux nproc first; on macOS prefer logical over physical cores.
+    for probe in nproc hw.logicalcpu hw.physicalcpu; do
+        if [[ "$probe" == nproc ]]; then
+            command=(nproc)
+        else
+            command=(sysctl -n "$probe")
+        fi
+        if detected="$("${command[@]}" 2>/dev/null)" \
+            && [[ "$detected" =~ ^[0-9]+$ ]] \
+            && (( detected > 0 )); then
+            printf "%s" "$detected"
+            return
+        fi
+    done
+    return 0
 }
 
 # Append Swift 6.3+ compilation-caching flags to the named bash array when
@@ -91,32 +82,41 @@ kswiftk_setup_compile_cache_env() {
     fi
 }
 
-# Return 0 if Tests/ contains any Swift file importing XCTest.
+# Return 0 if XCTest is imported, 1 if not, and >1 on scan errors.
 kswiftk_tests_use_xctest() {
-    local repo_root="$1"
-    [[ -d "$repo_root/Tests" ]] && grep -rq --include='*.swift' "import XCTest" "$repo_root/Tests"
+    local repo_root="$1" status
+    [[ -d "$repo_root/Tests" ]] || return 1
+    if grep -rq --include='*.swift' "import XCTest" "$repo_root/Tests"; then
+        return 0
+    else
+        status=$?
+    fi
+    if (( status != 1 )); then
+        echo "error: failed to scan Swift test sources for XCTest imports." >&2
+    fi
+    return "$status"
 }
 
 # Append opt-in CI fast-build flags when KSWIFTK_CI_FAST_BUILD=1.
-# - mode=build (default): used by `swift build` and `swift test` invocations.
-#   Adds `-debug-info-format none`, and when the repo has no XCTest imports
-#   adds `--disable-xctest`. Note: `--disable-index-store` is intentionally NOT
-#   added because on Linux `swift build --build-tests` (native build system)
-#   still runs index-based test discovery for `all-discovered-tests.swift` even
-#   with `--disable-xctest`, failing with "index store path does not exist".
-# - mode=list: used by `swift test list`, which accepts `--disable-xctest`
-#   but not `-debug-info-format`.
+# Add `--disable-xctest` for build, test, and test-list when the repo has no
+# XCTest imports. `--disable-index-store` is intentionally NOT added because
+# on Linux `swift build --build-tests` (native build system) still runs
+# index-based test discovery for `all-discovered-tests.swift` even with
+# `--disable-xctest`, failing with "index store path does not exist".
 kswiftk_append_fast_build_flags() {
     local -n __flags_array="$1"
     local repo_root="$2"
-    local mode="${3:-build}"
     [[ "${KSWIFTK_CI_FAST_BUILD:-}" == "1" ]] || return 0
     # swift_test.sh already discovers XCTest availability for worker flags.
     # Reuse that result within this invocation, never across source changes.
-    local uses_xctest="${4:-}"
+    local uses_xctest="${3:-}"
     if [[ -z "$uses_xctest" ]]; then
         uses_xctest=false
-        kswiftk_tests_use_xctest "$repo_root" && uses_xctest=true
+        if kswiftk_tests_use_xctest "$repo_root"; then
+            uses_xctest=true
+        elif (( $? != 1 )); then
+            return 2
+        fi
     fi
     if [[ "$uses_xctest" == false ]]; then
         __flags_array+=(--disable-xctest)
@@ -130,9 +130,7 @@ kswiftk_append_fast_build_flags() {
 # - full:        keep SwiftPM's full DWARF (compressing ELF debug sections on Linux)
 kswiftk_append_debug_info_flags() {
     local -n __flags_array="$1"
-    local mode="${2:-build}"
-    shift 2 || true
-    [[ "$mode" == "build" ]] || return 0
+    shift
 
     local arg
     for arg in "$@"; do

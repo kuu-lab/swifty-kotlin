@@ -82,25 +82,10 @@ public func kk_string_ifBlank_flat(
     _ outLength: UnsafeMutablePointer<Int>?, _ outByteCount: UnsafeMutablePointer<Int>?, _ outHash: UnsafeMutablePointer<Int>?,
     _ outThrown: UnsafeMutablePointer<Int>?
 ) -> UnsafeMutablePointer<UInt8>? {
-    return runtimeThrowingBridge(outThrown, defaultOnFailure: nil) {
-    let source = runtimeStringFromFlatFields(data: data, length: length, byteCount: byteCount, hash: hash)
-    guard runtimeIfBlankWhitespace(runtimeKotlinStringUTF16CodeUnits(source)) else {
-        return runtimeRegisterFlatString(source, outLength: outLength, outByteCount: outByteCount, outHash: outHash)
-
-    }
-        guard fnPtr != 0 else {
-            return runtimeRegisterFlatString("", outLength: outLength, outByteCount: outByteCount, outHash: outHash)
-        }
-        let lambda = unsafeBitCast(fnPtr, to: (@convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int).self)
-        var thrown = 0
-        let raw = lambda(closureRaw, &thrown)
-        if thrown != 0 {
-            runtimePropagateThrownOrTrap(thrown, outThrown: outThrown, context: "ifBlank defaultValue")
-            return runtimeRegisterFlatString("", outLength: outLength, outByteCount: outByteCount, outHash: outHash)
-        }
-        guard let string = runtimeStringFromRaw(raw) else { return nil }
-        return runtimeRegisterFlatString(string, outLength: outLength, outByteCount: outByteCount, outHash: outHash)
-    }
+    return runtimeStringDefaultValueFlat(
+        data, length, byteCount, hash, fnPtr, closureRaw, outLength, outByteCount, outHash, outThrown,
+        context: "ifBlank defaultValue", useDefault: { runtimeIfBlankWhitespace(runtimeKotlinStringUTF16CodeUnits($0)) }
+    )
 }
 
 @_cdecl("kk_string_ifEmpty_flat")
@@ -110,12 +95,24 @@ public func kk_string_ifEmpty_flat(
     _ outLength: UnsafeMutablePointer<Int>?, _ outByteCount: UnsafeMutablePointer<Int>?, _ outHash: UnsafeMutablePointer<Int>?,
     _ outThrown: UnsafeMutablePointer<Int>?
 ) -> UnsafeMutablePointer<UInt8>? {
-    return runtimeThrowingBridge(outThrown, defaultOnFailure: nil) {
-    let source = runtimeStringFromFlatFields(data: data, length: length, byteCount: byteCount, hash: hash)
-    guard source.isEmpty else {
-        return runtimeRegisterFlatString(source, outLength: outLength, outByteCount: outByteCount, outHash: outHash)
+    return runtimeStringDefaultValueFlat(
+        data, length, byteCount, hash, fnPtr, closureRaw, outLength, outByteCount, outHash, outThrown,
+        context: "ifEmpty defaultValue", useDefault: { $0.isEmpty }
+    )
+}
 
-    }
+private func runtimeStringDefaultValueFlat(
+    _ data: UnsafePointer<UInt8>?, _ length: Int, _ byteCount: Int, _ hash: Int,
+    _ fnPtr: Int, _ closureRaw: Int,
+    _ outLength: UnsafeMutablePointer<Int>?, _ outByteCount: UnsafeMutablePointer<Int>?, _ outHash: UnsafeMutablePointer<Int>?,
+    _ outThrown: UnsafeMutablePointer<Int>?,
+    context: String, useDefault: (String) -> Bool
+) -> UnsafeMutablePointer<UInt8>? {
+    return runtimeThrowingBridge(outThrown, defaultOnFailure: nil) {
+        let source = runtimeStringFromFlatFields(data: data, length: length, byteCount: byteCount, hash: hash)
+        guard useDefault(source) else {
+            return runtimeRegisterFlatString(source, outLength: outLength, outByteCount: outByteCount, outHash: outHash)
+        }
         guard fnPtr != 0 else {
             return runtimeRegisterFlatString("", outLength: outLength, outByteCount: outByteCount, outHash: outHash)
         }
@@ -123,14 +120,13 @@ public func kk_string_ifEmpty_flat(
         var thrown = 0
         let raw = lambda(closureRaw, &thrown)
         if thrown != 0 {
-            runtimePropagateThrownOrTrap(thrown, outThrown: outThrown, context: "ifEmpty defaultValue")
+            runtimePropagateThrownOrTrap(thrown, outThrown: outThrown, context: context)
             return runtimeRegisterFlatString("", outLength: outLength, outByteCount: outByteCount, outHash: outHash)
         }
         guard let string = runtimeStringFromRaw(raw) else { return nil }
         return runtimeRegisterFlatString(string, outLength: outLength, outByteCount: outByteCount, outHash: outHash)
     }
 }
-
 
 private func runtimeInvokeCharSequenceDefaultValue(
     fnPtr: Int,

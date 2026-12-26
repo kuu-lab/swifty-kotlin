@@ -275,17 +275,28 @@ def body_without_header(text: str) -> str:
 
 
 def body_is_wrapped_sections(body: str) -> bool:
-    lines = [line for line in body.splitlines() if line.strip()]
-    if not lines or lines[0] != "section":
+    from check_lean_native_decide import code_tokens
+
+    # Recognize complete existing section wrappers with nested sections.
+    # Ignore text inside comments/strings and reject code between wrappers.
+    try:
+        active: dict[int, list[str]] = {}
+        for token, line in code_tokens(body):
+            active.setdefault(line, []).append(token)
+    except ValueError:
         return False
+    if not active or scan_decls(body) is None:
+        return False
+    lines = body.split("\n")
     depth = 0
     saw_inner = False
-    for line in lines:
-        if line == "section":
+    for line, tokens in active.items():
+        raw = lines[line - 1]
+        if tokens == ["section"] and not raw.startswith((" ", "\t")):
             depth += 1
             if depth > 1:
                 saw_inner = True
-        elif line == "end":
+        elif tokens == ["end"] and not raw.startswith((" ", "\t")):
             depth -= 1
             if depth < 0:
                 return False
@@ -294,21 +305,30 @@ def body_is_wrapped_sections(body: str) -> bool:
     return depth == 0 and saw_inner
 
 
-def explicit_describe(text: str, stem: str) -> str:
-    def repl(match: re.Match[str]) -> str:
-        if match.group(2):
-            return match.group(0)
-        return f"-- @describe {match.group(1)} ParserProofs.Runtime.{stem}.run"
+def active_describes(text: str):
+    """Yield column-zero describe directives, excluding opaque Lean payloads."""
+    from check_lean_native_decide import code_tokens
 
-    return DESCRIBE_RE.sub(repl, text)
+    lines = text.split("\n")
+    for token, line in code_tokens(text, include_line_comments=True):
+        if not token.startswith("-- @describe ") or token != lines[line - 1]:
+            continue
+        match = DESCRIBE_RE.fullmatch(token)
+        if match:
+            yield line - 1, match
+
+
+def explicit_describe(text: str, stem: str) -> str:
+    lines = text.split("\n")
+    for index, match in active_describes(text):
+        if not match.group(2):
+            lines[index] = f"-- @describe {match.group(1)} ParserProofs.Runtime.{stem}.run"
+    return "\n".join(lines)
 
 
 def describe_names(text: str, stem: str) -> list[str]:
     names = []
-    for line in text.splitlines():
-        match = DESCRIBE_RE.match(line)
-        if not match:
-            continue
+    for _, match in active_describes(text):
         fn = match.group(2) or f"ParserProofs.Runtime.{stem}.run"
         names.append(f"{match.group(1)} {fn}")
     return names
