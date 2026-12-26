@@ -26,6 +26,10 @@ struct CheckedSortedBoundCallTests {
             fun first(): Int
             @KsSymbolName("__kk_sorted_set_last")
             fun last(): Int
+            @KsSymbolName("__kk_sorted_set_poll_first")
+            fun pollFirst(): Int?
+            @KsSymbolName("__kk_sorted_set_poll_last")
+            fun pollLast(): Int?
         }
         interface CheckedMap {
             @KsSymbolName("__kk_sorted_map_lower_key")
@@ -52,7 +56,7 @@ struct CheckedSortedBoundCallTests {
         fun probe(set: CheckedSet, map: CheckedMap) {
             set.lower(1); set.floor(1); set.ceiling(1); set.higher(1)
             map.lowerKey(1); map.floorKey(1); map.ceilingKey(1); map.higherKey(1)
-            set.first(); set.last(); map.firstKey(); map.lastKey(); map.firstEntry(); map.lastEntry(); map.pollFirstEntry(); map.pollLastEntry()
+            set.first(); set.last(); set.pollFirst(); set.pollLast(); map.firstKey(); map.lastKey(); map.firstEntry(); map.lastEntry(); map.pollFirstEntry(); map.pollLastEntry()
         }
         """.utf8), origin: .bundledStdlib)
         let context = CompilationContext(
@@ -77,6 +81,8 @@ struct CheckedSortedBoundCallTests {
             "__kk_sorted_map_higher_key",
             "__kk_sorted_set_first",
             "__kk_sorted_set_last",
+            "__kk_sorted_set_poll_first",
+            "__kk_sorted_set_poll_last",
             "__kk_sorted_map_first_key",
             "__kk_sorted_map_last_key",
             "__kk_sorted_map_first_entry",

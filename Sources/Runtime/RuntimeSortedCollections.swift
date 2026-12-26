@@ -363,7 +363,18 @@ public func kk_sorted_set_higher(
 }
 
 @_cdecl("__kk_sorted_set_poll_first")
-public func kk_sorted_set_poll_first(_ setRaw: Int) -> Int {
+public func kk_sorted_set_poll_first(
+    _ setRaw: Int, _ outThrown: UnsafeMutablePointer<Int>? = nil
+) -> Int {
+    if let outThrown {
+        return runtimeThrowingBridge(outThrown, defaultOnFailure: runtimeNullSentinelInt) {
+            guard let set = runtimeSetBox(from: setRaw),
+                  let value = try set.pollNavigationValue(first: true) else {
+                return runtimeNullSentinelInt
+            }
+            return value.legacyRawValue
+        }
+    }
     guard let set = runtimeSetBox(from: setRaw), let first = set.values.first else {
         return runtimeNullSentinelInt
     }
@@ -372,7 +383,18 @@ public func kk_sorted_set_poll_first(_ setRaw: Int) -> Int {
 }
 
 @_cdecl("__kk_sorted_set_poll_last")
-public func kk_sorted_set_poll_last(_ setRaw: Int) -> Int {
+public func kk_sorted_set_poll_last(
+    _ setRaw: Int, _ outThrown: UnsafeMutablePointer<Int>? = nil
+) -> Int {
+    if let outThrown {
+        return runtimeThrowingBridge(outThrown, defaultOnFailure: runtimeNullSentinelInt) {
+            guard let set = runtimeSetBox(from: setRaw),
+                  let value = try set.pollNavigationValue(first: false) else {
+                return runtimeNullSentinelInt
+            }
+            return value.legacyRawValue
+        }
+    }
     guard let set = runtimeSetBox(from: setRaw), let last = set.values.last else {
         return runtimeNullSentinelInt
     }
