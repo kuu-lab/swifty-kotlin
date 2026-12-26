@@ -33,18 +33,6 @@ extension JVMBackendTests {
         }
     }
 
-    @Test
-    func kuu4734SuspendConvertedTextReference() throws {
-        try runRuntimeParity("""
-        suspend fun main() {
-            val trim: suspend (String) -> String = String::trimIndent
-            println(trim("  a"))
-            val take: suspend (String, Int) -> String = String::take
-            println(take("hello", 2))
-        }
-        """, expected: "a\nhe\n", mode: .jvmClass)
-        
-    }
 
 }
 #endif

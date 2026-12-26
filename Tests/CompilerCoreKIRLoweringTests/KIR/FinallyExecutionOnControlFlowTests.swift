@@ -339,6 +339,46 @@ struct FinallyExecutionOnControlFlowTests {
         #expect(ctx.enclosingFinallyBlocks().first == expr1)
     }
 
+    @Test func testLoopLabelsPreferNearestLocalAndOnlyPermittedEnclosingTargets() {
+        let ctx = KIRLoweringContext()
+        let interner = StringInterner()
+        let outer = interner.intern("outer")
+        let shadowed = interner.intern("shadowed")
+        let missing = interner.intern("missing")
+        ctx.enclosingLoopControlStack = [
+            (continueLabel: 100, breakLabel: 101, name: outer),
+            (continueLabel: 110, breakLabel: 111, name: shadowed),
+            (continueLabel: 120, breakLabel: 121, name: shadowed),
+        ]
+        ctx.pushLoopControl(continueLabel: 200, breakLabel: 201, name: shadowed)
+        ctx.pushLoopControl(continueLabel: 210, breakLabel: 211, name: shadowed)
+        ctx.pushLoopControl(continueLabel: 220, breakLabel: 221, name: nil)
+
+        func expectLabels(_ name: InternedString?, expectedBreak: Int32?, expectedContinue: Int32?) {
+            #expect(ctx.breakLabel(for: name) == expectedBreak)
+            #expect(ctx.continueLabel(for: name) == expectedContinue)
+        }
+        expectLabels(nil, expectedBreak: 221, expectedContinue: 220)
+        expectLabels(shadowed, expectedBreak: 211, expectedContinue: 210)
+        expectLabels(outer, expectedBreak: nil, expectedContinue: nil)
+        expectLabels(missing, expectedBreak: nil, expectedContinue: nil)
+
+        ctx.currentLambdaAllowsNonLocalBreakContinue = true
+        expectLabels(outer, expectedBreak: -101, expectedContinue: -100)
+        expectLabels(shadowed, expectedBreak: 211, expectedContinue: 210)
+        ctx.popLoopControl()
+        ctx.popLoopControl()
+        expectLabels(shadowed, expectedBreak: 201, expectedContinue: 200)
+        ctx.popLoopControl()
+        expectLabels(nil, expectedBreak: -121, expectedContinue: -120)
+        expectLabels(shadowed, expectedBreak: -121, expectedContinue: -120)
+        expectLabels(missing, expectedBreak: nil, expectedContinue: nil)
+
+        ctx.currentLambdaAllowsNonLocalBreakContinue = false
+        expectLabels(nil, expectedBreak: nil, expectedContinue: nil)
+        expectLabels(shadowed, expectedBreak: nil, expectedContinue: nil)
+    }
+
     @Test func testFinallyBlockScopeFilteringSkipsInnerTryForBreak() {
         let ctx = KIRLoweringContext()
         ctx.pushLoopControl(continueLabel: 100, breakLabel: 101, name: nil)

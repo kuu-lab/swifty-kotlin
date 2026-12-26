@@ -97,6 +97,47 @@ fun printConversions(value: Number) {
     observeNumericOfficial(value.toDouble())
 }
 
+// Keep the shadowing Long/Int overload out of this unshadowed arithmetic case.
+private fun Long.floorDiv(label: String): String = "$label:$this"
+
+private class CustomFloorDiv {
+    fun Long.floorDiv(value: Int): Int = value + 40
+    fun run(): Int = 5L.floorDiv(3)
+}
+
+private fun leftOperand(): Long { print("L"); return -7L }
+private fun rightOperand(): Int { print("R"); return 3 }
+
+private fun caseFloorDivision() {
+    val negative = -7L
+    val three = 3
+    val negativeThree = -3L
+    val seven = 7
+    val five = 5L
+    val longByInt: Long = negative.floorDiv(three)
+    val intByLong: Long = seven.floorDiv(negativeThree)
+    println(longByInt)
+    println(intByLong)
+    println(negative.floorDiv(-3))
+    println(negative / three)
+    println(negative % three)
+    println(five.floorDiv("user"))
+    println(CustomFloorDiv().run())
+    val intMinimum = Int.MIN_VALUE
+    val longMinimum = Long.MIN_VALUE
+    val negativeOne = -1
+    println(intMinimum.floorDiv(negativeOne))
+    println(longMinimum.floorDiv(negativeOne))
+    try { println(five.floorDiv(0)) } catch (e: ArithmeticException) { println("zero divisor") }
+    val byteValue: Byte = -7
+    val shortValue: Short = -7
+    val byteByInt: Int = byteValue.floorDiv(three)
+    val shortByInt: Int = shortValue.floorDiv(three)
+    println(byteByInt)
+    println(shortByInt)
+    println(leftOperand().floorDiv(rightOperand()))
+}
+
 private fun caseCustomNumberSubclassDispatchesJvmConversionOverrides() {
     observeNumericOfficial(Whole(7).toInt())
     printConversions(Whole(7))
@@ -174,7 +215,41 @@ private fun caseUnsignedArrayViewConversionsRunOnOfficialRuntime() {
     }
 }
 
+fun Double.isInfinite(): Boolean = false
+fun Float.isFinite(): Boolean = false
+class Custom { fun isInfinite(): Boolean = true }
+private fun caseFloatingPredicateShadowing() {
+    val doublePredicate = Double.POSITIVE_INFINITY.isInfinite()
+    println(doublePredicate)
+    val floatPredicate = 1.0f.isFinite()
+    println(floatPredicate)
+    val memberPredicate = Custom().isInfinite()
+    println(memberPredicate)
+    val value: Double? = Double.POSITIVE_INFINITY
+    val nullablePredicate = value?.isInfinite()
+    println(nullablePredicate)
+}
+
+private enum class OfficialOrderingEntry { A, B, C }
+
+private fun caseEnumAndBooleanOrdering() {
+    println(OfficialOrderingEntry.A < OfficialOrderingEntry.B)
+    println(OfficialOrderingEntry.B <= OfficialOrderingEntry.B)
+    println(OfficialOrderingEntry.C > OfficialOrderingEntry.A)
+    println(OfficialOrderingEntry.C >= OfficialOrderingEntry.C)
+    println(OfficialOrderingEntry.A > OfficialOrderingEntry.B)
+    println(OfficialOrderingEntry.C <= OfficialOrderingEntry.A)
+    println(OfficialOrderingEntry.A.compareTo(OfficialOrderingEntry.C))
+    println(true < false)
+    println(false < true)
+    println(true > false)
+}
+
 fun main() {
+    println("[enumAndBooleanOrdering]")
+    caseEnumAndBooleanOrdering()
+    println("[floating_predicate_shadowing]")
+    caseFloatingPredicateShadowing()
     println("[m17SignedNarrowTypesAndUnicode]")
     officialNumericResults.clear()
     caseM17SignedNarrowTypesAndUnicode()
@@ -206,6 +281,8 @@ fun main() {
         "4294967295", "255", "65535", "4294967296", "true", "4294967295",
         "42", "-1", "65535"
     ))
+    println("[floor_division]")
+    caseFloorDivision()
     println("[customNumberSubclassDispatchesJvmConversionOverrides]")
     officialNumericResults.clear()
     caseCustomNumberSubclassDispatchesJvmConversionOverrides()

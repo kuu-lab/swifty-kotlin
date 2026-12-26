@@ -1,0 +1,84 @@
+#!/usr/bin/env bash
+set -euo pipefail
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+python3 - "$SCRIPT_DIR/prepare_verification_git_objects.py" <<'PY'
+import fcntl
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+
+script = sys.argv[1]
+with tempfile.TemporaryDirectory() as td:
+    root = Path(td)
+    source, bare, trace = root / "source", root / "objects.git", root / "git.trace"
+    def git(repo, *args):
+        return subprocess.check_output(["git", "-C", str(repo), *args], text=True).strip()
+    def refs(repo):
+        return git(repo, "for-each-ref", "--format=%(refname) %(objectname)")
+    def fetch_head():
+        path = bare / "FETCH_HEAD"
+        return path.read_bytes() if path.exists() else None
+    subprocess.run(["git", "init", "-q", "-b", "main", str(source)], check=True)
+    git(source, "config", "user.name", "Fixture")
+    git(source, "config", "user.email", "fixture@example.invalid")
+    def commit(name):
+        (source / name).write_text(name + "\n")
+        git(source, "add", name)
+        git(source, "commit", "-qm", name)
+        return git(source, "rev-parse", "HEAD")
+    anchor = commit("anchor")
+    subprocess.run(["git", "clone", "-q", "--bare", "--no-hardlinks", str(source), str(bare)], check=True)
+    one, two = commit("one"), commit("two")
+    old_refs, old_source_refs = refs(bare), refs(source)
+    old_fetch_head, old_config = fetch_head(), (bare / "config").read_bytes()
+    def run(oids, *extra, repo=bare, status=0, min_free="0"):
+        env = dict(os.environ, GIT_TRACE=str(trace))
+        trace.unlink(missing_ok=True)
+        command = [sys.executable, script, "--repo", str(repo), "--minimum-free-mib", min_free]
+        for oid in oids:
+            command += ["--oid", oid]
+        result = subprocess.run(command+list(extra), env=env, text=True, capture_output=True)
+        assert result.returncode == status, (result.returncode, result.stdout, result.stderr)
+        data = json.loads(result.stdout)
+        log = trace.read_text() if trace.exists() else ""
+        assert "built-in: git maintenance run" not in log and "built-in: git repack" not in log, log
+        return data, log
+    data, log = run([anchor, one, two, one], status=1)
+    assert data["requested"] == [anchor, one, two]
+    assert data["missing"] == [one, two] and data["fetched"] == []
+    assert "built-in: git fetch" not in log
+    manifest = root / "stack.json"
+    manifest.write_text(json.dumps({"master": anchor, "nodes": [
+        {"id": 1, "parent": None, "parent_head": anchor, "head": one, "merge_base": anchor},
+        {"id": 2, "parent": 1, "parent_head": one, "head": two, "merge_base": one}]}))
+    data, _ = run([], "--manifest", str(manifest), status=1)
+    assert data["requested"] == [anchor, one, two]
+    data, log = run([one], "--manifest", str(manifest), "--fetch-remote", "origin")
+    assert data["status"] == "ready" and data["fetched"] == [one, two]
+    assert log.count("built-in: git fetch") == 1, log
+    assert log.count("built-in: git cat-file") == 2, log
+    assert refs(bare) == old_refs and refs(source) == old_source_refs
+    assert fetch_head() == old_fetch_head and (bare / "config").read_bytes() == old_config
+    tree = git(bare, "rev-parse", two + "^{tree}")
+    blob = git(bare, "rev-parse", two + ":two")
+    data, log = run([two, tree, blob], "--fetch-remote", "origin")
+    assert data["objects"] == {two: "commit", tree: "tree", blob: "blob"}
+    assert data["fetched"] == [] and "built-in: git fetch" not in log
+    assert log.count("built-in: git cat-file") == 1, log
+    data, log = run(["0" * len(anchor)], "--fetch-remote", "nonexistent", status=2)
+    assert "configured remote" in data["error"] and "built-in: git fetch" not in log
+    data, log = run([anchor], status=2, min_free="9999999999999")
+    assert "free space" in data["error"] and "built-in: git fetch" not in log
+    data, _ = run([anchor], repo=source, status=2)
+    assert "bare repository" in data["error"]
+    with (bare / "kswiftk-verification-git.lock").open("r+") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        data, log = run([one], status=2)
+        assert "lock" in data["error"] and "built-in: git fetch" not in log
+    assert refs(bare) == old_refs and refs(source) == old_source_refs
+    assert fetch_head() == old_fetch_head and (bare / "config").read_bytes() == old_config
+print("verification Git object preparation: PASS")
+PY

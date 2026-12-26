@@ -128,8 +128,40 @@ extension JVMProgramBuilder {
         case let .functionType(f):
             let name = try type(id).referenceName!
             let params = f.contextReceivers + [f.receiver].compactMap { $0 } + f.params
-            func argument(_ t: TypeID) throws -> String { if case .unit = sema.types.kind(of: t) { return "Lkotlin/Unit;" }; return try signatureType(t, boxed: true) }
-            return "L" + name + "<" + (try params.map { (useWildcards ? "-" : "") + (try argument($0)) }).joined() + (f.isSuspend ? "-Lkotlin/coroutines/Continuation<-" + (try argument(f.returnType)) + ">;Ljava/lang/Object;" : (useWildcards ? "+" : "") + (try argument(f.returnType))) + ">;"
+            let sourceParameters: [TypeRefID]
+            let sourceResult: TypeRefID?
+            if let source,
+               case let .functionType(contexts, receiver, parameters, result, _, _) = ast.arena.typeRef(source) {
+                sourceParameters = contexts + [receiver].compactMap { $0 } + parameters
+                sourceResult = result
+            } else {
+                sourceParameters = []
+                sourceResult = nil
+            }
+            func argument(_ type: TypeID, source: TypeRefID? = nil) throws -> String {
+                if case .unit = sema.types.kind(of: type) { return "Lkotlin/Unit;" }
+                return try signatureType(type, boxed: true, sourceType: source, sourceFile: sourceFile)
+            }
+            func wildcard(_ prefix: String, for source: TypeRefID?) -> String {
+                var ref = source
+                while let id = ref, case let .annotated(base, annotations) = ast.arena.typeRef(id) {
+                    if let suppression = wildcardSuppression(annotations, in: sourceFile) {
+                        return suppression ? "" : prefix
+                    }
+                    if wildcardForcing(annotations, in: sourceFile) == true { return prefix }
+                    ref = base
+                }
+                return useWildcards ? prefix : ""
+            }
+            let parameterSignatures = try params.enumerated().map { index, type in
+                let source = sourceParameters.indices.contains(index) ? sourceParameters[index] : nil
+                return wildcard("-", for: source) + (try argument(type, source: source))
+            }.joined()
+            let result = try argument(f.returnType, source: sourceResult)
+            let resultSignature = f.isSuspend
+                ? "-Lkotlin/coroutines/Continuation<-" + result + ">;Ljava/lang/Object;"
+                : wildcard("+", for: sourceResult) + result
+            return "L" + name + "<" + parameterSignatures + resultSignature + ">;"
         case let .kClassType(t): return "Lkotlin/reflect/KClass<" + (try signatureType(t.argument, boxed: true)) + ">;"
         case let .typeParam(t): return "T" + context.interner.resolve(sema.symbols.symbol(t.symbol)!.name) + ";"
         case let .classType(t):
@@ -322,6 +354,12 @@ extension JVMProgramBuilder {
     }
 
     func typeParameters(_ symbols: [SymbolID], declarations: [TypeParamDecl]) throws -> [JVMTypeParameter] {
+        try typeParameters(symbols, declarations: declarations, sourceFile: nil)
+    }
+
+    private func typeParameters(
+        _ symbols: [SymbolID], declarations: [TypeParamDecl], sourceFile: ASTFile?
+    ) throws -> [JVMTypeParameter] {
         guard symbols.count == declarations.count else {
             throw JVMFrontendError(message: "Mismatched JVM type parameter declarations.")
         }
@@ -329,7 +367,10 @@ extension JVMProgramBuilder {
             let name = context.interner.resolve(decl.name)
             guard Self.isIdentifier(name) else { throw JVMFrontendError(message: "JVM type parameter needs an ASCII name.") }
             let bounds = sema.symbols.typeParameterUpperBounds(for: symbol)
-            let boundSignatures = try bounds.map { try signatureType($0, boxed: true) }
+            let boundSignatures = try bounds.enumerated().map { index, bound in
+                let source = decl.upperBounds.count == bounds.count ? decl.upperBounds[index] : nil
+                return try signatureType(bound, boxed: true, sourceType: source, sourceFile: sourceFile)
+            }
             let firstBoundIsInterface = bounds.first.map { id in
                 if case let .classType(type) = sema.types.kind(of: id) {
                     return sema.symbols.symbol(type.classSymbol)?.kind == .interface
@@ -362,7 +403,6 @@ extension JVMProgramBuilder {
     ) throws -> JVMFunction {
         var f = function
         if f.reference.name.contains("$unsigned$") { f.sourceName = String(f.reference.name.components(separatedBy: "$unsigned$")[0]) }
-        f.typeParameters = try typeParameters(Array(signature.typeParameterSymbols.dropFirst(signature.classTypeParameterCount)), declarations: parameters)
         f.kotlinParameters = try signature.parameterTypes.map(kotlinType)
         let sourceDeclaration: (key: SymbolID, value: FunDecl)? = explicitSourceDeclaration.map { (key: $0.0, value: $0.1) } ?? sourceDeclarations.first {
             if let ref = references[$0.key] { return ref.name == function.reference.name && ref.owner == function.owner && ref.descriptor == function.reference.descriptor }
@@ -399,6 +439,10 @@ extension JVMProgramBuilder {
         f.kotlinResult = try kotlinType(signature.returnType)
         if !f.isConstructor && f.reference.parameters.count == signature.parameterTypes.count + 1 { f.kotlinReceiver = try signature.receiverType.map(kotlinType) }
         let sourceFile = declaration.flatMap { ast.file(for: $0.range.start.file) }
+        f.typeParameters = try typeParameters(
+            Array(signature.typeParameterSymbols.dropFirst(signature.classTypeParameterCount)),
+            declarations: parameters, sourceFile: sourceFile
+        )
         let declarationSuppression = sourceDeclaration.flatMap { declarationWildcardSuppression(for: $0.key) }
         let parameterSignatures = try signature.parameterTypes.enumerated().map { index, type in
             let source = declaration?.valueParams[index].type

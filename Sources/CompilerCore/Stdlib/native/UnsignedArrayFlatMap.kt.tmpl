@@ -1,0 +1,44 @@
+//@ file UnsignedArrayFlatMap UByte UShort UInt ULong
+//@ header
+@file:OptIn(kotlin.ExperimentalUnsignedTypes::class)
+
+package kotlin.collections
+
+//@ body
+@SinceKotlin("1.4")
+public inline fun <R> {{T}}Array.flatMapIndexed(transform: (index: Int, {{T}}) -> Iterable<R>): List<R> {
+    val result = mutableListOf<R>()
+    var i = 0
+    while (i < size) {
+        result.addAll(transform(i, this[i]))
+        i++
+    }
+    return result
+}
+
+@IgnorableReturnValue
+public inline fun <R, C : MutableCollection<in R>> {{T}}Array.flatMapTo(
+    destination: C,
+    transform: ({{T}}) -> Iterable<R>
+): C {
+    var i = 0
+    while (i < size) {
+        destination.addAll(transform(this[i]))
+        i++
+    }
+    return destination
+}
+
+@SinceKotlin("1.4")
+@IgnorableReturnValue
+public inline fun <R, C : MutableCollection<in R>> {{T}}Array.flatMapIndexedTo(
+    destination: C,
+    transform: (index: Int, {{T}}) -> Iterable<R>
+): C {
+    var i = 0
+    while (i < size) {
+        destination.addAll(transform(i, this[i]))
+        i++
+    }
+    return destination
+}
