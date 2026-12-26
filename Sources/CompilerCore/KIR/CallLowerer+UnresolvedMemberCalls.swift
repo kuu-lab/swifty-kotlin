@@ -541,7 +541,6 @@ extension CallLowerer {
         receiverType: TypeID,
         argumentCount: Int,
         sourceArgumentCount: Int? = nil,
-        hasHOFLambdaArg: Bool = false,
         sema: SemaModule,
         interner: StringInterner
     ) -> InternedString? {
@@ -569,8 +568,7 @@ extension CallLowerer {
            let runtimeLinkName = MemberRuntimeDispatch.rangeRuntimeLinkName(for: MemberDispatchKey(
                receiverKind: rangeKind,
                memberName: memberNameString,
-               arity: hofArity,
-               lambdaShape: hasHOFLambdaArg ? .hofLambda : .none
+               arity: hofArity
            ))
         {
             return interner.intern(runtimeLinkName)
@@ -608,8 +606,7 @@ extension CallLowerer {
            let runtimeLinkName = MemberRuntimeDispatch.collectionRuntimeLinkName(for: MemberDispatchKey(
                receiverKind: collectionKind,
                memberName: memberNameString,
-               arity: hofArity,
-               lambdaShape: hasHOFLambdaArg ? .hofLambda : .none
+               arity: hofArity
            ))
         {
             return interner.intern(runtimeLinkName)
