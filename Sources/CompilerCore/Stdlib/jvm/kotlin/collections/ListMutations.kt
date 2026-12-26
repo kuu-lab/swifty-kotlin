@@ -46,9 +46,7 @@ public fun <T> MutableList<T>.shuffle(random: Random) {
     var index = size - 1
     while (index > 0) {
         val other = random.nextInt(index + 1)
-        val value = this[index]
-        this[index] = this[other]
-        this[other] = value
+        this[other] = this.set(index, this[other])
         index--
     }
 }

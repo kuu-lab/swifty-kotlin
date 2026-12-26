@@ -831,13 +831,9 @@ extension ExprLowerer {
                     interner: interner,
                     instructions: &instructions
                 )
-                let ownerType = sema.types.make(.classType(ClassType(
-                    classSymbol: ownerSymbol,
-                    args: [],
-                    nullability: .nonNull
-                )))
-                let receiver = arena.appendExpr(.symbolRef(ownerSymbol), type: ownerType)
-                instructions.append(.constValue(result: receiver, value: .symbolRef(ownerSymbol)))
+                let receiver = emitObjectReference(
+                    ownerSymbol, sema: sema, arena: arena, instructions: &instructions
+                )
                 let resultType = boundType
                     ?? sema.symbols.propertyType(for: symbol)
                     ?? sema.types.anyType
@@ -1168,11 +1164,7 @@ extension ExprLowerer {
             }
             if let sym = sema.symbols.symbol(symbol),
                sym.kind == .property || sym.kind == .field,
-               {
-                   let p = sema.symbols.parentSymbol(for: symbol)
-                   let pk = p.flatMap { sema.symbols.symbol($0) }?.kind
-                   return pk == nil || pk == .package || pk == .object
-               }()
+               isGloballyOwned(symbol, sema: sema)
             {
                 // BUG-274: this branch also covers a same-class-body
                 // reference like `Companion.tag`, which Sema binds

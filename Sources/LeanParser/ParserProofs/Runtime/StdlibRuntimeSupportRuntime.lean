@@ -683,31 +683,19 @@ private def decodeDecision (read : UInt64 → UInt64) (count : Nat) : Option Dec
   if versionPresent > 1 then none
   let rawVersion := (read 1).toNat
   let version := if versionPresent == 1 then some rawVersion else none
-  let mut cursor := 2
-  let some (moduleName, afterModuleName) := readOptionalUnits read count cursor | none
-  cursor := afterModuleName
-  let some (libraryKind, afterLibraryKind) := readOptionalUnits read count cursor | none
-  cursor := afterLibraryKind
-  let some (kotlinVersion, afterKotlinVersion) := readOptionalUnits read count cursor | none
-  cursor := afterKotlinVersion
-  let some (expectedKotlinVersion, afterExpectedKotlinVersion) := readOptionalUnits read count cursor | none
-  cursor := afterExpectedKotlinVersion
-  let some (compilerVersion, afterCompilerVersion) := readOptionalUnits read count cursor | none
-  cursor := afterCompilerVersion
-  let some (expectedCompilerVersion, afterExpectedCompilerVersion) := readOptionalUnits read count cursor | none
-  cursor := afterExpectedCompilerVersion
-  let some (target, afterTarget) := readOptionalUnits read count cursor | none
-  cursor := afterTarget
-  let some (expectedTarget, afterExpectedTarget) := readOptionalUnits read count cursor | none
-  cursor := afterExpectedTarget
-  let some (rawProfile, afterProfile) := readOptionalUnits read count cursor | none
-  cursor := afterProfile
-  let some (requestedProfile, afterRequestedProfile) := readOptionalUnits read count cursor | none
-  cursor := afterRequestedProfile
-  let some (stdlibManifestHash, afterHash) := readOptionalUnits read count cursor | none
-  cursor := afterHash
-  let some (expectedManifestHash, afterExpectedHash) := readOptionalUnits read count cursor | none
-  if afterExpectedHash != count then none
+  let (moduleName, cursor) ← readOptionalUnits read count 2
+  let (libraryKind, cursor) ← readOptionalUnits read count cursor
+  let (kotlinVersion, cursor) ← readOptionalUnits read count cursor
+  let (expectedKotlinVersion, cursor) ← readOptionalUnits read count cursor
+  let (compilerVersion, cursor) ← readOptionalUnits read count cursor
+  let (expectedCompilerVersion, cursor) ← readOptionalUnits read count cursor
+  let (target, cursor) ← readOptionalUnits read count cursor
+  let (expectedTarget, cursor) ← readOptionalUnits read count cursor
+  let (rawProfile, cursor) ← readOptionalUnits read count cursor
+  let (requestedProfile, cursor) ← readOptionalUnits read count cursor
+  let (stdlibManifestHash, cursor) ← readOptionalUnits read count cursor
+  let (expectedManifestHash, cursor) ← readOptionalUnits read count cursor
+  if cursor != count then none
   let some expectedKotlinVersion := expectedKotlinVersion | none
   let some expectedCompilerVersion := expectedCompilerVersion | none
   let some expectedTarget := expectedTarget | none

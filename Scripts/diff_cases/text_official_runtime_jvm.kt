@@ -376,6 +376,29 @@ private fun caseM19BuilderRangesDefaultsAndExceptions() {
 
 fun limit(): Int { observeM19TextOfficial("limit"); return 2 }
 fun input(): String { observeM19TextOfficial("input"); return "a,b,c" }
+private class GenericContentEqualsObserved(
+    private val label: String,
+    private val value: String,
+    private val log: StringBuilder,
+    private val mode: Int = 0
+) : CharSequence {
+    private var reads = 0
+    override val length: Int get() {
+        reads++
+        log.append("$label.length$reads;")
+        if (mode == 1) error("length-stop")
+        if (mode == 2 && reads == 2) return 1
+        return value.length
+    }
+    override fun get(index: Int): Char {
+        log.append("$label.get$index;")
+        if (mode == 3 && index == 1) error("get-stop")
+        return value[index]
+    }
+    override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = value.subSequence(startIndex, endIndex)
+    override fun toString(): String = "not-content"
+}
+
 private fun caseCharSequenceContentEqualsResolvesWithNullableReceiverAndIgnoreCase() {
     val nullableNull: String? = null
     val nullableA: String? = "abc"
@@ -393,6 +416,39 @@ private fun caseCharSequenceContentEqualsResolvesWithNullableReceiverAndIgnoreCa
     checkTextOfficial("abc".contentEquals("abcd", true), "false")
     checkTextOfficial("\uD801\uDC00".contentEquals("\uD801\uDC28", true), "true")
     checkTextOfficial("\uD801\uDC00".contentEquals("\uD801\uDC28", false), "false")
+    val trace = StringBuilder()
+    val identity: CharSequence? = GenericContentEqualsObserved("self", "abc", trace, 1)
+    try { println(identity contentEquals identity) }
+    catch (e: IllegalStateException) { println(e.message) }
+    try { println(identity.contentEquals(identity, true)) }
+    catch (e: IllegalStateException) { println(e.message) }
+    println(trace.toString())
+    trace.clear()
+    val nullText: CharSequence? = null
+    println(identity.contentEquals(nullText))
+    println(nullText.contentEquals(identity, true))
+    println(trace.toString())
+    trace.clear()
+    val left: CharSequence? = GenericContentEqualsObserved("L", "\u0130\uD83D\uDE03", trace)
+    val right: CharSequence? = GenericContentEqualsObserved("R", "i\uD83D\uDE03", trace)
+    println(left.contentEquals(right, true))
+    println(trace.toString())
+    trace.clear()
+    val drift: CharSequence? = GenericContentEqualsObserved("L", "ab", trace, 2)
+    val driftRight: CharSequence? = GenericContentEqualsObserved("R", "ax", trace)
+    println(drift.contentEquals(driftRight))
+    println(trace.toString())
+    trace.clear()
+    val failingLeft: CharSequence? = GenericContentEqualsObserved("L", "ab", trace, 3)
+    val failingRight: CharSequence? = GenericContentEqualsObserved("R", "ab", trace)
+    try { println(failingLeft.contentEquals(failingRight, false)) }
+    catch (e: IllegalStateException) { println(e.message) }
+    println(trace.toString())
+    trace.clear()
+    val stringLeft: CharSequence? = "ABC"
+    val customRight: CharSequence? = GenericContentEqualsObserved("R", "abc", trace)
+    println(stringLeft.contentEquals(customRight, true))
+    println(trace.toString())
 }
 
 private class EqualityObserved(val value: String): CharSequence {

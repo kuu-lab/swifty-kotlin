@@ -460,6 +460,14 @@ final class DeclTypeChecker {
             )
         }
 
+        if property.delegateExpression != nil {
+            diagnostics.error(
+                "KSWIFTK-SEMA-LATEINIT",
+                "'lateinit' modifier is not allowed on delegated properties.",
+                range: property.range
+            )
+        }
+
         switch sema.types.kind(of: finalPropertyType) {
         case let .stringStruct(nullability), let .nothing(nullability), let .any(nullability):
             if nullability == .nullable {

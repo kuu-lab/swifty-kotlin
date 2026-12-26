@@ -181,3 +181,41 @@ struct RangeLoopDeclarationIdentityTests {
         #expect(!ctx.diagnostics.hasError)
     }
 }
+
+@Suite
+struct PositionalDestructuringDeclarationIdentityTests {
+    private let declarations = """
+    class P {
+        operator fun component1() = 1
+        operator fun component2() = 2
+    }
+    """
+
+    @Test
+    func repeatedBindingsAreRejectedInLocalLambdaAndLoopDestructuring() throws {
+        let ctx = try semaContext(from: declarations + "\n" + """
+        fun dup(p: P): Int { val (x, x) = p; return x }
+        fun escaped(p: P): Int { val (`_`, `_`) = p; return 1 }
+        fun lambda(): (P) -> Int = { (x, x) -> x }
+        fun loop(xs: Array<P>): Int { for ((x, x) in xs) return x; return 0 }
+        """, expecting: [.error(atLeast: true)], includeStdlib: false)
+        let errors = ctx.errorDiagnostics
+        #expect(errors.count == 4)
+        #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-DESTRUCTURING-REDECLARATION" })
+    }
+
+    @Test
+    func ignoredEntriesDistinctNamesAndOuterShadowRemainLegal() throws {
+        let ctx = try semaContext(from: declarations + "\n" + """
+        fun valid(p: P): Int { val (x, y) = p; return x + y }
+        fun ignored(p: P): Int { val (_, _) = p; return 1 }
+        fun mixed(p: P): Int { val (_, `_`) = p; return 1 }
+        fun shadow(p: P, x: Int): Int { val (x, y) = p; return x + y }
+        fun lambda(): (P) -> Int = { (_, y) -> y }
+        fun loop(xs: Array<P>): Int { for ((_, y) in xs) return y; return 0 }
+        @Suppress("REDECLARATION")
+        fun quiet(p: P): Int { val (x, x) = p; return x }
+        """, includeStdlib: false)
+        #expect(ctx.errorDiagnostics.isEmpty)
+    }
+}

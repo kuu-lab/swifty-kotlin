@@ -113,6 +113,7 @@ extension NativeEmitter.FunctionEmissionContext {
         calleeName: String,
         arguments: [KIRExprID],
         argumentValues: [LLVMCAPIBindings.LLVMValueRef],
+        argumentTypes: [TypeID?],
         result: KIRExprID?,
         usesThrownChannel: Bool,
         thrownResult: KIRExprID?,
@@ -121,8 +122,6 @@ extension NativeEmitter.FunctionEmissionContext {
         guard let typeLowering else {
             return false
         }
-        let argumentTypes = arguments.map(module.arena.exprType)
-
         let flatStringReturnCallSpecs = NativeEmitter.flatStringReturnCallSpecs
         let flatScalarReturnCallSpecs = NativeEmitter.flatScalarReturnCallSpecs
 
@@ -381,6 +380,7 @@ extension NativeEmitter.FunctionEmissionContext {
             calleeName: externalCalleeName,
             arguments: arguments,
             argumentValues: argumentValues,
+            argumentTypes: argumentTypes,
             result: result,
             usesThrownChannel: usesThrownChannel,
             thrownResult: thrownResult,

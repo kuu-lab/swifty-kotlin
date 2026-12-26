@@ -1322,7 +1322,7 @@ extension CallLowerer {
         _ exprID: ExprID,
         assignInfo: PluginOverloadedAssignmentInfo,
         receiverID: KIRExprID,
-        receiverExpr: ExprID?,
+        receiverExpr: ExprID,
         calleeName: InternedString,
         valueExpr: ExprID,
         ast: ASTModule,
@@ -1367,35 +1367,15 @@ extension CallLowerer {
         }()
 
         let virtualGetterDispatch = propertySymbol.flatMap { propertySymbol in
-            if let receiverExpr {
-                return tryResolvePropertyAccessorVirtualDispatch(
-                    propertySymbol: propertySymbol,
-                    receiverExpr: receiverExpr,
-                    accessorKind: .getter,
-                    ast: ast,
-                    sema: sema,
-                    interner: interner
-                )
-            }
-            return resolvePropertyAccessorVirtualDispatch(
+            tryResolvePropertyAccessorVirtualDispatch(
                 propertySymbol: propertySymbol,
+                receiverExpr: receiverExpr,
                 accessorKind: .getter,
-                sema: sema
+                ast: ast,
+                sema: sema,
+                interner: interner
             )
         }
-
-        let effectiveReceiverID = receiverExpr == nil
-            ? propertySymbol.map {
-                resolvePropertyOwnerReceiver(
-                    receiverID,
-                    ownerOf: $0,
-                    sema: sema,
-                    arena: arena,
-                    interner: interner,
-                    instructions: &instructions
-                )
-            } ?? receiverID
-            : receiverID
 
         if isObjectOwned,
            let propertySymbol,
@@ -1417,7 +1397,7 @@ extension CallLowerer {
         } else if let propertySymbol,
                   let itableValue = tryLowerInterfaceItablePropertyGetterRead(
                       propertySymbol: propertySymbol,
-                      loweredReceiverID: effectiveReceiverID,
+                      loweredReceiverID: receiverID,
                       resultType: propType,
                       sema: sema,
                       arena: arena,
@@ -1429,7 +1409,7 @@ extension CallLowerer {
         } else if let virtualGetterDispatch {
             let result = arena.appendTemporary(type: propType)
             let virtualAccessorArguments = propertyAccessorArguments(
-                for: virtualGetterDispatch.accessorSymbol, arguments: [effectiveReceiverID], callExprID: exprID,
+                for: virtualGetterDispatch.accessorSymbol, arguments: [receiverID], callExprID: exprID,
                 sema: sema, arena: arena, interner: interner, instructions: &instructions
             )
             instructions.append(.virtualCall(
@@ -1447,7 +1427,7 @@ extension CallLowerer {
                 ?? SyntheticSymbolScheme.propertyGetterAccessorSymbol(for: propertySymbol)
             let result = arena.appendTemporary(type: propType)
             appendPropertyGetterCall(
-                getterSymbol: getterSymbol, receiver: effectiveReceiverID, callExprID: exprID,
+                getterSymbol: getterSymbol, receiver: receiverID, callExprID: exprID,
                 result: result, sema: sema, arena: arena, interner: interner,
                 instructions: &instructions
             )
@@ -1458,7 +1438,7 @@ extension CallLowerer {
             let result = arena.appendTemporary(type: propType)
             instructions.append(.call(
                 callee: interner.intern("kk_array_get_inbounds"),
-                arguments: [effectiveReceiverID, offsetExpr],
+                arguments: [receiverID, offsetExpr],
                 result: result,
                 canThrow: false
             ))
@@ -1467,7 +1447,7 @@ extension CallLowerer {
             let getterName = loweredMemberCalleeName(
                 chosenCallee: nil,
                 fallback: calleeName,
-                receiverExpr: receiverExpr ?? exprID,
+                receiverExpr: receiverExpr,
                 argumentCount: 1,
                 sema: sema,
                 interner: interner,
@@ -1476,7 +1456,7 @@ extension CallLowerer {
             let result = arena.appendTemporary(type: propType)
             emitNonThrowingCall(
                 callee: getterName,
-                arg: effectiveReceiverID,
+                arg: receiverID,
                 result: result,
                 into: &instructions
             )

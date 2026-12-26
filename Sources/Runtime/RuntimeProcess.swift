@@ -510,50 +510,46 @@ private func runtimeProcessSpawn(
         return 0
     }
 
-    switch stdoutSpec.kind {
-    case .pipe:
-        let pipe = Pipe()
-        stdoutPipe = pipe
-        process.standardOutput = pipe.fileHandleForWriting
-    case .inherit:
-        process.standardOutput = FileHandle.standardOutput
-    case .discard:
-        guard let handle = runtimeOpenDevNull(writing: true) else { return 0 }
-        ownedHandles.append(handle)
-        process.standardOutput = handle
-    case .fileWrite, .fileAppend:
-        guard let path = stdoutSpec.path,
-              let handle = runtimeOpenProcessRedirectFile(path: path, writing: true, append: stdoutSpec.kind == .fileAppend)
-        else { return 0 }
-        ownedHandles.append(handle)
-        process.standardOutput = handle
-    case .fileRead:
-        return 0
+    func configureOutput(
+        _ spec: RuntimeProcessRedirectSpec,
+        inherited: () -> FileHandle,
+        pipe: inout Pipe?,
+        assign: (FileHandle) -> Void
+    ) -> Bool {
+        switch spec.kind {
+        case .pipe:
+            let newPipe = Pipe()
+            pipe = newPipe
+            assign(newPipe.fileHandleForWriting)
+        case .inherit:
+            assign(inherited())
+        case .discard:
+            guard let handle = runtimeOpenDevNull(writing: true) else { return false }
+            ownedHandles.append(handle)
+            assign(handle)
+        case .fileWrite, .fileAppend:
+            guard let path = spec.path,
+                  let handle = runtimeOpenProcessRedirectFile(path: path, writing: true, append: spec.kind == .fileAppend)
+            else { return false }
+            ownedHandles.append(handle)
+            assign(handle)
+        case .fileRead:
+            return false
+        }
+        return true
     }
 
+    guard configureOutput(
+        stdoutSpec, inherited: { FileHandle.standardOutput }, pipe: &stdoutPipe,
+        assign: { process.standardOutput = $0 }
+    ) else { return 0 }
     if mergeErrorStream {
         process.standardError = process.standardOutput
     } else {
-        switch stderrSpec.kind {
-        case .pipe:
-            let pipe = Pipe()
-            stderrPipe = pipe
-            process.standardError = pipe.fileHandleForWriting
-        case .inherit:
-            process.standardError = FileHandle.standardError
-        case .discard:
-            guard let handle = runtimeOpenDevNull(writing: true) else { return 0 }
-            ownedHandles.append(handle)
-            process.standardError = handle
-        case .fileWrite, .fileAppend:
-            guard let path = stderrSpec.path,
-                  let handle = runtimeOpenProcessRedirectFile(path: path, writing: true, append: stderrSpec.kind == .fileAppend)
-            else { return 0 }
-            ownedHandles.append(handle)
-            process.standardError = handle
-        case .fileRead:
-            return 0
-        }
+        guard configureOutput(
+            stderrSpec, inherited: { FileHandle.standardError }, pipe: &stderrPipe,
+            assign: { process.standardError = $0 }
+        ) else { return 0 }
     }
 
     // `Swift.print` buffers through libc stdout; flush all stdio streams
@@ -613,19 +609,7 @@ public func __kk_process_start(_ commandRaw: Int) -> Int {
 
 @_cdecl("__kk_process_start_ex")
 public func __kk_process_start_ex(_ commandRaw: Int, _ envpRaw: Int, _ dirRaw: Int) -> Int {
-    var envp: [String]? = nil
-    if envpRaw != runtimeNullSentinelInt,
-       let array = runtimeArrayBox(from: envpRaw)
-    {
-        envp = array.elements.compactMap { runtimeStringFromRaw($0) }
-    }
-    return runtimeProcessSpawn(
-        commandRaw: commandRaw,
-        envp: envp,
-        dirPath: runtimeStringFromRaw(dirRaw),
-        redirects: nil,
-        mergeErrorStream: false
-    )
+    __kk_process_start_full(commandRaw, envpRaw, dirRaw, runtimeNullSentinelInt, 0)
 }
 
 @_cdecl("__kk_process_start_full")

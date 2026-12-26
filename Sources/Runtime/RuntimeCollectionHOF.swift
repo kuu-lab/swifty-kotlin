@@ -1,14 +1,5 @@
 
-let indexedValueRuntimeTypeID: Int64 = {
-    var hash: UInt64 = 0xCBF2_9CE4_8422_2325
-    for byte in "kotlin.collections.IndexedValue".utf8 {
-        hash ^= UInt64(byte)
-        hash &*= 0x100_0000_01B3
-    }
-    let payloadMask: Int64 = (1 << 55) - 1
-    let payload = Int64(bitPattern: hash) & payloadMask
-    return payload == 0 ? 1 : payload
-}()
+let indexedValueRuntimeTypeID: Int64 = runtimeStableNominalTypeID(fqName: "kotlin.collections.IndexedValue")
 
 func runtimeIndexedValueNew(index: Int, value: Int) -> Int {
     runtimeIndexedValueNew(index: index, value: RuntimeValue(raw: value))
@@ -78,49 +69,34 @@ private let runtimeAutoCloseableCloseThunk: @convention(c) (Int, UnsafeMutablePo
     return 0
 }
 
-private let runtimeAutoCloseableInterfaceTypeID: Int64 = runtimeStableNominalTypeID(fqName: "kotlin.AutoCloseable")
-
-@_cdecl("__kk_auto_closeable_create")
-public func kk_auto_closeable_create(_ fnPtr: Int, _ closureRaw: Int) -> Int {
-    let resourceRaw = registerRuntimeObject(RuntimeAutoCloseableBox(fnPtr: fnPtr, closureRaw: closureRaw))
-    _ = kk_object_register_itable_method(
-        resourceRaw,
-        0,
-        0,
-        unsafeBitCast(runtimeAutoCloseableCloseThunk, to: Int.self)
+private func runtimeCreateCloseableFactory(_ fnPtr: Int, _ closureRaw: Int, closeable: Bool) -> Int {
+    let typeName = closeable ? "kotlin.internal.CloseableFactory" : "kotlin.internal.AutoCloseableFactory"
+    let typeID = runtimeStableNominalTypeID(fqName: typeName)
+    let resourceRaw = registerRuntimeObject(
+        RuntimeAutoCloseableBox(fnPtr: fnPtr, closureRaw: closureRaw), typeID: typeID
     )
-    // A user-written generic function typed `(c: AutoCloseable) -> Unit` that
-    // calls `c.close()` directly (not through the inline-expanded `use {}`)
-    // dispatches via kk_itable_lookup_dynamic, which needs this registration
-    // — see the identical Comparator gap fixed in RuntimeComparator.swift.
-    _ = kk_object_register_itable_iface(resourceRaw, Int(runtimeAutoCloseableInterfaceTypeID), 0)
+    _ = kk_object_register_itable_method(
+        resourceRaw, 0, 0, unsafeBitCast(runtimeAutoCloseableCloseThunk, to: Int.self)
+    )
+    var interfaces = ["kotlin.AutoCloseable", "java.lang.AutoCloseable"]
+    if closeable { interfaces += ["kotlin.io.Closeable", "java.io.Closeable"] }
+    for name in interfaces {
+        let interfaceID = runtimeStableNominalTypeID(fqName: name)
+        _ = kk_type_register_super(Int(typeID), Int(interfaceID))
+        _ = kk_object_register_itable_iface(resourceRaw, Int(interfaceID), 0)
+    }
     return resourceRaw
 }
 
-/// `Closeable { closeAction }` factory (KUU-3449), shared by the
-/// `kotlin.io.Closeable` and `java.io.Closeable` source factories. Same box
-/// as `__kk_auto_closeable_create`, but registered under every Closeable
-/// nominal so `close()`/`use {}` dispatch resolves whether the receiver's
-/// static type is `kotlin.io.Closeable`, `java.io.Closeable`, or either
-/// `AutoCloseable` spelling.
+@_cdecl("__kk_auto_closeable_create")
+public func kk_auto_closeable_create(_ fnPtr: Int, _ closureRaw: Int) -> Int {
+    runtimeCreateCloseableFactory(fnPtr, closureRaw, closeable: false)
+}
+
+/// Shared factory for Kotlin and Java Closeable, including AutoCloseable.
 @_cdecl("__kk_closeable_create")
 public func kk_closeable_create(_ fnPtr: Int, _ closureRaw: Int) -> Int {
-    let resourceRaw = registerRuntimeObject(RuntimeAutoCloseableBox(fnPtr: fnPtr, closureRaw: closureRaw))
-    _ = kk_object_register_itable_method(
-        resourceRaw,
-        0,
-        0,
-        unsafeBitCast(runtimeAutoCloseableCloseThunk, to: Int.self)
-    )
-    for closeableTypeID in [
-        runtimeAutoCloseableInterfaceTypeID,
-        runtimeStableNominalTypeID(fqName: "java.lang.AutoCloseable"),
-        runtimeStableNominalTypeID(fqName: "kotlin.io.Closeable"),
-        runtimeStableNominalTypeID(fqName: "java.io.Closeable"),
-    ] {
-        _ = kk_object_register_itable_iface(resourceRaw, Int(closeableTypeID), 0)
-    }
-    return resourceRaw
+    runtimeCreateCloseableFactory(fnPtr, closureRaw, closeable: true)
 }
 
 @_cdecl("__kk_iterable_firstNotNullOf")

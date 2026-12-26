@@ -340,6 +340,24 @@ extension CallLowerer {
                 instructions: &instructions
             )
         }
+        func collectCallableContextArguments(
+            binding: CallableValueCallBinding,
+            functionType: FunctionType
+        ) -> [KIRExprID] {
+            functionType.contextReceivers.enumerated().compactMap { index, contextType in
+                contextArgumentValue(
+                    matching: contextType,
+                    callExprID: exprID,
+                    preferredReceiverSymbol: binding.contextReceiverSymbols
+                        .indices.contains(index)
+                        ? binding.contextReceiverSymbols[index]
+                        : nil,
+                    sema: sema,
+                    arena: arena
+                )
+            }
+        }
+
         if callableInvokeCallee != nil, let loweredCalleeExprID {
             finalArgIDs.insert(loweredCalleeExprID, at: 0)
             if let callableValueCallBinding,
@@ -348,18 +366,9 @@ extension CallLowerer {
                )
             {
                 let contextArguments = callableValueCallBinding.contextArgumentCount == 0
-                    ? functionType.contextReceivers.enumerated().compactMap { index, contextType in
-                        contextArgumentValue(
-                            matching: contextType,
-                            callExprID: exprID,
-                            preferredReceiverSymbol: callableValueCallBinding.contextReceiverSymbols
-                                .indices.contains(index)
-                                ? callableValueCallBinding.contextReceiverSymbols[index]
-                                : nil,
-                            sema: sema,
-                            arena: arena
-                        )
-                    }
+                    ? collectCallableContextArguments(
+                        binding: callableValueCallBinding, functionType: functionType
+                    )
                     : []
                 finalArgIDs.insert(contentsOf: contextArguments, at: 1)
                 if functionType.receiver != nil, callableValueCallBinding.receiverArgumentOffset == 0 {
@@ -400,18 +409,9 @@ extension CallLowerer {
                                                        of: sema.types.makeNonNullable(callableValueCallBinding.functionType)
                                                    )
             {
-                functionType.contextReceivers.enumerated().compactMap { index, contextType in
-                    contextArgumentValue(
-                        matching: contextType,
-                        callExprID: exprID,
-                        preferredReceiverSymbol: callableValueCallBinding.contextReceiverSymbols
-                            .indices.contains(index)
-                            ? callableValueCallBinding.contextReceiverSymbols[index]
-                            : nil,
-                        sema: sema,
-                        arena: arena
-                    )
-                }
+                collectCallableContextArguments(
+                    binding: callableValueCallBinding, functionType: functionType
+                )
             } else {
                 []
             }
@@ -1137,7 +1137,7 @@ extension CallLowerer {
                     thrownResult: thrownResult,
                     dispatch: implicitReceiverDispatch.kind
                 )
-                if let probeEndLabel = emitFloatingPointRangeMemberProbe(
+                let probeEndLabel = emitFloatingPointRangeMemberProbe(
                     chosenCallee: chosen,
                     receiverID: implicitReceiverDispatch.receiver,
                     arguments: finalArgIDs,
@@ -1146,11 +1146,10 @@ extension CallLowerer {
                     arena: arena,
                     interner: interner,
                     instructions: &instructions
-                ) {
-                    instructions.append(implicitVirtualInstruction)
+                )
+                instructions.append(implicitVirtualInstruction)
+                if let probeEndLabel {
                     instructions.append(.label(probeEndLabel))
-                } else {
-                    instructions.append(implicitVirtualInstruction)
                 }
             } else {
                 instructions.append(.call(

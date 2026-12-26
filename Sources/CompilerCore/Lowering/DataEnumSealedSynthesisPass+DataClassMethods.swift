@@ -6,6 +6,22 @@ private struct DataClassArrayMemberPlan {
 }
 
 extension DataEnumSealedSynthesisPass {
+    private func defineDataClassSyntheticParameter(
+        symbols: SymbolTable,
+        name: InternedString,
+        fqName: [InternedString],
+        owner: SemanticSymbol
+    ) -> SymbolID {
+        symbols.define(
+            kind: .valueParameter,
+            name: name,
+            fqName: fqName,
+            declSite: owner.declSite,
+            visibility: .private,
+            flags: [.synthetic]
+        )
+    }
+
     func appendSyntheticDataCopyIfNeeded(
         name: InternedString,
         owner: SemanticSymbol,
@@ -26,20 +42,12 @@ extension DataEnumSealedSynthesisPass {
             return
         }
 
-        let receiverType = sema.types.make(.classType(ClassType(
-            classSymbol: owner.id,
-            args: [],
-            nullability: .nonNull
-        )))
+        let receiverType = nominalType(owner.id, types: sema.types)
         let selfParamName = interner.intern("$self")
         let fqName = owner.fqName + [name]
-        let selfParamSymbol = sema.symbols.define(
-            kind: .valueParameter,
-            name: selfParamName,
-            fqName: fqName + [selfParamName],
-            declSite: owner.declSite,
-            visibility: .private,
-            flags: [.synthetic]
+        let selfParamSymbol = defineDataClassSyntheticParameter(
+            symbols: sema.symbols, name: selfParamName,
+            fqName: fqName + [selfParamName], owner: owner
         )
         let selfParam = KIRParameter(symbol: selfParamSymbol, type: receiverType)
 
@@ -114,13 +122,9 @@ extension DataEnumSealedSynthesisPass {
 
         for (ctorSym, paramType) in propertyParams {
             let ctorParamName = sema.symbols.symbol(ctorSym)?.name ?? interner.intern("$copy_\(allParams.count)")
-            let paramSymbol = sema.symbols.define(
-                kind: .valueParameter,
-                name: ctorParamName,
-                fqName: fqName + [ctorParamName],
-                declSite: owner.declSite,
-                visibility: .private,
-                flags: [.synthetic]
+            let paramSymbol = defineDataClassSyntheticParameter(
+                symbols: sema.symbols, name: ctorParamName,
+                fqName: fqName + [ctorParamName], owner: owner
             )
             allParams.append(KIRParameter(symbol: paramSymbol, type: paramType))
             copyParamSymbols.append(paramSymbol)
@@ -238,9 +242,7 @@ extension DataEnumSealedSynthesisPass {
         if let throwableSymbol = sema.symbols.lookup(fqName: [
             interner.intern("kotlin"), interner.intern("Throwable"),
         ]) {
-            let throwableType = sema.types.make(.classType(ClassType(
-                classSymbol: throwableSymbol, args: [], nullability: .nonNull
-            )))
+            let throwableType = nominalType(throwableSymbol, types: sema.types)
             if sema.types.isSubtype(receiverType, throwableType) {
                 let captureResult = module.arena.appendTemporary(type: intType)
                 emitNonThrowingCall(
@@ -333,25 +335,17 @@ extension DataEnumSealedSynthesisPass {
         let maskType = sema.types.longType
         let fqName = owner.fqName + [name]
         let selfParamName = interner.intern("$self")
-        let selfParamSymbol = sema.symbols.define(
-            kind: .valueParameter,
-            name: selfParamName,
-            fqName: fqName + [interner.intern("$default")] + [selfParamName],
-            declSite: owner.declSite,
-            visibility: .private,
-            flags: [.synthetic]
+        let selfParamSymbol = defineDataClassSyntheticParameter(
+            symbols: sema.symbols, name: selfParamName,
+            fqName: fqName + [interner.intern("$default")] + [selfParamName], owner: owner
         )
         var params: [KIRParameter] = [KIRParameter(symbol: selfParamSymbol, type: receiverType)]
         var valueParamSymbols: [SymbolID] = []
         for (index, propertyParam) in propertyParams.enumerated() {
             let paramName = sema.symbols.symbol(propertyParam.symbol)?.name ?? interner.intern("$copy_\(index)")
-            let paramSymbol = sema.symbols.define(
-                kind: .valueParameter,
-                name: paramName,
-                fqName: fqName + [interner.intern("$default")] + [paramName],
-                declSite: owner.declSite,
-                visibility: .private,
-                flags: [.synthetic]
+            let paramSymbol = defineDataClassSyntheticParameter(
+                symbols: sema.symbols, name: paramName,
+                fqName: fqName + [interner.intern("$default")] + [paramName], owner: owner
             )
             params.append(KIRParameter(symbol: paramSymbol, type: propertyParam.type))
             valueParamSymbols.append(paramSymbol)
@@ -360,13 +354,9 @@ extension DataEnumSealedSynthesisPass {
         let maskSymbols = [SyntheticSymbolScheme.defaultMaskSymbol(for: functionSymbol)]
             + (1 ..< maskWordCount).map { wordIndex in
                 let maskName = interner.intern("$mask_\(wordIndex)")
-                return sema.symbols.define(
-                    kind: .valueParameter,
-                    name: maskName,
-                    fqName: fqName + [interner.intern("$default"), maskName],
-                    declSite: owner.declSite,
-                    visibility: .private,
-                    flags: [.synthetic]
+                return defineDataClassSyntheticParameter(
+                    symbols: sema.symbols, name: maskName,
+                    fqName: fqName + [interner.intern("$default"), maskName], owner: owner
                 )
             }
         params.append(contentsOf: maskSymbols.map { KIRParameter(symbol: $0, type: maskType) })
@@ -586,32 +576,20 @@ extension DataEnumSealedSynthesisPass {
             return
         }
 
-        let receiverType = sema.types.make(.classType(ClassType(
-            classSymbol: owner.id,
-            args: [],
-            nullability: .nonNull
-        )))
+        let receiverType = nominalType(owner.id, types: sema.types)
         let boolType = sema.types.make(.primitive(.boolean, .nonNull))
         let nullableAnyType = sema.types.nullableAnyType
         let equalsName = interner.intern("equals")
         let paramName = interner.intern("other")
         let fqName = owner.fqName + [equalsName]
-        let paramSymbol = sema.symbols.define(
-            kind: .valueParameter,
-            name: paramName,
-            fqName: fqName + [paramName],
-            declSite: owner.declSite,
-            visibility: .private,
-            flags: [.synthetic]
+        let paramSymbol = defineDataClassSyntheticParameter(
+            symbols: sema.symbols, name: paramName,
+            fqName: fqName + [paramName], owner: owner
         )
         let receiverParam = KIRParameter(
-            symbol: sema.symbols.define(
-                kind: .valueParameter,
-                name: interner.intern("$self"),
-                fqName: fqName + [interner.intern("$self")],
-                declSite: owner.declSite,
-                visibility: .private,
-                flags: [.synthetic]
+            symbol: defineDataClassSyntheticParameter(
+                symbols: sema.symbols, name: interner.intern("$self"),
+                fqName: fqName + [interner.intern("$self")], owner: owner
             ),
             type: receiverType
         )
@@ -667,22 +645,14 @@ extension DataEnumSealedSynthesisPass {
             return
         }
 
-        let receiverType = sema.types.make(.classType(ClassType(
-            classSymbol: owner.id,
-            args: [],
-            nullability: .nonNull
-        )))
+        let receiverType = nominalType(owner.id, types: sema.types)
         let intType = sema.types.make(.primitive(.int, .nonNull))
         let hashCodeName = interner.intern("hashCode")
         let fqName = owner.fqName + [hashCodeName]
 
-        let receiverParamSymbol = sema.symbols.define(
-            kind: .valueParameter,
-            name: interner.intern("$self"),
-            fqName: fqName + [interner.intern("$self")],
-            declSite: owner.declSite,
-            visibility: .private,
-            flags: [.synthetic]
+        let receiverParamSymbol = defineDataClassSyntheticParameter(
+            symbols: sema.symbols, name: interner.intern("$self"),
+            fqName: fqName + [interner.intern("$self")], owner: owner
         )
         let receiverParam = KIRParameter(symbol: receiverParamSymbol, type: receiverType)
 
@@ -758,25 +728,22 @@ extension DataEnumSealedSynthesisPass {
                     let tagValue = computeAnyFallbackTag(for: propType, sema: sema)
                     let tagExpr = module.arena.appendTemporary(type: intType)
                     body.append(.constValue(result: tagExpr, value: .intLiteral(tagValue)))
-                    let hashValue: KIRExprID
+                    let valueForHash: KIRExprID
                     if owner.kind == .annotationClass {
-                        let canonicalValue = annotationCanonicalMemberValue(
+                        valueForHash = annotationCanonicalMemberValue(
                             fieldValueExpr, type: propType, module: module, sema: sema,
                             interner: interner, body: &body
                         )
-                        hashValue = boxSentinelProneValueForAnyDispatch(
-                            canonicalValue, sourceType: propType, sema: sema,
-                            interner: interner, arena: module.arena, into: &body
-                        )
                     } else {
-                        // Full-width primitive payloads (notably Double -0.0)
-                        // can equal the null sentinel. Preserve their non-null
-                        // value before entering generic runtime hash dispatch.
-                        hashValue = boxSentinelProneValueForAnyDispatch(
-                            fieldValueExpr, sourceType: propType, sema: sema,
-                            interner: interner, arena: module.arena, into: &body
-                        )
+                        valueForHash = fieldValueExpr
                     }
+                    // Full-width primitive payloads (notably Double -0.0)
+                    // can equal the null sentinel. Preserve their non-null
+                    // value before entering generic runtime hash dispatch.
+                    let hashValue = boxSentinelProneValueForAnyDispatch(
+                        valueForHash, sourceType: propType, sema: sema,
+                        interner: interner, arena: module.arena, into: &body
+                    )
                     body.append(.call(callee: hashCodeCallee, arguments: [hashValue, tagExpr], result: propHashExpr, canThrow: false))
                 }
 
@@ -920,24 +887,16 @@ extension DataEnumSealedSynthesisPass {
             return
         }
 
-        let receiverType = sema.types.make(.classType(ClassType(
-            classSymbol: owner.id,
-            args: [],
-            nullability: .nonNull
-        )))
+        let receiverType = nominalType(owner.id, types: sema.types)
         let stringType = sema.types.stringType
         let intType = sema.types.make(.primitive(.int, .nonNull))
         let builderType = sema.types.anyType
         let layout = sema.symbols.nominalLayout(for: owner.id)
         let fqName = owner.fqName + [name]
         let parameterName = interner.intern("$self")
-        let parameterSymbol = sema.symbols.define(
-            kind: .valueParameter,
-            name: parameterName,
-            fqName: fqName + [parameterName],
-            declSite: owner.declSite,
-            visibility: .private,
-            flags: [.synthetic]
+        let parameterSymbol = defineDataClassSyntheticParameter(
+            symbols: sema.symbols, name: parameterName,
+            fqName: fqName + [parameterName], owner: owner
         )
         let parameter = KIRParameter(symbol: parameterSymbol, type: receiverType)
 
@@ -1428,33 +1387,21 @@ extension DataEnumSealedSynthesisPass {
             return
         }
 
-        let receiverType = sema.types.make(.classType(ClassType(
-            classSymbol: owner.id,
-            args: [],
-            nullability: .nonNull
-        )))
+        let receiverType = nominalType(owner.id, types: sema.types)
         let boolType = sema.types.make(.primitive(.boolean, .nonNull))
         let nullableAnyType = sema.types.nullableAnyType
         let layout = sema.symbols.nominalLayout(for: owner.id)
         let equalsName = interner.intern("equals")
         let paramName = interner.intern("other")
         let fqName = owner.fqName + [equalsName]
-        let paramSymbol = sema.symbols.define(
-            kind: .valueParameter,
-            name: paramName,
-            fqName: fqName + [paramName],
-            declSite: owner.declSite,
-            visibility: .private,
-            flags: [.synthetic]
+        let paramSymbol = defineDataClassSyntheticParameter(
+            symbols: sema.symbols, name: paramName,
+            fqName: fqName + [paramName], owner: owner
         )
         let receiverParam = KIRParameter(
-            symbol: sema.symbols.define(
-                kind: .valueParameter,
-                name: interner.intern("$self"),
-                fqName: fqName + [interner.intern("$self")],
-                declSite: owner.declSite,
-                visibility: .private,
-                flags: [.synthetic]
+            symbol: defineDataClassSyntheticParameter(
+                symbols: sema.symbols, name: interner.intern("$self"),
+                fqName: fqName + [interner.intern("$self")], owner: owner
             ),
             type: receiverType
         )
