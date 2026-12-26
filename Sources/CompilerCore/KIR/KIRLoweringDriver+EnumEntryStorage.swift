@@ -687,9 +687,7 @@ extension KIRLoweringDriver {
                             continue
                         }
                         let value = lowerExpr(initializer, shared: shared, emit: &body)
-                        let slotRef = arena.appendExpr(.symbolRef(slotSymbol), type: property.type)
-                        body.append(.constValue(result: slotRef, value: .symbolRef(slotSymbol)))
-                        body.append(.copy(from: value, to: slotRef))
+                        emitEnumSlotStore(value, to: slotSymbol, type: property.type, arena: arena, body: &body)
                     case let .initBlock(index):
                         guard entry.initBlocks.indices.contains(index) else { continue }
                         emitInitBlock(entry.initBlocks[index], shared: shared, body: &body)
@@ -895,9 +893,7 @@ extension KIRLoweringDriver {
                     body: &body
                 ) { ordinal, caseBody in
                     guard let slotSymbol = slot(for: property.name, ordinal: ordinal) else { return false }
-                    let slotRef = arena.appendExpr(.symbolRef(slotSymbol), type: property.type)
-                    caseBody.append(.constValue(result: slotRef, value: .symbolRef(slotSymbol)))
-                    caseBody.append(.copy(from: valueRef, to: slotRef))
+                    emitEnumSlotStore(valueRef, to: slotSymbol, type: property.type, arena: arena, body: &caseBody)
                     caseBody.append(.returnUnit)
                     return true
                 }
@@ -1032,9 +1028,7 @@ extension KIRLoweringDriver {
                       let slotSymbol = classSlots[parameter.name],
                       let property = storedProperties.first(where: { $0.name == parameter.name })
                 else { continue }
-                let slotRef = arena.appendExpr(.symbolRef(slotSymbol), type: property.type)
-                body.append(.constValue(result: slotRef, value: .symbolRef(slotSymbol)))
-                body.append(.copy(from: argumentValues[index], to: slotRef))
+                emitEnumSlotStore(argumentValues[index], to: slotSymbol, type: property.type, arena: arena, body: &body)
             }
             // Class-delegation handles are stored while the constructor
             // parameters are still bound (a delegate expression like `by c`

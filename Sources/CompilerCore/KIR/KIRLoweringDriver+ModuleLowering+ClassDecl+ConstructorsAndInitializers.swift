@@ -672,9 +672,7 @@ extension KIRLoweringDriver {
 
             if let slotSymbol = ctx.enumEntryStorageSlots[fieldSymbol] {
                 let slotType = sema.symbols.propertyType(for: fieldSymbol) ?? sema.types.anyType
-                let slotRef = arena.appendExpr(.symbolRef(slotSymbol), type: slotType)
-                body.append(.constValue(result: slotRef, value: .symbolRef(slotSymbol)))
-                body.append(.copy(from: delegateValue, to: slotRef))
+                emitEnumSlotStore(delegateValue, to: slotSymbol, type: slotType, arena: arena, body: &body)
                 continue
             }
 
@@ -953,6 +951,15 @@ extension KIRLoweringDriver {
         }
     }
 
+    func emitEnumSlotStore(
+        _ value: KIRExprID, to slotSymbol: SymbolID, type: TypeID,
+        arena: KIRArena, body: inout KIRLoweringEmitContext
+    ) {
+        let slotRef = arena.appendExpr(.symbolRef(slotSymbol), type: type)
+        body.append(.constValue(result: slotRef, value: .symbolRef(slotSymbol)))
+        body.append(.copy(from: value, to: slotRef))
+    }
+
     private func emitFieldStore(
         propSymbol: SymbolID,
         targetSymbol: SymbolID,
@@ -964,9 +971,7 @@ extension KIRLoweringDriver {
         let sema = shared.sema
         let arena = shared.arena
         if let slotSymbol = ctx.enumEntryStorageSlots[propSymbol] {
-            let slotRef = arena.appendExpr(.symbolRef(slotSymbol), type: valueType)
-            body.append(.constValue(result: slotRef, value: .symbolRef(slotSymbol)))
-            body.append(.copy(from: value, to: slotRef))
+            emitEnumSlotStore(value, to: slotSymbol, type: valueType, arena: arena, body: &body)
             return
         }
         if let receiverID = ctx.activeImplicitReceiverExprID(),
