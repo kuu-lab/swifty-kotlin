@@ -134,6 +134,25 @@ struct RuntimePrimitiveArrayAsListTests {
         }
     }
 
+    @Test func directListChildRefsPreserveRawTagsAndForwardViewOrder() {
+        let first = registerRuntimeObject(RuntimeStringBox("first"))
+        let second = registerRuntimeObject(RuntimeStringBox("second"))
+        [UInt8(97)].withUnsafeBufferPointer { bytes in
+            let list = RuntimeListBox(values: [
+                RuntimeValue(raw: first), RuntimeValue(raw: 0), RuntimeValue(charScalar: 65),
+                RuntimeValue(stringData: Int(bitPattern: bytes.baseAddress!), length: 1, byteCount: 1, hash: 0),
+                RuntimeValue(raw: runtimeNullSentinelInt), RuntimeValue(raw: first), RuntimeValue(raw: second),
+            ])
+            let listRaw = Int(bitPattern: Unmanaged.passUnretained(list).toOpaque())
+            let expected = [first, runtimeNullSentinelInt, first, second]
+            #expect(list.childRefs == expected)
+            #expect(runtimeStorage.withGCLock { list.gcChildRefsLocked(state: $0) } == expected)
+            #expect(RuntimeListBox(reversedViewOf: list).childRefs == [listRaw] + expected)
+            #expect(RuntimeListBox(subListOf: list, fromIndex: 1, toIndex: 2).childRefs == [listRaw] + expected)
+        }
+        #expect(RuntimeListBox(values: []).childRefs.isEmpty)
+    }
+
     @Test func genericArrayViewPreservesReferences() throws {
         let string = registerRuntimeObject(RuntimeStringBox("value"))
         let other = registerRuntimeObject(RuntimeStringBox("other"))

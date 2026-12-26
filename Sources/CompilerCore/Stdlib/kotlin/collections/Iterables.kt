@@ -323,11 +323,6 @@ public inline fun <T> Iterable<T>.first(predicate: (T) -> Boolean): T {
     throw NoSuchElementException("Collection contains no element matching the predicate.")
 }
 
-public fun <T> Iterable<T>.firstOrNull(): T? {
-    for (element in this) return element
-    return null
-}
-
 public inline fun <T> Iterable<T>.firstOrNull(predicate: (T) -> Boolean): T? {
     for (element in this) {
         if (predicate(element)) return element
@@ -347,9 +342,8 @@ public fun <T> Iterable<T>.last(): T {
     return last as T
 }
 
-private fun checkAverageCountOverflow(count: Int): Int {
+private fun checkAverageCountOverflow(count: Int) {
     if (count < 0) throw ArithmeticException("Count overflow has happened.")
-    return count
 }
 
 @kotlin.jvm.JvmName("averageOfByte")
@@ -446,12 +440,6 @@ public fun <@kotlin.internal.OnlyInputTypes T> Iterable<T>.lastIndexOf(element: 
         index++
     }
     return lastIndex
-}
-
-public fun <T> Iterable<T>.lastOrNull(): T? {
-    var last: T? = null
-    for (element in this) last = element
-    return last
 }
 
 public inline fun <T> Iterable<T>.lastOrNull(predicate: (T) -> Boolean): T? {
@@ -725,7 +713,6 @@ public inline fun <T> Iterable<T>.singleOrNull(predicate: (T) -> Boolean): T? {
             found = true
         }
     }
-    if (!found) return null
     return single
 }
 
@@ -853,24 +840,23 @@ internal fun <T, A : Appendable> appendJoinToAppendablePlain(
     limit: Int,
     truncated: CharSequence
 ): A {
-    buffer.append(prefix.toString())
+    buffer.append(prefix)
     var count = 0
-    var hasMore = false
     while (iterator.hasNext()) {
         val element = iterator.next()
+        if (count > 0) buffer.append(separator)
         if (limit >= 0 && count >= limit) {
-            hasMore = true
+            buffer.append(truncated)
             break
         }
-        if (count > 0) buffer.append(separator.toString())
-        buffer.append(element.toString())
+        when {
+            element is CharSequence? -> buffer.append(element)
+            element is Char -> buffer.append(element)
+            else -> buffer.append(element.toString())
+        }
         count++
     }
-    if (hasMore) {
-        if (count > 0) buffer.append(separator.toString())
-        buffer.append(truncated.toString())
-    }
-    buffer.append(postfix.toString())
+    buffer.append(postfix)
     return buffer
 }
 
@@ -884,24 +870,19 @@ internal fun <T, A : Appendable> appendJoinToAppendableTransform(
     truncated: CharSequence,
     transform: (T) -> CharSequence
 ): A {
-    buffer.append(prefix.toString())
+    buffer.append(prefix)
     var count = 0
-    var hasMore = false
     while (iterator.hasNext()) {
         val element = iterator.next()
+        if (count > 0) buffer.append(separator)
         if (limit >= 0 && count >= limit) {
-            hasMore = true
+            buffer.append(truncated)
             break
         }
-        if (count > 0) buffer.append(separator.toString())
-        buffer.append(transform(element).toString())
+        buffer.append(transform(element))
         count++
     }
-    if (hasMore) {
-        if (count > 0) buffer.append(separator.toString())
-        buffer.append(truncated.toString())
-    }
-    buffer.append(postfix.toString())
+    buffer.append(postfix)
     return buffer
 }
 
