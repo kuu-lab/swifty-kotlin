@@ -2030,6 +2030,22 @@ private fun caseEdgeSequenceAssociateByToRuntime() {
     println(dest[4])
 }
 
+private class SequenceKeyGroupByToPutProbe(
+    private val fail: Boolean,
+    private val backing: MutableMap<Int, MutableList<Int>> = mutableMapOf()
+) : MutableMap<Int, MutableList<Int>> by backing {
+    val snapshots = mutableListOf<List<Int>>()
+    var captured: MutableList<Int>? = null
+
+    override fun put(key: Int, value: MutableList<Int>): MutableList<Int>? {
+        snapshots.add(value.toList())
+        captured = value
+        if (fail) throw IllegalStateException("put-stop")
+        value.add(99)
+        return backing.put(key, value)
+    }
+}
+
 private fun caseEdgeSequenceAssociateWithToRuntime() {
     val src = sequenceOf(1, 2, 3)
     val dest = mutableMapOf<Int, Int>()
@@ -2045,6 +2061,15 @@ private fun escapeSequenceValueGroupDestination(destination: MutableMap<Int, Mut
 }
 
 private fun caseEdgeSequenceGroupByToRuntime() {
+    val putProbe = SequenceKeyGroupByToPutProbe(false)
+    val putResult = sequenceOf(1, 3).groupByTo(putProbe) { it % 2 }
+    println("sequence key put=${putProbe.snapshots}:${putProbe[1]}:${putResult === putProbe}")
+    val failingPutProbe = SequenceKeyGroupByToPutProbe(true)
+    try {
+        sequenceOf(1, 3).groupByTo(failingPutProbe) { it % 2 }
+    } catch (error: IllegalStateException) {
+        println("${error.message}:${failingPutProbe.snapshots}:${failingPutProbe.captured}")
+    }
     val src = sequenceOf(1, 2, 3, 4, 5)
     val dest = mutableMapOf<String, MutableList<Int>>()
     src.groupByTo(dest) { if (it % 2 == 0) "even" else "odd" }
