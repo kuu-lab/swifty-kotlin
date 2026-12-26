@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Verify the repository checks reject both retired paths.
+# Verify the repository checks reject retired Lean paths.
 set -euo pipefail
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 fixture="$(mktemp -d)"
@@ -38,4 +38,14 @@ old_feature="$fixture/Sources/CompilerCore/Parser/LeanFeatures/LeanParser+Exampl
 touch "$old_feature"
 expect_layout_error 'Add the implementation to the appropriate LeanFeatures*.swift domain file'
 rm "$old_feature"
+check
+
+old_checks="$fixture/Scripts/lean_checks"
+mkdir "$old_checks"
+printf '#!/usr/bin/env bash\nexit 0\n' > "$old_checks/Example.sh"
+expect_layout_error 'Register Lean checks in Scripts/lean_checks.tsv instead'
+rm -rf "$old_checks"
+ln -s missing "$old_checks"
+expect_layout_error 'Register Lean checks in Scripts/lean_checks.tsv instead'
+rm "$old_checks"
 check

@@ -630,8 +630,8 @@ struct UnsignedPrimitiveMemberCallTests {
 
     /// KUU-919: a bare conversion call such as `toShort()` inside an unsigned
     /// extension body resolves through the implicit `this` receiver. The
-    /// unsigned `toX` overloads are registered as synthetic `kotlin.toX`
-    /// extension stubs so overload resolution can bind them.
+    /// conversion overloads resolve through ordinary native `kotlin.toX`
+    /// extensions when supplied, retaining synthetic stubs for bare clients.
     @Test
     func testUnsignedConversionCallsResolveOnImplicitReceiver() throws {
         let source = """
