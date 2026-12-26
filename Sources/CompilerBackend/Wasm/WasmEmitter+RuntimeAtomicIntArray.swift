@@ -3,14 +3,16 @@ import CompilerCore
 extension WasmRuntimeHelpers {
   // Current Wasm memories are private. A separate tag and array length
   // (header layoutWords minus 2) preserve typed indexed storage.
-  enum AtomicIntegralArrayWord {
+  enum AtomicArrayWord {
     case int32
     case int64
+    case reference
 
     var typeID: Int64 {
       switch self {
       case .int32: -9_040
       case .int64: -9_041
+      case .reference: -9_043
       }
     }
 
@@ -32,12 +34,14 @@ extension WasmRuntimeHelpers {
       case .int64:
         code.localGet(argumentLocal)
         code.op(WasmOpcode.i64Add)
+      case .reference:
+        preconditionFailure("Reference cells do not support numeric addition")
       }
     }
   }
 
-  static func emitAtomicIntegralArrayNewBody(
-    _ code: inout WasmCode, ctx: WasmModuleContext, word: AtomicIntegralArrayWord
+  static func emitAtomicArrayNewBody(
+    _ code: inout WasmCode, ctx: WasmModuleContext, word: AtomicArrayWord
   ) {
     let box = 1
     // The Native raw factory clamps negative sizes to zero.
@@ -90,12 +94,42 @@ extension WasmRuntimeHelpers {
     code.op(WasmOpcode.truncSatPrefix)
     code.u(WasmOpcode.memoryFillSubopcode)
     code.u(0)
+    if word == .reference {
+      // Unlike primitive cells, fresh generic cells are Kotlin null,
+      // not numeric zero. The previous fill validates the allocated extent.
+      let index = 2
+      code.i64Const(0)
+      code.localSet(index)
+      code.openBlock()
+      code.openLoop()
+      code.localGet(index)
+      code.localGet(0)
+      code.op(WasmOpcode.i64GeU)
+      code.brIf(1)
+      code.localGet(box)
+      code.localGet(index)
+      code.i64Const(8)
+      code.op(WasmOpcode.i64Mul)
+      code.op(WasmOpcode.i64Add)
+      code.i64Const(16)
+      code.op(WasmOpcode.i64Add)
+      code.op(WasmOpcode.i32WrapI64)
+      code.i64Const(L.nullSentinel)
+      code.i64Store(offset: 0)
+      code.localGet(index)
+      code.i64Const(1)
+      code.op(WasmOpcode.i64Add)
+      code.localSet(index)
+      code.br(0)
+      code.end()
+      code.end()
+    }
     code.localGet(box)
   }
 
-  static func emitAtomicIntegralArrayAccessBody(
+  static func emitAtomicArrayAccessBody(
     _ code: inout WasmCode, ctx: WasmModuleContext, name: String, argumentCount: Int,
-    word: AtomicIntegralArrayWord
+    word: AtomicArrayWord
   ) {
     // Native returns zero for an absent receiver or a different box kind.
     code.globalGet(ctx.heapGlobal)
@@ -166,7 +200,9 @@ extension WasmRuntimeHelpers {
     code.i64Const(2)
     code.op(WasmOpcode.i64Sub)
     code.localSet(cell)
-    if name == "kk_atomic_int_array_size" || name == "kk_atomic_long_array_size" {
+    if name == "kk_atomic_int_array_size" || name == "kk_atomic_long_array_size"
+      || name == "kk_atomic_ref_array_size"
+    {
       code.localGet(cell)
       return
     }
@@ -199,12 +235,14 @@ extension WasmRuntimeHelpers {
       code.i64Store(offset: 0)
     }
     switch name {
-    case "__kk_atomic_int_array_load", "__kk_atomic_long_array_load":
+    case "__kk_atomic_int_array_load", "__kk_atomic_long_array_load", "kk_atomic_ref_array_loadAt":
       load()
-    case "__kk_atomic_int_array_store", "__kk_atomic_long_array_store":
+    case "__kk_atomic_int_array_store", "__kk_atomic_long_array_store",
+      "kk_atomic_ref_array_storeAt":
       store(2)
       code.i64Const(0)
-    case "__kk_atomic_int_array_exchange", "__kk_atomic_long_array_exchange":
+    case "__kk_atomic_int_array_exchange", "__kk_atomic_long_array_exchange",
+      "kk_atomic_ref_array_exchangeAt":
       load()
       code.localSet(old)
       store(2)
