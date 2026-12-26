@@ -105,29 +105,35 @@ struct SequenceFlatMapTransformReturnValidationTests {
         ])
     }
 
-    @Test(arguments: ["Iterable", "List"], [false, true])
+    @Test(arguments: ["Iterable", "List", "Collection", "Set", "Bag"], [false, true])
     func typedSequenceIterableTransformRejectsWrongSignature(returned: String, indexed: Bool) throws {
         let member = indexed ? "flatMapIndexed" : "flatMap"
         let params = indexed ? "Int,Int" : "Int"
         let wrongParams = indexed ? "String,Int" : "String"
-        for transform in ["(\(params))->\(returned)<Int>?", "(\(wrongParams))->\(returned)<Int>"] {
+        let resultType = returned == "Bag" ? "Bag" : "\(returned)<Int>"
+        let declaration = returned == "Bag" ? "interface Bag : Iterable<Int>" : ""
+        for transform in ["(\(params))->\(resultType)?", "(\(wrongParams))->\(resultType)"] {
             _ = try semaContext(from: """
+                \(declaration)
                 fun invalid(xs: Sequence<Int>, f:\(transform)) = xs.\(member)(f)
                 """, expecting: [.error(atLeast: true)], includeStdlib: true)
         }
     }
 
-    @Test(arguments: ["Iterable", "List"], [false, true])
+    @Test(arguments: ["Iterable", "List", "Collection", "Set", "Bag"], [false, true])
     func typedSequenceIterableTransformResolvesCanonicalAndLexicalOverloads(returned: String, indexed: Bool) throws {
         let member = indexed ? "flatMapIndexed" : "flatMap"
         let params = indexed ? "Int,Int" : "Int"
         let wrongParams = indexed ? "String,Int" : "String"
         let invoke = indexed ? #"f("abc",3)"# : #"f("abc")"#
+        let resultType = returned == "Bag" ? "Bag" : "\(returned)<Int>"
+        let declaration = returned == "Bag" ? "interface Bag : Iterable<Int>" : ""
         let ctx = try semaContext(from: """
             package probe
-            fun Sequence<Int>.\(member)(f:(\(wrongParams))->\(returned)<Int>): String = "own:" + \(invoke).toList().size
-            fun a(xs:Sequence<Int>, f:(\(params))->\(returned)<Int>): Sequence<Int> = xs.\(member)(f)
-            fun b(xs:Sequence<Int>, f:(\(wrongParams))->\(returned)<Int>): String = xs.\(member)(f)
+            \(declaration)
+            fun Sequence<Int>.\(member)(f:(\(wrongParams))->\(resultType)): String = "own:" + \(invoke).toList().size
+            fun a(xs:Sequence<Int>, f:(\(params))->\(resultType)): Sequence<Int> = xs.\(member)(f)
+            fun b(xs:Sequence<Int>, f:(\(wrongParams))->\(resultType)): String = xs.\(member)(f)
             """, includeStdlib: true)
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
