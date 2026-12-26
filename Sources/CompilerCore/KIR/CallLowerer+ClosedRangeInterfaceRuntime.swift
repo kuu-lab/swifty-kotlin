@@ -29,14 +29,14 @@ extension CallLowerer {
         let closedElement: TypeID?
         if case let .classType(receiver) = types.kind(of: types.makeNonNullable(receiverType)) {
             nominalOpenEndRange = symbols.symbol(receiver.classSymbol)?.fqName == openEndRange
-            nominalElement = Self.rangeProjectedType(receiver.args.first).map(types.makeNonNullable)
+            nominalElement = (receiver.args.first?.projectionComponents.type).map(types.makeNonNullable)
             let closedRange = symbols.lookup(fqName: rangesPackage + [interner.intern("ClosedRange")])
             let closedArgs = closedRange.flatMap {
                 types.liftedNominalSupertypeArgs(
                     from: receiver.classSymbol, childArgs: receiver.args, to: $0
                 )
             }
-            closedElement = Self.rangeProjectedType(closedArgs?.first)
+            closedElement = closedArgs?.first?.projectionComponents.type
         } else {
             nominalOpenEndRange = false
             nominalElement = nil
@@ -99,13 +99,6 @@ extension CallLowerer {
             ulongType: Self.rangeTypeHandle(types.ulongType)
         )
         return LeanParser.closedRangeInterfaceLinkName(input).map(interner.intern)
-    }
-
-    private static func rangeProjectedType(_ projection: TypeArg?) -> TypeID? {
-        switch projection {
-        case let .invariant(type), let .out(type), let .in(type): return type
-        case .star, nil: return nil
-        }
     }
 
     private static func rangeTypeHandle(_ type: TypeID?) -> UInt64 {

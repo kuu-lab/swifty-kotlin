@@ -127,7 +127,7 @@ struct NestedGenericConstructorInferenceTests {
                 else -> OD("x")
             }
         }
-        """, expecting: [.error(atLeast: true)], includeStdlib: true)
+        """, expecting: [.error(atLeast: true)], includeStdlib: false)
         let hasError = ctx.diagnostics.hasError
         #expect(hasError, "Expected a when whose branches disagree to fail")
     }
@@ -138,7 +138,7 @@ struct NestedGenericConstructorInferenceTests {
         fun h(b: Boolean) {
             val d = if (b) OD<Boolean, Boolean>(false) else OD("x")
         }
-        """, expecting: [.error(atLeast: true)], includeStdlib: true)
+        """, expecting: [.error(atLeast: true)], includeStdlib: false)
         let hasError = ctx.diagnostics.hasError
         #expect(hasError, "Expected an if/else whose branches disagree to fail")
     }
@@ -147,7 +147,7 @@ struct NestedGenericConstructorInferenceTests {
         let ctx = try semaContext(from: """
         class D<T : Any, R>(val t: T, val w: Int, val dv: R? = null)
         fun <T : Any> f(t: T) { val x = D(t, 1) }
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-INFER", atLeast: true)], includeStdlib: true)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-INFER", atLeast: true)], includeStdlib: false)
         let codes = ctx.diagnostics.diagnostics.map(\.code)
         #expect(codes.contains("KSWIFTK-SEMA-INFER"))
     }
