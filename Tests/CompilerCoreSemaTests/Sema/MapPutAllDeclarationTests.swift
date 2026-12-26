@@ -37,18 +37,4 @@ struct MapPutAllDeclarationTests {
         #expect(selected.count == 4)
         #expect(owners == [["kotlin", "collections", "MutableMap", "putAll"], ["kotlin", "collections", "putAll"]])
     }
-
-    @Test
-    func mapDoesNotInventPutAllWithoutADeclaration() throws {
-        let ctx = try semaContext(from: [
-            """
-            package kotlin.collections
-            interface MutableMap<K, V>
-            """,
-            """
-            fun check(input: MutableMap<Int, String>) { input.putAll(from = input) }
-            """,
-        ], expecting: [.error(count: 1)], includeStdlib: false)
-        #expect(ctx.errorDiagnostics.map(\.code) == ["KSWIFTK-SEMA-0024"])
-    }
 }

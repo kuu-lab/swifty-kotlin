@@ -141,6 +141,56 @@ struct MethodIdentityTests {
         #expect(match(lhs, rhs, types: types))
     }
 
+    @Test func reportsSuspendMismatchAndMissingOverrideForOrdinaryInheritedSignatures() throws {
+        let ctx = try semaContext(from: """
+        open class P { open fun f(x: Int): Int = x; open suspend fun g(x: Int): Int = x }
+        class Bad1 : P() { suspend fun f(x: Int): Int = x }
+        class Bad2 : P() { fun g(x: Int): Int = x }
+        open class Generic<T> { open fun f(x: T): T = x }
+        class Bad4: Generic<Int>() { suspend fun f(x: Int): Int = x }
+        open class Ext { open fun String.f(x: Int): Int = x }
+        class Bad5: Ext() { suspend fun String.f(x: Int): Int = x }
+        """, expecting: [
+            .error("KSWIFTK-SEMA-NON-SUSPEND-OVERRIDDEN-BY-SUSPEND", count: 3),
+            .error("KSWIFTK-SEMA-SUSPEND-OVERRIDDEN-BY-NON-SUSPEND"),
+            .error("KSWIFTK-SEMA-OVERRIDE", count: 4),
+        ], includeStdlib: false)
+        #expect(ctx.errorDiagnostics.count == 8)
+    }
+
+    @Test func preservesSuspendOverloadsAndMatchingOverrides() throws {
+        _ = try semaContext(from: """
+        open class P { open fun f(x: Int): Int = x; open suspend fun g(x: Int): Int = x }
+        class Good : P() { override fun f(x: Int): Int = x; override suspend fun g(x: Int): Int = x; suspend fun f(x: String): String = x }
+        interface I { fun f(x: Int): Int; suspend fun g(x: Int): Int }
+        class Good2 : I { override fun f(x: Int): Int = x; override suspend fun g(x: Int): Int = x }
+        open class Generic<T> { open fun f(x: T): T = x }
+        class Good3: Generic<Int>() { override fun f(x: Int): Int = x }
+        open class Ext { open fun String.f(x: Int): Int = x }
+        class Good4: Ext() { override fun String.f(x: Int): Int = x; suspend fun Int.f(x: Int): Int = x }
+        """, includeStdlib: false)
+        _ = try semaContext(from: """
+        open class Parent {
+            open fun scalar(x: Int): Int = x
+            open fun many(vararg x: Int): Int = 1
+            private fun privateName(x: Int): Int = x
+            open fun String.ext(x: Int): Int = x
+        }
+        class Good : Parent() {
+            suspend fun scalar(vararg x: Int): Int = 1
+            suspend fun many(x: Int): Int = x
+            suspend fun privateName(x: Int): Int = x
+            suspend fun scalar(x: String): String = x
+            suspend fun Int.ext(x: Int): Int = x
+        }
+        """, includeStdlib: false)
+        _ = try semaContext(from: """
+        @file:Suppress("NON_SUSPEND_OVERRIDDEN_BY_SUSPEND", "SUSPEND_OVERRIDDEN_BY_NON_SUSPEND", "VIRTUAL_MEMBER_HIDDEN")
+        open class Parent { open fun f(x: Int): Int = x; open suspend fun g(x: Int): Int = x }
+        class Child : Parent() { suspend fun f(x: Int): Int = x; fun g(x: Int): Int = x }
+        """, includeStdlib: false)
+    }
+
     private func match(_ lhs: TypeID, _ rhs: TypeID, types: TypeSystem, wildcards: Bool = false) -> Bool {
         methodIdentityParameterTypesMatch(
             candidateParameterTypes: [lhs], interfaceParameterTypes: [rhs], types: types,

@@ -84,7 +84,6 @@ extension NativeEmitter {
     struct FlatScalarReturnCallSpec {
         let flatName: String
         let shape: FlatRuntimeCallShape
-        let defaultMissingClosureRaw: Bool = false
         var stringArgumentCount: Int { shape.stringArgumentCount }
         var extraArgumentCount: Int { shape.extraArgumentCount }
         var stringArgumentPositions: [Int] { shape.stringArgumentPositions }
