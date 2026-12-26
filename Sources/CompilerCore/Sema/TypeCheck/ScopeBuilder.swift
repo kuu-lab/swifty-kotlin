@@ -47,13 +47,7 @@ struct TypeCheckScopeBuilder {
                 sourceManager: sourceManager
             )
 
-            let suppressesInvisibleAccess = file.annotations.contains { annotation in
-                KnownCompilerAnnotation.suppress.matches(annotation.name)
-                    && annotation.arguments.contains { argument in
-                        let code = argument.filter { $0 != "\"" && $0 != "'" }
-                        return code == "INVISIBLE_MEMBER" || code == "INVISIBLE_REFERENCE"
-                    }
-            }
+            let suppressesInvisibleAccess = file.suppressesInvisibleAccess
             let checkInternalModuleVisibility = !suppressesInvisibleAccess
 
             let includePackageMember: (SymbolID) -> Bool = { symbolID in
@@ -449,12 +443,7 @@ struct TypeCheckScopeBuilder {
     ) {
         var usedAliasNames: Set<InternedString> = []
         var functionOnlyAliasNames: Set<InternedString> = []
-        let suppressesInvisibleAccess = file.annotations.contains { annotation in
-            KnownCompilerAnnotation.suppress.matches(annotation.name) && annotation.arguments.contains {
-                let code = $0.filter { $0 != "\"" && $0 != "'" }
-                return code == "INVISIBLE_MEMBER" || code == "INVISIBLE_REFERENCE"
-            }
-        }
+        let suppressesInvisibleAccess = file.suppressesInvisibleAccess
         let visibility = VisibilityChecker(
             symbols: sema.symbols, sourceManager: sourceManager, diagnostics: diagnostics, interner: interner,
             invisibleAccessFiles: suppressesInvisibleAccess ? [file.fileID.rawValue] : []
@@ -908,5 +897,17 @@ struct TypeCheckScopeBuilder {
             ["kotlin", "text", "Typography"],
         ]
         return Set(names.map { $0.map(interner.intern) })
+    }
+}
+
+extension ASTFile {
+    var suppressesInvisibleAccess: Bool {
+        annotations.contains { annotation in
+            KnownCompilerAnnotation.suppress.matches(annotation.name)
+                && annotation.arguments.contains { argument in
+                    let code = argument.filter { $0 != "\"" && $0 != "'" }
+                    return code == "INVISIBLE_MEMBER" || code == "INVISIBLE_REFERENCE"
+                }
+        }
     }
 }

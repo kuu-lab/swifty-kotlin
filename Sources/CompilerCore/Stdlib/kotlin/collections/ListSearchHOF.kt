@@ -94,42 +94,16 @@ public fun <T> List<T>.single(): T {
     throw IllegalArgumentException("List has more than one element.")
 }
 
-public inline fun <T> List<T>.single(predicate: (T) -> Boolean): T {
-    var matchIndex = -1
-    var i = 0
-    val sz = size
-    while (i < sz) {
-        if (predicate(this[i])) {
-            if (matchIndex >= 0) {
-                throw IllegalArgumentException("Collection contains more than one matching element.")
-            }
-            matchIndex = i
-        }
-        i++
-    }
-    if (matchIndex >= 0) return this[matchIndex]
-    throw NoSuchElementException("Collection contains no element matching the predicate.")
-}
+public inline fun <T> List<T>.single(predicate: (T) -> Boolean): T =
+    (this as Iterable<T>).single(predicate)
 
 public fun <T> List<T>.singleOrNull(): T? {
     if (size == 1) return this[0]
     return null
 }
 
-public inline fun <T> List<T>.singleOrNull(predicate: (T) -> Boolean): T? {
-    var matchIndex = -1
-    var i = 0
-    val sz = size
-    while (i < sz) {
-        if (predicate(this[i])) {
-            if (matchIndex >= 0) return null
-            matchIndex = i
-        }
-        i++
-    }
-    if (matchIndex >= 0) return this[matchIndex]
-    return null
-}
+public inline fun <T> List<T>.singleOrNull(predicate: (T) -> Boolean): T? =
+    (this as Iterable<T>).singleOrNull(predicate)
 
 public fun <@kotlin.internal.OnlyInputTypes T> List<T>.indexOf(element: T): Int = __kk_list_index_of(this, element)
 

@@ -63,13 +63,31 @@ EOF
 git add Tests
 git commit -q -m additions
 output="$(python3 "$scripts/check_test_growth.py" "$base")"
-[[ "$(wc -l <<< "$output" | tr -d ' ')" == 4 ]]
+[[ "$(wc -l <<< "$output" | tr -d ' ')" == 5 ]]
 grep -q '^Tests/CompilerBackendTests/Fixture.swift:1: warning:' <<< "$output"
 grep -q '^Tests/CompilerBackendTests/Fixture.swift:17: warning:' <<< "$output"
 grep -q '^Tests/CompilerCoreKIRLoweringTests/KIR.swift:1: warning:' <<< "$output"
 grep -q '^Tests/CompilerCoreSemaTests/Sema/LeanFFIStdlibContractTests.swift:1: warning:' <<< "$output"
+grep -q '^Tests/CompilerCoreSemaTests/Sema/Domain.swift:1: warning: Net stdlib opt-in growth: +1' <<< "$output"
 [[ -z "$(python3 "$scripts/check_test_growth.py" HEAD)" ]]
 
 git mv Tests/CompilerBackendTests/Fixture.swift Tests/CompilerBackendTests/Renamed.swift
 git commit -q -m move
 [[ -z "$(python3 "$scripts/check_test_growth.py" HEAD^)" ]]
+
+# Moving an existing opt-in into another suite is not a net increase.
+printf 'let replacement = fixture(includeStdlib: true)\n' > Tests/CompilerCoreSemaTests/Sema/Domain.swift
+printf '// includeStdlib: true in a comment\nlet note = "includeStdlib: true"\n' >> Tests/CompilerCoreSemaTests/Sema/Domain.swift
+mkdir -p Tests/CompilerCoreSemaTests/Fixtures
+printf 'let source = fixture(includeStdlib: true)\n' > Tests/CompilerCoreSemaTests/Fixtures/NonTest.swift
+git add Tests
+git commit -q -m relocation
+[[ -z "$(python3 "$scripts/check_test_growth.py" HEAD^)" ]]
+mkdir -p Tests/CompilerCoreFrontendTests
+printf 'let a = fixture(includeStdlib: true)\nlet b = fixture(includeStdlib: true)\n' > Tests/CompilerCoreFrontendTests/Domain.swift
+git rm -q Tests/CompilerCoreSemaTests/Sema/Domain.swift
+git add Tests
+git commit -q -m growth
+output="$(python3 "$scripts/check_test_growth.py" HEAD^)"
+[[ "$(wc -l <<< "$output" | tr -d ' ')" == 1 ]]
+grep -F 'Net stdlib opt-in growth: +1' <<< "$output"

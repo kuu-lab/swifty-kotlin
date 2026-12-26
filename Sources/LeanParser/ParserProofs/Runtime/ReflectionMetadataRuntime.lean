@@ -1,5 +1,6 @@
 import ParserProofs.GeneratedEnumCodes
 import ParserProofs.ReflectionMetadata
+import ParserProofs.Runtime.DescriptionTransport
 import Std.Data.HashMap.Basic
 import Std.Data.HashSet.Basic
 import Batteries.Data.List.Basic
@@ -399,30 +400,20 @@ structure Result where
   byteCount : UInt64
   packedBytes : Array UInt64
 
-private def readText (bytes : ByteArray) (start : Nat) : Option (String × Nat) := do
-  if start + 8 > bytes.size then return ← none
-  let mut length : UInt64 := 0
-  for i in [:8] do
-    length := length ||| (bytes[start + i]!.toUInt64 <<< UInt64.ofNat (8 * i))
-  let stop := start + 8 + length.toNat
-  if stop > bytes.size then return ← none
-  let text ← String.fromUTF8? (bytes.extract (start + 8) stop)
-  return (text, stop)
-
 private def decode (input : Input) : Option String := do
   let kind := if input.kindTag.toNat == symbolKindEnumClass then Kind.enumClass
     else if input.kindTag.toNat == symbolKindAnnotationClass then Kind.annotationClass
     else if input.kindTag.toNat == symbolKindInterface then Kind.interface
     else Kind.other
-  let (qualified, next) ← readText input.bytes 0
-  let (simple, next) ← readText input.bytes next
+  let (qualified, next) ← DescriptionTransport.readString input.bytes 0
+  let (simple, next) ← DescriptionTransport.readString input.bytes next
   if input.entryCount.toNat > (input.bytes.size - next) / 25 then return ← none
   let mut offset := next
   let mut entries := #[]
   for _ in [:input.entryCount.toNat] do
-    let (display, next) ← readText input.bytes offset
-    let (key, next) ← readText input.bytes next
-    let (prefixText, next) ← readText input.bytes next
+    let (display, next) ← DescriptionTransport.readString input.bytes offset
+    let (key, next) ← DescriptionTransport.readString input.bytes next
+    let (prefixText, next) ← DescriptionTransport.readString input.bytes next
     let flag ← input.bytes[next]?
     entries := entries.push {
       display := display

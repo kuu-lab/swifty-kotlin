@@ -114,6 +114,17 @@ struct RuntimeExperimentalTimeEdgeCaseTests {
             "Monotonic nanosecond readings must be non-decreasing")
     }
 
+    @Test func posixMarkReadingFallsBetweenRawMonotonicReads() {
+        for _ in 0..<20 {
+            let before = kk_clock_gettime_monotonic_ns()
+            let mark = kk_clock_monotonic_mark_now()
+            let after = kk_clock_gettime_monotonic_ns()
+            let reading = __kk_time_mark_reading_nanos(mark)
+            #expect(before <= reading)
+            #expect(reading <= after)
+        }
+    }
+
     // MARK: - elapsedNow() always non-negative for present/past marks
 
     @Test func elapsedNowOnPastMarkIsNonNegative() {
