@@ -110,10 +110,6 @@ extension DataEnumSealedSynthesisPass {
         }
 
         var allParams: [KIRParameter] = [selfParam]
-        var allParamSymbols: [SymbolID] = [selfParamSymbol]
-        var allParamTypes: [TypeID] = [receiverType]
-        var allParamHasDefault: [Bool] = [false]
-        var allParamIsVararg: [Bool] = [false]
         var copyParamSymbols: [SymbolID] = []
 
         for (ctorSym, paramType) in propertyParams {
@@ -127,10 +123,6 @@ extension DataEnumSealedSynthesisPass {
                 flags: [.synthetic]
             )
             allParams.append(KIRParameter(symbol: paramSymbol, type: paramType))
-            allParamSymbols.append(paramSymbol)
-            allParamTypes.append(paramType)
-            allParamHasDefault.append(true)
-            allParamIsVararg.append(false)
             copyParamSymbols.append(paramSymbol)
         }
 
