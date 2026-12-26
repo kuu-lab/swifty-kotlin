@@ -192,38 +192,32 @@ def cpSkipParens : Nat → List Nat → Nat → Nat
 
 def catchParamScan (input : CPInput) : CPOutcome :=
   let toks := input.tokens
-  match toks with
-  | t :: _ =>
-    if t != 1 then
-      { hasOpenParen := false, namePresent := false, colonPresent := false,
-        diagDeclare := true, diagExpectColon := false, diagExpectType := false,
-        diagExpectClose := false, consumed := 0 }
-    else
-      let afterAnnot := 1 + input.annotationWidth
-      let nameTok := toks[afterAnnot]?.getD 0
-      let namePresent := nameTok == 5
-      let afterName := if namePresent then afterAnnot + 1 else afterAnnot
-      let colonTok := if namePresent then toks[afterName]?.getD 0 else 0
-      let colonPresent := namePresent && colonTok == 4
-      let typeEnd :=
-        if colonPresent then afterName + 1 + input.typeWidth
-        else afterName
-      let closeTok := toks[typeEnd]?.getD 0
-      let expectClose := closeTok != 2
-      let rest := toks.drop typeEnd
-      let consumed := typeEnd + cpSkipParens 1 rest 0
-      { hasOpenParen := true,
-        namePresent,
-        colonPresent,
-        diagDeclare := !namePresent,
-        diagExpectColon := namePresent && !colonPresent,
-        diagExpectType := colonPresent && !input.typeSuccess,
-        diagExpectClose := expectClose,
-        consumed }
-  | [] =>
+  if toks.head? != some 1 then
     { hasOpenParen := false, namePresent := false, colonPresent := false,
       diagDeclare := true, diagExpectColon := false, diagExpectType := false,
       diagExpectClose := false, consumed := 0 }
+  else
+    let afterAnnot := 1 + input.annotationWidth
+    let nameTok := toks[afterAnnot]?.getD 0
+    let namePresent := nameTok == 5
+    let afterName := if namePresent then afterAnnot + 1 else afterAnnot
+    let colonTok := if namePresent then toks[afterName]?.getD 0 else 0
+    let colonPresent := namePresent && colonTok == 4
+    let typeEnd :=
+      if colonPresent then afterName + 1 + input.typeWidth
+      else afterName
+    let closeTok := toks[typeEnd]?.getD 0
+    let expectClose := closeTok != 2
+    let rest := toks.drop typeEnd
+    let consumed := typeEnd + cpSkipParens 1 rest 0
+    { hasOpenParen := true,
+      namePresent,
+      colonPresent,
+      diagDeclare := !namePresent,
+      diagExpectColon := namePresent && !colonPresent,
+      diagExpectType := colonPresent && !input.typeSuccess,
+      diagExpectClose := expectClose,
+      consumed }
 
 end ParserProofs
 
