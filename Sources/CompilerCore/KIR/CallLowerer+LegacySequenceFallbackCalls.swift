@@ -6,18 +6,28 @@ extension CallLowerer {
         "kk_sequence_elementAt",
         "kk_sequence_min", "kk_sequence_max",
         "kk_sequence_none",
-        "kk_sequence_reduceOrNull", "kk_sequence_reduce",
         "kk_sequence_reduceRight", "kk_sequence_reduceRightIndexed",
         "kk_sequence_reduceRightOrNull", "kk_sequence_reduceRightIndexedOrNull",
     ]
 
     private static let lambdaSplitSequenceSingleArgCallees: Set<String> = [
-        "kk_sequence_reduceOrNull",
         "kk_sequence_reduceRightIndexed", "kk_sequence_reduceRightOrNull",
-        "kk_sequence_reduceRight", "kk_sequence_reduce",
+        "kk_sequence_reduceRight",
         "kk_sequence_reduceRightIndexedOrNull",
         "kk_sequence_none",
     ]
+
+    private func legacySequenceIterableReceiver(
+        _ receiverExpr: ExprID, sema: SemaModule, interner: StringInterner
+    ) -> (nonNullType: TypeID, sequence: Bool, iterable: Bool) {
+        let receiverType = sema.bindings.exprTypes[receiverExpr] ?? sema.types.anyType
+        let nonNullReceiverType = sema.types.makeNonNullable(receiverType)
+        let sequence = isSequenceLikeType(nonNullReceiverType, sema: sema, interner: interner)
+        let iterable = (sema.bindings.isCollectionExpr(receiverExpr)
+            || isIterableOrCollectionInterfaceType(nonNullReceiverType, sema: sema, interner: interner))
+            && !isConcreteCollectionLikeType(nonNullReceiverType, sema: sema, interner: interner)
+        return (nonNullReceiverType, sequence, iterable)
+    }
 
     func lowerLegacySequenceIterableSingleArgFallback(
         receiverExpr: ExprID,
@@ -33,12 +43,8 @@ extension CallLowerer {
         instructions: inout [KIRInstruction]
     ) -> KIRExprID? {
         guard args.count == 1, !isSourceBackedTerminalCall else { return nil }
-        let receiverType = sema.bindings.exprTypes[receiverExpr] ?? sema.types.anyType
-        let nonNullReceiverType = sema.types.makeNonNullable(receiverType)
-        let useSequenceRuntimeForCollectionFallback = isSequenceLikeType(nonNullReceiverType, sema: sema, interner: interner)
-        let useIterableRuntimeForCollectionFallback = (sema.bindings.isCollectionExpr(receiverExpr)
-                || isIterableOrCollectionInterfaceType(nonNullReceiverType, sema: sema, interner: interner))
-            && !isConcreteCollectionLikeType(nonNullReceiverType, sema: sema, interner: interner)
+        let (nonNullReceiverType, useSequenceRuntimeForCollectionFallback, useIterableRuntimeForCollectionFallback) =
+            legacySequenceIterableReceiver(receiverExpr, sema: sema, interner: interner)
         // A real Sequence (including a Sequence-bounded type parameter)
         // cannot use the Iterable-only right reduction compatibility ABI.
         if useSequenceRuntimeForCollectionFallback
@@ -59,22 +65,17 @@ extension CallLowerer {
             case "none": runtimeCallee = "kk_sequence_none"
             case "requireNoNulls": runtimeCallee = "kk_sequence_requireNoNulls"
             case "plus":
-                if let firstArg = args.first {
-                    let argType = sema.types.makeNonNullable(
-                        sema.bindings.exprTypes[firstArg.expr] ?? sema.types.anyType
-                    )
-                    runtimeCallee = (sema.bindings.isCollectionExpr(firstArg.expr)
-                        || isSequenceLikeType(argType, sema: sema, interner: interner)
-                        || isIterableOrCollectionInterfaceType(argType, sema: sema, interner: interner)
-                        || isConcreteCollectionLikeType(argType, sema: sema, interner: interner))
-                        ? "kk_sequence_plus"
-                        : "kk_sequence_plus_element"
-                } else {
-                    runtimeCallee = "kk_sequence_plus_element"
-                }
-            case "reduceOrNull": runtimeCallee = "kk_sequence_reduceOrNull"
+                let firstArg = args[0]
+                let argType = sema.types.makeNonNullable(
+                    sema.bindings.exprTypes[firstArg.expr] ?? sema.types.anyType
+                )
+                runtimeCallee = (sema.bindings.isCollectionExpr(firstArg.expr)
+                    || isSequenceLikeType(argType, sema: sema, interner: interner)
+                    || isIterableOrCollectionInterfaceType(argType, sema: sema, interner: interner)
+                    || isConcreteCollectionLikeType(argType, sema: sema, interner: interner))
+                    ? "kk_sequence_plus"
+                    : "kk_sequence_plus_element"
             case "reduceRight": runtimeCallee = "kk_sequence_reduceRight"
-            case "reduce": runtimeCallee = "kk_sequence_reduce"
             case "reduceRightIndexed": runtimeCallee = "kk_sequence_reduceRightIndexed"
             case "reduceRightOrNull": runtimeCallee = "kk_sequence_reduceRightOrNull"
             case "reduceRightIndexedOrNull": runtimeCallee = "kk_sequence_reduceRightIndexedOrNull"
@@ -115,16 +116,8 @@ extension CallLowerer {
         instructions: inout [KIRInstruction]
     ) -> KIRExprID? {
         guard args.isEmpty, !isSourceBackedTerminalCall else { return nil }
-        let receiverType = sema.bindings.exprTypes[receiverExpr] ?? sema.types.anyType
-        let nonNullReceiverType = sema.types.makeNonNullable(receiverType)
-        let useSequenceRuntimeForTerminalFallback = isSequenceLikeType(
-                nonNullReceiverType,
-                sema: sema,
-                interner: interner
-            )
-        let useIterableRuntimeForTerminalFallback = (sema.bindings.isCollectionExpr(receiverExpr)
-            || isIterableOrCollectionInterfaceType(nonNullReceiverType, sema: sema, interner: interner))
-            && !isConcreteCollectionLikeType(nonNullReceiverType, sema: sema, interner: interner)
+        let (_, useSequenceRuntimeForTerminalFallback, useIterableRuntimeForTerminalFallback) =
+            legacySequenceIterableReceiver(receiverExpr, sema: sema, interner: interner)
         if useSequenceRuntimeForTerminalFallback || useIterableRuntimeForTerminalFallback {
             let toListID = interner.intern("toList")
             let firstID = interner.intern("first")

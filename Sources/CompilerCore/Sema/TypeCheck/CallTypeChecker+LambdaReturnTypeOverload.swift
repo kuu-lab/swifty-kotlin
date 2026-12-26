@@ -1485,51 +1485,36 @@ extension CallTypeChecker {
             }
             return true
         }
+        func lambdaParameterType(of candidate: SymbolID, at argIndex: Int) -> TypeID? {
+            guard let signature = sema.symbols.functionSignature(for: candidate) else {
+                return nil
+            }
+            return lambdaParameterTypeForArgument(
+                at: argIndex,
+                args: args,
+                callRange: callRange,
+                in: signature,
+                ctx: ctx
+            )
+        }
+        func takesFunction(_ candidate: SymbolID, at argIndex: Int) -> Bool? {
+            lambdaParameterType(of: candidate, at: argIndex).map {
+                isFunctionTypeLike($0, sema: sema)
+            }
+        }
+
         let lambdaShapeIndices = emptyLambdaIndices.filter { argIndex in
             let hasFunctionCandidate = narrowed.contains { candidate in
-                guard let signature = sema.symbols.functionSignature(for: candidate),
-                      let parameterType = lambdaParameterTypeForArgument(
-                              at: argIndex,
-                              args: args,
-                              callRange: callRange,
-                              in: signature,
-                              ctx: ctx
-                          )
-                else {
-                    return false
-                }
-                return isFunctionTypeLike(parameterType, sema: sema)
+                takesFunction(candidate, at: argIndex) == true
             }
             let hasNonFunctionCandidate = narrowed.contains { candidate in
-                guard let signature = sema.symbols.functionSignature(for: candidate),
-                      let parameterType = lambdaParameterTypeForArgument(
-                              at: argIndex,
-                              args: args,
-                              callRange: callRange,
-                              in: signature,
-                              ctx: ctx
-                          )
-                else {
-                    return false
-                }
-                return !isFunctionTypeLike(parameterType, sema: sema)
+                takesFunction(candidate, at: argIndex) == false
             }
             return hasFunctionCandidate && hasNonFunctionCandidate
         }
         let lambdaShapeNarrowed = narrowed.filter { candidate in
             lambdaShapeIndices.allSatisfy { argIndex in
-                guard let signature = sema.symbols.functionSignature(for: candidate),
-                      let parameterType = lambdaParameterTypeForArgument(
-                              at: argIndex,
-                              args: args,
-                              callRange: callRange,
-                              in: signature,
-                              ctx: ctx
-                          )
-                else {
-                    return false
-                }
-                return isFunctionTypeLike(parameterType, sema: sema)
+                takesFunction(candidate, at: argIndex) == true
             }
         }
         if !lambdaShapeNarrowed.isEmpty,
@@ -1543,14 +1528,7 @@ extension CallTypeChecker {
         }
         let nullProducerNarrowed = narrowed.filter { candidate in
             nullOnlyLambdaIndices.allSatisfy { argIndex in
-                guard let signature = sema.symbols.functionSignature(for: candidate),
-                      let parameterType = lambdaParameterTypeForArgument(
-                              at: argIndex,
-                              args: args,
-                              callRange: callRange,
-                              in: signature,
-                              ctx: ctx
-                          ),
+                guard let parameterType = lambdaParameterType(of: candidate, at: argIndex),
                       case let .functionType(functionType) = sema.types.kind(
                           of: sema.types.makeNonNullable(parameterType)
                       )

@@ -17,6 +17,9 @@ struct ComparatorNamedArgumentResolutionTests {
             public external fun <T> Comparator<T>.thenByDescending(selector: (T) -> Comparable<*>?): Comparator<T>
             public external fun <T, K> Comparator<T>.thenBy(comparator: Comparator<in K>, selector: (T) -> K): Comparator<T>
             public external fun <T, K> Comparator<T>.thenByDescending(comparator: Comparator<in K>, selector: (T) -> K): Comparator<T>
+            public external fun <T> Comparator<T>.thenComparator(comparison: (T, T) -> Int): Comparator<T>
+            public external fun <T> Comparator<T>.thenDescending(comparator: (T, T) -> Int): Comparator<T>
+            public external infix fun <T> Comparator<T>.thenDescending(comparator: Comparator<in T>): Comparator<T>
             """.utf8), origin: .bundledStdlib)
         return ctx
     }
@@ -72,5 +75,68 @@ struct ComparatorNamedArgumentResolutionTests {
             count += 1
         }
         #expect(count == 4)
+    }
+
+    @Test func comparisonCallbacksRejectUnknownNamedArguments() throws {
+        let ctx = context("""
+            fun a(c: Comparator<Int>) = c.thenComparator(bogus = { x, y -> 0 })
+            fun b(c: Comparator<Int>?) = c?.thenDescending(bogus = { x, y -> 0 })
+            """)
+        try? runSema(ctx)
+        #expect(ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0002" }.count == 2)
+    }
+
+    @Test(arguments: [false, true])
+    func namedComparisonCallbacksAndComparatorObjectsUseTheirDeclarations(aliased: Bool) throws {
+        var source = """
+            fun compare(x: Int, y: Int): Int = x-y
+            fun a(c: Comparator<Int>) = c.thenComparator(comparison = { x, y -> x-y })
+            fun b(c: Comparator<Int>?) = c?.thenDescending(comparator = { x, y -> x-y })
+            fun c(c: Comparator<Int>) = c.thenComparator(comparison = ::compare)
+            fun d(c: Comparator<Int>?) = c?.thenDescending(comparator = ::compare)
+            fun e(c: Comparator<Int>, k: Comparator<Int>) = c.thenDescending(comparator = k)
+            fun f(c: Comparator<Int>?, k: Comparator<Int>) = c?.thenDescending(comparator = k)
+            fun g(c: Comparator<Int>) = c.thenComparator { x, y -> x-y }
+            fun h(c: Comparator<Int>) = c.thenDescending { x, y -> x-y }
+            """
+        if aliased {
+            source = """
+                import kotlin.comparisons.thenComparator as ordinaryComparison
+                import kotlin.comparisons.thenDescending as ordinaryDescending
+
+                """ + source
+                .replacingOccurrences(of: ".thenComparator", with: ".ordinaryComparison")
+                .replacingOccurrences(of: ".thenDescending", with: ".ordinaryDescending")
+        }
+        let ctx = context(source)
+        try runSema(ctx)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        var callbackCount = 0
+        var comparatorCount = 0
+        for (index, expression) in ast.arena.exprs.enumerated() {
+            let range: SourceRange
+            switch expression {
+            case let .memberCall(_, _, _, _, r), let .safeMemberCall(_, _, _, _, r):
+                range = r
+            default: continue
+            }
+            guard ctx.sourceManager.origin(of: range.start.file) == .user else { continue }
+            let call = ExprID(rawValue: Int32(index))
+            let binding = try #require(sema.bindings.callBinding(for: call))
+            let callee = try #require(sema.symbols.symbol(binding.chosenCallee))
+            #expect(Array(callee.fqName.dropLast()).map(ctx.interner.resolve) == ["kotlin", "comparisons"])
+            #expect(binding.parameterMapping == [0: 0])
+            let signature = try #require(sema.symbols.functionSignature(for: binding.chosenCallee))
+            let parameter = try #require(signature.parameterTypes.first)
+            if case .functionType = sema.types.kind(of: parameter) {
+                callbackCount += 1
+            } else {
+                comparatorCount += 1
+            }
+        }
+        #expect(callbackCount == 6)
+        #expect(comparatorCount == 2)
     }
 }
