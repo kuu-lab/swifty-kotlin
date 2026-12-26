@@ -66,24 +66,11 @@ extension CallLowerer {
                 emitNoArgCall("__kk_emptyList", result: result, interner: interner, instructions: &instructions)
                 return result
             }
-            let packed = emitPackedCollectionFactoryArguments(
-                args: args,
-                loweredArgIDs: loweredArgIDs,
-                sema: sema,
-                arena: arena,
-                interner: interner,
-                instructions: &instructions,
-                elementFunctionType: elementFunctionType
+            return emitPackedCollectionFactoryCall(
+                "__kk_list_of", args: args, loweredArgIDs: loweredArgIDs, result: result,
+                sema: sema, arena: arena, interner: interner,
+                instructions: &instructions, elementFunctionType: elementFunctionType
             )
-            emitRuntimeCollectionFactory(
-                "__kk_list_of",
-                array: packed.array,
-                count: packed.count,
-                result: result,
-                interner: interner,
-                instructions: &instructions
-            )
-            return result
 
         case .mutableListOf, .arrayListOf:
             // Both declare a mutable result (`MutableList` / `ArrayList`), so they
@@ -103,24 +90,11 @@ extension CallLowerer {
                 )
                 return result
             }
-            let packed = emitPackedCollectionFactoryArguments(
-                args: args,
-                loweredArgIDs: loweredArgIDs,
-                sema: sema,
-                arena: arena,
-                interner: interner,
-                instructions: &instructions,
-                elementFunctionType: elementFunctionType
+            return emitPackedCollectionFactoryCall(
+                "__kk_array_list_of", args: args, loweredArgIDs: loweredArgIDs, result: result,
+                sema: sema, arena: arena, interner: interner,
+                instructions: &instructions, elementFunctionType: elementFunctionType
             )
-            emitRuntimeCollectionFactory(
-                "__kk_array_list_of",
-                array: packed.array,
-                count: packed.count,
-                result: result,
-                interner: interner,
-                instructions: &instructions
-            )
-            return result
 
         case .emptySet, .setOf, .setOfNotNull:
             if loweredArgIDs.isEmpty {
@@ -182,24 +156,11 @@ extension CallLowerer {
                 )
                 return result
             }
-            let packed = emitPackedCollectionFactoryArguments(
-                args: args,
-                loweredArgIDs: loweredArgIDs,
-                sema: sema,
-                arena: arena,
-                interner: interner,
-                instructions: &instructions,
-                elementFunctionType: elementFunctionType
+            return emitPackedCollectionFactoryCall(
+                runtimeCallee, args: args, loweredArgIDs: loweredArgIDs, result: result,
+                sema: sema, arena: arena, interner: interner,
+                instructions: &instructions, elementFunctionType: elementFunctionType
             )
-            emitRuntimeCollectionFactory(
-                runtimeCallee,
-                array: packed.array,
-                count: packed.count,
-                result: result,
-                interner: interner,
-                instructions: &instructions
-            )
-            return result
 
         case .emptyMap, .mapOf:
             if loweredArgIDs.isEmpty {
@@ -251,6 +212,29 @@ extension CallLowerer {
             )
 
         }
+    }
+
+    private func emitPackedCollectionFactoryCall(
+        _ callee: String,
+        args: [CallArgument],
+        loweredArgIDs: [KIRExprID],
+        result: KIRExprID,
+        sema: SemaModule,
+        arena: KIRArena,
+        interner: StringInterner,
+        instructions: inout [KIRInstruction],
+        elementFunctionType: FunctionType? = nil
+    ) -> KIRExprID {
+        let packed = emitPackedCollectionFactoryArguments(
+            args: args, loweredArgIDs: loweredArgIDs,
+            sema: sema, arena: arena, interner: interner,
+            instructions: &instructions, elementFunctionType: elementFunctionType
+        )
+        emitRuntimeCollectionFactory(
+            callee, array: packed.array, count: packed.count, result: result,
+            interner: interner, instructions: &instructions
+        )
+        return result
     }
 
     private func emitPackedCollectionFactoryArguments(
@@ -406,13 +390,7 @@ extension CallLowerer {
         }).first else {
             return nil
         }
-        let erasedFunctionType = FunctionType(
-            receiver: concreteFunctionType.receiver.map { _ in sema.types.anyType },
-            params: concreteFunctionType.params.map { _ in sema.types.anyType },
-            returnType: sema.types.anyType,
-            isSuspend: concreteFunctionType.isSuspend,
-            isCallableReference: concreteFunctionType.isCallableReference
-        )
+        let erasedFunctionType = concreteFunctionType.erasedForCallableValueABI(to: sema.types.anyType)
         return materializeFunctionValueArgument(
             loweredArgID: argID,
             argExprID: sourceArgExprID,
@@ -437,23 +415,11 @@ extension CallLowerer {
         instructions: inout [KIRInstruction]
     ) -> KIRExprID {
         if args.contains(where: \.isSpread) {
-            let packed = emitPackedCollectionFactoryArguments(
-                args: args,
-                loweredArgIDs: loweredArgIDs,
-                sema: sema,
-                arena: arena,
-                interner: interner,
+            return emitPackedCollectionFactoryCall(
+                spreadCallee, args: args, loweredArgIDs: loweredArgIDs, result: result,
+                sema: sema, arena: arena, interner: interner,
                 instructions: &instructions
             )
-            emitRuntimeCollectionFactory(
-                spreadCallee,
-                array: packed.array,
-                count: packed.count,
-                result: result,
-                interner: interner,
-                instructions: &instructions
-            )
-            return result
         }
 
         let intType = sema.types.intType

@@ -2030,6 +2030,22 @@ private fun caseEdgeSequenceAssociateByToRuntime() {
     println(dest[4])
 }
 
+private class SequenceKeyGroupByToPutProbe(
+    private val fail: Boolean,
+    private val backing: MutableMap<Int, MutableList<Int>> = mutableMapOf()
+) : MutableMap<Int, MutableList<Int>> by backing {
+    val snapshots = mutableListOf<List<Int>>()
+    var captured: MutableList<Int>? = null
+
+    override fun put(key: Int, value: MutableList<Int>): MutableList<Int>? {
+        snapshots.add(value.toList())
+        captured = value
+        if (fail) throw IllegalStateException("put-stop")
+        value.add(99)
+        return backing.put(key, value)
+    }
+}
+
 private fun caseEdgeSequenceAssociateWithToRuntime() {
     val src = sequenceOf(1, 2, 3)
     val dest = mutableMapOf<Int, Int>()
@@ -2039,12 +2055,42 @@ private fun caseEdgeSequenceAssociateWithToRuntime() {
     println(dest[3])
 }
 
+private fun escapeSequenceValueGroupDestination(destination: MutableMap<Int, MutableList<String>>): Int {
+    sequenceOf(1, 2).groupByTo(destination, { it }, { return it })
+    return -1
+}
+
 private fun caseEdgeSequenceGroupByToRuntime() {
+    val putProbe = SequenceKeyGroupByToPutProbe(false)
+    val putResult = sequenceOf(1, 3).groupByTo(putProbe) { it % 2 }
+    println("sequence key put=${putProbe.snapshots}:${putProbe[1]}:${putResult === putProbe}")
+    val failingPutProbe = SequenceKeyGroupByToPutProbe(true)
+    try {
+        sequenceOf(1, 3).groupByTo(failingPutProbe) { it % 2 }
+    } catch (error: IllegalStateException) {
+        println("${error.message}:${failingPutProbe.snapshots}:${failingPutProbe.captured}")
+    }
     val src = sequenceOf(1, 2, 3, 4, 5)
     val dest = mutableMapOf<String, MutableList<Int>>()
     src.groupByTo(dest) { if (it % 2 == 0) "even" else "odd" }
     println(dest["even"])
     println(dest["odd"])
+    val transformedDestination = mutableMapOf<Int, MutableList<String>>(0 to mutableListOf("seed"))
+    val transformTrace = mutableListOf<String>()
+    val transformedResult = sequenceOf(1, 2, 3).groupByTo(transformedDestination, { it % 2 }, { value ->
+        transformTrace.add("$value:${transformedDestination[value % 2]}")
+        "v$value"
+    })
+    println("sequence groupByTo=$transformedDestination:${transformedResult === transformedDestination}:$transformTrace")
+    val failedDestination = mutableMapOf<Int, MutableList<String>>()
+    try {
+        sequenceOf(1, 2).groupByTo(failedDestination, { it }, { throw IllegalStateException("value-stop") })
+    } catch (error: IllegalStateException) {
+        println("${error.message}:$failedDestination")
+    }
+    val escapedDestination = mutableMapOf<Int, MutableList<String>>()
+    val escapedValue = escapeSequenceValueGroupDestination(escapedDestination)
+    println("sequence escape=$escapedValue:$escapedDestination")
 }
 
 private fun caseEdgeSequenceMapToStringDestination() {

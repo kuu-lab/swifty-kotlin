@@ -535,6 +535,14 @@ private fun caseExplicitLocaleCasing() {
     println("i".uppercase(Locale.ROOT)); println('I'.lowercase(Locale.ROOT))
 }
 
+private fun caseExplicitLocaleTitlecase() {
+    val tr = Locale.forLanguageTag("tr")
+    val lt = Locale.forLanguageTag("lt")
+    println('i'.titlecase(locale = tr)); println('i'.titlecase(Locale.ROOT))
+    println('ǆ'.titlecase(tr)); println('ß'.titlecase(Locale.ROOT)); println('ﬀ'.titlecase(Locale.ROOT)); println('ŉ'.titlecase(Locale.ROOT)); println('İ'.titlecase(lt))
+    println('ǆ'.titlecase()); println('ß'.titlecase()); println('i'.titlecase())
+}
+
 private fun caseLocaleFormatting() {
     val japanese = Locale.forLanguageTag("ja-JP")
     checkTextRuntime(japanese.toLanguageTag(), "ja-JP")
@@ -709,6 +717,53 @@ private fun runningEscape(src: CharSequence): Int {
     src.runningReduce { a, b -> if (b == 'b') return 42 else a }
     return -1
 }
+private class BackwardReduceObserved(private var value: String, private val mode: Int): CharSequence {
+    var trace = ""
+    private var lengthReads = 0
+    override val length: Int get() {
+        val result = value.length
+        trace += "L$result;"
+        lengthReads++
+        if (lengthReads == 1) {
+            if (mode == 1) value += "z"
+            if (mode == 2) value = value.substring(0, 1)
+        } else if (mode == 3) {
+            error("second length")
+        }
+        return result
+    }
+    override fun get(index: Int): Char {
+        trace += "G$index;"
+        return value[index]
+    }
+    override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = value.substring(startIndex, endIndex)
+    fun combine(index: Int, element: Char, acc: Char): Char {
+        trace += "C$index:$element:$acc;"
+        return element
+    }
+}
+
+private fun caseBackwardReduceObserved() {
+    for (mode in 0..3) {
+        val a = BackwardReduceObserved("abc", mode)
+        try { println(a.reduceRight { element, acc -> a.combine(-1, element, acc) }) }
+        catch (e: IndexOutOfBoundsException) { println("index") }
+        println(a.trace)
+        val b = BackwardReduceObserved("abc", mode)
+        try { println(b.reduceRightOrNull { element, acc -> b.combine(-1, element, acc) }) }
+        catch (e: IndexOutOfBoundsException) { println("index") }
+        println(b.trace)
+        val c = BackwardReduceObserved("abc", mode)
+        try { println(c.reduceRightIndexed { index, element, acc -> c.combine(index, element, acc) }) }
+        catch (e: IndexOutOfBoundsException) { println("index") }
+        println(c.trace)
+        val d = BackwardReduceObserved("abc", mode)
+        try { println(d.reduceRightIndexedOrNull { index, element, acc -> d.combine(index, element, acc) }) }
+        catch (e: IndexOutOfBoundsException) { println("index") }
+        println(d.trace)
+    }
+}
+
 private fun caseCharSequenceRunningReduce() {
     val empty: CharSequence = ""
     println(empty.runningReduce { a, b -> error("empty") })
@@ -797,6 +852,7 @@ private fun caseOwnedM19MutableSequencesAndHigherOrderVariants() {
     println("abc".reduce { a, b -> if (a > b) a else b }); println("abc".reduceRight { a, b -> a })
     println("".reduceOrNull { a, b -> a }); println("abc".reduceIndexed { i, a, b -> if (i == 2) b else a })
     println("abc".reduceRightIndexed { i, a, b -> if (i == 0) a else b })
+    caseBackwardReduceObserved()
     println("abca".toSet()); println("A😀".map { it.code }); println("ab".toList())
     println("abc".all { it < 'd' }); println("abc".none { it == 'z' }); println("".none()); println("ab".count())
     println("abcde".windowed(size = 3, partialWindows = true, step = 2) { it.length })
@@ -1354,6 +1410,8 @@ fun main() {
     caseLocaleFormatting()
     println("[explicit_locale_casing]")
     caseExplicitLocaleCasing()
+    println("[explicit_locale_titlecase]")
+    caseExplicitLocaleTitlecase()
     println("[char_is_defined]")
     caseCharIsDefined()
     println("[owned_m18_concatenation_templates_and_evaluation_order]")

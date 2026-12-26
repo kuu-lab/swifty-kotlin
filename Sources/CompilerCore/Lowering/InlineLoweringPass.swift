@@ -92,13 +92,13 @@ final class InlineLoweringPass: LoweringPass {
 
     func run(module: KIRModule, ctx: KIRContext) throws {
         lambdaCaptureArgsByExpr.removeAll(keepingCapacity: true)
-        nonLocalReturnTargets = Set(module.arena.declarations.flatMap { declaration -> [KIRReturnTarget] in
-            guard case let .function(function) = declaration else { return [] }
-            return function.body.compactMap { instruction in
-                if case let .nonLocalReturn(_, target) = instruction { return target }
-                return nil
+        var targets: Set<KIRReturnTarget> = []
+        for case let .function(function) in module.arena.declarations {
+            for case let .nonLocalReturn(_, target?) in function.body {
+                targets.insert(target)
             }
-        })
+        }
+        nonLocalReturnTargets = targets
         let unitType = ctx.sema?.types.unitType
         _ = stats.takeSplit()
         let index = InlineExpansionIndex(
@@ -175,7 +175,13 @@ final class InlineLoweringPass: LoweringPass {
         var aliases: [KIRExprID: KIRExprID] = [:]
         var didExpand = false
         var nextPending: [Int: InlinePendingCall] = [:]
-        let callerBodyIndex = InlineCallerBodyIndex(body: callerBody, stats: stats)
+        var callerBodyIndex: InlineCallerBodyIndex?
+        func getCallerBodyIndex() -> InlineCallerBodyIndex {
+            if let callerBodyIndex { return callerBodyIndex }
+            let index = InlineCallerBodyIndex(body: callerBody, stats: stats)
+            callerBodyIndex = index
+            return index
+        }
         var emittedDefinedExprs = InlineDefinedExprIndex(stats: stats)
 
         for (instructionIndex, originalInstruction) in callerBody.enumerated() {
@@ -183,19 +189,19 @@ final class InlineLoweringPass: LoweringPass {
             let pendingCall = pending[instructionIndex]
             let ancestry = pendingCall?.ancestry
             var expandedSymbol: SymbolID?
-            var emittedCallAncestries: [Int: [SymbolID]] = [:]
-            var emittedCallExternalLoopAliases: [Int: [InlineLoopLabelAliases]] = [:]
+            var emittedCalls: [Int: InlinePendingCall] = [:]
             var retryInvoke = false
             defer {
                 if let ancestry {
                     for offset in outputStart ..< loweredBody.instructions.count {
                         guard case .call = loweredBody.instructions[offset] else { continue }
                         if let expandedSymbol {
-                            let path = emittedCallAncestries[offset] ?? (ancestry + [expandedSymbol])
+                            let emitted = emittedCalls[offset]
+                            let path = emitted?.ancestry ?? (ancestry + [expandedSymbol])
                             if budget.consumeWork(path.count, arena: module.arena) {
                                 nextPending[offset] = InlinePendingCall(
                                     ancestry: path,
-                                    externalLoopAliases: emittedCallExternalLoopAliases[offset]
+                                    externalLoopAliases: emitted?.externalLoopAliases
                                         ?? pendingCall?.externalLoopAliases
                                         ?? []
                                 )
@@ -235,7 +241,7 @@ final class InlineLoweringPass: LoweringPass {
                    argExpr: callableExpr,
                    arena: module.arena,
                    allFunctionsBySymbol: index.allFunctionsBySymbol,
-                   callerBodyIndex: callerBodyIndex,
+                   callerBodyIndex: getCallerBodyIndex(),
                    ctx: ctx
                )
             {
@@ -293,9 +299,7 @@ final class InlineLoweringPass: LoweringPass {
                     var callIndex = 0
                     for instruction in reroutedInstructions {
                         if case .call = instruction {
-                            let call = calls[callIndex]
-                            emittedCallAncestries[loweredBody.instructions.count] = call.ancestry
-                            emittedCallExternalLoopAliases[loweredBody.instructions.count] = call.externalLoopAliases
+                            emittedCalls[loweredBody.instructions.count] = calls[callIndex]
                             callIndex += 1
                         }
                         loweredBody.append(instruction)
@@ -383,7 +387,7 @@ final class InlineLoweringPass: LoweringPass {
                 allFunctionsBySymbol: index.allFunctionsBySymbol,
                 module: module,
                 ctx: ctx,
-                callerBodyIndex: callerBodyIndex,
+                callerBodyIndex: getCallerBodyIndex(),
                 calleeFacts: calleeFacts,
                 labels: &labels,
                 expansionBudget: budget,
@@ -473,8 +477,9 @@ final class InlineLoweringPass: LoweringPass {
                         }
                     default:
                         if let callPath {
-                            emittedCallAncestries[loweredBody.instructions.count] = callPath
-                            emittedCallExternalLoopAliases[loweredBody.instructions.count] = callAliases ?? []
+                            emittedCalls[loweredBody.instructions.count] = InlinePendingCall(
+                                ancestry: callPath, externalLoopAliases: callAliases ?? []
+                            )
                         }
                         loweredBody.append(expandedInstruction)
                     }
@@ -494,9 +499,7 @@ final class InlineLoweringPass: LoweringPass {
                 }
                 for instruction in filtered {
                     if case .call = instruction {
-                        let call = calls[callIndex]
-                        emittedCallAncestries[loweredBody.instructions.count] = call.ancestry
-                        emittedCallExternalLoopAliases[loweredBody.instructions.count] = call.externalLoopAliases
+                        emittedCalls[loweredBody.instructions.count] = calls[callIndex]
                         callIndex += 1
                     }
                     loweredBody.append(instruction)

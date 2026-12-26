@@ -460,6 +460,14 @@ final class DeclTypeChecker {
             )
         }
 
+        if property.delegateExpression != nil {
+            diagnostics.error(
+                "KSWIFTK-SEMA-LATEINIT",
+                "'lateinit' modifier is not allowed on delegated properties.",
+                range: property.range
+            )
+        }
+
         switch sema.types.kind(of: finalPropertyType) {
         case let .stringStruct(nullability), let .nothing(nullability), let .any(nullability):
             if nullability == .nullable {
@@ -482,6 +490,13 @@ final class DeclTypeChecker {
         case let .classType(classType):
             if classType.nullability == .nullable {
                 emitLateinitMustBeNonNullDiagnostic(for: property, diagnostics: diagnostics)
+            }
+            if sema.symbols.symbol(classType.classSymbol)?.flags.contains(.valueType) == true {
+                diagnostics.error(
+                    "KSWIFTK-SEMA-LATEINIT",
+                    "'lateinit' is not allowed on property types that are value classes.",
+                    range: property.range
+                )
             }
         case .typeParam:
             // As with local storage, an unmarked type parameter is not

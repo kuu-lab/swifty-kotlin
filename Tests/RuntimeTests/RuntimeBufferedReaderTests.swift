@@ -122,7 +122,7 @@ struct RuntimeBufferedReaderTests {
         let expected = ["a", "b", "", "日本語"]
         let file = try makeTempFile(contents: content)
         defer { try? FileManager.default.removeItem(at: file) }
-        let buffered = RuntimeBufferedReaderBox(fileHandle: try FileHandle(forReadingFrom: file), chunkSize: 4)
+        let buffered = RuntimeBufferedReaderBox(inputStream: RuntimeInputStreamBox(data: try Data(contentsOf: file)), chunkSize: 4)
         let inMemory = RuntimeBufferedReaderBox(data: Data(content.utf8))
         for reader in [buffered, inMemory] {
             for line in expected { #expect(reader.readLine() == line) }
@@ -467,7 +467,7 @@ struct RuntimeBufferedReaderTests {
         let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: file) }
         try data.write(to: file)
-        for reader in [RuntimeBufferedReaderBox(fileHandle: try FileHandle(forReadingFrom: file), chunkSize: 2), RuntimeBufferedReaderBox(data: data)] {
+        for reader in [RuntimeBufferedReaderBox(inputStream: RuntimeInputStreamBox(data: try Data(contentsOf: file)), chunkSize: 2), RuntimeBufferedReaderBox(data: data)] {
             #expect((0 ..< 6).map { _ in reader.read() } == [0x41, 0xE9, 0xE2, 0x82, -1, -1])
             reader.close()
             #expect(reader.readLines().isEmpty)
@@ -480,13 +480,13 @@ struct RuntimeBufferedReaderTests {
         return url
     }
 
-    /// Fixture replacement for the removed `kk_path_bufferedReader` (CLEANUP-STUB-115):
-    /// opens `path` directly and boxes the result exactly as that cdecl did.
+    /// Fixture replacement for the removed `kk_path_bufferedReader` (CLEANUP-STUB-115).
+    /// Load the file, then use the production input-stream reader path.
     private func openBufferedReader(_ path: String, bufferSize: Int = 8192, outThrown: inout Int) -> Int {
         outThrown = 0
         do {
-            let fileHandle = try FileHandle(forReadingFrom: URL(fileURLWithPath: path))
-            return registerRuntimeObject(RuntimeBufferedReaderBox(fileHandle: fileHandle, chunkSize: bufferSize))
+            let data = try Data(contentsOf: URL(fileURLWithPath: path))
+            return registerRuntimeObject(RuntimeBufferedReaderBox(inputStream: RuntimeInputStreamBox(data: data), chunkSize: bufferSize))
         } catch {
             outThrown = runtimeAllocateThrowable(message: "IOException: \(error.localizedDescription)")
             return 0

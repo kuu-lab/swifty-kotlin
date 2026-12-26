@@ -137,23 +137,15 @@ public class {{T}}Buffer private constructor(
     public fun slice(): {{T}}Buffer = {{T}}Buffer(longs, start + currentPosition, remaining(), readOnly)
 //@ end
 
-    public fun duplicate(): {{T}}Buffer {
-//@ only Int
-        val result = {{T}}Buffer(ints, start, extent, readOnly)
-//@ else
-        val result = {{T}}Buffer(longs, start, extent, readOnly)
-//@ end
-        result.currentPosition = currentPosition
-        result.currentLimit = currentLimit
-        result.currentMark = currentMark
-        return result
-    }
+    public fun duplicate(): {{T}}Buffer = copyView(readOnly)
 
-    public fun asReadOnlyBuffer(): {{T}}Buffer {
+    public fun asReadOnlyBuffer(): {{T}}Buffer = copyView(true)
+
+    private fun copyView(asReadOnly: Boolean): {{T}}Buffer {
 //@ only Int
-        val result = {{T}}Buffer(ints, start, extent, true)
+        val result = {{T}}Buffer(ints, start, extent, asReadOnly)
 //@ else
-        val result = {{T}}Buffer(longs, start, extent, true)
+        val result = {{T}}Buffer(longs, start, extent, asReadOnly)
 //@ end
         result.currentPosition = currentPosition
         result.currentLimit = currentLimit
