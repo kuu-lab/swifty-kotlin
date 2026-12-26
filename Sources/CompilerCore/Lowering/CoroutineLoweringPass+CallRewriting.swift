@@ -536,32 +536,49 @@ extension CoroutineLoweringPass {
             return true
         }
 
-        var propagated = true
+        // With neither direct symbol evidence nor an ambiguous seed, no
+        // propagation edge can introduce evidence.
+        guard !symbolByExprRaw.isEmpty || !ambiguousSymbolExprRaws.isEmpty else {
+            return symbolByExprRaw
+        }
+
+        // Keep the first propagation round in the original body order.
+        // Eligibility is independent of the changing symbol/ambiguity maps,
+        // so retain that exact ordered edge list for subsequent rounds
+        // instead of resolving every call name and rescanning inert KIR.
+        var edges: [(from: KIRExprID, to: KIRExprID)] = []
+        var propagated = false
+        for instruction in function.body {
+            let edge: (from: KIRExprID, to: KIRExprID)
+            switch instruction {
+            case let .copy(from, to):
+                edge = (from, to)
+            case let .call(_, callee, arguments, result, _, _, _, _):
+                let name = interner.resolve(callee)
+                guard callee == callableRefTagFunctionCallee
+                    || name.hasPrefix("kk_function_create_")
+                    || name == "kk_suspend_function_create"
+                    || name == "kk_function_value_fn_ptr",
+                      let result,
+                      let callableExpr = arguments.first
+                else {
+                    continue
+                }
+                edge = (callableExpr, result)
+            default:
+                continue
+            }
+            edges.append(edge)
+            if propagateSymbol(from: edge.from, to: edge.to) {
+                propagated = true
+            }
+        }
 
         while propagated {
             propagated = false
-            for instruction in function.body {
-                switch instruction {
-                case let .copy(from, to):
-                    if propagateSymbol(from: from, to: to) {
-                        propagated = true
-                    }
-                case let .call(_, callee, arguments, result, _, _, _, _):
-                    let name = interner.resolve(callee)
-                    guard callee == callableRefTagFunctionCallee
-                        || name.hasPrefix("kk_function_create_")
-                        || name == "kk_suspend_function_create"
-                        || name == "kk_function_value_fn_ptr",
-                          let result,
-                          let callableExpr = arguments.first
-                    else {
-                        continue
-                    }
-                    if propagateSymbol(from: callableExpr, to: result) {
-                        propagated = true
-                    }
-                default:
-                    continue
+            for edge in edges {
+                if propagateSymbol(from: edge.from, to: edge.to) {
+                    propagated = true
                 }
             }
         }

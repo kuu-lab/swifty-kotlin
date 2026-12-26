@@ -158,6 +158,26 @@ struct FunctionParameterDefaultArgumentTests {
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
+    @Test
+    func anonymousFunctionsRejectParameterDefaultsButNamedLocalFunctionsAllowThem() throws {
+        let source = """
+        val f = fun(x: Int = 1): Int = x
+        val g = fun(x: Int = 2) = x
+        val multiple = fun(x: Int = 3, y: String = "x"): Int = x
+        val normal = fun(x: Int): Int = x
+        fun use(): Int {
+            fun local(x: Int = 4): Int = x
+            return local()
+        }
+        @Suppress("ANONYMOUS_FUNCTION_PARAMETER_WITH_DEFAULT_VALUE")
+        val suppressed = fun(x: Int = 5): Int = x
+        """
+        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)], includeStdlib: false)
+        let errors = ctx.errorDiagnostics
+        #expect(errors.count == 4)
+        #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-ANONYMOUS-DEFAULT-VALUE" })
+    }
+
     // The issue's unparenthesized reproducer binds g and leaves required f missing in Kotlin.
     @Test
     func rejectsInvalidCalls() throws {

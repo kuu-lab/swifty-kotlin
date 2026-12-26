@@ -79,7 +79,11 @@ struct NativePlatformFallbackCodegenTests {
                 println(kotlin.native.Platform.osFamily == OsFamily.UNKNOWN)
                 println(platform.cpuArchitecture == CpuArchitecture.UNKNOWN)
                 println(Platform.memoryModel == MemoryModel.EXPERIMENTAL)
-                println(Platform.getAvailableProcessors() > 0)
+                try {
+                    println(Platform.getAvailableProcessors() > 0)
+                } catch (e: IllegalStateException) {
+                    println(e.message)
+                }
             }
             """
         }
@@ -106,6 +110,23 @@ struct NativePlatformFallbackCodegenTests {
 #if arch(arm64) || arch(x86_64)
             let expected = mode == "none" ? "" : "true\ntrue\nfalse\nfalse\ntrue\ntrue\n"
             #expect(result.stdout == expected)
+            if mode != "none" {
+                let prefix = "true\ntrue\nfalse\nfalse\ntrue\n"
+                for (value, suffix) in [
+                    ("7", "true"),
+                    ("0", "Available processors has incorrect environment override: 0"),
+                    ("-1", "Available processors has incorrect environment override: -1"),
+                    ("invalid", "Available processors has incorrect environment override: invalid"),
+                    ("2147483648", "Available processors has incorrect environment override: 2147483648"),
+                ] {
+                    let overridden = try CommandRunner.run(
+                        executable: outputPath, arguments: [],
+                        environmentOverrides: ["KOTLIN_NATIVE_AVAILABLE_PROCESSORS": value]
+                    )
+                    #expect(overridden.exitCode == 0, "\(overridden.stderr)")
+                    #expect(overridden.stdout == prefix + suffix + "\n")
+                }
+            }
 #else
             Issue.record("Add host expectations for this architecture")
 #endif

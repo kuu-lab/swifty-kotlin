@@ -598,30 +598,19 @@ extension ExprLowerer {
 
             let effectiveReturnValue = returnValue
                 ?? (returnsFromConstructor ? driver.ctx.activeImplicitReceiverExprID() : nil)
-            if let returnValue = effectiveReturnValue {
-                if let outerLambdaTarget {
-                    instructions.append(.nonLocalReturn(returnValue, target: outerLambdaTarget))
-                } else if label == nil || targetsFunction, driver.ctx.currentLambdaAllowsNonLocalReturn {
-                    instructions.append(.nonLocalReturn(returnValue, target: driver.ctx.nonLocalReturnTarget.map(KIRReturnTarget.function)))
-                } else {
-                    inlineAllEnclosingFinallyBlocks(
-                        ast: ast, sema: sema, arena: arena, interner: interner,
-                        propertyConstantInitializers: propertyConstantInitializers,
-                        instructions: &instructions
-                    )
-                    instructions.append(.returnValue(returnValue))
-                }
+            if let outerLambdaTarget {
+                instructions.append(.nonLocalReturn(effectiveReturnValue, target: outerLambdaTarget))
+            } else if label == nil || targetsFunction, driver.ctx.currentLambdaAllowsNonLocalReturn {
+                instructions.append(.nonLocalReturn(effectiveReturnValue, target: driver.ctx.nonLocalReturnTarget.map(KIRReturnTarget.function)))
             } else {
-                if let outerLambdaTarget {
-                    instructions.append(.nonLocalReturn(nil, target: outerLambdaTarget))
-                } else if label == nil || targetsFunction, driver.ctx.currentLambdaAllowsNonLocalReturn {
-                    instructions.append(.nonLocalReturn(nil, target: driver.ctx.nonLocalReturnTarget.map(KIRReturnTarget.function)))
+                inlineAllEnclosingFinallyBlocks(
+                    ast: ast, sema: sema, arena: arena, interner: interner,
+                    propertyConstantInitializers: propertyConstantInitializers,
+                    instructions: &instructions
+                )
+                if let returnValue = effectiveReturnValue {
+                    instructions.append(.returnValue(returnValue))
                 } else {
-                    inlineAllEnclosingFinallyBlocks(
-                        ast: ast, sema: sema, arena: arena, interner: interner,
-                        propertyConstantInitializers: propertyConstantInitializers,
-                        instructions: &instructions
-                    )
                     instructions.append(.returnUnit)
                 }
             }

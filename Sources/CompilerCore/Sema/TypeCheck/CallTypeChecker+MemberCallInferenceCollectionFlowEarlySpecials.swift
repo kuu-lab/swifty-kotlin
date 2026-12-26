@@ -10,6 +10,16 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
         let hasMutableListPredicateArgument = args.count == 1
             && (ast.arena.expr(args[0].expr)?.isLambdaOrCallableRef ?? false)
             && (!sema.requiresResolvedLibraryCalls || args[0].label == nil)
+        if isMutableListReceiver, isMutableListPredicateName,
+           hasMutableListPredicateArgument, !safeCall,
+           hasDeclaredBundledExtensionForRecovery(locals: locals)
+        {
+            // Real predicate extensions own contextual typing, named labels,
+            // ordinary overload priority and the non-inline return boundary.
+            // Retain the bare/safe and element-collection compatibility paths.
+            didReturnNil = true
+            return nil
+        }
         let isJVMSequencedCollectionMember = driver.compilationContext?.options.emit.isJVM == true
             && (calleeName == knownNames.removeFirst || calleeName == knownNames.removeLast)
         if isMutableListReceiver,
@@ -61,6 +71,12 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 resultType = elementType
             case knownNames.removeFirstOrNull where args.isEmpty,
                  knownNames.removeLastOrNull where args.isEmpty:
+                if !safeCall, hasDeclaredBundledExtensionForRecovery(locals: locals) {
+                    // A real source extension belongs to the ordinary lexical
+                    // declaration tier, including same-named user extensions.
+                    didReturnNil = true
+                    return nil
+                }
                 bound = bindBundledListSourceFunction(
                     typeArguments: mutableSourceArguments,
                     requireMutableListReceiver: true
@@ -91,6 +107,12 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 }
                 resultType = sema.types.booleanType
             case knownNames.reverse where args.isEmpty:
+                if !safeCall, hasDeclaredBundledExtensionForRecovery(locals: locals) {
+                    // A real source extension belongs to the ordinary lexical
+                    // declaration tier, including same-named user extensions.
+                    didReturnNil = true
+                    return nil
+                }
                 bound = bindBundledListSourceFunction(
                     typeArguments: mutableSourceArguments,
                     requireMutableListReceiver: true
@@ -151,6 +173,17 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 didReturnNil = true
                 return nil
             }
+            if !safeCall,
+               receiverClassifier.isArrayLikeType(nonNullOtherType),
+               hasDeclaredBundledExtensionForRecovery(locals: locals)
+            {
+                // An actual declaration resolver distinguishes Array<out R>
+                // from Iterable<R> and rejects primitive/nullable RHS shape,
+                // invalid labels, arity or transforms. Do not select the first
+                // same-arity source declaration using only the member name.
+                didReturnNil = true
+                return nil
+            }
             let otherMatchesBundledShape = nonNullOtherType == sema.types.anyType
                 || checker.typeContainsErrorType(nonNullOtherType, sema: sema)
                 || driver.helpers.allNominalSymbols(
@@ -167,29 +200,19 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             if !otherMatchesBundledShape {
                 return nil
             }
-            if args.count >= 2 {
+            if args.count >= 2, ast.arena.expr(args[1].expr)?.isLambdaOrCallableRef != true {
                 let transformExpr = args[1].expr
-                let transformIsFunctionLiteral = ast.arena.expr(transformExpr)?.isLambdaOrCallableRef ?? false
-                let boundTransformType = sema.bindings.exprTypes[transformExpr]
-                    ?? (transformIsFunctionLiteral
-                        ? nil
-                        : driver.inferExpr(transformExpr, ctx: ctx, locals: &locals))
-                let transformMatchesBundledShape: Bool
-                if transformIsFunctionLiteral {
-                    transformMatchesBundledShape = true
-                } else if let boundTransformType {
-                    let nonNullTransform = sema.types.makeNonNullable(boundTransformType)
-                    if case .functionType = sema.types.kind(of: nonNullTransform) {
-                        transformMatchesBundledShape = true
-                    } else {
-                        transformMatchesBundledShape = nonNullTransform == sema.types.anyType
-                            || checker.typeContainsErrorType(nonNullTransform, sema: sema)
-                    }
-                } else {
-                    transformMatchesBundledShape = true
-                }
-                if !transformMatchesBundledShape {
-                    return nil
+                let nonNullTransform = sema.types.makeNonNullable(
+                    sema.bindings.exprTypes[transformExpr]
+                        ?? driver.inferExpr(transformExpr, ctx: ctx, locals: &locals)
+                )
+                switch sema.types.kind(of: nonNullTransform) {
+                case .functionType:
+                    break
+                default:
+                    guard nonNullTransform == sema.types.anyType
+                        || checker.typeContainsErrorType(nonNullTransform, sema: sema)
+                    else { return nil }
                 }
             }
             let otherElementType = checker.collectionArgumentElementType(otherType, sema: sema, interner: interner)
@@ -294,6 +317,20 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
     func inferGenericOnEachSpecial(locals: inout LocalBindings) -> TypeID? {
         if isSourceBackedGenericOnEach {
             guard args.count == 1 else {
+                didReturnNil = true
+                return nil
+            }
+            // A named callback value has a fixed function type. For a real
+            // Set source declaration, ordinary resolution must check its
+            // parameter/return constraints and lexical overloads instead of
+            // assigning a contextual type and unconditionally binding by name.
+            if isSetReceiver, !safeCall,
+               case .nameRef = ast.arena.expr(args[0].expr),
+               resolveClassTypeSymbol(sema.types.makeNonNullable(receiverType), sema: sema)?.symbol.fqName
+                    == knownNames.kotlinCollectionsSetFQName,
+               let declaration = bundledGenericOnEachSourceFunction(typeArgumentCount: 2),
+               !sema.symbols.isSyntheticStubSymbol(declaration)
+            {
                 didReturnNil = true
                 return nil
             }

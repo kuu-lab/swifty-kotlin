@@ -117,6 +117,17 @@ struct RuntimeCharIsJavaIdentifierPartTests {
         #expect(boolValue(kk_char_isJavaIdentifierPart(0x2160)))
     }
 
+    @Test
+    func testEnclosingMarksAreNotJavaIdentifierParts() {
+        // Unlike Mn and Mc, enclosing marks (Me) are excluded by Java.
+        for code in [0x0488, 0x0489, 0x1ABE, 0x20DD, 0x20DE, 0x20DF, 0x20E0,
+                     0x20E2, 0x20E3, 0x20E4, 0xA670, 0xA671, 0xA672] {
+            #expect(!boolValue(kk_char_isJavaIdentifierPart(code)))
+        }
+        #expect(boolValue(kk_char_isJavaIdentifierPart(0x0300))) // Mn
+        #expect(boolValue(kk_char_isJavaIdentifierPart(0x0903))) // Mc
+    }
+
     // MARK: - Non-spacing combining marks (Mn category)
 
     @Test
