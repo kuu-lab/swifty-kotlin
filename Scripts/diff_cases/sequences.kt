@@ -3674,9 +3674,9 @@ fun main() {
     caseEdgeSequenceTerminalOps()
     println("[edge_sequence_first_variants_unbounded]")
     caseEdgeSequenceFirstVariantsUnbounded()
-    println("[SequenceMapTakeLazy]")
     println("[chunked_transform_observed_cursor]")
     caseChunkedTransformObservedCursor()
+    println("[SequenceMapTakeLazy]")
     caseSequenceMapTakeLazy()
 }
 
