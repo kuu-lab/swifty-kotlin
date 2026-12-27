@@ -137,3 +137,46 @@ struct JvmStaticLoweringTests {
         #expect(rewritten.instructionLocations == locations)
     }
 }
+
+@Suite
+struct JvmOverloadsLoweringTests {
+    @Test
+    func trailingDefaultsDetermineWrapperOrder() throws {
+        let annotation = "package kotlin.jvm\nannotation class JvmOverloads"
+        let source = """
+        import kotlin.jvm.JvmOverloads
+
+        @JvmOverloads fun empty(): Int = 0
+        @JvmOverloads fun noDefaults(a: Int, b: Int): Int = a + b
+        @JvmOverloads fun interiorOnly(a: Int = 1, b: Int): Int = a + b
+        @JvmOverloads fun suffix(a: Int, b: Int = 2, c: Int = 3): Int = a + b + c
+        @JvmOverloads fun separated(a: Int = 1, b: Int, c: Int = 3): Int = a + b + c
+        @JvmOverloads fun allDefaults(a: Int = 1, b: Int = 2): Int = a + b
+        fun unannotated(a: Int = 1): Int = a
+        """
+        let context = try kirContext(from: [annotation, source], includeStdlib: false)
+        let module = try #require(context.kir)
+        let pass = JvmOverloadsLoweringPass()
+        let kirContext = makeKIRContext(from: context)
+        let cases: [(String, [Int])] = [
+            ("empty", []), ("noDefaults", []), ("interiorOnly", []), ("suffix", [2, 1]),
+            ("separated", [2]), ("allDefaults", [1, 0]), ("unannotated", [])
+        ]
+        let originals = try cases.map { entry in
+            try findKIRFunction(named: entry.0, in: module, interner: context.interner)
+        }
+        #expect(pass.shouldRun(module: module, ctx: kirContext))
+        try pass.run(module: module, ctx: kirContext)
+        let functions = findAllKIRFunctions(in: module)
+        for (original, entry) in zip(originals, cases) {
+            let wrappers = functions.filter { $0.name == original.name && $0.symbol != original.symbol }
+            #expect(wrappers.map { $0.params.count } == entry.1)
+            for wrapper in wrappers {
+                #expect(wrapper.body.contains { instruction in
+                    guard case let .call(symbol, _, _, _, _, _, _, _) = instruction else { return false }
+                    return symbol == SyntheticSymbolScheme.defaultStubSymbol(for: original.symbol)
+                })
+            }
+        }
+    }
+}
