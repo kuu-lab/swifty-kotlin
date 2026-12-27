@@ -114,7 +114,15 @@ def advisories(diff, read_file):
                 first_stdlib_addition = path, line
         if sign == "-":
             continue
-        additions.setdefault(path, set()).add(line)
+        # Only the existing wrapper-eligible paths need added-line sets.
+        # Remember ineligible paths too, without allocating a set per path
+        # (or the temporary default set per added line).
+        if path not in additions:
+            additions[path] = (set() if path.startswith("Tests/CompilerBackendTests/")
+                               and "ABI" not in path and not is_fixture_path(path) else None)
+        wrapper_lines = additions[path]
+        if wrapper_lines is not None:
+            wrapper_lines.add(line)
         if path == FFI_SMOKE and count:
             yield path, line, "Keep FFI smoke tests stdlib-independent; put stdlib integration coverage in its domain suite."
         if (path.startswith(RUNTIME_PIN_TARGETS) and "ABI" not in path
@@ -125,8 +133,7 @@ def advisories(diff, read_file):
         path, line = first_stdlib_addition
         yield path, line, f"Net stdlib opt-in growth: +{stdlib_delta}; use stdlib-free fixtures where possible."
     for path, lines in additions.items():
-        if (not path.startswith("Tests/CompilerBackendTests/") or "ABI" in path
-                or is_fixture_path(path)):
+        if lines is None:
             continue
         source = read_file(path)
         # All three wrapper expressions require this literal in raw source.

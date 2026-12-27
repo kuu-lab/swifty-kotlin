@@ -116,6 +116,49 @@ git mv Tests/CompilerBackendTests/Fixture.swift Tests/CompilerBackendTests/Renam
 git commit -q -m move
 [[ -z "$(python3 "$scripts/check_test_growth.py" HEAD^)" ]]
 
+# Added-line sets are needed only for the existing wrapper-eligible paths.
+# Preserve all earlier warnings and their order, as well as eligible reads.
+python3 -B - "$scripts" <<'PYTEST'
+import sys
+from unittest.mock import patch
+
+sys.path.insert(0, sys.argv[1])
+import check_test_growth as growth
+
+files = {
+    "Tests/CompilerBackendTests/Plain.swift": "let a = 1\nlet b = 2\n",
+    growth.FFI_SMOKE: "let ffi = fixture(includeStdlib: true)\nlet ordinary = 1\n",
+    "Tests/CompilerCoreSemaTests/Sema/Domain.swift": '#expect(callees.contains("kk_test"))\nlet foo = fixture(includeStdlib: true)\n',
+    "Tests/CompilerBackendTests/ABIContract.swift": "let abi = 1\nlet other = 2\n",
+    "Tests/CompilerBackendTests/Fixtures/Fixture.swift": "let skipped = fixture(includeStdlib: true)\nlet ignored = 1\n",
+    "Tests/CompilerBackendTests/Second.swift": "// assertKotlinOutput hidden\nlet c = 3\n",
+    "Tests/RuntimeTests/Ordinary.swift": "let runtime = 1\nlet more = 2\n",
+}
+diff = "".join(
+    f"diff --git a/{path} b/{path}\n--- /dev/null\n+++ b/{path}\n@@ -0,0 +1,{len(source.splitlines())} @@\n"
+    + "".join("+" + line + "\n" for line in source.splitlines())
+    for path, source in files.items()
+)
+reads = []
+
+def read(path):
+    reads.append(path)
+    return files[path]
+
+with patch.object(growth, "set", wraps=set, create=True) as sets:
+    warnings = list(growth.advisories(diff, read))
+assert reads == ["Tests/CompilerBackendTests/Plain.swift", "Tests/CompilerBackendTests/Second.swift"], reads
+assert [(path, line) for path, line, _ in warnings] == [
+    (growth.FFI_SMOKE, 1),
+    ("Tests/CompilerCoreSemaTests/Sema/Domain.swift", 1),
+    ("Tests/CompilerCoreSemaTests/Sema/Domain.swift", 2),
+], warnings
+assert ["Keep FFI smoke" in warnings[0][2], "Positive runtime-symbol" in warnings[1][2],
+        "Net stdlib opt-in growth: +1" in warnings[2][2]] == [True, True, True], warnings
+assert sets.call_count == 2, sets.call_count
+print("PASS retain added-line sets only for wrapper-eligible Swift paths")
+PYTEST
+
 # All wrapper patterns require the literal assertKotlinOutput. Keep source
 # reads and positive/malformed scans in the same order; skip only impossibles.
 python3 -B - "$scripts" <<'PY'
