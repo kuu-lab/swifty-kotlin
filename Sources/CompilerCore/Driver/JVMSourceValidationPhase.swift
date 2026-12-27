@@ -267,7 +267,7 @@ private struct JVMSourceGrammar {
                 try name()
                 try require(.symbol(.colon))
                 try type()
-            } while take(.symbol(.comma))
+            } while take(.symbol(.comma)) && kind != .symbol(.rParen)
             try require(.symbol(.rParen))
         }
     }
