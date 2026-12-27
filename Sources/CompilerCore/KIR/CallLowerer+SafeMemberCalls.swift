@@ -236,6 +236,7 @@ extension CallLowerer {
         if shouldLowerKClassReflectionMember(exprID, memberName: calleeStr, sema: sema, interner: interner),
            isKClassReceiverType(nonNullSafeReceiverType, sema: sema, interner: interner)
         {
+            var kclassExpr = loweredReceiverID
             let callLabel = driver.ctx.makeLoopLabel()
             let endLabel = driver.ctx.makeLoopLabel()
             instructions.append(.jumpIfNotNull(value: loweredReceiverID, target: callLabel))
@@ -245,11 +246,42 @@ extension CallLowerer {
             instructions.append(.jump(endLabel))
             instructions.append(.label(callLabel))
             let valueArgs: [KIRExprID] = calleeStr == "isInstance"
-                ? args.map { driver.lowerExpr($0.expr, shared: shared, emit: &instructions) }
+                ? args.map { argument in
+                    // A mutable local may be overwritten by this argument.
+                    // Snapshot the evaluated handle only on the nonnull arm.
+                    if precomputedReceiverID == nil,
+                       args.count == 1, argument.label == nil, !argument.isSpread,
+                       !sema.symbols.isRecordingOverloadReads,
+                       needsEvaluationOrderFreeze(receiverExpr, ast: ast, sema: sema),
+                       expressionMayMutateState(argument.expr, ast: ast),
+                       let symbol = sema.bindings.identifierSymbol(for: receiverExpr),
+                       driver.ctx.localValue(for: symbol) == loweredReceiverID,
+                       sema.bindings.exprTypes[receiverExpr] == safeReceiverType,
+                       driver.ctx.localDeclaredType(for: symbol) == safeReceiverType,
+                       arena.exprType(loweredReceiverID) == safeReceiverType,
+                       sema.types.nullability(of: safeReceiverType) == .nullable,
+                       { () -> Bool in
+                           switch sema.types.kind(of: safeReceiverType) {
+                           case .kClassType: return true
+                           case let .classType(type): return type.classSymbol == sema.types.kClassInterfaceSymbol
+                           default: return false
+                           }
+                       }(),
+                       driver.ctx.callableValueInfo(for: loweredReceiverID) == nil,
+                       arena.callableValueInfo(for: loweredReceiverID) == nil,
+                       arena.platformNullAssertMessages[loweredReceiverID] == nil,
+                       !driver.ctx.runtimeCoroutineScopeReceiverExprIDs.contains(loweredReceiverID)
+                    {
+                        let saved = arena.appendTemporary(type: safeReceiverType)
+                        instructions.append(.copy(from: loweredReceiverID, to: saved))
+                        kclassExpr = saved
+                    }
+                    return driver.lowerExpr(argument.expr, shared: shared, emit: &instructions)
+                }
                 : []
             let memberResult = lowerKClassRuntimeMemberCall(
                 exprID,
-                kclassExpr: loweredReceiverID,
+                kclassExpr: kclassExpr,
                 memberName: calleeStr,
                 valueArgs: valueArgs,
                 sema: sema,
