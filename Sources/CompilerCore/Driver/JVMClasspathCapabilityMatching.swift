@@ -3,14 +3,23 @@ extension JVMClasspathIndex {
     /// Do not materialize lazy hierarchy entries or consult plugin registries.
     func matchesClasspathCapabilityProbe(_ probe: JVMClasspathCapabilityProbe) -> Bool {
         switch probe {
-        case let .classFile(name, requiresKotlinMetadata):
+        case let .classFile(name, _):
             guard let info = classes[name] else { return false }
-            return !requiresKotlinMetadata || info.hasKotlinMetadata
+            return Self.matchesClasspathCapabilityClass(info, name: name, probe: probe)
         case let .method(owner, _, _, _):
             return classes[owner]?.methods.contains(where: {
                 Self.matchesClasspathCapabilityMethod($0, probe: probe)
             }) == true
         }
+    }
+
+    /// Match a class already retrieved from the exposed view using its lookup key.
+    static func matchesClasspathCapabilityClass(
+        _ info: JVMClassInfo, name: String, probe: JVMClasspathCapabilityProbe
+    ) -> Bool {
+        guard case let .classFile(expectedName, requiresKotlinMetadata) = probe,
+              name == expectedName else { return false }
+        return !requiresKotlinMetadata || info.hasKotlinMetadata
     }
 
     static func matchesClasspathCapabilityMethod(
