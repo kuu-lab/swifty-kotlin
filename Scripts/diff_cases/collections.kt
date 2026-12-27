@@ -3913,6 +3913,15 @@ private fun case_stdlib_kotlin_collections_ArrayDeque_ArrayDeque_n() {
     println(smallResult === smallDestination)
     println(smallResult.size)
     println(smallResult[0])
+    val exactDestination = arrayOfNulls<Int?>(deque.size)
+    println(deque.toArray(exactDestination) === exactDestination)
+    println(exactDestination.toList())
+    val emptyDeque = ArrayDeque<Int?>()
+    val oversizedEmptyDestination = arrayOf<Int?>(7, 8)
+    println(emptyDeque.toArray(oversizedEmptyDestination) === oversizedEmptyDestination)
+    println(oversizedEmptyDestination.toList())
+    val zeroDestination = arrayOfNulls<Int?>(0)
+    println(emptyDeque.toArray(zeroDestination) === zeroDestination)
 
     try {
         deque.add(-1, 0)
