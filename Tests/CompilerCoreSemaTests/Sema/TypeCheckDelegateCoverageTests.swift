@@ -9,11 +9,11 @@ struct TypeCheckDelegateCoverageTests {
         let fixture = makeTypeCheckFixture()
         let helpers = TypeCheckHelpers()
 
-        func nominalType(_ name: String, args: [TypeArg] = []) -> TypeID {
+        func nominalType(_ name: String, args: [TypeArg] = [], root: String = "kotlin") -> TypeID {
             let interned = fixture.interner.intern(name)
             let symbol = fixture.symbols.define(
                 kind: .class, name: interned,
-                fqName: [fixture.interner.intern("kotlin"), fixture.interner.intern("ranges"), interned],
+                fqName: [fixture.interner.intern(root), fixture.interner.intern("ranges"), interned],
                 declSite: nil, visibility: .public
             )
             return fixture.types.make(.classType(ClassType(classSymbol: symbol, args: args, nullability: .nonNull)))
@@ -39,7 +39,22 @@ struct TypeCheckDelegateCoverageTests {
             #expect(helpers.isRangeLikeType(type, sema: fixture.sema, interner: fixture.interner))
             #expect(helpers.isRangeInterfaceType(type, sema: fixture.sema, interner: fixture.interner))
             #expect(helpers.rangeLikeDeclaredElementType(for: type, sema: fixture.sema, interner: fixture.interner) == fixture.types.doubleType)
+            if case let .classType(classType) = fixture.types.kind(of: type) {
+                let starred = fixture.types.make(.classType(ClassType(classSymbol: classType.classSymbol, args: [.star])))
+                #expect(helpers.isRangeLikeType(starred, sema: fixture.sema, interner: fixture.interner))
+                #expect(helpers.isRangeInterfaceType(starred, sema: fixture.sema, interner: fixture.interner))
+                #expect(helpers.rangeLikeDeclaredElementType(for: starred, sema: fixture.sema, interner: fixture.interner) == nil)
+            } else {
+                Issue.record("Expected a nominal range interface type")
+            }
         }
+        for element in [fixture.types.intType, fixture.types.longType, fixture.types.uintType, fixture.types.ulongType] {
+            #expect(helpers.iterableElementType(for: element, isRangeExpr: true, sema: fixture.sema, interner: fixture.interner) == element)
+        }
+        #expect(helpers.iterableElementType(for: fixture.types.intType, isRangeExpr: true, isCharRangeExpr: true, sema: fixture.sema, interner: fixture.interner) == fixture.types.charType)
+        let foreign = nominalType("IntRange", root: "user")
+        #expect(!helpers.isRangeLikeType(foreign, sema: fixture.sema, interner: fixture.interner))
+        #expect(!helpers.isRangeInterfaceType(foreign, sema: fixture.sema, interner: fixture.interner))
         let other = nominalType("CustomRange")
         #expect(!helpers.isRangeLikeType(other, sema: fixture.sema, interner: fixture.interner))
         #expect(!helpers.isRangeInterfaceType(other, sema: fixture.sema, interner: fixture.interner))

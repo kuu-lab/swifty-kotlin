@@ -219,6 +219,29 @@ struct TypeCheckHelpers {
         }
     }
 
+    private enum DirectRangeKind {
+        case interface
+        case concrete
+    }
+
+    private func directRangeKind(
+        named name: InternedString,
+        knownNames: KnownCompilerNames
+    ) -> DirectRangeKind? {
+        switch name {
+        case knownNames.openEndRange, knownNames.closedRange, knownNames.closedFloatingPointRange:
+            return .interface
+        case knownNames.intRange, knownNames.intProgression,
+             knownNames.longRange, knownNames.longProgression,
+             knownNames.uintRange, knownNames.uintProgression,
+             knownNames.ulongRange, knownNames.ulongProgression,
+             knownNames.charRange, knownNames.charProgression:
+            return .concrete
+        default:
+            return nil
+        }
+    }
+
     func isRangeLikeType(
         _ type: TypeID,
         sema: SemaModule,
@@ -231,17 +254,7 @@ struct TypeCheckHelpers {
         guard symbol.fqName == knownNames.kotlinRangesPackageFQName + [symbol.name] else {
             return false
         }
-        switch symbol.name {
-        case knownNames.openEndRange, knownNames.closedRange, knownNames.closedFloatingPointRange,
-             knownNames.intRange, knownNames.intProgression,
-             knownNames.longRange, knownNames.longProgression,
-             knownNames.uintRange, knownNames.uintProgression,
-             knownNames.ulongRange, knownNames.ulongProgression,
-             knownNames.charRange, knownNames.charProgression:
-            return true
-        default:
-            return false
-        }
+        return directRangeKind(named: symbol.name, knownNames: knownNames) != nil
     }
 
     func rangeLikeDeclaredElementType(
@@ -372,18 +385,12 @@ struct TypeCheckHelpers {
             return false
         }
         let knownNames = KnownCompilerNames(interner: interner)
-        if symbol.fqName == knownNames.kotlinRangesPackageFQName + [symbol.name] {
-            switch symbol.name {
-            case knownNames.closedRange, knownNames.closedFloatingPointRange, knownNames.openEndRange:
-                return true
-            case knownNames.intRange, knownNames.intProgression,
-                 knownNames.longRange, knownNames.longProgression,
-                 knownNames.uintRange, knownNames.uintProgression,
-                 knownNames.ulongRange, knownNames.ulongProgression,
-                 knownNames.charRange, knownNames.charProgression:
-                return false
-            default:
-                break
+        if symbol.fqName == knownNames.kotlinRangesPackageFQName + [symbol.name],
+           let kind = directRangeKind(named: symbol.name, knownNames: knownNames)
+        {
+            switch kind {
+            case .interface: return true
+            case .concrete: return false
             }
         }
         for interface in [knownNames.closedRange, knownNames.closedFloatingPointRange, knownNames.openEndRange] {
@@ -409,17 +416,11 @@ struct TypeCheckHelpers {
         if isRangeExpr, isCharRangeExpr, iterableType == sema.types.intType {
             return sema.types.charType
         }
-        if isRangeExpr, iterableType == sema.types.intType {
-            return sema.types.intType
-        }
-        if isRangeExpr, iterableType == sema.types.longType {
-            return sema.types.longType
-        }
-        if isRangeExpr, iterableType == sema.types.uintType {
-            return sema.types.uintType
-        }
-        if isRangeExpr, iterableType == sema.types.ulongType {
-            return sema.types.ulongType
+        if isRangeExpr,
+           iterableType == sema.types.intType || iterableType == sema.types.longType
+               || iterableType == sema.types.uintType || iterableType == sema.types.ulongType
+        {
+            return iterableType
         }
         if let element = nominalRangeElementType(for: iterableType, sema: sema, interner: interner) {
             return element
