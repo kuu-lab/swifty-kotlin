@@ -1006,22 +1006,20 @@ extension CallLowerer {
                 return result
             }
         }
-        let defaultStubOwner = chosen.map { driver.callSupportLowerer.defaultStubOwnerSymbol(for: $0, sema: sema, callBinding: callBinding) }
-        if callNormalized.hasOmittedDefaultArguments,
-           let chosen,
-           let defaultStubOwner,
-           (sema.symbols.externalLinkName(for: chosen)?.isEmpty ?? true ||
-            sema.symbols.externalLinkName(for: driver.callSupportLowerer.defaultStubSymbol(for: defaultStubOwner)) != nil)
-        {
-            appendReifiedTypeTokens(
-                chosenCallee: chosen,
-                callBinding: callBinding,
-                sema: sema,
-                interner: interner,
-                arena: arena,
-                instructions: &instructions,
-                arguments: &finalArgIDs
-            )
+        let defaultStubOwner = driver.callSupportLowerer.selectedDefaultStubOwnerSymbol(
+            for: chosen, hasOmittedDefaultArguments: callNormalized.hasOmittedDefaultArguments,
+            sema: sema, callBinding: callBinding
+        )
+        appendReifiedTypeTokens(
+            chosenCallee: chosen,
+            callBinding: callBinding,
+            sema: sema,
+            interner: interner,
+            arena: arena,
+            instructions: &instructions,
+            arguments: &finalArgIDs
+        )
+        if let defaultStubOwner {
             appendDefaultMaskArguments(
                 callNormalized.defaultMaskWords,
                 sema: sema,
@@ -1033,15 +1031,6 @@ extension CallLowerer {
             let stubSym = driver.callSupportLowerer.defaultStubSymbol(for: defaultStubOwner)
             instructions.append(.call(symbol: stubSym, callee: stubName, arguments: finalArgIDs, result: result, canThrow: false))
         } else {
-            appendReifiedTypeTokens(
-                chosenCallee: chosen,
-                callBinding: callBinding,
-                sema: sema,
-                interner: interner,
-                arena: arena,
-                instructions: &instructions,
-                arguments: &finalArgIDs
-            )
             let loweredCalleeName: InternedString = if let callableInvokeCallee {
                 callableInvokeCallee
             } else if let chosen,

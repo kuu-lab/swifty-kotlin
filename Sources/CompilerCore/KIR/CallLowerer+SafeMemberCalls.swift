@@ -1159,24 +1159,20 @@ extension CallLowerer {
             }
         }
 
-        let safeDefaultStubOwner = chosen.map {
-            driver.callSupportLowerer.defaultStubOwnerSymbol(for: $0, sema: sema, callBinding: callBinding)
-        }
-        if safeNormalized.hasOmittedDefaultArguments,
-           let chosen,
-           let stubOwner = safeDefaultStubOwner,
-           (sema.symbols.externalLinkName(for: chosen)?.isEmpty ?? true ||
-            sema.symbols.externalLinkName(for: driver.callSupportLowerer.defaultStubSymbol(for: stubOwner)) != nil)
-        {
-            appendReifiedTypeTokens(
-                chosenCallee: chosen,
-                callBinding: callBinding,
-                sema: sema,
-                interner: interner,
-                arena: arena,
-                instructions: &instructions.instructions,
-                arguments: &finalArguments
-            )
+        let safeDefaultStubOwner = driver.callSupportLowerer.selectedDefaultStubOwnerSymbol(
+            for: chosen, hasOmittedDefaultArguments: safeNormalized.hasOmittedDefaultArguments,
+            sema: sema, callBinding: callBinding
+        )
+        appendReifiedTypeTokens(
+            chosenCallee: chosen,
+            callBinding: callBinding,
+            sema: sema,
+            interner: interner,
+            arena: arena,
+            instructions: &instructions.instructions,
+            arguments: &finalArguments
+        )
+        if let stubOwner = safeDefaultStubOwner {
             var effectiveMasks = safeNormalized.defaultMaskWords
             if isSuperCall, !effectiveMasks.isEmpty {
                 if effectiveMasks.count > 1 {
@@ -1203,15 +1199,6 @@ extension CallLowerer {
                 isSuperCall: isSuperCall
             ))
         } else {
-            appendReifiedTypeTokens(
-                chosenCallee: chosen,
-                callBinding: callBinding,
-                sema: sema,
-                interner: interner,
-                arena: arena,
-                instructions: &instructions.instructions,
-                arguments: &finalArguments
-            )
             // Matches emitMemberCallInstruction's computation exactly
             // (CallLowerer+MemberCallEmission.swift) — isCollectionHOFLambdaExpr
             // is a narrow Sema-set flag for collection HOFs, not a general "is this
