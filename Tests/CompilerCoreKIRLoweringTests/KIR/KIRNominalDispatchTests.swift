@@ -361,6 +361,77 @@ struct KIRInterfacePropertyDispatchTests {
 
 #if canImport(Testing)
 @Suite struct VirtualDispatchRouteTests {
+    @Test
+    func pluginMemberLookupAndEmissionRetainDispatchSelection() throws {
+        let fixture = makeKIRDirectLoweringFixture()
+        let symbols = fixture.symbols
+        let types = fixture.types
+        let iface = defineSemanticSymbol(in: fixture, kind: .interface, fqName: ["PluginInterface"])
+        let base = defineSemanticSymbol(in: fixture, kind: .class, fqName: ["PluginBase"], flags: [.openType])
+        let leaf = defineSemanticSymbol(in: fixture, kind: .class, fqName: ["PluginLeaf"])
+        let requirement = defineSemanticSymbol(in: fixture, kind: .function, fqName: ["PluginInterface", "write"])
+        let inherited = defineSemanticSymbol(in: fixture, kind: .function, fqName: ["PluginBase", "write"])
+        let direct = defineSemanticSymbol(in: fixture, kind: .function, fqName: ["PluginLeaf", "direct"])
+        for (symbol, owner) in [(requirement, iface), (inherited, base), (direct, leaf)] {
+            symbols.setParentSymbol(owner, for: symbol)
+        }
+        symbols.setDirectSupertypes([base, iface], for: leaf)
+        symbols.setFunctionSignature(FunctionSignature(parameterTypes: [types.intType], returnType: types.unitType), for: requirement)
+        symbols.setFunctionSignature(FunctionSignature(parameterTypes: [], returnType: types.intType), for: inherited)
+
+        func lookup() -> SymbolID? {
+            fixture.driver.findPluginMethodSymbol(
+                on: leaf, named: "write", arity: 1, sema: fixture.sema, interner: fixture.interner
+            )
+        }
+        #expect(lookup() == requirement)
+        symbols.setFunctionSignature(FunctionSignature(parameterTypes: [types.intType], returnType: types.intType), for: inherited)
+        #expect(lookup() == inherited)
+
+        symbols.setNominalLayout(NominalLayout(
+            objectHeaderWords: 1, instanceFieldCount: 0, instanceSizeWords: 1,
+            vtableSlots: [requirement: 3], itableSlots: [requirement: 5], superClass: nil
+        ), for: iface)
+        symbols.setNominalLayout(NominalLayout(
+            objectHeaderWords: 1, instanceFieldCount: 0, instanceSizeWords: 1,
+            vtableSlots: [inherited: 7, direct: 9], itableSlots: [:], superClass: base
+        ), for: leaf)
+        let linkName = "pluginExternalProbe"
+        symbols.setExternalLinkName(linkName, for: direct)
+        let receiverType = types.make(.classType(ClassType(classSymbol: leaf, args: [], nullability: .nonNull)))
+        let receiver = fixture.kirArena.appendTemporary(type: receiverType)
+        let argument = fixture.kirArena.appendTemporary(type: types.intType)
+        let interfaceID = RuntimeTypeCheckToken.stableNominalTypeID(
+            symbol: iface, sema: fixture.sema, interner: fixture.interner
+        )
+        let cases: [(method: SymbolID, dispatch: KIRDispatchKind?, returnType: TypeID)] = [
+            (requirement, .itableDynamic(interfaceTypeID: interfaceID, methodSlot: 3), types.unitType),
+            (inherited, .vtable(slot: 7), types.intType),
+            (direct, nil, types.intType),
+        ]
+        for entry in cases {
+            var instructions: [KIRInstruction] = []
+            let result = fixture.driver.emitPluginMemberCall(
+                receiver: receiver, receiverNominalSymbol: leaf, methodSymbol: entry.method,
+                arguments: [argument], returnType: entry.returnType, sema: fixture.sema,
+                arena: fixture.kirArena, interner: fixture.interner, instructions: &instructions
+            )
+            #expect((result == nil) == (entry.returnType == types.unitType))
+            if let dispatch = entry.dispatch {
+                let name = try #require(symbols.symbol(entry.method)?.name)
+                #expect(instructions == [.virtualCall(
+                    symbol: entry.method, callee: name, receiver: receiver, arguments: [argument],
+                    result: result, canThrow: false, dispatch: dispatch
+                )])
+            } else {
+                #expect(instructions == [.call(
+                    symbol: entry.method, callee: fixture.interner.intern(linkName),
+                    arguments: [receiver, argument], result: result, canThrow: false
+                )])
+            }
+        }
+    }
+
     @Test(arguments: ["Job", "Deferred"])
     func opaqueCoroutineCompletionUsesDirectCall(receiverName: String) {
         let fixture = makeKIRDirectLoweringFixture()
