@@ -40,16 +40,17 @@ def check_lean_layout() -> list[str]:
 def check_swift_test_names() -> list[str]:
     violations = []
     tests = ROOT / "Tests"
-    for path in sorted(tests.rglob("*.swift")):
+    candidates = (path for path in tests.rglob("*.swift")
+                  if ("LeanMigration" in path.name or "LeanParity" in path.name
+                      or re.search(r"KUU-[0-9]+", path.name)))
+    for path in sorted(candidates):
         relative = path.relative_to(tests)
         if any(part in {"Fixtures", "GoldenCases", "SharedFixtures"} for part in relative.parts[:-1]):
             continue
-        if ("LeanMigration" in path.name or "LeanParity" in path.name
-                or re.search(r"KUU-[0-9]+", path.name)):
-            violations.append(
-                f"{path.relative_to(ROOT)} uses a retired migration/ticket filename. "
-                "Use a feature or domain name for Swift tests."
-            )
+        violations.append(
+            f"{path.relative_to(ROOT)} uses a retired migration/ticket filename. "
+            "Use a feature or domain name for Swift tests."
+        )
     return violations
 
 
