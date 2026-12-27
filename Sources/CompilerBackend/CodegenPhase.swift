@@ -429,25 +429,24 @@ public final class CodegenPhase: CompilerPhase {
                 ?? module.inlineBodiesBeforeCoroutineLowering[function.symbol]
                 ?? function.body
             let referencedExpressions = Self.inlineReferencedExpressions(in: inlineBody)
+            let serializer = InlineKIRSerializer(
+                interner: ctx.interner,
+                functionLinkNames: functionLinkNamesBySymbol,
+                unemittedFunctionSymbols: functionLinkInfo.unemittedFunctionSymbols,
+                parameterSymbols: parameterSymbols,
+                symbols: sema.symbols
+            )
             let bodyLines = inlineBody.compactMap { instruction -> String? in
                 if case let .constValue(result, .symbolRef(_)) = instruction,
                    !referencedExpressions.contains(result) {
                     return nil
                 }
-                return serializeInlineInstruction(
-                    instruction,
-                    interner: ctx.interner,
-                    calleeEncodingCache: &calleeEncodingCache,
-                    functionLinkNames: functionLinkNamesBySymbol,
-                    unemittedFunctionSymbols: functionLinkInfo.unemittedFunctionSymbols,
-                    parameterSymbols: parameterSymbols,
-                    symbols: sema.symbols
-                )
+                return serializer.serialize(instruction, calleeEncodingCache: &calleeEncodingCache)
             }.joined(separator: "\n")
             let paramSymbols = function.params.map { String($0.symbol.rawValue) }.joined(separator: ",")
             let content = """
             version=2
-            nameB64=\(base64Encode(ctx.interner.resolve(function.name)))
+            nameB64=\(Self.base64Encode(ctx.interner.resolve(function.name)))
             params=\(function.params.count)
             paramSymbols=\(paramSymbols)
             suspend=\(function.isSuspend)
@@ -715,242 +714,220 @@ public final class CodegenPhase: CompilerPhase {
         return references
     }
 
-    private func serializeInlineInstruction(
-        _ instruction: KIRInstruction,
-        interner: StringInterner,
-        calleeEncodingCache: inout InlineCalleeEncodingCache,
-        functionLinkNames: [SymbolID: String],
-        unemittedFunctionSymbols: Set<SymbolID>,
-        parameterSymbols: Set<SymbolID>,
-        symbols: SymbolTable?
-    ) -> String {
-        switch instruction {
-        case .nop:
-            return "nop"
-        case .beginBlock:
-            return "beginBlock"
-        case .endBlock:
-            return "endBlock"
-        case let .label(id):
-            return "label id=\(id)"
-        case let .jump(target):
-            return "jump target=\(target)"
-        case let .jumpIfEqual(lhs, rhs, target):
-            return "jumpIfEqual lhs=\(lhs.rawValue) rhs=\(rhs.rawValue) target=\(target)"
-        case let .constValue(result, value):
-            return "const result=\(result.rawValue) value=\(serializeInlineExprKind(value, interner: interner, functionLinkNames: functionLinkNames, unemittedFunctionSymbols: unemittedFunctionSymbols, parameterSymbols: parameterSymbols, symbols: symbols))"
-        case let .binary(op, lhs, rhs, result):
-            return "binary op=\(op) lhs=\(lhs.rawValue) rhs=\(rhs.rawValue) result=\(result.rawValue)"
-        case .returnUnit:
-            return "returnUnit"
-        case let .returnValue(value):
-            return "returnValue value=\(value.rawValue)"
-        case let .returnIfEqual(lhs, rhs):
-            return "returnIfEqual lhs=\(lhs.rawValue) rhs=\(rhs.rawValue)"
-        case let .unary(op, operand, result):
-            return "unary op=\(op) operand=\(operand.rawValue) result=\(result.rawValue)"
-        case let .nullAssert(operand, result):
-            return "nullAssert operand=\(operand.rawValue) result=\(result.rawValue)"
-        case let .call(symbol, callee, arguments, result, canThrow, thrownResult, isSuperCall, qualifiedSuperType):
-            let fields = serializeInlineCallFields(
-                symbol: symbol,
-                callee: callee,
-                arguments: arguments,
-                result: result,
-                thrownResult: thrownResult,
-                interner: interner,
-                calleeEncodingCache: &calleeEncodingCache,
-                functionLinkNames: functionLinkNames,
-                symbols: symbols
+    private struct InlineKIRSerializer {
+        let interner: StringInterner
+        let functionLinkNames: [SymbolID: String]
+        let unemittedFunctionSymbols: Set<SymbolID>
+        let parameterSymbols: Set<SymbolID>
+        let symbols: SymbolTable
+
+        private func resolvedLinkName(for symbol: SymbolID) -> String? {
+            functionLinkNames[symbol] ?? symbols.externalLinkName(for: symbol)
+        }
+
+        func serialize(
+            _ instruction: KIRInstruction,
+            calleeEncodingCache: inout InlineCalleeEncodingCache
+        ) -> String {
+            switch instruction {
+            case .nop:
+                return "nop"
+            case .beginBlock:
+                return "beginBlock"
+            case .endBlock:
+                return "endBlock"
+            case let .label(id):
+                return "label id=\(id)"
+            case let .jump(target):
+                return "jump target=\(target)"
+            case let .jumpIfEqual(lhs, rhs, target):
+                return "jumpIfEqual lhs=\(lhs.rawValue) rhs=\(rhs.rawValue) target=\(target)"
+            case let .constValue(result, value):
+                return "const result=\(result.rawValue) value=\(serializeInlineExprKind(value))"
+            case let .binary(op, lhs, rhs, result):
+                return "binary op=\(op) lhs=\(lhs.rawValue) rhs=\(rhs.rawValue) result=\(result.rawValue)"
+            case .returnUnit:
+                return "returnUnit"
+            case let .returnValue(value):
+                return "returnValue value=\(value.rawValue)"
+            case let .returnIfEqual(lhs, rhs):
+                return "returnIfEqual lhs=\(lhs.rawValue) rhs=\(rhs.rawValue)"
+            case let .unary(op, operand, result):
+                return "unary op=\(op) operand=\(operand.rawValue) result=\(result.rawValue)"
+            case let .nullAssert(operand, result):
+                return "nullAssert operand=\(operand.rawValue) result=\(result.rawValue)"
+            case let .call(symbol, callee, arguments, result, canThrow, thrownResult, isSuperCall, qualifiedSuperType):
+                let fields = serializeInlineCallFields(
+                    symbol: symbol,
+                    callee: callee,
+                    arguments: arguments,
+                    result: result,
+                    thrownResult: thrownResult,
+                    calleeEncodingCache: &calleeEncodingCache
+                )
+                let qualifiedSuperValue = qualifiedSuperType.map { String($0.rawValue) } ?? "_"
+                return "call symbol=\(fields.symbolValue) calleeB64=\(fields.calleeName) args=[\(fields.args)]"
+                    + " result=\(fields.resultValue) canThrow=\(canThrow ? 1 : 0)"
+                    + " thrownResult=\(fields.thrownResultValue) isSuperCall=\(isSuperCall ? 1 : 0)"
+                    + " qualifiedSuperType=\(qualifiedSuperValue)" + fields.linkField + fields.symbolFQNameField
+            case let .virtualCall(symbol, callee, receiver, arguments, result, canThrow, thrownResult, dispatch):
+                let fields = serializeInlineCallFields(
+                    symbol: symbol,
+                    callee: callee,
+                    arguments: arguments,
+                    result: result,
+                    thrownResult: thrownResult,
+                    calleeEncodingCache: &calleeEncodingCache
+                )
+                let dispatchStr = switch dispatch {
+                case let .vtable(slot):
+                    "vtable:\(slot)"
+                case let .itable(interfaceSlot, methodSlot):
+                    "itable:\(interfaceSlot):\(methodSlot)"
+                case let .itableDynamic(interfaceTypeID, methodSlot):
+                    "itableDynamic:\(interfaceTypeID):\(methodSlot)"
+                }
+                return "virtualCall symbol=\(fields.symbolValue) calleeB64=\(fields.calleeName)"
+                    + " receiver=\(receiver.rawValue) args=[\(fields.args)]"
+                    + " result=\(fields.resultValue) canThrow=\(canThrow ? 1 : 0)"
+                    + " thrownResult=\(fields.thrownResultValue) dispatch=\(dispatchStr)"
+                    + fields.linkField + fields.symbolFQNameField
+            case let .jumpIfNotNull(value, target):
+                return "jumpIfNotNull value=\(value.rawValue) target=\(target)"
+            case let .copy(from, to):
+                return "copy from=\(from.rawValue) to=\(to.rawValue)"
+            case let .storeGlobal(value, symbol):
+                return "storeGlobal value=\(value.rawValue) symbol=\(symbol.rawValue)"
+                    + inlineSymbolFQNameField(symbol)
+            case let .loadGlobal(result, symbol):
+                return "loadGlobal result=\(result.rawValue) symbol=\(symbol.rawValue)"
+                    + inlineSymbolFQNameField(symbol)
+            case let .rethrow(value):
+                return "rethrow value=\(value.rawValue)"
+            case let .nonLocalReturn(value, target):
+                let targetField = target.flatMap {
+                    inlineReturnTargetLink($0)
+                }.map { " targetB64=\(CodegenPhase.base64Encode($0))" } ?? ""
+                if let value {
+                    return "nonLocalReturn value=\(value.rawValue)" + targetField
+                } else {
+                    return "nonLocalReturnUnit" + targetField
+                }
+            case .beginFinallyGuard:
+                return "beginFinallyGuard"
+            case let .beginNonLocalReturnScope(value, target, function):
+                let functionField = function.flatMap {
+                    inlineReturnTargetLink($0)
+                }.map { " functionB64=\(CodegenPhase.base64Encode($0))" } ?? ""
+                return "beginNonLocalReturnScope value=\(value.rawValue) target=\(target)" + functionField
+            case .endNonLocalReturnScope:
+                return "endNonLocalReturnScope"
+            case let .resumeNonLocalReturn(value):
+                return "resumeNonLocalReturn value=\(value.rawValue)"
+            case let .beginFinallyCleanup(skipping):
+                return "beginFinallyCleanup skipping=\(skipping)"
+            case .endFinallyCleanup:
+                return "endFinallyCleanup"
+            case .endFinallyGuard:
+                return "endFinallyGuard"
+            }
+        }
+
+        private func serializeInlineCallFields(
+            symbol: SymbolID?,
+            callee: InternedString,
+            arguments: [KIRExprID],
+            result: KIRExprID?,
+            thrownResult: KIRExprID?,
+            calleeEncodingCache: inout InlineCalleeEncodingCache
+        ) -> (args: String, symbolValue: String, resultValue: String, thrownResultValue: String, calleeName: String, linkField: String, symbolFQNameField: String) {
+            let linkName = symbol.flatMap { resolvedLinkName(for: $0) } ?? ""
+            let linkField = linkName.isEmpty ? "" : " linkB64=\(CodegenPhase.base64Encode(linkName))"
+            return (
+                args: arguments.map { String($0.rawValue) }.joined(separator: ","),
+                symbolValue: symbol.map { String($0.rawValue) } ?? "_",
+                resultValue: result.map { String($0.rawValue) } ?? "_",
+                thrownResultValue: thrownResult.map { String($0.rawValue) } ?? "_",
+                calleeName: calleeEncodingCache.encode(callee),
+                linkField: linkField,
+                symbolFQNameField: inlineSymbolFQNameField(symbol)
             )
-            let qualifiedSuperValue = qualifiedSuperType.map { String($0.rawValue) } ?? "_"
-            return "call symbol=\(fields.symbolValue) calleeB64=\(fields.calleeName) args=[\(fields.args)]"
-                + " result=\(fields.resultValue) canThrow=\(canThrow ? 1 : 0)"
-                + " thrownResult=\(fields.thrownResultValue) isSuperCall=\(isSuperCall ? 1 : 0)"
-                + " qualifiedSuperType=\(qualifiedSuperValue)" + fields.linkField + fields.symbolFQNameField
-        case let .virtualCall(symbol, callee, receiver, arguments, result, canThrow, thrownResult, dispatch):
-            let fields = serializeInlineCallFields(
-                symbol: symbol,
-                callee: callee,
-                arguments: arguments,
-                result: result,
-                thrownResult: thrownResult,
-                interner: interner,
-                calleeEncodingCache: &calleeEncodingCache,
-                functionLinkNames: functionLinkNames,
-                symbols: symbols
-            )
-            let dispatchStr = switch dispatch {
-            case let .vtable(slot):
-                "vtable:\(slot)"
-            case let .itable(interfaceSlot, methodSlot):
-                "itable:\(interfaceSlot):\(methodSlot)"
-            case let .itableDynamic(interfaceTypeID, methodSlot):
-                "itableDynamic:\(interfaceTypeID):\(methodSlot)"
+        }
+
+        private func inlineSymbolFQNameField(_ symbol: SymbolID?) -> String {
+            symbol.flatMap { inlineSymbolFQName($0) }
+                .map { " symbolFQNameB64=\(CodegenPhase.base64Encode($0))" } ?? ""
+        }
+
+        private func inlineReturnTargetLink(_ target: KIRReturnTarget) -> String? {
+            switch target {
+            case let .function(symbol):
+                resolvedLinkName(for: symbol)
+            case let .importedFunction(link):
+                interner.resolve(link)
             }
-            return "virtualCall symbol=\(fields.symbolValue) calleeB64=\(fields.calleeName)"
-                + " receiver=\(receiver.rawValue) args=[\(fields.args)]"
-                + " result=\(fields.resultValue) canThrow=\(canThrow ? 1 : 0)"
-                + " thrownResult=\(fields.thrownResultValue) dispatch=\(dispatchStr)"
-                + fields.linkField + fields.symbolFQNameField
-        case let .jumpIfNotNull(value, target):
-            return "jumpIfNotNull value=\(value.rawValue) target=\(target)"
-        case let .copy(from, to):
-            return "copy from=\(from.rawValue) to=\(to.rawValue)"
-        case let .storeGlobal(value, symbol):
-            return "storeGlobal value=\(value.rawValue) symbol=\(symbol.rawValue)"
-                + inlineSymbolFQNameField(symbol, interner: interner, symbols: symbols)
-        case let .loadGlobal(result, symbol):
-            return "loadGlobal result=\(result.rawValue) symbol=\(symbol.rawValue)"
-                + inlineSymbolFQNameField(symbol, interner: interner, symbols: symbols)
-        case let .rethrow(value):
-            return "rethrow value=\(value.rawValue)"
-        case let .nonLocalReturn(value, target):
-            let targetField = target.flatMap {
-                inlineReturnTargetLink($0, interner: interner, functionLinkNames: functionLinkNames, symbols: symbols)
-            }.map { " targetB64=\(base64Encode($0))" } ?? ""
-            if let value {
-                return "nonLocalReturn value=\(value.rawValue)" + targetField
-            } else {
-                return "nonLocalReturnUnit" + targetField
+        }
+
+        private func serializeInlineExprKind(_ value: KIRExprKind) -> String {
+            switch value {
+            case let .intLiteral(intValue):
+                "int:\(intValue)"
+            case let .longLiteral(longValue):
+                "long:\(longValue)"
+            case let .uintLiteral(uintValue):
+                "uint:\(uintValue)"
+            case let .ulongLiteral(ulongValue):
+                "ulong:\(ulongValue)"
+            case let .floatLiteral(floatValue):
+                "float:\(floatValue)"
+            case let .doubleLiteral(doubleValue):
+                "double:\(doubleValue)"
+            case let .charLiteral(charValue):
+                "char:\(charValue)"
+            case let .boolLiteral(boolValue):
+                "bool:\(boolValue ? 1 : 0)"
+            case let .stringLiteral(text):
+                "stringB64:\(CodegenPhase.base64Encode(interner.resolve(text)))"
+            case let .symbolRef(symbol):
+                if parameterSymbols.contains(symbol) {
+                    "symbol:\(symbol.rawValue)"
+                } else if unemittedFunctionSymbols.contains(symbol) {
+                    // Bodies of `isInlineOnly` functions never reach an object
+                    // file, so the link name would dangle in the consumer. Match
+                    // codegen, which resolves the same `.symbolRef` to zero.
+                    "temp:0"
+                } else if let linkName = resolvedLinkName(for: symbol), !linkName.isEmpty {
+                    "externB64:\(CodegenPhase.base64Encode(linkName))"
+                } else if let fQName = inlineSymbolFQName(symbol) {
+                    "symbolFQNameB64:\(CodegenPhase.base64Encode(fQName))"
+                } else {
+                    "symbol:\(symbol.rawValue)"
+                }
+            case let .externSymbolAddress(name):
+                "externB64:\(CodegenPhase.base64Encode(interner.resolve(name)))"
+            case let .temporary(raw):
+                "temp:\(raw)"
+            case .null:
+                "null"
+            case .unit:
+                "unit"
             }
-        case .beginFinallyGuard:
-            return "beginFinallyGuard"
-        case let .beginNonLocalReturnScope(value, target, function):
-            let functionField = function.flatMap {
-                inlineReturnTargetLink($0, interner: interner, functionLinkNames: functionLinkNames, symbols: symbols)
-            }.map { " functionB64=\(base64Encode($0))" } ?? ""
-            return "beginNonLocalReturnScope value=\(value.rawValue) target=\(target)" + functionField
-        case .endNonLocalReturnScope:
-            return "endNonLocalReturnScope"
-        case let .resumeNonLocalReturn(value):
-            return "resumeNonLocalReturn value=\(value.rawValue)"
-        case let .beginFinallyCleanup(skipping):
-            return "beginFinallyCleanup skipping=\(skipping)"
-        case .endFinallyCleanup:
-            return "endFinallyCleanup"
-        case .endFinallyGuard:
-            return "endFinallyGuard"
+        }
+
+        private func inlineSymbolFQName(_ symbol: SymbolID) -> String? {
+            // Imported inline KIR is consumed by a different symbol table, so raw
+            // positive IDs are not stable across library boundaries.
+            guard let semanticSymbol = symbols.symbol(symbol),
+                  !semanticSymbol.fqName.isEmpty
+            else {
+                return nil
+            }
+            return semanticSymbol.fqName.map { interner.resolve($0) }.joined(separator: ".")
         }
     }
 
-    private func serializeInlineCallFields(
-        symbol: SymbolID?,
-        callee: InternedString,
-        arguments: [KIRExprID],
-        result: KIRExprID?,
-        thrownResult: KIRExprID?,
-        interner: StringInterner,
-        calleeEncodingCache: inout InlineCalleeEncodingCache,
-        functionLinkNames: [SymbolID: String],
-        symbols: SymbolTable?
-    ) -> (args: String, symbolValue: String, resultValue: String, thrownResultValue: String, calleeName: String, linkField: String, symbolFQNameField: String) {
-        let linkName = symbol.flatMap { functionLinkNames[$0] ?? symbols?.externalLinkName(for: $0) } ?? ""
-        let linkField = linkName.isEmpty ? "" : " linkB64=\(base64Encode(linkName))"
-        return (
-            args: arguments.map { String($0.rawValue) }.joined(separator: ","),
-            symbolValue: symbol.map { String($0.rawValue) } ?? "_",
-            resultValue: result.map { String($0.rawValue) } ?? "_",
-            thrownResultValue: thrownResult.map { String($0.rawValue) } ?? "_",
-            calleeName: calleeEncodingCache.encode(callee),
-            linkField: linkField,
-            symbolFQNameField: inlineSymbolFQNameField(symbol, interner: interner, symbols: symbols)
-        )
-    }
-
-    private func inlineSymbolFQNameField(
-        _ symbol: SymbolID?,
-        interner: StringInterner,
-        symbols: SymbolTable?
-    ) -> String {
-        symbol.flatMap { inlineSymbolFQName($0, interner: interner, symbols: symbols) }
-            .map { " symbolFQNameB64=\(base64Encode($0))" } ?? ""
-    }
-
-    private func inlineReturnTargetLink(
-        _ target: KIRReturnTarget,
-        interner: StringInterner,
-        functionLinkNames: [SymbolID: String],
-        symbols: SymbolTable?
-    ) -> String? {
-        switch target {
-        case let .function(symbol):
-            functionLinkNames[symbol] ?? symbols?.externalLinkName(for: symbol)
-        case let .importedFunction(link):
-            interner.resolve(link)
-        }
-    }
-
-    private func serializeInlineExprKind(
-        _ value: KIRExprKind,
-        interner: StringInterner,
-        functionLinkNames: [SymbolID: String],
-        unemittedFunctionSymbols: Set<SymbolID>,
-        parameterSymbols: Set<SymbolID>,
-        symbols: SymbolTable?
-    ) -> String {
-        switch value {
-        case let .intLiteral(intValue):
-            "int:\(intValue)"
-        case let .longLiteral(longValue):
-            "long:\(longValue)"
-        case let .uintLiteral(uintValue):
-            "uint:\(uintValue)"
-        case let .ulongLiteral(ulongValue):
-            "ulong:\(ulongValue)"
-        case let .floatLiteral(floatValue):
-            "float:\(floatValue)"
-        case let .doubleLiteral(doubleValue):
-            "double:\(doubleValue)"
-        case let .charLiteral(charValue):
-            "char:\(charValue)"
-        case let .boolLiteral(boolValue):
-            "bool:\(boolValue ? 1 : 0)"
-        case let .stringLiteral(text):
-            "stringB64:\(base64Encode(interner.resolve(text)))"
-        case let .symbolRef(symbol):
-            if parameterSymbols.contains(symbol) {
-                "symbol:\(symbol.rawValue)"
-            } else if unemittedFunctionSymbols.contains(symbol) {
-                // Bodies of `isInlineOnly` functions never reach an object
-                // file, so the link name would dangle in the consumer. Match
-                // codegen, which resolves the same `.symbolRef` to zero.
-                "temp:0"
-            } else if let linkName = functionLinkNames[symbol] ?? symbols?.externalLinkName(for: symbol), !linkName.isEmpty {
-                "externB64:\(base64Encode(linkName))"
-            } else if let fQName = inlineSymbolFQName(symbol, interner: interner, symbols: symbols) {
-                "symbolFQNameB64:\(base64Encode(fQName))"
-            } else {
-                "symbol:\(symbol.rawValue)"
-            }
-        case let .externSymbolAddress(name):
-            "externB64:\(base64Encode(interner.resolve(name)))"
-        case let .temporary(raw):
-            "temp:\(raw)"
-        case .null:
-            "null"
-        case .unit:
-            "unit"
-        }
-    }
-
-    private func base64Encode(_ value: String) -> String {
+    private static func base64Encode(_ value: String) -> String {
         Data(value.utf8).base64EncodedString()
-    }
-
-    private func inlineSymbolFQName(
-        _ symbol: SymbolID,
-        interner: StringInterner,
-        symbols: SymbolTable?
-    ) -> String? {
-        // Imported inline KIR is consumed by a different symbol table, so raw
-        // positive IDs are not stable across library boundaries.
-        guard let semanticSymbol = symbols?.symbol(symbol),
-              !semanticSymbol.fqName.isEmpty
-        else {
-            return nil
-        }
-        return semanticSymbol.fqName.map { interner.resolve($0) }.joined(separator: ".")
     }
 
     private func libraryOutputPath(base: String) -> String {

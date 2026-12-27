@@ -179,6 +179,11 @@ struct ImportedInlineKIRPrivateDependencyTests {
         #expect(body.contains("\nbody:\n"))
         let seedName = Data("inlinefixture.seed".utf8).base64EncodedString()
         #expect(body.contains(" symbolFQNameB64=\(seedName)"))
+        let seedLinkName = try #require(seed.externalLinkName)
+        let seedLink = Data(seedLinkName.utf8).base64EncodedString()
+        #expect(body.split(separator: "\n").contains { line in
+            line.hasPrefix("call ") && line.contains(" linkB64=\(seedLink) symbolFQNameB64=\(seedName)")
+        })
         #expect(Data(body.utf8) == bodyBytes)
 
         // Even when the payload files exist, an unpublished (or interrupted)
