@@ -756,9 +756,7 @@ extension LeanParser {
 extension LeanParser {
     /// Cached per-feature resolution of the generated scalar binding: a
     /// missing symbol disables only this feature.
-    private static let externalCalleeNamesScalarBinding: ExternalCalleeNamesScalar? = {
-        ExternalCalleeNamesScalar(resolve: resolveFeatureSymbol)
-    }()
+    private static let externalCalleeNamesScalarBinding: ExternalCalleeNamesScalar? = ExternalCalleeNamesScalar(resolve: resolveFeatureSymbol)
 
     static func externalCalleePrimitiveAlias(
         kind: LeanBindings.ExternalCalleeNames.CalleeKind,
@@ -974,9 +972,7 @@ extension LeanParser {
 extension LeanParser {
     /// Cached per-feature resolution of the generated scalar binding: a
     /// missing symbol disables only this feature.
-    private static let safeMemberCallScalarBinding: SafeMemberCallScalar? = {
-        SafeMemberCallScalar(resolve: resolveFeatureSymbol)
-    }()
+    private static let safeMemberCallScalarBinding: SafeMemberCallScalar? = SafeMemberCallScalar(resolve: resolveFeatureSymbol)
 
     static func safeMemberCallStrategy(
         lateinitForm: Bool, scopeFunction: Bool, noArgs: Bool, constCallee: Bool, receiverNonNullable: Bool
@@ -1641,9 +1637,7 @@ extension LeanParser {
 }
 
 extension LeanParser {
-    private static let safeMemberExpressionPlanScalarBinding: SafeMemberExpressionPlanScalar? = {
-        SafeMemberExpressionPlanScalar(resolve: resolveFeatureSymbol)
-    }()
+    private static let safeMemberExpressionPlanScalarBinding: SafeMemberExpressionPlanScalar? = SafeMemberExpressionPlanScalar(resolve: resolveFeatureSymbol)
 
     static func safeMemberExpressionPlan(_ input: SafeMemberExpressionPlanInput) -> SafeMemberExpressionPlanResult? {
         safeMemberExpressionPlanScalarBinding?.call(input)
