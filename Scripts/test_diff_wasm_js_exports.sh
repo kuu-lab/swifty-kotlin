@@ -110,9 +110,33 @@ grep -q 'total=1 failed=0 passed=1' "$tmp/directory.log" || {
 ln -s "$tmp/missing-target.kt" "$cases/b-broken.kt"
 mkfifo "$cases/0-fifo.kt"
 cp "$fixture" "$cases/c-real.kt"
-timeout_bin="$(command -v timeout || command -v gtimeout)"
-DIFF_BACKEND=wasm-js DIFF_KSWIFTC_FLAGS=-O0 "$timeout_bin" 15 \
-    bash "$SCRIPT_DIR/diff_kotlinc.sh" "$cases" > "$tmp/directory.log"
+# Python is already required by this lane. Use an isolated process group
+# so a regression can neither hang the test nor leave compiler children.
+run_bounded_js() {
+    DIFF_BACKEND=wasm-js python3 - "$SCRIPT_DIR/diff_kotlinc.sh" "$@" <<'PYTIMEOUT'
+import os
+import signal
+import subprocess
+import sys
+
+process = subprocess.Popen(["bash", *sys.argv[1:]], start_new_session=True)
+try:
+    status = process.wait(timeout=15)
+except BaseException as error:
+    # Only this test's subprocess group, never unrelated processes.
+    try:
+        os.killpg(process.pid, signal.SIGKILL)
+    except ProcessLookupError:
+        pass
+    process.wait()
+    if isinstance(error, subprocess.TimeoutExpired):
+        print("FAIL bounded Wasm-JS fixture command timed out", file=sys.stderr)
+        sys.exit(124)
+    raise
+sys.exit(status)
+PYTIMEOUT
+}
+DIFF_KSWIFTC_FLAGS=-O0 run_bounded_js "$cases" > "$tmp/directory.log"
 grep -q 'total=2 failed=0 passed=2' "$tmp/directory.log"
 python3 - "$tmp/directory.log" "$cases" <<'PYDISC'
 import sys
@@ -131,8 +155,7 @@ mkdir "$tmp/special-only"
 ln -s "$fixture" "$tmp/special-only/link.kt"
 mkfifo "$tmp/special-only/fifo.kt"
 before="$(wc -l < "$tmp/compiler.log")"
-expect_fail 'No DIFF_WASM_JS_EXPORT cases selected' env DIFF_BACKEND=wasm-js \
-    "$timeout_bin" 15 bash "$SCRIPT_DIR/diff_kotlinc.sh" "$tmp/special-only"
+expect_fail 'No DIFF_WASM_JS_EXPORT cases selected' run_bounded_js "$tmp/special-only"
 [[ "$(wc -l < "$tmp/compiler.log")" == "$before" ]]
 # A stat failure for a discovered path is not a nonregular entry to skip.
 python3 -B - "$SCRIPT_DIR" "$cases" <<'PYSTAT'
