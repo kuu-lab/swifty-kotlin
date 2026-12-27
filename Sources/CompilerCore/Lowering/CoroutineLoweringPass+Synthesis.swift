@@ -59,27 +59,22 @@ extension CoroutineLoweringPass {
         let intType = sema.types.make(.primitive(.int, .nonNull))
         let anyNullableType = sema.types.nullableAnyType
 
-        let labelFieldName = interner.intern("$label")
-        let labelFieldSymbol = sema.symbols.define(
-            kind: .field,
-            name: labelFieldName,
-            fqName: typeFQName + [labelFieldName],
-            declSite: originalSymbol.declSite,
-            visibility: .private,
-            flags: [.synthetic]
-        )
-        sema.symbols.setPropertyType(intType, for: labelFieldSymbol)
+        func defineField(_ name: String, type: TypeID) -> SymbolID {
+            let fieldName = interner.intern(name)
+            let fieldSymbol = sema.symbols.define(
+                kind: .field,
+                name: fieldName,
+                fqName: typeFQName + [fieldName],
+                declSite: originalSymbol.declSite,
+                visibility: .private,
+                flags: [.synthetic]
+            )
+            sema.symbols.setPropertyType(type, for: fieldSymbol)
+            return fieldSymbol
+        }
 
-        let completionFieldName = interner.intern("$completion")
-        let completionFieldSymbol = sema.symbols.define(
-            kind: .field,
-            name: completionFieldName,
-            fqName: typeFQName + [completionFieldName],
-            declSite: originalSymbol.declSite,
-            visibility: .private,
-            flags: [.synthetic]
-        )
-        sema.symbols.setPropertyType(anyNullableType, for: completionFieldSymbol)
+        let labelFieldSymbol = defineField("$label", type: intType)
+        let completionFieldSymbol = defineField("$completion", type: anyNullableType)
 
         let spilledExprs = plan.spillPlan.slotByExpr.sorted { lhs, rhs in
             if lhs.value != rhs.value {
@@ -96,16 +91,7 @@ extension CoroutineLoweringPass {
         fieldOffsets[completionFieldSymbol] = nextFieldOffset
         nextFieldOffset += 1
         for index in spilledExprs.indices {
-            let spillFieldName = interner.intern("$spill\(index)")
-            let spillFieldSymbol = sema.symbols.define(
-                kind: .field,
-                name: spillFieldName,
-                fqName: typeFQName + [spillFieldName],
-                declSite: originalSymbol.declSite,
-                visibility: .private,
-                flags: [.synthetic]
-            )
-            sema.symbols.setPropertyType(anyNullableType, for: spillFieldSymbol)
+            let spillFieldSymbol = defineField("$spill\(index)", type: anyNullableType)
             fieldOffsets[spillFieldSymbol] = nextFieldOffset
             nextFieldOffset += 1
         }
