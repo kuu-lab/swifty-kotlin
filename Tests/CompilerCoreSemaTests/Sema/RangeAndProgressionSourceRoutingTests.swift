@@ -76,12 +76,38 @@ struct RangeStepSourceRoutingTests {
 extension RangeStepSourceRoutingTests {
     @Test
     func preservesWellTypedBootstrapRangeStepCalls() throws {
-        _ = try kirContext(from: """
+        let ctx = try kirContext(from: """
         fun ints(amount: Int) = (1..7).step(step = amount)
         fun longs(amount: Long) = (1L..7L).step(step = amount)
         fun longLiteral() = (1L..7L).step(2)
         fun chars(amount: Int) = ('a'..'g').step(step = amount)
         """, includeStdlib: false)
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let step = ctx.interner.intern("step")
+        let calls = ast.arena.exprs.enumerated().compactMap { index, expr -> ExprID? in
+            let ref = ExprID(rawValue: Int32(index))
+            guard case let .memberCall(_, name, _, _, _) = expr, name == step,
+                  let range = ast.arena.exprRange(ref),
+                  ctx.sourceManager.origin(of: range.start.file) == .user,
+                  sema.bindings.exprType(for: ref) != nil
+            else { return nil }
+            return ref
+        }
+        #expect(calls.count == 4)
+        for (ref, progression) in zip(calls, ["IntProgression", "LongProgression", "LongProgression", "CharProgression"]) {
+            #expect(sema.bindings.isRangeExpr(ref))
+            #expect(sema.bindings.isCharRangeExpr(ref) == (progression == "CharProgression"))
+            let result = try #require(sema.bindings.exprType(for: ref))
+            #expect(result != sema.types.errorType)
+            if let nominal = sema.symbols.lookup(fqName: ["kotlin", "ranges", progression].map(ctx.interner.intern)) {
+                guard case let .classType(classType) = sema.types.kind(of: result) else {
+                    Issue.record("Expected an available progression nominal")
+                    continue
+                }
+                #expect(classType.classSymbol == nominal)
+            }
+        }
     }
 
     @Test(arguments: [
