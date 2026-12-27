@@ -42,9 +42,7 @@ extension NativeEmitter.FunctionEmissionContext {
         case (.storeResult, let thrownResult?, nil):
             storeResult(thrownResult, thrownValue)
         case (.storeCopyTarget, let thrownResult?, let alloca?):
-            _ = bindings.buildStore(builder, value: thrownValue, pointer: alloca)
-            emitGCShadowSet(thrownResult, value: thrownValue)
-            storeGCRoot(for: thrownResult, value: thrownValue)
+            storeCopyTarget(thrownResult, alloca: alloca, value: thrownValue)
         case (.branchOnNonzero, nil, _):
             guard let hasThrown = buildThrownSlotCondition(
                 from: thrownValue,

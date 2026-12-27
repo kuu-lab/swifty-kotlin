@@ -841,13 +841,7 @@ extension NativeEmitter.FunctionEmissionContext {
                             suffix: "copy_\(instructionIndex)"
                         ) ?? copySource
                     }
-                    if let alloca = copyTargetAllocas[to.rawValue] {
-                        _ = bindings.buildStore(builder, value: copySource, pointer: alloca)
-                        emitGCShadowSet(to, value: copySource)
-                        storeGCRoot(for: to, value: copySource)
-                    } else {
-                        storeResult(to, copySource)
-                    }
+                    storeAssignment(to, copySource)
                 }
 
             case let .storeGlobal(value, symbol):
