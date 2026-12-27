@@ -21,18 +21,24 @@ internal fun String.normalizeLineSeparators(): String {
     return sb.toString()
 }
 internal fun String.splitIntoLines(): List<String> {
-    val src = normalizeLineSeparators()
     val result = mutableListOf<String>()
-    var start = 0
-    while (start <= src.length) {
-        val idx = src.indexOf("\n", start)
-        if (idx == -1) {
-            result.add(src.substring(start))
-            break
+    val line = StringBuilder()
+    val length = this.length
+    var index = 0
+    while (index < length) {
+        val character = this[index]
+        if (character == '\r' || character == '\n') {
+            result.add(line.toString())
+            line.clear()
+            if (character == '\r' && index + 1 < length && this[index + 1] == '\n') {
+                index++
+            }
+        } else {
+            line.append(character)
         }
-        result.add(src.substring(start, idx))
-        start = idx + 1
+        index++
     }
+    result.add(line.toString())
     return result
 }
 
