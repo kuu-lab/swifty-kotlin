@@ -1036,6 +1036,42 @@ extension WasmRuntimeHelpers {
         code.i64Const(0xFFFF)
         code.op(WasmOpcode.i64And)
         code.localSet(a)
+        code.localGet(3)
+        code.i64Truthy()
+        code.localGet(4)
+        code.i64Truthy()
+        code.op(WasmOpcode.i32And)
+        code.openIf()
+        // Char needles follow Char.equals: raw equality, simple uppercase,
+        // then lowercase of those uppercase units. The public aliases preserve
+        // unchanged units (including isolated surrogates), unlike the raw
+        // case-data bridge's -1 sentinel.
+        code.localGet(a)
+        code.localGet(b)
+        code.op(WasmOpcode.i64Ne)
+        code.openIf()
+        for unit in [a, b] {
+            code.localGet(unit)
+            emitHelperCall(&code, ctx: ctx, "__kk_wasm_char_upper", 1)
+            code.localSet(unit)
+        }
+        code.localGet(a)
+        code.localGet(b)
+        code.op(WasmOpcode.i64Ne)
+        code.openIf()
+        for unit in [a, b] {
+            code.localGet(unit)
+            emitHelperCall(&code, ctx: ctx, "__kk_wasm_char_lower", 1)
+            code.localSet(unit)
+        }
+        code.end()
+        code.end()
+        code.localGet(a)
+        code.localGet(b)
+        code.op(WasmOpcode.i64Eq)
+        code.i64ExtendFromComparison()
+        code.op(WasmOpcode.return)
+        code.end()
         code.localGet(4)
         code.i64Truthy()
         code.openIf()
