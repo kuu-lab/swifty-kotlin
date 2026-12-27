@@ -59,6 +59,29 @@ import Testing
     }
 }
 
+@Suite struct JVMTypeParameterTrailingCommaGrammarTests {
+    @Test(arguments: [
+        ("fun <T> f(x: T): T = x", true),
+        ("fun <T,> f(x: T): T = x", true),
+        ("fun <T : Any,> f(x: T): T = x", true),
+        ("fun <T, U,> f(x: T): T = x", true),
+        ("class Box<T,> {}", true),
+        ("interface Store<K : Any,> {}", true),
+        ("typealias Boxed<T,> = List<T>", true),
+        ("fun <> f(x: Int) = x", false),
+        ("fun <,T> f(x: T) = x", false),
+        ("fun <T,,U> f(x: T) = x", false),
+        ("fun <T,,> f(x: T) = x", false),
+        ("fun <T, f(x: T) = x", false),
+    ])
+    func acceptsSingleTrailingTypeParameterComma(source: String, valid: Bool) throws {
+        let context = makeContextFromSource(source, emit: .jvmJar, includeStdlib: false)
+        try LexPhase().run(context)
+        try JVMSourceValidationPhase().run(context)
+        #expect(context.diagnostics.diagnostics.map(\.code) == (valid ? [] : ["KSWIFTK-JVM-0001"]))
+    }
+}
+
 @Suite struct JVMConstructorPropertiesGrammarTests {
     @Test(arguments: [
         "class Validator(private vararg val values: Int)",

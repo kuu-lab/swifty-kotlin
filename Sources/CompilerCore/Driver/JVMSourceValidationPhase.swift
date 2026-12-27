@@ -189,7 +189,7 @@ private struct JVMSourceGrammar {
                 while kind == .symbol(.at) { try annotation() }
                 try name()
                 if take(.symbol(.colon)) { try type() }
-            } while take(.symbol(.comma))
+            } while take(.symbol(.comma)) && kind != .symbol(.greaterThan)
             try require(.symbol(.greaterThan))
         }
     }
