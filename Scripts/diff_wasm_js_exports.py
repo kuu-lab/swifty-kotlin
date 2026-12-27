@@ -75,9 +75,10 @@ def positive_timeout(name, default):
 
 
 def run(timeout, seconds, command):
-    # GNU timeout creates and supervises its own child process group. Do not
-    # fall back to an unbounded subprocess for compiler/runtime fixtures.
-    return subprocess.run([timeout, str(seconds), *map(str, command)], capture_output=True, check=False)
+    # GNU timeout creates and supervises its own child process group. A
+    # TERM-ignoring compiler/runtime must also be forcibly stopped.
+    return subprocess.run([timeout, "--kill-after=1s", str(seconds), *map(str, command)],
+                          capture_output=True, check=False)
 
 
 def require_success(result, description, stub_check=False, clean_stderr=False):
