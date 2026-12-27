@@ -463,7 +463,14 @@ extension WasmCodegenTests {
             ], into: &body))
         }
         // The distinct helper must not even probe the source iterator after its addition throws.
-        let distinctSource = install("kotlin.collections.Iterable", slot: 0, implementation: distinctIterator)
+        let distinctType = constant(.intLiteral(WasmRuntimeHelpers.stableNominalTypeID("test.DistinctIterable")), into: &body)
+        // Reserve both object body words used by interface-map and vtable pointers.
+        let distinctSource = call("kk_object_new", [two, distinctType], into: &body)
+        let iterableType = constant(.intLiteral(WasmRuntimeHelpers.stableNominalTypeID("kotlin.collections.Iterable")), into: &body)
+        _ = call("kk_object_register_itable_iface", [distinctSource, iterableType, zero], into: &body)
+        _ = call("kk_object_register_itable_method", [
+            distinctSource, zero, zero, constant(.symbolRef(distinctIterator), into: &body),
+        ], into: &body)
         let iteratorType = constant(.intLiteral(WasmRuntimeHelpers.stableNominalTypeID("kotlin.collections.Iterator")), into: &body)
         _ = call("kk_object_register_itable_iface", [distinctSource, iteratorType, one], into: &body)
         for (slot, method) in [(Int64(0), distinctHasNext), (Int64(1), distinctNext)] {
