@@ -107,7 +107,7 @@ extension JVMBackendTests {
         import java.lang.annotation.*;
         @Retention(RetentionPolicy.RUNTIME)
         @Target({ElementType.METHOD})
-        public @interface JavaValue { String[] value(); int count() default 1; }
+        public @interface JavaValue { String[] value(); int count() default 1; int[] codes() default {7, 9}; }
         """.write(to: fixture.appendingPathComponent("JavaValue.java"), atomically: true, encoding: .utf8)
         try """
         package fixture;
@@ -280,7 +280,7 @@ extension JVMBackendTests {
             import fixture.JavaValue
             import fixture.LongMin
 
-            @JavaValue("x", count = 2)
+            @JavaValue("x", "y", count = 2, codes = [3, 5])
             @LongMin()
             fun answer(): Int = 42
 
@@ -296,7 +296,9 @@ extension JVMBackendTests {
             let inspection = try javap(["-v", "-p", "-classpath", hello.path, "HelloKt"])
             #expect(inspection.exitCode == 0, "\(inspection.stderr)")
             #expect(inspection.stdout.contains("fixture.JavaValue("))
-            #expect(inspection.stdout.contains("value=[\"x\"]"))
+            let compactInspection = inspection.stdout.replacingOccurrences(of: " ", with: "")
+            #expect(compactInspection.contains("value=[\"x\",\"y\"]"))
+            #expect(compactInspection.contains("codes=[3,5]"))
             #expect(inspection.stdout.contains("count=2"))
         }
     }

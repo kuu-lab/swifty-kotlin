@@ -712,7 +712,7 @@ final class JVMClasspathIndex {
         // Erased function interfaces require Kotlin function-type metadata;
         // their raw Java signatures are not importable declarations.
         if name.hasPrefix("kotlin/jvm/functions/Function") { return false }
-        if name.hasPrefix("["), let element = try? JVMDescriptor.parse("()" + String(name.dropFirst())).1 { return expose(element) }
+        if let element = arrayElementType(name) { return expose(element) }
         return name == "java/lang/String" || name == "java/lang/Object" || name == "java/lang/Class"
             || name == "java/io/InputStream"
             || name == "kotlin/coroutines/Continuation" || classes[name] != nil || sourceClassNames.contains(name)
@@ -721,7 +721,7 @@ final class JVMClasspathIndex {
     func exposeSuspendType(_ type: JVMValueType) -> Bool {
         guard let name = type.referenceName else { return true }
         if name.hasPrefix("kotlin/jvm/functions/Function") { return false }
-        if name.hasPrefix("["), let element = try? JVMDescriptor.parse("()" + String(name.dropFirst())).1 {
+        if let element = arrayElementType(name) {
             return exposeSuspendType(element)
         }
         return expose(type) || activeCoveredNames.contains(name) || Self.jdkToKotlinTypeNames[name] != nil
@@ -936,7 +936,7 @@ final class JVMClasspathIndex {
         case .string: return "kotlin.String"
         case let .reference(name, _, _):
             let base: String
-            if name.hasPrefix("["), let element = try? JVMDescriptor.parse("()" + String(name.dropFirst())).1 {
+            if let element = arrayElementType(name) {
                 if let primitive = Self.primitiveArrays.first(where: { $0.value == element }) { return "kotlin." + primitive.key }
                 return "kotlin.Array<" + kotlinType(element) + ">"
             }
@@ -1413,7 +1413,7 @@ final class JVMClasspathIndex {
         case let .reference(name, _, _):
             if let annotation = Self.classMap.annotationTypes[name] { return annotation }
             if name.hasPrefix("[") {
-                guard let element = try? JVMDescriptor.parse("()" + String(name.dropFirst())).1 else { return nil }
+                guard let element = arrayElementType(name) else { return nil }
                 if element.isNumeric || element == .boolean { return kotlinType(type) }
                 guard let elementName = element.referenceName else { return nil }
                 let elementType = Self.classMap.annotationTypes[elementName] ?? kotlinType(element)
@@ -1434,9 +1434,7 @@ final class JVMClasspathIndex {
     }
 
     private func annotationVarargElementKotlinType(_ type: JVMValueType) -> String? {
-        guard let name = type.referenceName, name.hasPrefix("["),
-              let element = try? JVMDescriptor.parse("()" + String(name.dropFirst())).1
-        else { return nil }
+        guard let name = type.referenceName, let element = arrayElementType(name) else { return nil }
         if element.isNumeric || element == .boolean { return kotlinType(element) }
         guard let elementName = element.referenceName else { return nil }
         return Self.classMap.annotationTypes[elementName] ?? kotlinType(element)
@@ -1578,7 +1576,7 @@ final class JVMClasspathIndex {
             if classes[internalName]?.classTypeParameterNames.isEmpty == false { return "null!!" }
             return annotationInstanceSource(annotation, depth: depth + 1)
         case let .array(elements):
-            guard let elementType = annotationArrayElementType(type) else { return nil }
+            guard let name = type.referenceName, let elementType = arrayElementType(name) else { return nil }
             var rendered: [String] = []
             for element in elements {
                 guard let source = annotationValueSource(element, type: elementType, depth: depth + 1) else { return nil }
@@ -1588,11 +1586,9 @@ final class JVMClasspathIndex {
         }
     }
 
-    private func annotationArrayElementType(_ type: JVMValueType) -> JVMValueType? {
-        guard let name = type.referenceName, name.hasPrefix("["),
-              let element = try? JVMDescriptor.parse("()" + String(name.dropFirst())).1
-        else { return nil }
-        return element
+    private func arrayElementType(_ name: String) -> JVMValueType? {
+        guard name.hasPrefix("[") else { return nil }
+        return try? JVMDescriptor.parse("()" + String(name.dropFirst())).1
     }
 
     private func annotationInstanceSource(_ annotation: JVMAnnotation, depth: Int) -> String? {
@@ -3316,8 +3312,7 @@ final class JVMClasspathIndex {
                 parameterType = "java.lang.Class<`\(generic.name)`>"
             } else if let variable = classTypeVariables?.parameters[index] ?? classTypeVariableSubstitution(for: method)?.parameters[index] {
                 parameterType = "`\(variable)`"
-            } else if isVararg, let name = parameter.referenceName, name.hasPrefix("["),
-               let element = try? JVMDescriptor.parse("()" + String(name.dropFirst())).1 {
+            } else if isVararg, let name = parameter.referenceName, let element = arrayElementType(name) {
                 parameterType = kotlinType(element)
             } else {
                 parameterType = javaTypes?[index + (droppingReceiver ? 1 : 0)] ?? kotlinType(parameter)
