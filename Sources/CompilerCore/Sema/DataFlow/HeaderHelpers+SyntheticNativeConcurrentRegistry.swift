@@ -474,11 +474,12 @@ extension DataFlowSemaPhase {
         symbols.setPropertyType(companionType, for: companionSymbol)
 
         if !bundledIndex.contains(ownerFQName: workerFQName, name: interner.intern("isTerminated"), arity: 0) {
-            registerNativeConcurrentReadOnlyProperty(
+            registerSyntheticObjectProperty(
                 ownerSymbol: workerSymbol,
+                ownerType: workerType,
                 name: "isTerminated",
                 propertyType: types.booleanType,
-                getterLinkName: "kk_worker_is_terminated",
+                externalLinkName: "kk_worker_is_terminated",
                 symbols: symbols,
                 interner: interner
             )
