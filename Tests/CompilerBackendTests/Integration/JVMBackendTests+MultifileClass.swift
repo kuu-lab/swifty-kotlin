@@ -48,7 +48,13 @@ extension JVMBackendTests {
                 @file:JvmMultifileClass
                 package wave
 
-                fun second(): String = "two"
+                fun second(): String = suffix()
+                """#),
+                ("Third.kt", #"""
+                @file:JvmName("OtherFacade")
+                package wave
+
+                fun suffix(): String = "two"
                 """#),
             ]
             let output = try m22Build(root: root, sources: sources, name: "multifile.jar")
@@ -59,7 +65,7 @@ extension JVMBackendTests {
             #expect(candidate.stdout == "one-two\n")
             #expect(candidate.stderr.isEmpty)
 
-            _ = try jvmTool("kotlinc", ["First.kt", "Second.kt", "-d", "reference.jar"], root: root)
+            _ = try jvmTool("kotlinc", ["First.kt", "Second.kt", "Third.kt", "-d", "reference.jar"], root: root)
             let reference = try java(["-cp", root.appendingPathComponent("reference.jar").path + ":" + runtime, "wave.WaveFacade"])
             #expect(reference.stdout == candidate.stdout)
             #expect(reference.stderr.isEmpty)
@@ -67,6 +73,7 @@ extension JVMBackendTests {
             let javaSource = """
             public class JavaConsumer {
                 public static void main(String[] args) {
+                    if (!wave.WaveFacade.second().equals(wave.OtherFacade.suffix())) throw new AssertionError("distinct facade");
                     System.out.println(wave.WaveFacade.first() + wave.WaveFacade.second());
                 }
             }
