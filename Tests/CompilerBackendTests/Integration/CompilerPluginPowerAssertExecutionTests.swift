@@ -89,6 +89,14 @@ struct CompilerPluginPowerAssertExecutionTests {
             if (!value) powerAssertPrintln("Failed requirement.")
         }
 
+        fun require(value: Boolean, wrongMessage: Int) {
+            powerAssertPrintln("wrong message overload")
+        }
+
+        fun require(value: Int, lazyMessage: () -> String) {
+            powerAssertPrintln("wrong value overload")
+        }
+
         fun require(value: Boolean, lazyMessage: () -> String) {
             if (!value) powerAssertPrintln(lazyMessage())
         }
@@ -136,6 +144,8 @@ struct CompilerPluginPowerAssertExecutionTests {
         let output = result.stdout
         #expect(output.contains("require(lhs && markRhs())"), "Expected source call line in diagram: \(output)")
         #expect(output.contains("rhsEvaluated=false"), "The short-circuited RHS must not evaluate: \(output)")
+        #expect(!output.contains("wrong message overload"))
+        #expect(!output.contains("wrong value overload"))
         #expect(!output.contains("true"), "An unevaluated RHS must contribute no captured value: \(output)")
     }
 
