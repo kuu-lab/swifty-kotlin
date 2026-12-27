@@ -281,27 +281,4 @@ extension CallTypeChecker {
         let tier = Set(ctx.valueScopeLookup(calleeName, matching: viable.contains).matches)
         return tier.isEmpty ? nil : unique.filter(tier.contains)
     }
-
-    func primitiveArrayElementType(
-        className: InternedString,
-        sema: SemaModule,
-        interner: StringInterner
-    ) -> TypeID? {
-        let knownNames = KnownCompilerNames(interner: interner)
-        let primitiveMapping: [(InternedString, TypeID)] = [
-            (knownNames.intArray, sema.types.intType),
-            (knownNames.longArray, sema.types.longType),
-            (knownNames.shortArray, sema.types.intType),
-            (knownNames.byteArray, sema.types.intType),
-            (knownNames.ubyteArray, sema.types.ubyteType),
-            (knownNames.ushortArray, sema.types.ushortType),
-            (knownNames.uintArray, sema.types.uintType),
-            (knownNames.ulongArray, sema.types.ulongType),
-            (knownNames.doubleArray, sema.types.doubleType),
-            (knownNames.floatArray, sema.types.floatType),
-            (knownNames.booleanArray, sema.types.booleanType),
-            (knownNames.charArray, sema.types.charType),
-        ]
-        return primitiveMapping.first { $0.0 == className }?.1
-    }
 }
