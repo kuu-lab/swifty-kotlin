@@ -109,6 +109,29 @@ class InventoryTests(unittest.TestCase):
     def audit(self, receipts=()):
         return inventory(str(self.repo), self.pin, receipts)
 
+    def test_nested_comment_search_skips_non_delimiter_spans(self):
+        class ObservedSource(str):
+            checks = 0
+
+            def startswith(self, prefix, *args):
+                if prefix in ("/*", "*/"):
+                    self.checks += 1
+                return super().startswith(prefix, *args)
+
+        payload = "π🚋 / * normal assertKotlinOutput " * 1000
+        for comment, suffix in (
+            ("/*" + payload + "/* nested */ end */", " tail"),
+            ("/*" + payload + "/*/", ""),  # overlapping close cannot close the nested opener
+            ("/*" + payload + "*/", "/*adjacent*/ tail"),
+            ("/*" + payload + "**/"," tail"),
+            ("/*" + payload + "/* nested", ""),
+        ):
+            source = ObservedSource("prefix " + comment + suffix)
+            suffix_mask = " " * len("/*adjacent*/") + " tail" if suffix.startswith("/*") else suffix
+            expected = "prefix " + "".join(chr(10) if c == chr(10) else " " for c in comment) + suffix_mask
+            self.assertEqual(swift_mask(source), expected)
+            self.assertLessEqual(source.checks, 2)
+
     def test_mask_opener_preserves_non_opener_spans(self):
         from inventory_executable_tests import swift_mask
 
