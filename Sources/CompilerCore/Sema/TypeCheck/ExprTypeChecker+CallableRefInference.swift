@@ -38,6 +38,26 @@ extension ExprTypeChecker {
         return ctx.filterByVisibility(ctorSymbols).0
     }
 
+    private func visibleInnerConstructorCandidates(
+        named member: InternedString, receiverType: TypeID, ctx: TypeInferenceContext
+    ) -> [SymbolID] {
+        let sema = ctx.sema
+        let innerConstructors = driver.helpers.collectInnerClassConstructorCandidates(
+            named: member, receiverType: receiverType, sema: sema, interner: ctx.interner
+        )
+        return ctx.filterByVisibility(innerConstructors).0.filter { constructor in
+            guard let innerClassID = sema.symbols.parentSymbol(for: constructor),
+                  let innerClass = ctx.cachedSymbol(innerClassID),
+                  innerClass.kind == .class,
+                  innerClass.flags.contains(.innerClass),
+                  !innerClass.flags.contains(.abstractType)
+            else {
+                return false
+            }
+            return !ctx.filterByVisibility([innerClassID]).0.isEmpty
+        }
+    }
+
     private func bindCallableReferenceBinding(
         _ expression: ExprID, target: SymbolID, specialization: ContextualCallableReferenceBinding,
         range: SourceRange, ctx: TypeInferenceContext, requiresFunctionConversion: Bool = false,
@@ -1363,23 +1383,9 @@ extension ExprTypeChecker {
                     }
                 }
                 if candidates.isEmpty, unboundClassType == nil {
-                    let innerConstructors = driver.helpers.collectInnerClassConstructorCandidates(
-                        named: member,
-                        receiverType: nonNullReceiver,
-                        sema: sema,
-                        interner: interner
+                    let visibleInnerConstructors = visibleInnerConstructorCandidates(
+                        named: member, receiverType: nonNullReceiver, ctx: ctx
                     )
-                    let visibleInnerConstructors = ctx.filterByVisibility(innerConstructors).0.filter { constructor in
-                        guard let innerClassID = sema.symbols.parentSymbol(for: constructor),
-                              let innerClass = ctx.cachedSymbol(innerClassID),
-                              innerClass.kind == .class,
-                              innerClass.flags.contains(.innerClass),
-                              !innerClass.flags.contains(.abstractType)
-                        else {
-                            return false
-                        }
-                        return !ctx.filterByVisibility([innerClassID]).0.isEmpty
-                    }
                     if !visibleInnerConstructors.isEmpty {
                         candidates = visibleInnerConstructors
                         isConstructorReference = true
@@ -1515,23 +1521,9 @@ extension ExprTypeChecker {
                     implicitReceivers[index].symbol = symbol
                 }
                 for implicitReceiver in implicitReceivers.reversed() {
-                    let innerConstructors = driver.helpers.collectInnerClassConstructorCandidates(
-                        named: member,
-                        receiverType: implicitReceiver.type,
-                        sema: sema,
-                        interner: interner
+                    let visibleConstructors = visibleInnerConstructorCandidates(
+                        named: member, receiverType: implicitReceiver.type, ctx: ctx
                     )
-                    let visibleConstructors = ctx.filterByVisibility(innerConstructors).0.filter { constructor in
-                        guard let innerClassID = sema.symbols.parentSymbol(for: constructor),
-                              let innerClass = ctx.cachedSymbol(innerClassID),
-                              innerClass.kind == .class,
-                              innerClass.flags.contains(.innerClass),
-                              !innerClass.flags.contains(.abstractType)
-                        else {
-                            return false
-                        }
-                        return !ctx.filterByVisibility([innerClassID]).0.isEmpty
-                    }
                     guard !visibleConstructors.isEmpty else { continue }
                     candidates = visibleConstructors
                     isConstructorReference = true
@@ -1647,44 +1639,37 @@ extension ExprTypeChecker {
            let (_, owner) = resolveClassTypeSymbol(unboundClassType, sema: sema)
         {
             let nestedClasses = sema.symbols.lookupAll(fqName: owner.fqName + [member])
-            for nestedID in nestedClasses {
-                let (visibleNested, _) = ctx.filterByVisibility([nestedID])
-                guard let nested = ctx.cachedSymbol(nestedID),
-                      (nested.kind == .class || nested.kind == .enumClass),
-                      !nested.flags.contains(.abstractType),
-                      !nested.flags.contains(.innerClass),
-                      !visibleNested.isEmpty
-                else { continue }
-                let constructors = sema.symbols.lookupAll(
-                    fqName: nested.fqName + [interner.intern("<init>")]
-                )
-                let (visible, _) = ctx.filterByVisibility(constructors)
-                if !visible.isEmpty {
-                    candidates = visible
-                    isConstructorReference = true
-                    break
-                }
-            }
-            if candidates.isEmpty {
+            func nestedConstructors(wantsInner: Bool) -> [SymbolID]? {
                 for nestedID in nestedClasses {
                     let (visibleNested, _) = ctx.filterByVisibility([nestedID])
-                    guard let nested = ctx.cachedSymbol(nestedID),
-                          nested.kind == .class,
-                          nested.flags.contains(.innerClass),
-                          !nested.flags.contains(.abstractType),
-                          !visibleNested.isEmpty
-                    else { continue }
+                    guard let nested = ctx.cachedSymbol(nestedID) else { continue }
+                    if wantsInner {
+                        guard nested.kind == .class,
+                              nested.flags.contains(.innerClass),
+                              !nested.flags.contains(.abstractType)
+                        else { continue }
+                    } else {
+                        guard (nested.kind == .class || nested.kind == .enumClass),
+                              !nested.flags.contains(.abstractType),
+                              !nested.flags.contains(.innerClass)
+                        else { continue }
+                    }
+                    guard !visibleNested.isEmpty else { continue }
                     let constructors = sema.symbols.lookupAll(
                         fqName: nested.fqName + [interner.intern("<init>")]
                     )
                     let (visible, _) = ctx.filterByVisibility(constructors)
-                    if !visible.isEmpty {
-                        candidates = visible
-                        isConstructorReference = true
-                        unboundInnerConstructorReceiverType = unboundClassType
-                        break
-                    }
+                    if !visible.isEmpty { return visible }
                 }
+                return nil
+            }
+            if let visible = nestedConstructors(wantsInner: false) {
+                candidates = visible
+                isConstructorReference = true
+            } else if let visible = nestedConstructors(wantsInner: true) {
+                candidates = visible
+                isConstructorReference = true
+                unboundInnerConstructorReceiverType = unboundClassType
             }
             if candidates.isEmpty,
                let aliasedInner = driver.helpers.collectInnerClassTypeAliasConstructorCandidates(
