@@ -493,7 +493,7 @@ public final class IncrementalCompilationCache {
 
             // Publish the authenticated index last so the new state is only
             // trusted once every file on disk matches it.
-            guard let digests = IncrementalCacheTrust.writeIntegrityIndex(cachePath: cachePath) else {
+            guard let digests = IncrementalCacheTrust.writeIntegrityIndex(in: rootFD) else {
                 Self.writeStderr(
                     "[IncrementalCompilationCache] Failed to authenticate cache at '\(cachePath)'\n"
                 )
