@@ -9,7 +9,7 @@ trap 'rm -rf "$tmp"' EXIT
 mkdir -p "$tmp/Scripts" "$tmp/Sources/CompilerCore/LeanParserResources"
 cp "$script_dir/build_lean.sh" "$tmp/Scripts/"
 cp -R "$script_dir/lean_bindings" "$tmp/Scripts/"
-for path in Sema/Models/SemanticsModels.swift AST/ASTModels.swift Sema/TypeSystem/TypeModels.swift Sema/NameMangler.swift Sema/DataFlow/DeclarationPositionValidation.swift Parser/LeanFeatures/LeanFeaturesAnnotations.swift Parser/LeanEnumModels.swift Driver/JVMProgram.swift AST/ASTExprModels.swift; do
+for path in Sema/Models/SemanticsModels.swift AST/ASTModels.swift Sema/TypeSystem/TypeModels.swift Sema/NameMangler.swift Sema/DataFlow/DeclarationPositionValidation.swift Parser/LeanFeatures/LeanFeaturesAnnotations.swift Parser/LeanEnumModels.swift Parser/LeanJVMABITypes.swift AST/ASTExprModels.swift; do
     mkdir -p "$tmp/Sources/CompilerCore/$(dirname "$path")"
     cp "$repo/Sources/CompilerCore/$path" "$tmp/Sources/CompilerCore/$path"
 done
