@@ -104,7 +104,9 @@ enum AndroidPackaging {
                 phaseTimer: phaseTimer, subPhaseName: "Android/add-resources"
             )
         }
-        let nativeLibraries = try stageNativeLibraries(inputs?.libraries, into: staging)
+        let nativeLibraries = try stageNativeLibraries(
+            from: inputs?.libraries?.libraries.compactMap(\.nativeLibraries) ?? [], into: staging
+        )
         if !nativeLibraries.isEmpty {
             try AndroidBuildTool.run(
                 tool: "zip", executable: zip,
@@ -246,18 +248,63 @@ enum AndroidPackaging {
         shouldPackageAndroidJavaResourceWithLean(name)
     }
 
-    private static func stageNativeLibraries(_ libraries: AndroidLibrarySet?, into directory: URL) throws -> [String] {
+    static func stageNativeLibraries(from roots: [URL], into directory: URL) throws -> [String] {
         var written: [String] = []
         let fileManager = FileManager.default
-        for library in libraries?.libraries ?? [] {
-            guard let jni = library.nativeLibraries,
-                  let files = fileManager.enumerator(at: jni, includingPropertiesForKeys: nil) else { continue }
-            let base = jni.resolvingSymlinksInPath().pathComponents.count
-            for case let file as URL in files where file.pathExtension == "so" {
-                let relative = "lib/" + file.resolvingSymlinksInPath().pathComponents.dropFirst(base).joined(separator: "/")
+        let keys: Set<URLResourceKey> = [.isSymbolicLinkKey, .isRegularFileKey]
+
+        func unsafe(_ url: URL) -> AndroidPackagingError {
+            .invalidInput("Unsafe Android native library path: \(url.path)")
+        }
+
+        func contains(_ root: URL, _ child: URL) -> Bool {
+            let prefix = root.path.hasSuffix("/") ? root.path : root.path + "/"
+            return child.path.hasPrefix(prefix) && child.path != root.path
+        }
+
+        func isSymlink(_ url: URL) -> Bool {
+            (try? fileManager.destinationOfSymbolicLink(atPath: url.path)) != nil
+        }
+
+        for jni in roots {
+            guard !isSymlink(jni) else { throw unsafe(jni) }
+            let root = jni.resolvingSymlinksInPath().standardizedFileURL
+            guard let files = fileManager.enumerator(at: root, includingPropertiesForKeys: Array(keys)) else { continue }
+            for case let file as URL in files {
+                let values = try file.resourceValues(forKeys: keys)
+                guard values.isSymbolicLink == false else {
+                    files.skipDescendants()
+                    throw unsafe(file)
+                }
+                guard file.pathExtension == "so" else { continue }
+                guard values.isRegularFile == true else { throw unsafe(file) }
+                let resolved = file.resolvingSymlinksInPath().standardizedFileURL
+                guard contains(root, resolved), contains(root, file) else { throw unsafe(file) }
+                let components = Array(file.pathComponents.dropFirst(root.pathComponents.count))
+                guard !components.isEmpty,
+                      !components.contains("."), !components.contains(".."),
+                      file.pathComponents == resolved.pathComponents
+                else { throw unsafe(file) }
+                let relative = "lib/" + components.joined(separator: "/")
                 guard !written.contains(relative) else { continue }
-                let destination = directory.appendingPathComponent(relative)
+
+                // Check each destination component, including dangling links,
+                // before mkdir/copy can follow it. The staging root may not
+                // exist yet when there were no Java resources.
+                guard !isSymlink(directory) else { throw unsafe(directory) }
+                try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
+                let staging = directory.resolvingSymlinksInPath().standardizedFileURL
+                var destination = staging
+                for component in ["lib"] + components {
+                    destination.appendPathComponent(component)
+                    guard !isSymlink(destination),
+                          contains(staging, destination.resolvingSymlinksInPath().standardizedFileURL)
+                    else { throw unsafe(destination) }
+                }
                 try fileManager.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
+                guard contains(staging, destination.resolvingSymlinksInPath().standardizedFileURL),
+                      !isSymlink(destination)
+                else { throw unsafe(destination) }
                 try fileManager.copyItem(at: file, to: destination)
                 written.append(relative)
             }

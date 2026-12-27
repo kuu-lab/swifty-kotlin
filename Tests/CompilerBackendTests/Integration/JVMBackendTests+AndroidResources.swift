@@ -6,6 +6,83 @@ import Testing
 
 extension JVMBackendTests {
     @Test
+    func nativeLibraryStagingRejectsSymlinksAndEscapes() throws {
+        try withWorkspace { root in
+            let fm = FileManager.default
+            let jni = root.appendingPathComponent("jni")
+            let abi = jni.appendingPathComponent("arm64-v8a")
+            let sibling = root.appendingPathComponent("jni-other")
+            for directory in [abi, sibling] {
+                try fm.createDirectory(at: directory, withIntermediateDirectories: true)
+            }
+            let regular = abi.appendingPathComponent("libfoo.so")
+            let outside = sibling.appendingPathComponent("outside.so")
+            try Data([1, 2, 3]).write(to: regular)
+            try Data([9]).write(to: outside)
+            try Data([4]).write(to: abi.appendingPathComponent("readme.txt"))
+
+            let staging = root.appendingPathComponent("stage")
+            let entries = try AndroidPackaging.stageNativeLibraries(from: [jni, jni], into: staging)
+            #expect(entries == ["lib/arm64-v8a/libfoo.so"])
+            #expect(try Data(contentsOf: staging.appendingPathComponent("lib/arm64-v8a/libfoo.so")) == Data([1, 2, 3]))
+
+            // A sibling shares the root-name prefix but is not a descendant.
+            let link = abi.appendingPathComponent("escape.so")
+            try fm.createSymbolicLink(at: link, withDestinationURL: outside)
+            #expect(throws: AndroidPackagingError.self) {
+                try AndroidPackaging.stageNativeLibraries(from: [jni], into: root.appendingPathComponent("rejected"))
+            }
+            try fm.removeItem(at: link)
+            try fm.createSymbolicLink(atPath: link.path, withDestinationPath: "../../jni-other/outside.so")
+            #expect(throws: AndroidPackagingError.self) {
+                try AndroidPackaging.stageNativeLibraries(from: [jni], into: root.appendingPathComponent("rejected-relative"))
+            }
+            try fm.removeItem(at: link)
+            let directoryLink = jni.appendingPathComponent("link-abi")
+            try fm.createSymbolicLink(at: directoryLink, withDestinationURL: sibling)
+            #expect(throws: AndroidPackagingError.self) {
+                try AndroidPackaging.stageNativeLibraries(from: [jni], into: root.appendingPathComponent("rejected-dir"))
+            }
+            try fm.removeItem(at: directoryLink)
+
+            // A directory with a library suffix is not a regular native file.
+            let fake = abi.appendingPathComponent("directory.so")
+            try fm.createDirectory(at: fake, withIntermediateDirectories: true)
+            #expect(throws: AndroidPackagingError.self) {
+                try AndroidPackaging.stageNativeLibraries(from: [jni], into: root.appendingPathComponent("rejected-type"))
+            }
+            try fm.removeItem(at: fake)
+
+            let linkedRoot = root.appendingPathComponent("linked-jni")
+            try fm.createSymbolicLink(at: linkedRoot, withDestinationURL: jni)
+            #expect(throws: AndroidPackagingError.self) {
+                try AndroidPackaging.stageNativeLibraries(from: [linkedRoot], into: root.appendingPathComponent("rejected-root"))
+            }
+
+            // Destination symlinks must not redirect a copy outside staging.
+            let target = root.appendingPathComponent("target")
+            try fm.createDirectory(at: target, withIntermediateDirectories: true)
+            try fm.createSymbolicLink(at: target.appendingPathComponent("lib"), withDestinationURL: sibling)
+            #expect(throws: AndroidPackagingError.self) {
+                try AndroidPackaging.stageNativeLibraries(from: [jni], into: target)
+            }
+            #expect(try fm.contentsOfDirectory(atPath: sibling.path) == ["outside.so"])
+            #expect(try Data(contentsOf: outside) == Data([9]))
+
+            let dangling = root.appendingPathComponent("dangling")
+            try fm.createDirectory(at: dangling.appendingPathComponent("lib/arm64-v8a"), withIntermediateDirectories: true)
+            try fm.createSymbolicLink(
+                at: dangling.appendingPathComponent("lib/arm64-v8a/libfoo.so"),
+                withDestinationURL: sibling.appendingPathComponent("never-created.so")
+            )
+            #expect(throws: AndroidPackagingError.self) {
+                try AndroidPackaging.stageNativeLibraries(from: [jni], into: dangling)
+            }
+            #expect(!fm.fileExists(atPath: sibling.appendingPathComponent("never-created.so").path))
+        }
+    }
+
+    @Test
     func apkCompilesAgainstResourceIDsFromItsOwnLink() throws {
         try withWorkspace { root in
             let fileManager = FileManager.default
