@@ -2157,8 +2157,7 @@ static func deflateHuffman(_ lengths: [Int], outputCapacity: Int) -> [UInt64]? {
             reportUnavailable(diagnostics, at: tokens.first?.range)
             return nil
         }
-        var ranges: [Range<Int>] = []
-        let count = tokens.withUnsafeBufferPointer { buffer -> UInt64 in
+        let ranges = tokens.withUnsafeBufferPointer { buffer -> [Range<Int>]? in
             let scan = LambdaParameterScanState(tokens: buffer)
             let result = withExtendedLifetime(scan) {
                 bindings.lambdaParameterRanges(
@@ -2170,12 +2169,11 @@ static func deflateHuffman(_ lengths: [Int], outputCapacity: Int) -> [UInt64]? {
                 )
             }
             guard let reportedCount = Int(exactly: result), reportedCount == scan.ranges.count else {
-                return UInt64.max
+                return nil
             }
-            ranges = scan.ranges
-            return result
+            return scan.ranges
         }
-        guard Int(exactly: count) == ranges.count else {
+        guard let ranges else {
             reportUnavailable(diagnostics, at: tokens.first?.range)
             return nil
         }
