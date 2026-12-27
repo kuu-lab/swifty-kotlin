@@ -2,6 +2,26 @@ import Foundation
 import CompilerCore
 
 extension WasmRuntimeHelpers {
+    private static let setNominalNames = [
+        "kotlin.collections.Set",
+        "kotlin.collections.HashSet",
+        "kotlin.collections.LinkedHashSet",
+    ]
+    private static let mapNominalNames = [
+        "kotlin.collections.Map",
+        "kotlin.collections.HashMap",
+        "kotlin.collections.LinkedHashMap",
+    ]
+
+    private static func emitNominalMembership(_ code: inout WasmCode, local: Int, names: [String]) {
+        for (i, fqName) in names.enumerated() {
+            code.localGet(local)
+            code.i64Const(Self.stableNominalTypeID(fqName))
+            code.op(WasmOpcode.i64Eq)
+            if i > 0 { code.op(WasmOpcode.i32Or) }
+        }
+    }
+
     static func emitOverrideConsult(
         _ code: inout WasmCode,
         ctx: WasmModuleContext,
@@ -307,18 +327,8 @@ extension WasmRuntimeHelpers {
         // `setOf == linkedSetOf` works across sibling type IDs.
         let jL = 7, foundL = 8
         do {
-            let setTypeIDs = [
-                "kotlin.collections.Set",
-                "kotlin.collections.HashSet",
-                "kotlin.collections.LinkedHashSet",
-            ]
             for side in [paL, pbL] {
-                for (i, fqName) in setTypeIDs.enumerated() {
-                    code.localGet(side)
-                    code.i64Const(Self.stableNominalTypeID(fqName))
-                    code.op(WasmOpcode.i64Eq)
-                    if i > 0 { code.op(WasmOpcode.i32Or) }
-                }
+                emitNominalMembership(&code, local: side, names: setNominalNames)
             }
             code.op(WasmOpcode.i32And)
             code.openIf()
@@ -406,18 +416,8 @@ extension WasmRuntimeHelpers {
         // missing key and a present-null value are distinguished via
         // `__kk_map_contains_key` exactly like the JVM's get+containsKey pair.
         do {
-            let mapTypeIDs = [
-                "kotlin.collections.Map",
-                "kotlin.collections.HashMap",
-                "kotlin.collections.LinkedHashMap",
-            ]
             for side in [paL, pbL] {
-                for (i, fqName) in mapTypeIDs.enumerated() {
-                    code.localGet(side)
-                    code.i64Const(Self.stableNominalTypeID(fqName))
-                    code.op(WasmOpcode.i64Eq)
-                    if i > 0 { code.op(WasmOpcode.i32Or) }
-                }
+                emitNominalMembership(&code, local: side, names: mapNominalNames)
             }
             code.op(WasmOpcode.i32And)
             code.openIf()
@@ -847,20 +847,9 @@ extension WasmRuntimeHelpers {
         code.end()
         code.op(WasmOpcode.return)
         code.end()
-        for (i, fqName) in [
-            "kotlin.collections.List",
-            "kotlin.collections.Set",
-            "kotlin.collections.HashSet",
-            "kotlin.collections.LinkedHashSet",
-            "kotlin.collections.Map",
-            "kotlin.collections.HashMap",
-            "kotlin.collections.LinkedHashMap",
-        ].enumerated() {
-            code.localGet(tidL)
-            code.i64Const(Self.stableNominalTypeID(fqName))
-            code.op(WasmOpcode.i64Eq)
-            if i > 0 { code.op(WasmOpcode.i32Or) }
-        }
+        emitNominalMembership(
+            &code, local: tidL, names: ["kotlin.collections.List"] + setNominalNames + mapNominalNames
+        )
         code.localGet(tidL)
         code.i64Const(L.listTypeID)
         code.op(WasmOpcode.i64Eq)
@@ -1053,16 +1042,8 @@ extension WasmRuntimeHelpers {
         emitLoadAt(&code, baseLocal: 0, byteOffset: L.typeIDOffset)
         code.localSet(tidL)
         let listTypeIDs = ["kotlin.collections.List"]
-        let setTypeIDs = [
-            "kotlin.collections.Set",
-            "kotlin.collections.HashSet",
-            "kotlin.collections.LinkedHashSet",
-        ]
-        let mapTypeIDs = [
-            "kotlin.collections.Map",
-            "kotlin.collections.HashMap",
-            "kotlin.collections.LinkedHashMap",
-        ]
+        let setTypeIDs = setNominalNames
+        let mapTypeIDs = mapNominalNames
         func pushElemLoad(_ fromVals: Bool) {
             code.localGet(fromVals ? valsL : arrL)
             code.op(WasmOpcode.i32WrapI64)
