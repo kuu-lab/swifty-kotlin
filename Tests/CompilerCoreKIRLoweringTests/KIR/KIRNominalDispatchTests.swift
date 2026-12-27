@@ -7,6 +7,7 @@ struct KIRInterfacePropertyDispatchTests {
     @Test
     func matchingMethodUsesFallbackOnlyWhenSignatureInformationIsMissing() {
         let fixture = makeKIRDirectLoweringFixture()
+        fixture.types.symbolTable = fixture.symbols
         let iface = defineSemanticSymbol(in: fixture, kind: .interface, fqName: ["Contract"])
         let owner = defineSemanticSymbol(in: fixture, kind: .class, fqName: ["Owner"])
         fixture.symbols.setDirectSupertypes([iface], for: owner)
@@ -26,7 +27,13 @@ struct KIRInterfacePropertyDispatchTests {
         let requirement = method(iface, ["Contract", "run"], parameters: [fixture.types.intType])
         _ = method(owner, ["Owner", "run"], parameters: [fixture.types.stringType])
         func match(_ requirement: SymbolID) -> SymbolID? {
-            kirFindMatchingMethod(matching: requirement, on: owner, instanceOwner: owner, sema: fixture.sema)
+            // Exercise just the class search through the module-visible
+            // entry: the owner has no superclass and default-interface
+            // candidates are explicitly disabled in this fixture.
+            kirFindOverrideMethod(
+                for: requirement, in: owner, sema: fixture.sema,
+                interner: fixture.interner, transitiveInterfaces: []
+            )
         }
         // Equal arity must not make two incompatible complete signatures a fallback.
         #expect(match(requirement) == nil)
