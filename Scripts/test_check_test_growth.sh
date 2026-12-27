@@ -116,6 +116,53 @@ git mv Tests/CompilerBackendTests/Fixture.swift Tests/CompilerBackendTests/Renam
 git commit -q -m move
 [[ -z "$(python3 "$scripts/check_test_growth.py" HEAD^)" ]]
 
+# All wrapper patterns require the literal assertKotlinOutput. Keep source
+# reads and positive/malformed scans in the same order; skip only impossibles.
+python3 -B - "$scripts" <<'PY'
+import sys
+from unittest.mock import patch
+
+sys.path.insert(0, sys.argv[1])
+import check_test_growth as growth
+
+sources = {
+    "Plain.swift": "func foo() {\n #expect(true)\n}\n",
+    "Simple.swift": '@Test func plain() throws {\n let source = try diffCaseSource("pure.kt")\n try assertKotlinOutput(source, expected: "ok")\n}\n',
+    "Inline.swift": '@Test func inline() throws {\n try assertKotlinOutput(\n """\n fun main() { println(1) }\n """, expected: "ok")\n}\n',
+    "InlineVar.swift": '@Test func inlineVar() throws {\n let source = """\n fun main() { println(1) }\n """\n try assertKotlinOutput(source, expected: "ok")\n}\n',
+    "Hidden.swift": "// assertKotlinOutput(\nfunc foo() {}\n",
+}
+files = {"Tests/CompilerBackendTests/" + name: source for name, source in sources.items()}
+diff = "".join(
+    f"diff --git a/{path} b/{path}\n--- /dev/null\n+++ b/{path}\n@@ -0,0 +1,{len(source.splitlines())} @@\n"
+    + "".join("+" + line + "\n" for line in source.splitlines())
+    for path, source in files.items()
+)
+reads = []
+def read(path):
+    reads.append(path)
+    return files[path]
+
+scanned = []
+class ObservedPattern:
+    def __init__(self, pattern):
+        self.pattern = pattern
+
+    def finditer(self, source):
+        scanned.append(source)
+        return self.pattern.finditer(source)
+
+with patch.object(growth, "SIMPLE_WRAPPER", ObservedPattern(growth.SIMPLE_WRAPPER)), \
+     patch.object(growth, "INLINE_WRAPPERS", tuple(map(ObservedPattern, growth.INLINE_WRAPPERS))):
+    warnings = list(growth.advisories(diff, read))
+assert reads == list(files), reads
+assert [path for path, _, _ in warnings] == [
+    "Tests/CompilerBackendTests/" + name for name in ("Simple.swift", "Inline.swift", "InlineVar.swift")
+], warnings
+assert scanned == [source for source in list(files.values())[1:] for _ in range(3)], len(scanned)
+print("PASS wrapper regex scans only run on files containing the mandatory literal")
+PY
+
 # Moving an existing opt-in into another suite is not a net increase.
 printf 'let replacement = fixture(includeStdlib: true)\n' > Tests/CompilerCoreSemaTests/Sema/Domain.swift
 printf '// includeStdlib: true in a comment\nlet note = "includeStdlib: true"\n' >> Tests/CompilerCoreSemaTests/Sema/Domain.swift

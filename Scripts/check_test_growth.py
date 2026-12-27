@@ -123,6 +123,9 @@ def advisories(diff, read_file):
                 or is_fixture_path(path)):
             continue
         source = read_file(path)
+        # All three wrapper expressions require this literal in raw source.
+        if "assertKotlinOutput" not in source:
+            continue
         for pattern in (SIMPLE_WRAPPER, *INLINE_WRAPPERS):
             for match in pattern.finditer(source):
                 if pattern is not SIMPLE_WRAPPER and (
