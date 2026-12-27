@@ -23,16 +23,15 @@ extension KIRLoweringDriver {
             body.append(.returnValue(zeroExpr))
 
             let receiverType = signature.receiverType ?? sema.types.anyType
-            let kirFunc = KIRFunction(
+            let declID = appendPluginFunction(
                 symbol: describeContentsSymbol,
                 name: interner.intern("describeContents"),
                 params: [KIRParameter(symbol: classSymbol, type: receiverType)],
                 returnType: sema.types.intType,
                 body: body,
-                isSuspend: false,
-                isInline: false
+                arena: arena
             )
-            classMemberDecls.append(arena.appendDecl(.function(kirFunc)))
+            classMemberDecls.append(declID)
         }
 
         if let writeToParcelSymbol = info.writeToParcelMethod,
@@ -102,7 +101,7 @@ extension KIRLoweringDriver {
 
             body.append(.returnUnit)
 
-            let kirFunc = KIRFunction(
+            let declID = appendPluginFunction(
                 symbol: writeToParcelSymbol,
                 name: interner.intern("writeToParcel"),
                 params: [
@@ -112,10 +111,9 @@ extension KIRLoweringDriver {
                 ],
                 returnType: sema.types.unitType,
                 body: body,
-                isSuspend: false,
-                isInline: false
+                arena: arena
             )
-            classMemberDecls.append(arena.appendDecl(.function(kirFunc)))
+            classMemberDecls.append(declID)
         }
 
         if let creatorObjSym = info.creatorObjectSymbol {
@@ -181,7 +179,7 @@ extension KIRLoweringDriver {
                 }
                 body.append(.returnValue(targetObj))
 
-                let kirFunc = KIRFunction(
+                let declID = appendPluginFunction(
                     symbol: createSym,
                     name: interner.intern("createFromParcel"),
                     params: [
@@ -190,10 +188,8 @@ extension KIRLoweringDriver {
                     ],
                     returnType: sig.returnType,
                     body: body,
-                    isSuspend: false,
-                    isInline: false
+                    arena: arena
                 )
-                let declID = arena.appendDecl(.function(kirFunc))
                 creatorMemberDecls.append(declID)
                 moduleExtraDecls.append(declID)
             }
@@ -224,7 +220,7 @@ extension KIRLoweringDriver {
                     ),
                     .returnValue(arrayExpr),
                 ]
-                let kirFunc = KIRFunction(
+                let declID = appendPluginFunction(
                     symbol: newArraySym,
                     name: interner.intern("newArray"),
                     params: [
@@ -233,10 +229,8 @@ extension KIRLoweringDriver {
                     ],
                     returnType: sig.returnType,
                     body: body,
-                    isSuspend: false,
-                    isInline: false
+                    arena: arena
                 )
-                let declID = arena.appendDecl(.function(kirFunc))
                 creatorMemberDecls.append(declID)
                 moduleExtraDecls.append(declID)
             }

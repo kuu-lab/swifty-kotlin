@@ -101,6 +101,29 @@ struct CompilerPluginParcelizeTests {
         #expect(writeMethods.count == 1)
         let writeFunc = try #require(kir.arena.function(for: writeMethods[0]))
         #expect(writeFunc.body.contains { $0 == .returnUnit }, "writeToParcel must emit returnUnit")
+
+        let sema = try #require(ctx.sema)
+        let owner = try #require(ctx.symbol("com.example.User"))
+        for (function, symbol, name, parameterCount, returnType) in [
+            (descFunc, descMethods[0], "describeContents", 1, sema.types.intType),
+            (writeFunc, writeMethods[0], "writeToParcel", 3, sema.types.unitType),
+        ] {
+            #expect(function.symbol == symbol)
+            #expect(ctx.interner.resolve(function.name) == name)
+            #expect(function.params.count == parameterCount)
+            #expect(function.returnType == returnType)
+            #expect(!function.isSuspend)
+            #expect(!function.isInline)
+            #expect(!function.isInlineOnly)
+            #expect(!function.isTailrec)
+            #expect(function.sourceRange == nil)
+            #expect(function.instructionLocations.count == function.body.count)
+            #expect(function.instructionLocations.allSatisfy { $0 == nil })
+
+            let signature = try #require(sema.symbols.functionSignature(for: symbol))
+            #expect(function.params.map(\.type) == [signature.receiverType ?? sema.types.anyType] + signature.parameterTypes)
+        }
+        #expect(descFunc.params.first?.symbol == owner)
     }
 
     @Test

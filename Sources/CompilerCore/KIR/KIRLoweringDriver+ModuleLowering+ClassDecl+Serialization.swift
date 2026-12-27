@@ -66,16 +66,14 @@ extension KIRLoweringDriver {
                 }
             }
 
-            let kirFunc = KIRFunction(
+            let declID = appendPluginFunction(
                 symbol: serializerSym,
                 name: interner.intern("serializer"),
                 params: params,
                 returnType: signature.returnType,
                 body: body,
-                isSuspend: false,
-                isInline: false
+                arena: arena
             )
-            let declID = arena.appendDecl(.function(kirFunc))
             companionMemberDecls.append(declID)
             extraDecls.append(declID)
         }
@@ -111,7 +109,7 @@ extension KIRLoweringDriver {
                     shared: shared
                 )
                 let selfRef = arena.appendExpr(.symbolRef(selfParam), type: genType)
-                let kirFunc = KIRFunction(
+                let declID = appendPluginFunction(
                     symbol: ctorSym,
                     name: interner.intern("<init>"),
                     params: [KIRParameter(symbol: selfParam, type: genType)],
@@ -120,10 +118,9 @@ extension KIRLoweringDriver {
                         .constValue(result: selfRef, value: .symbolRef(selfParam)),
                         .returnValue(selfRef),
                     ],
-                    isSuspend: false,
-                    isInline: false
+                    arena: arena
                 )
-                extraDecls.append(arena.appendDecl(.function(kirFunc)))
+                extraDecls.append(declID)
             }
 
             if let descGetter = info.descriptorGetter,
@@ -395,16 +392,14 @@ extension KIRLoweringDriver {
             body.append(.returnValue(nullDesc))
         }
 
-        let kirFunc = KIRFunction(
+        return appendPluginFunction(
             symbol: getterSymbol,
             name: interner.intern("<get-descriptor>"),
             params: [KIRParameter(symbol: selfParam, type: genType)],
             returnType: signature.returnType,
             body: body,
-            isSuspend: false,
-            isInline: false
+            arena: arena
         )
-        return arena.appendDecl(.function(kirFunc))
     }
 
     private func emitSerializerSerializeMethod(
@@ -528,7 +523,7 @@ extension KIRLoweringDriver {
 
         body.append(.returnUnit)
 
-        let kirFunc = KIRFunction(
+        return appendPluginFunction(
             symbol: methodSymbol,
             name: interner.intern("serialize"),
             params: [
@@ -538,10 +533,8 @@ extension KIRLoweringDriver {
             ],
             returnType: sema.types.unitType,
             body: body,
-            isSuspend: false,
-            isInline: false
+            arena: arena
         )
-        return arena.appendDecl(.function(kirFunc))
     }
 
     private func emitSerializerDeserializeMethod(
@@ -698,7 +691,7 @@ extension KIRLoweringDriver {
 
         body.append(.returnValue(targetObj))
 
-        let kirFunc = KIRFunction(
+        return appendPluginFunction(
             symbol: methodSymbol,
             name: interner.intern("deserialize"),
             params: [
@@ -707,10 +700,8 @@ extension KIRLoweringDriver {
             ],
             returnType: signature.returnType,
             body: body,
-            isSuspend: false,
-            isInline: false
+            arena: arena
         )
-        return arena.appendDecl(.function(kirFunc))
     }
 
     private func lookupInitConstructor(

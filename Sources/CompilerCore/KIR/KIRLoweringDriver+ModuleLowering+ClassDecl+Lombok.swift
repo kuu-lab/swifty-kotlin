@@ -73,7 +73,7 @@ extension KIRLoweringDriver {
                 shared: shared
             )
             let selfRef = arena.appendExpr(.symbolRef(selfParamSym), type: receiverType)
-            let ctorFunc = KIRFunction(
+            let declID = appendPluginFunction(
                 symbol: ctorSym,
                 name: interner.intern("<init>"),
                 params: [KIRParameter(symbol: selfParamSym, type: receiverType)],
@@ -82,10 +82,8 @@ extension KIRLoweringDriver {
                     .constValue(result: selfRef, value: .symbolRef(selfParamSym)),
                     .returnValue(selfRef),
                 ],
-                isSuspend: false,
-                isInline: false
+                arena: arena
             )
-            let declID = arena.appendDecl(.function(ctorFunc))
             extraDecls.append(declID)
         }
 
@@ -257,16 +255,14 @@ extension KIRLoweringDriver {
             body.append(.returnValue(zeroExpr))
         }
 
-        let kirFunc = KIRFunction(
+        return appendPluginFunction(
             symbol: methodSymbol,
             name: name,
             params: [KIRParameter(symbol: selfParam, type: receiverType)],
             returnType: signature.returnType,
             body: body,
-            isSuspend: false,
-            isInline: false
+            arena: arena
         )
-        return arena.appendDecl(.function(kirFunc))
     }
 
     private func emitLombokSetter(
@@ -318,16 +314,14 @@ extension KIRLoweringDriver {
             body.append(.returnUnit)
         }
 
-        let kirFunc = KIRFunction(
+        return appendPluginFunction(
             symbol: methodSymbol,
             name: name,
             params: params,
             returnType: signature.returnType,
             body: body,
-            isSuspend: false,
-            isInline: false
+            arena: arena
         )
-        return arena.appendDecl(.function(kirFunc))
     }
 
     private func emitLombokWith(
@@ -397,16 +391,14 @@ extension KIRLoweringDriver {
         }
         body.append(.returnValue(newObj))
 
-        let kirFunc = KIRFunction(
+        return appendPluginFunction(
             symbol: methodSymbol,
             name: name,
             params: params,
             returnType: signature.returnType,
             body: body,
-            isSuspend: false,
-            isInline: false
+            arena: arena
         )
-        return arena.appendDecl(.function(kirFunc))
     }
 
     private func emitLombokToString(
@@ -507,16 +499,14 @@ extension KIRLoweringDriver {
         ))
         body.append(.returnValue(resultExpr))
 
-        let kirFunc = KIRFunction(
+        return appendPluginFunction(
             symbol: methodSymbol,
             name: name,
             params: [KIRParameter(symbol: selfParam, type: receiverType)],
             returnType: stringType,
             body: body,
-            isSuspend: false,
-            isInline: false
+            arena: arena
         )
-        return arena.appendDecl(.function(kirFunc))
     }
 
     private func emitLombokEquals(
@@ -632,7 +622,7 @@ extension KIRLoweringDriver {
         body.append(.label(falseLabel))
         body.append(.returnValue(falseExpr))
 
-        let kirFunc = KIRFunction(
+        return appendPluginFunction(
             symbol: methodSymbol,
             name: name,
             params: [
@@ -641,10 +631,8 @@ extension KIRLoweringDriver {
             ],
             returnType: boolType,
             body: body,
-            isSuspend: false,
-            isInline: false
+            arena: arena
         )
-        return arena.appendDecl(.function(kirFunc))
     }
 
     private func emitLombokHashCode(
@@ -730,16 +718,14 @@ extension KIRLoweringDriver {
             body.append(.returnValue(zeroExpr))
         }
 
-        let kirFunc = KIRFunction(
+        return appendPluginFunction(
             symbol: methodSymbol,
             name: name,
             params: [KIRParameter(symbol: selfParam, type: receiverType)],
             returnType: intType,
             body: body,
-            isSuspend: false,
-            isInline: false
+            arena: arena
         )
-        return arena.appendDecl(.function(kirFunc))
     }
 
     private func emitLombokFactoryCall(
@@ -789,16 +775,14 @@ extension KIRLoweringDriver {
         ))
         body.append(.returnValue(allocatedObj))
 
-        let kirFunc = KIRFunction(
+        return appendPluginFunction(
             symbol: methodSymbol,
             name: name,
             params: params,
             returnType: signature.returnType,
             body: body,
-            isSuspend: false,
-            isInline: false
+            arena: arena
         )
-        return arena.appendDecl(.function(kirFunc))
     }
 
     private func emitLombokBuilderBuild(
@@ -856,15 +840,13 @@ extension KIRLoweringDriver {
 
         body.append(.returnValue(targetObj))
 
-        let kirFunc = KIRFunction(
+        return appendPluginFunction(
             symbol: methodSymbol,
             name: name,
             params: [KIRParameter(symbol: selfParam, type: receiverType)],
             returnType: signature.returnType,
             body: body,
-            isSuspend: false,
-            isInline: false
+            arena: arena
         )
-        return arena.appendDecl(.function(kirFunc))
     }
 }
