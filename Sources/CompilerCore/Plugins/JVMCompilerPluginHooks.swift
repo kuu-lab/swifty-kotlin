@@ -37,13 +37,10 @@ struct JVMClasspathSuperclassRewriteRule: Equatable, Sendable {
 /// independent of the dynamic plugin registry until classpath hook lifecycle
 /// integration can preserve its existing authorization and per-context state.
 enum JVMFrameworkClasspathExposureRules {
-    static let ordered: [JVMClasspathExposureRule] = {
-        let plugins: [any CompilerPlugin] = [GlancePlugin(), WorkManagerPlugin()]
-        return plugins.flatMap { $0.jvmClasspathExposureRules }
-    }()
+    private static let plugins: [any CompilerPlugin] = [GlancePlugin(), WorkManagerPlugin()]
 
-    static let superclassRewrites: [JVMClasspathSuperclassRewriteRule] = {
-        let plugins: [any CompilerPlugin] = [GlancePlugin(), WorkManagerPlugin()]
-        return plugins.flatMap { $0.jvmClasspathSuperclassRewriteRules }
-    }()
+    static let ordered: [JVMClasspathExposureRule] = plugins.flatMap { $0.jvmClasspathExposureRules }
+
+    static let superclassRewrites: [JVMClasspathSuperclassRewriteRule] =
+        plugins.flatMap { $0.jvmClasspathSuperclassRewriteRules }
 }
