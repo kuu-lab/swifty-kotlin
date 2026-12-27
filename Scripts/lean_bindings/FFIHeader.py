@@ -47,12 +47,12 @@ def merge_signatures(previous, signature, where):
             return right
         if right == "lean_object *" and left in OBJECT_ALIASES:
             return left
-        raise ValueError(f"{where}: conflicting prototypes: {previous} vs {signature}")
+        raise ValueError(f"{where}: {previous} vs {signature}")
 
     old_result, old_params = previous
     new_result, new_params = signature
     if len(old_params) != len(new_params):
-        raise ValueError(f"{where}: conflicting prototypes: {previous} vs {signature}")
+        raise ValueError(f"{where}: {previous} vs {signature}")
     return (merge_type(old_result, new_result),
             [merge_type(left, right) for left, right in zip(old_params, new_params)])
 
@@ -72,7 +72,7 @@ def prototypes(ir_file):
         params = [normalize(param, where) for param in params if param.strip() != "void"]
         signature = (result, params)
         found[name] = merge_signatures(found.get(name, signature), signature,
-                                       f"{where}: within Lean module")
+                                       f"{where}: conflicting prototypes within Lean module")
     return found
 
 
@@ -131,7 +131,7 @@ def main():
     for ir_file in args.ir_files:
         for name, signature in prototypes(ir_file).items():
             signatures[name] = merge_signatures(signatures.get(name, signature), signature,
-                                                f"{name}: across Lean modules")
+                                                f"{name} has conflicting prototypes across Lean modules")
     if not signatures:
         raise ValueError(f"no {PREFIX}* prototypes found in the Lean IR")
     output = Path(args.output)
