@@ -36,7 +36,16 @@ fi
 
 rm -rf "$install_dir"
 mkdir -p "$install_dir"
-unzip -q "$archive_path" -d "$install_dir"
+if unzip -q "$archive_path" -d "$install_dir"; then
+  :
+else
+  unzip_status=$?
+  # This directory was just recreated above; never retain a partial toolchain.
+  if ! rm -rf "$install_dir"; then
+    echo "Failed to remove incomplete Kotlin compiler installation: $install_dir" >&2
+  fi
+  exit "$unzip_status"
+fi
 
 compiler="$install_dir/kotlinc/bin/kotlinc"
 if [[ ! -x "$compiler" ]]; then
