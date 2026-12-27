@@ -310,25 +310,9 @@ extension LeanParser {
     }()
 
     static func comparableCharCompareToDecision(
-        singleArgument: Bool,
-        compareToName: Bool,
-        knownComparableCallee: Bool,
-        receiverShape: LeanBindings.ComparableCharCompareTo.ReceiverShape,
-        receiverNonEscaping: Bool,
-        safeCall: Bool,
-        receiverNullable: Bool
+        _ input: ComparableCharCompareToInput
     ) -> ComparableCharCompareToResult? {
-        comparableCharCompareToScalarBinding?.call(
-            ComparableCharCompareToInput(
-                singleArgument: singleArgument,
-                compareToName: compareToName,
-                knownComparableCallee: knownComparableCallee,
-                receiverShape: receiverShape,
-                receiverNonEscaping: receiverNonEscaping,
-                safeCall: safeCall,
-                receiverNullable: receiverNullable
-            )
-        )
+        comparableCharCompareToScalarBinding?.call(input)
     }
 }
 

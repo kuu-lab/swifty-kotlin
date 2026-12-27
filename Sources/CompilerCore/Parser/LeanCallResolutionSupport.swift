@@ -607,7 +607,7 @@ public enum LeanComparableCharCompareToPlanner {
         case .directName: .directName
         case .nullAssertedName: .nullAssertedName
         }
-        guard let encoded = LeanParser.comparableCharCompareToDecision(
+        guard let encoded = LeanParser.comparableCharCompareToDecision(.init(
             singleArgument: input.singleArgument,
             compareToName: input.compareToName,
             knownComparableCallee: input.knownComparableCallee,
@@ -615,7 +615,7 @@ public enum LeanComparableCharCompareToPlanner {
             receiverNonEscaping: input.receiverNonEscaping,
             safeCall: input.safeCall,
             receiverNullable: input.receiverNullable
-        ) else {
+        )) else {
             return nil
         }
         let route: Route = switch encoded.route {
