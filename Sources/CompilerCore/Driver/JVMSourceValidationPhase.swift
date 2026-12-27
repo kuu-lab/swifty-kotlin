@@ -392,6 +392,7 @@ private struct JVMSourceGrammar {
                     modifiers()
                 }
                 if take(.softKeyword(.get)) {
+                    guard kind == .symbol(.lParen) else { continue }
                     try parameters()
                     if take(.symbol(.colon)) { try type() }
                 } else if take(.softKeyword(.set)) {
