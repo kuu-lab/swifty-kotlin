@@ -4,6 +4,57 @@ import Testing
 
 @Suite
 struct ObjectLiteralOuterReceiversLeanTests {
+    @Test func memberCaptureWalkDistinguishesLiteralDelegateExpressions() {
+        let fixture = makeSemaModule()
+        let sema = fixture.ctx
+        let interner = fixture.interner
+        let arena = ASTArena()
+        let range = makeRange(start: 0, end: 1)
+
+        func reference(_ spelling: String) -> (ExprID, SymbolID) {
+            let name = interner.intern(spelling)
+            let symbol = sema.symbols.define(
+                kind: .valueParameter, name: name, fqName: [name],
+                declSite: nil, visibility: .private, flags: []
+            )
+            let expr = arena.appendExpr(.nameRef(name, range))
+            sema.bindings.bindIdentifier(expr, symbol: symbol)
+            return (expr, symbol)
+        }
+        let function = reference("functionCapture")
+        let initializer = reference("initializerCapture")
+        let getter = reference("getterCapture")
+        let setter = reference("setterCapture")
+        let delegateBody = reference("delegateBodyCapture")
+        let delegate = reference("delegateExpressionCapture")
+        let member = arena.appendDecl(.funDecl(FunDecl(
+            range: range, name: interner.intern("read"), modifiers: [],
+            body: .expr(function.0, range)
+        )))
+        let property = arena.appendDecl(.propertyDecl(PropertyDecl(
+            range: range, name: interner.intern("value"), modifiers: [], type: nil,
+            isVar: true, initializer: initializer.0,
+            getter: PropertyAccessorDecl(range: range, kind: .getter, body: .expr(getter.0, range)),
+            setter: PropertyAccessorDecl(range: range, kind: .setter, body: .expr(setter.0, range))
+        )))
+        let delegated = arena.appendDecl(.propertyDecl(PropertyDecl(
+            range: range, name: interner.intern("delegated"), modifiers: [], type: nil,
+            delegateExpression: delegate.0, delegateBody: .expr(delegateBody.0, range)
+        )))
+        let object = arena.appendDecl(.objectDecl(ObjectDecl(
+            range: range, name: interner.intern("Owner"), modifiers: [],
+            memberFunctions: [member], memberProperties: [property, delegated]
+        )))
+        let literal = arena.appendExpr(.objectLiteral(superTypes: [], decl: object, range: range))
+        let ast = ASTModule(files: [], arena: arena, declarationCount: 4, tokenCount: 0)
+        let common: Set<SymbolID> = [function.1, initializer.1, getter.1, setter.1, delegateBody.1]
+        let all = common.union([delegate.1])
+        let analyzer = CaptureAnalyzer()
+
+        #expect(Set(analyzer.collectCapturedOuterSymbols(inDecl: object, ast: ast, sema: sema, outerSymbols: all)) == common)
+        #expect(Set(analyzer.collectCapturedOuterSymbols(in: literal, ast: ast, sema: sema, outerSymbols: all)) == all)
+    }
+
     @Test func objectCapturesOuterValAndLiveReceiverForInheritedVar() throws {
         let ctx = try semaContext(from: """
         open class Base {
