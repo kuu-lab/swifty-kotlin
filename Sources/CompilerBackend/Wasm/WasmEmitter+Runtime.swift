@@ -857,6 +857,21 @@ enum WasmRuntimeHelpers {
             code.i64Const((addressLimit - 16) / 8)
             code.op(WasmOpcode.i64GtU) // Rejects negative lengths as well.
             code.openIf()
+            // A negative public Array size has its own typed exception.
+            // Nonnegative allocation-limit/growth failures keep their
+            // original failure channel and never enter this branch.
+            code.localGet(0)
+            code.i64Const(0)
+            code.op(WasmOpcode.i64LtS)
+            code.openIf()
+            code.localGet(0)
+            code.i64Const(14) // raw signed Kotlin Int
+            emitHelperCall(&code, ctx: ctx, "kk_any_to_string", 2)
+            emitHelperCall(&code, ctx: ctx, "kk_negative_array_size_exception_new_message", 1)
+            code.globalSet(ctx.thrownGlobal)
+            code.i64Const(0)
+            code.op(WasmOpcode.return)
+            code.end()
             rejectAllocation()
             code.end()
             code.globalGet(ctx.heapGlobal)
