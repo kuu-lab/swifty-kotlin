@@ -307,6 +307,73 @@ struct ControlFlowAndCallLowererDirectCoverageTests {
         lowered.instructions.append(.nop)
     }
 
+    @Test func testLegacyFloatingModWidensOnlyTheFloatOperandInMixedPrecision() throws {
+        let fixture = makeKIRDirectLoweringFixture()
+        let float = fixture.types.floatType
+        let double = fixture.types.doubleType
+        let custom = defineSemanticSymbol(in: fixture, kind: .function, fqName: ["example", "mod"])
+        let callee = fixture.interner.intern("mod")
+        let cases: [(TypeID, TypeID, SymbolID?, Bool)] = [
+            (float, float, nil, true), (float, double, nil, true),
+            (double, float, nil, true), (double, double, nil, true),
+            (fixture.types.stringType, float, nil, false), (float, double, custom, false),
+        ]
+        var selectorByWidth: [TypeID: InternedString] = [:]
+        var conversionSelector: InternedString?
+        for (lhsType, rhsType, chosen, shouldLower) in cases {
+            let lhsExpr = appendTypedExpr(.nameRef(fixture.interner.intern("lhs"), makeRange()),
+                                          type: lhsType, fixture: fixture)
+            let rhsExpr = appendTypedExpr(.nameRef(fixture.interner.intern("rhs"), makeRange()),
+                                          type: rhsType, fixture: fixture)
+            let args = [CallArgument(expr: rhsExpr)]
+            let type = lhsType == double || rhsType == double ? double : float
+            let expr = appendTypedExpr(.memberCall(receiver: lhsExpr, callee: callee, typeArgs: [], args: args, range: makeRange()),
+                                       type: type, fixture: fixture)
+            let lhs = fixture.kirArena.appendTemporary(type: lhsType)
+            let rhs = fixture.kirArena.appendTemporary(type: rhsType)
+            let result = fixture.kirArena.appendTemporary(type: type)
+            let before = fixture.kirArena.expressions.count
+            var instructions: [KIRInstruction] = []
+            let lowered = fixture.driver.callLowerer.lowerLegacyPrimitiveMemberOperatorCall(
+                expr, receiverExpr: lhsExpr, calleeName: callee, calleeNameStr: "mod", args: args,
+                ast: fixture.ast, sema: fixture.sema, arena: fixture.kirArena, interner: fixture.interner,
+                chosenCalleeForArgumentAdaptation: chosen, requireNonNullableReceiverForConstFold: false,
+                loweredReceiverID: lhs, loweredArgIDs: [rhs], result: result, instructions: &instructions
+            )
+            if !shouldLower {
+                #expect(lowered == nil)
+                #expect(instructions.isEmpty)
+                #expect(fixture.kirArena.expressions.count == before)
+                continue
+            }
+            #expect(lowered == result)
+            let calls = kirCalls(in: instructions)
+            let mixed = lhsType != rhsType
+            try #require(calls.count == (mixed ? 2 : 1))
+            let final = try #require(calls.last)
+            #expect(final.result == result)
+            #expect(calls.allSatisfy { !$0.canThrow })
+            if let prior = selectorByWidth[type] { #expect(final.callee == prior) }
+            selectorByWidth[type] = final.callee
+            if mixed {
+                let conversion = calls[0]
+                let converted = try #require(conversion.result)
+                #expect(fixture.kirArena.expr(converted) == .temporary(Int32(before)))
+                #expect(fixture.kirArena.exprType(converted) == double)
+                #expect(conversion.arguments == [lhsType == float ? lhs : rhs])
+                #expect(final.arguments == (lhsType == float ? [converted, rhs] : [lhs, converted]))
+                if let prior = conversionSelector { #expect(conversion.callee == prior) }
+                conversionSelector = conversion.callee
+            } else {
+                #expect(final.arguments == [lhs, rhs])
+            }
+            #expect(fixture.kirArena.expressions.count == before + (mixed ? 1 : 0))
+        }
+        #expect(Set(selectorByWidth.values).count == 2)
+        let conversion = try #require(conversionSelector)
+        #expect(!selectorByWidth.values.contains(conversion))
+    }
+
     @Test func testCallLowererLowersClassNameMemberValuesAsDirectSymbolRefs() {
         let fixture = makeKIRDirectLoweringFixture()
         let range = makeRange()
