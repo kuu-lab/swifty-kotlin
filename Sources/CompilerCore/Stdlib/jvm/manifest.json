@@ -2106,6 +2106,12 @@
       "runtimeFacade": "kotlin/collections/CollectionsKt"
     },
     {
+      "path": "kotlin/collections/IterableToMap.kt",
+      "virtualPath": "<kswiftk-jvm>/iterable-to-map.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/collections/MapsKt"
+    },
+    {
       "path": "declarations/CollectionTerminalFunctions.kt",
       "virtualPath": "<kswiftk-jvm>/m20-collections-terminal.kt",
       "excludeFromStdlibBuild": true
@@ -2734,6 +2740,12 @@
     {
       "path": "kotlin/collections/ListComponents.kt",
       "virtualPath": "<kswiftk-jvm>/list-components.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/collections/CollectionsKt"
+    },
+    {
+      "path": "kotlin/collections/GroupingBy.kt",
+      "virtualPath": "<kswiftk-jvm>/grouping-by.kt",
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/collections/CollectionsKt"
     },
