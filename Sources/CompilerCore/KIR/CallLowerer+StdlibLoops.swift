@@ -2,7 +2,7 @@
 extension CallLowerer {
     func lowerRepeatCallExpr(
         _ exprID: ExprID,
-        args: [CallArgument],
+        args sourceArgs: [CallArgument],
         ast: ASTModule,
         sema: SemaModule,
         arena: KIRArena,
@@ -10,10 +10,25 @@ extension CallLowerer {
         propertyConstantInitializers: [SymbolID: KIRExprKind],
         instructions: inout [KIRInstruction]
     ) -> KIRExprID? {
-        guard args.count == 2,
+        guard sourceArgs.count == 2,
               isBundledRepeatCall(exprID, sema: sema, interner: interner)
         else {
             return nil
+        }
+
+        var args = sourceArgs
+        // The literal action is inlined below, not evaluated into a closure.
+        // For the exact reversed named binding only, put the two expressions
+        // in their formal roles. The count remains the first evaluated value.
+        if args[0].label != nil, args[1].label != nil,
+           !args[0].isSpread, !args[1].isSpread,
+           let action = ast.arena.expr(args[0].expr), case .lambdaLiteral = action,
+           let binding = sema.bindings.callBinding(for: exprID),
+           binding.parameterMapping == [0: 1, 1: 0],
+           binding.contextParameterArgumentMapping.isEmpty,
+           binding.contextParameterReceiverSymbols.isEmpty
+        {
+            args.swapAt(0, 1)
         }
 
         let intType = sema.types.intType
