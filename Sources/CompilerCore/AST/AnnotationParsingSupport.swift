@@ -139,12 +139,13 @@ enum AnnotationParsingSupport {
             return nil
         }
         let remaining = tokens.count - (start + 1)
-        var input: [UInt64] = [UInt64(remaining), UInt64(start + 1)]
-        input.reserveCapacity(2 + remaining)
+        let startPos = UInt64(start + 1)
+        var words: [UInt64] = []
+        words.reserveCapacity(remaining)
         for index in (start + 1) ..< tokens.count {
-            input.append(classifyTypeArgumentsToken(tokens[index].kind))
+            words.append(classifyTypeArgumentsToken(tokens[index].kind))
         }
-        let result = requireLeanResult(LeanParser.typeArgumentsEndScan(input))
+        let result = requireLeanResult(LeanParser.typeArgumentsEndScan(tokens: words, startPos: startPos))
         return result == 0 ? nil : result
     }
 

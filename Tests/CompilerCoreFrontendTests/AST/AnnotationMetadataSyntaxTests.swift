@@ -398,6 +398,21 @@ struct AnnotationStringMetadataTests {
 #if canImport(Testing)
 @Suite
 struct AnnotationHeadLeanTests {
+    @Test
+    func typedTypeArgumentsEndScanRetainsAbsoluteOffsets() {
+        let cases: [([UInt64], UInt64, Int)] = [
+            ([0, 2], 1, 3), ([0, 2], 7, 9),
+            ([0, 1, 0, 2, 2], 1, 6), ([0, 1, 0], 1, 0),
+            ([], 1, 0), ([3, 0, 2, 0, 4, 2], 1, 7),
+            ([7, 0, 2, 8, 2], 1, 6), ([5, 2, 6, 2], 1, 5),
+            ([9, 2, 10, 2], 1, 5), ([3, 0, 2], 1, 0),
+        ]
+        for (tokens, startPos, expected) in cases {
+            #expect(LeanParser.typeArgumentsEndScan(tokens: tokens, startPos: startPos) == expected)
+        }
+        #expect(LeanParser.typeArgumentsEndScan(tokens: [2], startPos: UInt64(Int.max)) == nil)
+    }
+
     @Test(arguments: SoftKeyword.useSiteTargets.map(\.rawValue) + ["`field`"])
     func preservesUseSiteTargetAndConstructionRange(_ spelling: String) throws {
         let source = "prefix @\(spelling):pkg.`Nested`.private<Int>(1) suffix"
