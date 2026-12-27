@@ -540,6 +540,9 @@ extension KotlinParser {
         }
 
         if !closed {
+            if let lastConsumedToken {
+                range.append(lastConsumedToken.range)
+            }
             reportUnclosedBlock(lastRange: range.value)
         }
         return arena.appendNode(kind: .block, range: range.value ?? invalidRange, children)
