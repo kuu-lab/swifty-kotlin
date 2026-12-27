@@ -25,7 +25,10 @@ if ((script_jobs == 1)); then
   # Keep streaming diagnostics and the existing execution order by default.
   for test_script in "$SCRIPT_DIR"/test_*.sh; do
     name="$(basename "$test_script")"
-    [[ "$name" != "$SELF" ]] || continue
+    # A link to this runner is also self, even under another test name.
+    if [[ "$name" == "$SELF" || "$test_script" -ef "$SCRIPT_DIR/$SELF" ]]; then
+      continue
+    fi
     echo "=== $name"
     # Do not open a FIFO/device as Bash source or silently omit a test.
     # Symlinks to ordinary regular scripts retain the existing behavior.
@@ -40,7 +43,7 @@ if ((script_jobs == 1)); then
 else
   # Refill a free worker immediately; waiting for a whole batch leaves idle
   # workers when one script is slow. Keep logs and results in discovery order.
-  exec python3 - "$script_jobs" "$SELF" "$SCRIPT_DIR"/test_*.sh <<'PYPOOL'
+  exec python3 - "$script_jobs" "$SCRIPT_DIR/$SELF" "$SCRIPT_DIR"/test_*.sh <<'PYPOOL'
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -48,8 +51,19 @@ import shutil
 import subprocess
 import sys
 
-jobs, own_name, *paths = sys.argv[1:]
-scripts = [Path(path) for path in paths if Path(path).name != own_name]
+jobs, own_path, *paths = sys.argv[1:]
+own = Path(own_path)
+
+def is_other_script(path):
+    if path.name == own.name:
+        return False
+    try:
+        return not path.samefile(own)
+    except OSError:
+        # Keep vanished/broken paths for the normal per-test failure logic.
+        return True
+
+scripts = [path for path in map(Path, paths) if is_other_script(path)]
 failed = []
 with TemporaryDirectory() as scratch:
     def run(script):
