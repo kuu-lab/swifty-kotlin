@@ -63,11 +63,9 @@ extension CoroutineLoweringPass {
         let producerFunction = functionBySymbol[producerLoweredTarget.symbol]
 
         if let producerFunction {
-            if loweredFunctionContainsAnyCallee(
+            if loweredFunctionContainsCallee(
                 producerFunction,
-                callees: [
-                    rewrite.ctx.interner.intern("kk_coroutine_continuation_new"),
-                ]
+                callee: rewrite.ctx.interner.intern("kk_coroutine_continuation_new")
             ),
                !loweredFunctionContainsCallee(
                    producerFunction,
@@ -112,11 +110,10 @@ extension CoroutineLoweringPass {
 
         let chosenEntryPoint: SymbolID
         if replacementCallee == rewrite.sequenceBuilderBuildCoroCallee,
-           let producerEntryPoint = producer?.entryPoint {
-            chosenEntryPoint = producerEntryPoint
-        } else if replacementCallee == rewrite.sequenceBuilderBuildCoroCallee,
-                  let builderThunk = rewrite.sequenceBuilderThunkByOriginalSymbol[producerOriginalSymbol] {
-            chosenEntryPoint = builderThunk.symbol
+           let sequenceEntryPoint = producer?.entryPoint
+               ?? rewrite.sequenceBuilderThunkByOriginalSymbol[producerOriginalSymbol]?.symbol
+        {
+            chosenEntryPoint = sequenceEntryPoint
         } else {
             chosenEntryPoint = entryPointSymbol(
                 for: producerOriginalSymbol,
@@ -159,7 +156,7 @@ extension CoroutineLoweringPass {
         symbolByExprRaw: [Int32: SymbolID],
         using rewrite: SuspendRewriteContext
     ) -> (original: SymbolID, lowered: LoweredSuspendFunction)? {
-        var candidates: [(original: SymbolID, lowered: LoweredSuspendFunction)] = []
+        var candidates: [SymbolID: LoweredSuspendFunction] = [:]
 
         func appendProducer(for entryPointSymbol: SymbolID) {
             if let producer = rewrite.launcherThunkByOriginalSymbol.first(where: {
@@ -167,8 +164,8 @@ extension CoroutineLoweringPass {
             }),
                let lowered = rewrite.loweredBySymbol[producer.key]
             {
-                if !candidates.contains(where: { $0.original == producer.key }) {
-                    candidates.append((original: producer.key, lowered: lowered))
+                if candidates[producer.key] == nil {
+                    candidates[producer.key] = lowered
                 }
                 return
             }
@@ -178,8 +175,8 @@ extension CoroutineLoweringPass {
             }),
                let lowered = rewrite.loweredBySymbol[producer.key]
             {
-                if !candidates.contains(where: { $0.original == producer.key }) {
-                    candidates.append((original: producer.key, lowered: lowered))
+                if candidates[producer.key] == nil {
+                    candidates[producer.key] = lowered
                 }
                 return
             }
@@ -188,8 +185,8 @@ extension CoroutineLoweringPass {
                 $0.value.symbol == entryPointSymbol
             })
             {
-                if !candidates.contains(where: { $0.original == producer.key }) {
-                    candidates.append((original: producer.key, lowered: producer.value))
+                if candidates[producer.key] == nil {
+                    candidates[producer.key] = producer.value
                 }
             }
         }
@@ -227,14 +224,14 @@ extension CoroutineLoweringPass {
             else {
                 continue
             }
-            if !candidates.contains(where: { $0.original == producer.original }) {
-                candidates.append(producer)
+            if candidates[producer.original] == nil {
+                candidates[producer.original] = producer.lowered
             }
         }
-        guard candidates.count == 1 else {
+        guard candidates.count == 1, let candidate = candidates.first else {
             return nil
         }
-        return candidates[0]
+        return (original: candidate.key, lowered: candidate.value)
     }
 
     private func loweredFunctionContainsYieldAllOfSequence(
@@ -280,22 +277,7 @@ extension CoroutineLoweringPass {
         _ function: KIRFunction,
         callee: InternedString
     ) -> Bool {
-        loweredFunctionContainsAnyCallee(function, callees: [callee])
-    }
-
-    private func loweredFunctionContainsAnyCallee(
-        _ function: KIRFunction,
-        callees: Set<InternedString>
-    ) -> Bool {
-        function.body.contains { instruction in
-            if case let .call(_, instructionCallee, _, _, _, _, _, _) = instruction {
-                return callees.contains(instructionCallee)
-            }
-            if case let .virtualCall(_, instructionCallee, _, _, _, _, _, _) = instruction {
-                return callees.contains(instructionCallee)
-            }
-            return false
-        }
+        loweredFunctionCalls(function) { $0 == callee }
     }
 
     private func loweredFunctionContainsCalleeNamedLike(
@@ -303,14 +285,21 @@ extension CoroutineLoweringPass {
         interner: StringInterner,
         isMatch: (String) -> Bool
     ) -> Bool {
+        loweredFunctionCalls(function) { isMatch(interner.resolve($0)) }
+    }
+
+    private func loweredFunctionCalls(
+        _ function: KIRFunction,
+        where matches: (InternedString) -> Bool
+    ) -> Bool {
         function.body.contains { instruction in
-            if case let .call(_, instructionCallee, _, _, _, _, _, _) = instruction {
-                return isMatch(interner.resolve(instructionCallee))
+            switch instruction {
+            case let .call(_, callee, _, _, _, _, _, _),
+                 let .virtualCall(_, callee, _, _, _, _, _, _):
+                return matches(callee)
+            default:
+                return false
             }
-            if case let .virtualCall(_, instructionCallee, _, _, _, _, _, _) = instruction {
-                return isMatch(interner.resolve(instructionCallee))
-            }
-            return false
         }
     }
 
