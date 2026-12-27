@@ -1079,6 +1079,50 @@ private fun caseArrayIterableExtensions() {
     println(a.take(2))
     println(a.takeLast(2))
     println(a.takeWhile { it < 3 })
+
+    val prefixSource: Array<Long?> = arrayOf(Long.MIN_VALUE, 2L, null, 4L)
+    val prefixSeen = mutableListOf<Long?>()
+    val prefixSnapshot: List<Long?> = prefixSource.takeWhile { value ->
+        prefixSeen.add(value)
+        if (value == Long.MIN_VALUE) {
+            prefixSource[0] = null
+            prefixSource[1] = 9L
+        }
+        if (value == null) prefixSource[1] = Long.MIN_VALUE
+        value != null
+    }
+    println(prefixSeen)
+    println(prefixSnapshot)
+    prefixSource[0] = 17L
+    prefixSource[1] = 18L
+    println(prefixSnapshot)
+    val singletonPrefixSource: Array<String?> = arrayOf("before", "stop")
+    val singletonPrefix = singletonPrefixSource.takeWhile { value ->
+        singletonPrefixSource[0] = null
+        value != "stop"
+    }
+    println(singletonPrefix)
+    println(arrayOf("stop").takeWhile { false })
+    println(emptyArray<String?>().takeWhile { error("empty callback") })
+    val failedPrefixSeen = mutableListOf<String?>()
+    try {
+        arrayOf<String?>("yes", null, "tail").takeWhile { value ->
+            failedPrefixSeen.add(value)
+            if (value == null) throw IllegalStateException("takeWhile-stop")
+            true
+        }
+    } catch (e: IllegalStateException) {
+        println(e.message)
+    }
+    println(failedPrefixSeen)
+    fun nonlocalTakeWhile(): String {
+        arrayOf<String?>("yes", null, "tail").takeWhile {
+            if (it == null) return "takeWhile-nonlocal"
+            true
+        }
+        return "missed"
+    }
+    println(nonlocalTakeWhile())
     println(a.drop(2))
     println(a.dropLast(2))
     println(a.dropWhile { it < 3 })
