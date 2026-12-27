@@ -2247,6 +2247,72 @@ struct RuntimeGCTests {
         }
     }
 
+    @Test func mutatorTLSParkingBitDistinguishesZeroAndPositiveDepth() {
+        let prior = runtimeGCMutatorTLSState()
+        #expect(prior.depth == 0)
+        #expect(!prior.parked)
+        defer { runtimeGCSetMutatorTLSState(depth: prior.depth, parked: prior.parked) }
+        for depth in [0, 1, 2, Int.max] {
+            for parked in [false, true] {
+                runtimeGCSetMutatorTLSState(depth: depth, parked: parked)
+                let state = runtimeGCMutatorTLSState()
+                #expect(state.depth == depth)
+                #expect(state.parked == parked)
+                #expect(state.encoded == ((UInt(depth) << 1) | (parked ? 1 : 0)))
+                #expect(state.isActiveUnparkedMutator == (depth > 0 && !parked))
+            }
+        }
+    }
+
+    @Test func mutatorTLSFollowsNestedCallbacksAndBlockingCollection() {
+        withDummyTypeInfo { typeInfo in
+            let raw = Int(bitPattern: kk_alloc(16, typeInfo))
+            let weak = kk_weak_ref_create(raw)
+            defer { _ = kk_object_release(weak) }
+
+            __kk_gc_mutator_enter()
+            #expect(runtimeGCMutatorTLSState().depth == 1)
+            #expect(runtimeGCMutatorTLSState().isActiveUnparkedMutator)
+            __kk_gc_mutator_enter()
+            #expect(runtimeGCMutatorTLSState().depth == 2)
+            #expect(runtimeGCMutatorTLSState().isActiveUnparkedMutator)
+            __kk_gc_mutator_leave()
+            #expect(runtimeGCMutatorTLSState().depth == 1)
+            kk_gc_shadow_push()
+            kk_gc_shadow_set(0, raw)
+
+            __kk_gc_mutator_blocking_begin()
+            #expect(runtimeGCMutatorTLSState().depth == 1)
+            #expect(runtimeGCMutatorTLSState().parked)
+            #expect(!runtimeGCMutatorTLSState().isActiveUnparkedMutator)
+            kk_gc_collect()
+            #expect(runtimeGCMutatorTLSState().parked)
+
+            // A callback re-enters the mutator while its outer blocking
+            // region remains suspended, and restores parking on return.
+            __kk_gc_mutator_enter()
+            #expect(runtimeGCMutatorTLSState().depth == 2)
+            #expect(runtimeGCMutatorTLSState().isActiveUnparkedMutator)
+            kk_gc_shadow_push()
+            kk_gc_shadow_set(0, raw)
+            #expect(kk_weak_ref_get(weak) == raw)
+            kk_gc_shadow_pop(0, 0)
+            __kk_gc_mutator_leave()
+            #expect(runtimeGCMutatorTLSState().depth == 1)
+            #expect(runtimeGCMutatorTLSState().parked)
+
+            __kk_gc_mutator_blocking_end()
+            #expect(runtimeGCMutatorTLSState().isActiveUnparkedMutator)
+            #expect(kk_weak_ref_get(weak) == raw)
+            kk_gc_shadow_pop(0, 0)
+            __kk_gc_mutator_leave()
+            #expect(runtimeGCMutatorTLSState().depth == 0)
+            #expect(!runtimeGCMutatorTLSState().parked)
+            kk_gc_collect()
+            #expect(kk_weak_ref_get(weak) == runtimeNullSentinelInt)
+        }
+    }
+
     @Test func safepointHooksHaveNonThrowingVoidABI() {
         let names = [
             "__kk_gc_mutator_enter",
