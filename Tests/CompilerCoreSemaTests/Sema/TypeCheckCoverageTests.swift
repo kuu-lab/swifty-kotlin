@@ -176,6 +176,26 @@ extension TypeCheckHelpersCoverageTests {
             fixture.types.makeKClassType(argument: fixture.types.intType, nullability: .nullable)
         )
 
+        let nonNullableParameter = fixture.types.make(.typeParam(TypeParamType(symbol: tp)))
+        let nullableInt = fixture.types.make(.primitive(.int, .nullable))
+        for (parameter, resultType) in [(tpType, nullableInt), (nonNullableParameter, fixture.types.intType)] {
+            let replacements: [(TypeArg, TypeArg)] = [
+                (.invariant(fixture.types.intType), .invariant(resultType)),
+                (.out(fixture.types.intType), .out(resultType)),
+                (.in(fixture.types.intType), .in(resultType)),
+                (.star, .star),
+            ]
+            for (replacement, expectedInvariant) in replacements {
+                let substitution = [tp: replacement]
+                #expect(helpers.substituteAliasArg(.invariant(parameter), argSubstitution: substitution, sema: fixture.sema) == expectedInvariant)
+                let expectedOut: TypeArg = replacement == .star ? .star : .out(resultType)
+                let expectedIn: TypeArg = replacement == .star ? .star : .in(resultType)
+                #expect(helpers.substituteAliasArg(.out(parameter), argSubstitution: substitution, sema: fixture.sema) == expectedOut)
+                #expect(helpers.substituteAliasArg(.in(parameter), argSubstitution: substitution, sema: fixture.sema) == expectedIn)
+                #expect(helpers.substituteAliasArg(.star, argSubstitution: substitution, sema: fixture.sema) == .star)
+            }
+        }
+
         #expect(helpers.typeArgInnerTypeForCheck(.star) == TypeID.invalid)
         #expect(helpers.typeArgInnerTypeForCheck(.out(fixture.types.intType)) == fixture.types.intType)
 

@@ -29,30 +29,28 @@ extension TypeCheckHelpers {
         argSubstitution: [SymbolID: TypeArg],
         sema: SemaModule
     ) -> TypeArg {
+        let inner: TypeID
         switch arg {
-        case let .invariant(inner):
-            if case let .typeParam(tp) = sema.types.kind(of: inner),
-               let replacement = argSubstitution[tp.symbol]
-            {
-                if tp.nullability == .nullable {
-                    return replacement.mapTypes { applyNullabilityForTypeCheck($0, types: sema.types) }
-                }
-                return replacement
-            }
-            return .invariant(applyAliasSubstitution(inner, argSubstitution: argSubstitution, sema: sema))
-        case let .out(inner), let .in(inner):
-            if case let .typeParam(tp) = sema.types.kind(of: inner),
-               let replacement = argSubstitution[tp.symbol]
-            {
-                if case .star = replacement { return .star }
-                let innerType = typeArgInnerTypeForCheck(replacement)
-                let resolved = tp.nullability == .nullable ? applyNullabilityForTypeCheck(innerType, types: sema.types) : innerType
-                return arg.mapTypes { _ in resolved }
-            }
-            return arg.mapTypes { applyAliasSubstitution($0, argSubstitution: argSubstitution, sema: sema) }
+        case let .invariant(type), let .out(type), let .in(type):
+            inner = type
         case .star:
             return .star
         }
+        guard case let .typeParam(tp) = sema.types.kind(of: inner),
+              let replacement = argSubstitution[tp.symbol]
+        else {
+            return arg.mapTypes { applyAliasSubstitution($0, argSubstitution: argSubstitution, sema: sema) }
+        }
+        if case .invariant = arg {
+            if tp.nullability == .nullable {
+                return replacement.mapTypes { applyNullabilityForTypeCheck($0, types: sema.types) }
+            }
+            return replacement
+        }
+        if case .star = replacement { return .star }
+        let innerType = typeArgInnerTypeForCheck(replacement)
+        let resolved = tp.nullability == .nullable ? applyNullabilityForTypeCheck(innerType, types: sema.types) : innerType
+        return arg.mapTypes { _ in resolved }
     }
 
     func applyNullabilityForTypeCheck(_ typeID: TypeID, types: TypeSystem) -> TypeID {
