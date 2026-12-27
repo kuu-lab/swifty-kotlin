@@ -832,19 +832,7 @@ extension WasmRuntimeHelpers {
         code.op(WasmOpcode.i64Eq)
         code.openIf()
         emitLoadAt(&code, baseLocal: 0, byteOffset: 16)
-        code.op(WasmOpcode.i32WrapI64)
-        code.op(WasmOpcode.f32ReinterpretI32)
-        emitLoadAt(&code, baseLocal: 0, byteOffset: 16)
-        code.op(WasmOpcode.i32WrapI64)
-        code.op(WasmOpcode.f32ReinterpretI32)
-        code.op(WasmOpcode.f32Ne)
-        code.openIf(result: .i64)
-        code.i64Const(0x7FC0_0000)
-        code.elseBranch()
-        emitLoadAt(&code, baseLocal: 0, byteOffset: 16)
-        code.op(WasmOpcode.i32WrapI64)
-        code.op(WasmOpcode.i64ExtendI32S)
-        code.end()
+        emitPrimitiveHashFromRawValue(&code, primitive: .float, valueLocal: hL)
         code.op(WasmOpcode.return)
         code.end()
         for (i, fqName) in [
@@ -945,6 +933,12 @@ extension WasmRuntimeHelpers {
         }
         emitLoadAt(&code, baseLocal: boxLocal, byteOffset: L.valueClassBoxPayloadOffset)
         code.localSet(pointerLocal)
+        func emitRawPointerHash() {
+            code.localGet(pointerLocal)
+            Self.emitPrimitiveHashFromRawValue(
+                &code, primitive: primitive, valueLocal: valueLocal
+            )
+        }
         if let boxedTypeID {
             code.localGet(pointerLocal)
             code.globalGet(ctx.dataEndGlobal)
@@ -966,22 +960,13 @@ extension WasmRuntimeHelpers {
             code.localGet(pointerLocal)
             emitHelperCall(&code, ctx: ctx, "__kk_wasm_elem_hash", 1)
             code.elseBranch()
-            code.localGet(pointerLocal)
-            Self.emitPrimitiveHashFromRawValue(
-                &code, primitive: primitive, valueLocal: valueLocal
-            )
+            emitRawPointerHash()
             code.end()
             code.elseBranch()
-            code.localGet(pointerLocal)
-            Self.emitPrimitiveHashFromRawValue(
-                &code, primitive: primitive, valueLocal: valueLocal
-            )
+            emitRawPointerHash()
             code.end()
         } else {
-            code.localGet(pointerLocal)
-            Self.emitPrimitiveHashFromRawValue(
-                &code, primitive: primitive, valueLocal: valueLocal
-            )
+            emitRawPointerHash()
         }
     }
 
