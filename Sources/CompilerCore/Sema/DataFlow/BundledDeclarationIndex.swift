@@ -1205,26 +1205,24 @@ package struct BundledDeclarationIndex: Sendable {
             return
         }
 
+        func resolvedOwner(receiver: TypeRefID?, typeParams: [TypeParamDecl]) -> [InternedString]? {
+            guard let receiver else { return packageFQName }
+            guard let receiverType = ast.arena.typeRef(receiver) else { return nil }
+            return fqName(
+                for: receiverType,
+                relativeTo: packageFQName,
+                topLevelNominalNames: topLevelNominalNames,
+                defaultImportedNameToPackage: defaultImportedNameToPackage,
+                bareStringOwner: typeParams.contains { $0.name == builtinNames.string } ? nil : bareStringOwner,
+                ast: ast,
+                builtinNames: builtinNames,
+                interner: interner
+            )
+        }
+
         switch decl {
         case let .funDecl(funDecl):
-            let ownerFQName: [InternedString]
-            if let receiverTypeID = funDecl.receiverType,
-               let receiverType = ast.arena.typeRef(receiverTypeID),
-               let resolvedOwner = fqName(
-                   for: receiverType,
-                   relativeTo: packageFQName,
-                   topLevelNominalNames: topLevelNominalNames,
-                   defaultImportedNameToPackage: defaultImportedNameToPackage,
-                   bareStringOwner: funDecl.typeParams.contains { $0.name == builtinNames.string } ? nil : bareStringOwner,
-                   ast: ast,
-                   builtinNames: builtinNames,
-                   interner: interner
-               )
-            {
-                ownerFQName = resolvedOwner
-            } else if funDecl.receiverType == nil {
-                ownerFQName = packageFQName
-            } else {
+            guard let ownerFQName = resolvedOwner(receiver: funDecl.receiverType, typeParams: funDecl.typeParams) else {
                 return
             }
             let key = BundledMemberKey(
@@ -1238,24 +1236,7 @@ package struct BundledDeclarationIndex: Sendable {
             }
 
         case let .propertyDecl(propertyDecl):
-            let ownerFQName: [InternedString]
-            if let receiverTypeID = propertyDecl.receiverType,
-               let receiverType = ast.arena.typeRef(receiverTypeID),
-               let resolvedOwner = fqName(
-                   for: receiverType,
-                   relativeTo: packageFQName,
-                   topLevelNominalNames: topLevelNominalNames,
-                   defaultImportedNameToPackage: defaultImportedNameToPackage,
-                   bareStringOwner: propertyDecl.typeParams.contains { $0.name == builtinNames.string } ? nil : bareStringOwner,
-                   ast: ast,
-                   builtinNames: builtinNames,
-                   interner: interner
-               )
-            {
-                ownerFQName = resolvedOwner
-            } else if propertyDecl.receiverType == nil {
-                ownerFQName = packageFQName
-            } else {
+            guard let ownerFQName = resolvedOwner(receiver: propertyDecl.receiverType, typeParams: propertyDecl.typeParams) else {
                 return
             }
             keys.insert(
@@ -1266,53 +1247,10 @@ package struct BundledDeclarationIndex: Sendable {
                 )
             )
 
-        case let .classDecl(classDecl):
-            let ownerFQName = packageFQName + [classDecl.name]
-            collectBundledNominalMembers(
-                memberFunctions: classDecl.memberFunctions,
-                memberProperties: classDecl.memberProperties,
-                nestedClasses: classDecl.nestedClasses,
-                nestedObjects: classDecl.nestedObjects,
-                companionObject: classDecl.companionObject,
-                constructorArities: bundledConstructorArities(of: classDecl),
-                ownerFQName: ownerFQName,
-                ast: ast,
-                interner: interner,
-                keys: &keys
-            )
-
-        case let .interfaceDecl(interfaceDecl):
-            let ownerFQName = packageFQName + [interfaceDecl.name]
-            collectBundledNominalMembers(
-                memberFunctions: interfaceDecl.memberFunctions,
-                memberProperties: interfaceDecl.memberProperties,
-                nestedClasses: interfaceDecl.nestedClasses,
-                nestedObjects: interfaceDecl.nestedObjects,
-                companionObject: interfaceDecl.companionObject,
-                constructorArities: [],
-                ownerFQName: ownerFQName,
-                ast: ast,
-                interner: interner,
-                keys: &keys
-            )
-
-        case let .objectDecl(objectDecl):
-            let ownerFQName = packageFQName + [objectDecl.name]
-            collectBundledNominalMembers(
-                memberFunctions: objectDecl.memberFunctions,
-                memberProperties: objectDecl.memberProperties,
-                nestedClasses: objectDecl.nestedClasses,
-                nestedObjects: objectDecl.nestedObjects,
-                companionObject: nil,
-                constructorArities: [],
-                ownerFQName: ownerFQName,
-                ast: ast,
-                interner: interner,
-                keys: &keys
-            )
-
         default:
-            break
+            collectBundledNominalDecl(
+                decl, ownerFQName: packageFQName, ast: ast, interner: interner, keys: &keys
+            )
         }
     }
 
@@ -1408,6 +1346,16 @@ package struct BundledDeclarationIndex: Sendable {
             return
         }
 
+        collectBundledNominalDecl(decl, ownerFQName: ownerFQName, ast: ast, interner: interner, keys: &keys)
+    }
+
+    private static func collectBundledNominalDecl(
+        _ decl: Decl,
+        ownerFQName: [InternedString],
+        ast: ASTModule,
+        interner: StringInterner,
+        keys: inout Set<BundledMemberKey>
+    ) {
         switch decl {
         case let .classDecl(classDecl):
             collectBundledNominalMembers(
