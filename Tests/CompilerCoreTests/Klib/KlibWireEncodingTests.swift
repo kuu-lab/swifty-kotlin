@@ -4,6 +4,24 @@ import RuntimeABI
 import Foundation
 
 struct KlibBinaryEncodingTests {
+    @Test
+    func sharedUInt64LittleEndianWriterPreservesEveryByteAndPrefix() {
+        let cases: [(UInt64, [UInt8])] = [
+            (0, [0, 0, 0, 0, 0, 0, 0, 0]),
+            (1, [1, 0, 0, 0, 0, 0, 0, 0]),
+            (0x0123_4567_89AB_CDEF, [0xEF, 0xCD, 0xAB, 0x89, 0x67, 0x45, 0x23, 0x01]),
+            (0x8000_0000_0000_0000, [0, 0, 0, 0, 0, 0, 0, 0x80]),
+            (UInt64.max, [0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF]),
+        ]
+        var actual: [UInt8] = [0xA5]
+        var expected = actual
+        for (word, bytes) in cases {
+            LeanParser.appendUInt64LE(&actual, word)
+            expected.append(contentsOf: bytes)
+            #expect(actual == expected)
+        }
+    }
+
     private static func bits(_ value: Int32) -> UInt32 { UInt32(bitPattern: value) }
 
     @Test
