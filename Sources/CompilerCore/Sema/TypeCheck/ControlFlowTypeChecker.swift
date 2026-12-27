@@ -853,12 +853,8 @@ final class ControlFlowTypeChecker {
                     targetIndex = loopLabelStack.count - 1
                 }
                 return targetIndex == 0
-            case .forExpr(_, let iterable, let body, let label, _):
-                if visit(iterable, loopLabelStack: loopLabelStack) { return true }
-                var nestedStack = loopLabelStack
-                nestedStack.append(label)
-                return visit(body, loopLabelStack: nestedStack)
-            case .whileExpr(let condition, let body, let label, _):
+            case .forExpr(_, let condition, let body, let label, _),
+                 .whileExpr(let condition, let body, let label, _):
                 if visit(condition, loopLabelStack: loopLabelStack) { return true }
                 var nestedStack = loopLabelStack
                 nestedStack.append(label)
@@ -905,20 +901,21 @@ final class ControlFlowTypeChecker {
                 }
                 if let trailingExpr, visit(trailingExpr, loopLabelStack: loopLabelStack) { return true }
                 return false
-            case .returnExpr(let value, _, _):
+            case .returnExpr(let value, _, _),
+                 .localDecl(_, _, _, let value, _, _, _):
                 if let value, visit(value, loopLabelStack: loopLabelStack) { return true }
                 return false
-            case .throwExpr(let value, _):
-                return visit(value, loopLabelStack: loopLabelStack)
-            case .localDecl(_, _, _, let initializer, _, _, _):
-                if let initializer, visit(initializer, loopLabelStack: loopLabelStack) { return true }
-                return false
-            case .localAssign(_, let value, _):
+            case .throwExpr(let value, _),
+                 .localAssign(_, let value, _),
+                 .compoundAssign(_, _, let value, _),
+                 .destructuringDecl(_, _, let value, _):
                 return visit(value, loopLabelStack: loopLabelStack)
             case .memberAssign(let receiver, _, let value, _),
-                 .safeMemberAssign(let receiver, _, let value, _):
+                 .safeMemberAssign(let receiver, _, let value, _),
+                 .memberCompoundAssign(_, let receiver, _, let value, _):
                 return visit(receiver, loopLabelStack: loopLabelStack) || visit(value, loopLabelStack: loopLabelStack)
-            case .indexedAssign(let receiver, let indices, let value, _):
+            case .indexedAssign(let receiver, let indices, let value, _),
+                 .indexedCompoundAssign(_, let receiver, let indices, let value, _):
                 if visit(receiver, loopLabelStack: loopLabelStack) { return true }
                 for index in indices {
                     if visit(index, loopLabelStack: loopLabelStack) { return true }
@@ -942,25 +939,12 @@ final class ControlFlowTypeChecker {
             case .indexedAccess(let receiver, let indices, _):
                 if visit(receiver, loopLabelStack: loopLabelStack) { return true }
                 return indices.contains { visit($0, loopLabelStack: loopLabelStack) }
-            case .binary(_, let lhs, let rhs, _):
+            case .binary(_, let lhs, let rhs, _),
+                 .inExpr(let lhs, let rhs, _), .notInExpr(let lhs, let rhs, _):
                 return visit(lhs, loopLabelStack: loopLabelStack) || visit(rhs, loopLabelStack: loopLabelStack)
             case .unaryExpr(_, let operand, _), .isCheck(let operand, _, _, _),
                  .asCast(let operand, _, _, _), .nullAssert(let operand, _):
                 return visit(operand, loopLabelStack: loopLabelStack)
-            case .compoundAssign(_, _, let value, _):
-                return visit(value, loopLabelStack: loopLabelStack)
-            case .indexedCompoundAssign(_, let receiver, let indices, let value, _):
-                if visit(receiver, loopLabelStack: loopLabelStack) { return true }
-                for index in indices {
-                    if visit(index, loopLabelStack: loopLabelStack) { return true }
-                }
-                return visit(value, loopLabelStack: loopLabelStack)
-            case .memberCompoundAssign(_, let receiver, _, let value, _):
-                return visit(receiver, loopLabelStack: loopLabelStack) || visit(value, loopLabelStack: loopLabelStack)
-            case .inExpr(let lhs, let rhs, _), .notInExpr(let lhs, let rhs, _):
-                return visit(lhs, loopLabelStack: loopLabelStack) || visit(rhs, loopLabelStack: loopLabelStack)
-            case .destructuringDecl(_, _, let initializer, _):
-                return visit(initializer, loopLabelStack: loopLabelStack)
             case .stringTemplate(let parts, _):
                 for part in parts {
                     if case .expression(let expression) = part,
@@ -1044,27 +1028,35 @@ final class ControlFlowTypeChecker {
                     return false
                 }
             }
-            if expectedType == nil, elseType == sema.types.errorType,
-               thenType != sema.types.errorType, thenType != sema.types.nothingType,
-               retriableBranchExpr(elseExpr)
-            {
+            func retryFailedBranch(
+                _ branchExpr: ExprID,
+                type: inout TypeID,
+                branchLocals: inout LocalBindings,
+                branchCtx: TypeInferenceContext,
+                flowState: DataFlowState,
+                siblingType: TypeID
+            ) {
+                guard expectedType == nil, type == sema.types.errorType,
+                      siblingType != sema.types.errorType, siblingType != sema.types.nothingType,
+                      retriableBranchExpr(branchExpr)
+                else { return }
                 var removedDiagnostics: [Diagnostic] = []
-                if let elseRange = ast.arena.exprRange(elseExpr) {
-                    removedDiagnostics = ctx.sema.diagnostics.removeErrorDiagnostics(containedIn: elseRange)
+                if let branchRange = ast.arena.exprRange(branchExpr) {
+                    removedDiagnostics = ctx.sema.diagnostics.removeErrorDiagnostics(containedIn: branchRange)
                 }
                 let retryCheckpoint = ctx.sema.diagnostics.checkpoint()
                 var retryLocals = locals
-                driver.exprChecker.applyFlowStateToLocals(branch.falseState, locals: &retryLocals, sema: sema)
+                driver.exprChecker.applyFlowStateToLocals(flowState, locals: &retryLocals, sema: sema)
                 let retried = driver.inferExpr(
-                    elseExpr,
-                    ctx: elseCtx,
+                    branchExpr,
+                    ctx: branchCtx,
                     locals: &retryLocals,
-                    expectedType: thenType,
+                    expectedType: siblingType,
                     isStatementContext: isStatementContext
                 )
                 if retried != sema.types.errorType {
-                    elseType = retried
-                    elseLocals = retryLocals
+                    type = retried
+                    branchLocals = retryLocals
                 } else {
                     ctx.sema.diagnostics.rollback(to: retryCheckpoint)
                     for diagnostic in removedDiagnostics {
@@ -1072,34 +1064,14 @@ final class ControlFlowTypeChecker {
                     }
                 }
             }
-            if expectedType == nil, thenType == sema.types.errorType,
-               elseType != sema.types.errorType, elseType != sema.types.nothingType,
-               retriableBranchExpr(thenExpr)
-            {
-                var removedDiagnostics: [Diagnostic] = []
-                if let thenRange = ast.arena.exprRange(thenExpr) {
-                    removedDiagnostics = ctx.sema.diagnostics.removeErrorDiagnostics(containedIn: thenRange)
-                }
-                let retryCheckpoint = ctx.sema.diagnostics.checkpoint()
-                var retryLocals = locals
-                driver.exprChecker.applyFlowStateToLocals(branch.trueState, locals: &retryLocals, sema: sema)
-                let retried = driver.inferExpr(
-                    thenExpr,
-                    ctx: thenCtx,
-                    locals: &retryLocals,
-                    expectedType: elseType,
-                    isStatementContext: isStatementContext
-                )
-                if retried != sema.types.errorType {
-                    thenType = retried
-                    thenLocals = retryLocals
-                } else {
-                    ctx.sema.diagnostics.rollback(to: retryCheckpoint)
-                    for diagnostic in removedDiagnostics {
-                        ctx.sema.diagnostics.emit(diagnostic)
-                    }
-                }
-            }
+            retryFailedBranch(
+                elseExpr, type: &elseType, branchLocals: &elseLocals,
+                branchCtx: elseCtx, flowState: branch.falseState, siblingType: thenType
+            )
+            retryFailedBranch(
+                thenExpr, type: &thenType, branchLocals: &thenLocals,
+                branchCtx: thenCtx, flowState: branch.trueState, siblingType: elseType
+            )
             if let companionType = driver.helpers.retypeBranchClassObjectValue(
                 thenExpr, currentType: thenType, ast: ast, sema: sema
             ) {
@@ -1656,11 +1628,22 @@ final class ControlFlowTypeChecker {
             return sema.types.errorType
         case .resolved:
             if let throwableType = driver.helpers.throwableType(sema: sema, interner: ctx.interner),
-               !sema.types.isSubtype(resolved, throwableType)
+               sema.types.nullability(of: resolved) == .nullable
+                   || !sema.types.isSubtype(resolved, throwableType)
             {
                 ctx.sema.diagnostics.error(
                     "KSWIFTK-SEMA-0413",
                     "throwable type mismatch: actual type is '\(sema.types.displayName(of: resolved, symbols: sema.symbols, interner: ctx.interner))'.",
+                    range: range
+                )
+            }
+            if case let .typeParam(parameter) = sema.types.kind(of: resolved),
+               let symbol = sema.symbols.symbol(parameter.symbol),
+               !symbol.flags.contains(.reifiedTypeParameter)
+            {
+                sema.diagnostics.error(
+                    "KSWIFTK-SEMA-REIFIED",
+                    "Non-reified type parameters cannot be used by catch parameters.",
                     range: range
                 )
             }

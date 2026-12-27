@@ -315,12 +315,12 @@ extension LLVMCAPIBindings {
         value: String,
         name: String
     ) -> LLVMValueRef? {
-        let utf8 = Array(value.utf8)
-        let containsNull = utf8.contains(0)
-
+        let containsNull = value.utf8.withContiguousStorageIfAvailable { $0.contains(0) }
+            ?? value.utf8.contains(0)
         if !containsNull {
             return buildGlobalStringPtr(builder, value: value, name: name)
         }
+        let utf8 = Array(value.utf8)
 
         guard let constStringFn = constStringInContextFn,
               let arrayTypeFn = arrayTypeFn,

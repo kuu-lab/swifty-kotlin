@@ -1,0 +1,205 @@
+@testable import CompilerCore
+@testable import CompilerTestSupport
+import Testing
+
+@Suite
+struct InterfaceAccessorLayoutTests {}
+
+extension InterfaceAccessorLayoutTests {
+    @Test
+    func selectsAccessorsRequiredByDescendantInterfaces() throws {
+        let ctx = try semaContext(from: """
+        interface Readable {
+            val immutable: Int
+            val readOnly: Int
+        }
+        interface Writable {
+            var readWrite: Int
+        }
+        open class Base {
+            val immutable: Int = 1
+            var readOnly: Int = 2
+            var readWrite: Int = 3
+            var unrelated: Int = 4
+        }
+        open class Middle : Base()
+        class Leaf : Middle(), Readable, Writable
+        """, includeStdlib: false)
+        let sema = try #require(ctx.sema)
+        let owner = try #require(sema.symbols.lookup(fqName: [ctx.interner.intern("Base")]))
+
+        for (name, getter, setter) in [
+            ("immutable", true, false),
+            ("readOnly", true, false),
+            ("readWrite", true, true),
+            ("unrelated", false, false),
+        ] {
+            let property = try #require(sema.symbols.lookup(fqName: ["Base", name].map(ctx.interner.intern)))
+            let accessors = kirStoredPropertyInheritedInterfaceAccessors(
+                propertySymbol: property,
+                ownerSymbol: owner,
+                sema: sema
+            )
+            #expect(accessors.getter == getter, "Getter for \(name)")
+            #expect(accessors.setter == setter, "Setter for \(name)")
+        }
+    }
+}
+
+extension InterfaceAccessorLayoutTests {
+    @Test
+    func collectionPropertiesMatchRuntimeSlots() throws {
+        let (sema, symbols, _, interner) = makeSemaModule()
+        for (owner, members, expectedNames, expectedSlots) in [
+            ("Collection", [], ["size"], [4]),
+            ("Map", ["values", "entries", "keys"], ["entries", "keys", "size", "values"], [4, 5, 6, 7]),
+        ] {
+            let name = ["kotlin", "collections", owner].map(interner.intern)
+            let symbol = symbols.define(
+                kind: .interface, name: interner.intern(owner), fqName: name,
+                declSite: nil, visibility: .public
+            )
+            symbols.setNominalLayout(
+                NominalLayout(
+                    objectHeaderWords: 0, instanceFieldCount: 0, instanceSizeWords: 0,
+                    vtableSlots: [:], itableSlots: [:], vtableSize: 4, superClass: nil
+                ),
+                for: symbol
+            )
+            for member in members {
+                let propertyName = interner.intern(member)
+                let property = symbols.define(
+                    kind: .property, name: propertyName, fqName: name + [propertyName],
+                    declSite: nil, visibility: .public, flags: [.synthetic]
+                )
+                symbols.setParentSymbol(symbol, for: property)
+                symbols.setExternalLinkName("kk_map_\(member)", for: property)
+            }
+
+            let slots = kirInterfacePropertyLayout(interfaceSymbol: symbol, sema: sema, interner: interner)
+            #expect(slots.getters.map { interner.resolve($0.propertyName) } == expectedNames)
+            #expect(slots.getters.map(\.slot) == expectedSlots)
+            let size = try #require(slots.getters.first { interner.resolve($0.propertyName) == "size" })
+            #expect(size.propertySymbol == nil)
+            #expect(slots.setters.isEmpty)
+        }
+    }
+
+    @Test
+    func canonicallyEquivalentNamesUseSymbolOrderForGetterAndSetterSlots() throws {
+        let decomposed = "e\u{0301}"
+        let composed = "\u{00E9}"
+        let ctx = try semaContext(
+            from: """
+                interface UnicodeProperties {
+                    fun first(): Int
+                    var `\(decomposed)`: Int
+                    var `\(composed)`: Int
+                    val ascii: Int
+                }
+                """,
+            includeStdlib: false
+        )
+        let sema = try #require(ctx.sema)
+        let name = [ctx.interner.intern("UnicodeProperties")]
+        let symbol = try #require(sema.symbols.lookup(fqName: name))
+        let properties = try ["ascii", decomposed, composed].map { spelling in
+            let propertyName = name + [ctx.interner.intern(spelling)]
+            return try #require(sema.symbols.lookup(fqName: propertyName))
+        }
+        #expect(properties[1] != properties[2])
+        let unicodeProperties = properties.suffix(2).sorted { $0.rawValue < $1.rawValue }
+        let getterProperties = ([properties[0]] + unicodeProperties).map(Optional.some)
+
+        let slots = kirInterfacePropertyLayout(interfaceSymbol: symbol, sema: sema, interner: ctx.interner)
+        #expect(slots.getters.map(\.propertySymbol) == getterProperties)
+        #expect(slots.getters.map(\.slot) == [1, 2, 3])
+        #expect(slots.setters.map(\.propertySymbol) == unicodeProperties)
+        #expect(slots.setters.map(\.slot) == [4, 5])
+    }
+}
+
+import Foundation
+import Testing
+@testable import CompilerCore
+@testable import CompilerTestSupport
+
+@Suite("Property reference getter route planner")
+struct PropertyReferenceGetterRoutePlannerTests {
+    @Test("Source property overrides use virtual getter dispatch")
+    func sourceOverrideUsesVirtualThunk() throws {
+        let ctx = makeContextFromSource("""
+        package kotlin.reflect
+
+        open class Base { open val tag: Int get() = 1 }
+        class Derived : Base() { override val tag: Int get() = 2 }
+        fun read(value: Base): Int {
+            val property: (Base) -> Int = Base::tag
+            return property(value)
+        }
+        """, includeStdlib: false)
+        try runToLowering(ctx)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let module = try #require(ctx.kir)
+        let dispatches = findAllKIRFunctions(in: module).flatMap { function in
+            function.body.compactMap { instruction -> KIRDispatchKind? in
+                guard case let .virtualCall(_, callee, _, _, _, _, _, dispatch) = instruction,
+                      ctx.interner.resolve(callee) == "get"
+                else { return nil }
+                return dispatch
+            }
+        }
+        #expect(dispatches.contains { if case .vtable = $0 { true } else { false } }, "\(dispatches)")
+    }
+
+    @Test("Imported extension property references use the KLIB getter link")
+    func importedKlibExtensionPropertyUsesExternalGetter() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".kklib")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        try """
+        {"formatVersion":1,"moduleName":"PropertyFixture","metadata":"metadata.bin"}
+        """.write(to: directory.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
+        try """
+        symbols=1
+        property _ fq=callbacks.doubled schema=v1 sig=I recv=I getterLink=fixture_doubled
+        """.write(to: directory.appendingPathComponent("metadata.bin"), atomically: true, encoding: .utf8)
+
+        try withTemporaryFile(contents: """
+        import callbacks.doubled
+        fun main() {
+            val getter: (Int) -> Int = Int::doubled
+            getter(21)
+        }
+        """) { path in
+            let context = makeCompilationContext(
+                inputs: [path],
+                moduleName: "PropertyConsumer",
+                emit: .kirDump,
+                searchPaths: [directory.path],
+                includeStdlib: false
+            )
+            try runToLowering(context)
+            #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
+            let module = try #require(context.kir)
+            let sema = try #require(context.sema)
+            let property = try #require(sema.symbols.lookup(
+                fqName: ["callbacks", "doubled"].map(context.interner.intern)
+            ))
+            let getter = try #require(sema.symbols.extensionPropertyGetterAccessor(for: property))
+            #expect(sema.symbols.symbol(property)?.flags.contains(.importedLibrary) == true)
+            #expect(sema.symbols.externalLinkName(for: getter) == "fixture_doubled")
+            let calls = findAllKIRFunctions(in: module).flatMap { function in
+                function.body.filter { instruction in
+                    guard case let .call(_, callee, _, _, _, _, _, _) = instruction else { return false }
+                    return context.interner.resolve(callee) == "fixture_doubled"
+                }
+            }
+            #expect(calls.count == 1, "Expected one imported getter call in the property-reference thunk")
+            if let call = calls.first, case let .call(symbol, _, _, _, _, _, _, _) = call {
+                #expect(symbol == getter)
+            }
+        }
+    }
+
+}

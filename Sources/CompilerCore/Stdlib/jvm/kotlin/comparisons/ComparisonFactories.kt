@@ -107,8 +107,7 @@ private class ThenFunctionComparator<T>(
     override fun compare(a: T, b: T): Int {
         val result = first.compare(a, b)
         if (result != 0) return result
-        val next = comparison(a, b)
-        return if (descending && next != 0) -next else next
+        return if (descending) comparison(b, a) else comparison(a, b)
     }
 }
 
@@ -189,12 +188,18 @@ public fun <T : Comparable<T>> reverseOrder(): Comparator<T> =
 public fun <T : Any> nullsFirst(comparator: Comparator<in T>): Comparator<T?> =
     NullableValuesComparator(comparator, nullsFirst = true)
 
-public fun <T : Comparable<T>> nullsFirst(): Comparator<T?> = nullsFirst(naturalOrder<T>())
+public fun <T : Comparable<T>> nullsFirst(): Comparator<T?> {
+    val comparator: Comparator<T> = naturalOrder<T>()
+    return nullsFirst<T>(comparator)
+}
 
 public fun <T : Any> nullsLast(comparator: Comparator<in T>): Comparator<T?> =
     NullableValuesComparator(comparator, nullsFirst = false)
 
-public fun <T : Comparable<T>> nullsLast(): Comparator<T?> = nullsLast(naturalOrder<T>())
+public fun <T : Comparable<T>> nullsLast(): Comparator<T?> {
+    val comparator: Comparator<T> = naturalOrder<T>()
+    return nullsLast<T>(comparator)
+}
 
 public fun <T> Comparator<T>.reversed(): Comparator<T> = ReversedComparator(this)
 

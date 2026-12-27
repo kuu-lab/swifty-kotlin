@@ -19,10 +19,14 @@ struct AtomicPrimitiveArraySizeSourceTests {
         }
         let source = """
         @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
+        import java.util.concurrent.atomic.AtomicReferenceArray
+        import kotlin.concurrent.atomics.AtomicArray
         import kotlin.concurrent.atomics.AtomicIntArray
         import kotlin.concurrent.atomics.AtomicLongArray
         fun ints(value: AtomicIntArray): Int = value.size
         fun longs(value: AtomicLongArray): Int = value.size
+        fun refs(value: AtomicArray<String?>): Int = value.size
+        fun javaRefs(value: AtomicReferenceArray<String>): Int = value.size
         """
         // Object mode includes bundled getter bodies even though this test
         // stops at KIR; the user-only KIR dump intentionally omits them.
@@ -41,11 +45,13 @@ struct AtomicPrimitiveArraySizeSourceTests {
 
         let sema = try #require(ctx.sema)
         let symbols = sema.symbols
-        for (owner, readerName, rawLink) in [
-            ("AtomicIntArray", "ints", "kk_atomic_int_array_size"),
-            ("AtomicLongArray", "longs", "kk_atomic_long_array_size"),
+        for (package, owner, readerName, rawLink) in [
+            (["kotlin", "concurrent", "atomics"], "AtomicIntArray", "ints", "kk_atomic_int_array_size"),
+            (["kotlin", "concurrent", "atomics"], "AtomicLongArray", "longs", "kk_atomic_long_array_size"),
+            (["kotlin", "concurrent", "atomics"], "AtomicArray", "refs", "kk_atomic_ref_array_size"),
+            (["java", "util", "concurrent", "atomic"], "AtomicReferenceArray", "javaRefs", "kk_atomic_ref_array_size"),
         ] {
-            let fqName = ["kotlin", "concurrent", "atomics", owner].map(ctx.interner.intern)
+            let fqName = (package + [owner]).map(ctx.interner.intern)
             let nominal = try #require(symbols.lookupNominal(fqName: fqName))
             let properties = symbols.lookupAll(fqName: fqName + [ctx.interner.intern("size")])
                 .filter { symbols.symbol($0)?.kind == .property }
@@ -85,8 +91,80 @@ struct AtomicPrimitiveArraySizeSourceTests {
             #expect(!ctx.diagnostics.diagnostics.contains {
                 $0.code == "KSWIFTK-SEMA-0102"
                     && $0.message.contains("'size'")
-                    && $0.message.contains("'kotlin.concurrent.atomics.\(owner)'")
+                    && $0.message.contains("'\((package + [owner]).joined(separator: "."))'")
             })
+        }
+    }
+
+    @Test(arguments: [NativeStdlibOwnershipMode.source, .artifact])
+    func javaReferenceArrayUsesOrdinaryMembersAndExplicitAliases(mode: NativeStdlibOwnershipMode) throws {
+        let ctx = try mode.context(for: """
+            import java.util.concurrent.atomic.AtomicReferenceArray
+            import java.util.concurrent.atomic.getAndSet as aliasSwap
+            import java.util.concurrent.atomic.compareAndSet as aliasCAS
+            import java.util.concurrent.atomic.weakCompareAndSet as aliasWeak
+            import java.util.concurrent.atomic.lazySet as aliasLazy
+            import java.util.concurrent.atomic.length as aliasLength
+            import java.util.concurrent.atomic.getAndUpdate as aliasOldUpdate
+            import java.util.concurrent.atomic.updateAndGet as aliasNewUpdate
+            import java.util.concurrent.atomic.getAndAccumulate as aliasOldAccumulate
+            import java.util.concurrent.atomic.accumulateAndGet as aliasNewAccumulate
+            fun <T> probe(a: AtomicReferenceArray<T>, next: T?) {
+                a.getAndSet(index = 0, newValue = next)
+                a.compareAndSet(index = 0, expect = null, update = next)
+                a.weakCompareAndSet(index = 0, expect = next, update = null)
+                a.lazySet(index = 0, newValue = null)
+                a.length()
+                a.getAndUpdate(index = 0, transform = { next })
+                a.updateAndGet(index = 0, transform = { null })
+                a.getAndAccumulate(index = 0, x = next, accumulator = { _, x -> x })
+                a.accumulateAndGet(index = 0, x = null, accumulator = { _, x -> x })
+                a.aliasSwap(0, next)
+                a.aliasCAS(0, null, next)
+                a.aliasWeak(0, next, null)
+                a.aliasLazy(0, null)
+                a.aliasLength()
+                a.aliasOldUpdate(0) { next }
+                a.aliasNewUpdate(0) { null }
+                a.aliasOldAccumulate(0, next) { _, x -> x }
+                a.aliasNewAccumulate(0, null) { _, x -> x }
+            }
+            fun nullable(a: AtomicReferenceArray<Int?>) {
+                probe(a, next = null)
+            }
+            """)
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let package = ["java", "util", "concurrent", "atomic"].map(ctx.interner.intern)
+        let fqName = package + [ctx.interner.intern("AtomicReferenceArray")]
+        let owner = try #require(sema.symbols.lookupNominal(fqName: fqName))
+        let names = KnownCompilerNames(interner: ctx.interner)
+        #expect(names.atomicScalarFactoryFQNames.contains(fqName))
+        #expect(!names.atomicMigrationReceiverFQNames.contains(fqName))
+        #expect(names.atomicMigrationReceiverFQNames.contains(package + [ctx.interner.intern("AtomicReference")]))
+        for (name, alias) in [
+            ("getAndSet", "aliasSwap"),
+            ("compareAndSet", "aliasCAS"),
+            ("weakCompareAndSet", "aliasWeak"),
+            ("lazySet", "aliasLazy"),
+            ("length", "aliasLength"),
+            ("getAndUpdate", "aliasOldUpdate"),
+            ("updateAndGet", "aliasNewUpdate"),
+            ("getAndAccumulate", "aliasOldAccumulate"),
+            ("accumulateAndGet", "aliasNewAccumulate"),
+        ] {
+            for spelling in [name, alias] {
+                let calls = memberCallExprIDs(named: spelling, in: ast, interner: ctx.interner)
+                    .filter { isUserSourceExpr($0, in: ctx) }
+                let call = try #require(calls.count == 1 ? calls.first : nil)
+                let chosen = try #require(sema.bindings.callBinding(for: call)?.chosenCallee)
+                #expect(mode.matchesOrigin(of: chosen, in: ctx))
+                if spelling == name {
+                    #expect(sema.symbols.parentSymbol(for: chosen) == owner)
+                } else {
+                    #expect(sema.symbols.symbol(chosen)?.fqName == package + [ctx.interner.intern(name)])
+                }
+            }
         }
     }
 }

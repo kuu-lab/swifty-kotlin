@@ -8,10 +8,13 @@ struct JVMClasspathDefaultTests {
         suspend: Bool = false, context: Bool = false, hasDefault: Bool = true
     ) -> JVMForeignMethod {
         let leading = (receiver ? 1 : 0) + (context ? 1 : 0)
+        let continuation = JVMValueType.reference("kotlin/coroutines/Continuation", nullable: false)
         let types = Array(repeating: JVMValueType.string, count: leading) + Array(repeating: .long, count: count)
+            + (suspend ? [continuation] : [])
+        let result: JVMValueType = suspend ? .reference("java/lang/Object", nullable: true) : .int
         var method = JVMForeignMethod(
-            owner: "Part", name: "関数", descriptor: "(" + types.map(\.descriptor).joined() + ")I",
-            parameters: types, result: .int, isStatic: isStatic, isInterface: false, isAbstract: false
+            owner: "Part", name: "関数", descriptor: "(" + types.map(\.descriptor).joined() + ")" + result.descriptor,
+            parameters: types, result: result, isStatic: isStatic, isInterface: false, isAbstract: false
         )
         let value = JVMKotlinFunction.Parameter(name: nil, sourceType: "Long", isVararg: false, hasDefaultValue: hasDefault)
         method.kotlinFunction = JVMKotlinFunction(
@@ -52,6 +55,25 @@ struct JVMClasspathDefaultTests {
         let candidates = [candidate(prefix + "IILjava/lang/Object;)I"), single, double]
         #expect(LeanJVMClasspathDefault.select(for: exact, owner: "Part", candidates: candidates)?.descriptor == single.descriptor)
         #expect(LeanJVMClasspathDefault.select(for: over, owner: "Part", candidates: candidates)?.descriptor == double.descriptor)
+    }
+
+    @Test
+    func suspendExtensionHasContinuationBeforeAllMaskWords() {
+        let continuation = JVMValueType.reference("kotlin/coroutines/Continuation", nullable: false)
+        let object = JVMValueType.reference("java/lang/Object", nullable: true)
+        let logicalParameters = [.string] + Array(repeating: JVMValueType.long, count: 33) + [.int, .int, object]
+        let prefix = "(" + JVMValueType.string.descriptor + String(repeating: "J", count: 33)
+        let descriptor = prefix + continuation.descriptor + "IILjava/lang/Object;)Ljava/lang/Object;"
+        let wrong = prefix + "II" + continuation.descriptor + "Ljava/lang/Object;)Ljava/lang/Object;"
+        let source = method(count: 33, isStatic: true, receiver: true, suspend: true)
+        #expect(LeanJVMClasspathDefault.select(for: source, owner: "Part",
+                                               candidates: [candidate(wrong), candidate(descriptor)])?.descriptor == descriptor)
+        var helper = JVMFunctionReference(name: "関数$default", parameters: logicalParameters, result: .int,
+                                          owner: "Part", isSuspend: true)
+        helper.suspendDefaultMasks = 2
+        #expect(helper.suspendABI.descriptor == descriptor)
+        #expect(helper.suspendABI.parameters[34] == continuation)
+        #expect(helper.suspendABI.isSuspend == false)
     }
 
     @Test
