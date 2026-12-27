@@ -1,5 +1,4 @@
 private struct SerializedIndependentScalarNode {
-    let expression: ExprID
     let encodedID: UInt64
     let form: UInt64
     let name: UInt64
@@ -84,11 +83,12 @@ extension TypeCheckDriver {
         // visited markers are not selection state: the emitted child edges are
         // the authoritative graph, and Lean recomputes the reached ExprIDs.
         var pending = rootExpressions
-        var serializedIDs: Set<ExprID> = []
+        var nodeIndexes: [ExprID: Int] = [:]
         var nodes: [SerializedIndependentScalarNode] = []
         while let expression = pending.popLast() {
-            guard serializedIDs.insert(expression).inserted else { continue }
+            guard nodeIndexes[expression] == nil else { continue }
             guard let node = ast.arena.expr(expression), let id = word(expression.rawValue) else { return nil }
+            nodeIndexes[expression] = nodes.count
             var form: UInt64 = 17
             var name: UInt64 = 0
             var binaryOp: UInt64 = 0
@@ -118,30 +118,25 @@ extension TypeCheckDriver {
                 if let initializer {
                     localFlags |= 4
                     children = [initializer]
-                    pending.append(initializer)
                 }
             case let .localAssign(localName, value, _):
                 form = 11
                 guard let encodedName = word(localName.rawValue) else { return nil }
                 name = encodedName
                 children = [value]
-                pending.append(value)
             case let .returnExpr(value, label, _):
                 form = 12
                 if label != nil { returnFlags |= 1 }
                 if let value {
                     returnFlags |= 2
                     children = [value]
-                    pending.append(value)
                 }
             case let .blockExpr(statements, trailing, _):
                 form = 13
                 children = statements + (trailing.map { [$0] } ?? [])
-                pending += children
             case let .unaryExpr(_, operand, _):
                 form = 14
                 children = [operand]
-                pending.append(operand)
             case let .binary(op, lhs, rhs, _):
                 form = 15
                 binaryOp = switch op {
@@ -173,16 +168,14 @@ extension TypeCheckDriver {
                 case .ushr: 25
                 }
                 children = [lhs, rhs]
-                pending += children
             case let .ifExpr(condition, thenExpr, elseExpr, _):
                 form = 16
                 children = [condition, thenExpr] + (elseExpr.map { [$0] } ?? [])
-                pending += children
             default:
                 break
             }
+            pending += children
             nodes.append(SerializedIndependentScalarNode(
-                expression: expression,
                 encodedID: id,
                 form: form,
                 name: name,
@@ -191,12 +184,6 @@ extension TypeCheckDriver {
                 returnFlags: returnFlags,
                 children: children
             ))
-        }
-
-        var nodeIndexes: [ExprID: Int] = [:]
-        nodeIndexes.reserveCapacity(nodes.count)
-        for (index, node) in nodes.enumerated() {
-            nodeIndexes[node.expression] = index
         }
 
         var encodedRoots: [UInt64] = []
