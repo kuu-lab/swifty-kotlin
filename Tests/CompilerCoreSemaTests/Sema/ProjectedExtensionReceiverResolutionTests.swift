@@ -283,3 +283,80 @@ struct StructuredProjectedExtensionReceiverTests {
         #expect(ctx.errorDiagnostics.isEmpty, "\(ctx.errorDiagnostics)")
     }
 }
+
+// Exercise the generic extension resolver without a name in the Array
+// candidate registries. In particular, the Array.fill-specific post-selection
+// projection guard cannot make these probes pass.
+@Suite
+struct ProjectedArrayGenericExtensionWriteTests {
+    private static let declaration = """
+        fun <T> Array<T>.projectionWriteProbe(value: T): T = value
+        """
+
+    @Test(arguments: [
+        "fun use(a: Array<out String>): Any? = a.projectionWriteProbe(\"value\")",
+        "fun use(a: Array<out String?>): Any? = a.projectionWriteProbe(null)",
+        "fun use(a: Array<*>): Any? = a.projectionWriteProbe(\"value\")",
+        "fun use(a: Array<*>): Any? = a.projectionWriteProbe(null)",
+        "fun use(a: Array<out String>): Any? = a.projectionWriteProbe<String>(\"value\")",
+        "fun use(a: Array<in String>): Any? = a.projectionWriteProbe(7)",
+    ])
+    func rejectsWritesOutsideTheCapturedReceiverBound(_ use: String) throws {
+        let ctx = makeContextFromSource(Self.declaration + "\n" + use, includeStdlib: false)
+        try runSema(ctx)
+        let errors = ctx.errorDiagnostics
+        #expect(!errors.isEmpty)
+        #expect(errors.allSatisfy {
+            guard let range = $0.primaryRange else { return false }
+            return ctx.sourceManager.lineColumn(of: range.start).line == 2
+        })
+        #expect(!errors.contains { $0.code == "KSWIFTK-SEMA-VAR-OUT" })
+    }
+
+    @Test
+    func invariantAndInProjectedArrayExtensionsUseTheGenericDeclaration() throws {
+        let ctx = makeContextFromSource(Self.declaration + "\n" + """
+            fun invariant(a: Array<String>): String = a.projectionWriteProbe("value")
+            fun contravariant(a: Array<in String>): Any? = a.projectionWriteProbe("value")
+            """, includeStdlib: false)
+        try runSema(ctx)
+        #expect(ctx.errorDiagnostics.isEmpty, "\(ctx.errorDiagnostics)")
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let calls = memberCallExprIDs(named: "projectionWriteProbe", in: ast, interner: ctx.interner)
+            .filter { isUserSourceExpr($0, in: ctx) }
+        #expect(calls.count == 2)
+        for call in calls {
+            let binding = try #require(sema.bindings.callBinding(for: call))
+            let signature = try #require(sema.symbols.functionSignature(for: binding.chosenCallee))
+            #expect(signature.typeParameterSymbols.count == 1)
+            #expect(sema.symbols.isSourceBackedSymbol(binding.chosenCallee))
+        }
+    }
+
+    @Test
+    func explicitlyProjectedLexicalExtensionKeepsItsReceiver() throws {
+        let ctx = makeContextFromSource(Self.declaration + "\n" + """
+            fun lexical(a: Array<out String>): String {
+                fun Array<out String>.projectionWriteProbe(value: String): String = value
+                return a.projectionWriteProbe("value")
+            }
+            """, includeStdlib: false)
+        try runSema(ctx)
+        #expect(ctx.errorDiagnostics.isEmpty, "\(ctx.errorDiagnostics)")
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let call = try #require(memberCallExprIDs(named: "projectionWriteProbe", in: ast, interner: ctx.interner)
+            .first { isUserSourceExpr($0, in: ctx) })
+        let binding = try #require(sema.bindings.callBinding(for: call))
+        let signature = try #require(sema.symbols.functionSignature(for: binding.chosenCallee))
+        #expect(signature.typeParameterSymbols.isEmpty)
+        let receiver = try #require(signature.receiverType)
+        guard case let .classType(classType) = sema.types.kind(of: receiver),
+              case .out = classType.args.first
+        else {
+            Issue.record("Expected the lexical Array<out String> receiver")
+            return
+        }
+    }
+}
