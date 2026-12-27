@@ -53,6 +53,21 @@ private fun caseNominalPairErasedOperations() {
     println(nested == nestedEqual)
     println(nested.hashCode())
     println(listOf(first) == listOf(equal))
+
+    println("[wasm_nominal_triple_erased_operations]")
+    val triple: Any = Triple(1, 2, 3)
+    val equalTriple: Any = Triple(1, 2, 3)
+    val differentTriple: Any = Triple(1, 2, 4)
+    val tripleOfPair: Any = Triple(Pair(7, 11), 13, 17)
+    val equalTripleOfPair: Any = Triple(Pair(7, 11), 13, 17)
+    println(triple == equalTriple)
+    println(triple == differentTriple)
+    println(triple == first)
+    println(first == triple)
+    println(triple.hashCode())
+    println(tripleOfPair == equalTripleOfPair)
+    println(tripleOfPair.hashCode())
+    println(listOf(triple) == listOf(equalTriple))
 }
 
 private fun caseCurrentKotlinVersionABI() {

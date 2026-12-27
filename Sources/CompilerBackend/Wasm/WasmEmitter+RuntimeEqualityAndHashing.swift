@@ -33,6 +33,13 @@ extension WasmRuntimeHelpers {
         code.end()
     }
 
+    private static var structuralTupleOffsets: [(String, [Int64])] {
+        [
+            ("kotlin.Pair", [L.pairFirstOffset, L.pairSecondOffset]),
+            ("kotlin.Triple", [L.tripleFirstOffset, L.tripleSecondOffset, L.tripleThirdOffset]),
+        ]
+    }
+
     static func emitElemEqBody(_ code: inout WasmCode, ctx: WasmModuleContext) {
         let aHeap = 2, bHeap = 3, lenL = 4, iL = 5, paL = 6
         let pbL = 10, strFlag = 9
@@ -198,31 +205,33 @@ extension WasmRuntimeHelpers {
         emitHelperCall(&code, ctx: ctx, "__kk_wasm_elem_eq", 2)
         code.op(WasmOpcode.return)
         code.end()
-        // Runtime Pair constructors carry the nominal Pair tag. Compare
-        // its fields in source order through the existing erased ABI.
-        code.localGet(paL)
-        code.i64Const(Self.stableNominalTypeID("kotlin.Pair"))
-        code.op(WasmOpcode.i64Eq)
-        code.openIf()
-        for offset in [L.pairFirstOffset, L.pairSecondOffset] {
-            emitLoadAt(&code, baseLocal: 0, byteOffset: offset)
-            emitLoadAt(&code, baseLocal: 1, byteOffset: offset)
-            emitHelperCall(&code, ctx: ctx, "__kk_wasm_elem_eq", 2)
-            code.globalGet(ctx.thrownGlobal)
-            code.i64Truthy()
+        // Nominal tuple constructors carry distinct tags. Compare their
+        // fields in source order through the existing erased ABI.
+        for (nominal, offsets) in Self.structuralTupleOffsets {
+            code.localGet(paL)
+            code.i64Const(Self.stableNominalTypeID(nominal))
+            code.op(WasmOpcode.i64Eq)
             code.openIf()
-            code.i64Const(0)
-            code.op(WasmOpcode.return)
-            code.end()
-            code.op(WasmOpcode.i64Eqz)
-            code.openIf()
-            code.i64Const(0)
+            for offset in offsets {
+                emitLoadAt(&code, baseLocal: 0, byteOffset: offset)
+                emitLoadAt(&code, baseLocal: 1, byteOffset: offset)
+                emitHelperCall(&code, ctx: ctx, "__kk_wasm_elem_eq", 2)
+                code.globalGet(ctx.thrownGlobal)
+                code.i64Truthy()
+                code.openIf()
+                code.i64Const(0)
+                code.op(WasmOpcode.return)
+                code.end()
+                code.op(WasmOpcode.i64Eqz)
+                code.openIf()
+                code.i64Const(0)
+                code.op(WasmOpcode.return)
+                code.end()
+            }
+            code.i64Const(1)
             code.op(WasmOpcode.return)
             code.end()
         }
-        code.i64Const(1)
-        code.op(WasmOpcode.return)
-        code.end()
         code.localGet(paL)
         code.i64Const(Self.stableNominalTypeID("kotlin.Long"))
         code.op(WasmOpcode.i64Eq)
@@ -739,31 +748,34 @@ extension WasmRuntimeHelpers {
         emitHelperCall(&code, ctx: ctx, "__kk_wasm_elem_hash", 1)
         code.op(WasmOpcode.return)
         code.end()
-        // A nominal Pair hashes its two fields like Kotlin's Int formula.
-        code.localGet(tidL)
-        code.i64Const(Self.stableNominalTypeID("kotlin.Pair"))
-        code.op(WasmOpcode.i64Eq)
-        code.openIf()
-        for (index, offset) in [L.pairFirstOffset, L.pairSecondOffset].enumerated() {
-            emitLoadAt(&code, baseLocal: 0, byteOffset: offset)
-            emitHelperCall(&code, ctx: ctx, "__kk_wasm_elem_hash", 1)
-            code.globalGet(ctx.thrownGlobal)
-            code.i64Truthy()
+        // Nominal tuple hashes fold fields with Kotlin's wrapping Int formula.
+        for (nominal, offsets) in Self.structuralTupleOffsets {
+            code.localGet(tidL)
+            code.i64Const(Self.stableNominalTypeID(nominal))
+            code.op(WasmOpcode.i64Eq)
             code.openIf()
-            code.i64Const(0)
+            for (index, offset) in offsets.enumerated() {
+                emitLoadAt(&code, baseLocal: 0, byteOffset: offset)
+                emitHelperCall(&code, ctx: ctx, "__kk_wasm_elem_hash", 1)
+                code.globalGet(ctx.thrownGlobal)
+                code.i64Truthy()
+                code.openIf()
+                code.i64Const(0)
+                code.op(WasmOpcode.return)
+                code.end()
+                if index > 0 {
+                    code.op(WasmOpcode.i64Add)
+                }
+                if index + 1 < offsets.count {
+                    code.i64Const(31)
+                    code.op(WasmOpcode.i64Mul)
+                }
+            }
+            code.op(WasmOpcode.i32WrapI64)
+            code.op(WasmOpcode.i64ExtendI32S)
             code.op(WasmOpcode.return)
             code.end()
-            if index == 0 {
-                code.i64Const(31)
-                code.op(WasmOpcode.i64Mul)
-            } else {
-                code.op(WasmOpcode.i64Add)
-            }
         }
-        code.op(WasmOpcode.i32WrapI64)
-        code.op(WasmOpcode.i64ExtendI32S)
-        code.op(WasmOpcode.return)
-        code.end()
         // Match the Kotlin String hash by folding UTF-16 code units and
         // narrowing the result to the signed Int ABI.
         code.localGet(tidL)
