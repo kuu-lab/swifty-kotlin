@@ -113,6 +113,62 @@ struct FlowArgumentClosureLoweringTests {
 @Suite(.serialized)
 struct FlowBuilderRewriteLoweringTests {
     @Test
+    func builderScopeDiscoveryUsesFinalSymbolWritesAndOriginalCallOrder() throws {
+        let interner = StringInterner()
+        let arena = KIRArena()
+        let flow = interner.intern("flow"), emit = interner.intern("emit")
+        let runtimeEmit = LoweringTestRuntime.callee("flow_emit", interner: interner)
+        let fresh = arena.appendTemporary()
+        let late = arena.appendTemporary(), virtual = arena.appendTemporary()
+        let copySource = arena.appendTemporary(), copied = arena.appendTemporary()
+        let wrong = arena.appendTemporary(), unrelated = arena.appendTemporary()
+        let payload = arena.appendExpr(.intLiteral(1))
+        let selected = SymbolID(rawValue: 201), stale = SymbolID(rawValue: 202)
+        let virtualTarget = SymbolID(rawValue: 203), copyTarget = SymbolID(rawValue: 204)
+        let caller: [KIRInstruction] = [
+            .call(callee: flow, arguments: [late], result: nil, canThrow: false),
+            .virtualCall(callee: flow, receiver: payload, arguments: [virtual], result: nil,
+                         canThrow: false, dispatch: .vtable(slot: 0)),
+            .call(callee: flow, arguments: [late], result: nil, canThrow: false),
+            .call(callee: flow, arguments: [fresh], result: nil, canThrow: false),
+            .call(callee: flow, arguments: [wrong, payload], result: nil, canThrow: false),
+            .call(callee: interner.intern("other"), arguments: [unrelated], result: nil, canThrow: false),
+            .constValue(result: late, value: .symbolRef(stale)),
+            .constValue(result: late, value: .symbolRef(selected)),
+            .constValue(result: virtual, value: .symbolRef(virtualTarget)),
+            .constValue(result: copySource, value: .symbolRef(copyTarget)),
+            .copy(from: copySource, to: copied),
+            .call(callee: flow, arguments: [copied], result: nil, canThrow: false),
+        ]
+        func function(_ symbol: SymbolID, _ name: String, _ body: [KIRInstruction]) -> KIRDeclID {
+            arena.appendDecl(.function(KIRFunction(symbol: symbol, name: interner.intern(name),
+                params: [], returnType: .invalid, body: body + [.returnUnit], isSuspend: false, isInline: false)))
+        }
+        _ = function(SymbolID(rawValue: 200), "caller", caller)
+        let probes: [(SymbolID, String, Bool)] = [
+            (selected, "selected", true), (stale, "stale", false),
+            (virtualTarget, "virtualTarget", true), (copyTarget, "copyTarget", false),
+            (SymbolID(rawValue: 205), "kk_lambda_\(copied.rawValue)", true),
+            (SymbolID(rawValue: 206), "kk_lambda_\(wrong.rawValue)", false),
+            (SymbolID(rawValue: 207), "kk_lambda_\(unrelated.rawValue)", false),
+            (SymbolID(rawValue: 208), "kk_lambda_\(late.rawValue)", true),
+        ]
+        let ids = probes.map { symbol, name, _ in
+            function(symbol, name, [.call(callee: emit, arguments: [payload], result: nil, canThrow: false)])
+        }
+        try FlowLoweringPass().run(module: KIRModule(files: [], arena: arena), ctx: makeKIRContext(interner: interner))
+        let interned = interner.snapshotValues()
+        let virtualFallback = try #require(interned.firstIndex(of: "kk_lambda_\(virtual.rawValue)"))
+        let freshFallback = try #require(interned.firstIndex(of: "kk_lambda_\(fresh.rawValue)"))
+        #expect(virtualFallback < freshFallback)
+        for (id, probe) in zip(ids, probes) {
+            let lowered = try #require(arena.decl(id)?.function)
+            let calls = loweringCalls(in: lowered.body)
+            #expect(calls.map(\.callee) == [probe.2 ? runtimeEmit : emit])
+        }
+    }
+
+    @Test
     func unresolvedFlowBuilderAddsEnvironmentAndTracksItsResult() throws {
         let output = rewrite(callee: "flow", symbol: nil, argumentCount: 1, hasResult: true)
         let call = try #require(output.instructions.first { isCall($0) })
