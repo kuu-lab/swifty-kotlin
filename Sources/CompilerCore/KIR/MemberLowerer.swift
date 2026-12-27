@@ -6,6 +6,26 @@ final class MemberLowerer {
         self.driver = driver
     }
 
+    private func nestedInitializerDecls(of decl: Decl) -> (members: [DeclID], companion: DeclID?)? {
+        let companion: DeclID?
+        var members: [DeclID]
+        switch decl {
+        case let .classDecl(nested):
+            companion = nested.companionObject
+            members = nested.nestedClasses + nested.nestedObjects
+        case let .interfaceDecl(nested):
+            companion = nested.companionObject
+            members = nested.nestedClasses + nested.nestedObjects
+        case let .objectDecl(nested):
+            companion = nil
+            members = nested.nestedClasses + nested.nestedObjects
+        default:
+            return nil
+        }
+        if let companion { members.append(companion) }
+        return (members, companion)
+    }
+
     private func synthesizeNestedCompanionInitializers(
         _ declIDs: [DeclID],
         shared: KIRLoweringSharedContext
@@ -15,21 +35,7 @@ final class MemberLowerer {
             guard let decl = shared.ast.arena.decl(declID),
                   let symbol = shared.sema.bindings.declSymbols[declID]
             else { continue }
-            let companionDeclID: DeclID?
-            var nestedDecls: [DeclID]
-            switch decl {
-            case let .classDecl(nested):
-                companionDeclID = nested.companionObject
-                nestedDecls = nested.nestedClasses + nested.nestedObjects
-            case let .interfaceDecl(nested):
-                companionDeclID = nested.companionObject
-                nestedDecls = nested.nestedClasses + nested.nestedObjects
-            case let .objectDecl(nested):
-                companionDeclID = nil
-                nestedDecls = nested.nestedClasses + nested.nestedObjects
-            default: continue
-            }
-            if let companionDeclID { nestedDecls.append(companionDeclID) }
+            guard let (nestedDecls, companionDeclID) = nestedInitializerDecls(of: decl) else { continue }
             initializers.append(contentsOf: synthesizeNestedCompanionInitializers(nestedDecls, shared: shared))
             guard let companionDeclID,
                   let companionSymbol = shared.sema.bindings.declSymbols[companionDeclID],
@@ -50,23 +56,7 @@ final class MemberLowerer {
         for declID in declIDs {
             guard let decl = shared.ast.arena.decl(declID) else { continue }
 
-            var nestedDecls: [DeclID]
-            switch decl {
-            case let .classDecl(nested):
-                nestedDecls = nested.nestedClasses + nested.nestedObjects
-                if let companionDeclID = nested.companionObject {
-                    nestedDecls.append(companionDeclID)
-                }
-            case let .interfaceDecl(nested):
-                nestedDecls = nested.nestedClasses + nested.nestedObjects
-                if let companionDeclID = nested.companionObject {
-                    nestedDecls.append(companionDeclID)
-                }
-            case let .objectDecl(nested):
-                nestedDecls = nested.nestedClasses + nested.nestedObjects
-            default:
-                continue
-            }
+            guard let (nestedDecls, _) = nestedInitializerDecls(of: decl) else { continue }
             initializers.append(contentsOf: synthesizeNestedObjectInitializers(
                 nestedDecls, shared: shared
             ))
