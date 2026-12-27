@@ -35,23 +35,7 @@ extension BuildASTPhase {
             entries.reserveCapacity(syntaxEntries.count)
             for entryNodeID in syntaxEntries {
                 let tokens = collectTokens(from: entryNodeID, in: arena)
-                var annotations: [AnnotationNode] = []
-                var annotIndex = 0
-                while annotIndex < tokens.count, tokens[annotIndex].kind == .symbol(.at) {
-                    if let parsed = AnnotationParsingSupport.parseAnnotation(
-                        from: tokens, start: annotIndex, interner: interner, allowUseSiteTarget: false
-                    ) {
-                        if parsed.invalidUseSiteTargetRange == nil {
-                            annotations.append(parsed.annotation)
-                        }
-                        annotIndex = parsed.nextIndex
-                    } else {
-                        annotIndex += 1
-                    }
-                }
-                guard let nameIndex = tokens[annotIndex...].firstIndex(where: { token in
-                    internedIdentifier(from: token, interner: interner) != nil
-                }), let name = internedIdentifier(from: tokens[nameIndex], interner: interner) else {
+                guard let (annotations, _, name) = enumEntryPrefix(tokens, interner: interner) else {
                     continue
                 }
 
@@ -136,23 +120,7 @@ extension BuildASTPhase {
         entries.reserveCapacity(ranges.count)
         for range in ranges {
             let segment = Array(tokens[range])
-            var annotations: [AnnotationNode] = []
-            var annotIndex = 0
-            while annotIndex < segment.count, segment[annotIndex].kind == .symbol(.at) {
-                if let parsed = AnnotationParsingSupport.parseAnnotation(
-                    from: segment, start: annotIndex, interner: interner, allowUseSiteTarget: false
-                ) {
-                    if parsed.invalidUseSiteTargetRange == nil {
-                        annotations.append(parsed.annotation)
-                    }
-                    annotIndex = parsed.nextIndex
-                } else {
-                    annotIndex += 1
-                }
-            }
-            guard let nameIndex = segment[annotIndex...].firstIndex(where: { token in
-                internedIdentifier(from: token, interner: interner) != nil
-            }), let name = internedIdentifier(from: segment[nameIndex], interner: interner) else {
+            guard let (annotations, nameIndex, name) = enumEntryPrefix(segment, interner: interner) else {
                 continue
             }
             let nameToken = segment[nameIndex]
@@ -184,6 +152,31 @@ extension BuildASTPhase {
             ))
         }
         return entries
+    }
+
+    private func enumEntryPrefix(
+        _ tokens: [Token], interner: StringInterner
+    ) -> (annotations: [AnnotationNode], nameIndex: Int, name: InternedString)? {
+        var annotations: [AnnotationNode] = []
+        var annotIndex = 0
+        while annotIndex < tokens.count, tokens[annotIndex].kind == .symbol(.at) {
+            if let parsed = AnnotationParsingSupport.parseAnnotation(
+                from: tokens, start: annotIndex, interner: interner, allowUseSiteTarget: false
+            ) {
+                if parsed.invalidUseSiteTargetRange == nil {
+                    annotations.append(parsed.annotation)
+                }
+                annotIndex = parsed.nextIndex
+            } else {
+                annotIndex += 1
+            }
+        }
+        guard let nameIndex = tokens[annotIndex...].firstIndex(where: { token in
+            internedIdentifier(from: token, interner: interner) != nil
+        }), let name = internedIdentifier(from: tokens[nameIndex], interner: interner) else {
+            return nil
+        }
+        return (annotations, nameIndex, name)
     }
 
     func declarationNestedTypeAliases(
