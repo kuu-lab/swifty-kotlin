@@ -331,12 +331,42 @@ extension CallLowerer {
         propertyConstantInitializers: [SymbolID: KIRExprKind],
         instructions: inout [KIRInstruction]
     ) -> KIRExprID {
-        let kclassExpr = driver.lowerExpr(
+        let rawKClassExpr = driver.lowerExpr(
             receiverExpr,
             ast: ast, sema: sema, arena: arena, interner: interner,
             propertyConstantInitializers: propertyConstantInitializers,
             instructions: &instructions
         )
+        // The selected isInstance route consumes the receiver after evaluating
+        // its argument. Retain an earlier mutable KClass local's value.
+        let kclassExpr: KIRExprID
+        if memberName == "isInstance",
+           args.count == 1, args[0].label == nil, !args[0].isSpread,
+           !sema.symbols.isRecordingOverloadReads,
+           needsEvaluationOrderFreeze(receiverExpr, ast: ast, sema: sema),
+           expressionMayMutateState(args[0].expr, ast: ast),
+           let symbol = sema.bindings.identifierSymbol(for: receiverExpr),
+           driver.ctx.localValue(for: symbol) == rawKClassExpr,
+           let receiverType = sema.bindings.exprTypes[receiverExpr],
+           driver.ctx.localDeclaredType(for: symbol) == receiverType,
+           arena.exprType(rawKClassExpr) == receiverType,
+           sema.types.nullability(of: receiverType) == .nonNull,
+           { () -> Bool in
+               switch sema.types.kind(of: receiverType) {
+               case .kClassType: return true
+               case let .classType(type): return type.classSymbol == sema.types.kClassInterfaceSymbol
+               default: return false
+               }
+           }(),
+           driver.ctx.callableValueInfo(for: rawKClassExpr) == nil,
+           arena.callableValueInfo(for: rawKClassExpr) == nil,
+           arena.platformNullAssertMessages[rawKClassExpr] == nil,
+           !driver.ctx.runtimeCoroutineScopeReceiverExprIDs.contains(rawKClassExpr)
+        {
+            kclassExpr = freezeEvaluationOrderOperand(rawKClassExpr, arena: arena, instructions: &instructions)
+        } else {
+            kclassExpr = rawKClassExpr
+        }
 
         return lowerKClassMemberWithArguments(
             exprID, kclassExpr: kclassExpr, memberName: memberName, args: args,
