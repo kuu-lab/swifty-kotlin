@@ -344,6 +344,7 @@ private struct JVMSourceGrammar {
             if !isInterface && !isObject { try require(.keyword(.class)) }
             let hasObjectName = isCompanion ? kind.isLabelName : kind != .symbol(.lBrace) && kind != .symbol(.colon)
             if !isObject || hasObjectName { try name() }
+            let hasTypeParameters = kind == .symbol(.lessThan)
             try typeParameters()
             if !isInterface && !isObject {
                 let constructorStart = index
@@ -359,6 +360,7 @@ private struct JVMSourceGrammar {
                     if take(.softKeyword(.by)) { inDelegationHeader = true; try expression(); inDelegationHeader = false }
                 } while take(.symbol(.comma))
             }
+            if !isObject, !isEnum, hasTypeParameters { try whereConstraints() }
             if take(.symbol(.lBrace)) {
                 if isEnum, kind != .symbol(.semicolon) && kind != .symbol(.rBrace) {
                     repeat {
