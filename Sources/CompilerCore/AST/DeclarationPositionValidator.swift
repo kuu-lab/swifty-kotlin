@@ -169,9 +169,7 @@ struct DeclarationPositionValidator {
             )
         }
 
-        for (modifier, name) in Self.funImpossibleModifiers where modifiers.contains(modifier) {
-            emitNotApplicable(name, to: target, range: decl.range)
-        }
+        emitNotApplicableModifiers(Self.funImpossibleModifiers, in: modifiers, to: target, range: decl.range)
 
         if modifiers.contains(.companion) {
             let isCompanionExtension = if case .file = site { decl.receiverType != nil } else { false }
@@ -182,10 +180,7 @@ struct DeclarationPositionValidator {
 
         switch site {
         case .file:
-            for (modifier, name) in Self.topLevelFunForbidden
-            where modifiers.contains(modifier) && !conflictCovered.contains(modifier) {
-                emitNotApplicable(name, to: "top level function", range: decl.range)
-            }
+            emitNotApplicableModifiers(Self.topLevelMemberForbidden, in: modifiers, except: conflictCovered, to: "top level function", range: decl.range)
         case .function:
             break
         case .nominal(let nominal):
@@ -317,10 +312,7 @@ struct DeclarationPositionValidator {
 
         switch site {
         case .file:
-            for (modifier, name) in Self.topLevelPropertyForbidden
-            where modifiers.contains(modifier) && !conflictCovered.contains(modifier) {
-                emitNotApplicable(name, to: target, range: decl.range)
-            }
+            emitNotApplicableModifiers(Self.topLevelMemberForbidden, in: modifiers, except: conflictCovered, to: target, range: decl.range)
         case .function:
             break
         case .nominal(let nominal):
@@ -687,9 +679,7 @@ struct DeclarationPositionValidator {
             }
         }
 
-        for (modifier, name) in Self.classImpossibleModifiers where modifiers.contains(modifier) {
-            emitNotApplicable(name, to: kindName, range: decl.range)
-        }
+        emitNotApplicableModifiers(Self.classImpossibleModifiers, in: modifiers, to: kindName, range: decl.range)
         if modifiers.contains(.inline) {
             if isEnum {
                 emitNotApplicable("inline", to: "enum class", range: decl.range)
@@ -705,20 +695,14 @@ struct DeclarationPositionValidator {
         }
         if site == .function {
             if isAnnotation {
-                for (modifier, name) in Self.localNominalVisibilityModifiers
-                where modifiers.contains(modifier) {
-                    emitInside(name, inside: "function", range: decl.range)
-                }
+                emitLocalVisibility(modifiers, range: decl.range)
                 diagnostics?.error(
                     "KSWIFTK-SEMA-0429",
                     "annotation class cannot be local.",
                     range: decl.range
                 )
             } else {
-                for (modifier, name) in Self.localClassForbiddenModifiers
-                where modifiers.contains(modifier) && !conflictCovered.contains(modifier) {
-                    emitNotApplicable(name, to: "local class", range: decl.range)
-                }
+                emitNotApplicableModifiers(Self.localClassForbiddenModifiers, in: modifiers, except: conflictCovered, to: "local class", range: decl.range)
                 if modifiers.contains(.final), !conflictCovered.contains(.final) {
                     emitInside("final", inside: "function", range: decl.range)
                 }
@@ -742,10 +726,7 @@ struct DeclarationPositionValidator {
             }
         }
         if isAnnotation {
-            for (modifier, name) in Self.annotationForbiddenModifiers
-            where modifiers.contains(modifier) && !conflictCovered.contains(modifier) {
-                emitNotApplicable(name, to: "annotation class", range: decl.range)
-            }
+            emitNotApplicableModifiers(Self.annotationForbiddenModifiers, in: modifiers, except: conflictCovered, to: "annotation class", range: decl.range)
         }
         if isValue {
             let hasInheritableModality = modifiers.contains(.open)
@@ -914,9 +895,7 @@ struct DeclarationPositionValidator {
         let modifiers = decl.modifiers
         validateVisibilityModifierConflicts(modifiers, range: decl.range)
 
-        for (modifier, name) in Self.interfaceForbiddenModifiers where modifiers.contains(modifier) {
-            emitNotApplicable(name, to: "interface", range: decl.range)
-        }
+        emitNotApplicableModifiers(Self.interfaceForbiddenModifiers, in: modifiers, to: "interface", range: decl.range)
         if modifiers.contains(.external) {
             emitNotApplicable("external", to: "class", range: decl.range)
         }
@@ -995,9 +974,7 @@ struct DeclarationPositionValidator {
         validateVisibilityModifierConflicts(modifiers, range: decl.range)
         let kindName = "standalone object"
 
-        for (modifier, name) in Self.objectImpossibleModifiers where modifiers.contains(modifier) {
-            emitNotApplicable(name, to: kindName, range: decl.range)
-        }
+        emitNotApplicableModifiers(Self.objectImpossibleModifiers, in: modifiers, to: kindName, range: decl.range)
         if modifiers.contains(.external) {
             emitNotApplicable("external", to: "class", range: decl.range)
         }
@@ -1022,9 +999,7 @@ struct DeclarationPositionValidator {
             }
         }
         if site == .function {
-            for (modifier, name) in Self.localNominalVisibilityModifiers where modifiers.contains(modifier) {
-                emitInside(name, inside: "function", range: decl.range)
-            }
+            emitLocalVisibility(modifiers, range: decl.range)
         }
 
         let owner = site.objectDeclarationOwner
@@ -1109,13 +1084,9 @@ struct DeclarationPositionValidator {
     private func validateTypeAlias(_ decl: TypeAliasDecl, site: OwnerSite) {
         validateVisibilityModifierConflicts(decl.modifiers, range: decl.range)
         validateDuplicateTypeParamNames(decl.typeParams, range: decl.range)
-        for (modifier, name) in Self.typeAliasForbiddenModifiers where decl.modifiers.contains(modifier) {
-            emitNotApplicable(name, to: "typealias", range: decl.range)
-        }
+        emitNotApplicableModifiers(Self.typeAliasForbiddenModifiers, in: decl.modifiers, to: "typealias", range: decl.range)
         if site == .function {
-            for (modifier, name) in Self.localNominalVisibilityModifiers where decl.modifiers.contains(modifier) {
-                emitInside(name, inside: "function", range: decl.range)
-            }
+            emitLocalVisibility(decl.modifiers, range: decl.range)
         }
         if site == .file, decl.modifiers.contains(.protected) {
             emitNotApplicable("protected", to: "top level typealias", range: decl.range)
@@ -1267,6 +1238,21 @@ struct DeclarationPositionValidator {
                 "conflicting declarations: \(name), \(name).",
                 range: range
             )
+        }
+    }
+
+    private func emitNotApplicableModifiers(
+        _ table: [(Modifiers, String)], in modifiers: Modifiers, except covered: Modifiers = [],
+        to target: String, range: SourceRange
+    ) {
+        for (modifier, name) in table where modifiers.contains(modifier) && !covered.contains(modifier) {
+            emitNotApplicable(name, to: target, range: range)
+        }
+    }
+
+    private func emitLocalVisibility(_ modifiers: Modifiers, range: SourceRange) {
+        for (modifier, name) in Self.localNominalVisibilityModifiers where modifiers.contains(modifier) {
+            emitInside(name, inside: "function", range: range)
         }
     }
 
@@ -1516,7 +1502,7 @@ struct DeclarationPositionValidator {
         (.funModifier, "fun"),
     ]
 
-    private static let topLevelFunForbidden: [(Modifiers, String)] = [
+    private static let topLevelMemberForbidden: [(Modifiers, String)] = [
         (.abstract, "abstract"), (.open, "open"), (.final, "final"),
         (.override, "override"), (.protected, "protected"),
     ]
@@ -1528,11 +1514,6 @@ struct DeclarationPositionValidator {
         (.inline, "inline"), (.operator, "operator"), (.infix, "infix"),
         (.external, "external"), (.vararg, "vararg"), (.crossinline, "crossinline"),
         (.noinline, "noinline"), (.funModifier, "fun"),
-    ]
-
-    private static let topLevelPropertyForbidden: [(Modifiers, String)] = [
-        (.abstract, "abstract"), (.open, "open"), (.final, "final"),
-        (.override, "override"), (.protected, "protected"),
     ]
 
     private static let classImpossibleModifiers: [(Modifiers, String)] = [
