@@ -21,7 +21,7 @@ public protocol Scope: AnyObject {
 
 open class BaseScope: Scope {
     public let parent: Scope?
-    private let symbols: SymbolTable
+    fileprivate let symbols: SymbolTable
     private var locals: [InternedString: [SymbolID]] = [:]
     // Raw local name lookups can be memoized only while this binding list
     // remains unchanged. The parent chain is stamped separately by the caller.
@@ -196,12 +196,8 @@ open class BaseScope: Scope {
         named name: InternedString,
         expression: ExprID
     ) -> Bool {
-        var declarations = localValueOrClassifierDeclarations[name, default: []]
-        guard !declarations.contains(expression) else { return false }
-        let isRedeclaration = !declarations.isEmpty
-        declarations.insert(expression)
-        localValueOrClassifierDeclarations[name] = declarations
-        return isRedeclaration
+        let isRedeclaration = localValueOrClassifierDeclarations[name] != nil
+        return localValueOrClassifierDeclarations[name, default: []].insert(expression).inserted && isRedeclaration
     }
 
     open func insertWithAlias(_ sym: SymbolID, asName: InternedString) {
@@ -223,7 +219,6 @@ class ImportScope: BaseScope {}
 
 class PackageMembersScope: BaseScope {
     private var memberSources: [(path: [InternedString], include: (SymbolID) -> Bool)] = []
-    private let symbols: SymbolTable
     private let sourceCandidates: (InternedString) -> [SymbolID]
 
     /// One memoized `deferredCandidates` answer: the binding-list version of
@@ -249,7 +244,6 @@ class PackageMembersScope: BaseScope {
         packages: [(path: [InternedString], include: (SymbolID) -> Bool)] = [],
         sourceCandidates: @escaping (InternedString) -> [SymbolID] = { _ in [] }
     ) {
-        self.symbols = symbols
         self.sourceCandidates = sourceCandidates
         super.init(parent: parent, symbols: symbols)
         memberSources = packages
@@ -318,7 +312,7 @@ final class ExplicitImportScope: ImportScope {}
 final class ClassMemberScope: BaseScope {
     private let ownerSymbol: SymbolID
     private let thisType: TypeID?
-    private let memberLookupSymbols: SymbolTable
+    private var memberLookupSymbols: SymbolTable { symbols }
 
     /// One memoized `deferredCandidates` answer (KUU-4574): the dependency
     /// versions of every supertype-chain parent the walk visited, sampled
@@ -342,7 +336,6 @@ final class ClassMemberScope: BaseScope {
     init(parent: Scope?, symbols: SymbolTable, ownerSymbol: SymbolID, thisType: TypeID?) {
         self.ownerSymbol = ownerSymbol
         self.thisType = thisType
-        self.memberLookupSymbols = symbols
         super.init(parent: parent, symbols: symbols)
     }
 
