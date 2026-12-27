@@ -13,6 +13,68 @@ import sys
 import tempfile
 
 scripts = Path(sys.argv[1])
+# Verify the exact file metadata/content framing independently of the
+# cache-key helper's own source hash and fake compiler/backend execution.
+import hashlib, stat, tracemalloc
+from unittest.mock import patch
+sys.path.insert(0,str(scripts))
+from diff_oracle_cache import hash_file
+
+def expected_prefix(path):
+    info=path.stat()
+    digest=hashlib.sha256()
+    for text in (str(stat.S_IMODE(info.st_mode)),str(info.st_size)):
+        value=os.fsencode(text)
+        digest.update(len(value).to_bytes(8,"big"));digest.update(value)
+    return digest
+
+with tempfile.TemporaryDirectory(prefix="kswiftk-oracle-hash-test.") as tmp:
+    path=Path(tmp)/"input"
+    chunk=256*1024
+    for size in (0,1,chunk-1,chunk,chunk+1,2*chunk+17,1024*1024+3):
+        data=(bytes(range(256))*((size+255)//256))[:size]
+        path.write_bytes(data)
+        for mode in (0o600,0o700):
+            path.chmod(mode)
+            expected=expected_prefix(path);expected.update(data)
+            digest=hashlib.sha256();hash_file(digest,path)
+            assert digest.hexdigest()==expected.hexdigest()
+    size=8*1024*1024+7
+    with path.open("wb") as handle:handle.truncate(size)
+    expected=expected_prefix(path)
+    for _ in range(size//chunk):expected.update(b"\0"*chunk)
+    expected.update(b"\0"*(size%chunk))
+    digest=hashlib.sha256()
+    tracemalloc.start()
+    hash_file(digest,path)
+    _,peak=tracemalloc.get_traced_memory()
+    tracemalloc.stop()
+    assert digest.hexdigest()==expected.hexdigest()
+    assert peak<1024*1024,peak
+    # Changes while reading remain rejected by the original final fstat.
+    real_open=Path.open
+    class MutatingStream:
+        def __init__(self,stream):
+            self.stream=stream
+            self.changed=False
+        def __enter__(self):return self
+        def __exit__(self,*exc):self.stream.close()
+        def fileno(self):return self.stream.fileno()
+        def read(self,size):
+            data=self.stream.read(size)
+            if data and not self.changed:
+                self.changed=True
+                with real_open(path,"ab") as out:out.write(b"changed")
+            return data
+    def mutating_open(file,*args,**kwargs):
+        stream=real_open(file,*args,**kwargs)
+        return MutatingStream(stream) if file==path else stream
+    with patch.object(Path,"open",mutating_open):
+        try:hash_file(hashlib.sha256(),path)
+        except ValueError as error:assert str(error)=="ineligible or invalid reference cache entry"
+        else:raise AssertionError("accepted file changed during hashing")
+print("PASS exact hash framing, complete sparse input, bounded read allocation and mutation recheck")
+
 with tempfile.TemporaryDirectory(prefix="kswiftk-oracle-cache-test.") as tmp:
     root = Path(tmp)
     repo = root / "repo"
