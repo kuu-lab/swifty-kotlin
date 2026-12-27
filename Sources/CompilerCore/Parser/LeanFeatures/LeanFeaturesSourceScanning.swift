@@ -1363,14 +1363,10 @@ extension LeanParser {
     }
 }
 
-struct TryHandlerOutcome {
-    let accepts: Bool
-}
-
 extension LeanParser {
-    static func tryHandlerDecide(current: UInt64, next: UInt64) -> TryHandlerOutcome? {
+    static func tryHandlerDecide(current: UInt64, next: UInt64) -> Bool? {
         guard let result = runWordBatch([TryHandlerDecisionInput(current: current, next: next)])?.first else { return nil }
-        return TryHandlerOutcome(accepts: result.accepts == 1)
+        return result.accepts == 1
     }
 }
 

@@ -178,6 +178,15 @@ struct IfStatementSyntaxTests {
 #if canImport(Testing)
 @Suite
 struct TryExpressionSyntaxTests {
+    @Test
+    func leanHandlerDecisionMatchesTokenClasses() {
+        for current in UInt64(0)...3 {
+            for next in UInt64(0)...3 {
+                #expect(LeanParser.tryHandlerDecide(current: current, next: next) == ((current == 1 || current == 2) && next != 3))
+            }
+        }
+    }
+
     @Test(arguments: [
         "fun main() { println(try { 5 }) }",
         "fun main() { try { println(\"t\") } }",
