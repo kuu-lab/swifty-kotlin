@@ -9,7 +9,9 @@ import argparse
 from bisect import bisect_left
 import hashlib
 import json
+import os
 import re
+import stat
 import subprocess
 import tempfile
 from pathlib import PurePosixPath
@@ -520,6 +522,11 @@ def main():
     args = parser.parse_args()
     receipts = []
     if args.receipts:
+        mode = os.stat(args.receipts).st_mode
+        # The documented input is a JSON file. Keep the existing directory
+        # open diagnostic, but do not open a FIFO/device or other special file.
+        if not (stat.S_ISREG(mode) or stat.S_ISDIR(mode)):
+            parser.error("receipts must be a regular file")
         with open(args.receipts, encoding="utf-8") as stream:
             try:
                 receipts = json.load(stream, object_pairs_hook=unique_receipt_object)
