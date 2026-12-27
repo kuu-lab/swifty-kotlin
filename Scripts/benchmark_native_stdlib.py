@@ -513,8 +513,11 @@ def run(args):
                 receipt["timing_valid"] = False
                 receipt["timing_validation_error"] = str(error)
         output_file = artifact if args.fixture else artifact / "manifest.json"
-        receipt["artifact_present"] = output_file.is_file()
+        fixture_symlink = args.fixture is not None and output_file.is_symlink()
+        receipt["artifact_present"] = not fixture_symlink and output_file.is_file()
         receipt["artifact_nonempty"] = receipt["artifact_present"] and output_file.stat().st_size > 0
+        if returncode == 0 and fixture_symlink:
+            receipt["artifact_identity_error"] = "fixture output must not be a symlink"
         if not args.fixture:
             receipt["product_validation"] = "not-run"
         if returncode == 0 and receipt["artifact_nonempty"]:
