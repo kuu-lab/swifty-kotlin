@@ -35,9 +35,9 @@ public operator fun CharSequence.iterator(): CharIterator = object : CharIterato
     override fun hasNext(): Boolean = index < length
 
     override fun nextChar(): Char {
-        val result = get(index)
+        val current = index
         index++
-        return result
+        return get(current)
     }
 }
 

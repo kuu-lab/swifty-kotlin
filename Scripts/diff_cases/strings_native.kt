@@ -1204,6 +1204,39 @@ private fun case_string_collection_conversions() {
     println(text.withIndex().toList().size)
 
     println("".toMutableList().size)
+
+    class RetryText(var value: String) : CharSequence {
+        var failures = 1
+        val events = mutableListOf<String>()
+        override val length: Int
+            get() { events.add("length:${value.length}"); return value.length }
+        override fun get(index: Int): Char {
+            events.add("get:$index")
+            if (failures > 0) { failures--; error("iterator-read-failure") }
+            return value[index]
+        }
+        override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = error("unused")
+    }
+    val retryText: CharSequence = RetryText("\u0000ab")
+    val retryTrace = retryText as RetryText
+    val retryIterator = retryText.iterator()
+    val independentIterator = retryText.iterator()
+    try { retryIterator.nextChar() }
+    catch (error: IllegalStateException) { println(error.message) }
+    println(retryIterator.hasNext())
+    println(retryIterator.nextChar().code)
+    println(independentIterator.nextChar().code)
+    retryTrace.failures = 1
+    try { retryIterator.next() }
+    catch (error: IllegalStateException) { println(error.message) }
+    println(retryIterator.hasNext())
+    try { retryIterator.nextChar() }
+    catch (_: IndexOutOfBoundsException) { println("iterator-exhausted") }
+    retryTrace.value = "\u0000abcd"
+    println(retryIterator.hasNext())
+    println(retryIterator.nextChar().code)
+    println(independentIterator.nextChar().code)
+    println(retryTrace.events)
 }
 
 private fun case_string_decode_to_string() {
