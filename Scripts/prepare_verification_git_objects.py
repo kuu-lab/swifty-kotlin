@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import signal
 import subprocess
 import sys
 
@@ -89,10 +90,32 @@ def main():
             # Fail closed on partial repositories even if Git is too old
             # to honor GIT_NO_LAZY_FETCH.
             command_env["GIT_ALLOW_PROTOCOL"] = ""
-        result = subprocess.run(
-            ["git", "-C", str(repo), "-c", "gc.auto=0", "-c", "maintenance.auto=false",
-             *command], env=command_env, input=input_text, text=True, capture_output=True,
-            timeout=args.timeout, check=False)
+        argv = ["git", "-C", str(repo), "-c", "gc.auto=0", "-c", "maintenance.auto=false",
+                *command]
+        if fetch:
+            # Fetch may launch transport/upload-pack children. Own just this
+            # session so a timeout stops its group, not unrelated processes.
+            with subprocess.Popen(argv, env=command_env, text=True,
+                                  stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                  start_new_session=True) as child:
+                try:
+                    stdout, stderr = child.communicate(timeout=args.timeout)
+                except subprocess.TimeoutExpired:
+                    # Do not poll/reap the leader before signalling: even an
+                    # exited but unreaped leader reserves the owned group ID.
+                    # If it was already reaped, never signal a recycled ID.
+                    if child.returncode is None:
+                        try:
+                            os.killpg(child.pid, signal.SIGKILL)
+                        except ProcessLookupError:
+                            pass
+                    # The context closes the pipes and reaps the direct Git
+                    # process. No unbounded drain of inherited pipes.
+                    raise
+                result = subprocess.CompletedProcess(argv, child.returncode, stdout, stderr)
+        else:
+            result = subprocess.run(argv, env=command_env, input=input_text, text=True,
+                                    capture_output=True, timeout=args.timeout, check=False)
         if result.returncode:
             raise RuntimeError(f"git {command[0]} failed ({result.returncode}): {result.stderr.strip()}")
         return result.stdout
