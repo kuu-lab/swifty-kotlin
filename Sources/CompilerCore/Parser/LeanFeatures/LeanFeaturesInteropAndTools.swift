@@ -431,15 +431,15 @@ extension LeanParser {
         case invalid(Int)
     }
 
-    private static func appendMetroEntryU64(_ bytes: inout [UInt8], _ value: UInt64) {
+    private static func appendPluginFrameU64(_ bytes: inout [UInt8], _ value: UInt64) {
         for shift in stride(from: 0, through: 56, by: 8) {
             bytes.append(UInt8(truncatingIfNeeded: value >> UInt64(shift)))
         }
     }
 
-    private static func appendMetroEntryString(_ bytes: inout [UInt8], _ string: String) {
+    private static func appendPluginFrameString(_ bytes: inout [UInt8], _ string: String) {
         let stringBytes = [UInt8](string.utf8)
-        appendMetroEntryU64(&bytes, UInt64(stringBytes.count))
+        appendPluginFrameU64(&bytes, UInt64(stringBytes.count))
         bytes.append(contentsOf: stringBytes)
     }
 
@@ -448,22 +448,22 @@ extension LeanParser {
         owners: [(interfaces: [UInt64], methods: [(id: UInt64, key: String, isAbstract: Bool, isSuspend: Bool, parameterCount: UInt64, isUnit: Bool)])]
     ) -> MetroEntrySelectionOutcome? {
         var input: [UInt8] = []
-        appendMetroEntryU64(&input, UInt64(owners.count))
+        appendPluginFrameU64(&input, UInt64(owners.count))
         var methodTotal = 0
         for owner in owners {
-            appendMetroEntryU64(&input, UInt64(owner.interfaces.count))
-            for interface in owner.interfaces { appendMetroEntryU64(&input, interface) }
-            appendMetroEntryU64(&input, UInt64(owner.methods.count))
+            appendPluginFrameU64(&input, UInt64(owner.interfaces.count))
+            for interface in owner.interfaces { appendPluginFrameU64(&input, interface) }
+            appendPluginFrameU64(&input, UInt64(owner.methods.count))
             methodTotal += owner.methods.count
             for method in owner.methods {
-                appendMetroEntryU64(&input, method.id)
-                appendMetroEntryString(&input, method.key)
+                appendPluginFrameU64(&input, method.id)
+                appendPluginFrameString(&input, method.key)
                 var flags: UInt64 = 0
                 if method.isAbstract { flags |= 1 }
                 if method.isSuspend { flags |= 2 }
                 if method.isUnit { flags |= 4 }
-                appendMetroEntryU64(&input, flags)
-                appendMetroEntryU64(&input, method.parameterCount)
+                appendPluginFrameU64(&input, flags)
+                appendPluginFrameU64(&input, method.parameterCount)
             }
         }
         guard let result = runScan(MetroEntrySelectionInput(bytes: input), capacityBoost: methodTotal + 4),
@@ -504,19 +504,13 @@ extension LeanParser {
 }
 
 extension LeanParser {
-    private static func appendParcelSelectionU64(_ bytes: inout [UInt8], _ value: UInt64) {
-        for shift in stride(from: 0, through: 56, by: 8) {
-            bytes.append(UInt8(truncatingIfNeeded: value >> UInt64(shift)))
-        }
-    }
-
     /// Selects a Parcel read/write method. Input and output use the numeric
     /// type/method tags proved in `ParserProofs.ParcelMethodSelection`.
     static func parcelMethodSelection(typeTag: UInt64, isRead: Bool, availabilityBits: UInt64) -> UInt64? {
         var input: [UInt8] = []
-        appendParcelSelectionU64(&input, typeTag)
-        appendParcelSelectionU64(&input, isRead ? 1 : 0)
-        appendParcelSelectionU64(&input, availabilityBits)
+        appendPluginFrameU64(&input, typeTag)
+        appendPluginFrameU64(&input, isRead ? 1 : 0)
+        appendPluginFrameU64(&input, availabilityBits)
         guard let result = runScan(ParcelMethodSelectionInput(bytes: input), capacityBoost: 2),
               result.words.count == 1
         else { return nil }
@@ -525,18 +519,6 @@ extension LeanParser {
 }
 
 extension LeanParser {
-    private static func appendParcelizeEligibilityU64(_ bytes: inout [UInt8], _ value: UInt64) {
-        for shift in stride(from: 0, through: 56, by: 8) {
-            bytes.append(UInt8(truncatingIfNeeded: value >> UInt64(shift)))
-        }
-    }
-
-    private static func appendParcelizeEligibilityString(_ bytes: inout [UInt8], _ string: String) {
-        let stringBytes = [UInt8](string.utf8)
-        appendParcelizeEligibilityU64(&bytes, UInt64(stringBytes.count))
-        bytes.append(contentsOf: stringBytes)
-    }
-
     /// Evaluates Parcelize eligibility from a direct-supertype graph.
     /// Nodes contain dot-separated fully qualified names, simple names, and edge target indices.
     static func parcelizeEligibility(
@@ -546,16 +528,16 @@ extension LeanParser {
         nodes: [(fqName: String, simpleName: String, edges: [UInt64])]
     ) -> UInt64? {
         var input: [UInt8] = []
-        appendParcelizeEligibilityU64(&input, isClass ? 1 : 0)
-        appendParcelizeEligibilityU64(&input, isInner ? 1 : 0)
-        appendParcelizeEligibilityU64(&input, originBits)
-        appendParcelizeEligibilityU64(&input, UInt64(nodes.count))
+        appendPluginFrameU64(&input, isClass ? 1 : 0)
+        appendPluginFrameU64(&input, isInner ? 1 : 0)
+        appendPluginFrameU64(&input, originBits)
+        appendPluginFrameU64(&input, UInt64(nodes.count))
         for node in nodes {
-            appendParcelizeEligibilityString(&input, node.fqName)
-            appendParcelizeEligibilityString(&input, node.simpleName)
-            appendParcelizeEligibilityU64(&input, UInt64(node.edges.count))
+            appendPluginFrameString(&input, node.fqName)
+            appendPluginFrameString(&input, node.simpleName)
+            appendPluginFrameU64(&input, UInt64(node.edges.count))
             for edge in node.edges {
-                appendParcelizeEligibilityU64(&input, edge)
+                appendPluginFrameU64(&input, edge)
             }
         }
         guard let result = runScan(ParcelizeEligibilityInput(bytes: input), capacityBoost: 2),
