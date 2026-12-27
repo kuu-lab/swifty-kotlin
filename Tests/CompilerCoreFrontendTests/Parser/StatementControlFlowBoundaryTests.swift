@@ -83,6 +83,38 @@ extension ParserControlFlowBoundaryTests {
 
 #if canImport(Testing)
 extension ParserControlFlowBoundaryTests {
+    @Test(arguments: [
+        ("when { else -> }", true),
+        ("when (x) { 1 -> }", true),
+        ("when { else ->", true),
+        ("when { else }", false),
+        ("when { else -> {} }", false),
+        ("when (x) { 1 -> 2; else -> 3 }", false),
+    ])
+    func missingWhenBranchBodyAfterExplicitArrow(source: String, expected: Bool) throws {
+        let lexed = lex(source)
+        let parser = KotlinParser(tokens: lexed.tokens, interner: lexed.interner, diagnostics: lexed.diagnostics)
+        let node = parser.parseWhenStatement(inBlock: true)
+        #expect(parser.arena.node(node).kind == .whenExpr)
+        #expect(parser.stream.peek().kind == .eof)
+
+        let bodyDiagnostics = lexed.diagnostics.diagnostics.filter {
+            $0.code == "KSWIFTK-PARSE-0004" && $0.message == "Expected branch body after '->'."
+        }
+        #expect(bodyDiagnostics.count == (expected ? 1 : 0))
+        if expected {
+            let arrow = try #require(lexed.tokens.firstIndex(where: { $0.kind == .symbol(.arrow) }))
+            let diagnostic = try #require(bodyDiagnostics.first)
+            #expect(diagnostic.severity == .error)
+            #expect(diagnostic.range == lexed.tokens[arrow + 1].range)
+        }
+        if source == "when { else }" {
+            #expect(lexed.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-PARSE-0010" })
+        } else if !expected {
+            #expect(lexed.diagnostics.diagnostics.isEmpty)
+        }
+    }
+
     @Test
     func whenSubjectPrefixContracts() {
         let cases: [(subject: String, end: TokenKind)] = [

@@ -600,6 +600,7 @@ extension KotlinParser {
             range.append(arena.node(conditionList).range)
         }
 
+        let hasArrow = stream.peek().kind == .symbol(.arrow)
         consumeIf(
             expected: .symbol(.arrow),
             into: &children,
@@ -607,6 +608,14 @@ extension KotlinParser {
             code: "KSWIFTK-PARSE-0010"
         )
 
+        let bodyStart = stream.peek()
+        if hasArrow, bodyStart.kind == .symbol(.rBrace) || bodyStart.kind == .eof {
+            diagnostics.error(
+                "KSWIFTK-PARSE-0004",
+                "Expected branch body after '->'.",
+                range: bodyStart.rangeIfAvailable
+            )
+        }
         appendControlFlowBody(
             inBlock: inBlock,
             into: &children,
