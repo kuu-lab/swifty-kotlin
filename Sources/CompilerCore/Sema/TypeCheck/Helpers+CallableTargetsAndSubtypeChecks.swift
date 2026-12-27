@@ -73,6 +73,18 @@ extension TypeCheckHelpers {
     ) -> TypeID {
         var params = signature.parameterTypes
         var returnType = signature.returnType
+        func specialize(receiverType: TypeID, ownerSymbol: SymbolID) {
+            func resolve(_ type: TypeID) -> TypeID {
+                resolveMemberPropertyType(
+                    type,
+                    receiverType: receiverType,
+                    ownerSymbol: ownerSymbol,
+                    sema: sema
+                )
+            }
+            params = params.map(resolve)
+            returnType = resolve(returnType)
+        }
         if specializeGenericReceiver,
            let boundReceiver, let declaredReceiver = signature.receiverType,
            !signature.typeParameterSymbols.isEmpty
@@ -106,16 +118,7 @@ extension TypeCheckHelpers {
            let owner = sema.symbols.parentSymbol(for: boundReceiver.symbol),
            sema.symbols.symbol(owner)?.kind == .class || sema.symbols.symbol(owner)?.kind == .interface
         {
-            func specialize(_ type: TypeID) -> TypeID {
-                resolveMemberPropertyType(
-                    type,
-                    receiverType: boundReceiver.receiverType,
-                    ownerSymbol: owner,
-                    sema: sema
-                )
-            }
-            params = params.map(specialize)
-            returnType = specialize(returnType)
+            specialize(receiverType: boundReceiver.receiverType, ownerSymbol: owner)
         }
         if !bindReceiver,
            let unboundReceiverType,
@@ -129,16 +132,7 @@ extension TypeCheckHelpers {
             // arguments. Without this substitution a stored reference keeps
             // the declaration's `T` and cannot adapt to `Comparator<Ranked>`
             // after generic inference resolves the call site.
-            func specialize(_ type: TypeID) -> TypeID {
-                resolveMemberPropertyType(
-                    type,
-                    receiverType: unboundReceiverType,
-                    ownerSymbol: owner,
-                    sema: sema
-                )
-            }
-            params = params.map(specialize)
-            returnType = specialize(returnType)
+            specialize(receiverType: unboundReceiverType, ownerSymbol: owner)
         }
         if !bindReceiver,
            let unboundReceiverType,
@@ -149,16 +143,7 @@ extension TypeCheckHelpers {
            let outerOwner = sema.symbols.parentSymbol(for: innerClass),
            !sema.types.enclosingTypeParameterSymbols(for: innerClass).isEmpty
         {
-            func specializeCapturedOuterParameters(_ type: TypeID) -> TypeID {
-                resolveMemberPropertyType(
-                    type,
-                    receiverType: unboundReceiverType,
-                    ownerSymbol: outerOwner,
-                    sema: sema
-                )
-            }
-            params = params.map(specializeCapturedOuterParameters)
-            returnType = specializeCapturedOuterParameters(returnType)
+            specialize(receiverType: unboundReceiverType, ownerSymbol: outerOwner)
         }
         if packVarargs, let interner {
             for index in params.indices where signature.valueParameterIsVararg.indices.contains(index)
