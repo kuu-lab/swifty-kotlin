@@ -1331,13 +1331,8 @@ final class JVMClasspathIndex {
     }
 
     private func superclassReference(_ name: String, child: JVMClassInfo) -> String? {
-        let workBuilder = "androidx/work/OneTimeWorkRequest$Builder"
-        let workParent = "androidx/work/WorkRequest$Builder"
-        let workRequest = "androidx/work/OneTimeWorkRequest"
-        if name == workParent, child.name == workBuilder,
-           child.genericSignature?.contains("L\(workParent)<L\(workBuilder);L\(workRequest);>;") == true {
-            return Self.dottedTypeName(workParent) + "<" + Self.dottedTypeName(workBuilder)
-                + ", " + Self.dottedTypeName(workRequest) + ">()"
+        if let rewritten = frameworkSuperclassReference(name, child: child) {
+            return rewritten
         }
         // Covered Kotlin superclasses keep their Kotlin constructor instead of
         // the placeholder no-argument constructor used by ordinary JVM stubs.

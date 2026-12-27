@@ -3,6 +3,15 @@
 enum WorkManagerJVMCapabilities {
     static let facadeName = "androidx/work/OneTimeWorkRequestKt"
     static let builderName = "androidx/work/OneTimeWorkRequest$Builder"
+    static let superclassRewrite: JVMClasspathSuperclassRewriteRule = {
+        let parent = "androidx/work/WorkRequest$Builder"
+        let request = "androidx/work/OneTimeWorkRequest"
+        return JVMClasspathSuperclassRewriteRule(
+            parent: parent, child: builderName,
+            requiredSignatureFragment: "L\(parent)<L\(builderName);L\(request);>;",
+            typeArguments: [builderName, request]
+        )
+    }()
 
     static let reifiedMethod = JVMClasspathCapabilityProbe.method(
         owner: facadeName,
@@ -23,6 +32,9 @@ enum WorkManagerJVMCapabilities {
 struct WorkManagerPlugin: CompilerPlugin {
     let id = "androidx.work"
     var jvmClasspathCapabilities: [JVMClasspathCapability] { [WorkManagerJVMCapabilities.reifiedBuilder] }
+    var jvmClasspathSuperclassRewriteRules: [JVMClasspathSuperclassRewriteRule] {
+        [WorkManagerJVMCapabilities.superclassRewrite]
+    }
     var jvmClasspathExposureRules: [JVMClasspathExposureRule] {
         [JVMClasspathExposureRule(methodProbe: WorkManagerJVMCapabilities.reifiedMethod, requiresKotlinMetadata: true)]
     }
