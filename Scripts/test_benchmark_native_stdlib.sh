@@ -46,8 +46,10 @@ if "time-phases" in args and os.environ.get("BENCHMARK_FAKE_OMIT_PHASE") != "1":
     print("===== Phase Timing Summary =====", file=sys.stderr)
     if "--stdlib-only" in args:
         for phase in ["LoadSources", "Lex", "Parse", "BuildAST", "Sema", "BuildKIR", "Lowerings", "Codegen", "Link"]:
-            print(f"{phase}   100.00   11.1%", file=sys.stderr)
-        print("TOTAL   900.00   100.0%", file=sys.stderr)
+            millis = "9" * 310 + ".00" if phase == "Codegen" and os.environ.get("BENCHMARK_FAKE_NONFINITE") == "1" else "100.00"
+            print(f"{phase}   {millis}   11.1%", file=sys.stderr)
+        total = "9" * 310 + ".00" if os.environ.get("BENCHMARK_FAKE_NONFINITE") == "1" else "900.00"
+        print(f"TOTAL   {total}   100.0%", file=sys.stderr)
 print("fixture compiler stdout")
 PY
 chmod +x "$scratch/compiler with spaces"
@@ -89,6 +91,11 @@ set -e
 test "$status" -eq 7
 if BENCHMARK_FAKE_OMIT_PHASE=1 python3 "$script_dir/benchmark_native_stdlib.py" "${common[@]}" --output-dir "$scratch/no-phase" --fixture "$scratch/fixture.kt"; then
     echo "missing phase summary unexpectedly accepted" >&2
+    exit 1
+fi
+# A successful process emitting non-finite phase timings is not a successful receipt.
+if BENCHMARK_FAKE_NONFINITE=1 python3 "$script_dir/benchmark_native_stdlib.py" "${common[@]}" --output-dir "$scratch/nonfinite"; then
+    echo "non-finite phase summary unexpectedly accepted" >&2
     exit 1
 fi
 # Model an external resource guard terminating only its benchmark process
@@ -212,5 +219,9 @@ assert "ordinary compiler failure" in (root / "failure/stderr.log").read_text()
 no_phase = receipt("no-phase")
 assert no_phase["exit_code"] == 0 and no_phase["artifact_present"]
 assert not no_phase["phase_summary_present"] and not no_phase["success"]
+nonfinite = receipt("nonfinite")
+assert nonfinite["exit_code"] == 0 and nonfinite["artifact_present"]
+assert nonfinite["phase_summary_present"] and nonfinite["timing_valid"] is False
+assert not nonfinite["success"] and "non-finite Native phase timing" in nonfinite["timing_validation_error"]
 PY
 echo "Native stdlib benchmark recorder tests passed"

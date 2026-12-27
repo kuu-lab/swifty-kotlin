@@ -47,6 +47,7 @@ def read_phases(path):
     required = {"LoadSources", "Lex", "Parse", "BuildAST", "Sema", "BuildKIR",
                 "Lowerings", "Codegen", "Link", "TOTAL"}
     check(required <= rows.keys(), "incomplete Native phase summary")
+    check(all(math.isfinite(value) for value in rows.values()), "non-finite Native phase timing")
     check(rows["TOTAL"] > 0 and math.isclose(
         sum(value for name, value in rows.items() if name != "TOTAL"),
         rows["TOTAL"], abs_tol=len(rows) * 0.00001
