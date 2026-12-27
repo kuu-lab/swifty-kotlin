@@ -11,6 +11,7 @@ import hashlib
 import json
 import re
 import subprocess
+import tempfile
 from pathlib import PurePosixPath
 
 MARKER_NAMES = ("assertKotlinOutput", "assertKotlinExecutableOutput", "diffCaseSource",
@@ -57,24 +58,56 @@ def read_blobs(repo, oids):
     distinct = sorted(set(oids))
     if not distinct:
         return {}
-    raw = subprocess.check_output(
-        ["git", "-C", repo, "cat-file", "--batch"],
-        input=("".join(oid + "\n" for oid in distinct)).encode("ascii"),
-    )
-    pos, result = 0, {}
+    command = ["git", "-C", repo, "cat-file", "--batch"]
+    # A small private request file lets Git read requests while we consume
+    # stdout, without a writer thread or two full pipes that can deadlock.
+    # No output is spooled to disk.
+    with tempfile.TemporaryFile() as request:
+        for oid in distinct:
+            request.write((oid + "\n").encode("ascii"))
+        request.seek(0)
+        with subprocess.Popen(command, stdin=request, stdout=subprocess.PIPE) as process:
+            try:
+                result = read_blob_stream(process.stdout, distinct)
+            except (ValueError, OverflowError):
+                # Keep Git's nonzero exit precedence over malformed output,
+                # draining in bounded chunks without retaining the remainder.
+                while process.stdout.read(1024 * 1024):
+                    pass
+                code = process.wait()
+                if code:
+                    raise subprocess.CalledProcessError(code, command) from None
+                raise
+            code = process.wait()
+            if code:
+                raise subprocess.CalledProcessError(code, command)
+            return result
+
+
+def read_blob_stream(stream, distinct):
+    result = {}
     for oid in distinct:
-        end = raw.index(b"\n", pos)
-        reported, kind, count = raw[pos:end].decode("ascii").split()
+        # A full SHA-1/SHA-256, object kind, and decimal size fit comfortably
+        # here; do not accumulate a malformed newline-free header.
+        header = stream.readline(256)
+        end = header.index(b"\n")
+        reported, kind, count = header[:end].decode("ascii").split()
         if (reported, kind) != (oid, "blob"):
             raise ValueError("unexpected Git blob response")
-        pos = end + 1
         size = int(count)
-        result[oid] = raw[pos:pos + size].decode("utf-8")
-        pos += size
-        if raw[pos:pos + 1] != b"\n":
+        if size < 0:
             raise ValueError("malformed Git blob response")
-        pos += 1
-    if pos != len(raw):
+        # Read only bytes actually supplied, even for a malformed huge size.
+        payload = bytearray()
+        while len(payload) < size:
+            chunk = stream.read(min(size - len(payload), 1024 * 1024))
+            if not chunk:
+                break
+            payload.extend(chunk)
+        result[oid] = payload.decode("utf-8")
+        if len(payload) != size or stream.read(1) != b"\n":
+            raise ValueError("malformed Git blob response")
+    if stream.read(1):
         raise ValueError("trailing Git blob response")
     return result
 
