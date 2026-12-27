@@ -312,15 +312,15 @@ final class ComparableCharEscapeAnalyzer {
             if let initializer = property.initializer { visit(initializer, depth, false) }
             if let delegateExpression = property.delegateExpression { visit(delegateExpression, depth, false) }
             if let initializer = property.explicitBackingField?.initializer { visit(initializer, depth, false) }
-            if let getter = property.getter { eachBody(getter.body, depth: depth, visit) }
-            if let setter = property.setter { eachBody(setter.body, depth: depth, visit) }
-            if let delegateBody = property.delegateBody { eachBody(delegateBody, depth: depth, visit) }
+            if let getter = property.getter { self.eachBody(getter.body, depth: depth, visit) }
+            if let setter = property.setter { self.eachBody(setter.body, depth: depth, visit) }
+            if let delegateBody = property.delegateBody { self.eachBody(delegateBody, depth: depth, visit) }
         }
         let eachFun: (FunDecl) -> Void = { fun in
             for param in fun.valueParams {
                 if let defaultValue = param.defaultValue { visit(defaultValue, depth, false) }
             }
-            eachBody(fun.body, depth: depth, visit)
+            self.eachBody(fun.body, depth: depth, visit)
         }
         let eachCtor: (ConstructorDecl) -> Void = { ctor in
             for param in ctor.valueParams {
@@ -329,7 +329,7 @@ final class ComparableCharEscapeAnalyzer {
             if let delegationCall = ctor.delegationCall {
                 for arg in delegationCall.args { visit(arg.expr, depth, false) }
             }
-            eachBody(ctor.body, depth: depth, visit)
+            self.eachBody(ctor.body, depth: depth, visit)
         }
         switch decl {
         case let .funDecl(fun):
