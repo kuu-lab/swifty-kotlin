@@ -51,9 +51,10 @@ final class InlineExpansionIndex {
                     return false
                 }
             }.map(\.symbol))
-            var changed = true
-            while changed {
-                changed = false
+            // Keep the original short-circuit scan for shallow graphs, where
+            // building every reverse edge could cost more than convergence.
+            func propagateOneScan() -> Bool {
+                var changed = false
                 for function in inlineFunctionsBySymbol.values where !templates.contains(function.symbol) {
                     if function.body.contains(where: {
                         if case let .call(symbol?, _, _, _, _, _, _, _) = $0 { return templates.contains(symbol) }
@@ -61,6 +62,29 @@ final class InlineExpansionIndex {
                     }) {
                         templates.insert(function.symbol)
                         changed = true
+                    }
+                }
+                return changed
+            }
+            if !templates.isEmpty, propagateOneScan(), propagateOneScan() {
+                // Deeper graphs need only one reverse-edge scan. The final
+                // marker-reachable set has no traversal order dependency.
+                let inlineSymbols = Set(inlineFunctionsBySymbol.values.map(\.symbol))
+                var callersByCallee: [SymbolID: Set<SymbolID>] = [:]
+                for function in inlineFunctionsBySymbol.values where !templates.contains(function.symbol) {
+                    for instruction in function.body {
+                        guard case let .call(symbol?, _, _, _, _, _, _, _) = instruction,
+                              inlineSymbols.contains(symbol)
+                        else { continue }
+                        callersByCallee[symbol, default: []].insert(function.symbol)
+                    }
+                }
+                var pending = Array(templates)
+                while let callee = pending.popLast() {
+                    for caller in callersByCallee.removeValue(forKey: callee) ?? []
+                        where templates.insert(caller).inserted
+                    {
+                        pending.append(caller)
                     }
                 }
             }
