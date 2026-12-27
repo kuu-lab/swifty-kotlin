@@ -539,18 +539,8 @@ extension LeanParser {
         var paths: [String] = []
         paths.reserveCapacity(6)
         for _ in 0 ..< 6 {
-            guard offset < count, output[offset] <= UInt64(Int.max) else { return nil }
-            let byteCount = Int(output[offset])
-            offset += 1
-            guard byteCount <= count - offset else { return nil }
-            var bytes: [UInt8] = []
-            bytes.reserveCapacity(byteCount)
-            for index in offset ..< offset + byteCount {
-                guard output[index] <= 255 else { return nil }
-                bytes.append(UInt8(output[index]))
-            }
-            offset += byteCount
-            paths.append(String(decoding: bytes, as: UTF8.self))
+            guard let path = readCountedUTF8(output, at: &offset) else { return nil }
+            paths.append(path)
         }
         guard offset == count else { return nil }
         return paths

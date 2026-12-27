@@ -89,6 +89,26 @@ struct KlibStringEncodingTests {
         let bytes: [UInt8] = [0x80]
         #expect(throws: KlibFormatError.self) { _ = try KlibStringEncoding.literal(bytes[...]) }
     }
+    @Test
+    func countedUTF8ReaderPreservesCursorOnSuccessAndPayloadFailure() {
+        let cases: [([UInt64], Int, String?, Int)] = [
+            ([], 0, nil, 0),
+            ([99], 1, nil, 1),
+            ([UInt64.max], 0, nil, 0),
+            ([UInt64(Int.max)], 0, nil, 1),
+            ([3, 65, 66], 0, nil, 1),
+            ([2, 65, 256], 0, nil, 1),
+            ([0], 0, "", 1),
+            ([99, 3, 65, 0, 66, 42], 1, "A\u{0}B", 5),
+            ([2, 0xC3, 0xA9], 0, "é", 3),
+            ([1, 0xFF], 0, "\u{FFFD}", 2),
+        ]
+        for (words, start, expected, end) in cases {
+            var offset = start
+            #expect(LeanParser.readCountedUTF8(words, at: &offset) == expected)
+            #expect(offset == end)
+        }
+    }
 }
 
 @Suite

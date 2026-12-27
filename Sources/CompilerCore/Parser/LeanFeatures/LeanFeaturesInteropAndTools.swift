@@ -785,15 +785,7 @@ extension LeanParser {
             return count
         }
         func readString() -> String? {
-            guard let length = readCount(), length <= writtenCount - offset else { return nil }
-            var bytes: [UInt8] = []
-            bytes.reserveCapacity(length)
-            for word in outputWords[offset ..< offset + length] {
-                guard word <= 255 else { return nil }
-                bytes.append(UInt8(word))
-            }
-            offset += length
-            return String(decoding: bytes, as: UTF8.self)
+            readCountedUTF8(outputWords, at: &offset)
         }
         func readEntry() -> LeanMavenManagedVersionEntry? {
             guard let group = readString(), let artifact = readString(), let version = readString() else { return nil }
