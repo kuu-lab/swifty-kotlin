@@ -183,6 +183,12 @@ extension WasmRuntimeHelpers {
             code.end()
         }
         code.localGet(acc)
+        if wide && orNull {
+            // A valid Long.MIN_VALUE has the same bits as the failure
+            // sentinel. The existing non-null helper boxes only that value.
+            // Parse failures return before this successful result boundary.
+            emitHelperCall(&code, ctx: ctx, "__kk_wasm_box_long_sentinel", 1)
+        }
     }
 
     static func emitStringToBooleanBody(
