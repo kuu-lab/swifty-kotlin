@@ -555,6 +555,36 @@ extension TypeCheckHelpers {
         return markers
     }
 
+    private func insertOptInMarkers(
+        annotationName: String,
+        arguments: [String],
+        file: ASTFile?,
+        ctx: TypeInferenceContext,
+        into markers: inout Set<SymbolID>
+    ) {
+        if KnownCompilerAnnotation.optIn.matches(annotationName) {
+            for markerName in parseOptInMarkerNames(arguments) {
+                if let markerSymbol = resolveAnnotationClassSymbol(
+                    named: markerName,
+                    file: file,
+                    ctx: ctx
+                ) {
+                    markers.insert(markerSymbol)
+                }
+            }
+        }
+
+        if let annotationSymbol = resolveAnnotationClassSymbol(
+            named: annotationName,
+            file: file,
+            ctx: ctx
+        ),
+           optInRequirement(forMarkerAnnotation: annotationSymbol, ctx: ctx) != nil
+        {
+            markers.insert(annotationSymbol)
+        }
+    }
+
     private func collectOptInMarkers(
         from annotations: [MetadataAnnotationRecord],
         file: ASTFile?,
@@ -562,27 +592,10 @@ extension TypeCheckHelpers {
         into markers: inout Set<SymbolID>
     ) {
         for annotation in annotations {
-            if KnownCompilerAnnotation.optIn.matches(annotation.annotationFQName) {
-                for markerName in parseOptInMarkerNames(annotation.arguments) {
-                    if let markerSymbol = resolveAnnotationClassSymbol(
-                        named: markerName,
-                        file: file,
-                        ctx: ctx
-                    ) {
-                        markers.insert(markerSymbol)
-                    }
-                }
-            }
-
-            if let annotationSymbol = resolveAnnotationClassSymbol(
-                named: annotation.annotationFQName,
-                file: file,
-                ctx: ctx
-            ),
-               optInRequirement(forMarkerAnnotation: annotationSymbol, ctx: ctx) != nil
-            {
-                markers.insert(annotationSymbol)
-            }
+            insertOptInMarkers(
+                annotationName: annotation.annotationFQName, arguments: annotation.arguments,
+                file: file, ctx: ctx, into: &markers
+            )
         }
 
         for annotation in annotations {
@@ -606,27 +619,10 @@ extension TypeCheckHelpers {
         into markers: inout Set<SymbolID>
     ) {
         for annotation in annotations {
-            if KnownCompilerAnnotation.optIn.matches(annotation.name) {
-                for markerName in parseOptInMarkerNames(annotation.arguments) {
-                    if let markerSymbol = resolveAnnotationClassSymbol(
-                        named: markerName,
-                        file: file,
-                        ctx: ctx
-                    ) {
-                        markers.insert(markerSymbol)
-                    }
-                }
-            }
-
-            if let annotationSymbol = resolveAnnotationClassSymbol(
-                named: annotation.name,
-                file: file,
-                ctx: ctx
-            ),
-               optInRequirement(forMarkerAnnotation: annotationSymbol, ctx: ctx) != nil
-            {
-                markers.insert(annotationSymbol)
-            }
+            insertOptInMarkers(
+                annotationName: annotation.name, arguments: annotation.arguments,
+                file: file, ctx: ctx, into: &markers
+            )
         }
     }
 
