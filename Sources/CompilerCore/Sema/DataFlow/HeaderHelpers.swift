@@ -358,19 +358,6 @@ extension DataFlowSemaPhase {
         Visibility(modifiers: modifiers)
     }
 
-    func restrictedVisibility(_ lhs: Visibility, _ rhs: Visibility) -> Visibility {
-        switch (lhs, rhs) {
-        case (.private, _), (_, .private):
-            .private
-        case (.protected, _), (_, .protected):
-            .protected
-        case (.internal, _), (_, .internal):
-            .internal
-        default:
-            .public
-        }
-    }
-
     ///
     /// The distinction matters for `VisibilityChecker`: an inherited-private
     /// constructor's true accessibility ceiling is the owner's own visibility
@@ -1334,7 +1321,7 @@ extension DataFlowSemaPhase {
                 declSite: classDecl.range,
                 visibility: ownerIsLocal
                     ? .public
-                    : restrictedVisibility(symbols.symbol(ownerSymbol)?.visibility ?? .public, .public),
+                    : (symbols.symbol(ownerSymbol)?.visibility ?? .public),
                 flags: [.synthetic, .operatorFunction]
             )
             symbols.setParentSymbol(ownerSymbol, for: funcSymbol)
@@ -1826,10 +1813,8 @@ extension DataFlowSemaPhase {
         symbols: SymbolTable,
         types: TypeSystem,
         interner: StringInterner,
-        kotlinPkg: [InternedString]? = nil
+        kotlinPkg: [InternedString]
     ) {
-        let kotlinPkg = kotlinPkg ?? ensureKotlinPackage(symbols: symbols, interner: interner)
-
         let anySymbol = ensureClassSymbol(
             named: "Any",
             in: kotlinPkg,
@@ -2086,10 +2071,9 @@ extension DataFlowSemaPhase {
     func resolveNumberClassSymbol(
         symbols: SymbolTable,
         types: TypeSystem,
-        interner: StringInterner,
-        kotlinPkg: [InternedString]? = nil
+        interner: StringInterner
     ) {
-        let kotlinPkg = kotlinPkg ?? ensureKotlinPackage(symbols: symbols, interner: interner)
+        let kotlinPkg = ensureKotlinPackage(symbols: symbols, interner: interner)
         let numberName = interner.intern("Number")
         let numberFQName = kotlinPkg + [numberName]
 
@@ -2115,10 +2099,9 @@ extension DataFlowSemaPhase {
     func resolveUnitClassSymbol(
         symbols: SymbolTable,
         types: TypeSystem,
-        interner: StringInterner,
-        kotlinPkg: [InternedString]? = nil
+        interner: StringInterner
     ) {
-        let kotlinPkg = kotlinPkg ?? ensureKotlinPackage(symbols: symbols, interner: interner)
+        let kotlinPkg = ensureKotlinPackage(symbols: symbols, interner: interner)
         let unitName = BuiltinTypeNames(interner: interner).unit
         let unitFQName = kotlinPkg + [unitName]
         if let unitSymbol = symbols.lookupAll(fqName: unitFQName).first(where: { symbolID in
