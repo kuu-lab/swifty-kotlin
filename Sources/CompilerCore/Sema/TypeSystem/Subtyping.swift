@@ -548,10 +548,22 @@ extension TypeSystem {
     }
 
     private func lub(_ types: [TypeID], retainingCommonIntersection: Bool) -> TypeID {
-        let hasNullableNothing = types.contains { kind(of: $0) == .nothing(.nullable) }
-        let filtered = types.filter { kind(of: $0) != .error && kind(of: $0) != .nothing(.nonNull) && kind(of: $0) != .nothing(.nullable) }
+        var hasNullableNothing = false
+        var hasNothing = false
+        var filtered: [TypeID] = []
+        for type in types {
+            switch kind(of: type) {
+            case .error:
+                break
+            case .nothing(.nullable):
+                hasNullableNothing = true
+            case .nothing(.nonNull):
+                hasNothing = true
+            default:
+                filtered.append(type)
+            }
+        }
         guard let first = filtered.first else {
-            let hasNothing = types.contains { kind(of: $0) == .nothing(.nonNull) || kind(of: $0) == .nothing(.nullable) }
             if hasNullableNothing { return nullableNothingType }
             return hasNothing ? nothingType : errorType
         }
@@ -585,9 +597,10 @@ extension TypeSystem {
         integerLiterals: [TypeID: IntegerLiteralProvenance] = [:]
     ) -> TypeID {
         let filtered = types.filter {
-            kind(of: $0) != .error
-                && kind(of: $0) != .nothing(.nonNull)
-                && kind(of: $0) != .nothing(.nullable)
+            switch kind(of: $0) {
+            case .error, .nothing(.nonNull), .nothing(.nullable): false
+            default: true
+            }
         }
         if filtered.count > 1,
            filtered.allSatisfy(isIntegerFamilyJoinInput),

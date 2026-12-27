@@ -484,6 +484,31 @@ struct TypeSystemTests {
     }
 
     @Test
+    func testLubInputStagingPreservesBottomPrecedenceAndInvalidIDs() {
+        let types = TypeSystem()
+        let unknown = TypeID(rawValue: Int32.max)
+        let nullableInt = types.makeNullable(types.intType)
+        let platformNothing = types.make(.nothing(.platformType))
+        #expect(platformNothing == types.nullableNothingType)
+        let cases: [([TypeID], TypeID)] = [
+            ([], types.errorType),
+            ([types.errorType, TypeID.invalid, unknown], types.errorType),
+            ([types.errorType, types.nothingType, unknown], types.nothingType),
+            ([types.nothingType, types.nullableNothingType, types.errorType], types.nullableNothingType),
+            ([platformNothing, types.nothingType, unknown], types.nullableNothingType),
+            ([types.intType, types.nothingType, unknown, types.errorType, types.intType], types.intType),
+            ([types.intType, types.nothingType, unknown, types.nullableNothingType], nullableInt),
+            ([types.errorType, nullableInt, types.nothingType, unknown], nullableInt),
+        ]
+        for (inputs, expected) in cases {
+            #expect(types.lub(inputs) == expected)
+            #expect(types.lub(Array(inputs.reversed())) == expected)
+            #expect(types.inferenceLubRetainingSharedSupertypes(inputs) == expected)
+            #expect(types.inferenceLubRetainingSharedSupertypes(Array(inputs.reversed())) == expected)
+        }
+    }
+
+    @Test
     func testLubFiltersNothingAndError() {
         let ts = TypeSystem()
         let intType = ts.make(.primitive(.int, .nonNull))
