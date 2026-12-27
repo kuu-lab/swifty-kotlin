@@ -672,7 +672,8 @@ public final class ASTArena: @unchecked Sendable {
         }
         var entriesByFile: [FileID: [ASTExpressionRangeIndex.Entry]] = [:]
         for (index, expr) in _exprs.enumerated() {
-            guard let range = Self.expressionRange(of: expr) else { continue }
+            guard let range = Self.expressionRange(of: expr),
+                  range.start.file == range.end.file else { continue }
             entriesByFile[range.start.file, default: []].append(
                 ASTExpressionRangeIndex.Entry(
                     startOffset: range.start.offset,
