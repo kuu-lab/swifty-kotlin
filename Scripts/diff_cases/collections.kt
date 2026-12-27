@@ -549,6 +549,40 @@ private fun case_list_associate_group_hofs() {
             }
         }
     }
+    fun nonlocalGroupDestination(
+        source: List<Int>, dest: GroupingTraceMap, probe: ForwardFoldDispatchProbe, operation: Int
+    ): String {
+        when (operation) {
+            0 -> source.groupByTo(dest) { value ->
+                probe.calls += "escape-key:$value;"
+                if (value == 2) return "key"
+                value
+            }
+            1 -> source.groupByTo(dest, { value ->
+                probe.calls += "escape-key2:$value;"
+                if (value == 2) return "key2"
+                value
+            }, { value -> probe.calls += "value:$value;"; value * 10 })
+            else -> source.groupByTo(dest, { value ->
+                probe.calls += "key:$value;"
+                value
+            }, { value ->
+                probe.calls += "escape-value:$value;"
+                if (value == 2) return "value"
+                value * 10
+            })
+        }
+        return "miss"
+    }
+    for (operation in 0..2) {
+        for (count in listOf(0, 2)) {
+            val probe = ForwardFoldDispatchProbe(count, 0)
+            val dest = GroupingTraceMap(probe, 0, false)
+            println(nonlocalGroupDestination(probe, dest, probe, operation))
+            println(dest.entries.map { "${it.key}:${it.value}" })
+            println(probe.calls)
+        }
+    }
 
     val seen = mutableListOf<String>()
     val indexedSeen = mutableListOf<String>()
