@@ -159,6 +159,42 @@ struct CompilerPluginPowerAssertTests {
     private let pluginFlag = "plugin:org.jetbrains.kotlin.powerassert:function=kotlin.require"
     private let powerAssertJarPath = "/opt/homebrew/Cellar/kotlin/2.4.21/libexec/lib/power-assert-compiler-plugin.jar"
 
+    @Test(arguments: [0, 1, 2])
+    func captureTreePreservesPreorderAndMissingChildRows(_ missing: Int) throws {
+        typealias Planner = LeanPowerAssertCapturePlanner
+        let ids = (0 ..< 5).map { ExprID(rawValue: Int32($0)) }
+        let name = StringInterner().intern("value")
+        let ranges = [makeRange(start: 0, end: 12), makeRange(start: 0, end: 1),
+                      makeRange(start: 4, end: 12), makeRange(start: 5, end: 12),
+                      makeRange(start: 5, end: 6)]
+        let expressions: [Expr] = [
+            .binary(op: .add, lhs: ids[1], rhs: ids[2], range: ranges[0]),
+            .nameRef(name, ranges[1]),
+            .unaryExpr(op: .unaryMinus, operand: ids[3], range: ranges[2]),
+            .memberCall(receiver: ids[4], callee: name, typeArgs: [], args: [], range: ranges[3]),
+            .nameRef(name, ranges[4]),
+        ]
+        var visits: [String] = []
+        let captures = Planner.captures(rootExprID: ids[0], baseOffset: 0, callText: "a + -b.value",
+            expression: { id in
+                visits.append("e\(id.rawValue)")
+                return missing == 1 && id == ids[4] ? nil : expressions[Int(id.rawValue)]
+            }, range: { id in
+                visits.append("r\(id.rawValue)")
+                return missing == 2 && id == ids[4] ? nil : ranges[Int(id.rawValue)]
+            })
+        let rows: [Planner.CaptureNode] = [
+            .init(kind: .binary, exprID: 0, start: 0, finish: 12, firstChild: 1, secondChild: 2, hasRange: true),
+            .init(kind: .nameRef, exprID: 1, finish: 1, hasRange: true),
+            .init(kind: .unary, exprID: 2, start: 4, finish: 12, firstChild: 3, hasRange: true),
+            .init(kind: .memberCall, exprID: 3, start: 5, finish: 12, firstChild: 4, hasRange: true),
+            missing == 0 ? .init(kind: .nameRef, exprID: 4, start: 5, finish: 6, hasRange: true) : .init(exprID: 4),
+        ]
+        #expect(captures == Planner.captures(nodes: rows, rootIndex: 0, baseOffset: 0, callText: "a + -b.value"))
+        #expect(captures != nil)
+        #expect(visits == ["e0", "r0", "e1", "r1", "e2", "r2", "e3", "r3", "e4"] + (missing == 1 ? [] : ["r4"]))
+    }
+
     @Test
     func testPowerAssertRecordsCallAndCapturesInSemaAndKIR() throws {
         let source = """
