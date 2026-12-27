@@ -604,22 +604,23 @@ extension BuildASTPhase {
     /// oracle are host-encoded; the split structure and depth suppression are
     /// decided by the verified Lean scan. The continuation oracle uses the
     /// accumulated current group as `previousTail`, exactly like the original.
-    private func leanSplitStatements(_ tokens: [Token]) -> [[Token]]? {
+    /// The continuation oracle at a newline can use the entire prefix instead
+    /// of the current group: all consulted boundaries and prior splits are
+    /// top-level, zero-depth points (KUU-4761). Keep each scanner's classifier
+    /// separate, and preserve the diagnostic-producing oracle invocation order.
+    static func statementScanInput(
+        _ tokens: [Token], diagnostics: DiagnosticEngine?, classify: (TokenKind) -> UInt64
+    ) -> [UInt64] {
         func hasLeadingNewline(_ token: Token) -> Bool {
             token.leadingTrivia.contains { piece in
                 if case .newline = piece { return true }
                 return false
             }
         }
-        // The continuation oracle at a newline depends on the current group's
-        // tokens, which are exactly the tokens since the last split. Because
-        // splits only happen at top level and the oracle is only consulted at
-        // top level, evaluating against the full prefix is equivalent (see
-        // KUU-4761); compute per-token with the prefix for simplicity.
         var input: [UInt64] = [UInt64(tokens.count)]
         input.reserveCapacity(1 + tokens.count)
         for (idx, token) in tokens.enumerated() {
-            var word = classifyStatementToken(token.kind)
+            var word = classify(token.kind)
             if hasLeadingNewline(token) {
                 word += 256
                 if idx > 0,
@@ -634,6 +635,11 @@ extension BuildASTPhase {
             }
             input.append(word)
         }
+        return input
+    }
+
+    private func leanSplitStatements(_ tokens: [Token]) -> [[Token]]? {
+        let input = Self.statementScanInput(tokens, diagnostics: diagnostics, classify: classifyStatementToken)
         guard let ranges = LeanParser.statementRangesScan(input) else { return nil }
         return ranges.map { Array(tokens[$0.0 ..< $0.1]) }
     }
