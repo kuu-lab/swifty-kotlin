@@ -2140,9 +2140,7 @@ extension ExprTypeChecker {
                         sema: sema
                     ) != nil
                 }
-                let boundChosen = boundMembers.filter(boundMatch)
-                    + boundExtensions.filter(boundMatch)
-                    + boundCompanionExtensions.filter(boundMatch)
+                let boundChosen = boundPool.filter(boundMatch)
                 let mostSpecificBound = driver.callChecker.preferMostSpecificMemberReceiverCandidates(
                     boundChosen,
                     receiverType: companionType ?? sema.types.makeNonNullable(unboundClassType),
