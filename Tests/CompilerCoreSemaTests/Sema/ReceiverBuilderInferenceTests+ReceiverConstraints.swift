@@ -80,13 +80,16 @@ extension ReceiverBuilderInferenceTests {
         fun nested() = gather { immediate { provide() } }
         fun enclosed() = gather { onHost { provideInHost() } }
         fun shadowed() = gather { onConcrete { provide() }; send(1) }
+        fun named() = gather { send(value = "named") }
+        fun explicitNamed() = gather { this.send(value = 7) }
+        fun expected(): String = gather { send(value = "expected") }
         """
         let ctx = try semaContext(from: source, includeStdlib: false)
         let sema = try #require(ctx.sema)
-        for name in ["implicit", "explicit", "nested", "enclosed", "shadowed"] {
+        for name in ["implicit", "explicit", "nested", "enclosed", "shadowed", "named", "explicitNamed", "expected"] {
             let fn = try #require(sema.symbols.lookup(fqName: [ctx.interner.intern(name)]))
             let signature = try #require(sema.symbols.functionSignature(for: fn))
-            let expected = name == "shadowed" ? sema.types.intType : sema.types.stringType
+            let expected = ["shadowed", "explicitNamed"].contains(name) ? sema.types.intType : sema.types.stringType
             #expect(signature.returnType == expected, "\(name)")
         }
     }

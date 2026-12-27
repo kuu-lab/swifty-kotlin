@@ -13,6 +13,19 @@ final class BuilderInferenceSession {
 }
 
 extension CallTypeChecker {
+    // Keep the constraint reads in the original solver argument order.
+    // In particular, session.constraints may be read again after collecting
+    // the variables, rather than taking a snapshot at helper entry.
+    func solveUsedBuilderVariables(
+        _ constraints: @autoclosure () -> [VariableConstraint], ctx: TypeInferenceContext
+    ) -> Solution {
+        ConstraintSolver().solve(
+            vars: ctx.resolver.usedTypeVariables(from: constraints()),
+            constraints: constraints(),
+            typeSystem: ctx.sema.types
+        )
+    }
+
     func deferredBuilderReceiverConstraints(
         callSiteReceiver: TypeID,
         declaredReceiver: TypeID,
@@ -116,11 +129,7 @@ extension CallTypeChecker {
         ) else { return nil }
 
         let proposedConstraints = session.constraints + constraints
-        let solution = ConstraintSolver().solve(
-            vars: ctx.resolver.usedTypeVariables(from: proposedConstraints),
-            constraints: proposedConstraints,
-            typeSystem: sema.types
-        )
+        let solution = solveUsedBuilderVariables(proposedConstraints, ctx: ctx)
         guard solution.isSuccess else { return nil }
         let resolvedActual = sema.types.substituteTypeParameters(
             in: actual,
@@ -194,10 +203,7 @@ extension CallTypeChecker {
               )
         else { return nil }
         let combined = session.constraints + constraints
-        let solution = ConstraintSolver().solve(
-            vars: ctx.resolver.usedTypeVariables(from: combined), constraints: combined,
-            typeSystem: sema.types
-        )
+        let solution = solveUsedBuilderVariables(combined, ctx: ctx)
         guard solution.isSuccess else { return nil }
         let resolvedReceiver = sema.types.substituteTypeParameters(
             in: implicitReceiver, substitution: solution.substitution,
@@ -232,11 +238,7 @@ extension CallTypeChecker {
         else {
             return type
         }
-        let solution = ConstraintSolver().solve(
-            vars: ctx.resolver.usedTypeVariables(from: session.constraints),
-            constraints: session.constraints,
-            typeSystem: ctx.sema.types
-        )
+        let solution = solveUsedBuilderVariables(session.constraints, ctx: ctx)
         guard solution.isSuccess else { return type }
         return ctx.sema.types.substituteTypeParameters(
             in: type,
@@ -370,10 +372,7 @@ extension CallTypeChecker {
                 typeVarBySymbol: variables, typeSystem: sema.types, blameRange: range
             ))
         }
-        let initialSolution = ConstraintSolver().solve(
-            vars: ctx.resolver.usedTypeVariables(from: session.constraints),
-            constraints: session.constraints, typeSystem: sema.types
-        )
+        let initialSolution = solveUsedBuilderVariables(session.constraints, ctx: ctx)
         var argumentTypes = [TypeID](repeating: sema.types.errorType, count: args.count)
         var knownArguments: [Int: TypeID] = [:]
         var postponedArguments: [Int: TypeID] = [:]
@@ -442,10 +441,7 @@ extension CallTypeChecker {
             knownArgumentTypes: knownArguments, typeSystem: sema.types
         )
         if resolvedReceiverType != nil || expectedType != nil || !explicitTypeArgs.isEmpty {
-            let receiverSolution = ConstraintSolver().solve(
-                vars: ctx.resolver.usedTypeVariables(from: session.constraints),
-                constraints: session.constraints, typeSystem: sema.types
-            )
+            let receiverSolution = solveUsedBuilderVariables(session.constraints, ctx: ctx)
             if receiverSolution.isSuccess {
                 seed.merge(receiverSolution.substitution) { _, receiverValue in receiverValue }
             }
@@ -463,10 +459,7 @@ extension CallTypeChecker {
         )
         ctx.sema.diagnostics.rollback(to: checkpoint)
 
-        let solution = ConstraintSolver().solve(
-            vars: ctx.resolver.usedTypeVariables(from: session.constraints),
-            constraints: session.constraints, typeSystem: sema.types
-        )
+        let solution = solveUsedBuilderVariables(session.constraints, ctx: ctx)
         guard solution.isSuccess else {
             if let failure = solution.failure { ctx.sema.diagnostics.emit(failure) }
             return driver.helpers.bindAndReturnErrorType(id, sema: sema)
@@ -600,10 +593,7 @@ extension CallTypeChecker {
             }) else { continue }
             session.constraints.append(contentsOf: decomposed)
         }
-        let solution = ConstraintSolver().solve(
-            vars: ctx.resolver.usedTypeVariables(from: session.constraints),
-            constraints: session.constraints, typeSystem: sema.types
-        )
+        let solution = solveUsedBuilderVariables(session.constraints, ctx: ctx)
         guard solution.isSuccess else { return argTypes }
         return argTypes.map {
             sema.types.substituteTypeParameters(
@@ -825,10 +815,7 @@ extension CallTypeChecker {
                 ))
             }
             let combined = session.constraints + constraints
-            let solution = ConstraintSolver().solve(
-                vars: ctx.resolver.usedTypeVariables(from: combined),
-                constraints: combined, typeSystem: sema.types
-            )
+            let solution = solveUsedBuilderVariables(combined, ctx: ctx)
             guard solution.isSuccess else { return nil }
             for (arg, parameter) in zip(argumentTypes, parameterTypes) {
                 let fixed = sema.types.substituteTypeParameters(

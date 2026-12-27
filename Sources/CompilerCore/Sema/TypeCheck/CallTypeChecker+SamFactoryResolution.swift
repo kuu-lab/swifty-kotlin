@@ -61,10 +61,7 @@ extension CallTypeChecker {
                             subtype: annotatedFunction, supertype: sema.types.make(.functionType(function)),
                             typeVarBySymbol: typeVars, typeSystem: sema.types, blameRange: range
                         )
-                        let solution = ConstraintSolver().solve(
-                            vars: ctx.resolver.usedTypeVariables(from: constraints),
-                            constraints: constraints, typeSystem: sema.types
-                        )
+                        let solution = solveUsedBuilderVariables(constraints, ctx: ctx)
                         guard solution.isSuccess else { continue }
                         argumentType = sema.types.substituteTypeParameters(
                             in: parameter, substitution: solution.substitution, typeVarBySymbol: typeVars
