@@ -1,6 +1,7 @@
 package kotlin.text
 
 import kotlin.collections.CharIterator
+import kotlin.collections.addAllIterable
 import kotlin.contracts.ExperimentalContracts
 import kotlin.contracts.InvocationKind
 import kotlin.contracts.contract
@@ -342,8 +343,7 @@ public inline fun <R, C : MutableCollection<in R>> CharSequence.flatMapIndexedTo
     while (index < this.length) {
         val list = transform(index, this[index])
         index++
-        val resultIterator = list.iterator()
-        while (resultIterator.hasNext()) destination.add(resultIterator.next())
+        addAllIterable(destination, list)
     }
     return destination
 }
@@ -357,8 +357,7 @@ public inline fun <R, C : MutableCollection<in R>> CharSequence.flatMapTo(
     while (index < this.length) {
         val list = transform(this[index])
         index++
-        val resultIterator = list.iterator()
-        while (resultIterator.hasNext()) destination.add(resultIterator.next())
+        addAllIterable(destination, list)
     }
     return destination
 }
