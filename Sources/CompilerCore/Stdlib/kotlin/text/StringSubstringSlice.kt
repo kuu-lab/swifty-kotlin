@@ -17,25 +17,23 @@ private fun buildStringFromCharRange(chars: List<Char>, startIndex: Int, endInde
 }
 
 public fun String.substring(startIndex: Int): String {
-    val chars = this.toString().toList()
-    val length = chars.size
+    val length = this.length
     if (startIndex < 0 || startIndex > length) {
         throw java.lang.StringIndexOutOfBoundsException(
             "Range [$startIndex, $length) out of bounds for length $length"
         )
     }
-    return buildStringFromCharRange(chars, startIndex, length)
+    return StringBuilder().appendRange(this, startIndex, length).toString()
 }
 
 public fun String.substring(startIndex: Int, endIndex: Int): String {
-    val chars = this.toString().toList()
-    val length = chars.size
+    val length = this.length
     if (startIndex < 0 || endIndex > length || startIndex > endIndex) {
         throw java.lang.StringIndexOutOfBoundsException(
             "Range [$startIndex, $endIndex) out of bounds for length $length"
         )
     }
-    return buildStringFromCharRange(chars, startIndex, endIndex)
+    return StringBuilder().appendRange(this, startIndex, endIndex).toString()
 }
 
 @kotlin.internal.InlineOnly

@@ -4384,6 +4384,21 @@ private fun caseEdgeKotlinTextSubstringEdgeCases() {
 
     // substring on empty string, start=0 end=0 OK
     println("".substring(0, 0))
+    val substringUnits: String = "A\u0000\uD83D\uDE00\uD800X\uDC00"
+    for (begin in 0..substringUnits.length) {
+        println(substringUnits.substring(begin).map { it.code })
+        for (end in begin..substringUnits.length) {
+            println(substringUnits.substring(begin, end).map { it.code })
+        }
+    }
+    for (badStart in listOf(Int.MIN_VALUE, -1, substringUnits.length + 1, Int.MAX_VALUE)) {
+        try { println(substringUnits.substring(badStart)) }
+        catch (e: IndexOutOfBoundsException) { println(e::class.simpleName) }
+    }
+    for ((begin, end) in listOf(Int.MIN_VALUE to Int.MAX_VALUE, 0 to Int.MIN_VALUE, Int.MAX_VALUE to Int.MIN_VALUE, 1 to 0, 0 to Int.MAX_VALUE, substringUnits.length + 1 to substringUnits.length)) {
+        try { println(substringUnits.substring(begin, end)) }
+        catch (e: IndexOutOfBoundsException) { println(e::class.simpleName) }
+    }
 
     // out-of-range start: negative
     try {
