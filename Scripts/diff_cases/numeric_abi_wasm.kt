@@ -274,6 +274,30 @@ private fun caseSignedFloorDivModABI() {
     printLongFloorPair(-4294967297L, -2L)
     printLongFloorPair(-9223372036854775807L - 1L, -1L)
     catchFloorZero(0)
+    catchSignedDivRemZero(0)
+}
+
+private fun catchSignedDivRemZero(zero: Int) {
+    try {
+        println((-7L) / zero.toLong())
+    } catch (e: ArithmeticException) {
+        println(e.message ?: "missing")
+    }
+    try {
+        println((-7L) % zero.toLong())
+    } catch (e: ArithmeticException) {
+        println(e.message ?: "missing")
+    }
+    try {
+        println((-7) / zero)
+    } catch (e: ArithmeticException) {
+        println(e.message ?: "missing")
+    }
+    try {
+        println((-7) % zero)
+    } catch (e: ArithmeticException) {
+        println(e.message ?: "missing")
+    }
 }
 
 private fun printNeighbors(bits: Int) {
