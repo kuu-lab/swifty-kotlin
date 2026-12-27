@@ -490,6 +490,11 @@ struct DataClassUserHashCodeOverrideTests {
         let source = """
         data class OnlyHash(val a: Int) { override fun hashCode() = a * 7 }
         data class Typed(val a: Int) { override fun hashCode(): Int = 1 }
+        open class FinalBase { final override fun hashCode(): Int = 7 }
+        data class FinalHash(val a: Int) : FinalBase()
+        open class OpenBase { override fun hashCode(): Int = 8 }
+        open class OpenMid : OpenBase() { override fun hashCode(): Int = 9 }
+        data class OpenHash(val a: Int) : OpenMid()
         fun main() { println(OnlyHash(3).hashCode()); println(Typed(3).hashCode()) }
         """
         let ctx = try semaContext(from: source, includeStdlib: true)
@@ -503,6 +508,13 @@ struct DataClassUserHashCodeOverrideTests {
             #expect(candidates.count == 1, "\(owner): expected only the user hashCode, got \(candidates.count)")
             #expect(candidates.first?.flags.contains(.synthetic) == false)
             #expect(candidates.first?.flags.contains(.overrideMember) == true)
+        }
+
+        for (owner, expectedCount) in [("FinalHash", 0), ("OpenHash", 1)] {
+            let fqName = [ctx.interner.intern(owner), ctx.interner.intern("hashCode")]
+            let synthetic = sema.symbols.lookupAll(fqName: fqName).compactMap { sema.symbols.symbol($0) }
+                .filter { $0.kind == .function && $0.flags.contains(.synthetic) }
+            #expect(synthetic.count == expectedCount, "\(owner): inherited hashCode finality")
         }
     }
 

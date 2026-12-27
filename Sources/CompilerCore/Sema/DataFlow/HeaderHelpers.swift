@@ -899,14 +899,14 @@ extension DataFlowSemaPhase {
         }
     }
 
-    private func inheritedClassMemberForGeneratedDataClassMember(
+    private func hasInheritedFinalDataClassMember(
         ownerSymbol: SymbolID,
         name: InternedString,
         parameterTypes: [TypeID],
-        returnType: TypeID?,
+        returnType: TypeID,
         symbols: SymbolTable,
         types: TypeSystem
-    ) -> SymbolID? {
+    ) -> Bool {
         var currentSuperclass = symbols.directSupertypes(for: ownerSymbol).first {
             symbols.symbol($0)?.kind == .class
         }
@@ -927,39 +927,15 @@ extension DataFlowSemaPhase {
                 guard signature.parameterTypes == parameterTypes else {
                     return false
                 }
-                if let returnType {
-                    return signature.returnType == returnType || signature.returnType == types.anyType
-                }
-                return true
+                return signature.returnType == returnType || signature.returnType == types.anyType
             }) {
-                return memberID
+                return symbols.symbol(memberID)?.flags.contains(.finalMember) == true
             }
             currentSuperclass = symbols.directSupertypes(for: superclass).first {
                 symbols.symbol($0)?.kind == .class
             }
         }
-        return nil
-    }
-
-    private func hasInheritedFinalDataClassMember(
-        ownerSymbol: SymbolID,
-        name: InternedString,
-        parameterTypes: [TypeID],
-        returnType: TypeID,
-        symbols: SymbolTable,
-        types: TypeSystem
-    ) -> Bool {
-        guard let memberID = inheritedClassMemberForGeneratedDataClassMember(
-            ownerSymbol: ownerSymbol,
-            name: name,
-            parameterTypes: parameterTypes,
-            returnType: returnType,
-            symbols: symbols,
-            types: types
-        ) else {
-            return false
-        }
-        return symbols.symbol(memberID)?.flags.contains(.finalMember) == true
+        return false
     }
 
     private func validateDataClassComponentNSupertypeConflicts(
