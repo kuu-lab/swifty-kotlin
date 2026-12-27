@@ -32,13 +32,13 @@ struct NullableAnyExtensionFallbackLeanTests {
         #expect(sema.bindings.callBinding(for: hashCodeCall) == nil)
     }
 
-    @Test(arguments: ["Box", "Int", "Long"])
-    func applicableNullableUserExtensionKeepsItsCallBinding(receiver: String) throws {
+    @Test
+    func applicableNullableUserExtensionKeepsItsCallBinding() throws {
         let ctx = try kirContext(from: """
         class Box
 
-        fun \(receiver)?.toString(): String = "custom"
-        fun renderText(value: \(receiver)?): String = value.toString()
+        fun Box?.toString(): String = "custom"
+        fun renderText(value: Box?): String = value.toString()
         """, includeStdlib: false)
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)

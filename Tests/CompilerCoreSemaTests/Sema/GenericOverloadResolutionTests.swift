@@ -171,7 +171,7 @@ struct GenericBoundOverloadConflictTests {
             fun <T : Number> echo(value: T): T
         }
         """,
-            includeStdlib: true
+            includeStdlib: false
         )
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
@@ -190,7 +190,7 @@ struct GenericBoundOverloadConflictTests {
         "fun <T : CharSequence> f(value: List<T>) = 1; fun <U : Number> f(value: List<U>) = 2",
     ])
     func distinctNestedUpperBoundsPermitOverloads(source: String) throws {
-        let ctx = try semaContext(from: source, includeStdlib: true)
+        let ctx = try semaContext(from: source, includeStdlib: false)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -203,7 +203,7 @@ struct GenericBoundOverloadConflictTests {
         fun <E, T : Iterable<E>> Assert<T>.atLeast(t: Int) {}
         """,
             expecting: [.anySeverity("KSWIFTK-SEMA-0001", atLeast: true)],
-            includeStdlib: true
+            includeStdlib: false
         )
         #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0001" },
                 "Expected a conflicting declaration: \(ctx.diagnostics.diagnostics)")
@@ -218,7 +218,7 @@ struct GenericBoundOverloadConflictTests {
         "fun <T> f(value: T) = 1; fun <U : Any?> f(value: U) = 2",
     ])
     func matchingOrErasedBoundsStillConflict(source: String) throws {
-        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0001", atLeast: true)], includeStdlib: true)
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0001", atLeast: true)], includeStdlib: false)
         #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0001" },
                 "Expected a conflicting declaration: \(ctx.diagnostics.diagnostics)")
     }

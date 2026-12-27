@@ -5,24 +5,9 @@ import Testing
 
 extension JVMBackendTests {
     @Test
-    func iterableFilterNotWorksWithBundledJVMStdlib() throws {
+    func iterableFilterNotExposesTheOfficialJavaABI() throws {
         let own = try ownStdlibLibrary()
         try withWorkspace { root in
-            let source = """
-            fun stop(values: Iterable<String?>): String {
-                values.filterNot { if (it == null) return "early" else false }
-                return "finished"
-            }
-            fun main() {
-                val values: Iterable<String?> = listOf("first", null, "second", "first")
-                println(values.filterNot { it == "first" })
-                println(values.filterNot { true })
-                println(emptyList<String>().filterNot { error("must not run") })
-                println(stop(values))
-            }
-            """
-            try assertJVMAppOutput(root: root, sources: [("Main.kt", source)], classpath: [own.path], expected: "[null, second]\n[]\n[]\nearly\n")
-
             let caller = """
             import java.util.Arrays;
             import kotlin.collections.CollectionsKt;

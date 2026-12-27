@@ -1,0 +1,60 @@
+//@ file UnsignedArrayInlineEndpoints UByte UShort UInt ULong
+//@ header
+package kotlin.collections
+
+//@ body
+@kotlin.internal.InlineOnly
+public inline fun {{T}}Array.first(): {{T}} {
+    if (this.size == 0) throw NoSuchElementException("Array is empty.")
+    return this[0]
+}
+
+@kotlin.internal.InlineOnly
+public inline fun {{T}}Array.first(predicate: ({{T}}) -> Boolean): {{T}} {
+    var i = 0
+    while (i < this.size) {
+        val element = this[i]
+        if (predicate(element)) return element
+        i++
+    }
+    throw NoSuchElementException("Array contains no element matching the predicate.")
+}
+
+@kotlin.internal.InlineOnly
+public inline fun {{T}}Array.firstOrNull(predicate: ({{T}}) -> Boolean): {{T}}? {
+    var i = 0
+    while (i < this.size) {
+        val element = this[i]
+        if (predicate(element)) return element
+        i++
+    }
+    return null
+}
+
+@kotlin.internal.InlineOnly
+public inline fun {{T}}Array.last(): {{T}} {
+    if (this.size == 0) throw NoSuchElementException("Array is empty.")
+    return this[this.size - 1]
+}
+
+@kotlin.internal.InlineOnly
+public inline fun {{T}}Array.last(predicate: ({{T}}) -> Boolean): {{T}} {
+    var i = this.size - 1
+    while (i >= 0) {
+        val element = this[i]
+        if (predicate(element)) return element
+        i--
+    }
+    throw NoSuchElementException("Array contains no element matching the predicate.")
+}
+
+@kotlin.internal.InlineOnly
+public inline fun {{T}}Array.lastOrNull(predicate: ({{T}}) -> Boolean): {{T}}? {
+    var i = this.size - 1
+    while (i >= 0) {
+        val element = this[i]
+        if (predicate(element)) return element
+        i--
+    }
+    return null
+}
