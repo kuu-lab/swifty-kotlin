@@ -697,6 +697,8 @@ extension WasmCodegenTests {
         guard nodePath() != nil else { return }
         let arena = KIRArena()
         let main = SymbolID(rawValue: 1)
+        let throwingMapEquals = SymbolID(rawValue: 2)
+        let laterMapEquals = SymbolID(rawValue: 3)
         let printlnRaw = interner.intern("__kk_println_raw")
         var body: [KIRInstruction] = []
         func integer(_ value: Int64) -> KIRExprID { arena.appendExpr(.intLiteral(value)) }
@@ -759,10 +761,63 @@ extension WasmCodegenTests {
         _ = call("__kk_mutable_list_add", [nullable, reference])
         printInt(call("kk_op_eq", [call("__kk_mutable_list_removeAt", [nullable, zero]), nilElement]))
         body.append(println(printlnRaw, call("__kk_list_get", [nullable, zero])))
+
+        let firstMapKey = call("__kk_illegal_state_exception_new", [])
+        let laterMapKey = call("kk_object_new", [two, integer(4243)])
+        let checkedKeys = call("kk_array_new", [two])
+        let checkedValues = call("kk_array_new", [two])
+        _ = call("kk_array_set", [checkedKeys, zero, firstMapKey])
+        _ = call("kk_array_set", [checkedKeys, one, laterMapKey])
+        _ = call("kk_array_set", [checkedValues, zero, integer(111)])
+        _ = call("kk_array_set", [checkedValues, one, integer(222)])
+        let checkedMap = call("__kk_hash_map_of", [checkedKeys, checkedValues, two])
+        _ = call("kk_object_register_equals_override", [
+            firstMapKey, arena.appendExpr(.symbolRef(throwingMapEquals)),
+        ])
+        _ = call("kk_object_register_equals_override", [
+            laterMapKey, arena.appendExpr(.symbolRef(laterMapEquals)),
+        ])
+        let hitTarget = integer(77), missTarget = integer(88), insertedValue = integer(999)
+        for (name, arguments, expected) in [
+            ("__kk_map_get", [checkedMap, hitTarget], nilElement),
+            ("__kk_map_contains_key", [checkedMap, hitTarget], zero),
+            ("__kk_wasm_mutable_map_put_storage", [checkedMap, missTarget, insertedValue], zero),
+            ("__kk_mutable_map_remove", [checkedMap, hitTarget], zero),
+        ] {
+            let exception = arena.appendExpr(.unit)
+            let result = call(name, arguments, thrown: exception)
+            printInt(call("kk_op_eq", [exception, firstMapKey]))
+            printInt(call("kk_op_eq", [result, expected]))
+            printInt(call("__kk_map_size", [checkedMap]))
+            let values = call("__kk_map_values", [checkedMap])
+            printInt(call("__kk_list_get", [values, zero]))
+            printInt(call("__kk_list_get", [values, one]))
+        }
         body.append(.returnUnit)
 
         let entry = arena.appendDecl(.function(makeFunction(symbol: main, name: "main", params: [], body: body)))
-        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: [entry])], arena: arena)
+        let mapEqParameters = [
+            KIRParameter(symbol: SymbolID(rawValue: 10), type: TypeID(rawValue: 0)),
+            KIRParameter(symbol: SymbolID(rawValue: 11), type: TypeID(rawValue: 0)),
+        ]
+        let mapEqReceiver = arena.appendExpr(.symbolRef(mapEqParameters[0].symbol))
+        let mapEqArgument = arena.appendExpr(.symbolRef(mapEqParameters[1].symbol))
+        let firstMapMessage = arena.appendExpr(.stringLiteral(interner.intern("map first equals")))
+        let laterMapMessage = arena.appendExpr(.stringLiteral(interner.intern("map later equals")))
+        let mapLaterMatch = arena.appendExpr(.unit)
+        let firstEquals = arena.appendDecl(.function(makeFunction(
+            symbol: throwingMapEquals, name: "throwingMapEquals", params: mapEqParameters,
+            body: [println(printlnRaw, firstMapMessage), .rethrow(value: mapEqReceiver)]
+        )))
+        let laterEquals = arena.appendDecl(.function(makeFunction(
+            symbol: laterMapEquals, name: "laterMapEquals", params: mapEqParameters, body: [
+                println(printlnRaw, laterMapMessage),
+                .call(callee: interner.intern("kk_op_eq"), arguments: [mapEqArgument, integer(77)],
+                      result: mapLaterMatch, canThrow: false),
+                .returnValue(mapLaterMatch),
+            ]
+        )))
+        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: [entry, firstEquals, laterEquals])], arena: arena)
         let wasm = try emit(module, entry: main)
         let names = String(decoding: wasm, as: UTF8.self)
         #expect(!names.contains("$stub___kk_mutable_list_removeAt"))
@@ -772,7 +827,11 @@ extension WasmCodegenTests {
         #expect(result.status == 0, Comment(rawValue: result.stderr))
         #expect(result.stdout == [
             "1", "1", "1", "22", "1", "3", "33", "1", "1", "44", "11", "33", "0",
-            "1", "1", "1", "1", "1", "55", "1", "pass", "",
+            "1", "1", "1", "1", "1", "55", "1", "pass",
+            "map first equals", "1", "1", "2", "111", "222",
+            "map first equals", "1", "1", "2", "111", "222",
+            "map first equals", "1", "1", "2", "111", "222",
+            "map first equals", "1", "1", "2", "111", "222", "",
         ].joined(separator: "\n"))
     }
 

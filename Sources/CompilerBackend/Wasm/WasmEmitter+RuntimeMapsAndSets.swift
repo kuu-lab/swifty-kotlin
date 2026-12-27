@@ -1149,6 +1149,15 @@ extension WasmRuntimeHelpers {
         code.localGet(0)
     }
 
+    private static func emitMapReturnIfThrown(_ code: inout WasmCode, ctx: WasmModuleContext, result: Int64) {
+        code.globalGet(ctx.thrownGlobal)
+        code.i64Truthy()
+        code.openIf()
+        code.i64Const(result)
+        code.op(WasmOpcode.return)
+        code.end()
+    }
+
     static func emitMapIndexOfBody(
         _ code: inout WasmCode,
         ctx: WasmModuleContext,
@@ -1186,6 +1195,7 @@ extension WasmRuntimeHelpers {
         code.localGet(curL)
         code.localGet(1)
         emitHelperCall(&code, ctx: ctx, "__kk_wasm_elem_eq", 2)
+        emitMapReturnIfThrown(&code, ctx: ctx, result: -1)
         code.i64Const(0)
         code.op(WasmOpcode.i64Ne)
         code.openIf()
@@ -1410,6 +1420,8 @@ extension WasmRuntimeHelpers {
         code.localGet(1)
         emitHelperCall(&code, ctx: ctx, "__kk_wasm_map_index_of", 2)
         code.localSet(idxL)
+        // A failed lookup is not a missing key: do not insert or remove.
+        emitMapReturnIfThrown(&code, ctx: ctx, result: 0)
         code.localGet(idxL)
         code.i64Const(0)
         code.op(WasmOpcode.i64GeS)
@@ -1555,6 +1567,8 @@ extension WasmRuntimeHelpers {
         code.localGet(1)
         emitHelperCall(&code, ctx: ctx, "__kk_wasm_map_index_of", 2)
         code.localSet(idxL)
+        // A failed lookup is not a missing key: do not insert or remove.
+        emitMapReturnIfThrown(&code, ctx: ctx, result: 0)
         code.localGet(idxL)
         code.i64Const(0)
         code.op(WasmOpcode.i64LtS)
