@@ -83,9 +83,10 @@ extension BuildASTPhase.ExpressionParser {
     /// from the verified scan; type widths are precomputed per position by
     /// measuring a diagnostics-free parse, and the accepted positions are
     /// re-parsed with real diagnostics to build the refs.
-    private func leanTryParseExplicitTypeArgs(
-        options: TypeRefParserCore.Options
-    ) -> [TypeRefID]? {
+    func tryParseExplicitTypeArgs() -> [TypeRefID]? {
+        guard matches(.symbol(.lessThan)) else { return nil }
+        var options = TypeRefParserCore.Options.expressionInline
+        options.allowFunctionType = true
         let startOfLessThan = index
         let window = tokens.endIndex - startOfLessThan
         guard window > 0 else { return nil }
@@ -134,17 +135,6 @@ extension BuildASTPhase.ExpressionParser {
         return refs
     }
 
-    func tryParseExplicitTypeArgs() -> [TypeRefID]? {
-        guard matches(.symbol(.lessThan)) else { return nil }
-        let savedIndex = index
-        var options = TypeRefParserCore.Options.expressionInline
-        options.allowFunctionType = true
-        let result = leanTryParseExplicitTypeArgs(options: options)
-        if result == nil {
-            index = savedIndex
-        }
-        return result
-    }
 
 
 }
