@@ -4155,6 +4155,18 @@ private fun caseEdgeKotlinTextReplaceIndentByMarginEdgeCases() {
     marker("\r\n\u2003\u00A0\r\n  alpha\r\n  beta\r\n".replaceIndent(">"))
     marker("\u2003\n  |x\n\u00A0".replaceIndentByMargin(">", "|"))
     marker("\u00A0\n  ".prependIndent(">"))
+    for (source in listOf(
+        "",
+        "\n\u2003\n\n",
+        "\r\n\u00A0\u2003alpha\r\t\u3000beta\n",
+        "\u001C\u2028\u0000x\n\u2029 y",
+        "\uFEFFx\n  y",
+        "  \uD83D\uDF1Fx\n \uD83D\uDF1Fy",
+        "\tleft\n\n\t\tlast"
+    )) {
+        println(source.replaceIndent("> ").map { it.code })
+        println(source.trimIndent().map { it.code })
+    }
 }
 
 fun trimPrefix(value: CharSequence): String {
