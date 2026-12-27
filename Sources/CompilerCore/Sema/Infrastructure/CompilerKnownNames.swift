@@ -744,7 +744,6 @@ package struct KnownCompilerNames {
     let collectionSpecificMembers: Set<InternedString>
     let mutableListOnlyMembers: Set<InternedString>
     let mutableCollectionMembers: Set<InternedString>
-    let mapOnlyMembers: Set<InternedString>
     /// Names that resolve on a `Map` (or `MutableMap`) receiver. Map is not
     /// an Iterable in Kotlin, so Iterable/Collection-only members must not be
     /// admitted for a Map receiver.
@@ -1520,8 +1519,6 @@ package struct KnownCompilerNames {
             "removeAll",
             "retainAll",
             "clear",
-        ].map { interner.intern($0) })
-        mapOnlyMembers = Set([
         ].map { interner.intern($0) })
         // KUU-1362: names that may be admitted on a `Map`/`MutableMap` receiver
         // by the legacy collection-member fallback. This is `collectionMembers`

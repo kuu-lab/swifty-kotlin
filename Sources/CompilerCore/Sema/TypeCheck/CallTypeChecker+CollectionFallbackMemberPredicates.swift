@@ -195,7 +195,6 @@ extension CallTypeChecker {
         let collectionSpecificMembers = knownNames.collectionSpecificMembers
         let mutableListOnlyMembers = knownNames.mutableListOnlyMembers
         let mutableCollectionMembers = knownNames.mutableCollectionMembers
-        let mapOnlyMembers = knownNames.mapOnlyMembers
         if listOnlyMembers.contains(memberName) {
             return isListReceiver
         }
@@ -204,9 +203,6 @@ extension CallTypeChecker {
         }
         if memberName == knownNames.minus {
             return isListReceiver || isSetReceiver
-        }
-        if mapOnlyMembers.contains(memberName) {
-            return isMapReceiver
         }
         if mutableListOnlyMembers.contains(memberName) {
             return isMutableListReceiver
