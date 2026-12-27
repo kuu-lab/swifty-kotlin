@@ -987,10 +987,38 @@ extension CallLowerer {
                 chosen: chosen
             )
             defer { driver.ctx.pendingLambdaNonLocalReturnAllowance = previousAllowance }
-            return driver.lowerExpr(
+            let raw = driver.lowerExpr(
                 argument.expr,
                 shared: shared, emit: &instructions
             )
+            // Arguments are consumed after all source argument evaluations.
+            // A later assignment must not change an earlier primitive value.
+            guard argumentIndex + 1 < args.count,
+                  callLabel != nil,
+                  precomputedReceiverID == nil,
+                  let chosen,
+                  sema.bindings.callBindings[exprID]?.chosenCallee == chosen,
+                  sema.bindings.callableValueCalls[exprID] == nil,
+                  !sema.symbols.isRecordingOverloadReads,
+                  needsEvaluationOrderFreeze(argument.expr, ast: ast, sema: sema),
+                  anyExpressionMayMutateState(args.dropFirst(argumentIndex + 1).lazy.map(\.expr), ast: ast),
+                  sema.symbols.symbol(chosen)?.kind == .function,
+                  sema.symbols.isSourceBackedSymbol(chosen),
+                  !sema.symbols.isSyntheticStubSymbol(chosen),
+                  case let .classType(receiverClass) = sema.types.kind(of: safeReceiverType),
+                  receiverClass.nullability == .nullable || receiverClass.nullability == .nonNull,
+                  let receiverSymbol = sema.symbols.symbol(receiverClass.classSymbol),
+                  receiverSymbol.kind == .class,
+                  !receiverSymbol.flags.contains(.valueType),
+                  let argumentType = sema.bindings.exprTypes[argument.expr],
+                  arena.exprType(raw) == argumentType,
+                  case .primitive(_, .nonNull) = sema.types.kind(of: argumentType),
+                  driver.ctx.callableValueInfo(for: raw) == nil,
+                  arena.callableValueInfo(for: raw) == nil,
+                  arena.platformNullAssertMessages[raw] == nil,
+                  !driver.ctx.runtimeCoroutineScopeReceiverExprIDs.contains(raw)
+            else { return raw }
+            return freezeEvaluationOrderOperand(raw, arena: arena, instructions: &instructions)
         }
         let safeNormalized = driver.callSupportLowerer.normalizedCallArguments(
             providedArguments: loweredArgIDs,

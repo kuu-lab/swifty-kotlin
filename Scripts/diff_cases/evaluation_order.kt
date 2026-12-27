@@ -517,6 +517,26 @@ fun returnBeforeFinally(): Int {
     }
 }
 
+private open class SafeArgumentSnapshot {
+    fun pairDirect(a: Int, b: Int): Int = a * 100 + b
+    open fun pairVirtual(a: Int, b: Int): Int = a * 100 + b
+}
+
+private class DerivedSafeArgumentSnapshot : SafeArgumentSnapshot() {
+    override fun pairVirtual(a: Int, b: Int): Int = a * 100 + b + 1
+}
+
+private fun safeArgumentSnapshot(present: Boolean) {
+    val receiver: SafeArgumentSnapshot? = if (present) DerivedSafeArgumentSnapshot() else null
+    var n = 10
+    println(receiver?.pairDirect(n, if (n == 10) { n = 20; 15 } else 0))
+    println(n)
+    n = 10
+    println(receiver?.pairVirtual(b = n, a = if (n == 10) { n = 20; 15 } else 0))
+    println(n)
+    println(receiver?.pairDirect(n, 1))
+}
+
 private fun caseUnaryPlusLocalSnapshot() {
     println("[unary_plus_local_snapshot]")
     var n = 10
@@ -536,6 +556,8 @@ private fun caseUnaryPlusLocalSnapshot() {
 
     var p = 10
     println(combine(+p, p++))
+    safeArgumentSnapshot(true)
+    safeArgumentSnapshot(false)
 }
 
 // KUU-2307 regression, based on the Kotlin compiler ObjectReceiverProbebox fixture below.
