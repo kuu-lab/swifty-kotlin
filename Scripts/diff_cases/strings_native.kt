@@ -3630,6 +3630,42 @@ private fun caseEdgeStringHOFTakeDropWhile() {
     println("aaabbc".dropWhile { it == 'a' })
     println("abcde".dropWhile { it == 'z' })
     println("aaaaa".dropWhile { it == 'a' })
+    fun stringTakeWhileExit(source: String): String {
+        source.takeWhile { if (it == 'b') return "take-exit"; true }
+        return "unexpected"
+    }
+    fun stringTakeLastWhileExit(source: String): String {
+        source.takeLastWhile { if (it == 'b') return "take-last-exit"; true }
+        return "unexpected"
+    }
+    fun stringDropWhileExit(source: String): String {
+        source.dropWhile { if (it == 'b') return "drop-exit"; true }
+        return "unexpected"
+    }
+    fun stringDropLastWhileExit(source: String): String {
+        source.dropLastWhile { if (it == 'b') return "drop-last-exit"; true }
+        return "unexpected"
+    }
+    println(stringTakeWhileExit("abc"))
+    println(stringTakeLastWhileExit("abc"))
+    println(stringDropWhileExit("abc"))
+    println(stringDropLastWhileExit("abc"))
+    val whileText: String = "\u0000ab\uD800"
+    for (kind in 0..3) {
+        val visits = mutableListOf<Int>()
+        val predicate: (Char) -> Boolean = { ch -> visits.add(ch.code); ch != 'a' }
+        val result: String = when (kind) {
+            0 -> whileText.takeWhile(predicate)
+            1 -> whileText.takeLastWhile(predicate)
+            2 -> whileText.dropWhile(predicate)
+            else -> whileText.dropLastWhile(predicate)
+        }
+        println(result.map { it.code })
+        println(visits)
+    }
+    val exceptionText: String = "abc"
+    try { exceptionText.takeLastWhile { if (it == 'b') error("while-predicate-failure"); true } }
+    catch (error: IllegalStateException) { println(error.message) }
 }
 
 private fun caseEdgeStringPureKotlinAccessors() {
