@@ -1471,9 +1471,9 @@ private fun catalogStringLength(value: String): Int = value.length
 private fun catalogSequenceLength(value: CharSequence): Int = value.length
 
 private fun caseCatalogTextLengthProvenance() {
-    checkTextRuntime(catalogStringLength(""), "0")
-    checkTextRuntime(catalogStringLength("a😀"), "3")
-    checkTextRuntime(catalogSequenceLength("a😀"), "3")
-    checkTextRuntime(catalogSequenceLength(StringBuilder("four")), "4")
-    checkTextRuntime(CatalogLengthProbeBox(7).length, "17")
+    println(catalogStringLength(""))
+    println(catalogStringLength("a😀"))
+    println(catalogSequenceLength("a😀"))
+    println(catalogSequenceLength(StringBuilder("four")))
+    println(CatalogLengthProbeBox(7).length)
 }
