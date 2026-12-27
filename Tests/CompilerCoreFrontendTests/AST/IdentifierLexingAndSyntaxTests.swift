@@ -38,6 +38,27 @@ struct BacktickedIdentifierLeanTests {
 @Suite
 struct LexerIdentifierClassificationTests {
     @Test
+    func templateIdentifierStartsKeepNonStartingBytesLiteral() throws {
+        for (open, close, dollars) in [("\"", "\"", "$"), ("\"\"\"", "\"\"\"", "$"), ("$$\"", "\"", "$$")] {
+            let literal = dollars + "1-"
+            let name = "猫"
+            let result = lex(open + literal + dollars + name + close)
+            #expect(result.diagnostics.diagnostics.isEmpty)
+            let token = try #require(result.tokens.first { token in
+                if case .stringSegment = token.kind { return true }
+                return false
+            })
+            #expect(token.kind == .stringSegment(result.interner.intern(literal)))
+            #expect(token.range.start.offset == open.utf8.count)
+            #expect(token.range.end.offset == open.utf8.count + literal.utf8.count)
+            let identifier = try #require(result.tokens.first { $0.kind == .identifier(result.interner.intern(name)) })
+            #expect(identifier.range.start.offset == open.utf8.count + literal.utf8.count + dollars.utf8.count)
+            #expect(identifier.range.end.offset == identifier.range.start.offset + name.utf8.count)
+            #expect(result.tokens.filter { $0.kind == .templateSimpleNameStart }.count == 1)
+        }
+    }
+
+    @Test
     func repeatedNamesKeepTheirClassificationTriviaAndRanges() {
         let (tokens, interner, diagnostics) = lex("when by item\n\twhen by item")
         let expectedKinds: [TokenKind] = [.keyword(.when), .softKeyword(.by), .identifier(interner.intern("item"))]

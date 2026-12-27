@@ -140,7 +140,7 @@ extension KotlinLexer {
             if ch == 0x24,
                offset + 1 < byteCount(),
                byte(at: offset + 1) == 0x60
-                   || templateIdentifierScalarByteLength(at: offset + 1, isStart: true) != nil
+                   || isTemplateIdentifierStart(at: offset + 1)
             {
                 appendSegment(to: &tokens, from: segmentStart, to: offset, leadingTrivia: [])
                 tokens.append(
@@ -227,7 +227,7 @@ extension KotlinLexer {
             }
             if ch == 0x24,
                byte(at: offset + 1) == 0x60
-                   || templateIdentifierScalarByteLength(at: offset + 1, isStart: true) != nil
+                   || isTemplateIdentifierStart(at: offset + 1)
             {
                 appendSegment(to: &tokens, from: segmentStart, to: offset, leadingTrivia: [])
                 tokens.append(
@@ -606,7 +606,7 @@ extension KotlinLexer {
             followingByteKind = .braced
         } else if byte(at: afterDollars) == 0x60 {
             followingByteKind = .backticked
-        } else if templateIdentifierScalarByteLength(at: afterDollars, isStart: true) != nil {
+        } else if isTemplateIdentifierStart(at: afterDollars) {
             followingByteKind = .identifierStart
         } else {
             followingByteKind = .other
