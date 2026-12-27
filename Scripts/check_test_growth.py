@@ -30,10 +30,14 @@ SIMPLE_WRAPPER = re.compile(
 # Additional options, assertions, arguments or interpolated inputs can encode
 # a distinct artifact/runtime contract and are intentionally not recognized.
 WRAPPER_START = r'^[ \t]*@Test(?:[ \t]+|[ \t]*\n\s*)func \w+\(\) throws \{\s*\n'
-KOTLIN_LITERAL = r'"""(?P<kotlin>(?:(?!""")[\s\S])*)"""'
+# A body is nonquote runs separated by a quote not followed by two
+# more quotes. It still stops at the first triple delimiter, but does not
+# allocate a repetition/backtrack frame for every nonquote character.
+TRIPLE_BODY = r'(?:[^"]*"(?!""))*[^"]*'
+KOTLIN_LITERAL = r'"""(?P<kotlin>' + TRIPLE_BODY + r')"""'
 WRAPPER_END = (
     r'\s*,\s*(?:moduleName: "[\w.-]+",\s*)?expected:\s*'
-    r'(?:"""(?:(?!""")[\s\S])*"""|"(?:[^"\\\n]|\\.)*")'
+    r'(?:"""' + TRIPLE_BODY + r'"""|"(?:[^"\\\n]|\\.)*")'
     r'\s*\)\s*\n\s*\}'
 )
 INLINE_WRAPPERS = (
