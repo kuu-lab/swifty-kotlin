@@ -270,6 +270,38 @@ for separator in ("\n", "\r", "\r\n", "\v", "\f", "\x1c", "\x1d", "\x1e", "\x85"
     else:
         raise AssertionError("duplicate marker accepted after TOTAL")
 
+# A nonempty row must end in the original fullmatch's literal percent.
+# Include non-LF Unicode separators, malformed percent rows, nested rows,
+# empty rows, valid trailing rows and a long irrelevant diagnostic.
+import re
+import random
+import tracemalloc
+rng = random.Random(24871)
+regex = re.compile(r"(\S.*?)\s+(\d+\.\d+)\s+\d+\.\d+%")
+ignored = ["", "warning: trailing % ", "  nested 1.0 2.0%", "Lex 1.0 2.0",
+           "Lex 1.0 2.0% suffix", "%", "warnings without percent"]
+for _ in range(2000):
+    line = "".join(rng.choice("Lex012. %\t\u2003é") for _ in range(rng.randrange(80)))
+    if regex.fullmatch(line) is None:
+        ignored.append(line)
+base_summary = summary(7000)
+for separator in ("\n", "\r\n", "\v", "\x85", "\u2028"):
+    # summary() starts with an unrelated prefix, so insert after exact marker.
+    marker_end = base_summary.index(marker) + len(marker)
+    text = (base_summary[:marker_end] + "\n" + "\n".join(ignored)
+            + base_summary[marker_end:]).replace("\n", separator)
+    phase_log.write_text(text)
+    assert read_phases(phase_log)["TOTAL"] == 7.8
+# Observe allocation after the complete log has been decoded.
+marker_end = base_summary.index(marker) + len(marker)
+diagnostic = "warning: " + "x " * 100000 + "end"
+text = base_summary[:marker_end] + "\n" + diagnostic + base_summary[marker_end:]
+with patch.object(Path, "read_text", return_value=text):
+    tracemalloc.start()
+    assert read_phases(phase_log)["TOTAL"] == 7.8
+    _, peak = tracemalloc.get_traced_memory()
+    tracemalloc.stop()
+assert peak < 65536, peak
 # Marker cardinality has priority over duplicate phase rows, even if the
 # duplicate marker is after the first summary's TOTAL.
 phase_log.write_text(marker + "\nLex 1.00 1.00%\nLex 1.00 1.00%\n" + summary(7000))
