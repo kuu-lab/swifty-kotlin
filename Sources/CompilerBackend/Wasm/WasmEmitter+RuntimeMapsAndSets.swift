@@ -85,27 +85,33 @@ extension WasmRuntimeHelpers {
         }
     }
 
-    static func emitCollectionItableRegistrations(
-        _ code: inout WasmCode,
-        ctx: WasmModuleContext,
-        objectLocal: Int,
-        set: Bool,
-        entry: Bool
-    ) {
-        let regIface = ctx.emittedHelperIndex(
-            for: "kk_object_register_itable_iface", argumentCount: 3
-        )
-        let regMethod = ctx.emittedHelperIndex(
-            for: "kk_object_register_itable_method", argumentCount: 4
-        )
-        func reg(_ fqName: String, slot: Int64) {
+    /// Holds only the two registration helper indices, in their original lookup order.
+    struct WasmItableRegistrar {
+        private let ctx: WasmModuleContext
+        private let objectLocal: Int
+        private let regIface: Int
+        private let regMethod: Int
+
+        init(ctx: WasmModuleContext, objectLocal: Int) {
+            self.ctx = ctx
+            self.objectLocal = objectLocal
+            regIface = ctx.emittedHelperIndex(
+                for: "kk_object_register_itable_iface", argumentCount: 3
+            )
+            regMethod = ctx.emittedHelperIndex(
+                for: "kk_object_register_itable_method", argumentCount: 4
+            )
+        }
+
+        func registerInterface(_ code: inout WasmCode, _ fqName: String, slot: Int64) {
             code.localGet(objectLocal)
-            code.i64Const(stableNominalTypeID(fqName))
+            code.i64Const(WasmRuntimeHelpers.stableNominalTypeID(fqName))
             code.i64Const(slot)
             code.call(regIface)
             code.op(WasmOpcode.drop)
         }
-        func method(_ slot: Int64, _ methodSlot: Int64, _ helper: String, arity: Int) {
+
+        func registerMethod(_ code: inout WasmCode, _ slot: Int64, _ methodSlot: Int64, _ helper: String, arity: Int) {
             code.localGet(objectLocal)
             code.i64Const(slot)
             code.i64Const(methodSlot)
@@ -115,26 +121,36 @@ extension WasmRuntimeHelpers {
             code.call(regMethod)
             code.op(WasmOpcode.drop)
         }
+    }
+
+    static func emitCollectionItableRegistrations(
+        _ code: inout WasmCode,
+        ctx: WasmModuleContext,
+        objectLocal: Int,
+        set: Bool,
+        entry: Bool
+    ) {
+        let registrar = WasmItableRegistrar(ctx: ctx, objectLocal: objectLocal)
         if set {
             // Iterable(0)/Sequence(1)/MutableIterable(2) come from
             // `emitListBoxBody` — set boxes share that allocation path.
             // Collection.ifaceSlot=3, m4=size; Set.ifaceSlot=4, m1=contains,
             // m3=size (slot numbering per the native registration table).
-            reg("kotlin.collections.Collection", slot: 3)
-            method(3, 4, "__kk_set_size", arity: 1)
-            reg("kotlin.collections.Set", slot: 4)
-            method(4, 1, "__kk_set_contains", arity: 2)
-            method(4, 3, "__kk_set_size", arity: 1)
+            registrar.registerInterface(&code, "kotlin.collections.Collection", slot: 3)
+            registrar.registerMethod(&code, 3, 4, "__kk_set_size", arity: 1)
+            registrar.registerInterface(&code, "kotlin.collections.Set", slot: 4)
+            registrar.registerMethod(&code, 4, 1, "__kk_set_contains", arity: 2)
+            registrar.registerMethod(&code, 4, 3, "__kk_set_size", arity: 1)
         }
         if entry {
             // Map.Entry.ifaceSlot=0, m0=key, m1=value — the pair getters serve
             // as the accessors (mapRef/mapKey make `second` a live map view).
-            reg("kotlin.collections.Map.Entry", slot: 0)
-            method(0, 0, "__kk_pair_first", arity: 1)
-            method(0, 1, "__kk_pair_second", arity: 1)
+            registrar.registerInterface(&code, "kotlin.collections.Map.Entry", slot: 0)
+            registrar.registerMethod(&code, 0, 0, "__kk_pair_first", arity: 1)
+            registrar.registerMethod(&code, 0, 1, "__kk_pair_second", arity: 1)
             // MutableMap.MutableEntry.ifaceSlot=1, m0=setValue.
-            reg("kotlin.collections.MutableMap.MutableEntry", slot: 1)
-            method(1, 0, "__kk_mutable_map_entry_setValue", arity: 2)
+            registrar.registerInterface(&code, "kotlin.collections.MutableMap.MutableEntry", slot: 1)
+            registrar.registerMethod(&code, 1, 0, "__kk_mutable_map_entry_setValue", arity: 2)
         }
     }
 
@@ -927,48 +943,26 @@ extension WasmRuntimeHelpers {
         ctx: WasmModuleContext,
         objectLocal: Int
     ) {
-        let regIface = ctx.emittedHelperIndex(
-            for: "kk_object_register_itable_iface", argumentCount: 3
-        )
-        let regMethod = ctx.emittedHelperIndex(
-            for: "kk_object_register_itable_method", argumentCount: 4
-        )
-        func reg(_ fqName: String, slot: Int64) {
-            code.localGet(objectLocal)
-            code.i64Const(stableNominalTypeID(fqName))
-            code.i64Const(slot)
-            code.call(regIface)
-            code.op(WasmOpcode.drop)
-        }
-        func method(_ slot: Int64, _ methodSlot: Int64, _ helper: String, arity: Int) {
-            code.localGet(objectLocal)
-            code.i64Const(slot)
-            code.i64Const(methodSlot)
-            code.i64Const(Int64(ctx.module.tableSlot(
-                forFunction: ctx.emittedHelperIndex(for: helper, argumentCount: arity)
-            )))
-            code.call(regMethod)
-            code.op(WasmOpcode.drop)
-        }
-        reg("kotlin.collections.Map", slot: 0)
-        method(0, 0, "__kk_map_is_empty", arity: 1)
-        method(0, 1, "__kk_map_get", arity: 2)
-        method(0, 2, "__kk_map_contains_key", arity: 2)
-        method(0, 3, "__kk_map_contains_value", arity: 2)
-        method(0, 4, "__kk_map_entries", arity: 1)
-        method(0, 5, "__kk_map_keys", arity: 1)
-        method(0, 6, "__kk_map_size", arity: 1)
-        method(0, 7, "__kk_map_values", arity: 1)
-        reg("kotlin.collections.MutableMap", slot: 1)
-        method(1, 0, "__kk_wasm_mutable_map_put_storage", arity: 3)
-        method(1, 1, "__kk_mutable_map_putAll", arity: 2)
-        method(1, 2, "__kk_mutable_map_remove", arity: 2)
-        method(1, 3, "__kk_mutable_map_clear", arity: 1)
+        let registrar = WasmItableRegistrar(ctx: ctx, objectLocal: objectLocal)
+        registrar.registerInterface(&code, "kotlin.collections.Map", slot: 0)
+        registrar.registerMethod(&code, 0, 0, "__kk_map_is_empty", arity: 1)
+        registrar.registerMethod(&code, 0, 1, "__kk_map_get", arity: 2)
+        registrar.registerMethod(&code, 0, 2, "__kk_map_contains_key", arity: 2)
+        registrar.registerMethod(&code, 0, 3, "__kk_map_contains_value", arity: 2)
+        registrar.registerMethod(&code, 0, 4, "__kk_map_entries", arity: 1)
+        registrar.registerMethod(&code, 0, 5, "__kk_map_keys", arity: 1)
+        registrar.registerMethod(&code, 0, 6, "__kk_map_size", arity: 1)
+        registrar.registerMethod(&code, 0, 7, "__kk_map_values", arity: 1)
+        registrar.registerInterface(&code, "kotlin.collections.MutableMap", slot: 1)
+        registrar.registerMethod(&code, 1, 0, "__kk_wasm_mutable_map_put_storage", arity: 3)
+        registrar.registerMethod(&code, 1, 1, "__kk_mutable_map_putAll", arity: 2)
+        registrar.registerMethod(&code, 1, 2, "__kk_mutable_map_remove", arity: 2)
+        registrar.registerMethod(&code, 1, 3, "__kk_mutable_map_clear", arity: 1)
         // slot 4 (asJsMapView) is JS-only — left unregistered; the null
         // funcref guard at the call site traps instead of misdispatching.
-        method(1, 5, "__kk_map_entries", arity: 1)
-        method(1, 6, "__kk_map_keys", arity: 1)
-        method(1, 7, "__kk_map_values", arity: 1)
+        registrar.registerMethod(&code, 1, 5, "__kk_map_entries", arity: 1)
+        registrar.registerMethod(&code, 1, 6, "__kk_map_keys", arity: 1)
+        registrar.registerMethod(&code, 1, 7, "__kk_map_values", arity: 1)
     }
 
     static func emitMapOfBody(
@@ -1695,26 +1689,10 @@ extension WasmRuntimeHelpers {
         hasNextHelper: String,
         nextHelper: String
     ) {
-        let regIface = ctx.emittedHelperIndex(
-            for: "kk_object_register_itable_iface", argumentCount: 3
-        )
-        let regMethod = ctx.emittedHelperIndex(
-            for: "kk_object_register_itable_method", argumentCount: 4
-        )
-        code.localGet(objectLocal)
-        code.i64Const(stableNominalTypeID("kotlin.collections.Iterator"))
-        code.i64Const(0)
-        code.call(regIface)
-        code.op(WasmOpcode.drop)
+        let registrar = WasmItableRegistrar(ctx: ctx, objectLocal: objectLocal)
+        registrar.registerInterface(&code, "kotlin.collections.Iterator", slot: 0)
         for (slot, helper) in [(0, hasNextHelper), (1, nextHelper)] {
-            code.localGet(objectLocal)
-            code.i64Const(0)
-            code.i64Const(Int64(slot))
-            code.i64Const(Int64(ctx.module.tableSlot(
-                forFunction: ctx.emittedHelperIndex(for: helper, argumentCount: 1)
-            )))
-            code.call(regMethod)
-            code.op(WasmOpcode.drop)
+            registrar.registerMethod(&code, 0, Int64(slot), helper, arity: 1)
         }
     }
 
