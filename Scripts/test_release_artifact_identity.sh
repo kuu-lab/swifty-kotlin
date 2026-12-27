@@ -200,6 +200,35 @@ mkdir "$tmp/extracted"
 tar -I zstd -xf "$tmp/recovered/kswiftc-release.tar.zst" -C "$tmp/extracted"
 "${cli[@]}" verify --directory "$tmp/recovered" --revision "$rev" --run-id 123 --run-attempt 2 \
     --payload "$tmp/extracted"
+# The packaged Stdlib root must not be an external directory alias even
+# when all external bytes match the recorded fixture identity.
+stdlib="$tmp/extracted/KSwiftK_CompilerCore.resources/Stdlib"
+mv "$stdlib" "$tmp/external-stdlib"
+ln -s "$tmp/external-stdlib" "$stdlib"
+mkdir "$tmp/symlink-download" "$tmp/symlink-extraction"
+symlink_archive="$tmp/symlink-download/kswiftc-release.tar.zst"
+tar -I zstd -cf "$symlink_archive" -C "$tmp/extracted" .
+tar -I zstd -tf "$symlink_archive" > "$tmp/symlink-entries"
+grep -Fx './KSwiftK_CompilerCore.resources/Stdlib' "$tmp/symlink-entries"
+if grep -F 'KSwiftK_CompilerCore.resources/Stdlib/source.kt' "$tmp/symlink-entries"; then
+    echo "symlink fixture unexpectedly packaged external source bytes" >&2
+    exit 1
+fi
+tar -I zstd -xf "$symlink_archive" -C "$tmp/symlink-extraction"
+test -L "$tmp/symlink-extraction/KSwiftK_CompilerCore.resources/Stdlib"
+reject "${cli[@]}" create "${common[@]}" --directory "$tmp/symlink-download" \
+    --payload "$tmp/symlink-extraction" "${environment[@]}"
+grep -F 'packaged Stdlib directory must not be a symlink' "$tmp/out"
+test ! -e "$symlink_archive.identity.json" && test ! -e "$symlink_archive.sha256"
+# Even an otherwise valid receipt and unchanged archive may not be
+# verified through a symlinked extracted Stdlib root.
+reject "${verify[@]}" --payload "$tmp/extracted"
+grep -F 'packaged Stdlib directory must not be a symlink' "$tmp/out"
+rm "$stdlib"
+mv "$tmp/external-stdlib" "$stdlib"
+"${verify[@]}" --payload "$tmp/extracted"
+"${verify[@]}"
+echo 'PASS packaged Stdlib root must be a directory, not external alias'
 reject "${verify[@]}" --revision 1123456789abcdef0123456789abcdef01234567
 reject "${verify[@]}" --run-id 124
 reject "${verify[@]}" --run-attempt 3

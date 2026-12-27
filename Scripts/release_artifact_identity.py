@@ -36,6 +36,14 @@ def without_path(identity):
     return {key: value for key, value in identity.items() if key != "path"}
 
 
+def packaged_stdlib_identity(root):
+    # The tree walker rejects descendant symlinks, but its root can be
+    # a directory alias. A release must contain its packaged Stdlib.
+    if root.is_symlink():
+        raise ValueError("packaged Stdlib directory must not be a symlink")
+    return without_path(tree_identity(root))
+
+
 def payload_identity(root):
     if root.is_symlink() or not root.is_dir():
         raise ValueError("expected a regular release payload directory")
@@ -51,7 +59,7 @@ def payload_identity(root):
     return {
         "compiler": checked_file(compiler),
         "resource_directory": resource.name,
-        "stdlib_resources": without_path(tree_identity(resource / "Stdlib")),
+        "stdlib_resources": packaged_stdlib_identity(resource / "Stdlib"),
         "lean_library": checked_file(resource / "LeanParserResources" / "liblean_parser.so"),
         "native_stdlib": without_path(artifact_tree_identity(root / "KSwiftKStdlib.kklib")),
         "wasm32_wasi_stdlib": without_path(artifact_tree_identity(root / "wasm-stdlib" / "KSwiftKStdlib.kklib")),
