@@ -115,7 +115,25 @@ extension StdlibArtifactRegressionTests {
 
             // Shared bounds guard: concrete CharArray and String paths, no state changes.
             val chars = charArrayOf('a', 'b')
-            expectBounds { java.io.CharArrayReader(chars, -1, 1) }
+            for ((offset, length) in listOf(-1 to 1, 0 to -1, 3 to 0, 1 to Int.MAX_VALUE)) {
+                try {
+                    java.io.CharArrayReader(chars, offset, length)
+                    error("invalid constructor range accepted")
+                } catch (_: IllegalArgumentException) {}
+            }
+            val clipped = java.io.CharArrayReader(chars, 1, 3)
+            check(clipped.ready())
+            check(clipped.read(buf, 0, buf.size) == 1 && buf[0] == 'b')
+            check(clipped.read() == -1)
+            clipped.reset()
+            check(clipped.read() == 'b'.code)
+            val endReader = java.io.CharArrayReader(chars, chars.size, 1)
+            check(!endReader.ready() && endReader.read() == -1)
+            val zeroLength = java.io.CharArrayReader(chars, 1, 0)
+            check(!zeroLength.ready() && zeroLength.read() == -1)
+            val safeLargeLength = java.io.CharArrayReader(chars, 0, Int.MAX_VALUE)
+            check(safeLargeLength.read(buf, 0, buf.size) == chars.size)
+            check(safeLargeLength.read() == -1)
             val car = java.io.CharArrayReader(chars)
             expectBounds { car.read(buf, 0, Int.MAX_VALUE) }
             check(car.read() == 'a'.code)

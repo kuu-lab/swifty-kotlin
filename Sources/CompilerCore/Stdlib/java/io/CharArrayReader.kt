@@ -17,10 +17,12 @@ public class CharArrayReader : Reader {
     }
 
     public constructor(buffer: CharArray, offset: Int, length: Int) {
-        checkReaderWriterRange(offset, length, buffer)
+        if (offset < 0 || offset > buffer.size || length < 0 || offset > Int.MAX_VALUE - length) {
+            throw IllegalArgumentException()
+        }
         this.buffer = buffer
         this.start = offset
-        this.length = length
+        this.length = minOf(length, buffer.size - offset)
         this.pos = offset
         this.markPos = offset
     }
