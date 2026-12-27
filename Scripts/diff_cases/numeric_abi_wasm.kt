@@ -924,6 +924,24 @@ private fun caseFloatingRoundingABI() {
     printFloatRounding(-0.4f)
     printFloatRounding(-0.0f)
     checkRoundNaN(0.0 / 0.0, 0.0f / 0.0f)
+
+    println("[wasm_floating_infinity_parsing]")
+    for (text in arrayOf("Infinity", "+Infinity", "-Infinity")) {
+        val expectedDouble = if (text == "-Infinity") Double.NEGATIVE_INFINITY else Double.POSITIVE_INFINITY
+        val expectedFloat = if (text == "-Infinity") Float.NEGATIVE_INFINITY else Float.POSITIVE_INFINITY
+        println(text.toDouble().toRawBits() == expectedDouble.toRawBits())
+        println(text.toFloat().toRawBits() == expectedFloat.toRawBits())
+        println(text.toDoubleOrNull()?.toRawBits() == expectedDouble.toRawBits())
+        println(text.toFloatOrNull()?.toRawBits() == expectedFloat.toRawBits())
+    }
+    for (text in arrayOf("infinity", "Infinityx", "Infinityf", "+-Infinity")) {
+        println(text.toDoubleOrNull() == null)
+        println(text.toFloatOrNull() == null)
+        try { text.toDouble(); println("valid Double") } catch (e: NumberFormatException) { println("invalid Double") }
+        try { text.toFloat(); println("valid Float") } catch (e: NumberFormatException) { println("invalid Float") }
+    }
+    println("1.25".toDouble().toRawBits() == 1.25.toRawBits())
+    println("1.25".toFloat().toRawBits() == 1.25f.toRawBits())
 }
 
 private fun runPublicTextUTF16Domain() {
