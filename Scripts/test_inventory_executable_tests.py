@@ -2,12 +2,13 @@
 """Focused regression tests: exact Git snapshot, conservative classification, receipts."""
 import copy
 import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
 from pathlib import Path
 
-from inventory_executable_tests import MARKERS, audit_file, inventory, methods, record, sha, swift_mask
+from inventory_executable_tests import MARKERS, audit_file, inventory, methods, read_blobs, record, sha, swift_mask
 
 SWIFT = '''@Suite
 struct Examples {
@@ -108,6 +109,83 @@ class InventoryTests(unittest.TestCase):
 
     def audit(self, receipts=()):
         return inventory(str(self.repo), self.pin, receipts)
+
+    def test_read_blobs_streams_exact_sorted_deduplicated_git_objects(self):
+        contents = ["", "first\nsecond\n", "π🚋\n"]
+        oids = [subprocess.check_output(["git", "-C", str(self.repo), "hash-object",
+                                        "-w", "--stdin"], input=text.encode()).decode().strip()
+                for text in contents]
+        actual_popen = subprocess.Popen
+        processes, requests = [], []
+
+        def observe(*args, **kwargs):
+            requests.append(kwargs["stdin"])
+            process = actual_popen(*args, **kwargs)
+            processes.append(process)
+            return process
+
+        with patch("inventory_executable_tests.subprocess.Popen", side_effect=observe):
+            result = read_blobs(str(self.repo), [oids[2], oids[0], oids[1], oids[2]])
+        self.assertEqual(result, dict(zip(oids, contents)))
+        self.assertEqual(list(result), sorted(oids))
+        self.assertEqual(len(processes), 1)
+        self.assertEqual(processes[0].returncode, 0)
+        self.assertTrue(processes[0].stdout.closed)
+        self.assertNotEqual(requests[0], subprocess.PIPE)
+        self.assertTrue(requests[0].closed)
+        with self.assertRaises(ValueError):
+            read_blobs(str(self.repo), [oids[0], "0" * 40])
+
+    def test_read_blobs_reaps_and_drains_malformed_producer(self):
+        oid = "a" * 40
+        header = (oid + " blob ").encode()
+        good = header + b"3\nabc\n"
+        cases = [
+            (good, 0, None, False),
+            (b"", 0, ValueError, False),
+            ((oid + " missing\n").encode(), 0, ValueError, False),
+            (b"b" * 40 + b" blob 0\n\n", 0, ValueError, False),
+            ((oid + " tree 0\n\n").encode(), 0, ValueError, False),
+            (header + b"-1\n", 0, ValueError, False),
+            (header + b"10000000000000000000000000000000000000000\nabc", 0, ValueError, False),
+            (header + b"3\nab", 0, ValueError, False),
+            (header + b"1\n\xff\n", 0, UnicodeDecodeError, False),
+            (header + b"3\nabc!", 0, ValueError, False),
+            (good + b"trailing", 0, ValueError, True),
+            (b"x" * 300, 0, ValueError, True),
+            (good, 7, subprocess.CalledProcessError, False),
+            (header + b"-1\n", 7, subprocess.CalledProcessError, True),
+        ]
+        actual_popen = subprocess.Popen
+        for payload, exit_code, error, large_tail in cases:
+            with self.subTest(payload=payload[:80], exit_code=exit_code, large_tail=large_tail):
+                processes, requests = [], []
+                # Actual child fills a pipe beyond capacity after malformed
+                # output. A parser that waits without draining deadlocks.
+                script = ("import sys; assert sys.stdin.buffer.read() == " + repr((oid + "\n").encode())
+                          + "; sys.stdout.buffer.write(" + repr(payload) + ")"
+                          + ("; sys.stdout.buffer.write(b'x' * (2 * 1024 * 1024))" if large_tail else "")
+                          + "; sys.exit(" + str(exit_code) + ")")
+
+                def spawn(command, **kwargs):
+                    self.assertEqual(command, ["git", "-C", str(self.repo), "cat-file", "--batch"])
+                    requests.append(kwargs["stdin"])
+                    process = actual_popen([sys.executable, "-c", script], **kwargs)
+                    processes.append(process)
+                    return process
+
+                with patch("inventory_executable_tests.subprocess.Popen", side_effect=spawn):
+                    if error is None:
+                        self.assertEqual(read_blobs(str(self.repo), [oid]), {oid: "abc"})
+                    else:
+                        with self.assertRaises(error) as caught:
+                            read_blobs(str(self.repo), [oid])
+                        if error is subprocess.CalledProcessError:
+                            self.assertEqual(caught.exception.returncode, exit_code)
+                self.assertEqual(len(processes), 1)
+                self.assertEqual(processes[0].returncode, exit_code)
+                self.assertTrue(processes[0].stdout.closed)
+                self.assertTrue(requests[0].closed)
 
     def test_nested_comment_search_skips_non_delimiter_spans(self):
         class ObservedSource(str):
