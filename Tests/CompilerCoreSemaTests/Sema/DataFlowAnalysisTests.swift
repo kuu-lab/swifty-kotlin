@@ -230,6 +230,21 @@ struct DataFlowAnalyzerTests {
 
         let withNull = WhenBranchSummary(coveredSymbols: [], hasElse: false, hasNullCase: true, hasTrueCase: true, hasFalseCase: true)
         #expect(analyzer.isWhenExhaustive(subjectType: nullableBool, branches: withNull, sema: sema))
+        #expect(analyzer.isWhenExhaustive(
+            subjectType: nullableBool, branches: withoutNull, sema: sema,
+            valueFacts: DataFlowValueFacts(excludedValues: [.null])
+        ))
+        let trueOnly = WhenBranchSummary(coveredSymbols: [], hasElse: false, hasTrueCase: true, hasFalseCase: false)
+        #expect(analyzer.isWhenExhaustive(
+            subjectType: nullableBool, branches: trueOnly, sema: sema,
+            valueFacts: DataFlowValueFacts(possibleValues: [.boolean(true)])
+        ))
+        #expect(!analyzer.isWhenExhaustive(
+            subjectType: nullableBool, branches: trueOnly, sema: sema,
+            valueFacts: DataFlowValueFacts(possibleValues: [.boolean(true), .boolean(false)])
+        ))
+        let platformBool = types.make(.primitive(.boolean, .platformType))
+        #expect(!analyzer.isWhenExhaustive(subjectType: platformBool, branches: withNull, sema: sema))
     }
 
     @Test
@@ -312,6 +327,10 @@ struct DataFlowAnalyzerTests {
         // All entries and null case
         let withNull = WhenBranchSummary(coveredSymbols: [okName], hasElse: false, hasNullCase: true)
         #expect(analyzer.isWhenExhaustive(subjectType: nullableEnumType, branches: withNull, sema: sema))
+        #expect(analyzer.isWhenExhaustive(
+            subjectType: nullableEnumType, branches: withoutNull, sema: sema,
+            valueFacts: DataFlowValueFacts(excludedValues: [.null])
+        ))
     }
 
     @Test

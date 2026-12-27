@@ -1376,29 +1376,22 @@ final class DataFlowAnalyzer {
         }
         if let possibleValues = valueFacts?.possibleValues {
             let candidates = Array(possibleValues.filter { valueMayReach($0, facts: valueFacts) })
-            let covered = candidates.filter { isWhenBranchCovered($0, branches: branches, sema: sema) }
-            if isWhenCoverageExhaustive(candidates: candidates, covered: covered, hasElse: false) {
+            if coversAllWhenCandidates(candidates, coveredBy: {
+                isWhenBranchCovered($0, branches: branches, sema: sema)
+            }) {
                 return true
             }
         }
         let kind = sema.types.kind(of: subjectType)
         switch kind {
-        case .primitive(.boolean, .nonNull):
-            let candidates = [DataFlowValue.boolean(true), .boolean(false)]
-                .filter { valueMayReach($0, facts: valueFacts) }
-            return isWhenCoverageExhaustive(
-                candidates: candidates,
-                covered: candidates.filter { isWhenBranchCovered($0, branches: branches, sema: sema) },
-                hasElse: false
-            )
-        case .primitive(.boolean, .nullable):
-            let candidates = [DataFlowValue.boolean(true), .boolean(false), .null]
-                .filter { valueMayReach($0, facts: valueFacts) }
-            return isWhenCoverageExhaustive(
-                candidates: candidates,
-                covered: candidates.filter { isWhenBranchCovered($0, branches: branches, sema: sema) },
-                hasElse: false
-            )
+        case let .primitive(.boolean, nullability) where nullability != .platformType:
+            let values: [DataFlowValue] = nullability == .nullable
+                ? [.boolean(true), .boolean(false), .null]
+                : [.boolean(true), .boolean(false)]
+            let candidates = values.filter { valueMayReach($0, facts: valueFacts) }
+            return coversAllWhenCandidates(candidates) {
+                isWhenBranchCovered($0, branches: branches, sema: sema)
+            }
         case let .classType(classType):
             return isClassWhenExhaustive(
                 classType: classType,
@@ -1644,12 +1637,11 @@ final class DataFlowAnalyzer {
             } + (classType.nullability == .nullable && valueMayReach(.null, facts: valueFacts) ? [.null] : [])
             let nullIsReachable = classType.nullability == .nullable
                 && valueMayReach(.null, facts: valueFacts)
-            let covered = candidates.filter { value in
+            let exhaustive = coversAllWhenCandidates(candidates) { value in
                 if case .null = value { return branches.hasNullCase }
                 return isWhenBranchCovered(value, branches: branches, sema: sema)
             }
-            return isWhenCoverageExhaustive(candidates: candidates, covered: covered, hasElse: false)
-                && (!nullIsReachable || branches.hasNullCase)
+            return exhaustive && (!nullIsReachable || branches.hasNullCase)
 
         default:
             if classSymbol.flags.contains(.sealedType) {
@@ -1761,6 +1753,14 @@ final class DataFlowAnalyzer {
             return false
         }
         return !facts.excludedValues.contains(value)
+    }
+
+    private func coversAllWhenCandidates(
+        _ candidates: [DataFlowValue],
+        coveredBy: (DataFlowValue) -> Bool
+    ) -> Bool {
+        let covered = candidates.filter(coveredBy)
+        return isWhenCoverageExhaustive(candidates: candidates, covered: covered, hasElse: false)
     }
 
     private func isWhenCoverageExhaustive(
