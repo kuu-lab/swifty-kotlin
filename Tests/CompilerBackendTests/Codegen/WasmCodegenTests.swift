@@ -3243,6 +3243,23 @@ struct WasmCodegenTests {
         }
         let value=arena.appendExpr(.stringLiteral(interner.intern("")))
         function(10,"empty",[],[.constValue(result:value,value:.stringLiteral(interner.intern(""))),.returnValue(value)])
+        let replaceParams = (0..<4).map {
+            KIRParameter(symbol: SymbolID(rawValue: Int32(100 + $0)), type: type)
+        }
+        let replaceArgs = replaceParams.map { arena.appendExpr(.symbolRef($0.symbol)) }
+        var replaceBody: [KIRInstruction] = zip(replaceArgs, replaceParams).map {
+            .constValue(result: $0.0, value: .symbolRef($0.1.symbol))
+        }
+        let replaced = call("__kk_wasm_string_replace_first_char", replaceArgs, &replaceBody)
+        replaceBody.append(.returnValue(replaced))
+        function(11, "replaceFirstChar", replaceParams, replaceBody)
+        let equalArgs = params.map { arena.appendExpr(.symbolRef($0.symbol)) }
+        var equalBody: [KIRInstruction] = zip(equalArgs, params).map {
+            .constValue(result: $0.0, value: .symbolRef($0.1.symbol))
+        }
+        let equal = call("__kk_string_equals_flat", equalArgs, &equalBody)
+        equalBody.append(.returnValue(equal))
+        function(12, "equals", params, equalBody)
         let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: declarations)], arena: arena)
         let emission = try WasmEmitter().emitModule(
             module: module, interner: interner, symbols: nil, types: nil,
@@ -3291,6 +3308,26 @@ struct WasmCodegenTests {
         }
         console.log(cases.length*2+" cases, "+failures+" mismatches");
         assert.equal(failures,0);
+        for (const [source, oldChar, newChar, ignoreCase, expected, noMatch] of [
+            [[55357,56832],55357,65,0,[65,56832],false],
+            [[55357,56832],56832,65,0,[55357,65],false],
+            [[55357,56832,55357,56832],55357,65,0,[65,56832,55357,56832],false],
+            [[55357,65],65,56832,0,[55357,56832],false],
+            [[65,56832],65,55357,0,[55357,56832],false],
+            [[55357,97],65,56832,1,[55357,56832],false],
+            [[55357,97],65,56832,0,[55357,97],true],
+            [[65],55357,66,0,[65],true],
+            [[],55357,56832,0,[],true],
+            [[97,65],65,66,1,[66,65],false],
+        ]) {
+            const e = (await WebAssembly.instantiate(module)).exports;
+            const input = make(e, source);
+            const result = e.replaceFirstChar(input, BigInt(oldChar), BigInt(newChar), BigInt(ignoreCase));
+            assert.deepEqual(read(e,result),expected);
+            assert.equal(e.equals(result,make(e,expected)),1n, "canonical WTF-8 bytes");
+            if (noMatch) assert.equal(result,input);
+            assert.deepEqual(read(e,input),source);
+        }
         """)
         let output = try #require(run)
         #expect(output.status == 0, Comment(rawValue: output.stderr))

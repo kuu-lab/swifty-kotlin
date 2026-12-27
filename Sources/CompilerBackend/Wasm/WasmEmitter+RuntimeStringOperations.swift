@@ -2564,6 +2564,52 @@ extension WasmRuntimeHelpers {
         emitWrapString(&code, ctx: ctx, dataLocal: buf, charLenLocal: cl, byteLenLocal: resLen, scratchLocal: i)
     }
 
+    // Byte matching cannot see either UTF-16 half of a supplementary scalar,
+    // and inserting a surrogate may change the canonical WTF-8 seam.
+    // Ordinary Char replacements keep the existing byte-copy path.
+    static func emitStringReplaceFirstSurrogatePath(
+        _ code: inout WasmCode, ctx: WasmModuleContext, argumentCount: Int
+    ) {
+        let index = argumentCount
+        for local in [1, 2] {
+            code.localGet(local)
+            code.i64Const(0xD800)
+            code.op(WasmOpcode.i64Sub)
+            code.i64Const(0x7FF)
+            code.op(WasmOpcode.i64LeU)
+            if local == 2 { code.op(WasmOpcode.i32Or) }
+        }
+        code.openIf()
+        code.localGet(0)
+        code.localGet(1)
+        code.i64Const(0)
+        code.localGet(3)
+        emitHelperCall(&code, ctx: ctx, "__kk_wasm_string_index_of_char", 4)
+        code.localTee(index)
+        code.i64Const(0)
+        code.op(WasmOpcode.i64LtS)
+        code.openIf()
+        code.localGet(0)
+        code.op(WasmOpcode.return)
+        code.end()
+
+        code.localGet(0)
+        code.i64Const(0)
+        code.localGet(index)
+        emitHelperCall(&code, ctx: ctx, "__kk_wasm_string_substring_to", 3)
+        code.localGet(2)
+        emitHelperCall(&code, ctx: ctx, "__kk_wasm_char_to_string", 1)
+        emitHelperCall(&code, ctx: ctx, "__kk_string_concat_flat", 2)
+        code.localGet(0)
+        code.localGet(index)
+        code.i64Const(1)
+        code.op(WasmOpcode.i64Add)
+        emitHelperCall(&code, ctx: ctx, "__kk_wasm_string_substring", 2)
+        emitHelperCall(&code, ctx: ctx, "__kk_string_concat_flat", 2)
+        code.op(WasmOpcode.return)
+        code.end()
+    }
+
     static func emitStringReplaceFirstBody(
         _ code: inout WasmCode,
         ctx: WasmModuleContext,

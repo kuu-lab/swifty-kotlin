@@ -3176,6 +3176,9 @@ enum WasmRuntimeHelpers {
                                   charNeedles: name.hasSuffix("_char"))
         case "__kk_wasm_string_replace_first", "__kk_wasm_string_replace_first_char":
             extraLocals = 14
+            if name.hasSuffix("_char") {
+                emitStringReplaceFirstSurrogatePath(&code, ctx: ctx, argumentCount: argumentCount)
+            }
             emitStringReplaceFirstBody(&code, ctx: ctx, argumentCount: argumentCount,
                                        charNeedles: name.hasSuffix("_char"))
         case "__kk_wasm_string_split",
