@@ -724,19 +724,9 @@ extension DeclTypeChecker {
         guard let targetType,
               case let .classType(ownerType) = sema.types.kind(of: targetType)
         else { return [:] }
-        let ownerParameters = sema.types.allTypeParameterSymbols(for: ownerType.classSymbol)
-        let ownerArguments = sema.types.allTypeArguments(for: ownerType)
-        let typeVarBySymbol = sema.types.makeTypeVarBySymbol(ownerParameters)
-        var substitution: [TypeVarID: TypeID] = [:]
-        for (parameter, argument) in zip(ownerParameters, ownerArguments) {
-            guard let variable = typeVarBySymbol[parameter] else { continue }
-            switch argument {
-            case let .invariant(type), let .in(type), let .out(type):
-                substitution[variable] = type
-            case .star:
-                continue
-            }
-        }
+        let (typeVarBySymbol, substitution) = constructorDelegationOwnerSubstitution(
+            for: ownerType, sema: sema
+        )
         let mockCallArgs = args.map { CallArg.source($0, type: sema.types.anyType, callRange: range, ast: ctx.ast) }
         let candidateMappings = candidates.compactMap { candidate -> [Int: TypeID]? in
             guard let signature = sema.symbols.functionSignature(for: candidate),
@@ -774,18 +764,10 @@ extension DeclTypeChecker {
         return uniformTypes
     }
 
-    private func reinferConstructorDelegationArguments(
-        args: [CallArgument],
-        candidates: [SymbolID],
-        expectedType: TypeID?,
-        argTypes: inout [CallArg],
-        ctx: TypeInferenceContext,
-        locals: inout LocalBindings
-    ) -> Bool {
-        let sema = ctx.sema
-        guard let expectedType,
-              case let .classType(ownerType) = sema.types.kind(of: expectedType)
-        else { return false }
+    private func constructorDelegationOwnerSubstitution(
+        for ownerType: ClassType,
+        sema: SemaModule
+    ) -> ([SymbolID: TypeVarID], [TypeVarID: TypeID]) {
         let ownerParameters = sema.types.allTypeParameterSymbols(for: ownerType.classSymbol)
         let ownerArguments = sema.types.allTypeArguments(for: ownerType)
         let typeVarBySymbol = sema.types.makeTypeVarBySymbol(ownerParameters)
@@ -799,6 +781,24 @@ extension DeclTypeChecker {
                 continue
             }
         }
+        return (typeVarBySymbol, substitution)
+    }
+
+    private func reinferConstructorDelegationArguments(
+        args: [CallArgument],
+        candidates: [SymbolID],
+        expectedType: TypeID?,
+        argTypes: inout [CallArg],
+        ctx: TypeInferenceContext,
+        locals: inout LocalBindings
+    ) -> Bool {
+        let sema = ctx.sema
+        guard let expectedType,
+              case let .classType(ownerType) = sema.types.kind(of: expectedType)
+        else { return false }
+        let (typeVarBySymbol, substitution) = constructorDelegationOwnerSubstitution(
+            for: ownerType, sema: sema
+        )
         let candidateParameterTypes = candidates.compactMap { candidate -> [Int: TypeID]? in
             guard let signature = sema.symbols.functionSignature(for: candidate),
                   let mapping = ctx.resolver.buildParameterMapping(
