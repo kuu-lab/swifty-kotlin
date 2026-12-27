@@ -90,17 +90,27 @@ def tree_identity(root):
     digest = hashlib.sha256()
     count = 0
 
+    def fail(error):
+        raise error
+
+    def directory_entries():
+        # Keep the previous empty-tree result for missing/non-directory roots,
+        # but never silently omit a directory that cannot be enumerated.
+        if root.is_dir():
+            for directory, dirs, files in os.walk(root, onerror=fail, followlinks=False):
+                yield Path(directory), dirs + files
+
     def ordered_paths():
         if os.sep != "/":
             # Preserve Path ordering and framing on other path flavors.
-            for path in sorted(root.rglob("*")):
+            for path in sorted(directory / name for directory, names in directory_entries() for name in names):
                 yield path, None
             return
-        # rglob yields paths with the common lexical root prefix. POSIX
-        # Path ordering compares components, not the joined path string.
+        # POSIX Path ordering compares components, not the joined path.
         # Retain only the sorted relative components, not every Path.
         prefix = len(root.parts)
-        for parts in sorted(path.parts[prefix:] for path in root.rglob("*")):
+        for parts in sorted(directory.parts[prefix:] + (name,)
+                            for directory, names in directory_entries() for name in names):
             yield root.joinpath(*parts), parts
 
     for path, parts in ordered_paths():
