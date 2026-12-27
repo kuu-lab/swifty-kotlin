@@ -77,10 +77,8 @@ extension JVMFunctionBuilder {
                try program.type(function.returnType) != .unit || method.result == .unit {
                 return .facade(method, entry.declarations)
             }
-            var requiresVarargAdaptation = entry.declarations.contains(where: \.isVararg)
-            if requiresVarargAdaptation, try isExactPackedVarargReference(id, entry: entry, unbound: unbound) {
-                requiresVarargAdaptation = false
-            }
+            let requiresVarargAdaptation = try entry.declarations.contains(where: \.isVararg)
+                && !isExactPackedVarargReference(id, entry: entry, unbound: unbound)
             let facts = LeanTextReferenceTargetPlanner.LibraryFacts(
                 adaptation: entry.adaptation == nil ? 0 : (entry.adaptation == "charIteratorNext" ? 1 : 2),
                 hasExtensionReceiver: entry.extensionReceiver != nil,
