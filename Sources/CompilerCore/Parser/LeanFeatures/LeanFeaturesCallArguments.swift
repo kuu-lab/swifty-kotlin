@@ -288,15 +288,9 @@ extension LeanParser {
     }()
 
     static func coroutineResumeDecision(
-        isFirstBlock: Bool, hasTransition: Bool, hasThrownResultSlot: Bool,
-        isMutexAcquisition: Bool, hasOverrideSlot: Bool, hasPlanSlot: Bool
+        _ input: CoroutineResumePlanInput
     ) -> CoroutineResumePlanResult? {
-        coroutineResumePlanScalarBinding?.call(
-            CoroutineResumePlanInput(
-                isFirstBlock: isFirstBlock, hasTransition: hasTransition, hasThrownResultSlot: hasThrownResultSlot,
-                isMutexAcquisition: isMutexAcquisition, hasOverrideSlot: hasOverrideSlot, hasPlanSlot: hasPlanSlot
-            )
-        )
+        coroutineResumePlanScalarBinding?.call(input)
     }
 }
 
