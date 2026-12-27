@@ -558,6 +558,19 @@ class TrackingReader : Reader() {
     override fun close() { closed = true }
 }
 
+private fun caseFilePathComponentHelpers() {
+    val target = java.io.File("/alpha//beta/")
+    println(target.absolutePath)
+    println(target.toRelativeString(java.io.File("/alpha/gamma")))
+    println(target.toRelativeString(java.io.File("/alpha")))
+    println("same:${target.toRelativeString(java.io.File("/alpha/beta"))}")
+    println(java.io.File("/alpha//beta/../gamma/.").normalize().path)
+    println(java.io.File("/").normalize().path)
+    println(java.io.File("alpha/beta/../gamma").normalize().path)
+    try { target.toRelativeString(java.io.File("alpha")); println("roots accepted") }
+    catch (_: IllegalArgumentException) { println("roots rejected") }
+}
+
 private fun caseReaderUseLinesContracts() {
     val success = TrackingReader()
     val raw: Reader = success
@@ -625,6 +638,8 @@ fun main() {
     caseArtifactJavaIllegalArgumentAlias()
     println("[message_digest_is_equal]")
     caseMessageDigestIsEqualComparisonContract()
+    println("[file_path_component_helpers]")
+    caseFilePathComponentHelpers()
     println("[reader_use_lines_contracts]")
     caseReaderUseLinesContracts()
 }
