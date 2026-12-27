@@ -403,7 +403,8 @@ extension NativeEmitter {
                         typeSystem: typeSystem,
                         hasStringLowering: typeLowering != nil
                     )
-                try emitFunctionBody(
+                try FunctionEmissionContext(
+                    emitter: self,
                     function: function,
                     llvmFunction: llvmFunction,
                     llvmModule: llvmModule,
@@ -420,7 +421,7 @@ extension NativeEmitter {
                     returnsRawStringRuntimeCallback: returnsRawStringRuntimeCallback,
                     nameCounter: nameCounter,
                     diContext: nil
-                )
+                ).emitBody()
                 try internalFunctions.rethrowFirstError()
             }
             return (context: context, module: llvmModule)

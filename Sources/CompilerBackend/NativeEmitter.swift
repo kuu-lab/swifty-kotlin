@@ -873,7 +873,8 @@ struct NativeEmitter {
                                 typeSystem: typeSystem,
                                 hasStringLowering: typeLowering != nil
                             )
-                        try emitFunctionBody(
+                        try FunctionEmissionContext(
+                            emitter: self,
                             function: function,
                             llvmFunction: llvmFunction,
                             llvmModule: llvmModule,
@@ -890,7 +891,7 @@ struct NativeEmitter {
                             returnsRawStringRuntimeCallback: returnsRawStringRuntimeCallback,
                             nameCounter: nameCounter,
                             diContext: diContext
-                        )
+                        ).emitBody()
                     }
                 }
             } catch {
