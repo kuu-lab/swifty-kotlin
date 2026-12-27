@@ -119,47 +119,42 @@ public fun <@kotlin.internal.OnlyInputTypes T> List<T>.containsAll(elements: Col
 
 public fun <T> List<T>.count(): Int = size
 
-public fun <T> List<T>.any(): Boolean = size > 0
+public fun <T> List<T>.any(): Boolean = !isEmpty()
 
-public fun <T> List<T>.none(): Boolean = size == 0
+public fun <T> List<T>.none(): Boolean = isEmpty()
 
 public inline fun <T> List<T>.count(predicate: (T) -> Boolean): Int {
+    if (isEmpty()) return 0
     var count = 0
-    var i = 0
-    val sz = size
-    while (i < sz) {
-        if (predicate(this[i])) count += 1
-        i++
+    for (element in this) {
+        if (predicate(element)) {
+            count += 1
+            checkCountOverflow(count)
+        }
     }
     return count
 }
 
 public inline fun <T> List<T>.any(predicate: (T) -> Boolean): Boolean {
-    var i = 0
-    val sz = size
-    while (i < sz) {
-        if (predicate(this[i])) return true
-        i++
+    if (isEmpty()) return false
+    for (element in this) {
+        if (predicate(element)) return true
     }
     return false
 }
 
 public inline fun <T> List<T>.all(predicate: (T) -> Boolean): Boolean {
-    var i = 0
-    val sz = size
-    while (i < sz) {
-        if (!predicate(this[i])) return false
-        i++
+    if (isEmpty()) return true
+    for (element in this) {
+        if (!predicate(element)) return false
     }
     return true
 }
 
 public inline fun <T> List<T>.none(predicate: (T) -> Boolean): Boolean {
-    var i = 0
-    val sz = size
-    while (i < sz) {
-        if (predicate(this[i])) return false
-        i++
+    if (isEmpty()) return true
+    for (element in this) {
+        if (predicate(element)) return false
     }
     return true
 }

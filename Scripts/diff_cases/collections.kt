@@ -215,6 +215,41 @@ private fun caseFirstNotNullOfDeclaredTransforms() {
     println(sequenceOf(1, 2, 3).firstNotNullOf(transform = { if (it == 2) "sequence" else null }))
 }
 
+private class ObservedQuantifierList<T>(
+    private val values: MutableList<T>,
+    private val trace: MutableList<String>,
+    private val mode: Int = 0
+) : AbstractList<T>() {
+    override val size: Int get() {
+        trace.add("size")
+        return values.size
+    }
+    override fun isEmpty(): Boolean {
+        trace.add("isEmpty")
+        if (mode == 1) error("empty-stop")
+        return values.isEmpty()
+    }
+    override fun get(index: Int): T {
+        trace.add("get:$index")
+        return values[index]
+    }
+    override fun iterator(): Iterator<T> {
+        trace.add("iterator")
+        if (mode == 2) error("iterator-stop")
+        val inner = values.iterator()
+        return object : Iterator<T> {
+            override fun hasNext(): Boolean {
+                trace.add("hasNext")
+                return inner.hasNext()
+            }
+            override fun next(): T {
+                trace.add("next")
+                return inner.next()
+            }
+        }
+    }
+}
+
 private fun caseCodegenListAnyNoneCountUseSourceImplementation() {
     val nums = listOf(1, 2, 3)
     println(nums.any())
@@ -223,6 +258,60 @@ private fun caseCodegenListAnyNoneCountUseSourceImplementation() {
     val empty = listOf<Int>()
     println(empty.any())
     println(empty.none())
+
+    val trace = mutableListOf<String>()
+    val values = mutableListOf(1, 2, 3, 4)
+    val observed: List<Int> = ObservedQuantifierList(values, trace)
+    val predicate: (Int) -> Boolean = {
+        trace.add("predicate:$it")
+        it == 2
+    }
+    println(observed.any())
+    println(observed.none())
+    println(observed.count())
+    println(trace)
+    trace.clear()
+    println(observed.any(predicate))
+    println(trace)
+    trace.clear()
+    println(observed.none(predicate))
+    println(trace)
+    trace.clear()
+    println(observed.all(predicate))
+    println(trace)
+    trace.clear()
+    println(observed.count(predicate))
+    println(trace)
+    trace.clear()
+    println(observed.count {
+        trace.add("predicate:$it")
+        if (it == 1) values[2] = 9
+        it == 9
+    })
+    println(trace)
+    trace.clear()
+    val emptyObserved: List<Int> = ObservedQuantifierList(mutableListOf<Int>(), trace, 2)
+    println(emptyObserved.any())
+    println(emptyObserved.none())
+    println(emptyObserved.any(predicate))
+    println(emptyObserved.none(predicate))
+    println(emptyObserved.all(predicate))
+    println(emptyObserved.count(predicate))
+    println(trace)
+    trace.clear()
+    val failingEmpty: List<Int> = ObservedQuantifierList(values, trace, 1)
+    try { failingEmpty.any(predicate) }
+    catch (e: IllegalStateException) { println(e.message) }
+    println(trace)
+    trace.clear()
+    val failingIterator: List<Int> = ObservedQuantifierList(values, trace, 2)
+    try { failingIterator.count(predicate) }
+    catch (e: IllegalStateException) { println(e.message) }
+    println(trace)
+    trace.clear()
+    try { observed.all { trace.add("predicate:$it"); error("predicate-stop") } }
+    catch (e: IllegalStateException) { println(e.message) }
+    println(trace)
 }
 
 private fun case_list_access_basic() {
