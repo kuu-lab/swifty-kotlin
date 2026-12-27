@@ -144,6 +144,18 @@ private fun caseNullableScalarZeroABI() {
     println(optionalBox(NullableScalarBox(0))?.value ?: -1)
     println(optionalString(null)?.length ?: -1)
     println(optionalString("")?.length ?: -1)
+
+    println("[wasm_int_array_nullable_extrema]")
+    println(intArrayOf().minOrNull() == null)
+    println(intArrayOf().maxOrNull() == null)
+    println(intArrayOf(0).minOrNull() == 0)
+    println(intArrayOf(0).maxOrNull() == 0)
+    println(intArrayOf(0, Int.MIN_VALUE, Int.MAX_VALUE).minOrNull() == Int.MIN_VALUE)
+    println(intArrayOf(0, Int.MIN_VALUE, Int.MAX_VALUE).maxOrNull() == Int.MAX_VALUE)
+    println(intArrayOf(-3, -1, -7, -1).minOrNull() == -7)
+    println(intArrayOf(-3, -1, -7, -1).maxOrNull() == -1)
+    println(intArrayOf(0, 5, 5, 2).minOrNull() == 0)
+    println(intArrayOf(0, 5, 5, 2).maxOrNull() == 5)
 }
 
 private fun caseHypot() {

@@ -539,6 +539,8 @@ enum WasmRuntimeHelpers {
         "__kk_buffered_writer_flush": 1,
         "__kk_buffered_writer_close_throwing": 1,
         "__kk_string_toIntOrNull": 1,
+        "__kk_wasm_int_array_min_or_null": 1,
+        "__kk_wasm_int_array_max_or_null": 1,
         "__kk_thread_local_new": 0,
         "__kk_thread_local_has_value": 1,
         "__kk_thread_local_value": 1,
@@ -3300,6 +3302,12 @@ enum WasmRuntimeHelpers {
             extraLocals = 9
             emitStableSortBody(&code, ctx: ctx, mode: .comparison,
                                argumentCount: argumentCount)
+        case "__kk_wasm_int_array_min_or_null", "__kk_wasm_int_array_max_or_null":
+            extraLocals = 4
+            emitIntArrayExtremumOrNullBody(
+                &code, maximum: name == "__kk_wasm_int_array_max_or_null",
+                argumentCount: argumentCount
+            )
         case "__kk_wasm_prim_array_sort", "stableSortImpl":
             extraLocals = 5
             emitPrimArraySortBody(&code, argumentCount: argumentCount)
