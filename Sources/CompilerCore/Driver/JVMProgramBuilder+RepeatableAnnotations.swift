@@ -51,18 +51,14 @@ extension JVMProgramBuilder {
         // plain equality test.
         var idsByDescriptor: [String: UInt64] = [:]
         var orderedDescriptors: [String] = []
-        var descriptorIds: [UInt64] = []
-        descriptorIds.reserveCapacity(annotations.count)
-        for annotation in annotations {
-            if let id = idsByDescriptor[annotation.descriptor] {
-                descriptorIds.append(id)
-            } else {
-                let id = UInt64(idsByDescriptor.count + 1)
-                idsByDescriptor[annotation.descriptor] = id
-                orderedDescriptors.append(annotation.descriptor)
-                descriptorIds.append(id)
-            }
+        func intern(_ descriptor: String) -> UInt64 {
+            if let id = idsByDescriptor[descriptor] { return id }
+            let id = UInt64(idsByDescriptor.count + 1)
+            idsByDescriptor[descriptor] = id
+            orderedDescriptors.append(descriptor)
+            return id
         }
+        let descriptorIds = annotations.map { intern($0.descriptor) }
         let distinctCount = orderedDescriptors.count
         var counts = [Int](repeating: 0, count: distinctCount + 1)
         for id in descriptorIds { counts[Int(id)] += 1 }
@@ -74,8 +70,8 @@ extension JVMProgramBuilder {
         // touching later descriptors, and the Lean planner reports the same
         // first error because it scans in the same order.
         var containerNames = [String?](repeating: nil, count: distinctCount + 1)
-        for descriptor in orderedDescriptors {
-            let id = Int(idsByDescriptor[descriptor]!)
+        for (index, descriptor) in orderedDescriptors.enumerated() {
+            let id = index + 1
             guard counts[id] >= 2 else { continue }
             let className = String(descriptor.dropFirst().dropLast())
             let resolved: String?
@@ -88,20 +84,11 @@ extension JVMProgramBuilder {
             }
             guard let name = resolved else { break }
             containerNames[id] = name
-            if annotations.contains(where: { $0.descriptor == "L" + name + ";" }) { break }
+            // Only annotation descriptors have been interned at this point.
+            if idsByDescriptor["L" + name + ";"] != nil { break }
         }
-        var containerIds = [UInt64](repeating: 0, count: distinctCount)
-        for descriptor in orderedDescriptors {
-            let id = Int(idsByDescriptor[descriptor]!)
-            guard let name = containerNames[id] else { continue }
-            let containerDescriptor = "L" + name + ";"
-            if let existing = idsByDescriptor[containerDescriptor] {
-                containerIds[id - 1] = existing
-            } else {
-                let interned = UInt64(idsByDescriptor.count + 1)
-                idsByDescriptor[containerDescriptor] = interned
-                containerIds[id - 1] = interned
-            }
+        let containerIds = containerNames.dropFirst().map { name in
+            name.map { intern("L" + $0 + ";") } ?? 0
         }
 
         guard let plan = LeanParser.repeatableAnnotationPlan(

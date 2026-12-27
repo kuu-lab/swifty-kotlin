@@ -60,19 +60,51 @@ extension JVMBackendTests {
             }
             """
             try dependency.write(to: root.appendingPathComponent("Note.java"), atomically: true, encoding: .utf8)
+            let secondDependency = """
+            package api;
+            import java.lang.annotation.Repeatable;
+            import java.lang.annotation.Retention;
+            import java.lang.annotation.RetentionPolicy;
+            @Retention(RetentionPolicy.RUNTIME)
+            @Repeatable(Mark.Marks.class)
+            public @interface Mark {
+                String value();
+                @Retention(RetentionPolicy.RUNTIME)
+                public @interface Marks { Mark[] value(); }
+            }
+            """
+            try secondDependency.write(to: root.appendingPathComponent("Mark.java"), atomically: true, encoding: .utf8)
             let classes = root.appendingPathComponent("classes")
             try FileManager.default.createDirectory(at: classes, withIntermediateDirectories: true)
-            let compiled = try jvmTool("javac", ["-d", classes.path, "Note.java"], root: root)
+            let compiled = try jvmTool("javac", ["-d", classes.path, "Note.java", "Mark.java"], root: root)
             try #require(compiled.exitCode == 0, "\(compiled.stderr)")
             let source = """
             import api.Note
+            import api.Mark
             @Note("first")
+            @Mark("mark-one")
             @Note("second")
+            @Mark("mark-two")
             class Subject
             """
             let classpath = [classes.path]
             let (app, exit, diagnostics) = try m22Build(root: root, sources: [("Subject.kt", source)], name: "app.jar", classpath: classpath)
             try #require(exit == 0, "\(diagnostics.map(\.message))")
+            let annotationDump = try javap(["-v", "-classpath", app.path + ":" + classes.path, "Subject"])
+            try #require(annotationDump.exitCode == 0, "\(annotationDump.stderr)")
+            let visible = try #require(annotationDump.stdout.range(of: "RuntimeVisibleAnnotations:"))
+            let annotations = annotationDump.stdout[visible.upperBound...]
+            let notes = try #require(annotations.range(of: "api.Note$Notes("))
+            let marks = try #require(annotations.range(of: "api.Mark$Marks("))
+            try #require(notes.upperBound < marks.lowerBound)
+            let noteValues = annotations[notes.upperBound..<marks.lowerBound]
+            let first = try #require(noteValues.range(of: "first"))
+            let second = try #require(noteValues.range(of: "second"))
+            #expect(first.lowerBound < second.lowerBound)
+            let markValues = annotations[marks.upperBound...]
+            let markOne = try #require(markValues.range(of: "mark-one"))
+            let markTwo = try #require(markValues.range(of: "mark-two"))
+            #expect(markOne.lowerBound < markTwo.lowerBound)
             let caller = """
             import api.Note;
             class Runner {
