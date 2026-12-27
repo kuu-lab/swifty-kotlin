@@ -42,6 +42,13 @@ private fun caseLabeledDestructuringLoopsHandleBreakContinueAndFinally() {
     }
     observeControlOfficial(mapValue)
 
+    val nullableValues = linkedMapOf<String, Int?>("a" to 1, "b" to null)
+    for (entry in nullableValues) {
+        println(entry.key)
+        println(entry.value)
+    }
+    for ((key, value) in emptyMap<Int, String>()) println("$key:$value")
+
     var arraySum = 0
     numbers@ for ((index, value) in arrayOf(0 to 10, 1 to 20, 2 to 30)) {
         if (index == 0) continue@numbers

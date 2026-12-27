@@ -416,10 +416,7 @@ extension JVMFunctionBuilder {
         destructuringNames: [InternedString?]?,
         label loopLabel: InternedString?
     ) throws {
-        let entriesType = JVMValueType.reference("java/util/Set", nullable: false)
-        let entries = try jdkCall("java/util/Map", "entrySet", [], entriesType, receiver: source, interface: true)!
-        let iteratorType = JVMValueType.reference("java/util/Iterator", nullable: false)
-        let iterator = try jdkCall("java/lang/Iterable", "iterator", [], iteratorType, receiver: entries, interface: true)!
+        let iterator = try jdkMapEntryIterator(source)
         let entryType = JVMValueType.reference("java/util/Map$Entry", nullable: false)
         let entry = try value(entryType)
         let test = label(), advance = label(), exit = label()
@@ -429,17 +426,9 @@ extension JVMFunctionBuilder {
         defer { scopes.removeLast() }
 
         mark(test)
-        let hasNext = try jdkCall("java/util/Iterator", "hasNext", [], .boolean, receiver: iterator, interface: true)!
+        let hasNext = try jdkIteratorHasNext(iterator)!
         instructions.append(.jumpIfFalse(hasNext, exit))
-        let next = try jdkCall(
-            "java/util/Iterator",
-            "next",
-            [],
-            .reference("java/lang/Object", nullable: true),
-            receiver: iterator,
-            interface: true,
-            resolved: entryType
-        )!
+        let next = try jdkIteratorNext(iterator, resolved: entryType)!
         instructions.append(.copy(next, entry))
         if let destructuringNames {
             try destructuring(id, names: destructuringNames, mutable: false, object: entry, receiverType: nil)
