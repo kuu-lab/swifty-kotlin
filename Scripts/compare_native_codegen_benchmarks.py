@@ -46,6 +46,10 @@ def read_phases(path):
     check(marker_count == 1, "expected exactly one phase summary")
     rows = {}
     for logical_line in re.compile(r"[^\n\r\v\f\x1c-\x1e\x85\u2028\u2029]+").finditer(text, marker_end):
+        # The nonempty logical line must end with the regex's literal %.
+        # Skip unrelated diagnostics before copying or matching their text.
+        if text[logical_line.end() - 1] != "%":
+            continue
         line = logical_line[0]
         # Keep top-level rows only: nested/accumulated measurements can overlap.
         match = re.fullmatch(r"(\S.*?)\s+(\d+\.\d+)\s+\d+\.\d+%", line)
