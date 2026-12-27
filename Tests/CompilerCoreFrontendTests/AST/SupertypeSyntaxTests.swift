@@ -272,6 +272,36 @@ struct SuperTypeParsingTests {
 
 @Suite
 struct SupertypeHeaderTests {
+    @Test(arguments: [
+        ("object : Base(1), I by impl {}", 2, 0),
+        ("object : A(1), B(2), C() {}", 3, 1),
+    ])
+    func anonymousObjectKeepsEntryTypesAndLastNonemptyConstructorArgs(
+        _ source: String, _ entryCount: Int, _ expectedConstructorEntry: Int
+    ) throws {
+        // Parser-only: retain the original representation even for multiple
+        // constructor entries that may be rejected by later semantic analysis.
+        let lexed = lex(source)
+        let arena = ASTArena()
+        let parser = BuildASTPhase.ExpressionParser(
+            tokens: lexed.tokens.dropLast(), interner: lexed.interner,
+            astArena: arena, diagnostics: lexed.diagnostics
+        )
+        let expression = try #require(parser.parse())
+        guard case let .objectLiteral(types, declID?, _)? = arena.expr(expression),
+              case let .objectDecl(declaration)? = arena.decl(declID)
+        else {
+            Issue.record("Expected anonymous object declaration")
+            return
+        }
+        let entries = declaration.superTypeEntries
+        try #require(entries.count == entryCount)
+        #expect(types == entries.map(\.typeRef))
+        #expect(declaration.superTypes == types)
+        #expect(declaration.superTypeConstructorArgs == entries[expectedConstructorEntry].constructorArgs)
+        #expect(!declaration.superTypeConstructorArgs.isEmpty)
+    }
+
     @Test
     func nestedDelegateObjectCommasAndBracesStayInsideItsEntry() throws {
         let (ast, ctx) = try buildASTModule(from: """
