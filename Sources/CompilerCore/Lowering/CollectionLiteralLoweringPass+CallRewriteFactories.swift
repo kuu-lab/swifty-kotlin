@@ -419,33 +419,29 @@ extension CollectionLiteralConstructionLoweringPass {
                 && callee != lookup.hashSetOfName
                 && callee != lookup.linkedSetOfName {
                 loweredBody.append(.call(callee: lookup.kkEmptySetName, arguments: [], result: result, canThrow: false))
-            } else if count == 0 {
-                // Mutable/hash/linked set factories produce a fresh instance via
-                // the shared set storage, each keeping its own nominal tag:
-                // hashSetOf is a HashSet, mutableSetOf/linkedSetOf a LinkedHashSet
-                // (BUG-254 -- `__kk_set_of` is shared with the read-only `setOf`,
-                // so it must stay on the `Set` identity).
-                let zeroExpr = module.arena.appendExpr(.intLiteral(0), type: nil)
-                loweredBody.append(.constValue(result: zeroExpr, value: .intLiteral(0)))
-                let nullExpr = module.arena.appendExpr(.intLiteral(0), type: nil)
-                loweredBody.append(.constValue(result: nullExpr, value: .intLiteral(0)))
-                loweredBody.append(.call(
-                    callee: callee == lookup.hashSetOfName
-                        ? lookup.kkHashSetOfName
-                        : lookup.kkLinkedHashSetOfName,
-                    arguments: [nullExpr, zeroExpr],
-                    result: result,
-                    canThrow: false
-                ))
             } else {
-                let (arrayExpr, countExpr) = appendRuntimeArrayStorage(
-                    arguments: arguments,
-                    boxPrimitiveElements: true,
-                    module: module,
-                    ctx: ctx,
-                    lookup: lookup,
-                    loweredBody: &loweredBody
-                )
+                let storage: (array: KIRExprID, count: KIRExprID)
+                if count == 0 {
+                    // Mutable/hash/linked set factories produce a fresh instance via
+                    // the shared set storage, each keeping its own nominal tag:
+                    // hashSetOf is a HashSet, mutableSetOf/linkedSetOf a LinkedHashSet
+                    // (BUG-254 -- `__kk_set_of` is shared with the read-only `setOf`,
+                    // so it must stay on the `Set` identity).
+                    let zeroExpr = module.arena.appendExpr(.intLiteral(0), type: nil)
+                    loweredBody.append(.constValue(result: zeroExpr, value: .intLiteral(0)))
+                    let nullExpr = module.arena.appendExpr(.intLiteral(0), type: nil)
+                    loweredBody.append(.constValue(result: nullExpr, value: .intLiteral(0)))
+                    storage = (nullExpr, zeroExpr)
+                } else {
+                    storage = appendRuntimeArrayStorage(
+                        arguments: arguments,
+                        boxPrimitiveElements: true,
+                        module: module,
+                        ctx: ctx,
+                        lookup: lookup,
+                        loweredBody: &loweredBody
+                    )
+                }
                 // KUU-4144: `setOfNotNull(element)` resolves to the
                 // single-element overload — `Collections.singleton` for a
                 // non-null element, the shared `EmptySet` for null — so it
@@ -465,7 +461,7 @@ extension CollectionLiteralConstructionLoweringPass {
                     : callee == lookup.mutableSetOfName || callee == lookup.linkedSetOfName
                     ? lookup.kkLinkedHashSetOfName
                     : lookup.kkSetOfName
-                loweredBody.append(.call(callee: runtimeCallee, arguments: [arrayExpr, countExpr], result: result, canThrow: false))
+                loweredBody.append(.call(callee: runtimeCallee, arguments: [storage.array, storage.count], result: result, canThrow: false))
             }
             if let result { state.setExprIDs.insert(result.rawValue) }
             return true
