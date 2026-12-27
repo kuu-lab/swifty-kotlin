@@ -743,6 +743,17 @@ final class WasmModuleContext {
                         else { return nil }
                         return interner.resolve(last)
                     }
+                    func intArrayNullableEndpoint(_ sig: FunctionSignature?, _ helper: String) -> String? {
+                        guard argumentCount == 1,
+                              let sig, let receiver = sig.receiverType, let types,
+                              case .primitive(.int, .nullable) = types.kind(of: sig.returnType),
+                              case let .classType(ct) = types.kind(of: receiver),
+                              ct.nullability == .nonNull,
+                              let receiverSymbol = symbols?.symbol(ct.classSymbol),
+                              receiverSymbol.fqName.map({ interner.resolve($0) }) == ["kotlin", "IntArray"]
+                        else { return nil }
+                        return helper
+                    }
                     let arrayToListHelpers: [String: String] = [
                         "IntArray": "__kk_intArray_toList",
                         "LongArray": "__kk_longArray_toList",
@@ -784,16 +795,25 @@ final class WasmModuleContext {
                     case "first":
                         return argumentCount == 1 ? "__kk_wasm_iterable_first" : nil
                     case "firstOrNull":
+                        if let helper = intArrayNullableEndpoint(sig, "__kk_wasm_int_array_first_or_null") {
+                            return helper
+                        }
                         return argumentCount == 1
                             ? "__kk_wasm_iterable_first_or_null" : nil
                     case "last":
                         return argumentCount == 1 ? "__kk_wasm_iterable_last" : nil
                     case "lastOrNull":
+                        if let helper = intArrayNullableEndpoint(sig, "__kk_wasm_int_array_last_or_null") {
+                            return helper
+                        }
                         return argumentCount == 1
                             ? "__kk_wasm_iterable_last_or_null" : nil
                     case "single":
                         return argumentCount == 1 ? "__kk_wasm_iterable_single" : nil
                     case "singleOrNull":
+                        if let helper = intArrayNullableEndpoint(sig, "__kk_wasm_int_array_single_or_null") {
+                            return helper
+                        }
                         return argumentCount == 1
                             ? "__kk_wasm_iterable_single_or_null" : nil
                     case "elementAt":

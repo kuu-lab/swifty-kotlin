@@ -694,6 +694,9 @@ enum WasmRuntimeHelpers {
         "__kk_debugging_is_thread_state_runnable": 0,
         "__kk_debugging_force_checked_shutdown_get": 0,
         "__kk_debugging_force_checked_shutdown_set": 1,
+        "__kk_wasm_int_array_first_or_null": 1,
+        "__kk_wasm_int_array_last_or_null": 1,
+        "__kk_wasm_int_array_single_or_null": 1,
         "__kk_singleton_list_of": 1,
         "__kk_assertions_enabled": 0,
         "kk_assertions_set_enabled": 1,
@@ -1012,6 +1015,14 @@ enum WasmRuntimeHelpers {
         case "kk_native_byteArray_setCharAt":
             extraLocals = 0
             emitNativeByteArrayIntegralBody(&code, byteCount: 2, signed: false, store: true)
+        case "__kk_wasm_int_array_first_or_null", "__kk_wasm_int_array_last_or_null",
+             "__kk_wasm_int_array_single_or_null":
+            extraLocals = 1
+            emitIntArrayNullableEndpointBody(
+                &code, argumentCount: argumentCount,
+                last: name == "__kk_wasm_int_array_last_or_null",
+                single: name == "__kk_wasm_int_array_single_or_null"
+            )
         case "kk_array_get_inbounds":
             extraLocals = 0
             emitArrayGetInboundsBody(&code)
