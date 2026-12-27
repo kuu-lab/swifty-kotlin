@@ -66,6 +66,57 @@ reject_verify() {
     [[ "$rc" == 1 ]] || { echo "FAIL verifier accepted $name" >&2; cat "$tmp/verify.out" >&2; exit 1; }
     echo "PASS rejected $name"
 }
+# Copy the actual producer snapshot, changing only raw JSON field names.
+# Ambiguous keys must never be reported as successful content verification.
+python3 - "$tmp" <<'PYDUP'
+from pathlib import Path
+import json, re, shutil, sys
+root = Path(sys.argv[1])
+good = root / "good"
+raw = (good / "receipt.json").read_bytes()
+variants = (
+    ("dup-schema", rb'"schema"\s*:\s*1', b'"schema":999,'),
+    ("dup-equal-schema", rb'"schema"\s*:\s*1', b'"schema":1,'),
+    ("dup-files", rb'"files"\s*:\s*6', b'"files":999,'),
+    ("dup-tree", rb'"artifact_tree_identity"\s*:', b'"artifact_tree_identity":null,'),
+    ("dup-escaped", rb'"schema"\s*:\s*1', b'"\\u0073chema":999,'),
+    ("dup-stage", rb'"receipt_stage"\s*:', b'"receipt_stage":"started",'),
+)
+for name, pattern, prefix in variants:
+    match = re.search(pattern, raw)
+    assert match, name
+    dst = root / name
+    shutil.copytree(good, dst)
+    (dst / "receipt.json").write_bytes(raw[:match.start()] + prefix + raw[match.start():])
+# A unique escaped name and the existing optional stage default still
+# express the same valid content snapshot. Unrelated unique fields stay
+# permitted with the same verification scope.
+for name, data in (
+    ("unique-escaped", raw.replace(b'"schema"', b'"\\u0073chema"', 1)),
+    ("optional-stage", None),
+):
+    dst = root / name
+    shutil.copytree(good, dst)
+    if data is None:
+        receipt = json.loads(raw)
+        receipt.pop("receipt_stage")
+        receipt["unrelated_note"] = {"value": "ignored"}
+        (dst / "receipt.json").write_text(json.dumps(receipt))
+    else:
+        assert data != raw
+        (dst / "receipt.json").write_bytes(data)
+PYDUP
+for mode in dup-schema dup-equal-schema dup-files dup-tree dup-escaped dup-stage; do
+    reject_verify "$mode"
+    grep -F 'duplicate JSON object name in receipt' "$tmp/verify.out"
+    if grep -Fq 'Verified artifact tree SHA-256' "$tmp/verify.out"; then
+        echo "FAIL verifier emitted success for $mode" >&2
+        exit 1
+    fi
+done
+verify unique-escaped
+verify optional-stage
+echo 'PASS unique decoded receipt names in verified snapshots'
 for mode in mutated deleted renamed empty-directory extra symlink special-file old-receipt manifest-receipt-mismatch started-receipt wrong-output-path; do
     cp -R "$tmp/good" "$tmp/$mode"
     artifact="$tmp/$mode/KSwiftKStdlib.kklib"
