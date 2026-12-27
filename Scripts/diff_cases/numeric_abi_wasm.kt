@@ -585,6 +585,17 @@ private fun narrowUShortRow(a: UShort) {
 }
 private fun caseStaticNarrowCompare() {
     println("[static_narrow_compare]")
+    val rawShort = 8192.toShort()
+    val rawUShort = 8192.toUShort()
+    val rawChar = 8192.toChar()
+    println(rawShort.toString())
+    println("short=$rawShort")
+    println(rawUShort.toString())
+    println("ushort=$rawUShort")
+    println(rawChar.toString()[0].code)
+    println("char=$rawChar"[5].code)
+    println(Short.MIN_VALUE.toString())
+    println(UShort.MAX_VALUE.toString())
     println(narrowByteOperand(201, Byte.MIN_VALUE).compareTo(narrowByteOperand(202, Byte.MAX_VALUE)))
     println(narrowShortOperand(203, Short.MAX_VALUE).compareTo(narrowShortOperand(204, Short.MIN_VALUE)))
     println(narrowUByteOperand(205, UByte.MAX_VALUE).compareTo(narrowUByteOperand(206, 1u.toUByte())))

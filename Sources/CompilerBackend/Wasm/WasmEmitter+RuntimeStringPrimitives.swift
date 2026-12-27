@@ -542,6 +542,13 @@ extension WasmRuntimeHelpers {
         code.i64Const(14)
         code.op(WasmOpcode.i64Ne)
         code.op(WasmOpcode.i32And)
+        // The other raw narrow payloads likewise cannot be heap references.
+        for tag: Int64 in [4, 11, 13] {
+            code.localGet(1)
+            code.i64Const(tag)
+            code.op(WasmOpcode.i64Ne)
+            code.op(WasmOpcode.i32And)
+        }
         code.openIf()
         emitLoadAt(&code, baseLocal: 0, byteOffset: L.typeIDOffset)
         code.i64Const(Self.stableNominalTypeID("kotlin.Long"))
@@ -577,8 +584,7 @@ extension WasmRuntimeHelpers {
         // [dataEnd, heap) carrying the string typeID are already their own
         // string — covers tag-1 dispatch of collection string elements
         // (`setOf("a","b").joinToString("+")` → "a+b", not raw addresses).
-        // UInt, ULong, and signed-Int tags carry raw integers even at valid
-        // heap addresses.
+        // Typed raw narrow words, UInt and ULong are not heap references.
         code.localGet(0)
         code.globalGet(ctx.dataEndGlobal)
         code.op(WasmOpcode.i64GeU)
@@ -586,7 +592,7 @@ extension WasmRuntimeHelpers {
         code.globalGet(ctx.heapGlobal)
         code.op(WasmOpcode.i64LtU)
         code.op(WasmOpcode.i32And)
-        for tag: Int64 in [7, 9, 14] {
+        for tag: Int64 in [4, 7, 9, 11, 13, 14] {
             code.localGet(1)
             code.i64Const(tag)
             code.op(WasmOpcode.i64Ne)
