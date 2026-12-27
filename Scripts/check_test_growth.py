@@ -85,11 +85,21 @@ def stdlib_opt_in_count(text):
 
 def advisories(diff, read_file):
     additions = {}
+    fixture_paths = {}
+
+    def is_fixture_path(path):
+        if path not in fixture_paths:
+            fixture_paths[path] = any(
+                part in {"Fixtures", "GoldenCases", "SharedFixtures"}
+                for part in path.split("/")[:-1]
+            )
+        return fixture_paths[path]
+
     stdlib_delta = 0
     first_stdlib_addition = None
     for sign, path, line, text in changed_lines(diff):
         count = stdlib_opt_in_count(text)
-        if path != FFI_SMOKE and not any(part in {"Fixtures", "GoldenCases", "SharedFixtures"} for part in path.split("/")[:-1]):
+        if path != FFI_SMOKE and not is_fixture_path(path):
             stdlib_delta += count if sign == "+" else -count
             if sign == "+" and count and first_stdlib_addition is None:
                 first_stdlib_addition = path, line
@@ -99,7 +109,7 @@ def advisories(diff, read_file):
         if path == FFI_SMOKE and count:
             yield path, line, "Keep FFI smoke tests stdlib-independent; put stdlib integration coverage in its domain suite."
         if (path.startswith(RUNTIME_PIN_TARGETS) and "ABI" not in path
-                and not any(part in {"Fixtures", "GoldenCases", "SharedFixtures"} for part in path.split("/")[:-1])
+                and not is_fixture_path(path)
                 and RUNTIME_PIN.fullmatch(text)):
             yield path, line, "Positive runtime-symbol name pin: prefer a behavior or structural assertion unless this is an ABI contract."
     if stdlib_delta > 0 and first_stdlib_addition is not None:
@@ -107,7 +117,7 @@ def advisories(diff, read_file):
         yield path, line, f"Net stdlib opt-in growth: +{stdlib_delta}; use stdlib-free fixtures where possible."
     for path, lines in additions.items():
         if (not path.startswith("Tests/CompilerBackendTests/") or "ABI" in path
-                or any(part in {"Fixtures", "GoldenCases", "SharedFixtures"} for part in path.split("/")[:-1])):
+                or is_fixture_path(path)):
             continue
         source = read_file(path)
         for pattern in (SIMPLE_WRAPPER, *INLINE_WRAPPERS):
