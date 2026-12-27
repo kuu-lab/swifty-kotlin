@@ -168,6 +168,60 @@ struct KClassAncestorRegistrationTests {
     }
 
     @Test
+    func reflectionRegistrationConstantsKeepArenaTypesAndArgumentOrder() throws {
+        let fixture = makeKIRDirectLoweringFixture()
+        let outer = defineFixtureClass("Outer", fixture: fixture)
+        let nested = defineSemanticSymbol(in: fixture, kind: .class, fqName: ["pkg", "Outer", "Nested"])
+        fixture.symbols.setParentSymbol(outer, for: nested)
+        let factory = defineSemanticSymbol(in: fixture, kind: .function, fqName: ["pkg", "makeAnnotation"])
+        let arena = fixture.kirArena
+        let token = arena.appendTemporary(type: fixture.types.intType)
+        var body: [KIRInstruction] = []
+        emitKClassDisplayNameRegistration(
+            symbol: outer, typeTokenExpr: token, sema: fixture.sema, arena: arena,
+            interner: fixture.interner, instructions: &body
+        )
+        emitKClassCompanionAndNestedRegistration(
+            classSymbol: outer, typeTokenExpr: token, sema: fixture.sema, arena: arena,
+            interner: fixture.interner, instructions: &body
+        )
+        emitKClassAnnotationRegistration(
+            objectSymbol: outer, typeTokenExpr: token, sema: fixture.sema, arena: arena,
+            interner: fixture.interner, instructions: &body,
+            annotations: [MetadataAnnotationRecord(
+                annotationFQName: "pkg.Mark", arguments: ["one", "two"], retention: .runtime, factorySymbol: factory
+            )]
+        )
+        let calls = kirCalls(in: body)
+        try #require(calls.count == 3)
+        let nestedToken = RuntimeTypeCheckToken.encode(
+            type: classType(nested, fixture: fixture), sema: fixture.sema, interner: fixture.interner
+        )
+        let expectedValues: [[KIRExprKind]] = [
+            [.stringLiteral(fixture.interner.intern("pkg.Outer"))],
+            [.intLiteral(nestedToken), .stringLiteral(fixture.interner.intern("pkg.Outer.Nested"))],
+            [.stringLiteral(fixture.interner.intern("pkg.Mark")), .stringLiteral(fixture.interner.intern("one|two")),
+             .intLiteral(2), .symbolRef(factory)],
+        ]
+        let expectedTypes = [
+            [fixture.types.intType],
+            [fixture.types.intType, fixture.types.stringType],
+            [fixture.types.stringType, fixture.types.stringType, fixture.types.intType, fixture.types.anyType],
+        ]
+        for (index, call) in calls.enumerated() {
+            #expect(call.arguments.first == token && !call.canThrow)
+            let payload = Array(call.arguments.dropFirst())
+            #expect(payload.compactMap(arena.expr) == expectedValues[index])
+            #expect(payload.compactMap(arena.exprType) == expectedTypes[index])
+            let emitted = zip(payload, expectedValues[index]).map { id, value in
+                KIRInstruction.constValue(result: id, value: value)
+            }
+            try #require(call.index >= emitted.count)
+            #expect(Array(body[(call.index - emitted.count)..<call.index]) == emitted)
+        }
+    }
+
+    @Test
     func normalClassLiteralKIRRegistersChildThenNearestAncestorOnlyOnce() {
         let fixture = makeKIRDirectLoweringFixture()
         let base = defineFixtureClass("NormalBase", fixture: fixture)

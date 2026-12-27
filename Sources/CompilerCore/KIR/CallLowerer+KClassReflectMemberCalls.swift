@@ -42,8 +42,7 @@ extension CallLowerer {
             ?? typeArg.map { sema.types.renderType($0) }
             ?? ""
         let internedName = interner.intern(name)
-        let result = arena.appendExpr(.stringLiteral(internedName), type: sema.types.stringType)
-        instructions.append(.constValue(result: result, value: .stringLiteral(internedName)))
+        let result = emitConstant(.stringLiteral(internedName), type: sema.types.stringType, arena: arena, into: &instructions)
         return result
     }
 
@@ -290,8 +289,7 @@ extension CallLowerer {
                     RuntimeTypeCheckToken.encode(type: $0, sema: sema, interner: interner)
                 } ?? 0)
             }
-            let searchToken = arena.appendExpr(token, type: sema.types.intType)
-            instructions.append(.constValue(result: searchToken, value: token))
+            let searchToken = emitConstant(token, type: sema.types.intType, arena: arena, into: &instructions)
             return emitRuntimeCall(
                 callee: "__kk_kclass_find_annotation_typed",
                 arguments: [kclassExpr, searchToken],
@@ -313,8 +311,7 @@ extension CallLowerer {
             )
 
         default:
-            let result = arena.appendExpr(.intLiteral(0), type: intType)
-            instructions.append(.constValue(result: result, value: .intLiteral(0)))
+            let result = emitConstant(.intLiteral(0), type: intType, arena: arena, into: &instructions)
             return result
         }
     }
@@ -501,15 +498,12 @@ extension CallLowerer {
 
         func register(name: String, signature: String, flags: Int64 = 0) {
             let internedName = interner.intern(name)
-            let nameExpr = arena.appendExpr(.stringLiteral(internedName), type: stringType)
-            instructions.append(.constValue(result: nameExpr, value: .stringLiteral(internedName)))
+            let nameExpr = emitConstant(.stringLiteral(internedName), type: stringType, arena: arena, into: &instructions)
 
             let internedSignature = interner.intern(signature)
-            let signatureExpr = arena.appendExpr(.stringLiteral(internedSignature), type: stringType)
-            instructions.append(.constValue(result: signatureExpr, value: .stringLiteral(internedSignature)))
+            let signatureExpr = emitConstant(.stringLiteral(internedSignature), type: stringType, arena: arena, into: &instructions)
 
-            let flagsExpr = arena.appendExpr(.intLiteral(flags), type: intType)
-            instructions.append(.constValue(result: flagsExpr, value: .intLiteral(flags)))
+            let flagsExpr = emitConstant(.intLiteral(flags), type: intType, arena: arena, into: &instructions)
 
             instructions.append(.call(
                 callee: interner.intern("__kk_java_class_register_declared_method"),
@@ -805,21 +799,18 @@ extension CallLowerer {
 
         func stringExpression(_ value: String?) -> KIRExprID {
             guard let value else {
-                let zero = arena.appendExpr(.intLiteral(0), type: intType)
-                instructions.append(.constValue(result: zero, value: .intLiteral(0)))
+                let zero = emitConstant(.intLiteral(0), type: intType, arena: arena, into: &instructions)
                 return zero
             }
             let literal = interner.intern(value)
-            let expression = arena.appendExpr(.stringLiteral(literal), type: intType)
-            instructions.append(.constValue(result: expression, value: .stringLiteral(literal)))
+            let expression = emitConstant(.stringLiteral(literal), type: intType, arena: arena, into: &instructions)
             return expression
         }
 
         let enclosingClassExpr = stringExpression(enclosingClassName)
         let declaringClassExpr = stringExpression(declaringClassName)
         let memberKind = memberMetadata?.kind ?? 0
-        let memberKindExpr = arena.appendExpr(.intLiteral(memberKind), type: intType)
-        instructions.append(.constValue(result: memberKindExpr, value: .intLiteral(memberKind)))
+        let memberKindExpr = emitConstant(.intLiteral(memberKind), type: intType, arena: arena, into: &instructions)
         let memberNameExpr = stringExpression(memberMetadata?.name)
         let memberSignatureExpr = stringExpression(memberMetadata?.signature)
         instructions.append(.call(
@@ -883,8 +874,7 @@ extension CallLowerer {
 
             let fieldName = interner.resolve(field.name)
             let fieldNameInterned = interner.intern(fieldName)
-            let fieldNameExpr = arena.appendExpr(.stringLiteral(fieldNameInterned), type: stringType)
-            instructions.append(.constValue(result: fieldNameExpr, value: .stringLiteral(fieldNameInterned)))
+            let fieldNameExpr = emitConstant(.stringLiteral(fieldNameInterned), type: stringType, arena: arena, into: &instructions)
             instructions.append(.call(
                 callee: interner.intern("__kk_java_class_register_declared_field"),
                 arguments: [typeTokenExpr, fieldNameExpr],

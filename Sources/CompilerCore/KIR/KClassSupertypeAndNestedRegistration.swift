@@ -63,8 +63,7 @@ func emitKClassCompanionAndNestedRegistration(
             classSymbol: nested, args: [], nullability: .nonNull
         )))
         let token = RuntimeTypeCheckToken.encode(type: nestedType, sema: sema, interner: interner)
-        let expr = arena.appendExpr(.intLiteral(token), type: intType)
-        instructions.append(.constValue(result: expr, value: .intLiteral(token)))
+        let expr = emitConstant(.intLiteral(token), type: intType, arena: arena, into: &instructions)
         return expr
     }
 
@@ -72,8 +71,7 @@ func emitKClassCompanionAndNestedRegistration(
         let nestedFQName = sema.symbols.symbol(nested)?.fqName
             .map { interner.resolve($0) }.joined(separator: ".") ?? ""
         let interned = interner.intern(nestedFQName)
-        let expr = arena.appendExpr(.stringLiteral(interned), type: stringType)
-        instructions.append(.constValue(result: expr, value: .stringLiteral(interned)))
+        let expr = emitConstant(.stringLiteral(interned), type: stringType, arena: arena, into: &instructions)
         return expr
     }
 
