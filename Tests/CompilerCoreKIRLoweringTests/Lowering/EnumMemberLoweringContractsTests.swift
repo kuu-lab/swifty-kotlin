@@ -5,6 +5,66 @@ import Foundation
 
 struct EnumStringConversionSelectionTests {
     @Test
+    func producerFallbackPreservesLatestWritesAndTypePriority() throws {
+        let (sema, symbols, types, interner) = makeSemaModule()
+        let arena = KIRArena()
+        let enumName = interner.intern("Example")
+        let owner = symbols.define(kind: .enumClass, name: enumName, fqName: [enumName],
+                                   declSite: nil, visibility: .public)
+        let enumType = types.make(.classType(ClassType(classSymbol: owner)))
+        let toString = interner.intern("toString")
+        let target = symbols.define(kind: .function, name: toString, fqName: [enumName, toString],
+                                    declSite: nil, visibility: .public)
+        symbols.setParentSymbol(owner, for: target)
+        let produce = interner.intern("produce")
+        let producer = symbols.define(kind: .function, name: produce, fqName: [produce],
+                                      declSite: nil, visibility: .public)
+        symbols.setFunctionSignature(FunctionSignature(parameterTypes: [], returnType: enumType), for: producer)
+        let conversion = LoweringTestRuntime.callee("any_member_to_string", interner: interner)
+        let missing = arena.appendTemporary()
+        let raw = arena.appendTemporary(), alias = arena.appendTemporary()
+        let typedCopy = arena.appendTemporary(type: enumType)
+        let typedAnonymous = arena.appendTemporary(type: enumType)
+        let typedNoProducer = arena.appendTemporary(type: enumType)
+        var conversions: [(result: KIRExprID, rewritten: Bool)] = []
+        func stringify(_ value: KIRExprID, rewritten: Bool) -> KIRInstruction {
+            let result = arena.appendTemporary(type: types.stringType)
+            conversions.append((result, rewritten))
+            return .call(callee: conversion, arguments: [value], result: result, canThrow: false)
+        }
+        let body: [KIRInstruction] = [
+            stringify(missing, rewritten: false),
+            .call(symbol: producer, callee: produce, arguments: [], result: raw, canThrow: false),
+            stringify(raw, rewritten: true),
+            .copy(from: raw, to: alias),
+            stringify(alias, rewritten: true),
+            .call(callee: produce, arguments: [], result: raw, canThrow: false),
+            stringify(alias, rewritten: false),
+            .copy(from: raw, to: typedCopy),
+            stringify(typedCopy, rewritten: true),
+            .call(callee: produce, arguments: [], result: typedAnonymous, canThrow: false),
+            .virtualCall(symbol: producer, callee: produce, receiver: raw, arguments: [],
+                         result: typedAnonymous, canThrow: false, dispatch: .vtable(slot: 0)),
+            stringify(typedAnonymous, rewritten: false),
+            stringify(typedNoProducer, rewritten: true),
+            .returnUnit,
+        ]
+        let declaration = arena.appendDecl(.function(KIRFunction(
+            symbol: SymbolID(rawValue: 9_000), name: interner.intern("caller"), params: [],
+            returnType: types.unitType, body: body, isSuspend: false, isInline: false
+        )))
+        let module = KIRModule(files: [], arena: arena)
+        try EnumNameAccessLoweringPass().run(module: module, ctx: makeKIRContext(interner: interner, sema: sema))
+        let function = try #require(arena.decl(declaration)?.function)
+        let calls = loweringCalls(in: function.body)
+        for expected in conversions {
+            let call = try #require(calls.first { $0.result == expected.result })
+            #expect(call.symbol == (expected.rewritten ? target : nil))
+            #expect(call.callee == (expected.rewritten ? toString : conversion))
+        }
+    }
+
+    @Test
     func overridesSelectTheFirstAvailableTarget() throws {
         let symbols = SymbolTable()
         let interner = StringInterner()
