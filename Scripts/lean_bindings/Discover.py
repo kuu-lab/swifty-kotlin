@@ -19,7 +19,7 @@ def active_source_lines(source: str) -> list[str]:
     # escapes; avoid one regex repetition frame per ordinary character.
     quoted = re.compile(r'[^"\\]*(?:\\[\s\S][^"\\]*)*"')
     pos = line = 0
-    inactive = set()
+    inactive = []
     while match := token.search(source, pos):
         line += source.count("\n", pos, match.start())
         end = match.end()
@@ -46,10 +46,22 @@ def active_source_lines(source: str) -> list[str]:
                 raise ValueError("unterminated Lean string")
             end = close.end()
         newline_count = source.count("\n", match.start(), end)
-        inactive.update(range(line + 1, line + newline_count + 1))
+        if newline_count:
+            # Token ranges are scanned in order. The next inactive interval
+            # starts after the current line, never before this interval ends.
+            inactive.append((line + 1, line + newline_count + 1))
         line += newline_count
         pos = end
-    return [value for index, value in enumerate(source.split("\n")) if index not in inactive]
+    lines = source.split("\n")
+    if not inactive:
+        return lines
+    active = []
+    previous = 0
+    for start, end in inactive:
+        active.extend(lines[previous:start])
+        previous = end
+    active.extend(lines[previous:])
+    return active
 
 
 def discover(runtime_dir: Path):
