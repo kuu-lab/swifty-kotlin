@@ -1119,6 +1119,42 @@ private fun caseArrayIterableExtensions() {
     println(a.partition { it % 2 == 0 })
     println(a.groupBy { it % 2 })
     println(a.groupBy({ it % 2 }, { it * 10 }))
+
+    class ResultGroupKey(val id: Int, val trace: MutableList<String>) {
+        override fun hashCode(): Int {
+            trace.add("H$id")
+            return id
+        }
+        override fun equals(other: Any?): Boolean = other is ResultGroupKey && id == other.id
+    }
+    for (failValue in listOf(false, true)) {
+        for (useDestination in listOf(false, true)) {
+            val trace = mutableListOf<String>()
+            val source: Array<Int?> = arrayOf(1, null, 3)
+            val key: (Int?) -> ResultGroupKey? = { value ->
+                trace.add("K$value")
+                if (value == null) null else ResultGroupKey(value % 2, trace)
+            }
+            val transform: (Int?) -> Int? = { value ->
+                trace.add("V$value")
+                if (failValue && value == 1) error("group-value-stop")
+                value
+            }
+            try {
+                val grouped: Map<ResultGroupKey?, List<Int?>> =
+                    if (useDestination) source.groupByTo(mutableMapOf<ResultGroupKey?, MutableList<Int?>>(), key, transform)
+                    else source.groupBy(key, transform)
+                println(grouped.entries.map { "${it.key?.id}:${it.value}" })
+            } catch (e: IllegalStateException) {
+                println(e.message)
+            }
+            // Do not require a particular count of hashCode calls across map implementations.
+            val firstValue = trace.indexOf("V1")
+            println("array-group-result:$failValue:$useDestination:${firstValue >= 0 && trace.subList(0, firstValue).contains("H1")}")
+        }
+    }
+    val plainGrouped: Map<Int?, List<String?>> = arrayOf<String?>("a", null, "b").groupBy { it?.length }
+    println(plainGrouped)
     a.forEachIndexed { index, value -> println("$index:$value") }
     println(arrayOf(7).single())
     println(a.singleOrNull())
