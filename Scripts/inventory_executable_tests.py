@@ -15,6 +15,7 @@ from pathlib import PurePosixPath
 
 MARKERS = re.compile(r"\b(?:assertKotlinOutput|assertKotlinExecutableOutput|diffCaseSource|runRuntimeParity|compileAndRunKotlin|runKotlinExecutable)\b")
 FUNCTION = re.compile(r"\bfunc\s+(\w+)\s*\(")
+COMMENT_DELIMITER = re.compile(r"/\*|\*/")
 QUOTE_START = re.compile(r'(#+)?("""|")')
 SHA = re.compile(r"[a-f0-9]{64}\Z")
 FIXTURE = re.compile(r'\s*let (\w+) = try (?:CompilerTestSupport\.)?diffCaseSource\("([\w.-]+\.kt)"(?:, file: #filePath)?\)\s*')
@@ -103,14 +104,12 @@ def swift_mask(source):
             start, depth = i, 1
             i += 2
             while i < n and depth:
-                if source.startswith("/*", i):
-                    depth += 1
-                    i += 2
-                elif source.startswith("*/", i):
-                    depth -= 1
-                    i += 2
-                else:
-                    i += 1
+                delimiter = COMMENT_DELIMITER.search(source, i)
+                if delimiter is None:
+                    i = n
+                    break
+                depth += 1 if delimiter[0] == "/*" else -1
+                i = delimiter.end()
             blank(start, i)
         else:
             match = QUOTE_START.match(source, i) if source[i] in '#"' else None
