@@ -190,6 +190,27 @@ enum CompactMetadataIndex {
         }
     }
 
+    struct DecodeChunkPlan: Sendable {
+        private let itemCount: Int
+        private let chunkSize: Int
+
+        init(itemCount: Int, chunkCount: Int) {
+            precondition(itemCount >= 0 && chunkCount > 0)
+            self.itemCount = itemCount
+            chunkSize = itemCount / chunkCount + (itemCount % chunkCount == 0 ? 0 : 1)
+        }
+
+        func range(at chunkIndex: Int) -> Range<Int> {
+            precondition(chunkIndex >= 0)
+            guard chunkSize > 0 else { return 0 ..< 0 }
+            // Ceil-sized chunks can exhaust the input before the last worker.
+            // Bound the multiplication and addition before forming the range.
+            let lower = chunkIndex > itemCount / chunkSize ? itemCount : chunkIndex * chunkSize
+            let upper = lower + min(chunkSize, itemCount - lower)
+            return lower ..< upper
+        }
+    }
+
     private static func decodeChunks<T>(
         itemCount: Int,
         decode: @Sendable (Range<Int>) -> [T]?
@@ -201,12 +222,10 @@ enum CompactMetadataIndex {
         if chunkCount <= 1 {
             return decode(0 ..< itemCount)
         }
-        let chunkSize = (itemCount + chunkCount - 1) / chunkCount
+        let plan = DecodeChunkPlan(itemCount: itemCount, chunkCount: chunkCount)
         let results = LockedIndexedResults<[T]?>(count: chunkCount)
         DispatchQueue.concurrentPerform(iterations: chunkCount) { chunkIndex in
-            let lower = chunkIndex * chunkSize
-            let upper = min(lower + chunkSize, itemCount)
-            results.store(decode(lower ..< upper), at: chunkIndex)
+            results.store(decode(plan.range(at: chunkIndex)), at: chunkIndex)
         }
         var combined: [T] = []
         combined.reserveCapacity(itemCount)
