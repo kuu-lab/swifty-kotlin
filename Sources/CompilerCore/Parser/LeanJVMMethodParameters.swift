@@ -4,14 +4,17 @@ package enum LeanJVMMethodParameters {
         case unavailable
     }
 
-    package static func encode(
-        _ parameters: [JVMMethodParameter],
+    /// Project scalar fields without importing backend IR or copying parameter rows.
+    package static func encode<Parameter>(
+        _ parameters: [Parameter],
+        name: (Parameter) -> String,
+        access: (Parameter) -> UInt16,
         internName: (String) throws -> UInt16
     ) throws -> [UInt8] {
         var nameBytes: [UInt8] = []
         for parameter in parameters {
             // 0xff cannot occur in UTF-8, even when the name contains U+0000.
-            nameBytes.append(contentsOf: parameter.name.utf8)
+            nameBytes.append(contentsOf: name(parameter).utf8)
             nameBytes.append(0xff)
         }
         guard let plan = LeanParser.runScan(
@@ -24,8 +27,8 @@ package enum LeanJVMMethodParameters {
         guard plan.validity.count == parameters.count else { throw Failure.unavailable }
 
         let pairs = try zip(parameters, plan.validity).map { parameter, valid in
-            let index = valid == 1 ? try internName(parameter.name) : 0
-            return UInt64(index) << 16 | UInt64(parameter.access)
+            let index = valid == 1 ? try internName(name(parameter)) : 0
+            return UInt64(index) << 16 | UInt64(access(parameter))
         }
         guard let result = LeanParser.runScan(
             JVMMethodParameterEncodingInput(pairs: pairs),
