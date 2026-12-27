@@ -146,4 +146,68 @@ struct LambdaClosureCapturePrefixTests {
         #expect(LambdaClosureConversionPass().shouldRun(module: module, ctx: ctx))
     }
 }
+extension CoroutineCapturePrefixTests {
+    @Test(arguments: ["opaque", "empty", "packed", "adapter"], [false, true])
+    func boxedLauncherEnvironmentRetainsEntryAndCaptureValues(mode: String, scoped: Bool) throws {
+        let fixture = makeKIRDirectLoweringFixture()
+        let arena = fixture.kirArena
+        let type = fixture.types.intType
+        let caller = defineSemanticSymbol(in: fixture, kind: .function, fqName: ["caller"])
+        let callable = defineSemanticSymbol(in: fixture, kind: .function, fqName: ["callable"])
+        let name = fixture.interner.intern(mode == "adapter" ? "kk_function_value_adapter_fixture" : "callable")
+        let block = arena.appendTemporary(type: type)
+        let receiver = arena.appendExpr(.intLiteral(19), type: type)
+        let zero = arena.appendExpr(.intLiteral(0), type: type)
+        let captures = [arena.appendExpr(.intLiteral(41), type: type), arena.appendExpr(.intLiteral(82), type: type)]
+        let result = arena.appendTemporary(type: type), thrown = arena.appendTemporary(type: fixture.types.nullableAnyType)
+        if mode != "opaque" {
+            arena.callableValueInfoByExprID[block] = KIRCallableValueInfo(
+                symbol: callable, callee: name, captureArguments: mode == "empty" ? [] : captures, hasClosureParam: true
+            )
+        }
+        func runtime(_ operation: String) -> InternedString {
+            LoweringTestRuntime.callee(operation, interner: fixture.interner)
+        }
+        let callee = runtime(scoped ? "coroutine_scope_async" : "produce_launch")
+        let arguments = scoped ? [receiver, zero, zero, block] : [receiver, block]
+        let main = KIRFunction(symbol: caller, name: fixture.interner.intern("caller"), params: [], returnType: type,
+                               body: [.call(callee: callee, arguments: arguments, result: result,
+                                            canThrow: true, thrownResult: thrown), .returnValue(result)],
+                               isSuspend: false, isInline: false)
+        let callback = KIRFunction(symbol: callable, name: name, params: [], returnType: fixture.types.unitType,
+                                   body: [.returnUnit], isSuspend: false, isInline: false)
+        let ids = [main, callback].map { arena.appendDecl(.function($0)) }
+        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: ids)], arena: arena)
+        let ctx = makeKIRContext(moduleName: "BoxedLauncherEnvironment", interner: fixture.interner, sema: fixture.sema)
+        try CoroutineLoweringPass().run(module: module, ctx: ctx)
+        #expect(!ctx.diagnostics.hasError)
+        let lowered = try #require(arena.function(for: caller))
+        let calls = kirCalls(in: lowered.body)
+        let launch = try #require(calls.first { $0.callee == callee && $0.result == result })
+        try #require(launch.arguments.count == (scoped ? 5 : 3))
+        #expect(launch.arguments.first == receiver && launch.canThrow && launch.thrownResult == thrown)
+        let entry = launch.arguments[scoped ? 3 : 1], env = try #require(launch.arguments.last)
+        let opaque = mode == "opaque" || (scoped && mode == "adapter")
+        if opaque {
+            #expect(entry == block)
+        } else {
+            #expect(lowered.body[..<launch.index].contains(.constValue(result: entry, value: .symbolRef(callable))))
+        }
+        let stores = calls.filter { $0.callee == runtime("array_set") && $0.arguments.first == env }
+        if opaque || mode == "empty" {
+            #expect(arena.expr(env) == .intLiteral(0))
+            #expect(stores.isEmpty)
+            #expect(lowered.body[..<launch.index].contains(.constValue(result: env, value: .intLiteral(0))))
+        } else {
+            let allocation = try #require(calls.first { $0.callee == runtime("object_new") && $0.result == env })
+            try #require(allocation.arguments.count == 2 && stores.allSatisfy { $0.arguments.count == 3 })
+            #expect(arena.expr(allocation.arguments[0]) == .intLiteral(Int64(2 + captures.count)))
+            #expect(arena.expr(allocation.arguments[1]) == .intLiteral(0))
+            #expect(stores.map { $0.arguments[2] } == captures)
+            #expect(stores.map { arena.expr($0.arguments[1]) } == [.intLiteral(2), .intLiteral(3)])
+            #expect(stores.allSatisfy { allocation.index < $0.index && $0.index < launch.index })
+        }
+    }
+}
+
 #endif
