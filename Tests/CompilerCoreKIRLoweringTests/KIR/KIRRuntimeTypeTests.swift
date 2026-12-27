@@ -126,6 +126,53 @@ struct TypeParameterCastErasureTests {
         #expect(containsNullAssert(in: fnBody))
     }
 
+    @Test(arguments: [false, true], [false, true])
+    func uncheckedCastKeepsDirectAndDefinitelyNonNullTargetsDistinct(dnn: Bool, isSafe: Bool) throws {
+        let fixture = makeKIRDirectLoweringFixture()
+        let range = makeRange()
+        let symbol = defineSemanticSymbol(
+            in: fixture, kind: .typeParameter, fqName: ["probe", "T"]
+        )
+        let parameter = fixture.types.make(.typeParam(TypeParamType(symbol: symbol, nullability: .nullable)))
+        let target = dnn ? fixture.types.make(.intersection([parameter, fixture.types.anyType])) : parameter
+        if dnn {
+            #expect(kirDefinitelyNotNullTypeParameter(of: target, sema: fixture.sema) == parameter)
+        }
+        let typeRef = fixture.astArena.appendTypeRef(
+            .named(path: [fixture.interner.intern("T")], args: [], nullable: false)
+        )
+        let operand = appendTypedExpr(.nullLiteral(range), type: fixture.types.nullableAnyType, fixture: fixture)
+        let resultType = isSafe ? fixture.types.nullableAnyType : target
+        let cast = appendTypedExpr(
+            .asCast(expr: operand, type: typeRef, isSafe: isSafe, range: range),
+            type: resultType, fixture: fixture
+        )
+        fixture.bindings.bindCastTargetType(cast, type: target)
+        var instructions: [KIRInstruction] = []
+        let result = fixture.driver.exprLowerer.lowerAsCastExpr(
+            exprToCast: operand, typeRefID: typeRef, isSafe: isSafe,
+            exprID: cast, boundType: resultType,
+            ast: fixture.ast, sema: fixture.sema, arena: fixture.kirArena,
+            interner: fixture.interner, propertyConstantInitializers: [:],
+            instructions: &instructions
+        )
+        let last = try #require(instructions.last)
+        if dnn, !isSafe {
+            guard case let .nullAssert(_, actualResult) = last else {
+                Issue.record("A checked definitely-non-null cast must assert nullability")
+                return
+            }
+            #expect(actualResult == result)
+        } else {
+            guard case let .copy(_, actualResult) = last else {
+                Issue.record("A nullable or safe erased cast must keep its value")
+                return
+            }
+            #expect(actualResult == result)
+        }
+        #expect(fixture.kirArena.exprType(result) == resultType)
+    }
+
     @Test
     func definitelyNotNullArgumentUsesNullAssertion() throws {
         let source = """
