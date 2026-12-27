@@ -7,23 +7,28 @@ extension CallTypeChecker {
         memberLookupType: TypeID,
         requiresInlineOnlyRemove: Bool
     ) {
+        func unaryReceiverSymbol(for candidate: SymbolID) -> SemanticSymbol? {
+            guard let candidateSymbol = request.sema.symbols.symbol(candidate),
+                  candidateSymbol.kind == .function,
+                  (!candidateSymbol.flags.contains(.synthetic)
+                      || request.sema.symbols.isSourceBackedSymbol(candidate)),
+                  let signature = request.sema.symbols.functionSignature(for: candidate),
+                  signature.parameterTypes.count == 1,
+                  let receiver = signature.receiverType,
+                  let receiverSymbol = driver.helpers.nominalSymbol(of: receiver, types: request.sema.types),
+                  let symbol = request.sema.symbols.symbol(receiverSymbol)
+            else {
+                return nil
+            }
+            return symbol
+        }
+
         if request.calleeName == request.knownNames.remove,
            ReceiverClassifier(sema: request.sema, interner: request.interner).isMutableMapType(memberLookupType),
            request.args.count == 1
         {
             let mutableMapRemoveCandidates = request.sema.symbols.lookupByShortName(request.calleeName).filter { candidate in
-                guard let candidateSymbol = request.sema.symbols.symbol(candidate),
-                      candidateSymbol.kind == .function,
-                      (!candidateSymbol.flags.contains(.synthetic)
-                          || request.sema.symbols.isSourceBackedSymbol(candidate)),
-                      let signature = request.sema.symbols.functionSignature(for: candidate),
-                      signature.parameterTypes.count == 1,
-                      let receiver = signature.receiverType,
-                      let receiverSymbol = driver.helpers.nominalSymbol(of: receiver, types: request.sema.types),
-                      let symbol = request.sema.symbols.symbol(receiverSymbol)
-                else {
-                    return false
-                }
+                guard let symbol = unaryReceiverSymbol(for: candidate) else { return false }
                 let acceptsRemove = !requiresInlineOnlyRemove
                     || request.sema.symbols.annotations(for: candidate).contains {
                         KnownCompilerAnnotation.inlineOnly.matches($0.annotationFQName)
@@ -58,18 +63,7 @@ extension CallTypeChecker {
            request.args.count == 1
         {
             let mapGetValueCandidates = request.sema.symbols.lookupByShortName(request.calleeName).filter { candidate in
-                guard let candidateSymbol = request.sema.symbols.symbol(candidate),
-                      candidateSymbol.kind == .function,
-                      (!candidateSymbol.flags.contains(.synthetic)
-                          || request.sema.symbols.isSourceBackedSymbol(candidate)),
-                      let signature = request.sema.symbols.functionSignature(for: candidate),
-                      signature.parameterTypes.count == 1,
-                      let receiver = signature.receiverType,
-                      let receiverSymbol = driver.helpers.nominalSymbol(of: receiver, types: request.sema.types),
-                      let symbol = request.sema.symbols.symbol(receiverSymbol)
-                else {
-                    return false
-                }
+                guard let symbol = unaryReceiverSymbol(for: candidate) else { return false }
                 return symbol.fqName == request.knownNames.kotlinCollectionsMapFQName
             }
             if !mapGetValueCandidates.isEmpty {
@@ -233,9 +227,6 @@ extension CallTypeChecker {
                         sema: request.sema,
                         interner: request.interner
                     )
-                    if !companionCandidates.isEmpty {
-                        selectedCompanionReceiverType = companionTypeForExtensionLookup
-                    }
                 }
                 if companionCandidates.isEmpty {
                     companionCandidates = collectDispatchReceiverMemberExtensionCandidates(
@@ -243,9 +234,6 @@ extension CallTypeChecker {
                         extensionReceiverType: companionTypeForExtensionLookup,
                         ctx: request.ctx
                     )
-                    if !companionCandidates.isEmpty {
-                        selectedCompanionReceiverType = companionTypeForExtensionLookup
-                    }
                 }
                 if companionCandidates.isEmpty,
                    let ownerReceiverType = companionExtensionReceiverType
