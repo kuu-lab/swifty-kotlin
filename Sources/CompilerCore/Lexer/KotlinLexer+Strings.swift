@@ -311,7 +311,28 @@ extension KotlinLexer {
                         continue
                     }
                     tokens.append(contentsOf: scanned)
+                    // The gap lexer may have consumed a whole multi-dollar string
+                    // whose quote is the Lean scanner's paused event.
+                    if offset >= event.end, isLast, !outcome.terminal,
+                       !stoppedForUnavailableScanner,
+                       let opener = scanned.first, let closer = scanned.last,
+                       opener.range.start.offset <= event.start,
+                       opener.range.end.offset == event.end,
+                       closer.kind == opener.kind,
+                       closer.range.start.offset >= opener.range.end.offset,
+                       closer.range.end.offset == offset
+                    {
+                        switch (event.type, opener.kind) {
+                        case (5, .multiDollarStringQuote(let width)), (6, .multiDollarRawStringQuote(let width)):
+                            if width >= 2, event.start - opener.range.start.offset == width {
+                                resume = true
+                            }
+                        default: break
+                        }
+                        if resume { break }
+                    }
                 }
+                if resume { break }
                 guard offset == event.start else { return nil }
 
                 switch event.type {

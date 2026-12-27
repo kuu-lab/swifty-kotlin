@@ -168,6 +168,41 @@ struct UnicodeByteScanLeanTests {
         print("ASCII character literal: \(nanoseconds(productionASCIIUTF8Time) / Double(iterations)) ns/call")
         print("Multibyte character literal: \(nanoseconds(leanUTF8Time) / Double(iterations)) ns/call")
     }
+
+    @Test(arguments: [0, 8])
+    func templateReplayRetainsNestedMultiDollarStrings(depth: Int) {
+        for (prefix, raw, wrapped) in [("", false, false), ("", true, false), ("$$", false, false),
+                                        ("$$", true, false), ("$$$$", false, true), ("$$$$", true, true)]
+        {
+            let delimiter = raw ? "\"\"\"" : "\""
+            let opener = prefix + delimiter
+            let body = "a}b"
+            let head = wrapped ? "{ " : ""
+            let tail = wrapped ? " } " : ""
+            let expression = head + opener + body + delimiter + tail
+            let lexer = makeLexer(Data((expression + "}x").utf8))
+            lexer.templateExpressionNestingDepth = depth
+            let result = lexer.scanTemplateExpression()
+            let quote: TokenKind = prefix.isEmpty ? (raw ? .rawStringQuote : .stringQuote)
+                : (raw ? .multiDollarRawStringQuote(dollarCount: prefix.utf8.count) : .multiDollarStringQuote(dollarCount: prefix.utf8.count))
+            let innerKinds: [TokenKind] = [quote, .stringSegment(lexer.interner.intern(body)), quote]
+            let expectedKinds: [TokenKind] = wrapped ? [.symbol(.lBrace)] + innerKinds + [.symbol(.rBrace)] : innerKinds
+            #expect(result.tokens.map(\.kind) == expectedKinds)
+            let inner = result.tokens.dropFirst(wrapped ? 1 : 0).prefix(3)
+            let start = head.utf8.count
+            let bodyStart = start + opener.utf8.count
+            let closeStart = bodyStart + body.utf8.count
+            #expect(inner.map(\.range) == [lexer.makeRange(start: start, end: bodyStart),
+                                            lexer.makeRange(start: bodyStart, end: closeStart),
+                                            lexer.makeRange(start: closeStart, end: closeStart + delimiter.utf8.count)])
+            #expect(inner.first?.leadingTrivia == (wrapped ? [.spaces(1)] : []))
+            #expect(result.closeRange == lexer.makeRange(start: expression.utf8.count, end: expression.utf8.count + 1))
+            #expect(lexer.offset == expression.utf8.count + 1)
+            #expect(lexer.lexAll().map(\.kind) == [.identifier(lexer.interner.intern("x")), .eof])
+            #expect(lexer.diagnostics.diagnostics.isEmpty)
+        }
+    }
+
 }
 
 private struct LexerRun {
