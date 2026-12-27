@@ -1047,23 +1047,13 @@ public final class TypeSystem {
         }
         var resolved: [SymbolID: TypeID] = [:]
         for (symbolicArg, concreteArg) in zip(symbolicSupertypeArgs, supertypeArgs) {
-            let symbolicType: TypeID?
-            switch symbolicArg {
-            case let .invariant(t), let .out(t), let .in(t): symbolicType = t
-            case .star: symbolicType = nil
-            }
-            guard let symbolicType,
+            guard let symbolicType = symbolicArg.projectionComponents.type,
                   case let .typeParam(tp) = kind(of: symbolicType),
                   subtypeParams.contains(tp.symbol)
             else {
                 continue
             }
-            let concreteType: TypeID?
-            switch concreteArg {
-            case let .invariant(t), let .out(t), let .in(t): concreteType = t
-            case .star: concreteType = nil
-            }
-            guard let concreteType else { continue }
+            guard let concreteType = concreteArg.projectionComponents.type else { continue }
             resolved[tp.symbol] = concreteType
         }
         guard !resolved.isEmpty else { return nil }
