@@ -789,13 +789,7 @@ extension DataFlowSemaPhase {
                            let binding = lazyLoaderState.indexedBindingsBySymbol[symbol]
                         {
                             self.applyImportedEnumSyntheticMembers(
-                                work: LibraryImportDeferredWork(
-                                    pendingSupertypeEdges: [],
-                                    importedBindings: [binding],
-                                    lazyLoaderState: nil,
-                                    stdlibModuleName: nil,
-                                    klibModules: []
-                                ),
+                                bindings: [binding],
                                 symbols: symbols,
                                 types: types,
                                 interner: interner,
@@ -1369,15 +1363,8 @@ extension DataFlowSemaPhase {
                 !$0.isStdlibArtifact && $0.record.kind == .enumClass
             }
             if !importedEnumBindings.isEmpty {
-                let importedEnumWork = LibraryImportDeferredWork(
-                    pendingSupertypeEdges: [],
-                    importedBindings: importedEnumBindings,
-                    lazyLoaderState: nil,
-                    stdlibModuleName: nil,
-                    klibModules: []
-                )
                 applyImportedEnumSyntheticMembers(
-                    work: importedEnumWork,
+                    bindings: importedEnumBindings,
                     symbols: symbols,
                     types: types,
                     interner: interner,
@@ -1494,15 +1481,8 @@ extension DataFlowSemaPhase {
             indexedBindingsBySymbol: indexedBindingsBySymbol
         )
 
-        let singleBindingWork = LibraryImportDeferredWork(
-            pendingSupertypeEdges: [],
-            importedBindings: [binding],
-            lazyLoaderState: nil,
-            stdlibModuleName: nil,
-            klibModules: []
-        )
         applyImportedObjectAndCompanionInitializerSymbols(
-            work: singleBindingWork,
+            bindings: [binding],
             symbols: symbols,
             types: types,
             interner: interner
@@ -1525,7 +1505,7 @@ extension DataFlowSemaPhase {
         // see source-backed enums; the deferred-work retry applies them then.
         if binding.record.kind == .enumClass, bundledIndexReady {
             applyImportedEnumSyntheticMembers(
-                work: singleBindingWork,
+                bindings: [binding],
                 symbols: symbols,
                 types: types,
                 interner: interner,
@@ -1572,13 +1552,7 @@ extension DataFlowSemaPhase {
                 }
                 if binding.record.kind == .enumClass {
                     applyImportedEnumSyntheticMembers(
-                        work: LibraryImportDeferredWork(
-                            pendingSupertypeEdges: [],
-                            importedBindings: [binding],
-                            lazyLoaderState: nil,
-                            stdlibModuleName: nil,
-                            klibModules: []
-                        ),
+                        bindings: [binding],
                         symbols: symbols,
                         types: types,
                         interner: interner,
@@ -1663,7 +1637,7 @@ extension DataFlowSemaPhase {
         }
 
         applyImportedObjectAndCompanionInitializerSymbols(
-            work: work,
+            bindings: work.importedBindings,
             symbols: symbols,
             types: types,
             interner: interner
@@ -1687,7 +1661,7 @@ extension DataFlowSemaPhase {
         }
 
         applyImportedEnumSyntheticMembers(
-            work: work,
+            bindings: work.importedBindings,
             symbols: symbols,
             types: types,
             interner: interner,
@@ -1696,7 +1670,7 @@ extension DataFlowSemaPhase {
     }
 
     private func applyImportedEnumSyntheticMembers(
-        work: LibraryImportDeferredWork,
+        bindings: @autoclosure () -> [ImportedLibraryBinding],
         symbols: SymbolTable,
         types: TypeSystem,
         interner: StringInterner,
@@ -1714,7 +1688,7 @@ extension DataFlowSemaPhase {
             interner.intern("Array"),
         ])
 
-        for binding in work.importedBindings where binding.record.kind == .enumClass {
+        for binding in bindings() where binding.record.kind == .enumClass {
             let enumSymbol = binding.symbol
             let enumFQName = binding.record.fqName
             let enumType = types.make(.classType(ClassType(
@@ -2244,12 +2218,12 @@ extension DataFlowSemaPhase {
     }
 
     private func applyImportedObjectAndCompanionInitializerSymbols(
-        work: LibraryImportDeferredWork,
+        bindings: [ImportedLibraryBinding],
         symbols: SymbolTable,
         types: TypeSystem,
         interner: StringInterner
     ) {
-        for binding in work.importedBindings where isNominalLayoutTargetSymbol(binding.record.kind) {
+        for binding in bindings where isNominalLayoutTargetSymbol(binding.record.kind) {
             applyImportedInitializerShells(
                 record: binding.record,
                 symbol: binding.symbol,
