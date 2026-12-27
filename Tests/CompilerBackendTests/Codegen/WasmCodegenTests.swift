@@ -3688,6 +3688,8 @@ struct WasmCodegenTests {
         let mainSymbol = SymbolID(rawValue: 1)
         let toStrSymbol = SymbolID(rawValue: 2)
         let eqSymbol = SymbolID(rawValue: 3)
+        let throwingHashSymbol = SymbolID(rawValue: 4)
+        let laterHashSymbol = SymbolID(rawValue: 5)
         func e(_ kind: KIRExprKind = .unit) -> KIRExprID { arena.appendExpr(kind) }
         var toStrBody: [KIRInstruction] = []
         let s = e()
@@ -3697,16 +3699,33 @@ struct WasmCodegenTests {
         let one = e()
         eqBody.append(.constValue(result: one, value: .intLiteral(1)))
         eqBody.append(.returnValue(one))
+        let hashReceiver = KIRParameter(symbol: SymbolID(rawValue: 13), type: TypeID(rawValue: 0))
+        let receiver = e(.symbolRef(hashReceiver.symbol))
+        let firstMessage = e()
+        let firstHashBody: [KIRInstruction] = [
+            .constValue(result: firstMessage, value: .stringLiteral(interner.intern("hash first"))),
+            .call(callee: interner.intern("__kk_println_raw"), arguments: [firstMessage],
+                  result: nil, canThrow: false),
+            .rethrow(value: receiver),
+        ]
+        let laterMessage = e(), laterResult = e()
+        let laterHashBody: [KIRInstruction] = [
+            .constValue(result: laterMessage, value: .stringLiteral(interner.intern("hash later"))),
+            .call(callee: interner.intern("__kk_println_raw"), arguments: [laterMessage],
+                  result: nil, canThrow: false),
+            .constValue(result: laterResult, value: .intLiteral(11)),
+            .returnValue(laterResult),
+        ]
         var body: [KIRInstruction] = []
         func const(_ v: Int64) -> KIRExprID {
             let id = e()
             body.append(.constValue(result: id, value: .intLiteral(v)))
             return id
         }
-        func call(_ name: String, _ args: [KIRExprID], result: KIRExprID? = nil) {
+        func call(_ name: String, _ args: [KIRExprID], result: KIRExprID? = nil, thrown: KIRExprID? = nil) {
             body.append(.call(symbol: nil, callee: interner.intern(name),
                               arguments: args, result: result,
-                              canThrow: false, thrownResult: nil))
+                              canThrow: thrown != nil, thrownResult: thrown))
         }
         let obj = e(), str = e(), eqRes = e()
         let toStrRef = e(), eqRef = e()
@@ -3720,6 +3739,40 @@ struct WasmCodegenTests {
         call("kk_any_member_equals", [obj, const(7)], result: eqRes)
         call("kk_any_to_string", [eqRes], result: str)
         call("__kk_println_raw", [str])
+
+        let first = e(), later = e()
+        call("__kk_illegal_state_exception_new", [], result: first)
+        call("kk_object_new", [const(4), const(4242)], result: later)
+        call("kk_object_register_hashcode_override", [first, e(.symbolRef(throwingHashSymbol))])
+        call("kk_object_register_hashcode_override", [later, e(.symbolRef(laterHashSymbol))])
+        func array(_ elements: [KIRExprID]) -> KIRExprID {
+            let result = e()
+            call("kk_array_new", [const(Int64(elements.count))], result: result)
+            for (index, element) in elements.enumerated() {
+                call("kk_array_set", [result, const(Int64(index)), element])
+            }
+            return result
+        }
+        func checkHash(_ collection: KIRExprID) {
+            let result = e(), thrown = e(), same = e(), text = e()
+            call("__kk_wasm_collection_hash", [collection], result: result, thrown: thrown)
+            call("kk_op_eq", [thrown, first], result: same)
+            call("kk_any_to_string", [same], result: text)
+            call("__kk_println_raw", [text])
+            call("kk_op_eq", [result, const(0)], result: same)
+            call("kk_any_to_string", [same], result: text)
+            call("__kk_println_raw", [text])
+        }
+        for factory in ["__kk_list_of", "__kk_set_of"] {
+            let collection = e()
+            call(factory, [array([first, later]), const(2)], result: collection)
+            checkHash(collection)
+        }
+        for (key, value) in [(first, later), (later, first)] {
+            let map = e()
+            call("__kk_map_of", [array([key]), array([value]), const(1)], result: map)
+            checkHash(map)
+        }
         body.append(.returnUnit)
         let decls = [
             arena.appendDecl(.function(
@@ -3742,6 +3795,12 @@ struct WasmCodegenTests {
                     body: eqBody
                 )
             )),
+            arena.appendDecl(.function(makeFunction(
+                symbol: throwingHashSymbol, name: "hashFirst", params: [hashReceiver], body: firstHashBody
+            ))),
+            arena.appendDecl(.function(makeFunction(
+                symbol: laterHashSymbol, name: "hashLater", params: [hashReceiver], body: laterHashBody
+            ))),
         ]
         let module = KIRModule(
             files: [KIRFile(fileID: FileID(rawValue: 0), decls: decls)],
@@ -3749,7 +3808,8 @@ struct WasmCodegenTests {
         )
         let run = try runUnderNode(try emit(module, entry: mainSymbol))
         #expect(run?.status == 0)
-        #expect(run?.stdout == "OVR\n1\n")
+        #expect(run?.stdout == "OVR\n1\n" + String(repeating: "hash first\n1\n1\n", count: 3) +
+                "hash later\nhash first\n1\n1\n")
     }
 
     @Test

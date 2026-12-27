@@ -1076,6 +1076,14 @@ extension WasmRuntimeHelpers {
         func pushElemHash(_ fromVals: Bool) {
             pushElemLoad(fromVals)
             emitHelperCall(&code, ctx: ctx, "__kk_wasm_elem_hash", 1)
+            // A user hashCode override may throw. Return before any later
+            // element (including a map value) can replace that exception.
+            code.globalGet(ctx.thrownGlobal)
+            code.i64Truthy()
+            code.openIf()
+            code.i64Const(0)
+            code.op(WasmOpcode.return)
+            code.end()
         }
         code.localGet(tidL)
         code.i64Const(L.listTypeID)
