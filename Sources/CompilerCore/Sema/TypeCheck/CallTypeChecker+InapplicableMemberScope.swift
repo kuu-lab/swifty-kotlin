@@ -1,10 +1,4 @@
 extension CallTypeChecker {
-    private enum MemberInputApplicability {
-        case applicable
-        case inapplicable
-        case deferred
-    }
-
     func scopeCallCandidatesAfterInapplicableMembers(
         named name: InternedString,
         args: [CallArgument],
@@ -108,15 +102,10 @@ extension CallTypeChecker {
         var receiver = receiverEntries[seed.receiver].type
         var excludedOrder = seed.excluded
         while true {
-            let applicability = closedMemberInputApplicability(
+            let verdict = closedMemberInputApplicability(
                 members, args: args, range: range, explicitTypeArgs: explicitTypeArgs,
                 receiverType: receiver, name: name, ctx: ctx, locals: locals
             )
-            let verdict: MemberApplicabilityScopeVerdict = switch applicability {
-            case .applicable: .applicable
-            case .inapplicable: .inapplicable
-            case .deferred: .deferred
-            }
             let afterProbe = LeanParser.memberApplicabilityScopeAfterProbe(
                 verdict: verdict,
                 original: original.map(rawWord),
@@ -259,7 +248,7 @@ extension CallTypeChecker {
     private func closedMemberInputApplicability(
         _ candidates: [SymbolID], args: [CallArgument], range: SourceRange, explicitTypeArgs: [TypeID],
         receiverType: TypeID, name: InternedString, ctx: TypeInferenceContext, locals: LocalBindings
-    ) -> MemberInputApplicability {
+    ) -> MemberApplicabilityScopeVerdict {
         let sema = ctx.sema
         let arityCompatible = candidates.filter { candidate in
             guard let signature = sema.symbols.functionSignature(for: candidate) else { return false }
