@@ -710,6 +710,66 @@ private fun caseCodegenCollectionAndIterableToMutableListReturnIndependentCopies
     println(iterableCopy)
 }
 
+private fun caseIterableToListSmallCollectionDispatch() {
+    for (listReceiver in listOf(false, true)) {
+        for (reportedSize in listOf(0, 1, -1)) {
+            for (emptyBacking in listOf(false, true)) {
+                val trace = mutableListOf<String>()
+                val backing = if (emptyBacking) emptyList<String?>() else listOf(null, "later")
+                val source: Iterable<String?> = if (listReceiver) {
+                    object : List<String?> by backing {
+                        override val size: Int
+                            get() {
+                                trace.add("size")
+                                if (reportedSize == -1) error("size failed")
+                                return reportedSize
+                            }
+                        override fun get(index: Int): String? {
+                            trace.add("get:$index")
+                            return backing[index]
+                        }
+                        override fun iterator(): Iterator<String?> {
+                            trace.add("iterator")
+                            return backing.iterator()
+                        }
+                    }
+                } else {
+                    object : Collection<String?> by backing {
+                        override val size: Int
+                            get() {
+                                trace.add("size")
+                                if (reportedSize == -1) error("size failed")
+                                return reportedSize
+                            }
+                        override fun iterator(): Iterator<String?> {
+                            trace.add("iterator")
+                            return backing.iterator()
+                        }
+                    }
+                }
+                try {
+                    println(source.toList())
+                } catch (_: NoSuchElementException) {
+                    println("iterator exhausted")
+                } catch (_: IndexOutOfBoundsException) {
+                    println("index bounds")
+                } catch (failure: IllegalStateException) {
+                    println(failure.message)
+                }
+                println(trace)
+            }
+        }
+    }
+    for (backing in listOf(mutableListOf<String?>(), mutableListOf<String?>(null), mutableListOf<String?>("a", "b"))) {
+        var iterators = 0
+        val source: Iterable<String?> = Iterable { iterators++; backing.iterator() }
+        val result = source.toList()
+        backing.clear()
+        println(result)
+        println(iterators)
+    }
+}
+
 private fun caseCodegenCollectionToListCopiesListAndSetReceivers() {
     val sourceList = listOf(1, 2, 3)
     val copiedList = sourceList.toList()
@@ -7484,6 +7544,8 @@ fun main() {
     caseCodegenCollectionAndIterableToMutableListReturnIndependentCopies()
     println("[codegen_collection_to_list_copies_list_and_set_receivers]")
     caseCodegenCollectionToListCopiesListAndSetReceivers()
+    println("[iterable_to_list_small_collection_dispatch]")
+    caseIterableToListSmallCollectionDispatch()
     println("[codegen_collection_to_typed_array_copies_list_and_set_receivers]")
     caseCodegenCollectionToTypedArrayCopiesListAndSetReceivers()
     println("[codegen_iterable_to_mutable_set_deduplicates_and_returns_independent_copy]")
