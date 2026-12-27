@@ -523,6 +523,12 @@ extension LambdaLowerer {
     ) -> KIRExprID {
         let boundType = sema.bindings.exprTypes[exprID]
 
+        // Structural-only: keep each lookup at its original use site.
+        func structuralFunctionType(_ type: TypeID?) -> FunctionType? {
+            guard let type, case let .functionType(function) = sema.types.kind(of: type) else { return nil }
+            return function
+        }
+
         if !sema.bindings.isSamConversion(exprID),
            let interfaceSymbol = sema.bindings.identifierSymbol(for: exprID),
            let interface = sema.symbols.symbol(interfaceSymbol),
@@ -593,11 +599,7 @@ extension LambdaLowerer {
             sema: sema
         )
         let existingBinding = sema.bindings.callableReferenceBinding(for: exprID)
-        let referenceFunctionType = (sema.bindings.samUnderlyingFunctionType(for: exprID) ?? boundType).flatMap {
-            type -> FunctionType? in
-            guard case let .functionType(function) = sema.types.kind(of: type) else { return nil }
-            return function
-        }
+        let referenceFunctionType = structuralFunctionType(sema.bindings.samUnderlyingFunctionType(for: exprID) ?? boundType)
         let receiverType = isUnbound
             ? (referenceFunctionType?.receiver ?? referenceFunctionType?.params.first)
             : receiverExpr.flatMap { sema.bindings.exprType(for: $0) }
@@ -946,10 +948,7 @@ extension LambdaLowerer {
             callTargetName = thunk.name
         }
 
-        let reifiedFunctionType = (sema.bindings.samUnderlyingFunctionType(for: exprID) ?? boundType).flatMap { type -> FunctionType? in
-            guard case let .functionType(function) = sema.types.kind(of: type) else { return nil }
-            return function
-        }
+        let reifiedFunctionType = structuralFunctionType(sema.bindings.samUnderlyingFunctionType(for: exprID) ?? boundType)
         let reifiedTargetSymbol = sema.bindings.callableRefKind(for: exprID) == .propertyRef
             ? callableReferenceBinding?.chosenCallee ?? targetSymbol
             : targetSymbol
@@ -990,6 +989,33 @@ extension LambdaLowerer {
             callTargetName = reifiedThunk.name
         }
 
+        func makeReferenceAdapter(
+            target: SymbolID,
+            binding: CallBinding,
+            captures: [KIRExprID],
+            functionType: FunctionType,
+            needsHOFWrapper: Bool
+        ) -> (symbol: SymbolID, name: InternedString) {
+            let localCaptureCount = driver.ctx.localValue(for: target)
+                .flatMap { driver.ctx.callableValueInfo(for: $0)?.captureArguments.count } ?? 0
+            return lowerCallableReferenceAdapter(
+                exprID,
+                targetSymbol: target,
+                binding: binding,
+                isUnbound: isUnbound,
+                captureArguments: captures,
+                localCaptureCount: localCaptureCount,
+                needsHOFWrapper: needsHOFWrapper,
+                memberName: memberName,
+                functionType: functionType,
+                ast: ast,
+                sema: sema,
+                arena: arena,
+                interner: interner,
+                propertyConstantInitializers: propertyConstantInitializers
+            )
+        }
+
         // BUG-048: A callable reference in SAM-conversion position must become an
         // object implementing the functional interface (with an itable entry), the
         // same way a SAM-converted lambda literal does.  Lowering it as a bare
@@ -1000,23 +1026,10 @@ extension LambdaLowerer {
                let functionTypeID = sema.bindings.samUnderlyingFunctionType(for: exprID),
                case let .functionType(functionType) = sema.types.kind(of: functionTypeID)
             {
-                let localCaptureCount = driver.ctx.localValue(for: callTargetSymbol)
-                    .flatMap { driver.ctx.callableValueInfo(for: $0)?.captureArguments.count } ?? 0
-                let adapter = lowerCallableReferenceAdapter(
-                    exprID,
-                    targetSymbol: callTargetSymbol,
-                    binding: callableReferenceBinding,
-                    isUnbound: isUnbound,
-                    captureArguments: captureArguments,
-                    localCaptureCount: localCaptureCount,
-                    needsHOFWrapper: false,
-                    memberName: memberName,
-                    functionType: functionType,
-                    ast: ast,
-                    sema: sema,
-                    arena: arena,
-                    interner: interner,
-                    propertyConstantInitializers: propertyConstantInitializers)
+                let adapter = makeReferenceAdapter(
+                    target: callTargetSymbol, binding: callableReferenceBinding,
+                    captures: captureArguments, functionType: functionType, needsHOFWrapper: false
+                )
                 samTarget = (adapter.symbol, adapter.name, false)
             } else {
                 samTarget = (callTargetSymbol, callTargetName, reifiedThunk != nil)
@@ -1116,38 +1129,19 @@ extension LambdaLowerer {
         if let callTargetSymbol,
            let callableReferenceBinding,
            callableReferenceBinding.isCallableReferenceAdapter,
-           let functionType = (sema.bindings.samUnderlyingFunctionType(for: exprID) ?? boundType).flatMap({ typeID -> FunctionType? in
-               guard case let .functionType(function) = sema.types.kind(of: typeID) else { return nil }
-               return function
-           })
+           let functionType = structuralFunctionType(sema.bindings.samUnderlyingFunctionType(for: exprID) ?? boundType)
         {
-            let localCaptureCount = driver.ctx.localValue(for: callTargetSymbol)
-                .flatMap { driver.ctx.callableValueInfo(for: $0)?.captureArguments.count } ?? 0
-            let adapter = lowerCallableReferenceAdapter(
-                exprID,
-                targetSymbol: callTargetSymbol,
-                binding: callableReferenceBinding,
-                isUnbound: isUnbound,
-                captureArguments: captureArguments,
-                localCaptureCount: localCaptureCount,
-                needsHOFWrapper: needsHOFWrapper,
-                memberName: memberName,
-                functionType: functionType,
-                ast: ast,
-                sema: sema,
-                arena: arena,
-                interner: interner,
-                propertyConstantInitializers: propertyConstantInitializers)
+            let adapter = makeReferenceAdapter(
+                target: callTargetSymbol, binding: callableReferenceBinding,
+                captures: captureArguments, functionType: functionType, needsHOFWrapper: needsHOFWrapper
+            )
             callableSymbol = adapter.symbol
             callableName = adapter.name
         } else if let callTargetSymbol, isConstructorTarget {
             callableSymbol = driver.ctx.syntheticLambdaSymbol(for: exprID)
             callableName = syntheticLambdaName(for: exprID, interner: interner)
 
-            let functionType = boundType.flatMap { typeID -> FunctionType? in
-                guard case let .functionType(ft) = sema.types.kind(of: typeID) else { return nil }
-                return ft
-            }
+            let functionType = structuralFunctionType(boundType)
             let returnType = functionType?.returnType ?? sema.types.anyType
             var thunk = makeCallableRefThunkBuilder(
                 exprID,
@@ -1227,10 +1221,7 @@ extension LambdaLowerer {
             // directly and bypass the concrete receiver's itable entry.
             callableSymbol = driver.ctx.syntheticLambdaSymbol(for: exprID)
             callableName = syntheticLambdaName(for: exprID, interner: interner)
-            let functionType = boundType.flatMap { typeID -> FunctionType? in
-                guard case let .functionType(ft) = sema.types.kind(of: typeID) else { return nil }
-                return ft
-            }
+            let functionType = structuralFunctionType(boundType)
             let returnType = functionType?.returnType ?? sema.types.anyType
             let receiverParam = KIRParameter(
                 symbol: needsHOFWrapper
@@ -1293,10 +1284,7 @@ extension LambdaLowerer {
 
             let targetName = callTargetName
                 ?? callableTargetName(for: callTargetSymbol, sema: sema, interner: interner)
-            let functionType = boundType.flatMap { typeID -> FunctionType? in
-                guard case let .functionType(ft) = sema.types.kind(of: typeID) else { return nil }
-                return ft
-            }
+            let functionType = structuralFunctionType(boundType)
             // The invocation ABI of a context function type passes context
             // receivers first (`contextReceivers + receiver + params`, matching
             // `materializeEscapingCallableValue`), while the callee's own
@@ -1496,13 +1484,7 @@ extension LambdaLowerer {
         // `FunctionN.invoke` (e.g. `call(f: Any)` / `f as Function1`) reaches
         // kk_function_invoke's flat-entry path and calls the synthetic lambda
         // with the wrong signature (KUU-3674).
-        let functionValueType = sema.bindings.functionValueExpectedType(for: exprID)
-            .flatMap { typeID -> FunctionType? in
-                guard case let .functionType(expectedType) = sema.types.kind(of: typeID) else {
-                    return nil
-                }
-                return expectedType
-            }
+        let functionValueType = structuralFunctionType(sema.bindings.functionValueExpectedType(for: exprID))
         let callableValue: KIRExprID
         if case let .functionType(functionType) = sema.types.kind(of: callableType),
            let materialized = materializeEscapingCallableValue(
