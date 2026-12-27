@@ -151,9 +151,7 @@ private let runtimeSourceThrowableQualifiedNames: [Int64: String] = {
 }()
 
 func runtimeSourceThrowableQualifiedName(for classID: Int64) -> String {
-    let payloadMask: UInt64 = (1 << 55) - 1
-    let tokenBits = (UInt64(bitPattern: classID) & payloadMask) << 9 | 6
-    let typeToken = Int(truncatingIfNeeded: tokenBits)
+    let typeToken = runtimeNominalTypeToken(classID)
     return runtimeKClassMetadataRegistry.lookup(typeToken: typeToken)?.qualifiedName
         ?? runtimeSourceThrowableQualifiedNames[classID]
         ?? "kotlin.Throwable"

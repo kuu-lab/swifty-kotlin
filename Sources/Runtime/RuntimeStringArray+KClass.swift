@@ -192,9 +192,8 @@ public func __kk_kclass_of(_ value: Int, _ fallbackToken: Int, _ nameHint: Int) 
             return annotation.annotationClassRaw
         }
         let typeID = runtimeStableNominalTypeID(fqName: annotation.annotationFQName)
-        let token = (typeID & RuntimeTypeTokenEncoding.payloadMask) << RuntimeTypeTokenEncoding.payloadShift
-            | RuntimeTypeTokenEncoding.nominalBase
-        return __kk_kclass_create(Int(truncatingIfNeeded: token), runtimeMakeStringRaw(annotation.annotationFQName))
+        let token = runtimeNominalTypeToken(typeID)
+        return __kk_kclass_create(token, runtimeMakeStringRaw(annotation.annotationFQName))
     }
     let fallbackBase = Int64(truncatingIfNeeded: fallbackToken) & RuntimeTypeTokenEncoding.baseMask
     if value == 0, fallbackBase == RuntimeTypeTokenEncoding.anyBase {
@@ -220,36 +219,30 @@ public func __kk_kclass_of(_ value: Int, _ fallbackToken: Int, _ nameHint: Int) 
                 implTypeID = id
                 implNameRaw = 0
             }
-            let token = (implTypeID & RuntimeTypeTokenEncoding.payloadMask)
-                << RuntimeTypeTokenEncoding.payloadShift
-                | RuntimeTypeTokenEncoding.nominalBase
-            return __kk_kclass_create(Int(truncatingIfNeeded: token), implNameRaw)
+            let token = runtimeNominalTypeToken(implTypeID)
+            return __kk_kclass_create(token, implNameRaw)
         }
-        let token = (typeID & RuntimeTypeTokenEncoding.payloadMask) << RuntimeTypeTokenEncoding.payloadShift
-            | RuntimeTypeTokenEncoding.nominalBase
-        return __kk_kclass_create(Int(truncatingIfNeeded: token), 0)
+        let token = runtimeNominalTypeToken(typeID)
+        return __kk_kclass_create(token, 0)
     }
     if let ptr = UnsafeMutableRawPointer(bitPattern: value),
        runtimeStorage.withGCLock({ $0.objectPointers.contains(UInt(bitPattern: ptr)) }) {
         if let range = tryCast(ptr, to: RuntimeRangeBox.self) {
             let typeID = runtimeRangeBoxNominalTypeID(range.kind)
-            let token = (typeID & RuntimeTypeTokenEncoding.payloadMask) << RuntimeTypeTokenEncoding.payloadShift
-                | RuntimeTypeTokenEncoding.nominalBase
-            return __kk_kclass_create(Int(truncatingIfNeeded: token), runtimeMakeStringRaw(range.kind.qualifiedName))
+            let token = runtimeNominalTypeToken(typeID)
+            return __kk_kclass_create(token, runtimeMakeStringRaw(range.kind.qualifiedName))
         }
         if let throwable = tryCast(ptr, to: RuntimeThrowableBox.self) {
             let typeID = runtimeStableNominalTypeID(fqName: throwable.exceptionFQName)
-            let token = (typeID & RuntimeTypeTokenEncoding.payloadMask) << RuntimeTypeTokenEncoding.payloadShift
-                | RuntimeTypeTokenEncoding.nominalBase
+            let token = runtimeNominalTypeToken(typeID)
             let displayName = runtimeJVMExceptionFQName(from: throwable.exceptionFQName)
-            return __kk_kclass_create(Int(truncatingIfNeeded: token), runtimeMakeStringRaw(displayName))
+            return __kk_kclass_create(token, runtimeMakeStringRaw(displayName))
         }
         let base: Int64?
         if let box = tryCast(ptr, to: RuntimeIntBox.self) {
             if let enumID = box.enumClassID {
-                let token = (enumID & RuntimeTypeTokenEncoding.payloadMask) << RuntimeTypeTokenEncoding.payloadShift
-                    | RuntimeTypeTokenEncoding.nominalBase
-                return __kk_kclass_create(Int(truncatingIfNeeded: token), 0)
+                let token = runtimeNominalTypeToken(enumID)
+                return __kk_kclass_create(token, 0)
             }
             base = box.primitiveTypeBase
         } else if tryCast(ptr, to: RuntimeStringBox.self) != nil {
