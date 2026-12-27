@@ -49,10 +49,30 @@ INLINE_WRAPPERS = (
 )
 
 
+DIFF_LINE_BREAK = re.compile(r"\r\n|[\n\r\v\f\x1c-\x1e\x85\u2028\u2029]")
+
+
+def diff_lines(diff):
+    """Yield the same splitlines result without retaining a full line list."""
+    if type(diff) is not str:
+        yield from diff.splitlines()
+        return
+    start = 0
+    while start < len(diff):
+        # Extend the target chunk through the next Python line separator.
+        # Cutting after LF stays correct even when the search starts on the
+        # LF of CRLF; splitlines sees the preceding CR in the same chunk.
+        # A single long line is never truncated.
+        boundary = DIFF_LINE_BREAK.search(diff, start + 65536)
+        end = boundary.end() if boundary else len(diff)
+        yield from diff[start:end].splitlines()
+        start = end
+
+
 def changed_lines(diff):
     old_path = new_path = ""
     old_number = new_number = None
-    for line in diff.splitlines():
+    for line in diff_lines(diff):
         if line.startswith("diff --git "):
             old_path = new_path = ""
             old_number = new_number = None
@@ -146,7 +166,7 @@ def advisories(diff, read_file):
 
 def new_diff_case_paths(diff):
     new_file = False
-    for line in diff.splitlines():
+    for line in diff_lines(diff):
         if line.startswith("diff --git "):
             new_file = False
         elif line.startswith("new file mode "):
