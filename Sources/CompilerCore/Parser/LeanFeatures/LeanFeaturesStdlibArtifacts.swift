@@ -270,7 +270,7 @@ extension LeanParser {
         guard input.count >= 2 else { return nil }
         let count = Int(input[0])
         guard input.count >= 2 + count else { return nil }
-        let bytes = Array(input[1 ... count])
+        let bytes = Array(input[1 ..< (1 + count)])
         let hasMain = input[1 + count]
         guard let result = runScan(
             ManifestWrapInput(bytes: bytes, hasMain: hasMain),

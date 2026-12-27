@@ -78,6 +78,17 @@ struct JVMJarRecordsTests {
         #expect(duplicate?.description == "Duplicate JVM JAR entry: A.class.")
     }
 
+    @Test
+    func packedManifestAcceptsZeroLengthForEitherFlag() throws {
+        let expected = "Manifest-Version: 1.0\r\n\r\n".utf8.map(UInt64.init)
+        let inputs: [[UInt64]] = [[0, 0], [0, 1], [0, 2, 99]]
+        for input in inputs {
+            let result = try #require(LeanManifestWrap.wrap(input))
+            #expect(result == expected)
+        }
+        #expect(LeanManifestWrap.wrap([0]) == nil)
+    }
+
     private func checkReaders(_ archive: Data, expected: [String]) throws {
         let jvm = JVMBackendTests()
         try jvm.withWorkspace { root in
