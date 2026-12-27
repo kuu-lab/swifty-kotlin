@@ -2936,6 +2936,73 @@ private fun caseSequenceFilterNotToRuntime() {
     println(destination)
 }
 
+private fun caseSequenceOnEachSharedTransform() {
+    for (mode in listOf("normal", "empty", "acquire", "probe", "pull", "action")) {
+        val trace = mutableListOf<String>()
+        var actions = 0
+        val source = object : Sequence<Int?> {
+            override fun iterator(): Iterator<Int?> {
+                trace.add("source")
+                if (mode == "acquire") throw IllegalStateException("acquire")
+                return object : Iterator<Int?> {
+                    var index = 0
+                    var probes = 0
+                    override fun hasNext(): Boolean {
+                        probes++
+                        trace.add("has:" + index + ":" + probes)
+                        if (mode == "probe" && probes == 2) throw IllegalStateException("probe")
+                        if (mode == "empty") return false
+                        return index < 3
+                    }
+                    override fun next(): Int? {
+                        val current = index++
+                        trace.add("next:" + current)
+                        if (mode == "pull" && current == 1) throw IllegalStateException("pull")
+                        if (current >= 3 || mode == "empty") throw NoSuchElementException()
+                        return if (current % 2 == 0) null else current
+                    }
+                }
+            }
+        }
+        val selected = source.onEach { item ->
+            actions++
+            trace.add("action:" + item + ":" + actions)
+            if (mode == "action" && actions == 1) throw IllegalStateException("action")
+        }
+        trace.add("selected")
+        try {
+            val cursor = selected.iterator()
+            trace.add("created")
+            for (op in "hhnhnnhhhnhnnh") {
+                try {
+                    if (op == 'h') trace.add("has-result:" + cursor.hasNext())
+                    else trace.add("next-result:" + cursor.next())
+                } catch (e: IllegalStateException) {
+                    trace.add("failure:" + e.message)
+                } catch (e: NoSuchElementException) {
+                    trace.add("end")
+                }
+            }
+        } catch (e: IllegalStateException) {
+            trace.add("creation:" + e.message)
+        }
+        println(trace.joinToString())
+    }
+    val firstItem = Pair(3, 4)
+    val secondItem = Pair(5, 6)
+    val observed = mutableListOf<Pair<Int, Int>?>()
+    val selected = sequenceOf<Pair<Int, Int>?>(firstItem, null, secondItem).onEach { item -> observed.add(item) }
+    val first = selected.iterator()
+    val second = selected.iterator()
+    println(first.next() === firstItem)
+    println(second.next() === firstItem)
+    println(first.next() == null)
+    println(first.next() === secondItem)
+    println(observed[0] === firstItem)
+    println(observed[2] == null)
+    println(observed[3] === secondItem)
+}
+
 private fun case_sequence_scan_indexed() {
     val weighted = sequenceOf(1, 2, 3, 4)
         .scanIndexed(100) { index, acc, value -> acc + index * value }
@@ -3620,6 +3687,8 @@ fun main() {
     case_sequence_scan()
     println("[sequence_scan_indexed]")
     case_sequence_scan_indexed()
+    println("[sequence_oneach_shared_transform]")
+    caseSequenceOnEachSharedTransform()
     println("[EmptySequenceTerminals]")
     caseEmptySequenceTerminals()
     println("[SequenceFirstRuntime]")
