@@ -97,6 +97,48 @@ private fun caseJavaGenericStreamArrayMaterialization() {
     println(materializeStream(Stream.empty<String>()).size)
 }
 
+private fun caseGenericStreamTerminalTraversal() {
+    for (mode in 0..2) for (pattern in 0..3) {
+        val trace = mutableListOf<String>()
+        val stream = when (pattern) {
+            0 -> Stream.empty<Any?>()
+            1 -> Stream.of<Any?>(Long.MIN_VALUE, null, "tail")
+            2 -> Stream.of<Any?>("first", null, "tail")
+            else -> Stream.of<Any?>("first", "stop", "never")
+        }
+        val predicate = java.util.function.Predicate<Any?> { value ->
+            trace.add(value.toString())
+            if (value == "stop") error("match stop")
+            if (mode == 1) value != null else value == null
+        }
+        try {
+            val result = if (mode == 0) stream.anyMatch(predicate)
+                else if (mode == 1) stream.allMatch(predicate) else stream.noneMatch(predicate)
+            println("$mode:$pattern:$result:$trace")
+        } catch (e: IllegalStateException) { println("$mode:$pattern:${e.message}:$trace") }
+        try { stream.count(); println("reuse=accepted") }
+        catch (_: IllegalStateException) { println("reuse=rejected") }
+    }
+    for (pattern in 0..2) {
+        val trace = mutableListOf<String>()
+        val stream = when (pattern) {
+            0 -> Stream.empty<String?>()
+            1 -> Stream.of<String?>(null, "a", "b")
+            else -> Stream.of<String?>("a", "stop", "never")
+        }
+        try {
+            val reduced = stream.reduce("seed") { acc, value ->
+                trace.add("$acc:$value")
+                if (value == "stop") error("reduce stop")
+                if (value == null) null else "$acc/$value"
+            }
+            println("$pattern:$reduced:$trace")
+        } catch (e: IllegalStateException) { println("$pattern:${e.message}:$trace") }
+        try { stream.count(); println("reuse=accepted") }
+        catch (_: IllegalStateException) { println("reuse=rejected") }
+    }
+}
+
 private fun values(stream: IntStream): String = stream.toArray().joinToString(",")
 
 private class MutableSequence : CharSequence {
@@ -200,6 +242,8 @@ fun main() {
     caseJavaStreamOptionalBounds()
     println("[java_generic_stream_array_materialization]")
     caseJavaGenericStreamArrayMaterialization()
+    println("[java_generic_stream_terminal_traversal]")
+    caseGenericStreamTerminalTraversal()
     println("[charsequence_streams_lazy]")
     caseCharSequenceStreamsRemainLazy()
     println("[primitive_long_double_stream_single_use]")
