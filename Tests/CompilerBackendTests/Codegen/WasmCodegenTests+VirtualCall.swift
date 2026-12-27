@@ -154,6 +154,28 @@ extension WasmCodegenTests {
         maskedBody.append(.storeGlobal(value: maskedThrown, symbol: lastError))
         maskedBody.append(.returnValue(maskedResult))
         function(7, "joinMasked", params + [KIRParameter(symbol: maskParam, type: type)], maskedBody)
+        // Exercise the raw Pair/IndexedValue renderer in this same emitted module.
+        let pairCases: [(Int32, String, String, String, Bool)] = [
+            (8, "pairFirstFails", "__kk_pair_new", "__kk_wasm_pair_to_string", true),
+            (9, "pairSecondFails", "__kk_pair_new", "__kk_wasm_pair_to_string", false),
+            (10, "indexedValueFails", "__kk_wasm_indexed_value_new", "__kk_wasm_indexed_value_to_string", false),
+        ]
+        for (id, name, constructor, renderer, firstThrows) in pairCases {
+            var pairBody: [KIRInstruction] = [.storeGlobal(value: int(5), symbol: stage)]
+            for global in counts + [firstError, lastError] {
+                pairBody.append(.storeGlobal(value: int(0), symbol: global))
+            }
+            let element = call("kk_object_new", [int(2), int(WasmRuntimeHelpers.stableNominalTypeID("test.Element"))],
+                               &pairBody)
+            _ = call("kk_object_register_any_to_string",
+                     [element, arena.appendExpr(.symbolRef(SymbolID(rawValue: 5)))], &pairBody)
+            let pair = call(constructor, [firstThrows ? element : int(7), element], &pairBody)
+            let error = arena.appendExpr(.unit)
+            let rendered = call(renderer, [pair], &pairBody, thrown: error)
+            pairBody.append(.storeGlobal(value: error, symbol: lastError))
+            pairBody.append(.returnValue(rendered))
+            function(id, name, [], pairBody)
+        }
         for (index, global) in (counts + [firstError, lastError]).enumerated() {
             let value = arena.appendExpr(.unit)
             function(Int32(50 + index), "state\(index)", [], [
@@ -210,11 +232,18 @@ extension WasmCodegenTests {
             }
             ++tested;
         }
-        console.log(tested + " joinToString cases");
+        for (const name of ["pairFirstFails", "pairSecondFails", "indexedValueFails"]) {
+            const e = (await WebAssembly.instantiate(module)).exports;
+            assert.equal(e[name](), 0n);
+            assert.equal(e.state4(), 1n);
+            assert.notEqual(e.state5(), 0n);
+            assert.equal(e.state6(), e.state5());
+        }
+        console.log(tested + " joinToString cases and 3 pair-like rendering cases");
         """)
         let output = try #require(run)
         #expect(output.status == 0, Comment(rawValue: output.stderr))
-        #expect(output.stdout == "41 joinToString cases\n")
+        #expect(output.stdout == "41 joinToString cases and 3 pair-like rendering cases\n")
     }
 
     @Test
