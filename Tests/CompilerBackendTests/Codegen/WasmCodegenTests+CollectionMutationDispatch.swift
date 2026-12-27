@@ -335,7 +335,9 @@ extension WasmCodegenTests {
         func install(_ interface: String, slot: Int64, implementation: SymbolID) -> KIRExprID {
             let zero = constant(.intLiteral(0), into: &body)
             let type = constant(.intLiteral(WasmRuntimeHelpers.stableNominalTypeID("test.\(interface)")), into: &body)
-            let receiver = call("kk_object_new", [zero, type], into: &body)
+            // Interface-map and vtable pointers occupy the first two body words.
+            let layoutWords = constant(.intLiteral(2), into: &body)
+            let receiver = call("kk_object_new", [layoutWords, type], into: &body)
             let iface = constant(.intLiteral(WasmRuntimeHelpers.stableNominalTypeID(interface)), into: &body)
             let slotID = constant(.intLiteral(slot), into: &body)
             let function = constant(.symbolRef(implementation), into: &body)
