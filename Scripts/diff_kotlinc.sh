@@ -729,6 +729,24 @@ validate_runtime_expectation_compatibility() {
   esac
 }
 
+# Return the reason, or a case diagnostic with nonzero status.
+read_xfail_reason() {
+  local file="$1" xfail_header xfail_status=0
+  xfail_header="$(grep -nE '^[[:space:]]*//[[:space:]]*XFAIL:' "$file")" || xfail_status=$?
+  if (( xfail_status > 1 )); then
+    echo "FAIL $file (could not read XFAIL marker)"
+    return 1
+  fi
+  [[ -n "$xfail_header" ]] || return 0
+  local xfail_pattern='^[1-8]:[[:space:]]*//[[:space:]]*XFAIL:[[:space:]]*(.*)$'
+  if [[ "$xfail_header" != *$'\n'* && "$xfail_header" =~ $xfail_pattern ]] && [[ -n "${BASH_REMATCH[1]}" ]]; then
+    printf '%s' "${BASH_REMATCH[1]}"
+  else
+    echo "FAIL $file (expected one XFAIL header with a nonempty reason in the first eight lines)"
+    return 1
+  fi
+}
+
 run_case() {
   local file="$1" index="$2"
   local dir="$TEMP_DIR/$index"
@@ -740,8 +758,8 @@ run_case() {
   local ref_jar="$dir/reference.jar" candidate_out="$dir/candidate"
   local classpath_args=()
   local xfail_reason
-  if ! xfail_reason="$(sed -n '1,8{s#^[[:space:]]*//[[:space:]]*XFAIL:[[:space:]]*##p;}' "$file" | head -n 1)"; then
-    echo "FAIL $file (could not read XFAIL marker)"
+  if ! xfail_reason="$(read_xfail_reason "$file")"; then
+    printf '%s\n' "$xfail_reason"
     return 1
   fi
   local expected_exit=0 exit_header

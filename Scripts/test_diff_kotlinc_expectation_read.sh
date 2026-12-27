@@ -42,6 +42,7 @@ case "$FAIL_READ" in
         [[ "$*" != *-Ec*DIFF_JVM_RUNTIME_PARITY* ]] || exit 2
         ;;
 esac
+if [[ "$FAIL_READ" == xfail && "$*" == *XFAIL:* ]]; then exit 2; fi
 exec "$REAL_GREP" "$@"
 GREP
 cat > "$repo/bin/kotlinc" <<'TOOL'
@@ -110,6 +111,40 @@ for marker in xfail exit stderr parity parity-count; do
         grep -F "could not read $expected marker" "$repo/out" "$repo/err"
     fi
 done
+# Every XFAIL declaration must be a single tracked header with a reason.
+# A late declaration must not silently turn a stale XFAIL into ordinary PASS.
+export FAIL_READ=0 DIFF_BACKEND=native RUNTIME_STDERR=''
+reject_xfail_header() {
+    : > "$TRACE"; rc=0
+    run > "$repo/out" 2> "$repo/err" || rc=$?
+    [[ "$rc" == 1 && ! -s "$TRACE" ]] || {
+        echo "Invalid XFAIL header accepted (exit $rc)" >&2
+        cat "$repo/out" >&2
+        exit 1
+    }
+    grep -F 'expected one XFAIL header' "$repo/out"
+}
+printf '\n\n\n\n\n\n\n\n// XFAIL: tracked mismatch\nfun main() {}\n' > "$repo/probe.kt"
+reject_xfail_header
+printf '// XFAIL: tracked mismatch\n\n\n\n\n\n\n\n// XFAIL: later claim\nfun main() {}\n' > "$repo/probe.kt"
+reject_xfail_header
+printf '// XFAIL: first claim\n// XFAIL: second claim\nfun main() {}\n' > "$repo/probe.kt"
+reject_xfail_header
+printf '// XFAIL: \t  \nfun main() {}\n' > "$repo/probe.kt"
+reject_xfail_header
+# A nonempty eighth-line reason is trimmed on the left exactly as before;
+# equal successful output remains an XPASS (failure), not ordinary PASS.
+printf '\n\n\n\n\n\n\n// XFAIL: \t tracked mismatch  \nfun main() {}\n' > "$repo/probe.kt"
+: > "$TRACE"; rc=0
+run > "$repo/out" 2> "$repo/err" || rc=$?
+[[ "$rc" == 1 && "$(cat "$TRACE")" == $'stock\ncandidate' ]]
+grep -F 'XPASS' "$repo/out" | grep -F '(tracked mismatch  )'
+# Similar comment text outside the header is not an XFAIL declaration.
+printf '\n\n\n\n\n\n\n\n// XFAILED: other text\nfun main() {}\n' > "$repo/probe.kt"
+: > "$TRACE"
+run > "$repo/out"
+[[ "$(cat "$TRACE")" == $'stock\ncandidate' ]]
+grep -F 'Summary: total=1 failed=0 passed=1' "$repo/out"
 export FAIL_READ=0 DIFF_BACKEND=native
 printf '// DIFF_EXPECT_STDERR_EMPTY\nfun main() {}\n' > "$repo/probe.kt"
 export RUNTIME_STDERR=unexpected
