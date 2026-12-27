@@ -1018,7 +1018,9 @@ extension CallLowerer {
                   arena.platformNullAssertMessages[raw] == nil,
                   !driver.ctx.runtimeCoroutineScopeReceiverExprIDs.contains(raw)
             else { return raw }
-            return freezeEvaluationOrderOperand(raw, arena: arena, instructions: &instructions)
+            let snapshot = arena.appendTemporary(type: arena.exprType(raw))
+            instructions.append(.copy(from: raw, to: snapshot))
+            return snapshot
         }
         let safeNormalized = driver.callSupportLowerer.normalizedCallArguments(
             providedArguments: loweredArgIDs,
