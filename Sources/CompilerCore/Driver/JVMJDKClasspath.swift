@@ -47,8 +47,11 @@ struct JVMJDKClasspath {
         // The bundled kotlin.collections.RandomAccess alias refers to the
         // real JDK marker even when the user's source contains no imports.
         var requiredLazyClassNames: Set<String> = ["java/net/URL", "java/util/RandomAccess"]
+        var importPatterns: [(expression: NSRegularExpression, group: Int)]?
         for source in sources {
-            for path in importedPaths(in: source) {
+            let patterns = importPatterns ?? makeImportPatterns()
+            importPatterns = patterns
+            for path in importedPaths(in: source, patterns: patterns) {
                 let importedPackages = packagePaths(for: path)
                 let selection = importSelection(for: path, package: importedPackages.first ?? "")
                 if selection.usesKotlinPath {
@@ -121,41 +124,37 @@ struct JVMJDKClasspath {
     private static let pathSegmentPattern = "(?:[A-Za-z_][A-Za-z0-9_]*|`[^`\\n]+`)"
     private static let dottedPathPattern = pathSegmentPattern + "(?:\\." + pathSegmentPattern + ")*"
 
+    private static func makeImportPatterns() -> [(expression: NSRegularExpression, group: Int)] {
+        [
+            (try! NSRegularExpression(
+                pattern: "(?m)^[ \\t]*import[ \\t]+(" + dottedPathPattern + "(?:\\.\\*)?)(?:[ \\t]+as[ \\t]+" + pathSegmentPattern + ")?[ \\t]*(?://.*)?$"
+            ), 1),
+            (try! NSRegularExpression(
+                pattern: "(?m)^[ \\t]*package[ \\t]+(" + dottedPathPattern + ")"
+            ), 1),
+            (try! NSRegularExpression(
+                pattern: "\\b(?:java|javax)\\." + dottedPathPattern
+            ), 0),
+            (try! NSRegularExpression(
+                pattern: #"\bkotlin\.io\.path(?:\.[A-Za-z_][A-Za-z0-9_]*|\.\*)|\bkotlin\.io\.Path\b"#
+            ), 0)
+        ]
+    }
+
     static func importedPaths(in source: String) -> Set<String> {
+        importedPaths(in: source, patterns: makeImportPatterns())
+    }
+
+    private static func importedPaths(
+        in source: String, patterns: [(expression: NSRegularExpression, group: Int)]
+    ) -> Set<String> {
         let range = NSRange(source.startIndex..., in: source)
         var paths: Set<String> = []
-        let importPattern = try! NSRegularExpression(
-            pattern: "(?m)^[ \\t]*import[ \\t]+(" + dottedPathPattern + "(?:\\.\\*)?)(?:[ \\t]+as[ \\t]+" + pathSegmentPattern + ")?[ \\t]*(?://.*)?$"
-        )
-        for match in importPattern.matches(in: source, range: range) {
-            if let matchRange = Range(match.range(at: 1), in: source) {
-                paths.insert(String(source[matchRange]))
-            }
-        }
-
-        let packagePattern = try! NSRegularExpression(
-            pattern: "(?m)^[ \\t]*package[ \\t]+(" + dottedPathPattern + ")"
-        )
-        for match in packagePattern.matches(in: source, range: range) {
-            if let matchRange = Range(match.range(at: 1), in: source) {
-                paths.insert(String(source[matchRange]))
-            }
-        }
-
-        let qualifiedNamePattern = try! NSRegularExpression(
-            pattern: "\\b(?:java|javax)\\." + dottedPathPattern
-        )
-        for match in qualifiedNamePattern.matches(in: source, range: range) {
-            if let matchRange = Range(match.range, in: source) {
-                paths.insert(String(source[matchRange]))
-            }
-        }
-        let kotlinPathPattern = try! NSRegularExpression(
-            pattern: #"\bkotlin\.io\.path(?:\.[A-Za-z_][A-Za-z0-9_]*|\.\*)|\bkotlin\.io\.Path\b"#
-        )
-        for match in kotlinPathPattern.matches(in: source, range: range) {
-            if let matchRange = Range(match.range, in: source) {
-                paths.insert(String(source[matchRange]))
+        for (pattern, group) in patterns {
+            for match in pattern.matches(in: source, range: range) {
+                if let matchRange = Range(match.range(at: group), in: source) {
+                    paths.insert(String(source[matchRange]))
+                }
             }
         }
         return paths
