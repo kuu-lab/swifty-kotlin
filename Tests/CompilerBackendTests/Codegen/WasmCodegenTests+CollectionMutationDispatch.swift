@@ -781,6 +781,8 @@ extension WasmCodegenTests {
         guard nodePath() != nil else { return }
         let arena = KIRArena()
         let main = SymbolID(rawValue: 1)
+        let throwingEquals = SymbolID(rawValue: 2)
+        let laterEquals = SymbolID(rawValue: 3)
         let printlnRaw = interner.intern("__kk_println_raw")
         var body: [KIRInstruction] = []
         func integer(_ value: Int64) -> KIRExprID { arena.appendExpr(.intLiteral(value)) }
@@ -835,10 +837,45 @@ extension WasmCodegenTests {
         printInt(call("kk_op_eq", [frozenVersion, call("__kk_wasm_list_modcount", [list])]))
         printInt(call("__kk_list_size", [list]))
         printInt(call("__kk_list_get", [list, zero]))
+        // Register overrides after construction so the membership call is the first throwing comparison.
+        let first = call("__kk_illegal_state_exception_new", [])
+        let later = call("kk_object_new", [integer(2), integer(4244)])
+        let two = integer(2)
+        let elements = call("kk_array_new", [two])
+        _ = call("kk_array_set", [elements, zero, first])
+        _ = call("kk_array_set", [elements, one, later])
+        let set = call("__kk_hash_set_of", [elements, two])
+        let keys = call("kk_array_new", [two])
+        _ = call("kk_array_set", [keys, zero, integer(11)])
+        _ = call("kk_array_set", [keys, one, integer(22)])
+        let map = call("__kk_hash_map_of", [keys, elements, two])
+        _ = call("kk_object_register_equals_override", [first, arena.appendExpr(.symbolRef(throwingEquals))])
+        _ = call("kk_object_register_equals_override", [later, arena.appendExpr(.symbolRef(laterEquals))])
+        for (name, collection) in [("__kk_set_contains", set), ("__kk_map_contains_value", map)] {
+            let exception = arena.appendExpr(.unit)
+            let result = call(name, [collection, integer(77)], thrown: exception)
+            printInt(call("kk_op_eq", [exception, first]))
+            printInt(call("kk_op_eq", [result, zero]))
+        }
         body.append(.returnUnit)
 
         let entry = arena.appendDecl(.function(makeFunction(symbol: main, name: "main", params: [], body: body)))
-        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: [entry])], arena: arena)
+        let parameters = [
+            KIRParameter(symbol: SymbolID(rawValue: 10), type: TypeID(rawValue: 0)),
+            KIRParameter(symbol: SymbolID(rawValue: 11), type: TypeID(rawValue: 0)),
+        ]
+        let receiver = arena.appendExpr(.symbolRef(parameters[0].symbol))
+        let firstMessage = arena.appendExpr(.stringLiteral(interner.intern("membership first equals")))
+        let laterMessage = arena.appendExpr(.stringLiteral(interner.intern("membership later equals")))
+        let firstDecl = arena.appendDecl(.function(makeFunction(
+            symbol: throwingEquals, name: "throwingMembershipEquals", params: parameters,
+            body: [println(printlnRaw, firstMessage), .rethrow(value: receiver)]
+        )))
+        let laterDecl = arena.appendDecl(.function(makeFunction(
+            symbol: laterEquals, name: "laterMembershipEquals", params: parameters,
+            body: [println(printlnRaw, laterMessage), .returnValue(one)]
+        )))
+        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: [entry, firstDecl, laterDecl])], arena: arena)
         let wasm = try emit(module, entry: main)
         let names = String(decoding: wasm, as: UTF8.self)
         #expect(!names.contains("$stub___kk_mutable_list_clear_checked"))
@@ -847,7 +884,8 @@ extension WasmCodegenTests {
         let result = try #require(output)
         #expect(result.status == 0, Comment(rawValue: result.stderr))
         #expect(result.stdout == [
-            "1", "17", "1", "0", "1", "1", "1", "1", "0", "1", "1", "1", "1", "1", "55", "",
+            "1", "17", "1", "0", "1", "1", "1", "1", "0", "1", "1", "1", "1", "1", "55",
+            "membership first equals", "1", "1", "membership first equals", "1", "1", "",
         ].joined(separator: "\n"))
     }
 
