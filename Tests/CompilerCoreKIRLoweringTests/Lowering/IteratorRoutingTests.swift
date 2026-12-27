@@ -5,6 +5,74 @@ import Testing
 @Suite
 struct CustomIteratorSelectionTests {
 
+    @Test(arguments: [false, true])
+    func unboundMapDestructuringKeepsKeyValueOrderAndRestoresLocals(named: Bool) throws {
+        let fixture = makeKIRDirectLoweringFixture()
+        fixture.types.symbolTable = fixture.symbols
+        let range = makeRange()
+        let intType = fixture.types.intType
+        let mapSymbol = defineSemanticSymbol(in: fixture, kind: .interface, fqName: ["kotlin", "collections", "Map"])
+        let mapType = fixture.types.make(.classType(ClassType(
+            classSymbol: mapSymbol, args: [.invariant(intType), .invariant(intType)], nullability: .nonNull
+        )))
+        let mapLocal = defineSemanticSymbol(in: fixture, kind: .local, fqName: ["pkg", "sourceMap"])
+        let mapValue = fixture.kirArena.appendTemporary(type: mapType)
+        fixture.driver.ctx.setLocalValue(mapValue, for: mapLocal)
+        let iterable = appendTypedExpr(.nameRef(fixture.interner.intern("sourceMap"), range), type: mapType, fixture: fixture)
+        fixture.bindings.bindIdentifier(iterable, symbol: mapLocal)
+        let body = appendTypedExpr(.intLiteral(1, range), type: intType, fixture: fixture)
+        let names: [InternedString?] = [fixture.interner.intern("first"), fixture.interner.intern("second"), nil]
+        let expr = fixture.astArena.appendExpr(.forDestructuringExpr(
+            names: names, iterable: iterable, body: body, syntax: .parentheses, range: range
+        ))
+        let localPrefix = "__for_destructuring_\(expr.rawValue)"
+        let first = defineSemanticSymbol(in: fixture, kind: .local, fqName: [localPrefix, "first"])
+        let second = defineSemanticSymbol(in: fixture, kind: .local, fqName: [localPrefix, "second"])
+        fixture.symbols.setPropertyType(intType, for: first)
+        fixture.symbols.setPropertyType(intType, for: second)
+        let previous = fixture.kirArena.appendTemporary(type: intType)
+        fixture.driver.ctx.setLocalValue(previous, for: first)
+        if named {
+            // Reverse the property names to distinguish named key/value routing
+            // from positional component1/component2 compatibility.
+            for (index, propertyName) in ["value", "key"].enumerated() {
+                let property = defineSemanticSymbol(in: fixture, kind: .property,
+                    fqName: ["kotlin", "collections", "Map", "Entry", propertyName])
+                fixture.bindings.bindDestructuringProperty(
+                    expr, index: index,
+                    binding: DestructuringPropertyBinding(propertySymbol: property, type: intType, getterCall: nil)
+                )
+            }
+        }
+        let shared = fixture.makeShared()
+        var instructions: [KIRInstruction] = []
+        _ = fixture.driver.controlFlowLowerer.lowerForDestructuringExpr(
+            expr, names: names, iterableExpr: iterable, bodyExpr: body, syntax: .parentheses,
+            ast: shared.ast, sema: shared.sema, arena: shared.arena, interner: shared.interner,
+            propertyConstantInitializers: shared.propertyConstantInitializers, instructions: &instructions
+        )
+
+        let mapRead = try #require(instructions.first { instruction in
+            if case let .call(_, _, args, _, _, _, _, _) = instruction {
+                return args.count == 2 && args[0] == mapValue
+            }
+            return false
+        })
+        guard case let .call(_, _, args, mapResult?, canThrow, _, _, _) = mapRead else {
+            Issue.record("Map value read must produce a result")
+            return
+        }
+        #expect(!canThrow)
+        let key = args[1]
+        let keyCopy = try #require(instructions.compactMap { instruction -> KIRExprID? in
+            if case let .copy(from, to) = instruction, from == key { return to }
+            return nil
+        }.first)
+        #expect((mapResult.rawValue < keyCopy.rawValue) == named)
+        #expect(fixture.driver.ctx.localValue(for: first) == previous)
+        #expect(fixture.driver.ctx.localValue(for: second) == nil)
+    }
+
     @Test
     func forLoweringResolvesMembersAndSpecializesBundledExtensionReceiver() throws {
         let ctx = try semaContext(from: """
