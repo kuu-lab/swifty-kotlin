@@ -3082,6 +3082,7 @@ struct WasmCodegenTests {
         guard nodePath() != nil else { return }
         let arena = KIRArena()
         let mainSymbol = SymbolID(rawValue: 1)
+        let throwingEquals = SymbolID(rawValue: 2)
         func e(_ kind: KIRExprKind = .unit) -> KIRExprID { arena.appendExpr(kind) }
         var body: [KIRInstruction] = []
         func lit(_ s: String) -> KIRExprID { e(.stringLiteral(interner.intern(s))) }
@@ -3206,13 +3207,34 @@ struct WasmCodegenTests {
                           canThrow: false, thrownResult: nil))
         body.append(println(interner.intern("__kk_println_raw"), caught2))
         body.append(.label(done2Label))
+        let throwingElement = call("__kk_illegal_state_exception_new", [])
+        let leftSet = setOf([throwingElement, int(2)])
+        let rightSet = setOf([int(3), int(2)])
+        _ = call("kk_object_register_equals_override", [
+            throwingElement, e(.symbolRef(throwingEquals)),
+        ])
+        let setResult = e(), setThrown = e()
+        body.append(.call(callee: interner.intern("kk_structural_eq"),
+                          arguments: [leftSet, rightSet], result: setResult,
+                          canThrow: true, thrownResult: setThrown))
+        printInt(call("kk_op_eq", [setThrown, throwingElement]))
+        printInt(setResult)
         body.append(.returnUnit)
         let main = makeFunction(symbol: mainSymbol, name: "main", params: [], body: body)
         let declID = arena.appendDecl(.function(main))
-        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: [declID])], arena: arena)
+        let receiver = KIRParameter(symbol: SymbolID(rawValue: 10), type: TypeID(rawValue: 0))
+        let argument = KIRParameter(symbol: SymbolID(rawValue: 11), type: TypeID(rawValue: 0))
+        let throwingDecl = arena.appendDecl(.function(makeFunction(
+            symbol: throwingEquals, name: "throwingSetElementEquals", params: [receiver, argument],
+            body: [
+                println(interner.intern("__kk_println_raw"), lit("set element equals")),
+                .rethrow(value: e(.symbolRef(receiver.symbol))),
+            ]
+        )))
+        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: [declID, throwingDecl])], arena: arena)
         let run = try runUnderNode(try emit(module, entry: mainSymbol))
         #expect(run?.status == 0)
-        #expect(run?.stdout == "1\n1\n0\n0\n0\n1\n1\n0\n1\n0\n0\n1\n1\n[2, 1]\n3\n1\n3.5\n1\n42\n1\nb=c\na=b\n3\nkotlin.NotImplementedError: An operation is not implemented: later\nkotlin.IllegalStateException: boom\n")
+        #expect(run?.stdout == "1\n1\n0\n0\n0\n1\n1\n0\n1\n0\n0\n1\n1\n[2, 1]\n3\n1\n3.5\n1\n42\n1\nb=c\na=b\n3\nkotlin.NotImplementedError: An operation is not implemented: later\nkotlin.IllegalStateException: boom\nset element equals\n1\n0\n")
     }
 
     @Test
