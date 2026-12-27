@@ -2,6 +2,7 @@
 """Check repository layout and full-SHA pins for remote GitHub Actions."""
 
 from pathlib import Path
+import os
 import re
 import sys
 
@@ -56,6 +57,23 @@ def check_swift_test_names() -> list[str]:
     return violations
 
 
+def yaml_paths(extension: str) -> list[Path]:
+    # Preserve the absent-directory fixture behavior but never silently
+    # omit a subtree of an existing action directory on discovery failure.
+    if not GITHUB_DIR.is_dir():
+        return []
+
+    def fail(error):
+        raise error
+
+    suffix = os.path.normcase(extension)
+    return sorted(
+        Path(directory) / name
+        for directory, directories, files in os.walk(GITHUB_DIR, onerror=fail, followlinks=False)
+        for name in directories + files if os.path.normcase(name).endswith(suffix)
+    )
+
+
 def main() -> int:
     layout_violations = check_lean_layout() + check_swift_test_names()
     if layout_violations:
@@ -64,7 +82,13 @@ def main() -> int:
 
     violations: list[str] = []
 
-    for path in sorted(GITHUB_DIR.rglob("*.yml")) + sorted(GITHUB_DIR.rglob("*.yaml")):
+    try:
+        paths = yaml_paths(".yml") + yaml_paths(".yaml")
+    except OSError as error:
+        print(f"Cannot enumerate GitHub Actions files: {error}", file=sys.stderr)
+        return 1
+
+    for path in paths:
         for line_number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
             match = USES_LINE.match(line)
             if match is None:
