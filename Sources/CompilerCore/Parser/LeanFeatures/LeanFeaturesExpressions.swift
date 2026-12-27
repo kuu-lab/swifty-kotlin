@@ -1345,11 +1345,9 @@ extension LeanParser {
     }
 
     /// Runs the Lean `when` branch-body end scan.
-    /// Input words: `[count, word...]`; returns the zero-based end offset in
-    /// the supplied token suffix.
-    static func whenBranchBodyEnd(_ input: [UInt64]) -> UInt64? {
-        guard input.count >= 1 else { return nil }
-        guard let result = runScan(WhenBranchBodyEndInput(words: Array(input.dropFirst()))) else { return nil }
+    /// Returns the zero-based end offset in the supplied token suffix.
+    static func whenBranchBodyEnd(words: [UInt64]) -> UInt64? {
+        guard let result = runScan(WhenBranchBodyEndInput(words: words)) else { return nil }
         return result.endOffset
     }
 }
