@@ -40,6 +40,7 @@ import kotlin.sequences.joinTo as sequenceJoinTo
 public fun <K, V> Sequence<Pair<K, V>>.toMap(): Map<K, V> {
     val result = mutableMapOf<K, V>()
     for (pair in this) result[pair.first] = pair.second
+    if (result.isEmpty()) return emptyMap<K, V>()
     return result as Map<K, V>
 }
 
