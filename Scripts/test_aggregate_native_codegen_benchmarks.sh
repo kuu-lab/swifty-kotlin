@@ -118,6 +118,13 @@ reject("swapped roles", [("serial-first",pairs[0][2],pairs[0][1]),*pairs[1:]])
 copied = tmp/"copied"
 shutil.copytree(pairs[0][1].parent, copied, symlinks=True)
 reject("copied recorded output", [pairs[0],pairs[1],("serial-first",copied/"receipt.json",pairs[2][2])], "output")
+# Aliases within a single pair must also fail (before cross-pair claims).
+same_pair_cache = pairs[0][2].parent / "runtime-cache"
+same_pair_cache.rmdir()
+same_pair_cache.symlink_to(pairs[0][1].parent / "runtime-cache", target_is_directory=True)
+reject("aliased same-pair fresh cache", expected="distinct fresh caches required (aliased paths)")
+same_pair_cache.unlink()
+same_pair_cache.mkdir()
 # Distinct cache lexical paths referring to the same actual directory.
 cache = pairs[2][1].parent/"runtime-cache"
 cache.rmdir()

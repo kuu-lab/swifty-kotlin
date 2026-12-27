@@ -7,6 +7,7 @@ trap 'rm -rf "$scratch"' EXIT
 python3 - "$script_dir/compare_native_codegen_benchmarks.py" "$scratch" <<'PY'
 import copy
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -90,6 +91,64 @@ assert report["process"]["peak_rss_bytes"]["change_percent"] == 50
 assert report["top_level_phase_seconds"]["Codegen"]["serial"] == 9
 assert "nested overlap" not in report["top_level_phase_seconds"]
 assert report["top_level_phase_seconds"]["TOTAL"]["capped"] == 7.8
+
+# Single-pair fresh cache identity must match the aggregate check.
+# Distinct archived (absent) paths were already accepted above.
+serial_cache = before.parent / "runtime-cache"
+capped_cache = after.parent / "runtime-cache"
+serial_cache.mkdir()
+capped_cache.symlink_to(serial_cache, target_is_directory=True)
+rejected = run()
+assert rejected.returncode != 0 and not rejected.stdout, rejected.stdout
+assert "distinct fresh caches required (aliased paths)" in rejected.stderr, rejected.stderr
+# Earlier diagnostic order is unchanged even when paths alias.
+write(before, dict(baseline, receipt_stage="started"), summary(9000))
+rejected = run()
+assert rejected.returncode != 0 and "incomplete or changed-input producer receipt" in rejected.stderr
+write(before, baseline, summary(9000))
+capped_cache.unlink()
+serial_cache.rmdir()
+# Two archived lexical spellings of the same cache are still aliases,
+# even with no underlying filesystem entry.
+changed = copy.deepcopy(candidate)
+alias_output = before.parent / "not-present" / ".." / "KSwiftKStdlib.kklib"
+changed["argv"][-1] = str(alias_output)
+changed["artifact_identity"]["path"] = str(alias_output / "manifest.json")
+changed["runtime_cache"]["path"] = str(alias_output.parent / "runtime-cache")
+write(after, changed, summary(7000))
+rejected = run()
+assert rejected.returncode != 0 and not rejected.stdout
+assert "distinct fresh caches required (aliased paths)" in rejected.stderr, rejected.stderr
+write(after, candidate, summary(7000))
+# The existing literal duplicate guard retains its original wording.
+changed = copy.deepcopy(candidate)
+changed["argv"][-1] = baseline["argv"][-1]
+changed["artifact_identity"]["path"] = baseline["artifact_identity"]["path"]
+changed["runtime_cache"]["path"] = baseline["runtime_cache"]["path"]
+write(after, changed, summary(7000))
+rejected = run()
+assert rejected.returncode != 0 and rejected.stderr.rstrip().endswith("distinct fresh caches required"), rejected.stderr
+write(after, candidate, summary(7000))
+# A shared inode can have distinct resolved names. Use hardlinked
+# placeholder files to exercise this identity branch portably; no claim
+# that these placeholders are valid runtime cache directories.
+serial_cache.write_text("identity fixture")
+os.link(serial_cache, capped_cache)
+rejected = run()
+assert rejected.returncode != 0 and not rejected.stdout
+assert "distinct fresh caches required (aliased paths)" in rejected.stderr, rejected.stderr
+serial_cache.unlink()
+capped_cache.unlink()
+# Existing separate live or archived cache paths remain valid.
+serial_cache.mkdir()
+capped_cache.mkdir()
+accepted = run()
+assert accepted.returncode == 0 and json.loads(accepted.stdout) == report
+serial_cache.rmdir()
+capped_cache.rmdir()
+accepted = run()
+assert accepted.returncode == 0 and json.loads(accepted.stdout) == report
+print("PASS distinct fresh cache path identities for single-pair comparisons")
 
 # The single-pair comparator must enforce the finalized/unchanged-input
 # contract already enforced by the aggregate consumer. Existing legacy

@@ -192,6 +192,18 @@ def compare(baseline_path, candidate_path):
         check(receipt.get("receipt_stage", "finalized") == "finalized"
               and receipt.get("input_identity_unchanged", True) is True,
               "incomplete or changed-input producer receipt")
+    # Match the aggregate verifier's identity checks even for a single
+    # pair. Archived paths need not exist, but lexical/physical aliases
+    # of one fresh cache cannot represent two independent observations.
+    serial_cache = Path(baseline["runtime_cache"]["path"])
+    capped_cache = Path(candidate["runtime_cache"]["path"])
+    try:
+        aliased = (serial_cache.resolve() == capped_cache.resolve()
+                   or (serial_cache.exists() and capped_cache.exists()
+                       and serial_cache.samefile(capped_cache)))
+    except RuntimeError as error:
+        raise ValueError(f"unable to resolve fresh cache paths: {error}") from error
+    check(not aliased, "distinct fresh caches required (aliased paths)")
     return report
 
 
