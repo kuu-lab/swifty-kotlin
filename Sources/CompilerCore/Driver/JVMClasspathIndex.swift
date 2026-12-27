@@ -1721,8 +1721,9 @@ final class JVMClasspathIndex {
         activeCoveredNames = covered
         defer { overrideSignaturesByOwner.removeAll() }
         injectComposeUIContracts(into: ctx)
-        injectGlanceActivityAction(into: ctx)
-        injectOneTimeWorkRequestBuilder(into: ctx)
+        JVMFrameworkClasspathExposureRules.injectSyntheticDeclarations(
+            JVMPluginSyntheticDeclarationContext(classpath: self, sourceManager: ctx.sourceManager)
+        )
         injectContextService(into: ctx)
         injectActivityViewModel(into: ctx)
         injectHiltViewModel(into: ctx)

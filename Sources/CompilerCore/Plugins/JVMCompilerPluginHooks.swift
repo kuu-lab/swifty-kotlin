@@ -1,3 +1,5 @@
+import Foundation
+
 /// Classfile-level facts a JVM plugin can require before its framework hooks
 /// are enabled. A future classpath adapter supplies the lookup implementation;
 /// no registry, classpath or backend model is exposed to the declaration.
@@ -40,7 +42,19 @@ struct JVMPluginFileStateKey: Hashable, Sendable {
     let declaration: String
 }
 
-/// Only the two migrated framework exclusions and superclass rewrites are dispatched here. Keep this
+/// The existing classpath view and source manager, not the full CompilationContext
+/// or dynamic registry. Register exactly the emitted source's file identity.
+struct JVMPluginSyntheticDeclarationContext {
+    let classpath: JVMClasspathIndex
+    let sourceManager: SourceManager
+
+    func register(_ source: String, path: String, key: JVMPluginFileStateKey) {
+        let file = sourceManager.addFile(path: path, contents: Data(source.utf8), origin: .residualStdlib)
+        classpath.setPluginFile(file, for: key)
+    }
+}
+
+/// Only the migrated framework classpath hooks are dispatched here. Keep this
 /// independent of the dynamic plugin registry until classpath hook lifecycle
 /// integration can preserve its existing authorization and per-context state.
 enum JVMFrameworkClasspathExposureRules {
@@ -50,4 +64,10 @@ enum JVMFrameworkClasspathExposureRules {
 
     static let superclassRewrites: [JVMClasspathSuperclassRewriteRule] =
         plugins.flatMap { $0.jvmClasspathSuperclassRewriteRules }
+
+    static func injectSyntheticDeclarations(_ context: JVMPluginSyntheticDeclarationContext) {
+        for plugin in plugins {
+            plugin.injectSyntheticJVMDeclarations(context)
+        }
+    }
 }

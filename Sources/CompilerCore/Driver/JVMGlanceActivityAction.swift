@@ -21,21 +21,6 @@ extension JVMClasspathIndex {
         guard let selection = scan.complete else { return nil }
         return (facade.methods[selection.ordinary], facade.defaultArgumentMethods[selection.defaults])
     }
-
-    func injectGlanceActivityAction(into ctx: CompilationContext) {
-        guard glanceActivityAction != nil else { return }
-        let source = """
-        package androidx.glance.action
-        inline fun <reified T : android.app.Activity> actionStartActivity(
-            parameters: androidx.glance.action.ActionParameters = null!!
-        ): androidx.glance.action.Action = null!!
-        """
-        let file = ctx.sourceManager.addFile(
-            path: "<kswiftk-jvm-import>/glance-start-activity.kt",
-            contents: Data(source.utf8), origin: .residualStdlib
-        )
-        setPluginFile(file, for: GlancePlugin.syntheticFileKey)
-    }
 }
 
 extension JVMFunctionBuilder {
