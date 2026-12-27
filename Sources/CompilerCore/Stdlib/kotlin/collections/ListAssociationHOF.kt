@@ -148,19 +148,17 @@ public fun <T, K, M : MutableMap<in K, MutableList<T>>> List<T>.groupByTo(
     destination: M,
     keySelector: (T) -> K
 ): M {
-    var i = 0
-    while (i < size) {
-        val elem = this[i]
+    for (elem in this) {
         val key = keySelector(elem)
         val existing = destination[key]
-        if (existing == null) {
-            val bucket = mutableListOf<T>()
-            bucket.add(elem)
-            destination[key] = bucket
+        val bucket = if (existing == null) {
+            val created = mutableListOf<T>()
+            destination[key] = created
+            created
         } else {
-            existing.add(elem)
+            existing
         }
-        i += 1
+        bucket.add(elem)
     }
     return destination
 }
@@ -170,20 +168,17 @@ public fun <T, K, V, M : MutableMap<in K, MutableList<V>>> List<T>.groupByTo(
     keySelector: (T) -> K,
     valueTransform: (T) -> V
 ): M {
-    var i = 0
-    while (i < size) {
-        val elem = this[i]
+    for (elem in this) {
         val key = keySelector(elem)
-        val value = valueTransform(elem)
         val existing = destination[key]
-        if (existing == null) {
-            val bucket = mutableListOf<V>()
-            bucket.add(value)
-            destination[key] = bucket
+        val bucket = if (existing == null) {
+            val created = mutableListOf<V>()
+            destination[key] = created
+            created
         } else {
-            existing.add(value)
+            existing
         }
-        i += 1
+        bucket.add(valueTransform(elem))
     }
     return destination
 }
