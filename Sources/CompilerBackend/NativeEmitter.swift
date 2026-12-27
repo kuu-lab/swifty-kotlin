@@ -152,10 +152,6 @@ struct NativeEmitter {
         self.maxInstructionsPerObjectPartition = maxInstructionsPerObjectPartition
     }
 
-    private func collectRuntimeCallbackRawABISymbols() -> Set<SymbolID> {
-        Self.collectRuntimeCallbackRawABISymbols(module: module, interner: interner, symbols: symbols)
-    }
-
     static func collectRuntimeCallbackRawStringReturnSymbols(
         module: KIRModule,
         interner: StringInterner,
@@ -238,26 +234,13 @@ struct NativeEmitter {
                 notNullCallee: notNullCallee,
                 callableTagCallees: callableTagCallees
             )
-            func collectSymbolRefs(reaching root: KIRExprID, lambdaOnly: Bool) {
+            func collectSymbolRefs(reaching root: KIRExprID, where isIncluded: (SymbolID) -> Bool) {
                 var visited: Set<KIRExprID> = []
                 var pending = [root]
                 while let exprID = pending.popLast() {
                     guard visited.insert(exprID).inserted else { continue }
                     if case let .symbolRef(symbol)? = module.arena.expr(exprID),
-                       !lambdaOnly || lambdaSymbols.contains(symbol)
-                    {
-                        rawSymbols.insert(symbol)
-                    }
-                    pending.append(contentsOf: aliasSources[exprID] ?? [])
-                }
-            }
-            func collectTopLevelStringCallableRefThunks(reaching root: KIRExprID) {
-                var visited: Set<KIRExprID> = []
-                var pending = [root]
-                while let exprID = pending.popLast() {
-                    guard visited.insert(exprID).inserted else { continue }
-                    if case let .symbolRef(symbol)? = module.arena.expr(exprID),
-                       topLevelStringCallableRefThunkSymbols.contains(symbol)
+                       isIncluded(symbol)
                     {
                         rawSymbols.insert(symbol)
                     }
@@ -270,27 +253,27 @@ struct NativeEmitter {
                     if case let .symbolRef(globalSymbol)? = module.arena.expr(to),
                        globalSymbols.contains(globalSymbol)
                     {
-                        collectTopLevelStringCallableRefThunks(reaching: from)
+                        collectSymbolRefs(reaching: from, where: topLevelStringCallableRefThunkSymbols.contains)
                     }
 
                 case let .storeGlobal(value, globalSymbol):
                     if globalSymbols.contains(globalSymbol) {
-                        collectTopLevelStringCallableRefThunks(reaching: value)
+                        collectSymbolRefs(reaching: value, where: topLevelStringCallableRefThunkSymbols.contains)
                     }
 
                 case let .call(_, callee, arguments, _, _, _, _, _):
                     if packedValueCallees.contains(callee), arguments.count == 3 {
-                        collectSymbolRefs(reaching: arguments[2], lambdaOnly: true)
+                        collectSymbolRefs(reaching: arguments[2], where: lambdaSymbols.contains)
                     }
                     guard let callbackPositions = callbackArgumentPositionsByCallee[callee] else {
                         continue
                     }
                     for position in callbackPositions where arguments.indices.contains(position) {
-                        collectSymbolRefs(reaching: arguments[position], lambdaOnly: false)
+                        collectSymbolRefs(reaching: arguments[position], where: { _ in true })
                     }
 
                 case let .returnValue(value):
-                    collectSymbolRefs(reaching: value, lambdaOnly: true)
+                    collectSymbolRefs(reaching: value, where: lambdaSymbols.contains)
 
                 default:
                     continue
@@ -822,7 +805,9 @@ struct NativeEmitter {
             throw LLVMBackendError.nativeEmissionFailed("LLVMPointerType returned null")
         }
         let typeLowering = makeLLVMTypeLowering(context: context, int64Type: int64Type)
-        let runtimeCallbackRawABISymbols = collectRuntimeCallbackRawABISymbols()
+        let runtimeCallbackRawABISymbols = Self.collectRuntimeCallbackRawABISymbols(
+            module: module, interner: interner, symbols: symbols
+        )
         var partitionContexts: [LLVMCAPIBindings.LLVMContextRef] = []
 
         do {
