@@ -155,7 +155,7 @@ int32_t kswiftk_lean_bridge_run_batch(uint32_t version, const uint64_t *input, s
     return run_lean_batch(version, input, input_count, output, output_capacity, written_count, compute);
 }
 
-int kswiftk_lean_parser_init(void) {
+static int initialize_parser_runtime(void) {
     lean_initialize_runtime_module();
     if (pthread_key_create(&thread_key, finalize_thread) != 0) {
         return 0;
@@ -338,6 +338,22 @@ int kswiftk_lean_parser_init(void) {
     }
     lean_io_mark_end_initialization();
     return ok;
+}
+
+// Publish both success and failure once. A failed Lean initialization may
+// leave partially initialized runtime/module state; do not retry it.
+static pthread_once_t parser_init_once = PTHREAD_ONCE_INIT;
+static int parser_init_status = 0;
+
+static void initialize_parser_once(void) {
+    parser_init_status = initialize_parser_runtime();
+}
+
+int kswiftk_lean_parser_init(void) {
+    if (pthread_once(&parser_init_once, initialize_parser_once) != 0) {
+        return 0;
+    }
+    return parser_init_status;
 }
 
 // Status: 0 = no value, 1 = value written, 2 = Lean thread unavailable.
