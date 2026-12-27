@@ -80,6 +80,19 @@ extension JVMBackendTests {
             #expect(archive.entries.contains { $0.name == "RenamedFacade.class" })
             #expect(!archive.entries.contains { $0.name == "HelloKt.class" })
         }
+
+        try withWorkspace { root in
+            let result = try compile("""
+            @file:Alias("AliasedFacade")
+            @file:Suppress("UNUSED_VARIABLE")
+            import kotlin.jvm.JvmName as Alias
+            fun aliasedFacade() {}
+            """, root: root, mode: .jvmJar)
+            try #require(result.0 == 0, "\(result.1.map(\.message))")
+            let archive = try ZipArchive(data: Data(contentsOf: root.appendingPathComponent("hello.jar")))
+            #expect(archive.entries.contains { $0.name == "AliasedFacade.class" })
+            #expect(!archive.entries.contains { $0.name == "HelloKt.class" })
+        }
     }
 }
 

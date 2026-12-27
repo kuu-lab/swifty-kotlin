@@ -18,6 +18,14 @@ private fun caseDurationAbsoluteValueSafeCallCompilesWithoutClasspath() {
     println(absoluteSeconds(null))
     println(absoluteOrZero(negative).inWholeSeconds)
     println(absoluteOrZero(null).inWholeSeconds)
+    val positive: Duration = 17.toDuration(DurationUnit.SECONDS)
+    val absent: Duration? = null
+    print("duration:")
+    println(positive)
+    println(negative)
+    println(absent)
+    println(17L)
+    println()
 }
 
 
