@@ -24,4 +24,6 @@ public operator fun CPointer<UByteVar>.plus(index: Long): CPointer<UByteVar> =
     platform.Foundation.__foundation_byte_pointer_add(this, index).reinterpret()
 public operator fun CPointer<ByteVar>.plus(index: Long): CPointer<ByteVar> =
     platform.Foundation.__foundation_byte_pointer_add(this, index)
-public operator fun CPointer<ByteVar>.get(index: Int): Byte = (this + index).pointed.value
+// Use the non-null byte-offset binding rather than the nullable primitive plus overload.
+public operator fun CPointer<ByteVar>.get(index: Int): Byte =
+    platform.Foundation.__foundation_byte_pointer_add(this, index.toLong()).pointed.value
