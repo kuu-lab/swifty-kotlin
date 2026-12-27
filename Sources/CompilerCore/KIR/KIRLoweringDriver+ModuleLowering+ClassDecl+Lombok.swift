@@ -286,12 +286,7 @@ extension KIRLoweringDriver {
         let selfRef = arena.appendExpr(.symbolRef(selfParam), type: receiverType)
 
         var params = [KIRParameter(symbol: selfParam, type: receiverType)]
-        for (idx, paramType) in signature.parameterTypes.enumerated() {
-            let pSym = signature.valueParameterSymbols.indices.contains(idx)
-                ? signature.valueParameterSymbols[idx]
-                : methodSymbol
-            params.append(KIRParameter(symbol: pSym, type: paramType))
-        }
+        appendPluginValueParameters(of: signature, fallback: methodSymbol, to: &params)
 
         var body: [KIRInstruction] = [
             .constValue(result: selfRef, value: .symbolRef(selfParam)),
@@ -345,12 +340,7 @@ extension KIRLoweringDriver {
         let selfParam = makePluginSyntheticParam(ownerFQName: sema.symbols.symbol(methodSymbol)?.fqName ?? [], shared: shared)
         let selfRef = arena.appendExpr(.symbolRef(selfParam), type: receiverType)
         var params = [KIRParameter(symbol: selfParam, type: receiverType)]
-        for (idx, paramType) in signature.parameterTypes.enumerated() {
-            let pSym = signature.valueParameterSymbols.indices.contains(idx)
-                ? signature.valueParameterSymbols[idx]
-                : methodSymbol
-            params.append(KIRParameter(symbol: pSym, type: paramType))
-        }
+        appendPluginValueParameters(of: signature, fallback: methodSymbol, to: &params)
 
         var body: [KIRInstruction] = [
             .constValue(result: selfRef, value: .symbolRef(selfParam)),
@@ -756,12 +746,7 @@ extension KIRLoweringDriver {
         let receiverType = signature.receiverType ?? sema.types.anyType
         let selfParam = makePluginSyntheticParam(ownerFQName: sema.symbols.symbol(methodSymbol)?.fqName ?? [], shared: shared)
         var params = [KIRParameter(symbol: selfParam, type: receiverType)]
-        for (idx, paramType) in signature.parameterTypes.enumerated() {
-            let pSym = signature.valueParameterSymbols.indices.contains(idx)
-                ? signature.valueParameterSymbols[idx]
-                : methodSymbol
-            params.append(KIRParameter(symbol: pSym, type: paramType))
-        }
+        appendPluginValueParameters(of: signature, fallback: methodSymbol, to: &params)
 
         var body: [KIRInstruction] = []
         let allocatedObj = emitAllocatePluginNominalInstance(

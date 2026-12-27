@@ -23,12 +23,7 @@ extension KIRLoweringDriver {
                     type: receiverType
                 ))
             }
-            for (idx, paramType) in signature.parameterTypes.enumerated() {
-                let paramSym = signature.valueParameterSymbols.indices.contains(idx)
-                    ? signature.valueParameterSymbols[idx]
-                    : classSymbol
-                params.append(KIRParameter(symbol: paramSym, type: paramType))
-            }
+            appendPluginValueParameters(of: signature, fallback: classSymbol, to: &params)
 
             var body: [KIRInstruction] = []
             let emittedEnumSerializer = sema.symbols.symbol(classSymbol)?.kind == .enumClass

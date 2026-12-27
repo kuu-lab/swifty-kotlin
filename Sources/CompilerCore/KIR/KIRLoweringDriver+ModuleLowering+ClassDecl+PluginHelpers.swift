@@ -1,3 +1,14 @@
+func appendPluginValueParameters(
+    of signature: FunctionSignature, fallback: SymbolID, to params: inout [KIRParameter]
+) {
+    for (idx, paramType) in signature.parameterTypes.enumerated() {
+        let symbol = signature.valueParameterSymbols.indices.contains(idx)
+            ? signature.valueParameterSymbols[idx]
+            : fallback
+        params.append(KIRParameter(symbol: symbol, type: paramType))
+    }
+}
+
 extension KIRLoweringDriver {
     func emitNominalAllocation<C: RangeReplaceableCollection>(
         of symbol: SymbolID,
