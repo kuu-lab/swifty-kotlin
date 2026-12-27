@@ -4,7 +4,11 @@ public fun <T> Array<out T>.distinct(): List<T> = asIterable().distinct()
 
 public fun <T> Array<out T>.minusElement(element: T): List<T> = asList().minusElement(element)
 
-public fun <T> Array<out T>.toSet(): Set<T> = asIterable().toSet()
+public fun <T> Array<out T>.toSet(): Set<T> = when (size) {
+    0 -> emptySet()
+    1 -> setOf(this[0])
+    else -> asIterable().toSet()
+}
 
 public fun <T> Array<out T>.toMutableSet(): MutableSet<T> = asIterable().toMutableSet()
 
