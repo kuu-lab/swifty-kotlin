@@ -158,34 +158,97 @@ class InventoryTests(unittest.TestCase):
         ]
         actual_popen = subprocess.Popen
         for payload, exit_code, error, large_tail in cases:
-            with self.subTest(payload=payload[:80], exit_code=exit_code, large_tail=large_tail):
-                processes, requests = [], []
-                # Actual child fills a pipe beyond capacity after malformed
-                # output. A parser that waits without draining deadlocks.
-                script = ("import sys; assert sys.stdin.buffer.read() == " + repr((oid + "\n").encode())
-                          + "; sys.stdout.buffer.write(" + repr(payload) + ")"
-                          + ("; sys.stdout.buffer.write(b'x' * (2 * 1024 * 1024))" if large_tail else "")
-                          + "; sys.exit(" + str(exit_code) + ")")
+            for discard in (False, True):
+                with self.subTest(payload=payload[:80], exit_code=exit_code, large_tail=large_tail, discard=discard):
+                    processes, requests = [], []
+                    # Actual child fills a pipe beyond capacity after malformed
+                    # output. A parser that waits without draining deadlocks.
+                    script = ("import sys; assert sys.stdin.buffer.read() == " + repr((oid + "\n").encode())
+                              + "; sys.stdout.buffer.write(" + repr(payload) + ")"
+                              + ("; sys.stdout.buffer.write(b'x' * (2 * 1024 * 1024))" if large_tail else "")
+                              + "; sys.exit(" + str(exit_code) + ")")
 
-                def spawn(command, **kwargs):
-                    self.assertEqual(command, ["git", "-C", str(self.repo), "cat-file", "--batch"])
-                    requests.append(kwargs["stdin"])
-                    process = actual_popen([sys.executable, "-c", script], **kwargs)
-                    processes.append(process)
-                    return process
+                    def spawn(command, **kwargs):
+                        self.assertEqual(command, ["git", "-C", str(self.repo), "cat-file", "--batch"])
+                        requests.append(kwargs["stdin"])
+                        process = actual_popen([sys.executable, "-c", script], **kwargs)
+                        processes.append(process)
+                        return process
 
-                with patch("inventory_executable_tests.subprocess.Popen", side_effect=spawn):
-                    if error is None:
-                        self.assertEqual(read_blobs(str(self.repo), [oid]), {oid: "abc"})
-                    else:
-                        with self.assertRaises(error) as caught:
-                            read_blobs(str(self.repo), [oid])
-                        if error is subprocess.CalledProcessError:
-                            self.assertEqual(caught.exception.returncode, exit_code)
-                self.assertEqual(len(processes), 1)
-                self.assertEqual(processes[0].returncode, exit_code)
-                self.assertTrue(processes[0].stdout.closed)
-                self.assertTrue(requests[0].closed)
+                    with patch("inventory_executable_tests.subprocess.Popen", side_effect=spawn):
+                        kwargs = {"retain": lambda oid, text: False} if discard else {}
+                        if error is None:
+                            self.assertEqual(read_blobs(str(self.repo), [oid], **kwargs), {} if discard else {oid: "abc"})
+                        else:
+                            with self.assertRaises(error) as caught:
+                                read_blobs(str(self.repo), [oid], **kwargs)
+                            if error is subprocess.CalledProcessError:
+                                self.assertEqual(caught.exception.returncode, exit_code)
+                    self.assertEqual(len(processes), 1)
+                    self.assertEqual(processes[0].returncode, exit_code)
+                    self.assertTrue(processes[0].stdout.closed)
+                    self.assertTrue(requests[0].closed)
+
+    def test_inventory_releases_only_validated_marker_free_swift(self):
+        import inventory_executable_tests as module
+
+        free = "Tests/CompilerBackendTests/MarkerFree.swift"
+        shared = "Tests/CompilerBackendTests/SharedOID.swift"
+        hidden = "Tests/CompilerBackendTests/HiddenMarker.swift"
+        adjacent = "Tests/CompilerBackendTests/AdjacentMarker.swift"
+        unused = "Tests/SharedFixtures/Kotlin/unused.kt"
+        self.write(free, "let ordinary = 42")
+        self.write(shared, KOTLIN)  # Same exact OID as fixture and destination.
+        self.write(hidden, "// assertKotlinOutput hidden by masking")
+        self.write(adjacent, "let xassertKotlinOutput = 1")  # Raw substring, not a marker boundary.
+        self.write(unused, "fun unused() {}")
+        self.git("add", ".")
+        self.git("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "retention")
+        self.pin = self.git("rev-parse", "HEAD").strip()
+        files = module.tree(str(self.repo), self.pin)
+        original = module.read_blobs
+        requested, retained = [], []
+
+        def observe(repo, oids, **kwargs):
+            requested.append(set(oids))
+            result = original(repo, oids, **kwargs)
+            retained.append(set(result))
+            return result
+
+        with patch.object(module, "read_blobs", side_effect=observe):
+            report = self.audit()
+        expected_paths = {ROOT, FIXTURE, DESTINATION, "Tests/CompilerCoreTests/Contract.swift",
+                          free, shared, hidden, adjacent, unused}
+        self.assertEqual(requested, [{files[path] for path in expected_paths}])
+        self.assertEqual(retained, [{files[path] for path in expected_paths - {free}}])
+        self.assertEqual(files[shared], files[FIXTURE])
+        self.assertEqual(report["swift_files_scanned"], 6)
+        self.assertFalse(any(row["path"] in {free, shared, hidden, adjacent} for row in report["records"]))
+        self.assertEqual(self.rows(report)["shared"]["fixture_path"], FIXTURE)
+        # Default read helper keeps all decoded blobs, even marker-free.
+        self.assertEqual(original(str(self.repo), [files[free]]), {files[free]: "let ordinary = 42"})
+
+    def test_discarded_blob_still_requires_utf8_and_exact_frame(self):
+        import io
+        import inventory_executable_tests as module
+
+        valid = subprocess.check_output(["git", "-C", str(self.repo), "hash-object",
+                                         "-w", "--stdin"], input=b"ordinary").decode().strip()
+        invalid = subprocess.check_output(["git", "-C", str(self.repo), "hash-object",
+                                           "-w", "--stdin"], input=b"\xff").decode().strip()
+        with patch.object(module, "has_raw_marker", wraps=module.has_raw_marker) as retain:
+            self.assertEqual(read_blobs(str(self.repo), [valid],
+                                       retain=lambda oid, text: retain(text)), {})
+            retain.assert_called_once_with("ordinary")
+        with self.assertRaises(UnicodeDecodeError):
+            read_blobs(str(self.repo), [valid, invalid], retain=lambda oid, text: False)
+        with self.assertRaises(ValueError):
+            read_blobs(str(self.repo), [valid, "0" * 40], retain=lambda oid, text: False)
+        with patch.object(module, "has_raw_marker", wraps=module.has_raw_marker) as retain:
+            wrong_frame = io.BytesIO((valid + " blob 3\nabc!").encode())
+            with self.assertRaises(ValueError):
+                module.read_blob_stream(wrong_frame, [valid], retain=lambda oid, text: retain(text))
+            retain.assert_not_called()
 
     def test_nested_comment_search_skips_non_delimiter_spans(self):
         class ObservedSource(str):
