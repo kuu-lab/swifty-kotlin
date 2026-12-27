@@ -3873,6 +3873,68 @@ struct RuntimeGCTests {
         #expect(counts.threadLocalReferences == (runtimeNullSentinelInt == 0 ? 1 : 2))
     }
 
+    @Test func wordAndFrameRootAddressesKeepSentinelAndTrackingRules() {
+        let objects = (0 ..< 5).map { _ in NSObject() }
+        let raw = objects.map { Int(bitPattern: Unmanaged.passUnretained($0).toOpaque()) }
+        let threadID = ObjectIdentifier(objects[0])
+        let globalWords = UnsafeMutablePointer<Int>.allocate(capacity: 3)
+        let activeWords = UnsafeMutablePointer<Int>.allocate(capacity: 3)
+        let shadowWords = UnsafeMutablePointer<Int>.allocate(capacity: 3)
+        let pointerSlot = UnsafeMutablePointer<UnsafeMutableRawPointer?>.allocate(capacity: 1)
+        for slots in [globalWords, activeWords, shadowWords] {
+            slots.initialize(repeating: 0, count: 3)
+            slots[1] = runtimeNullSentinelInt
+        }
+        globalWords[2] = 0x201
+        activeWords[2] = 0x202
+        shadowWords[2] = 0x203
+        pointerSlot.initialize(to: UnsafeMutableRawPointer(bitPattern: 0x200))
+        defer {
+            for slots in [globalWords, activeWords, shadowWords] {
+                slots.deinitialize(count: 3)
+                slots.deallocate()
+            }
+            pointerSlot.deinitialize(count: 1)
+            pointerSlot.deallocate()
+        }
+
+        var state = GCState()
+        for value in raw { state.objectPointers.insert(UInt(bitPattern: value)) }
+        let pointerSlotAddress = UInt(bitPattern: pointerSlot)
+        state.globalRootSlots = [pointerSlotAddress]
+        state.globalWordRootSlots = [pointerSlotAddress, UInt(bitPattern: globalWords),
+                                     UInt(bitPattern: globalWords.advanced(by: 1)),
+                                     UInt(bitPattern: globalWords.advanced(by: 2))]
+        let active = GCActiveFrameStack()
+        active.records = [ActiveFrameRecord(functionID: 0, frameBase: UnsafeMutableRawPointer(activeWords), rootCount: 3)]
+        state.activeFrames[threadID] = active
+        let shadow = GCShadowFrameStack()
+        shadow.push(rootSlots: UnsafeMutableRawPointer(shadowWords), rootCount: 3)
+        guard let frame = shadow.top else {
+            Issue.record("Missing shadow frame")
+            return
+        }
+        frame.slots = [0: raw[0], 1: 0, 2: runtimeNullSentinelInt, 3: 0x299]
+        frame.returnHandoff = raw[1]
+        frame.thrownHandoff = raw[2]
+        frame.handoffs = [raw[3], 0, runtimeNullSentinelInt, 0x299]
+        frame.pendingReturnHandoffs = [raw[4], 0, runtimeNullSentinelInt, 0x299]
+        state.shadowFrames[threadID] = shadow
+
+        var counts = RuntimeGCRootSetCounts()
+        var worklist: [UnsafeMutableRawPointer] = []
+        withExtendedLifetime(objects) {
+            collectRootPointersLocked(state: state, threadLocalValues: [:], counts: &counts, into: &worklist)
+        }
+        // Slot memory is valid; collected addresses are inspected only as bits.
+        let expected: [UInt] = [0x200, 0x201, 0x202, 0x203] + raw.map { UInt(bitPattern: $0) }
+        #expect(worklist.map { UInt(bitPattern: $0) } == expected)
+        #expect(counts.globalReferences == 2)
+        #expect(counts.stackReferences == 7)
+        #expect(counts.stableReferences == 0)
+        #expect(counts.threadLocalReferences == 0)
+    }
+
     @Test func testLastGCInfoCountsRootSetByPool() {
         // The suite already holds the process gate. Clear this extra root store
         // before releasing it; thread-local state has no dispose operation.
