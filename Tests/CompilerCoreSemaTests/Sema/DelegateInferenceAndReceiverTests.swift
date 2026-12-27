@@ -140,18 +140,21 @@ struct DelegateReceiverProjectionTests {
             fun <H, V> source(value: V): Source<H, V> = Source(value)
 
             var String.answer: Int by source(42)
+            var Long.second: Int by source(43)
             """, includeStdlib: false)
         let sema = try #require(ctx.sema)
-        let property = try #require(sema.symbols.lookup(fqName: ["projection", "answer"].map(ctx.interner.intern)))
         let provider = try #require(sema.symbols.lookup(fqName: ["projection", "Provider"].map(ctx.interner.intern)))
         let delegate = try #require(sema.symbols.lookup(fqName: ["projection", "Delegate"].map(ctx.interner.intern)))
-        let provideDelegate = try #require(sema.symbols.delegateProvideDelegateSymbol(for: property))
-        let getValue = try #require(sema.symbols.delegateGetValueSymbol(for: property))
-        let setValue = try #require(sema.symbols.delegateSetValueSymbol(for: property))
-        #expect(sema.symbols.parentSymbol(for: provideDelegate) == provider)
-        #expect(sema.symbols.parentSymbol(for: getValue) == delegate)
-        #expect(sema.symbols.parentSymbol(for: setValue) == delegate)
-        #expect(sema.symbols.propertyType(for: property) == sema.types.intType)
+        for name in ["answer", "second"] {
+            let property = try #require(sema.symbols.lookup(fqName: ["projection", name].map(ctx.interner.intern)))
+            let provideDelegate = try #require(sema.symbols.delegateProvideDelegateSymbol(for: property))
+            let getValue = try #require(sema.symbols.delegateGetValueSymbol(for: property))
+            let setValue = try #require(sema.symbols.delegateSetValueSymbol(for: property))
+            #expect(sema.symbols.parentSymbol(for: provideDelegate) == provider)
+            #expect(sema.symbols.parentSymbol(for: getValue) == delegate)
+            #expect(sema.symbols.parentSymbol(for: setValue) == delegate)
+            #expect(sema.symbols.propertyType(for: property) == sema.types.intType)
+        }
     }
 
     @Test
