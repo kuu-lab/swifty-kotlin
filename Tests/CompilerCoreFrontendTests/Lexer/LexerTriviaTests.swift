@@ -195,3 +195,31 @@ private func makeLexer(_ source: Data) -> KotlinLexer {
     return KotlinLexer(file: file, source: source, interner: StringInterner(), diagnostics: DiagnosticEngine())
 }
 
+extension UnicodeByteScanLeanTests {
+    @Test(arguments: [0, 8])
+    func formFeedIsWhitespaceWithoutBecomingANewline(depth: Int) {
+        let source = Data([0x20, 0x0C, 0x0C, 0x09, 0x61, 0x0C, 0x0D, 0x0A, 0x62])
+        let lexer = makeLexer(source)
+        let tokens = lexer.lexAll()
+        #expect(tokens == [
+            Token(kind: .identifier(lexer.interner.intern("a")), range: lexer.makeRange(start: 4, end: 5),
+                  leadingTrivia: [.spaces(1), .spaces(2), .tabs(1)]),
+            Token(kind: .identifier(lexer.interner.intern("b")), range: lexer.makeRange(start: 8, end: 9),
+                  leadingTrivia: [.spaces(1), .newline]),
+            Token(kind: .eof, range: lexer.makeRange(start: 9, end: 9)),
+        ])
+        #expect(lexer.bytes == source)
+        #expect(lexer.diagnostics.diagnostics.isEmpty)
+
+        let nested = makeLexer(Data([0x0C, 0x61, 0x7D, 0x78]))
+        nested.templateExpressionNestingDepth = depth
+        let result = nested.scanTemplateExpression()
+        #expect(result.tokens == [Token(kind: .identifier(nested.interner.intern("a")),
+                                       range: nested.makeRange(start: 1, end: 2), leadingTrivia: [.spaces(1)])])
+        #expect(result.closeRange == nested.makeRange(start: 2, end: 3))
+        #expect(nested.offset == 3)
+        #expect(nested.lexAll().map(\.kind) == [.identifier(nested.interner.intern("x")), .eof])
+        #expect(nested.diagnostics.diagnostics.isEmpty)
+    }
+}
+

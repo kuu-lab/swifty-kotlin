@@ -124,7 +124,7 @@ structure Scan where
   endOffset : Nat
 
 @[inline] def classify (start : Nat) (first second : UInt8) : Kind :=
-  if first == 0x20 then .spaces
+  if first == 0x20 || first == 0x0C then .spaces
   else if first == 0x09 then .tabs
   else if first == 0x0D || first == 0x0A then .newline
   else if first == 0x23 && start == 0 && second == 0x21 then .shebang
@@ -227,18 +227,23 @@ theorem scan_spaces {read : Nat → UInt8} (inBounds : start < count) (space : r
       ⟨.spaces, scanRun (fun i => read i == 0x20) (start + 1) (count - (start + 1))⟩ := by
   simp [scan, scanWith, classify, inBounds, space]
 
+theorem scan_formFeed {read : Nat → UInt8} (inBounds : start < count) (formFeed : read start = 0x0C) :
+    scan read count start =
+      ⟨.spaces, scanRun (fun i => read i == 0x0C) (start + 1) (count - (start + 1))⟩ := by
+  simp [scan, scanWith, classify, inBounds, formFeed]
+
 theorem scan_tabs {read : Nat → UInt8} (inBounds : start < count) (tab : read start = 0x09) :
     scan read count start =
       ⟨.tabs, scanRun (fun i => read i == 0x09) (start + 1) (count - (start + 1))⟩ := by
   simp [scan, scanWith, classify, inBounds, tab]
 
 theorem scan_nontrivia {read : Nat → UInt8}
-    (plain : read start ≠ 0x20 ∧ read start ≠ 0x09 ∧ read start ≠ 0x0D ∧ read start ≠ 0x0A)
+    (plain : read start ≠ 0x20 ∧ read start ≠ 0x0C ∧ read start ≠ 0x09 ∧ read start ≠ 0x0D ∧ read start ≠ 0x0A)
     (noShebang : start = 0 → read start = 0x23 → start + 1 < count → read (start + 1) ≠ 0x21)
     (noComment : read start = 0x2F → start + 1 < count →
       read (start + 1) ≠ 0x2F ∧ read (start + 1) ≠ 0x2A) :
     scan read count start = ⟨.stop, start⟩ := by
-  obtain ⟨space, tab, cr, lf⟩ := plain
+  obtain ⟨space, formFeed, tab, cr, lf⟩ := plain
   by_cases inBounds : start < count
   · by_cases next : start + 1 < count
     · have notShebang : ¬(read start = 0x23 ∧ start = 0 ∧ read (start + 1) = 0x21) :=
@@ -250,10 +255,10 @@ theorem scan_nontrivia {read : Nat → UInt8}
       have kindEq : classify start (read start) (read (start + 1)) = .stop := by
         unfold classify
         simp only [beq_iff_eq, Bool.and_eq_true, Bool.or_eq_true, and_assoc]
-        simp only [ite_eq_right space, ite_eq_right tab, ite_eq_right (not_or.mpr ⟨cr, lf⟩),
+        simp only [ite_eq_right (not_or.mpr ⟨space, formFeed⟩), ite_eq_right tab, ite_eq_right (not_or.mpr ⟨cr, lf⟩),
           ite_eq_right notShebang, ite_eq_right notLine, ite_eq_right notBlock]
       simp [scan, scanWith, inBounds, next, kindEq]
-    · simp [scan, scanWith, classify, inBounds, next, space, tab, cr, lf]
+    · simp [scan, scanWith, classify, inBounds, next, space, formFeed, tab, cr, lf]
   · simp [scan, scanWith, inBounds]
 
 theorem scan_comment_leaves_first_lf {read : Nat → UInt8} (next : start + 1 < count)
