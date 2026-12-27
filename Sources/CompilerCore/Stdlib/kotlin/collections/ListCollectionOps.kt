@@ -247,17 +247,25 @@ public fun <T> Iterable<T>.sumByDouble(selector: (T) -> Double): Double {
 }
 
 public fun List<Int>.average(): Double {
-    if (size == 0) return Double.NaN
     var total = 0.0
-    for (element in this) total += element.toDouble()
-    return total / size.toDouble()
+    var count = 0
+    for (element in this) {
+        total += element.toDouble()
+        count += 1
+        checkCountOverflow(count)
+    }
+    return if (count == 0) Double.NaN else total / count.toDouble()
 }
 
 public fun List<Double>.average(): Double {
-    if (size == 0) return Double.NaN
     var total = 0.0
-    for (element in this) total += element
-    return total / size.toDouble()
+    var count = 0
+    for (element in this) {
+        total += element
+        count += 1
+        checkCountOverflow(count)
+    }
+    return if (count == 0) Double.NaN else total / count.toDouble()
 }
 
 public fun <T> Iterable<T>.reversed(): List<T> {
