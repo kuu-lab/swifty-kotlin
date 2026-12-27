@@ -7,6 +7,15 @@ private fun render(value: BigInteger): String = value.toString()
 
 fun main() {
     val zero: BigInteger = BigInteger.ZERO
+    check(zero.bitLength() == 0 && zero.bitCount() == 0)
+    val minusOne = BigInteger("-1")
+    check(minusOne.bitLength() == 0 && minusOne.bitCount() == 0)
+    val minusThree = BigInteger("-3")
+    check(minusThree.bitLength() == 2 && minusThree.bitCount() == 1)
+    val wide = BigInteger("18446744073709551616")
+    check(wide.bitLength() == 65 && wide.bitCount() == 1)
+    val negativeWide = BigInteger("-18446744073709551616")
+    check(negativeWide.bitLength() == 64 && negativeWide.bitCount() == 64)
     println(render(zero))
     println(render(BigInteger.valueOf(0L)))
     println(BigInteger.ONE.multiply(zero))
