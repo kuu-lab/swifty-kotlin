@@ -349,6 +349,11 @@ private struct JVMSourceGrammar {
                 let constructorStart = index
                 while kind == .symbol(.at) { try annotation() }
                 modifiers()
+                while kind == .symbol(.at) {
+                    let annotationStart = index
+                    do { try annotation(); modifiers() }
+                    catch { index = annotationStart; break }
+                }
                 if !take(.keyword(.constructor)) && !take(.softKeyword(.constructor)) { index = constructorStart }
                 if kind == .symbol(.lParen) { try parameters(properties: true) }
             }
