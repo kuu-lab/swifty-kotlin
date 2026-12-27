@@ -363,7 +363,7 @@ struct KIRInterfacePropertyDispatchTests {
                 constants[value] = number
             }
             if case let .call(_, callee, arguments, _, canThrow, _, _, _) = instruction,
-               fixture.interner.resolve(callee) == "kk_object_register_itable_iface" {
+               callee == KIRRuntimeFunction.registerITableInterface.name(in: fixture.interner) {
                 try #require(arguments.count == 3)
                 #expect(arguments[0] == result)
                 #expect(!canThrow)
