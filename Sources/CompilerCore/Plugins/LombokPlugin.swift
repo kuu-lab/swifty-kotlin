@@ -1,4 +1,9 @@
 import Foundation
+#if canImport(Darwin)
+import Darwin
+#elseif canImport(Glibc)
+import Glibc
+#endif
 
 struct LombokPlugin: CompilerPlugin {
     let id = "org.jetbrains.kotlin.lombok"
@@ -976,12 +981,44 @@ struct LombokPlugin: CompilerPlugin {
         var logFieldIsStatic = true
     }
 
+    // Read through the same descriptor that was checked, and bound the
+    // actual byte stream as well as the initial size (the file may grow).
+    static func readLombokConfig(_ path: String) -> String? {
+        let limit = 1024 * 1024
+        guard !path.isEmpty, !path.utf8.contains(0) else { return nil }
+        var info = stat()
+        // Avoid opening known devices/FIFOs. The descriptor check below is
+        // authoritative; NONBLOCK also prevents a substituted FIFO blocking.
+        guard lstat(path, &info) == 0,
+              (info.st_mode & mode_t(S_IFMT)) == mode_t(S_IFREG)
+        else { return nil }
+        let fd = open(path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK)
+        guard fd >= 0 else { return nil }
+        defer { _ = close(fd) }
+        guard fstat(fd, &info) == 0,
+              (info.st_mode & mode_t(S_IFMT)) == mode_t(S_IFREG),
+              info.st_size >= 0, Int64(info.st_size) <= Int64(limit)
+        else { return nil }
+
+        var bytes = Data()
+        var buffer = [UInt8](repeating: 0, count: 64 * 1024)
+        while true {
+            let requested = min(buffer.count, limit - bytes.count + 1)
+            let count = buffer.withUnsafeMutableBytes { read(fd, $0.baseAddress, requested) }
+            if count < 0 {
+                if errno == EINTR { continue }
+                return nil
+            }
+            if count == 0 { return String(data: bytes, encoding: .utf8) }
+            guard count <= limit - bytes.count else { return nil }
+            bytes.append(contentsOf: buffer.prefix(count))
+        }
+    }
+
     private static func loadLombokConfig(paths: [String]) -> LombokConfigFile {
         var loadedFiles: [[String]] = []
         for rawPath in paths {
-            guard !rawPath.isEmpty,
-                  let content = try? String(contentsOfFile: rawPath, encoding: .utf8)
-            else { continue }
+            guard let content = readLombokConfig(rawPath) else { continue }
             loadedFiles.append(content.components(separatedBy: .newlines))
         }
 
