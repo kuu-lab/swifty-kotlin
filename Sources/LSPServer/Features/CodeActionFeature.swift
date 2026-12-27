@@ -156,7 +156,7 @@ public enum CodeActionFeature {
     private static func buildLSPEditInput(
         tokens: [Token],
         diagnosticRange: SourceRange,
-        analysis: Analyzer.Analysis
+        isBlankGapAfter: (Int) -> Bool
     ) -> [UInt64] {
         var input: [UInt64] = [UInt64(tokens.count)]
         input.reserveCapacity(1 + 4 * tokens.count)
@@ -164,15 +164,7 @@ public enum CodeActionFeature {
             let token = tokens[index]
             let fileMatch: UInt64 = token.range.start.file == diagnosticRange.start.file ? 1 : 0
             let inRange: UInt64 = diagnosticRange.contains(token.range) ? 1 : 0
-            var gapWS: UInt64 = 0
-            let nextIndex = index + 1
-            if nextIndex < tokens.count {
-                let gap = SourceRange(start: token.range.end, end: tokens[nextIndex].range.start)
-                let gapText = analysis.context.sourceManager.slice(gap)
-                if gapText.unicodeScalars.allSatisfy(Self.isHorizontalWhitespace) {
-                    gapWS = 1
-                }
-            }
+            let gapWS: UInt64 = isBlankGapAfter(index) ? 1 : 0
             input.append(classifyLSPEditToken(token.kind))
             input.append(fileMatch + 2 * inRange + 4 * gapWS)
             input.append(UInt64(token.range.start.offset))
@@ -187,18 +179,8 @@ public enum CodeActionFeature {
         tokens: [Token],
         diagnosticRange: SourceRange
     ) -> SourceRange?? {
-        // The gap oracle is irrelevant for override insertion; flags reuse
-        // the same packing with gapWS zeroed by a trivially-empty analysis.
-        var input: [UInt64] = [UInt64(tokens.count)]
-        input.reserveCapacity(1 + 4 * tokens.count)
-        for token in tokens {
-            let fileMatch: UInt64 = token.range.start.file == diagnosticRange.start.file ? 1 : 0
-            let inRange: UInt64 = diagnosticRange.contains(token.range) ? 1 : 0
-            input.append(classifyLSPEditToken(token.kind))
-            input.append(fileMatch + 2 * inRange)
-            input.append(UInt64(token.range.start.offset))
-            input.append(UInt64(token.range.end.offset))
-        }
+        // Override insertion does not inspect the gap-whitespace bit.
+        let input = buildLSPEditInput(tokens: tokens, diagnosticRange: diagnosticRange) { _ in false }
         guard let outcome = LeanLSPEditRange.overrideInsertion(input) else { return nil }
         guard let position = outcome else {
             return .some(nil)
@@ -257,9 +239,13 @@ public enum CodeActionFeature {
         diagnosticRange: SourceRange,
         analysis: Analyzer.Analysis
     ) -> SourceRange?? {
-        let input = buildLSPEditInput(
-            tokens: tokens, diagnosticRange: diagnosticRange, analysis: analysis
-        )
+        let input = buildLSPEditInput(tokens: tokens, diagnosticRange: diagnosticRange) { index in
+            let nextIndex = index + 1
+            guard nextIndex < tokens.count else { return false }
+            let gap = SourceRange(start: tokens[index].range.end, end: tokens[nextIndex].range.start)
+            let gapText = analysis.context.sourceManager.slice(gap)
+            return gapText.unicodeScalars.allSatisfy(Self.isHorizontalWhitespace)
+        }
         guard let outcome = LeanLSPEditRange.constRemoval(input) else { return nil }
         guard let (start, end) = outcome else {
             return .some(nil)
