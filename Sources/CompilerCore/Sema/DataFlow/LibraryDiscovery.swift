@@ -341,47 +341,43 @@ extension DataFlowSemaPhase {
         let libName = URL(fileURLWithPath: libraryDir).lastPathComponent
         var isValid = true
 
+        func fail(_ code: String, _ message: String) {
+            diagnostics.error(code, message, range: nil)
+            isValid = false
+        }
+
         func reportManifestPathIssue(_ message: String) {
             if isStdlibArtifact {
-                diagnostics.error("KSWIFTK-LIB-0014", message, range: nil)
-                isValid = false
+                fail("KSWIFTK-LIB-0014", message)
             } else {
                 diagnostics.warning("KSWIFTK-LIB-0014", message, range: nil)
             }
         }
 
         if !CompilerFileSystem.isCanonicalPathContained(metadataURL, in: libraryRoot) {
-            diagnostics.error(
+            fail(
                 "KSWIFTK-LIB-0018",
-                "Metadata path '\(metadataURL.path)' escapes library directory \(libName)",
-                range: nil
+                "Metadata path '\(metadataURL.path)' escapes library directory \(libName)"
             )
-            isValid = false
         } else if !CompilerFileSystem.isRegularFile(at: metadataURL) {
-            diagnostics.error(
+            fail(
                 "KSWIFTK-LIB-0014",
-                "Metadata file is missing or is not a regular file at '\(metadataURL.path)' referenced by \(libName)/manifest.json",
-                range: nil
+                "Metadata file is missing or is not a regular file at '\(metadataURL.path)' referenced by \(libName)/manifest.json"
             )
-            isValid = false
         }
 
         if isStdlibArtifact {
             if !currentTarget.isWasm, manifest.objects == nil || manifest.objects!.isEmpty {
-                diagnostics.error(
+                fail(
                     "KSWIFTK-LIB-0014",
-                    "Stdlib artifact \(libName) has no 'objects' in manifest.json",
-                    range: nil
+                    "Stdlib artifact \(libName) has no 'objects' in manifest.json"
                 )
-                isValid = false
             }
             if inlineKIRDirURL == nil {
-                diagnostics.error(
+                fail(
                     "KSWIFTK-LIB-0014",
-                    "Stdlib artifact \(libName) is missing 'inlineKIRDir'",
-                    range: nil
+                    "Stdlib artifact \(libName) is missing 'inlineKIRDir'"
                 )
-                isValid = false
             }
         }
 
@@ -390,12 +386,10 @@ extension DataFlowSemaPhase {
                 let fullPath = URL(fileURLWithPath: libraryDir).appendingPathComponent(relativePath).path
                 let resolvedObjURL = URL(fileURLWithPath: fullPath).resolvingSymlinksInPath().standardizedFileURL
                 if !CompilerFileSystem.isCanonicalPathContained(resolvedObjURL, in: libraryRoot) {
-                    diagnostics.error(
+                    fail(
                         "KSWIFTK-LIB-0018",
-                        "Object path '\(relativePath)' escapes library directory \(libName)",
-                        range: nil
+                        "Object path '\(relativePath)' escapes library directory \(libName)"
                     )
-                    isValid = false
                 } else if !CompilerFileSystem.isRegularFile(at: resolvedObjURL) {
                     reportManifestPathIssue(
                         "Object file is missing or is not a regular file at '\(relativePath)' referenced by \(libName)/manifest.json"
@@ -406,12 +400,10 @@ extension DataFlowSemaPhase {
 
         if let inlineDirURL = inlineKIRDirURL {
             if !CompilerFileSystem.isCanonicalPathContained(inlineDirURL, in: libraryRoot) {
-                diagnostics.error(
+                fail(
                     "KSWIFTK-LIB-0018",
-                    "Inline KIR path '\(inlineDirURL.path)' escapes library directory \(libName)",
-                    range: nil
+                    "Inline KIR path '\(inlineDirURL.path)' escapes library directory \(libName)"
                 )
-                isValid = false
             } else {
                 var isDirectory: ObjCBool = false
                 if !fm.fileExists(atPath: inlineDirURL.path, isDirectory: &isDirectory) {
@@ -428,12 +420,10 @@ extension DataFlowSemaPhase {
 
         if let bundledMemberIndexURL {
             if !CompilerFileSystem.isCanonicalPathContained(bundledMemberIndexURL, in: libraryRoot) {
-                diagnostics.error(
+                fail(
                     "KSWIFTK-LIB-0018",
-                    "Bundled member index path '\(bundledMemberIndexURL.path)' escapes library directory \(libName)",
-                    range: nil
+                    "Bundled member index path '\(bundledMemberIndexURL.path)' escapes library directory \(libName)"
                 )
-                isValid = false
             } else if !CompilerFileSystem.isRegularFile(at: bundledMemberIndexURL) {
                 reportManifestPathIssue(
                     "Bundled member index is missing or is not a regular file at '\(bundledMemberIndexURL.path)' referenced by \(libName)/manifest.json"
@@ -443,20 +433,16 @@ extension DataFlowSemaPhase {
 
         if manifest.precomputedSyntheticStubs == true {
             if !isStdlibArtifact {
-                diagnostics.error(
+                fail(
                     "KSWIFTK-LIB-0014",
-                    "Only a stdlib artifact may declare precomputedSyntheticStubs",
-                    range: nil
+                    "Only a stdlib artifact may declare precomputedSyntheticStubs"
                 )
-                isValid = false
             }
             if bundledMemberIndexURL == nil {
-                diagnostics.error(
+                fail(
                     "KSWIFTK-LIB-0014",
-                    "Stdlib artifact \(libName) declares precomputedSyntheticStubs without bundledMemberIndex",
-                    range: nil
+                    "Stdlib artifact \(libName) declares precomputedSyntheticStubs without bundledMemberIndex"
                 )
-                isValid = false
             }
         }
 
@@ -464,12 +450,10 @@ extension DataFlowSemaPhase {
            !currentTarget.isWasm,
            manifest.objects?.isEmpty != false
         {
-            diagnostics.error(
+            fail(
                 "KSWIFTK-LIB-0014",
-                "Library \(libName) declares precomputedReflectionRecords without object files",
-                range: nil
+                "Library \(libName) declares precomputedReflectionRecords without object files"
             )
-            isValid = false
         }
 
         return isValid
