@@ -28,9 +28,22 @@ extension InlineLoweringPass {
             case .endNonLocalReturnScope:
                 _ = scopes.popLast()
             case let .beginFinallyCleanup(skipping):
-                let indices = scopes.indices.filter { scopes[$0].function == nil }.suffix(skipping)
-                suspended.append(indices.map { ($0, scopes[$0]) })
-                for index in indices.reversed() { scopes.remove(at: index) }
+                guard skipping > 0 else {
+                    // Preserve the original suffix precondition for negative counts.
+                    let indices = [Int]().suffix(skipping)
+                    suspended.append(indices.map { ($0, scopes[$0]) })
+                    return
+                }
+                var removed: [(Int, ReturnScope)] = []
+                for index in scopes.indices.reversed() {
+                    let scope = scopes[index]
+                    guard scope.function == nil else { continue }
+                    removed.append((index, scope))
+                    if removed.count == skipping { break }
+                }
+                removed.reverse()
+                suspended.append(removed)
+                for (index, _) in removed.reversed() { scopes.remove(at: index) }
             case .endFinallyCleanup:
                 for (index, scope) in suspended.popLast() ?? [] { scopes.insert(scope, at: index) }
             default:
