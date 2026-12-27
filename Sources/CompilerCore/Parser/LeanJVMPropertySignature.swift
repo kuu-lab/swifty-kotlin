@@ -16,15 +16,23 @@ package enum LeanJVMPropertySignature {
 
     private static let binding = JVMPropertySignatureScalar(resolve: LeanParser.resolveFeatureSymbol)
 
-    package static func plan(for property: JVMProperty, hasGetter: Bool) -> Plan? {
+    package static func plan(
+        hasDelegateField: Bool,
+        hasBackingField: Bool,
+        hasRelocatedField: Bool,
+        isConst: Bool,
+        hasAnnotationsMethod: Bool,
+        hasGetter: Bool,
+        hasSetterReference: Bool
+    ) -> Plan? {
         let input = JVMPropertySignatureInput(
-            hasDelegateField: property.delegateField != nil ? 1 : 0,
-            hasBackingField: property.field != nil ? 1 : 0,
-            hasRelocatedField: property.relocatedField != nil ? 1 : 0,
-            isConst: property.modifiers.contains(.const) ? 1 : 0,
-            hasAnnotationsMethod: property.annotationsMethod != nil ? 1 : 0,
+            hasDelegateField: hasDelegateField ? 1 : 0,
+            hasBackingField: hasBackingField ? 1 : 0,
+            hasRelocatedField: hasRelocatedField ? 1 : 0,
+            isConst: isConst ? 1 : 0,
+            hasAnnotationsMethod: hasAnnotationsMethod ? 1 : 0,
             hasGetter: hasGetter ? 1 : 0,
-            hasSetterReference: property.setter != nil ? 1 : 0
+            hasSetterReference: hasSetterReference ? 1 : 0
         )
         guard let result = binding?.call(input),
               let fieldSource = FieldSource(rawValue: result.fieldSource) else { return nil }

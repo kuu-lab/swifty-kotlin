@@ -235,7 +235,15 @@ enum JVMMetadata {
                     customAccessor: property.customSetter, inlineAccessor: property.isSetterInline)))
                 proto.data(6, parameter(setter.parameterNames.first ?? "value", property.type, property.kotlinType))
             }
-            guard let plan = LeanJVMPropertySignature.plan(for: property, hasGetter: getter != nil) else {
+            guard let plan = LeanJVMPropertySignature.plan(
+                hasDelegateField: property.delegateField != nil,
+                hasBackingField: property.field != nil,
+                hasRelocatedField: property.relocatedField != nil,
+                isConst: property.modifiers.contains(.const),
+                hasAnnotationsMethod: property.annotationsMethod != nil,
+                hasGetter: getter != nil,
+                hasSetterReference: property.setter != nil
+            ) else {
                 throw JVMEmissionError.limit("Lean JVM property signature planner is unavailable.")
             }
             var jvm = Proto()
