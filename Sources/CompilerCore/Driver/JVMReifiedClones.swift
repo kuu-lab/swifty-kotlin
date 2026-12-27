@@ -175,13 +175,16 @@ extension JVMFunctionBuilder {
             ReifiedUnsupported(message: "Cannot inline the reified classpath function \(display): \(detail).")
         }
         let type = arguments[identifier]
-        let typeNullable = type.map { program.sema.types.nullability(of: $0) != .nonNull } ?? false
+        let operation = UInt8(clamping: site.operation)
+        let placeholderOpcode = site.placeholderOpcode
         let encodedDimensions = UInt8(min(dimensions, Int(UInt8.max)))
+        let hasTypeArgument = type != nil
+        let typeNullable = type.map { program.sema.types.nullability(of: $0) != .nonNull } ?? false
         let action = requireLeanResult(LeanParser.reifiedPatchPlanAction(ReifiedPatchPlanInput(
-            operation: UInt8(clamping: site.operation),
-            placeholderOpcode: site.placeholderOpcode,
+            operation: operation,
+            placeholderOpcode: placeholderOpcode,
             dimensions: encodedDimensions,
-            hasTypeArgument: type != nil,
+            hasTypeArgument: hasTypeArgument,
             typeNullable: typeNullable,
             markerNullable: markerNullable,
             classCheckSupported: type.map(supportsReifiedClassCheck) ?? false,
