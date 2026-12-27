@@ -258,6 +258,47 @@ rm "$lean_resources"
 mv "$tmp/external-lean-resources" "$lean_resources"
 "${verify[@]}" --payload "$tmp/extracted"
 echo 'PASS packaged LeanParserResources parent must be a directory, not external alias'
+# The selected Wasm stdlib parent is packaged too; checking only its
+# KSwiftKStdlib.kklib leaf would allow an external tree via this parent.
+wasm_parent="$tmp/extracted/wasm-stdlib"
+mv "$wasm_parent" "$tmp/external-wasm"
+ln -s "$tmp/external-wasm" "$wasm_parent"
+mkdir "$tmp/wasm-symlink-download" "$tmp/wasm-symlink-extraction"
+wasm_symlink_archive="$tmp/wasm-symlink-download/kswiftc-release.tar.zst"
+tar -I zstd -cf "$wasm_symlink_archive" -C "$tmp/extracted" .
+tar -I zstd -tf "$wasm_symlink_archive" > "$tmp/wasm-symlink-entries"
+grep -Fx './wasm-stdlib' "$tmp/wasm-symlink-entries"
+if grep -F 'wasm-stdlib/KSwiftKStdlib.kklib/' "$tmp/wasm-symlink-entries"; then
+    echo "Wasm stdlib alias fixture unexpectedly packaged external artifact bytes" >&2
+    exit 1
+fi
+tar -I zstd -xf "$wasm_symlink_archive" -C "$tmp/wasm-symlink-extraction"
+test -L "$tmp/wasm-symlink-extraction/wasm-stdlib"
+reject "${cli[@]}" create "${common[@]}" --directory "$tmp/wasm-symlink-download" \
+    --payload "$tmp/wasm-symlink-extraction" "${environment[@]}"
+grep -F 'packaged wasm-stdlib directory must not be a symlink' "$tmp/out"
+test ! -e "$wasm_symlink_archive.identity.json" && test ! -e "$wasm_symlink_archive.sha256"
+reject "${verify[@]}" --payload "$tmp/extracted"
+grep -F 'packaged wasm-stdlib directory must not be a symlink' "$tmp/out"
+test "$(cat "$tmp/external-wasm/KSwiftKStdlib.kklib/object.o")" = wasm-payload
+# Archive-only verification of the unchanged original remains independent.
+"${verify[@]}"
+rm "$wasm_parent"
+mv "$tmp/external-wasm" "$wasm_parent"
+"${verify[@]}" --payload "$tmp/extracted"
+# Preserve the original leaf-directory and missing-path diagnostics when
+# the parent is not a symlink.
+wasm_leaf="$wasm_parent/KSwiftKStdlib.kklib"
+mv "$wasm_leaf" "$tmp/wasm-leaf"
+ln -s "$tmp/wasm-leaf" "$wasm_leaf"
+reject "${verify[@]}" --payload "$tmp/extracted"
+grep -F "invalid stdlib artifact directory: $wasm_leaf" "$tmp/out"
+rm "$wasm_leaf"
+reject "${verify[@]}" --payload "$tmp/extracted"
+grep -F "invalid stdlib artifact directory: $wasm_leaf" "$tmp/out"
+mv "$tmp/wasm-leaf" "$wasm_leaf"
+"${verify[@]}" --payload "$tmp/extracted"
+echo 'PASS packaged wasm-stdlib parent must be a directory, not external alias'
 reject "${verify[@]}" --revision 1123456789abcdef0123456789abcdef01234567
 reject "${verify[@]}" --run-id 124
 reject "${verify[@]}" --run-attempt 3
