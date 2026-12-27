@@ -79,6 +79,12 @@ struct PropertyCallableReferenceDefaultTypeTests {
             return false
         })
 
+        #expect(sema.bindings.isUnboundCallableRef(callableRefExprID))
+        #expect(sema.bindings.callableRefKind(for: callableRefExprID) == .propertyRef)
+        let target = try #require(sema.bindings.identifierSymbol(for: callableRefExprID))
+        #expect(sema.symbols.symbol(target)?.kind == .property)
+        #expect(sema.symbols.symbol(target)?.name == ctx.interner.intern("v"))
+
         let (symbol, args) = try classTypeSymbol(for: callableRefExprID, sema: sema)
         #expect(
             symbol.fqName.map { ctx.interner.resolve($0) } == ["kotlin", "reflect", "KProperty1"],
@@ -169,6 +175,12 @@ struct PropertyCallableReferenceDefaultTypeTests {
             if case .callableRef = expr { return true }
             return false
         })
+
+        #expect(!sema.bindings.isUnboundCallableRef(callableRefExprID))
+        #expect(sema.bindings.callableRefKind(for: callableRefExprID) == .propertyRef)
+        let target = try #require(sema.bindings.identifierSymbol(for: callableRefExprID))
+        #expect(sema.symbols.symbol(target)?.kind == .property)
+        #expect(sema.symbols.symbol(target)?.name == ctx.interner.intern("v"))
 
         let (symbol, args) = try classTypeSymbol(for: callableRefExprID, sema: sema)
         #expect(
@@ -278,6 +290,12 @@ struct PropertyCallableReferenceDefaultTypeTests {
             if case .callableRef = expr { return true }
             return false
         })
+
+        #expect(!sema.bindings.isUnboundCallableRef(callableRefExprID))
+        #expect(sema.bindings.callableRefKind(for: callableRefExprID) == .propertyRef)
+        let target = try #require(sema.bindings.identifierSymbol(for: callableRefExprID))
+        #expect(sema.symbols.symbol(target)?.kind == .property)
+        #expect(sema.symbols.symbol(target)?.name == ctx.interner.intern("answer"))
 
         let (symbol, args) = try classTypeSymbol(for: callableRefExprID, sema: sema)
         #expect(

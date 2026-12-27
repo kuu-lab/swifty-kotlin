@@ -655,12 +655,9 @@ extension ExprTypeChecker {
                 id,
                 propertySymbol: property,
                 ownerType: nil,
-                isUnbound: false,
                 expectedType: expectedType,
                 range: range,
                 ctx: ctx,
-                sema: sema,
-                interner: interner,
                 resolvedPropertyType: implicitPropertyType
             )
         }
@@ -679,7 +676,7 @@ extension ExprTypeChecker {
         var isImplicitlyBoundMember = false
         var hasExplicitMemberCandidates = false
         var companionCallableReferenceReceiverType: TypeID?
-        var propertyReferenceCandidate: (symbol: SymbolID, ownerType: TypeID?, isUnbound: Bool, type: TypeID)?
+        var propertyReferenceCandidate: (symbol: SymbolID, ownerType: TypeID?, type: TypeID)?
         if let effectiveReceiverType {
             let nonNullReceiver = sema.types.makeNonNullable(effectiveReceiverType)
             let memberLookupReceiver: TypeID
@@ -918,14 +915,12 @@ extension ExprTypeChecker {
                     propertyReferenceCandidate = (
                         memberProperty.symbol,
                         nonNullReceiver,
-                        true,
                         memberProperty.type
                     )
                 } else if let companionMemberProperty {
                     propertyReferenceCandidate = (
                         companionMemberProperty.symbol,
                         nil,
-                        false,
                         companionMemberProperty.type
                     )
                 }
@@ -977,7 +972,6 @@ extension ExprTypeChecker {
                         propertyReferenceCandidate = (
                             property.symbol,
                             nil,
-                            false,
                             property.type
                         )
                     }
@@ -1016,12 +1010,9 @@ extension ExprTypeChecker {
                                 id,
                                 propertySymbol: property.symbol,
                                 ownerType: nil,
-                                isUnbound: false,
                                 expectedType: expectedType,
                                 range: range,
                                 ctx: ctx,
-                                sema: sema,
-                                interner: interner,
                                 resolvedPropertyType: property.type
                             )
                         }
@@ -1030,12 +1021,9 @@ extension ExprTypeChecker {
                         id,
                         propertySymbol: property.symbol,
                         ownerType: unboundClassType != nil ? nonNullReceiver : nil,
-                        isUnbound: unboundClassType != nil,
                         expectedType: expectedType,
                         range: range,
                         ctx: ctx,
-                        sema: sema,
-                        interner: interner,
                         resolvedPropertyType: property.type
                     )
                 }
@@ -1044,12 +1032,9 @@ extension ExprTypeChecker {
                         id,
                         propertySymbol: property.symbol,
                         ownerType: nil,
-                        isUnbound: false,
                         expectedType: expectedType,
                         range: range,
                         ctx: ctx,
-                        sema: sema,
-                        interner: interner,
                         resolvedPropertyType: property.type
                     )
                 }
@@ -1119,12 +1104,9 @@ extension ExprTypeChecker {
                             id,
                             propertySymbol: companionExtensionProperty,
                             ownerType: nil,
-                            isUnbound: false,
                             expectedType: expectedType,
                             range: range,
                             ctx: ctx,
-                            sema: sema,
-                            interner: interner,
                             resolvedPropertyType: resolution.valueType
                         )
                         if let specialization = resolution.specialization,
@@ -1220,12 +1202,9 @@ extension ExprTypeChecker {
                                     id,
                                     propertySymbol: extensionPropertyReference.symbol,
                                     ownerType: nil,
-                                    isUnbound: false,
                                     expectedType: expectedType,
                                     range: range,
                                     ctx: ctx,
-                                    sema: sema,
-                                    interner: interner,
                                     resolvedPropertyType: boundValueType
                                 )
                                 if let specialization = boundResolution?.specialization,
@@ -1244,12 +1223,9 @@ extension ExprTypeChecker {
                             id,
                             propertySymbol: extensionPropertyReference.symbol,
                             ownerType: unboundClassType != nil ? effectiveReceiverType : nil,
-                            isUnbound: unboundClassType != nil,
                             expectedType: expectedType,
                             range: range,
                             ctx: ctx,
-                            sema: sema,
-                            interner: interner,
                             resolvedPropertyType: extensionPropertyReference.valueType
                         )
                         if let specialization = extensionPropertyReference.specialization,
@@ -1313,12 +1289,9 @@ extension ExprTypeChecker {
                                 id,
                                 propertySymbol: boundProperty,
                                 ownerType: nil,
-                                isUnbound: false,
                                 expectedType: expectedType,
                                 range: range,
                                 ctx: ctx,
-                                sema: sema,
-                                interner: interner,
                                 resolvedPropertyType: boundValueType
                             )
                             if let specialization = boundResolution?.specialization,
@@ -1774,12 +1747,9 @@ extension ExprTypeChecker {
                 id,
                 propertySymbol: candidate.symbol,
                 ownerType: candidate.ownerType,
-                isUnbound: candidate.isUnbound,
                 expectedType: expectedType,
                 range: range,
                 ctx: ctx,
-                sema: sema,
-                interner: interner,
                 resolvedPropertyType: candidate.type
             )
         }
@@ -1806,12 +1776,9 @@ extension ExprTypeChecker {
                     id,
                     propertySymbol: candidate.symbol,
                     ownerType: candidate.ownerType,
-                    isUnbound: candidate.isUnbound,
                     expectedType: expectedType,
                     range: range,
                     ctx: ctx,
-                    sema: sema,
-                    interner: interner,
                     resolvedPropertyType: candidate.type
                 )
             }
@@ -1993,12 +1960,9 @@ extension ExprTypeChecker {
                 id,
                 propertySymbol: candidate.symbol,
                 ownerType: candidate.ownerType,
-                isUnbound: candidate.isUnbound,
                 expectedType: expectedType,
                 range: range,
                 ctx: ctx,
-                sema: sema,
-                interner: interner,
                 resolvedPropertyType: candidate.type
             )
         }
@@ -2857,14 +2821,13 @@ extension ExprTypeChecker {
         _ id: ExprID,
         propertySymbol: SymbolID,
         ownerType: TypeID?,
-        isUnbound: Bool,
         expectedType: TypeID?,
         range: SourceRange,
         ctx: TypeInferenceContext,
-        sema: SemaModule,
-        interner: StringInterner,
         resolvedPropertyType: TypeID? = nil
     ) -> TypeID {
+        let sema = ctx.sema
+        let interner = ctx.interner
         let getterAccessor = sema.symbols.extensionPropertyGetterAccessor(for: propertySymbol)
             ?? SyntheticSymbolScheme.propertyGetterAccessorSymbol(for: propertySymbol)
         if sema.symbols.functionSignature(for: getterAccessor)?.contextReceiverTypes.isEmpty == false {
@@ -2907,7 +2870,7 @@ extension ExprTypeChecker {
         sema.bindings.bindIdentifier(id, symbol: propertySymbol)
         sema.bindings.bindCallableTarget(id, target: .symbol(propertySymbol))
         sema.bindings.bindCallableRefKind(id, kind: .propertyRef)
-        if isUnbound {
+        if ownerType != nil {
             sema.bindings.markUnboundCallableRef(id)
         } else {
             sema.bindings.unmarkUnboundCallableRef(id)
