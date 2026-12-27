@@ -109,6 +109,18 @@ for trial, pair in zip(r["trials"], pairs):
         assert trial[label]["receipt_sha256"]==hashlib.sha256(p.read_bytes()).hexdigest()
         assert trial[label]["stderr_sha256"]==hashlib.sha256((p.parent/"stderr.log").read_bytes()).hexdigest()
 print("PASS exact matched medians, ranges, paired changes, zero denominator count, receipt identities")
+# Every receipt must have unambiguous decoded object names, even when
+# the final value of the repeated name would otherwise validate.
+for path in (pairs[0][1], pairs[-1][2]):
+    raw = path.read_text()
+    for duplicate in ('"success": false, ', r'"\u0073uccess": false, '):
+        path.write_text("{" + duplicate + raw[1:])
+        reject("duplicate receipt field", expected="duplicate Native producer receipt key")
+    path.write_text(raw.replace('"provenance": {', '"provenance": {"package_dirty": true, ', 1))
+    reject("duplicate nested receipt field", expected="duplicate Native producer receipt key")
+    path.write_text(raw)
+accepted = invoke()
+assert accepted.returncode == 0 and json.loads(accepted.stdout) == r, accepted.stderr
 reject("fewer than three", pairs[:2], "at least three")
 # An aggregate must not certify three otherwise matched impossible producer controls.
 originals = {p: p.read_bytes() for pair in pairs for p in pair[1:]}

@@ -150,6 +150,25 @@ accepted = run()
 assert accepted.returncode == 0 and json.loads(accepted.stdout) == report
 print("PASS distinct fresh cache path identities for single-pair comparisons")
 
+# Duplicate decoded object names make even a last-value-valid receipt ambiguous.
+for path in (before, after):
+    raw = path.read_text()
+    for duplicate in (
+        '"success": false, ',
+        r'"\u0073uccess": false, ',
+    ):
+        path.write_text("{" + duplicate + raw[1:])
+        rejected = run()
+        assert rejected.returncode != 0 and not rejected.stdout, rejected.stdout
+        assert "duplicate Native producer receipt key" in rejected.stderr, rejected.stderr
+    path.write_text(raw.replace('"provenance": {', '"provenance": {"package_dirty": true, ', 1))
+    rejected = run()
+    assert rejected.returncode != 0 and not rejected.stdout, rejected.stdout
+    assert "duplicate Native producer receipt key" in rejected.stderr, rejected.stderr
+    path.write_text(raw)
+accepted = run()
+assert accepted.returncode == 0 and json.loads(accepted.stdout) == report, accepted.stderr
+
 # The single-pair comparator must enforce the finalized/unchanged-input
 # contract already enforced by the aggregate consumer. Existing legacy
 # receipts omit these fields; valid explicit values are equivalent.
