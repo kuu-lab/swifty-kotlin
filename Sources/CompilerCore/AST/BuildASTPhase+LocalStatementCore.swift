@@ -45,29 +45,13 @@ extension BuildASTPhase {
                 return nil
             }
 
-            var isLateinit = false
-            var startIndex = statementTokens.startIndex
-            while startIndex < statementTokens.endIndex,
-                  case let .keyword(keyword) = statementTokens[startIndex].kind,
-                  BuildASTPhase.isLocalStatementModifierKeyword(keyword)
-            {
-                if keyword == .lateinit { isLateinit = true }
-                startIndex = statementTokens.index(after: startIndex)
-            }
-            guard startIndex < statementTokens.endIndex else {
+            guard let propertyHead = BuildASTPhase.localPropertyHead(statementTokens) else {
                 return nil
             }
-
+            let startIndex = propertyHead.index
             let head = statementTokens[startIndex]
-            let isMutable: Bool
-            switch head.kind {
-            case .keyword(.val):
-                isMutable = false
-            case .keyword(.var):
-                isMutable = true
-            default:
-                return nil
-            }
+            let isMutable = propertyHead.isMutable
+            let isLateinit = propertyHead.isLateinit
 
             var nameIndex: Int?
             var name: InternedString?
