@@ -1017,7 +1017,7 @@ struct WasmCodegenTests {
             return result
         }
         func printInt(_ value: KIRExprID) {
-            let tag = arena.appendExpr(.intLiteral(1))
+            let tag = arena.appendExpr(.intLiteral(14))
             body.append(println(interner.intern("__kk_println_raw"), call("kk_any_to_string", [value, tag])))
         }
         for codeUnit: UInt32 in [0x30, 0x39, 0x41, 0x7A, 0x663, 0x96F, 0xFF19, 0xFF3A, 0xFF41, 0xD800, 0xDFFF] {
@@ -1026,6 +1026,15 @@ struct WasmCodegenTests {
         }
         for scalar: Int64 in [-1, 0xB2, 0x2163, 0x1D7D7, 0x1D7D8, 0x110000] {
             printInt(call("__kk_char_digit_value", [arena.appendExpr(.intLiteral(scalar))]))
+        }
+        // Raw bridge sentinels differ from public Char identity fallback;
+        // retain explicit coverage of supplementary and invalid raw inputs.
+        for scalar: Int64 in [0x61, 0xC9, 0xE9, 0x130, 0xDF, 0x1C6, 0x1F80, 0xD800, 0x10428, 0x110000, -1] {
+            let code = arena.appendExpr(.intLiteral(scalar))
+            for helper in ["__kk_char_uppercase_code", "__kk_char_lowercase_code", "__kk_char_titlecase_code",
+                           "__kk_wasm_char_upper", "__kk_wasm_char_lower"] {
+                printInt(call(helper, [code]))
+            }
         }
         body.append(.returnUnit)
         let declaration = arena.appendDecl(.function(makeFunction(symbol: main, name: "main", params: [], body: body)))
@@ -1037,7 +1046,21 @@ struct WasmCodegenTests {
         let output = try runUnderNode(wasm)
         let result = try #require(output)
         #expect(result.status == 0, Comment(rawValue: result.stderr))
-        #expect(result.stdout == "0\n9\n10\n35\n3\n9\n9\n35\n10\n-1\n-1\n-1\n-1\n-1\n9\n0\n-1\n")
+        let expected = [
+            "0\n9\n10\n35\n3\n9\n9\n35\n10\n-1\n-1\n-1\n-1\n-1\n9\n0\n-1\n",
+            "65\n97\n65\n65\n97\n",
+            "201\n233\n201\n201\n233\n",
+            "201\n233\n201\n201\n233\n",
+            "304\n105\n304\n304\n105\n",
+            "-1\n223\n-1\n223\n223\n",
+            "452\n454\n453\n452\n454\n",
+            "8072\n8064\n8072\n8072\n8064\n",
+            "-1\n-1\n-1\n55296\n55296\n",
+            "66560\n66600\n66560\n66600\n66600\n",
+            "-1\n-1\n-1\n1114112\n1114112\n",
+            "-1\n-1\n-1\n-1\n-1\n"
+        ].joined()
+        #expect(result.stdout == expected)
     }
 
     func emit(_ module: KIRModule, entry: SymbolID) throws -> [UInt8] {
