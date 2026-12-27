@@ -10,4 +10,10 @@
 // `data` may be NULL when `length` is 0. `digest` receives 32 bytes.
 void kswiftk_sha256(const uint8_t *data, size_t length, uint8_t digest[32]);
 
+// Hash bytes from the descriptor's current offset through EOF, without closing
+// or reopening it. chunkSize must be 1...65536. Returns 1 on success; on read
+// failure (other than retried EINTR) or unrepresentable length returns 0
+// without writing the digest.
+int kswiftk_sha256_fd(int descriptor, size_t chunkSize, uint8_t digest[32]);
+
 #endif
