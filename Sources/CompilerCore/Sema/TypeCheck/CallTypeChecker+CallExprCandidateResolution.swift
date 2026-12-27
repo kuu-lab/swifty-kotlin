@@ -295,8 +295,8 @@ extension CallTypeChecker {
             let outerConstructorFallbacks = resolvedCandidates.filter {
                 outerNestedConstructorFallbacks.contains($0)
             }
-            if !inheritedNestedConstructors.isEmpty, !outerConstructorFallbacks.isEmpty {
-                let constructorCall = CallExpr(
+            func makeConstructorProbeCall() -> CallExpr {
+                CallExpr(
                     range: range,
                     calleeName: calleeName ?? InternedString(),
                     args: zip(args, preparedArgs.argTypes).map { argument, type in
@@ -304,6 +304,9 @@ extension CallTypeChecker {
                     },
                     explicitTypeArgs: explicitTypeArgs
                 )
+            }
+            if !inheritedNestedConstructors.isEmpty, !outerConstructorFallbacks.isEmpty {
+                let constructorCall = makeConstructorProbeCall()
                 let inheritedProbe = ctx.resolver.probeCall(
                     candidates: inheritedNestedConstructors,
                     call: constructorCall,
@@ -325,14 +328,7 @@ extension CallTypeChecker {
                 sema.symbols.symbol($0)?.kind == .constructor
             }
             if !constructors.isEmpty, !resolvedTypeNameInvokeCandidates.isEmpty {
-                let constructorCall = CallExpr(
-                    range: range,
-                    calleeName: calleeName ?? InternedString(),
-                    args: zip(args, preparedArgs.argTypes).map { argument, type in
-                        CallArg.source(argument, type: type, callRange: range, ast: ast)
-                    },
-                    explicitTypeArgs: explicitTypeArgs
-                )
+                let constructorCall = makeConstructorProbeCall()
                 let constructorProbe = ctx.resolver.probeCall(
                     candidates: constructors,
                     call: constructorCall,
@@ -364,6 +360,7 @@ extension CallTypeChecker {
                     && sema.symbols.externalLinkName(for: candidate) != "kk_with_timeout"
                     && sema.symbols.externalLinkName(for: candidate) != "kk_with_timeout_or_null_throwing"
             }
+            let resolverExpectedType = isCoroutineBuilderWithHardcodedAnyReturn ? nil : expectedType
             var resolvedImplicitReceiverType = callImplicitReceiverType
             let resolutionDiagnosticsCheckpoint = ctx.sema.diagnostics.checkpoint()
             var resolved = resolveCallRespectingLambdaReturnType(
@@ -374,7 +371,7 @@ extension CallTypeChecker {
                 calleeName: calleeName ?? InternedString(),
                 explicitTypeArgs: explicitTypeArgs,
                 typeAliasConstructor: typeAliasConstructor,
-                expectedType: isCoroutineBuilderWithHardcodedAnyReturn ? nil : expectedType,
+                expectedType: resolverExpectedType,
                 implicitReceiverType: callImplicitReceiverType,
                 bindsObjectDispatchReceiver: true,
                 additionalDispatchReceiverTypes: typeNameCompanionInvokeReceiverType.map { [$0] } ?? [],
@@ -399,7 +396,7 @@ extension CallTypeChecker {
                    range: range,
                    calleeName: calleeName ?? InternedString(),
                    explicitTypeArgs: explicitTypeArgs,
-                   expectedType: isCoroutineBuilderWithHardcodedAnyReturn ? nil : expectedType,
+                   expectedType: resolverExpectedType,
                    implicitReceiverType: callImplicitReceiverType,
                    bindsObjectDispatchReceiver: true,
                    additionalDispatchReceiverTypes: typeNameCompanionInvokeReceiverType.map { [$0] } ?? [],
@@ -526,7 +523,7 @@ extension CallTypeChecker {
                        range: range,
                        calleeName: calleeName,
                        explicitTypeArgs: explicitTypeArgs,
-                       expectedType: isCoroutineBuilderWithHardcodedAnyReturn ? nil : expectedType,
+                       expectedType: resolverExpectedType,
                        ctx: ctx
                    )
                 {
@@ -566,7 +563,7 @@ extension CallTypeChecker {
                        range: range,
                        calleeName: calleeName ?? InternedString(),
                        explicitTypeArgs: explicitTypeArgs,
-                       expectedType: isCoroutineBuilderWithHardcodedAnyReturn ? nil : expectedType,
+                       expectedType: resolverExpectedType,
                        implicitReceiverType: ctx.implicitReceiverType,
                        bindsObjectDispatchReceiver: true,
                        lambdaLiteralIndices: preparedArgs.lambdaLiteralIndices,
@@ -775,7 +772,7 @@ extension CallTypeChecker {
                             explicitTypeArgs: explicitTypeArgs,
                             dispatchReceiverTypes: ctx.implicitReceiverMemberLookupEntries().map(\.type)
                         ),
-                        expectedType: isCoroutineBuilderWithHardcodedAnyReturn ? nil : expectedType,
+                        expectedType: resolverExpectedType,
                         implicitReceiverType: sema.types.makeNonNullable(implicitReceiver),
                         ctx: ctx.sema
                     )

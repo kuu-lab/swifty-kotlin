@@ -171,6 +171,8 @@ struct InheritedNestedClassConstructorTests {
         class ConcreteChild : ConcreteBase() {
             fun value(): String = Entry("outer").text
             fun inherited(): ConcreteBase.Entry = Entry(1)
+            fun namedOuter(): String = Entry(text = "outer").text
+            fun namedInherited(): ConcreteBase.Entry = Entry(number = 1)
             fun qualified(): ConcreteBase.Entry = ConcreteBase.Entry(2)
         }
 
