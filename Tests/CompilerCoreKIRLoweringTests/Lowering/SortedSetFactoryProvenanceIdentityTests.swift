@@ -5,6 +5,107 @@ import Testing
 @Suite
 struct SortedSetFactoryProvenanceIdentityTests {
     @Test
+    func sortedConstructorEmissionPreservesDefaultComparatorCopyAndThrowChannel() throws {
+        let fixture = makeKIRDirectLoweringFixture()
+        let arena = fixture.kirArena
+        let module = KIRModule(files: [], arena: arena)
+        let context = KIRContext(
+            diagnostics: DiagnosticEngine(), options: makeCompilationContext(inputs: [], includeStdlib: false).options,
+            interner: fixture.interner, sema: fixture.sema
+        )
+        let pass = CollectionLiteralConstructionLoweringPass(sourceBackedPreservation: SourceBackedCallPreservationPolicy())
+        let lookup = CollectionLiteralLookupTables(interner: fixture.interner)
+        let thrown = arena.appendTemporary(type: fixture.types.anyType)
+        for isSet in [true, false] {
+            let ownerName = isSet ? "TreeSet" : "TreeMap"
+            let owner = defineSemanticSymbol(in: fixture, kind: .class, fqName: ["java", "util", ownerName])
+            let ownerType = fixture.types.make(.classType(ClassType(classSymbol: owner)))
+            let receiver = arena.appendTemporary(type: ownerType)
+            let cases: [(String?, InternedString, Bool)] = [
+                (nil, isSet ? lookup.kkTreeSetNewName : lookup.kkTreeMapNewName, false),
+                ("Comparator", isSet ? lookup.kkTreeSetNewName : lookup.kkTreeMapNewName, false),
+                (isSet ? "Set" : "Map", isSet ? lookup.kkTreeSetNewCollectionName : lookup.kkTreeMapNewMapName, true),
+                (isSet ? "SortedSet" : "SortedMap", isSet ? lookup.kkTreeSetNewSortedSetName : lookup.kkTreeMapNewSortedMapName, true),
+            ]
+            for (parameterName, expectedCallee, copying) in cases {
+                let constructor = defineSemanticSymbol(in: fixture, kind: .constructor, fqName: ["java", "util", ownerName, "<init>"])
+                fixture.symbols.setParentSymbol(owner, for: constructor)
+                let parameterType = parameterName.map { name in
+                    let parameter = defineSemanticSymbol(in: fixture, kind: .class, fqName: ["java", "util", name])
+                    return fixture.types.make(.classType(ClassType(classSymbol: parameter)))
+                }
+                fixture.symbols.setFunctionSignature(
+                    FunctionSignature(parameterTypes: parameterType.map { [$0] } ?? [], returnType: ownerType), for: constructor
+                )
+                let argument = parameterType.map { arena.appendTemporary(type: $0) }
+                for hasResult in [false, true] {
+                    let result = hasResult ? arena.appendTemporary(type: ownerType) : nil
+                    var body = KIRLoweringEmitContext()
+                    var state = CollectionLiteralLoweringSupport.CollectionRewriteState()
+                    #expect(pass.rewriteFactoryAndBuilderCall(
+                        symbol: constructor, callee: fixture.interner.intern(ownerName),
+                        arguments: [receiver] + (argument.map { [$0] } ?? []), result: result, thrownResult: thrown,
+                        module: module, ctx: context, lookup: lookup, state: &state, loweredBody: &body
+                    ))
+                    let calls = kirCalls(in: body.instructions)
+                    try #require(calls.count == 1)
+                    let call = calls[0]
+                    #expect(call.callee == expectedCallee && call.result == result && call.canThrow == copying)
+                    #expect(call.thrownResult == (copying ? thrown : nil))
+                    if let argument {
+                        #expect(call.arguments == [argument] && body.instructions.count == 1)
+                    } else {
+                        let zero = try #require(call.arguments.first)
+                        #expect(body.instructions.first == .constValue(result: zero, value: .intLiteral(0)))
+                        #expect(arena.exprType(zero) == nil && body.instructions.count == 2)
+                    }
+                    if let result {
+                        #expect(state.contains(isSet ? .set : .map, result))
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    func hashMapCopyAndLinkedAccessOrderKeepInitialConstructorBeforeMutation() throws {
+        let fixture = makeKIRDirectLoweringFixture()
+        let arena = fixture.kirArena
+        let module = KIRModule(files: [], arena: arena)
+        let context = KIRContext(
+            diagnostics: DiagnosticEngine(), options: makeCompilationContext(inputs: [], includeStdlib: false).options,
+            interner: fixture.interner, sema: fixture.sema
+        )
+        let lookup = CollectionLiteralLookupTables(interner: fixture.interner)
+        let pass = CollectionLiteralConstructionLoweringPass(sourceBackedPreservation: SourceBackedCallPreservationPolicy())
+        for isCopy in [true, false] {
+            let name = isCopy ? "HashMap" : "LinkedHashMap"
+            let owner = defineSemanticSymbol(in: fixture, kind: .class, fqName: ["kotlin", "collections", name])
+            let type = fixture.types.make(.classType(ClassType(classSymbol: owner)))
+            let ctor = defineSemanticSymbol(in: fixture, kind: .constructor, fqName: ["kotlin", "collections", name, "<init>"])
+            fixture.symbols.setParentSymbol(owner, for: ctor)
+            let parameterTypes = isCopy ? [type] : [fixture.types.intType, fixture.types.floatType, fixture.types.booleanType]
+            fixture.symbols.setFunctionSignature(FunctionSignature(parameterTypes: parameterTypes, returnType: type), for: ctor)
+            let arguments = parameterTypes.map { arena.appendTemporary(type: $0) }
+            let result = arena.appendTemporary(type: type)
+            var state = CollectionLiteralLoweringSupport.CollectionRewriteState()
+            if isCopy { state.insert(.map, arguments[0]) }
+            var body = KIRLoweringEmitContext()
+            #expect(pass.rewriteFactoryAndBuilderCall(
+                symbol: ctor, callee: fixture.interner.intern(name), arguments: arguments, result: result, thrownResult: nil,
+                module: module, ctx: context, lookup: lookup, state: &state, loweredBody: &body
+            ))
+            let calls = kirCalls(in: body.instructions)
+            try #require(calls.count == 2)
+            #expect(calls[0].callee == (isCopy ? lookup.kkHashMapOfName : lookup.kkLinkedHashMapOfName))
+            #expect(calls[0].result == result && calls[0].index == 3 && !calls[0].canThrow)
+            #expect(calls[0].arguments.compactMap(arena.expr) == [.intLiteral(0), .intLiteral(0), .intLiteral(0)])
+            #expect(calls[1].arguments == [result, arguments.last!] && !calls[1].canThrow)
+            if isCopy { #expect(calls[1].callee == lookup.kkMutableMapPutAllName) }
+        }
+    }
+
+    @Test
     func ordinarySortedSetFactoryNamesDoNotTagUserObjectsAsRuntimeCollections() throws {
         let ctx = try kirContext(from: """
         package sample
