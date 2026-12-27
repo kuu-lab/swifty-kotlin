@@ -963,19 +963,6 @@ struct LombokPlugin: CompilerPlugin {
         var prefixes: [String]
     }
 
-    private struct LombokConfigFile {
-        var accessorsFluent = false
-        var accessorsChain = false
-        var accessorsPrefix: [String] = []
-        var getterNoIsPrefix = false
-        var toStringIncludeFieldNames = true
-        var toStringOnlyExplicitlyIncluded = false
-        var equalsOnlyExplicitlyIncluded = false
-        var builderClassName = "*Builder"
-        var logFieldName = "log"
-        var logFieldIsStatic = true
-    }
-
     private static func loadLombokConfig(paths: [String]) -> LombokConfigFile {
         var loadedFiles: [[String]] = []
         for rawPath in paths {
@@ -985,19 +972,7 @@ struct LombokPlugin: CompilerPlugin {
             loadedFiles.append(content.components(separatedBy: .newlines))
         }
 
-        let evaluated = requireLeanResult(LeanParser.lombokConfig(files: loadedFiles))
-        return LombokConfigFile(
-            accessorsFluent: evaluated.accessorsFluent,
-            accessorsChain: evaluated.accessorsChain,
-            accessorsPrefix: evaluated.accessorsPrefix,
-            getterNoIsPrefix: evaluated.getterNoIsPrefix,
-            toStringIncludeFieldNames: evaluated.toStringIncludeFieldNames,
-            toStringOnlyExplicitlyIncluded: evaluated.toStringOnlyExplicitlyIncluded,
-            equalsOnlyExplicitlyIncluded: evaluated.equalsOnlyExplicitlyIncluded,
-            builderClassName: evaluated.builderClassName,
-            logFieldName: evaluated.logFieldName,
-            logFieldIsStatic: evaluated.logFieldIsStatic
-        )
+        return requireLeanResult(LeanParser.lombokConfig(files: loadedFiles))
     }
 
     private static func isLombokAnnotation(_ fqName: String) -> Bool {
