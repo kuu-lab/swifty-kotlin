@@ -99,6 +99,23 @@ fun main() {
     println("navmap-poll:${tm.pollFirstEntry().key}:${tm.pollLastEntry().value}:${tm.size}")
     println("navmap-empty:${tm.firstEntry() == null}:${tm.pollFirstEntry() == null}")
 
+    // ConcurrentHashMap guarded default reads and callback failure/retry.
+    val guardedDefaults = ConcurrentHashMap<Int, String>()
+    check(guardedDefaults.getOrDefault(1, "missing") == "missing" && guardedDefaults.isEmpty())
+    var defaultCalls = 0
+    check(guardedDefaults.getOrPut(1) { defaultCalls += 1; "one" } == "one")
+    check(guardedDefaults.getOrPut(1) { defaultCalls += 1; "wrong" } == "one")
+    check(defaultCalls == 1 && guardedDefaults.getOrDefault(1, "wrong") == "one")
+    try {
+        guardedDefaults.getOrPut(2) { defaultCalls += 1; throw IllegalStateException("default failed") }
+        error("default callback failure lost")
+    } catch (e: IllegalStateException) {
+        check(e.message == "default failed")
+    }
+    check(!guardedDefaults.containsKey(2))
+    check(guardedDefaults.getOrPut(2) { defaultCalls += 1; "two" } == "two")
+    check(defaultCalls == 3 && guardedDefaults[2] == "two")
+
     // ConcurrentMap conditional-update returns through the interface and
     // the concrete ConcurrentHashMap.
     val chm = ConcurrentHashMap<Int, String>()
