@@ -658,6 +658,16 @@ extension WasmRuntimeHelpers {
             code.op(WasmOpcode.return)
             code.end()
         }
+        // A subList has its own storage tag but uses the ordinary List renderer.
+        emitLoadAt(&code, baseLocal: 0, byteOffset: L.typeIDOffset)
+        code.i64Const(L.listViewTypeID)
+        code.op(WasmOpcode.i64Eq)
+        code.openIf()
+        emitViewStaleCheck(&code, ctx: ctx, thrownReturn: 0)
+        code.localGet(0)
+        emitHelperCall(&code, ctx: ctx, "__kk_wasm_list_to_string", 1)
+        code.op(WasmOpcode.return)
+        code.end()
         for (fqName, helper) in [
             ("kotlin.collections.LinkedHashSet", "__kk_wasm_list_to_string"),
             ("kotlin.collections.HashSet", "__kk_wasm_list_to_string"),

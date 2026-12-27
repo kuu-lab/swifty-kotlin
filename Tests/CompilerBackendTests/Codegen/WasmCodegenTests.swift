@@ -3438,9 +3438,20 @@ struct WasmCodegenTests {
             call("kk_array_set", [arr, const(Int64(i)), const(Int64(i + 1))])
         }
         call("__kk_array_list_of", [arr, n3], result: list)
+        let renderView = e(), emptyView = e(), renderError = e()
+        call("kk_list_subList", [list, n0, n2], result: renderView)
+        call("kk_any_to_string", [renderView, n1], result: str)
+        call("__kk_println_raw", [str])
+        call("kk_list_subList", [list, n1, n1], result: emptyView)
+        call("kk_any_to_string", [emptyView, n1], result: str)
+        call("__kk_println_raw", [str])
         call("kk_list_iterator", [list], result: iter)
         call("kk_list_iterator_next", [iter])
         call("__kk_mutable_list_add", [list, n4])
+        call("__kk_any_to_string_throwing", [renderView, n1], result: str,
+             canThrow: true, thrown: renderError)
+        call("__kk_throwable_toString", [renderError], result: caught)
+        call("__kk_println_raw", [caught])
         call("kk_list_iterator_next", [iter], result: e(),
              canThrow: true, thrown: cmeSlot)
         let cmeL: Int32 = 90, cmeDone: Int32 = 91
@@ -3492,7 +3503,8 @@ struct WasmCodegenTests {
         let run = try runUnderNode(try emit(module, entry: mainSymbol))
         #expect(run?.status == 0)
         #expect(run?.stdout ==
-            "kotlin.ConcurrentModificationException\n"
+            "[1, 2]\n[]\nkotlin.ConcurrentModificationException\n"
+                + "kotlin.ConcurrentModificationException\n"
                 + "kotlin.NoSuchElementException\n"
                 + "1\n2\n"
                 + "kotlin.ConcurrentModificationException\n"
