@@ -734,7 +734,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             if isMapReceiver,
                [knownNames.filterTo, knownNames.filterNotTo, knownNames.mapTo, knownNames.mapNotNullTo, knownNames.mapKeysTo, knownNames.mapValuesTo].contains(calleeName)
             {
-                _ = bindBundledMapSourceFunction(locals: &locals)
+                _ = bindBundledMapSourceFunction()
             }
             let finalType = safeCall ? sema.types.makeNullable(resultType) : resultType
             sema.bindings.bindExprType(id, type: finalType)

@@ -287,7 +287,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                calleeName == knownNames.maxWith || calleeName == knownNames.minWith
                    || calleeName == knownNames.maxWithOrNull || calleeName == knownNames.minWithOrNull
             {
-                _ = bindBundledMapSourceFunction(locals: &locals)
+                _ = bindBundledMapSourceFunction()
             } else if !isSequenceReceiver, bindBundledListSourceFunction(typeArguments: [collectionElementType]) {
                 if let lambdaExpr = ast.arena.expr(args[0].expr), lambdaExpr.isLambdaOrCallableRef {
                     sema.bindings.unmarkCollectionHOFLambdaExpr(args[0].expr)
@@ -386,7 +386,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                calleeName == knownNames.maxOfWith || calleeName == knownNames.minOfWith
                    || calleeName == knownNames.maxOfWithOrNull || calleeName == knownNames.minOfWithOrNull
             {
-                if bindBundledMapSourceFunction(matchingLambdaReturnType: selectorResultType, locals: &locals) {
+                if bindBundledMapSourceFunction(matchingLambdaReturnType: selectorResultType) {
                     if let lambdaExpr = ast.arena.expr(args[1].expr), lambdaExpr.isLambdaOrCallableRef {
                         sema.bindings.unmarkCollectionHOFLambdaExpr(args[1].expr)
                     }
