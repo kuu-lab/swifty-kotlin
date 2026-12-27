@@ -394,6 +394,8 @@ extension OperatorTypeResolutionTests {
         fun mixed(value: Counter): Counter = (value step 3) + 1
         fun dotted(value: Counter): Counter = value.step(amount = 3)
         fun extensionCall(value: Other): Other = value downTo 2
+        fun compare(a: Int, b: Int): Boolean = a < b && a <= b || a > b || a >= b
+        fun calculate(a: Int, b: Int): Int = (a + b) - (a * b) / b % a
         """, includeStdlib: false)
     }
 
