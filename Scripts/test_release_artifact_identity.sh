@@ -62,6 +62,47 @@ reject "${verify[@]}" --run-id 124
 reject "${verify[@]}" --run-attempt 3
 receipt="$tmp/download/kswiftc-release.tar.zst.identity.json"
 cp "$receipt" "$tmp/receipt"
+# The receipt is one JSON identity object, not a last-wins sequence of
+# conflicting producer claims. Exercise actual archive-only and extracted
+# content/environment verification, including equivalent escaped names.
+for field in source_revision schema archive.sha256 payload.compiler.bytes \
+    producer_environment.llvm_library.bytes run_id:escaped verification:identical; do
+    python3 - "$tmp/receipt" "$receipt" "$field" <<'PYDUP'
+import json, sys
+from pathlib import Path
+source, target = map(Path, sys.argv[1:3])
+field, _, kind = sys.argv[3].partition(":")
+path = tuple(field.split("."))
+def emit(value, prefix=()):
+    if isinstance(value, dict):
+        members = []
+        for key, part in value.items():
+            here = (*prefix, key)
+            name = json.dumps(key)
+            if here == path:
+                first_name = '"\\u%04x%s"' % (ord(key[0]), key[1:]) if kind == "escaped" else name
+                first_value = part if kind == "identical" else None
+                members.append(first_name + ":" + json.dumps(first_value))
+            members.append(name + ":" + emit(part, here))
+        return "{" + ",".join(members) + "}"
+    return json.dumps(value)
+target.write_text(emit(json.loads(source.read_text())))
+PYDUP
+    reject "${verify[@]}"
+    grep -F 'duplicate JSON object name in release identity receipt' "$tmp/out"
+    reject "${verify[@]}" "${payload[@]}" "${environment[@]}"
+    grep -F 'duplicate JSON object name in release identity receipt' "$tmp/out"
+done
+# A uniquely escaped key still decodes to the same valid identity.
+python3 - "$tmp/receipt" "$receipt" <<'PYESC'
+import sys
+from pathlib import Path
+source, target = map(Path, sys.argv[1:])
+target.write_text(source.read_text().replace('"source_revision"', '"\\u0073ource_revision"'))
+PYESC
+"${verify[@]}"
+"${verify[@]}" "${payload[@]}" "${environment[@]}"
+cp "$tmp/receipt" "$receipt"
 # The content identity is typed JSON, not Python's loose numeric equality.
 # Preserve archive-only verification's existing optional identity scope.
 for field in archive.bytes payload.compiler.bytes payload.native_stdlib.files \

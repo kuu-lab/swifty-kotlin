@@ -147,12 +147,21 @@ def same_identity(recorded, actual):
     return recorded == actual
 
 
+def _unique_receipt_object(pairs):
+    result = {}
+    for name, value in pairs:
+        if name in result:
+            raise ValueError("duplicate JSON object name in release identity receipt")
+        result[name] = value
+    return result
+
+
 def verify(args):
     check_expected(args.revision, args.run_id, args.run_attempt)
     path = args.directory / RECEIPT
     if path.is_symlink() or not path.is_file():
         raise ValueError("expected an adjacent regular identity receipt")
-    receipt = json.loads(path.read_text())
+    receipt = json.loads(path.read_text(), object_pairs_hook=_unique_receipt_object)
     if type(receipt.get("schema")) is not int or receipt["schema"] != 1:
         raise ValueError("unknown release identity schema")
     if (receipt.get("source_revision"), receipt.get("run_id"), receipt.get("run_attempt"),
