@@ -87,16 +87,17 @@ extension JVMBackendTests {
 
             let facade = try javap(["-c", "-p", "-classpath", artifact, "HelloKt"])
             try #require(facade.exitCode == 0, "\(facade.stderr)")
-            #expect(facade.stdout.contains("kotlin/collections/MapsKt.getOrImplicitDefaultNullable"))
-            #expect(facade.stdout.contains("java/util/Map.put"))
+            #expect(facade.stdout.contains("kotlin/collections/MapsKt.getOrImplicitDefaultNullable:(Ljava/util/Map;Ljava/lang/Object;)Ljava/lang/Object;"))
+            #expect(facade.stdout.contains("java/util/Map.put:(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;"))
+            #expect(facade.stdout.contains("kotlin/reflect/KCallable.getName:()Ljava/lang/String;"))
             #expect(facade.stdout.contains("Method getValue:(LExtensionDelegate;"))
             #expect(!facade.stdout.contains("MapAccessorsKt"))
 
             let box = try javap(["-c", "-p", "-classpath", artifact, "Box"])
             try #require(box.exitCode == 0, "\(box.stderr)")
-            #expect(box.stdout.contains("kotlin/properties/ReadOnlyProperty.getValue"))
-            #expect(box.stdout.contains("kotlin/properties/ReadWriteProperty.getValue"))
-            #expect(box.stdout.contains("kotlin/properties/ReadWriteProperty.setValue"))
+            #expect(box.stdout.contains("kotlin/properties/ReadOnlyProperty.getValue:(Ljava/lang/Object;Lkotlin/reflect/KProperty;)Ljava/lang/Object;"))
+            #expect(box.stdout.contains("kotlin/properties/ReadWriteProperty.getValue:(Ljava/lang/Object;Lkotlin/reflect/KProperty;)Ljava/lang/Object;"))
+            #expect(box.stdout.contains("kotlin/properties/ReadWriteProperty.setValue:(Ljava/lang/Object;Lkotlin/reflect/KProperty;Ljava/lang/Object;)V"))
         }
     }
 }

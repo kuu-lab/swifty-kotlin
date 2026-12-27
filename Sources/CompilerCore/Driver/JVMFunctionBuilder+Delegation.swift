@@ -61,27 +61,19 @@ extension JVMFunctionBuilder {
         ))
 
         switch plan.route {
-        case .interfaceGet:
+        case .interfaceGet, .interfaceSet:
             let ownerName = interfaceOwner!
             let object: JVMValueType = .reference("java/lang/Object", nullable: true)
             let token: JVMValueType = .reference("kotlin/reflect/KProperty", nullable: false)
+            let isSetter = plan.route == .interfaceSet
             return try jdkCall(
-                ownerName, name, [object, token], object,
-                receiver: convert(delegate, to: .reference(ownerName, nullable: false)),
-                arguments: Array(arguments.prefix(plan.abiArgumentCount)), interface: true
-            )
-        case .interfaceSet:
-            let ownerName = interfaceOwner!
-            let object: JVMValueType = .reference("java/lang/Object", nullable: true)
-            let token: JVMValueType = .reference("kotlin/reflect/KProperty", nullable: false)
-            return try jdkCall(
-                ownerName, name, [object, token, object], .unit,
+                ownerName, name, isSetter ? [object, token, object] : [object, token], isSetter ? .unit : object,
                 receiver: convert(delegate, to: .reference(ownerName, nullable: false)),
                 arguments: Array(arguments.prefix(plan.abiArgumentCount)), interface: true
             )
         // MapAccessorsKt methods are @InlineOnly in the official JVM stdlib.
         // Route through public implementations instead of the private facade methods.
-        case .mapGet:
+        case .mapGet, .mapSet:
             let object: JVMValueType = .reference("java/lang/Object", nullable: true)
             let mapType: JVMValueType = .reference("java/util/Map", nullable: false)
             let map = try convert(delegate, to: mapType)
@@ -89,18 +81,12 @@ extension JVMFunctionBuilder {
                 "kotlin/reflect/KCallable", "getName", [], .string,
                 receiver: arguments[1], interface: true
             )!
-            return try jdkCall(
-                "kotlin/collections/MapsKt", "getOrImplicitDefaultNullable", [mapType, object], object,
-                arguments: [map, propertyName]
-            )
-        case .mapSet:
-            let object: JVMValueType = .reference("java/lang/Object", nullable: true)
-            let mapType: JVMValueType = .reference("java/util/Map", nullable: false)
-            let map = try convert(delegate, to: mapType)
-            let propertyName = try jdkCall(
-                "kotlin/reflect/KCallable", "getName", [], .string,
-                receiver: arguments[1], interface: true
-            )!
+            if plan.route == .mapGet {
+                return try jdkCall(
+                    "kotlin/collections/MapsKt", "getOrImplicitDefaultNullable", [mapType, object], object,
+                    arguments: [map, propertyName]
+                )
+            }
             _ = try jdkCall(
                 "java/util/Map", "put", [object, object], object,
                 receiver: map, arguments: [propertyName, arguments[2]], interface: true
