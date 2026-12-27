@@ -2260,6 +2260,16 @@ private fun case_string_replace_ignore_case() {
     println("abcABC".replaceFirst("abc", "X", ignoreCase = true))
     println("HELLO world HELLO".replaceFirst("hello", "hi", ignoreCase = true))
     println("hello".replaceFirst("xyz", "Z", ignoreCase = true))
+    for (source in listOf("", "aAa", "A\u0000\uD83D\uDE00\uD800a\uDC00", "ςσΣ", "ıiIİ")) {
+        for (needle in listOf("", "!", "A", "Aa", "\u0000", "\uD83D\uDE00", "\uD800", "\uDC00", "Σσ", "Ii")) {
+            for (ignore in listOf(false, true)) {
+                println(source.replaceFirst(needle, "", ignoreCase = ignore).map { it.code })
+                println(source.replaceFirst(needle, "\uDC00\u0000", ignoreCase = ignore).map { it.code })
+            }
+        }
+    }
+    val noNeedleMatchSource: String = StringBuilder("A\u0000B").toString()
+    println(noNeedleMatchSource.replaceFirst("!", "?") === noNeedleMatchSource)
 }
 
 private fun case_string_replace_first_kotlin_char_folding() {
