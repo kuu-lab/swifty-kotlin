@@ -3495,6 +3495,43 @@ private fun case_list_sumof_numeric() {
     println(emptyList<Int>().sumOf { it.toULong() })
     println(listOf(Int.MAX_VALUE, 1).sumOf { it.toUInt() })
 
+    fun intExit(list: List<Int>, probe: ListSumSelectorProbe): String {
+        val sum: Int = list.sumOf { value: Int ->
+            probe.calls += "C"
+            if (value == 2) return "int exit"
+            value
+        }
+        return "int sum:$sum"
+    }
+    fun longExit(list: List<Int>, probe: ListSumSelectorProbe): String {
+        val sum: Long = list.sumOf { value: Int ->
+            probe.calls += "C"
+            if (value == 2) return "long exit"
+            value.toLong()
+        }
+        return "long sum:$sum"
+    }
+    fun doubleExit(list: List<Int>, probe: ListSumSelectorProbe): String {
+        val sum: Double = list.sumOf { value: Int ->
+            probe.calls += "C"
+            if (value == 2) return "double exit"
+            value.toDouble()
+        }
+        return "double sum:$sum"
+    }
+    for (count in listOf(0, 2)) {
+        for (mode in 0..2) {
+            val probe = ListSumSelectorProbe(count, 0)
+            val list: List<Int> = probe
+            println(when (mode) {
+                0 -> intExit(list, probe)
+                1 -> longExit(list, probe)
+                else -> doubleExit(list, probe)
+            })
+            println(probe.calls)
+        }
+    }
+
     for (mode in 0..1) {
         for (scenario in 0..3) {
             val probe = ListSumSelectorProbe(if (scenario == 0 || scenario == 2) 0 else 2, if (scenario < 2) 0 else scenario - 1)

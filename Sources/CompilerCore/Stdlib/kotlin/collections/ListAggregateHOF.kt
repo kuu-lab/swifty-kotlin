@@ -98,19 +98,19 @@ public inline fun <S, T : S> List<T>.runningReduce(operation: (S, T) -> S): List
 public inline fun <S, T : S> List<T>.runningReduceIndexed(operation: (Int, S, T) -> S): List<S> =
     (this as Iterable<T>).runningReduceIndexed(operation)
 
-public fun <T> List<T>.sumOf(selector: (T) -> Int): Int {
+public inline fun <T> List<T>.sumOf(selector: (T) -> Int): Int {
     var sum = 0
     for (element in this) sum += selector(element)
     return sum
 }
 
-public fun <T> List<T>.sumOf(selector: (T) -> Long): Long {
+public inline fun <T> List<T>.sumOf(selector: (T) -> Long): Long {
     var sum = 0L
     for (element in this) sum += selector(element)
     return sum
 }
 
-public fun <T> List<T>.sumOf(selector: (T) -> Double): Double {
+public inline fun <T> List<T>.sumOf(selector: (T) -> Double): Double {
     var sum = 0.0
     for (element in this) sum += selector(element)
     return sum
