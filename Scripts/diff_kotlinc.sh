@@ -92,7 +92,9 @@ if command -v timeout >/dev/null 2>&1; then TIMEOUT_BIN="$(command -v timeout)"
 elif command -v gtimeout >/dev/null 2>&1; then TIMEOUT_BIN="$(command -v gtimeout)"; fi
 run_with_timeout() {
   local seconds="$1"; shift
-  if [[ -n "$TIMEOUT_BIN" ]]; then "$TIMEOUT_BIN" "$seconds" "$@"; else "$@"; fi
+  # GNU timeout/gtimeout must escalate if the child ignores the initial TERM.
+  # Preserve the existing direct invocation when no timeout tool is present.
+  if [[ -n "$TIMEOUT_BIN" ]]; then "$TIMEOUT_BIN" --kill-after=1s "$seconds" "$@"; else "$@"; fi
 }
 
 declare -a CASES=()
