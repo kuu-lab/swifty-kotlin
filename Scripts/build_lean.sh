@@ -202,7 +202,12 @@ compile_config_key() {
         printf '\n'
         printf 'toolchain=%s\n' "$toolchain"
         if [[ $(uname -s) == Darwin ]]; then
-            printf 'sdk_version=%s\n' "$(xcrun --sdk macosx --show-sdk-version 2>/dev/null || true)"
+            local sdk_version
+            sdk_version=$(xcrun --sdk macosx --show-sdk-version 2>/dev/null) || {
+                echo 'error: macOS SDK version probe failed; refusing a partial compile key.' >&2
+                return 1
+            }
+            printf 'sdk_version=%s\n' "$sdk_version"
         fi
         printf 'lean_headers:\n'
         (
