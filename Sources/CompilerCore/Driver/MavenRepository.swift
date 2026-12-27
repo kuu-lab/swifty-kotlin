@@ -185,7 +185,7 @@ package struct MavenRepositorySet: Sendable {
         return !host.isEmpty
     }
 
-    private static let maximumDownloadBytes = 256 * 1024 * 1024
+    static let maximumDownloadBytes = 256 * 1024 * 1024
 
     /// The internal file-repository opt-in uses the same download budget as
     /// HTTP. Missing/unreadable entries remain repository misses, including
