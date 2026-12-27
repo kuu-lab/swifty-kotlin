@@ -186,6 +186,12 @@ public fun <T> Sequence<T>.chunked(size: Int): Sequence<List<T>> {
 
 public fun <T, R> Sequence<T>.chunked(size: Int, transform: (List<T>) -> R): Sequence<R> {
     checkWindowSizeStep(size, size)
+    return nonOverlappingTransformedWindowSequence(size, size, true, transform)
+}
+
+private fun <T, R> Sequence<T>.nonOverlappingTransformedWindowSequence(
+    size: Int, step: Int, partialWindows: Boolean, transform: (List<T>) -> R
+): Sequence<R> {
     val source = this
     return object : Sequence<R> {
         override fun iterator(): Iterator<R> {
@@ -196,6 +202,7 @@ public fun <T, R> Sequence<T>.chunked(size: Int, transform: (List<T>) -> R): Seq
                 var nextState = -2
                 var exhausted = false
                 var resumeFullChunk = false
+                var skip = 0
 
                 fun compute() {
                     if (nextState == -3) throw IllegalStateException("Iterator has failed.")
@@ -210,9 +217,15 @@ public fun <T, R> Sequence<T>.chunked(size: Int, transform: (List<T>) -> R): Seq
                     if (resumeFullChunk) {
                         chunk.clear()
                         resumeFullChunk = false
+                        skip = step - size
                     }
                     while (sourceIterator.hasNext()) {
-                        chunk.add(sourceIterator.next())
+                        val item = sourceIterator.next()
+                        if (skip > 0) {
+                            skip--
+                            continue
+                        }
+                        chunk.add(item)
                         if (chunk.size == size) {
                             resumeFullChunk = true
                             nextState = 0
@@ -220,7 +233,7 @@ public fun <T, R> Sequence<T>.chunked(size: Int, transform: (List<T>) -> R): Seq
                         }
                     }
                     exhausted = true
-                    nextState = if (chunk.isNotEmpty()) 0 else -1
+                    nextState = if (partialWindows && chunk.isNotEmpty()) 0 else -1
                 }
 
                 override fun hasNext(): Boolean {
@@ -328,6 +341,7 @@ public fun <T, R> Sequence<T>.windowed(
     transform: (List<T>) -> R
 ): Sequence<R> {
     checkWindowSizeStep(size, step)
+    if (step >= size) return nonOverlappingTransformedWindowSequence(size, step, partialWindows, transform)
     val source = this
     return object : Sequence<R> {
         override fun iterator(): Iterator<R> = object : Iterator<R> {
