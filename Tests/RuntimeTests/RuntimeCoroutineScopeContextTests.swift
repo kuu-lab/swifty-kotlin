@@ -141,6 +141,61 @@ struct RuntimeCoroutineScopeContextTests {
         #expect(thrown == failure)
     }
 
+    @Test(arguments: [0, 1, 2])
+    func scopeConstructorsPreserveAmbientAndSupervisorPolicy(route: Int) throws {
+        let savedState = RuntimeContinuationState.current
+        let savedScope = RuntimeCoroutineScope.current
+        let savedJob = RuntimeJobHandle.current
+        defer {
+            RuntimeContinuationState.current = savedState
+            RuntimeCoroutineScope.current = savedScope
+            RuntimeJobHandle.current = savedJob
+        }
+        RuntimeContinuationState.current = nil
+        RuntimeCoroutineScope.current = nil
+        RuntimeJobHandle.current = nil
+        let parent = RuntimeCoroutineScope(context: RuntimeCoroutineContext(name: "constructor-parent"))
+        let parentJob = parent.installJob()
+        let state = RuntimeContinuationState(functionID: 9_599)
+        state.scope = parent
+        state.jobHandle = parentJob
+        RuntimeContinuationState.current = state
+        RuntimeCoroutineScope.current = parent
+        RuntimeJobHandle.current = parentJob
+
+        let raw = switch route {
+        case 1: kk_supervisor_scope_new()
+        case 2: kk_coroutine_scope_new_detached()
+        default: kk_coroutine_scope_new()
+        }
+        let scope = try #require(runtimeCoroutineScope(from: raw))
+        let job = try #require(scope.job)
+        #expect(scope.context.name == "constructor-parent")
+        #expect(scope.isSupervisor == (route == 1))
+        #expect(job.isSupervisorMarker == (route == 1))
+        #expect(job.defaultCancellationMessage == (route == 1 ? "SupervisorCoroutine was cancelled" : "ScopeCoroutine was cancelled"))
+        #expect(job !== parentJob)
+        #expect(parentJob.registeredChildrenSnapshot().count == 1)
+
+        if route == 2 {
+            #expect(RuntimeCoroutineScope.current === parent)
+            #expect(RuntimeJobHandle.current === parentJob)
+            #expect(state.scope === parent)
+            #expect(state.jobHandle === parentJob)
+        } else {
+            #expect(RuntimeCoroutineScope.current === scope)
+            #expect(RuntimeJobHandle.current === job)
+            #expect(state.scope === scope)
+            #expect(state.jobHandle === job)
+        }
+        #expect(kk_coroutine_scope_wait(raw) == runtimeNullSentinelInt)
+        #expect(parentJob.registeredChildrenSnapshot().isEmpty)
+        #expect(RuntimeCoroutineScope.current === parent)
+        #expect(RuntimeJobHandle.current === parentJob)
+        #expect(state.scope === parent)
+        #expect(state.jobHandle === parentJob)
+    }
+
     @Test(arguments: [false, true])
     func handledScopedFailureDetachesFromItsParent(supervisor: Bool) {
         let savedState = RuntimeContinuationState.current
