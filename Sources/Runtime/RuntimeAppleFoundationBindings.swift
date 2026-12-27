@@ -732,7 +732,7 @@ public func __kk_foundation_byte_pointer_add(_ pointer: Int, _ offset: Int, _ ou
               kind == .int8 || kind == .uint8 else { try throwFoundationFailure("Expected a byte CPointer") }
         let (address, overflow) = Int(bitPattern: box.address).addingReportingOverflow(offset)
         guard !overflow else { try throwFoundationFailure("CPointer byte offset overflow") }
-        return registerRuntimeCPointer(RuntimeCPointerBox(address: UInt(bitPattern: address), pointeeTypeID: box.pointeeTypeID))
+        return registerRuntimeCPointer(RuntimeCPointerBox(address: UInt(bitPattern: address), pointeeTypeID: box.pointeeTypeID, owner: box.owner, allocation: box.allocation))
     }
 }
 
