@@ -3447,6 +3447,22 @@ private fun caseIterableSortedSelectors() {
     }
     val values = listOf(-1, 4, 8)
     println("${escapeIterableSortedBy(values)}:${escapeIterableSortedByDescending(values)}")
+    for (descending in listOf(false, true)) {
+        val trace = mutableListOf<String>()
+        val source = sortedSelectorTrace(arrayOf<String?>("aa", "b", "ccc"), trace)
+        val selector: (String?) -> IterableSortedSelectorBase? = { x ->
+            trace.add("select:$x")
+            object : IterableSortedSelectorBase(x?.length ?: 0) {
+                override fun compareTo(other: IterableSortedSelectorBase): Int {
+                    trace.add("compare:$score:${other.score}")
+                    error("compare")
+                }
+            }
+        }
+        try {
+            if (descending) source.isSortedByDescending(selector) else source.isSortedBy(selector)
+        } catch (e: IllegalStateException) { println("${e.message}:$trace") }
+    }
 }
 
 private fun case_iterable_sorted_with_comparator() {
