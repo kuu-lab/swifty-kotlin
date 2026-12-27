@@ -826,9 +826,8 @@ extension LeanParser {
 }
 
 extension LeanParser {
-    static func doBodyScan(_ input: [UInt64]) -> UInt64? {
-        guard !input.isEmpty else { return nil }
-        guard let result = runScan(DoBodyScanInput(tokens: Array(input.dropFirst()))) else { return nil }
+    static func doBodyScan(tokens: [UInt64]) -> UInt64? {
+        guard let result = runScan(DoBodyScanInput(tokens: tokens)) else { return nil }
         return result.consumed
     }
 }
