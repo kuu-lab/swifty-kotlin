@@ -404,7 +404,7 @@ extension CompactMetadataIndexTests {
                            propertyGetterExternalLinkName: long),
             MetadataRecord(kind: .class, mangledName: composed, fqName: "demo.C",
                            companionObjectFQName: "demo.Companion", objectInitializerLinkName: "object.init",
-                           companionInitializerLinkName: "", enumStaticInitLinkName: "enum.init",
+                           companionInitializerLinkName: "companion.init", enumStaticInitLinkName: "enum.init",
                            propertyGetterExternalLinkName: "ignored", nominalTypeParametersSignature: "T"),
             MetadataRecord(kind: .field, mangledName: "demo.f", fqName: "demo.field",
                            propertyReceiverTypeSignature: "Receiver",
@@ -413,7 +413,7 @@ extension CompactMetadataIndexTests {
         let fields: [[String?]] = [
             ["demo.f", decomposed, nil, "stub", composed, nil, nil, nil, nil, nil, nil, nil],
             ["demo.p", "", "demo.f", nil, nil, "", long, nil, nil, nil, nil, nil],
-            ["demo.C", composed, nil, nil, nil, nil, nil, "T", "demo.Companion", "object.init", nil, "enum.init"],
+            ["demo.C", composed, nil, nil, nil, nil, nil, "T", "demo.Companion", "object.init", "companion.init", "enum.init"],
             ["demo.field", "demo.f", nil, nil, nil, "Receiver", "a\u{0}b", nil, nil, nil, nil, nil],
         ]
         expectLegacyStringTable(records, fields: fields)
