@@ -376,40 +376,28 @@ extension CallTypeChecker {
         )
         let kotlinPackage = request.interner.intern("kotlin")
         return candidates.contains { candidate in
-            let candidateWord: UInt64
-            guard let symbol = request.sema.symbols.symbol(candidate) else {
-                candidateWord = LeanParser.primitiveFloorDivOverrideCandidateWord(
-                    symbolFound: false,
-                    accessible: false,
-                    callShapeMatches: false,
-                    originKnown: false,
-                    originIsUser: false,
-                    fqNameFirstIsKotlin: false
+            let symbol = request.sema.symbols.symbol(candidate)
+            let accessible = symbol.map {
+                request.ctx.visibilityChecker.isAccessible(
+                    $0, fromFile: request.ctx.currentFileID, enclosingClass: request.ctx.enclosingClassSymbol
                 )
-                return requireLeanResult(LeanParser.primitiveFloorDivHasUserExtension(
-                    receiverIsPrimitive: true,
-                    candidateWords: [candidateWord]
-                ))
-            }
-            let accessible = request.ctx.visibilityChecker.isAccessible(
-                symbol, fromFile: request.ctx.currentFileID, enclosingClass: request.ctx.enclosingClassSymbol
-            )
+            } ?? false
             let callShapeMatches = accessible && extensionCandidateMatchesCallShape(
                 candidate, request: request, argumentTypes: argTypes, receiverType: lookupReceiverType
             )
             var originKnown = false
             var originIsUser = false
-            if let file = symbol.declSite?.start.file, let origin = driver.sourceManager?.origin(of: file) {
+            if let file = symbol?.declSite?.start.file, let origin = driver.sourceManager?.origin(of: file) {
                 originKnown = true
                 originIsUser = origin == .user
             }
-            candidateWord = LeanParser.primitiveFloorDivOverrideCandidateWord(
-                symbolFound: true,
+            let candidateWord = LeanParser.primitiveFloorDivOverrideCandidateWord(
+                symbolFound: symbol != nil,
                 accessible: accessible,
                 callShapeMatches: callShapeMatches,
                 originKnown: originKnown,
                 originIsUser: originIsUser,
-                fqNameFirstIsKotlin: symbol.fqName.first == kotlinPackage
+                fqNameFirstIsKotlin: symbol?.fqName.first == kotlinPackage
             )
             return requireLeanResult(LeanParser.primitiveFloorDivHasUserExtension(
                 receiverIsPrimitive: true,
