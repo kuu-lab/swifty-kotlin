@@ -103,7 +103,8 @@ extension WasmRuntimeHelpers {
   /// Public Char aliases return the original UTF-16 unit when the canonical
   /// bridge has no simple mapping. Keep non-Char raw words unchanged.
   static func emitCharSimpleCaseAliasBody(
-    _ code: inout WasmCode, ctx: WasmModuleContext, argumentCount: Int, upper: Bool
+    _ code: inout WasmCode, ctx: WasmModuleContext, argumentCount: Int,
+    kind: UnicodeSimpleCaseData.Kind
   ) {
     code.localGet(0)
     code.i64Const(0xFFFF)
@@ -113,14 +114,21 @@ extension WasmRuntimeHelpers {
     code.op(WasmOpcode.return)
     code.end()
     code.localGet(0)
-    emitHelperCall(
-      &code, ctx: ctx, upper ? "__kk_char_uppercase_code" : "__kk_char_lowercase_code", 1
-    )
+    let bridge: String
+    switch kind {
+    case .upper: bridge = "__kk_char_uppercase_code"
+    case .lower: bridge = "__kk_char_lowercase_code"
+    case .title: bridge = "__kk_char_titlecase_code"
+    }
+    emitHelperCall(&code, ctx: ctx, bridge, 1)
     code.localTee(argumentCount)
     code.i64Const(0)
     code.op(WasmOpcode.i64LtS)
     code.openIf(result: .i64)
     code.localGet(0)
+    if case .title = kind {
+      emitHelperCall(&code, ctx: ctx, "__kk_wasm_char_upper", 1)
+    }
     code.elseBranch()
     code.localGet(argumentCount)
     code.end()

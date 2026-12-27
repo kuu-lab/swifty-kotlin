@@ -938,7 +938,15 @@ final class WasmModuleContext {
                     return receiverIsChar
                         ? "__kk_wasm_char_lower_str"
                         : "__kk_wasm_string_lower"
-                case "uppercaseChar", "titlecaseChar", "toTitleCase":
+                case "uppercaseChar":
+                    return "__kk_wasm_char_upper"
+                case "titlecaseChar", "toTitleCase":
+                    if argumentCount == 1, let sig, let receiver = sig.receiverType, let types,
+                       case .primitive(.char, .nonNull) = types.kind(of: receiver),
+                       case .primitive(.char, .nonNull) = types.kind(of: sig.returnType)
+                    {
+                        return "__kk_wasm_char_title"
+                    }
                     return "__kk_wasm_char_upper"
                 case "lowercaseChar":
                     return "__kk_wasm_char_lower"
