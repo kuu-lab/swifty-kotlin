@@ -55,8 +55,7 @@ extension InlineLoweringPass {
         var localExprMap: [KIRExprID: KIRExprID] = [:]
         var unitResultAliasExprs: Set<KIRExprID> = []
         var lowered = KIRLoweringEmitContext()
-        var callAncestries: [Int: [SymbolID]] = [:]
-        var callExternalLoopAliases: [Int: [InlineLoopLabelAliases]] = [:]
+        var pendingCalls: [Int: InlinePendingCall] = [:]
         var emittedDefinedExprs = InlineDefinedExprIndex(stats: stats)
         lowered.instructions.reserveCapacity(inlineTarget.body.count)
         for param in inlineTarget.params {
@@ -122,11 +121,10 @@ extension InlineLoweringPass {
             let outputStart = lowered.instructions.count
             defer {
                 for offset in outputStart ..< lowered.instructions.count {
-                    if case .call = lowered.instructions[offset], callAncestries[offset] == nil {
-                        callAncestries[offset] = budget.ancestry
-                    }
-                    if case .call = lowered.instructions[offset], callExternalLoopAliases[offset] == nil {
-                        callExternalLoopAliases[offset] = externalLoopAliases
+                    if case .call = lowered.instructions[offset], pendingCalls[offset] == nil {
+                        pendingCalls[offset] = InlinePendingCall(
+                            ancestry: budget.ancestry, externalLoopAliases: externalLoopAliases
+                        )
                     }
                 }
             }
@@ -213,8 +211,7 @@ extension InlineLoweringPass {
                         callThrownResult: thrownResult,
                         localExprMap: localExprMap,
                         labels: &labels,
-                        callAncestries: &callAncestries,
-                        callExternalLoopAliases: &callExternalLoopAliases,
+                        pendingCalls: &pendingCalls,
                         into: &lowered
                     )
                     if let result {
@@ -568,8 +565,7 @@ extension InlineLoweringPass {
             returnedExpr: returnedExpr,
             hasNonLocalReturn: hasNonLocalReturn,
             hasNormalReturn: hasNormalReturn,
-            callAncestries: callAncestries,
-            callExternalLoopAliases: callExternalLoopAliases
+            pendingCalls: pendingCalls
         )
     }
 
