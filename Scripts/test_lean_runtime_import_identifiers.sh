@@ -51,5 +51,30 @@ for header, expected in (
     with patch("builtins.open", return_value=Reader(header)):
         assert parse_header_imports("fixture.lean") == expected
     assert text.reads < 200, text.reads
+# A long contiguous unquoted identifier should be read in one anchored run,
+# while quoted segments and punctuation retain the original lexer behavior.
+name = "ParserProofs." + ("a" * 50000) + "℘'!?«Q.R».β_2"
+header = "import " + name + "\nimport ParserProofs.Other\ndef f := 0"
+text = ObservedText(header)
+with patch("builtins.open", return_value=Reader(header)):
+    assert parse_header_imports("fixture.lean") == [name, "ParserProofs.Other"]
+assert text.reads < 200, text.reads
+
+import re
+from lean_bindings.RuntimeModules import HEADER_IDENTIFIER, RuntimeImportError
+assert not HEADER_IDENTIFIER.flags & (re.ASCII | re.IGNORECASE)
+for ch in ("a", "9", "_", "'", ".", "!", "?", "é", "β", "Ⅷ", "℘", "ℏ",
+           "\u20ff", "\u2150", "\u0301", "🚋", "«", "»", "\n", "\u2028"):
+    expected = ch.isalnum() or ch in "_.'!?" or 0x2100 <= ord(ch) <= 0x214f
+    assert bool(HEADER_IDENTIFIER.fullmatch(ch)) == expected, repr(ch)
+header = "import ParserProofs.abc«unterminated"
+text = ObservedText(header)
+with patch("builtins.open", return_value=Reader(header)):
+    try:
+        parse_header_imports("fixture.lean")
+    except RuntimeImportError as error:
+        assert str(error) == "fixture.lean: unterminated quoted import identifier"
+    else:
+        raise AssertionError("unterminated quoted segment accepted")
 PYTEST
 echo 'Lean import identifier continuation preserved'
