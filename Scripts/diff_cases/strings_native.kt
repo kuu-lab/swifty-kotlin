@@ -729,6 +729,52 @@ private fun case_string_char_to_hashset() {
     println("aba".toHashSet())
 }
 
+private fun caseCharSequenceToHashSetLiveLength() {
+    for (mode in listOf("empty", "duplicate", "utf16", "grow-get", "shrink-get", "first-negative", "later-negative", "throw-length", "throw-get", "advertised-large")) {
+        val trace = mutableListOf<String>()
+        val receiver: CharSequence = object : CharSequence {
+            var text = when (mode) {
+                "empty" -> ""
+                "duplicate" -> "aba"
+                "utf16" -> "a\uD83D\uDE00a"
+                else -> "ab"
+            }
+            var lengths = 0
+            override val length: Int
+                get() {
+                    trace.add("length")
+                    lengths++
+                    if (mode == "throw-length" && lengths == 2) error("length failed")
+                    if (mode == "first-negative" && lengths == 1) return -1
+                    if (mode == "later-negative" && lengths == 2) return -1
+                    if (mode == "advertised-large" && lengths == 1) return Int.MAX_VALUE
+                    return text.length
+                }
+            override fun get(index: Int): Char {
+                trace.add("get:$index")
+                if (mode == "throw-get" && index == 1) error("get failed")
+                val value = text[index]
+                if (mode == "grow-get" && index == 0) text = "abca"
+                if (mode == "shrink-get" && index == 0) text = "a"
+                return value
+            }
+            override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = error("unexpected slice")
+            override fun toString(): String = error("unexpected render")
+        }
+        try {
+            val result: HashSet<Char> = receiver.toHashSet()
+            println(result.map { it.code }.sorted())
+            println(result.add('!'))
+            println(result.contains('!'))
+        } catch (_: IllegalArgumentException) {
+            println("illegal capacity")
+        } catch (failure: IllegalStateException) {
+            println(failure.message)
+        }
+        println(trace)
+    }
+}
+
 @Suppress("KSWIFTK-SEMA-DEPRECATED")
 private fun caseKotlinTextSubSequenceEdgeCases() {
     // normal subSequence (delegates to substring)
@@ -6543,6 +6589,8 @@ fun main() {
     case_string_builder_ksp311()
     println("[string_char_to_hashset]")
     case_string_char_to_hashset()
+    println("[char_sequence_to_hash_set_live_length]")
+    caseCharSequenceToHashSetLiveLength()
     println("[KotlinTextSubSequenceEdgeCases]")
     caseKotlinTextSubSequenceEdgeCases()
     println("[KotlinTextChunkedSequenceEdgeCases]")
