@@ -152,6 +152,15 @@ struct DelegateReceiverProjectionTests {
         #expect(sema.symbols.parentSymbol(for: getValue) == delegate)
         #expect(sema.symbols.parentSymbol(for: setValue) == delegate)
         #expect(sema.symbols.propertyType(for: property) == sema.types.intType)
+        #expect(provideDelegate == sema.symbols.lookup(
+            fqName: ["projection", "Provider", "provideDelegate"].map(ctx.interner.intern)
+        ))
+        #expect(getValue == sema.symbols.lookup(
+            fqName: ["projection", "Delegate", "getValue"].map(ctx.interner.intern)
+        ))
+        #expect(setValue == sema.symbols.lookup(
+            fqName: ["projection", "Delegate", "setValue"].map(ctx.interner.intern)
+        ))
     }
 
     @Test

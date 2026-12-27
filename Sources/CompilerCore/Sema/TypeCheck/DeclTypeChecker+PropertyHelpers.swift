@@ -1,14 +1,4 @@
 
-private struct PropertyDelegateFunctionResolution {
-    let symbol: SymbolID?
-    let substitutedTypeArguments: [TypeVarID: TypeID]
-    let diagnostic: Diagnostic?
-}
-
-private struct ResolvedPropertyDelegateSignature {
-    let returnType: TypeID
-}
-
 extension DeclTypeChecker {
     private func bindPropertyContextParameters(
         _ property: PropertyDecl,
@@ -243,8 +233,8 @@ extension DeclTypeChecker {
         var setValueDiagnosticReported = false
 
         if let getValueResolution,
-           let getValueSymbol = getValueResolution.symbol,
-           let getValueSig = resolvedDelegateCallSignature(
+           let getValueSymbol = getValueResolution.chosenCallee,
+           let getValueReturnType = resolvedDelegateReturnType(
                for: getValueResolution,
                sema: sema
            )
@@ -252,7 +242,7 @@ extension DeclTypeChecker {
             sema.symbols.setDelegateGetValueSymbol(getValueSymbol, for: symbol)
             if result == nil {
                 result = mapDelegateValueType(delegateType, sema: sema, interner: interner)
-                    ?? getValueSig.returnType
+                    ?? getValueReturnType
             }
             getValueResolved = true
         }
@@ -275,12 +265,12 @@ extension DeclTypeChecker {
             )
             setValueDiagnosticReported = setValueResolution?.diagnostic != nil
             if let setValueResolution,
-               let setValueSymbol = setValueResolution.symbol,
-               let setValueSig = resolvedDelegateCallSignature(
+               let setValueSymbol = setValueResolution.chosenCallee,
+               let setValueReturnType = resolvedDelegateReturnType(
                    for: setValueResolution,
                    sema: sema
                ),
-               sema.types.isSubtype(setValueSig.returnType, sema.types.unitType)
+               sema.types.isSubtype(setValueReturnType, sema.types.unitType)
             {
                 sema.symbols.setDelegateSetValueSymbol(setValueSymbol, for: symbol)
                 setValueResolved = true
@@ -306,16 +296,15 @@ extension DeclTypeChecker {
             locals: locals
         )
         if let provideDelegateResolution,
-           let provideDelegateSymbol = provideDelegateResolution.symbol
+           let provideDelegateSymbol = provideDelegateResolution.chosenCallee
         {
             sema.symbols.setHasProvideDelegate(for: symbol)
             sema.symbols.setDelegateProvideDelegateSymbol(provideDelegateSymbol, for: symbol)
 
-            if let sig = resolvedDelegateCallSignature(
+            if let actualDelegateType = resolvedDelegateReturnType(
                 for: provideDelegateResolution,
                 sema: sema
             ) {
-                let actualDelegateType = sig.returnType
                 let actualAccessorArgs = propertyDelegateAccessorArgumentTypes(
                     for: symbol,
                     valueType: result,
@@ -331,18 +320,18 @@ extension DeclTypeChecker {
                     locals: locals,
                     allowNonOperatorMemberOverride: true
                 )
-                getValueResolved = actualGetValueResolution?.symbol != nil
+                getValueResolved = actualGetValueResolution?.chosenCallee != nil
                 getValueDiagnosticReported = actualGetValueResolution?.diagnostic != nil
                 if let actualGetValueResolution,
-                   let actualGetValueSymbol = actualGetValueResolution.symbol
+                   let actualGetValueSymbol = actualGetValueResolution.chosenCallee
                 {
                     sema.symbols.setDelegateGetValueSymbol(actualGetValueSymbol, for: symbol)
                     if result == nil,
-                       let actualGetValueSig = resolvedDelegateCallSignature(
+                       let actualGetValueReturnType = resolvedDelegateReturnType(
                            for: actualGetValueResolution,
                            sema: sema
                        ) {
-                        result = actualGetValueSig.returnType
+                        result = actualGetValueReturnType
                     }
                 }
 
@@ -365,12 +354,12 @@ extension DeclTypeChecker {
                     setValueResolved = false
                     setValueDiagnosticReported = actualSetValueResolution?.diagnostic != nil
                     if let actualSetValueResolution,
-                       let actualSetValueSymbol = actualSetValueResolution.symbol,
-                       let actualSetValueSig = resolvedDelegateCallSignature(
+                       let actualSetValueSymbol = actualSetValueResolution.chosenCallee,
+                       let actualSetValueReturnType = resolvedDelegateReturnType(
                            for: actualSetValueResolution,
                            sema: sema
                        ),
-                       sema.types.isSubtype(actualSetValueSig.returnType, sema.types.unitType)
+                       sema.types.isSubtype(actualSetValueReturnType, sema.types.unitType)
                     {
                         sema.symbols.setDelegateSetValueSymbol(actualSetValueSymbol, for: symbol)
                         setValueResolved = true
@@ -451,7 +440,7 @@ extension DeclTypeChecker {
         locals: LocalBindings,
         allowNonOperatorMemberOverride: Bool = false,
         fallbackReceiverType: TypeID? = nil
-    ) -> PropertyDelegateFunctionResolution? {
+    ) -> ResolvedCall? {
         let sema = ctx.sema
         let interner = ctx.interner
         let isMemberConventionCandidate: (SymbolID) -> Bool = { candidate in
@@ -480,7 +469,7 @@ extension DeclTypeChecker {
             _ candidates: [SymbolID],
             dispatchReceiverTypes: [TypeID] = [],
             callReceiverType: TypeID? = nil
-        ) -> PropertyDelegateFunctionResolution? {
+        ) -> ResolvedCall? {
             guard !candidates.isEmpty else { return nil }
             let callReceiverType = callReceiverType ?? receiverType
             let call = CallExpr(
@@ -514,30 +503,25 @@ extension DeclTypeChecker {
                 implicitReceiverType: callReceiverType,
                 ctx: ctx.sema
             )
-            let resolution = PropertyDelegateFunctionResolution(
-                symbol: resolved.chosenCallee,
-                substitutedTypeArguments: resolved.substitutedTypeArguments,
-                diagnostic: resolved.diagnostic
-            )
             // `expectedType` doubles as the delegate-convention signature
             // check: overload resolution treats it as a soft inference hint,
             // so re-validate the chosen return type explicitly to keep
             // rejecting getValue/setValue/provideDelegate candidates whose
             // signature does not satisfy the property type.
-            if resolution.diagnostic == nil,
+            if resolved.diagnostic == nil,
                let expectedType,
-               let signature = self.resolvedDelegateCallSignature(for: resolution, sema: sema),
-               !sema.types.isSubtype(signature.returnType, expectedType)
+               let returnType = self.resolvedDelegateReturnType(for: resolved, sema: sema),
+               !sema.types.isSubtype(returnType, expectedType)
             {
                 return nil
             }
-            return resolution
+            if let diagnostic = resolved.diagnostic {
+                sema.diagnostics.emit(diagnostic)
+            }
+            return resolved
         }
 
         if let memberResolution = resolve(memberCandidates) {
-            if let diagnostic = memberResolution.diagnostic {
-                ctx.sema.diagnostics.emit(diagnostic)
-            }
             return memberResolution
         }
 
@@ -553,9 +537,6 @@ extension DeclTypeChecker {
                callReceiverType: fallbackReceiverType
            )
         {
-            if let diagnostic = fallbackMemberResolution.diagnostic {
-                sema.diagnostics.emit(diagnostic)
-            }
             return fallbackMemberResolution
         }
 
@@ -571,9 +552,6 @@ extension DeclTypeChecker {
            ),
            let localResolution = resolve([local.symbol])
         {
-            if let diagnostic = localResolution.diagnostic {
-                ctx.sema.diagnostics.emit(diagnostic)
-            }
             return localResolution
         }
 
@@ -602,9 +580,6 @@ extension DeclTypeChecker {
                 visibleCandidates,
                 dispatchReceiverTypes: dispatchReceiverTypes
             ) {
-                if let diagnostic = memberExtensionResolution.diagnostic {
-                    ctx.sema.diagnostics.emit(diagnostic)
-                }
                 return memberExtensionResolution
             }
         }
@@ -647,7 +622,7 @@ extension DeclTypeChecker {
             ).viableCandidates.isEmpty
         })
 
-        func resolveExtensions(_ extensionCandidates: [SymbolID]) -> PropertyDelegateFunctionResolution? {
+        func resolveExtensions(_ extensionCandidates: [SymbolID]) -> ResolvedCall? {
             // A MutableMap delegate has both the Map and MutableMap getValue
             // extensions in an imported stdlib artifact. Prefer the more specific
             // MutableMap receiver before overload resolution, otherwise the two
@@ -677,9 +652,6 @@ extension DeclTypeChecker {
                 }
             }
             if let extensionResolution = resolve(preferredExtensionCandidates) {
-                if let diagnostic = extensionResolution.diagnostic {
-                    ctx.sema.diagnostics.emit(diagnostic)
-                }
                 return extensionResolution
             }
 
@@ -992,11 +964,11 @@ extension DeclTypeChecker {
         )
     }
 
-    private func resolvedDelegateCallSignature(
-        for resolution: PropertyDelegateFunctionResolution,
+    private func resolvedDelegateReturnType(
+        for resolution: ResolvedCall,
         sema: SemaModule
-    ) -> ResolvedPropertyDelegateSignature? {
-        guard let symbol = resolution.symbol,
+    ) -> TypeID? {
+        guard let symbol = resolution.chosenCallee,
               let signature = sema.symbols.functionSignature(for: symbol)
         else {
             return nil
@@ -1009,9 +981,7 @@ extension DeclTypeChecker {
                 typeVarBySymbol: typeVarBySymbol
             )
         }
-        return ResolvedPropertyDelegateSignature(
-            returnType: substitute(signature.returnType)
-        )
+        return substitute(signature.returnType)
     }
 
     private func stdlibDelegateInterfaceType(
