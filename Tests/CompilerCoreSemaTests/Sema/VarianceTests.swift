@@ -187,10 +187,11 @@ struct VarianceCheckTests {
         interface Cell<E>
         interface Marker
         interface Subject<\(variance) T> : \(supertype)
+        abstract class SubjectClass<\(variance) T> : \(supertype)
         """
         let ctx = try semaContext(from: [source], expecting: expectedViolations == 0 ? [] : [.anySeverity("KSWIFTK-SEMA-VARIANCE", atLeast: true)], includeStdlib: false)
         let errors = ctx.errorDiagnostics
-        #expect(errors.count == expectedViolations, "\(errors)")
+        #expect(errors.count == expectedViolations * 2, "\(errors)")
         #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-VARIANCE" })
     }
 
