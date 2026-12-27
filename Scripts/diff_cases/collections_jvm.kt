@@ -525,6 +525,11 @@ private fun firstPositiveArrayReduction(values: Array<Int>): Int {
     return -1
 }
 
+private fun escapeNullableArrayReduction(values: Array<Int?>): Int {
+    values.reduceOrNull { acc, value -> if (value == 4) return 4; acc }
+    return -1
+}
+
 private fun caseArrayForwardReductions() {
     val values: Array<out String?> = arrayOf("a", null, "c")
     val trace = mutableListOf<String?>()
@@ -550,6 +555,24 @@ private fun caseArrayForwardReductions() {
     println(broad)
     println(values.reduceIndexedOrNull { index, acc, _ -> if (index == 2) null else acc })
     println(firstPositiveArrayReduction(arrayOf(-1, 4, 8)))
+    println(escapeNullableArrayReduction(arrayOf<Int?>(null, 4, 8)))
+    for (nullable in listOf(false, true)) {
+        val input = arrayOf<Long?>(Long.MIN_VALUE, null, 2L, 3L)
+        val events = mutableListOf<String>()
+        val operation: (Long?, Long?) -> Long? = { acc, item ->
+            events.add("$acc:$item")
+            if (item == null) input[2] = 9L
+            if (item == 3L) error("stop")
+            if (item == null) null else item
+        }
+        try {
+            if (nullable) println(input.reduceOrNull(operation))
+            else println(input.reduce(operation))
+        } catch (e: IllegalStateException) { println(e.message) }
+        println(events)
+    }
+    println(arrayOf<Long?>(1L, 2L).reduce { _, _ -> null })
+    println(arrayOf<Long?>(1L, 2L).reduceOrNull { _, _ -> null })
 }
 
 private fun casePrimitiveArrayIndexedFold() {
