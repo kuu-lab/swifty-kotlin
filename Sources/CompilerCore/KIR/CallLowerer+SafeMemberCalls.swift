@@ -612,6 +612,13 @@ extension CallLowerer {
             return result
         }
 
+        if args.isEmpty, selectedSameTypePrimitiveIdentity(selectedNumericCallee, sema: sema) != nil {
+            // Lifting an identity into a safe call preserves the already
+            // lowered nullable receiver's payload and its null state.
+            instructions.append(.copy(from: loweredReceiverID, to: result))
+            return result
+        }
+
         if args.isEmpty {
             let receiverType = sema.bindings.exprTypes[receiverExpr] ?? sema.types.anyType
             let rawNonNullReceiverType = sema.types.makeNonNullable(receiverType)
@@ -623,12 +630,6 @@ extension CallLowerer {
                 calleeStr, receiverType: nonNullReceiverType, resultType: nonNullResultType,
                 types: sema.types, interner: interner
             ) {
-                if plan == .identity {
-                    // Same-type nullable values already have the right null
-                    // sentinel/box representation. This includes Char?.
-                    instructions.append(.copy(from: loweredReceiverID, to: result))
-                    return result
-                }
                 let nonNullLabel = driver.ctx.makeLoopLabel()
                 let endLabel = driver.ctx.makeLoopLabel()
                 instructions.append(.jumpIfNotNull(value: loweredReceiverID, target: nonNullLabel))
@@ -671,17 +672,32 @@ extension CallLowerer {
             nil
         }
 
-        // Emit null-check BEFORE lowering arguments so that
-        // receiver?.f(sideEffect()) does not evaluate sideEffect()
-        // when receiver is null.
-        let callLabel = driver.ctx.makeLoopLabel()
+        // Proven non-null raw primitives can occupy the same bit pattern as
+        // the nullable sentinel. A safe call on one of them is redundant.
+        // Keep the check for values whose semantic or lowered type is boxed
+        // and for every genuinely nullable receiver.
+        let hasProvenRawNonNullReceiver: Bool = if arena.exprType(loweredReceiverID) == safeReceiverType {
+            switch sema.types.kind(of: safeReceiverType) {
+            case .primitive(.long, .nonNull),
+                 .primitive(.ulong, .nonNull),
+                 .primitive(.double, .nonNull): true
+            default: false
+            }
+        } else {
+            false
+        }
+        let callLabel = hasProvenRawNonNullReceiver ? nil : driver.ctx.makeLoopLabel()
         let endLabel = driver.ctx.makeLoopLabel()
-        let nullExpr = arena.appendExpr(.null, type: boundType ?? sema.types.nullableAnyType)
-        instructions.append(.jumpIfNotNull(value: loweredReceiverID, target: callLabel))
-        instructions.append(.constValue(result: nullExpr, value: .null))
-        instructions.append(.copy(from: nullExpr, to: result))
-        instructions.append(.jump(endLabel))
-        instructions.append(.label(callLabel))
+        if let callLabel {
+            // Check before lowering arguments so a null receiver never
+            // evaluates the argument expressions.
+            let nullExpr = arena.appendExpr(.null, type: boundType ?? sema.types.nullableAnyType)
+            instructions.append(.jumpIfNotNull(value: loweredReceiverID, target: callLabel))
+            instructions.append(.constValue(result: nullExpr, value: .null))
+            instructions.append(.copy(from: nullExpr, to: result))
+            instructions.append(.jump(endLabel))
+            instructions.append(.label(callLabel))
+        }
 
         func finishSafeMemberCall(
             _ value: KIRExprID,

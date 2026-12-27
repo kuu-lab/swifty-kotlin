@@ -105,17 +105,11 @@ private func primitiveMemberConversionCallee(
     case ("toFloat", ulongType, floatType): interner.intern("kk_ulong_to_float")
     case ("toFloat", ubyteType, floatType): interner.intern("kk_ubyte_to_float")
     case ("toFloat", ushortType, floatType): interner.intern("kk_ushort_to_float")
-    case ("toFloat", byteType, floatType): interner.intern("kk_int_to_float")
-    case ("toFloat", shortType, floatType): interner.intern("kk_int_to_float")
-    case ("toFloat", doubleType, floatType): interner.intern("kk_double_to_float")
     case ("toDouble", uintType, doubleType): interner.intern("kk_uint_to_double")
     case ("toDouble", ulongType, doubleType): interner.intern("kk_ulong_to_double")
     case ("toDouble", ubyteType, doubleType): interner.intern("kk_ubyte_to_double")
     case ("toDouble", ushortType, doubleType): interner.intern("kk_ushort_to_double")
-    case ("toDouble", byteType, doubleType): interner.intern("kk_int_to_double_bits")
-    case ("toDouble", shortType, doubleType): interner.intern("kk_int_to_double_bits")
     case ("toDouble", longType, doubleType): interner.intern("kk_long_to_double")
-    case ("toDouble", floatType, doubleType): interner.intern("__kk_float_to_double_bits")
     case ("toByte", intType, byteType): interner.intern("kk_int_to_byte")
     case ("toByte", longType, byteType): interner.intern("kk_long_to_byte")
     case ("toByte", uintType, byteType): interner.intern("kk_uint_to_byte")
@@ -149,7 +143,6 @@ private func primitiveMemberConversionCallee(
 
 enum PrimitiveMemberConversionPlan: Equatable {
     case runtime(InternedString)
-    case identity
     case representationPreserving
 }
 
@@ -184,11 +177,6 @@ func primitiveMemberConversionPlan(
         return .representationPreserving
     default:
         break
-    }
-    // An identity conversion must also name its actual result type. Do
-    // not hijack a different same-named operation with a mismatched result.
-    if receiver == result, name == "to" + receiver.kotlinName {
-        return .identity
     }
     return nil
 }
@@ -559,6 +547,21 @@ extension CallLowerer {
         default:
             false
         }
+    }
+
+    func isSyntheticPrimitiveIdentityCallee(_ selected: SymbolID, sema: SemaModule) -> Bool {
+        sema.symbols.symbol(selected)?.flags.contains(.synthetic) == true
+            && sema.symbols.externalLinkName(for: selected) == "kk_primitive_identity"
+    }
+
+    func selectedSameTypePrimitiveIdentity(_ selected: SymbolID?, sema: SemaModule) -> TypeID? {
+        guard let selected, isSyntheticPrimitiveIdentityCallee(selected, sema: sema),
+              let signature = sema.symbols.functionSignature(for: selected),
+              let receiver = signature.receiverType, signature.returnType == receiver,
+              signature.parameterTypes.isEmpty, !signature.canThrow,
+              case .primitive(_, .nonNull) = sema.types.kind(of: receiver)
+        else { return nil }
+        return receiver
     }
 
     func materializePrimitiveValue(

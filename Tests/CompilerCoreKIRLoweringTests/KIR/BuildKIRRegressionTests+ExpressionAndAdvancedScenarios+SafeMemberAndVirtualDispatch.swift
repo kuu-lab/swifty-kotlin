@@ -14,7 +14,7 @@ extension BuildKIRRegressionTests {
                 types: types, interner: fixture.interner
             )
         }
-        #expect(plan("toChar", types.charType, types.charType) == .identity)
+        #expect(plan("toChar", types.charType, types.charType) == nil)
         #expect(plan("toInt", types.charType, types.intType) == .representationPreserving)
         #expect(plan("toLong", types.ulongType, types.longType) == .representationPreserving)
         #expect(plan("toULong", types.longType, types.ulongType) == .representationPreserving)
@@ -23,7 +23,9 @@ extension BuildKIRRegressionTests {
         #expect(plan("toInt", types.charType, types.charType) == nil)
         #expect(plan("toInt", types.booleanType, types.booleanType) == nil)
         #expect(plan("unrelated", types.charType, types.charType) == nil)
-        if case .runtime? = plan("toInt", types.doubleType, types.intType) {
+        // Float/Double to integral conversion now requires a selected nominal member.
+        #expect(plan("toInt", types.doubleType, types.intType) == nil)
+        if case .runtime? = plan("toInt", types.uintType, types.intType) {
             // The numeric conversion is still a runtime operation, not a copy.
         } else {
             Issue.record("Expected a narrowing runtime operation")

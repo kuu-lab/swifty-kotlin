@@ -513,6 +513,7 @@ extension CallLowerer {
             sema: sema,
             interner: interner,
             arena: arena,
+            selectedCallee: callBinding?.chosenCallee,
             loweredReceiverID: loweredReceiverID,
             result: result,
             instructions: &instructions

@@ -45,7 +45,8 @@ struct SignedWidthConversionSourceTests {
                 ("Long", "toLong", sema.types.longType, sema.types.longType, "kk_primitive_identity"),
             ]
             for (owner, name, receiver, result, linkName) in cases {
-                let fqName = ["kotlin", name].map(context.interner.intern)
+                let identity = receiver == result
+                let fqName = (identity ? ["kotlin", owner, name] : ["kotlin", name]).map(context.interner.intern)
                 let overloads = sema.symbols.lookupAll(fqName: fqName).filter { symbol in
                     guard let signature = sema.symbols.functionSignature(for: symbol) else { return false }
                     return signature.receiverType == receiver && signature.parameterTypes.isEmpty
@@ -57,6 +58,8 @@ struct SignedWidthConversionSourceTests {
                 let targets = calls.values.filter { $0.chosenCallee == id }
                 #expect(targets.count == 1, "\(owner).\(name)")
                 #expect(signature.returnType == result)
+                #expect(!signature.canThrow)
+                #expect(symbol.flags.contains(.compilerDefinedMember) == identity)
                 let sourceExpected = bundled && receiver != result
                 #expect(symbol.flags.contains(.synthetic) != sourceExpected)
                 #expect(sema.symbols.externalLinkName(for: id) == linkName)
@@ -139,7 +142,8 @@ struct SignedWidthConversionSourceTests {
                 ("Short", "toShort", sema.types.shortType, sema.types.shortType, "kk_primitive_identity", false),
             ]
             for (owner, name, receiver, result, linkName, sourceBacked) in cases {
-                let fqName = ["kotlin", name].map(context.interner.intern)
+                let identity = receiver == result
+                let fqName = (identity ? ["kotlin", owner, name] : ["kotlin", name]).map(context.interner.intern)
                 let overloads = sema.symbols.lookupAll(fqName: fqName).filter { symbol in
                     guard let signature = sema.symbols.functionSignature(for: symbol) else { return false }
                     return signature.receiverType == receiver && signature.parameterTypes.isEmpty
@@ -151,6 +155,8 @@ struct SignedWidthConversionSourceTests {
                 let targets = calls.values.filter { $0.chosenCallee == id }
                 #expect(targets.count == 1, "\(owner).\(name)")
                 #expect(signature.returnType == result)
+                #expect(!signature.canThrow)
+                #expect(symbol.flags.contains(.compilerDefinedMember) == identity)
                 let sourceExpected = bundled && sourceBacked
                 #expect(symbol.flags.contains(.synthetic) != sourceExpected)
                 #expect(sema.symbols.externalLinkName(for: id) == linkName)

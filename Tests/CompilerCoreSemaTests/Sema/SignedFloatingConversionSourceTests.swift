@@ -49,7 +49,8 @@ struct SignedFloatingConversionSourceTests {
                 ("Double", "toDouble", sema.types.doubleType, sema.types.doubleType, "kk_primitive_identity"),
             ]
             for (owner, name, receiver, result, linkName) in cases {
-                let fqName = ["kotlin", name].map(context.interner.intern)
+                let identity = receiver == result
+                let fqName = (identity ? ["kotlin", owner, name] : ["kotlin", name]).map(context.interner.intern)
                 let overloads = sema.symbols.lookupAll(fqName: fqName).filter { symbol in
                     guard let signature = sema.symbols.functionSignature(for: symbol) else { return false }
                     return signature.receiverType == receiver && signature.parameterTypes.isEmpty
@@ -61,6 +62,8 @@ struct SignedFloatingConversionSourceTests {
                 let targets = calls.values.filter { $0.chosenCallee == id }
                 #expect(targets.count == 1, "\(owner).\(name)")
                 #expect(signature.returnType == result)
+                #expect(!signature.canThrow)
+                #expect(symbol.flags.contains(.compilerDefinedMember) == identity)
                 let sourceExpected = bundled && receiver != result
                 #expect(symbol.flags.contains(.synthetic) != sourceExpected)
                 #expect(sema.symbols.externalLinkName(for: id) == linkName)

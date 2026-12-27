@@ -127,11 +127,20 @@ extension CallLowerer {
         sema: SemaModule,
         interner: StringInterner,
         arena: KIRArena,
+        selectedCallee: SymbolID?,
         loweredReceiverID: KIRExprID,
         result: KIRExprID,
         instructions: inout [KIRInstruction]
     ) -> KIRExprID? {
         guard args.isEmpty else { return nil }
+        if let type = selectedSameTypePrimitiveIdentity(selectedCallee, sema: sema) {
+            let receiver = materializePrimitiveValue(
+                loweredReceiverID, toType: type, sema: sema,
+                arena: arena, instructions: &instructions
+            ) ?? loweredReceiverID
+            instructions.append(.copy(from: receiver, to: result))
+            return result
+        }
         let receiverType = sema.bindings.exprTypes[receiverExpr] ?? sema.types.anyType
         let rawNonNullReceiverType = sema.types.makeNonNullable(receiverType)
         let nonNullReceiverType = smartcastNarrowedPrimitiveType(of: rawNonNullReceiverType, sema: sema)
@@ -152,7 +161,7 @@ extension CallLowerer {
         switch plan {
         case let .runtime(callee):
             instructions.append(.call(callee: callee, arguments: [conversionReceiverID], result: result, canThrow: false))
-        case .identity, .representationPreserving:
+        case .representationPreserving:
             instructions.append(.copy(from: conversionReceiverID, to: result))
         }
         return result
