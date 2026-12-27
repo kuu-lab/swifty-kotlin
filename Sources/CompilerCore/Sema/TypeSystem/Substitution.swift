@@ -129,7 +129,10 @@ public extension TypeSystem {
     }
 
     private func effectiveUpperBound(for symbol: SymbolID) -> TypeID {
-        let bounds = declaredUpperBounds(for: symbol)
+        effectiveUpperBound(of: declaredUpperBounds(for: symbol))
+    }
+
+    internal func effectiveUpperBound(of bounds: [TypeID]) -> TypeID {
         if bounds.isEmpty { return nullableAnyType }
         if bounds.count == 1 { return bounds[0] }
         return make(.intersection(bounds))
@@ -238,12 +241,10 @@ public extension TypeSystem {
         guard hasProjection else { return nil }
 
         let typeVarBySymbol = makeTypeVarBySymbol(signature.typeParameterSymbols)
-        var covariantSub = typeVarBySymbol.isEmpty ? [:] : [TypeVarID: TypeID]()
+        var covariantSub: [TypeVarID: TypeID] = [:]
         var writeForbidden: Set<SymbolID> = []
 
-        for (index, arg) in arguments.enumerated() {
-            guard index < typeParamSymbols.count else { break }
-            let tpSymbol = typeParamSymbols[index]
+        for (tpSymbol, arg) in zip(typeParamSymbols, arguments) {
             guard let typeVar = typeVarBySymbol[tpSymbol] else { continue }
             let resolved = resolveVarianceArg(arg, tpSymbol: tpSymbol)
             covariantSub[typeVar] = resolved.type
