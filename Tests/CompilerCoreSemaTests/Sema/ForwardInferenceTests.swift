@@ -138,6 +138,12 @@ struct ForwardObjectComputedPropertyInferenceTests {
         class Consumer { fun read(): Int = Chain.value }
         object Chain { val value = Later.value + 1 }
         object Later { val value = 41 }
+        class ClassOwner { object Nested { val value = 41 } }
+        interface InterfaceOwner { object Nested { val value = 42 } }
+        object ObjectOwner { object Nested { val value = 43 } }
+        fun classNested(): Int = ClassOwner.Nested.value
+        fun interfaceNested(): Int = InterfaceOwner.Nested.value
+        fun objectNested(): Int = ObjectOwner.Nested.value
         fun main() { println(Consumer().read()) }
         // Keep the Sema fixture independent of bundled stdlib checking.
         fun println(value: Int) {}
@@ -148,6 +154,12 @@ struct ForwardObjectComputedPropertyInferenceTests {
         for owner in ["Chain", "Later"] {
             let property = try #require(sema.symbols.lookup(
                 fqName: [owner, "value"].map(ctx.interner.intern)
+            ))
+            #expect(sema.symbols.propertyType(for: property) == sema.types.intType)
+        }
+        for owner in ["ClassOwner", "InterfaceOwner", "ObjectOwner"] {
+            let property = try #require(sema.symbols.lookup(
+                fqName: [owner, "Nested", "value"].map(ctx.interner.intern)
             ))
             #expect(sema.symbols.propertyType(for: property) == sema.types.intType)
         }
