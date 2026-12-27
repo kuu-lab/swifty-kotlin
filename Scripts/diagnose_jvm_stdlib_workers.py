@@ -94,7 +94,8 @@ def failure_excerpt(path, limit=8, width=500):
                 if not line:
                     continue
                 # Keep control characters out of the workflow console.
-                line = "".join(char if char.isprintable() else " " for char in line)
+                if not line.isprintable():
+                    line = "".join(char if char.isprintable() else " " for char in line)
                 abbreviated = line[:width] + ("…" if len(line) > width else "")
                 tail.append(abbreviated)
                 if pattern.search(line):
