@@ -183,15 +183,11 @@ extension LeanParser {
 extension LeanParser {
     /// Cached per-feature resolution of the generated scalar binding: a
     /// missing symbol disables only this feature.
-    private static let sequenceProvenanceResolutionScalarBinding: SequenceProvenanceResolutionScalar? = {
-        SequenceProvenanceResolutionScalar(resolve: resolveFeatureSymbol)
-    }()
+    private static let sequenceProvenanceResolutionScalarBinding: SequenceProvenanceResolutionScalar? = SequenceProvenanceResolutionScalar(resolve: resolveFeatureSymbol)
 
     /// Cached per-feature resolution of the generated scalar binding: a
     /// missing symbol disables only this feature.
-    private static let sequenceRepresentationDecisionScalarBinding: SequenceRepresentationDecisionScalar? = {
-        SequenceRepresentationDecisionScalar(resolve: resolveFeatureSymbol)
-    }()
+    private static let sequenceRepresentationDecisionScalarBinding: SequenceRepresentationDecisionScalar? = SequenceRepresentationDecisionScalar(resolve: resolveFeatureSymbol)
 
     /// Clear a contradictory `RuntimeSequenceBox` / source-object provenance
     /// pair from a raw `ClassificationFacts` mask, mirroring
@@ -254,9 +250,7 @@ extension LeanParser {
 }
 
 extension LeanParser {
-    private static let toCollectionRewritePlanScalarBinding: ToCollectionRewritePlanScalar? = {
-        ToCollectionRewritePlanScalar(resolve: resolveFeatureSymbol)
-    }()
+    private static let toCollectionRewritePlanScalarBinding: ToCollectionRewritePlanScalar? = ToCollectionRewritePlanScalar(resolve: resolveFeatureSymbol)
 
     static func toCollectionRewritePlan(_ input: ToCollectionRewritePlanInput) -> ToCollectionRewritePlanResult? {
         toCollectionRewritePlanScalarBinding?.call(input)
@@ -266,9 +260,7 @@ extension LeanParser {
 // MARK: - CollectionHOFRewrite
 
 extension LeanParser {
-    private static let collectionHOFRewriteScalarBinding: CollectionHOFRewriteScalar? = {
-        CollectionHOFRewriteScalar(resolve: resolveFeatureSymbol)
-    }()
+    private static let collectionHOFRewriteScalarBinding: CollectionHOFRewriteScalar? = CollectionHOFRewriteScalar(resolve: resolveFeatureSymbol)
 
     static func collectionHOFRewritePlan(_ input: CollectionHOFRewriteInput) -> CollectionHOFRewriteResult? {
         collectionHOFRewriteScalarBinding?.call(input)
@@ -675,9 +667,7 @@ extension LeanParser {
 // MARK: - SequenceAsSequenceDecision
 
 extension LeanParser {
-    private static let sequenceAsSequenceDecisionScalarBinding: SequenceAsSequenceDecisionScalar? = {
-        SequenceAsSequenceDecisionScalar(resolve: resolveFeatureSymbol)
-    }()
+    private static let sequenceAsSequenceDecisionScalarBinding: SequenceAsSequenceDecisionScalar? = SequenceAsSequenceDecisionScalar(resolve: resolveFeatureSymbol)
 
     static func sequenceAsSequenceDecision(
         _ input: SequenceAsSequenceDecisionInput
@@ -689,9 +679,7 @@ extension LeanParser {
 // MARK: - SequencePipelineRewritePlan
 
 extension LeanParser {
-    private static let sequencePipelineRewritePlanScalarBinding: SequencePipelineRewritePlanScalar? = {
-        SequencePipelineRewritePlanScalar(resolve: resolveFeatureSymbol)
-    }()
+    private static let sequencePipelineRewritePlanScalarBinding: SequencePipelineRewritePlanScalar? = SequencePipelineRewritePlanScalar(resolve: resolveFeatureSymbol)
 
     static func sequencePipelineRewritePlan(_ input: SequencePipelineRewritePlanInput) -> SequencePipelineRewritePlanResult? {
         sequencePipelineRewritePlanScalarBinding?.call(input)
@@ -701,9 +689,7 @@ extension LeanParser {
 // MARK: - SequenceTerminalRewrite
 
 extension LeanParser {
-    private static let sequenceTerminalRewriteScalarBinding: SequenceTerminalRewriteScalar? = {
-        SequenceTerminalRewriteScalar(resolve: resolveFeatureSymbol)
-    }()
+    private static let sequenceTerminalRewriteScalarBinding: SequenceTerminalRewriteScalar? = SequenceTerminalRewriteScalar(resolve: resolveFeatureSymbol)
 
     static func sequenceTerminalRewrite(
         operation: UInt8,
