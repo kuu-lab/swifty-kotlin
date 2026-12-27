@@ -2192,6 +2192,25 @@ extension ExprTypeChecker {
                 }
                 return ctx.isCallableReferenceArgument ? inferredType : convertedType
             }
+            func specializeExpectedReference(
+                expected: TypeID,
+                targetSymbol: SymbolID? = nil,
+                postponedReturnTypeParameter: SymbolID? = nil
+            ) -> ContextualCallableReferenceBinding? {
+                self.driver.helpers.contextualCallableReferenceBinding(
+                    for: signature,
+                    targetSymbol: targetSymbol,
+                    bindReceiver: isBoundReceiver,
+                    boundReceiver: boundReceiverType.map { (chosen, $0) },
+                    unboundReceiverType: unboundCallableReceiverType,
+                    expectedFunctionType: expected,
+                    postponedReturnTypeParameter: postponedReturnTypeParameter,
+                    interner: interner,
+                    availableContextReceiverTypes: availableContextReceiverTypes,
+                    enclosingInferenceParameters: ctx.callableReferenceInferenceParameters,
+                    sema: sema
+                )
+            }
             // An expected type that still mentions type parameters belongs to a
             // generic signature whose type arguments are inferred from this very
             // argument (`fun <T> runCatching(block: () -> T)`). Checking against
@@ -2206,17 +2225,9 @@ extension ExprTypeChecker {
                     }
                     ?? expectedFunctionType
                 if !signature.reifiedTypeParameterIndices.isEmpty {
-                    if let specialization = driver.helpers.contextualCallableReferenceBinding(
-                        for: signature,
-                        bindReceiver: isBoundReceiver,
-                        boundReceiver: boundReceiverType.map { (chosen, $0) },
-                        unboundReceiverType: unboundCallableReceiverType,
-                        expectedFunctionType: expectedFunctionType,
-                        postponedReturnTypeParameter: postponedReturnParameter,
-                        interner: interner,
-                        availableContextReceiverTypes: availableContextReceiverTypes,
-                        enclosingInferenceParameters: ctx.callableReferenceInferenceParameters,
-                        sema: sema
+                    if let specialization = specializeExpectedReference(
+                        expected: expectedFunctionType,
+                        postponedReturnTypeParameter: postponedReturnParameter
                     ) {
                         inferredType = specialization.functionType
                         contextualSpecialization = specialization
@@ -2229,32 +2240,15 @@ extension ExprTypeChecker {
                         postponedReturnParameter == nil ? concreteResult : inferredType
                     )
                 } else if let postponedReturnParameter,
-                          let specialization = driver.helpers.contextualCallableReferenceBinding(
-                              for: signature, bindReceiver: isBoundReceiver,
-                              boundReceiver: boundReceiverType.map { (chosen, $0) },
-                              unboundReceiverType: unboundCallableReceiverType,
-                              expectedFunctionType: expectedFunctionType,
-                              postponedReturnTypeParameter: postponedReturnParameter,
-                              interner: interner,
-                              availableContextReceiverTypes: availableContextReceiverTypes,
-                              enclosingInferenceParameters: ctx.callableReferenceInferenceParameters,
-                              sema: sema
+                          let specialization = specializeExpectedReference(
+                              expected: expectedFunctionType,
+                              postponedReturnTypeParameter: postponedReturnParameter
                           ) {
                     inferredType = specialization.functionType
                     contextualSpecialization = specialization
                     resultType = inferredType
                 } else if !sema.types.typeContainsAnyTypeParam(concreteResult) {
-                    if let specialization = driver.helpers.contextualCallableReferenceBinding(
-                        for: signature,
-                        bindReceiver: isBoundReceiver,
-                        boundReceiver: boundReceiverType.map { (chosen, $0) },
-                        unboundReceiverType: unboundCallableReceiverType,
-                        expectedFunctionType: expectedFunctionType,
-                        interner: interner,
-                        availableContextReceiverTypes: availableContextReceiverTypes,
-                        enclosingInferenceParameters: ctx.callableReferenceInferenceParameters,
-                        sema: sema
-                    ) {
+                    if let specialization = specializeExpectedReference(expected: expectedFunctionType) {
                         inferredType = specialization.functionType
                         contextualSpecialization = specialization
                     } else {
@@ -2282,18 +2276,10 @@ extension ExprTypeChecker {
                               inferenceParameters: ctx.callableReferenceInferenceParameters,
                               sema: sema
                           ),
-                          let specialization = driver.helpers.contextualCallableReferenceBinding(
-                              for: signature,
+                          let specialization = specializeExpectedReference(
+                              expected: innerConstructorExpectedType,
                               targetSymbol: chosen,
-                              bindReceiver: isBoundReceiver,
-                              boundReceiver: boundReceiverType.map { (chosen, $0) },
-                              unboundReceiverType: unboundCallableReceiverType,
-                              expectedFunctionType: innerConstructorExpectedType,
-                              postponedReturnTypeParameter: postponedReturnParameter,
-                              interner: interner,
-                              availableContextReceiverTypes: availableContextReceiverTypes,
-                              enclosingInferenceParameters: ctx.callableReferenceInferenceParameters,
-                              sema: sema
+                              postponedReturnTypeParameter: postponedReturnParameter
                           )
                 {
                     inferredType = specialization.functionType
@@ -2313,36 +2299,20 @@ extension ExprTypeChecker {
                     // can infer from its expanded inputs.
                     if isConstructorReference,
                        !signature.typeParameterSymbols.isEmpty,
-                       let specialization = driver.helpers.contextualCallableReferenceBinding(
-                           for: signature,
+                       let specialization = specializeExpectedReference(
+                           expected: expectedFunctionType,
                            targetSymbol: chosen,
-                           bindReceiver: isBoundReceiver,
-                           boundReceiver: boundReceiverType.map { (chosen, $0) },
-                           unboundReceiverType: unboundCallableReceiverType,
-                           expectedFunctionType: expectedFunctionType,
-                           postponedReturnTypeParameter: postponedReturnParameter,
-                           interner: interner,
-                           availableContextReceiverTypes: availableContextReceiverTypes,
-                           enclosingInferenceParameters: ctx.callableReferenceInferenceParameters,
-                           sema: sema
+                           postponedReturnTypeParameter: postponedReturnParameter
                        )
                     {
                         inferredType = specialization.functionType
                         contextualSpecialization = specialization
                     } else if ctx.isCallableReferenceArgument,
                               signature.valueParameterIsVararg.contains(true),
-                              let specialization = driver.helpers.contextualCallableReferenceBinding(
-                                  for: signature,
+                              let specialization = specializeExpectedReference(
+                                  expected: expectedFunctionType,
                                   targetSymbol: chosen,
-                                  bindReceiver: isBoundReceiver,
-                                  boundReceiver: boundReceiverType.map { (chosen, $0) },
-                                  unboundReceiverType: unboundCallableReceiverType,
-                                  expectedFunctionType: expectedFunctionType,
-                                  postponedReturnTypeParameter: postponedReturnParameter,
-                                  interner: interner,
-                                  availableContextReceiverTypes: availableContextReceiverTypes,
-                                  enclosingInferenceParameters: ctx.callableReferenceInferenceParameters,
-                                  sema: sema
+                                  postponedReturnTypeParameter: postponedReturnParameter
                               )
                     {
                         inferredType = specialization.functionType
@@ -2353,18 +2323,10 @@ extension ExprTypeChecker {
                                   inferenceParameters: ctx.callableReferenceInferenceParameters,
                                   sema: sema
                               ),
-                              let specialization = driver.helpers.contextualCallableReferenceBinding(
-                                  for: signature,
+                              let specialization = specializeExpectedReference(
+                                  expected: expectedFunctionType,
                                   targetSymbol: chosen,
-                                  bindReceiver: isBoundReceiver,
-                                  boundReceiver: boundReceiverType.map { (chosen, $0) },
-                                  unboundReceiverType: unboundCallableReceiverType,
-                                  expectedFunctionType: expectedFunctionType,
-                                  postponedReturnTypeParameter: postponedReturnParameter,
-                                  interner: interner,
-                                  availableContextReceiverTypes: availableContextReceiverTypes,
-                                  enclosingInferenceParameters: ctx.callableReferenceInferenceParameters,
-                                  sema: sema
+                                  postponedReturnTypeParameter: postponedReturnParameter
                               )
                     {
                         inferredType = specialization.functionType
