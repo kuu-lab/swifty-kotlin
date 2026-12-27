@@ -441,8 +441,7 @@ struct TypeCheckScopeBuilder {
         interner: StringInterner,
         sourceManager: SourceManager? = nil
     ) {
-        var usedAliasNames: Set<InternedString> = []
-        var functionOnlyAliasNames: Set<InternedString> = []
+        var aliasIsFunctionOnly: [InternedString: Bool] = [:]
         let suppressesInvisibleAccess = file.suppressesInvisibleAccess
         let visibility = VisibilityChecker(
             symbols: sema.symbols, sourceManager: sourceManager, diagnostics: diagnostics, interner: interner,
@@ -552,8 +551,8 @@ struct TypeCheckScopeBuilder {
                 let isFunctionOnlyImport = resolved.allSatisfy {
                     sema.symbols.symbol($0)?.kind == .function
                 }
-                if usedAliasNames.contains(alias),
-                   !(isFunctionOnlyImport && functionOnlyAliasNames.contains(alias))
+                if let previous = aliasIsFunctionOnly[alias],
+                   !(isFunctionOnlyImport && previous)
                 {
                     diagnostics.error(
                         "KSWIFTK-SEMA-0023",
@@ -575,14 +574,7 @@ struct TypeCheckScopeBuilder {
                     explicitImportScope.insertWithAlias(importedSymbol, asName: alias)
                 }
 
-                if !usedAliasNames.contains(alias) || functionOnlyAliasNames.contains(alias),
-                   isFunctionOnlyImport
-                {
-                    functionOnlyAliasNames.insert(alias)
-                } else {
-                    functionOnlyAliasNames.remove(alias)
-                }
-                usedAliasNames.insert(alias)
+                aliasIsFunctionOnly[alias] = isFunctionOnlyImport
                 continue
             }
 

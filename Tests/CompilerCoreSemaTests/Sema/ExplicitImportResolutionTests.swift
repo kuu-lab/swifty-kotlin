@@ -33,6 +33,71 @@ struct ExplicitImportResolutionTests {
         }
     }
 
+    @Test
+    func aliasHistoryPermitsOnlyFunctionOverloadsAndIgnoresFailedImports() throws {
+        let ctx = try semaContext(from: [
+            """
+            package aliasA
+            fun one(value: Int): Int = value
+            class Box
+            private class Hidden
+            """,
+            """
+            package aliasB
+            fun two(value: String): String = value
+            """,
+            """
+            package aliasesValid
+            import aliasA.one as shared
+            import aliasB.two as shared
+            fun selectInt(): Int = shared(1)
+            fun selectString(): String = shared("one")
+            """,
+            """
+            package aliasesFunctionFirst
+            import aliasA.one as clash
+            import aliasA.Box as clash
+            """,
+            """
+            package aliasesClassifierFirst
+            import aliasA.Box as clash
+            import aliasB.two as clash
+            """,
+            """
+            package aliasesUnresolved
+            import aliasA.missing as recovered
+            import aliasA.Box as recovered
+            fun recoveredType(value: recovered): recovered = value
+            """,
+            """
+            package aliasesInvisible
+            import aliasA.Hidden as recovered
+            import aliasB.two as recovered
+            fun invisibleRecoveredCall(): String = recovered("three")
+            """,
+        ], expecting: [.error(atLeast: true)], includeStdlib: false)
+        #expect(ctx.diagnosticsWithCode("KSWIFTK-SEMA-0023", severity: .error).count == 2)
+        #expect(!ctx.diagnosticsWithCode("KSWIFTK-SEMA-UNRESOLVED-IMPORT", severity: .error).isEmpty)
+        #expect(!ctx.diagnosticsWithCode("KSWIFTK-SEMA-0040", severity: .error).isEmpty)
+        let sema = try #require(ctx.sema)
+        let one = try #require(ctx.symbol("aliasA.one"))
+        let two = try #require(ctx.symbol("aliasB.two"))
+        #expect(sema.bindings.callBindings.values.count {
+            $0.chosenCallee == one && $0.parameterMapping == [0: 0]
+        } == 1)
+        #expect(sema.bindings.callBindings.values.count {
+            $0.chosenCallee == two && $0.parameterMapping == [0: 0]
+        } == 2)
+        let box = try #require(ctx.symbol("aliasA.Box"))
+        let recoveredType = try #require(ctx.symbol("aliasesUnresolved.recoveredType"))
+        let signature = try #require(sema.symbols.functionSignature(for: recoveredType))
+        guard case let .classType(result) = sema.types.kind(of: signature.returnType) else {
+            Issue.record("Expected recovered classifier alias to retain the nominal result")
+            return
+        }
+        #expect(result.classSymbol == box)
+    }
+
     private func context(inputs: [String], useArtifact: Bool) throws -> CompilationContext {
         let artifact: String?
         if useArtifact {
