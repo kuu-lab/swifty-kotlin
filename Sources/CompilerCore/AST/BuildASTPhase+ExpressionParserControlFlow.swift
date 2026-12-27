@@ -415,8 +415,6 @@ extension BuildASTPhase.ExpressionParser {
                 }
                 return expr
             },
-            parseTypeReference: { _ in nil },
-            resolveDeclarationName: { _, _ in nil },
             diagnostics: self.diagnostics
         )
         guard let expr = BuildASTPhase.LocalStatementCore.parseLocalAssignment(

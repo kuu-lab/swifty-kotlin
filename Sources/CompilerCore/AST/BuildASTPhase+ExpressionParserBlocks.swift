@@ -320,6 +320,11 @@ extension BuildASTPhase.ExpressionParser {
                 }
                 return expression
             },
+            diagnostics: self.diagnostics
+        )
+        guard let declaration = BuildASTPhase.LocalStatementCore.parseLocalDeclaration(
+            from: tokens,
+            context: context,
             parseTypeReference: { typeTokens in
                 guard let first = typeTokens.first else {
                     return nil
@@ -352,11 +357,6 @@ extension BuildASTPhase.ExpressionParser {
                     return nil
                 }
             },
-            diagnostics: self.diagnostics
-        )
-        guard let declaration = BuildASTPhase.LocalStatementCore.parseLocalDeclaration(
-            from: tokens,
-            context: context,
             options: requiresCompleteInitializer ? .declaration : .blockExpression
         ) else {
             return nil
@@ -387,8 +387,6 @@ extension BuildASTPhase.ExpressionParser {
                 }
                 return expression
             },
-            parseTypeReference: { _ in nil },
-            resolveDeclarationName: { _, _ in nil },
             diagnostics: self.diagnostics
         )
         return BuildASTPhase.LocalStatementCore.parseLocalAssignment(
