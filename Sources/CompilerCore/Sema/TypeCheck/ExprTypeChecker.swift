@@ -166,60 +166,10 @@ final class ExprTypeChecker {
             return driver.controlFlowChecker.inferDoWhileExpr(id, bodyExpr: bodyExpr, conditionExpr: conditionExpr, label: label, range: range, ctx: ctx, locals: &locals)
 
         case let .breakExpr(label, range):
-            if ctx.loopDepth == 0 {
-                if let lambdaPath = ctx.lambdaPathForEnclosingLoopJump(label: label) {
-                    sema.bindings.bindLoopJump(id, lambdaPath: lambdaPath)
-                } else {
-                    ctx.sema.diagnostics.error(
-                        "KSWIFTK-SEMA-0018",
-                        "'break' is only allowed inside loop bodies.",
-                        range: range
-                    )
-                }
-            } else if let label, !ctx.loopLabelStack.contains(label) {
-                if let lambdaPath = ctx.lambdaPathForEnclosingLoopJump(label: label) {
-                    sema.bindings.bindLoopJump(id, lambdaPath: lambdaPath)
-                } else {
-                    ctx.sema.diagnostics.error(
-                        "KSWIFTK-SEMA-0097",
-                        "'break' with label '@\(interner.resolve(label))' does not reference a valid enclosing loop.",
-                        range: range
-                    )
-                }
-            }
-            if ctx.loopDepth > 0, label.map(ctx.loopLabelStack.contains) ?? true {
-                ctx.recordLoopJump(locals, label: label, isBreak: true)
-            }
-            sema.bindings.bindExprType(id, type: sema.types.nothingType)
-            return sema.types.nothingType
+            return inferLoopJump(id, label: label, range: range, isBreak: true, ctx: ctx, locals: locals)
 
         case let .continueExpr(label, range):
-            if ctx.loopDepth == 0 {
-                if let lambdaPath = ctx.lambdaPathForEnclosingLoopJump(label: label) {
-                    sema.bindings.bindLoopJump(id, lambdaPath: lambdaPath)
-                } else {
-                    ctx.sema.diagnostics.error(
-                        "KSWIFTK-SEMA-0019",
-                        "'continue' is only allowed inside loop bodies.",
-                        range: range
-                    )
-                }
-            } else if let label, !ctx.loopLabelStack.contains(label) {
-                if let lambdaPath = ctx.lambdaPathForEnclosingLoopJump(label: label) {
-                    sema.bindings.bindLoopJump(id, lambdaPath: lambdaPath)
-                } else {
-                    ctx.sema.diagnostics.error(
-                        "KSWIFTK-SEMA-0098",
-                        "'continue' with label '@\(interner.resolve(label))' does not reference a valid enclosing loop.",
-                        range: range
-                    )
-                }
-            }
-            if ctx.loopDepth > 0, label.map(ctx.loopLabelStack.contains) ?? true {
-                ctx.recordLoopJump(locals, label: label, isBreak: false)
-            }
-            sema.bindings.bindExprType(id, type: sema.types.nothingType)
-            return sema.types.nothingType
+            return inferLoopJump(id, label: label, range: range, isBreak: false, ctx: ctx, locals: locals)
 
         case let .localDecl(name, isMutable, typeAnnotation, initializer, isDelegated, isLateinit, range):
             return driver.localDeclChecker.inferLocalDeclExpr(
@@ -1006,23 +956,7 @@ final class ExprTypeChecker {
         case let .thisRef(label, range):
             return inferThisRefExpr(id, label: label, range: range, ctx: ctx, locals: locals)
 
-        case let .inExpr(lhsID, rhsID, range):
-            let lhsType = driver.inferExpr(lhsID, ctx: ctx, locals: &locals)
-            let rhsType = driver.inferExpr(rhsID, ctx: ctx, locals: &locals)
-            inferContainsCallBinding(
-                exprID: id,
-                elementExpr: lhsID,
-                containerExpr: rhsID,
-                elementType: lhsType,
-                containerType: rhsType,
-                range: range,
-                ctx: ctx,
-                locals: &locals
-            )
-            sema.bindings.bindExprType(id, type: boolType)
-            return boolType
-
-        case let .notInExpr(lhsID, rhsID, range):
+        case let .inExpr(lhsID, rhsID, range), let .notInExpr(lhsID, rhsID, range):
             let lhsType = driver.inferExpr(lhsID, ctx: ctx, locals: &locals)
             let rhsType = driver.inferExpr(rhsID, ctx: ctx, locals: &locals)
             inferContainsCallBinding(
@@ -1047,6 +981,44 @@ final class ExprTypeChecker {
                 syntax: syntax, range: range, ctx: ctx, locals: &locals
             )
         }
+    }
+
+    private func inferLoopJump(
+        _ id: ExprID,
+        label: InternedString?,
+        range: SourceRange,
+        isBreak: Bool,
+        ctx: TypeInferenceContext,
+        locals: LocalBindings
+    ) -> TypeID {
+        let sema = ctx.sema
+        let keyword = isBreak ? "break" : "continue"
+        if ctx.loopDepth == 0 {
+            if let lambdaPath = ctx.lambdaPathForEnclosingLoopJump(label: label) {
+                sema.bindings.bindLoopJump(id, lambdaPath: lambdaPath)
+            } else {
+                ctx.sema.diagnostics.error(
+                    isBreak ? "KSWIFTK-SEMA-0018" : "KSWIFTK-SEMA-0019",
+                    "'\(keyword)' is only allowed inside loop bodies.",
+                    range: range
+                )
+            }
+        } else if let label, !ctx.loopLabelStack.contains(label) {
+            if let lambdaPath = ctx.lambdaPathForEnclosingLoopJump(label: label) {
+                sema.bindings.bindLoopJump(id, lambdaPath: lambdaPath)
+            } else {
+                ctx.sema.diagnostics.error(
+                    isBreak ? "KSWIFTK-SEMA-0097" : "KSWIFTK-SEMA-0098",
+                    "'\(keyword)' with label '@\(ctx.interner.resolve(label))' does not reference a valid enclosing loop.",
+                    range: range
+                )
+            }
+        }
+        if ctx.loopDepth > 0, label.map(ctx.loopLabelStack.contains) ?? true {
+            ctx.recordLoopJump(locals, label: label, isBreak: isBreak)
+        }
+        sema.bindings.bindExprType(id, type: sema.types.nothingType)
+        return sema.types.nothingType
     }
 
     private func inferContainsCallBinding(
