@@ -66,9 +66,7 @@ extension JVMFunctionBuilder {
         let trailingCount: Int
         switch contract.convention {
         case let .composable(masks):
-            guard let activeComposer else { throw fail("JVM @Composable calls require an active Composer.", id) }
-            guard activeRegions.isEmpty else { throw fail("JVM @Composable calls are unsupported inside a try expression.", id) }
-            composer = activeComposer
+            composer = try requireComposeCallComposer(id)
             changedMasks = masks
             trailingCount = masks + 2
         case .kotlinDefault:
@@ -107,20 +105,36 @@ extension JVMFunctionBuilder {
         }
         let result = method.result == .unit ? nil : try value(expectedResult ?? program.expressionType(id))
         instructions.append(.foreignCall(method, receiver: nil, arguments: prefix + values + hidden, result: result))
-        if let composer { _ = try jdkCall(JVMCompose.composer, JVMCompose.end, [], .unit, receiver: composer, interface: true) }
+        if let composer { try endComposeCallGroup(composer) }
         return JVMIntrinsicResult(value: result)
     }
 
-    func foreignComposableCall(method: JVMForeignMethod, symbol: SymbolID, dispatch: JVMValue?, arguments: [JVMValue], defaultMask: UInt32?, result: JVMValue?, at id: ExprID) throws {
+    func requireComposeCallComposer(_ id: ExprID) throws -> JVMValue {
         guard let composer = activeComposer else { throw fail("JVM @Composable calls require an active Composer.", id) }
         guard activeRegions.isEmpty else { throw fail("JVM @Composable calls are unsupported inside a try expression.", id) }
+        return composer
+    }
+
+    func endComposeCallGroup(_ composer: JVMValue) throws {
+        _ = try jdkCall(JVMCompose.composer, JVMCompose.end, [], .unit, receiver: composer, interface: true)
+    }
+
+    private func emitComposableCall(symbol: SymbolID, defaults: UInt32?, at id: ExprID,
+                                    _ instruction: ([JVMValue]) -> JVMInstruction) throws {
+        let composer = try requireComposeCallComposer(id)
         let needsGroup = !program.sema.readonlyComposableFunctions.contains(symbol)
         if needsGroup { try beginComposeGroup(composer, key: composeCallKey(at: id)) }
-        let unchanged = try constant(.int(0), .int)
-        var hidden = [composer, unchanged]
-        if let defaultMask { hidden.append(try constant(.int(Int32(bitPattern: defaultMask)), .int)) }
-        instructions.append(.foreignCall(method, receiver: dispatch, arguments: arguments + hidden, result: result))
-        if needsGroup { _ = try jdkCall(JVMCompose.composer, JVMCompose.end, [], .unit, receiver: composer, interface: true) }
+        let changed = try constant(.int(0), .int)
+        var hidden = [composer, changed]
+        if let defaults { hidden.append(try constant(.int(Int32(bitPattern: defaults)), .int)) }
+        instructions.append(instruction(hidden))
+        if needsGroup { try endComposeCallGroup(composer) }
+    }
+
+    func foreignComposableCall(method: JVMForeignMethod, symbol: SymbolID, dispatch: JVMValue?, arguments: [JVMValue], defaultMask: UInt32?, result: JVMValue?, at id: ExprID) throws {
+        try emitComposableCall(symbol: symbol, defaults: defaultMask, at: id) { hidden in
+            .foreignCall(method, receiver: dispatch, arguments: arguments + hidden, result: result)
+        }
     }
 
     func composeCallKey(at id: ExprID) -> Int32 {
@@ -147,17 +161,9 @@ extension JVMFunctionBuilder {
     }
 
     func composableCall(_ target: JVMFunctionReference, symbol: SymbolID, arguments: [JVMValue], result: JVMValue?, defaults: UInt32?, at id: ExprID) throws {
-        guard let composer = activeComposer else { throw fail("JVM @Composable calls require an active Composer.", id) }
-        guard activeRegions.isEmpty else { throw fail("JVM @Composable calls are unsupported inside a try expression.", id) }
-        let needsGroup = !program.sema.readonlyComposableFunctions.contains(symbol)
-        if needsGroup {
-            try beginComposeGroup(composer, key: composeCallKey(at: id))
+        try emitComposableCall(symbol: symbol, defaults: defaults, at: id) { hidden in
+            .call(target, arguments + hidden, result)
         }
-        let changed = try constant(.int(0), .int)
-        var hidden = [composer, changed]
-        if let defaults { hidden.append(try constant(.int(Int32(bitPattern: defaults)), .int)) }
-        instructions.append(.call(target, arguments + hidden, result))
-        if needsGroup { _ = try jdkCall(JVMCompose.composer, JVMCompose.end, [], .unit, receiver: composer, interface: true) }
     }
 
     func finishComposableBody() {
