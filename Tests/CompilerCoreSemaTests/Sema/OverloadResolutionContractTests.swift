@@ -57,6 +57,50 @@ struct OverloadCandidateBoundEvidenceTests {
         #expect(resolved.substitutedTypeArguments[resultVariable] == sema.types.stringType)
         #expect(resolved.substitutedTypeArguments[dependentVariable] == projected)
     }
+    @Test
+    func integerLiteralUsesOnlyOneDistinctPrimitiveUpperBound() throws {
+        let (sema, _, _, interner) = makeSemaModule()
+        let symbols = sema.symbols
+        let types = sema.types
+        let name = interner.intern("literal")
+        let function = symbols.define(
+            kind: .function, name: name, fqName: [name], declSite: nil, visibility: .public
+        )
+        let typeParameterName = interner.intern("T")
+        let typeParameter = symbols.define(
+            kind: .typeParameter, name: typeParameterName, fqName: [name, typeParameterName],
+            declSite: nil, visibility: .private
+        )
+        let parameterType = types.make(.typeParam(TypeParamType(symbol: typeParameter)))
+        let nullableByte = types.makeNullable(types.byteType)
+        let cases: [([TypeID], Bool)] = [
+            ([types.byteType], true),
+            ([nullableByte, types.byteType, nullableByte], true),
+            ([types.byteType, types.shortType, types.byteType], false),
+            ([types.shortType, types.byteType, types.shortType], false),
+        ]
+        let variable = try #require(types.makeTypeVarBySymbol([typeParameter])[typeParameter])
+        for (bounds, accepted) in cases {
+            symbols.setFunctionSignature(FunctionSignature(
+                parameterTypes: [parameterType], returnType: parameterType,
+                typeParameterSymbols: [typeParameter], typeParameterUpperBoundsList: [bounds]
+            ), for: function)
+            let result = OverloadResolver().resolveCall(
+                candidates: [function],
+                call: CallExpr(range: makeRange(start: 0, end: 1), calleeName: name,
+                               args: [CallArg(type: types.intType, signedIntegerLiteral: 1)]),
+                expectedType: nil, ctx: sema
+            )
+            if accepted {
+                #expect(result.chosenCallee == function)
+                #expect(result.diagnostic == nil)
+                #expect(result.substitutedTypeArguments[variable] == types.byteType)
+            } else {
+                #expect(result.chosenCallee == nil)
+                #expect(result.diagnostic != nil)
+            }
+        }
+    }
 }
 
 @Suite
