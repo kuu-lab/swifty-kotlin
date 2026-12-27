@@ -2,6 +2,11 @@ import Foundation
 #if canImport(FoundationNetworking)
 import FoundationNetworking
 #endif
+#if canImport(Darwin)
+import Darwin
+#elseif canImport(Glibc)
+import Glibc
+#endif
 #if canImport(CryptoKit)
 import CryptoKit
 #elseif canImport(Crypto)
@@ -150,7 +155,9 @@ package struct MavenRepositorySet: Sendable {
             guard url.path.hasPrefix("/") else {
                 throw MavenResolutionError.download(address, detail: "Maven file repository requires an absolute path")
             }
-            return FileManager.default.contents(atPath: url.path)
+            return try Self.downloadLocalFile(
+                url.path, address: address, maximumBytes: Self.maximumDownloadBytes
+            )
         }
         var request = URLRequest(url: url, timeoutInterval: 120)
         request.setValue("kswiftc", forHTTPHeaderField: "User-Agent")
@@ -179,6 +186,52 @@ package struct MavenRepositorySet: Sendable {
     }
 
     private static let maximumDownloadBytes = 256 * 1024 * 1024
+
+    /// The internal file-repository opt-in uses the same download budget as
+    /// HTTP. Missing/unreadable entries remain repository misses, including
+    /// non-regular files. Follow ordinary symlinks to regular local fixtures,
+    /// then validate and read the same opened descriptor.
+    static func downloadLocalFile(_ path: String, address: String, maximumBytes: Int) throws -> Data? {
+        guard maximumBytes >= 0 else {
+            throw MavenResolutionError.download(address, detail: "invalid response byte limit")
+        }
+        guard path.hasPrefix("/"), !path.utf8.contains(0) else { return nil }
+        var expected = stat()
+        guard stat(path, &expected) == 0, (expected.st_mode & mode_t(S_IFMT)) == mode_t(S_IFREG) else {
+            return nil
+        }
+        let oversized = MavenResolutionError.download(address, detail: "response exceeds \(maximumBytes) byte limit")
+        guard expected.st_size >= 0, expected.st_size <= off_t(maximumBytes) else { throw oversized }
+
+        let fd = open(path, O_RDONLY | O_CLOEXEC | O_NONBLOCK)
+        guard fd >= 0 else { return nil }
+        defer { close(fd) }
+        var actual = stat()
+        guard fstat(fd, &actual) == 0, (actual.st_mode & mode_t(S_IFMT)) == mode_t(S_IFREG),
+              actual.st_dev == expected.st_dev, actual.st_ino == expected.st_ino
+        else { return nil }
+        guard actual.st_size >= 0, actual.st_size <= off_t(maximumBytes) else { throw oversized }
+
+        var data = Data()
+        var buffer = [UInt8](repeating: 0, count: 64 * 1024)
+        while true {
+            let remaining = maximumBytes - data.count
+            // Probe one byte at the boundary to reject growth after fstat,
+            // rather than returning a silently truncated local artifact.
+            let request = max(1, min(buffer.count, remaining))
+            let (count, readError) = buffer.withUnsafeMutableBytes { bytes -> (Int, Int32) in
+                let count = read(fd, bytes.baseAddress, request)
+                return (count, errno)
+            }
+            if count == 0 { return data }
+            if count < 0 {
+                if readError == EINTR { continue }
+                return nil
+            }
+            guard count <= remaining else { throw oversized }
+            data.append(contentsOf: buffer.prefix(count))
+        }
+    }
 
     // The configuration/limit parameters also allow transport regression
     // fixtures without real network traffic or multi-megabyte allocations.
