@@ -1044,6 +1044,37 @@ private fun caseStringBuilderAndStringChunkWindowZip() {
         }
     } catch (error: IllegalStateException) { println(error.message) }
     println(failureTrace)
+    class PlainZipText(var value: String, val tag: String, val trace: MutableList<String>) : CharSequence {
+        var afterFirst: (() -> Unit)? = null
+        override val length: Int
+            get() { trace.add("$tag:length:${value.length}"); return value.length }
+        override fun get(index: Int): Char {
+            trace.add("$tag:get:$index")
+            val ch = value[index]
+            if (index == 0) afterFirst?.invoke()
+            return ch
+        }
+        override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = error("unused")
+    }
+    for (replacement in listOf("xyz", "")) {
+        val trace = mutableListOf<String>()
+        val left = PlainZipText("ab", "left", trace)
+        val right = PlainZipText("xy", "right", trace)
+        left.afterFirst = { right.value = replacement }
+        try {
+            val pairs: List<Pair<Char, Char>> = left.zip(right)
+            println(pairs.map { "${it.first.code}:${it.second.code}" })
+        } catch (_: IndexOutOfBoundsException) { println("plain-zip:index-error") }
+        println(trace)
+        val single = PlainZipText("abc", "self", trace)
+        trace.clear()
+        single.afterFirst = { single.value = replacement }
+        try {
+            val pairs: List<Pair<Char, Char>> = single.zipWithNext()
+            println(pairs.map { "${it.first.code}:${it.second.code}" })
+        } catch (_: IndexOutOfBoundsException) { println("plain-zip-next:index-error") }
+        println(trace)
+    }
     val infixLeft: CharSequence = "ab"
     val infixRight: CharSequence = "xy"
     println(infixLeft zip infixRight)
