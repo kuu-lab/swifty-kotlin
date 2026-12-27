@@ -243,7 +243,7 @@ import Testing
         fun S.read() { pick(null, null) }
         """)
         try runSema(ctx)
-        #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0003" })
+        #expect(ctx.errorDiagnostics.map(\.code) == ["KSWIFTK-SEMA-0003"], "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test func incompatibleExpectedReturnTypeDoesNotSelectTopLevelFunction() throws {

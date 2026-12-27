@@ -446,8 +446,7 @@ extension CallTypeChecker {
                 {
                     return recovered
                 }
-                if resolved.diagnostic != nil,
-                   mergedImplicitReceiverMembers.count == 1,
+                if mergedImplicitReceiverMembers.count == 1,
                    let bestCandidate = mergedImplicitReceiverMembers.first,
                    let signature = sema.symbols.functionSignature(for: bestCandidate),
                    callImplicitReceiverType.map({
@@ -720,14 +719,6 @@ extension CallTypeChecker {
                         removedDiagnostics.forEach { sema.diagnostics.emit($0) }
                     }
                 }
-            }
-            if let diagnostic = resolved.diagnostic,
-               !knownApplicableImplicitMembers.isEmpty,
-               resolvedCandidates.allSatisfy({ knownApplicableImplicitMembers.contains($0) })
-            {
-                ctx.sema.diagnostics.emit(diagnostic)
-                sema.bindings.bindExprType(id, type: sema.types.errorType)
-                return sema.types.errorType
             }
             if let diagnostic = resolved.diagnostic {
                 if let calleeName,
