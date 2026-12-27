@@ -1113,6 +1113,85 @@ extension WasmRuntimeHelpers {
         // every non-empty spread on the JVM — including a single pair —
         // while a zero-pair spread shares `EmptyMap` semantics.
         let pairsReadOnly = name == "__kk_map_of_pairs"
+        // Pair extraction is complete. Compact only the freshly allocated
+        // backing arrays, keeping the first key and the last value for each
+        // equal key. Reuse locals whose pair-copy/box/tag lifetimes are disjoint.
+        let uniqueCountL = pairL, scanL = boxL, keyL = tagL, valueL = flagsL
+        func pushAddress(_ array: Int, _ index: Int) {
+            code.localGet(array)
+            code.op(WasmOpcode.i32WrapI64)
+            code.localGet(index)
+            code.op(WasmOpcode.i32WrapI64)
+            code.i32Const(8)
+            code.op(WasmOpcode.i32Mul)
+            code.op(WasmOpcode.i32Add)
+        }
+        code.i64Const(0)
+        code.localSet(uniqueCountL)
+        code.i64Const(0)
+        code.localSet(iL)
+        code.openBlock()
+        code.openLoop()
+        code.localGet(iL)
+        code.localGet(1)
+        code.op(WasmOpcode.i64GeS)
+        code.brIf(1)
+        // Read the complete current pair before any in-place write.
+        pushAddress(keysL, iL)
+        code.i64Load(offset: 0)
+        code.localSet(keyL)
+        pushAddress(valuesL, iL)
+        code.i64Load(offset: 0)
+        code.localSet(valueL)
+        code.i64Const(0)
+        code.localSet(scanL)
+        code.openBlock()
+        code.openLoop()
+        code.localGet(scanL)
+        code.localGet(uniqueCountL)
+        code.op(WasmOpcode.i64GeS)
+        code.brIf(1)
+        pushAddress(keysL, scanL)
+        code.i64Load(offset: 0)
+        code.localGet(keyL)
+        emitHelperCall(&code, ctx: ctx, "__kk_wasm_elem_eq", 2)
+        code.globalGet(ctx.thrownGlobal)
+        code.i64Truthy()
+        code.openIf()
+        code.i64Const(0)
+        code.op(WasmOpcode.return)
+        code.end()
+        code.i64Truthy()
+        code.brIf(1)
+        code.localGet(scanL)
+        code.i64Const(1)
+        code.op(WasmOpcode.i64Add)
+        code.localSet(scanL)
+        code.br(0)
+        code.end()
+        code.end()
+        code.localGet(scanL)
+        code.localGet(uniqueCountL)
+        code.op(WasmOpcode.i64Eq)
+        code.openIf()
+        pushAddress(keysL, scanL)
+        code.localGet(keyL)
+        code.i64Store(offset: 0)
+        code.localGet(uniqueCountL)
+        code.i64Const(1)
+        code.op(WasmOpcode.i64Add)
+        code.localSet(uniqueCountL)
+        code.end()
+        pushAddress(valuesL, scanL)
+        code.localGet(valueL)
+        code.i64Store(offset: 0)
+        code.localGet(iL)
+        code.i64Const(1)
+        code.op(WasmOpcode.i64Add)
+        code.localSet(iL)
+        code.br(0)
+        code.end()
+        code.end()
         if pairsReadOnly {
             code.localGet(1)
             code.i64Const(0)
@@ -1133,7 +1212,7 @@ extension WasmRuntimeHelpers {
             &code, ctx: ctx,
             typeID: mapTypeID(for: name), readOnly: pairsReadOnly,
             keysLocal: keysL, valuesLocal: valuesL,
-            countLocal: 1, objectLocal: boxL,
+            countLocal: uniqueCountL, objectLocal: boxL,
             typeIDLocal: pairsReadOnly ? tagL : nil,
             readOnlyLocal: pairsReadOnly ? flagsL : nil
         )

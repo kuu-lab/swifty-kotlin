@@ -568,6 +568,21 @@ extension WasmCodegenTests {
         printInt(call("__kk_list_size", [root]))
         printInt(call("__kk_list_get", [root, zero]))
         printInt(call("__kk_list_get", [root, one]))
+        let two = integer(2), three = integer(3)
+        let pairInput = call("kk_array_new", [three])
+        for (index, first, second) in [(zero, one, 10), (one, two, 20), (two, one, 30)] {
+            let pair = call("__kk_pair_new", [first, integer(Int64(second))])
+            _ = call("kk_array_set", [pairInput, index, pair])
+        }
+        for name in ["__kk_map_of_pairs", "__kk_hash_map_of_pairs", "__kk_linked_hash_map_of_pairs"] {
+            let normalized = call(name, [pairInput, three])
+            printInt(call("__kk_map_size", [normalized]))
+            printInt(call("__kk_map_get", [normalized, one]))
+            printInt(call("__kk_map_get", [normalized, two]))
+            let iterator = call("__kk_map_iterator", [normalized])
+            printInt(call("__kk_map_iterator_next", [iterator]))
+            printInt(call("__kk_map_iterator_next", [iterator]))
+        }
         body.append(.returnUnit)
 
         let entry = arena.appendDecl(.function(makeFunction(symbol: main, name: "main", params: [], body: body)))
@@ -581,7 +596,8 @@ extension WasmCodegenTests {
         #expect(result.status == 0, Comment(rawValue: result.stderr))
         #expect(result.stdout == [
             "1", "1", "1", "1", "0", "1", "0", "1",
-            "0", "1", "0", "1", "0", "1", "1", "2", "17", "42", "",
+            "0", "1", "0", "1", "0", "1", "1", "2", "17", "42",
+            "2", "30", "20", "1", "2", "2", "30", "20", "1", "2", "2", "30", "20", "1", "2", "",
         ].joined(separator: "\n"))
     }
 
