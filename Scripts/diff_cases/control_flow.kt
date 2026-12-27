@@ -1145,6 +1145,23 @@ private fun caseWhenTypedSubjects() {
         in 40L..45L -> value
         else -> 0L
     })
+    var subject = 10
+    val first = when (subject) {
+        if (subject == 10) { subject = 20; 10 } else 0 -> "first"
+        20 -> "late"
+        else -> "other"
+    }
+    println("plain_when_first=$first:$subject")
+
+    subject = 10
+    val later = when (subject) {
+        if (subject == 10) { subject = 20; 15 } else 0 -> "other"
+        10 -> "saved"
+        20 -> "late"
+        else -> "other"
+    }
+    println("plain_when_later=$later:$subject")
+    println(when (subject) { 20 -> "stable"; else -> "other" })
 }
 
 fun main() {
