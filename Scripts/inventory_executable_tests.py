@@ -425,6 +425,10 @@ def valid_receipt(row, receipt, lookup):
             or (target not in {"x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu"}
                 and not re.fullmatch(r"[\w.]+-[\w.]+-[\w.]+", target))):
         return False
+    # TargetTriple.isWasm classifies the architecture by its case-sensitive prefix.
+    # A consistent Wasm triple still contradicts this Native-only receipt lane.
+    if target.split("-", 1)[0].startswith("wasm"):
+        return False
     if (not isinstance(case, str) or not re.fullmatch(r"[A-Za-z_]\w*", case)
             or not re.search(r"\bfun\s+" + re.escape(case) + r"\s*\(", body)):
         return False
