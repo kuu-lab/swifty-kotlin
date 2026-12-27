@@ -1,0 +1,42 @@
+//@ file UnsignedArraySelectorMin UByte UShort UInt ULong
+//@ header
+@file:OptIn(kotlin.ExperimentalUnsignedTypes::class)
+
+package kotlin.collections
+
+//@ body
+@SinceKotlin("1.4")
+@OptIn(kotlin.experimental.ExperimentalTypeInference::class)
+@OverloadResolutionByLambdaReturnType
+public inline fun <R : Comparable<R>> {{T}}Array.minOf(selector: ({{T}}) -> R): R {
+    if (size == 0) throw NoSuchElementException()
+    var best = selector(this[0])
+    var i = 1
+    while (i < size) {
+        val value = selector(this[i++])
+        if (best > value) best = value
+    }
+    return best
+}
+
+@SinceKotlin("1.4")
+@OptIn(kotlin.experimental.ExperimentalTypeInference::class)
+@OverloadResolutionByLambdaReturnType
+public inline fun {{T}}Array.minOf(selector: ({{T}}) -> Float): Float {
+    if (size == 0) throw NoSuchElementException()
+    var best = selector(this[0])
+    var i = 1
+    while (i < size) best = kotlin.math.min(best, selector(this[i++]))
+    return best
+}
+
+@SinceKotlin("1.4")
+@OptIn(kotlin.experimental.ExperimentalTypeInference::class)
+@OverloadResolutionByLambdaReturnType
+public inline fun {{T}}Array.minOf(selector: ({{T}}) -> Double): Double {
+    if (size == 0) throw NoSuchElementException()
+    var best = selector(this[0])
+    var i = 1
+    while (i < size) best = kotlin.math.min(best, selector(this[i++]))
+    return best
+}

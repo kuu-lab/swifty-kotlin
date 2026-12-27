@@ -155,12 +155,16 @@ struct BuiltinTypeNames {
     }
 }
 
-func runFrontendSyntaxPhases(_ context: CompilationContext) throws {
-    try LoadSourcesPhase().run(context)
-    try LexPhase().run(context)
-    try ParsePhase().run(context)
-    try BuildASTPhase().run(context)
-    context.stdlibSemaSnapshot?.restoreSyntax(in: context)
+func runFrontendSyntaxPhases(_ context: CompilationContext, timing: PhaseTimer? = nil) throws {
+    try withSubPhaseTiming("LoadSources", timer: timing) { try LoadSourcesPhase().run(context) }
+    try withSubPhaseTiming("Lex", timer: timing) { try LexPhase().run(context) }
+    try withSubPhaseTiming("Parse", timer: timing) { try ParsePhase().run(context) }
+    try withSubPhaseTiming("BuildAST", timer: timing) { try BuildASTPhase().run(context) }
+    if let snapshot = context.stdlibSemaSnapshot {
+        withSubPhaseTiming("restoreSnapshotSyntax", timer: timing) {
+            snapshot.restoreSyntax(in: context)
+        }
+    }
 }
 
 public enum FrontendContinuationPolicy: Sendable {
@@ -286,14 +290,15 @@ public struct FileFingerprint: Equatable, Codable {
 
     static func sha256Hex(_ data: Data) -> String {
         let bytes = sha256Bytes(data)
-        let hexChars: [Character] = Array("0123456789abcdef")
-        var out = String()
-        out.reserveCapacity(bytes.count * 2)
+        var output = [UInt8]()
+        output.reserveCapacity(bytes.count * 2)
         for byte in bytes {
-            out.append(hexChars[Int(byte >> 4)])
-            out.append(hexChars[Int(byte & 0x0F)])
+            let high = byte >> 4
+            let low = byte & 0x0F
+            output.append(high < 10 ? high + 48 : high + 87)
+            output.append(low < 10 ? low + 48 : low + 87)
         }
-        return out
+        return String(decoding: output, as: UTF8.self)
     }
 
     static func sha256Bytes(_ data: Data) -> [UInt8] {
@@ -611,10 +616,6 @@ package struct MavenCoordinate: Hashable, Sendable, CustomStringConvertible {
 package enum MavenVersion {
     package static func compare(_ lhs: String, _ rhs: String) -> ComparisonResult {
         LeanParser.compareMavenVersions(encode(lhs), encode(rhs))
-    }
-
-    package static func isNewer(_ lhs: String, than rhs: String) -> Bool {
-        compare(lhs, rhs) == .orderedDescending
     }
 
     static func encode(_ version: String) -> [UInt64] {

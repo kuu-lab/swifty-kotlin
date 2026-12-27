@@ -104,12 +104,13 @@ public fun LongRange.count(): Int {
     val first = first.toLong()
     val last = last.toLong()
     val step = step.toLong()
+    // The signed bounds may span more than Long.MAX_VALUE.
     val count = if (step > 0L) {
-        if (first > last) 0L else (last - first) / step + 1L
+        if (first > last) 0UL else (last.toULong() - first.toULong()) / step.toULong() + 1UL
     } else if (step < 0L) {
-        if (first < last) 0L else (first - last) / (-step) + 1L
+        if (first < last) 0UL else (first.toULong() - last.toULong()) / (-step).toULong() + 1UL
     } else {
-        0L
+        0UL
     }
     return count.toInt()
 }

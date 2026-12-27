@@ -1,161 +1,4 @@
 extension DataFlowSemaPhase {
-    func registerAtomicNativePtrSurface(
-        packageFQName: [InternedString],
-        packageSymbol: SymbolID?,
-        symbols: SymbolTable,
-        types: TypeSystem,
-        interner: StringInterner
-    ) {
-        let classSymbol = ensureClassSymbol(
-            named: "AtomicNativePtr",
-            in: packageFQName,
-            symbols: symbols,
-            interner: interner
-        )
-        if let packageSymbol {
-            symbols.setParentSymbol(packageSymbol, for: classSymbol)
-        }
-        let ownerType = types.make(.classType(ClassType(
-            classSymbol: classSymbol,
-            args: [],
-            nullability: .nonNull
-        )))
-        symbols.setPropertyType(ownerType, for: classSymbol)
-
-        // The constructor and field live in bundled Kotlin source. A
-        // synthetic constructor here has no body or runtime link name and
-        // emits a reference to the undefined `AtomicNativePtr` symbol.
-        // Receiver operations are source-backed extensions in
-        // `Stdlib/kotlin/concurrent/atomics/AtomicNativePtr/`; synthetic member
-        // stubs would also emit unresolved bare-symbol calls.
-    }
-}
-
-extension DataFlowSemaPhase {
-
-    func ensureAtomicMemoryOrderEnum(
-        in pkg: [InternedString],
-        symbols: SymbolTable,
-        interner: StringInterner
-    ) -> SymbolID {
-        let name = interner.intern("MemoryOrder")
-        let fqName = pkg + [name]
-        if let existing = symbols.lookup(fqName: fqName) {
-            return existing
-        }
-        let symbol = symbols.define(
-            kind: .enumClass,
-            name: name,
-            fqName: fqName,
-            declSite: nil,
-            visibility: .public,
-            flags: [.synthetic]
-        )
-        if let pkgSymbol = symbols.lookup(fqName: pkg), pkgSymbol != .invalid {
-            symbols.setParentSymbol(pkgSymbol, for: symbol)
-        }
-
-        let entries = [
-            "RELAXED",
-            "ACQUIRE",
-            "RELEASE",
-            "ACQUIRE_RELEASE",
-            "SEQUENTIALLY_CONSISTENT",
-        ]
-        for entry in entries {
-            let entryName = interner.intern(entry)
-            let entryFQName = fqName + [entryName]
-            if symbols.lookup(fqName: entryFQName) != nil {
-                continue
-            }
-            let entrySymbol = symbols.define(
-                kind: .field,
-                name: entryName,
-                fqName: entryFQName,
-                declSite: nil,
-                visibility: .public,
-                flags: [.synthetic]
-            )
-            symbols.setParentSymbol(symbol, for: entrySymbol)
-        }
-        return symbol
-    }
-
-    func setAtomicEnumEntryTypes(
-        enumSymbol: SymbolID,
-        enumType: TypeID,
-        symbols: SymbolTable
-    ) {
-        guard symbols.symbol(enumSymbol) != nil else { return }
-        let children = symbols.declaredChildren(of: enumSymbol)
-        for child in children {
-            guard let childSym = symbols.symbol(child),
-                  childSym.kind == .field
-            else {
-                continue
-            }
-            if symbols.deferUntilAfterImportedShellMaterializes(child, work: {
-                if symbols.propertyType(for: child) == nil {
-                    symbols.setPropertyType(enumType, for: child)
-                }
-            }) {
-                continue
-            }
-            if symbols.propertyType(for: child) == nil {
-                symbols.setPropertyType(enumType, for: child)
-            }
-        }
-    }
-}
-
-/// Residual compiler/runtime support for kotlin.time.Clock (STDLIB-TIME-086).
-///
-/// `Clock` and the public `Clock.System.now()` API are source-backed. This
-/// residual file retains only the interface shell and the Companion anchor
-/// required by source loading. `Clock` is user-implementable, so `now()` must
-/// remain an interface member for virtual dispatch to work.
-///
-/// `Clock.System` is declared by the bundled source itself as
-/// `object System : Clock` in Stdlib/kotlin/time/Clock/Clock.kt, so it gets a
-/// real itable entry for `now()` and needs no synthetic anchor here.
-///
-/// kotlin.time.Instant itself is registered by
-/// HeaderHelpers+SyntheticInstantStubs.swift; this file only re-resolves the
-/// existing Instant symbol to use as the return type of Clock.now().
-extension DataFlowSemaPhase {
-    func registerSyntheticClockStubs(
-        symbols: SymbolTable,
-        interner: StringInterner
-    ) {
-        let kotlinTimePkg = ensurePackage(
-            path: ["kotlin", "time"],
-            symbols: symbols,
-            interner: interner
-        )
-
-        _ = ensureClassSymbol(
-            named: "Instant",
-            in: kotlinTimePkg,
-            symbols: symbols,
-            interner: interner
-        )
-
-        let clockSymbol = ensureInterfaceSymbol(
-            named: "Clock",
-            in: kotlinTimePkg,
-            symbols: symbols,
-            interner: interner
-        )
-        _ = ensureSyntheticCompanionSymbol(
-            ownerSymbol: clockSymbol,
-            symbols: symbols,
-            interner: interner
-        )
-    }
-
-}
-
-extension DataFlowSemaPhase {
 
     func registerSyntheticPrimitiveCompanionAnchors(
         symbols: SymbolTable,
@@ -189,30 +32,34 @@ extension DataFlowSemaPhase {
         kotlinPkg: [InternedString]
     ) {
         let booleanSymbol = ensureClassSymbol(named: "Boolean", in: kotlinPkg, symbols: symbols, interner: interner)
-        let operations: [(String, String, SymbolFlags, Bool)] = [
-            ("not", "kk_op_not", .operatorFunction, false),
-            ("and", "kk_bitwise_and", .infixFunction, true),
-            ("or", "kk_bitwise_or", .infixFunction, true),
-            ("xor", "kk_bitwise_xor", .infixFunction, true),
-        ]
-        for (name, externalLinkName, fixity, takesOperand) in operations {
-            registerSyntheticFunctionStub(
-                named: name,
-                ownerFQName: kotlinPkg + [interner.intern("Boolean")],
-                parentSymbol: booleanSymbol,
-                receiverType: types.booleanType,
-                parameters: takesOperand ? [(name: "other", type: types.booleanType, hasDefault: false, isVararg: false)] : [],
-                returnType: types.booleanType,
-                externalLinkName: externalLinkName,
-                flags: [.synthetic, fixity, .compilerDefinedMember],
-                matchReturnType: true,
-                requireSyntheticOrNoDeclSiteForExisting: true,
-                existingFlagsToInsert: [.compilerDefinedMember],
-                types: types,
-                symbols: symbols,
-                interner: interner
-            )
-        }
+        let context = SyntheticStubRegistrationContext(
+            ownerFQName: kotlinPkg + [interner.intern("Boolean")],
+            parentSymbol: booleanSymbol
+        )
+        let binaryOperations = [("and", "kk_bitwise_and"), ("or", "kk_bitwise_or"), ("xor", "kk_bitwise_xor")]
+        registerSyntheticFunctionStubs(
+            [SyntheticFunctionStubSpec(
+                name: "not",
+                externalLinkName: "kk_op_not",
+                receiverType: .boolean,
+                parameters: [],
+                returnType: .boolean,
+                flags: [.synthetic, .operatorFunction, .compilerDefinedMember]
+            )] + binaryOperations.map { name, externalLinkName in
+                SyntheticFunctionStubSpec(
+                    name: name,
+                    externalLinkName: externalLinkName,
+                    receiverType: .boolean,
+                    parameters: [SyntheticStubParameterSpec(name: "other", type: .boolean)],
+                    returnType: .boolean,
+                    flags: [.synthetic, .infixFunction, .compilerDefinedMember]
+                )
+            },
+            context: context,
+            symbols: symbols,
+            types: types,
+            interner: interner
+        )
     }
 
     func registerSyntheticCharArithmetic(
@@ -237,8 +84,6 @@ extension DataFlowSemaPhase {
                 externalLinkName: link,
                 flags: [.synthetic, .operatorFunction, .compilerDefinedMember],
                 matchReturnType: true,
-                requireSyntheticOrNoDeclSiteForExisting: true,
-                existingFlagsToInsert: [.compilerDefinedMember],
                 types: types,
                 symbols: symbols,
                 interner: interner
@@ -255,13 +100,12 @@ extension DataFlowSemaPhase {
         // Kotlin defines these as nominal primitive members. Keep older
         // package-level conversion adapters for their existing callers.
         typealias PrimitiveConversion = (String, TypeID, String)
-        let narrowSigned: [PrimitiveConversion] = [
-            ("toFloat", types.floatType, "kk_int_to_float"),
-            ("toDouble", types.doubleType, "kk_int_to_double_bits"),
-        ]
+        // Narrow signed floating conversions and Double.toFloat already
+        // have ordinary source-backed Native declarations and bootstrap
+        // package adapters. Do not shadow them with nominal synthetic rows.
         let conversions: [(String, TypeID, [PrimitiveConversion])] = [
-            ("Byte", types.byteType, narrowSigned + [("toByte", types.byteType, "kk_primitive_identity")]),
-            ("Short", types.shortType, narrowSigned + [("toShort", types.shortType, "kk_primitive_identity")]),
+            ("Byte", types.byteType, [("toByte", types.byteType, "kk_primitive_identity")]),
+            ("Short", types.shortType, [("toShort", types.shortType, "kk_primitive_identity")]),
             ("Char", types.charType, [("toChar", types.charType, "kk_primitive_identity")]),
             ("Int", types.intType, [("toInt", types.intType, "kk_primitive_identity")]),
             ("Long", types.longType, [("toLong", types.longType, "kk_primitive_identity")]),
@@ -274,7 +118,6 @@ extension DataFlowSemaPhase {
             ("Double", types.doubleType, [
                 ("toInt", types.intType, "__kk_double_to_int"),
                 ("toLong", types.longType, "__kk_double_to_long"),
-                ("toFloat", types.floatType, "kk_double_to_float"),
                 ("toDouble", types.doubleType, "kk_primitive_identity"),
             ]),
         ]
@@ -298,8 +141,6 @@ extension DataFlowSemaPhase {
                     externalLinkName: link,
                     flags: [.synthetic, .compilerDefinedMember],
                     matchReturnType: true,
-                    requireSyntheticOrNoDeclSiteForExisting: true,
-                    existingFlagsToInsert: [.compilerDefinedMember],
                     types: types,
                     symbols: symbols,
                     interner: interner
@@ -349,8 +190,6 @@ extension DataFlowSemaPhase {
                             flags: [.synthetic, .operatorFunction, .compilerDefinedMember],
                             canThrow: integralCanThrow && !isFloatingResult,
                             matchReturnType: true,
-                            requireSyntheticOrNoDeclSiteForExisting: true,
-                            existingFlagsToInsert: [.compilerDefinedMember],
                             types: types,
                             symbols: symbols,
                             interner: interner
@@ -391,8 +230,6 @@ extension DataFlowSemaPhase {
                     externalLinkName: link,
                     flags: takesOperand ? [.synthetic, .infixFunction, .compilerDefinedMember] : [.synthetic, .compilerDefinedMember],
                     matchReturnType: true,
-                    requireSyntheticOrNoDeclSiteForExisting: true,
-                    existingFlagsToInsert: [.compilerDefinedMember],
                     types: types,
                     symbols: symbols,
                     interner: interner
@@ -425,8 +262,6 @@ extension DataFlowSemaPhase {
                     externalLinkName: link,
                     flags: [.synthetic, .infixFunction, .compilerDefinedMember],
                     matchReturnType: true,
-                    requireSyntheticOrNoDeclSiteForExisting: true,
-                    existingFlagsToInsert: [.compilerDefinedMember],
                     types: types,
                     symbols: symbols,
                     interner: interner
@@ -683,11 +518,6 @@ extension DataFlowSemaPhase {
             interner: interner
         )
 
-        _ = ensureSyntheticDurationUnitEnumClass(
-            in: kotlinTimePkg,
-            symbols: symbols,
-            interner: interner
-        )
         let durationSymbol = ensureClassSymbol(
             named: "Duration",
             in: kotlinTimePkg,
@@ -699,37 +529,6 @@ extension DataFlowSemaPhase {
             symbols: symbols,
             interner: interner
         )
-    }
-
-    private func ensureSyntheticDurationUnitEnumClass(
-        in packageFQName: [InternedString],
-        symbols: SymbolTable,
-        interner: StringInterner
-    ) -> SymbolID {
-        let enumName = interner.intern("DurationUnit")
-        let enumFQName = packageFQName + [enumName]
-        let enumSymbol: SymbolID
-        if let existing = symbols.lookup(fqName: enumFQName) {
-            enumSymbol = existing
-            if let packageSymbol = symbols.lookup(fqName: packageFQName), packageSymbol != .invalid {
-                symbols.setParentSymbol(packageSymbol, for: existing)
-            }
-        } else {
-            let symbol = symbols.define(
-                kind: .enumClass,
-                name: enumName,
-                fqName: enumFQName,
-                declSite: nil,
-                visibility: .public,
-                flags: [.synthetic]
-            )
-            if let packageSymbol = symbols.lookup(fqName: packageFQName), packageSymbol != .invalid {
-                symbols.setParentSymbol(packageSymbol, for: symbol)
-            }
-            enumSymbol = symbol
-        }
-
-        return enumSymbol
     }
 
     private func ensureDurationPackageHierarchy(
@@ -761,7 +560,8 @@ extension DataFlowSemaPhase {
         symbols: SymbolTable,
         types: TypeSystem,
         interner: StringInterner,
-        kotlinPkg: [InternedString]
+        kotlinPkg: [InternedString],
+        nativeSourceIndex: BundledDeclarationIndex
     ) {
         let nullableStringType = types.makeNullable(types.stringType)
 
@@ -786,22 +586,31 @@ extension DataFlowSemaPhase {
         )))
         symbols.setPropertyType(negativeArraySizeType, for: negativeArraySizeSymbol)
         symbols.insertFlags(.openType, for: negativeArraySizeSymbol)
-        registerSyntheticConstructor(
-            ownerSymbol: negativeArraySizeSymbol,
-            ownerType: negativeArraySizeType,
-            parameters: [],
-            externalLinkName: "kk_negative_array_size_exception_new",
-            symbols: symbols,
-            interner: interner
-        )
-        registerSyntheticConstructor(
-            ownerSymbol: negativeArraySizeSymbol,
-            ownerType: negativeArraySizeType,
-            parameters: [("message", nullableStringType)],
-            externalLinkName: "kk_negative_array_size_exception_new_message",
-            symbols: symbols,
-            interner: interner
-        )
+        // Keep the nominal anchor for checked allocation and the constructors
+        // for bare/older and non-Native inputs. Native source owns only the
+        // constructor shapes it actually declares.
+        let owner = kotlinPkg + [interner.intern("NegativeArraySizeException")]
+        let initializer = interner.intern("<init>")
+        if !nativeSourceIndex.contains(ownerFQName: owner, name: initializer, arity: 0) {
+            registerSyntheticConstructor(
+                ownerSymbol: negativeArraySizeSymbol,
+                ownerType: negativeArraySizeType,
+                parameters: [],
+                externalLinkName: "kk_negative_array_size_exception_new",
+                symbols: symbols,
+                interner: interner
+            )
+        }
+        if !nativeSourceIndex.contains(ownerFQName: owner, name: initializer, arity: 1) {
+            registerSyntheticConstructor(
+                ownerSymbol: negativeArraySizeSymbol,
+                ownerType: negativeArraySizeType,
+                parameters: [("message", nullableStringType)],
+                externalLinkName: "kk_negative_array_size_exception_new_message",
+                symbols: symbols,
+                interner: interner
+            )
+        }
 
     }
 
@@ -920,43 +729,9 @@ extension DataFlowSemaPhase {
             types: types,
             interner: interner
         )
-        registerSyntheticNativeUnhandledExceptionHookStubs(
-            symbols: symbols,
-            types: types,
-            interner: interner
-        )
         registerSyntheticNativeByteArrayAccessorStubs(
             symbols: symbols,
             types: types,
-            interner: interner
-        )
-    }
-}
-
-extension DataFlowSemaPhase {
-    func registerNativeThreadLocalAnnotationConstructor(
-        packageFQName: [InternedString],
-        symbols: SymbolTable,
-        types: TypeSystem,
-        interner: StringInterner
-    ) {
-        guard let annotationSymbol = symbols.lookup(
-            fqName: packageFQName + [interner.intern("ThreadLocal")]
-        ) else {
-            return
-        }
-
-        let annotationType = types.make(.classType(ClassType(
-            classSymbol: annotationSymbol,
-            args: [],
-            nullability: .nonNull
-        )))
-        registerNativeConcurrentConstructor(
-            ownerSymbol: annotationSymbol,
-            ownerType: annotationType,
-            parameters: [],
-            defaultValues: [],
-            symbols: symbols,
             interner: interner
         )
     }
@@ -1109,54 +884,6 @@ extension DataFlowSemaPhase {
 }
 
 extension DataFlowSemaPhase {
-    func registerSyntheticStringEncodingStubs(
-        context: SyntheticStringStubContext,
-        includeJavaMathBigDecimal: Bool = true
-    ) -> SymbolID {
-        let (symbols, types, interner) = (context.symbols, context.types, context.interner)
-        let charSequenceSymbol = context.charSequenceSymbol
-        if includeJavaMathBigDecimal {
-            let javaMathPkg = ensurePackage(
-                path: ["java", "math"],
-                symbols: symbols,
-                interner: interner
-            )
-            let javaMathPkgSymbol = symbols.lookup(fqName: javaMathPkg)
-            let bigDecimalSymbol = ensureClassSymbol(
-                named: "BigDecimal",
-                in: javaMathPkg,
-                symbols: symbols,
-                interner: interner
-            )
-            if let javaMathPkgSymbol {
-                symbols.setParentSymbol(javaMathPkgSymbol, for: bigDecimalSymbol)
-            }
-            let bigDecimalType = types.make(.classType(ClassType(
-                classSymbol: bigDecimalSymbol, args: [], nullability: .nonNull
-            )))
-            symbols.setPropertyType(bigDecimalType, for: bigDecimalSymbol)
-        }
-
-        let kotlinPkg: [InternedString] = [interner.intern("kotlin")]
-        let stringClassSymbol = ensureClassSymbol(
-            named: "String",
-            in: kotlinPkg,
-            symbols: symbols,
-            interner: interner
-        )
-        if let kotlinPkgSymbol = symbols.lookup(fqName: kotlinPkg) {
-            symbols.setParentSymbol(kotlinPkgSymbol, for: stringClassSymbol)
-        }
-        types.stringClassSymbol = stringClassSymbol
-        symbols.setDirectSupertypes([charSequenceSymbol], for: stringClassSymbol)
-        types.setNominalDirectSupertypes([charSequenceSymbol], for: stringClassSymbol)
-
-        return stringClassSymbol
-    }
-}
-
-typealias SyntheticStringStubContext = (symbols: SymbolTable, types: TypeSystem, interner: StringInterner, charSequenceSymbol: SymbolID)
-extension DataFlowSemaPhase {
     func registerSyntheticStringStubs(
         symbols: SymbolTable,
         types: TypeSystem,
@@ -1177,11 +904,18 @@ extension DataFlowSemaPhase {
         if let kotlinRootPkgSymbol = symbols.lookup(fqName: kotlinRootPkg) {
             symbols.setParentSymbol(kotlinRootPkgSymbol, for: charSequenceSymbol)
         }
-        let context: SyntheticStringStubContext = (symbols, types, interner, charSequenceSymbol)
-        let stringClassSymbol = registerSyntheticStringEncodingStubs(
-            context: context,
-            includeJavaMathBigDecimal: !isJVMTarget
+        let stringClassSymbol = ensureClassSymbol(
+            named: "String",
+            in: kotlinRootPkg,
+            symbols: symbols,
+            interner: interner
         )
+        if let kotlinRootPkgSymbol = symbols.lookup(fqName: kotlinRootPkg) {
+            symbols.setParentSymbol(kotlinRootPkgSymbol, for: stringClassSymbol)
+        }
+        types.stringClassSymbol = stringClassSymbol
+        symbols.setDirectSupertypes([charSequenceSymbol], for: stringClassSymbol)
+        types.setNominalDirectSupertypes([charSequenceSymbol], for: stringClassSymbol)
         _ = ensureStringCompanionSymbol(
             ownerSymbol: stringClassSymbol,
             symbols: symbols,
@@ -1200,6 +934,24 @@ extension DataFlowSemaPhase {
             )
         }
     }
+    func registerBootstrapStringComparison(
+        symbols: SymbolTable, types: TypeSystem, interner: StringInterner
+    ) {
+        guard let stringClass = types.stringClassSymbol,
+              let owner = symbols.symbol(stringClass)
+        else { return }
+        // Bootstrap Native/Wasm when no stdlib source or archive supplies
+        // this operator. JVM uses its own declarations and emit path.
+        registerSyntheticFunctionStub(
+            named: "compareTo", ownerFQName: owner.fqName, parentSymbol: stringClass,
+            receiverType: types.stringType,
+            parameters: [("other", types.stringType, false, false)],
+            returnType: types.intType, externalLinkName: "__kk_string_compareTo_member",
+            flags: [.synthetic, .operatorFunction],
+            types: types, symbols: symbols, interner: interner
+        )
+    }
+
     private func ensureKotlinTextPackage(
         symbols: SymbolTable,
         interner: StringInterner

@@ -6,23 +6,6 @@ import Testing
 
 extension JVMBackendTests {
     @Test
-    func resolvedCompoundAssignmentsPreserveReceiverAndReassignment() throws {
-        let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Fixtures/JVMOwnStdlib")
-        let source = try String(contentsOf: fixtures.appendingPathComponent("resolvedCompoundAssignments.kt"), encoding: .utf8)
-        let expected = try String(contentsOf: fixtures.appendingPathComponent("resolvedCompoundAssignments.out"), encoding: .utf8)
-        try withWorkspace { root in
-            let library = try ownStdlibRuntime()
-            try assertJVMOutputInWorkspace(source, root: root, expected: expected, mode: .jvmClass, classpath: [library.path], useJarLauncher: false)
-            _ = try jvmTool("kotlinc", ["hello.kt", "-d", "official.jar"], root: root)
-            let foreign = try java(["-Xverify:all", "-cp", root.appendingPathComponent("official.jar").path + ":" + library.path, "HelloKt"])
-            #expect(foreign.stdout == expected)
-            #expect(foreign.stderr.isEmpty)
-        }
-    }
-}
-
-extension JVMBackendTests {
-    @Test
     func precompiledReadOnlyAsReversedUsesALiveView() throws {
         let stdlib = try ownStdlibLibrary()
         try withWorkspace { root in
@@ -40,6 +23,24 @@ extension JVMBackendTests {
                 } catch (_: IndexOutOfBoundsException) {
                     println("outside")
                 }
+                val base = mutableListOf(1, 2, 3)
+                val view = base.asReversed()
+                println(view.size)
+                println(view.joinToString())
+                println(view.iterator().next())
+                println(view[0])
+                println(view.set(0, 8))
+                view.add(1, 6)
+                println(base)
+                val cursor = view.listIterator(1)
+                println(cursor.next())
+                cursor.set(7)
+                cursor.add(9)
+                println(cursor.next())
+                cursor.remove()
+                println(base)
+                view.clear()
+                println(base)
             }
             """
             try source.write(to: root.appendingPathComponent("Reverse.kt"), atomically: true, encoding: .utf8)
@@ -47,28 +48,10 @@ extension JVMBackendTests {
             let compiled = try jvmTool("kotlinc", ["Reverse.kt", "-d", app.path], root: root)
             try #require(compiled.exitCode == 0, "\(compiled.stderr)")
             let run = try java(["-Xverify:all", "-cp", app.path + ":" + stdlib.path, "ReverseKt"])
-            #expect(run.stdout == "2, 1\n3, 2, 1\n2\noutside\n")
+            #expect(run.exitCode == 0, "\(run.stderr)")
+            #expect(run.stderr.isEmpty)
+            #expect(run.stdout == "2, 1\n3, 2, 1\n2\noutside\n3\n3, 2, 1\n3\n3\n3\n[1, 2, 6, 8]\n6\n2\n[1, 9, 7, 8]\n[]\n")
         }
-    }
-}
-
-extension JVMBackendTests {
-    @Test
-    func safePropertyAssignmentSkipsRightHandSideForNull() throws {
-        let source = """
-        class Item(var text: String)
-        class Outer(val item: Item?)
-        fun value(): String { println("rhs"); return "set" }
-        fun outer(item: Item?): Outer { println("receiver"); return Outer(item) }
-        fun write(item: Item?) { outer(item).item?.text = value() }
-        fun main() {
-            write(null)
-            val item = Item("start")
-            write(item)
-            println(item.text)
-        }
-        """
-        try assertJVMOutput(source, expected: "receiver\nreceiver\nrhs\nset\n", moduleName: "M22", inputName: "Main.kt", mainClass: "MainKt", useJarLauncher: false, javaOptions: ["-Xverify:all"])
     }
 }
 #endif

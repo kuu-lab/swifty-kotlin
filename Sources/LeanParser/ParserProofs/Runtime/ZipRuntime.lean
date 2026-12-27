@@ -1,4 +1,4 @@
-import ParserProofs.Zip
+import ParserProofs.KlibBinary
 import Init.Data.SInt.Basic
 
 set_option warningAsError true
