@@ -70,19 +70,13 @@ extension CallLowerer {
         }
 
         assert(!indices.isEmpty, "indices must not be empty for indexed compound assign")
-        let rawIndexID = driver.lowerExpr(
-            indices[0],
-            ast: ast,
-            sema: sema,
-            arena: arena,
-            interner: interner,
-            propertyConstantInitializers: propertyConstantInitializers,
-            instructions: &instructions
-        )
-        let indexID = needsEvaluationOrderFreeze(indices[0], ast: ast, sema: sema)
-            && expressionMayMutateState(valueExpr, ast: ast)
-            ? freezeEvaluationOrderOperand(rawIndexID, arena: arena, instructions: &instructions)
-            : rawIndexID
+        let indexID = lowerIndexedOperand(
+            indices[0], ast: ast, sema: sema, arena: arena, interner: interner,
+            propertyConstantInitializers: propertyConstantInitializers, instructions: &instructions
+        ) {
+            needsEvaluationOrderFreeze(indices[0], ast: ast, sema: sema)
+                && expressionMayMutateState(valueExpr, ast: ast)
+        }
         let receiverBoundType = sema.bindings.exprTypes[receiverExpr]
         // keep storing raw primitives directly. Without unbox-before-op and
         // box-before-store here, a[i] += v on Array<Double>/Array<Boolean>/... reads
