@@ -541,6 +541,8 @@ enum WasmRuntimeHelpers {
         "__kk_string_toIntOrNull": 1,
         "__kk_wasm_int_array_min_or_null": 1,
         "__kk_wasm_int_array_max_or_null": 1,
+        "__kk_wasm_long_array_min_or_null": 1,
+        "__kk_wasm_long_array_max_or_null": 1,
         "__kk_thread_local_new": 0,
         "__kk_thread_local_has_value": 1,
         "__kk_thread_local_value": 1,
@@ -3304,9 +3306,15 @@ enum WasmRuntimeHelpers {
                                argumentCount: argumentCount)
         case "__kk_wasm_int_array_min_or_null", "__kk_wasm_int_array_max_or_null":
             extraLocals = 4
-            emitIntArrayExtremumOrNullBody(
-                &code, maximum: name == "__kk_wasm_int_array_max_or_null",
-                argumentCount: argumentCount
+            emitSignedArrayExtremumOrNullBody(
+                &code, ctx: ctx, maximum: name == "__kk_wasm_int_array_max_or_null",
+                wide: false, argumentCount: argumentCount
+            )
+        case "__kk_wasm_long_array_min_or_null", "__kk_wasm_long_array_max_or_null":
+            extraLocals = 4
+            emitSignedArrayExtremumOrNullBody(
+                &code, ctx: ctx, maximum: name == "__kk_wasm_long_array_max_or_null",
+                wide: true, argumentCount: argumentCount
             )
         case "__kk_wasm_prim_array_sort", "stableSortImpl":
             extraLocals = 5

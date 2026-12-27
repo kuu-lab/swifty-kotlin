@@ -156,6 +156,19 @@ private fun caseNullableScalarZeroABI() {
     println(intArrayOf(-3, -1, -7, -1).maxOrNull() == -1)
     println(intArrayOf(0, 5, 5, 2).minOrNull() == 0)
     println(intArrayOf(0, 5, 5, 2).maxOrNull() == 5)
+
+    println("[wasm_long_array_nullable_extrema]")
+    println(longArrayOf().minOrNull() == null)
+    println(longArrayOf().maxOrNull() == null)
+    println(longArrayOf(0L).minOrNull() == 0L)
+    println(longArrayOf(0L).maxOrNull() == 0L)
+    val smallest = longArrayOf(0L, Long.MIN_VALUE, Long.MAX_VALUE).minOrNull()
+    println(smallest != null && smallest == Long.MIN_VALUE)
+    println(longArrayOf(0L, Long.MIN_VALUE, Long.MAX_VALUE).maxOrNull() == Long.MAX_VALUE)
+    val onlySmallest = longArrayOf(Long.MIN_VALUE).maxOrNull()
+    println(onlySmallest != null && onlySmallest == Long.MIN_VALUE)
+    println(longArrayOf(0L, 4294967296L, -4294967296L).minOrNull() == -4294967296L)
+    println(longArrayOf(0L, 4294967296L, -4294967296L).maxOrNull() == 4294967296L)
 }
 
 private fun caseHypot() {

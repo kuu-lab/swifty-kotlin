@@ -658,9 +658,10 @@ extension WasmRuntimeHelpers {
         }
     }
 
-    /// IntArray has raw words and count in its allocation header, not an Iterable itable.
-    static func emitIntArrayExtremumOrNullBody(
-        _ code: inout WasmCode, maximum: Bool, argumentCount: Int
+    /// Signed primitive arrays have raw words and a count, not an Iterable itable.
+    static func emitSignedArrayExtremumOrNullBody(
+        _ code: inout WasmCode, ctx: WasmModuleContext, maximum: Bool,
+        wide: Bool, argumentCount: Int
     ) {
         let count = argumentCount, index = argumentCount + 1
         let best = argumentCount + 2, value = argumentCount + 3
@@ -672,8 +673,10 @@ extension WasmRuntimeHelpers {
         code.op(WasmOpcode.return)
         code.end()
         emitLoadAt(&code, baseLocal: 0, byteOffset: 0)
-        code.op(WasmOpcode.i32WrapI64)
-        code.op(WasmOpcode.i64ExtendI32S)
+        if !wide {
+            code.op(WasmOpcode.i32WrapI64)
+            code.op(WasmOpcode.i64ExtendI32S)
+        }
         code.localSet(best)
         code.i64Const(1)
         code.localSet(index)
@@ -691,8 +694,10 @@ extension WasmRuntimeHelpers {
         code.op(WasmOpcode.i32Mul)
         code.op(WasmOpcode.i32Add)
         code.i64Load(offset: 0)
-        code.op(WasmOpcode.i32WrapI64)
-        code.op(WasmOpcode.i64ExtendI32S)
+        if !wide {
+            code.op(WasmOpcode.i32WrapI64)
+            code.op(WasmOpcode.i64ExtendI32S)
+        }
         code.localTee(value)
         code.localGet(best)
         code.op(maximum ? WasmOpcode.i64GtS : WasmOpcode.i64LtS)
@@ -708,6 +713,9 @@ extension WasmRuntimeHelpers {
         code.end()
         code.end()
         code.localGet(best)
+        if wide {
+            emitHelperCall(&code, ctx: ctx, "__kk_wasm_box_long_sentinel", 1)
+        }
     }
 
     enum PrimArrayMode {

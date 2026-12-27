@@ -810,14 +810,23 @@ final class WasmModuleContext {
                     case "minOrNull", "maxOrNull":
                         guard argumentCount == 1 else { return nil }
                         if let sig, let receiver = sig.receiverType, let types,
-                           case .primitive(.int, .nullable) = types.kind(of: sig.returnType),
                            case let .classType(ct) = types.kind(of: receiver),
                            ct.nullability == .nonNull,
-                           let receiverSymbol = symbols?.symbol(ct.classSymbol),
-                           receiverSymbol.fqName.map({ interner.resolve($0) }) == ["kotlin", "IntArray"]
+                           let receiverSymbol = symbols?.symbol(ct.classSymbol)
                         {
-                            return member == "minOrNull"
-                                ? "__kk_wasm_int_array_min_or_null" : "__kk_wasm_int_array_max_or_null"
+                            let receiverName = receiverSymbol.fqName.map { interner.resolve($0) }
+                            if case .primitive(.int, .nullable) = types.kind(of: sig.returnType),
+                               receiverName == ["kotlin", "IntArray"]
+                            {
+                                return member == "minOrNull"
+                                    ? "__kk_wasm_int_array_min_or_null" : "__kk_wasm_int_array_max_or_null"
+                            }
+                            if case .primitive(.long, .nullable) = types.kind(of: sig.returnType),
+                               receiverName == ["kotlin", "LongArray"]
+                            {
+                                return member == "minOrNull"
+                                    ? "__kk_wasm_long_array_min_or_null" : "__kk_wasm_long_array_max_or_null"
+                            }
                         }
                         return member == "minOrNull"
                             ? "__kk_wasm_iterable_min_or_null" : "__kk_wasm_iterable_max_or_null"
