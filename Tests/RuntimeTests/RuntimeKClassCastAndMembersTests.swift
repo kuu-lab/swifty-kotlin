@@ -543,6 +543,44 @@ struct RuntimeKClassCastAndMembersTests {
         #expect(try runtimeListElements(from: __kk_kclass_members(child)) == [ownExtProp, ownExtFn, ownProp, parentExtProp, parentExtFn])
     }
 
+    @Test func collectedMemberQueriesReturnFreshListsInAllSelectionModes() throws {
+        let kclass = registerKClass(typeToken: 1013, qualifiedName: "pkg.MemberListFreshness", simpleName: "MemberListFreshness")
+        let fn = __kk_kfunction_create(makeRuntimeString("normalFn"), 0, 0, 0, 0, 0)
+        let prop = kk_kproperty_stub_create(makeRuntimeString("normalProp"), makeRuntimeString("kotlin.Int"))
+        let extFn = __kk_kfunction_create(makeRuntimeString("extFn"), 1, 0, 0, 0, 0)
+        let extProp = kk_kproperty_stub_create(makeRuntimeString("extProp"), makeRuntimeString("kotlin.Int"))
+        _ = __kk_kclass_register_member(kclass, fn)
+        _ = __kk_kclass_register_member(kclass, prop)
+        _ = __kk_kclass_register_member_extension(kclass, extFn)
+        _ = __kk_kclass_register_member_extension(kclass, extProp)
+
+        let queries: [((Int) -> Int, [Int])] = [
+            (__kk_kclass_members, [fn, prop, extFn, extProp]),
+            (__kk_kclass_member_properties, [prop]),
+            (__kk_kclass_member_extension_properties, [extProp]),
+            (__kk_kclass_declared_member_extension_properties, [extProp]),
+            (__kk_kclass_member_functions, [fn]),
+            (__kk_kclass_member_extension_functions, [extFn]),
+            (__kk_kclass_declared_member_extension_functions, [extFn]),
+        ]
+        let wrong = registerRuntimeObject(RuntimeStringBox("not a KClass"))
+        defer { _ = runtimeReleaseObject(wrong) }
+        for (query, expected) in queries {
+            for raw in [kclass, 0, runtimeNullSentinelInt, wrong] {
+                let first = query(raw)
+                let second = query(raw)
+                defer {
+                    _ = runtimeReleaseObject(first)
+                    _ = runtimeReleaseObject(second)
+                }
+                #expect(first != second)
+                let elements = raw == kclass ? expected : []
+                #expect(try runtimeListElements(from: first) == elements)
+                #expect(try runtimeListElements(from: second) == elements)
+            }
+        }
+    }
+
     @Test func registerMemberIgnoresInvalidHandles() throws {
         let kclass = registerKClass(typeToken: 1005, qualifiedName: "pkg.E", simpleName: "E")
         // Invalid handles should be ignored.
