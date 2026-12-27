@@ -50,7 +50,7 @@ def runtime_abi_parity_for_comparison(root: Path, base: str) -> bool:
         return True
     try:
         changed = subprocess.check_output(
-            ["git", "diff", "--name-only", "-z", "--no-renames", base, "HEAD", "--"],
+            ["git", "diff", "--name-only", "-z", "--no-renames", base + "^{commit}", "HEAD", "--"],
             cwd=root,
         )
     except (OSError, subprocess.CalledProcessError):
