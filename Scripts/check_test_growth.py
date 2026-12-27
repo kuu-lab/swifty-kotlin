@@ -2,6 +2,8 @@
 """Advisory review checks for narrowly recognizable Swift test growth."""
 import argparse
 from bisect import bisect_left
+import codecs
+import os
 import re
 import subprocess
 
@@ -70,6 +72,15 @@ def diff_lines(diff):
         start = end
 
 
+def diff_header_path(raw, prefix):
+    # Git's patch headers C-quote unusual names, including octal bytes
+    # for non-ASCII paths. Decode the path before classifying or reading it.
+    raw = raw.removesuffix("\t")
+    if raw.startswith('"') and raw.endswith('"'):
+        raw = os.fsdecode(codecs.escape_decode(raw[1:-1].encode("utf-8"))[0])
+    return raw[len(prefix):] if raw.startswith(prefix) else ""
+
+
 def changed_lines(diff):
     old_path = new_path = ""
     old_number = new_number = None
@@ -77,10 +88,10 @@ def changed_lines(diff):
         if line.startswith("diff --git "):
             old_path = new_path = ""
             old_number = new_number = None
-        elif line.startswith("--- a/") and old_number is None:
-            old_path = line[6:].removesuffix("\t")
-        elif line.startswith("+++ b/") and new_number is None:
-            new_path = line[6:].removesuffix("\t")
+        elif line.startswith("--- ") and old_number is None:
+            old_path = diff_header_path(line[4:], "a/")
+        elif line.startswith("+++ ") and new_number is None:
+            new_path = diff_header_path(line[4:], "b/")
         elif line.startswith("@@ "):
             match = re.search(r" -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@", line)
             old_number, new_number = map(int, match.groups()) if match else (None, None)
@@ -211,8 +222,8 @@ def new_diff_case_paths(diff):
             new_file = False
         elif line.startswith("new file mode "):
             new_file = True
-        elif new_file and line.startswith("+++ b/"):
-            path = line[6:].removesuffix("\t")
+        elif new_file and line.startswith("+++ "):
+            path = diff_header_path(line[4:], "b/")
             if re.fullmatch(r"Scripts/diff_cases/[^/]+\.kt", path):
                 yield path
             new_file = False
@@ -240,11 +251,16 @@ def main():
     parser.add_argument("head", nargs="?", default="HEAD")
     args = parser.parse_args()
     base, head = (git("rev-parse", "--verify", "--end-of-options", ref + "^{commit}").strip() for ref in (args.base, args.head))
-    diff = git("diff", "--unified=0", "--no-color", "--no-ext-diff", "--find-renames", base, head, "--", "Tests", "Scripts/diff_cases")
+    # Keep high bytes escaped even if the repository disables quotePath.
+    # In particular, Unicode line separators in names must not split a header.
+    diff = git("-c", "core.quotePath=true", "diff", "--unified=0", "--no-color", "--no-ext-diff", "--find-renames", base, head, "--", "Tests", "Scripts/diff_cases")
     read_file = lambda path: git("show", f"{head}:{path}")
     for path, line, message in (*advisories(diff, read_file), *diff_case_advisories(diff, read_file)):
         # Plain log messages avoid treating untrusted Git paths as Actions commands.
-        print(f"{path}:{line}: warning: {message}")
+        # In particular, a decoded newline must not create another log line.
+        visible_path = (path if path.isprintable() else
+                        "".join(ch if ch.isprintable() else ascii(ch)[1:-1] for ch in path))
+        print(f"{visible_path}:{line}: warning: {message}")
 
 
 if __name__ == "__main__":
