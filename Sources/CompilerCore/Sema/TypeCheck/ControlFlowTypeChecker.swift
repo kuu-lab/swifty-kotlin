@@ -1191,19 +1191,19 @@ final class ControlFlowTypeChecker {
             )
             let thenCompletes = thenType != sema.types.nothingType
             elseCompletes = elseType != sema.types.nothingType
+            let reachingBranchLocals = [
+                thenCompletes ? thenLocals : nil,
+                elseCompletes ? elseLocals : nil,
+            ].compactMap { $0 }
             for (name, local) in locals {
                 if !local.isInitialized {
                     let thenOK = !thenCompletes || (thenLocals[name]?.isInitialized == true && thenLocals[name]?.symbol == local.symbol)
                     let elseOK = !elseCompletes || (elseLocals[name]?.isInitialized == true && elseLocals[name]?.symbol == local.symbol)
                     if thenOK, elseOK, thenCompletes || elseCompletes {
-                        let reachingBranches = [
-                            thenCompletes ? thenLocals : nil,
-                            elseCompletes ? elseLocals : nil,
-                        ].compactMap { $0 }
                         let joinedType = joinedInitializedLocalType(
                             name: name,
                             symbol: local.symbol,
-                            from: reachingBranches,
+                            from: reachingBranchLocals,
                             fallback: local.type,
                             sema: sema
                         )
@@ -1211,10 +1211,6 @@ final class ControlFlowTypeChecker {
                     }
                 }
             }
-            let reachingBranchLocals = [
-                thenCompletes ? thenLocals : nil,
-                elseCompletes ? elseLocals : nil,
-            ].compactMap { $0 }
             for (name, local) in locals {
                 guard local.isInitialized else { continue }
                 let branchTypes = reachingBranchLocals.compactMap { branch -> TypeID? in
