@@ -453,3 +453,40 @@ struct PropertyTypeOverrideTests {
         #expect(diag?.message == "type of 'var y: String' doesn't match the type of the overridden 'var' property 'val y: Int' defined in 'A'.")
     }
 }
+
+extension PropertyTypeOverrideTests {
+    @Test
+    func contextInitializerKeepsModuleAndFirstDeclarationMapping() {
+        let (sema, symbols, types, interner) = makeSemaModule()
+        let ast = ASTModule(files: [], arena: ASTArena(), declarationCount: 0, tokenCount: 0)
+        let diagnostics = DiagnosticEngine()
+        let first = DeclID(rawValue: 1)
+        let duplicate = DeclID(rawValue: 2)
+        let other = DeclID(rawValue: 3)
+        let sharedSymbol = SymbolID(rawValue: 7)
+        let otherSymbol = SymbolID(rawValue: 9)
+        sema.bindings.bindDecl(first, symbol: sharedSymbol)
+        sema.bindings.bindDecl(duplicate, symbol: sharedSymbol)
+        sema.bindings.bindDecl(other, symbol: otherSymbol)
+        let old = OpenFinalOverrideContext(
+            ast: ast, symbols: symbols, bindings: sema.bindings, types: types,
+            diagnostics: diagnostics, interner: interner,
+            compilationModuleFQN: interner.intern("sample.module"),
+            declBySymbol: Dictionary(sema.bindings.declSymbols.map { ($0.value, $0.key) }, uniquingKeysWith: { first, _ in first })
+        )
+        let context = OpenFinalOverrideContext(
+            ast: ast, symbols: symbols, bindings: sema.bindings, types: types,
+            diagnostics: diagnostics, interner: interner, compilationModuleName: "sample.module"
+        )
+        #expect(context.ast === ast)
+        #expect(context.symbols === symbols)
+        #expect(context.bindings === sema.bindings)
+        #expect(context.types === types)
+        #expect(context.diagnostics === diagnostics)
+        #expect(context.interner === interner)
+        #expect(context.compilationModuleFQN == old.compilationModuleFQN)
+        #expect(context.declBySymbol == old.declBySymbol)
+        #expect(context.declBySymbol.count == 2)
+        #expect(context.declBySymbol[otherSymbol] == other)
+    }
+}

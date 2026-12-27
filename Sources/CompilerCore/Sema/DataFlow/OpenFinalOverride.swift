@@ -11,6 +11,32 @@ struct OpenFinalOverrideContext {
     let declBySymbol: [SymbolID: DeclID]
 }
 
+extension OpenFinalOverrideContext {
+    init(
+        ast: ASTModule,
+        symbols: SymbolTable,
+        bindings: BindingTable,
+        types: TypeSystem,
+        diagnostics: DiagnosticEngine,
+        interner: StringInterner,
+        compilationModuleName: String
+    ) {
+        self.init(
+            ast: ast,
+            symbols: symbols,
+            bindings: bindings,
+            types: types,
+            diagnostics: diagnostics,
+            interner: interner,
+            compilationModuleFQN: interner.intern(compilationModuleName),
+            declBySymbol: Dictionary(
+                bindings.declSymbols.map { ($0.value, $0.key) },
+                uniquingKeysWith: { first, _ in first }
+            )
+        )
+    }
+}
+
 private enum OFOParentTypeFilter {
     case all
     case explicitOnly
@@ -29,17 +55,9 @@ extension DataFlowSemaPhase {
         importedFiles: Set<FileID> = []
     ) {
         let ctx = OpenFinalOverrideContext(
-            ast: ast,
-            symbols: symbols,
-            bindings: bindings,
-            types: types,
-            diagnostics: diagnostics,
-            interner: interner,
-            compilationModuleFQN: interner.intern(compilationModuleName),
-            declBySymbol: Dictionary(
-                bindings.declSymbols.map { ($0.value, $0.key) },
-                uniquingKeysWith: { first, _ in first }
-            )
+            ast: ast, symbols: symbols, bindings: bindings, types: types,
+            diagnostics: diagnostics, interner: interner,
+            compilationModuleName: compilationModuleName
         )
         for file in ast.sortedFiles where !importedFiles.contains(file.fileID) {
             for declID in file.topLevelDecls {
@@ -58,17 +76,9 @@ extension DataFlowSemaPhase {
         compilationModuleName: String
     ) {
         let ctx = OpenFinalOverrideContext(
-            ast: ast,
-            symbols: symbols,
-            bindings: bindings,
-            types: types,
-            diagnostics: diagnostics,
-            interner: interner,
-            compilationModuleFQN: interner.intern(compilationModuleName),
-            declBySymbol: Dictionary(
-                bindings.declSymbols.map { ($0.value, $0.key) },
-                uniquingKeysWith: { first, _ in first }
-            )
+            ast: ast, symbols: symbols, bindings: bindings, types: types,
+            diagnostics: diagnostics, interner: interner,
+            compilationModuleName: compilationModuleName
         )
 
         var visited = Set<DeclID>()
@@ -255,17 +265,9 @@ extension DataFlowSemaPhase {
         compilationModuleName: String
     ) {
         let ctx = OpenFinalOverrideContext(
-            ast: ast,
-            symbols: symbols,
-            bindings: bindings,
-            types: types,
-            diagnostics: diagnostics,
-            interner: interner,
-            compilationModuleFQN: interner.intern(compilationModuleName),
-            declBySymbol: Dictionary(
-                bindings.declSymbols.map { ($0.value, $0.key) },
-                uniquingKeysWith: { first, _ in first }
-            )
+            ast: ast, symbols: symbols, bindings: bindings, types: types,
+            diagnostics: diagnostics, interner: interner,
+            compilationModuleName: compilationModuleName
         )
 
         var visited = Set<DeclID>()
@@ -437,17 +439,9 @@ extension DataFlowSemaPhase {
         compilationModuleName: String
     ) {
         let ctx = OpenFinalOverrideContext(
-            ast: ast,
-            symbols: symbols,
-            bindings: bindings,
-            types: types,
-            diagnostics: diagnostics,
-            interner: interner,
-            compilationModuleFQN: interner.intern(compilationModuleName),
-            declBySymbol: Dictionary(
-                bindings.declSymbols.map { ($0.value, $0.key) },
-                uniquingKeysWith: { first, _ in first }
-            )
+            ast: ast, symbols: symbols, bindings: bindings, types: types,
+            diagnostics: diagnostics, interner: interner,
+            compilationModuleName: compilationModuleName
         )
         var visited = Set<DeclID>()
         for expr in ast.arena.exprs {
