@@ -557,7 +557,8 @@ enum LeanParser {
         successors: [[UInt]],
         uses: [[UInt]],
         defs: [[UInt]],
-        variableCount: Int
+        variableCount: Int,
+        decodeLiveIn: Bool = true
     ) -> (liveIn: [[UInt]], liveOut: [[UInt]])? {
         guard let bindings,
               let instructionCount = UInt(exactly: successors.count),
@@ -616,7 +617,8 @@ enum LeanParser {
                 }
             }
         }
-        return (decode(liveInWords), decode(liveOutWords))
+        // Both raw buffers have already been solved and checked by the Lean FFI.
+        return (decodeLiveIn ? decode(liveInWords) : [], decode(liveOutWords))
     }
 
     static func externalCalleeEntryKey(
