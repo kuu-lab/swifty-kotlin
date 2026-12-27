@@ -311,18 +311,18 @@ extension LeanParser {
             input.append(0)
             input.append(0)
         }
-        appendManifestString(moduleName, to: &input)
-        appendManifestString(libraryKind, to: &input)
-        appendManifestString(kotlinLanguageVersion, to: &input)
-        appendManifestString(expectedKotlinLanguageVersion, to: &input)
-        appendManifestString(compilerVersion, to: &input)
-        appendManifestString(expectedCompilerVersion, to: &input)
-        appendManifestString(target, to: &input)
-        appendManifestString(expectedTarget, to: &input)
-        appendManifestString(profile, to: &input)
-        appendManifestString(requestedProfile, to: &input)
-        appendManifestString(stdlibManifestHash, to: &input)
-        appendManifestString(expectedManifestHash, to: &input)
+        LeanParser.appendManifestString(moduleName, to: &input)
+        LeanParser.appendManifestString(libraryKind, to: &input)
+        LeanParser.appendManifestString(kotlinLanguageVersion, to: &input)
+        LeanParser.appendManifestString(expectedKotlinLanguageVersion, to: &input)
+        LeanParser.appendManifestString(compilerVersion, to: &input)
+        LeanParser.appendManifestString(expectedCompilerVersion, to: &input)
+        LeanParser.appendManifestString(target, to: &input)
+        LeanParser.appendManifestString(expectedTarget, to: &input)
+        LeanParser.appendManifestString(profile, to: &input)
+        LeanParser.appendManifestString(requestedProfile, to: &input)
+        LeanParser.appendManifestString(stdlibManifestHash, to: &input)
+        LeanParser.appendManifestString(expectedManifestHash, to: &input)
         guard let result = runScan(StdlibArtifactCompatibilityFFIInput(words: input)),
               result.valid else {
             preconditionFailure("Lean stdlib artifact compatibility evaluation did not return a valid result")
@@ -372,18 +372,6 @@ extension LeanParser {
         default:
             preconditionFailure("Lean stdlib artifact compatibility evaluation returned an invalid decision")
         }
-    }
-
-    private static func appendManifestString(_ string: String?, to input: inout [UInt64]) {
-        guard let string else {
-            input.append(0)
-            input.append(0)
-            return
-        }
-        let units = string.utf16.map(UInt64.init)
-        input.append(1)
-        input.append(UInt64(units.count))
-        input.append(contentsOf: units)
     }
 }
 
