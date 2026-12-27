@@ -5,6 +5,7 @@ package java.util.concurrent
 import kotlinx.atomicfu.locks.ParkingHandle
 import kotlinx.atomicfu.locks.ParkingSupport
 import kotlinx.atomicfu.locks.SynchronizedObject
+import kotlinx.atomicfu.locks.synchronized
 
 public open class LinkedBlockingQueue<E> : BlockingQueue<E> {
     private val guard = SynchronizedObject()
@@ -34,31 +35,16 @@ public open class LinkedBlockingQueue<E> : BlockingQueue<E> {
     }
 
     override val size: Int
-        get() {
-            guard.lock()
-            try {
-                return storage.size
-            } finally {
-                guard.unlock()
-            }
+        get() = synchronized(guard) {
+            storage.size
         }
 
-    override fun isEmpty(): Boolean {
-        guard.lock()
-        try {
-            return storage.isEmpty()
-        } finally {
-            guard.unlock()
-        }
+    override fun isEmpty(): Boolean = synchronized(guard) {
+        storage.isEmpty()
     }
 
-    override fun remainingCapacity(): Int {
-        guard.lock()
-        try {
-            return capacity - storage.size
-        } finally {
-            guard.unlock()
-        }
+    override fun remainingCapacity(): Int = synchronized(guard) {
+        capacity - storage.size
     }
 
     override fun add(element: E): Boolean {
@@ -129,41 +115,21 @@ public open class LinkedBlockingQueue<E> : BlockingQueue<E> {
         return head ?: throw NoSuchElementException()
     }
 
-    override fun element(): E {
-        guard.lock()
-        try {
-            if (storage.isEmpty()) throw NoSuchElementException()
-            return storage.first()
-        } finally {
-            guard.unlock()
-        }
+    override fun element(): E = synchronized(guard) {
+        if (storage.isEmpty()) throw NoSuchElementException()
+        storage.first()
     }
 
-    override fun peek(): E? {
-        guard.lock()
-        try {
-            return storage.firstOrNull()
-        } finally {
-            guard.unlock()
-        }
+    override fun peek(): E? = synchronized(guard) {
+        storage.firstOrNull()
     }
 
-    override fun contains(element: E): Boolean {
-        guard.lock()
-        try {
-            return storage.contains(element)
-        } finally {
-            guard.unlock()
-        }
+    override fun contains(element: E): Boolean = synchronized(guard) {
+        storage.contains(element)
     }
 
-    override fun containsAll(elements: Collection<E>): Boolean {
-        guard.lock()
-        try {
-            return storage.containsAll(elements)
-        } finally {
-            guard.unlock()
-        }
+    override fun containsAll(elements: Collection<E>): Boolean = synchronized(guard) {
+        storage.containsAll(elements)
     }
 
     override fun remove(element: E): Boolean {
@@ -241,31 +207,16 @@ public open class LinkedBlockingQueue<E> : BlockingQueue<E> {
         return moved
     }
 
-    override fun iterator(): MutableIterator<E> {
-        guard.lock()
-        try {
-            return storage.toList().toMutableList().iterator()
-        } finally {
-            guard.unlock()
-        }
+    override fun iterator(): MutableIterator<E> = synchronized(guard) {
+        storage.toList().toMutableList().iterator()
     }
 
-    public fun toArray(): Array<Any?> {
-        guard.lock()
-        try {
-            return storage.toArray()
-        } finally {
-            guard.unlock()
-        }
+    public fun toArray(): Array<Any?> = synchronized(guard) {
+        storage.toArray()
     }
 
-    override fun toString(): String {
-        guard.lock()
-        try {
-            return storage.toString()
-        } finally {
-            guard.unlock()
-        }
+    override fun toString(): String = synchronized(guard) {
+        storage.toString()
     }
 
     private fun drainWaiters(waiters: ArrayList<ParkingHandle>): List<ParkingHandle> {
