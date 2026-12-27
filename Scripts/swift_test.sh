@@ -283,12 +283,32 @@ while true; do
     trap 'rm -f "$tmpout"' EXIT
 
     test_exit=0
-    "${command[@]}" 2>&1 | tee "$tmpout" || test_exit=$?
+    tee_exit=0
+    if "${command[@]}" 2>&1 | tee "$tmpout"; then
+        :
+    else
+        # Read PIPESTATUS before any subsequent command overwrites it.
+        # Keep pipefail's rightmost nonzero exit, but do not treat a failed
+        # output capture as a retryable Swift process crash.
+        pipeline_status=("${PIPESTATUS[@]}")
+        tee_exit="${pipeline_status[1]}"
+        test_exit="${pipeline_status[0]}"
+        if (( tee_exit != 0 )); then
+            test_exit="$tee_exit"
+            echo "swift_test.sh: unable to capture Swift test output (tee exit $tee_exit)." >&2
+        fi
+    fi
 
     declare -a unique_failures=()
-    parse_failed_tests unique_failures
+    if (( tee_exit != 0 )); then
+        # Preserve any readable failure records without superseding the
+        # known capture failure if the log itself cannot be read.
+        parse_failed_tests unique_failures || :
+    else
+        parse_failed_tests unique_failures
+    fi
 
-    if (( test_exit != 0 )) && (( ${#unique_failures[@]} == 0 )) \
+    if (( tee_exit == 0 && test_exit != 0 )) && (( ${#unique_failures[@]} == 0 )) \
         && grep -qE '\*\*\* Signal [0-9]+:|Program crashed:|exited with unexpected signal code' "$tmpout"; then
         # Surface an annotation (not just a stderr line) so recurrence of this
         # infra flake is countable from the Actions UI across runs/jobs.
