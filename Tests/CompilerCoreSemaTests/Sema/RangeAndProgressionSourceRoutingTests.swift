@@ -85,17 +85,17 @@ extension RangeStepSourceRoutingTests {
         let sema = try #require(ctx.sema)
         let ast = try #require(ctx.ast)
         let step = ctx.interner.intern("step")
-        let calls = ast.arena.exprs.enumerated().compactMap { index, expr -> ExprID? in
+        let calls = ast.arena.exprs.enumerated().compactMap { index, expr -> (ref: ExprID, offset: Int)? in
             let ref = ExprID(rawValue: Int32(index))
             guard case let .memberCall(_, name, _, _, _) = expr, name == step,
                   let range = ast.arena.exprRange(ref),
                   ctx.sourceManager.origin(of: range.start.file) == .user,
                   sema.bindings.exprType(for: ref) != nil
             else { return nil }
-            return ref
-        }
+            return (ref, range.start.offset)
+        }.sorted { $0.offset < $1.offset }
         #expect(calls.count == 4)
-        for (ref, progression) in zip(calls, ["IntProgression", "LongProgression", "LongProgression", "CharProgression"]) {
+        for (ref, progression) in zip(calls.map { $0.ref }, ["IntProgression", "LongProgression", "LongProgression", "CharProgression"]) {
             #expect(sema.bindings.isRangeExpr(ref))
             #expect(sema.bindings.isCharRangeExpr(ref) == (progression == "CharProgression"))
             let result = try #require(sema.bindings.exprType(for: ref))
