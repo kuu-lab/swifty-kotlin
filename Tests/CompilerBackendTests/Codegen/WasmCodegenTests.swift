@@ -395,6 +395,36 @@ struct WasmCodegenTests {
             // Compare the raw result before println can normalize its width.
             body.append(write(typed, hashCall("kk_structural_eq", [hash, hashInt(expected)])))
         }
+
+        let root = hashCall("__kk_array_list_of", [array([1, 7, 8, 9]), hashInt(4)])
+        let view = hashCall("kk_list_subList", [root, hashInt(1), hashInt(3)])
+        let direct = hashCall("__kk_list_of", [array([7, 8]), hashInt(2)])
+        let nested = hashCall("kk_list_subList", [view, hashInt(1), hashInt(2)])
+        body.append(write(typed, hashCall("kk_structural_eq", [view, direct])))
+        body.append(write(typed, hashCall("kk_structural_eq", [direct, view])))
+        body.append(write(typed, hashCall("kk_structural_eq", [
+            hashCall("kk_any_member_hashCode", [view]), hashInt(1186),
+        ])))
+        body.append(write(typed, hashCall("kk_structural_eq", [
+            hashCall("kk_any_member_hashCode", [nested]), hashInt(39),
+        ])))
+        _ = hashCall("__kk_mutable_list_set", [root, hashInt(2), hashInt(9)])
+        body.append(write(typed, hashCall("kk_structural_eq", [view, direct])))
+        body.append(write(typed, hashCall("kk_structural_eq", [
+            hashCall("kk_any_member_hashCode", [view]), hashInt(1187),
+        ])))
+        _ = hashCall("__kk_mutable_list_add", [root, hashInt(10)])
+        let staleType = WasmRuntimeHelpers.stableNominalTypeID("kotlin.ConcurrentModificationException")
+        let staleToken = hashInt(Int64(bitPattern: UInt64(staleType) << 9 | 6))
+        for (name, args) in [
+            ("kk_any_member_hashCode", [view]),
+            ("kk_any_member_equals", [direct, view]),
+        ] {
+            let thrown = arena.appendExpr(.unit)
+            body.append(.call(callee: interner.intern(name), arguments: args,
+                              result: nil, canThrow: true, thrownResult: thrown))
+            body.append(write(typed, hashCall("kk_op_is", [thrown, staleToken])))
+        }
         body.append(.returnUnit)
         let decl = arena.appendDecl(.function(makeFunction(symbol: main, name: "main", params: [], body: body)))
         let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: [decl])], arena: arena)
@@ -406,7 +436,7 @@ struct WasmCodegenTests {
         #expect(emission.stubbedCallees.isEmpty)
         if let run = try runUnderNode(emission.bytes) {
             #expect(run.status == 0, "\(run.stderr)")
-            #expect(run.stdout == "872415232\n-2147483648\n42\nkotlin.Metadata\n1\n1\n1\n")
+            #expect(run.stdout == "872415232\n-2147483648\n42\nkotlin.Metadata\n1\n1\n1\n1\n1\n1\n1\n0\n1\n1\n1\n")
         }
     }
 
