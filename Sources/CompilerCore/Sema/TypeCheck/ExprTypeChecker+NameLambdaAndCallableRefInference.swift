@@ -644,6 +644,50 @@ extension ExprTypeChecker {
             sema.bindings.bindExprType(id, type: result.type)
             return result.type
         }
+
+        func resolveReceiverCall(
+            _ candidates: [SymbolID]
+        ) -> (resolved: ResolvedCall, chosen: SymbolID)? {
+            guard !candidates.isEmpty,
+                  let callRange = nameRange ?? ctx.ast.arena.exprRange(id)
+            else {
+                return nil
+            }
+            let resolved = ctx.resolver.resolveCall(
+                candidates: candidates,
+                call: CallExpr(
+                    range: callRange,
+                    calleeName: name,
+                    args: [],
+                    explicitTypeArgs: [],
+                    dispatchReceiverTypes: ctx.implicitReceiverMemberLookupEntries().map(\.type)
+                ),
+                expectedType: nil,
+                implicitReceiverType: nonNullReceiver,
+                ctx: ctx.sema
+            )
+            guard resolved.diagnostic == nil, let chosen = resolved.chosenCallee else {
+                return nil
+            }
+            return (resolved, chosen)
+        }
+
+        func bindResolvedReceiverCall(
+            _ call: (resolved: ResolvedCall, chosen: SymbolID),
+            sawUnsafeMember: inout Bool
+        ) -> TypeID? {
+            if receiverIsNullable {
+                sawUnsafeMember = true
+                return nil
+            }
+            let memberType = driver.callChecker.bindCallAndResolveReturnType(
+                id, chosen: call.chosen, resolved: call.resolved, sema: sema
+            )
+            sema.bindings.markImplicitReceiverMember(id, name: name, receiverType: nonNullReceiver)
+            sema.bindings.bindExprType(id, type: memberType)
+            return memberType
+        }
+
         // KUU-1451: the bundled stdlib models generic extension *properties*
         // (`List.lastIndex`, `List.indices`, `Array.lastIndex`, ...) as
         // zero-argument extension functions — see the note in
@@ -726,34 +770,8 @@ extension ExprTypeChecker {
                     sema: sema
                 )
             }
-            if !propertyStyleFunctions.isEmpty,
-               let callRange = nameRange ?? ctx.ast.arena.exprRange(id)
-            {
-                let resolved = ctx.resolver.resolveCall(
-                    candidates: propertyStyleFunctions,
-                    call: CallExpr(
-                        range: callRange,
-                        calleeName: name,
-                        args: [],
-                        explicitTypeArgs: [],
-                        dispatchReceiverTypes: ctx.implicitReceiverMemberLookupEntries().map(\.type)
-                    ),
-                    expectedType: nil,
-                    implicitReceiverType: nonNullReceiver,
-                    ctx: ctx.sema
-                )
-                if resolved.diagnostic == nil, let chosen = resolved.chosenCallee {
-                    if receiverIsNullable {
-                        sawUnsafeMember = true
-                        return nil
-                    }
-                    let memberType = driver.callChecker.bindCallAndResolveReturnType(
-                        id, chosen: chosen, resolved: resolved, sema: sema
-                    )
-                    sema.bindings.markImplicitReceiverMember(id, name: name, receiverType: nonNullReceiver)
-                    sema.bindings.bindExprType(id, type: memberType)
-                    return memberType
-                }
+            if let call = resolveReceiverCall(propertyStyleFunctions) {
+                return bindResolvedReceiverCall(call, sawUnsafeMember: &sawUnsafeMember)
             }
         }
         // KUU-4047: bundled `java.*` shim classes declare Java `is`-getters
@@ -773,34 +791,8 @@ extension ExprTypeChecker {
                 sema: sema,
                 interner: interner
             ).filter { driver.callChecker.isBundledJavaIsGetterFunctionShape($0, ctx: ctx) }
-            if !javaIsGetters.isEmpty,
-               let callRange = nameRange ?? ctx.ast.arena.exprRange(id)
-            {
-                let resolved = ctx.resolver.resolveCall(
-                    candidates: javaIsGetters,
-                    call: CallExpr(
-                        range: callRange,
-                        calleeName: name,
-                        args: [],
-                        explicitTypeArgs: [],
-                        dispatchReceiverTypes: ctx.implicitReceiverMemberLookupEntries().map(\.type)
-                    ),
-                    expectedType: nil,
-                    implicitReceiverType: nonNullReceiver,
-                    ctx: ctx.sema
-                )
-                if resolved.diagnostic == nil, let chosen = resolved.chosenCallee {
-                    if receiverIsNullable {
-                        sawUnsafeMember = true
-                        return nil
-                    }
-                    let memberType = driver.callChecker.bindCallAndResolveReturnType(
-                        id, chosen: chosen, resolved: resolved, sema: sema
-                    )
-                    sema.bindings.markImplicitReceiverMember(id, name: name, receiverType: nonNullReceiver)
-                    sema.bindings.bindExprType(id, type: memberType)
-                    return memberType
-                }
+            if let call = resolveReceiverCall(javaIsGetters) {
+                return bindResolvedReceiverCall(call, sawUnsafeMember: &sawUnsafeMember)
             }
         }
         if let memberType = implicitMemberType {
