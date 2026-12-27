@@ -193,7 +193,10 @@ compile_config_key() {
         printf 'scope=%s\n' "$scope"
         printf 'compiler=%s\n' "$c_compiler"
         command -v "$c_compiler" 2>/dev/null || printf '%s\n' "$c_compiler"
-        "$c_compiler" --version 2>/dev/null || true
+        "$c_compiler" --version 2>/dev/null || {
+            echo 'error: C compiler version probe failed; refusing a partial compile key.' >&2
+            return 1
+        }
         printf 'flags='
         printf ' %q' "${compile_flags[@]}"
         printf '\n'

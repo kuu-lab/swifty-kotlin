@@ -24,7 +24,11 @@ case "${1:-}" in -sm) echo 'Linux x86_64';; *) echo Linux;; esac
 STUB
 cat > "$bin/fixture-cc" <<'STUB'
 #!/bin/bash
-echo 'fixture compiler version'
+if [[ "${TEST_FAIL:-}" == compiler ]]; then
+  echo 'partial compiler version'
+  exit 9
+fi
+printf 'fixture compiler version\nsecond line\n'
 STUB
 cat > "$bin/find" <<'STUB'
 #!/bin/bash
@@ -68,6 +72,19 @@ reject() {
 reject lean ir
 reject lean bridge
 reject bridge bridge
+# A failing version probe may emit partial stdout; that is not a compiler
+# identity for either cache scope. Preserve successful output and keys.
+for scope in ir bridge; do
+  good="$(key "$scope")"
+  status=0
+  TEST_FAIL=compiler key "$scope" > "$tmp/key" 2> "$tmp/error" || status=$?
+  if [[ "$status" == 0 || -s "$tmp/key" ]] || ! grep -Fq 'C compiler version probe failed' "$tmp/error"; then
+    echo "FAIL: failed compiler version probe emitted a $scope compile key" >&2
+    cat "$tmp/key" >&2
+    exit 1
+  fi
+  [[ "$(key "$scope")" == "$good" ]]
+done
 # The bridge-specific header scan is intentionally excluded from IR keys.
 [[ "$(TEST_FAIL=bridge key ir)" == "$(key ir)" ]]
 echo 'PASS: complete compile keys and fail-closed header discovery'
