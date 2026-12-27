@@ -6,6 +6,125 @@ import Testing
 @Suite("LSP.ServerFlow")
 struct ServerFlowTests {
     @Test
+    func documentStoreRejectsNewAndDropsOverBudgetReplacement() {
+        let store = DocumentStore(maximumDocuments: 2, maximumTextBytes: 5)
+        #expect(store.admit(uri: "a", version: 1, text: "é") == .accepted)
+        #expect(store.admit(uri: "b", version: 1, text: "abc") == .accepted)
+        #expect(store.documentCount == 2)
+        #expect(store.totalTextBytes == 5)
+        #expect(store.admit(uri: "c", version: 1, text: "") == .rejected(removedExisting: false))
+        #expect(store.document(for: "a")?.text == "é")
+        #expect(store.admit(uri: "a", version: 2, text: "éé") == .rejected(removedExisting: true))
+        #expect(store.document(for: "a") == nil)
+        #expect(store.totalTextBytes == 3)
+        #expect(store.admit(uri: "c", version: 2, text: "é") == .accepted)
+        #expect(store.totalTextBytes == 5)
+        store.close(uri: "b")
+        store.update(uri: "a", version: 3, text: "abc")
+        #expect(store.version(for: "a") == 3)
+        #expect(store.documentCount == 2)
+        #expect(store.totalTextBytes == 5)
+        store.close(uri: "a")
+        store.close(uri: "c")
+        #expect(store.totalTextBytes == 0)
+
+        let byteLimited = DocumentStore(maximumDocuments: 8, maximumTextBytes: 2)
+        byteLimited.open(uri: "a", version: 1, text: "é")
+        #expect(byteLimited.admit(uri: "b", version: 1, text: "x") == .rejected(removedExisting: false))
+        #expect(byteLimited.documentCount == 1)
+        #expect(byteLimited.totalTextBytes == 2)
+    }
+
+    @Test
+    func rejectedDocumentDoesNotAnalyzeAndCanReadmitFullText() throws {
+        try LSPTestSupport.withEmptyStdlibArtifact { artifactPath in
+            let store = DocumentStore(maximumDocuments: 1, maximumTextBytes: 64)
+            let scheduler = ManualLSPDebounceScheduler()
+            let events = LSPAnalysisEventRecorder()
+            let analyzer = Analyzer(stdlibLibraryPath: artifactPath, analysisEvent: { events.record($0) })
+            let output = MemoryOutputStream()
+            let server = Server(
+                connection: JSONRPCConnection(input: MemoryInputStream(Data()), output: output),
+                analyzer: analyzer, scheduler: scheduler, store: store
+            )
+            let a = "file:///a.kt", b = "file:///b.kt"
+            let first = "fun a() {}"
+            let pending = "fun pending() {}"
+            let second = "fun b() {}"
+            func open(_ uri: String, _ text: String) {
+                _ = server.handle(LSPTestSupport.message(
+                    method: "textDocument/didOpen",
+                    params: JSONCoding.toObject(DidOpenTextDocumentParams(
+                        textDocument: TextDocumentItem(uri: uri, languageId: "kotlin", version: 1, text: text)
+                    ))!
+                ))
+            }
+            func change(_ uri: String, _ version: Int, _ text: String) {
+                _ = server.handle(LSPTestSupport.message(
+                    method: "textDocument/didChange",
+                    params: JSONCoding.toObject(DidChangeTextDocumentParams(
+                        textDocument: VersionedTextDocumentIdentifier(uri: uri, version: version),
+                        contentChanges: [TextDocumentContentChangeEvent(text: text)]
+                    ))!
+                ))
+            }
+            func save(_ uri: String, _ text: String) {
+                _ = server.handle(LSPTestSupport.message(
+                    method: "textDocument/didSave",
+                    params: JSONCoding.toObject(DidSaveTextDocumentParams(
+                        textDocument: TextDocumentIdentifier(uri: uri), text: text
+                    ))!
+                ))
+            }
+            open(a, first)
+            open(b, second)
+            change(b, 2, second)
+            save(b, second)
+            #expect(events.startedTexts == [first])
+            #expect(store.document(for: b) == nil)
+            #expect(analyzer.analysis(for: b) == nil)
+            #expect(server.trackedGenerationCount == 1)
+
+            // A replacement that exceeds the budget invalidates the pending
+            // generation and clears only the former admitted document.
+            change(a, 2, pending)
+            change(a, 3, String(repeating: "é", count: 33))
+            scheduler.runAll()
+            #expect(events.startedTexts == [first])
+            #expect(store.documentCount == 0)
+            #expect(store.totalTextBytes == 0)
+            #expect(analyzer.analysis(for: a) == nil)
+            #expect(server.trackedGenerationCount == 0)
+            let rejectedPublishes = LSPTestSupport.decodeMessages(from: output).filter {
+                ($0["method"] as? String) == "textDocument/publishDiagnostics"
+            }
+            #expect(rejectedPublishes.count == 2)
+            if let params = rejectedPublishes.last?["params"] as? [String: Any] {
+                #expect((params["uri"] as? String) == a)
+                #expect((params["diagnostics"] as? [Any])?.isEmpty == true)
+            } else {
+                Issue.record("Expected diagnostics clear for the former admitted document")
+            }
+
+            // A later full-text notification can be admitted. A cache miss
+            // (including LRU eviction) reanalyzes the current stored snapshot.
+            save(b, second)
+            #expect(store.text(for: b) == second)
+            #expect(server.trackedGenerationCount == 1)
+            #expect(events.startedTexts == [first, second])
+            analyzer.remove(uri: b)
+            _ = server.handle(LSPTestSupport.message(
+                id: 1, method: "textDocument/documentSymbol",
+                params: JSONCoding.toObject(DocumentSymbolParams(
+                    textDocument: TextDocumentIdentifier(uri: b)
+                ))!
+            ))
+            #expect(events.startedTexts == [first, second, second])
+            #expect(analyzer.analysis(for: b) != nil)
+        }
+    }
+
+    @Test
     func initializeShutdownAndDiagnosticsLifecycle() throws {
         let uri = "file:///tmp/LSPServerFlow.kt"
         let source = "fun main() {\n    val x: Int = 1\n}\n"
