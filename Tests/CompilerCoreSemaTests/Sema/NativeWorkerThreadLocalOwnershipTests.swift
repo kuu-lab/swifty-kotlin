@@ -6,6 +6,65 @@ import Foundation
 
 @Suite
 struct NativeWorkerNominalTests {
+    @Test
+    func nativeConcurrentBootstrapKeepsNominalRegistrationOrder() throws {
+        let phase = DataFlowSemaPhase()
+        let symbols = SymbolTable()
+        let types = TypeSystem()
+        let interner = StringInterner()
+        types.symbolTable = symbols
+
+        let previousIndex = BundledSyntheticStubRegistration.bundledIndex
+        let previousTypes = BundledSyntheticStubRegistration.types
+        let previousSkippedCount = BundledSyntheticStubRegistration.skippedCount
+        defer {
+            BundledSyntheticStubRegistration.bundledIndex = previousIndex
+            BundledSyntheticStubRegistration.types = previousTypes
+            BundledSyntheticStubRegistration.skippedCount = previousSkippedCount
+        }
+        BundledSyntheticStubRegistration.bundledIndex = .empty
+        BundledSyntheticStubRegistration.types = types
+        BundledSyntheticStubRegistration.skippedCount = 0
+
+        let paths = [
+            ["kotlin", "native", "internal", "NativePtr"],
+            ["kotlin", "native", "concurrent", "Continuation0"],
+            ["kotlin", "native", "concurrent", "Continuation1"],
+            ["kotlin", "native", "concurrent", "Continuation2"],
+            ["kotlin", "native", "concurrent", "Worker"],
+            ["kotlin", "native", "concurrent", "Future"],
+            ["kotlin", "native", "concurrent", "ObsoleteWorkersApi"],
+        ]
+        var previousIDs: [SymbolID] = []
+        for _ in 0 ..< 2 {
+            phase.registerSyntheticNativeConcurrentStubs(symbols: symbols, types: types, interner: interner)
+            var ids: [SymbolID] = []
+            for path in paths {
+                let candidates = symbols.lookupAll(fqName: path.map(interner.intern))
+                try #require(candidates.count == 1)
+                let id = try #require(candidates.first)
+                let info = try #require(symbols.symbol(id))
+                #expect(info.kind == (path.last == "ObsoleteWorkersApi" ? .annotationClass : .class))
+                #expect(info.flags.contains(.synthetic))
+                ids.append(id)
+            }
+            #expect(ids.map(\.rawValue) == ids.map(\.rawValue).sorted())
+            if !previousIDs.isEmpty {
+                #expect(ids == previousIDs)
+            }
+            previousIDs = ids
+            for arity in 0 ..< 3 {
+                #expect(types.nominalTypeParameterSymbols(for: ids[arity + 1]).count == arity)
+            }
+            #expect(symbols.valueClassUnderlyingType(for: ids[4]) == types.intType)
+            #expect(symbols.valueClassUnderlyingType(for: ids[5]) == types.intType)
+            for absent in ["FreezingException", "ThreadLocal"] {
+                let path = ["kotlin", "native", "concurrent", absent].map(interner.intern)
+                #expect(symbols.lookupAll(fqName: path).isEmpty)
+            }
+        }
+    }
+
     @Test(arguments: [false, true])
     func workerAndItsCompanionHaveBundledNominalMetadata(useArtifact: Bool) throws {
         if useArtifact { TestStdlibCache.shared.prepare() }
