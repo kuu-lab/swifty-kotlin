@@ -42,9 +42,7 @@ extension BuildASTPhase.ExpressionParser {
             words.append(anonymousFunctionTokenWord(tokens[cursor]))
             cursor = tokens.index(after: cursor)
         }
-        var input = [UInt64(UInt64(words.count))]
-        input.append(contentsOf: words)
-        return requireLeanResult(LeanParser.anonymousFunctionStart(input))
+        return requireLeanResult(LeanParser.anonymousFunctionStart(words: words))
     }
 
     func contextParameterAnonymousFunctionOffset() -> Int? {

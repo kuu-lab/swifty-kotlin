@@ -8,6 +8,21 @@ struct AnonymousFunctionStartLeanTests {
     private func bit(_ bit: UInt64) -> UInt64 { UInt64(1) << bit }
 
     @Test
+    func tokenWordsArePassedWithoutASeparateCountHeader() {
+        let cases: [([UInt64], Bool)] = [
+            ([bit(0), bit(1)], true),
+            ([bit(0), bit(13), bit(1)], false),
+            ([bit(0), bit(13), bit(7), bit(1)], true),
+            ([bit(0), bit(2), bit(6), bit(1)], false),
+            ([bit(0), bit(9), bit(1)], false),
+            ([bit(13), bit(1)], false),
+        ]
+        for (words, expected) in cases {
+            #expect(LeanParser.anonymousFunctionStart(words: words) == expected)
+        }
+    }
+
+    @Test
     func anonymousFunctionParsesWithoutErrors() throws {
         let (_, context) = try buildASTModule(from: """
         val f = fun(x: Int): Int = x * 2
