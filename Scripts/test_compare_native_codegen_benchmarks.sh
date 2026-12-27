@@ -167,5 +167,58 @@ write(after, candidate, summary(7000))
 assert run(before, before).returncode != 0
 assert run(after, before).returncode != 0
 assert run().returncode == 0
+# The parser should keep exact splitlines semantics without allocating every
+# line in a warning-heavy stderr file.
+from unittest.mock import patch
+sys.path.insert(0, str(script.parent))
+from compare_native_codegen_benchmarks import read_phases
+
+class ObservedLog(str):
+    split_calls = 0
+
+    def splitlines(self, *args, **kwargs):
+        self.split_calls += 1
+        return super().splitlines(*args, **kwargs)
+
+log = ObservedLog(("warning: payload\n" * 10000) + summary(7000) + "tail\n")
+with patch.object(Path, "read_text", return_value=log):
+    assert read_phases(scratch / "fake")["TOTAL"] == 7.8
+assert log.split_calls == 0, log.split_calls
+
+phase_log = scratch / "phase.log"
+marker = "===== Phase Timing Summary ====="
+for separator in ("\n", "\r", "\r\n", "\v", "\f", "\x1c", "\x1d", "\x1e", "\x85", "\u2028", "\u2029"):
+    phase_log.write_text(("prefix" + marker + separator
+                         + summary(7000).replace("\n", separator)))
+    assert read_phases(phase_log)["TOTAL"] == 7.8, repr(separator)
+    phase_log.write_text(summary(7000).replace("\n", separator) + marker)
+    try:
+        read_phases(phase_log)
+    except ValueError as exc:
+        assert str(exc) == "expected exactly one phase summary"
+    else:
+        raise AssertionError("duplicate marker accepted after TOTAL")
+
+# Marker cardinality has priority over duplicate phase rows, even if the
+# duplicate marker is after the first summary's TOTAL.
+phase_log.write_text(marker + "\nLex 1.00 1.00%\nLex 1.00 1.00%\n" + summary(7000))
+try:
+    read_phases(phase_log)
+except ValueError as exc:
+    assert str(exc) == "expected exactly one phase summary"
+else:
+    raise AssertionError("duplicate marker/phase accepted")
+
+# Reading the whole log must still detect malformed UTF-8 after valid TOTAL
+# and retain the whole-file byte offset.
+raw = summary(7000).encode() + b"x\n" * 10000
+phase_log.write_bytes(raw + bytes([255]))
+try:
+    read_phases(phase_log)
+except UnicodeDecodeError as exc:
+    assert exc.start == len(raw) and exc.end == len(raw) + 1
+else:
+    raise AssertionError("invalid trailing UTF-8 accepted")
+
 print("Matched Native Codegen benchmark comparison tests passed")
 PY

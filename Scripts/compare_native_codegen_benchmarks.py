@@ -30,11 +30,23 @@ def digest(value):
 
 
 def read_phases(path):
-    lines = path.read_text().splitlines()
+    text = path.read_text()
     marker = "===== Phase Timing Summary ====="
-    check(lines.count(marker) == 1, "expected exactly one phase summary")
+    # Match exactly the boundaries recognized by str.splitlines(), without
+    # allocating every warning or tail line. Read/decode the full log first.
+    line_breaks = "\n\r\v\f\x1c\x1d\x1e\x85\u2028\u2029"
+    marker_count, marker_end, pos = 0, 0, 0
+    while (start := text.find(marker, pos)) >= 0:
+        end = start + len(marker)
+        if ((start == 0 or text[start - 1] in line_breaks)
+                and (end == len(text) or text[end] in line_breaks)):
+            marker_count += 1
+            marker_end = end
+        pos = start + 1
+    check(marker_count == 1, "expected exactly one phase summary")
     rows = {}
-    for line in lines[lines.index(marker) + 1:]:
+    for logical_line in re.compile(r"[^\n\r\v\f\x1c-\x1e\x85\u2028\u2029]+").finditer(text, marker_end):
+        line = logical_line[0]
         # Keep top-level rows only: nested/accumulated measurements can overlap.
         match = re.fullmatch(r"(\S.*?)\s+(\d+\.\d+)\s+\d+\.\d+%", line)
         if match is None:
