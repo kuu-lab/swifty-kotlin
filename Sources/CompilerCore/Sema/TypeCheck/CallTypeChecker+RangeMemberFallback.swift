@@ -841,25 +841,31 @@ extension CallTypeChecker {
         }
     }
 
-    func isIntRangeCrossTypeContainsCandidate(_ candidate: SymbolID, sema: SemaModule) -> Bool {
+    private func isCrossTypeContainsCandidate(
+        _ candidate: SymbolID,
+        sema: SemaModule,
+        parameterTypes: @autoclosure () -> [TypeID]
+    ) -> Bool {
         guard let signature = sema.symbols.functionSignature(for: candidate),
               signature.parameterTypes.count == 1
         else {
             return false
         }
-        return [sema.types.byteType, sema.types.longType, sema.types.shortType]
-            .contains(signature.parameterTypes[0])
+        return parameterTypes().contains(signature.parameterTypes[0])
     }
 
+    func isIntRangeCrossTypeContainsCandidate(_ candidate: SymbolID, sema: SemaModule) -> Bool {
+        isCrossTypeContainsCandidate(
+            candidate, sema: sema,
+            parameterTypes: [sema.types.byteType, sema.types.longType, sema.types.shortType]
+        )
+    }
 
     func isUIntRangeCrossTypeContainsCandidate(_ candidate: SymbolID, sema: SemaModule) -> Bool {
-        guard let signature = sema.symbols.functionSignature(for: candidate),
-              signature.parameterTypes.count == 1
-        else {
-            return false
-        }
-        return [sema.types.ubyteType, sema.types.ulongType, sema.types.ushortType]
-            .contains(signature.parameterTypes[0])
+        isCrossTypeContainsCandidate(
+            candidate, sema: sema,
+            parameterTypes: [sema.types.ubyteType, sema.types.ulongType, sema.types.ushortType]
+        )
     }
 
     func sourceRangeHOFCandidates(
@@ -1089,19 +1095,9 @@ extension CallTypeChecker {
         sema: SemaModule,
         interner: StringInterner
     ) -> TypeID {
-        let listFQName: [InternedString] = [
-            interner.intern("kotlin"),
-            interner.intern("collections"),
-            interner.intern("List"),
-        ]
-        guard let listSymbol = sema.symbols.lookupNominal(fqName: listFQName) else {
-            return sema.types.anyType
-        }
-        return sema.types.make(.classType(ClassType(
-            classSymbol: listSymbol,
-            args: [.out(elementType)],
-            nullability: .nonNull
-        )))
+        makeSyntheticListType(
+            symbols: sema.symbols, types: sema.types, interner: interner, elementType: elementType
+        )
     }
 
     private func rangeMemberRangeType(
