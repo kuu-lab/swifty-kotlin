@@ -63,6 +63,35 @@ run_audit() {
     fi
 }
 make_manifest "$master"
+# Repeated exact commit pins need only one successful type check per
+# validation; a separate invocation must not inherit any cached result.
+python3 -B - "$scripts" "$repo" "$scratch/manifest.json" <<'PYMEMO'
+import json
+from pathlib import Path
+import sys
+sys.path.insert(0, sys.argv[1])
+import audit_cumulative_pr_stack as audit
+
+class CountGit(audit.Git):
+    def __init__(self, *args):
+        self.checked = []
+        super().__init__(*args)
+    def run(self, *args, **kwargs):
+        if args[:2] == ("cat-file", "-t"):
+            self.checked.append(args[2])
+        return super().run(*args, **kwargs)
+
+manifest = json.loads(Path(sys.argv[3]).read_text())
+git = CountGit(Path(sys.argv[2]), 60)
+pins = {manifest["master"], *(item[field] for item in manifest["nodes"]
+                              for field in ("parent_head", "head", "merge_base"))}
+first = audit.validate(git, manifest)
+assert set(git.checked) == pins and len(git.checked) == len(pins), git.checked
+git.checked.clear()
+assert audit.validate(git, manifest) == first
+assert set(git.checked) == pins and len(git.checked) == len(pins), git.checked
+print("PASS one successful type check per exact commit pin and validation")
+PYMEMO
 snapshot_files() {
     python3 - "$repo" <<'PY_SNAPSHOT'
 import hashlib, pathlib, sys

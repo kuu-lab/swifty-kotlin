@@ -162,7 +162,19 @@ def node_id(value):
 def validate(git, manifest):
     if not isinstance(manifest, dict) or set(manifest) - {"master", "master_ref", "nodes", "allow_shallow_base"}:
         raise AuditError("invalid manifest fields")
-    master = git.exact_sha(manifest.get("master"), "master")
+    # Parent/head/base pins repeat throughout a stack. A successful exact
+    # commit-type check is immutable for this full object ID; reuse it
+    # only within this validation. Never cache refs or merge-base results.
+    verified_pins = set()
+
+    def exact_commit(value, label):
+        if isinstance(value, str) and value in verified_pins:
+            return value
+        sha = git.exact_sha(value, label)
+        verified_pins.add(sha)
+        return sha
+
+    master = exact_commit(manifest.get("master"), "master")
     allow_shallow = manifest.get("allow_shallow_base", False)
     if type(allow_shallow) is not bool:
         raise AuditError("allow_shallow_base must be boolean")
@@ -180,7 +192,7 @@ def validate(git, manifest):
         if not node_id(ident) or ident in by_id or (parent is not None and not node_id(parent)):
             raise AuditError("invalid or duplicate node id/parent")
         for field in ("parent_head", "head", "merge_base"):
-            git.exact_sha(item[field], f"node {ident} {field}")
+            exact_commit(item[field], f"node {ident} {field}")
         by_id[ident] = item
     # Validate every edge and local base before writing any projected objects.
     verified = {}
