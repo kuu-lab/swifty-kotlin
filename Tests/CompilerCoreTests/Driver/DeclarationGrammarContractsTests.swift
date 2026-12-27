@@ -146,6 +146,22 @@ import Testing
     }
 }
 
+@Suite struct JVMDefinitelyNonNullTypeGrammarTests {
+    @Test(arguments: [("Any", true), ("`Any`", true), ("String", false), ("`String`", false)])
+    func acceptsOnlyAnyMarkerWithEitherIdentifierSpelling(marker: String, valid: Bool) throws {
+        let source = "fun <T> keep(x: T & \(marker)): T & \(marker) = x"
+        let context = makeContextFromSource(source, emit: .jvmJar, includeStdlib: false)
+        try LexPhase().run(context)
+        try JVMSourceValidationPhase().run(context)
+        let diagnostics = context.diagnostics.diagnostics
+        #expect(diagnostics.map(\.code) == (valid ? [] : ["KSWIFTK-JVM-0001"]))
+        if !valid {
+            let range = try #require(diagnostics.first?.primaryRange)
+            #expect(String(context.sourceManager.slice(range)) == marker)
+        }
+    }
+}
+
 /// JVM source grammar coverage for property accessors, including the
 /// explicit getter return type (`val x get(): Int = 1`) that kotlinc accepts
 /// and uses for property type inference.
