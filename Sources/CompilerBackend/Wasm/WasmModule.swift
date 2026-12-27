@@ -227,6 +227,28 @@ struct WasmCode {
         end()
     }
 
+    mutating func elementAddress(array: Int, index: Int) {
+        localGet(array)
+        op(WasmOpcode.i32WrapI64)
+        localGet(index)
+        op(WasmOpcode.i32WrapI64)
+        i32Const(8)
+        op(WasmOpcode.i32Mul)
+        op(WasmOpcode.i32Add)
+    }
+
+    /// Emit sequential element copies, retaining overlap and trapping behavior.
+    mutating func copyElements(to: Int, from: Int, count: Int, index: Int) {
+        i64Const(0)
+        localSet(index)
+        beginCountedLoop(index: index, limit: count, unsigned: false)
+        elementAddress(array: to, index: index)
+        elementAddress(array: from, index: index)
+        i64Load(offset: 0)
+        i64Store(offset: 0)
+        endCountedLoop(index: index)
+    }
+
     mutating func openBlock() { op(WasmOpcode.block); op(WasmOpcode.blockVoid) }
     mutating func openBlock(result: WasmValType) { op(WasmOpcode.block); op(result.rawValue) }
     mutating func openLoop() { op(WasmOpcode.loop); op(WasmOpcode.blockVoid) }
