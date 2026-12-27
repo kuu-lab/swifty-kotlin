@@ -6640,6 +6640,8 @@ fun main() {
     case_string_withindex()
     println("[char_sequence_get_and_index_across_receivers]")
     caseCharSequenceGetAndIndexAcrossReceivers()
+    println("[char_sequence_to_collection_live_destination]")
+    caseCharSequenceToCollectionLiveDestination()
     println("[string_zipwithnext_transform]")
     case_string_zipwithnext_transform()
     println("[compiles_char_compare_to]")
@@ -6824,6 +6826,48 @@ fun appendVia(a: Appendable) {
     a.append("x")
     a.append('y')
     a.append("abcdef", 1, 3)
+}
+
+private fun caseCharSequenceToCollectionLiveDestination() {
+    for (mode in listOf("grow-get", "shrink-get", "grow-add", "shrink-add", "reject-add", "throw-second", "utf16")) {
+        val trace = mutableListOf<String>()
+        val receiver = object : CharSequence {
+            var text = if (mode == "utf16") "a\uD83D\uDE00" else if (mode.startsWith("shrink")) "abcd" else "ab"
+            override val length: Int
+                get() { trace.add("length"); return text.length }
+            override fun get(index: Int): Char {
+                trace.add("get:$index")
+                val value = text[index]
+                if (index == 0 && mode == "grow-get") text = "abcd"
+                if (index == 0 && mode == "shrink-get") text = "a"
+                return value
+            }
+            override fun subSequence(startIndex: Int, endIndex: Int): CharSequence =
+                error("unexpected slice")
+            override fun toString(): String = error("unexpected render")
+        }
+        val backing = mutableListOf('!')
+        var addCount = 0
+        val destination: MutableCollection<Char> = object : MutableCollection<Char> by backing {
+            override fun add(element: Char): Boolean {
+                trace.add("add:${element.code}")
+                addCount++
+                if (addCount == 1 && mode == "grow-add") receiver.text = "abcd"
+                if (addCount == 1 && mode == "shrink-add") receiver.text = "a"
+                if (addCount == 2 && mode == "throw-second") error("destination failed")
+                if (mode == "reject-add") return false
+                return backing.add(element)
+            }
+        }
+        try {
+            val result = receiver.toCollection(destination)
+            println(result === destination)
+        } catch (failure: IllegalStateException) {
+            println(failure.message)
+        }
+        println(backing.map { it.code })
+        println(trace)
+    }
 }
 
 private fun caseCharSequenceGetAndIndexAcrossReceivers() {

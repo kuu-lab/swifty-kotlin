@@ -95,8 +95,7 @@ public fun CharSequence.toTypedArray(): Array<Char> {
 
 public fun <C : MutableCollection<in Char>> CharSequence.toCollection(destination: C): C {
     var index = 0
-    val length = this.length
-    while (index < length) {
+    while (index < this.length) {
         destination.add(this[index])
         index++
     }
