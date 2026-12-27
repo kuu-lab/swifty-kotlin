@@ -484,15 +484,10 @@ extension KIRLoweringDriver {
                         sema: sema
                     ) else { continue }
                     let propType = sema.symbols.propertyType(for: propInfo.symbol) ?? sema.types.anyType
-                    let offsetExpr = arena.appendExpr(.intLiteral(Int64(offset)), type: sema.types.intType)
-                    body.append(.constValue(result: offsetExpr, value: .intLiteral(Int64(offset))))
-                    let fieldVal = arena.appendTemporary(type: propType)
-                    body.append(.call(
-                        callee: interner.intern("kk_array_get_inbounds"),
-                        arguments: [valRef, offsetExpr],
-                        result: fieldVal,
-                        canThrow: false
-                    ))
+                    let fieldVal = emitPluginFieldLoad(
+                        from: valRef, offset: offset, offsetType: sema.types.intType, type: propType,
+                        arena: arena, interner: interner, instructions: &body
+                    )
                     let indexExpr = arena.appendExpr(.intLiteral(Int64(index)), type: sema.types.intType)
                     body.append(.constValue(result: indexExpr, value: .intLiteral(Int64(index))))
                     if let encodeMethodName = compositeEncodeMethodName(for: propType, sema: sema),
@@ -664,15 +659,10 @@ extension KIRLoweringDriver {
                             interner: interner,
                             instructions: &body
                         ) {
-                            let offsetExpr = arena.appendExpr(.intLiteral(Int64(offset)), type: sema.types.intType)
-                            body.append(.constValue(result: offsetExpr, value: .intLiteral(Int64(offset))))
-                            let setRes = arena.appendTemporary(type: sema.types.anyType)
-                            body.append(.call(
-                                callee: interner.intern("kk_array_set"),
-                                arguments: [targetObj, offsetExpr, decodedVal],
-                                result: setRes,
-                                canThrow: false
-                            ))
+                            emitPluginFieldStore(
+                                to: targetObj, offset: offset, offsetType: sema.types.intType, value: decodedVal,
+                                resultType: sema.types.anyType, arena: arena, interner: interner, instructions: &body
+                            )
                         }
                         body.append(.jump(nextIterLabel))
                         body.append(.label(skipLabel))

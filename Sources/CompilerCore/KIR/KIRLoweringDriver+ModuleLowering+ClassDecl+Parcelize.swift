@@ -77,15 +77,10 @@ extension KIRLoweringDriver {
                         sema: sema
                     ) else { continue }
                     let propType = sema.symbols.propertyType(for: propID) ?? sema.types.anyType
-                    let offsetExpr = arena.appendExpr(.intLiteral(Int64(offset)), type: sema.types.intType)
-                    body.append(.constValue(result: offsetExpr, value: .intLiteral(Int64(offset))))
-                    let fieldVal = arena.appendTemporary(type: propType)
-                    body.append(.call(
-                        callee: interner.intern("kk_array_get_inbounds"),
-                        arguments: [selfRef, offsetExpr],
-                        result: fieldVal,
-                        canThrow: false
-                    ))
+                    let fieldVal = emitPluginFieldLoad(
+                        from: selfRef, offset: offset, offsetType: sema.types.intType, type: propType,
+                        arena: arena, interner: interner, instructions: &body
+                    )
                     emitParcelWriteField(
                         destRef: destRef,
                         parcelSymbol: parcelSymbol,
@@ -167,15 +162,10 @@ extension KIRLoweringDriver {
                             interner: interner,
                             instructions: &body
                         ) {
-                            let offsetExpr = arena.appendExpr(.intLiteral(Int64(offset)), type: sema.types.intType)
-                            body.append(.constValue(result: offsetExpr, value: .intLiteral(Int64(offset))))
-                            let setRes = arena.appendTemporary(type: sema.types.anyType)
-                            body.append(.call(
-                                callee: interner.intern("kk_array_set"),
-                                arguments: [targetObj, offsetExpr, readVal],
-                                result: setRes,
-                                canThrow: false
-                            ))
+                            emitPluginFieldStore(
+                                to: targetObj, offset: offset, offsetType: sema.types.intType, value: readVal,
+                                resultType: sema.types.anyType, arena: arena, interner: interner, instructions: &body
+                            )
                         }
                     }
                 }
