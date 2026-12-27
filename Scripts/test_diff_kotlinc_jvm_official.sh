@@ -221,6 +221,23 @@ for profile in m22-own-class m22-own-stock-only; do
     test "$(wc -l < "$DIFF_TEST_ARGS" | tr -d ' ')" -eq 2
   fi
   if grep '^java ' "$DIFF_TEST_ARGS" | grep -vF -- ":$DIFF_JVM_STDLIB_JAR demo.HelloKt"; then exit 1; fi
+  # Self-hosted runtime receipt must not launch the official runtime under
+  # an alias. Reject before either compiler or Java is called.
+  for official in "$repo/lib/kotlin-stdlib.jar" "$repo/lib/kotlin-reflect.jar"; do
+    ln -sf "$official" "$repo/aliased-runtime-symlink.jar"
+    rm -f "$repo/aliased-runtime-hardlink.jar"
+    ln "$official" "$repo/aliased-runtime-hardlink.jar"
+    for alias in "$official" "$repo/aliased-runtime-symlink.jar" "$repo/aliased-runtime-hardlink.jar"; do
+      : > "$DIFF_TEST_ARGS"
+      rejects 'M22 parity requires distinct own and official runtimes' DIFF_JVM_STDLIB_JAR="$alias"
+      test ! -s "$DIFF_TEST_ARGS"
+    done
+  done
+  # A separate runtime reached by a symlink remains valid.
+  ln -sf "$DIFF_JVM_STDLIB_JAR" "$repo/separate-runtime-link.jar"
+  : > "$DIFF_TEST_ARGS"
+  DIFF_JVM_STDLIB_JAR="$repo/separate-runtime-link.jar" run
+  grep '^java ' "$DIFF_TEST_ARGS" | grep -Fq -- ":$repo/separate-runtime-link.jar demo.HelloKt"
   printf 'wrong\n' > "$repo/probe.out"
   rejects 'differs from fixed stdout'
   rm "$repo/probe.out"
