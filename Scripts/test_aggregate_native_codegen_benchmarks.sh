@@ -206,4 +206,81 @@ reject("different phase set across otherwise matched pairs", expected="different
 reset()
 assert invoke().returncode==0
 print("PASS all original three observations still compare")
+
+# Both comparison CLIs read receipt and phase-log files. A named pipe must
+# fail before any read rather than block the verifier. The child process is
+# the owned Python CLI only; subprocess.run kills and waits on timeout.
+pair_script = script.parent/"compare_native_codegen_benchmarks.py"
+pair_argv = [sys.executable, str(pair_script), str(pairs[0][1]), str(pairs[0][2])]
+aggregate_argv = [sys.executable, str(script)]
+for order, a, b in pairs:
+    aggregate_argv += ["--pair", order, str(a), str(b)]
+
+def checked(argv):
+    try:
+        return subprocess.run(argv, capture_output=True, text=True, timeout=5)
+    except subprocess.TimeoutExpired:
+        raise AssertionError("comparison blocked reading a non-regular input") from None
+
+for label, argv, paths in (
+    ("pair", pair_argv, pairs[0][1:]),
+    ("aggregate", aggregate_argv, (pairs[0][1], pairs[-1][2])),
+):
+    baseline = checked(argv)
+    assert baseline.returncode == 0, baseline.stderr
+    for path in paths:
+        for target in (path, path.parent/"stderr.log"):
+            moved = target.with_name(target.name + ".regular")
+            pipe = target.with_name(target.name + ".fifo")
+            target.rename(moved)
+            try:
+                missing = checked(argv)
+                assert missing.returncode == 1 and not missing.stdout, missing
+                assert "No such file or directory" in missing.stderr, missing.stderr
+
+                target.mkdir()
+                directory = checked(argv)
+                assert directory.returncode == 1 and not directory.stdout, directory
+                assert "Is a directory" in directory.stderr, directory.stderr
+                target.rmdir()
+
+                os.mkfifo(target)
+                direct = checked(argv)
+                assert direct.returncode == 1 and not direct.stdout, direct
+                assert "Native benchmark input must be a regular file" in direct.stderr, direct.stderr
+                target.unlink()
+
+                os.mkfifo(pipe)
+                target.symlink_to(pipe)
+                linked = checked(argv)
+                assert linked.returncode == 1 and not linked.stdout, linked
+                assert "Native benchmark input must be a regular file" in linked.stderr, linked.stderr
+                target.unlink()
+                pipe.unlink()
+
+                target.symlink_to(moved)
+                control = checked(argv)
+                assert control.returncode == 0, control.stderr
+                expected = json.loads(baseline.stdout)
+                # The aggregate deliberately records the resolved receipt path.
+                if label == "aggregate" and target == path:
+                    for trial in expected["trials"]:
+                        for leg in ("serial", "capped"):
+                            if trial[leg]["receipt"] == str(target):
+                                trial[leg]["receipt"] = str(moved)
+                assert json.loads(control.stdout) == expected, (label, target)
+                target.unlink()
+            finally:
+                if target.is_symlink():
+                    target.unlink()
+                elif target.is_dir():
+                    target.rmdir()
+                elif target.exists():
+                    target.unlink()
+                if pipe.exists():
+                    pipe.unlink()
+                moved.rename(target)
+            restored = checked(argv)
+            assert restored.returncode == 0 and restored.stdout == baseline.stdout, restored
+print("PASS pair/aggregate receipt and phase-log regular-file validation, aliases and error controls")
 PY

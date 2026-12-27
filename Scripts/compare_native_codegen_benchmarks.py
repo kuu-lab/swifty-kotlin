@@ -12,11 +12,14 @@ older Linux receipts without it. Affinity does not establish CPU quota or load.
 """
 
 import argparse
+import errno
 import hashlib
 import json
 import math
+import os
 from pathlib import Path
 import re
+import stat
 import sys
 
 
@@ -29,7 +32,16 @@ def digest(value):
     return isinstance(value, str) and re.fullmatch(r"[0-9a-f]{64}", value)
 
 
+def require_regular_input(path):
+    mode = path.stat().st_mode
+    if stat.S_ISDIR(mode):
+        # Preserve the diagnostic of the original open/read operation.
+        raise IsADirectoryError(errno.EISDIR, os.strerror(errno.EISDIR), str(path))
+    check(stat.S_ISREG(mode), f"Native benchmark input must be a regular file: {path}")
+
+
 def read_phases(path):
+    require_regular_input(path)
     text = path.read_text()
     marker = "===== Phase Timing Summary ====="
     # Match exactly the boundaries recognized by str.splitlines(), without
@@ -85,6 +97,7 @@ def decode_receipt(data):
 
 
 def load(path, parallel):
+    require_regular_input(path)
     receipt = decode_receipt(path.read_text())
     check(type(receipt["schema"]) is int and receipt["schema"] == 1
           and receipt["mode"] == "stdlib-producer"

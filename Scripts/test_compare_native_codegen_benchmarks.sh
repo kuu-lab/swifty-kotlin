@@ -432,8 +432,10 @@ class ObservedLog(str):
         return super().splitlines(*args, **kwargs)
 
 log = ObservedLog(("warning: payload\n" * 10000) + summary(7000) + "tail\n")
+fake_path = scratch / "fake"
+fake_path.touch()
 with patch.object(Path, "read_text", return_value=log):
-    assert read_phases(scratch / "fake")["TOTAL"] == 7.8
+    assert read_phases(fake_path)["TOTAL"] == 7.8
 assert log.split_calls == 0, log.split_calls
 
 phase_log = scratch / "phase.log"
