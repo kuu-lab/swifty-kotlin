@@ -171,9 +171,7 @@ struct InlineExpansionIndexTests {
     func testSymbolUnknownCallUsesOnlyAUniqueNameCandidate() {
         let interner = StringInterner()
         let types = TypeSystem()
-        let only = makeFunction(
-            "unique", symbol: 1, interner: interner, types: types, isInline: true
-        )
+        let only = makeFunction("unique", symbol: 1, interner: interner, types: types, isInline: true)
         let first = makeFunction(
             "overloaded", symbol: 2, interner: interner, types: types, isInline: true
         )
@@ -182,23 +180,21 @@ struct InlineExpansionIndexTests {
             params: [KIRParameter(symbol: SymbolID(rawValue: 30), type: types.intType)]
         )
         let index = InlineExpansionIndex(
-            module: makeModule([only, first, second]),
+            module: makeModule([only, second, first]),
             importedInlineFunctions: ImportedInlineFunctionStore()
         )
         let byName = index.inlineFunctionsByName
-
         #expect(index.inlineTarget(
             callSymbol: nil,
             callee: interner.intern("unique"),
             inlineFunctionsByName: byName,
         )?.symbol == only.symbol)
-        // Two candidates under one name is ambiguous: no fallback.
+        #expect(byName[first.name] == [first.symbol, second.symbol])
         #expect(index.inlineTarget(
             callSymbol: nil,
             callee: interner.intern("overloaded"),
             inlineFunctionsByName: byName,
         ) == nil)
-        // No candidates at all: no fallback.
         #expect(index.inlineTarget(
             callSymbol: nil,
             callee: interner.intern("missing"),
@@ -292,15 +288,19 @@ struct InlineExpansionIndexTests {
     func testNameCandidatesAreRefreshedAfterADeferredBodyFails() {
         let interner = StringInterner()
         let types = TypeSystem()
-        let available = makeFunction("shared", symbol: 1, interner: interner, types: types, isInline: true)
-        let unavailable = SymbolID(rawValue: 2)
+        let available = makeFunction("shared", symbol: 3, interner: interner, types: types, isInline: true)
+        let unavailable = SymbolID(rawValue: 2), earlier = SymbolID(rawValue: 1)
         let store = ImportedInlineFunctionStore()
-        store.register(.init(path: "unavailable.kirbin", signature: nil, name: available.name), for: unavailable)
+        for symbol in [unavailable, earlier, available.symbol] {
+            store.register(.init(path: "unavailable.kirbin", signature: nil, name: available.name), for: symbol)
+        }
         let index = InlineExpansionIndex(module: makeModule([available]), importedInlineFunctions: store)
         let before = index.inlineFunctionsByName
-        #expect(before[available.name]?.count == 2)
-        #expect(index.inlineTarget(callSymbol: unavailable, callee: available.name, inlineFunctionsByName: before) == nil)
-        #expect(store.failedSymbols == [unavailable])
+        #expect(before[available.name] == [available.symbol, earlier, unavailable])
+        for symbol in [unavailable, earlier] {
+            #expect(index.inlineTarget(callSymbol: symbol, callee: available.name, inlineFunctionsByName: before) == nil)
+        }
+        #expect(store.failedSymbols == [earlier, unavailable])
         let after = index.inlineFunctionsByName
         #expect(after[available.name] == [available.symbol])
         #expect(index.inlineTarget(callSymbol: nil, callee: available.name, inlineFunctionsByName: after)?.symbol == available.symbol)
