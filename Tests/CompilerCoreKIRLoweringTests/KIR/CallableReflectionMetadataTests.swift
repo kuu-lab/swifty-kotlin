@@ -161,6 +161,11 @@ struct CallableReflectionParameterPlanTests {
         #expect(rows.contains([2, 0, 1]))
         #expect(rows.contains([3, 1, 2]))
         #expect(rows.contains([4, 2, 2]))
+        let expectedParameterOrder = [[0, 0, 0], [1, 0, 3], [2, 0, 1], [3, 1, 2], [4, 2, 2]]
+        #expect(rows.indices.contains { index in
+            let end = index + expectedParameterOrder.count
+            return end <= rows.count && Array(rows[index ..< end]) == expectedParameterOrder
+        })
     }
 }
 

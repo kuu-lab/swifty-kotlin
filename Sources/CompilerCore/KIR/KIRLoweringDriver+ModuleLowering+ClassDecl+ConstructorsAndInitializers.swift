@@ -1460,7 +1460,6 @@ extension KIRLoweringDriver {
                     )
                 }
                 let callableBody: [KIRInstruction] = ctx.withNewScope {
-                    ctx.resetScopeForFunction()
                     ctx.setCurrentFunctionSymbol(callableSymbol)
                     var instructions: KIRLoweringEmitContext = [.beginBlock]
                     let loweredArguments = callableParams.map { param -> KIRExprID in
@@ -1713,10 +1712,7 @@ extension KIRLoweringDriver {
                                 args: ownerTypeArgs,
                                 nullability: .nonNull
                             )))
-                            return [dispatchReceiverType]
-                                + Array(memberInputs.prefix(1))
-                                + memberFunctionType.contextReceivers
-                                + Array(memberInputs.dropFirst())
+                            return [dispatchReceiverType] + callableParameters
                         }()
                         let memberArity = Int64(memberParameters.count)
                         let memberArityExpr = arena.appendExpr(.intLiteral(memberArity), type: intType)
