@@ -2091,6 +2091,7 @@ struct WasmCodegenTests {
         guard nodePath() != nil else { return }
         let arena = KIRArena()
         let mainSymbol = SymbolID(rawValue: 1)
+        let throwingEquals = SymbolID(rawValue: 2)
         func e(_ kind: KIRExprKind = .unit) -> KIRExprID { arena.appendExpr(kind) }
         let zero = e(), one = e(), two = e(), three = e(), seven = e(), nine = e()
         let keys = e(), vals = e(), map = e(), size = e(), got = e(), s = e()
@@ -2098,7 +2099,7 @@ struct WasmCodegenTests {
         let iter = e(), hasNext = e(), falseE = e(), entry = e()
         let entK = e(), entV = e(), sk = e(), sv = e(), ss = e(), sc = e()
         let loop: Int32 = 60, done: Int32 = 61
-        let body: [KIRInstruction] = [
+        var body: [KIRInstruction] = [
             .constValue(result: one, value: .intLiteral(1)),
             .call(symbol: nil, callee: interner.intern("kk_array_new"),
                   arguments: [one], result: keys,
@@ -2204,14 +2205,53 @@ struct WasmCodegenTests {
                   arguments: [c2], result: sc,
                   canThrow: false, thrownResult: nil),
             println(interner.intern("__kk_println_raw"), sc),
-            .returnUnit,
         ]
+        func literal(_ value: Int64) -> KIRExprID { e(.intLiteral(value)) }
+        func call(_ callee: String, _ args: [KIRExprID], thrown: KIRExprID? = nil) -> KIRExprID {
+            let result = e()
+            body.append(.call(callee: interner.intern(callee), arguments: args, result: result,
+                              canThrow: thrown != nil, thrownResult: thrown))
+            return result
+        }
+        func singletonMap(_ key: KIRExprID, _ value: KIRExprID) -> KIRExprID {
+            let keys = call("kk_array_new", [one])
+            let values = call("kk_array_new", [one])
+            _ = call("kk_array_set", [keys, zero, key])
+            _ = call("kk_array_set", [values, zero, value])
+            return call("__kk_hash_map_of", [keys, values, one])
+        }
+        let throwingElement = call("__kk_illegal_state_exception_new", [])
+        let nilValue = literal(Int64.min)
+        let nullLeft = singletonMap(one, nilValue)
+        let nullRight = singletonMap(throwingElement, nilValue)
+        let valueLeft = singletonMap(one, throwingElement)
+        let valueRight = singletonMap(one, seven)
+        _ = call("kk_object_register_equals_override", [
+            throwingElement, e(.symbolRef(throwingEquals)),
+        ])
+        for (lhs, rhs) in [(nullLeft, nullRight), (valueLeft, valueRight)] {
+            let thrown = e()
+            let result = call("kk_structural_eq", [lhs, rhs], thrown: thrown)
+            let identity = call("kk_op_eq", [thrown, throwingElement])
+            body.append(println(interner.intern("__kk_println_raw"), call("kk_any_to_string", [identity, one])))
+            body.append(println(interner.intern("__kk_println_raw"), call("kk_any_to_string", [result, one])))
+        }
+        body.append(.returnUnit)
         let main = makeFunction(symbol: mainSymbol, name: "main", params: [], body: body)
         let declID = arena.appendDecl(.function(main))
-        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: [declID])], arena: arena)
+        let receiver = KIRParameter(symbol: SymbolID(rawValue: 10), type: TypeID(rawValue: 0))
+        let argument = KIRParameter(symbol: SymbolID(rawValue: 11), type: TypeID(rawValue: 0))
+        let throwingDecl = arena.appendDecl(.function(makeFunction(
+            symbol: throwingEquals, name: "throwingMapElementEquals", params: [receiver, argument],
+            body: [
+                println(interner.intern("__kk_println_raw"), e(.stringLiteral(interner.intern("map element equals")))),
+                .rethrow(value: e(.symbolRef(receiver.symbol))),
+            ]
+        )))
+        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: [declID, throwingDecl])], arena: arena)
         let run = try runUnderNode(try emit(module, entry: mainSymbol))
         #expect(run?.status == 0)
-        #expect(run?.stdout == "2\n9\n1\n7\n2\n9\n3\n1\n0\n")
+        #expect(run?.stdout == "2\n9\n1\n7\n2\n9\n3\n1\n0\nmap element equals\n1\n0\nmap element equals\n1\n0\n")
     }
 
     @Test
