@@ -134,38 +134,31 @@ extension CoroutineLoweringPass {
         contType: TypeID,
         launcherArgGetCallee: InternedString
     ) -> [KIRInstruction] {
-        let contRef = module.arena.appendExpr(
-            .symbolRef(thunkContParamSymbol),
-            type: contType
+        buildLauncherThunkBody(
+            suspendFunction: suspendFunction, parameterIndices: 0 ..< 1, firstSlot: 1,
+            loweredTarget: loweredTarget, thunkContParamSymbol: thunkContParamSymbol,
+            module: module, intType: intType, contType: contType, launcherArgGetCallee: launcherArgGetCallee
         )
-        let builderSlotExpr = module.arena.appendExpr(
-            .intLiteral(1),
-            type: intType
-        )
-        let builderResult = module.arena.appendTemporary(type: suspendFunction.params[0].type
-        )
-        let callResult = module.arena.appendTemporary(type: contType
-        )
-        return [
-            .call(
-                callee: launcherArgGetCallee,
-                arguments: [contRef, builderSlotExpr],
-                result: builderResult,
-                canThrow: false
-            ),
-            .call(
-                symbol: loweredTarget.symbol,
-                callee: loweredTarget.name,
-                arguments: [builderResult, contRef],
-                result: callResult,
-                canThrow: true
-            ),
-            .returnValue(callResult),
-        ]
     }
 
     func buildLauncherThunkBody(
         suspendFunction: KIRFunction,
+        loweredTarget: LoweredSuspendFunction,
+        thunkContParamSymbol: SymbolID,
+        module: KIRModule,
+        intType: TypeID?,
+        contType: TypeID,
+        launcherArgGetCallee: InternedString
+    ) -> [KIRInstruction] {
+        buildLauncherThunkBody(
+            suspendFunction: suspendFunction, parameterIndices: 0 ..< suspendFunction.params.count, firstSlot: 0,
+            loweredTarget: loweredTarget, thunkContParamSymbol: thunkContParamSymbol,
+            module: module, intType: intType, contType: contType, launcherArgGetCallee: launcherArgGetCallee
+        )
+    }
+
+    private func buildLauncherThunkBody(
+        suspendFunction: KIRFunction, parameterIndices: Range<Int>, firstSlot: Int,
         loweredTarget: LoweredSuspendFunction,
         thunkContParamSymbol: SymbolID,
         module: KIRModule,
@@ -180,9 +173,9 @@ extension CoroutineLoweringPass {
         )
 
         var callArgExprs: [KIRExprID] = []
-        for paramIndex in 0 ..< suspendFunction.params.count {
+        for paramIndex in parameterIndices {
             let slotExpr = module.arena.appendExpr(
-                .intLiteral(Int64(paramIndex)),
+                .intLiteral(Int64(paramIndex + firstSlot)),
                 type: intType
             )
             let argResult = module.arena.appendTemporary(type: suspendFunction.params[paramIndex].type
