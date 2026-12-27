@@ -829,44 +829,7 @@ extension BuildASTPhase {
         interner: StringInterner,
         astArena: ASTArena
     ) -> ExprID? {
-        let tokens = propertyHeadTokens(
-            from: nodeID,
-            in: arena,
-            interner: interner,
-            includingTrailingLambdaTokens: true
-        )
-        guard !tokens.isEmpty else {
-            return nil
-        }
-
-        var byIndex: Int?
-        var depth = BracketDepth()
-        for (index, token) in tokens.enumerated() {
-            if token.kind == .symbol(.assign), depth.isAtTopLevel {
-                return nil
-            }
-            if case .softKeyword(.by) = token.kind, depth.isAtTopLevel {
-                byIndex = index
-                break
-            }
-            depth.track(token.kind)
-        }
-        guard let byIndex else {
-            return nil
-        }
-        let start = byIndex + 1
-        guard start < tokens.count else {
-            return nil
-        }
-        // Remove only declaration-level semicolons; semicolons
-        // in the lambda body must remain available to the block parser.
-        let exprTokens = filterTopLevelSemicolons(tokens[start...])
-        guard !exprTokens.isEmpty else {
-            return nil
-        }
-        let parser = ExpressionParser(
-            tokens: ArraySlice(exprTokens), interner: interner, astArena: astArena, diagnostics: diagnostics
-        )
-        return parser.parse()
+        declarationPropertyExpression(after: .softKeyword(.by), from: nodeID, in: arena,
+                                      interner: interner, astArena: astArena)
     }
 }
