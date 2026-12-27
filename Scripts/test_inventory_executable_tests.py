@@ -313,12 +313,32 @@ fun main() { println(42) }
         self.assertEqual(masked.char_reads, 0)
 
     def test_audit_file_masks_source_once(self):
-        # Marker-positive and marker-negative sources each scan once.
+        # Raw marker names require masking even when all occurrences are hidden.
         for source in (SWIFT, "// assertKotlinOutput()"):
             with patch("inventory_executable_tests.swift_mask", wraps=swift_mask) as mask:
                 rows = audit_file(self.pin, ROOT, source, lambda _: None)
                 mask.assert_called_once_with(source)
             self.assertEqual(bool(rows), source == SWIFT)
+
+    def test_audit_file_skips_mask_only_without_raw_marker_names(self):
+        # False positives (comments, strings, embedded identifiers) still
+        # require the existing mask and boundary matcher.
+        for source in ("", "func ordinary() {}", "assert/* x */KotlinOutput()",
+                       "/* unfinished π🚋", '#"unfinished ordinary', "diffCase\nSource"):
+            with self.subTest(source=source):
+                with patch("inventory_executable_tests.swift_mask", wraps=swift_mask) as mask:
+                    self.assertEqual(audit_file(self.pin, ROOT, source, lambda _: None), [])
+                    mask.assert_not_called()
+        for marker in ("assertKotlinOutput", "assertKotlinExecutableOutput", "diffCaseSource",
+                       "runRuntimeParity", "compileAndRunKotlin", "runKotlinExecutable"):
+            for source in (f"// {marker}", f'"{marker}"', f"prefix{marker}Suffix",
+                           f"/* ignored */{marker}()", f"π{marker}()", f'#"unfinished {marker}'):
+                with self.subTest(source=source):
+                    with patch("inventory_executable_tests.swift_mask", wraps=swift_mask) as mask:
+                        audit_file(self.pin, ROOT, source, lambda _: None)
+                        mask.assert_called_once_with(source)
+            rows = audit_file(self.pin, ROOT, f"/* ignored */{marker}()", lambda _: None)
+            self.assertEqual([row["markers"] for row in rows], [[marker]])
 
     def test_marker_ranges_preserve_nested_methods_and_leftovers(self):
         source = """
