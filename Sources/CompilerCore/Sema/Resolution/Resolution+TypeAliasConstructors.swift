@@ -39,16 +39,14 @@ extension OverloadResolver {
         for (index, target) in plan.aliasBoundTargets.enumerated() {
             guard let aliasIndex = target else { continue }
             let symbol = original.typeParameterSymbols[index]
-            let declaredBounds = (original.typeParameterUpperBoundsList.indices.contains(index)
-                ? original.typeParameterUpperBoundsList[index] : [])
+            let declaredBounds = original.upperBounds(at: index)
                 + sema.symbols.typeParameterUpperBounds(for: symbol)
             for bound in declaredBounds.map(specialize) where !bounds[aliasIndex].contains(bound) {
                 bounds[aliasIndex].append(bound)
             }
         }
         for index in plan.constructorIndices {
-            bounds.append(original.typeParameterUpperBoundsList.indices.contains(index)
-                ? original.typeParameterUpperBoundsList[index].map(specialize) : [])
+            bounds.append(original.upperBounds(at: index).map(specialize))
         }
         return FunctionSignature(
             receiverType: original.receiverType.map(specialize),
