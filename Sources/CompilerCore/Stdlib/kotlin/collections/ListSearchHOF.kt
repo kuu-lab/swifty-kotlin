@@ -5,34 +5,22 @@ import kotlin.internal.__kk_list_index_of
 import kotlin.internal.__kk_list_lastIndexOf
 
 public inline fun <T> List<T>.first(predicate: (T) -> Boolean): T {
-    var i = 0
-    val sz = size
-    while (i < sz) {
-        val element = this[i]
+    for (element in this) {
         if (predicate(element)) return element
-        i++
     }
     throw NoSuchElementException("Collection contains no element matching the predicate.")
 }
 
 public inline fun <T> List<T>.firstOrNull(predicate: (T) -> Boolean): T? {
-    var i = 0
-    val sz = size
-    while (i < sz) {
-        val element = this[i]
+    for (element in this) {
         if (predicate(element)) return element
-        i++
     }
     return null
 }
 
 public inline fun <T> List<T>.find(predicate: (T) -> Boolean): T? {
-    var i = 0
-    val sz = size
-    while (i < sz) {
-        val element = this[i]
+    for (element in this) {
         if (predicate(element)) return element
-        i++
     }
     return null
 }
@@ -89,9 +77,8 @@ public fun <@kotlin.internal.OnlyInputTypes T> List<T>.indexOf(element: T): Int 
 
 public inline fun <T> List<T>.indexOfFirst(predicate: (T) -> Boolean): Int {
     var i = 0
-    val sz = size
-    while (i < sz) {
-        if (predicate(this[i])) return i
+    for (element in this) {
+        if (predicate(element)) return i
         i++
     }
     return -1
