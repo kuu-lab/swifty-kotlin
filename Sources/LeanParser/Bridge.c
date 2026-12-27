@@ -155,7 +155,7 @@ int32_t kswiftk_lean_bridge_run_batch(uint32_t version, const uint64_t *input, s
     return run_lean_batch(version, input, input_count, output, output_capacity, written_count, compute);
 }
 
-int kswiftk_lean_parser_init(void) {
+static int initialize_parser_runtime(void) {
     lean_initialize_runtime_module();
     if (pthread_key_create(&thread_key, finalize_thread) != 0) {
         return 0;
@@ -338,6 +338,22 @@ int kswiftk_lean_parser_init(void) {
     }
     lean_io_mark_end_initialization();
     return ok;
+}
+
+// Publish both success and failure once. A failed Lean initialization may
+// leave partially initialized runtime/module state; do not retry it.
+static pthread_once_t parser_init_once = PTHREAD_ONCE_INIT;
+static int parser_init_status = 0;
+
+static void initialize_parser_once(void) {
+    parser_init_status = initialize_parser_runtime();
+}
+
+int kswiftk_lean_parser_init(void) {
+    if (pthread_once(&parser_init_once, initialize_parser_once) != 0) {
+        return 0;
+    }
+    return parser_init_status;
 }
 
 // Status: 0 = no value, 1 = value written, 2 = Lean thread unavailable.
@@ -952,8 +968,8 @@ uint64_t kswiftk_lean_parser_tailrec(const uint64_t *input, size_t input_count,
 
 size_t kswiftk_lean_parser_method_descriptor(const uint8_t *input, size_t length, size_t *ends) {
     if (!prepare_thread()) return SIZE_MAX;
-    lean_object *bytes = lean_alloc_sarray(1, length, length);
-    if (length) memcpy(lean_sarray_cptr(bytes), input, length);
+    lean_object *bytes = kswiftk_lean_bridge_copy_bytes(input, length);
+    if (bytes == NULL) return SIZE_MAX;
     lean_object *result = kswiftk_lean_method_descriptor_ends(bytes);
     size_t count = lean_array_size(result);
     if (count <= length) {

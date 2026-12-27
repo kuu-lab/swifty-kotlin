@@ -181,8 +181,3 @@ private final class JVMFrontendWork: @unchecked Sendable {
     init(context: CompilationContext) { self.context = context }
     func build() throws -> JVMProgram { try JVMProgramBuilder(context: context).build() }
 }
-
-struct JVMFrontendError: Error {
-    let message: String
-    var range: SourceRange? = nil
-}

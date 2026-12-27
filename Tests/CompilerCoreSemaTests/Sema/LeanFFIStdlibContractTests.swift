@@ -55,6 +55,21 @@ struct LeanFFITests {
     }
 
     @Test
+    func repeatedNativeInitializationIsIdempotent() throws {
+        // Resolve the C entry point itself, not the Swift bindings singleton.
+        // The bundle is already initialized by featureSymbol; every explicit
+        // call must return the same success status without reinitializing it.
+        let initialize = try #require(LeanParser.featureSymbol(
+            "kswiftk_lean_parser_init", as: LeanParser.Initialize.self
+        ))
+        for _ in 0 ..< 16 {
+            #expect(initialize() == 1)
+        }
+        // The ordinary per-thread preparation and Lean result remain usable.
+        #expect(try LeanParser.wasmBranchDepth(for: 7, in: [7]) == 0)
+    }
+
+    @Test
     func scalarPrimitiveTransport() {
         #expect(LeanJVMNumericConversion.narrowingOpcode(for: .byte) == 0x91)
         #expect(LeanJVMNumericConversion.narrowingOpcode(for: .int) == 0)
