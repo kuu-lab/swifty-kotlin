@@ -42,15 +42,8 @@ public fun <T> MutableList<T>.removeLastOrNull(): T? {
 // through MutableIterator.remove, matching the JDK implementation.
 @IgnorableReturnValue
 public fun <T> MutableCollection<T>.removeIf(predicate: (T) -> Boolean): Boolean {
-    var changed = false
-    val iterator = iterator()
-    while (iterator.hasNext()) {
-        if (predicate(iterator.next())) {
-            iterator.remove()
-            changed = true
-        }
-    }
-    return changed
+    val source: MutableIterable<T> = this
+    return source.removeAll(predicate)
 }
 
 public fun <T> MutableList<T>.replaceAll(transform: (T) -> T) {
