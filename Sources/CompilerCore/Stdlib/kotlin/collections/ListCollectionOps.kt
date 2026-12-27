@@ -82,9 +82,10 @@ public operator fun <T> Iterable<T>.minus(elements: Sequence<T>): List<T> {
 }
 
 public infix fun <T> Iterable<T>.intersect(other: Iterable<T>): Set<T> {
+    val membership = if (other is Collection<*>) other as Collection<T> else other.toList()
     val result = mutableSetOf<T>()
     for (element in this) {
-        if (listIterableContains(other, element)) result.add(element)
+        if (membership.contains(element)) result.add(element)
     }
     return result
 }
@@ -97,9 +98,10 @@ public infix fun <T> Iterable<T>.union(other: Iterable<T>): Set<T> {
 }
 
 public infix fun <T> Iterable<T>.subtract(other: Iterable<T>): Set<T> {
+    val membership = if (other is Collection<*>) other as Collection<T> else other.toList()
     val result = mutableSetOf<T>()
     for (element in this) {
-        if (!listIterableContains(other, element)) result.add(element)
+        if (!membership.contains(element)) result.add(element)
     }
     return result
 }
