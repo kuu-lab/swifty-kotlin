@@ -1052,13 +1052,7 @@ extension CallLowerer {
                     isSuperCall: isSuperCall,
                     qualifiedSuperType: qualifiedSuperType
                 ))
-                let continueLabel = driver.ctx.makeLoopLabel()
-                let rethrowLabel = driver.ctx.makeLoopLabel()
-                instructions.append(.jumpIfNotNull(value: thrownResult, target: rethrowLabel))
-                instructions.append(.jump(continueLabel))
-                instructions.append(.label(rethrowLabel))
-                instructions.append(.rethrow(value: thrownResult))
-                instructions.append(.label(continueLabel))
+                driver.ctx.emitRethrowIfThrown(thrownResult, into: &instructions)
                 return
             }
         }
@@ -1406,13 +1400,7 @@ extension CallLowerer {
             // exception sentinel instead of throwing. Inside a try this is a
             // no-op — the guarded copy+check already diverted on a throw.
             if let bridgeThrownResult {
-                let continueLabel = driver.ctx.makeLoopLabel()
-                let rethrowLabel = driver.ctx.makeLoopLabel()
-                instructions.append(.jumpIfNotNull(value: bridgeThrownResult, target: rethrowLabel))
-                instructions.append(.jump(continueLabel))
-                instructions.append(.label(rethrowLabel))
-                instructions.append(.rethrow(value: bridgeThrownResult))
-                instructions.append(.label(continueLabel))
+                driver.ctx.emitRethrowIfThrown(bridgeThrownResult, into: &instructions)
             }
             return
         }
@@ -1447,13 +1435,7 @@ extension CallLowerer {
         if let thrownResult,
            shouldRethrowThrownChannelResult(calleeName: loweredCallee, interner: interner)
         {
-            let continueLabel = driver.ctx.makeLoopLabel()
-            let rethrowLabel = driver.ctx.makeLoopLabel()
-            instructions.append(.jumpIfNotNull(value: thrownResult, target: rethrowLabel))
-            instructions.append(.jump(continueLabel))
-            instructions.append(.label(rethrowLabel))
-            instructions.append(.rethrow(value: thrownResult))
-            instructions.append(.label(continueLabel))
+            driver.ctx.emitRethrowIfThrown(thrownResult, into: &instructions)
         }
     }
 

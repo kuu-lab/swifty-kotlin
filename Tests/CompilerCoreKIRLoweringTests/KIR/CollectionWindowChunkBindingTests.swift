@@ -194,12 +194,30 @@ struct CollectionWindowedBindingTests {
             return
         }
         #expect(lowered == result)
-        #expect(instructions.contains { instruction in
+        let bridgeIndex = try #require(instructions.firstIndex { instruction in
             guard case let .call(nil, callee, args, returned, true, thrown?, _, _) = instruction else { return false }
             return fixture.interner.resolve(callee) == "__kk_list_windowed_transform"
                 && args.count == 6 && args.prefix(2).elementsEqual([loweredReceiver, loweredSize])
                 && returned == result && fixture.kirArena.exprType(thrown) == fixture.types.nullableAnyType
         })
+        guard case let .call(_, _, _, _, _, thrown?, _, _) = instructions[bridgeIndex] else {
+            Issue.record("Expected the checked windowed bridge")
+            return
+        }
+        let tail = Array(instructions.dropFirst(bridgeIndex + 1))
+        try #require(tail.count == 5)
+        guard case let .jumpIfNotNull(_, rethrowLabel) = tail[0],
+              case let .jump(continueLabel) = tail[1]
+        else {
+            Issue.record("Expected checked windowed continuation and rethrow labels")
+            return
+        }
+        #expect(tail == [
+            .jumpIfNotNull(value: thrown, target: rethrowLabel),
+            .jump(continueLabel), .label(rethrowLabel),
+            .rethrow(value: thrown), .label(continueLabel),
+        ])
+        #expect(rethrowLabel == continueLabel + 1)
     }
 }
 
@@ -253,22 +271,19 @@ struct ChunkedSizeCompatibilityTests {
         #expect(canThrow)
         let thrown = try #require(thrownOpt)
         #expect(fixture.kirArena.exprType(thrown) == fixture.types.nullableAnyType)
-        let jumpIndex = bridgeIndex + 1
-        try #require(instructions.indices.contains(jumpIndex))
-        guard case let .jumpIfNotNull(value, target) = instructions[jumpIndex] else {
+        let tail = Array(instructions.dropFirst(bridgeIndex + 1))
+        try #require(tail.count >= 5)
+        guard case let .jumpIfNotNull(_, rethrowLabel) = tail[0],
+              case let .jump(continueLabel) = tail[1]
+        else {
             Issue.record("The bridge must check the thrown slot immediately")
             return
         }
-        #expect(value == thrown)
-        let rethrowIndex = try #require(instructions.firstIndex { instruction in
-            guard case let .label(label) = instruction else { return false }
-            return label == target
-        }) + 1
-        try #require(instructions.indices.contains(rethrowIndex))
-        guard case let .rethrow(value) = instructions[rethrowIndex] else {
-            Issue.record("The exception branch must rethrow")
-            return
-        }
-        #expect(value == thrown)
+        #expect(Array(tail.prefix(5)) == [
+            .jumpIfNotNull(value: thrown, target: rethrowLabel),
+            .jump(continueLabel), .label(rethrowLabel),
+            .rethrow(value: thrown), .label(continueLabel),
+        ])
+        #expect(rethrowLabel == continueLabel + 1)
     }
 }
