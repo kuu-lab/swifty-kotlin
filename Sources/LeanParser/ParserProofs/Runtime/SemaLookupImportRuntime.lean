@@ -428,7 +428,7 @@ count followed by its UTF-8 bytes):
     hasExtensionReceiver, methodIsStatic, methodIsConstructor, methodIsSuspend
     owner, name
     anyVarargDeclarations
-  hasSourcePath, sourcePath
+  isTextOperationEligible
   hasReceiverReferenceName, receiverReferenceName
   receiverIsNullable
   functionName
@@ -497,8 +497,8 @@ def parseInput (bytes : ByteArray) : Option (Option LibraryFacts × Query × Lis
       let (facts, next) ← readLibraryFacts bytes afterEntry
       pure (some facts, next)
     else pure (none, afterEntry)
-  let (sourcePath, afterPath) ← readOptionalString bytes afterLibrary
-  let (receiverReferenceName, afterReceiverName) ← readOptionalString bytes afterPath
+  let (isTextOperationEligible, afterEligibility) ← readFlag bytes afterLibrary
+  let (receiverReferenceName, afterReceiverName) ← readOptionalString bytes afterEligibility
   let (receiverIsNullable, afterNullable) ← readFlag bytes afterReceiverName
   let (functionName, afterFunction) ← readString bytes afterNullable
   let (parameterCount, afterParameterCount) ← readU64 bytes afterFunction
@@ -506,7 +506,7 @@ def parseInput (bytes : ByteArray) : Option (Option LibraryFacts × Query × Lis
   let (operationCount, afterOperationCount) ← readU64 bytes afterDescriptors
   let (candidates, finish) ← readCandidates bytes afterOperationCount operationCount
   if finish == bytes.size then
-    some (libraryEntry, ⟨sourcePath, receiverReferenceName, receiverIsNullable,
+    some (libraryEntry, ⟨isTextOperationEligible, receiverReferenceName, receiverIsNullable,
       functionName, parameterDescriptors⟩, candidates)
   else none
 

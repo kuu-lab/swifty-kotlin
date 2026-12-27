@@ -10,8 +10,8 @@ mirrors the production ordering contract:
   1. Declarations win first: a text library entry is resolved before any
      operation scan, choosing either the `charIteratorNext` adaptation or the
      facade shape, and never falling through to the operation scan.
-  2. Without a library entry, only declarations inside `<kswiftk-jvm>/text`
-     sources participate, the receiver reference name must map to one of the
+  2. Without a library entry, only catalog-owned declarations explicitly
+     eligible for text operations participate, the receiver reference name must map to one of the
      known text receiver spellings, and the operation table is scanned in
      declaration order.
   3. An exact-parameter match anywhere in the table beats every trailing
@@ -36,11 +36,11 @@ structure LibraryFacts where
   anyVarargDeclarations : Bool
   deriving Repr
 
-/-- The non-library query: declaration-site path, receiver identity, the
+/-- The non-library query: catalog declaration eligibility, receiver identity, the
     referenced function name, and the descriptors of the supplied value
     parameters in order. -/
 structure Query where
-  sourcePath : Option String
+  isTextOperationEligible : Bool
   receiverReferenceName : Option String
   receiverIsNullable : Bool
   functionName : String
@@ -75,7 +75,6 @@ def adaptationCharIteratorNext := 1
 def adaptationOther := 2
 
 def textOwnerPrefix := "kotlin/text/"
-def textSourcePrefix := "<kswiftk-jvm>/text"
 
 /-- Receiver reference-name mapping: `CharArray` ignores nullability exactly
     like the production switch, while the two reference receivers spell their
@@ -148,21 +147,18 @@ def selectTarget (libraryEntry : Option LibraryFacts) (query : Query) (candidate
   match libraryEntry with
   | some facts => selectLibrary facts
   | none =>
-    match query.sourcePath with
-    | none => .none
-    | some path =>
-      if !textSourcePrefix.isPrefixOf path then
-        .none
-      else
-        match query.receiverReferenceName with
+    if !query.isTextOperationEligible then
+      .none
+    else
+      match query.receiverReferenceName with
+      | none => .none
+      | some referenceName =>
+        match receiverNameOf referenceName query.receiverIsNullable with
         | none => .none
-        | some referenceName =>
-          match receiverNameOf referenceName query.receiverIsNullable with
+        | some receiver =>
+          match selectOperation candidates query.functionName receiver query.parameterDescriptors with
+          | some index => .operation index
           | none => .none
-          | some receiver =>
-            match selectOperation candidates query.functionName receiver query.parameterDescriptors with
-            | some index => .operation index
-            | none => .none
 
 -- Scan ordering lemmas
 
@@ -343,21 +339,19 @@ theorem library_entry_never_scans_operations
     selectTarget (some facts) query candidates = selectLibrary facts := rfl
 
 theorem full_operation_selection
-    (query : Query) (path referenceName receiver : String)
+    (query : Query) (referenceName receiver : String)
     (candidates : List Candidate) (index : Nat)
-    (hSource : query.sourcePath = some path)
-    (hPrefix : textSourcePrefix.isPrefixOf path = true)
+    (hSource : query.isTextOperationEligible = true)
     (hRef : query.receiverReferenceName = some referenceName)
     (hRecv : receiverNameOf referenceName query.receiverIsNullable = some receiver)
     (hOp : selectOperation candidates query.functionName receiver query.parameterDescriptors = some index) :
     selectTarget none query candidates = .operation index := by
-  simp [selectTarget, hSource, hPrefix, hRef, hRecv, hOp]
+  simp [selectTarget, hSource, hRef, hRecv, hOp]
 
 theorem foreign_source_rejects
-    (query : Query) (path : String) (candidates : List Candidate)
-    (hSource : query.sourcePath = some path)
-    (hNotPrefix : textSourcePrefix.isPrefixOf path = false) :
+    (query : Query) (candidates : List Candidate)
+    (hSource : query.isTextOperationEligible = false) :
     selectTarget none query candidates = .none := by
-  simp [selectTarget, hSource, hNotPrefix]
+  simp [selectTarget, hSource]
 
 end ParserProofs.TextReferenceSelection

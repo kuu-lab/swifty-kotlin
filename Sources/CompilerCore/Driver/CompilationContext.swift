@@ -21,6 +21,8 @@ public final class CompilationContext: @unchecked Sendable {
     var stdlibSemaSnapshot: StdlibSemaSnapshot?
     var jvmImports: JVMClasspathIndex?
     var jvmClasspathArchiveCache: JVMClasspathArchiveCache?
+    /// Injected JVM declarations eligible for the legacy text operation planner.
+    package var jvmTextOperationFallbackFiles: Set<FileID> = []
     var jvmStdlibDeclarationFiles: Set<FileID> = []
     /// Manifest-owned JVM facade for each injected common producer file.
     var jvmStdlibProducerFacades: [FileID: String] = [:]
