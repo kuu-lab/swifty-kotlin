@@ -559,7 +559,18 @@ extension WasmRuntimeHelpers {
             emitHelperCall(&code, ctx: ctx, "__kk_wasm_char_to_string", 1)
             code.elseBranch()
             emitLoadAt(&code, baseLocal: 0, byteOffset: slot)
-            code.i64Const(1)
+            code.localGet(t)
+            code.i64Const(stableNominalTypeID("kotlin.ranges.IntRange"))
+            code.op(WasmOpcode.i64Eq)
+            code.localGet(t)
+            code.i64Const(stableNominalTypeID("kotlin.ranges.IntProgression"))
+            code.op(WasmOpcode.i64Eq)
+            code.op(WasmOpcode.i32Or)
+            code.openIf(result: .i64)
+            code.i64Const(14) // raw signed Int endpoint
+            code.elseBranch()
+            code.i64Const(1) // retain the existing Long representation
+            code.end()
             emitHelperCall(&code, ctx: ctx, "kk_any_to_string", 2)
             code.end()
         }
@@ -608,7 +619,26 @@ extension WasmRuntimeHelpers {
         code.elseBranch()
         emitLoadAt(&code, baseLocal: 0, byteOffset: 32)
         code.end()
+        // The progression flag is dead after entering this branch. Reuse
+        // its local for the magnitude, retaining the old route for a raw
+        // out-of-contract Int.MIN_VALUE step (magnitude > Int.MAX_VALUE).
+        code.localTee(progression)
+        code.localGet(t)
+        code.i64Const(stableNominalTypeID("kotlin.ranges.IntProgression"))
+        code.op(WasmOpcode.i64Eq)
+        code.localGet(t)
+        code.i64Const(stableNominalTypeID("kotlin.ranges.CharProgression"))
+        code.op(WasmOpcode.i64Eq)
+        code.op(WasmOpcode.i32Or)
+        code.localGet(progression)
+        code.i64Const(Int64(Int32.max))
+        code.op(WasmOpcode.i64LeU)
+        code.op(WasmOpcode.i32And)
+        code.openIf(result: .i64)
+        code.i64Const(14) // raw signed Int step magnitude
+        code.elseBranch()
         code.i64Const(1)
+        code.end()
         emitHelperCall(&code, ctx: ctx, "kk_any_to_string", 2)
         emitHelperCall(&code, ctx: ctx, "__kk_string_concat_flat", 2)
         code.localSet(res)
