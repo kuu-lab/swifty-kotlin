@@ -2,6 +2,7 @@
 """Focused regression tests: exact Git snapshot, conservative classification, receipts."""
 import copy
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -778,6 +779,53 @@ runKotlinExecutable()
         escaped = run(valid.replace('"stock_version":', '"stock_\\u0076ersion":', 1))
         self.assertEqual(escaped.returncode, 0, escaped.stderr)
         self.assertEqual(escaped.stdout, normal.stdout)
+
+    def test_cli_receipts_require_regular_file(self):
+        row = self.rows(self.audit())["literal"]
+        receipt = self.receipt(row)
+        script = Path(__file__).with_name("inventory_executable_tests.py")
+        def run(path):
+            try:
+                return subprocess.run(
+                    [sys.executable, str(script), "--repo", str(self.repo),
+                     "--ref", self.pin, "--receipts", str(path)],
+                    capture_output=True, text=True, check=False, timeout=5)
+            except subprocess.TimeoutExpired:
+                self.fail("inventory blocked reading a non-regular receipt")
+
+        valid = self.repo / "valid-receipt.json"
+        valid.write_text(json.dumps([receipt]), encoding="utf-8")
+        normal = run(valid)
+        self.assertEqual(normal.returncode, 0, normal.stderr)
+        self.assertEqual(json.loads(normal.stdout), self.audit([receipt]))
+        linked = self.repo / "linked-receipt.json"
+        linked.symlink_to(valid)
+        linked_result = run(linked)
+        self.assertEqual((linked_result.returncode, linked_result.stdout), (0, normal.stdout))
+
+        malformed = self.repo / "malformed-receipt.json"
+        malformed.write_text("{", encoding="utf-8")
+        for path, diagnostic in (
+            (self.repo / "missing-receipt.json", "No such file or directory"),
+            (self.repo, "Is a directory"),
+            (malformed, "JSONDecodeError"),
+        ):
+            result = run(path)
+            self.assertEqual(result.returncode, 1, result.stderr)
+            self.assertEqual(result.stdout, "")
+            self.assertIn(diagnostic, result.stderr)
+
+        fifo = self.repo / "receipt.fifo"
+        os.mkfifo(fifo)
+        fifo_link = self.repo / "linked-receipt.fifo"
+        fifo_link.symlink_to(fifo)
+        for path in (fifo, fifo_link):
+            result = run(path)
+            self.assertEqual(result.returncode, 2, result.stderr)
+            self.assertEqual(result.stdout, "")
+            self.assertIn("receipts must be a regular file", result.stderr)
+        restored = run(valid)
+        self.assertEqual((restored.returncode, restored.stdout), (0, normal.stdout))
 
     def test_receipt_wrong_type_lane_retains_row(self):
         row = self.rows(self.audit())["literal"]
