@@ -30,10 +30,11 @@ extension JVMClasspathIndex {
             parameters: androidx.glance.action.ActionParameters = null!!
         ): androidx.glance.action.Action = null!!
         """
-        glanceActivityFile = ctx.sourceManager.addFile(
+        let file = ctx.sourceManager.addFile(
             path: "<kswiftk-jvm-import>/glance-start-activity.kt",
             contents: Data(source.utf8), origin: .residualStdlib
         )
+        setPluginFile(file, for: GlancePlugin.syntheticFileKey)
     }
 }
 
@@ -41,7 +42,7 @@ extension JVMFunctionBuilder {
     func importedGlanceActivityAction(
         _ binding: CallBinding, args: [CallArgument], id: ExprID
     ) throws -> JVMIntrinsicResult? {
-        guard let imports = context.jvmImports, let file = imports.glanceActivityFile,
+        guard let imports = context.jvmImports, let file = imports.pluginFile(for: GlancePlugin.syntheticFileKey),
               program.sema.symbols.symbol(binding.chosenCallee)?.declSite?.start.file == file,
               let action = imports.glanceActivityAction else { return nil }
         let type = binding.substitutedTypeArguments.first.map { program.specialized($0) }

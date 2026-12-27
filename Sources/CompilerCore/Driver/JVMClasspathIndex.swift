@@ -25,8 +25,15 @@ final class JVMClasspathIndex {
     var composeStaticContracts: [FileID: (method: JVMForeignMethod, composable: JVMCompose.ImportedCall?)] = [:]
     var importedComposeCalls: [SymbolID: JVMCompose.ImportedCall] = [:]
     var importedComposableSymbols: Set<SymbolID> = []
-    var glanceActivityFile: FileID?
-    var oneTimeWorkRequestBuilderFile: FileID?
+    private var pluginFileState: [JVMPluginFileStateKey: FileID] = [:]
+
+    func pluginFile(for key: JVMPluginFileStateKey) -> FileID? {
+        pluginFileState[key]
+    }
+
+    func setPluginFile(_ file: FileID, for key: JVMPluginFileStateKey) {
+        pluginFileState[key] = file
+    }
     var contextServiceFile: FileID?
     var hiltViewModelFile: FileID?
     var activityViewModelFile: FileID?

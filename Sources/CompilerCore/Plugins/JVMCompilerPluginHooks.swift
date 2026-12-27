@@ -33,6 +33,13 @@ struct JVMClasspathSuperclassRewriteRule: Equatable, Sendable {
     let typeArguments: [String]
 }
 
+/// A plugin-owned synthetic source slot. The state value is always a FileID,
+/// local to one JVMClasspathIndex and never shared across compilations.
+struct JVMPluginFileStateKey: Hashable, Sendable {
+    let pluginID: String
+    let declaration: String
+}
+
 /// Only the two migrated framework exclusions and superclass rewrites are dispatched here. Keep this
 /// independent of the dynamic plugin registry until classpath hook lifecycle
 /// integration can preserve its existing authorization and per-context state.
