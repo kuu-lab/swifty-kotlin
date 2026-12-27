@@ -8,6 +8,89 @@ import Testing
 
 extension RuntimeNetworkTests {
     @Test
+    func fileURLRequiresRegularFileAndPreservesReadsAndEOF() throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try fm.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: root) }
+        let file = root.appendingPathComponent("regular file")
+        let payload = Array([65, 0, 255].prefix(min(3, defaultMaxResponseBodyBytes)))
+        try Data(payload.map { UInt8($0) }).write(to: file)
+        let link = root.appendingPathComponent("regular link")
+        try fm.createSymbolicLink(at: link, withDestinationURL: file)
+        for url in [file, link] {
+            var thrown = 0
+            let raw = runtimeString(url.absoluteString)
+            let connection = __kk_net_url_connection_new(raw)
+            __kk_net_url_connection_connect(connection, runtimeString(""), 0, 0, &thrown)
+            #expect(thrown == 0)
+            #expect(__kk_net_url_connection_header_long(connection, runtimeString("content-length")) == payload.count)
+            let stream = __kk_net_url_connection_input_stream(connection, &thrown)
+            #expect(stream != 0 && thrown == 0)
+            for byte in payload {
+                #expect(__kk_input_stream_read(stream, &thrown) == byte)
+                #expect(thrown == 0)
+            }
+            #expect(__kk_input_stream_read(stream, &thrown) == -1)
+            #expect(thrown == 0)
+        }
+
+        // /dev/null is a harmless non-regular file even if the check regresses.
+        for url in [root, URL(fileURLWithPath: "/dev/null")] {
+            var thrown = 0
+            #expect(__kk_net_url_open_stream(runtimeString(url.absoluteString), &thrown) == 0)
+            #expect(runtimeThrowableBox(from: thrown)?.exceptionFQName == "java.io.IOException")
+            #expect(runtimeThrowableBox(from: thrown)?.message?.contains("regular file") == true)
+        }
+    }
+
+    @Test
+    func fileURLAndURLConnectionRequestBodyRejectOverLimit() throws {
+        let limit = defaultMaxResponseBodyBytes
+        // Avoid allocating a custom, unusually large environment limit in this test.
+        guard limit <= 10 * 1024 * 1024 else { return }
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try fm.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: root) }
+        let exact = root.appendingPathComponent("exact")
+        let oversized = root.appendingPathComponent("oversized")
+        for (url, size) in [(exact, limit), (oversized, limit + 1)] {
+            try Data().write(to: url)
+            let handle = try FileHandle(forWritingTo: url)
+            defer { try? handle.close() }
+            try handle.truncate(atOffset: UInt64(size))
+        }
+        var thrown = 0
+        let stream = __kk_net_url_open_stream(runtimeString(exact.absoluteString), &thrown)
+        #expect(stream != 0 && thrown == 0)
+        #expect(__kk_input_stream_skip(stream, limit, &thrown) == limit)
+        #expect(__kk_input_stream_read(stream, &thrown) == -1)
+        #expect(thrown == 0)
+        #expect(__kk_net_url_open_stream(runtimeString(oversized.absoluteString), &thrown) == 0)
+        #expect(runtimeThrowableBox(from: thrown)?.exceptionFQName == "java.io.IOException")
+        #expect(runtimeThrowableBox(from: thrown)?.message?.contains("size exceeds limit") == true)
+
+        let connection = __kk_net_url_connection_new(runtimeString("http://localhost/"))
+        let outputRaw = __kk_net_url_connection_output_stream(connection, &thrown)
+        #expect(thrown == 0)
+        let pointer = try #require(UnsafeMutableRawPointer(bitPattern: outputRaw))
+        let output = try #require(tryCast(pointer, to: RuntimeOutputStreamBox.self))
+        // Fill incrementally, then reject an actual ABI write without adding bytes.
+        let first = limit / 2
+        try output.write(Data(repeating: 65, count: first))
+        try output.write(Data(repeating: 66, count: limit - first))
+        let single = RuntimeArrayBox(length: 1)
+        single.elements = [67]
+        let singleRaw = registerRuntimeObject(single)
+        _ = __kk_output_stream_write_range(outputRaw, singleRaw, 0, 1, &thrown)
+        #expect(runtimeThrowableBox(from: thrown)?.exceptionFQName == "java.io.IOException")
+        #expect(runtimeThrowableBox(from: thrown)?.message?.contains("size exceeds limit") == true)
+        // A zero-byte write still succeeds: the failed write did not extend the buffer.
+        try output.write(Data())
+    }
+
+    @Test
     func urlConnectionHonorsRedirectPolicy() throws {
         let server = try HTTPTestServer()
         defer { server.stop() }
