@@ -338,44 +338,6 @@ public operator fun <T> Sequence<T>.plus(elements: Array<out T>): Sequence<T> {
     }
 }
 
-private fun <T> Sequence<T>.minusRemoving(toRemove: List<T>): Sequence<T> {
-    val source = this
-    return object : Sequence<T> {
-        override fun iterator(): Iterator<T> = object : Iterator<T> {
-            val sourceIterator = source.iterator()
-            var nextState = -2
-            var nextItem: T? = null
-
-            fun compute() {
-                if (nextState == 0 || nextState == -1) return
-                while (sourceIterator.hasNext()) {
-                    val item = sourceIterator.next()
-                    if (toRemove.none { it == item }) {
-                        nextItem = item
-                        nextState = 0
-                        return
-                    }
-                }
-                nextState = -1
-            }
-
-            override fun hasNext(): Boolean {
-                compute()
-                return nextState == 0
-            }
-
-            override fun next(): T {
-                if (!hasNext()) throw NoSuchElementException()
-                nextState = -2
-                @Suppress("UNCHECKED_CAST")
-                val result = nextItem as T
-                nextItem = null
-                return result
-            }
-        }
-    }
-}
-
 public operator fun <T> Sequence<T>.minus(element: T): Sequence<T> {
     val source = this
     return object : Sequence<T> {
