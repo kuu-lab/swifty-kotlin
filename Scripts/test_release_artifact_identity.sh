@@ -62,6 +62,78 @@ reject "${verify[@]}" --run-id 124
 reject "${verify[@]}" --run-attempt 3
 receipt="$tmp/download/kswiftc-release.tar.zst.identity.json"
 cp "$receipt" "$tmp/receipt"
+# The content identity is typed JSON, not Python's loose numeric equality.
+# Preserve archive-only verification's existing optional identity scope.
+for field in archive.bytes payload.compiler.bytes payload.native_stdlib.files \
+    payload.wasm32_wasi_stdlib.directories producer_environment.llvm_library.bytes \
+    payload.stdlib_resources.files:bool payload.native_stdlib.directories:bool; do
+    cp "$tmp/receipt" "$receipt"
+    python3 - "$receipt" "$field" <<'PY'
+import json, sys
+from pathlib import Path
+p = Path(sys.argv[1])
+data = json.loads(p.read_text())
+path, _, kind = sys.argv[2].partition(":")
+obj = data
+parts = path.split(".")
+for name in parts[:-1]:
+    obj = obj[name]
+value = obj[parts[-1]]
+assert type(value) is int
+if kind == "bool":
+    assert value in (0, 1)
+    obj[parts[-1]] = bool(value)
+else:
+    obj[parts[-1]] = float(value)
+p.write_text(json.dumps(data))
+PY
+    case "$field" in
+        archive.*)
+            reject "${verify[@]}"
+            grep -F 'release archive bytes differ from receipt' "$tmp/out"
+            ;;
+        payload.*)
+            "${verify[@]}" "${environment[@]}"
+            reject "${verify[@]}" "${payload[@]}"
+            grep -F 'extracted compiler, resources or stdlib identity differs' "$tmp/out"
+            ;;
+        producer_environment.*)
+            "${verify[@]}" "${payload[@]}"
+            reject "${verify[@]}" "${environment[@]}"
+            grep -F 'current toolchain/host identity differs from producer' "$tmp/out"
+            ;;
+    esac
+done
+cp "$tmp/receipt" "$receipt"
+# Dictionary serialization order does not change the identity.
+python3 - "$receipt" <<'PY'
+import json, sys
+from pathlib import Path
+def reverse_objects(value):
+    if isinstance(value, dict):
+        return {key: reverse_objects(part) for key, part in reversed(list(value.items()))}
+    if isinstance(value, list):
+        return [reverse_objects(part) for part in value]
+    return value
+p = Path(sys.argv[1])
+p.write_text(json.dumps(reverse_objects(json.loads(p.read_text()))))
+PY
+"${verify[@]}" "${payload[@]}" "${environment[@]}"
+cp "$tmp/receipt" "$receipt"
+python3 -B - "$script_dir" <<'PY'
+import sys
+sys.path.insert(0, sys.argv[1])
+from release_artifact_identity import same_identity
+actual = {"nested": {"values": [1, "two"]}, "flag": False}
+assert same_identity({"flag": False, "nested": {"values": [1, "two"]}}, actual)
+assert not same_identity({"flag": False, "nested": {"values": ["two", 1]}}, actual)
+assert not same_identity({"flag": False, "nested": {"values": [1, "two", 3]}}, actual)
+assert not same_identity({"flag": 0, "nested": {"values": [1, "two"]}}, actual)
+assert not same_identity({"flag": False, "nested": {"values": [1.0, "two"]}}, actual)
+assert not same_identity({"flag": False, "nested": {"values": [1, "two"], "extra": None}}, actual)
+PY
+echo "PASS type-exact compared identities with unchanged optional verification scope"
+
 python3 - "$receipt" <<'EOF'
 import json, sys
 from pathlib import Path
