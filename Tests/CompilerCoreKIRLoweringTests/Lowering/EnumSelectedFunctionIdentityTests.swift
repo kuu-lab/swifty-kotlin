@@ -54,4 +54,51 @@ struct EnumSelectedFunctionIdentityTests {
         try EnumNameAccessLoweringPass().run(module: module, ctx: passContext)
         try checkSelectedCalls()
     }
+
+    @Test
+    func enumGlobalsKeepExistingSlotsAndAppendInNominalEntryOrder() throws {
+        let (sema, symbols, types, interner) = makeSemaModule()
+        let arena = KIRArena()
+        func enumWithEntries(_ name: String, names: [String]) -> (SymbolID, [SymbolID]) {
+            let enumName = interner.intern(name)
+            let owner = symbols.define(kind: .enumClass, name: enumName, fqName: [enumName],
+                                       declSite: nil, visibility: .public, flags: [])
+            let enumType = types.make(.classType(ClassType(classSymbol: owner)))
+            let entries = names.map { name in
+                let nameID = interner.intern(name)
+                let field = symbols.define(kind: .field, name: nameID, fqName: [enumName, nameID],
+                                           declSite: nil, visibility: .public, flags: [.static])
+                symbols.setParentSymbol(owner, for: field)
+                symbols.setPropertyType(enumType, for: field)
+                return field
+            }
+            return (owner, entries)
+        }
+        let (zulu, zuluEntries) = enumWithEntries("Zulu", names: ["One", "Two"])
+        let (alpha, alphaEntries) = enumWithEntries("Alpha", names: ["One", "Two"])
+        let otherName = interner.intern("SealedBetween")
+        let other = symbols.define(kind: .class, name: otherName, fqName: [otherName],
+                                   declSite: nil, visibility: .public, flags: [.sealedType])
+        let globalName = interner.intern("unrelatedGlobal")
+        let unrelated = symbols.define(kind: .field, name: globalName, fqName: [globalName],
+                                       declSite: nil, visibility: .private, flags: [.static])
+        let existingEntry = zuluEntries[0]
+        _ = arena.appendDecl(.global(KIRGlobal(symbol: unrelated, type: types.stringType, isThreadLocal: true)))
+        _ = arena.appendDecl(.nominalType(KIRNominalType(symbol: zulu)))
+        _ = arena.appendDecl(.global(KIRGlobal(symbol: existingEntry, type: types.intType)))
+        _ = arena.appendDecl(.nominalType(KIRNominalType(symbol: other)))
+        _ = arena.appendDecl(.nominalType(KIRNominalType(symbol: alpha)))
+        let module = KIRModule(files: [], arena: arena)
+        try DataEnumSealedSynthesisPass().run(module: module, ctx: makeKIRContext(interner: interner, sema: sema))
+
+        let globals = arena.declarations.compactMap { declaration -> KIRGlobal? in
+            guard case let .global(global) = declaration else { return nil }
+            return global
+        }
+        #expect(globals.map(\.symbol) == [unrelated] + zuluEntries + alphaEntries)
+        #expect(globals.first?.type == types.stringType)
+        #expect(globals.first?.isThreadLocal == true)
+        #expect(globals.dropFirst().allSatisfy { $0.type == types.intType && !$0.isThreadLocal })
+    }
+
 }

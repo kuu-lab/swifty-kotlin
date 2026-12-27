@@ -897,21 +897,25 @@ extension DataEnumSealedSynthesisPass {
         module: KIRModule,
         sema: SemaModule,
         existingFunctionSymbols: Set<SymbolID>,
+        globalInventory: inout EnumGlobalInventory,
         interner: StringInterner
     ) {
         let intType = sema.types.make(.primitive(.int, .nonNull))
-        var existingGlobalSymbols = Set(module.arena.declarations.compactMap { decl -> SymbolID? in
-            guard case let .global(global) = decl else {
-                return nil
+        // The arena appends declarations or replaces existing functions only.
+        // Previously scanned globals remain valid across nominal synthesis.
+        let end = module.arena.declarations.count
+        for declaration in module.arena.declarations[globalInventory.scannedDeclarationCount..<end] {
+            if case let .global(global) = declaration {
+                globalInventory.symbols.insert(global.symbol)
             }
-            return global.symbol
-        })
+        }
+        globalInventory.scannedDeclarationCount = end
 
         for entry in entries {
             // swiftlint:disable:next for_where
-            if !existingGlobalSymbols.contains(entry.id) {
+            if !globalInventory.symbols.contains(entry.id) {
                 _ = module.arena.appendDecl(.global(KIRGlobal(symbol: entry.id, type: intType)))
-                existingGlobalSymbols.insert(entry.id)
+                globalInventory.symbols.insert(entry.id)
             }
         }
 

@@ -4,6 +4,8 @@ final class DataEnumSealedSynthesisPass: LoweringPass {
     static let requiredStage: KIRStage = .propertyLowered
     static let producedStage: KIRStage = .propertyLowered
 
+    typealias EnumGlobalInventory = (symbols: Set<SymbolID>, scannedDeclarationCount: Int)
+
     func run(module: KIRModule, ctx: KIRContext) throws {
         module.arena.transformFunctions { function in
             var updated = function
@@ -43,6 +45,7 @@ final class DataEnumSealedSynthesisPass: LoweringPass {
         }
 
         var enumStaticInitCallees: [(name: InternedString, symbol: SymbolID, owner: SymbolID)] = []
+        var enumGlobalInventory: EnumGlobalInventory = ([], 0)
 
         for nominalSymbolID in nominalSymbols {
             guard let nominalSymbol = sema.symbols.symbol(nominalSymbolID) else {
@@ -57,7 +60,8 @@ final class DataEnumSealedSynthesisPass: LoweringPass {
                 synthesizeEnumHelpers(
                     nominalSymbol: nominalSymbol, intType: intType,
                     module: module, sema: sema,
-                    existingFunctionSymbols: existingFunctionSymbols, ctx: ctx
+                    existingFunctionSymbols: existingFunctionSymbols,
+                    globalInventory: &enumGlobalInventory, ctx: ctx
                 )
                 let initName = ctx.interner.intern("__enum_static_init_\(ctx.interner.resolve(nominalSymbol.name))")
                 if let initSymbol = sema.symbols.lookup(fqName: nominalSymbol.fqName + [initName]) {
@@ -494,6 +498,7 @@ final class DataEnumSealedSynthesisPass: LoweringPass {
         module: KIRModule,
         sema: SemaModule,
         existingFunctionSymbols: Set<SymbolID>,
+        globalInventory: inout EnumGlobalInventory,
         ctx: KIRContext
     ) {
         let entries = enumEntrySymbols(owner: nominalSymbol, symbols: sema.symbols)
@@ -577,6 +582,7 @@ final class DataEnumSealedSynthesisPass: LoweringPass {
             module: module,
             sema: sema,
             existingFunctionSymbols: existingFunctionSymbols,
+            globalInventory: &globalInventory,
             interner: ctx.interner
         )
     }
