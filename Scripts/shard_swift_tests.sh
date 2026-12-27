@@ -500,10 +500,18 @@ echo "shard_swift_tests.sh: found $total candidate suite/class names with estima
 
 declare -a own_types=()
 if (( total > 0 )); then
+    # Every suite has positive weight (the one-unit floor above). Until
+    # each active shard has a suite, the lowest-index empty shard wins.
+    # Shards beyond the number of suites therefore cannot receive any
+    # work; keep their original indices but never allocate/scan their loads.
+    active_shards="$shard_count"
+    if (( active_shards > total )); then
+        active_shards="$total"
+    fi
     if ! assigned_types="$(
         printf '%s\n' "${all_type_records[@]}" \
             | sort -t $'\t' -k2,2nr -k1,1 \
-            | awk -F '\t' -v requested_index="$shard_index" -v shard_total="$shard_count" '
+            | awk -F '\t' -v requested_index="$shard_index" -v shard_total="$active_shards" '
                 BEGIN {
                     for (i = 0; i < shard_total; i++) {
                         loads[i] = 0
