@@ -4696,6 +4696,70 @@ private fun caseDeclaredMapToList() {
             println(trace.toString())
         }
     }
+
+    for (count in listOf(0, 1, 2)) {
+        for (failure in listOf("", "H2", "N2", "K1", "V1")) {
+            val backing = linkedMapOf<Int, String?>()
+            for (key in 1..count) backing[key] = if (key == 1) null else "two"
+            val trace = mutableListOf<String>()
+            val observed: Map<Int, String?> = object : Map<Int, String?> by backing {
+                override val entries: Set<Map.Entry<Int, String?>>
+                    get() {
+                        trace.add("E")
+                        return object : Set<Map.Entry<Int, String?>> by backing.entries {
+                            override fun iterator(): Iterator<Map.Entry<Int, String?>> {
+                                trace.add("I")
+                                val iterator = backing.entries.iterator()
+                                var probes = 0
+                                var pulled = 0
+                                fun event(label: String) {
+                                    trace.add(label)
+                                    if (label == failure) error(label)
+                                }
+                                return object : Iterator<Map.Entry<Int, String?>> {
+                                    override fun hasNext(): Boolean {
+                                        probes++
+                                        event("H$probes")
+                                        return iterator.hasNext()
+                                    }
+                                    override fun next(): Map.Entry<Int, String?> {
+                                        pulled++
+                                        val position = pulled
+                                        event("N$position")
+                                        val entry = iterator.next()
+                                        return object : Map.Entry<Int, String?> {
+                                            override val key: Int get() { event("K$position"); return entry.key }
+                                            override val value: String? get() { event("V$position"); return entry.value }
+                                            override fun equals(other: Any?): Boolean = entry == other
+                                            override fun hashCode(): Int = entry.hashCode()
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+            }
+            try {
+                val result: List<Pair<Int, String?>> = observed.toList()
+                if (count > 0) backing[1] = "changed"
+                println(result)
+                if (count == 1) {
+                    fun addOutcome(values: List<Pair<Int, String?>>): String {
+                        return try {
+                            (values as MutableList<Pair<Int, String?>>).add(9 to "extra")
+                            "added"
+                        } catch (_: UnsupportedOperationException) { "unsupported" }
+                        catch (_: ClassCastException) { "cast" }
+                    }
+                    println(addOutcome(result) == addOutcome(listOf(1 to null)))
+                }
+            } catch (e: IllegalStateException) {
+                println(e.message)
+            }
+            // Larger allocation/size probing remains a separate verification scope.
+            println("map-tolist-cursor:$count:$failure:$trace")
+        }
+    }
     println(lexicalMapToListControl(input))
     println(listOf(2, 7).toList())
 }
