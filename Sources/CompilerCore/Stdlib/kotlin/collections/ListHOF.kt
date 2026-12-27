@@ -26,7 +26,7 @@ public fun <T, R, C : MutableCollection<R>> List<T>.mapIndexedTo(destination: C,
     return destination
 }
 
-public fun <T, R : Any> List<T>.mapIndexedNotNull(transform: (Int, T) -> R?): List<R> {
+public inline fun <T, R : Any> List<T>.mapIndexedNotNull(transform: (Int, T) -> R?): List<R> {
     val result = mutableListOf<R>()
     var index = 0
     for (element in this) {
@@ -38,7 +38,7 @@ public fun <T, R : Any> List<T>.mapIndexedNotNull(transform: (Int, T) -> R?): Li
     return result
 }
 
-public fun <T, R : Any, C : MutableCollection<R>> List<T>.mapIndexedNotNullTo(destination: C, transform: (Int, T) -> R?): C {
+public inline fun <T, R : Any, C : MutableCollection<R>> List<T>.mapIndexedNotNullTo(destination: C, transform: (Int, T) -> R?): C {
     var index = 0
     for (element in this) {
         val i = checkIndexOverflow(index)
@@ -58,7 +58,7 @@ public inline fun <T, R : Any> List<T>.mapNotNull(transform: (T) -> R?): List<R>
     return result
 }
 
-public fun <T, R : Any, C : MutableCollection<R>> List<T>.mapNotNullTo(destination: C, transform: (T) -> R?): C {
+public inline fun <T, R : Any, C : MutableCollection<R>> List<T>.mapNotNullTo(destination: C, transform: (T) -> R?): C {
     for (element in this) {
         val item = transform(element)
         if (item != null) destination.add(item)
