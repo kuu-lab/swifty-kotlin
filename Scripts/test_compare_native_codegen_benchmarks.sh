@@ -91,6 +91,55 @@ assert report["top_level_phase_seconds"]["Codegen"]["serial"] == 9
 assert "nested overlap" not in report["top_level_phase_seconds"]
 assert report["top_level_phase_seconds"]["TOTAL"]["capped"] == 7.8
 
+# The single-pair comparator must enforce the finalized/unchanged-input
+# contract already enforced by the aggregate consumer. Existing legacy
+# receipts omit these fields; valid explicit values are equivalent.
+for side in ("serial", "capped"):
+    for key, value in (("receipt_stage", "started"), ("receipt_stage", None),
+                       ("input_identity_unchanged", False), ("input_identity_unchanged", None),
+                       ("input_identity_unchanged", 1)):
+        first, second = copy.deepcopy(baseline), copy.deepcopy(candidate)
+        (first if side == "serial" else second)[key] = value
+        write(before, first, summary(9000))
+        write(after, second, summary(7000))
+        rejected = run()
+        assert rejected.returncode != 0 and rejected.stdout == "", (side, key, value, rejected.stdout)
+        assert "incomplete or changed-input producer receipt" in rejected.stderr, rejected.stderr
+
+for first, second in (
+    (dict(baseline, receipt_stage="finalized", input_identity_unchanged=True), candidate),
+    (baseline, dict(candidate, receipt_stage="finalized", input_identity_unchanged=True)),
+    (dict(baseline, receipt_stage="finalized", input_identity_unchanged=True),
+     dict(candidate, receipt_stage="finalized", input_identity_unchanged=True)),
+):
+    write(before, first, summary(9000))
+    write(after, second, summary(7000))
+    accepted = run()
+    assert accepted.returncode == 0 and json.loads(accepted.stdout) == report, accepted.stderr
+
+# If a contradictory receipt also violates an existing checker, retain
+# that earlier diagnostic rather than moving the new guard ahead of it.
+first = dict(baseline, wall_seconds=1e-300, receipt_stage="started")
+second = dict(candidate, wall_seconds=1e300, input_identity_unchanged=False)
+write(before, first, summary(9000))
+write(after, second, summary(7000))
+rejected = run()
+assert rejected.returncode != 0 and rejected.stdout == ""
+assert "non-finite benchmark change percentage: wall_seconds" in rejected.stderr, rejected.stderr
+write(before, dict(baseline, receipt_stage="started"), summary(9000) + summary(9000))
+write(after, candidate, summary(7000))
+rejected = run()
+assert rejected.returncode != 0 and rejected.stdout == ""
+assert "expected exactly one phase summary" in rejected.stderr, rejected.stderr
+write(before, baseline, summary(9000))
+write(after, dict(candidate, input_identity_unchanged=False, opt="O2"), summary(7000))
+rejected = run()
+assert rejected.returncode != 0 and rejected.stdout == ""
+assert "argv, artifact, or fresh cache disagree" in rejected.stderr, rejected.stderr
+write(before, baseline, summary(9000))
+write(after, candidate, summary(7000))
+print("PASS explicit finalization and unchanged-input controls, legacy defaults and error priority")
+
 # Finite operands can overflow either division or percentage multiplication.
 for first, second in [(1e-300, 1e300), (1.0, 1e307)]:
     modified_before, modified_after = copy.deepcopy(baseline), copy.deepcopy(candidate)
