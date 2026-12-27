@@ -3,6 +3,71 @@
 import Testing
 @testable import CompilerTestSupport
 
+@Suite
+struct SyntheticDataMemberSelectionTests {
+    @Test(arguments: [false, true])
+    func syntheticDataMemberLookupKeepsFirstFlaggedDeclaration(existingToString: Bool) throws {
+        let fixture = makeKIRDirectLoweringFixture()
+        let arena = fixture.kirArena
+        let module = KIRModule(files: [], arena: arena)
+        let marker = defineSemanticSymbol(in: fixture, kind: .interface, fqName: ["pkg", "Marker"])
+        var expected: [SymbolID] = []
+        var preservedBody: [KIRInstruction] = []
+        var preserved: SymbolID?
+        for (name, flags, members) in [
+            ("Data", SymbolFlags.dataType, ["copy", "hashCode", "toString", "equals"]),
+            ("Value", SymbolFlags.valueType, ["toString", "equals", "hashCode"]),
+        ] {
+            let owner = defineSemanticSymbol(in: fixture, kind: .class, fqName: ["pkg", name], flags: flags)
+            if flags.contains(.valueType) {
+                fixture.symbols.setValueClassUnderlyingType(fixture.types.intType, for: owner)
+                fixture.symbols.setDirectSupertypes([marker], for: owner)
+            }
+            _ = arena.appendDecl(.nominalType(KIRNominalType(symbol: owner)))
+            for member in members {
+                let path = ["pkg", name, member]
+                let ordinary = defineSemanticSymbol(in: fixture, kind: .function, fqName: path)
+                let selected = defineSemanticSymbol(in: fixture, kind: .function, fqName: path, flags: [.synthetic])
+                let later = defineSemanticSymbol(in: fixture, kind: .function, fqName: path, flags: [.synthetic])
+                try #require(Set([ordinary, selected, later]).count == 3)
+                if existingToString && name == "Data" && member == "toString" {
+                    preserved = selected
+                    let text = fixture.interner.intern("existing")
+                    let result = arena.appendExpr(.stringLiteral(text), type: fixture.types.stringType)
+                    preservedBody = [.constValue(result: result, value: .stringLiteral(text)), .returnValue(result)]
+                    let receiverType = fixture.types.make(.classType(ClassType(classSymbol: owner)))
+                    let receiver = defineSemanticSymbol(in: fixture, kind: .valueParameter, fqName: path + ["self"])
+                    fixture.symbols.setFunctionSignature(FunctionSignature(
+                        receiverType: receiverType, parameterTypes: [], returnType: fixture.types.stringType
+                    ), for: selected)
+                    _ = arena.appendDecl(.function(KIRFunction(
+                        symbol: selected, name: fixture.interner.intern(member),
+                        params: [KIRParameter(symbol: receiver, type: receiverType)],
+                        returnType: fixture.types.stringType, body: preservedBody, isSuspend: false, isInline: false
+                    )))
+                } else {
+                    expected.append(selected)
+                }
+            }
+        }
+        let ordinaryOnly = defineSemanticSymbol(in: fixture, kind: .class, fqName: ["pkg", "OrdinaryOnly"], flags: [.dataType])
+        _ = arena.appendDecl(.nominalType(KIRNominalType(symbol: ordinaryOnly)))
+        for member in ["copy", "hashCode", "toString", "equals"] {
+            _ = defineSemanticSymbol(in: fixture, kind: .function, fqName: ["pkg", "OrdinaryOnly", member])
+        }
+
+        try DataEnumSealedSynthesisPass().run(module: module, ctx: makeKIRContext(
+            moduleName: "SyntheticMemberSelection", interner: fixture.interner, sema: fixture.sema
+        ))
+        let functions = arena.declarations.compactMap(\.function)
+        if let preserved {
+            #expect(functions.first?.symbol == preserved)
+            #expect(functions.first?.body == preservedBody)
+        }
+        #expect(functions.map(\.symbol) == (preserved.map { [$0] } ?? []) + expected)
+    }
+}
+
 extension LoweringPassRegressionTests {
 
     @Test
