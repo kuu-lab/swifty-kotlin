@@ -24,6 +24,43 @@ struct DeclarationInvalidationLeanTests {
         ])
         #expect(new.invalidated(since: old) == ["a", "b"])
     }
+
+    @Test
+    func sortedEncodingHandlesMixedNamesSharedHashesAndInsertionOrders() {
+        let oldUnits = [
+            unit("α", "shared", "a-body"),
+            unit("β", "shared", "b-body", references: ["α", "external😀"]),
+            unit("γ", "c-signature", "c-body", references: ["β"]),
+            unit("删", "removed", "shared"),
+            unit("依存", "shared", "shared", references: ["删"]),
+            unit("body😀", "body-signature", "old-body"),
+            unit("bodyCaller", "shared", "shared", references: ["body😀"]),
+        ]
+        let newUnits = [
+            unit("α", "changed", "a-body"),
+            oldUnits[1], oldUnits[2], oldUnits[4],
+            unit("body😀", "body-signature", "new-body"),
+            oldUnits[6], unit("added", "shared", "shared", references: ["outside"]),
+        ]
+        let expected: Set<String> = ["α", "β", "依存", "body😀", "added"]
+        func orderings(_ units: [DeclarationUnit]) -> [[DeclarationUnit]] {
+            [units, Array(units.reversed()), Array(units.dropFirst()) + Array(units.prefix(1))]
+        }
+        for oldOrder in orderings(oldUnits) {
+            for newOrder in orderings(newUnits) {
+                let old = DeclarationDependencyGraph(units: oldOrder)
+                let new = DeclarationDependencyGraph(units: newOrder)
+                #expect(new.invalidated(since: old) == expected)
+                #expect(new.invalidated(since: new).isEmpty)
+            }
+        }
+
+        // Existing last-unit-wins semantics survive duplicate declaration IDs.
+        let duplicate = unit("α", "discarded", "discarded")
+        let old = DeclarationDependencyGraph(units: [duplicate] + oldUnits)
+        let new = DeclarationDependencyGraph(units: newUnits)
+        #expect(new.invalidated(since: old) == expected)
+    }
 }
 
 @Suite

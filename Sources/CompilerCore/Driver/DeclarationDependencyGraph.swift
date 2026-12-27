@@ -47,27 +47,18 @@ public struct DeclarationDependencyGraph: Equatable, Codable, Sendable {
 
     private func leanInvalidated(since previous: DeclarationDependencyGraph) -> Set<String>? {
         var declarationNames = Set(units.keys).union(previous.units.keys)
-        for unit in units.values { declarationNames.formUnion(unit.references) }
-        for unit in previous.units.values { declarationNames.formUnion(unit.references) }
-        let orderedDeclarationNames = declarationNames.sorted()
-        var declarationIDs: [String: Int] = [:]
-        for (index, name) in orderedDeclarationNames.enumerated() {
-            declarationIDs[name] = index
-        }
-
         var hashNames = Set<String>()
-        for unit in units.values {
-            hashNames.insert(unit.signatureHash)
-            hashNames.insert(unit.bodyHash)
+        for graphUnits in [units, previous.units] {
+            for unit in graphUnits.values {
+                declarationNames.formUnion(unit.references)
+                hashNames.insert(unit.signatureHash)
+                hashNames.insert(unit.bodyHash)
+            }
         }
-        for unit in previous.units.values {
-            hashNames.insert(unit.signatureHash)
-            hashNames.insert(unit.bodyHash)
-        }
-        var hashIDs: [String: Int] = [:]
-        for (index, name) in hashNames.sorted().enumerated() {
-            hashIDs[name] = index
-        }
+        let orderedDeclarationNames = declarationNames.sorted()
+        let orderedHashNames = hashNames.sorted()
+        let declarationIDs = Dictionary(uniqueKeysWithValues: zip(orderedDeclarationNames, orderedDeclarationNames.indices))
+        let hashIDs = Dictionary(uniqueKeysWithValues: zip(orderedHashNames, orderedHashNames.indices))
 
         func appendUnits(_ graphUnits: [String: DeclarationUnit], to input: inout [UInt64]) {
             for name in orderedDeclarationNames {
