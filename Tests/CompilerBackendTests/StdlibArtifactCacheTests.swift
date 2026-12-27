@@ -705,7 +705,10 @@ struct StdlibArtifactCacheTests {
         let keyDirectory = URL(fileURLWithPath: artifact).deletingLastPathComponent()
         for directory in [cache, cacheRoot, stdlibRoot, keyDirectory] {
             let attributes = try fm.attributesOfItem(atPath: directory.path)
-            #expect((attributes[.posixPermissions] as? NSNumber)?.intValue == 0o700)
+            let mode = try #require((attributes[.posixPermissions] as? NSNumber)?.intValue)
+            // A restrictive umask may remove owner bits, but must not grant
+            // any access to group/other. Successful cache use is tested above.
+            #expect(mode & 0o077 == 0)
         }
 
         // Reject an insecure existing ancestor before entering the builder.
@@ -736,7 +739,8 @@ struct StdlibArtifactCacheTests {
         #expect(try resolve(cache) == artifact)
         #expect(builds == 1)
         let lockAttributes = try fm.attributesOfItem(atPath: lock.path)
-        #expect((lockAttributes[.posixPermissions] as? NSNumber)?.intValue == 0o600)
+        let lockMode = try #require((lockAttributes[.posixPermissions] as? NSNumber)?.intValue)
+        #expect(lockMode & 0o177 == 0)
     }
 
     @Test

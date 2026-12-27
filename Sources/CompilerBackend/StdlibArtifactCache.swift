@@ -617,8 +617,8 @@ public enum StdlibArtifactCache {
         var info = stat()
         if lstat(directory.path, &info) != 0 {
             guard errno == ENOENT else { throw Error.insecureCacheDirectory(path: directory.path) }
-            // Existing safe cache directories are not chmod'ed. New directories
-            // are private from creation, independent of the process umask.
+            // Existing safe cache directories are not chmod'ed. Request a
+            // private mode for new directories; the umask may further restrict it.
             try fileManager.createDirectory(
                 at: directory, withIntermediateDirectories: true,
                 attributes: [.posixPermissions: 0o700]
