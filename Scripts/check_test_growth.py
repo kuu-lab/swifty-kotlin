@@ -82,7 +82,9 @@ def stdlib_opt_in_count(text):
     # Removing text cannot introduce a colon required by the marker.
     if ":" not in text:
         return 0
-    code = re.sub(r'"(?:[^"\\]|\\.)*"|//.*$', "", text)
+    code = text
+    if '"' in text or "//" in text:
+        code = re.sub(r'"(?:[^"\\]|\\.)*"|//.*$', "", text)
     return len(STDLIB_OPT_IN.findall(code))
 
 

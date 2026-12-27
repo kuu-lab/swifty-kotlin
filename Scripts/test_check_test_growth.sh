@@ -160,3 +160,32 @@ for line, expected in (
     assert growth.stdlib_opt_in_count(line) == expected, line
 print("PASS colon-free opt-in checks skip regex while preserving string-removal semantics")
 PY
+
+# The stripping expression only starts with literal " or //, so ordinary
+# colon-bearing lines have nothing to strip. Preserve concatenation whenever
+# an opener is present, even if the original marker is split by quoted text.
+python3 -B - "$scripts" <<'PY'
+import sys
+from unittest.mock import patch
+
+sys.path.insert(0, sys.argv[1])
+import check_test_growth as growth
+
+with patch.object(growth.re, "sub", wraps=growth.re.sub) as strip:
+    for line, expected in (
+        ("includeStdlib: true", 1), ("let item: Int = 1", 0),
+        ("includeStdlib: true; includeStdlib: true", 2),
+        ("π: includeStdlib: true / x", 1),
+    ):
+        assert growth.stdlib_opt_in_count(line) == expected, line
+    assert strip.call_count == 0, strip.call_count
+    for line, expected in (
+        ('include""Stdlib: true', 1), ('includeStdlib: t""rue', 1),
+        ('"includeStdlib: true"', 0), ('// includeStdlib: true', 0),
+        ('"unfinished includeStdlib: true', 1),
+        ("includeStdlib: true // ignored", 1),
+    ):
+        assert growth.stdlib_opt_in_count(line) == expected, line
+    assert strip.call_count == 6, strip.call_count
+print("PASS ordinary colon-bearing opt-in checks skip identity stripping")
+PY
