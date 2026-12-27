@@ -624,12 +624,7 @@ extension WasmRuntimeHelpers {
     /// native identityHashCode ABI additionally maps both null representations
     /// to zero. No heap-address guessing or structural hashing is needed.
     static func emitNativeIdentityHashBody(_ code: inout WasmCode) {
-        code.localGet(0)
-        code.op(WasmOpcode.i64Eqz)
-        code.localGet(0)
-        code.i64Const(L.nullSentinel)
-        code.op(WasmOpcode.i64Eq)
-        code.op(WasmOpcode.i32Or)
+        emitIsNullish(&code, local: 0)
         code.openIf(result: .i64)
         code.i64Const(0)
         code.elseBranch()

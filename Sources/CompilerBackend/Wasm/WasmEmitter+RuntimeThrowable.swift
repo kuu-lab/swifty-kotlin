@@ -144,12 +144,7 @@ extension WasmRuntimeHelpers {
     // properties use the canonical null sentinel at the ABI boundary.
     // Preserve a real empty String and every non-null cause unchanged.
     private static func emitNullableThrowableField(_ code: inout WasmCode, offset: Int64) {
-        code.localGet(0)
-        code.op(WasmOpcode.i64Eqz)
-        code.localGet(0)
-        code.i64Const(L.nullSentinel)
-        code.op(WasmOpcode.i64Eq)
-        code.op(WasmOpcode.i32Or)
+        emitIsNullish(&code, local: 0)
         code.openIf(result: .i64)
         code.i64Const(L.nullSentinel)
         code.elseBranch()
