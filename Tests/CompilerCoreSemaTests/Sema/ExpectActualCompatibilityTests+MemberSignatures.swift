@@ -79,22 +79,26 @@ extension ExpectActualCompatibilityTests {
                 """
                 expect class Container<A> {
                     fun <T : A> A.choose(item: T): T
+                    fun <T : A> shape(block: (Container<T>, Container<in T>, Container<*>, T) -> Container<out T>): Unit
                 }
                 """,
                 """
                 actual class Container<B> {
                     actual fun <U : B> B.choose(item: U): U = item
+                    actual fun <U : B> shape(block: (Container<U>, Container<in U>, Container<*>, U) -> Container<out U>): Unit {}
                 }
                 """,
             ],
             includeStdlib: false
         )
         let sema = try #require(ctx.sema)
-        let path = ["Container", "choose"].map { ctx.interner.intern($0) }
-        let declarations = sema.symbols.lookupAll(fqName: path).compactMap { sema.symbols.symbol($0) }
-        let expected = try #require(declarations.first { $0.flags.contains(.expectDeclaration) })
-        let actual = try #require(declarations.first { $0.flags.contains(.actualDeclaration) })
-        #expect(sema.symbols.actualSymbol(for: expected.id) == actual.id)
+        for method in ["choose", "shape"] {
+            let path = ["Container", method].map { ctx.interner.intern($0) }
+            let declarations = sema.symbols.lookupAll(fqName: path).compactMap { sema.symbols.symbol($0) }
+            let expected = try #require(declarations.first { $0.flags.contains(.expectDeclaration) })
+            let actual = try #require(declarations.first { $0.flags.contains(.actualDeclaration) })
+            #expect(sema.symbols.actualSymbol(for: expected.id) == actual.id)
+        }
     }
 
     @Test func leanFunctionSignatureRejectsDifferentSecondaryUpperBound() throws {
