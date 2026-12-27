@@ -944,7 +944,7 @@ extension BuildASTPhase.ExpressionParser {
             words.append(forHeaderTokenWord(tokens[cursor]))
             cursor += 1
         }
-        return LeanParser.forHeaderBoundary([UInt64(words.count)] + words)
+        return LeanParser.forHeaderBoundary(tokens: words)
     }
 
     private func consumeForHeaderTokens(count: Int) -> [Token] {
