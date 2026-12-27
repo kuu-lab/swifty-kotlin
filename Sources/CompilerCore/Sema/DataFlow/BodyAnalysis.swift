@@ -363,6 +363,7 @@ extension DataFlowSemaPhase {
                     // KClass is invariant. Preserve every use-site projection
                     // in the nominal representation; the dedicated type only
                     // represents an invariant argument.
+                    let argumentType: TypeID
                     if let firstArg = resolvedArgs.first {
                         switch firstArg {
                         case .star, .in, .out:
@@ -371,21 +372,11 @@ extension DataFlowSemaPhase {
                                 args: resolvedArgs,
                                 nullability: nullability
                             )))
-                        case .invariant:
-                            break
-                        }
-                    }
-                    let argumentType: TypeID = if let firstArg = resolvedArgs.first {
-                        switch firstArg {
-                        case let .invariant(t):
-                            t
-                        case .star:
-                            types.anyType
-                        case let .out(t), let .in(t):
-                            t
+                        case let .invariant(type):
+                            argumentType = type
                         }
                     } else {
-                        types.anyType
+                        argumentType = types.anyType
                     }
                     return types.makeKClassType(argument: argumentType, nullability: nullability)
                 }
@@ -1341,7 +1332,6 @@ extension DataFlowSemaPhase {
             typeID,
             argSubstitution: argSubstitution,
             types: types,
-            symbols: symbols,
             recursionDepth: recursionDepth,
             diagnostics: diagnostics
         )
@@ -1351,7 +1341,6 @@ extension DataFlowSemaPhase {
         _ typeID: TypeID,
         argSubstitution: [SymbolID: TypeArg],
         types: TypeSystem,
-        symbols: SymbolTable,
         recursionDepth: Int = 0,
         diagnostics: DiagnosticEngine? = nil
     ) -> TypeID {
@@ -1387,7 +1376,6 @@ extension DataFlowSemaPhase {
                     arg,
                     argSubstitution: argSubstitution,
                     types: types,
-                    symbols: symbols,
                     recursionDepth: recursionDepth + 1,
                     diagnostics: diagnostics
                 )
@@ -1397,7 +1385,6 @@ extension DataFlowSemaPhase {
                     arg,
                     argSubstitution: argSubstitution,
                     types: types,
-                    symbols: symbols,
                     recursionDepth: recursionDepth + 1,
                     diagnostics: diagnostics
                 )
@@ -1410,19 +1397,18 @@ extension DataFlowSemaPhase {
             )))
         case let .functionType(ft):
             let newContextReceivers = ft.contextReceivers.map {
-                applySubstitutionAtInputPosition($0, argSubstitution: argSubstitution, types: types, symbols: symbols, recursionDepth: recursionDepth + 1, diagnostics: diagnostics)
+                applySubstitutionAtInputPosition($0, argSubstitution: argSubstitution, types: types, recursionDepth: recursionDepth + 1, diagnostics: diagnostics)
             }
             let newReceiver = ft.receiver.map {
-                applySubstitutionAtInputPosition($0, argSubstitution: argSubstitution, types: types, symbols: symbols, recursionDepth: recursionDepth + 1, diagnostics: diagnostics)
+                applySubstitutionAtInputPosition($0, argSubstitution: argSubstitution, types: types, recursionDepth: recursionDepth + 1, diagnostics: diagnostics)
             }
             let newParams = ft.params.map {
-                applySubstitutionAtInputPosition($0, argSubstitution: argSubstitution, types: types, symbols: symbols, recursionDepth: recursionDepth + 1, diagnostics: diagnostics)
+                applySubstitutionAtInputPosition($0, argSubstitution: argSubstitution, types: types, recursionDepth: recursionDepth + 1, diagnostics: diagnostics)
             }
             let newReturn = applySubstitution(
                 ft.returnType,
                 argSubstitution: argSubstitution,
                 types: types,
-                symbols: symbols,
                 recursionDepth: recursionDepth + 1,
                 diagnostics: diagnostics
             )
@@ -1432,7 +1418,6 @@ extension DataFlowSemaPhase {
                 kc.argument,
                 argSubstitution: argSubstitution,
                 types: types,
-                symbols: symbols,
                 recursionDepth: recursionDepth + 1,
                 diagnostics: diagnostics
             )
@@ -1442,7 +1427,7 @@ extension DataFlowSemaPhase {
             return typeID
         case let .intersection(parts):
             let newParts = parts.map {
-                applySubstitution($0, argSubstitution: argSubstitution, types: types, symbols: symbols, recursionDepth: recursionDepth + 1, diagnostics: diagnostics)
+                applySubstitution($0, argSubstitution: argSubstitution, types: types, recursionDepth: recursionDepth + 1, diagnostics: diagnostics)
             }
             return types.make(.intersection(newParts))
         }
@@ -1455,7 +1440,6 @@ extension DataFlowSemaPhase {
         _ typeID: TypeID,
         argSubstitution: [SymbolID: TypeArg],
         types: TypeSystem,
-        symbols: SymbolTable,
         recursionDepth: Int,
         diagnostics: DiagnosticEngine?
     ) -> TypeID {
@@ -1468,7 +1452,6 @@ extension DataFlowSemaPhase {
             typeID,
             argSubstitution: argSubstitution,
             types: types,
-            symbols: symbols,
             recursionDepth: recursionDepth,
             diagnostics: diagnostics
         )
@@ -1478,7 +1461,6 @@ extension DataFlowSemaPhase {
         _ arg: TypeArg,
         argSubstitution: [SymbolID: TypeArg],
         types: TypeSystem,
-        symbols: SymbolTable,
         recursionDepth: Int = 0,
         diagnostics: DiagnosticEngine? = nil
     ) -> TypeArg {
@@ -1498,7 +1480,6 @@ extension DataFlowSemaPhase {
                 inner,
                 argSubstitution: argSubstitution,
                 types: types,
-                symbols: symbols,
                 recursionDepth: recursionDepth + 1,
                 diagnostics: diagnostics
             ))
@@ -1518,7 +1499,6 @@ extension DataFlowSemaPhase {
                 inner,
                 argSubstitution: argSubstitution,
                 types: types,
-                symbols: symbols,
                 recursionDepth: recursionDepth + 1,
                 diagnostics: diagnostics
             ))
