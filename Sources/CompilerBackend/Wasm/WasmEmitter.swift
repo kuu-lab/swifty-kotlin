@@ -1133,24 +1133,26 @@ final class WasmModuleContext {
         case stub(String)
     }
 
+    private func addWASIImport(
+        _ name: String, params: [WasmValType], results: [WasmValType] = [.i32]
+    ) -> Int {
+        module.addImportFunction(
+            module: "wasi_snapshot_preview1",
+            name: name,
+            type: WasmFuncType(params: params, results: results)
+        )
+    }
+
     func wasmImportFDWrite() -> Int {
         if fdWriteImport < 0 {
-            fdWriteImport = module.addImportFunction(
-                module: "wasi_snapshot_preview1",
-                name: "fd_write",
-                type: WasmFuncType(params: [.i32, .i32, .i32, .i32], results: [.i32])
-            )
+            fdWriteImport = addWASIImport("fd_write", params: [.i32, .i32, .i32, .i32])
         }
         return fdWriteImport
     }
 
     func wasmImportProcExit() -> Int {
         if procExitImport < 0 {
-            procExitImport = module.addImportFunction(
-                module: "wasi_snapshot_preview1",
-                name: "proc_exit",
-                type: WasmFuncType(params: [.i32], results: [])
-            )
+            procExitImport = addWASIImport("proc_exit", params: [.i32], results: [])
         }
         return procExitImport
     }
@@ -1191,32 +1193,16 @@ final class WasmModuleContext {
         let readName = WasmRuntimeHelpers.wasiReadBridge
         let used = usedRuntimeBridges(in: clockNames.union([randomName, closeName, readName]))
         if !used.isDisjoint(with: clockNames) {
-            clockTimeGetImport = module.addImportFunction(
-                module: "wasi_snapshot_preview1",
-                name: "clock_time_get",
-                type: WasmFuncType(params: [.i32, .i64, .i32], results: [.i32])
-            )
+            clockTimeGetImport = addWASIImport("clock_time_get", params: [.i32, .i64, .i32])
         }
         if used.contains(randomName) {
-            randomGetImport = module.addImportFunction(
-                module: "wasi_snapshot_preview1",
-                name: "random_get",
-                type: WasmFuncType(params: [.i32, .i32], results: [.i32])
-            )
+            randomGetImport = addWASIImport("random_get", params: [.i32, .i32])
         }
         if used.contains(closeName) {
-            fdCloseImport = module.addImportFunction(
-                module: "wasi_snapshot_preview1",
-                name: "fd_close",
-                type: WasmFuncType(params: [.i32], results: [.i32])
-            )
+            fdCloseImport = addWASIImport("fd_close", params: [.i32])
         }
         if used.contains(readName) {
-            fdReadImport = module.addImportFunction(
-                module: "wasi_snapshot_preview1",
-                name: "fd_read",
-                type: WasmFuncType(params: [.i32, .i32, .i32, .i32], results: [.i32])
-            )
+            fdReadImport = addWASIImport("fd_read", params: [.i32, .i32, .i32, .i32])
         }
     }
 
@@ -1332,11 +1318,9 @@ final class WasmModuleContext {
             // example, WASI console output in a non-WASI module). Report the
             // same zero-return fallback as an unrecognized runtime callee.
             recordStub(name, argumentCount: argumentCount, reason: failureReason)
-            var body = WasmCode()
-            body.u(0)
-            body.i64Const(0)
-            body.op(WasmOpcode.end)
-            module.setBody(body.bytes, forFunctionIndex: index)
+            var code = WasmCode()
+            code.i64Const(0)
+            module.setBody(WasmRuntimeHelpers.finish(code: &code, extraLocals: 0), forFunctionIndex: index)
         }
         return index
     }
@@ -1357,11 +1341,7 @@ final class WasmModuleContext {
         recordStub(name, argumentCount: argumentCount, reason: reason)
         var code = WasmCode()
         code.i64Const(0)
-        var body = WasmCode()
-        body.u(0)
-        body.bytes.append(contentsOf: code.bytes)
-        body.op(WasmOpcode.end)
-        module.setBody(body.bytes, forFunctionIndex: index)
+        module.setBody(WasmRuntimeHelpers.finish(code: &code, extraLocals: 0), forFunctionIndex: index)
         return index
     }
 }
@@ -1411,7 +1391,6 @@ public struct WasmEmitter {
         _ = ctx.module.tableSlot(forFunction: dispatchErrorIndex)
 
         var ambiguous: Set<String> = []
-        var aritySeen: Set<String> = []
         for function in functions {
             let index = ctx.module.addFunction(
                 type: .i64Signature(function.params.count),
@@ -1427,10 +1406,9 @@ public struct WasmEmitter {
                 lookupKeys.append("\(linkName)/\(function.params.count)")
             }
             for key in lookupKeys {
-                if aritySeen.contains(key) {
+                if ctx.functionIndexByNameArity[key] != nil {
                     ambiguous.insert(key)
                 } else {
-                    aritySeen.insert(key)
                     ctx.functionIndexByNameArity[key] = index
                 }
             }
@@ -1586,17 +1564,12 @@ public struct WasmEmitter {
         }
         code.op(WasmOpcode.unreachable)
         code.end()
-        var body = WasmCode()
-        body.u(1)
-        body.u(1)
-        body.op(WasmValType.i64.rawValue)
-        body.bytes.append(contentsOf: code.bytes)
-        body.op(WasmOpcode.end)
+        let body = WasmRuntimeHelpers.finish(code: &code, extraLocals: 1)
         let index = ctx.module.addFunction(
             type: WasmFuncType(params: [], results: []),
             name: "$__kk_wasm_start"
         )
-        ctx.module.setBody(body.bytes, forFunctionIndex: index)
+        ctx.module.setBody(body, forFunctionIndex: index)
         ctx.module.addExport(name: exportName, kind: .function, index: index)
     }
 }
