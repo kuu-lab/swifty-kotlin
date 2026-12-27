@@ -23,7 +23,7 @@ extension CallLowerer {
         let addCallee = interner.intern("kk_op_add")
         let unboxIntCallee = ABILoweringPass.primitiveUnboxingCallee(for: .int, interner: interner)
 
-        let countExpr = driver.lowerExpr(
+        let rawCountExpr = driver.lowerExpr(
             args[0].expr,
             ast: ast,
             sema: sema,
@@ -32,6 +32,39 @@ extension CallLowerer {
             propertyConstantInitializers: propertyConstantInitializers,
             instructions: &instructions
         )
+        let actionExprNode = ast.arena.expr(args[1].expr)
+        let countExpr: KIRExprID
+        let evaluatedAction: KIRExprID?
+        if case .lambdaLiteral = actionExprNode {
+            countExpr = rawCountExpr
+            evaluatedAction = nil
+        } else {
+            // Nonliteral action expressions are call arguments, evaluated
+            // once even when repeat's body never executes.
+            if !sema.symbols.isRecordingOverloadReads,
+               needsEvaluationOrderFreeze(args[0].expr, ast: ast, sema: sema),
+               expressionMayMutateState(args[1].expr, ast: ast),
+               sema.bindings.exprTypes[args[0].expr] == intType,
+               arena.exprType(rawCountExpr) == intType,
+               driver.ctx.callableValueInfo(for: rawCountExpr) == nil,
+               arena.callableValueInfo(for: rawCountExpr) == nil,
+               arena.platformNullAssertMessages[rawCountExpr] == nil,
+               !driver.ctx.runtimeCoroutineScopeReceiverExprIDs.contains(rawCountExpr)
+            {
+                countExpr = freezeEvaluationOrderOperand(rawCountExpr, arena: arena, instructions: &instructions)
+            } else {
+                countExpr = rawCountExpr
+            }
+            evaluatedAction = driver.lowerExpr(
+                args[1].expr,
+                ast: ast,
+                sema: sema,
+                arena: arena,
+                interner: interner,
+                propertyConstantInitializers: propertyConstantInitializers,
+                instructions: &instructions
+            )
+        }
         let indexExpr = arena.appendTemporary(type: intType)
         let oneExpr = arena.appendExpr(.intLiteral(1), type: intType)
         let falseExpr = arena.appendExpr(.boolLiteral(false), type: boolType)
@@ -48,7 +81,7 @@ extension CallLowerer {
         instructions.append(.call(callee: lessThanCallee, arguments: [indexExpr, countExpr], result: conditionExpr, canThrow: true))
         instructions.append(.jumpIfEqual(lhs: conditionExpr, rhs: falseExpr, target: exitLabel))
 
-        if let actionExprNode = ast.arena.expr(args[1].expr),
+        if let actionExprNode,
            case let .lambdaLiteral(_, bodyExpr, lambdaLabel, _) = actionExprNode
         {
             // Inline repeat's lambda body so suspend calls inside the loop body
@@ -79,16 +112,7 @@ extension CallLowerer {
             } else {
                 driver.ctx.clearLocalValue(for: lambdaParamSymbol)
             }
-        } else {
-            let actionExpr = driver.lowerExpr(
-                args[1].expr,
-                ast: ast,
-                sema: sema,
-                arena: arena,
-                interner: interner,
-                propertyConstantInitializers: propertyConstantInitializers,
-                instructions: &instructions
-            )
+        } else if let actionExpr = evaluatedAction {
             if let callableInfo = driver.ctx.callableValueInfo(for: actionExpr) {
                 let actionResult = arena.appendTemporary(type: unitType)
                 instructions.append(.call(
