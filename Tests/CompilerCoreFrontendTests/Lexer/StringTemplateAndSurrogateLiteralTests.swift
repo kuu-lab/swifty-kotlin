@@ -263,6 +263,21 @@ struct TemplateQuotedLiteralLeanTests {
         checkDepthDiagnostic(lexer, start: opening.utf8.count)
     }
 
+    @Test(arguments: [false, true], [false, true])
+    func regularStringFinalEscapeDoesNotReplay(multiDollar: Bool, closed: Bool) {
+        let opener = multiDollar ? "$$\"" : "\""
+        let body = closed ? "é\\n" : "é\\"
+        let source = opener + body + (closed ? "\"" : "")
+        let lexer = makeRecoveryLexer(source, start: 0)
+        let quote: TokenKind = multiDollar ? .multiDollarStringQuote(dollarCount: 2) : .stringQuote
+        let tokens = lexer.lexAll()
+        #expect(tokens.map(\.kind) == [quote, .stringSegment(lexer.interner.intern(body))] + (closed ? [quote, .eof] : [.eof]))
+        #expect(tokens.dropFirst().first?.range == lexer.makeRange(start: opener.utf8.count, end: opener.utf8.count + body.utf8.count))
+        #expect(lexer.offset == source.utf8.count)
+        #expect(lexer.diagnostics.diagnostics.map(\.code) == (closed ? [] : ["KSWIFTK-LEX-0002", "KSWIFTK-LEX-0002"]))
+        #expect(lexer.diagnostics.diagnostics.map(\.primaryRange) == (closed ? [] : [lexer.makeRange(start: source.utf8.count - 1, end: source.utf8.count), lexer.makeRange(start: 0, end: source.utf8.count)]))
+    }
+
     private func makeRecoveryLexer(_ source: String, start: Int) -> KotlinLexer {
         let lexer = KotlinLexer(
             file: file, source: Data(source.utf8), interner: StringInterner(), diagnostics: DiagnosticEngine()

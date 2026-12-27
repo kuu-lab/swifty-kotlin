@@ -190,6 +190,7 @@ extension KotlinLexer {
             range: makeRange(start: start, end: byteCount())
         )
         appendSegment(to: &tokens, from: segmentStart, to: byteCount(), leadingTrivia: [])
+        offset = byteCount()
         return tokens
     }
 
@@ -592,6 +593,7 @@ extension KotlinLexer {
             range: makeRange(start: start, end: byteCount())
         )
         appendSegment(to: &tokens, from: segmentStart, to: byteCount(), leadingTrivia: [])
+        offset = byteCount()
         return tokens
     }
 
