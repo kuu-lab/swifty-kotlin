@@ -5,6 +5,66 @@ import Testing
 
 extension TypeSystemTests {
     @Test
+    func samSubtypePreservesProjectionBindingsAndCompleteSignatureEligibility() {
+        let types = TypeSystem()
+        let symbols = SymbolTable()
+        let interner = StringInterner()
+        types.symbolTable = symbols
+        let ownerName = interner.intern("Mapper")
+        let owner = symbols.define(
+            kind: .interface, name: ownerName, fqName: [ownerName],
+            declSite: nil, visibility: .public, flags: .funInterface
+        )
+        func child(_ name: String, kind: SymbolKind, flags: SymbolFlags = []) -> SymbolID {
+            let id = interner.intern(name)
+            let symbol = symbols.define(
+                kind: kind, name: id, fqName: [ownerName, id],
+                declSite: nil, visibility: .public, flags: flags
+            )
+            symbols.setParentSymbol(owner, for: symbol)
+            return symbol
+        }
+        let parameter = child("T", kind: .typeParameter)
+        let parameterType = types.make(.typeParam(TypeParamType(symbol: parameter)))
+        types.setNominalTypeParameterSymbols([parameter], for: owner)
+        let method = child("map", kind: .function, flags: .abstractType)
+        let signature = FunctionSignature(parameterTypes: [parameterType, types.intType], returnType: parameterType)
+        symbols.setFunctionSignature(signature, for: method)
+        let concrete = child("concrete", kind: .function)
+        symbols.setFunctionSignature(signature, for: concrete)
+        _ = child("property", kind: .property, flags: .abstractType)
+        let incomplete = child("incomplete", kind: .function, flags: .abstractType)
+
+        func nominal(_ arg: TypeArg) -> TypeID {
+            types.make(.classType(ClassType(classSymbol: owner, args: [arg])))
+        }
+        func target(_ params: [TypeID], _ result: TypeID, isSuspend: Bool = false) -> TypeID {
+            types.make(.functionType(FunctionType(params: params, returnType: result, isSuspend: isSuspend)))
+        }
+        let expected = target([types.stringType, types.intType], types.stringType)
+        let broadReturn = target([types.stringType, types.intType], types.anyType)
+        let readableArgs: [TypeArg] = [.invariant(types.stringType), .out(types.stringType)]
+        for arg in readableArgs {
+            #expect(types.isSubtype(nominal(arg), expected))
+            #expect(!types.isSubtype(nominal(arg), target([types.intType, types.intType], types.stringType)))
+            #expect(!types.isSubtype(nominal(arg), target([types.stringType, types.stringType], types.stringType)))
+            #expect(!types.isSubtype(nominal(arg), target([types.stringType, types.intType], types.intType)))
+            #expect(!types.isSubtype(nominal(arg), target([types.stringType], types.stringType)))
+            #expect(!types.isSubtype(nominal(arg), target([types.stringType, types.intType], types.stringType, isSuspend: true)))
+        }
+        let erasedArgs: [TypeArg] = [.in(types.stringType), .star]
+        for arg in erasedArgs {
+            #expect(types.isSubtype(nominal(arg), broadReturn))
+            #expect(!types.isSubtype(nominal(arg), expected))
+        }
+
+        // An abstract member with no signature was skipped above; making
+        // its signature available creates a second eligible candidate.
+        symbols.setFunctionSignature(signature, for: incomplete)
+        #expect(!types.isSubtype(nominal(.invariant(types.stringType)), expected))
+    }
+
+    @Test
     func functionLUBJoinsCallableReferenceReturnTypes() {
         let types = TypeSystem()
         let stringType = types.stringType
