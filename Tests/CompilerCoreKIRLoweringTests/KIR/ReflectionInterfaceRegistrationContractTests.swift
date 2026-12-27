@@ -228,5 +228,41 @@ struct KClassAncestorRegistrationTests {
             .sealedEdge(parent: "CycleRoot", child: "CycleLeaf"),
         ])
     }
+
+    @Test
+    func kTypeNullabilityKeepsPlatformAndIntersectionReflectionPolicy() throws {
+        let fixture = makeKIRDirectLoweringFixture()
+        let types = fixture.types
+        let nullableInt = types.makeNullable(types.intType)
+        let nullableString = types.makeNullable(types.stringType)
+        let nullableIntersection = types.make(.intersection([nullableInt, nullableString]))
+        #expect(types.nullability(of: nullableIntersection) == .nullable)
+        let nominal = defineFixtureClass("NullableNominal", fixture: fixture)
+        let function = types.make(.functionType(FunctionType(params: [], returnType: types.unitType, nullability: .nullable)))
+        let kclass = types.make(.kClassType(KClassType(argument: types.intType, nullability: .nullable)))
+        let cases: [(TypeID, Int64)] = [
+            (types.make(.error), 0), (types.unitType, 0),
+            (types.make(.nullableUnit), 1), (types.make(.platformUnit), 0),
+            (types.make(.nothing(.nonNull)), 0), (types.make(.nothing(.nullable)), 1),
+            (types.intType, 0), (nullableInt, 1), (nullableString, 1),
+            (types.make(.stringStruct(.platformType)), 0),
+            (types.anyType, 0), (types.nullableAnyType, 1),
+            (types.makeNullable(classType(nominal, fixture: fixture)), 1),
+            (function, 1), (kclass, 1), (nullableIntersection, 0),
+        ]
+        for (type, expected) in cases {
+            var instructions: [KIRInstruction] = []
+            let result = fixture.driver.lowerKTypeExpr(
+                for: type, sema: fixture.sema, arena: fixture.kirArena,
+                interner: fixture.interner, instructions: &instructions, registerClassMetadata: false
+            )
+            let call = try #require(kirCalls(in: instructions).last)
+            #expect(call.result == result && !call.canThrow)
+            let nullability = try #require(call.arguments.last)
+            #expect(fixture.kirArena.expr(nullability) == .intLiteral(expected))
+            #expect(fixture.kirArena.exprType(nullability) == types.intType)
+            #expect(instructions.contains(.constValue(result: nullability, value: .intLiteral(expected))))
+        }
+    }
 }
 #endif
