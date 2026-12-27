@@ -609,6 +609,12 @@ run_jvm_m22_own_runtime() {
     return 1
   fi
   facade="${package:+$package.}HelloKt"
+  # This argument must identify exactly one runtime JAR, not be split
+  # into unrelated Java classpath entries.
+  if [[ "$JVM_STDLIB" == *:* ]]; then
+    echo "FAIL $file (ambiguous M22 self-hosted runtime classpath)"
+    return 1
+  fi
   cp "$file" "$dir/hello.kt" || return 1
   jvm_compile_leg "$file" "M22 official producer compilation" "$dir/reference-compile" \
       "$KOTLINC" "$dir/hello.kt" -cp "$official" -d "$dir/consumer.jar" || return 1
