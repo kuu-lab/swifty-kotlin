@@ -308,6 +308,14 @@ extension KotlinParser {
         into children: inout [SyntaxChild],
         range: inout RangeAccumulator
     ) {
+        let bodyStart = stream.peek()
+        if bodyStart.kind != .symbol(.lBrace) {
+            diagnostics.error(
+                "KSWIFTK-PARSE-0004",
+                "Expected a block body for 'try', 'catch', or 'finally'.",
+                range: bodyStart.rangeIfAvailable
+            )
+        }
         appendControlFlowBody(
             inBlock: inBlock,
             into: &children,
