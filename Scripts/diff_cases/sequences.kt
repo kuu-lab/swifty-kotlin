@@ -3675,6 +3675,8 @@ fun main() {
     println("[edge_sequence_first_variants_unbounded]")
     caseEdgeSequenceFirstVariantsUnbounded()
     println("[SequenceMapTakeLazy]")
+    println("[chunked_transform_observed_cursor]")
+    caseChunkedTransformObservedCursor()
     caseSequenceMapTakeLazy()
 }
 
@@ -3860,6 +3862,67 @@ private class MaterializationFailureSequence : Sequence<Pair<Int, Int>> {
             advances++
             if (advances > 1) throw IllegalStateException("sequence materialization")
             return Pair(7, 9)
+        }
+    }
+}
+
+private fun caseChunkedTransformObservedCursor() {
+    for (size in listOf(1, 2, 4)) {
+        for (mode in listOf("normal", "empty", "alternate", "acquire", "initial-probe", "later-probe", "pull", "transform")) {
+            val trace = mutableListOf<String>()
+            val source = object : Sequence<Int?> {
+                override fun iterator(): Iterator<Int?> {
+                    trace.add("source")
+                    if (mode == "acquire") throw IllegalStateException("acquire")
+                    return object : Iterator<Int?> {
+                        var position = 0
+                        var probes = 0
+                        override fun hasNext(): Boolean {
+                            probes++
+                            trace.add("has:" + position + ":" + probes)
+                            if (mode == "initial-probe" && probes == 1 ||
+                                mode == "later-probe" && probes == 3) {
+                                throw IllegalStateException("probe")
+                            }
+                            if (mode == "empty") return false
+                            if (mode == "alternate") return position < 3 && probes % 2 != 0
+                            return position < 3
+                        }
+                        override fun next(): Int? {
+                            val current = position++
+                            trace.add("next:" + current)
+                            if (mode == "pull" && current == 1) throw IllegalStateException("pull")
+                            if (current >= 3) throw NoSuchElementException()
+                            return if (current % 2 == 0) null else current
+                        }
+                    }
+                }
+            }
+            var callbacks = 0
+            val selected = source.chunked(size) { chunk ->
+                callbacks++
+                trace.add("transform:" + callbacks + ":" + chunk.joinToString())
+                if (mode == "transform" && callbacks == 1) throw IllegalStateException("transform")
+                if (callbacks % 2 == 0) null else chunk.size
+            }
+            trace.add("selected")
+            try {
+                val cursor = selected.iterator()
+                trace.add("created")
+                for (op in "hhnhnnhhhnhnnh") {
+                    try {
+                        if (op == 'h') trace.add("has-result:" + cursor.hasNext())
+                        else trace.add("next-result:" + cursor.next())
+                    } catch (e: IllegalStateException) {
+                        trace.add("failure:" + e.message)
+                    } catch (e: NoSuchElementException) {
+                        trace.add("end")
+                    }
+                }
+            } catch (e: IllegalStateException) {
+                trace.add("creation:" + e.message)
+            }
+            println(trace.joinToString())
         }
     }
 }

@@ -188,20 +188,54 @@ public fun <T, R> Sequence<T>.chunked(size: Int, transform: (List<T>) -> R): Seq
     checkWindowSizeStep(size, size)
     val source = this
     return object : Sequence<R> {
-        override fun iterator(): Iterator<R> = object : Iterator<R> {
+        override fun iterator(): Iterator<R> {
             val sourceIterator = source.iterator()
-
-            override fun hasNext(): Boolean = sourceIterator.hasNext()
-
-            override fun next(): R {
-                if (!sourceIterator.hasNext()) throw NoSuchElementException()
+            if (!sourceIterator.hasNext()) return emptySequence<R>().iterator()
+            return object : Iterator<R> {
                 val chunk = mutableListOf<T>()
-                var i = 0
-                while (i < size && sourceIterator.hasNext()) {
-                    chunk.add(sourceIterator.next())
-                    i = i + 1
+                var nextState = -2
+                var exhausted = false
+                var resumeFullChunk = false
+
+                fun compute() {
+                    if (nextState == -3) throw IllegalStateException("Iterator has failed.")
+                    if (nextState == 0 || nextState == -1) return
+                    if (exhausted) {
+                        nextState = -1
+                        return
+                    }
+                    nextState = -3
+                    // The transform sees the yielded buffer; clear only when the
+                    // underlying window iterator resumes after a full chunk.
+                    if (resumeFullChunk) {
+                        chunk.clear()
+                        resumeFullChunk = false
+                    }
+                    while (sourceIterator.hasNext()) {
+                        chunk.add(sourceIterator.next())
+                        if (chunk.size == size) {
+                            resumeFullChunk = true
+                            nextState = 0
+                            return
+                        }
+                    }
+                    exhausted = true
+                    nextState = if (chunk.isNotEmpty()) 0 else -1
                 }
-                return transform(chunk)
+
+                override fun hasNext(): Boolean {
+                    compute()
+                    return nextState == 0
+                }
+
+                override fun next(): R {
+                    compute()
+                    if (nextState != 0) throw NoSuchElementException()
+                    // Mapping happens after consuming the window, outside its
+                    // failure state, so a failed transform does not poison it.
+                    nextState = -2
+                    return transform(chunk)
+                }
             }
         }
     }
