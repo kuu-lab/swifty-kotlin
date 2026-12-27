@@ -102,6 +102,72 @@ struct AnnotationContextDiagnosticsTests {}
 
 extension AnnotationContextDiagnosticsTests {
     @Test
+    func nestedTypeAnnotationDiagnosticsKeepDeclarationAndExpressionOrder() {
+        let (sema, symbols, _, interner) = makeSemaModule()
+        let arena = ASTArena()
+        let fileID = FileID(rawValue: 0)
+        let classRange = makeRange(file: fileID, start: 1, end: 10)
+        let functionRange = makeRange(file: fileID, start: 11, end: 20)
+        let expressionRange = makeRange(file: fileID, start: 21, end: 30)
+        let plain = arena.appendTypeRef(.named(path: [interner.intern("Base")], args: [], nullable: false))
+        func marked(_ name: String, base: TypeRefID? = nil) -> TypeRefID {
+            arena.appendTypeRef(.annotated(base: base ?? plain, annotations: [AnnotationNode(name: name)]))
+        }
+        func param(_ name: String, _ type: TypeRefID?) -> ValueParamDecl {
+            ValueParamDecl(name: interner.intern(name), type: type)
+        }
+
+        let projected = arena.appendTypeRef(.qualifiedNamed(segments: [
+            NamedTypeSegment(name: interner.intern("Outer"), args: [.out(marked("MissingOuter"))]),
+            NamedTypeSegment(name: interner.intern("Inner"), args: [.star, .in(marked("MissingInner"))]),
+        ], nullable: false))
+        let named = arena.appendTypeRef(.named(path: [interner.intern("Box")],
+                                               args: [.invariant(marked("MissingInvariant"))], nullable: false))
+        let intersection = arena.appendTypeRef(.intersection(parts: [plain, marked("MissingPart")]))
+        let nested = arena.appendTypeRef(.functionType(
+            contextReceivers: [], receiver: projected, params: [intersection, named],
+            returnType: marked("MissingResult", base: marked("MissingNested")), isSuspend: false, nullable: false
+        ))
+        let root = arena.appendDecl(.classDecl(ClassDecl(
+            range: classRange, name: interner.intern("Owner"), modifiers: [],
+            primaryConstructorParams: [param("primary", marked("MissingPrimary")), param("untyped", nil)],
+            superTypeEntries: [SuperTypeEntry(typeRef: nested)],
+            secondaryConstructors: [
+                ConstructorDecl(range: classRange, valueParams: [param("secondary", marked("MissingSecondary"))]),
+            ]
+        )))
+        let fun = arena.appendDecl(.funDecl(FunDecl(
+            range: functionRange, name: interner.intern("call"), modifiers: [],
+            receiverType: marked("MissingReceiver"),
+            valueParams: [param("arg", marked("MissingArgument")), param("untyped", nil)],
+            returnType: marked("MissingReturn")
+        )))
+        let operand = arena.appendExpr(.intLiteral(1, expressionRange))
+        _ = arena.appendExpr(.isCheck(expr: operand, type: plain, negated: false, range: expressionRange))
+        _ = arena.appendExpr(.isCheck(expr: operand, type: nested, negated: false, range: expressionRange))
+        let file = ASTFile(fileID: fileID, packageFQName: [], imports: [],
+                           topLevelDecls: [root, fun], scriptBody: [])
+        let ast = ASTModule(files: [file], arena: arena, declarationCount: 2, tokenCount: 0)
+        let diagnostics = DiagnosticEngine()
+        DataFlowSemaPhase().validateAnnotationTargets(
+            ast: ast, symbols: symbols, types: sema.types, bindings: sema.bindings,
+            diagnostics: diagnostics, interner: interner
+        )
+        let nestedNames = ["MissingOuter", "MissingInner", "MissingPart", "MissingInvariant", "MissingResult", "MissingNested"]
+        let classNames = nestedNames + ["MissingPrimary", "MissingSecondary"]
+        let functionNames = ["MissingReceiver", "MissingArgument", "MissingReturn"]
+        let expected = classNames + functionNames + nestedNames
+        #expect(diagnostics.diagnostics.map(\.message) == expected.map { "Unresolved reference '\($0)'." })
+        #expect(diagnostics.diagnostics.compactMap(\.primaryRange) ==
+            Array(repeating: classRange, count: classNames.count)
+                + Array(repeating: functionRange, count: functionNames.count)
+                + Array(repeating: expressionRange, count: nestedNames.count))
+        #expect(diagnostics.diagnostics.allSatisfy { $0.code == "KSWIFTK-SEMA-0022" && $0.severity == .error })
+    }
+}
+
+extension AnnotationContextDiagnosticsTests {
+    @Test
     func multipleMarkersKeepRequiredOrderAndFilterCurrentOptIn() {
         let ctx = makeContext("""
         package kotlin.js
