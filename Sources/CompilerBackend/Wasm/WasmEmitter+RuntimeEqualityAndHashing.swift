@@ -812,6 +812,22 @@ extension WasmRuntimeHelpers {
         code.end()
         code.op(WasmOpcode.return)
         code.end()
+        // A nominal Result hashes the active success value or failure
+        // exception, just like the underlying Kotlin value class.
+        code.localGet(tidL)
+        code.i64Const(Self.stableNominalTypeID("kotlin.Result"))
+        code.op(WasmOpcode.i64Eq)
+        code.openIf()
+        emitLoadAt(&code, baseLocal: 0, byteOffset: 16)
+        code.op(WasmOpcode.i64Eqz)
+        code.openIf(result: .i64)
+        emitLoadAt(&code, baseLocal: 0, byteOffset: 32)
+        code.elseBranch()
+        emitLoadAt(&code, baseLocal: 0, byteOffset: 24)
+        code.end()
+        emitHelperCall(&code, ctx: ctx, "__kk_wasm_elem_hash", 1)
+        code.op(WasmOpcode.return)
+        code.end()
         for fqName in ["kotlin.Long", "kotlin.ULong"] {
             code.localGet(tidL)
             code.i64Const(Self.stableNominalTypeID(fqName))
