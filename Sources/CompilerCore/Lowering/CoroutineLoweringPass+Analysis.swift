@@ -159,10 +159,6 @@ extension CoroutineLoweringPass {
         }
         guard validateBlockAssignments(assignments, totalBlocks: totalBlocks) else { return nil }
 
-        var groupedIndexes: [[Int]] = Array(repeating: [], count: totalBlocks)
-        for (index, block) in assignments.enumerated() {
-            groupedIndexes[block].append(index)
-        }
         var successorLists: [[Int]] = Array(repeating: [], count: totalBlocks)
         let edgeBase = 2 + instructions.count
         for edgeIndex in 0..<edgeCount {
@@ -173,13 +169,16 @@ extension CoroutineLoweringPass {
             successorLists[source].append(target)
         }
 
-        return groupedIndexes.enumerated().map { blockID, indexes in
-            CFGBlock(
-                instructions: indexes.map { index in
-                    IndexedInstruction(sourceIndex: index, instruction: instructions[index])
-                },
-                successors: successorLists[blockID]
+        // All assignments and edges have been validated. Build the final
+        // instruction groups directly, without an intermediate index array.
+        var groupedInstructions: [[IndexedInstruction]] = Array(repeating: [], count: totalBlocks)
+        for (index, block) in assignments.enumerated() {
+            groupedInstructions[block].append(
+                IndexedInstruction(sourceIndex: index, instruction: instructions[index])
             )
+        }
+        return groupedInstructions.enumerated().map { blockID, group in
+            CFGBlock(instructions: group, successors: successorLists[blockID])
         }
     }
 

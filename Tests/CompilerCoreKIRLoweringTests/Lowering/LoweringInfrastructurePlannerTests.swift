@@ -441,7 +441,6 @@ struct ControlFlowBlockPlannerTests {
             .label(10),
             .returnUnit,
         ])
-
         #expect(shapes(blocks) == [
             BlockShape(instructions: [0], successors: [2, 1]),
             BlockShape(instructions: [1], successors: [2]),
@@ -475,12 +474,14 @@ struct ControlFlowBlockPlannerTests {
 
     @Test
     func leanPathExercisesInputConversionAndOutputValidation() throws {
-        let blocks = try #require(CoroutineLoweringPass().leanControlFlowBlocks([
+        let input: [KIRInstruction] = [
             .jumpIfEqual(lhs: expr(1), rhs: expr(2), target: 2),
             .nop,
             .label(2),
             .returnUnit,
-        ]))
+        ]
+        let blocks = try #require(CoroutineLoweringPass().leanControlFlowBlocks(input))
+        #expect(blocks.flatMap(\.instructions).map(\.instruction) == input)
         #expect(shapes(blocks) == [
             BlockShape(instructions: [0], successors: [2, 1]),
             BlockShape(instructions: [1], successors: [2]),
@@ -503,7 +504,6 @@ struct ControlFlowBlockPlannerTests {
             BlockShape(instructions: [3, 4], successors: []),
         ])
     }
-
 }
 
 struct KIRStageTests {
