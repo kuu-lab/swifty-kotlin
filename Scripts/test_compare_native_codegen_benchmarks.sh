@@ -153,6 +153,14 @@ for key, value in [
     rejected = run()
     assert rejected.returncode != 0 and rejected.stdout == "", (key, rejected.stdout)
 
+# Decimal syntax can still overflow float conversion to infinity.
+overflow = "9" * 310 + ".00"
+nonfinite = summary(7000).replace("7000.00", overflow).replace("7800.00", overflow)
+write(after, candidate, nonfinite)
+rejected = run()
+assert rejected.returncode != 0 and rejected.stdout == "", (rejected.returncode, rejected.stdout)
+assert "non-finite Native phase timing" in rejected.stderr
+
 for log in [
     "===== Phase Timing Summary =====\n",
     summary(7000).split("TOTAL")[0],
