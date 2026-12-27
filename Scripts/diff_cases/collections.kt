@@ -5823,6 +5823,29 @@ private fun caseMutableListMutationDispatch() {
     println(predicates.removeAll { it == 50 })
     println(predicates.retainAll { it == 80 })
     println(predicates)
+    for (mode in 0..1) {
+        for (scenario in 0..3) {
+            val observed = TrackedMutableList()
+            val values: MutableList<Int> = observed
+            val predicate: (Int) -> Boolean = { value ->
+                observed.calls += "p$value"
+                if (scenario == 0 && value == 2) throw IllegalStateException("list predicate")
+                val remove = when (scenario) {
+                    1 -> false
+                    2 -> true
+                    else -> value == 1
+                }
+                if (mode == 0) remove else !remove
+            }
+            try {
+                println(if (mode == 0) values.removeAll(predicate) else values.retainAll(predicate))
+            } catch (e: IllegalStateException) {
+                println(e.message)
+            }
+            println(observed.calls)
+            println(observed.backing)
+        }
+    }
     val arrayList = ArrayList<Int>()
     arrayList.addAll(listOf(1, 2, 2))
     println(arrayList.remove(2))
