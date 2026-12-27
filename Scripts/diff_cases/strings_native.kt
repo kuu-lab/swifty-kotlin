@@ -2936,6 +2936,28 @@ private fun caseEdgeStringHOFFilter() {
         } catch (_: IndexOutOfBoundsException) { println("filter:index-error") }
         println(receiver.events)
     }
+    // Each inline builder-producing wrapper propagates failure without further reads.
+    for (kind in 0..2) {
+        val receiver: CharSequence = FilterBuilderText("\u0000ab")
+        val trace = receiver as FilterBuilderText
+        val predicate: (Char) -> Boolean = { char ->
+            trace.events.add("callback:${char.code}")
+            if (char == 'a') error("predicate-failure")
+            kind != 2
+        }
+        try {
+            when (kind) {
+                0 -> receiver.filter(predicate)
+                1 -> receiver.filterIndexed { index, char ->
+                    trace.events.add("index:$index")
+                    predicate(char)
+                }
+                else -> receiver.filterNot(predicate)
+            }
+            println("unexpected")
+        } catch (error: IllegalStateException) { println(error.message) }
+        println(trace.events)
+    }
     val filterDestinationText = FilterBuilderText("ab")
     val filterDestination = StringBuilder("seed")
     println(filterDestinationText.filterTo(filterDestination) { it == 'a' } === filterDestination)
