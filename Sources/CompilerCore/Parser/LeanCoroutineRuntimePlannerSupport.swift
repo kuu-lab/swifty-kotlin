@@ -153,8 +153,7 @@ public enum LeanGCRootClearancePlanner {
               slots.allSatisfy({ $0.key >= 0 && $0.value >= 0 })
         else { return nil }
 
-        let ordinals = slots.values.sorted()
-        if Set(ordinals).count != ordinals.count {
+        if Set(slots.values).count != slots.count {
             return []
         }
         let maxIndex = ([-1] + candidates.map(Int.init) + live.map(Int.init) + slots.keys.map(Int.init)).max() ?? -1
