@@ -139,6 +139,59 @@ struct CallableValueArgumentOrderTests {
     fun call(operate: (String, String) -> String): String = operate("left", "right")
     """
 
+    @Test(arguments: [0, 1, 2, 3], [false, true])
+    func capturePrepassKeepsOuterReceiverAndCallableTargetOrder(route: Int, alreadySeen: Bool) {
+        let fixture = makeKIRDirectLoweringFixture()
+        let range = makeRange()
+        func local(_ name: String) -> SymbolID {
+            defineSemanticSymbol(in: fixture, kind: .local, fqName: [name])
+        }
+        func reference(_ name: String, _ symbol: SymbolID) -> ExprID {
+            let expr = fixture.astArena.appendExpr(.nameRef(fixture.interner.intern(name), range))
+            fixture.bindings.bindIdentifier(expr, symbol: symbol)
+            return expr
+        }
+        let seed = local("seed")
+        let capture = alreadySeen ? seed : local("capture")
+        let extensionReceiver = local("extension")
+        let contextReceiver = local("context")
+        let childSymbol = local("child")
+        let argumentSymbol = local("argument")
+        let child = reference("child", childSymbol)
+        let argument = reference("argument", argumentSymbol)
+        let args = [CallArgument(expr: argument)]
+        let name = fixture.interner.intern("invoke")
+        let expr: Expr = switch route {
+        case 0: .call(callee: child, typeArgs: [], args: args, range: range)
+        case 1: .callableRef(receiver: child, member: name, range: range)
+        case 2: .memberCall(receiver: child, callee: name, typeArgs: [], args: args, range: range)
+        default: .safeMemberCall(receiver: child, callee: name, typeArgs: [], args: args, range: range)
+        }
+        let root = fixture.astArena.appendExpr(expr)
+        if route < 2 {
+            fixture.bindings.markImplicitReceiverOuterReceiver(root, symbol: capture)
+            fixture.bindings.markImplicitExtensionReceiver(root, symbol: extensionReceiver)
+        } else {
+            let type = fixture.types.make(.functionType(FunctionType(
+                contextReceivers: [fixture.types.intType, fixture.types.intType],
+                params: [fixture.types.intType], returnType: fixture.types.unitType
+            )))
+            fixture.bindings.bindCallableValueCall(root, binding: CallableValueCallBinding(
+                target: .localValue(capture), functionType: type, parameterMapping: [0: 0],
+                contextArgumentCount: 2, contextReceiverSymbols: [contextReceiver, capture]
+            ))
+        }
+        var referenced = [seed]
+        var seen: Set<SymbolID> = [seed]
+        fixture.driver.lambdaLowerer.collectBoundIdentifierSymbols(
+            in: root, ast: fixture.ast, sema: fixture.sema, referenced: &referenced, seen: &seen
+        )
+        let expected = [seed] + (alreadySeen ? [] : [capture])
+            + [route < 2 ? extensionReceiver : contextReceiver, childSymbol] + (route == 1 ? [] : [argumentSymbol])
+        #expect(referenced == expected)
+        #expect(seen == Set(expected))
+    }
+
     @Test func ordinaryFunctionValueCallKeepsPositionalArguments() throws {
         let ctx = try kirContext(from: Self.source, includeStdlib: false)
         let sema = try #require(ctx.sema)
