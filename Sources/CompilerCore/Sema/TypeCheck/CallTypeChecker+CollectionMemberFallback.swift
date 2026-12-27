@@ -2,6 +2,13 @@
 import RuntimeABI
 
 extension CallTypeChecker {
+    private func collectionFallbackProjectedType(_ argument: TypeArg, sema: SemaModule) -> TypeID {
+        switch argument {
+        case let .invariant(type), let .out(type), let .in(type): type
+        case .star: sema.types.anyType
+        }
+    }
+
     func collectionSumResultType(elementType: TypeID, sema: SemaModule) -> TypeID? {
         switch sema.types.kind(of: elementType) {
         case .primitive(.byte, .nonNull), .primitive(.short, .nonNull), .primitive(.int, .nonNull):
@@ -302,12 +309,7 @@ extension CallTypeChecker {
             let flattenedElementType: TypeID = if case let .classType(classType) = sema.types.kind(
                 of: sema.types.makeNonNullable(lambdaReturnType)
             ), let firstArg = classType.args.first {
-                switch firstArg {
-                case let .invariant(type), let .out(type), let .in(type):
-                    type
-                case .star:
-                    sema.types.anyType
-                }
+                collectionFallbackProjectedType(firstArg, sema: sema)
             } else {
                 sema.types.anyType
             }
@@ -364,10 +366,7 @@ extension CallTypeChecker {
                     // as-is here would make this reconstructed type a strict supertype of
                     // Map<K, V>, which callers expecting the exact type (e.g. a data class
                     // copy() parameter) would then reject. Project K back to `.invariant`.
-                    let keyType: TypeID = switch keyArg {
-                    case let .invariant(t), let .out(t), let .in(t): t
-                    case .star: sema.types.anyType
-                    }
+                    let keyType: TypeID = collectionFallbackProjectedType(keyArg, sema: sema)
                     return sema.types.make(.classType(ClassType(
                         classSymbol: mapSymbol,
                         args: [.invariant(keyType), valueArg],
@@ -382,10 +381,7 @@ extension CallTypeChecker {
             if case let .classType(classType) = sema.types.kind(of: receiverElementType),
                classType.args.count >= 2
             {
-                return switch classType.args[1] {
-                case let .invariant(t), let .out(t), let .in(t): t
-                case .star: sema.types.anyType
-                }
+                return collectionFallbackProjectedType(classType.args[1], sema: sema)
             }
             return sema.types.anyType
         }
@@ -555,14 +551,8 @@ extension CallTypeChecker {
             if case let .classType(pairClassType) = sema.types.kind(of: receiverElementType),
                pairClassType.args.count >= 2
             {
-                aType = switch pairClassType.args[0] {
-                case let .invariant(t), let .out(t), let .in(t): t
-                case .star: sema.types.anyType
-                }
-                bType = switch pairClassType.args[1] {
-                case let .invariant(t), let .out(t), let .in(t): t
-                case .star: sema.types.anyType
-                }
+                aType = collectionFallbackProjectedType(pairClassType.args[0], sema: sema)
+                bType = collectionFallbackProjectedType(pairClassType.args[1], sema: sema)
             } else {
                 aType = sema.types.anyType
                 bType = sema.types.anyType
@@ -684,30 +674,21 @@ extension CallTypeChecker {
         let destinationCollectionElementType: TypeID = if case let .classType(destClassType) = sema.types.kind(of: destinationType),
                                                                destClassType.args.count >= 1
         {
-            switch destClassType.args[0] {
-            case let .invariant(id), let .out(id), let .in(id): id
-            case .star: sema.types.anyType
-            }
+            collectionFallbackProjectedType(destClassType.args[0], sema: sema)
         } else {
             sema.types.anyType
         }
         let destinationMapKeyType: TypeID = if case let .classType(destClassType) = sema.types.kind(of: destinationType),
                                                       destClassType.args.count >= 2
         {
-            switch destClassType.args[0] {
-            case let .invariant(id), let .out(id), let .in(id): id
-            case .star: sema.types.anyType
-            }
+            collectionFallbackProjectedType(destClassType.args[0], sema: sema)
         } else {
             sema.types.anyType
         }
         let destinationMapValueType: TypeID = if case let .classType(destClassType) = sema.types.kind(of: destinationType),
                                                         destClassType.args.count >= 2
         {
-            switch destClassType.args[1] {
-            case let .invariant(id), let .out(id), let .in(id): id
-            case .star: sema.types.anyType
-            }
+            collectionFallbackProjectedType(destClassType.args[1], sema: sema)
         } else {
             sema.types.anyType
         }
@@ -723,14 +704,8 @@ extension CallTypeChecker {
         else {
             return (sema.types.anyType, sema.types.anyType)
         }
-        let keyType: TypeID = switch entryType.args[0] {
-        case let .invariant(id), let .out(id), let .in(id): id
-        case .star: sema.types.anyType
-        }
-        let valueType: TypeID = switch entryType.args[1] {
-        case let .invariant(id), let .out(id), let .in(id): id
-        case .star: sema.types.anyType
-        }
+        let keyType: TypeID = collectionFallbackProjectedType(entryType.args[0], sema: sema)
+        let valueType: TypeID = collectionFallbackProjectedType(entryType.args[1], sema: sema)
         return (keyType, valueType)
     }
 
@@ -932,10 +907,7 @@ extension CallTypeChecker {
                 if case let .classType(classType) = sema.types.kind(of: nonNullOther),
                    let firstArg = classType.args.first
                 {
-                    otherElementType = switch firstArg {
-                    case let .invariant(t), let .out(t), let .in(t): t
-                    case .star: sema.types.anyType
-                    }
+                    otherElementType = collectionFallbackProjectedType(firstArg, sema: sema)
                 } else {
                     otherElementType = sema.types.anyType
                 }
