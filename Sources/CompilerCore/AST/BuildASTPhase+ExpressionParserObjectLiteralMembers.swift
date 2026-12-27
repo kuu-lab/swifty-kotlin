@@ -399,7 +399,7 @@ extension BuildASTPhase.ExpressionParser {
                 return nil
             }
             delegateExpression = parsedDelegateExpr
-            if let parsedDelegateBody = objectLiteralDelegateBody(from: parsedDelegateExpr) {
+            if let parsedDelegateBody = BuildASTPhase.delegateLambda(from: parsedDelegateExpr, astArena: astArena) {
                 delegateBodyParams = parsedDelegateBody.params
                 delegateBody = parsedDelegateBody.body
             }
@@ -725,46 +725,6 @@ extension BuildASTPhase.ExpressionParser {
             bodyExprs.append(trailingExpr)
         }
         return .block(bodyExprs, range)
-    }
-
-    private func objectLiteralDelegateBody(from exprID: ExprID) -> (params: [InternedString], body: FunctionBody)? {
-        guard let expr = astArena.expr(exprID) else {
-            return nil
-        }
-
-        let trailingLambdaExprID: ExprID? = switch expr {
-        case let .call(_, _, args, _):
-            args.last?.expr
-        case let .memberCall(_, _, _, args, _):
-            args.last?.expr
-        default:
-            nil
-        }
-
-        guard let trailingLambdaExprID,
-              let lambdaExpr = astArena.expr(trailingLambdaExprID),
-              case let .lambdaLiteral(params, bodyExprID, _, _) = lambdaExpr
-        else {
-            return nil
-        }
-
-        guard let bodyExpr = astArena.expr(bodyExprID) else {
-            return nil
-        }
-        switch bodyExpr {
-        case let .blockExpr(statements, trailingExpr, range):
-            var exprs = statements
-            if let trailingExpr {
-                exprs.append(trailingExpr)
-            }
-            return (params, .block(exprs, range))
-
-        default:
-            guard let range = astArena.exprRange(bodyExprID) else {
-                return nil
-            }
-            return (params, .expr(bodyExprID, range))
-        }
     }
 
     private func classifyObjectPropertyToken(_ kind: TokenKind) -> UInt64 {

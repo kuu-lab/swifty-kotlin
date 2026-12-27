@@ -336,7 +336,7 @@ extension BuildASTPhase {
         var delegateBody: FunctionBody?
         var delegateBodyParams: [InternedString] = []
         if let delegateExpr {
-            if let parsed = delegateLambda(from: delegateExpr, astArena: astArena) {
+            if let parsed = Self.delegateLambda(from: delegateExpr, astArena: astArena) {
                 // Reuse the lambda body already parsed as a call argument for KIR
                 // lowering; reparsing the same block would create a second AST
                 // copy whose bindings are not visible to the lowering path.
@@ -422,7 +422,7 @@ extension BuildASTPhase {
         )
     }
 
-    private func delegateLambda(
+    static func delegateLambda(
         from delegateExpr: ExprID,
         astArena: ASTArena
     ) -> (params: [InternedString], body: FunctionBody)? {
@@ -436,12 +436,21 @@ extension BuildASTPhase {
             return nil
         }
 
-        guard let argument = args.last,
-              case let .lambdaLiteral(params, bodyExprID, _, _) = astArena.expr(argument.expr)
+        guard let argument = args.last else { return nil }
+        return lambdaFunctionBody(argument.expr, astArena: astArena)
+    }
+
+    private static func lambdaFunctionBody(
+        _ lambdaExprID: ExprID,
+        astArena: ASTArena,
+        requireNonEmptyParams: Bool = false
+    ) -> (params: [InternedString], body: FunctionBody)? {
+        guard case let .lambdaLiteral(params, bodyExprID, _, _) = astArena.expr(lambdaExprID),
+              !requireNonEmptyParams || !params.isEmpty,
+              let bodyExpr = astArena.expr(bodyExprID)
         else {
             return nil
         }
-        guard let bodyExpr = astArena.expr(bodyExprID) else { return nil }
         if case let .blockExpr(statements, trailingExpr, range) = bodyExpr {
             var expressions = statements
             if let trailingExpr {
@@ -472,25 +481,10 @@ extension BuildASTPhase {
             astArena: astArena,
             diagnostics: diagnostics
         )
-        guard let lambdaExprID = parser.parseLambdaLiteral(),
-              let lambdaExpr = astArena.expr(lambdaExprID),
-              case let .lambdaLiteral(params, bodyExprID, _, _) = lambdaExpr,
-              !params.isEmpty,
-              let bodyExpr = astArena.expr(bodyExprID)
-        else {
-            return nil
-        }
-        if case let .blockExpr(statements, trailingExpr, range) = bodyExpr {
-            var exprs = statements
-            if let trailingExpr {
-                exprs.append(trailingExpr)
-            }
-            return (params, .block(exprs, range))
-        }
-        guard let range = astArena.exprRange(bodyExprID) else {
-            return nil
-        }
-        return (params, .expr(bodyExprID, range))
+        guard let lambdaExprID = parser.parseLambdaLiteral() else { return nil }
+        return Self.lambdaFunctionBody(
+            lambdaExprID, astArena: astArena, requireNonEmptyParams: true
+        )
     }
 
     func makeTypeAliasDecl(from nodeID: NodeID, in arena: SyntaxArena, interner: StringInterner, astArena: ASTArena) -> TypeAliasDecl {
