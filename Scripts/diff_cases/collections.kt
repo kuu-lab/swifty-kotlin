@@ -213,6 +213,77 @@ private fun caseFirstNotNullOfDeclaredTransforms() {
         transform = { entry -> if (entry.key == 2) entry.value else null }
     ))
     println(sequenceOf(1, 2, 3).firstNotNullOf(transform = { if (it == 2) "sequence" else null }))
+
+    for (count in listOf(0, 1, 3)) {
+        for (mode in 0..2) {
+            for (fail in listOf("", "H2", "N2", "T2", "miss")) {
+                val backing = linkedMapOf<Int, String?>()
+                for (key in 1..count) backing[key] = if (key == 1) null else "value$key"
+                val trace = mutableListOf<String>()
+                val source: Map<Int, String?> = object : Map<Int, String?> by backing {
+                    override val entries: Set<Map.Entry<Int, String?>>
+                        get() {
+                            trace.add("E")
+                            return object : Set<Map.Entry<Int, String?>> by backing.entries {
+                                override fun iterator(): Iterator<Map.Entry<Int, String?>> {
+                                    trace.add("I")
+                                    val iterator = backing.entries.iterator()
+                                    var probes = 0
+                                    var nexts = 0
+                                    return object : Iterator<Map.Entry<Int, String?>> {
+                                        override fun hasNext(): Boolean {
+                                            probes++
+                                            val event = "H$probes"
+                                            trace.add(event)
+                                            if (event == fail) error(event)
+                                            return iterator.hasNext()
+                                        }
+                                        override fun next(): Map.Entry<Int, String?> {
+                                            nexts++
+                                            val event = "N$nexts"
+                                            trace.add(event)
+                                            if (event == fail) error(event)
+                                            return iterator.next()
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                }
+                val transform: (Map.Entry<Int, String?>) -> String? = { entry ->
+                    val event = "T${entry.key}"
+                    trace.add(event)
+                    if (event == fail) error(event)
+                    if (fail == "miss") null else entry.value
+                }
+                try {
+                    when (mode) {
+                        0 -> println(source.firstNotNullOf(transform))
+                        1 -> println(source.firstNotNullOfOrNull(transform))
+                        else -> println(source.mapNotNull(transform))
+                    }
+                } catch (e: NoSuchElementException) { println(e.message) }
+                catch (e: IllegalStateException) { println(e.message) }
+                println(trace)
+            }
+        }
+    }
+    fun mapFirstNonlocal(): String {
+        mapOf<Int, String?>(1 to null, 2 to "later").firstNotNullOf {
+            if (it.value == null) return "map-first-nonlocal"
+            it.value
+        }
+        return "missed"
+    }
+    fun mapAllNonlocal(): String {
+        linkedMapOf<Int, String?>(1 to "accepted", 2 to null, 3 to "tail").mapNotNull {
+            if (it.value == null) return "map-map-nonlocal"
+            it.value
+        }
+        return "missed"
+    }
+    println(mapFirstNonlocal())
+    println(mapAllNonlocal())
 }
 
 private fun caseCodegenListAnyNoneCountUseSourceImplementation() {
