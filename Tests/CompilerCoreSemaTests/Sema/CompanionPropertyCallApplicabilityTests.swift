@@ -42,6 +42,24 @@ struct CompanionPropertyCallApplicabilityTests {
         for id in ids {
             #expect(sema.bindings.exprType(for: id) == sema.types.stringType)
         }
+        let bareIDs = ast.arena.exprs.indices.map { ExprID(rawValue: Int32($0)) }.filter {
+            guard case let .memberCall(_, name, _, _, _) = ast.arena.expr($0) else { return false }
+            return ctx.interner.resolve(name) == "f" && !ast.arena.isExplicitCall($0)
+        }
+        #expect(bareIDs.count == 1)
+        let bare = try #require(bareIDs.first)
+        let property = try #require(sema.bindings.identifierSymbol(for: bare))
+        let propertySymbol = try #require(sema.symbols.symbol(property))
+        #expect(propertySymbol.kind == .property)
+        #expect(propertySymbol.fqName.map(ctx.interner.resolve) == ["D", "Companion", "f"])
+        let propertyType = try #require(sema.bindings.exprType(for: bare))
+        guard case let .functionType(callback) = sema.types.kind(of: propertyType) else {
+            Issue.record("Expected companion callable property type")
+            return
+        }
+        #expect(callback.params.isEmpty)
+        #expect(callback.returnType == sema.types.intType)
+        #expect(sema.bindings.callableValueCalls[bare] == nil)
     }
     @Test
     func callableCompanionPropertyWithArgumentsUsesOrdinaryInvocation() throws {
