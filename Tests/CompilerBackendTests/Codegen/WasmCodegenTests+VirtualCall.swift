@@ -138,6 +138,29 @@ extension WasmCodegenTests {
         body.append(.label(50))
         body.append(.constValue(result: transform, value: .intLiteral(0)))
         body.append(.label(51))
+        // Exercise the erased Triple renderer with a registered element override.
+        for position in 0...3 {
+            var tupleBody: [KIRInstruction] = []
+            for global in counts + [firstError, lastError] {
+                tupleBody.append(.storeGlobal(value: int(0), symbol: global))
+            }
+            tupleBody.append(.storeGlobal(value: int(position == 3 ? 0 : 5), symbol: stage))
+            let element = call("kk_object_new",
+                               [int(2), int(WasmRuntimeHelpers.stableNominalTypeID("test.TripleElement"))],
+                               &tupleBody)
+            _ = call("kk_object_register_any_to_string",
+                     [element, arena.appendExpr(.symbolRef(SymbolID(rawValue: 5)))], &tupleBody)
+            let fields = (0..<3).map { index in
+                index >= position || position == 3 ? element : int(Int64(index + 1))
+            }
+            let tuple = call("__kk_triple_new", fields, &tupleBody)
+            let error = arena.appendExpr(.unit)
+            let rendered = call("__kk_any_to_string_throwing", [tuple, int(1)],
+                                &tupleBody, thrown: error)
+            tupleBody.append(.storeGlobal(value: error, symbol: lastError))
+            tupleBody.append(.returnValue(rendered))
+            function(Int32(24 + position), "tripleRender\(position)", [], tupleBody)
+        }
         let params = [stageParam, limitParam, sizeParam].map { KIRParameter(symbol: $0, type: type) }
         let arguments = [source, str(","), str("["), str("]"), limit, str("..."), transform]
         var maskedBody = body
@@ -181,6 +204,24 @@ extension WasmCodegenTests {
             4: [1, 1, 1, 1, 0], 5: [1, 1, 1, 0, 1], 6: [1, 3, 3, 2, 0],
         };
         let tested = 0;
+        for (let position = 0; position < 4; ++position) {
+            const e = (await WebAssembly.instantiate(module)).exports;
+            const result = e["tripleRender" + position]();
+            if (position < 3) {
+                assert.equal(e.state4(), 1n);
+                assert.notEqual(e.state5(), 0n);
+                assert.equal(e.state6(), e.state5());
+            } else {
+                assert.equal(e.state4(), 3n);
+                assert.equal(e.state5(), 0n);
+                assert.equal(e.state6(), 0n);
+                const p = Number(result), view = new DataView(e.memory.buffer);
+                const data = Number(view.getBigInt64(p, true));
+                const length = Number(view.getBigInt64(p + 16, true));
+                assert.equal(new TextDecoder().decode(new Uint8Array(e.memory.buffer, data, length)),
+                             "(rendered, rendered, rendered)");
+            }
+        }
         for (const masked of [false, true]) for (const [stage, limit, size, mask] of cases) {
             if (!masked && mask !== 0) continue;
             const instance = await WebAssembly.instantiate(module);

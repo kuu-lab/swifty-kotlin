@@ -999,6 +999,12 @@ private fun printStringComparison(lhs: String, rhs: String) {
 }
 
 private fun runStringCompareUTF16Domain() {
+    println("[wasm_triple_render]")
+    val triple: Any = Triple(7, "two", 9)
+    val nested: Any = Triple(Triple(1, 2, 3), "x", Pair(4, 5))
+    println(triple.toString())
+    println(nested.toString())
+    println(listOf(triple, nested).toString())
     println("[wasm_string_compare_utf16]")
     printStringComparison("", "")
     printStringComparison("a", "z")

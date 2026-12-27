@@ -675,6 +675,7 @@ extension WasmRuntimeHelpers {
             ("kotlin.ranges.LongProgression", "__kk_wasm_range_to_string"),
             ("kotlin.ranges.CharProgression", "__kk_wasm_range_to_string"),
             ("kotlin.collections.IndexedValue", "__kk_wasm_indexed_value_to_string"),
+            ("kotlin.Triple", "__kk_wasm_triple_to_string"),
         ] {
             emitLoadAt(&code, baseLocal: 0, byteOffset: L.typeIDOffset)
             code.i64Const(Self.stableNominalTypeID(fqName))

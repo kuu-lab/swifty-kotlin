@@ -479,6 +479,7 @@ enum WasmRuntimeHelpers {
         "__kk_wasm_list_to_string", "__kk_wasm_map_to_string",
         "__kk_wasm_pair_to_string", "__kk_wasm_entry_to_string",
         "__kk_wasm_range_to_string", "__kk_wasm_indexed_value_to_string",
+        "__kk_wasm_triple_to_string",
         "__kk_wasm_char_to_string", "__kk_wasm_array_identity_to_string",
         "__kk_math_sqrt",
         "__kk_wasm_string_to_int", "__kk_wasm_string_to_long",
@@ -3523,6 +3524,13 @@ enum WasmRuntimeHelpers {
         case "__kk_wasm_entry_to_string":
             extraLocals = 1
             emitEntryToStringBody(&code, ctx: ctx)
+        case "__kk_wasm_triple_to_string":
+            guard argumentCount == 1 else {
+                failureReason = .invalidArity
+                return nil
+            }
+            extraLocals = 0
+            emitTripleToStringBody(&code, ctx: ctx)
         case "__kk_wasm_range_to_string":
             extraLocals = 3
             emitRangeToStringBody(&code, ctx: ctx, argumentCount: argumentCount)

@@ -741,4 +741,31 @@ extension WasmRuntimeHelpers {
         code.localGet(4)
         emitHelperCall(&code, ctx: ctx, "__kk_string_concat_flat", 2)
     }
+
+    static func emitTripleToStringBody(
+        _ code: inout WasmCode,
+        ctx: WasmModuleContext
+    ) {
+        emitLiteralString(&code, ctx: ctx, "(")
+        for (index, offset) in [
+            L.tripleFirstOffset, L.tripleSecondOffset, L.tripleThirdOffset,
+        ].enumerated() {
+            if index != 0 {
+                emitLiteralString(&code, ctx: ctx, ", ")
+                emitHelperCall(&code, ctx: ctx, "__kk_string_concat_flat", 2)
+            }
+            emitLoadAt(&code, baseLocal: 0, byteOffset: offset)
+            code.i64Const(1)
+            emitHelperCall(&code, ctx: ctx, "kk_any_to_string", 2)
+            code.globalGet(ctx.thrownGlobal)
+            code.i64Truthy()
+            code.openIf()
+            code.i64Const(0)
+            code.op(WasmOpcode.return)
+            code.end()
+            emitHelperCall(&code, ctx: ctx, "__kk_string_concat_flat", 2)
+        }
+        emitLiteralString(&code, ctx: ctx, ")")
+        emitHelperCall(&code, ctx: ctx, "__kk_string_concat_flat", 2)
+    }
 }
