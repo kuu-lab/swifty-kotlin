@@ -122,6 +122,47 @@ struct JVMContextResolutionTests {
                          winner: nil)
     }
 
+    @Test
+    func implicitReceiverAndPropertyRawDecisionsPreserveWireTags() {
+        typealias Planner = LeanJVMImplicitReceiverProperty
+        let receivers: [Planner.ReceiverDecision] = [
+            .none, .runtimeClass, .contextual, .extensionReceiver, .instance, .missingReceiver,
+        ]
+        let actions: [Planner.ActionDecision] = [
+            .none, .runtimeJavaClass, .textLength, .characterCode, .arraySize, .mapSize, .collectionSize,
+        ]
+        for raw in UInt8.min ... UInt8.max {
+            let index = Int(raw)
+            let receiver = Planner.ReceiverDecision(rawValue: raw)
+            let action = Planner.ActionDecision(rawValue: raw)
+            #expect(receiver == (receivers.indices.contains(index) ? receivers[index] : nil))
+            #expect(action == (actions.indices.contains(index) ? actions[index] : nil))
+        }
+
+        let receiverMasks = [127, 126, 120, 104, 72, 8]
+        for (mask, expected) in zip(receiverMasks, receivers) {
+            #expect(Planner.receiver(
+                localShadow: mask & 1 != 0, specialJavaClass: mask & 2 != 0,
+                specialReceiverAvailable: mask & 4 != 0, memberNameMatches: mask & 8 != 0,
+                contextualReceiverAvailable: mask & 16 != 0, extensionReceiverAvailable: mask & 32 != 0,
+                thisReceiverAvailable: mask & 64 != 0
+            ) == expected)
+        }
+        let propertyCases: [(String, Planner.JavaClassDeclaration, Int)] = [
+            ("javaClass", .other, 0), ("javaClass", .canonical, 0),
+            ("length", .unknown, 1), ("code", .unknown, 2),
+            ("size", .unknown, 28), ("size", .unknown, 24), ("size", .unknown, 16),
+        ]
+        for ((property, declaration, mask), expected) in zip(propertyCases, actions) {
+            #expect(Planner.action(
+                property: property, javaClassDeclaration: declaration,
+                receiverIsText: mask & 1 != 0, receiverIsChar: mask & 2 != 0,
+                receiverIsArray: mask & 4 != 0, receiverIsMap: mask & 8 != 0,
+                receiverIsCollection: mask & 16 != 0
+            ) == expected)
+        }
+    }
+
     private func expectResolution(
         bound: Bool,
         available: [LeanParser.JVMContextQuery],
