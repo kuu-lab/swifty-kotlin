@@ -135,7 +135,7 @@ public fun <T, R : Comparable<R>> Sequence<T>.minByOrNull(selector: (T) -> R): T
 
 public fun <T, R : Comparable<R>> Sequence<T>.minBy(selector: (T) -> R): T {
     val iterator = iterator()
-    if (!iterator.hasNext()) throw NoSuchElementException("Sequence is empty.")
+    if (!iterator.hasNext()) throw NoSuchElementException()
     var bestElem = iterator.next()
     if (!iterator.hasNext()) return bestElem
     var bestKey = selector(bestElem)
@@ -152,7 +152,7 @@ public fun <T, R : Comparable<R>> Sequence<T>.minBy(selector: (T) -> R): T {
 
 public fun <T, R : Comparable<R>> Sequence<T>.maxBy(selector: (T) -> R): T {
     val iterator = iterator()
-    if (!iterator.hasNext()) throw NoSuchElementException("Sequence is empty.")
+    if (!iterator.hasNext()) throw NoSuchElementException()
     var bestElem = iterator.next()
     if (!iterator.hasNext()) return bestElem
     var bestKey = selector(bestElem)
@@ -179,7 +179,7 @@ public fun <T, R : Comparable<R>> Sequence<T>.maxBy(selector: (T) -> R): T {
 @kotlin.internal.InlineOnly
 public inline fun <T, R : Comparable<R>> Sequence<T>.minOf(selector: (T) -> R): R {
     val iterator = iterator()
-    if (!iterator.hasNext()) throw NoSuchElementException("Sequence is empty.")
+    if (!iterator.hasNext()) throw NoSuchElementException()
     var bestKey = selector(iterator.next())
     while (iterator.hasNext()) {
         val key = selector(iterator.next())
@@ -194,7 +194,7 @@ public inline fun <T, R : Comparable<R>> Sequence<T>.minOf(selector: (T) -> R): 
 @kotlin.internal.InlineOnly
 public inline fun <T, R : Comparable<R>> Sequence<T>.maxOf(selector: (T) -> R): R {
     val iterator = iterator()
-    if (!iterator.hasNext()) throw NoSuchElementException("Sequence is empty.")
+    if (!iterator.hasNext()) throw NoSuchElementException()
     var bestKey = selector(iterator.next())
     while (iterator.hasNext()) {
         val key = selector(iterator.next())
@@ -248,7 +248,7 @@ public inline fun <T, R : Comparable<R>> Sequence<T>.maxOfOrNull(selector: (T) -
 @kotlin.internal.InlineOnly
 public inline fun <T> Sequence<T>.maxOf(selector: (T) -> Double): Double {
     val iterator = iterator()
-    if (!iterator.hasNext()) throw NoSuchElementException("Sequence is empty.")
+    if (!iterator.hasNext()) throw NoSuchElementException()
     var result = selector(iterator.next())
     while (iterator.hasNext()) {
         result = kk_max_double(result, selector(iterator.next()))
@@ -262,7 +262,7 @@ public inline fun <T> Sequence<T>.maxOf(selector: (T) -> Double): Double {
 @kotlin.internal.InlineOnly
 public inline fun <T> Sequence<T>.maxOf(selector: (T) -> Float): Float {
     val iterator = iterator()
-    if (!iterator.hasNext()) throw NoSuchElementException("Sequence is empty.")
+    if (!iterator.hasNext()) throw NoSuchElementException()
     var result = selector(iterator.next())
     while (iterator.hasNext()) {
         result = kk_max_float(result, selector(iterator.next()))
@@ -300,7 +300,7 @@ public inline fun <T> Sequence<T>.maxOfOrNull(selector: (T) -> Float): Float? {
 
 public fun <T, R> Sequence<T>.maxOfWith(comparator: Comparator<in R>, selector: (T) -> R): R {
     val iterator = iterator()
-    if (!iterator.hasNext()) throw NoSuchElementException("Sequence is empty.")
+    if (!iterator.hasNext()) throw NoSuchElementException()
     var result = selector(iterator.next())
     while (iterator.hasNext()) {
         val value = selector(iterator.next())
@@ -326,7 +326,7 @@ public fun <T, R> Sequence<T>.maxOfWithOrNull(comparator: Comparator<in R>, sele
 @kotlin.internal.InlineOnly
 public inline fun <T> Sequence<T>.minOf(selector: (T) -> Double): Double {
     val iterator = iterator()
-    if (!iterator.hasNext()) throw NoSuchElementException("Sequence is empty.")
+    if (!iterator.hasNext()) throw NoSuchElementException()
     var result = selector(iterator.next())
     while (iterator.hasNext()) {
         result = comparisonMinOf(result, selector(iterator.next()))
@@ -340,7 +340,7 @@ public inline fun <T> Sequence<T>.minOf(selector: (T) -> Double): Double {
 @kotlin.internal.InlineOnly
 public inline fun <T> Sequence<T>.minOf(selector: (T) -> Float): Float {
     val iterator = iterator()
-    if (!iterator.hasNext()) throw NoSuchElementException("Sequence is empty.")
+    if (!iterator.hasNext()) throw NoSuchElementException()
     var result = selector(iterator.next())
     while (iterator.hasNext()) {
         result = comparisonMinOf(result, selector(iterator.next()))
@@ -378,7 +378,7 @@ public inline fun <T> Sequence<T>.minOfOrNull(selector: (T) -> Float): Float? {
 
 public fun <T, R> Sequence<T>.minOfWith(comparator: Comparator<in R>, selector: (T) -> R): R {
     val iterator = iterator()
-    if (!iterator.hasNext()) throw NoSuchElementException("Sequence is empty.")
+    if (!iterator.hasNext()) throw NoSuchElementException()
     var result = selector(iterator.next())
     while (iterator.hasNext()) {
         val value = selector(iterator.next())
@@ -568,12 +568,12 @@ public fun Sequence<Float>.maxOrNull(): Float? {
 @SinceKotlin("1.7")
 @kotlin.jvm.JvmName("maxOrThrow")
 @Suppress("CONFLICTING_OVERLOADS")
-public fun Sequence<Double>.max(): Double = maxOrNull() ?: throw NoSuchElementException("Sequence is empty.")
+public fun Sequence<Double>.max(): Double = maxOrNull() ?: throw NoSuchElementException()
 
 @SinceKotlin("1.7")
 @kotlin.jvm.JvmName("maxOrThrow")
 @Suppress("CONFLICTING_OVERLOADS")
-public fun Sequence<Float>.max(): Float = maxOrNull() ?: throw NoSuchElementException("Sequence is empty.")
+public fun Sequence<Float>.max(): Float = maxOrNull() ?: throw NoSuchElementException()
 
 public fun <T : Comparable<T>> Sequence<T>.maxOrNull(): T? {
     val iterator = iterator()
@@ -586,7 +586,7 @@ public fun <T : Comparable<T>> Sequence<T>.maxOrNull(): T? {
     return best
 }
 
-public fun <T : Comparable<T>> Sequence<T>.max(): T = maxOrNull() ?: throw NoSuchElementException("Sequence is empty.")
+public fun <T : Comparable<T>> Sequence<T>.max(): T = maxOrNull() ?: throw NoSuchElementException()
 
 // KSP-1354: Pairwise comparisonMinOf keeps NaN propagation and signed-zero
 // ordering on Kotlin's IEEE-754 semantics instead of the Comparable.compareTo
@@ -620,12 +620,12 @@ public fun Sequence<Float>.minOrNull(): Float? {
 @SinceKotlin("1.7")
 @kotlin.jvm.JvmName("minOrThrow")
 @Suppress("CONFLICTING_OVERLOADS")
-public fun Sequence<Double>.min(): Double = minOrNull() ?: throw NoSuchElementException("Sequence is empty.")
+public fun Sequence<Double>.min(): Double = minOrNull() ?: throw NoSuchElementException()
 
 @SinceKotlin("1.7")
 @kotlin.jvm.JvmName("minOrThrow")
 @Suppress("CONFLICTING_OVERLOADS")
-public fun Sequence<Float>.min(): Float = minOrNull() ?: throw NoSuchElementException("Sequence is empty.")
+public fun Sequence<Float>.min(): Float = minOrNull() ?: throw NoSuchElementException()
 
 public fun <T : Comparable<T>> Sequence<T>.minOrNull(): T? {
     val iterator = iterator()
@@ -638,7 +638,7 @@ public fun <T : Comparable<T>> Sequence<T>.minOrNull(): T? {
     return best
 }
 
-public fun <T : Comparable<T>> Sequence<T>.min(): T = minOrNull() ?: throw NoSuchElementException("Sequence is empty.")
+public fun <T : Comparable<T>> Sequence<T>.min(): T = minOrNull() ?: throw NoSuchElementException()
 
 public fun Sequence<Int>.sum(): Int {
     var sum = 0
