@@ -37,7 +37,8 @@ def sha(data):
 
 
 def git(repo, *args):
-    return subprocess.check_output(["git", "-C", repo, *args])
+    # Inventory labels exact object identities, not Git replacement views.
+    return subprocess.check_output(["git", "--no-replace-objects", "-C", repo, *args])
 
 
 def tree(repo, commit):
@@ -58,7 +59,7 @@ def read_blobs(repo, oids, *, retain=None):
     distinct = sorted(set(oids))
     if not distinct:
         return {}
-    command = ["git", "-C", repo, "cat-file", "--batch"]
+    command = ["git", "--no-replace-objects", "-C", repo, "cat-file", "--batch"]
     # A small private request file lets Git read requests while we consume
     # stdout, without a writer thread or two full pipes that can deadlock.
     # No output is spooled to disk.
