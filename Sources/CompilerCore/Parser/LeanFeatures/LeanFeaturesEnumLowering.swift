@@ -80,19 +80,15 @@ extension LeanParser {
     ) -> [(index: Int, initializer: SymbolID)]? {
         guard !triggers.isEmpty else { return [] }
 
-        func word(_ symbol: SymbolID?) -> UInt64 {
-            symbol.map { UInt64(UInt32(bitPattern: $0.rawValue)) } ?? UInt64.max
-        }
-
-        var input: [UInt64] = [word(function), isEnumInitializer ? 1 : 0]
+        var input: [UInt64] = [idWord(function.rawValue), isEnumInitializer ? 1 : 0]
         input.reserveCapacity(2 + 5 * triggers.count)
         for (index, trigger) in triggers {
             input.append(UInt64(index))
             switch trigger {
             case let .entry(enumInit, companionInit, blockInit):
-                input.append(contentsOf: [0, word(enumInit), word(companionInit), word(blockInit)])
+                input.append(contentsOf: [0, idWord(enumInit?.rawValue), idWord(companionInit?.rawValue), idWord(blockInit?.rawValue)])
             case let .companionCall(enumInit):
-                input.append(contentsOf: [1, word(enumInit), UInt64.max, UInt64.max])
+                input.append(contentsOf: [1, idWord(enumInit.rawValue), UInt64.max, UInt64.max])
             }
         }
 

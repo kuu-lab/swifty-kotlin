@@ -376,10 +376,6 @@ extension LeanParser {
         })
         guard !parameterReturns.isEmpty else { return [:] }
 
-        func word(_ rawValue: Int32?) -> UInt64 {
-            rawValue.map { UInt64(UInt32(bitPattern: $0)) } ?? UInt64.max
-        }
-
         var input: [UInt64] = []
         var callCount = 0
 
@@ -391,10 +387,10 @@ extension LeanParser {
             parameterReturn: TypeID? = nil
         ) {
             input.append(operation.rawValue)
-            input.append(word(result?.rawValue))
-            input.append(word(operand?.rawValue))
-            input.append(word(thrown?.rawValue))
-            input.append(word(parameterReturn?.rawValue))
+            input.append(idWord(result?.rawValue))
+            input.append(idWord(operand?.rawValue))
+            input.append(idWord(thrown?.rawValue))
+            input.append(idWord(parameterReturn?.rawValue))
         }
 
         for instruction in function.body {

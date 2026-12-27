@@ -761,8 +761,8 @@ extension LeanParser {
     static let absentLateinitID = UInt64.max
     static let lateinitPackageOwner = UInt64.max - 1
 
-    static func lateinitID(_ value: Int32?) -> UInt64 {
-        value.map { UInt64(UInt32(bitPattern: $0)) } ?? absentLateinitID
+    static func idWord(_ value: Int32?) -> UInt64 {
+        value.map { UInt64(UInt32(bitPattern: $0)) } ?? .max
     }
 
     static func lateinitIsInitializedDecision(
@@ -773,8 +773,8 @@ extension LeanParser {
         return withoutActuallyEscaping(query) { query in
             withUnsafePointer(to: query) { context in
                 let raw = compute(
-                    UnsafeRawPointer(context), literal ? 1 : 0, lateinitID(file.rawValue),
-                    lateinitID(enclosingClass?.rawValue), symbolCount,
+                    UnsafeRawPointer(context), literal ? 1 : 0, idWord(file.rawValue),
+                    idWord(enclosingClass?.rawValue), symbolCount,
                     { context, kind, id in
                         let read = context.assumingMemoryBound(to: LateinitQueryBody.self).pointee
                         return read(requireLeanResult(LateinitQuery(rawValue: kind)), id)
