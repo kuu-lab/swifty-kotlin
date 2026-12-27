@@ -46,6 +46,17 @@ struct PropertyCallableReferenceDefaultTypeTests {
         """, includeStdlib: true)
         let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let genericReference = try #require(firstExprID(in: ast) { _, expr in
+            guard case let .callableRef(_, member, _) = expr else { return false }
+            return member == ctx.interner.intern("bar")
+        })
+        let property = try #require(sema.bindings.identifierSymbol(for: genericReference))
+        let getter = try #require(sema.symbols.extensionPropertyGetterAccessor(for: property))
+        let specialization = try #require(sema.bindings.callableReferenceBindings[genericReference])
+        #expect(specialization.chosenCallee == getter)
+        #expect(!specialization.substitutedTypeArguments.isEmpty)
     }
 
     private func classTypeSymbol(

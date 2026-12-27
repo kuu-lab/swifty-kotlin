@@ -1127,14 +1127,10 @@ extension ExprTypeChecker {
                             interner: interner,
                             resolvedPropertyType: resolution.valueType
                         )
-                        if let specialization = resolution.specialization,
-                           let getter = sema.symbols.extensionPropertyGetterAccessor(for: companionExtensionProperty)
-                        {
-                            bindCallableReferenceBinding(
-                                id, target: getter, specialization: specialization,
-                                range: range, ctx: ctx
-                            )
-                        }
+                        bindExtensionPropertyGetterSpecialization(
+                            id, propertySymbol: companionExtensionProperty,
+                            specialization: resolution.specialization, range: range, ctx: ctx
+                        )
                         return resultType
                     }
                     var extensionPropertyReference: (
@@ -1228,15 +1224,10 @@ extension ExprTypeChecker {
                                     interner: interner,
                                     resolvedPropertyType: boundValueType
                                 )
-                                if let specialization = boundResolution?.specialization,
-                                   let getter = sema.symbols.extensionPropertyGetterAccessor(
-                                       for: extensionPropertyReference.symbol
-                                   ) {
-                                    bindCallableReferenceBinding(
-                                        id, target: getter, specialization: specialization,
-                                        range: range, ctx: ctx
-                                    )
-                                }
+                                bindExtensionPropertyGetterSpecialization(
+                                    id, propertySymbol: extensionPropertyReference.symbol,
+                                    specialization: boundResolution?.specialization, range: range, ctx: ctx
+                                )
                                 return resultType
                             }
                         }
@@ -1252,15 +1243,10 @@ extension ExprTypeChecker {
                             interner: interner,
                             resolvedPropertyType: extensionPropertyReference.valueType
                         )
-                        if let specialization = extensionPropertyReference.specialization,
-                           let getter = sema.symbols.extensionPropertyGetterAccessor(
-                               for: extensionPropertyReference.symbol
-                           ) {
-                            bindCallableReferenceBinding(
-                                id, target: getter, specialization: specialization,
-                                range: range, ctx: ctx
-                            )
-                        }
+                        bindExtensionPropertyGetterSpecialization(
+                            id, propertySymbol: extensionPropertyReference.symbol,
+                            specialization: extensionPropertyReference.specialization, range: range, ctx: ctx
+                        )
                         return resultType
                     }
                     if let unboundClassType,
@@ -1321,15 +1307,10 @@ extension ExprTypeChecker {
                                 interner: interner,
                                 resolvedPropertyType: boundValueType
                             )
-                            if let specialization = boundResolution?.specialization,
-                               let getter = sema.symbols.extensionPropertyGetterAccessor(
-                                   for: boundProperty
-                               ) {
-                                bindCallableReferenceBinding(
-                                    id, target: getter, specialization: specialization,
-                                    range: range, ctx: ctx
-                                )
-                            }
+                            bindExtensionPropertyGetterSpecialization(
+                                id, propertySymbol: boundProperty,
+                                specialization: boundResolution?.specialization, range: range, ctx: ctx
+                            )
                             return resultType
                         }
                     }
@@ -2822,6 +2803,23 @@ extension ExprTypeChecker {
         let resultType = expectedType ?? functionType
         sema.bindings.bindExprType(id, type: resultType)
         return resultType
+    }
+
+    private func bindExtensionPropertyGetterSpecialization(
+        _ id: ExprID,
+        propertySymbol: SymbolID,
+        specialization: ContextualCallableReferenceBinding?,
+        range: SourceRange,
+        ctx: TypeInferenceContext
+    ) {
+        if let specialization,
+           let getter = ctx.sema.symbols.extensionPropertyGetterAccessor(for: propertySymbol)
+        {
+            bindCallableReferenceBinding(
+                id, target: getter, specialization: specialization,
+                range: range, ctx: ctx
+            )
+        }
     }
 
     private func resolveExtensionPropertyReferenceType(
