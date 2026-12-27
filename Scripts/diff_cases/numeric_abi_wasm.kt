@@ -262,8 +262,18 @@ private fun catchFloorZero(zero: Int) {
     }
 }
 
+private fun printLongDivRemPair(left: Long, right: Long) {
+    println(left / right)
+    println(left % right)
+}
+
 private fun caseSignedFloorDivModABI() {
     println("[signed_floor_divmod_abi]")
+    printLongDivRemPair(Long.MIN_VALUE, -1L)
+    printLongDivRemPair(Long.MIN_VALUE, 1L)
+    printLongDivRemPair(Long.MIN_VALUE + 1L, -1L)
+    printLongDivRemPair(-7L, 3L)
+    printLongDivRemPair(7L, -3L)
     printIntFloorPair(-7, 3)
     printIntFloorPair(7, -3)
     printIntFloorPair(-7, -3)
