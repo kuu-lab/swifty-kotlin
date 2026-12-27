@@ -1,6 +1,7 @@
 @testable import CompilerBackend
 @testable import CompilerCore
 import Foundation
+import RuntimeABI
 import Testing
 
 @Suite
@@ -92,9 +93,16 @@ struct NativeFunctionDemandDeclarationTests {
         #expect(demandIR.contains("declare i64 @\(rawLinkName)(i64, ptr)"))
         #expect(demandIR.components(separatedBy: "declare i64 @fixture_external_probe(i64)").count - 1 == 1)
         #expect(demandIR.components(separatedBy: "call i64 @fixture_external_probe(i64 ").count - 1 == 2)
-        // The typed GC entry hook must still declare one pointer-plus-five-word ABI.
+        // Derive the traced frame entry's export from the existing ABI registry.
+        let tracedFrameEntries = RuntimeABISpec.gcFunctions.filter {
+            $0.parameters.map(\.name) == [
+                "rootSlots", "rootCount", "classNameRaw", "methodNameRaw", "fileNameRaw", "line",
+            ]
+        }
+        try #require(tracedFrameEntries.count == 1)
+        let tracedFrameEntry = try #require(tracedFrameEntries.first)
         let frameEntry = try #require(demandIR.split(separator: "\n").first {
-            $0.hasPrefix("declare i64 @kk_gc_frame_enter_traced(")
+            $0.hasPrefix("declare i64 @\(tracedFrameEntry.name)(")
         })
         #expect(frameEntry.contains("(ptr, i64, i64, i64, i64, i64)")
             || frameEntry.contains("(i8*, i64, i64, i64, i64, i64)"))
