@@ -359,7 +359,7 @@ struct WasmCodegenTests {
             .call(symbol: symbol, callee: name, arguments: [argument], result: nil,
                   canThrow: false, thrownResult: nil)
         }
-        let body: [KIRInstruction] = [
+        var body: [KIRInstruction] = [
             .constValue(result: value, value: .intLiteral(872_415_232)),
             write(typed, value),
             .constValue(result: value, value: .intLiteral(-2_147_483_648)),
@@ -369,8 +369,33 @@ struct WasmCodegenTests {
             write(erased, boxed),
             .constValue(result: text, value: .stringLiteral(interner.intern("kotlin.Metadata"))),
             write(erased, text),
-            .returnUnit,
         ]
+        func hashInt(_ value: Int64) -> KIRExprID {
+            arena.appendExpr(.intLiteral(value))
+        }
+        func hashCall(_ name: String, _ args: [KIRExprID]) -> KIRExprID {
+            let result = arena.appendExpr(.unit)
+            body.append(.call(callee: interner.intern(name), arguments: args,
+                              result: result, canThrow: false))
+            return result
+        }
+        func array(_ values: [Int64]) -> KIRExprID {
+            let storage = hashCall("kk_array_new", [hashInt(Int64(values.count))])
+            for (index, value) in values.enumerated() {
+                _ = hashCall("kk_array_set", [storage, hashInt(Int64(index)), hashInt(value)])
+            }
+            return storage
+        }
+        let max = Int64(Int32.max)
+        let list = hashCall("__kk_list_of", [array([max]), hashInt(1)])
+        let set = hashCall("__kk_set_of", [array([max, max - 1]), hashInt(2)])
+        let map = hashCall("__kk_hash_map_of", [array([1, 2]), array([max, max]), hashInt(2)])
+        for (collection, expected) in [(list, Int64(-2_147_483_618)), (set, -3), (map, -5)] {
+            let hash = hashCall("kk_any_member_hashCode", [collection])
+            // Compare the raw result before println can normalize its width.
+            body.append(write(typed, hashCall("kk_structural_eq", [hash, hashInt(expected)])))
+        }
+        body.append(.returnUnit)
         let decl = arena.appendDecl(.function(makeFunction(symbol: main, name: "main", params: [], body: body)))
         let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: [decl])], arena: arena)
         let diagnostics = DiagnosticEngine()
@@ -381,7 +406,7 @@ struct WasmCodegenTests {
         #expect(emission.stubbedCallees.isEmpty)
         if let run = try runUnderNode(emission.bytes) {
             #expect(run.status == 0, "\(run.stderr)")
-            #expect(run.stdout == "872415232\n-2147483648\n42\nkotlin.Metadata\n")
+            #expect(run.stdout == "872415232\n-2147483648\n42\nkotlin.Metadata\n1\n1\n1\n")
         }
     }
 

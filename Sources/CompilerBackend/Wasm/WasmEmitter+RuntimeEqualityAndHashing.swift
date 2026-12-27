@@ -1125,6 +1125,8 @@ extension WasmRuntimeHelpers {
             code.end()
             code.end()
             code.localGet(hL)
+            code.op(WasmOpcode.i32WrapI64)
+            code.op(WasmOpcode.i64ExtendI32S)
             code.op(WasmOpcode.return)
             code.end()
         }
