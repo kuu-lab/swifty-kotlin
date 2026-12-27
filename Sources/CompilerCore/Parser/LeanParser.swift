@@ -606,14 +606,28 @@ enum LeanParser {
         guard result == 1 else { return nil }
         func decode(_ words: [UInt64]) -> [[UInt]] {
             successors.indices.map { instruction in
-                (0 ..< variableCount).compactMap { variable in
-                    let wordOffset = instruction * wordCount
-                    let wordIndex = wordOffset + variable / 64
-                    let bitOffset = UInt64(variable % 64)
-                    let word = words[wordIndex]
-                    let mask = UInt64(1) << bitOffset
-                    return word & mask == 0 ? nil : UInt(variable)
+                let wordOffset = instruction * wordCount
+                var row: [UInt] = []
+                for column in 0 ..< wordCount {
+                    var word = words[wordOffset + column]
+                    guard word != 0 else { continue }
+                    let firstVariable = column * 64
+                    let validBits = min(64, variableCount - firstVariable)
+                    if word.nonzeroBitCount > 32 {
+                        // Dense words retain the original per-bit scan, with one word load.
+                        for bit in 0 ..< validBits where word & (UInt64(1) << bit) != 0 {
+                            row.append(UInt(firstVariable + bit))
+                        }
+                    } else {
+                        while word != 0 {
+                            let bit = word.trailingZeroBitCount
+                            guard bit < validBits else { break }
+                            row.append(UInt(firstVariable + bit))
+                            word &= word - 1
+                        }
+                    }
                 }
+                return row
             }
         }
         return (decode(liveInWords), decode(liveOutWords))

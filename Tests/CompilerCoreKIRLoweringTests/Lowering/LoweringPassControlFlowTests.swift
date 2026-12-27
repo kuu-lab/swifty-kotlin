@@ -79,6 +79,21 @@ extension LoweringPassRegressionTests {
 }
 
 extension LoweringPassRegressionTests {
+    @Test(arguments: [0, 1, 63, 64, 65, 129], [false, true])
+    func testCoroutineLivenessDecodesSparseAndDenseWordsInAscendingOrder(variableCount: Int, dense: Bool) throws {
+        let selected = dense ? Array(0..<variableCount) : [0, 63, 64, 128].filter { $0 < variableCount }
+        let killed = Array(selected.suffix(1))
+        let remaining = Array(selected.dropLast())
+        let rows = try #require(LeanCoroutineLivenessPlanner.solve(
+            successors: [[1], [2], []],
+            uses: [[], [], Array(selected.reversed()) + killed],
+            defs: [[], killed, []],
+            variableCount: variableCount
+        ))
+        #expect(rows.liveIn == [remaining, remaining, selected])
+        #expect(rows.liveOut == [remaining, selected, []])
+    }
+
     @Test
     func testElvisLowersToShortCircuitBranchInsteadOfStrictRuntimeCall() throws {
         let source = """
