@@ -228,6 +228,11 @@ extension CallLowerer {
         }
     }
 
+    private func isUnboundNameRef(_ expr: ExprID, ast: ASTModule, sema: SemaModule) -> Bool {
+        guard case .nameRef = ast.arena.expr(expr) else { return false }
+        return sema.bindings.identifierSymbol(for: expr) == nil
+    }
+
     private func isClassLikeQualifierSymbol(_ symbol: SymbolID, sema: SemaModule) -> Bool {
         switch sema.symbols.symbol(symbol)?.kind {
         case .class, .interface, .object, .enumClass, .annotationClass:
@@ -285,12 +290,7 @@ extension CallLowerer {
             return id
         }
         let isFQNQualifiedValue = sema.bindings.isFQNQualifiedValueExpr(exprID)
-        let receiverIsUnboundNameRef: Bool
-        if case .nameRef = ast.arena.expr(receiverExpr) {
-            receiverIsUnboundNameRef = sema.bindings.identifierSymbol(for: receiverExpr) == nil
-        } else {
-            receiverIsUnboundNameRef = false
-        }
+        let receiverIsUnboundNameRef = isUnboundNameRef(receiverExpr, ast: ast, sema: sema)
         let receiverIsNestedObjectQualifier: Bool = {
             guard case let .memberCall(ownerExpr, _, _, args, _) = ast.arena.expr(receiverExpr),
                   args.isEmpty,
@@ -386,12 +386,7 @@ extension CallLowerer {
         // stale default value after setValue has updated the delegate.
         if objectMemberPropertyUsesGetterAccessor(propertySymbol, sema: sema) {
             let receiverID: KIRExprID
-            let receiverIsUnboundNameRef: Bool
-            if case .nameRef = ast.arena.expr(receiverExpr) {
-                receiverIsUnboundNameRef = sema.bindings.identifierSymbol(for: receiverExpr) == nil
-            } else {
-                receiverIsUnboundNameRef = false
-            }
+            let receiverIsUnboundNameRef = isUnboundNameRef(receiverExpr, ast: ast, sema: sema)
             if let loweredReceiverID {
                 receiverID = loweredReceiverID
             } else if isFQNQualifiedValue || receiverIsUnboundNameRef,
@@ -2041,15 +2036,17 @@ extension CallLowerer {
             return nil
         }
 
-        switch valueSymbol.kind {
-        case .property where valueSymbol.flags.contains(.static)
-            && receiverSymbol.kind == .enumClass:
+        func emitStaticMemberReference() -> KIRExprID {
             let valueType = sema.bindings.exprTypes[exprID]
                 ?? sema.symbols.propertyType(for: valueSymbolID)
                 ?? sema.types.anyType
-            let valueID = arena.appendExpr(.symbolRef(valueSymbolID), type: valueType)
-            instructions.append(.constValue(result: valueID, value: .symbolRef(valueSymbolID)))
-            return valueID
+            return emitConstant(.symbolRef(valueSymbolID), type: valueType, arena: arena, into: &instructions)
+        }
+
+        switch valueSymbol.kind {
+        case .property where valueSymbol.flags.contains(.static)
+            && receiverSymbol.kind == .enumClass:
+            return emitStaticMemberReference()
 
         case .property where valueSymbol.flags.contains(.constValue):
             guard let constant = sema.symbols.constValueExprKind(for: valueSymbolID) else {
@@ -2066,12 +2063,7 @@ extension CallLowerer {
             guard isEnumEntryField(valueSymbolID, sema: sema) else {
                 return nil
             }
-            let valueType = sema.bindings.exprTypes[exprID]
-                ?? sema.symbols.propertyType(for: valueSymbolID)
-                ?? sema.types.anyType
-            let valueID = arena.appendExpr(.symbolRef(valueSymbolID), type: valueType)
-            instructions.append(.constValue(result: valueID, value: .symbolRef(valueSymbolID)))
-            return valueID
+            return emitStaticMemberReference()
 
         case .object, .class, .interface, .enumClass, .annotationClass:
             // the same way: otherwise this falls through to the generic
@@ -2125,12 +2117,7 @@ extension CallLowerer {
             guard sema.symbols.parentSymbol(for: candidate) == ownerSymbol else {
                 return false
             }
-            switch sema.symbols.symbol(candidate)?.kind {
-            case .class, .interface, .enumClass, .object, .annotationClass:
-                return true
-            default:
-                return false
-            }
+            return isClassLikeQualifierSymbol(candidate, sema: sema)
         }
     }
 
@@ -2139,12 +2126,7 @@ extension CallLowerer {
             return nil
         }
         return sema.symbols.lookupByShortName(name).first { candidate in
-            switch sema.symbols.symbol(candidate)?.kind {
-            case .class, .interface, .enumClass, .object, .annotationClass:
-                true
-            default:
-                false
-            }
+            isClassLikeQualifierSymbol(candidate, sema: sema)
         }
     }
 
