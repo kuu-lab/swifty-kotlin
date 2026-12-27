@@ -167,6 +167,30 @@ private class CopyTreeSet<E : Comparable<E>>(initial: Collection<E>) : java.util
 private class CopyHashMap<K, V>(initial: Map<K, V>) : HashMap<K, V>(initial)
 private class CopyLinkedMap<K, V>(initial: Map<K, V>) : LinkedHashMap<K, V>(initial)
 
+private fun printLocalDateShift(date: java.time.LocalDate, amount: Long, years: Boolean) {
+    try {
+        val shifted = if (years) date.plusYears(amount) else date.plusMonths(amount)
+        println(shifted.toString())
+    } catch (e: java.time.DateTimeException) {
+        println(e.message)
+    }
+}
+
+private fun caseLocalDateMonthYearBounds() {
+    val date = java.time.LocalDate.of(2024, 2, 29)
+    val currentMonth = 2024L * 12L + 1L
+    val minMonth = -999_999_999L * 12L - currentMonth
+    val maxMonth = 999_999_999L * 12L + 11L - currentMonth
+    for (amount in longArrayOf(0L, 1L, -1L, 51_539_607_552L, Long.MIN_VALUE, Long.MAX_VALUE, minMonth - 1L, minMonth, maxMonth, maxMonth + 1L)) {
+        printLocalDateShift(date, amount, false)
+    }
+    val minYear = -999_999_999L - 2024L
+    val maxYear = 999_999_999L - 2024L
+    for (amount in longArrayOf(0L, 1L, -1L, 4_294_967_296L, Long.MIN_VALUE, Long.MAX_VALUE, minYear - 1L, minYear, maxYear, maxYear + 1L)) {
+        printLocalDateShift(date, amount, true)
+    }
+}
+
 private fun caseCollectionCopyConstructorDelegation() {
     val list = CopyList(listOf("a", "b"))
     println(list.size)
@@ -587,6 +611,8 @@ fun main() {
     caseCheckedSortedNavigation()
     println("[jvm_class_mapping]")
     caseJvmClassMappingIssue2062()
+    println("[LocalDateMonthYearBounds]")
+    caseLocalDateMonthYearBounds()
     println("[java_class_identity]")
     caseJavaClassHandlesAreInternedForSameRuntimeType()
     println("[java_void_primitive_type]")
