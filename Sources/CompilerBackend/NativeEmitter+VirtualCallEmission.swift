@@ -500,11 +500,7 @@ extension NativeEmitter.FunctionEmissionContext {
                     repeating: int64Type, count: argumentValues.count
                 ) + (shouldAppendThrownChannel ? [outThrownPointerType] : []),
                 returnType: virtualCallReturnsAggregate || virtualItableFlatAggregateResult
-                    ? loweredLLVMType(
-                        for: result.flatMap { module.arena.exprType($0) },
-                        lowering: typeLowering,
-                        defaultType: int64Type
-                    )
+                    ? loweredLLVMType(for: result.flatMap { module.arena.exprType($0) })
                     : int64Type
             )
         }

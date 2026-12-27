@@ -154,25 +154,13 @@ extension NativeEmitter {
             }
         }
 
-        func loweredLLVMType(
-            for type: TypeID?,
-            lowering: LLVMTypeLowering?,
-            defaultType: LLVMCAPIBindings.LLVMTypeRef
-        ) -> LLVMCAPIBindings.LLVMTypeRef {
-            emitter.loweredLLVMType(for: type, lowering: lowering, defaultType: defaultType)
+        func loweredLLVMType(for type: TypeID?) -> LLVMCAPIBindings.LLVMTypeRef {
+            emitter.loweredLLVMType(for: type, lowering: typeLowering, defaultType: int64Type)
         }
 
-        func zeroLLVMValue(
-            for type: TypeID?,
-            lowering: LLVMTypeLowering?,
-            int64Type: LLVMCAPIBindings.LLVMTypeRef,
-            context: LLVMCAPIBindings.LLVMContextRef? = nil
-        ) -> LLVMCAPIBindings.LLVMValueRef? {
+        func zeroLLVMValue(for type: TypeID?) -> LLVMCAPIBindings.LLVMValueRef? {
             emitter.zeroLLVMValue(
-                for: type,
-                lowering: lowering,
-                int64Type: int64Type,
-                context: context
+                for: type, lowering: typeLowering, int64Type: int64Type, context: context
             )
         }
 
