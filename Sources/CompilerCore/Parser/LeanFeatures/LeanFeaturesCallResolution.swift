@@ -1082,16 +1082,7 @@ extension LeanParser {
         case 1:
             let words = result.words.dropFirst()
             guard !words.isEmpty else { return nil }
-            var indices: [Int] = []
-            indices.reserveCapacity(words.count)
-            var previous = -1
-            for word in words {
-                guard word <= UInt64(Int.max) else { return nil }
-                let index = Int(word)
-                guard index > previous, index < facts.candidates.count else { return nil }
-                indices.append(index)
-                previous = index
-            }
+            guard let indices = decodeIncreasingIndices(words, upperBound: facts.candidates.count) else { return nil }
             return .candidates(indices)
         default:
             return nil
@@ -1167,7 +1158,7 @@ extension LeanParser {
         return tokens
     }
 
-    private static func decodeIncreasingIndices(
+    static func decodeIncreasingIndices(
         _ words: ArraySlice<UInt64>, upperBound: Int
     ) -> [Int]? {
         var indices: [Int] = []
@@ -2005,17 +1996,7 @@ extension LeanParser {
               result.valid != 0,
               result.indices.count <= rows.count
         else { return nil }
-        var survivors: [Int] = []
-        survivors.reserveCapacity(result.indices.count)
-        var previous = -1
-        for word in result.indices {
-            guard let index = Int(exactly: word), index >= 0, index < rows.count, index > previous else {
-                return nil
-            }
-            previous = index
-            survivors.append(index)
-        }
-        return survivors
+        return decodeIncreasingIndices(result.indices[...], upperBound: rows.count)
     }
 }
 

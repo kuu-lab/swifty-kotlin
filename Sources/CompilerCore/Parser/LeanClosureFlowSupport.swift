@@ -118,17 +118,7 @@ enum LeanFlowArgumentClosurePlanner {
             capacityBoost: nodeCount + 1
         ), result.valid != 0 else { return nil }
 
-        var previous = -1
-        var nodes: [Int] = []
-        nodes.reserveCapacity(result.nodes.count)
-        for word in result.nodes {
-            guard let node = Int(exactly: word), node >= 0, node < nodeCount, node > previous else {
-                return nil
-            }
-            previous = node
-            nodes.append(node)
-        }
-        return nodes
+        return LeanParser.decodeIncreasingIndices(result.nodes[...], upperBound: nodeCount)
     }
 }
 
