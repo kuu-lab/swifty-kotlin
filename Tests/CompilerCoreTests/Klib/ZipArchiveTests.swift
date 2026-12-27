@@ -1,6 +1,11 @@
 @testable import CompilerCore
 import Foundation
 import Testing
+#if canImport(Darwin)
+import Darwin
+#elseif canImport(Glibc)
+import Glibc
+#endif
 
 @Suite
 struct ZipArchiveTests {
@@ -433,5 +438,57 @@ extension ZipArchiveTests {
         let archive = try ZipArchive(bytes: bytes, maximumEntryBytes: 2, maximumTotalBytes: 3)
         let entry = try #require(archive.entry(named: "b"))
         #expect(try archive.contents(of: entry) == [0x41])
+    }
+}
+
+extension ZipArchiveTests {
+    @Test
+    func packedKlibChecksByteLimitAndPreservesRegularSymlinks() throws {
+        var builder = ZipBuilder()
+        builder.addStored("default/manifest", "unique_name=bounded\n")
+        let bytes = builder.build()
+        let fm = FileManager.default
+        let dir = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: dir) }
+        let path = dir.appendingPathComponent("bounded.klib")
+        try Data(bytes).write(to: path)
+        let link = dir.appendingPathComponent("linked.klib")
+        try fm.createSymbolicLink(at: link, withDestinationURL: path)
+        for url in [path, link] {
+            let container = try KlibContainer(path: url.path, maximumArchiveBytes: bytes.count)
+            #expect(try container.read("manifest") == Array("unique_name=bounded\n".utf8))
+            let limit = bytes.count - 1
+            #expect(throws: KlibFormatError.archiveExpansionLimit("packed archive exceeds \(limit) bytes")) {
+                _ = try KlibContainer(path: url.path, maximumArchiveBytes: limit)
+            }
+        }
+
+        let fifo = dir.appendingPathComponent("fifo.klib").path
+        let created = fifo.withCString { mkfifo($0, mode_t(S_IRUSR | S_IWUSR)) }
+        try #require(created == 0)
+        #expect(throws: KlibFormatError.unreadableContainer(fifo)) {
+            _ = try KlibContainer(path: fifo)
+        }
+    }
+
+    @Test(arguments: [false, true])
+    func packedKlibStreamLimitChecksEOFAndGrowth(grows: Bool) throws {
+        var chunks = [Data([1, 2, 3]), Data([4, 5]), grows ? Data([6]) : Data()]
+        var requests: [Int] = []
+        func next(_ count: Int) -> Data? {
+            requests.append(count)
+            return chunks.isEmpty ? nil : chunks.removeFirst()
+        }
+        if grows {
+            #expect(throws: KlibFormatError.archiveExpansionLimit("packed archive exceeds 5 bytes")) {
+                _ = try KlibContainer.readPackedArchiveChunks(maximumBytes: 5, readChunk: next)
+            }
+        } else {
+            let bytes = try KlibContainer.readPackedArchiveChunks(maximumBytes: 5, readChunk: next)
+            #expect(bytes == [1, 2, 3, 4, 5])
+        }
+        #expect(requests == [5, 2, 1])
+        #expect(chunks.isEmpty)
     }
 }
