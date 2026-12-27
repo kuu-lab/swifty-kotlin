@@ -145,11 +145,37 @@ extension DataFlowSemaPhase {
                 if builtinShadow == nil || builtinShadow?.fqName.first == kotlinRoot { return builtinType }
             }
 
+            func fallbackNominalCandidates() -> [SemanticSymbol] {
+                let fqCandidates = self.resolveNominalCandidates(
+                    for: path,
+                    currentPackageFQName: currentPackageFQName,
+                    imports: imports,
+                    symbols: symbols,
+                    interner: interner
+                )
+                if !fqCandidates.isEmpty {
+                    return fqCandidates
+                }
+                guard path.count == 1 else { return [] }
+                return self.unqualifiedFallbackNominals(
+                    named: shortName,
+                    currentPackageFQName: currentPackageFQName,
+                    imports: imports,
+                    usageRange: usageRange,
+                    ast: ast,
+                    symbols: symbols,
+                    types: types,
+                    sourceManager: sourceManager,
+                    interner: interner,
+                    relativeOwnerFQName: relativeOwnerFQName,
+                    recursionDepth: recursionDepth
+                )
+            }
+
             var candidates: [SemanticSymbol]
             if let builtinShadow {
                 candidates = [builtinShadow]
-            } else if let relativeOwnerFQName
-            {
+            } else if let relativeOwnerFQName {
                 let relativeRoots = resolveRelativeNominalCandidates(
                     named: path[0],
                     relativeTo: relativeOwnerFQName,
@@ -162,63 +188,9 @@ extension DataFlowSemaPhase {
                         .compactMap { symbols.symbol($0) }
                         .filter { isNominalTypeSymbol($0.kind) }
                 }
-                if !relativeCandidates.isEmpty {
-                    candidates = relativeCandidates
-                } else {
-                    let fqCandidates = resolveNominalCandidates(
-                        for: path,
-                        currentPackageFQName: currentPackageFQName,
-                        imports: imports,
-                        symbols: symbols,
-                        interner: interner
-                    )
-                    if !fqCandidates.isEmpty {
-                        candidates = fqCandidates
-                    } else if path.count == 1 {
-                        candidates = unqualifiedFallbackNominals(
-                            named: shortName,
-                            currentPackageFQName: currentPackageFQName,
-                            imports: imports,
-                            usageRange: usageRange,
-                            ast: ast,
-                            symbols: symbols,
-                            types: types,
-                            sourceManager: sourceManager,
-                            interner: interner,
-                            relativeOwnerFQName: relativeOwnerFQName,
-                            recursionDepth: recursionDepth
-                        )
-                    } else {
-                        candidates = []
-                    }
-                }
+                candidates = relativeCandidates.isEmpty ? fallbackNominalCandidates() : relativeCandidates
             } else {
-                let fqCandidates = resolveNominalCandidates(
-                    for: path,
-                    currentPackageFQName: currentPackageFQName,
-                    imports: imports,
-                    symbols: symbols,
-                    interner: interner
-                )
-                if !fqCandidates.isEmpty {
-                    candidates = fqCandidates
-                } else if path.count == 1 {
-                    candidates = unqualifiedFallbackNominals(
-                        named: shortName,
-                        currentPackageFQName: currentPackageFQName,
-                        imports: imports,
-                        usageRange: usageRange,
-                        ast: ast,
-                        symbols: symbols,
-                        types: types,
-                        sourceManager: sourceManager,
-                        interner: interner,
-                        relativeOwnerFQName: relativeOwnerFQName,
-                        recursionDepth: recursionDepth
-                    )
-                } else {
-                    candidates = []
-                }
+                candidates = fallbackNominalCandidates()
             }
             if candidates.isEmpty,
                let arity = types.functionNInterfaceArity(named: path, interner: interner),
@@ -269,13 +241,12 @@ extension DataFlowSemaPhase {
                 if resolved.flags.contains(.importedLibrary) || (isBundledDeclaration && resolved.visibility == .internal)
                     || symbols.jvmPackageAccess[resolved.id] != nil, let usageRange {
                     let fileID = usageRange.start.file
-                    let suppressed = ast.file(for: fileID)?.suppressesInvisibleAccess == true
                     let checker = VisibilityChecker(
                         symbols: symbols,
                         sourceManager: sourceManager,
                         diagnostics: diagnostics,
                         interner: interner,
-                        invisibleAccessFiles: suppressed ? [fileID.rawValue] : []
+                        invisibleAccessFiles: suppressesInvisibleAccess ? [fileID.rawValue] : []
                     )
                     if !checker.isAccessible(
                         resolved, fromFile: fileID, enclosingClass: nil, usageRange: usageRange
