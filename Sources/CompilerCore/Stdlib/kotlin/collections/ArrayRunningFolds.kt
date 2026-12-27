@@ -6,6 +6,7 @@ public inline fun <T, R> Array<out T>.scan(initial: R, operation: (R, T) -> R): 
     runningFold(initial, operation)
 
 public inline fun <T, R> Array<out T>.scanIndexed(initial: R, operation: (Int, R, T) -> R): List<R> {
+    if (size == 0) return listOf(initial)
     val result = mutableListOf<R>()
     var accumulator = initial
     result.add(accumulator)
@@ -19,6 +20,7 @@ public inline fun <T, R> Array<out T>.scanIndexed(initial: R, operation: (Int, R
 }
 
 public inline fun <T, R> Array<out T>.runningFold(initial: R, operation: (R, T) -> R): List<R> {
+    if (size == 0) return listOf(initial)
     val result = mutableListOf<R>()
     var accumulator = initial
     result.add(accumulator)

@@ -1142,6 +1142,40 @@ private fun caseArrayIterableExtensions() {
     println(empty.sum())
     println(empty.average().isNaN())
     println(empty.runningFold(5) { acc, value -> acc + value })
+
+    val emptyObjectFoldSource: Array<String?> = emptyArray()
+    for (initial in listOf<Long?>(Long.MIN_VALUE, null)) {
+        var calls = 0
+        val folds: List<List<Long?>> = listOf(
+            emptyObjectFoldSource.runningFold(initial) { acc, _ -> calls++; acc },
+            emptyObjectFoldSource.runningFoldIndexed(initial) { _, acc, _ -> calls++; acc },
+            emptyObjectFoldSource.scan(initial) { acc, _ -> calls++; acc },
+            emptyObjectFoldSource.scanIndexed(initial) { _, acc, _ -> calls++; acc }
+        )
+        val canonical = listOf(initial)
+        fun addOutcome(list: List<Long?>): String {
+            return try {
+                (list as MutableList<Long?>).add(7L)
+                "added"
+            } catch (_: UnsupportedOperationException) {
+                "unsupported"
+            } catch (_: ClassCastException) {
+                "cast"
+            }
+        }
+        println("array-empty-fold:$initial:$calls")
+        val canonicalOutcome = addOutcome(canonical)
+        for (folded in folds) {
+            println(folded)
+            println(addOutcome(folded) == canonicalOutcome)
+        }
+    }
+    val liveFoldSource: Array<String?> = arrayOf(null, "tail")
+    val liveFoldResult = liveFoldSource.runningFoldIndexed("seed") { index, acc, value ->
+        if (index == 0) liveFoldSource[1] = "changed"
+        "$acc:$value"
+    }
+    println(liveFoldResult)
     println(empty.zip(a))
     println(arrayOf<String?>(null, "x", null).distinct())
     println(arrayOf<String?>(null, "x").elementAtOrElse(0) { "fallback" })
