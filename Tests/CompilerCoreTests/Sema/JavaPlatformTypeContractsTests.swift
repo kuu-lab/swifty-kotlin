@@ -163,6 +163,50 @@ struct JavaCollectionsPlatformTests {
 @Suite
 struct JavaIOCloseableConformanceTests {
     @Test
+    func compatibilityAnchorsCreateAndReuseInterfacesWithoutChangingExistingDeclarations() throws {
+        let phase = DataFlowSemaPhase()
+        let interner = StringInterner()
+        let io = ["java", "io", "Closeable"].map(interner.intern)
+        let lang = ["java", "lang", "AutoCloseable"].map(interner.intern)
+        let fresh = SymbolTable()
+        let closeable = phase.ensureJavaIOCloseableCompatibilityAnchor(symbols: fresh, interner: interner)
+        let autoCloseable = phase.ensureJavaLangAutoCloseableCompatibilityAnchor(symbols: fresh, interner: interner)
+        for (anchor, fqName) in [(closeable, io), (autoCloseable, lang)] {
+            let info = try #require(fresh.symbol(anchor))
+            #expect(info.kind == .interface)
+            #expect(info.fqName == fqName)
+            #expect(info.flags.contains(.synthetic))
+            let parent = try #require(fresh.lookup(fqName: Array(fqName.dropLast())))
+            #expect(fresh.parentSymbol(for: anchor) == parent)
+        }
+        #expect(phase.ensureJavaIOCloseableCompatibilityAnchor(symbols: fresh, interner: interner) == closeable)
+        #expect(phase.ensureJavaLangAutoCloseableCompatibilityAnchor(symbols: fresh, interner: interner) == autoCloseable)
+
+        let existing = SymbolTable()
+        let site = SourceRange(
+            start: SourceLocation(file: FileID(rawValue: 1), offset: 0),
+            end: SourceLocation(file: FileID(rawValue: 1), offset: 1)
+        )
+        let sourceIO = existing.define(
+            kind: .interface, name: io[2], fqName: io, declSite: site, visibility: .public
+        )
+        let sourceLang = existing.define(
+            kind: .interface, name: lang[2], fqName: lang, declSite: site, visibility: .public
+        )
+        let ioParent = existing.parentSymbol(for: sourceIO)
+        let langParent = existing.parentSymbol(for: sourceLang)
+        #expect(phase.ensureJavaIOCloseableCompatibilityAnchor(symbols: existing, interner: interner) == sourceIO)
+        #expect(phase.ensureJavaLangAutoCloseableCompatibilityAnchor(symbols: existing, interner: interner) == sourceLang)
+        #expect(existing.parentSymbol(for: sourceIO) == ioParent)
+        #expect(existing.parentSymbol(for: sourceLang) == langParent)
+        for anchor in [sourceIO, sourceLang] {
+            let info = try #require(existing.symbol(anchor))
+            #expect(info.declSite == site)
+            #expect(!info.flags.contains(.synthetic))
+        }
+    }
+
+    @Test
     func streamTypesConformToJavaIOCloseable() throws {
         let source = """
         import java.io.InputStream
