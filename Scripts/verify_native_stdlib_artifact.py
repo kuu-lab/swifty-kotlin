@@ -10,8 +10,19 @@ sys.dont_write_bytecode = True
 from benchmark_native_stdlib import artifact_tree_identity
 
 
+def _unique_object(pairs):
+    # Default JSON decoding silently overwrites duplicate names, making a
+    # contradictory receipt appear to match the final occurrence.
+    result = {}
+    for name, value in pairs:
+        if name in result:
+            raise ValueError("duplicate JSON object name in receipt")
+        result[name] = value
+    return result
+
+
 def verify(receipt_path):
-    receipt = json.loads(receipt_path.read_text())
+    receipt = json.loads(receipt_path.read_text(), object_pairs_hook=_unique_object)
     if (type(receipt.get("schema")) is not int or receipt.get("schema") != 1
             or receipt.get("mode") != "stdlib-producer"
             or receipt.get("success") is not True
