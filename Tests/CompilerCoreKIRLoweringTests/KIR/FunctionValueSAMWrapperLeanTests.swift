@@ -6,6 +6,74 @@ import Testing
 @Suite
 struct FunctionValueSAMWrapperLeanTests {
 
+    @Test(arguments: [false, true])
+    func callableSAMThunkPreservesInvocationParameterAndForwardedCalleeOrder(suspending: Bool) throws {
+        let fixture = makeKIRDirectLoweringFixture()
+        let contextType = fixture.types.intType
+        let receiverType = fixture.types.stringType
+        let valueType = fixture.types.booleanType
+        let interface = defineSemanticSymbol(in: fixture, kind: .interface, fqName: ["Fixture"], flags: [.funInterface])
+        let interfaceType = fixture.types.make(.classType(ClassType(
+            classSymbol: interface, args: [], nullability: .nonNull
+        )))
+        // Deliberately omit the interface's method: the existing path still
+        // constructs the callable thunk but does not publish a SAM object.
+        for returnType in [fixture.types.unitType, fixture.types.intType] {
+            let target = defineSemanticSymbol(in: fixture, kind: .function, fqName: ["fixtureTarget\(returnType.rawValue)"])
+            fixture.symbols.setFunctionSignature(FunctionSignature(
+                receiverType: receiverType, contextParameterTypes: [contextType],
+                parameterTypes: [valueType], returnType: returnType, isSuspend: suspending
+            ), for: target)
+            let samFunctionType = fixture.types.make(.functionType(FunctionType(
+                contextReceivers: [contextType], receiver: receiverType,
+                params: [valueType], returnType: returnType, isSuspend: suspending
+            )))
+            let member = fixture.interner.intern("fixtureTarget\(returnType.rawValue)")
+            let expr = appendTypedExpr(.callableRef(receiver: nil, member: member, range: makeRange()),
+                                       type: interfaceType, fixture: fixture)
+            fixture.bindings.bindIdentifier(expr, symbol: target)
+            fixture.bindings.markSamConversion(expr)
+            fixture.bindings.bindSamInterfaceType(expr, type: interfaceType)
+            fixture.bindings.bindSamUnderlyingFunctionType(expr, type: samFunctionType)
+            var emit = KIRLoweringEmitContext()
+            _ = fixture.driver.lambdaLowerer.lowerCallableRefExpr(
+                expr, receiverExpr: nil, memberName: member, shared: fixture.makeShared(), emit: &emit
+            )
+
+            let thunk = try #require(fixture.kirArena.declarations.compactMap(\.function).first { function in
+                function.params.map(\.type) == [contextType, receiverType, valueType]
+                    && function.body.contains { instruction in
+                        if case let .call(symbol, _, _, _, _, _, _, _) = instruction { return symbol == target }
+                        return false
+                    }
+            })
+            #expect(thunk.isSuspend == suspending)
+            #expect(thunk.returnType == returnType)
+            let refs = thunk.body.dropFirst().prefix(3).compactMap { instruction -> KIRExprID? in
+                if case let .constValue(result, .symbolRef(_)) = instruction { return result }
+                return nil
+            }
+            try #require(refs.count == 3)
+            let call = try #require(thunk.body.first { instruction in
+                if case let .call(symbol, _, _, _, _, _, _, _) = instruction { return symbol == target }
+                return false
+            })
+            guard case let .call(_, _, arguments, result, canThrow, _, _, _) = call else {
+                Issue.record("SAM thunk must retain its direct target")
+                continue
+            }
+            #expect(arguments == [refs[1], refs[0], refs[2]])
+            #expect(!canThrow)
+            let returned = try #require(thunk.body.dropLast().last)
+            if returnType == fixture.types.unitType {
+                #expect(returned == .returnUnit)
+            } else {
+                let callResult = try #require(result)
+                #expect(returned == .returnValue(callResult))
+            }
+        }
+    }
+
     @Test
     func missingSuspendInvokeLeavesNoWrapperInstructions() throws {
         let context = try kirContext(from: """
