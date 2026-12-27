@@ -102,7 +102,7 @@ public class Duration private constructor(
         public fun ofSeconds(seconds: Long): Duration = if (seconds == 0L) ZERO else Duration(seconds, 0)
 
         public fun ofSeconds(seconds: Long, nanoAdjustment: Long): Duration {
-            val normalizedSeconds = seconds + javaTimeFloorDiv(nanoAdjustment, javaTimeNanosPerSecond)
+            val normalizedSeconds = java.lang.Math.addExact(seconds, javaTimeFloorDiv(nanoAdjustment, javaTimeNanosPerSecond))
             val normalizedNano = javaTimeFloorMod(nanoAdjustment, javaTimeNanosPerSecond).toInt()
             return if (normalizedSeconds == 0L && normalizedNano == 0) ZERO else Duration(normalizedSeconds, normalizedNano)
         }

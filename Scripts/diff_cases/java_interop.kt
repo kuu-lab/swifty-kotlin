@@ -449,6 +449,29 @@ private fun caseDigestSha256() {
     }
 }
 
+private fun printDurationNormalization(seconds: Long, adjustment: Long) {
+    try {
+        val value = java.time.Duration.ofSeconds(seconds, adjustment)
+        println(value.getSeconds())
+        println(value.getNano())
+        println(value.isZero())
+    } catch (e: ArithmeticException) { println("normalization overflow") }
+}
+
+private fun caseJavaDurationNormalizationOverflow() {
+    printDurationNormalization(1L, -1_000_000_000L)
+    printDurationNormalization(0L, -1L)
+    printDurationNormalization(0L, Long.MIN_VALUE)
+    printDurationNormalization(0L, Long.MAX_VALUE)
+    printDurationNormalization(Long.MAX_VALUE, 999_999_999L)
+    printDurationNormalization(Long.MAX_VALUE, 1_000_000_000L)
+    printDurationNormalization(Long.MAX_VALUE - 1L, 1_999_999_999L)
+    printDurationNormalization(Long.MIN_VALUE, 0L)
+    printDurationNormalization(Long.MIN_VALUE, -1L)
+    printDurationNormalization(Long.MIN_VALUE + 1L, -1_000_000_000L)
+    printDurationNormalization(Long.MIN_VALUE + 1L, -1_000_000_001L)
+}
+
 private fun digestContractHexMessageDigestSha2(bytes: ByteArray): String = bytes.joinToString("") { (it.toInt() and 0xFF).toString(16).padStart(2, '0') }
 
 private fun caseDigestMessageDigestSha2() {
@@ -597,6 +620,8 @@ fun main() {
     caseDigestSha256()
     println("[sha2_family_message_digest_contract]")
     caseDigestMessageDigestSha2()
+    println("[java_duration_normalization_overflow]")
+    caseJavaDurationNormalizationOverflow()
 
     println("[kuu_2296_java_no_such_element_exception]")
     caseKUU2296JavaNoSuchElementException()
