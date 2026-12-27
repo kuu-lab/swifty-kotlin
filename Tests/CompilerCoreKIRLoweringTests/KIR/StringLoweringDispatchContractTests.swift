@@ -99,6 +99,57 @@ struct StringTemplateLoweringLeanTests {
         )
     }
 
+    @Test func runtimeNullableConversionKeepsGuardAndCallOrdering() throws {
+        let fixture = makeKIRDirectLoweringFixture()
+        let owner = defineSemanticSymbol(in: fixture, kind: .class, fqName: ["Renderable"])
+        let method = defineSemanticSymbol(in: fixture, kind: .function, fqName: ["Renderable", "toString"])
+        fixture.symbols.setParentSymbol(owner, for: method)
+        let ownerType = fixture.types.make(
+            .classType(ClassType(classSymbol: owner, args: [], nullability: .nonNull))
+        )
+        fixture.symbols.setFunctionSignature(
+            FunctionSignature(receiverType: ownerType, parameterTypes: [], returnType: fixture.types.stringType),
+            for: method
+        )
+        let double = fixture.types.make(.primitive(.double, .nullable))
+        let cases: [(TypeID, SymbolID?)] = [(fixture.types.makeNullable(ownerType), method), (double, nil)]
+        for (type, expectedMethod) in cases {
+            let value = fixture.kirArena.appendTemporary(type: type)
+            let firstLabel = fixture.driver.ctx.nextLoopLabel
+            var body: [KIRInstruction] = []
+            let result = fixture.driver.callLowerer.emitRuntimeStringConversion(
+                valueID: value, valueType: type, sema: fixture.sema, arena: fixture.kirArena,
+                interner: fixture.interner, instructions: &body
+            )
+            let jump = try #require(body.firstIndex {
+                guard case let .jumpIfNotNull(checked, target) = $0 else { return false }
+                return checked == value && target == firstLabel
+            })
+            try #require(jump > 0 && body.count == jump + 7)
+            guard case let .constValue(nullText, .stringLiteral(text)) = body[jump - 1],
+                  case let .copy(nullFrom, nullTo) = body[jump + 1],
+                  case let .jump(end) = body[jump + 2],
+                  case let .label(nonNull) = body[jump + 3],
+                  case let .copy(innerFrom, innerTo) = body[jump + 5],
+                  case let .label(last) = body[jump + 6]
+            else {
+                Issue.record("Expected nullable runtime conversion scaffold")
+                continue
+            }
+            #expect(fixture.interner.resolve(text) == "null")
+            #expect(nullFrom == nullText && nullTo == result)
+            #expect(nonNull == firstLabel && end == firstLabel + 1 && last == end)
+            let call = try #require(kirCalls(in: body).last)
+            #expect(call.index == jump + 4)
+            #expect(call.symbol == expectedMethod && call.arguments.first == value)
+            #expect(call.result == innerFrom && innerTo == result && !call.canThrow)
+            #expect(fixture.driver.ctx.nextLoopLabel == firstLabel + 2)
+        }
+        for name in ["map", "flatMap", "flatMapTo", "flatMapIndexed", "flatMapIndexedTo"] {
+            #expect(CallLowerer.unresolvedCollectionMemberNames.contains(name))
+        }
+    }
+
     @Test func keepsFoldedLiteralsInternedAndReturnsSingleStringPartDirectly() throws {
         let ctx = try kirContext(from: #"""
         const val suffix = "b"
