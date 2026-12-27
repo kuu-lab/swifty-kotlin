@@ -123,7 +123,9 @@ def strip_comments(text: str) -> str:
             continue
         # Preserve token separation and newlines, including a comment with no
         # adjacent whitespace (Lean treats it as a separator).
-        out.append("".join("\n" if char == "\n" else " " for char in text[match.start():end]))
+        # Replace each LF-separated run by spaces of the same code-point
+        # length. Keep all LF positions without a per-character join list.
+        out.append("\n".join(" " * len(line) for line in text[match.start():end].split("\n")))
         pos = end
     out.append(text[pos:])
     return "".join(out)
