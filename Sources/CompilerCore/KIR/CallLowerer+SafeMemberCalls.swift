@@ -819,8 +819,53 @@ extension CallLowerer {
                 break
             }
             if var callPrefix {
-                let loweredArgIDs = args.map { argument in
-                    driver.lowerExpr(argument.expr, shared: shared, emit: &instructions)
+                let loweredArgIDs = args.enumerated().map { argumentIndex, argument in
+                    let raw = driver.lowerExpr(argument.expr, shared: shared, emit: &instructions)
+                    // The stored callable has already been loaded in the
+                    // non-null arm. Preserve earlier primitive operands
+                    // before a later argument can overwrite their slots.
+                    guard argumentIndex + 1 < args.count,
+                          callLabel != nil,
+                          precomputedReceiverID == nil,
+                          !sema.symbols.isRecordingOverloadReads,
+                          case let .localValue(propertySymbol) = callableBinding.target,
+                          callSymbol == propertySymbol,
+                          callPrefix.count == 1,
+                          sema.symbols.symbol(propertySymbol)?.kind == .property,
+                          sema.symbols.isSourceBackedSymbol(propertySymbol),
+                          !sema.symbols.isSyntheticStubSymbol(propertySymbol),
+                          let owner = sema.symbols.parentSymbol(for: propertySymbol),
+                          sema.symbols.symbol(owner)?.kind == .class,
+                          sema.symbols.extensionPropertyReceiverType(for: propertySymbol) == nil,
+                          case let .classType(receiverClass) = sema.types.kind(of: safeReceiverType),
+                          receiverClass.nullability == .nullable || receiverClass.nullability == .nonNull,
+                          let receiverSymbol = sema.symbols.symbol(receiverClass.classSymbol),
+                          receiverSymbol.kind == .class,
+                          !receiverSymbol.flags.contains(.valueType),
+                          fnType.nullability == .nonNull,
+                          !fnType.isSuspend,
+                          fnType.receiver == nil,
+                          fnType.contextReceivers.isEmpty,
+                          callableBinding.extensionCallableExpr == nil,
+                          callableBinding.implicitInvokeReceiverExpr == nil,
+                          callableBinding.contextArgumentCount == 0,
+                          callableBinding.receiverArgumentOffset == 0,
+                          callableBinding.parameterMapping[argumentIndex] == argumentIndex,
+                          fnType.params.indices.contains(argumentIndex),
+                          needsEvaluationOrderFreeze(argument.expr, ast: ast, sema: sema),
+                          anyExpressionMayMutateState(args.dropFirst(argumentIndex + 1).lazy.map(\.expr), ast: ast),
+                          let argumentType = sema.bindings.exprTypes[argument.expr],
+                          argumentType == fnType.params[argumentIndex],
+                          arena.exprType(raw) == argumentType,
+                          case .primitive(_, .nonNull) = sema.types.kind(of: argumentType),
+                          driver.ctx.callableValueInfo(for: raw) == nil,
+                          arena.callableValueInfo(for: raw) == nil,
+                          arena.platformNullAssertMessages[raw] == nil,
+                          !driver.ctx.runtimeCoroutineScopeReceiverExprIDs.contains(raw)
+                    else { return raw }
+                    let snapshot = arena.appendTemporary(type: arena.exprType(raw))
+                    instructions.append(.copy(from: raw, to: snapshot))
+                    return snapshot
                 }
                 callPrefix.append(contentsOf: normalizedCallableValueArguments(
                     providedArguments: loweredArgIDs,

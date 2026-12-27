@@ -42,7 +42,20 @@ private class PrimitiveReferenceLabel {
     override fun toString(): String = "label"
 }
 
+private class SafeStoredCallableArgumentSnapshot(val action: (Int, Int) -> Int)
+
+private fun safeStoredCallableArgumentSnapshot(present: Boolean) {
+    val holder: SafeStoredCallableArgumentSnapshot? =
+        if (present) SafeStoredCallableArgumentSnapshot { a, b -> a * 100 + b } else null
+    var operand = 10
+    println(holder?.action(operand, if (operand == 10) { operand = 20; 15 } else 0))
+    println(operand)
+    println(holder?.action(operand, 1))
+}
+
 private fun casePrimitiveToStringCallableReference() {
+    safeStoredCallableArgumentSnapshot(true)
+    safeStoredCallableArgumentSnapshot(false)
     val boolToString: (Boolean) -> String = Boolean::toString
     println(boolToString(true))
     println(boolToString(false))
