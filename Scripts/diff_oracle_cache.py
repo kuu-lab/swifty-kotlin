@@ -212,7 +212,8 @@ def put(root, key, case_dir):
     total = 0
     for filename in FILES:
         with (Path(case_dir) / filename).open("rb") as handle:
-            data = handle.read(MAX_OUTPUT_BYTES + 1)
+            # Read at most the remaining shared budget and one overflow byte.
+            data = handle.read(MAX_OUTPUT_BYTES - total + 1)
         total += len(data)
         require(total <= MAX_OUTPUT_BYTES)
         contents[filename] = {"sha256": hashlib.sha256(data).hexdigest(),
