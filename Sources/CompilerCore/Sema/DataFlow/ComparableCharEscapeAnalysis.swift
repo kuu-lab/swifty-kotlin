@@ -187,16 +187,6 @@ final class ComparableCharEscapeAnalyzer {
         guard let expr = ast.arena.expr(exprID) else {
             return
         }
-        let eachBody: (FunctionBody, Int) -> Void = { body, bodyDepth in
-            switch body {
-            case let .block(exprs, _):
-                for e in exprs { visit(e, bodyDepth, true) }
-            case let .expr(e, _):
-                visit(e, bodyDepth, false)
-            case .unit:
-                break
-            }
-        }
         switch expr {
         case let .localDecl(_, _, _, initializer, _, _, _):
             if let initializer { visit(initializer, depth, false) }
@@ -264,7 +254,7 @@ final class ComparableCharEscapeAnalyzer {
             for param in valueParams {
                 if let defaultValue = param.defaultValue { visit(defaultValue, depth + 1, false) }
             }
-            eachBody(body, depth + 1)
+            eachBody(body, depth: depth + 1, visit)
         case let .callableRef(receiver, _, _):
             if let receiver { visit(receiver, depth, false) }
         case let .blockExpr(statements, trailingExpr, _):
@@ -295,24 +285,16 @@ final class ComparableCharEscapeAnalyzer {
             guard let declID, let decl = ast.arena.decl(declID),
                   case let .objectDecl(objectDecl) = decl
             else { break }
-            for arg in objectDecl.superTypeConstructorArgs {
-                visit(arg.expr, depth, false)
-            }
-            for entry in objectDecl.superTypeEntries {
-                if let delegateExpression = entry.delegateExpression {
-                    visit(delegateExpression, depth, false)
-                }
-                for arg in entry.constructorArgs {
-                    visit(arg.expr, depth, false)
-                }
-            }
-            for initBlock in objectDecl.initBlocks {
-                eachBody(initBlock, depth + 1)
-            }
-            for member in objectDecl.memberFunctions + objectDecl.memberProperties {
-                eachDeclChild(of: member, depth: depth + 1, visit)
-            }
-            eachNestedNominal(of: objectDecl, depth: depth + 1, visit)
+            eachObjectConstruction(of: objectDecl, argumentDepth: depth, initDepth: depth + 1, visit)
+            eachNestedNominal(
+                memberFunctions: objectDecl.memberFunctions,
+                memberProperties: objectDecl.memberProperties,
+                nestedClasses: objectDecl.nestedClasses,
+                nestedObjects: objectDecl.nestedObjects,
+                companion: nil,
+                depth: depth + 1,
+                visit
+            )
         case let .localNominalDecl(declID, _):
             eachDeclChild(of: declID, depth: depth + 1, visit)
         case .nullLiteral, .intLiteral, .longLiteral, .uintLiteral, .ulongLiteral, .floatLiteral,
@@ -326,29 +308,19 @@ final class ComparableCharEscapeAnalyzer {
         guard let decl = ast.arena.decl(declID) else {
             return
         }
-        let eachBody: (FunctionBody) -> Void = { body in
-            switch body {
-            case let .block(exprs, _):
-                for e in exprs { visit(e, depth, true) }
-            case let .expr(e, _):
-                visit(e, depth, false)
-            case .unit:
-                break
-            }
-        }
         let eachProperty: (PropertyDecl) -> Void = { property in
             if let initializer = property.initializer { visit(initializer, depth, false) }
             if let delegateExpression = property.delegateExpression { visit(delegateExpression, depth, false) }
             if let initializer = property.explicitBackingField?.initializer { visit(initializer, depth, false) }
-            if let getter = property.getter { eachBody(getter.body) }
-            if let setter = property.setter { eachBody(setter.body) }
-            if let delegateBody = property.delegateBody { eachBody(delegateBody) }
+            if let getter = property.getter { eachBody(getter.body, depth: depth, visit) }
+            if let setter = property.setter { eachBody(setter.body, depth: depth, visit) }
+            if let delegateBody = property.delegateBody { eachBody(delegateBody, depth: depth, visit) }
         }
         let eachFun: (FunDecl) -> Void = { fun in
             for param in fun.valueParams {
                 if let defaultValue = param.defaultValue { visit(defaultValue, depth, false) }
             }
-            eachBody(fun.body)
+            eachBody(fun.body, depth: depth, visit)
         }
         let eachCtor: (ConstructorDecl) -> Void = { ctor in
             for param in ctor.valueParams {
@@ -357,7 +329,7 @@ final class ComparableCharEscapeAnalyzer {
             if let delegationCall = ctor.delegationCall {
                 for arg in delegationCall.args { visit(arg.expr, depth, false) }
             }
-            eachBody(ctor.body)
+            eachBody(ctor.body, depth: depth, visit)
         }
         switch decl {
         case let .funDecl(fun):
@@ -368,15 +340,12 @@ final class ComparableCharEscapeAnalyzer {
             for param in classDecl.primaryConstructorParams {
                 if let defaultValue = param.defaultValue { visit(defaultValue, depth, false) }
             }
-            for entry in classDecl.superTypeEntries {
-                if let delegateExpression = entry.delegateExpression { visit(delegateExpression, depth, false) }
-                for arg in entry.constructorArgs { visit(arg.expr, depth, false) }
-            }
-            for initBlock in classDecl.initBlocks { eachBody(initBlock) }
+            eachSuperTypeEntry(classDecl.superTypeEntries, depth: depth, visit)
+            for initBlock in classDecl.initBlocks { eachBody(initBlock, depth: depth, visit) }
             for ctor in classDecl.secondaryConstructors { eachCtor(ctor) }
             for entry in classDecl.enumEntries {
                 for arg in entry.constructorArgs { visit(arg.expr, depth, false) }
-                for initBlock in entry.initBlocks { eachBody(initBlock) }
+                for initBlock in entry.initBlocks { eachBody(initBlock, depth: depth, visit) }
                 for member in entry.memberFunctions + entry.memberProperties + entry.nestedClasses {
                     eachDeclChild(of: member, depth: depth, visit)
                 }
@@ -391,12 +360,7 @@ final class ComparableCharEscapeAnalyzer {
                 visit
             )
         case let .objectDecl(objectDecl):
-            for arg in objectDecl.superTypeConstructorArgs { visit(arg.expr, depth, false) }
-            for entry in objectDecl.superTypeEntries {
-                if let delegateExpression = entry.delegateExpression { visit(delegateExpression, depth, false) }
-                for arg in entry.constructorArgs { visit(arg.expr, depth, false) }
-            }
-            for initBlock in objectDecl.initBlocks { eachBody(initBlock) }
+            eachObjectConstruction(of: objectDecl, argumentDepth: depth, initDepth: depth, visit)
             eachNestedNominal(
                 memberFunctions: objectDecl.memberFunctions,
                 memberProperties: objectDecl.memberProperties,
@@ -435,10 +399,16 @@ final class ComparableCharEscapeAnalyzer {
         depth: Int,
         _ visit: @escaping (ExprID, Int, Bool) -> Void
     ) {
-        for member in memberFunctions + memberProperties {
+        for member in memberFunctions {
             eachDeclChild(of: member, depth: depth, visit)
         }
-        for nested in nestedClasses + nestedObjects {
+        for member in memberProperties {
+            eachDeclChild(of: member, depth: depth, visit)
+        }
+        for nested in nestedClasses {
+            eachDeclChild(of: nested, depth: depth, visit)
+        }
+        for nested in nestedObjects {
             eachDeclChild(of: nested, depth: depth, visit)
         }
         if let companion {
@@ -446,16 +416,30 @@ final class ComparableCharEscapeAnalyzer {
         }
     }
 
-    private func eachNestedNominal(of objectDecl: ObjectDecl, depth: Int, _ visit: @escaping (ExprID, Int, Bool) -> Void) {
-        eachNestedNominal(
-            memberFunctions: [],
-            memberProperties: [],
-            nestedClasses: objectDecl.nestedClasses,
-            nestedObjects: objectDecl.nestedObjects,
-            companion: nil,
-            depth: depth,
-            visit
-        )
+    private func eachBody(_ body: FunctionBody, depth: Int, _ visit: (ExprID, Int, Bool) -> Void) {
+        switch body {
+        case let .block(exprs, _):
+            for expr in exprs { visit(expr, depth, true) }
+        case let .expr(expr, _):
+            visit(expr, depth, false)
+        case .unit:
+            break
+        }
+    }
+
+    private func eachSuperTypeEntry(_ entries: [SuperTypeEntry], depth: Int, _ visit: (ExprID, Int, Bool) -> Void) {
+        for entry in entries {
+            if let delegateExpression = entry.delegateExpression { visit(delegateExpression, depth, false) }
+            for arg in entry.constructorArgs { visit(arg.expr, depth, false) }
+        }
+    }
+
+    private func eachObjectConstruction(
+        of objectDecl: ObjectDecl, argumentDepth: Int, initDepth: Int, _ visit: (ExprID, Int, Bool) -> Void
+    ) {
+        for arg in objectDecl.superTypeConstructorArgs { visit(arg.expr, argumentDepth, false) }
+        eachSuperTypeEntry(objectDecl.superTypeEntries, depth: argumentDepth, visit)
+        for initBlock in objectDecl.initBlocks { eachBody(initBlock, depth: initDepth, visit) }
     }
 
     private func collectDecl(_ declID: DeclID, depth: Int) {
