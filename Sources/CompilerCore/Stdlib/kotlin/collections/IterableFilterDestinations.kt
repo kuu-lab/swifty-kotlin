@@ -17,12 +17,7 @@ public inline fun <T, C : MutableCollection<in T>> Iterable<T>.filterIndexedTo(
 public inline fun <T, C : MutableCollection<in T>> Iterable<T>.filterNotTo(
     destination: C,
     predicate: (T) -> Boolean
-): C {
-    for (element in this) {
-        if (!predicate(element)) destination.add(element)
-    }
-    return destination
-}
+): C = filterTo<T, C>(destination) { element -> !predicate(element) }
 
 public inline fun <T, C : MutableCollection<in T>> Iterable<T>.filterTo(
     destination: C,
