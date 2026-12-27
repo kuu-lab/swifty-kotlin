@@ -243,9 +243,9 @@ def narrow_source(path, source, start, method, lookup):
         return None
 
 
-def record(commit, path, source, name, start, end, markers, lookup, source_file_sha256=None):
+def record(commit, path, source, name, start, end, markers, lookup, source_file_sha256=None, source_line=None):
     method = source[start:end]
-    line = source.count("\n", 0, start) + 1
+    line = source.count("\n", 0, start) + 1 if source_line is None else source_line
     row = {
         "commit": commit, "path": path, "method": name, "line": line,
         "source_file_sha256": source_file_sha256 if source_file_sha256 is not None else sha(source),
@@ -277,6 +277,7 @@ def audit_file(commit, path, source, lookup):
     positions = [pos for pos, _ in uses]
     source_file_sha256 = sha(source)
     covered, rows = set(), []
+    previous_start, line = 0, 1
     for name, start, end, body in methods(masked):
         # Marker positions are ordered. Select the same half-open interval
         # for each method, including nested/overlapping method bodies.
@@ -284,12 +285,17 @@ def audit_file(commit, path, source, lookup):
         last = bisect_left(positions, end, lo=first)
         marks = uses[first:last]
         if marks:
+            # methods() yields increasing start offsets, even for nested bodies.
+            # Count only the newly covered source prefix, not all earlier lines.
+            line += source.count("\n", previous_start, start)
+            previous_start = start
             covered.update(pos for pos, _ in marks)
             rows.append(record(commit, path, source, name, start, end,
-                               [marker for _, marker in marks], lookup, source_file_sha256))
+                               [marker for _, marker in marks], lookup, source_file_sha256,
+                               source_line=line))
     leftover = [marker for pos, marker in uses if pos not in covered]
     if leftover:
-        rows.append(record(commit, path, source, None, 0, len(source), leftover, lookup, source_file_sha256))
+        rows.append(record(commit, path, source, None, 0, len(source), leftover, lookup, source_file_sha256, source_line=1))
     return rows
 
 

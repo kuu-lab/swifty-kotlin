@@ -251,6 +251,45 @@ runKotlinExecutable()
             self.assertEqual(audit_file(self.pin, ROOT, "// assertKotlinOutput()", lambda _: None), [])
             hashing.assert_not_called()
 
+    def test_line_prefix_count_reuses_disjoint_ranges(self):
+        class TrackedSource(str):
+            def __new__(cls, text):
+                obj = super().__new__(cls, text)
+                obj.spans = []
+                return obj
+
+            def count(self, needle, start=0, end=None):
+                if needle == "\n":
+                    self.spans.append((start, end))
+                return super().count(needle, start) if end is None else super().count(needle, start, end)
+
+        plain = ("// 🚋 comment\r\nfunc declaration();\r\n\r\n"
+                 "func outer() {\r\n assertKotlinOutput()\r\n"
+                 " func inner() { diffCaseSource() }\r\n runRuntimeParity()\r\n}\r\n"
+                 "func empty() {}\r\nfunc next() { compileAndRunKotlin() }\r\n"
+                 "runKotlinExecutable()\r\n")
+        source = TrackedSource(plain)
+        lookup = lambda _: None
+        rows = audit_file(self.pin, ROOT, source, lookup)
+        starts = [plain.index("func " + name) for name in ("outer", "inner", "next")]
+        self.assertEqual([r["method"] for r in rows], ["outer", "inner", "next", None])
+        self.assertEqual([r["line"] for r in rows], [plain.count("\n", 0, start) + 1 for start in starts] + [1])
+        self.assertEqual(source.spans, [(0, starts[0]), (starts[0], starts[1]), (starts[1], starts[2])])
+
+        # Direct record() users still get the old line and row-ID semantics.
+        for name, start, end, _ in methods(swift_mask(plain)):
+            existing = next((r for r in rows if r["method"] == name), None)
+            if existing is not None:
+                self.assertEqual(record(self.pin, ROOT, plain, name, start, end,
+                                        existing["markers"], lookup), existing)
+
+        absent = TrackedSource("// assertKotlinOutput()")
+        self.assertEqual(audit_file(self.pin, ROOT, absent, lookup), [])
+        self.assertEqual(absent.spans, [])
+        leftover = TrackedSource("runKotlinExecutable()")
+        self.assertEqual(audit_file(self.pin, ROOT, leftover, lookup)[0]["line"], 1)
+        self.assertEqual(leftover.spans, [])
+
     def receipt(self, row):
         receipt = {k: row[k] for k in ("id", "commit", "method_sha256", "kotlin_source_sha256", "expected_stdout_sha256", "module_name")}
         receipt.update(destination=DESTINATION, destination_sha256=sha(KOTLIN),
