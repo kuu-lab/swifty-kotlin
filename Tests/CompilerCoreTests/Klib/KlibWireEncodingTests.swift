@@ -229,6 +229,38 @@ struct ProtoReaderTests {
     }
 
     @Test
+    func lastByteFieldAccessPreservesSliceTypeAndNestedErrors() throws {
+        let storage: [UInt8] = [
+            0xFF, // outside the nonzero-start slice
+            0x0A, 0x01, 0x41, 0x0A, 0x01, 0x42, // field 1: "A", then "B"
+            0x12, 0x02, 0x08, 0x07, 0x12, 0x02, 0x08, 0x09, // field 2: two nested messages
+            0x1A, 0x02, 0x08, 0x05, 0x18, 0x01, // field 3: later scalar
+            0x20, 0x07, 0x22, 0x00, // field 4: later empty bytes
+            0x2A, 0x02, 0x08, 0x80, // field 5: truncated nested varint
+            0x3A, 0x01, 0xFF, // field 7: invalid UTF-8
+            0x42, 0x02, 0x08, 0x80, 0x42, 0x02, 0x08, 0x0B, // field 8: earlier malformed nested message
+            0xFF, // outside the end of the slice
+        ]
+        let proto = try ProtoFields(storage.dropFirst().dropLast())
+        #expect(proto.string(1) == "B")
+        #expect(try proto.message(2)?.int32(1) == 9)
+        #expect(try proto.messages(2).compactMap { $0.int32(1) } == [7, 9])
+        #expect(proto.string(3) == nil)
+        #expect(try proto.message(3) == nil)
+        #expect(try proto.messages(3).compactMap { $0.int32(1) } == [5])
+        #expect(proto.string(4) == "")
+        let empty = try #require(try proto.message(4))
+        #expect(!empty.has(1))
+        #expect(throws: KlibFormatError.corruptProto("truncated varint")) {
+            try proto.message(5)
+        }
+        #expect(proto.string(6) == nil)
+        #expect(try proto.message(6) == nil)
+        #expect(proto.string(7) == "\u{FFFD}")
+        #expect(try proto.message(8)?.int32(1) == 11)
+    }
+
+    @Test
     func packedAndUnpackedVarintListsMerge() throws {
         // field 1 packed [3, 270]; field 1 again unpacked 5 — same field
         // number may appear with both encodings.
