@@ -293,6 +293,27 @@ assert "fieldCount := (readWord ctx (2 + packedWords + 0).toUInt64)" in typed
 assert "writeWords ctx 0 result.words" in typed
 assert "arr.push" not in typed and "result.words.getD" not in typed
 
+# JSON-RPC frame transport keeps its packed v1 layout and both fixed limits.
+jsonrpc_op = {
+    "module": "ParserProofs.Runtime.LSPDocumentAndCodeActionRuntime",
+    "signature": {
+        "abi": "word",
+        "function": "ParserProofs.Runtime.JSONRPCFrame.run",
+        "input": {"name": "ParserProofs.Runtime.JSONRPCFrame.Input",
+                  "fields": [["bytes", "ByteArray"], ["maxBody", "UInt64"], ["maxHeader", "UInt64"]]},
+        "output": {"name": "ParserProofs.Runtime.JSONRPCFrame.Result",
+                   "fields": [["action", "UInt64"], ["first", "UInt64"], ["second", "UInt64"], ["third", "UInt64"]]},
+    },
+}
+Generate.generate([jsonrpc_op], out)
+typed = "".join(p.read_text() for p in out.glob("TypedDispatch*.lean"))
+assert "let byteArray := readBytes ctx 2 byteCount.toUInt64" in typed
+assert "opaque readBytes (ctx : USize) (index byteCount : UInt64) : ByteArray" in typed
+assert "2 + packedWords + 2" in typed
+assert "maxBody := (readWord ctx (2 + packedWords + 0).toUInt64)" in typed
+assert "maxHeader := (readWord ctx (2 + packedWords + 1).toUInt64)" in typed
+assert "arr.push" not in typed
+
 print("PASS: Python binding generator unit tests")
 PY
 
