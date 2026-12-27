@@ -27,6 +27,13 @@ if ((script_jobs == 1)); then
     name="$(basename "$test_script")"
     [[ "$name" != "$SELF" ]] || continue
     echo "=== $name"
+    # Do not open a FIFO/device as Bash source or silently omit a test.
+    # Symlinks to ordinary regular scripts retain the existing behavior.
+    if [[ ! -f "$test_script" ]]; then
+      echo "test_all.sh: not a regular test script" >&2
+      record_result "$name" 1
+      continue
+    fi
     bash "$test_script"
     record_result "$name" "$?"
   done
@@ -48,6 +55,15 @@ with TemporaryDirectory() as scratch:
     def run(script):
         log = Path(scratch) / (script.name + ".log")
         with log.open("wb") as output:
+            # Match the serial branch: a discovered special script is a
+            # failed test, not a skipped test or an unbounded Bash read.
+            try:
+                regular = script.is_file()
+            except OSError:
+                regular = False
+            if not regular:
+                output.write(b"test_all.sh: not a regular test script\n")
+                return script.name, 1, log
             try:
                 status = subprocess.run(
                     ["bash", str(script)], stdout=output, stderr=subprocess.STDOUT
