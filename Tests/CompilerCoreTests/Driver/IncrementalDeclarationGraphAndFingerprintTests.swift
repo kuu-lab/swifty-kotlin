@@ -6,7 +6,7 @@ import Testing
 
 @Suite(.serialized)
 struct DeclarationGraphBuilderTests {
-    private func graph(_ source: String) throws -> DeclarationDependencyGraph {
+    private func graph(_ source: String, padding: Int = 0) throws -> DeclarationDependencyGraph {
         let dir = NSTemporaryDirectory() + "kswk-decl-fixed"
         try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
         let path = dir + "/a.kt"
@@ -17,7 +17,10 @@ struct DeclarationGraphBuilderTests {
         try ParsePhase().run(ctx)
         try BuildASTPhase().run(ctx)
         let ast = try #require(ctx.ast)
-        return DeclarationGraphBuilder.build(ast: ast, sourceManager: ctx.sourceManager, interner: ctx.interner)
+        guard padding != 0 else { return DeclarationGraphBuilder.build(ast: ast, sourceManager: ctx.sourceManager, interner: ctx.interner) }
+        let graphSources = SourceManager()
+        #expect(graphSources.addFile(path: path, contents: Data((String(repeating: "p", count: padding) + source).utf8).dropFirst(padding)) == ast.files.first?.fileID)
+        return DeclarationGraphBuilder.build(ast: ast, sourceManager: graphSources, interner: ctx.interner)
     }
 
     private func invalidatedNames(_ old: String, _ new: String) throws -> Set<String> {
@@ -33,8 +36,8 @@ struct DeclarationGraphBuilderTests {
     fun other(): Int { return 7 }
     """
 
-    @Test
-    func wholeAndSplitDeclarationHashesRemainExact() throws {
+    @Test(arguments: [0, 64])
+    func wholeAndSplitDeclarationHashesRemainExact(padding: Int) throws {
         let source = """
         package verify
 
@@ -43,7 +46,7 @@ struct DeclarationGraphBuilderTests {
         val p0: Int = 0
         typealias A0 = C0
         """ + "\n"
-        let result = try graph(source)
+        let result = try graph(source, padding: padding)
         let expected = [
             ("verify.A0#0", "6d81382f540c2251d617ac0d70076284eea55ff28b07c8f85e2f7bcea5980071", "6d81382f540c2251d617ac0d70076284eea55ff28b07c8f85e2f7bcea5980071"),
             ("verify.C0#0", "474030127a46490a60d783230cf34766be4db0309bc5a317d194337ce385e3e5", "474030127a46490a60d783230cf34766be4db0309bc5a317d194337ce385e3e5"),
