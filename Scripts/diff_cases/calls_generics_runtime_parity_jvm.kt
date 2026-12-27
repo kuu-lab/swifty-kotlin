@@ -738,6 +738,49 @@ private fun caseOwnedExtensionFunctionsReceiverLambdasAndNestedReceivers() {
     println(outer(21))
 }
 
+
+private fun invokeOrderArgument(label: String, value: Int): Int {
+    println(label)
+    return value
+}
+
+private fun invokeOrderFunction(): (Int, Int) -> Int {
+    println("function")
+    return { a, b -> println("body"); a + b }
+}
+
+private class InvokeOrderOwner {
+    val callback: (Int, Int) -> Int
+        get() {
+            println("getter")
+            return { a, b -> println("member-body"); a + b }
+        }
+}
+
+private fun invokeOrderOwner(): InvokeOrderOwner {
+    println("owner")
+    return InvokeOrderOwner()
+}
+
+private fun Int.invokeOrderImplicit(callback: Int.(Int) -> Int): Int =
+    callback(invokeOrderArgument("implicit-arg", 2))
+
+private fun invokeOrderStop(): Int { throw IllegalStateException("stop") }
+
+private fun caseFunctionValueInvocationOrder() {
+    println(invokeOrderFunction()(invokeOrderArgument("a", 10), invokeOrderArgument("b", 20)))
+    println(invokeOrderFunction().invoke(invokeOrderArgument("c", 11), invokeOrderArgument("d", 21)))
+    println(invokeOrderOwner().callback(invokeOrderArgument("e", 12), invokeOrderArgument("f", 22)))
+    val extension: Int.(Int, Int) -> Int = { a, b -> println("extension-body"); this + a + b }
+    println(invokeOrderArgument("receiver", 10).extension(invokeOrderArgument("g", 1), invokeOrderArgument("h", 2)))
+    println(40.invokeOrderImplicit { println("implicit-body"); this + it })
+    try {
+        invokeOrderFunction()(invokeOrderStop(), invokeOrderArgument("unreachable", 0))
+    } catch (e: IllegalStateException) {
+        println(e.message)
+    }
+}
+
 fun main() {
     println("[inline_generic_result_unit]")
     caseInlineGenericResultUnit()
@@ -801,4 +844,6 @@ fun main() {
     caseOwnedLambdasClosuresHigherOrderAndSharedMutation()
     println("[owned_extension_functions_receiver_lambdas_and_nested_receivers]")
     caseOwnedExtensionFunctionsReceiverLambdasAndNestedReceivers()
+    println("[function_value_invocation_order]")
+    caseFunctionValueInvocationOrder()
 }

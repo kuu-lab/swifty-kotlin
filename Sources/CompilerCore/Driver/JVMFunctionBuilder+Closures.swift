@@ -107,6 +107,13 @@ extension JVMFunctionBuilder {
         return sema.types.nominalFunctionType(for: sema.types.make(.classType(inherited)))
     }
 
+    private func invokeValue(_ function: JVMValue, signature: FunctionType, leading: [JVMValue] = [],
+                             args: [CallArgument], id: ExprID) throws -> JVMIntrinsicResult {
+        var values = leading
+        for arg in args { values.append(try requireValue(arg.expr)) }
+        return JVMIntrinsicResult(value: try invoke(function, signature: signature, arguments: values, resultType: program.expressionType(id), at: id))
+    }
+
     func functionValueCall(_ callee: ExprID, args: [CallArgument], id: ExprID) throws -> JVMIntrinsicResult? {
         if case let .nameRef(name, _) = arena.expr(callee), let lambda = inlineArgument(name) { return JVMIntrinsicResult(value: try expandLambda(lambda, args: args, id: id)) }
         if let binding = program.sema.bindings.callBinding(for: id), program.references[binding.chosenCallee] != nil || program.methods[binding.chosenCallee] != nil || context.jvmImports?.method(for: binding.chosenCallee) != nil { return nil }
@@ -121,8 +128,7 @@ extension JVMFunctionBuilder {
             guard let receiver = implicitExtensionReceiver(id) else { throw fail("Function with receiver requires an argument.", id) }
             values.append(receiver)
         }
-        for arg in args { values.append(try requireValue(arg.expr)) }
-        return JVMIntrinsicResult(value: try invoke(function, signature: signature, arguments: values, resultType: program.expressionType(id), at: id))
+        return try invokeValue(function, signature: signature, leading: values, args: args, id: id)
     }
     func extensionOrInvoke(_ receiver: ExprID, name: InternedString, args: [CallArgument], id: ExprID) throws -> JVMIntrinsicResult? {
         guard args.allSatisfy({ !$0.isSpread }) else { return nil }
@@ -133,9 +139,7 @@ extension JVMFunctionBuilder {
         if context.interner.resolve(name) == "invoke",
            let signature = functionType(receiver) ?? selectedInheritedInvokeType(receiver, argumentCount: args.count, id: id) {
             let function = try requireValue(receiver)
-            var values: [JVMValue] = []
-            for arg in args { values.append(try requireValue(arg.expr)) }
-            return JVMIntrinsicResult(value: try invoke(function, signature: signature, arguments: values, resultType: program.expressionType(id), at: id))
+            return try invokeValue(function, signature: signature, args: args, id: id)
         }
         if let lambda = inlineArgument(name), functionType(lambda.id)?.receiver != nil {
             return JVMIntrinsicResult(value: try expandLambda(lambda, args: args, id: id, receiver: requireValue(receiver)))
@@ -144,9 +148,7 @@ extension JVMFunctionBuilder {
            let callee = bound.extensionCallableExpr,
            case let .functionType(signature) = program.sema.types.kind(of: bound.functionType) {
             let object = try requireValue(receiver), function = try requireValue(callee)
-            var values = [object]
-            for arg in args { values.append(try requireValue(arg.expr)) }
-            return JVMIntrinsicResult(value: try invoke(function, signature: signature, arguments: values, resultType: program.expressionType(id), at: id))
+            return try invokeValue(function, signature: signature, leading: [object], args: args, id: id)
         }
         if let bound = program.sema.bindings.callableValueCallBinding(for: id),
            case let .localValue(symbol) = bound.target,
@@ -154,24 +156,19 @@ extension JVMFunctionBuilder {
            case let .functionType(signature) = program.sema.types.kind(of: bound.functionType) {
             let object = try requireValue(receiver)
             let function = try readProperty(property, receiver: object, at: id, special: isSuper(receiver), superReceiver: receiver)
-            var values: [JVMValue] = signature.receiver != nil && args.count == signature.params.count ? [object] : []
-            for arg in args { values.append(try requireValue(arg.expr)) }
-            return JVMIntrinsicResult(value: try invoke(function, signature: signature, arguments: values, resultType: program.expressionType(id), at: id))
+            let values: [JVMValue] = signature.receiver != nil && args.count == signature.params.count ? [object] : []
+            return try invokeValue(function, signature: signature, leading: values, args: args, id: id)
         }
         if let bound = program.sema.bindings.invokeOperatorPropertyCalls[id], let property = program.properties[bound.property], case let .functionType(signature) = program.sema.types.kind(of: bound.propertyType) {
             let function = try readProperty(property, receiver: requireValue(receiver), at: id, special: false)
-            var values: [JVMValue] = []
-            for arg in args { values.append(try requireValue(arg.expr)) }
-            return JVMIntrinsicResult(value: try invoke(function, signature: signature, arguments: values, resultType: program.expressionType(id), at: id))
+            return try invokeValue(function, signature: signature, args: args, id: id)
         }
         if let bound = program.sema.bindings.callableValueCallBinding(for: id),
            case let .localValue(symbol) = bound.target,
            let local = try? lookup(name), local.symbol == symbol,
            case let .functionType(signature) = program.sema.types.kind(of: bound.functionType), signature.receiver != nil {
             let object = try requireValue(receiver), function = try readLocal(local)
-            var values = [object]
-            for arg in args { values.append(try requireValue(arg.expr)) }
-            return JVMIntrinsicResult(value: try invoke(function, signature: signature, arguments: values, resultType: program.expressionType(id), at: id))
+            return try invokeValue(function, signature: signature, leading: [object], args: args, id: id)
         }
         guard let binding = program.sema.bindings.callBinding(for: id), let signature = program.sema.symbols.functionSignature(for: binding.chosenCallee), signature.receiverType != nil, program.extensionSymbols.contains(binding.chosenCallee) else { return nil }
         if let reference = program.references[binding.chosenCallee] {
