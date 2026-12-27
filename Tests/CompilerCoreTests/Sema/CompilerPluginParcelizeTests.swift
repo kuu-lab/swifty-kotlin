@@ -351,6 +351,13 @@ struct CompilerPluginParcelizeSerializationBodiesTests {
             @SerialName("user_id")
             val id: Int,
             val label: String,
+            val booleanValue: Boolean,
+            val byteValue: Byte,
+            val charValue: Char,
+            val shortValue: Short,
+            val longValue: Long,
+            val floatValue: Float,
+            val doubleValue: Double,
             @Transient
             val secret: String = "hidden"
         )
@@ -369,7 +376,10 @@ struct CompilerPluginParcelizeSerializationBodiesTests {
         let interner = ctx.interner
         let accountSym = try #require(ctx.symbol("com.example.Account"))
         let info = try #require(sema.serializationClasses[accountSym])
-        #expect(info.serializableProperties.map(\.serialName) == ["user_id", "label"])
+        #expect(info.serializableProperties.map(\.serialName) == [
+            "user_id", "label", "booleanValue", "byteValue", "charValue",
+            "shortValue", "longValue", "floatValue", "doubleValue",
+        ])
         #expect(info.descriptorGetter != nil)
         #expect(info.serializeMethod != nil)
         #expect(info.deserializeMethod != nil)
@@ -384,42 +394,12 @@ struct CompilerPluginParcelizeSerializationBodiesTests {
             return false
         }
         #expect(callsBeginStructure)
-    }
 
-    @Test
-    func serializationPrimitiveNamesAgreeAcrossDescriptorEncodeAndDecode() throws {
-        let source = """
-        package com.example
-
-        import kotlinx.serialization.Serializable
-
-        @Serializable
-        class Primitives(
-            val text: String,
-            val boolean: Boolean,
-            val byteValue: Byte,
-            val charValue: Char,
-            val shortValue: Short,
-            val intValue: Int,
-            val longValue: Long,
-            val floatValue: Float,
-            val doubleValue: Double
-        )
-        """
-
-        let ctx = try kirContext(from: [source], emit: .kirDump, includeStdlib: true)
-        #expect(ctx.diagnostics.diagnostics.filter { $0.severity == .error }.isEmpty)
-        let sema = try #require(ctx.sema)
-        let owner = try #require(ctx.symbol("com.example.Primitives"))
-        let info = try #require(sema.serializationClasses[owner])
-        let arena = try #require(ctx.kir).arena
         let descriptorSymbol = try #require(info.descriptorGetter)
-        let serializeSymbol = try #require(info.serializeMethod)
         let deserializeSymbol = try #require(info.deserializeMethod)
-        let descriptor = try #require(arena.function(for: descriptorSymbol))
-        let serialize = try #require(arena.function(for: serializeSymbol))
-        let deserialize = try #require(arena.function(for: deserializeSymbol))
-        let names = ["String", "Boolean", "Byte", "Char", "Short", "Int", "Long", "Float", "Double"]
+        let descriptor = try #require(module.arena.function(for: descriptorSymbol))
+        let deserialize = try #require(module.arena.function(for: deserializeSymbol))
+        let names = ["Int", "String", "Boolean", "Byte", "Char", "Short", "Long", "Float", "Double"]
         let kinds = try names.map {
             try #require(ctx.symbol("kotlinx.serialization.descriptors.PrimitiveKind.\($0.uppercased())"))
         }
@@ -446,7 +426,7 @@ struct CompilerPluginParcelizeSerializationBodiesTests {
                 return name.hasPrefix(prefix) && name.hasSuffix("Element") ? name : nil
             }
         }
-        #expect(elementNames(serialize, prefix: "encode") == names.map { "encode\($0)Element" })
+        #expect(elementNames(serializeFunc, prefix: "encode") == names.map { "encode\($0)Element" })
         #expect(elementNames(deserialize, prefix: "decode") == names.map { "decode\($0)Element" })
     }
 }
