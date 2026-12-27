@@ -17,6 +17,7 @@ final class RuntimeSetBox {
     private(set) var sorted: Bool
     private(set) var comparatorRaw: Int
     private(set) var invertCompare: Bool
+    private var cachedReverseComparatorRaw: Int?
     private(set) var isReadOnly = false
     private var directModCount: Int = 0
 
@@ -38,22 +39,35 @@ final class RuntimeSetBox {
         sorted = true
         self.comparatorRaw = comparatorRaw == runtimeNullSentinelInt ? 0 : comparatorRaw
         self.invertCompare = invertCompare
+        cachedReverseComparatorRaw = nil
+    }
+
+    /// Expose the comparator of the set's iteration order. Range views with
+    /// unchanged ordering share the originating view's cached reversed handle.
+    func exposedComparatorRaw() -> Int {
+        guard invertCompare else { return comparatorRaw }
+        var owner = self
+        while let parent = owner.viewParent,
+              parent.comparatorRaw == comparatorRaw, parent.invertCompare == invertCompare {
+            owner = parent
+        }
+        if let cached = owner.cachedReverseComparatorRaw { return cached }
+        let reversed = runtimeReverseComparatorRaw(comparatorRaw)
+        owner.cachedReverseComparatorRaw = reversed
+        return reversed
     }
 
     func sortedCompare(_ lhs: Int, _ rhs: Int) -> Int {
-        let base = comparatorRaw != 0
-            ? runtimeInvokeComparator(comparatorRaw, lhs, rhs)
-            : runtimeCompareValues(lhs, rhs)
-        return invertCompare ? -base : base
+        let (first, second) = invertCompare ? (rhs, lhs) : (lhs, rhs)
+        return runtimeInvokeComparator(comparatorRaw, first, second)
     }
 
     func sortedCompareChecked(_ lhs: Int, _ rhs: Int) throws -> Int {
         var thrown = 0
-        let base = comparatorRaw != 0
-            ? runtimeInvokeComparator(comparatorRaw, lhs, rhs, outThrown: &thrown)
-            : runtimeCompareValues(lhs, rhs, outThrown: &thrown)
+        let (first, second) = invertCompare ? (rhs, lhs) : (lhs, rhs)
+        let result = runtimeInvokeComparator(comparatorRaw, first, second, outThrown: &thrown)
         if thrown != 0 { throw RuntimeThrownHandle(thrown) }
-        return invertCompare ? -base : base
+        return result
     }
 
     private func sortedSearch(for rawValue: Int) -> (found: Bool, index: Int) {
@@ -261,14 +275,14 @@ final class RuntimeSetBox {
         self.invertCompare = !parent.invertCompare
     }
 
-    init(rangeViewOf parent: RuntimeSetBox, range: RuntimeSortedRange) {
+    init(rangeViewOf parent: RuntimeSetBox, range: RuntimeSortedRange, validatedBounds: RuntimeSortedBounds? = nil) {
         self.storage = []
         self.index = [:]
         self.backingMapRaw = nil
         self.backingMapViewKind = .entries
         self.viewParent = parent
         self.rangeView = range
-        self.rangeBounds = parent.rangeBounds?.intersecting(range, using: parent.sortedCompare)
+        self.rangeBounds = validatedBounds ?? parent.rangeBounds?.intersecting(range, using: parent.sortedCompare)
             ?? RuntimeSortedBounds(range)
         self.isDescendingView = false
         self.sorted = true
@@ -393,15 +407,16 @@ final class RuntimeSetBox {
         return isReadOnly
     }
 
-    /// Copy already-ordered direct storage without re-invoking a comparator.
-    /// This matches the empty TreeSet/addAll optimization for the same comparator.
-    private func copyMatchingSortedRoot(_ source: RuntimeSetBox) -> Bool? {
+    /// Copy the already ordered typed values without re-inserting them.
+    /// Range navigation may compare bounds, but loading the copy must not
+    /// compare each element again or change the source comparator/order.
+    private func copyMatchingSortedSource(_ source: RuntimeSetBox) throws -> Bool? {
         guard sorted, source.sorted, storage.isEmpty, viewParent == nil, backingMapRaw == nil,
-              source.viewParent == nil, source.backingMapRaw == nil,
-              comparatorRaw == source.comparatorRaw, invertCompare == source.invertCompare,
+              exposedComparatorRaw() == source.exposedComparatorRaw(),
               !isReadOnly else { return nil }
-        guard !source.storage.isEmpty else { return false }
-        storage = source.storage
+        let values = try source.navigationValues()
+        guard !values.isEmpty else { return false }
+        storage = values
         directModCount += 1
         return true
     }
@@ -412,7 +427,7 @@ final class RuntimeSetBox {
     func insertAllSortedChecked(from raw: Int) throws -> Bool {
         var modified = false
         if let source = runtimeSetBox(from: raw), source.sorted {
-            if let copied = copyMatchingSortedRoot(source) { return copied }
+            if let copied = try copyMatchingSortedSource(source) { return copied }
             for value in try source.navigationValues() {
                 if try insertSortedChecked(value: value) { modified = true }
             }
@@ -649,6 +664,13 @@ final class RuntimeSetBox {
         isWithinView(rawValue) && (viewParent?.acceptsInsertion(rawValue: rawValue) ?? true)
     }
 
+    func checkedRangeView(_ range: RuntimeSortedRange) throws -> RuntimeSetBox? {
+        guard let bounds = try RuntimeSortedBounds.validating(
+            range, within: rangeBounds, using: sortedCompareChecked
+        ) else { return nil }
+        return RuntimeSetBox(rangeViewOf: self, range: range, validatedBounds: bounds)
+    }
+
     func acceptsRangeView(_ range: RuntimeSortedRange) -> Bool {
         if let lower = range.lowerBoundRaw, let upper = range.upperBoundRaw,
            sortedCompare(lower, upper) > 0 {
@@ -700,7 +722,7 @@ extension RuntimeSetBox: RuntimeChildReferenceProviding {
         var current = self
         while true {
             let metadata: [Int?] = [
-                current.comparatorRaw, current.rangeView?.lowerBoundRaw, current.rangeView?.upperBoundRaw,
+                current.comparatorRaw, current.cachedReverseComparatorRaw, current.rangeView?.lowerBoundRaw, current.rangeView?.upperBoundRaw,
                 current.rangeBounds?.lowerBoundRaw, current.rangeBounds?.upperBoundRaw,
             ]
             references.append(contentsOf: metadata.compactMap { $0 }.filter { $0 != 0 && $0 != runtimeNullSentinelInt })
