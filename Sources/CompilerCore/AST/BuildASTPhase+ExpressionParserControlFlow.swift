@@ -514,7 +514,7 @@ extension BuildASTPhase.ExpressionParser {
         }
 
         switch token.kind {
-        case .identifier, .symbol(.dot), .symbol(.questionDot), .symbol(.doubleColon), .symbol(.question):
+        case .identifier, .backtickedIdentifier, .symbol(.dot), .symbol(.questionDot), .symbol(.doubleColon), .symbol(.question):
             set(29, true)
         default: break
         }
@@ -532,6 +532,8 @@ extension BuildASTPhase.ExpressionParser {
             set(35, true)
             let resolved = interner.resolve(name)
             set(36, resolved == "downTo" || resolved == "step")
+        } else if case .backtickedIdentifier = token.kind {
+            set(35, true)
         }
         set(38, hasLeadingNewline(token))
 

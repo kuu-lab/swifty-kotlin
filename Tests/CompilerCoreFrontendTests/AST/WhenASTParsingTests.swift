@@ -170,6 +170,33 @@ struct WhenBranchBodyEndLeanTests {
         #expect(branches.count == 3)
         #expect(elseExpr != nil)
     }
+
+    @Test(arguments: ["Box", "`Box`", "pkg.`Box`", "`pkg`.Box"], ["as", "is"])
+    func escapedGenericTypeEndsWhenBranch(typeName: String, operation: String) throws {
+        let lexed = lex("when (x) { 1 -> value \(operation) \(typeName)<Int>\nelse -> 0 }")
+        let tokens = lexed.tokens.dropLast()
+        let arena = ASTArena()
+        let parser = BuildASTPhase.ExpressionParser(tokens: tokens, interner: lexed.interner,
+                                                     astArena: arena, diagnostics: lexed.diagnostics)
+        let firstArrow = try #require(tokens.firstIndex { $0.kind == .symbol(.arrow) })
+        let elseIndex = try #require(tokens.firstIndex { $0.kind == .keyword(.else) })
+        #expect(parser.findWhenBranchBodyEnd(startIndex: firstArrow + 1) == elseIndex)
+
+        let id = try #require(parser.parse())
+        guard case let .whenExpr(_, branches, elseExpr, _) = arena.expr(id) else {
+            Issue.record("Expected complete when expression")
+            return
+        }
+        #expect(branches.count == 1)
+        #expect(elseExpr != nil)
+        let branch = try #require(branches.first)
+        switch arena.expr(branch.body) {
+        case .asCast: #expect(operation == "as")
+        case .isCheck: #expect(operation == "is")
+        default: Issue.record("Expected cast or type check branch")
+        }
+        #expect(lexed.diagnostics.diagnostics.isEmpty)
+    }
 }
 
 @Suite
