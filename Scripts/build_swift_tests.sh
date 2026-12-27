@@ -29,7 +29,19 @@ kswiftk_build_with_retry() {
         local exit_code=0
         if [[ "${SWIFT_ENABLE_COMPILE_CACHE:-}" == "1" ]]; then
             # Only capture output to a file when something will read it back.
-            swift build "$@" 2>&1 | tee "$build_log" || exit_code=$?
+            if swift build "$@" 2>&1 | tee "$build_log"; then
+                :
+            else
+                # Capture both statuses before any subsequent command.
+                # Only Swift's own status is eligible for crash retry;
+                # preserve pipefail's rightmost nonzero capture failure.
+                local -a pipeline_status=("${PIPESTATUS[@]}")
+                if (( pipeline_status[1] != 0 )); then
+                    echo "build_swift_tests.sh: unable to capture Swift build output (tee exit ${pipeline_status[1]})." >&2
+                    return "${pipeline_status[1]}"
+                fi
+                exit_code="${pipeline_status[0]}"
+            fi
         else
             swift build "$@" || exit_code=$?
         fi
