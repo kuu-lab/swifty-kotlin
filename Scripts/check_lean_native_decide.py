@@ -64,6 +64,9 @@ def code_tokens(source: str, *, include_line_comments: bool = False):
             end = close.end()
         elif match["word"] or match["flag"] or match["symbol"]:
             yield match[0], line
+            # These alternatives cannot contain a newline or overlap a literal.
+            offset = end
+            continue
         if match["char"] or match["raw"] or match["string"]:
             yield "<literal>", line
         line += source.count("\n", start, end)
