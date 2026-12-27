@@ -3770,6 +3770,50 @@ struct RuntimeGCTests {
         }
     }
 
+    @Test func testGCMarkSkipsMalformedFieldOffsetsAndPreservesValidChild() {
+        let headerSize = MemoryLayout<KKObjHeader>.stride
+        let pointerStride = MemoryLayout<UnsafeMutableRawPointer?>.stride
+        let pointerSize = MemoryLayout<UnsafeMutableRawPointer?>.size
+        let fieldOffset = headerSize + pointerStride
+        let parentSize = fieldOffset + pointerSize
+
+        // Header, unaligned in-bounds payload, out-of-bounds and maximal
+        // descriptor entries precede valid nil and exact-end pointer slots.
+        let offsets = [UInt32(0), UInt32(headerSize + 1), UInt32(parentSize),
+                       UInt32.max, UInt32(headerSize), UInt32(fieldOffset)]
+        withTestTypeInfo(fieldOffsets: offsets) { typeInfoPtr in
+            let parent = kk_alloc(UInt32(parentSize), UnsafeRawPointer(typeInfoPtr))
+            withDummyTypeInfo { childTI in
+                let child = kk_alloc(UInt32(headerSize), childTI)
+                let slot = parent.advanced(by: fieldOffset).assumingMemoryBound(to: UnsafeMutableRawPointer?.self)
+                slot.pointee = child
+
+                // Assert the marker's actual worklist, not just survival:
+                // reading offset zero would append the non-null type-info
+                // pointer, even though it is not a registered heap object.
+                let children: [UnsafeMutableRawPointer] = runtimeStorage.withGCLock { state in
+                    guard let record = state.heapObjects[UInt(bitPattern: parent)] else {
+                        Issue.record("Parent allocation not registered")
+                        return []
+                    }
+                    var worklist: [UnsafeMutableRawPointer] = []
+                    appendObjectChildrenLocked(of: record, into: &worklist)
+                    return worklist
+                }
+                #expect(children == [child])
+
+                let root = ConcurrentFrameSlot(parent)
+                kk_register_global_root(root.pointer)
+                defer { kk_unregister_global_root(root.pointer) }
+                kk_gc_collect()
+                #expect(kk_runtime_heap_object_count() == 2)
+                root.pointer.pointee = nil
+                kk_gc_collect()
+                #expect(kk_runtime_heap_object_count() == 0)
+            }
+        }
+    }
+
     // MARK: - GC.lastGCInfo recorder (KUU-2691)
 
     private func lastGCInfoSnapshot() -> RuntimeGCInfoSnapshot? {
