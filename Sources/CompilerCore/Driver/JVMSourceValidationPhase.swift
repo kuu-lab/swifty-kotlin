@@ -604,6 +604,7 @@ private struct JVMSourceGrammar {
     }
     mutating func primary(allowNewlines: Bool = false) throws {
         while kind == .symbol(.at) { try annotation() }
+        let receiverStart = index
         if take(.keyword(.return)) {
             if !newlineBeforeCurrent(), take(.symbol(.at)) { try name() }
             if kind != .templateExprEnd, kind != .symbol(.rBrace), kind != .symbol(.semicolon), !newlineBeforeCurrent() { try expression() }
@@ -714,7 +715,10 @@ private struct JVMSourceGrammar {
                     index += 1
                     repeat { try type() } while take(.symbol(.comma))
                     try require(.symbol(.greaterThan))
-                    guard kind == .symbol(.lParen) || startsTrailingLambda() else { throw Unsupported() }
+                    guard kind == .symbol(.lParen) || startsTrailingLambda()
+                        || (saved == receiverStart + 1 && tokens[receiverStart].kind.isLabelName
+                            && kind == .symbol(.doubleColon) && tokens.indices.contains(index + 1)
+                            && tokens[index + 1].kind == .keyword(.class)) else { throw Unsupported() }
                 } catch { index = saved; break }
             } else if take(.symbol(.lBracket)) {
                 repeat {
