@@ -187,6 +187,55 @@ struct RuntimeDispatcherTests {
         RuntimeDispatcher.current = saved
     }
 
+    @Test func nestedInlineDispatchRestoresCallerAfterWorkRebindsTLS() {
+        let saved = RuntimeDispatcher.current
+        defer { RuntimeDispatcher.current = saved }
+
+        let immediateHandle = kk_dispatcher_immediate_or_self(kk_dispatcher_main())
+        let immediate = runtimeResolveDispatcher(from: immediateHandle)
+        let io = runtimeResolveDispatcher(from: kk_dispatcher_io())
+        let namedHandle = kk_dispatcher_limited_parallelism(
+            immediateHandle, 1, Int(bitPattern: runtimeMakeStringPointer("nested TLS"))
+        )
+        let named = runtimeResolveDispatcher(from: namedHandle)
+        let limited = runtimeResolveDispatcher(
+            from: kk_dispatcher_limited_parallelism(kk_dispatcher_default(), 1, 0)
+        )
+
+        #expect(named is RuntimeNamedDispatcher)
+        #expect(limited is RuntimeLimitedDispatcher)
+
+        // A named Main.immediate view delegates to the current wrapped
+        // dispatcher inline; no enqueue, waiting, or Main.sync required.
+        RuntimeDispatcher.current = immediate
+        let observed = named.dispatchSync {
+            let wasNamed = RuntimeDispatcher.current === named
+            RuntimeDispatcher.current = io
+            return wasNamed
+        }
+        #expect(observed)
+        #expect(RuntimeDispatcher.current === immediate)
+
+        let asyncObserved = AtomicBox(false)
+        named.dispatchAsync {
+            asyncObserved.value = RuntimeDispatcher.current === named
+            RuntimeDispatcher.current = io
+        }
+        #expect(asyncObserved.value)
+        #expect(RuntimeDispatcher.current === immediate)
+
+        // The limited dispatcher's already-current branch must not acquire
+        // a permit or wait. Its synchronous body may also rebind TLS.
+        RuntimeDispatcher.current = limited
+        let limitedObserved = limited.dispatchSync {
+            let wasLimited = RuntimeDispatcher.current === limited
+            RuntimeDispatcher.current = io
+            return wasLimited
+        }
+        #expect(limitedObserved)
+        #expect(RuntimeDispatcher.current === limited)
+    }
+
     @Test func dispatchAsyncSetsCurrentDispatcher() {
         let dispatcher = runtimeResolveDispatcher(from: kk_dispatcher_io())
         let done = DispatchSemaphore(value: 0)

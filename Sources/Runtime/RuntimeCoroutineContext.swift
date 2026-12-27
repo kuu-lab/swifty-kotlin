@@ -1604,38 +1604,33 @@ class RuntimeDispatcher: @unchecked Sendable {
             || tag == RuntimeDispatcherTag.mainImmediateDispatcher
     }
 
+    final func runAsCurrent<T>(_ work: () -> T) -> T {
+        let saved = RuntimeDispatcher.current
+        RuntimeDispatcher.current = self
+        defer { RuntimeDispatcher.current = saved }
+        return work()
+    }
+
     func dispatchSync<T>(execute work: @escaping @Sendable () -> T) -> T {
         if isCurrent {
             // Already on the correct dispatcher; execute inline to avoid deadlock.
             // Still set RuntimeDispatcher.current so callee code can observe
             // which dispatcher is active (it may be nil if we arrived here via
             // the Thread.isMainThread fallback).
-            let saved = RuntimeDispatcher.current
-            RuntimeDispatcher.current = self
-            defer { RuntimeDispatcher.current = saved }
-            return work()
+            return self.runAsCurrent(work)
         }
         return queue.sync {
-            let saved = RuntimeDispatcher.current
-            RuntimeDispatcher.current = self
-            defer { RuntimeDispatcher.current = saved }
-            return work()
+            return self.runAsCurrent(work)
         }
     }
 
     func dispatchAsync(execute work: @escaping @Sendable () -> Void) {
         if supportsImmediateDispatch, isCurrent {
-            let saved = RuntimeDispatcher.current
-            RuntimeDispatcher.current = self
-            work()
-            RuntimeDispatcher.current = saved
+            self.runAsCurrent(work)
             return
         }
         queue.async { [self] in
-            let saved = RuntimeDispatcher.current
-            RuntimeDispatcher.current = self
-            work()
-            RuntimeDispatcher.current = saved
+            self.runAsCurrent(work)
         }
     }
 
@@ -1678,10 +1673,7 @@ final class RuntimeLimitedDispatcher: RuntimeDispatcher, @unchecked Sendable {
 
     override func dispatchSync<T>(execute work: @escaping @Sendable () -> T) -> T {
         if isCurrent {
-            let saved = RuntimeDispatcher.current
-            RuntimeDispatcher.current = self
-            defer { RuntimeDispatcher.current = saved }
-            return work()
+            return self.runAsCurrent(work)
         }
         let semaphore = DispatchSemaphore(value: 0)
         let resultBox = RuntimeSyncResultBox<T>()
@@ -1763,19 +1755,13 @@ final class RuntimeNamedDispatcher: RuntimeDispatcher, @unchecked Sendable {
 
     override func dispatchAsync(execute work: @escaping @Sendable () -> Void) {
         wrapped.dispatchAsync { [self] in
-            let saved = RuntimeDispatcher.current
-            RuntimeDispatcher.current = self
-            work()
-            RuntimeDispatcher.current = saved
+            self.runAsCurrent(work)
         }
     }
 
     override func dispatchSync<T>(execute work: @escaping @Sendable () -> T) -> T {
         wrapped.dispatchSync { [self] in
-            let saved = RuntimeDispatcher.current
-            RuntimeDispatcher.current = self
-            defer { RuntimeDispatcher.current = saved }
-            return work()
+            return self.runAsCurrent(work)
         }
     }
 }
