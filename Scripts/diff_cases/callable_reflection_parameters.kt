@@ -82,6 +82,8 @@ private fun caseValueClassBoundCallableReferenceInline() {
 fun String.decorate(prefix: String = ">", vararg suffixes: String): String =
     prefix + this + suffixes.joinToString()
 
+fun reflectionDefaultProbe(value: Int = 7): Int = value
+
 annotation class MigratedReflectionAnno(val value: String)
 
 open class MigratedReflectionParent {
@@ -787,6 +789,10 @@ fun main() {
     println("[primary_constructor_cached_metadata]")
     casePrimaryConstructorCachedMetadata()
     val extension = String::decorate
+    val ordinaryDefault = ::reflectionDefaultProbe
+    check(ordinaryDefault.call(9) == 9)
+    check(ordinaryDefault.callBy(emptyMap()) == 7)
+    check(extension.call("x", ">", arrayOf("a", "b")) == ">xa, b")
     for (parameter in extension.parameters) {
         println("E:${parameter.index}:${parameter.name}:${parameter.kind}:${parameter.isOptional}:${parameter.isVararg}")
     }
