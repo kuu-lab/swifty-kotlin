@@ -190,6 +190,31 @@ struct ComparableCharCompareToPlannerTests {
 struct SequencePlusMinusPlannerTests {
     private typealias Planner = LeanSequencePlusMinusRewritePlanner
 
+    @Test
+    func scalarInputPreservesEveryOperationArgumentAndTrackingCombination() {
+        let expected: [(Planner.Operation, [Planner.Action])] = [
+            (.plus, [.plusSingleElement, .plusCollection, .plusCollection, .plusCollection, .preserveSourceCall, .plusSingleElement]),
+            (.plusElement, Array(repeating: .plusElement, count: 6)),
+            (.minus, [.minusElement, .preserveSourceCall, .preserveSourceCall, .preserveSourceCall, .preserveSourceCall, .minusElement]),
+            (.minusElement, Array(repeating: .minusElement, count: 6)),
+        ]
+        let arguments: [Planner.Argument] = [.element, .sequence, .list, .array, .set, .map]
+        for (operation, actions) in expected {
+            for (argument, trackedAction) in zip(arguments, actions) {
+                for tracked in [false, true] {
+                    for hasResult in [false, true] {
+                        let plan = Planner.decide(
+                            operation: operation, receiverIsTracked: tracked, argument: argument, hasResult: hasResult
+                        )
+                        let action = tracked ? trackedAction : .notApplicable
+                        #expect(plan.action == action)
+                        #expect(plan.tracksSequenceResult == (hasResult && action != .notApplicable && action != .preserveSourceCall))
+                    }
+                }
+            }
+        }
+    }
+
     @Test("Untracked receivers are not rewritten and never track results")
     func untrackedReceiverIsNotApplicable() {
         let plan = Planner.decide(

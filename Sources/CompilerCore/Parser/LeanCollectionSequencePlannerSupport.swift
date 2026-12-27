@@ -254,12 +254,12 @@ public enum LeanSequencePlusMinusRewritePlanner {
         case .set: .set
         case .map: .map
         }
-        guard let result = LeanParser.sequencePlusMinusRewriteDecision(
+        guard let result = LeanParser.sequencePlusMinusRewriteDecision(.init(
             operation: leanOp,
             receiverIsTracked: receiverIsTracked,
             argument: leanArg,
             hasResult: hasResult
-        ) else {
+        )) else {
             preconditionFailure("LeanSequencePlusMinusRewritePlanner did not return a valid result")
         }
         let action: Action = switch result.action {
