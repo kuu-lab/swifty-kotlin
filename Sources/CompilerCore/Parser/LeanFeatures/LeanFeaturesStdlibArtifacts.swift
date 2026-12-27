@@ -803,10 +803,6 @@ struct LeanBundledPredeclareRowPlan: Equatable {
     let shellActions: [LeanBundledPredeclareShellAction]
 }
 
-struct LeanBundledPredeclarePlan: Equatable {
-    let rows: [LeanBundledPredeclareRowPlan]
-}
-
 extension LeanParser {
     private static func appendBundledPredeclareU32(_ bytes: inout [UInt8], _ value: Int) {
         precondition(value >= 0 && value <= UInt32.max)
@@ -884,15 +880,11 @@ extension LeanParser {
         }
     }
 
-    private static func bundledPredeclareInt(_ word: UInt64) -> Int? {
-        word <= UInt64(Int.max) ? Int(word) : nil
-    }
-
     private static func decodeBundledPredeclarePlan(
         words: [UInt64],
         rows: [LeanBundledPredeclareRowInput],
         files: [LeanBundledPredeclareFileInput]
-    ) -> LeanBundledPredeclarePlan? {
+    ) -> [LeanBundledPredeclareRowPlan]? {
         guard words.count >= 2, words[0] == 1, words[1] == UInt64(rows.count) else { return nil }
         var cursor = 2
         var rowPlans: [LeanBundledPredeclareRowPlan] = []
@@ -900,9 +892,9 @@ extension LeanParser {
         for row in rows {
             guard cursor + 4 <= words.count else { return nil }
             let hasSkipSweepQuery = words[cursor]
-            guard let fileActionCount = bundledPredeclareInt(words[cursor + 1]),
-                  let shellActionCount = bundledPredeclareInt(words[cursor + 2]),
-                  let basenameInternActionCount = bundledPredeclareInt(words[cursor + 3]),
+            guard let fileActionCount = Int(exactly: words[cursor + 1]),
+                  let shellActionCount = Int(exactly: words[cursor + 2]),
+                  let basenameInternActionCount = Int(exactly: words[cursor + 3]),
                   hasSkipSweepQuery <= 1,
                   (hasSkipSweepQuery == 1) == !row.skipSweepIfDefined.isEmpty
             else { return nil }
@@ -913,9 +905,9 @@ extension LeanParser {
             var previousInternFileIndex = -1
             for _ in 0 ..< basenameInternActionCount {
                 guard cursor + 2 <= words.count,
-                      let fileIndex = bundledPredeclareInt(words[cursor]),
-                      let basenameIndexPlusOne = bundledPredeclareInt(words[cursor + 1]),
-                      fileIndex >= 0, fileIndex < files.count, fileIndex > previousInternFileIndex,
+                      let fileIndex = Int(exactly: words[cursor]),
+                      let basenameIndexPlusOne = Int(exactly: words[cursor + 1]),
+                      fileIndex < files.count, fileIndex > previousInternFileIndex,
                       basenameIndexPlusOne > 0, basenameIndexPlusOne <= row.basenameNominals.count
                 else { return nil }
                 cursor += 2
@@ -931,10 +923,10 @@ extension LeanParser {
             var previousFileIndex = -1
             for _ in 0 ..< fileActionCount {
                 guard cursor + 3 <= words.count,
-                      let fileIndex = bundledPredeclareInt(words[cursor]),
+                      let fileIndex = Int(exactly: words[cursor]),
                       let ownerKind = LeanBundledPredeclareOwnerKind(rawValue: words[cursor + 1]),
-                      let basenameIndexPlusOne = bundledPredeclareInt(words[cursor + 2]),
-                      fileIndex >= 0, fileIndex < files.count, fileIndex > previousFileIndex
+                      let basenameIndexPlusOne = Int(exactly: words[cursor + 2]),
+                      fileIndex < files.count, fileIndex > previousFileIndex
                 else { return nil }
                 cursor += 3
                 previousFileIndex = fileIndex
@@ -960,7 +952,7 @@ extension LeanParser {
             shellActions.reserveCapacity(shellActionCount)
             for expectedShellIndex in 0 ..< shellActionCount {
                 guard cursor + 2 <= words.count,
-                      let shellIndex = bundledPredeclareInt(words[cursor]),
+                      let shellIndex = Int(exactly: words[cursor]),
                       shellIndex == expectedShellIndex,
                       words[cursor + 1] <= 1
                 else { return nil }
@@ -981,13 +973,13 @@ extension LeanParser {
             ))
         }
         guard cursor == words.count else { return nil }
-        return LeanBundledPredeclarePlan(rows: rowPlans)
+        return rowPlans
     }
 
     static func bundledPredeclarePlan(
         rows: [LeanBundledPredeclareRowInput],
         files: [LeanBundledPredeclareFileInput]
-    ) -> LeanBundledPredeclarePlan? {
+    ) -> [LeanBundledPredeclareRowPlan]? {
         let input = encodeBundledPredeclareInput(rows: rows, files: files)
         guard let result = runScan(
             BundledPredeclareInput(bytes: input),
