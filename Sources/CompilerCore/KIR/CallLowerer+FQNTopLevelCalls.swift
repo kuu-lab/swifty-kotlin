@@ -160,44 +160,11 @@ extension CallLowerer {
             break
         }
 
-        if let enumValue = lowerEnumValueOfCallExpr(
-            exprID,
-            args: args,
-            ast: ast,
-            sema: sema,
-            arena: arena,
-            interner: interner,
-            propertyConstantInitializers: propertyConstantInitializers,
-            instructions: &instructions
+        if let specialResult = lowerStdlibSpecialCallSuffix(
+            exprID, args: args, ast: ast, sema: sema, arena: arena, interner: interner,
+            propertyConstantInitializers: propertyConstantInitializers, instructions: &instructions
         ) {
-            return enumValue
-        }
-
-        if let typeOfResult = lowerTypeOfCallExpr(
-            exprID,
-            sema: sema,
-            arena: arena,
-            interner: interner,
-            instructions: &instructions
-        ) {
-            return typeOfResult
-        }
-
-        // The source-backed overloads exist only for Sema overload resolution —
-        // CallLowerer never emits them as real symbols — so falling through to
-        // lowerResolvedCallBody leaves an undefined `minOf`/`maxOf` reference at
-        // link time.
-        if let comparisonResult = lowerComparisonSpecialCallExpr(
-            exprID,
-            args: args,
-            ast: ast,
-            sema: sema,
-            arena: arena,
-            interner: interner,
-            propertyConstantInitializers: propertyConstantInitializers,
-            instructions: &instructions
-        ) {
-            return comparisonResult
+            return specialResult
         }
 
         let chosen = callBinding.chosenCallee
