@@ -714,6 +714,8 @@ fun CachedModalityFlags(k: KClass<*>) {
     println(k.isSealed)
 }
 fun <T : Any> CachedModalityInstance(k: KClass<T>): T? = k.objectInstance
+private fun KClass<*>.sealedSubclasses(): String = "extension"
+private fun safeSealedSubclassesExtension(k: KClass<*>?): String? = k?.sealedSubclasses()
 private fun caseCachedKClassModalityAndSingletons() {
     val classifier = typeOf<CachedModalityRoot>().classifier as KClass<*>
     println(classifier.sealedSubclasses.size)
@@ -745,6 +747,10 @@ private fun caseCachedKClassModalityAndSingletons() {
     println(subclasses.contains(CachedModalityChild::class))
     println(subclasses.contains(CachedModalityLeaf::class))
     println(subclasses.contains(CachedModalityGrandchild::class))
+    println(CachedModalityRoot::class.sealedSubclasses())
+    println(classifier.sealedSubclasses())
+    println(safeSealedSubclassesExtension(classifier))
+    println(safeSealedSubclassesExtension(null))
     println(CachedModalityRoot::class.sealedSubclasses.size)
     println(CachedModalityPlain::class.sealedSubclasses.size)
     println(CachedModalitySealedIface::class.sealedSubclasses.contains(CachedModalityImpl::class))
