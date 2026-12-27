@@ -152,6 +152,28 @@ struct LeanFFITests {
     }
 
     @Test
+    func methodDescriptorRejectsNullNonemptyOutputBuffer() throws {
+        typealias MethodDescriptor = @convention(c) (UnsafePointer<UInt8>?, Int, UnsafeMutablePointer<Int>?) -> Int
+        let descriptor = try #require(LeanParser.featureSymbol(
+            "kswiftk_lean_parser_method_descriptor", as: MethodDescriptor.self
+        ))
+        // The output buffer has one slot per input byte; an empty input has
+        // zero output capacity, so its nil base address remains valid.
+        #expect(descriptor(nil, 0, nil) == 0)
+
+        let bytes = Array("(I)V".utf8)
+        var ends = [Int](repeating: -1, count: bytes.count)
+        bytes.withUnsafeBufferPointer { input in
+            #expect(descriptor(input.baseAddress, input.count, nil) == -1)
+            let count = ends.withUnsafeMutableBufferPointer { output in
+                descriptor(input.baseAddress, input.count, output.baseAddress)
+            }
+            #expect(count == 2)
+        }
+        #expect(ends == [2, 4, -1, -1])
+    }
+
+    @Test
     func optionalResultsDistinguishPresentFromAbsent() throws {
         #expect(LeanParser.classifyStdlibComparisonCall(StdlibComparisonCallInput(
             shadowed: false, hasStdlibCandidate: true, hasOtherTopLevelCandidate: false,
