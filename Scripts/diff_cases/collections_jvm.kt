@@ -1033,6 +1033,23 @@ private fun caseIterableRunningFolds() {
     println(escapeRunningScan(RunningFoldInput(values)))
     println(escapeRunningFold(RunningFoldInput(values)))
     println(escapeRunningReduce(RunningFoldInput(values)))
+    for (mode in 0..2) for (items in listOf(emptyList<String?>(), listOf(null), listOf("a", null, "b"), listOf("a", "stop", "never"))) {
+        val events = mutableListOf<String>()
+        val source: Iterable<String?> = IndexedRunningFoldTrace(events, items.size, items)
+        val operation: (CharSequence?, String?) -> CharSequence? = { acc, value ->
+            events.add("callback:$acc:$value")
+            if (value == "stop") error("running stop")
+            if (acc == null) value else null
+        }
+        try {
+            val history = when (mode) {
+                0 -> source.scan<String?, CharSequence?>(null, operation)
+                1 -> source.runningFold<String?, CharSequence?>(null, operation)
+                else -> source.runningReduce<CharSequence?, String?>(operation)
+            }
+            println("$mode:$history:$events")
+        } catch (e: IllegalStateException) { println("$mode:${e.message}:$events") }
+    }
 }
 
 private fun caseIterableIdentityView() {
