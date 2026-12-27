@@ -299,9 +299,6 @@ extension CallTypeChecker {
         var inputOnlyLambdaIndices: Set<Int> = []
         var blockedLambdaRefinement = false
         var hasUnresolvableImplicitLambdaParameter = false
-        var contextualArgExpectedTypes = [TypeID?](repeating: nil, count: args.count)
-        var contextualArgExpectedTypeCandidates = [Int: [TypeID]]()
-        var safeCallLambdaReturnUpperBounds: Set<Int> = []
         var discardedExpectedTypeHintIndices: Set<Int> = []
         var argumentCtx = ctx
 
@@ -494,15 +491,16 @@ extension CallTypeChecker {
         for (index, argument) in args.enumerated() {
             defer { ctx.dataFlow.localStability.inPlaceLambdaScopes.remove(argument.expr) }
             argumentCtx.callArgumentExprBeingInferred = argument.expr
-            let hasExpectedTypeOverride: Bool
-            if let override = expectedTypeOverrides[index],
-               !discardedExpectedTypeHintIndices.contains(index)
-            {
-                contextualArgExpectedTypes[index] = override
-                hasExpectedTypeOverride = true
+            let override: TypeID? = if let override = expectedTypeOverrides[index],
+                                        !discardedExpectedTypeHintIndices.contains(index) {
+                override
             } else {
-                hasExpectedTypeOverride = false
+                nil
             }
+            var contextualExpectedType = override
+            var perCandidateExpectedTypes: [TypeID] = []
+            var isSafeCallReturnUpperBound = false
+            let hasExpectedTypeOverride = override != nil
             if let argumentExpr = ast.arena.expr(argument.expr) {
                 let narrowedCandidates = narrowedCallCandidates(
                     candidates: candidates,
@@ -546,14 +544,14 @@ extension CallTypeChecker {
                 } else {
                     switch argumentExpr {
                 case .intLiteral:
-                    contextualArgExpectedTypes[index] = uniformNumericLiteralParameterType(
+                    contextualExpectedType = uniformNumericLiteralParameterType(
                         at: index,
                         argumentLabel: argument.label,
                         candidates: expectedTypeCandidates,
                         sema: sema
                     )
                 case .uintLiteral:
-                    contextualArgExpectedTypes[index] = uniformUnsignedLiteralParameterType(
+                    contextualExpectedType = uniformUnsignedLiteralParameterType(
                         at: index,
                         argumentLabel: argument.label,
                         candidates: expectedTypeCandidates,
@@ -563,7 +561,7 @@ extension CallTypeChecker {
                     if (op == .unaryPlus || op == .unaryMinus),
                        case .intLiteral = ast.arena.expr(operandID)
                     {
-                        contextualArgExpectedTypes[index] = uniformNumericLiteralParameterType(
+                        contextualExpectedType = uniformNumericLiteralParameterType(
                             at: index,
                             argumentLabel: argument.label,
                             candidates: expectedTypeCandidates,
@@ -571,7 +569,7 @@ extension CallTypeChecker {
                         )
                     }
                 case .callableRef:
-                    contextualArgExpectedTypes[index] = contextualCallableReferenceArgumentType(
+                    contextualExpectedType = contextualCallableReferenceArgumentType(
                         at: index,
                         argumentLabel: argument.label,
                         args: args,
@@ -586,7 +584,7 @@ extension CallTypeChecker {
                         ctx: ctx
                     )
                 case .blockExpr where ast.arena.isAnonymousFunction(argument.expr):
-                    contextualArgExpectedTypes[index] = contextualCallableReferenceArgumentType(
+                    contextualExpectedType = contextualCallableReferenceArgumentType(
                         at: index,
                         argumentLabel: argument.label,
                         args: args,
@@ -601,7 +599,7 @@ extension CallTypeChecker {
                         ctx: ctx
                     )
                 case .ifExpr:
-                    contextualArgExpectedTypes[index] = uniformContextualParameterType(
+                    contextualExpectedType = uniformContextualParameterType(
                         for: argument,
                         at: index,
                         candidates: expectedTypeCandidates,
@@ -609,7 +607,7 @@ extension CallTypeChecker {
                         ctx: ctx
                     )
                 case let .binary(op, _, _, _) where op == .elvis:
-                    contextualArgExpectedTypes[index] = uniformContextualParameterType(
+                    contextualExpectedType = uniformContextualParameterType(
                         for: argument,
                         at: index,
                         candidates: expectedTypeCandidates,
@@ -664,7 +662,7 @@ extension CallTypeChecker {
                             && ast.arena.lambdaParamTypeRefs(for: argument.expr)?.contains(where: { $0 != nil }) != true,
                         sema: sema
                     )
-                    contextualArgExpectedTypes[index] = contextualLambdaType
+                    contextualExpectedType = contextualLambdaType
                     // A nullable expectation for the safe-call expression is an
                     // upper bound, not the inferred return of a generic callback.
                     // Its body still needs this expectation (e.g. for nested calls).
@@ -676,13 +674,13 @@ extension CallTypeChecker {
                        case let .functionType(contextual) = sema.types.kind(of: contextualLambdaType),
                        sema.types.nullability(of: contextual.returnType) == .nullable
                     {
-                        safeCallLambdaReturnUpperBounds.insert(index)
+                        isSafeCallReturnUpperBound = true
                     }
                     if let contextualLambdaType, expectedTypeCandidates.count == 1,
                        let candidate = expectedTypeCandidates.first,
                        let signature = sema.symbols.functionSignature(for: candidate)
                     {
-                        contextualArgExpectedTypes[index] = applyDispatchReceiverClassTypeArgs(
+                        contextualExpectedType = applyDispatchReceiverClassTypeArgs(
                             to: contextualLambdaType, signature: signature, candidate: candidate, ctx: ctx
                         )
                     }
@@ -717,7 +715,7 @@ extension CallTypeChecker {
                             candidateExpectedTypes.append(specialized)
                         }
                         if !candidateExpectedTypes.isEmpty {
-                            contextualArgExpectedTypeCandidates[index] = candidateExpectedTypes
+                            perCandidateExpectedTypes = candidateExpectedTypes
                         }
                     }
                     if declaresConcreteLambdaParameterTypes(
@@ -748,11 +746,10 @@ extension CallTypeChecker {
                 }
             }
 
-            let perCandidateExpectedTypes = contextualArgExpectedTypeCandidates[index] ?? []
             if !perCandidateExpectedTypes.isEmpty {
                 var perCandidateContext = lambdaContextOverrides[index] ?? ctx
                 perCandidateContext.callArgumentExprBeingInferred = argument.expr
-                if safeCallLambdaReturnUpperBounds.contains(index) {
+                if isSafeCallReturnUpperBound {
                     perCandidateContext.safeCallLambdaReturnUpperBoundExpr = argument.expr
                 }
                 if expectedTypeHintIndices.contains(index) {
@@ -796,13 +793,13 @@ extension CallTypeChecker {
                         argument.expr,
                         ctx: argumentCtx,
                         locals: &locals,
-                        expectedType: contextualArgExpectedTypes[index]
+                        expectedType: contextualExpectedType
                     )
                 }
-            } else if let contextualExpectedType = contextualArgExpectedTypes[index] {
+            } else if let contextualExpectedType = contextualExpectedType {
                 var inferenceContext = lambdaContextOverrides[index] ?? ctx
                 inferenceContext.callArgumentExprBeingInferred = argument.expr
-                if safeCallLambdaReturnUpperBounds.contains(index) {
+                if isSafeCallReturnUpperBound {
                     inferenceContext.safeCallLambdaReturnUpperBoundExpr = argument.expr
                 }
                 let isCallableReferenceArgument: Bool = {
