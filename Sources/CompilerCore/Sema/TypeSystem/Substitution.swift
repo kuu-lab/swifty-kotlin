@@ -284,8 +284,24 @@ public extension TypeSystem {
         parameterMapping: [Int: Int] = [:]
     ) -> Int? {
         guard !writeForbiddenSymbols.isEmpty else { return nil }
+        let parameterCount = signature.parameterTypes.count
+        var suppliedIndicesByParameter: [Int: [Int]] = [:]
         for (index, paramType) in signature.parameterTypes.enumerated() {
-            let suppliedIndices = parameterMapping.compactMap { $0.value == index ? $0.key : nil }
+            // Keep the short signatures and first-error path on the original
+            // scan. Only index the remaining parameters if a longer signature
+            // actually reaches its second parameter.
+            if index == 1, parameterCount > 2 {
+                for (argumentIndex, parameterIndex) in parameterMapping
+                where parameterIndex > 0 && parameterIndex < parameterCount {
+                    suppliedIndicesByParameter[parameterIndex, default: []].append(argumentIndex)
+                }
+            }
+            let suppliedIndices: [Int]
+            if index == 0 || parameterCount <= 2 {
+                suppliedIndices = parameterMapping.compactMap { $0.value == index ? $0.key : nil }
+            } else {
+                suppliedIndices = suppliedIndicesByParameter[index] ?? []
+            }
             let acceptsNull: Bool
             if case let .typeParam(parameter) = kind(of: paramType) {
                 acceptsNull = parameter.nullability == .nullable || nullableWriteSymbols.contains(parameter.symbol)

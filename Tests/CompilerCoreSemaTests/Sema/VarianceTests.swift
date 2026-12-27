@@ -6,6 +6,60 @@ import Testing
 @Suite
 struct VarianceCheckTests {
     @Test
+    func projectedWriteViolationKeepsFirstParameterAndGroupedArgumentChecks() {
+        let types = TypeSystem()
+        let symbol = SymbolID(rawValue: 80)
+        let parameter = types.make(.typeParam(TypeParamType(symbol: symbol)))
+        let nullable = types.makeNullable(parameter)
+        let signature = FunctionSignature(parameterTypes: [parameter, nullable, parameter], returnType: types.unitType)
+        let forbidden: Set<SymbolID> = [symbol]
+        #expect(types.checkVarianceViolationInParameters(signature: signature, writeForbiddenSymbols: forbidden) == 0)
+        let arguments = [types.nothingType, types.nullableNothingType, types.nothingType, types.stringType]
+        let mapping = [2: 0, 0: 0, 1: 1, 3: 2]
+        #expect(types.checkVarianceViolationInParameters(
+            signature: signature, writeForbiddenSymbols: forbidden,
+            argumentTypes: arguments, parameterMapping: mapping
+        ) == 2)
+        let allBottoms = [types.nothingType, types.nullableNothingType, types.nothingType, types.nothingType]
+        #expect(types.checkVarianceViolationInParameters(
+            signature: signature, writeForbiddenSymbols: forbidden,
+            argumentTypes: allBottoms, parameterMapping: mapping
+        ) == nil)
+        // An invalid argument index is not an exemption, even alongside
+        // a valid nullable-Nothing argument in the same parameter bucket.
+        #expect(types.checkVarianceViolationInParameters(
+            signature: signature, writeForbiddenSymbols: forbidden,
+            argumentTypes: allBottoms, parameterMapping: [2: 0, 0: 0, 1: 1, -1: 1, 3: 2]
+        ) == 1)
+        #expect(types.checkVarianceViolationInParameters(
+            signature: signature, writeForbiddenSymbols: forbidden,
+            argumentTypes: allBottoms, parameterMapping: [2: 0, 0: 0, 1: 1, 99: 2, 3: 2]
+        ) == 2)
+        // Invalid parameter indices are never selected by the original scan.
+        #expect(types.checkVarianceViolationInParameters(
+            signature: signature, writeForbiddenSymbols: forbidden,
+            argumentTypes: allBottoms, parameterMapping: [2: 0, 0: 0, 1: 1, 3: 2, -1: -1, 99: 99]
+        ) == nil)
+        #expect(types.checkVarianceViolationInParameters(
+            signature: signature, writeForbiddenSymbols: forbidden, nullableWriteSymbols: forbidden,
+            argumentTypes: [types.nullableNothingType, types.nullableNothingType, types.nullableNothingType],
+            parameterMapping: [0: 0, 1: 1, 2: 2]
+        ) == nil)
+        let unsafeFirst = FunctionSignature(
+            parameterTypes: [parameter, nullable, parameter], returnType: types.unitType,
+            valueParameterUnsafeVarianceTypeParameterSymbols: [forbidden, [], []]
+        )
+        #expect(types.checkVarianceViolationInParameters(
+            signature: unsafeFirst, writeForbiddenSymbols: forbidden
+        ) == 1)
+        let short = FunctionSignature(parameterTypes: [parameter, nullable], returnType: types.unitType)
+        #expect(types.checkVarianceViolationInParameters(
+            signature: short, writeForbiddenSymbols: forbidden,
+            argumentTypes: allBottoms, parameterMapping: [0: 0, 1: 1]
+        ) == nil)
+    }
+
+    @Test
     func continuationGetterComposesDeclarationSiteContravariance() throws {
         let source = """
         import kotlin.coroutines.Continuation
