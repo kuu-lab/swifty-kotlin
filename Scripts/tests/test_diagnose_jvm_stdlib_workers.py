@@ -128,6 +128,36 @@ sys.exit(1 if os.environ.get("INVALID_ARM") == value else 0)
         path.write_text("line 1\nline 2\n")
         self.assertEqual(failure_excerpt(path, limit=1), ["line 2"])
 
+    def test_failure_excerpt_reuses_printable_line_and_retains_late_error(self):
+        class ObservedLine(str):
+            reads = 0
+
+            def strip(self):
+                return ObservedLine(super().strip())
+
+            def __iter__(self):
+                for char in super().__iter__():
+                    type(self).reads += 1
+                    yield char
+
+        line = ObservedLine("π🚋 warning " + "value " * 10000 + "error: late")
+        with patch.object(Path, "open", return_value=contextlib.nullcontext([line])):
+            self.assertEqual(failure_excerpt(self.root / "log", width=20),
+                             ["π🚋 warning value val…"])
+        self.assertEqual(ObservedLine.reads, 0)
+
+    def test_failure_excerpt_keeps_control_replacement_and_full_line_matching(self):
+        path = self.root / "log"
+        # A late diagnostic must still be preferred after replacing controls.
+        path.write_bytes(("  π🚋 " + chr(0) + "X" + chr(27) + " " * 40
+                          + "error: late" + chr(10) + "warning only" + chr(10)).encode("utf-8"))
+        self.assertEqual(failure_excerpt(path, width=8), ["π🚋  X   …"])
+        # Invalid UTF-8 is decoded with the same replacement, not dropped.
+        path.write_bytes(bytes([255]) + b" x" + bytes([0, 9]) + b"y" + bytes([10, 10]))
+        self.assertEqual(failure_excerpt(path), ["� x  y"])
+        path.write_bytes(b"  " + bytes([9, 10, 10]))
+        self.assertEqual(failure_excerpt(path), [])
+
     def test_timeout_cleans_term_ignoring_descendant_even_when_leader_exits(self):
         leader = self.root / "leader.py"
         worker = self.root / "descendant.py"
