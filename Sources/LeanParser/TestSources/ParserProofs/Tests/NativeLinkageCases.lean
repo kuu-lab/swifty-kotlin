@@ -474,3 +474,21 @@ open ParserProofs.Runtime.LinkerArgumentTokenize
 end ParserProofs.Tests.LinkerArgumentTokenizeWire
 
 end
+
+section
+namespace ParserProofs.Tests.NativeNameManglingWire
+open ParserProofs.Runtime.NativeNameMangling
+#guard
+  let result := run ⟨#[1, 77, 2, 1, 2, 195, 169, 0, 0, 0, 0, 2, 128, 0]⟩
+  let expected := ParserProofs.NativeNameMangling.nmMangle {
+    moduleName := [77], fqComponents := [⟨[195, 169], 1⟩, ⟨[], 0⟩],
+    symbolKind := 0, declKind := 0, signature := [128, 0] }
+  result.valid == 1 && result.bytes == (expected.map UInt8.toUInt64).toArray
+#guard
+  ([#[], #[18446744073709551615], #[0, 18446744073709551615], #[1, 256],
+    #[0, 1, 0], #[0, 0, 0, 0, 1], #[0, 0, 0, 0, 0, 1],
+    #[0, 0, 0, 0, 1, 256]] : List (Array UInt64)).all fun words =>
+    let result := run ⟨words⟩
+    result.valid == 0 && result.bytes.isEmpty
+end ParserProofs.Tests.NativeNameManglingWire
+end
