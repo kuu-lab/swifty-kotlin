@@ -1369,38 +1369,47 @@ extension ExprTypeChecker {
                 functionScope.insert(typeParameterSymbol)
             }
 
-            var parameterTypes: [TypeID] = []
-            var parameterSymbols: [SymbolID] = []
-            for param in functionDecl.valueParams {
-                let paramType: TypeID = if let typeRefID = param.type {
-                    driver.helpers.resolveTypeRef(
-                        typeRefID,
-                        ast: ast,
-                        sema: sema,
-                        interner: interner,
-                        scope: functionScope,
-                        diagnostics: ctx.sema.diagnostics,
-                        inferenceContext: ctx,
-                        usageRange: functionDecl.range
-                    )
-                } else {
-                    sema.types.anyType
-                }
-                parameterTypes.append(paramType)
+            func declareParameters(
+                _ parameters: [ValueParamDecl],
+                fqName: (ValueParamDecl) -> [InternedString]
+            ) -> (types: [TypeID], symbols: [SymbolID]) {
+                var parameterTypes: [TypeID] = []
+                var parameterSymbols: [SymbolID] = []
+                for param in parameters {
+                    let paramType: TypeID = if let typeRefID = param.type {
+                        driver.helpers.resolveTypeRef(
+                            typeRefID,
+                            ast: ast,
+                            sema: sema,
+                            interner: interner,
+                            scope: functionScope,
+                            diagnostics: ctx.sema.diagnostics,
+                            inferenceContext: ctx,
+                            usageRange: functionDecl.range
+                        )
+                    } else {
+                        sema.types.anyType
+                    }
+                    parameterTypes.append(paramType)
 
-                let paramSymbol = sema.symbols.define(
-                    kind: .valueParameter,
-                    name: param.name,
-                    fqName: memberFQNamePrefix + [functionDecl.name, param.name],
-                    declSite: functionDecl.range,
-                    visibility: .private,
-                    flags: []
-                )
-                sema.symbols.setParentSymbol(memberSymbol, for: paramSymbol)
-                sema.symbols.setPropertyType(paramType, for: paramSymbol)
-                parameterSymbols.append(paramSymbol)
+                    let paramSymbol = sema.symbols.define(
+                        kind: .valueParameter,
+                        name: param.name,
+                        fqName: fqName(param),
+                        declSite: functionDecl.range,
+                        visibility: .private,
+                        flags: []
+                    )
+                    sema.symbols.setParentSymbol(memberSymbol, for: paramSymbol)
+                    sema.symbols.setPropertyType(paramType, for: paramSymbol)
+                    parameterSymbols.append(paramSymbol)
+                }
+                return (parameterTypes, parameterSymbols)
             }
 
+            let values = declareParameters(functionDecl.valueParams) { param in
+                memberFQNamePrefix + [functionDecl.name, param.name]
+            }
             let contextReceiverTypes = functionDecl.contextReceivers.compactMap { contextReceiver in
                 driver.helpers.resolveTypeRef(
                     contextReceiver.type,
@@ -1413,41 +1422,13 @@ extension ExprTypeChecker {
                     usageRange: functionDecl.range
                 )
             }
-            var contextParameterTypes: [TypeID] = []
-            var contextParameterSymbols: [SymbolID] = []
-            for param in DataFlowSemaPhase().contextParameterValueDeclarations(
-                functionDecl.contextReceivers,
-                interner: interner
-            ) {
-                let paramType: TypeID = if let typeRefID = param.type {
-                    driver.helpers.resolveTypeRef(
-                        typeRefID,
-                        ast: ast,
-                        sema: sema,
-                        interner: interner,
-                        scope: functionScope,
-                        diagnostics: ctx.sema.diagnostics,
-                        inferenceContext: ctx,
-                        usageRange: functionDecl.range
-                    )
-                } else {
-                    sema.types.anyType
-                }
-                contextParameterTypes.append(paramType)
-
-                let paramSymbol = sema.symbols.define(
-                    kind: .valueParameter,
-                    name: param.name,
-                    fqName: memberFQNamePrefix + [
-                        functionDecl.name, interner.intern("$context"), param.name,
-                    ],
-                    declSite: functionDecl.range,
-                    visibility: .private,
-                    flags: []
+            let contexts = declareParameters(
+                DataFlowSemaPhase().contextParameterValueDeclarations(
+                    functionDecl.contextReceivers,
+                    interner: interner
                 )
-                sema.symbols.setParentSymbol(memberSymbol, for: paramSymbol)
-                sema.symbols.setPropertyType(paramType, for: paramSymbol)
-                contextParameterSymbols.append(paramSymbol)
+            ) { param in
+                memberFQNamePrefix + [functionDecl.name, interner.intern("$context"), param.name]
             }
 
             let returnType: TypeID
@@ -1531,12 +1512,12 @@ extension ExprTypeChecker {
                 FunctionSignature(
                     receiverType: receiverType,
                     contextReceiverTypes: contextReceiverTypes,
-                    contextParameterSymbols: contextParameterSymbols,
-                    contextParameterTypes: contextParameterTypes,
-                    parameterTypes: parameterTypes,
+                    contextParameterSymbols: contexts.symbols,
+                    contextParameterTypes: contexts.types,
+                    parameterTypes: values.types,
                     returnType: returnType,
                     isSuspend: functionDecl.isSuspend,
-                    valueParameterSymbols: parameterSymbols,
+                    valueParameterSymbols: values.symbols,
                     valueParameterHasDefaultValues: functionDecl.valueParams.map(\.hasDefaultValue),
                     valueParameterIsVararg: functionDecl.valueParams.map(\.isVararg),
                     typeParameterSymbols: memberClassTypeParameterSymbols + typeParamResult.typeParameterSymbols,
