@@ -241,6 +241,35 @@ struct ProtoReaderTests {
     }
 
     @Test
+    func signedVarintListsPreserveMixedOrderAndRejectMalformedValues() throws {
+        let negative: [UInt8] = Array(repeating: 0xFF, count: 9) + [0x01]
+        let aboveInt32: [UInt8] = [0x80, 0x80, 0x80, 0x80, 0x08] // 2^31
+        let bytes: [UInt8] = [0x08, 0x03, 0x0A, 0x0F] + negative + aboveInt32
+            + [0x0A, 0x00, 0x08, 0x05]
+        let proto = try ProtoFields(bytes)
+        #expect(try proto.int32List(1) == [3, -1, Int32.min, 5])
+        #expect(try proto.int64List(1) == [3, -1, 2_147_483_648, 5])
+        #expect(try proto.int32List(2).isEmpty)
+        #expect(try proto.int64List(2).isEmpty)
+
+        let wrongWire = try ProtoFields(bytes + [0x0D, 0, 0, 0, 0])
+        #expect(throws: KlibFormatError.corruptProto("field 1 is not a varint list")) {
+            try wrongWire.int32List(1)
+        }
+        #expect(throws: KlibFormatError.corruptProto("field 1 is not a varint list")) {
+            try wrongWire.int64List(1)
+        }
+
+        let malformed = try ProtoFields(bytes + [0x0A, 0x01, 0x80, 0x0D, 0, 0, 0, 0])
+        #expect(throws: KlibFormatError.corruptProto("truncated varint")) {
+            try malformed.int32List(1)
+        }
+        #expect(throws: KlibFormatError.corruptProto("truncated varint")) {
+            try malformed.int64List(1)
+        }
+    }
+
+    @Test
     func lastValueWinsForNonRepeatedFields() throws {
         let bytes: [UInt8] = [0x08, 0x01, 0x08, 0x02]
         let proto = try ProtoFields(bytes)
