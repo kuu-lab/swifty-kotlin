@@ -272,7 +272,7 @@ public enum LeanIndexedLiteralExpectedTypePlanner {
         let sourcePrimitive = sourcePrimitiveTag == 0
             ? nil
             : LeanBindings.IndexedLiteralExpectedType.PrimitiveKind(rawValue: sourcePrimitiveTag - 1)
-        guard let expected = LeanParser.uncheckedArrayViewLiteralDecision(
+        guard let expected = LeanParser.uncheckedArrayViewLiteralDecision(.init(
             valueIsLiteral: valueIsLiteral,
             receiverIsUnsafeCast: receiverIsUnsafeCast,
             castOperandHasType: castOperandHasType,
@@ -280,7 +280,7 @@ public enum LeanIndexedLiteralExpectedTypePlanner {
             sourcePrimitive: sourcePrimitive,
             viewIsKotlinArray: viewIsKotlinArray,
             viewElementIsNonNullAny: viewElementIsNonNullAny
-        ) else {
+        )) else {
             preconditionFailure("LeanIndexedLiteralExpectedTypePlanner did not return a valid result")
         }
         return expected.map { $0.rawValue + 1 } ?? 0
