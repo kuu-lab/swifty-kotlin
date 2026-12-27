@@ -99,6 +99,22 @@ struct NativePlatformBridgeTests {
         #expect(errors.isEmpty, "Kotlin/Native POSIX surface diagnostics: \(errors)")
     }
 
+    @Test(arguments: [NativeStdlibOwnershipMode.source, .artifact])
+    func bytePointerIndexingAndTimespecAccessUseNonNullOffset(mode: NativeStdlibOwnershipMode) throws {
+        let ctx = try mode.context(for: """
+            @file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
+            import kotlinx.cinterop.*
+            import platform.posix.*
+
+            fun readByte(pointer: CPointer<ByteVar>, index: Int): Byte = pointer[index]
+            fun deadlineNanos(deadline: CPointer<timespec>): Long = deadline.pointed.tv_nsec
+            fun setDeadlineNanos(deadline: CPointer<timespec>, value: Long) {
+                deadline.pointed.tv_nsec = value
+            }
+            """)
+        #expect(ctx.errorDiagnostics.isEmpty, "Pointer access diagnostics: \(ctx.errorDiagnostics)")
+    }
+
     @Test
     func testBundledPosixPthreadSurface() throws {
         let source = """
