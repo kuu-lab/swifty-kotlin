@@ -240,11 +240,17 @@ struct ExtensionCallResolutionTests {
 
     @Test
     func nullableReceiverRejectsNonNullExtension() throws {
-        try expectUnsafeRejection("""
+        let ctx = makeContextFromSource("""
         fun <T, R> scopeOf(receiver: T, block: T.() -> R): R = receiver.block()
         fun String.firstCode(): Int = 1
         fun viaNullable(s: String?): Int = scopeOf(s) { firstCode() }
-        """)
+        """, includeStdlib: false)
+        try runSema(ctx)
+        let errors = ctx.errorDiagnostics
+        #expect(errors.contains {
+            $0.code == "KSWIFTK-SEMA-0026"
+                && $0.message == "Only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver."
+        })
     }
 
     @Test
