@@ -1374,6 +1374,30 @@ private fun case_list_filter_is_instance_accumulates_destination() {
     val result = values.filterIsInstanceTo(dest)
     println(result)
     println(dest)
+    for (count in listOf(0, 2)) {
+        for (failure in 0..3) {
+            val probe = ForwardFoldDispatchProbe(count, failure)
+            val source: List<*> = probe
+            val target = BulkAddSet(failure == 3)
+            target.backing.add(7)
+            try {
+                println(source.filterIsInstance<Int>())
+                println(source.filterIsInstance<String>())
+                println(source.filterIsInstanceTo<Int, BulkAddSet>(target) === target)
+            } catch (_: UnsupportedOperationException) { println("frozen") }
+            catch (e: IllegalStateException) { println(e.message) }
+            println(target.backing.toList())
+            println(target.calls)
+            println(probe.calls)
+        }
+    }
+    val nullableProbe = SharedNullableEndsList(listOf("a", null, "b"))
+    val nullable: List<*> = nullableProbe
+    val stringTarget = mutableListOf("seed")
+    println(nullable.filterIsInstance<String>())
+    println(nullable.filterIsInstanceTo<String, MutableList<String>>(stringTarget) === stringTarget)
+    println(stringTarget)
+    println(nullableProbe.trace.toString())
 }
 
 private fun case_list_and_set_membership_and_subsets() {
