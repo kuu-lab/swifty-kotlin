@@ -146,6 +146,33 @@ for source, expected in (
 ):
     assert list(swift_tokens(source)) == expected, source
 
+# Literal escape detection needs only the suffix and adjacent slash parity,
+# never a copy of the preceding literal body.
+class ObservedLiteral(str):
+    copied = 0
+
+    def __getitem__(self, key):
+        if isinstance(key, slice):
+            size = len(range(*key.indices(len(self))))
+            if size > 1024:
+                self.copied += size
+        return super().__getitem__(key)
+
+
+expected = ['let', 'x', '=', ';', '@Test', 'func', 'real', '(', ')', '{', '}']
+payload = "ordinary π🚋 " * 10000
+for hashes, quote in (("", '"'), ("", '"""'), ("#", '"'), ("##", '"""'), ("##", "/")):
+    closer = quote + hashes
+    opener = hashes + quote
+    for slash_count in range(1, 7):
+        # Matching raw escape always escapes; ordinary slash parity matters.
+        escaped = bool(hashes) or slash_count % 2 == 1
+        suffix = "@Test fake" + closer if escaped else ""
+        source = ObservedLiteral("let x = " + opener + payload + chr(92) * slash_count
+                                 + hashes + closer + suffix + "; @Test func real() {}")
+        assert list(swift_tokens(source)) == expected, (hashes, quote, slash_count)
+        assert source.copied == 0, (hashes, quote, slash_count, source.copied)
+
 assert matches_suite(r"^ExampleTests\.V[^/]+Tests/", "VersionTests")
 assert not matches_suite(r"^ExampleTests\.V[^/]+Tests/", "OtherTests")
 assert matches_suite(r"^ExampleTests\.(VersionTests|OtherTests)/", "OtherTests")
