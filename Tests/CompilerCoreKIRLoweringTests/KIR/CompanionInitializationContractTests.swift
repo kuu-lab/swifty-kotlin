@@ -39,6 +39,37 @@ struct CompanionConstructorInitializationTests {
         """, includeStdlib: false)
         let module = try #require(context.kir)
         let functions = findAllKIRFunctions(in: module)
+        let sema = try #require(context.sema)
+        let delegate = try #require(context.symbol("Delegate"))
+        let property = try #require(sema.symbols.lookup(fqName: [
+            context.interner.intern("Delegate"), context.interner.intern("value"),
+        ]))
+        let target = sema.symbols.backingFieldSymbol(for: property) ?? property
+        let offset = try #require(sema.symbols.nominalLayout(for: delegate)?.fieldOffsets[target])
+        let constructor = try #require(functions.first {
+            sema.symbols.symbol($0.symbol)?.kind == .constructor
+                && sema.symbols.parentSymbol(for: $0.symbol) == delegate
+        })
+        let signature = try #require(sema.symbols.functionSignature(for: constructor.symbol))
+        let parameter = try #require(signature.valueParameterSymbols.first)
+        let index = try #require(constructor.body.indices.dropLast(2).first { index in
+            guard case let .constValue(value, .symbolRef(symbol)) = constructor.body[index],
+                  symbol == parameter,
+                  case let .constValue(offsetExpr, .intLiteral(bits)) = constructor.body[index + 1],
+                  bits == Int64(offset),
+                  case let .call(_, _, args, _, canThrow, _, _, _) = constructor.body[index + 2]
+            else { return false }
+            return !canThrow && args.count == 3 && args[1] == offsetExpr && args[2] == value
+        })
+        if case let .constValue(value, _) = constructor.body[index],
+           case let .constValue(offsetExpr, _) = constructor.body[index + 1] {
+            #expect(module.arena.expr(value) == .symbolRef(parameter))
+            #expect(module.arena.exprType(value) == sema.types.intType)
+            #expect(module.arena.expr(offsetExpr) == .intLiteral(Int64(offset)))
+            #expect(module.arena.exprType(offsetExpr) == sema.types.intType)
+            #expect(offsetExpr.rawValue == value.rawValue + 1)
+            #expect(constructor.instructionLocations[index] == constructor.instructionLocations[index + 1])
+        }
         for prefix in ["plain", "companion"] {
             let names = ["First", "Middle", "Delegate", "Last"].map { prefix + $0 }
             let symbols = try names.map { try #require(context.symbol($0)) }
