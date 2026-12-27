@@ -71,45 +71,56 @@ extension DataFlowSemaPhase {
             )
         )
 
+        validateDeferredMembers(ctx: ctx, kind: .functions)
+    }
+
+    private enum DeferredMemberKind {
+        case functions
+        case properties
+    }
+
+    private func validateDeferredMembers(ctx: OpenFinalOverrideContext, kind: DeferredMemberKind) {
         var visited = Set<DeclID>()
-        for file in ast.sortedFiles {
+        for file in ctx.ast.sortedFiles {
             for declID in file.topLevelDecls {
-                validateInferredOverrideReturnTypes(in: declID, ctx: ctx, visited: &visited)
+                validateDeferredMembers(in: declID, ctx: ctx, kind: kind, visited: &visited)
             }
         }
         // Object literals and local nominal declarations are not reachable
         // from topLevelDecls — their decls live behind expression nodes whose
         // members are bound lazily during body checking.
-        for expr in ast.arena.exprs {
+        for expr in ctx.ast.arena.exprs {
             switch expr {
             case let .objectLiteral(_, declID, _):
                 if let declID {
-                    validateInferredOverrideReturnTypes(in: declID, ctx: ctx, visited: &visited)
+                    validateDeferredMembers(in: declID, ctx: ctx, kind: kind, visited: &visited)
                 }
             case let .localNominalDecl(declID, _):
-                validateInferredOverrideReturnTypes(in: declID, ctx: ctx, visited: &visited)
+                validateDeferredMembers(in: declID, ctx: ctx, kind: kind, visited: &visited)
             default:
                 continue
             }
         }
     }
 
-    private func validateInferredOverrideReturnTypes(
+    private func validateDeferredMembers(
         in declID: DeclID,
         ctx: OpenFinalOverrideContext,
+        kind: DeferredMemberKind,
         visited: inout Set<DeclID>
     ) {
         guard visited.insert(declID).inserted,
               let declaration = ctx.ast.arena.decl(declID) else { return }
 
-        let memberFunctions: [DeclID]
+        let members: [DeclID]
         let nestedDeclarations: [DeclID]
         switch declaration {
         case let .classDecl(classDecl):
-            memberFunctions = classDecl.memberFunctions
+            members = kind == .functions ? classDecl.memberFunctions : classDecl.memberProperties
             nestedDeclarations = classDecl.nestedClasses + classDecl.nestedObjects
                 + (classDecl.companionObject.map { [$0] } ?? [])
-            if let ownerSymbol = ctx.bindings.declSymbols[declID],
+            if kind == .functions,
+               let ownerSymbol = ctx.bindings.declSymbols[declID],
                ctx.symbols.symbol(ownerSymbol)?.kind == .enumClass
             {
                 // Enum-entry body properties can infer their type from an
@@ -123,31 +134,42 @@ extension DataFlowSemaPhase {
                 )
             }
             for entry in classDecl.enumEntries {
-                for memberDeclID in entry.memberFunctions {
-                    validateInferredOverrideReturnType(of: memberDeclID, ctx: ctx)
-                    validateExplicitOverrideReturnTypeAgainstInferredParent(of: memberDeclID, ctx: ctx)
+                let entryMembers = kind == .functions ? entry.memberFunctions : entry.memberProperties
+                for memberDeclID in entryMembers {
+                    validateDeferredMember(of: memberDeclID, ctx: ctx, kind: kind)
                 }
                 for nestedDeclID in entry.nestedClasses {
-                    validateInferredOverrideReturnTypes(in: nestedDeclID, ctx: ctx, visited: &visited)
+                    validateDeferredMembers(in: nestedDeclID, ctx: ctx, kind: kind, visited: &visited)
                 }
             }
         case let .interfaceDecl(interfaceDecl):
-            memberFunctions = interfaceDecl.memberFunctions
+            members = kind == .functions ? interfaceDecl.memberFunctions : interfaceDecl.memberProperties
             nestedDeclarations = interfaceDecl.nestedClasses + interfaceDecl.nestedObjects
                 + (interfaceDecl.companionObject.map { [$0] } ?? [])
         case let .objectDecl(objectDecl):
-            memberFunctions = objectDecl.memberFunctions
+            members = kind == .functions ? objectDecl.memberFunctions : objectDecl.memberProperties
             nestedDeclarations = objectDecl.nestedClasses + objectDecl.nestedObjects
         default:
             return
         }
 
-        for memberDeclID in memberFunctions {
-            validateInferredOverrideReturnType(of: memberDeclID, ctx: ctx)
-            validateExplicitOverrideReturnTypeAgainstInferredParent(of: memberDeclID, ctx: ctx)
+        for memberDeclID in members {
+            validateDeferredMember(of: memberDeclID, ctx: ctx, kind: kind)
         }
         for nestedDeclID in nestedDeclarations {
-            validateInferredOverrideReturnTypes(in: nestedDeclID, ctx: ctx, visited: &visited)
+            validateDeferredMembers(in: nestedDeclID, ctx: ctx, kind: kind, visited: &visited)
+        }
+    }
+
+    private func validateDeferredMember(of declID: DeclID, ctx: OpenFinalOverrideContext, kind: DeferredMemberKind) {
+        switch kind {
+        case .functions:
+            validateInferredOverrideReturnType(of: declID, ctx: ctx)
+            validateExplicitOverrideReturnTypeAgainstInferredParent(of: declID, ctx: ctx)
+        case .properties:
+            validateDeferredValVarMutabilityOverride(of: declID, ctx: ctx)
+            validateInferredPropertyTypeOverride(of: declID, ctx: ctx)
+            validateExplicitPropertyTypeOverrideAgainstInferredParent(of: declID, ctx: ctx)
         }
     }
 
@@ -268,73 +290,7 @@ extension DataFlowSemaPhase {
             )
         )
 
-        var visited = Set<DeclID>()
-        for file in ast.sortedFiles {
-            for declID in file.topLevelDecls {
-                validateInferredPropertyTypeOverrides(in: declID, ctx: ctx, visited: &visited)
-            }
-        }
-        // Object literals and local nominal declarations are not reachable
-        // from topLevelDecls — their decls live behind expression nodes whose
-        // members are bound lazily during body checking.
-        for expr in ast.arena.exprs {
-            switch expr {
-            case let .objectLiteral(_, declID, _):
-                if let declID {
-                    validateInferredPropertyTypeOverrides(in: declID, ctx: ctx, visited: &visited)
-                }
-            case let .localNominalDecl(declID, _):
-                validateInferredPropertyTypeOverrides(in: declID, ctx: ctx, visited: &visited)
-            default:
-                continue
-            }
-        }
-    }
-
-    private func validateInferredPropertyTypeOverrides(
-        in declID: DeclID,
-        ctx: OpenFinalOverrideContext,
-        visited: inout Set<DeclID>
-    ) {
-        guard visited.insert(declID).inserted,
-              let declaration = ctx.ast.arena.decl(declID) else { return }
-
-        let memberProperties: [DeclID]
-        let nestedDeclarations: [DeclID]
-        switch declaration {
-        case let .classDecl(classDecl):
-            memberProperties = classDecl.memberProperties
-            nestedDeclarations = classDecl.nestedClasses + classDecl.nestedObjects
-                + (classDecl.companionObject.map { [$0] } ?? [])
-            for entry in classDecl.enumEntries {
-                for memberDeclID in entry.memberProperties {
-                    validateDeferredValVarMutabilityOverride(of: memberDeclID, ctx: ctx)
-                    validateInferredPropertyTypeOverride(of: memberDeclID, ctx: ctx)
-                    validateExplicitPropertyTypeOverrideAgainstInferredParent(of: memberDeclID, ctx: ctx)
-                }
-                for nestedDeclID in entry.nestedClasses {
-                    validateInferredPropertyTypeOverrides(in: nestedDeclID, ctx: ctx, visited: &visited)
-                }
-            }
-        case let .interfaceDecl(interfaceDecl):
-            memberProperties = interfaceDecl.memberProperties
-            nestedDeclarations = interfaceDecl.nestedClasses + interfaceDecl.nestedObjects
-                + (interfaceDecl.companionObject.map { [$0] } ?? [])
-        case let .objectDecl(objectDecl):
-            memberProperties = objectDecl.memberProperties
-            nestedDeclarations = objectDecl.nestedClasses + objectDecl.nestedObjects
-        default:
-            return
-        }
-
-        for memberDeclID in memberProperties {
-            validateDeferredValVarMutabilityOverride(of: memberDeclID, ctx: ctx)
-            validateInferredPropertyTypeOverride(of: memberDeclID, ctx: ctx)
-            validateExplicitPropertyTypeOverrideAgainstInferredParent(of: memberDeclID, ctx: ctx)
-        }
-        for nestedDeclID in nestedDeclarations {
-            validateInferredPropertyTypeOverrides(in: nestedDeclID, ctx: ctx, visited: &visited)
-        }
+        validateDeferredMembers(ctx: ctx, kind: .properties)
     }
 
     private func validateExplicitPropertyTypeOverrideAgainstInferredParent(

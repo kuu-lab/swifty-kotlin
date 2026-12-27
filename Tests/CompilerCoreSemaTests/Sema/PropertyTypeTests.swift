@@ -273,10 +273,11 @@ struct PropertyTypeOverrideTests {
     @Test
     func rejectsInferredVarOverrideInsideLocalClass() throws {
         let diagnostics = try diagnosticsFor("""
-        open class A { open var x: Any = "" }
-        fun f() { class L : A() { override var x = "s" } }
+        open class A { open var x: Any = ""; open fun g() = 5 }
+        fun f() { class L : A() { override var x = "s"; override fun g() = 1.5 } }
         """)
-        assertHasDiagnostic("KSWIFTK-SEMA-OVERRIDE-TYPE", in: diagnostics)
+        #expect(diagnostics.filter { $0.code == "KSWIFTK-SEMA-OVERRIDE-TYPE" }.count == 1)
+        #expect(diagnostics.filter { $0.code == "KSWIFTK-SEMA-OVERRIDE-RETURN" }.count == 1)
     }
 
     @Test
