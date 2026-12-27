@@ -1989,6 +1989,48 @@ private fun case_string_to_list_receivers() {
     println("hello".toList().toSet().sorted())
     println("hello".toList().associateWith { it.code })
     println("hello".groupBy { it }.mapValues { it.value.size })
+    class GroupText(var value: String) : CharSequence {
+        val events = mutableListOf<String>()
+        override val length: Int
+            get() { events.add("length:${value.length}"); return value.length }
+        override fun get(index: Int): Char {
+            events.add("get:$index")
+            return value[index]
+        }
+        override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = error("unused")
+    }
+    for (scenario in listOf("", "\u0000ab", "ab")) {
+        for (transform in listOf(false, true)) {
+            val receiver: CharSequence = GroupText(scenario)
+            val trace = receiver as GroupText
+            val selector: (Char) -> Int = { ch ->
+                trace.events.add("key:${ch.code}")
+                if (ch == 'a') trace.value = "abc"
+                ch.code % 2
+            }
+            if (transform) {
+                val grouped = receiver.groupBy(selector) { ch ->
+                    trace.events.add("value:${ch.code}")
+                    ch.code
+                }
+                println(grouped)
+            } else {
+                val grouped = receiver.groupBy(selector)
+                println(grouped.mapValues { entry -> entry.value.map { it.code } })
+            }
+            println(trace.events)
+        }
+    }
+    val failing: CharSequence = GroupText("abc")
+    val trace = failing as GroupText
+    try {
+        failing.groupBy({ ch -> trace.events.add("key:${ch.code}"); ch.code % 2 }) { ch ->
+            trace.events.add("value:${ch.code}")
+            if (ch == 'b') error("group-value-failure")
+            ch.code
+        }
+    } catch (error: IllegalStateException) { println(error.message) }
+    println(trace.events)
     val source = mutableMapOf('h' to 1, 'i' to 2)
     val viaEntries = mutableMapOf<Char, Int>()
     for (entry in source.entries) {

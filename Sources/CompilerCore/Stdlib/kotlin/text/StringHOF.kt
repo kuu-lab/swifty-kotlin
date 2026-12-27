@@ -1384,26 +1384,10 @@ public inline fun <V, M : MutableMap<in Char, in V>> CharSequence.associateWithT
     return destination
 }
 
-// KSP-1379: The explicit index walk preserves the source receiver contract
-// while avoiding iterator inference gaps in the bundled compiler.
 @Suppress("UNCHECKED_CAST")
 public inline fun <K> CharSequence.groupBy(keySelector: (Char) -> K): Map<K, List<Char>> {
     val result = mutableMapOf<K, MutableList<Char>>()
-    var i = 0
-    while (i < this.length) {
-        val element: Char = this[i]
-        val key = keySelector(element)
-        val existing = result[key]
-        if (existing == null) {
-            val bucket = mutableListOf<Char>()
-            result[key] = bucket
-            bucket.add(element)
-        } else {
-            existing.add(element)
-        }
-        i++
-    }
-    return result as Map<K, List<Char>>
+    return groupByTo(result, keySelector) as Map<K, List<Char>>
 }
 
 @Suppress("UNCHECKED_CAST")
@@ -1412,23 +1396,11 @@ public inline fun <K, V> CharSequence.groupBy(
     valueTransform: (Char) -> V
 ): Map<K, List<V>> {
     val result = mutableMapOf<K, MutableList<V>>()
-    var i = 0
-    while (i < this.length) {
-        val element: Char = this[i]
-        val key = keySelector(element)
-        val existing = result[key]
-        if (existing == null) {
-            val bucket = mutableListOf<V>()
-            result[key] = bucket
-            bucket.add(valueTransform(element))
-        } else {
-            existing.add(valueTransform(element))
-        }
-        i++
-    }
-    return result as Map<K, List<V>>
+    return groupByTo(result, keySelector, valueTransform) as Map<K, List<V>>
 }
 
+// KSP-1379: The explicit index walk preserves the source receiver contract
+// while avoiding iterator inference gaps in the bundled compiler.
 @IgnorableReturnValue
 public inline fun <K, M : MutableMap<in K, MutableList<Char>>> CharSequence.groupByTo(
     destination: M,
