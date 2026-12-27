@@ -9,6 +9,7 @@ import kotlin.collections.MutableCollection
 import kotlin.collections.MutableList
 import kotlin.collections.MutableSet
 import kotlin.collections.Set
+import kotlin.collections.checkIndexOverflow
 import kotlin.collections.emptyList
 import kotlin.collections.mutableListOf
 import kotlin.collections.mutableSetOf
@@ -144,9 +145,9 @@ public fun CharSequence.withIndex(): Iterable<IndexedValue<Char>> {
                 override fun hasNext(): Boolean = iterator.hasNext()
 
                 override fun next(): IndexedValue<Char> {
-                    val result = IndexedValue(index, iterator.next())
+                    val current = index
                     index++
-                    return result
+                    return IndexedValue(checkIndexOverflow(current), iterator.next())
                 }
             }
         }
