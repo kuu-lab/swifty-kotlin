@@ -20,6 +20,62 @@ struct JVMNominalReachabilityTests {
     }
 
     @Test
+    func catalogNominalSelectionUsesFileOwnershipAndResolvedNamesAfterRename() throws {
+        let fixtures: [(source: String, fqName: [String])] = [
+            ("package kotlin.coroutines\ninternal class SafeContinuation<in T> {}", ["kotlin", "coroutines", "SafeContinuation"]),
+            ("package kotlin.time\nclass Instant {}", ["kotlin", "time", "Instant"]),
+            ("package kotlin.random\nabstract class Random {}", ["kotlin", "random", "Random"]),
+            ("package kotlin\nclass Result<out T> {}", ["kotlin", "Result"]),
+            ("package kotlin.collections\ninterface Grouping<T, out K> {}", ["kotlin", "collections", "Grouping"]),
+            ("package kotlin.text\nobject Charsets {}", ["kotlin", "text", "Charsets"]),
+        ]
+        let sources = SourceManager()
+        let paths = fixtures.indices.map { "RenamedCatalog\($0).kt" }
+        let files = zip(paths, fixtures).map { entry in
+            sources.addFile(path: entry.0, contents: Data(entry.1.source.utf8), origin: .residualStdlib)
+        }
+        let lookalikePath = "UserLookalikes.kt"
+        let lookalike = sources.addFile(path: lookalikePath, contents: Data("""
+            package lookalike
+            class Result {}
+            class SafeContinuation {}
+            """.utf8), origin: .user)
+        let options = CompilerOptions(
+            moduleName: "CatalogProvenance", inputs: paths + [lookalikePath],
+            outputPath: "/virtual/classes", emit: .jvmClass,
+            target: .hostDefault(), includeStdlib: false
+        )
+        let context = CompilationContext(options: options, sourceManager: sources,
+            diagnostics: DiagnosticEngine(), interner: StringInterner())
+        context.jvmStdlibDeclarationFiles.formUnion(files)
+        try LexPhase().run(context)
+        try ParsePhase().run(context)
+        try BuildASTPhase().run(context)
+        try SemaPhase().run(context)
+        try #require(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
+        let ast = try #require(context.ast)
+        let builder = try JVMProgramBuilder(context: context)
+        let names = fixtures.map { $0.fqName }
+        for (index, fileID) in files.enumerated() {
+            let file = try #require(ast.files.first { $0.fileID == fileID })
+            try #require(file.topLevelDecls.count == 1)
+            let id = file.topLevelDecls[0]
+            let name = fixtures[index].fqName
+            #expect(builder.catalogNominalMatches(id, fileID: fileID, names: [name]))
+            #expect(!builder.catalogNominalMatches(id, fileID: fileID, names: [["lookalike", name.last!]]))
+            // Even an exact resolved symbol from a residual-source origin is
+            // not catalog-owned once its FileID is absent from the registration.
+            context.jvmStdlibDeclarationFiles.remove(fileID)
+            #expect(!builder.catalogNominalMatches(id, fileID: fileID, names: [name]))
+            context.jvmStdlibDeclarationFiles.insert(fileID)
+        }
+        let userFile = try #require(ast.files.first { $0.fileID == lookalike })
+        for id in userFile.topLevelDecls {
+            #expect(!builder.catalogNominalMatches(id, fileID: lookalike, names: names))
+        }
+    }
+
+    @Test
     func unusedCatalogInlineObjectsDoNotPoisonNoStdlibJVMEmission() throws {
         let result = frontend("fun answer(): Int = 42")
         try #require(!result.context.diagnostics.hasError, "\(result.diagnostics)")
