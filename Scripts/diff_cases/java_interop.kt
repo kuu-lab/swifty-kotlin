@@ -193,6 +193,17 @@ private fun caseCollectionCopyConstructorDelegation() {
     println(linkedMap["m"])
 }
 
+private fun caseMessageFormatQuotedNumberPatterns() {
+    val locale = java.util.Locale("en", "US")
+    for (style in listOf("0.00", "'0;'0.00", "'#'0;('0;'0)", "''0", "'%'0.0", "0.0;'neg;'0.0")) {
+        val format = java.text.MessageFormat("{0,number," + style + "}", locale)
+        println(format.format(arrayOf<Any?>(12)))
+        println(format.format(arrayOf<Any?>(-12)))
+    }
+    try { java.text.MessageFormat("{0,number,0;0;0}", locale); println("accepted") }
+    catch (e: IllegalArgumentException) { println("rejected") }
+}
+
 private fun caseJavaSystemOutputFormatting() {
     System.out.println(42)
     System.out.println(4.5)
@@ -619,6 +630,8 @@ fun main() {
     caseJavaClassAssignabilityAndInheritedMethods()
     println("[java_class_assignability_boolean_type]")
     caseJavaClassAssignabilityBooleanType()
+    println("[message_format_quoted_number_patterns]")
+    caseMessageFormatQuotedNumberPatterns()
     println("[collection_copy_constructor_delegation]")
     caseCollectionCopyConstructorDelegation()
     println("[artifact_java_illegal_argument_alias]")
