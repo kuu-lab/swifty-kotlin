@@ -458,7 +458,8 @@ public operator fun <K, V> Map<out K, V>.plus(pairs: Array<out Pair<K, V>>): Map
 
 @Suppress("UNCHECKED_CAST")
 public inline operator fun <K, V> Map<out K, V>.minus(key: K): Map<K, V> {
-    val result = this.toMutableMap()
+    val typedSource = this as Map<K, V>
+    val result = typedSource.toMutableMap()
     result.remove(key)
     return result as Map<K, V>
 }
