@@ -40,13 +40,18 @@ def artifact_tree_identity(root):
 
     entries = []
     for directory, dirs, files in os.walk(root, onerror=fail, followlinks=False):
-        entries.extend(Path(directory) / name for name in dirs + files)
+        entries.extend(os.fsencode((Path(directory) / name).relative_to(root))
+                       for name in dirs + files)
     digest = hashlib.sha256()
     file_count = 0
     directory_count = 0
     manifest_sha256 = None
-    for path in sorted(entries, key=lambda entry: os.fsencode(entry.relative_to(root))):
-        relative = os.fsencode(path.relative_to(root).as_posix())
+    # Retain the exact sort keys, not every absolute Path. On POSIX the
+    # encoded relative path is also the framed path; keep other path
+    # separators normalized as before.
+    for encoded_path in sorted(entries):
+        path = root / os.fsdecode(encoded_path)
+        relative = encoded_path if os.sep == "/" else os.fsencode(path.relative_to(root).as_posix())
         before = path.lstat()
         if stat.S_ISLNK(before.st_mode):
             raise ValueError(f"stdlib artifact contains a symlink: {path}")

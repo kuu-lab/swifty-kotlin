@@ -139,6 +139,93 @@ for mode in schema-bool schema-float exit-bool exit-float files-float directorie
         exit 1
     fi
 done
+# Independent original framing/order oracle on a relative tree with unusual
+# names, empty directories, and POSIX byte paths (including surrogateescape).
+python3 - "$tmp" "$scripts" <<'PYPATH'
+import hashlib, os, pathlib, stat, sys
+from unittest.mock import patch
+sys.path.insert(0,sys.argv[2])
+from benchmark_native_stdlib import artifact_tree_identity
+os.chdir(sys.argv[1])
+root=pathlib.Path("byte-order")
+root.mkdir()
+entries = [("manifest.json", b"{}"), ("a!", b"!"), ("a/z", b"z"),
+           ("a-/x", b"x"), ("é", b"utf8"), ("line\nbreak", b"newline"),
+           ("empty", None)]
+if sys.platform == "linux":
+    entries.append((os.fsdecode(b"raw-\xff"), b"raw"))
+for name, content in entries:
+    path = root / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if content is None:
+        path.mkdir()
+    else:
+        path.write_bytes(content)
+def reference():
+    paths = [pathlib.Path(directory) / name
+             for directory, dirs, files in os.walk(root) for name in dirs + files]
+    digest = hashlib.sha256()
+    files = directories = 0
+    for path in sorted(paths, key=lambda entry: os.fsencode(entry.relative_to(root))):
+        relative = os.fsencode(path.relative_to(root).as_posix())
+        if path.is_dir():
+            digest.update(b"D")
+            directories += 1
+        else:
+            digest.update(b"F")
+            files += 1
+        digest.update(len(relative).to_bytes(8, "big"))
+        digest.update(relative)
+        if path.is_file():
+            digest.update(hashlib.sha256(path.read_bytes()).digest())
+    return {"path":str(root), "algorithm":"sha256-framed-type-path-content-v1",
+            "sha256":digest.hexdigest(), "files":files, "directories":directories,
+            "manifest_sha256":hashlib.sha256(b"{}").hexdigest()}
+expected = reference()
+original = pathlib.Path.relative_to
+calls = 0
+def observed(path, *args, **kwargs):
+    global calls
+    calls += 1
+    return original(path, *args, **kwargs)
+with patch.object(pathlib.Path, "relative_to", observed):
+    assert artifact_tree_identity(root) == expected
+if os.sep == "/":
+    assert calls == expected["files"] + expected["directories"], calls
+# Byte ordering still decides first rejection, not traversal order/type.
+(root / "bad-z").symlink_to("manifest.json")
+os.mkfifo(root / "bad-a")
+try:
+    artifact_tree_identity(root)
+except ValueError as error:
+    assert str(error) == "stdlib artifact contains a special file: byte-order/bad-a"
+else:
+    raise AssertionError("accepted special file")
+(root / "bad-a").unlink()
+try:
+    artifact_tree_identity(root)
+except ValueError as error:
+    assert str(error) == "stdlib artifact contains a symlink: byte-order/bad-z"
+else:
+    raise AssertionError("accepted symlink")
+(root / "bad-z").unlink()
+# The same file is still checked after its exact content has been read.
+import benchmark_native_stdlib as producer
+identity = producer.file_identity
+def mutate(path):
+    result = identity(path)
+    if path == root / "a!":
+        path.write_bytes(b"changed after read")
+    return result
+with patch.object(producer, "file_identity", mutate):
+    try:
+        artifact_tree_identity(root)
+    except ValueError as error:
+        assert str(error) == "stdlib artifact changed while hashing: byte-order/a!"
+    else:
+        raise AssertionError("accepted changed file")
+print("PASS exact artifact byte order/framing, relative roots, mutation rejection and one path conversion per entry")
+PYPATH
 FAKE_OBJECT=OBJECT benchmark other
 verify other
 # Same manifest bytes, distinct object bytes. Swapping the receipt is stale.
