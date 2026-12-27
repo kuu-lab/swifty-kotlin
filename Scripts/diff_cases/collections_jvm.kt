@@ -6662,6 +6662,20 @@ private fun caseSharedArraySortedByJvm() {
     }
 }
 
+fun case_iterable_windows() {
+    val values: Iterable<Int> = listOf(1, 2, 3, 4, 5)
+    println(values.chunked(size = 2))
+    println(values.chunked(2, transform = { part -> print("$part "); part.size }))
+    println(values.windowed(3))
+    println(values.windowed(3, step = 2, partialWindows = true))
+    println(values.windowed(2, step = 3, partialWindows = true))
+    val empty: Iterable<Int> = listOf()
+    println(empty.chunked(2))
+    println(empty.windowed(2))
+    try { empty.chunked(0); println("unexpected") } catch (e: IllegalArgumentException) { println(e.message) }
+    try { empty.windowed(2, step = 0); println("unexpected") } catch (e: IllegalArgumentException) { println(e.message) }
+}
+
 fun main() {
     println("[shared_reified_filter_destinations]")
     caseSharedReifiedFilterDestinations()
@@ -7080,6 +7094,8 @@ fun main() {
     case_predicate_cardinality()
     println("[predicate_slices]")
     case_predicate_slices()
+    println("[iterable_windows]")
+    case_iterable_windows()
 }
 
 @OptIn(ExperimentalUnsignedTypes::class)
