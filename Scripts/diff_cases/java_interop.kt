@@ -58,6 +58,28 @@ private fun caseMigratedUuidPutUuidOverwritesBuffer() {
     println(readback.toString())
 }
 
+private fun caseScannerLineAndTokenEof() {
+    for (fromStream in listOf(false, true)) {
+        val text = "alpha\r\nbeta\nlast"
+        val lines = if (fromStream) java.util.Scanner(java.io.ByteArrayInputStream(text.encodeToByteArray())) else java.util.Scanner(text)
+        println("${lines.hasNextLine()}:${lines.hasNextLine()}:${lines.nextLine()}")
+        println("${lines.nextLine()}:${lines.nextLine()}:${lines.hasNextLine()}")
+        try { lines.nextLine(); println("unexpected") } catch (_: NoSuchElementException) { println("line EOF") }
+        lines.close()
+        try { lines.hasNextLine(); println("unexpected") } catch (_: IllegalStateException) { println("closed") }
+
+        val input = "a,,b,c,,"
+        val tokens = if (fromStream) java.util.Scanner(java.io.ByteArrayInputStream(input.encodeToByteArray())) else java.util.Scanner(input)
+        tokens.useDelimiter(",+")
+        println("${tokens.hasNext("a")}:${tokens.next("a")}:${tokens.next()}:${tokens.next()}:${tokens.hasNext()}")
+        try { tokens.next(); println("unexpected") } catch (_: NoSuchElementException) { println("token EOF") }
+        tokens.close()
+        val empty = if (fromStream) java.util.Scanner(java.io.ByteArrayInputStream(byteArrayOf())) else java.util.Scanner("")
+        println("${empty.hasNextLine()}:${empty.hasNext()}")
+        empty.close()
+    }
+}
+
 private class AtomicArrayBoundsToken(val value: Int)
 private fun caseJavaAtomicReferenceArrayCheckedBounds() {
     println("[java_atomic_reference_array_bounds]")
@@ -589,6 +611,8 @@ fun main() {
     caseJvmClassMappingIssue2062()
     println("[java_class_identity]")
     caseJavaClassHandlesAreInternedForSameRuntimeType()
+    println("[scanner_line_token_eof]")
+    caseScannerLineAndTokenEof()
     println("[java_void_primitive_type]")
     caseJvmClassMappingIssue2391()
     println("[sha1_message_digest_contract]")
