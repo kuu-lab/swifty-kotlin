@@ -355,6 +355,22 @@ private fun caseJvmClassMappingIssue2391() {
 
 private fun digestContractHexSha1(bytes: ByteArray): String = bytes.joinToString("") { (it.toInt() and 0xFF).toString(16).padStart(2, '0') }
 
+private fun caseJavaDurationCheckedConversions() {
+    val values = listOf(
+        java.time.Duration.ofNanos(-1L), java.time.Duration.ofNanos(-1_000_001L),
+        java.time.Duration.ofNanos(1_000_001L), java.time.Duration.ofNanos(Long.MIN_VALUE),
+        java.time.Duration.ofNanos(Long.MAX_VALUE),
+        java.time.Duration.ofMillis(Long.MIN_VALUE), java.time.Duration.ofMillis(Long.MAX_VALUE),
+        java.time.Duration.ofSeconds(-9_223_372_036_854_776L, 191_000_000L),
+        java.time.Duration.ofSeconds(9_223_372_036_854_775L, 808_000_000L),
+        java.time.Duration.ofSeconds(Long.MIN_VALUE), java.time.Duration.ofSeconds(Long.MAX_VALUE)
+    )
+    for (value in values) {
+        try { println(value.toMillis()) } catch (e: ArithmeticException) { println("millis overflow") }
+        try { println(value.toNanos()) } catch (e: ArithmeticException) { println("nanos overflow") }
+    }
+}
+
 private fun caseDigestSha1() {
     val md = MessageDigest.getInstance("SHA-1")
     println(md.algorithm)
@@ -593,6 +609,8 @@ fun main() {
     caseJvmClassMappingIssue2391()
     println("[sha1_message_digest_contract]")
     caseDigestSha1()
+    println("[java_duration_checked_conversions]")
+    caseJavaDurationCheckedConversions()
     println("[sha256_message_digest_contract]")
     caseDigestSha256()
     println("[sha2_family_message_digest_contract]")
