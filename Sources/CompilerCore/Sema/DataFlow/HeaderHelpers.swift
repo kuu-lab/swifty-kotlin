@@ -2135,14 +2135,8 @@ extension DataFlowSemaPhase {
         interner: StringInterner,
         visibility: Visibility = .public
     ) -> SymbolID {
-        let internedName = interner.intern(name)
-        let fqName = pkg + [internedName]
-        if let existing = symbols.lookup(fqName: fqName) {
-            return existing
-        }
-        return symbols.define(
-            kind: .interface, name: internedName, fqName: fqName,
-            declSite: nil, visibility: visibility, flags: [.synthetic]
+        ensureSyntheticNominalShell(
+            .interface, named: name, in: pkg, symbols: symbols, interner: interner, visibility: visibility
         )
     }
 
@@ -2175,18 +2169,8 @@ extension DataFlowSemaPhase {
         symbols: SymbolTable,
         interner: StringInterner
     ) -> SymbolID {
-        let internedName = interner.intern(name)
-        let fqName = pkg + [internedName]
-        if let existing = symbols.lookup(fqName: fqName) {
-            return existing
-        }
-        return symbols.define(
-            kind: .enumClass,
-            name: internedName,
-            fqName: fqName,
-            declSite: nil,
-            visibility: .public,
-            flags: [.synthetic]
+        ensureSyntheticNominalShell(
+            .enumClass, named: name, in: pkg, symbols: symbols, interner: interner, visibility: .public
         )
     }
 
@@ -2196,18 +2180,27 @@ extension DataFlowSemaPhase {
         symbols: SymbolTable,
         interner: StringInterner
     ) -> SymbolID {
+        ensureSyntheticNominalShell(
+            .annotationClass, named: name, in: pkg, symbols: symbols, interner: interner, visibility: .public
+        )
+    }
+
+    private func ensureSyntheticNominalShell(
+        _ kind: SymbolKind,
+        named name: String,
+        in pkg: [InternedString],
+        symbols: SymbolTable,
+        interner: StringInterner,
+        visibility: Visibility
+    ) -> SymbolID {
         let internedName = interner.intern(name)
         let fqName = pkg + [internedName]
         if let existing = symbols.lookup(fqName: fqName) {
             return existing
         }
         return symbols.define(
-            kind: .annotationClass,
-            name: internedName,
-            fqName: fqName,
-            declSite: nil,
-            visibility: .public,
-            flags: [.synthetic]
+            kind: kind, name: internedName, fqName: fqName,
+            declSite: nil, visibility: visibility, flags: [.synthetic]
         )
     }
 
