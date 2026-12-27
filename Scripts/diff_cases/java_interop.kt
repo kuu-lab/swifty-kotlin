@@ -152,6 +152,16 @@ private fun caseJavaAtomicIntegerDirectConstruction() {
     println(counter.get())
 }
 
+private fun caseLocalTimeMinusExtremes() {
+    val time = java.time.LocalTime.of(23, 59, 59, 999_999_999)
+    for (amount in longArrayOf(Long.MIN_VALUE, Long.MAX_VALUE, -1L, 0L, 1L)) {
+        println(time.minusHours(amount).toNanoOfDay())
+        println(time.minusMinutes(amount).toNanoOfDay())
+        println(time.minusSeconds(amount).toNanoOfDay())
+        println(time.minusNanos(amount).toNanoOfDay())
+    }
+}
+
 fun caseJavaCollectionSort(): String {
     val values = ArrayList<Int>()
     values.add(3)
@@ -604,6 +614,8 @@ fun main() {
     caseMigratedJavaUuidToKotlinUuidPreservesBothHalvesAndNil()
     println("[migrated_uuid_at_reads_nil_uuid_from_byte_buffer]")
     caseMigratedUuidAtReadsNilUuidFromByteBuffer()
+    println("[LocalTimeMinusExtremes]")
+    caseLocalTimeMinusExtremes()
     println("[migrated_uuid_put_uuid_round_trip_preserves_value]")
     caseMigratedUuidPutUuidRoundTripPreservesValue()
     println("[migrated_uuid_put_uuid_overwrites_buffer]")
