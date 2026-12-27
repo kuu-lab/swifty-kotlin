@@ -499,6 +499,19 @@ def inventory(repo, ref, receipts):
             "records": rows}
 
 
+class DuplicateReceiptKey(ValueError):
+    pass
+
+
+def unique_receipt_object(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise DuplicateReceiptKey(f"duplicate receipt key: {key}")
+        result[key] = value
+    return result
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repo", default=".")
@@ -508,7 +521,10 @@ def main():
     receipts = []
     if args.receipts:
         with open(args.receipts, encoding="utf-8") as stream:
-            receipts = json.load(stream)
+            try:
+                receipts = json.load(stream, object_pairs_hook=unique_receipt_object)
+            except DuplicateReceiptKey as error:
+                parser.error(str(error))
         if not isinstance(receipts, list):
             parser.error("receipts must be a JSON array")
     print(json.dumps(inventory(args.repo, args.ref, receipts), sort_keys=True, ensure_ascii=False, indent=2))

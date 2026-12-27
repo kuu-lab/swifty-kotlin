@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Focused regression tests: exact Git snapshot, conservative classification, receipts."""
 import copy
+import json
 import subprocess
 import sys
 import tempfile
@@ -665,6 +666,48 @@ runKotlinExecutable()
         invalid = copy.deepcopy(receipt)
         invalid["id"] = "absent"
         self.assertEqual(self.audit([invalid])["unmatched_receipt_ids"], ["absent"])
+
+    def test_cli_rejects_duplicate_decoded_receipt_keys(self):
+        row = self.rows(self.audit())["literal"]
+        receipt = self.receipt(row)
+        receipts = self.repo / "supplied-receipts.json"
+        script = Path(__file__).with_name("inventory_executable_tests.py")
+        def run(raw):
+            receipts.write_text(raw, encoding="utf-8")
+            return subprocess.run(
+                [sys.executable, str(script), "--repo", str(self.repo),
+                 "--ref", self.pin, "--receipts", str(receipts)],
+                capture_output=True, text=True, check=False)
+
+        valid = json.dumps([receipt])
+        normal = run(valid)
+        self.assertEqual(normal.returncode, 0, normal.stderr)
+        expected = json.loads(normal.stdout)
+        self.assertEqual(self.rows(expected)["literal"]["status"], "receipt-matched")
+        self.assertEqual(expected, self.audit([receipt]))
+        # Required final destination outcome: the contradictory first
+        # value must not disappear behind the later true value.
+        before, field, after = valid.rpartition('"whole_suite_passed": true')
+        self.assertTrue(field)
+        invalid = run(before + '"whole_suite_passed": false' + after)
+        self.assertEqual(invalid.returncode, 0, invalid.stderr)
+        self.assertEqual(self.rows(json.loads(invalid.stdout))["literal"]["status"], "needs-receipt")
+        variants = [
+            (before + '"whole_suite_passed": false, ' + field + after, "whole_suite_passed"),
+            (before + '"whole_suite_passed": false, "whole_suite_\\u0070assed": true' + after, "whole_suite_passed"),
+            (valid.replace('"stock_version":', '"stock_version": "wrong", "stock_version":', 1), "stock_version"),
+            (valid.replace('"stock_version":', '"stock_version": "2.4.20", "stock_version":', 1), "stock_version"),
+            (valid.replace('"stock_version":', '"stock_\\u0076ersion": "wrong", "stock_version":', 1), "stock_version"),
+        ]
+        for raw, key in variants:
+            with self.subTest(key=key, raw=raw[:80]):
+                rejected = run(raw)
+                self.assertEqual(rejected.returncode, 2, rejected.stderr)
+                self.assertEqual(rejected.stdout, "")
+                self.assertIn(f"duplicate receipt key: {key}", rejected.stderr)
+        escaped = run(valid.replace('"stock_version":', '"stock_\\u0076ersion":', 1))
+        self.assertEqual(escaped.returncode, 0, escaped.stderr)
+        self.assertEqual(escaped.stdout, normal.stdout)
 
     def test_receipt_wrong_type_lane_retains_row(self):
         row = self.rows(self.audit())["literal"]
