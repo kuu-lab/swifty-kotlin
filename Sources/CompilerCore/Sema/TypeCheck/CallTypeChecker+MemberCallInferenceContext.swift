@@ -100,6 +100,33 @@ extension CallTypeChecker {
         return nil
     }
 
+    private func qualifiedPathNamesClassifier(
+        _ path: [InternedString], request: MemberCallInferenceRequest
+    ) -> Bool {
+        request.symbols.lookupAll(fqName: path).contains { candidate in
+            guard let symbol = request.ctx.cachedSymbol(candidate) else { return false }
+            switch symbol.kind {
+            case .class, .interface, .object, .enumClass, .annotationClass:
+                return true
+            default:
+                return false
+            }
+        }
+    }
+
+    private func shadowsPackageRoot(
+        _ kind: SymbolKind, hasCompanion: @autoclosure () -> Bool
+    ) -> Bool {
+        switch kind {
+        case .property, .object, .local, .valueParameter, .typeAlias, .enumClass:
+            return true
+        case .class, .interface, .annotationClass:
+            return hasCompanion()
+        default:
+            return false
+        }
+    }
+
     func tryInferFQNQualifiedValue(
         _ request: MemberCallInferenceRequest,
         locals: LocalBindings
@@ -179,15 +206,7 @@ extension CallTypeChecker {
             return propertyType
         }
 
-        let receiverIsClassifier = request.symbols.lookupAll(fqName: receiverPath).contains { candidate in
-            guard let symbol = request.ctx.cachedSymbol(candidate) else { return false }
-            switch symbol.kind {
-            case .class, .interface, .object, .enumClass, .annotationClass:
-                return true
-            default:
-                return false
-            }
-        }
+        let receiverIsClassifier = qualifiedPathNamesClassifier(receiverPath, request: request)
         guard let classifier = request.symbols.lookupAll(fqName: qualifiedPath).first(where: { candidate in
             guard let symbol = request.ctx.cachedSymbol(candidate) else { return false }
             switch symbol.kind {
@@ -207,14 +226,10 @@ extension CallTypeChecker {
             guard classifierSymbol.kind == .object,
                   !request.ctx.cachedScopeLookup(receiverPath[0]).contains(where: {
                       guard let root = request.symbols.symbol($0) else { return false }
-                      switch root.kind {
-                      case .property, .object, .local, .valueParameter, .typeAlias, .enumClass:
-                          return true
-                      case .class, .interface, .annotationClass:
-                          return request.symbols.companionObjectSymbol(for: root.id) != nil
-                      default:
-                          return false
-                      }
+                      return shadowsPackageRoot(
+                          root.kind,
+                          hasCompanion: request.symbols.companionObjectSymbol(for: root.id) != nil
+                      )
                   }),
                   request.symbols.lookupAll(fqName: [receiverPath[0]]).contains(where: {
                       request.symbols.symbol($0)?.kind == .package
@@ -279,15 +294,7 @@ extension CallTypeChecker {
         else { return nil }
 
         let fqnPath = receiverPath + [request.calleeName]
-        let receiverNamesClassifier = request.sema.symbols.lookupAll(fqName: receiverPath).contains(where: { candidate in
-            guard let symbol = request.ctx.cachedSymbol(candidate) else { return false }
-            switch symbol.kind {
-            case .class, .interface, .object, .enumClass, .annotationClass:
-                return true
-            default:
-                return false
-            }
-        })
+        let receiverNamesClassifier = qualifiedPathNamesClassifier(receiverPath, request: request)
         // A receiver path that itself names a declared class/interface/object/
         // enum (e.g. a singleton `object`, or a class with a companion) is a
         // type-qualified member access, not a package-qualified top-level
@@ -308,14 +315,10 @@ extension CallTypeChecker {
         let receiverIsNamespacePath = isQualifiedNamespacePath(for: request.receiverID, ast: request.ast)
         let packageRootNotShadowed = !request.ctx.cachedScopeLookup(receiverPath[0]).contains(where: { candidate in
             guard let root = request.ctx.cachedSymbol(candidate) else { return false }
-            switch root.kind {
-            case .property, .object, .local, .valueParameter, .typeAlias, .enumClass:
-                return true
-            case .class, .interface, .annotationClass:
-                return request.sema.symbols.companionObjectSymbol(for: candidate) != nil
-            default:
-                return false
-            }
+            return shadowsPackageRoot(
+                root.kind,
+                hasCompanion: request.sema.symbols.companionObjectSymbol(for: candidate) != nil
+            )
         })
         let packageQualifiedConstructibleClassifier = receiverNamesClassifier
             && receiverIsNamespacePath
