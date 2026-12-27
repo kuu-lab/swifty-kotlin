@@ -31,7 +31,9 @@ with tempfile.TemporaryDirectory() as td:
         return git(source, "rev-parse", "HEAD")
     anchor = commit("anchor")
     subprocess.run(["git", "clone", "-q", "--bare", "--no-hardlinks", str(source), str(bare)], check=True)
-    one, two = commit("one"), commit("two")
+    one, two, three = commit("one"), commit("two"), commit("three")
+    git(source, "tag", "-a", "fixture-tag", "-m", "fixture tag", two)
+    tag = git(source, "rev-parse", "refs/tags/fixture-tag")
     old_refs, old_source_refs = refs(bare), refs(source)
     old_fetch_head, old_config = fetch_head(), (bare / "config").read_bytes()
     def run(oids, *extra, repo=bare, status=0, min_free="0"):
@@ -68,6 +70,46 @@ with tempfile.TemporaryDirectory() as td:
     assert data["objects"] == {two: "commit", tree: "tree", blob: "blob"}
     assert data["fetched"] == [] and "built-in: git fetch" not in log
     assert log.count("built-in: git cat-file") == 1, log
+    # Generic requests retain all four object kinds, including a tag.
+    data, log = run([tag], "--fetch-remote", "origin")
+    assert data["objects"] == {tag: "tag"}
+    good_manifest = manifest.read_text()
+    data, log = run([tree, blob, tag], "--manifest", str(manifest))
+    assert data["status"] == "ready" and data["objects"][tree] == "tree"
+    assert data["objects"][blob] == "blob" and data["objects"][tag] == "tag"
+    assert log.count("built-in: git cat-file") == 1
+    # Every audit field is commit-only, even if its OID is also a raw request.
+    for field, kind, wrong in (
+        ("master", "blob", blob),
+        ("parent_head", "tree", tree),
+        ("head", "tag", tag),
+        ("merge_base", "blob", blob),
+    ):
+        malformed = json.loads(good_manifest)
+        target = malformed if field == "master" else malformed["nodes"][0]
+        target[field] = wrong
+        manifest.write_text(json.dumps(malformed))
+        data, log = run([wrong, three], "--manifest", str(manifest), "--fetch-remote", "origin", status=2)
+        assert data["status"] == "error" and f"expected commit, found {kind}" in data["error"], data
+        assert data["objects"][wrong] == kind and three in data["missing"]
+        assert data["fetched"] == [] and "built-in: git fetch" not in log
+        assert log.count("built-in: git cat-file") == 1
+    # A previously missing pin must also be checked after acquisition.
+    absent_blob = git(source, "rev-parse", three + ":three")
+    malformed = json.loads(good_manifest)
+    malformed["nodes"][0]["head"] = absent_blob
+    manifest.write_text(json.dumps(malformed))
+    data, log = run([], "--manifest", str(manifest), status=1)
+    assert data["missing"] == [absent_blob]
+    data, log = run([], "--manifest", str(manifest), "--fetch-remote", "origin", status=2)
+    assert data["fetched"] == [absent_blob] and data["objects"][absent_blob] == "blob", data
+    assert "expected commit, found blob" in data["error"] and data["missing"] == []
+    assert log.count("built-in: git fetch") == 1 and log.count("built-in: git cat-file") == 2
+    # Restore valid manifest; the detached fetched object remains available.
+    manifest.write_text(good_manifest)
+    data, log = run([absent_blob], "--manifest", str(manifest))
+    assert data["status"] == "ready" and data["objects"][absent_blob] == "blob"
+    assert "built-in: git fetch" not in log and log.count("built-in: git cat-file") == 1
     data, log = run(["0" * len(anchor)], "--fetch-remote", "nonexistent", status=2)
     assert "configured remote" in data["error"] and "built-in: git fetch" not in log
     data, log = run([anchor], status=2, min_free="9999999999999")
