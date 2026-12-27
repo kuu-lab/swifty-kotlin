@@ -124,20 +124,9 @@ extension DataFlowSemaPhase {
         requiredMarkers: [SymbolID],
         optedInMarkers: Set<SymbolID>
     ) -> [SymbolID] {
-        var markerKeyBySymbol: [SymbolID: UInt64] = [:]
-        var symbolsByKey: [SymbolID] = []
-        var requiredKeys: [UInt64] = []
-        requiredKeys.reserveCapacity(requiredMarkers.count)
-        for marker in requiredMarkers {
-            if let key = markerKeyBySymbol[marker] {
-                requiredKeys.append(key)
-                continue
-            }
-            let key = UInt64(symbolsByKey.count)
-            markerKeyBySymbol[marker] = key
-            symbolsByKey.append(marker)
-            requiredKeys.append(key)
-        }
+        var seen: Set<SymbolID> = []
+        let symbolsByKey = requiredMarkers.filter { seen.insert($0).inserted }
+        let requiredKeys = symbolsByKey.indices.map { UInt64($0) }
 
         let optedInKeys = symbolsByKey.enumerated().compactMap { index, marker in
             optedInMarkers.contains(marker) ? UInt64(index) : nil
