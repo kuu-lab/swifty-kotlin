@@ -2994,7 +2994,7 @@ struct WasmCodegenTests {
                 symbol: SymbolID(rawValue: id), name: name, params: params, body: body
             ))))
         }
-        for (index, text) in ["ab", "é😀", " \t é😀 \t ", "", "é"].enumerated() {
+        for (index, text) in ["ab", "é😀", " \t é😀 \t ", "", "é", "😀"].enumerated() {
             let literal = KIRExprKind.stringLiteral(interner.intern(text))
             let value = arena.appendExpr(literal)
             var body: [KIRInstruction] = [.constValue(result: value, value: literal)]
@@ -3002,6 +3002,14 @@ struct WasmCodegenTests {
             let input = index == 2 ? call("__kk_wasm_string_trim", [value], &body) : value
             body.append(.returnValue(input))
             function(Int32(index + 1), "input\(index)", [], body)
+        }
+        // Construct isolated surrogate code units through the existing raw
+        // Char renderer, since Swift String cannot hold them directly.
+        for (index, unit) in [Int64(0xDE00), Int64(0xD83D)].enumerated() {
+            var body: [KIRInstruction] = []
+            let input = call("__kk_wasm_char_to_string", [int(unit)], &body)
+            body.append(.returnValue(input))
+            function(Int32(index + 7), "input\(index + 6)", [], body)
         }
         let parameters = (0..<3).map { KIRParameter(symbol: SymbolID(rawValue: Int32(100 + $0)), type: type) }
         for (index, name) in ["__kk_wasm_string_pad_start", "__kk_wasm_string_pad_end"].enumerated() {
@@ -3028,6 +3036,16 @@ struct WasmCodegenTests {
             let result = call(name, [value], &body)
             body.append(.returnValue(result))
             function(Int32(i + 22), i == 0 ? "message" : "length", [parameter], body)
+        }
+        let binaryParams = Array(parameters.prefix(2))
+        for (index, name) in ["__kk_string_equals_flat", "__kk_string_concat_flat"].enumerated() {
+            let arguments = binaryParams.map { arena.appendExpr(.symbolRef($0.symbol)) }
+            var body: [KIRInstruction] = zip(arguments, binaryParams).map {
+                .constValue(result: $0.0, value: .symbolRef($0.1.symbol))
+            }
+            let result = call(name, arguments, &body)
+            body.append(.returnValue(result))
+            function(Int32(index + 24), index == 0 ? "equals" : "concat", binaryParams, body)
         }
         let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: declarations)], arena: arena)
         let emission = try WasmEmitter().emitModule(
@@ -3069,6 +3087,19 @@ struct WasmCodegenTests {
                 assert.equal(e.length(result),BigInt(text.length));
                 assert.equal(result===input,identity);
             }
+        }
+        const canonical = e.input5(), low = e.input6(), high = e.input7();
+        for (const [mode, input, pad, target, reference] of [
+            [0, low, 0xD83D, 2, canonical],
+            [1, high, 0xDE00, 2, canonical],
+            [0, low, 0xD83D, 3, e.concat(high, canonical)],
+            [1, high, 0xDE00, 3, e.concat(canonical, low)],
+        ]) {
+            const result = e["pad"+mode](input, BigInt(target), BigInt(pad));
+            assert.equal(e.lastError(), 0n);
+            assert.deepEqual(units(result), units(reference));
+            assert.equal(e.length(result), BigInt(target));
+            assert.equal(e.equals(result, reference), 1n);
         }
         console.log(expected.length+" pad cases");
         """)

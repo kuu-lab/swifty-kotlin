@@ -577,6 +577,17 @@ extension WasmRuntimeHelpers {
             code.localSet(sB)
             emitSCopy()
         }
+        // Repeated copies of a single Char cannot create a new surrogate
+        // pair internally. Only the source/padding seam needs normalization.
+        code.localGet(i)
+        code.localGet(sBytes)
+        code.op(WasmOpcode.i64Sub)
+        code.localSet(need)
+        emitCanonicalizeConcatBoundary(
+            &code, ctx: ctx, buffer: buf,
+            leftBytes: start ? need : sBytes, rightBytes: start ? sBytes : need,
+            total: i, cursor: j, high: padB, low: sB, scalar: sD
+        )
         code.localGet(buf)
         code.localGet(i)
         emitHelperCall(&code, ctx: ctx, "__kk_string_literal_from_utf8", 2)
