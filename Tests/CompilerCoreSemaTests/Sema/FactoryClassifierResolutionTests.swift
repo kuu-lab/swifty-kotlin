@@ -4,6 +4,61 @@ import Testing
 
 @Suite
 struct FactoryClassifierResolutionTests {
+
+    @Test
+    func nominalPathTiersDistinguishRootNamedAndAliasedImports() {
+        let (sema, symbols, _, interner) = makeSemaModule()
+        let arena = ASTArena()
+        let ast = ASTModule(files: [], arena: arena, declarationCount: 0, tokenCount: 0)
+        let range = makeRange(file: FileID(rawValue: 0), start: 1, end: 2)
+
+        func define(_ path: [String], flags: SymbolFlags = []) -> SymbolID {
+            let fqName = path.map(interner.intern)
+            return symbols.define(kind: .class, name: fqName[fqName.count - 1], fqName: fqName,
+                                  declSite: nil, visibility: .public, flags: flags)
+        }
+        let root = define(["Outer", "Entry"])
+        let defaultEntry = define(["kotlin", "collections", "Outer", "Entry"])
+        let wildcardEntry = define(["wild", "Outer", "Entry"])
+        let aliasEntry = define(["other", "Container", "Entry"])
+        let namedEntry = define(["client", "Outer", "Entry"])
+        let rootShort = define(["Marker"])
+        let wildcardShort = define(["wild", "Marker"])
+        let aliasShort = define(["other", "Renamed"])
+        _ = define(["SyntheticMarker"], flags: [.synthetic])
+        let wildcardSynthetic = define(["wild", "SyntheticMarker"])
+
+        let wildcardPackage = interner.intern("wild")
+        _ = symbols.define(kind: .package, name: wildcardPackage, fqName: [wildcardPackage],
+                           declSite: nil, visibility: .public)
+        let memberImport = ImportDecl(range: range, path: [wildcardPackage])
+        let wildcard = ImportDecl(range: range, path: [wildcardPackage], isWildcard: true)
+        let alias = ImportDecl(range: range, path: ["other", "Container"].map(interner.intern),
+                               alias: interner.intern("Outer"))
+        let shortAlias = ImportDecl(range: range, path: ["other", "Renamed"].map(interner.intern),
+                                    alias: interner.intern("Marker"))
+        let phase = DataFlowSemaPhase()
+        func resolve(_ path: [String], package: [String]?, imports: [ImportDecl]) -> SymbolID? {
+            let ref = arena.appendTypeRef(.named(path: path.map(interner.intern), args: [], nullable: false))
+            guard let type = phase.resolveTypeRef(
+                ref, ast: ast, symbols: symbols, types: sema.types, interner: interner,
+                currentPackageFQName: package?.map(interner.intern), imports: imports
+            ), case let .classType(nominal) = sema.types.kind(of: type) else { return nil }
+            return nominal.classSymbol
+        }
+
+        #expect(resolve(["Outer", "Entry"], package: [], imports: [wildcard]) == root)
+        #expect(resolve(["Outer", "Entry"], package: nil, imports: [wildcard]) == root)
+        #expect(resolve(["Outer", "Entry"], package: ["client"], imports: [wildcard]) == namedEntry)
+        #expect(resolve(["Outer", "Entry"], package: ["elsewhere"], imports: [wildcard]) == wildcardEntry)
+        #expect(resolve(["Outer", "Entry"], package: ["elsewhere"], imports: [memberImport]) == wildcardEntry)
+        #expect(resolve(["Outer", "Entry"], package: ["elsewhere"], imports: []) == defaultEntry)
+        #expect(resolve(["Outer", "Entry"], package: ["client"], imports: [wildcard, alias]) == aliasEntry)
+        #expect(resolve(["Marker"], package: [], imports: [wildcard]) == rootShort)
+        #expect(resolve(["Marker"], package: nil, imports: [wildcard]) == wildcardShort)
+        #expect(resolve(["Marker"], package: [], imports: [wildcard, shortAlias]) == aliasShort)
+        #expect(resolve(["SyntheticMarker"], package: [], imports: [wildcard]) == wildcardSynthetic)
+    }
     @Test(arguments: ["wildcard", "explicit"], [(false, false), (false, true), (true, false), (true, true)])
     func importedTypeAnnotationsIgnorePackageFactoryOrder(
         importKind: String, placement: (factoryFirst: Bool, separateFile: Bool)

@@ -1023,117 +1023,62 @@ extension DataFlowSemaPhase {
         symbols: SymbolTable,
         interner: StringInterner
     ) -> [SemanticSymbol] {
-        guard !path.isEmpty else {
+        guard let head = path.first else {
             return []
         }
+        let tail = Array(path.dropFirst())
+        let isShortName = path.count == 1
+        var candidatePaths: [[InternedString]] = []
+        var wildcardPaths: [[InternedString]] = []
+        // Kotlin's classifier tier order puts explicit (single-type and alias)
+        // imports above same-package declarations (KUU-1423).
+        for importDecl in imports {
+            if let alias = importDecl.alias, alias == head {
+                candidatePaths.append(importDecl.path + tail)
+            } else if importDecl.alias == nil, importDecl.isWildcard {
+                // Without wildcard expansion a same-named root-package
+                // compatibility symbol can shadow the imported classifier
+                // (KSP-1150).
+                wildcardPaths.append(importDecl.path + path)
+            } else if importDecl.alias == nil, importDecl.path.last == head {
+                candidatePaths.append(importDecl.path + tail)
+            }
+        }
 
-        var candidatePaths: [[InternedString]] = {
-            var paths: [[InternedString]] = []
-            if path.count == 1 {
-                if let shortName = path.first {
-                    var wildcardPaths: [[InternedString]] = []
-                    // Kotlin's classifier tier order puts explicit (single-type
-                    // and alias) imports above same-package declarations, so
-                    // they are expanded first here (KUU-1423).
-                    for importDecl in imports {
-                        if let alias = importDecl.alias, alias == shortName {
-                            paths.append(importDecl.path)
-                        } else if importDecl.alias == nil,
-                                  importDecl.isWildcard
-                        {
-                            // `import pkg.*` exposes `pkg.Name` as `Name`;
-                            // without this expansion a same-named root-package
-                            // symbol (e.g. the CancellationException
-                            // compatibility class, KSP-1150) shadows the
-                            // wildcard-imported declaration.
-                            wildcardPaths.append(importDecl.path + path)
-                        } else if importDecl.alias == nil,
-                                  importDecl.path.last == shortName
-                        {
-                            paths.append(importDecl.path)
-                        }
-                    }
-                    if let currentPackageFQName,
-                       !currentPackageFQName.isEmpty || symbols.lookupAll(fqName: path).contains(where: { symbolID in
-                           guard let symbol = symbols.symbol(symbolID) else { return false }
-                           return isNominalTypeSymbol(symbol.kind) && !symbol.flags.contains(.synthetic)
-                       })
-                    {
-                        paths.append(currentPackageFQName + path)
-                    }
-                    paths.append(contentsOf: wildcardPaths)
-                }
-                // Header types are resolved before TypeCheck builds file scopes.
-                // Expand star imports here as well; otherwise a same-named
-                // stdlib class found by the short-name fallback can replace the
-                // imported class in a function signature (KUU-916).
-                if let shortName = path.first {
-                    // Package-only paths (and `a.b.*` wildcards) contribute
-                    // members; a path that also resolves to a declaration is
-                    // a declaration import and must not leak its neighbours
-                    // (KUU-1205).
-                    for importDecl in imports where importDecl.alias == nil {
-                        if symbols.importPathContributesMembers(importDecl.path, isWildcard: importDecl.isWildcard) {
-                            paths.append(importDecl.path + [shortName])
-                        }
-                    }
-                }
-                for defaultPackage in TypeCheckScopeBuilder().makeDefaultImportPackages(interner: interner) {
-                    paths.append(defaultPackage + path)
-                }
-                // An unqualified root symbol is the final fallback. This ordering
-                // keeps an explicit import from being shadowed by a compatibility
-                // alias with the same short name (KSP-1150).
-                paths.append(path)
-            } else {
-                var wildcardQualifiedPaths: [[InternedString]] = []
-                for importDecl in imports {
-                    let tail = Array(path.dropFirst())
-                    if let alias = importDecl.alias, alias == path[0] {
-                        paths.append(importDecl.path + tail)
-                    } else if importDecl.alias == nil,
-                              importDecl.isWildcard
-                    {
-                        wildcardQualifiedPaths.append(importDecl.path + path)
-                    } else if importDecl.alias == nil,
-                              importDecl.path.last == path[0]
-                    {
-                        paths.append(importDecl.path + tail)
-                    }
-                }
-                if let currentPackageFQName, !currentPackageFQName.isEmpty {
-                    paths.append(currentPackageFQName + path)
-                }
-                // The bare qualified path doubles as the root-package lookup.
-                // Root-package files resolve it as their same-package tier
-                // here; named packages defer it to the post-default-import
-                // fallback below so a user root-package declaration cannot
-                // shadow default-imported classifiers such as
-                // kotlin.collections.Map.Entry (KUU-4304).
-                if currentPackageFQName?.isEmpty != false {
-                    paths.append(path)
-                }
-                paths.append(contentsOf: wildcardQualifiedPaths)
+        if isShortName {
+            if let currentPackageFQName,
+               !currentPackageFQName.isEmpty || symbols.lookupAll(fqName: path).contains(where: { symbolID in
+                   guard let symbol = symbols.symbol(symbolID) else { return false }
+                   return isNominalTypeSymbol(symbol.kind) && !symbol.flags.contains(.synthetic)
+               })
+            {
+                candidatePaths.append(currentPackageFQName + path)
             }
-            return paths
-        }()
+        } else if let currentPackageFQName, !currentPackageFQName.isEmpty {
+            candidatePaths.append(currentPackageFQName + path)
+        } else {
+            // For qualified paths in root-package files, the bare path is the
+            // same-package tier. Named packages defer it below default imports
+            // so e.g. kotlin.collections.Map.Entry wins (KUU-4304).
+            candidatePaths.append(path)
+        }
+        candidatePaths.append(contentsOf: wildcardPaths)
 
-        if path.count > 1 {
-            for importDecl in imports where importDecl.alias == nil {
-                if symbols.importPathContributesMembers(importDecl.path, isWildcard: importDecl.isWildcard) {
-                    candidatePaths.append(importDecl.path + path)
-                }
+        // Header types are resolved before TypeCheck builds file scopes.
+        // Expand member-contributing package imports before default imports
+        // (KUU-916); declaration imports must not leak neighbours (KUU-1205).
+        for importDecl in imports where importDecl.alias == nil {
+            if symbols.importPathContributesMembers(importDecl.path, isWildcard: importDecl.isWildcard) {
+                candidatePaths.append(importDecl.path + path)
             }
-            for defaultPackage in TypeCheckScopeBuilder().makeDefaultImportPackages(interner: interner) {
-                candidatePaths.append(defaultPackage + path)
-            }
-            // The bare qualified path is the last fallback for named
-            // packages: it still covers fully-qualified names (kotlin.Number)
-            // and root-package declarations, both below the default imports
-            // (KUU-4304).
-            if let currentPackageFQName, !currentPackageFQName.isEmpty {
-                candidatePaths.append(path)
-            }
+        }
+        for defaultPackage in TypeCheckScopeBuilder().makeDefaultImportPackages(interner: interner) {
+            candidatePaths.append(defaultPackage + path)
+        }
+        // Unqualified root symbols and qualified root fallbacks in named
+        // packages remain below explicit and default imports (KSP-1150, KUU-4304).
+        if isShortName || currentPackageFQName?.isEmpty == false {
+            candidatePaths.append(path)
         }
 
         var seenPaths: Set<[InternedString]> = []
