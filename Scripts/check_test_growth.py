@@ -79,6 +79,9 @@ STDLIB_OPT_IN = re.compile(r"\bincludeStdlib:\s*true\b")
 def stdlib_opt_in_count(text):
     # A narrow advisory, not a Swift parser: ignore ordinary strings and
     # line comments, and count only recognizable same-line literal opt-ins.
+    # Removing text cannot introduce a colon required by the marker.
+    if ":" not in text:
+        return 0
     code = re.sub(r'"(?:[^"\\]|\\.)*"|//.*$', "", text)
     return len(STDLIB_OPT_IN.findall(code))
 
