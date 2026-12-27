@@ -228,6 +228,24 @@ private fun hasJavaClassMethod(methods: Array<java.lang.reflect.Method>, name: S
     return false
 }
 
+private fun printIsoOffsetDateTime(year: Int, second: Int, nano: Int, offsetSeconds: Int) {
+    val local = java.time.LocalDateTime.of(year, 1, 1, 0, 0, second, nano)
+    val offset = java.time.ZoneOffset.ofTotalSeconds(offsetSeconds)
+    val formatter = java.time.format.DateTimeFormatter.ISO_OFFSET_DATE_TIME
+    println(formatter.format(java.time.OffsetDateTime.of(local, offset)))
+    println(formatter.format(java.time.ZonedDateTime.of(local, offset)))
+}
+
+private fun caseIsoOffsetDateTime() {
+    printIsoOffsetDateTime(2024, 0, 0, 0)
+    printIsoOffsetDateTime(2024, 1, 0, -64_800)
+    printIsoOffsetDateTime(2024, 0, 100_000_000, 3_661)
+    printIsoOffsetDateTime(2024, 0, 1_000, -3_661)
+    printIsoOffsetDateTime(2024, 59, 1, 64_800)
+    printIsoOffsetDateTime(-1, 0, 120_000_000, 0)
+    printIsoOffsetDateTime(10_000, 0, 123_456_789, 1)
+}
+
 private fun caseJavaClassAssignabilityAndInheritedMethods() {
     println(JavaClassBase::class.java.isAssignableFrom(JavaClassDerived::class.java))
     println(JavaClassDerived::class.java.isAssignableFrom(JavaClassBase::class.java))
@@ -602,6 +620,8 @@ fun main() {
     caseKUU2296JavaNoSuchElementException()
     println("[migrated_java_uuid_to_kotlin_uuid_preserves_both_halves_and_nil]")
     caseMigratedJavaUuidToKotlinUuidPreservesBothHalvesAndNil()
+    println("[IsoOffsetDateTime]")
+    caseIsoOffsetDateTime()
     println("[migrated_uuid_at_reads_nil_uuid_from_byte_buffer]")
     caseMigratedUuidAtReadsNilUuidFromByteBuffer()
     println("[migrated_uuid_put_uuid_round_trip_preserves_value]")
