@@ -744,9 +744,12 @@ run_case() {
     echo "FAIL $file (could not read XFAIL marker)"
     return 1
   fi
-  local expected_exit=0 exit_header
-  local exit_header_pattern='^[[:space:]]*//[[:space:]]*DIFF_EXPECT_EXIT:[[:space:]]*([1-9][0-9]{0,2})[[:space:]]*$'
-  if ! exit_header="$(sed -En '1,8{/^[[:space:]]*\/\/[[:space:]]*DIFF_EXPECT_EXIT([[:space:]:]|$)/p;}' "$file")"; then
+  local expected_exit=0 exit_header exit_status=0
+  local exit_header_pattern='^[1-8]:[[:space:]]*//[[:space:]]*DIFF_EXPECT_EXIT:[[:space:]]*([1-9][0-9]{0,2})[[:space:]]*$'
+  # Find all marker claims, then validate their location and cardinality.
+  # Scanning only the header could silently ignore a late expectation.
+  exit_header="$(grep -nE '^[[:space:]]*//[[:space:]]*DIFF_EXPECT_EXIT([[:space:]:]|$)' "$file")" || exit_status=$?
+  if (( exit_status > 1 )); then
     echo "FAIL $file (could not read DIFF_EXPECT_EXIT marker)"
     return 1
   fi
@@ -754,7 +757,7 @@ run_case() {
     if [[ "$exit_header" =~ $exit_header_pattern ]] && [[ ${BASH_REMATCH[1]} -le 123 ]]; then
       expected_exit="${BASH_REMATCH[1]}"
     else
-      echo "FAIL $file (expected one DIFF_EXPECT_EXIT header with status 1–123)"
+      echo "FAIL $file (expected one DIFF_EXPECT_EXIT header with status 1–123 in the first eight lines)"
       return 1
     fi
     validate_runtime_expectation_compatibility "$file" "$xfail_reason" \

@@ -37,6 +37,7 @@ if [[ "$*" == *-Eq*DIFF_JVM_RUNTIME_PARITY* ]]; then
     [[ "$FAIL_READ" != parity-compat ]] || exit 2
 fi
 case "$FAIL_READ" in
+    exit) [[ "$*" != *DIFF_EXPECT_EXIT* ]] || exit 2 ;;
     stderr) [[ "$*" != *DIFF_EXPECT_STDERR_EMPTY* ]] || exit 2 ;;
     parity-count)
         [[ "$*" != *-Ec*DIFF_JVM_RUNTIME_PARITY* ]] || exit 2
@@ -179,6 +180,40 @@ export RUNTIME_EXIT=3 FAIL_READ=0
 : > "$TRACE"; : > "$PARITY_COMPAT_TRACE"
 run > "$repo/out"
 [[ "$(cat "$PARITY_COMPAT_TRACE")" == $'scan\nscan' ]]
+grep -F 'Summary: total=1 failed=0 passed=1' "$repo/out"
+# The full-source marker discovery must reject late claims before compiling,
+# including a duplicate outside an otherwise valid eight-line header.
+export FAIL_READ=0 RUNTIME_STDERR=''
+reject_exit_header() {
+    : > "$TRACE"; rc=0
+    run > "$repo/out" 2> "$repo/err" || rc=$?
+    [[ "$rc" == 1 && ! -s "$TRACE" ]] || {
+        echo "Late or duplicate exit expectation accepted (exit $rc)" >&2
+        cat "$repo/out" >&2
+        exit 1
+    }
+    grep -F 'expected one DIFF_EXPECT_EXIT header' "$repo/out"
+}
+export RUNTIME_EXIT=0
+printf '\n\n\n\n\n\n\n\n// DIFF_EXPECT_EXIT: 3\nfun main() {}\n' > "$repo/probe.kt"
+reject_exit_header
+printf '\n\n\n\n\n\n\n\n// DIFF_EXPECT_EXIT:\nfun main() {}\n' > "$repo/probe.kt"
+reject_exit_header
+export RUNTIME_EXIT=3
+printf '// DIFF_EXPECT_EXIT: 3\n\n\n\n\n\n\n\n// DIFF_EXPECT_EXIT: 3\nfun main() {}\n' > "$repo/probe.kt"
+reject_exit_header
+# A valid eighth-line claim is still accepted. A similar identifier is
+# ordinary source text and must not be mistaken for this marker.
+printf '\n\n\n\n\n\n\n// DIFF_EXPECT_EXIT: 3\nfun main() {}\n' > "$repo/probe.kt"
+: > "$TRACE"
+run > "$repo/out"
+[[ "$(cat "$TRACE")" == $'stock\ncandidate' ]]
+grep -F 'Summary: total=1 failed=0 passed=1' "$repo/out"
+export RUNTIME_EXIT=0
+printf '\n\n\n\n\n\n\n\n// DIFF_EXPECT_EXITED: 3\nfun main() {}\n' > "$repo/probe.kt"
+: > "$TRACE"
+run > "$repo/out"
+[[ "$(cat "$TRACE")" == $'stock\ncandidate' ]]
 grep -F 'Summary: total=1 failed=0 passed=1' "$repo/out"
 unset RUNTIME_EXIT
 echo 'Kotlin runtime expectation read status verified'
