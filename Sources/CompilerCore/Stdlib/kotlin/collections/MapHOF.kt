@@ -458,10 +458,8 @@ public operator fun <K, V> Map<out K, V>.plus(pairs: Array<out Pair<K, V>>): Map
 
 @Suppress("UNCHECKED_CAST")
 public inline operator fun <K, V> Map<out K, V>.minus(key: K): Map<K, V> {
-    val result = mutableMapOf<K, V>()
-    for (entry in this.entries) {
-        if (entry.key != key) result[entry.key] = entry.value
-    }
+    val result = this.toMutableMap()
+    result.remove(key)
     return result as Map<K, V>
 }
 
