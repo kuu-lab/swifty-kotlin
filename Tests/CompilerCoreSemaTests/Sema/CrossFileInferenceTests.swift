@@ -89,6 +89,8 @@ import Testing
             let use = """
             package sample
             fun readTopLevelCall(): Int = topLevelCallValue
+            fun readDefaultWinner(): Int = defaultWinner
+            fun readVarargWinner(): Int = varargWinner
             fun readMemberCall(holder: Holder): Int = holder.memberCallValue
             fun readMemberRead(holder: Holder): Int = holder.memberReadValue
             """
@@ -96,6 +98,12 @@ import Testing
             package sample
             fun explicitInt(): Int = 7
             val topLevelCallValue = explicitInt()
+            val defaultWinner = chooseDefault(1)
+            val varargWinner = chooseVararg(1)
+            fun chooseDefault(value: Int): Int = value
+            fun chooseDefault(value: Int, extra: String = ""): String = extra
+            fun chooseVararg(value: Int): Int = value
+            fun chooseVararg(value: Int, vararg extras: String): String = ""
             class Holder {
                 val payload: Payload = Payload(1)
                 val memberReadValue = payload.number
@@ -112,6 +120,18 @@ import Testing
 
                 try expectPropertyType(
                     ["sample", "topLevelCallValue"],
+                    equals: sema.types.intType,
+                    in: sema,
+                    interner: interner
+                )
+                try expectPropertyType(
+                    ["sample", "defaultWinner"],
+                    equals: sema.types.intType,
+                    in: sema,
+                    interner: interner
+                )
+                try expectPropertyType(
+                    ["sample", "varargWinner"],
                     equals: sema.types.intType,
                     in: sema,
                     interner: interner
