@@ -3,7 +3,7 @@ import Foundation
 import Testing
 
 @Suite(.serialized)
-struct KUU4460KklibLinkLibrariesTests {
+struct KklibLinkLibrariesTests {
     @Test func kklibDashLLinksBundleObjectsAndKeepsNativeLibs() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
