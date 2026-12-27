@@ -801,7 +801,29 @@ private fun caseResultNothingFallback() {
     println(runCatching { error("boom") }.onFailure { println("onf " + it.message) }.getOrElse { -4 })
 }
 
+private class ComparableFinallyValue(val marker: Int) : Comparable<ComparableFinallyValue> {
+    override fun compareTo(other: ComparableFinallyValue): Int = marker.compareTo(other.marker)
+}
+
+private fun <T : Comparable<T>> castBeforeFinally(initial: T, replacement: T, mutate: Boolean): Comparable<T> {
+    var value = initial
+    try {
+        return value as Comparable<T>
+    } finally {
+        if (mutate) value = replacement
+    }
+}
+
+private fun caseComparableCastReturnFinally() {
+    val initial = ComparableFinallyValue(10)
+    val replacement = ComparableFinallyValue(20)
+    println(castBeforeFinally(initial, replacement, true) === initial)
+    println(castBeforeFinally(initial, replacement, true) === replacement)
+    println(castBeforeFinally(initial, replacement, false) === initial)
+}
+
 fun main() {
+    caseComparableCastReturnFinally()
     println("[result_nothing_get_or_else]")
     caseResultNothingFallback()
     caseCapturedCallbackExceptions()

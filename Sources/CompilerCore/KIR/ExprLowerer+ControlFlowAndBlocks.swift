@@ -557,7 +557,39 @@ extension ExprLowerer {
                     // retroactively observe the mutation. Snapshot into a fresh
                     // register first, same as the `val a = b` aliasing guard in the
                     // `.localDecl` case above.
-                    if isBareVariableRead(value, ast: ast), !driver.ctx.enclosingFinallyBlocks().isEmpty {
+                    let needsFinallySnapshot: Bool
+                    if isBareVariableRead(value, ast: ast) {
+                        needsFinallySnapshot = !driver.ctx.enclosingFinallyBlocks().isEmpty
+                    } else if case let .asCast(operand, _, false, _) = ast.arena.expr(value),
+                              outerLambdaTarget == nil,
+                              !driver.ctx.currentLambdaAllowsNonLocalReturn,
+                              !driver.ctx.enclosingFinallyBlocks().isEmpty,
+                              !sema.symbols.isRecordingOverloadReads,
+                              driver.callLowerer.needsEvaluationOrderFreeze(operand, ast: ast, sema: sema),
+                              let symbol = sema.bindings.identifierSymbol(for: operand),
+                              driver.ctx.localValue(for: symbol) == lowered,
+                              let sourceType = sema.bindings.exprTypes[operand],
+                              driver.ctx.localDeclaredType(for: symbol) == sourceType,
+                              arena.exprType(lowered) == sourceType,
+                              case .temporary = arena.expr(lowered),
+                              case let .typeParam(parameter) = sema.types.kind(of: sourceType),
+                              parameter.nullability == .nonNull,
+                              let targetType = sema.bindings.castTargetType(for: value),
+                              case let .classType(target) = sema.types.kind(of: targetType),
+                              target.nullability == .nonNull,
+                              target.classSymbol == sema.types.comparableInterfaceSymbol,
+                              driver.ctx.callableValueInfo(for: lowered) == nil,
+                              arena.callableValueInfo(for: lowered) == nil,
+                              arena.platformNullAssertMessages[lowered] == nil,
+                              !driver.ctx.runtimeCoroutineScopeReceiverExprIDs.contains(lowered)
+                    {
+                        // A redundant erased Comparable cast can return its
+                        // operand register unchanged. Preserve that raw type.
+                        needsFinallySnapshot = true
+                    } else {
+                        needsFinallySnapshot = false
+                    }
+                    if needsFinallySnapshot {
                         let snapshot = arena.appendTemporary(type: arena.exprType(lowered) ?? sema.types.anyType)
                         instructions.append(.copy(from: lowered, to: snapshot))
                         returnValue = snapshot
