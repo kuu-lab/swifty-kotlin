@@ -1472,6 +1472,15 @@ static func deflateHuffman(_ lengths: [Int], outputCapacity: Int) -> [UInt64]? {
         return scan
     }
 
+    private static func invokeValueLookahead<State>(
+        _ call: Lookahead, state: State, reader: ReadToken, count: Int,
+        from start: Int = 0, operation: LookaheadOperation, argument: UInt = 0
+    ) -> UInt {
+        withUnsafePointer(to: state) {
+            call(UnsafeMutableRawPointer(mutating: $0), reader, count, start, operation.rawValue, argument)
+        }
+    }
+
     struct CallArgumentPrefix: Equatable {
         let labelIndex: Int?
         let isSpread: Bool
@@ -1486,12 +1495,8 @@ static func deflateHuffman(_ lengths: [Int], outputCapacity: Int) -> [UInt64]? {
             return nil
         }
         let result = tokens.withUnsafeBufferPointer { buffer in
-            withUnsafePointer(to: buffer) { state in
-                bindings.lookahead(
-                    UnsafeMutableRawPointer(mutating: state), readCallArgumentToken,
-                    buffer.count, 0, LookaheadOperation.callArgumentPrefix.rawValue, 0
-                )
-            }
+            invokeValueLookahead(bindings.lookahead, state: buffer, reader: readCallArgumentToken,
+                                 count: buffer.count, operation: .callArgumentPrefix)
         }
         guard (1...16).contains(result) else {
             reportUnavailable(diagnostics, at: tokens.first?.range)
@@ -1675,17 +1680,13 @@ static func deflateHuffman(_ lengths: [Int], outputCapacity: Int) -> [UInt64]? {
             return nil
         }
         let run: (UnsafeBufferPointer<Token>) -> Int? = { buffer in
-            withUnsafePointer(to: buffer) { pointer in
-                let state = UnsafeMutableRawPointer(mutating: pointer)
-                let encoded = bindings.lookahead(
-                    state, reader, tokens.count, start, operation.rawValue, 0
-                )
-                guard encoded != UInt.max else {
-                    reportUnavailable(diagnostics, at: failureRange)
-                    return nil
-                }
-                return encoded == 0 ? nil : Int(exactly: encoded - 1)
+            let encoded = invokeValueLookahead(bindings.lookahead, state: buffer, reader: reader,
+                                               count: tokens.count, from: start, operation: operation)
+            guard encoded != UInt.max else {
+                reportUnavailable(diagnostics, at: failureRange)
+                return nil
             }
+            return encoded == 0 ? nil : Int(exactly: encoded - 1)
         }
         return tokens.withUnsafeBufferPointer(run)
     }
@@ -1802,12 +1803,8 @@ static func deflateHuffman(_ lengths: [Int], outputCapacity: Int) -> [UInt64]? {
             return false
         }
         let classify: (UnsafeBufferPointer<Token>) -> Bool = { buffer in
-            let result = withUnsafePointer(to: buffer) { state in
-                bindings.lookahead(
-                    UnsafeMutableRawPointer(mutating: state), readFlatControlFlowTailToken,
-                    buffer.count, 0, LookaheadOperation.controlFlowCondition.rawValue, 0
-                )
-            }
+            let result = invokeValueLookahead(bindings.lookahead, state: buffer, reader: readFlatControlFlowTailToken,
+                                              count: buffer.count, operation: .controlFlowCondition)
             if result == UInt.max { reportUnavailable(diagnostics, at: last.range) }
             return result == 2
         }
@@ -1824,12 +1821,8 @@ static func deflateHuffman(_ lengths: [Int], outputCapacity: Int) -> [UInt64]? {
         }
         let controlFlow = operation == .controlFlowCondition
         let tail = SyntaxTail(arena: parser.arena, children: children, controlFlow: controlFlow)
-        let result = withUnsafePointer(to: tail) { state in
-            bindings.lookahead(
-                UnsafeMutableRawPointer(mutating: state), reader,
-                children.count, 0, operation.rawValue, controlFlow ? 1 : 0
-            )
-        }
+        let result = invokeValueLookahead(bindings.lookahead, state: tail, reader: reader,
+                                          count: children.count, operation: operation, argument: controlFlow ? 1 : 0)
         if result == UInt.max { parser.reportUnavailableLeanParser() }
         return result == 2
     }
@@ -2461,12 +2454,8 @@ static func deflateHuffman(_ lengths: [Int], outputCapacity: Int) -> [UInt64]? {
             return false
         }
         let result = tokens.withUnsafeBufferPointer { buffer in
-            withUnsafePointer(to: buffer) { state in
-                bindings.lookahead(
-                    UnsafeMutableRawPointer(mutating: state), readPropertyTailToken,
-                    buffer.count, 0, LookaheadOperation.propertyTailAccessor.rawValue, 0
-                )
-            }
+            invokeValueLookahead(bindings.lookahead, state: buffer, reader: readPropertyTailToken,
+                                 count: buffer.count, operation: .propertyTailAccessor)
         }
         if result == UInt.max { parser.reportUnavailableLeanParser() }
         return result == 2
