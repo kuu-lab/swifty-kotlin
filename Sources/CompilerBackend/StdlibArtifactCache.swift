@@ -237,8 +237,9 @@ public enum StdlibArtifactCache {
                 throw Error.buildFailed(String(describing: error))
             }
 
-            guard case .valid = validateArtifact(at: builtArtifactPath, target: target, profile: profile) else {
-                let reason = validationReason(at: builtArtifactPath, target: target, profile: profile)
+            // The first invalid result is authoritative for this staging
+            // attempt; do not re-read a possibly changing artifact for its reason.
+            if case let .invalid(reason) = validateArtifact(at: builtArtifactPath, target: target, profile: profile) {
                 try? fileManager.removeItem(atPath: buildingBase)
                 try? fileManager.removeItem(atPath: builtArtifactPath)
                 throw Error.artifactInvalid(
@@ -350,13 +351,6 @@ public enum StdlibArtifactCache {
     package enum ValidationResult {
         case valid
         case invalid(String)
-    }
-
-    private static func validationReason(at path: String, target: TargetTriple, profile: StdlibProfile) -> String {
-        if case let .invalid(reason) = validateArtifact(at: path, target: target, profile: profile) {
-            return reason
-        }
-        return "unknown validation failure"
     }
 
     private static func validateArtifact(
