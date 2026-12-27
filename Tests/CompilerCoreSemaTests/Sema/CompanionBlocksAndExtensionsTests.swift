@@ -325,6 +325,22 @@ struct CompanionBlocksAndExtensionsTests {
         """
         let context = try semaContext(from: source, includeStdlib: false)
         #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
+        let sema = try #require(context.sema)
+        let ast = try #require(context.ast)
+        let property = try #require(context.symbol("compExtVarObj"))
+        let writeExprs = ast.arena.exprs.indices.compactMap { index -> ExprID? in
+            let id = ExprID(rawValue: Int32(index))
+            switch ast.arena.expr(id) {
+            case .memberAssign, .memberCompoundAssign:
+                return id
+            default:
+                return nil
+            }
+        }
+        #expect(writeExprs.count == 2)
+        for exprID in writeExprs {
+            #expect(sema.bindings.identifierSymbol(for: exprID) == property)
+        }
     }
 
     /// KUU-3857: `companion { }` block members are stored on the hidden
