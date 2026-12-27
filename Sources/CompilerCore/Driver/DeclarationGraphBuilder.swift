@@ -44,23 +44,19 @@ public enum DeclarationGraphBuilder {
             let contents = sourceManager.contents(of: file.fileID)
             let package = file.packageFQName.map(interner.resolve).joined(separator: ".")
 
-            struct Entry {
-                let name: String
-                let range: SourceRange
-                let fun: FunDecl?
-            }
-            var entries: [Entry] = []
+            var entries: [(name: String, range: SourceRange, fun: FunDecl?)] = []
             for declID in file.topLevelDecls {
                 guard let decl = ast.arena.decl(declID) else { continue }
-                switch decl {
-                case let .funDecl(d): entries.append(Entry(name: interner.resolve(d.name), range: d.range, fun: d))
-                case let .classDecl(d): entries.append(Entry(name: interner.resolve(d.name), range: d.range, fun: nil))
-                case let .interfaceDecl(d): entries.append(Entry(name: interner.resolve(d.name), range: d.range, fun: nil))
-                case let .objectDecl(d): entries.append(Entry(name: interner.resolve(d.name), range: d.range, fun: nil))
-                case let .propertyDecl(d): entries.append(Entry(name: interner.resolve(d.name), range: d.range, fun: nil))
-                case let .typeAliasDecl(d): entries.append(Entry(name: interner.resolve(d.name), range: d.range, fun: nil))
-                case let .enumEntryDecl(d): entries.append(Entry(name: interner.resolve(d.name), range: d.range, fun: nil))
+                let payload: (InternedString, FunDecl?) = switch decl {
+                case let .funDecl(d): (d.name, d)
+                case let .classDecl(d): (d.name, nil)
+                case let .interfaceDecl(d): (d.name, nil)
+                case let .objectDecl(d): (d.name, nil)
+                case let .propertyDecl(d): (d.name, nil)
+                case let .typeAliasDecl(d): (d.name, nil)
+                case let .enumEntryDecl(d): (d.name, nil)
                 }
+                entries.append((name: interner.resolve(payload.0), range: decl.range, fun: payload.1))
             }
             entries.sort { $0.range.start.offset < $1.range.start.offset }
 
