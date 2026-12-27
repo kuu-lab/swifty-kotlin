@@ -478,20 +478,10 @@ extension CallLowerer {
             return lowered
         }
 
-        let selectedNullablePrimitiveExtension = chosenCalleeForArgumentAdaptation.map { selected in
-            guard sema.symbols.isSourceBackedSymbol(selected),
-                  !sema.symbols.isSyntheticStubSymbol(selected),
-                  let receiver = sema.symbols.functionSignature(for: selected)?.receiverType,
-                  case .primitive(_, .nullable) = sema.types.kind(of: receiver)
-            else { return false }
-            return true
-        } ?? false
-
         // Use the same primitive rendering path as interpolation. In
         // particular, an Int must not be interpreted as an erased heap
         // handle, and a non-null Long.MIN_VALUE must remain distinct from null.
-        if !selectedNullablePrimitiveExtension,
-           args.isEmpty, calleeName == interner.intern("toString"),
+        if args.isEmpty, calleeName == interner.intern("toString"),
            let receiverType = sema.bindings.exprTypes[receiverExpr],
            case let .primitive(primitive, _) = sema.types.kind(of: sema.types.makeNonNullable(receiverType)),
            primitive == .int || primitive == .long
@@ -502,6 +492,14 @@ extension CallLowerer {
             )
         }
 
+        let selectedNullablePrimitiveExtension = chosenCalleeForArgumentAdaptation.map { selected in
+            guard sema.symbols.isSourceBackedSymbol(selected),
+                  !sema.symbols.isSyntheticStubSymbol(selected),
+                  let receiver = sema.symbols.functionSignature(for: selected)?.receiverType,
+                  case .primitive(_, .nullable) = sema.types.kind(of: receiver)
+            else { return false }
+            return true
+        } ?? false
         // A nullable primitive extension is an ordinary selected declaration,
         // not the intrinsic conversion on a non-null primitive member.
         if !selectedNullablePrimitiveExtension,
