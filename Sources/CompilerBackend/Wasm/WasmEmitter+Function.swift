@@ -71,21 +71,18 @@ final class WasmFunctionEmission {
 
     private func emitStructuredBody() throws {
         var opensAt: [Int: [LabelInterval]] = [:]
-        var closesAt: [Int: [LabelInterval]] = [:]
+        var closeCounts: [Int: Int] = [:]
         for interval in intervals {
             opensAt[interval.open, default: []].append(interval)
-            closesAt[interval.close, default: []].append(interval)
+            closeCounts[interval.close, default: 0] += 1
         }
         for key in opensAt.keys {
             opensAt[key]?.sort { $0.close > $1.close }
         }
-        for key in closesAt.keys {
-            closesAt[key]?.sort { $0.open > $1.open }
-        }
 
         for index in 0..<function.body.count {
-            if let closing = closesAt[index] {
-                for _ in closing {
+            if let closingCount = closeCounts[index] {
+                for _ in 0..<closingCount {
                     _ = activeStack.popLast()
                     code.end()
                 }
@@ -126,6 +123,36 @@ final class WasmFunctionEmission {
         for (blockIndex, block) in blocks.enumerated() {
             code.end()
             let dispatchDepth = blocks.count - blockIndex
+
+            func jump(to label: Int32, branchDepth: Int) throws {
+                guard let targetBlock = blockByLabel[label] else {
+                    throw WasmEmitterError.nonLaminarControlFlow(
+                        ctx.interner.resolve(function.name)
+                    )
+                }
+                code.i64Const(Int64(targetBlock))
+                code.localSet(programCounterLocal)
+                code.br(branchDepth)
+            }
+
+            func fallThrough() {
+                if blockIndex + 1 < blocks.count {
+                    code.i64Const(Int64(blockIndex + 1))
+                    code.localSet(programCounterLocal)
+                    code.br(dispatchDepth)
+                } else {
+                    code.i64Const(0)
+                    code.op(WasmOpcode.return)
+                }
+            }
+
+            func jumpOrFallThrough(to target: Int32) throws {
+                code.openIf()
+                try jump(to: target, branchDepth: dispatchDepth + 1)
+                code.end()
+                fallThrough()
+            }
+
             for instructionIndex in block {
                 let instruction = function.body[instructionIndex]
                 guard instructionIndex == block.upperBound - 1 else {
@@ -135,60 +162,24 @@ final class WasmFunctionEmission {
 
                 switch instruction {
                 case let .jump(target):
-                    try emitDispatcherJump(
-                        to: target,
-                        blockByLabel: blockByLabel,
-                        programCounterLocal: programCounterLocal,
-                        branchDepth: dispatchDepth
-                    )
+                    try jump(to: target, branchDepth: dispatchDepth)
 
                 case let .jumpIfEqual(lhs, rhs, target):
                     resolveValue(lhs)
                     resolveValue(rhs)
                     code.op(WasmOpcode.i64Eq)
-                    code.openIf()
-                    try emitDispatcherJump(
-                        to: target,
-                        blockByLabel: blockByLabel,
-                        programCounterLocal: programCounterLocal,
-                        branchDepth: dispatchDepth + 1
-                    )
-                    code.end()
-                    emitDispatcherFallthrough(
-                        from: blockIndex,
-                        blockCount: blocks.count,
-                        programCounterLocal: programCounterLocal,
-                        branchDepth: dispatchDepth
-                    )
+                    try jumpOrFallThrough(to: target)
 
                 case let .jumpIfNotNull(value, target):
                     emitNotNullCondition(value)
-                    code.openIf()
-                    try emitDispatcherJump(
-                        to: target,
-                        blockByLabel: blockByLabel,
-                        programCounterLocal: programCounterLocal,
-                        branchDepth: dispatchDepth + 1
-                    )
-                    code.end()
-                    emitDispatcherFallthrough(
-                        from: blockIndex,
-                        blockCount: blocks.count,
-                        programCounterLocal: programCounterLocal,
-                        branchDepth: dispatchDepth
-                    )
+                    try jumpOrFallThrough(to: target)
 
                 case .rethrow, .returnUnit, .returnValue, .nonLocalReturn, .resumeNonLocalReturn:
                     try emitInstruction(instruction)
 
                 default:
                     try emitInstruction(instruction)
-                    emitDispatcherFallthrough(
-                        from: blockIndex,
-                        blockCount: blocks.count,
-                        programCounterLocal: programCounterLocal,
-                        branchDepth: dispatchDepth
-                    )
+                    fallThrough()
                 }
             }
         }
@@ -197,38 +188,6 @@ final class WasmFunctionEmission {
         code.end()
         code.i64Const(0)
         code.op(WasmOpcode.return)
-    }
-
-    private func emitDispatcherJump(
-        to label: Int32,
-        blockByLabel: [Int32: Int],
-        programCounterLocal: Int,
-        branchDepth: Int
-    ) throws {
-        guard let targetBlock = blockByLabel[label] else {
-            throw WasmEmitterError.nonLaminarControlFlow(
-                ctx.interner.resolve(function.name)
-            )
-        }
-        code.i64Const(Int64(targetBlock))
-        code.localSet(programCounterLocal)
-        code.br(branchDepth)
-    }
-
-    private func emitDispatcherFallthrough(
-        from blockIndex: Int,
-        blockCount: Int,
-        programCounterLocal: Int,
-        branchDepth: Int
-    ) {
-        if blockIndex + 1 < blockCount {
-            code.i64Const(Int64(blockIndex + 1))
-            code.localSet(programCounterLocal)
-            code.br(branchDepth)
-        } else {
-            code.i64Const(0)
-            code.op(WasmOpcode.return)
-        }
     }
 
     private func assignLocals(allowLocalReuse: Bool = true) {
