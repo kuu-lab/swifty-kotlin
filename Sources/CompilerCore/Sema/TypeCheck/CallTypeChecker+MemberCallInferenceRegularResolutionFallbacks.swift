@@ -7,6 +7,22 @@ enum DefinitelyNullReceiverMemberProbe {
 }
 
 extension CallTypeChecker {
+    private func literalAwareMemberFallbackArguments(
+        _ request: MemberCallInferenceRequest, types: [TypeID]
+    ) -> [CallArg] {
+        zip(request.args, types).map { argument, type in
+            let literal = integerArgumentValues(argument.expr, ctx: request.ctx)
+            return CallArg.source(
+                argument,
+                type: type,
+                callRange: request.range,
+                ast: request.ctx.ast,
+                signedIntegerLiteral: literal.signed,
+                unsignedIntegerLiteral: literal.unsigned
+            )
+        }
+    }
+
     func handleRegularMemberResolutionDiagnostic(
         _ request: MemberCallInferenceRequest,
         candidates: [SymbolID],
@@ -137,14 +153,7 @@ extension CallTypeChecker {
                     else {
                         return false
                     }
-                    let probeArgs = zip(request.args, preparedArgs.argTypes).map { argument, type in
-                        let literal = integerArgumentValues(argument.expr, ctx: request.ctx)
-                        return CallArg.source(
-                            argument, type: type, callRange: request.range, ast: request.ctx.ast,
-                            signedIntegerLiteral: literal.signed,
-                            unsignedIntegerLiteral: literal.unsigned
-                        )
-                    }
+                    let probeArgs = literalAwareMemberFallbackArguments(request, types: preparedArgs.argTypes)
                     let probe = request.ctx.resolver.resolveCall(
                         candidates: candidates,
                         call: CallExpr(
@@ -171,14 +180,7 @@ extension CallTypeChecker {
                     else {
                         return false
                     }
-                    let probeArgs = zip(request.args, preparedArgs.argTypes).map { argument, type in
-                        let literal = integerArgumentValues(argument.expr, ctx: request.ctx)
-                        return CallArg.source(
-                            argument, type: type, callRange: request.range, ast: request.ctx.ast,
-                            signedIntegerLiteral: literal.signed,
-                            unsignedIntegerLiteral: literal.unsigned
-                        )
-                    }
+                    let probeArgs = literalAwareMemberFallbackArguments(request, types: preparedArgs.argTypes)
                     let probe = request.ctx.resolver.resolveCall(
                         candidates: candidates,
                         call: CallExpr(
@@ -344,14 +346,7 @@ extension CallTypeChecker {
         case .resolveAccessible:
             accessibleCandidates = candidateSelection.accessibleIndexes.map { declaredCandidates[$0] }
         }
-        let probeArgs = zip(request.args, argumentTypes).map { argument, type in
-            let literal = integerArgumentValues(argument.expr, ctx: request.ctx)
-            return CallArg.source(
-                argument, type: type, callRange: request.range, ast: request.ctx.ast,
-                signedIntegerLiteral: literal.signed,
-                unsignedIntegerLiteral: literal.unsigned
-            )
-        }
+        let probeArgs = literalAwareMemberFallbackArguments(request, types: argumentTypes)
         let probe = request.ctx.resolver.resolveCall(
             candidates: accessibleCandidates,
             call: CallExpr(
@@ -418,17 +413,7 @@ extension CallTypeChecker {
             interner: request.interner
         )
         let visibleCandidates = Set(request.ctx.scope.lookupMergingChain(request.calleeName))
-        let callArguments = zip(request.args, preparedArgs.argTypes).map { argument, type in
-            let literal = integerArgumentValues(argument.expr, ctx: request.ctx)
-            return CallArg.source(
-                argument,
-                type: type,
-                callRange: request.range,
-                ast: request.ast,
-                signedIntegerLiteral: literal.signed,
-                unsignedIntegerLiteral: literal.unsigned
-            )
-        }
+        let callArguments = literalAwareMemberFallbackArguments(request, types: preparedArgs.argTypes)
         let call = CallExpr(
             range: request.range,
             calleeName: request.calleeName,
