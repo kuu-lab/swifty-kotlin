@@ -58,6 +58,12 @@ extension JVMProgramBuilder {
             return name
         }
 
+        // These facades select only the legacy function binding. In particular,
+        // they do not register declaration-only inline stubs as inline bodies.
+        let legacyFunctionFacades = Dictionary(uniqueKeysWithValues: try JVMStdlibCatalog.manifest().declarations.compactMap { declaration in
+            declaration.legacyFunctionFacade.map { (declaration.virtualPath, $0) }
+        })
+
         func method(_ symbol: SymbolID, owner: String, name: String, declarations: [ValueParamDecl], interface: Bool = false, extensionReceiver: JVMValueType? = nil, adaptation: String? = nil, staticMember: Bool = false, physicalResult: JVMValueType? = nil) throws {
             guard let signature = sema.symbols.functionSignature(for: symbol) else { return }
             let explicitName = staticMember ? externalJvmName(for: symbol) : nil
@@ -183,10 +189,10 @@ extension JVMProgramBuilder {
                     guard let signature = sema.symbols.functionSignature(for: symbol) else { continue }
                     let source = context.interner.resolve(f.name)
                     var receiverType = try signature.receiverType.map(type)
-                    var owner = path.hasSuffix("m19-sequence.kt") ? "kotlin/sequences/SequencesKt" : source == "get" ? "kotlin/text/jdk8/RegexExtensionsJDK8Kt" : "kotlin/text/StringsKt"
+                    let legacyFacade = legacyFunctionFacades[path]
+                    var owner = legacyFacade ?? (source == "get" ? "kotlin/text/jdk8/RegexExtensionsJDK8Kt" : "kotlin/text/StringsKt")
                     if path.contains("m20-") {
-                        if path.contains("sequence-") { owner = "kotlin/sequences/SequencesKt" }
-                        else if path.contains("text-") { owner = "kotlin/text/StringsKt" }
+                        if let legacyFacade { owner = legacyFacade }
                         else if path.contains("arrays-") { owner = "kotlin/collections/ArraysKt" }
                         else { owner = "kotlin/collections/CollectionsKt" }
                         if case .unsignedArray? = receiverType, !path.contains("arrays-utility-"), !path.contains("unsigned-array-operations") {
@@ -201,7 +207,6 @@ extension JVMProgramBuilder {
                     if arrayContentToString {
                         owner = "java/util/Arrays"
                     }
-                    if path.contains("m21-") { owner = "kotlin/sequences/SequencesKt" }
                     if path.contains("m20-"), source == "toMap" { owner = "kotlin/collections/MapsKt" }
                     if path.contains("m20-factories") {
                         owner = source.lowercased().contains("map") ? "kotlin/collections/MapsKt" : source.lowercased().contains("set") ? "kotlin/collections/SetsKt" : "kotlin/collections/CollectionsKt"
