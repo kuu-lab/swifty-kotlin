@@ -674,23 +674,23 @@ struct ConstantCollector {
         if minimumIndent == Int.max {
             minimumIndent = 0
         }
-        return joinLines(lines.map { line in
-            Array(line.dropFirst(min(minimumIndent, line.count)))
+        return joinLines(lines.lazy.map { line in
+            line.dropFirst(min(minimumIndent, line.count))
         })
     }
 
     private func trimMarginString(_ text: String, prefix: [UInt16]) -> String {
         let lines = trimBlankEdges(from: splitLines(text))
-        let trimmedLines = lines.map { line -> [UInt16] in
+        let trimmedLines = lines.lazy.map { line -> ArraySlice<UInt16> in
             let indentation = leadingKotlinWhitespaceCount(in: line)
             let prefixEnd = indentation + prefix.count
             guard indentation < line.count,
                   prefixEnd <= line.count,
-                  Array(line[indentation ..< prefixEnd]) == prefix
+                  line[indentation ..< prefixEnd].elementsEqual(prefix)
             else {
-                return line
+                return line[...]
             }
-            return Array(line.dropFirst(prefixEnd))
+            return line.dropFirst(prefixEnd)
         }
         return joinLines(trimmedLines)
     }
@@ -749,7 +749,9 @@ struct ConstantCollector {
         }
     }
 
-    private func joinLines(_ lines: [[UInt16]]) -> String {
+    private func joinLines<Lines: Sequence>(_ lines: Lines) -> String
+        where Lines.Element: Collection, Lines.Element.Element == UInt16
+    {
         var result: [UInt16] = []
         for (index, line) in lines.enumerated() {
             if index > 0 {

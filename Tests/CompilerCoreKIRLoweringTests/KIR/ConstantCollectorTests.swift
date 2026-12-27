@@ -102,6 +102,39 @@ struct ConstantCollectorTests {
         #expect(result == .stringLiteral(expected))
     }
 
+    @Test func constantTrimIndentAndMarginPreserveUTF16LinePolicy() {
+        let fixture = makeKIRDirectLoweringFixture()
+        var evaluator = ConstantCollector()
+        evaluator.canFoldMemberCall = { _ in true }
+        let range = makeRange()
+        func trim(_ name: String, _ text: String, prefix: String? = nil) -> KIRExprKind? {
+            let receiver = fixture.astArena.appendExpr(.stringLiteral(fixture.interner.intern(text), range))
+            let args = prefix.map {
+                [CallArgument(expr: fixture.astArena.appendExpr(.stringLiteral(fixture.interner.intern($0), range)))]
+            } ?? []
+            let call = fixture.astArena.appendExpr(.memberCall(
+                receiver: receiver, callee: fixture.interner.intern(name), typeArgs: [], args: args, range: range
+            ))
+            return evaluator.literalConstantExpr(call, ast: fixture.ast, interner: fixture.interner)
+        }
+        let indentCases = [
+            ("\r\n  α\r    β\n \r\n  γ\r\n", "α\n  β\n\nγ"),
+            ("\n\n  x\n\n", "\nx\n"),
+            ("\u{00A0}a\n\u{001C}\u{001C}b", "a\n\u{001C}b"),
+            ("\n  \n", "  "),
+            ("", ""),
+        ]
+        for (input, expected) in indentCases {
+            #expect(trim("trimIndent", input) == .stringLiteral(fixture.interner.intern(expected)))
+        }
+        #expect(trim("trimMargin", " \r\n\t😀|x\r  😀|😀\n no prefix\n \n😀\n", prefix: "😀|")
+            == .stringLiteral(fixture.interner.intern("x\n😀\n no prefix\n \n😀")))
+        #expect(trim("trimMargin", "\n  |a\n |b\nbad\n\n")
+            == .stringLiteral(fixture.interner.intern("a\nb\nbad\n")))
+        #expect(trim("trimMargin", "|a", prefix: "") == nil)
+        #expect(trim("trimMargin", "|a", prefix: "\u{00A0}") == nil)
+    }
+
     @Test func testInlineGetterReturnsNilForEmptyPropertyName() {
         let source = "val x: Int\n    get() = 42"
         let result = collector.inlineGetterConstantExpr(propertyName: "", source: source, interner: interner)
