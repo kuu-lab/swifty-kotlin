@@ -415,9 +415,10 @@ extension WasmRuntimeHelpers {
         code.localGet(dst)
     }
 
-    /// An IntArray's nullable endpoint operations need only its raw count and words.
-    static func emitIntArrayNullableEndpointBody(
-        _ code: inout WasmCode, argumentCount: Int, last: Bool, single: Bool
+    /// Signed arrays have a raw count and payload words, not an Iterable itable.
+    static func emitSignedArrayNullableEndpointBody(
+        _ code: inout WasmCode, ctx: WasmModuleContext, argumentCount: Int,
+        wide: Bool, last: Bool, single: Bool
     ) {
         let count = argumentCount
         emitLoadAt(&code, baseLocal: 0, byteOffset: L.metaOffset)
@@ -446,8 +447,12 @@ extension WasmRuntimeHelpers {
         } else {
             emitLoadAt(&code, baseLocal: 0, byteOffset: 0)
         }
-        code.op(WasmOpcode.i32WrapI64)
-        code.op(WasmOpcode.i64ExtendI32S)
+        if wide {
+            emitHelperCall(&code, ctx: ctx, "__kk_wasm_box_long_sentinel", 1)
+        } else {
+            code.op(WasmOpcode.i32WrapI64)
+            code.op(WasmOpcode.i64ExtendI32S)
+        }
     }
 
     enum IterScalarMode {
