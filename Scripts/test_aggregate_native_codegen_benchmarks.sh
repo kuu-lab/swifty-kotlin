@@ -163,6 +163,27 @@ cache.symlink_to(pairs[0][1].parent/"runtime-cache", target_is_directory=True)
 reject("aliased fresh cache", expected="reused fresh runtime cache")
 cache.unlink()
 cache.mkdir()
+# Independent fresh caches must not overlap in either claim order.
+outer = pairs[0][1].parent/"runtime-cache"
+inner = outer/"nested"
+inner.mkdir()
+cache.rmdir()
+cache.symlink_to(inner, target_is_directory=True)
+reject("later cache nested under earlier cache", expected="overlapping recorded fresh runtime caches")
+cache.unlink()
+cache.mkdir()
+inner.rmdir()
+
+inner = cache/"nested"
+inner.mkdir()
+outer.rmdir()
+outer.symlink_to(inner, target_is_directory=True)
+reject("later cache contains earlier cache", expected="overlapping recorded fresh runtime caches")
+outer.unlink()
+outer.mkdir()
+inner.rmdir()
+accepted = invoke()
+assert accepted.returncode == 0 and json.loads(accepted.stdout) == r, accepted.stderr
 log = pairs[2][1].parent/"stderr.log"
 saved = log.read_text()
 log.unlink()
