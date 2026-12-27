@@ -864,6 +864,7 @@ private fun caseBoxedEnumArrayOrdinals() {
 }
 
 private fun runExistingNumericABIDomain() {
+    caseLiveMapEntryErasedOperations()
     caseSystemTiming()
     caseBoxedEnumArrayOrdinals()
     caseBooleanNotABI()
@@ -990,6 +991,21 @@ private fun runPublicTextUTF16Domain() {
         i++
     }
     println(total)
+}
+
+private fun caseLiveMapEntryErasedOperations() {
+    println("[wasm_live_map_entry_erased_operations]")
+    val left = mutableMapOf(7 to 11)
+    val right = mutableMapOf(7 to 12)
+    val entry: Any = left.entries.first()
+    val other: Any = right.entries.first()
+    println(entry == other)
+    println(entry.hashCode())
+    left[7] = 12
+    println(entry == other)
+    println(entry.hashCode())
+    println(other.hashCode())
+    println(entry == (7 to 12))
 }
 
 private fun printStringComparison(lhs: String, rhs: String) {

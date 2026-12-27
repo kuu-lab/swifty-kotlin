@@ -62,6 +62,59 @@ extension WasmCodegenTests {
             body.append(.loadGlobal(result: value, symbol: iterator))
             body.append(.returnValue(value))
         }
+        // Map.Entry's erased operations read live values rather than the
+        // cached pair slot, and must stop if that lookup throws.
+        var entryFailureBody: [KIRInstruction] = []
+        let entryFailureReceiver = arena.appendExpr(.symbolRef(parameter.symbol))
+        let entryPrior = arena.appendExpr(.unit)
+        entryFailureBody.append(.loadGlobal(result: entryPrior, symbol: counts[3]))
+        let entryAttempt = call("kk_op_add", [entryPrior, int(1)], &entryFailureBody)
+        entryFailureBody.append(.storeGlobal(value: entryAttempt, symbol: counts[3]))
+        entryFailureBody.append(.storeGlobal(value: entryFailureReceiver, symbol: firstError))
+        entryFailureBody.append(.rethrow(value: entryFailureReceiver))
+        function(19, "entrySemanticsThrowingEquals", [
+            parameter, KIRParameter(symbol: SymbolID(rawValue: 106), type: type),
+        ], entryFailureBody)
+        for (id, name, hashes, fails) in [
+            (Int32(20), "entrySemanticsEqual", false, false),
+            (Int32(21), "entrySemanticsHash", true, false),
+            (Int32(22), "entrySemanticsEqualsThrows", false, true),
+            (Int32(23), "entrySemanticsHashThrows", true, true),
+        ] {
+            var entryBody: [KIRInstruction] = []
+            func map(_ value: Int64, blocker: KIRExprID? = nil) -> KIRExprID {
+                let count = int(blocker == nil ? 1 : 2)
+                let keys = call("kk_array_new", [count], &entryBody)
+                let values = call("kk_array_new", [count], &entryBody)
+                if let blocker {
+                    _ = call("kk_array_set", [keys, int(0), blocker], &entryBody)
+                    _ = call("kk_array_set", [values, int(0), int(99)], &entryBody)
+                }
+                let index = int(blocker == nil ? 0 : 1)
+                _ = call("kk_array_set", [keys, index, int(7)], &entryBody)
+                _ = call("kk_array_set", [values, index, int(value)], &entryBody)
+                return call("__kk_hash_map_of", [keys, values, count], &entryBody)
+            }
+            let blocker = fails ? call("__kk_illegal_state_exception_new", [], &entryBody) : nil
+            let leftMap = map(11, blocker: blocker)
+            let rightMap = map(12)
+            let left = call("__kk_wasm_map_entry", [leftMap, int(7)], &entryBody)
+            let right = call("__kk_wasm_map_entry", [rightMap, int(7)], &entryBody)
+            if let blocker {
+                _ = call("kk_object_register_equals_override",
+                         [blocker, arena.appendExpr(.symbolRef(SymbolID(rawValue: 19)))], &entryBody)
+            } else {
+                _ = call("__kk_mutable_map_put", [leftMap, int(7), int(12)], &entryBody)
+            }
+            let error = arena.appendExpr(.unit)
+            let result = hashes
+                ? call("kk_any_member_hashCode", [left], &entryBody, thrown: error)
+                : call("kk_any_member_equals", [left, right], &entryBody, thrown: error)
+            entryBody.append(.storeGlobal(value: error, symbol: lastError))
+            entryBody.append(.returnValue(result))
+            function(id, name, [], entryBody)
+        }
+
         callback(1, "hasNext") { body in
             let value = arena.appendExpr(.unit)
             body.append(.loadGlobal(result: value, symbol: counts[2]))
@@ -174,6 +227,20 @@ extension WasmCodegenTests {
         const cases = [];
         for (const size of [0, 3])
             for (const limit of [-2, -1, 0, 1, 2, 3, 4]) cases.push([0, limit, size, 0]);
+        for (const [name, expected] of [
+            ["entrySemanticsEqual", 1n], ["entrySemanticsHash", 11n],
+            ["entrySemanticsEqualsThrows", 0n], ["entrySemanticsHashThrows", 0n],
+        ]) {
+            const e = (await WebAssembly.instantiate(module)).exports;
+            assert.equal(e[name](), expected);
+            if (name.endsWith("Throws")) {
+                assert.equal(e.state3(), 1n);
+                assert.notEqual(e.state5(), 0n);
+                assert.equal(e.state6(), e.state5());
+            } else {
+                assert.equal(e.state6(), 0n);
+            }
+        }
         cases.push([6, 2, 3, 0], [0, 0, 3, 8]);
         for (const stage of [1, 2, 3, 4, 5]) cases.push([stage, -1, 3, 0]);
         const failureCounts = {
