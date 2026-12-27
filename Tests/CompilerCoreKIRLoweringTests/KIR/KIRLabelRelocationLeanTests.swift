@@ -75,6 +75,31 @@ struct KIRLabelRelocationLeanTests {
     }
 
     @Test
+    func externalLoopResolutionOnlyRewritesDefinedNegativeJumps() {
+        let value = KIRExprID(rawValue: 0)
+        let unchanged: [KIRInstruction] = [
+            .label(Int32.min), .jump(0), .jump(Int32.max),
+            .jumpIfEqual(lhs: value, rhs: value, target: Int32.min),
+            .jumpIfNotNull(value: value, target: -12),
+            .beginNonLocalReturnScope(value: value, target: -12),
+        ]
+        #expect(KIRExternalLoopJump.resolvingTargets(in: []) == [])
+        #expect(KIRExternalLoopJump.resolvingTargets(in: unchanged) == unchanged)
+
+        let mixed: [KIRInstruction] = [
+            .jump(-12), .jump(-77), .label(12), .jump(-12), .label(12),
+            .label(-77), .jump(-Int32.max), .label(Int32.max),
+        ] + unchanged
+        let expected: [KIRInstruction] = [
+            .jump(12), .jump(-77), .label(12), .jump(12), .label(12),
+            .label(-77), .jump(Int32.max), .label(Int32.max),
+        ] + unchanged
+        #expect(KIRExternalLoopJump.resolvingTargets(in: mixed) == expected)
+        #expect(KIRExternalLoopJump.resolvingTargets(in: expected) == expected)
+        #expect(KIRExternalLoopJump.resolvingTargets(in: [.jump(-77), .label(-77)]) == [.jump(-77), .label(-77)])
+    }
+
+    @Test
     func boundaryAtExistingMaxTriggersAndOneAbovePassesThrough() {
         let body: [KIRInstruction] = [.label(10000), .jump(10000)]
         let triggered = relocate(body, existingMaxLabelID: 10000)
