@@ -22,7 +22,8 @@ extension CollectionLiteralConstructionLoweringPass {
         ctx: CollectionCallRewriteContext
     ) -> CollectionCallRewriteResult? {
         let lookup = ctx.lookup
-        guard isCollectionHOFMemberName(call.callee, lookup: lookup) else {
+        // The List HOF surface retains only forEach; transforms are source-backed.
+        guard call.callee == lookup.forEachName else {
             return nil
         }
 
@@ -47,9 +48,6 @@ extension CollectionLiteralConstructionLoweringPass {
                 canThrow: call.canThrow,
                 thrownResult: call.thrownResult
             ))
-            if listHOFReturnsList(call.callee, lookup: lookup) {
-                state.tagListResult(call.result, temporary: hofResult)
-            }
             if let result = call.result {
                 instructions.append(.copy(from: hofResult, to: result))
             }
@@ -57,23 +55,6 @@ extension CollectionLiteralConstructionLoweringPass {
         }
 
         return nil
-    }
-
-    private func isCollectionHOFMemberName(
-        _ callee: InternedString,
-        lookup: CollectionLiteralLookupTables
-    ) -> Bool {
-        callee == lookup.mapName
-            || callee == lookup.filterName
-            || callee == lookup.forEachName
-            || callee == lookup.onEachName
-            || callee == lookup.flatMapName
-            || callee == lookup.anyName
-            || callee == lookup.noneName
-            || callee == lookup.allName
-            || callee == lookup.mapValuesName
-            || callee == lookup.mapKeysName
-            || callee == lookup.toListName
     }
 
     private func closureRawArgument(
@@ -87,15 +68,5 @@ extension CollectionLiteralConstructionLoweringPass {
         let zeroExpr = module.arena.appendExpr(.intLiteral(0), type: nil)
         instructions.append(.constValue(result: zeroExpr, value: .intLiteral(0)))
         return zeroExpr
-    }
-
-    private func listHOFReturnsList(
-        _ callee: InternedString,
-        lookup: CollectionLiteralLookupTables
-    ) -> Bool {
-        callee == lookup.mapName
-            || callee == lookup.flatMapName
-            || callee == lookup.flatMapIndexedName
-            || callee == lookup.onEachName
     }
 }
