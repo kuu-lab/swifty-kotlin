@@ -3470,7 +3470,26 @@ struct WasmCodegenTests {
         call("__kk_set_size", [view], result: got)
         call("kk_any_to_string", [got], result: str)
         call("__kk_println_raw", [str])
+        let freshViewIterator = e()
+        call("kk_list_iterator", [view], result: freshViewIterator)
+        call("kk_list_iterator_next", [freshViewIterator], result: got)
+        call("kk_any_to_string", [got], result: str)
+        call("__kk_println_raw", [str])
         call("__kk_mutable_list_add", [list, n9])
+        // This iterator captures the new root epoch, but the source view
+        // itself is stale. next must reject it before reading its window.
+        let staleViewIterator = e(), staleIteratorSlot = e()
+        call("kk_list_iterator", [view], result: staleViewIterator)
+        call("kk_list_iterator_next", [staleViewIterator], result: e(),
+             canThrow: true, thrown: staleIteratorSlot)
+        let staleIteratorCatch: Int32 = 96, staleIteratorDone: Int32 = 97
+        body.append(.jumpIfNotNull(value: staleIteratorSlot, target: staleIteratorCatch))
+        call("__kk_println_raw", [slit("miss")])
+        body.append(.jump(staleIteratorDone))
+        body.append(.label(staleIteratorCatch))
+        call("__kk_throwable_toString", [staleIteratorSlot], result: caught)
+        call("__kk_println_raw", [caught])
+        body.append(.label(staleIteratorDone))
         call("__kk_list_check_modification", [view],
              canThrow: true, thrown: viewSlot)
         let vcL: Int32 = 94, vcDone: Int32 = 95
@@ -3494,7 +3513,7 @@ struct WasmCodegenTests {
         #expect(run?.stdout ==
             "kotlin.ConcurrentModificationException\n"
                 + "kotlin.NoSuchElementException\n"
-                + "1\n2\n"
+                + "1\n2\n1\nkotlin.ConcurrentModificationException\n"
                 + "kotlin.ConcurrentModificationException\n"
                 + "3\n")
     }
