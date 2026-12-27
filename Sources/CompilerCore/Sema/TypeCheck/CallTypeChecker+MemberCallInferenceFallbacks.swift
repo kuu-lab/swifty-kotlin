@@ -494,6 +494,27 @@ extension CallTypeChecker {
             })
         }
 
+        func bindComparatorResult(
+            chosen: SymbolID,
+            substitutedTypeArguments: [TypeID],
+            parameterMapping: [Int: Int]
+        ) -> TypeID {
+            sema.bindings.bindCall(
+                id,
+                binding: CallBinding(
+                    chosenCallee: chosen,
+                    substitutedTypeArguments: substitutedTypeArguments,
+                    parameterMapping: parameterMapping
+                )
+            )
+            sema.bindings.bindCallableTarget(id, target: .symbol(chosen))
+
+            let resultType = sema.types.makeNonNullable(receiverType)
+            let finalType = safeCall ? sema.types.makeNullable(resultType) : resultType
+            sema.bindings.bindExprType(id, type: finalType)
+            return finalType
+        }
+
         // Comparator-valued operands and stored function values belong to
         // ordinary overload resolution. Only the established syntactic
         // lambda/callable-reference thenDescending path remains here.
@@ -531,20 +552,10 @@ extension CallTypeChecker {
                 return nil
             }
 
-            sema.bindings.bindCall(
-                id,
-                binding: CallBinding(
-                    chosenCallee: chosen,
-                    substitutedTypeArguments: [comparatorElementType, keyType],
-                    parameterMapping: [0: 0, 1: 1]
-                )
+            return bindComparatorResult(
+                chosen: chosen, substitutedTypeArguments: [comparatorElementType, keyType],
+                parameterMapping: [0: 0, 1: 1]
             )
-            sema.bindings.bindCallableTarget(id, target: .symbol(chosen))
-
-            let resultType = sema.types.makeNonNullable(receiverType)
-            let finalType = safeCall ? sema.types.makeNullable(resultType) : resultType
-            sema.bindings.bindExprType(id, type: finalType)
-            return finalType
         }
 
         guard args.count == 1 else {
@@ -582,19 +593,9 @@ extension CallTypeChecker {
             return nil
         }
 
-        sema.bindings.bindCall(
-            id,
-            binding: CallBinding(
-                chosenCallee: chosen,
-                substitutedTypeArguments: [],
-                parameterMapping: [0: 0]
-            )
+        return bindComparatorResult(
+            chosen: chosen, substitutedTypeArguments: [],
+            parameterMapping: [0: 0]
         )
-        sema.bindings.bindCallableTarget(id, target: .symbol(chosen))
-
-        let resultType = sema.types.makeNonNullable(receiverType)
-        let finalType = safeCall ? sema.types.makeNullable(resultType) : resultType
-        sema.bindings.bindExprType(id, type: finalType)
-        return finalType
     }
 }
