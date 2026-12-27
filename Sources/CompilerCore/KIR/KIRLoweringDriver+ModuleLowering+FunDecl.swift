@@ -130,11 +130,9 @@ extension KIRLoweringDriver {
                 let effectiveType: TypeID
                 if index < isVararg.count, isVararg[index] {
                     let interner = shared.interner
-                    effectiveType = primitiveVarargArrayType(
+                    effectiveType = kirVarargParameterType(
                         elementType: paramType, sema: sema, interner: interner
-                    ) ?? referenceVarargArrayType(
-                        elementType: paramType, sema: sema, interner: interner
-                    ) ?? paramType
+                    )
                 } else {
                     effectiveType = paramType
                 }

@@ -964,6 +964,21 @@ public extension SymbolTable {
     }
 }
 
+private func kirBridgeValueParameterTypes(
+    of signature: FunctionSignature,
+    sema: SemaModule,
+    interner: StringInterner
+) -> [TypeID] {
+    signature.parameterTypes.enumerated().map { index, elementType in
+        guard signature.valueParameterIsVararg.indices.contains(index),
+              signature.valueParameterIsVararg[index]
+        else {
+            return elementType
+        }
+        return kirVarargParameterType(elementType: elementType, sema: sema, interner: interner)
+    }
+}
+
 func itableBridgeSymbolForMethod(
     interfaceMethod: SymbolID,
     implementation: SymbolID,
@@ -1114,16 +1129,9 @@ func itableBridgeSymbolForMethod(
         dispatchReceiverType(owner: $0, signature: interfaceSig)
     }
     let interfaceReceiver = interfaceSig.receiverType
-    let interfaceValueParamTypes = interfaceSig.parameterTypes.enumerated().map { index, elementType in
-        guard interfaceSig.valueParameterIsVararg.indices.contains(index),
-              interfaceSig.valueParameterIsVararg[index]
-        else {
-            return elementType
-        }
-        return primitiveVarargArrayType(elementType: elementType, sema: sema, interner: interner)
-            ?? referenceVarargArrayType(elementType: elementType, sema: sema, interner: interner)
-            ?? elementType
-    }
+    let interfaceValueParamTypes = kirBridgeValueParameterTypes(
+        of: interfaceSig, sema: sema, interner: interner
+    )
     let interfaceParamTypes = [interfaceDispatchReceiver, interfaceReceiver].compactMap { $0 }
         + interfaceValueParamTypes
     let implementationDispatchOwner = sema.symbols.memberExtensionOwnerSymbol(for: implementation)
@@ -1131,16 +1139,9 @@ func itableBridgeSymbolForMethod(
         implementationFn?.params.first?.type
             ?? dispatchReceiverType(owner: owner, signature: implSig)
     }
-    let implementationValueParamTypes = implSig.parameterTypes.enumerated().map { index, elementType in
-        guard implSig.valueParameterIsVararg.indices.contains(index),
-              implSig.valueParameterIsVararg[index]
-        else {
-            return elementType
-        }
-        return primitiveVarargArrayType(elementType: elementType, sema: sema, interner: interner)
-            ?? referenceVarargArrayType(elementType: elementType, sema: sema, interner: interner)
-            ?? elementType
-    }
+    let implementationValueParamTypes = kirBridgeValueParameterTypes(
+        of: implSig, sema: sema, interner: interner
+    )
     let implementationParamTypes = implementationFn?.params.map(\.type)
         ?? ([implementationDispatchReceiver, implSig.receiverType].compactMap { $0 }
             + implementationValueParamTypes)
