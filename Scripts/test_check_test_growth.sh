@@ -169,7 +169,7 @@ git mv Tests/CompilerBackendTests/Fixture.swift Tests/CompilerBackendTests/Renam
 git commit -q -m move
 [[ -z "$(python3 "$scripts/check_test_growth.py" HEAD^)" ]]
 
-# Added-line sets are needed only for the existing wrapper-eligible paths.
+# Added-line lists are needed only for the existing wrapper-eligible paths.
 # Preserve all earlier warnings and their order, as well as eligible reads.
 python3 -B - "$scripts" <<'PYTEST'
 import sys
@@ -198,7 +198,8 @@ def read(path):
     reads.append(path)
     return files[path]
 
-with patch.object(growth, "set", wraps=set, create=True) as sets:
+with patch.object(growth, "set", wraps=set, create=True) as sets, \
+     patch.object(growth, "list", wraps=list, create=True) as lists:
     warnings = list(growth.advisories(diff, read))
 assert reads == ["Tests/CompilerBackendTests/Plain.swift", "Tests/CompilerBackendTests/Second.swift"], reads
 assert [(path, line) for path, line, _ in warnings] == [
@@ -208,8 +209,63 @@ assert [(path, line) for path, line, _ in warnings] == [
 ], warnings
 assert ["Keep FFI smoke" in warnings[0][2], "Positive runtime-symbol" in warnings[1][2],
         "Net stdlib opt-in growth: +1" in warnings[2][2]] == [True, True, True], warnings
-assert sets.call_count == 2, sets.call_count
-print("PASS retain added-line sets only for wrapper-eligible Swift paths")
+assert lists.call_count == 2, lists.call_count
+assert sets.call_count == 0, sets.call_count
+print("PASS retain added-line lists only for wrapper-eligible Swift paths")
+PYTEST
+
+# Sorted coverage must treat duplicate and out-of-order hunks as the same
+# mathematical line set, including sparse and arbitrarily large line numbers.
+python3 -B - "$scripts" <<'PYTEST'
+import random
+import sys
+from unittest.mock import patch
+
+sys.path.insert(0, sys.argv[1])
+import check_test_growth as growth
+
+covers = getattr(growth, "covers_added_lines", lambda lines, start, end: start in lines and set(range(start, end + 1)) <= set(lines))
+for lines, start, end, expected in (
+    ([], 1, 1, False), ([1], 1, 1, True), ([1, 1, 3], 1, 3, False),
+    ([1, 1, 2, 3, 3], 1, 3, True), ([1, 3, 4], 2, 4, False),
+    ([1, 2, 4, 5], 1, 5, False),
+    ([10**100, 10**100 + 1], 10**100, 10**100 + 1, True),
+    ([10**100, 10**100 + 2], 10**100, 10**100 + 2, False),
+):
+    assert covers(lines, start, end) is expected, (lines, start, end)
+rng = random.Random(277)
+for _ in range(3000):
+    numbers = sorted(rng.randrange(100) for _ in range(rng.randrange(100)))
+    start = rng.randrange(100)
+    end = start + rng.randrange(20)
+    reference = start in numbers and set(range(start, end + 1)) <= set(numbers)
+    assert covers(numbers, start, end) == reference
+
+path = "Tests/CompilerBackendTests/OutOfOrder.swift"
+source = '@Test func pure() throws {\n let source = try diffCaseSource("pure.kt")\n try assertKotlinOutput(source, expected: "ok")\n}\n'
+source_lines = source.splitlines()
+def diff_for(numbers):
+    return (f"diff --git a/{path} b/{path}\n--- /dev/null\n+++ b/{path}\n"
+            + "".join(f"@@ -0,0 +{n},1 @@\n+{source_lines[n - 1]}\n" for n in numbers))
+for numbers, count, fallback in (
+    ([4, 2, 1, 3, 2], 1, True), ([4, 2, 1, 2], 0, True),
+    ([1, 2, 3, 4], 1, False), ([1, 1, 2, 2, 3, 4], 1, False),
+    ([1, 1, 3, 4], 0, False), ([4, 2, 1, 3, 2] * 1000, 1, True),
+):
+    allocated = []
+    def record_set(values):
+        retained = set(values)
+        allocated.append(retained)
+        return retained
+    with patch.object(growth, "set", side_effect=record_set, create=True):
+        result = list(growth.advisories(diff_for(numbers), lambda p: source))
+    assert len(result) == count, result
+    if result:
+        assert result[0][:2] == (path, 1), result
+    assert len(allocated) == int(fallback), allocated
+    if fallback:
+        assert allocated[0] == set(numbers), allocated
+print("PASS added-line coverage keeps monotone paths set-free and deduplicates nonmonotone hunks")
 PYTEST
 
 # All wrapper patterns require the literal assertKotlinOutput. Keep source
