@@ -62,6 +62,34 @@ struct StdlibProfileArtifactTests {
     }
 
     @Test
+    func compatibilityDirectlyPreservesVersionsAndRejectionMessages() {
+        func evaluate(version: Int?, target: String = "対象😀", profile: String? = nil, requested: String = "full")
+            -> LeanStdlibArtifactCompatibility.Outcome {
+            LeanStdlibArtifactCompatibility.evaluate(
+                formatVersion: version, moduleName: "KSwiftKStdlib", libraryKind: "stdlib",
+                kotlinLanguageVersion: "2.4.20", expectedKotlinLanguageVersion: "2.4.20",
+                compilerVersion: "compiler", expectedCompilerVersion: "compiler",
+                target: target, expectedTarget: "対象😀", profile: profile, requestedProfile: requested,
+                stdlibManifestHash: "hash", expectedManifestHash: "hash"
+            )
+        }
+
+        for version in [1, 2] {
+            let outcome = evaluate(version: version)
+            #expect(outcome.formatVersion == version)
+            #expect(outcome.reason == nil)
+        }
+        let invalid = evaluate(version: Int.max, target: "wrong", requested: "minimal")
+        #expect(invalid.formatVersion == nil)
+        #expect(invalid.reason == "manifest formatVersion must be 1 or 2")
+        #expect(evaluate(version: 2, target: "wrong").reason == "manifest target does not match 対象😀")
+        #expect(evaluate(version: 2, profile: "other", requested: "minimal").reason
+            == "manifest stdlibProfile 'full' does not match requested 'minimal'")
+        #expect(evaluate(version: 2, profile: "minimal").reason
+            == "manifest stdlibProfile 'minimal' does not match requested 'full'")
+    }
+
+    @Test
     func minimalArtifactManifestRecordsProfileAndProfileHash() throws {
         let path = try artifact()
         let data = try Data(contentsOf: URL(fileURLWithPath: path).appendingPathComponent("manifest.json"))

@@ -327,51 +327,37 @@ extension LeanParser {
               result.valid else {
             preconditionFailure("Lean stdlib artifact compatibility evaluation did not return a valid result")
         }
-        let output = [result.code, result.version, result.profile]
-        switch output[0] {
+        let code = result.code
+        let versionWord = result.version
+        let profileWord = result.profile
+        let reason: String
+        switch code {
         case 0, 1:
-            guard let version = Int(exactly: output[1]), version == 1 || version == 2 else {
+            guard let version = Int(exactly: versionWord), version == 1 || version == 2 else {
                 preconditionFailure("Lean stdlib artifact compatibility evaluation returned an invalid version")
             }
             return LeanStdlibArtifactCompatibility.Outcome(formatVersion: version, reason: nil)
         case 2:
-            return LeanStdlibArtifactCompatibility.Outcome(
-                formatVersion: nil,
-                reason: "manifest formatVersion must be 1 or 2"
-            )
+            reason = "manifest formatVersion must be 1 or 2"
         case 3:
-            return LeanStdlibArtifactCompatibility.Outcome(
-                formatVersion: nil,
-                reason: "manifest moduleName must be KSwiftKStdlib"
-            )
+            reason = "manifest moduleName must be KSwiftKStdlib"
         case 4:
-            return LeanStdlibArtifactCompatibility.Outcome(formatVersion: nil, reason: "manifest libraryKind must be stdlib")
+            reason = "manifest libraryKind must be stdlib"
         case 5:
-            return LeanStdlibArtifactCompatibility.Outcome(
-                formatVersion: nil,
-                reason: "manifest kotlinLanguageVersion is incompatible"
-            )
+            reason = "manifest kotlinLanguageVersion is incompatible"
         case 6:
-            return LeanStdlibArtifactCompatibility.Outcome(formatVersion: nil, reason: "manifest compilerVersion is incompatible")
+            reason = "manifest compilerVersion is incompatible"
         case 7:
-            return LeanStdlibArtifactCompatibility.Outcome(
-                formatVersion: nil,
-                reason: "manifest target does not match \(expectedTarget)"
-            )
+            reason = "manifest target does not match \(expectedTarget)"
         case 8:
-            let declaredProfile = output[2] == 1 ? "minimal" : "full"
-            return LeanStdlibArtifactCompatibility.Outcome(
-                formatVersion: nil,
-                reason: "manifest stdlibProfile '\(declaredProfile)' does not match requested '\(requestedProfile)'"
-            )
+            let declaredProfile = profileWord == 1 ? "minimal" : "full"
+            reason = "manifest stdlibProfile '\(declaredProfile)' does not match requested '\(requestedProfile)'"
         case 9:
-            return LeanStdlibArtifactCompatibility.Outcome(
-                formatVersion: nil,
-                reason: "manifest stdlibManifestHash does not match bundled sources"
-            )
+            reason = "manifest stdlibManifestHash does not match bundled sources"
         default:
             preconditionFailure("Lean stdlib artifact compatibility evaluation returned an invalid decision")
         }
+        return LeanStdlibArtifactCompatibility.Outcome(formatVersion: nil, reason: reason)
     }
 
     private static func appendManifestString(_ string: String?, to input: inout [UInt64]) {
