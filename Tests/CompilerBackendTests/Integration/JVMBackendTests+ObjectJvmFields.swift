@@ -15,6 +15,7 @@ extension JVMBackendTests {
         class Holder {
             @JvmField val exposed: Int = 11
             val ordinary: Int = 5
+            var compoundValue: Int = 12
         }
         class CompanionHolder {
             companion object {
@@ -45,6 +46,14 @@ extension JVMBackendTests {
                 private const val x: Int = 2
                 fun read() = x
             }
+        }
+        fun propertyCompoundProbe(holder: Holder): Int {
+            holder.compoundValue += 3
+            holder.compoundValue -= 1
+            holder.compoundValue *= 2
+            holder.compoundValue /= 3
+            holder.compoundValue %= 5
+            return holder.compoundValue + Obj.mutable + holder.exposed
         }
         fun main() {}
         """
@@ -136,6 +145,13 @@ extension JVMBackendTests {
             try #require(compiled.0 == 0, "\(compiled.1.map(\.message))")
             let artifact = root.appendingPathComponent("hello.jar").path
             let runtime = try m11Runtime()
+            let bytecode = try javap(["-c", "-classpath", artifact, "HelloKt"])
+            try #require(bytecode.exitCode == 0, "\(bytecode.stderr)")
+            for instruction in ["iadd", "isub", "imul", "idiv", "irem"] {
+                #expect(bytecode.stdout.contains(" " + instruction), "\(bytecode.stdout)")
+            }
+            #expect(bytecode.stdout.contains("Field Obj.mutable:I"))
+            #expect(bytecode.stdout.contains("Field Holder.exposed:I"))
 
             _ = try jvmTool("kotlinc", ["-nowarn", "-include-runtime", "hello.kt", "-d", "reference.jar"], root: root)
             try javaSource.write(to: root.appendingPathComponent("Probe.java"), atomically: true, encoding: .utf8)
