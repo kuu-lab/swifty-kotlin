@@ -297,36 +297,31 @@ extension DataFlowSemaPhase {
                     symbols.setSupertypeTypeArgs(resolved.typeArgs, for: symbol, supertype: resolved.symbol)
                     types.setNominalSupertypeTypeArgs(resolved.typeArgs, for: symbol, supertype: resolved.symbol)
                 }
+                let receiver: (context: InnerSupertypeReceiverContext, range: SourceRange)?
                 switch decl {
                 case let .classDecl(classDecl):
-                    validateInnerClassSupertypeReceiver(
-                        resolvedSymbol: resolved.symbol,
-                        context: classDecl.isInner ? .memberInner : .memberNonInner,
-                        declRange: classDecl.range,
-                        declSymbol: symbol,
-                        enclosingClassScopes: enclosingClassScopes,
-                        symbols: symbols,
-                        types: types,
-                        diagnostics: diagnostics,
-                        sourceManager: sourceManager,
-                        interner: interner
-                    )
+                    receiver = (classDecl.isInner ? .memberInner : .memberNonInner, classDecl.range)
                 case let .objectDecl(objectDecl):
-                    validateInnerClassSupertypeReceiver(
-                        resolvedSymbol: resolved.symbol,
-                        context: objectDecl.modifiers.contains(.companion)
-                            ? .memberCompanion : .memberNonInner,
-                        declRange: objectDecl.range,
-                        declSymbol: symbol,
-                        enclosingClassScopes: enclosingClassScopes,
-                        symbols: symbols,
-                        types: types,
-                        diagnostics: diagnostics,
-                        sourceManager: sourceManager,
-                        interner: interner
+                    receiver = (
+                        objectDecl.modifiers.contains(.companion) ? .memberCompanion : .memberNonInner,
+                        objectDecl.range
                     )
                 default:
-                    break
+                    receiver = nil
+                }
+                if let receiver {
+                    validateInnerClassSupertypeReceiver(
+                        resolvedSymbol: resolved.symbol,
+                        context: receiver.context,
+                        declRange: receiver.range,
+                        declSymbol: symbol,
+                        enclosingClassScopes: enclosingClassScopes,
+                        symbols: symbols,
+                        types: types,
+                        diagnostics: diagnostics,
+                        sourceManager: sourceManager,
+                        interner: interner
+                    )
                 }
             }
         }
@@ -2329,32 +2324,25 @@ extension DataFlowSemaPhase {
                 let declID = declarations[index]
                 index += 1
                 guard let decl = ast.arena.decl(declID) else { continue }
+                let hasSuperTypes: Bool
                 switch decl {
                 case let .classDecl(value):
                     declarations += value.nestedClasses + value.nestedObjects
                     if let companion = value.companionObject { declarations.append(companion) }
+                    hasSuperTypes = !value.superTypeEntries.isEmpty
                 case let .interfaceDecl(value):
                     declarations += value.nestedClasses + value.nestedObjects
                     if let companion = value.companionObject { declarations.append(companion) }
+                    hasSuperTypes = !value.superTypes.isEmpty
                 case let .objectDecl(value):
                     declarations += value.nestedClasses + value.nestedObjects
+                    hasSuperTypes = !value.superTypes.isEmpty
                 default:
-                    break
+                    hasSuperTypes = false
                 }
                 guard let symbol = bindings.declSymbols[declID],
                       let symbolInfo = symbols.symbol(symbol)
                 else {
-                    continue
-                }
-                let hasSuperTypes: Bool
-                switch decl {
-                case let .classDecl(classDecl):
-                    hasSuperTypes = !classDecl.superTypeEntries.isEmpty
-                case let .interfaceDecl(interfaceDecl):
-                    hasSuperTypes = !interfaceDecl.superTypes.isEmpty
-                case let .objectDecl(objectDecl):
-                    hasSuperTypes = !objectDecl.superTypes.isEmpty
-                default:
                     continue
                 }
                 guard hasSuperTypes else { continue }
