@@ -34,5 +34,22 @@ extension JVMBackendTests {
         }
     }
 
+    @Test
+    func stringExtensionFormatRespectsUserOverload() throws {
+        let source = """
+        import java.util.Locale
+
+        private fun String.format(value: Int): String = "user:" + this + ":" + value
+
+        fun main() {
+            println("plain".format(7))
+            println("%s".format("item"))
+            println("%,d".format(Locale.US, 1234))
+        }
+        """
+        try withWorkspace { root in
+            try runRuntimeParity(source, expected: "user:plain:7\nitem\n1,234\n", mode: .jvmClass, root: root)
+        }
+    }
 }
 #endif
