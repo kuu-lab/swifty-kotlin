@@ -16,7 +16,7 @@ cp "$REPO_ROOT/Scripts/build_lean.sh" "$repo/Scripts/build_lean.sh"
 for path in Sema/Models/SemanticsModels.swift AST/ASTModels.swift Sema/TypeSystem/TypeModels.swift \
   Sema/NameMangler.swift Sema/DataFlow/DeclarationPositionValidation.swift \
   Parser/LeanFeatures/LeanFeaturesAnnotations.swift Parser/LeanEnumModels.swift \
-  Driver/JVMProgram.swift AST/ASTExprModels.swift; do
+  Parser/LeanJVMABITypes.swift AST/ASTExprModels.swift; do
   mkdir -p "$repo/Sources/CompilerCore/$(dirname "$path")"
   touch "$repo/Sources/CompilerCore/$path"
 done

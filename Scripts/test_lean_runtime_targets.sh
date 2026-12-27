@@ -61,7 +61,7 @@ enum_source_fixtures=(
   Sources/CompilerCore/Sema/DataFlow/DeclarationPositionValidation.swift
   Sources/CompilerCore/Parser/LeanFeatures/LeanFeaturesAnnotations.swift
   Sources/CompilerCore/Parser/LeanEnumModels.swift
-  Sources/CompilerCore/Driver/JVMProgram.swift
+  Sources/CompilerCore/Parser/LeanJVMABITypes.swift
   Sources/CompilerCore/AST/ASTExprModels.swift
 )
 for path in \
@@ -120,6 +120,17 @@ if [[ "$fp_base" != "$fp_after_bridge" ]]; then
   exit 1
 fi
 rm -f "$fake_repo/Sources/CompilerCore/Parser/LeanParser.swift"
+
+# The JVM IR model no longer owns the shared ABI enum input.
+mkdir -p "$fake_repo/Sources/CompilerCore/Driver"
+printf 'struct JVMProgram { let unrelatedIRField: Int }\n' \
+  > "$fake_repo/Sources/CompilerCore/Driver/JVMProgram.swift"
+fp_after_jvm_ir="$(bash "$fake_repo/Scripts/build_lean.sh" --print-source-fingerprint)"
+if [[ "$fp_base" != "$fp_after_jvm_ir" ]]; then
+  echo "FAIL: editing JVMProgram.swift must not change build_lean.sh source fingerprint" >&2
+  exit 1
+fi
+rm -f "$fake_repo/Sources/CompilerCore/Driver/JVMProgram.swift"
 
 for path in "${enum_source_fixtures[@]}"; do
   printf '\n' >> "$fake_repo/$path"

@@ -30,7 +30,7 @@ enum_sources=(
     Sources/CompilerCore/Parser/LeanFeatures/LeanFeaturesAnnotations.swift
     Sources/CompilerCore/Parser/LeanEnumModels.swift
     Sources/CompilerCore/Sema/DataFlow/DeclarationPositionValidation.swift
-    Sources/CompilerCore/Driver/JVMProgram.swift
+    Sources/CompilerCore/Parser/LeanJVMABITypes.swift
     Sources/CompilerCore/AST/ASTExprModels.swift
 )
 case "$(uname -s)" in
