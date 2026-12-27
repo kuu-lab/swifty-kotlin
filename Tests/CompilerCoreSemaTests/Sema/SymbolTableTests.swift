@@ -403,6 +403,69 @@ struct SymbolTableTests {
     }
 
     @Test
+    func testDirectSupertypeReplacementPreservesDuplicatesAndReverseIndex() {
+        let interner = StringInterner()
+        let symbols = SymbolTable()
+        func nominal(_ name: String) -> SymbolID {
+            let id = interner.intern(name)
+            return symbols.define(kind: .class, name: id, fqName: [id], declSite: nil, visibility: .public)
+        }
+        let first = nominal("First")
+        let second = nominal("Second")
+        let third = nominal("Third")
+        let child = nominal("Child")
+        let sibling = nominal("Sibling")
+        let initialVersion = symbols.memberScopeDependencyVersion(of: child)
+        symbols.setDirectSupertypes([first, second, first], for: child)
+        symbols.setDirectSupertypes([first, second], for: sibling)
+        #expect(symbols.directSupertypes(for: child) == [first, second, first])
+        #expect(symbols.directSubtypes(of: first) == [child, sibling])
+        #expect(symbols.directSubtypes(of: second) == [child, sibling])
+        #expect(symbols.memberScopeDependencyVersion(of: child) == initialVersion + 1)
+
+        symbols.setDirectSupertypes([third, second, third], for: child)
+        #expect(symbols.directSupertypes(for: child) == [third, second, third])
+        #expect(symbols.directSubtypes(of: first) == [sibling])
+        #expect(symbols.directSubtypes(of: second) == [child, sibling])
+        #expect(symbols.directSubtypes(of: third) == [child])
+        #expect(symbols.memberScopeDependencyVersion(of: child) == initialVersion + 2)
+
+        symbols.setDirectSupertypes([second, third, second], for: child)
+        #expect(symbols.directSupertypes(for: child) == [second, third, second])
+        #expect(symbols.directSubtypes(of: second) == [child, sibling])
+        #expect(symbols.directSubtypes(of: third) == [child])
+        symbols.setDirectSupertypes([], for: child)
+        #expect(symbols.directSupertypes(for: child).isEmpty)
+        #expect(symbols.directSubtypes(of: second) == [sibling])
+        #expect(symbols.directSubtypes(of: third).isEmpty)
+        #expect(symbols.memberScopeDependencyVersion(of: child) == initialVersion + 4)
+    }
+
+    @Test
+    func testUpperBoundsFirstOccurrenceOrderControlsMutationVersion() {
+        let symbols = SymbolTable()
+        let types = TypeSystem()
+        let name = StringInterner().intern("T")
+        let parameter = symbols.define(
+            kind: .typeParameter, name: name, fqName: [name], declSite: nil, visibility: .public
+        )
+        let begin = symbols.genericMetadataMutationVersion
+        symbols.setTypeParameterUpperBounds([types.stringType, types.anyType, types.stringType], for: parameter)
+        #expect(symbols.typeParameterUpperBounds(for: parameter) == [types.stringType, types.anyType])
+        #expect(symbols.typeParameterUpperBound(for: parameter) == types.stringType)
+        #expect(symbols.genericMetadataMutationVersion == begin + 1)
+        symbols.setTypeParameterUpperBounds([types.stringType, types.stringType, types.anyType], for: parameter)
+        #expect(symbols.genericMetadataMutationVersion == begin + 1)
+        symbols.setTypeParameterUpperBounds([types.anyType, types.stringType, types.anyType], for: parameter)
+        #expect(symbols.typeParameterUpperBounds(for: parameter) == [types.anyType, types.stringType])
+        #expect(symbols.typeParameterUpperBound(for: parameter) == types.anyType)
+        #expect(symbols.genericMetadataMutationVersion == begin + 2)
+        symbols.setTypeParameterUpperBounds([], for: parameter)
+        #expect(symbols.typeParameterUpperBounds(for: parameter).isEmpty)
+        #expect(symbols.genericMetadataMutationVersion == begin + 3)
+    }
+
+    @Test
     func testDirectSubtypesReturnsEmptyWhenNone() {
         let interner = StringInterner()
         let symbols = SymbolTable()
