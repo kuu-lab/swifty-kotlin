@@ -27,7 +27,12 @@ OBJECT_ALIASES = {"lean_obj_res", "lean_obj_arg", "b_lean_obj_arg", "b_lean_obj_
 
 
 def normalize(type_text, where):
-    text = re.sub(r"\s+", " ", type_text).strip().replace(" *", "*")
+    # Trimmed canonical types need no whitespace regex or pointer rewrite.
+    text = type_text.strip()
+    if text == "lean_object *":
+        return "lean_object *"
+    if text not in CALLING_TYPES:
+        text = re.sub(r"\s+", " ", type_text).strip().replace(" *", "*")
     if text not in CALLING_TYPES:
         raise ValueError(f"{where}: unsupported C type '{type_text.strip()}' at the Lean FFI boundary")
     return "lean_object *" if text == "lean_object*" else text
