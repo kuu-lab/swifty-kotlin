@@ -192,6 +192,15 @@ struct ControlFlowAndCallLowererDirectCoverageTests {
         let exceptionType = classType("Exception")
         let errorType = classType("Error")
 
+        // The richer overload must keep the same early catch-all result for
+        // builtins without resolving nominal symbols.
+        for type in [fixture.types.anyType, fixture.types.nullableAnyType, fixture.types.errorType] {
+            #expect(lowerer.isCatchAllType(type, sema: fixture.sema, interner: fixture.interner))
+        }
+        #expect(!lowerer.isCatchAllType(fixture.types.intType, sema: fixture.sema, interner: fixture.interner))
+        let shadowSymbol = defineSemanticSymbol(in: fixture, kind: .class, fqName: ["user", "Throwable"])
+        let shadow = fixture.types.make(.classType(ClassType(classSymbol: shadowSymbol, args: [], nullability: .nonNull)))
+        #expect(!lowerer.isCatchAllType(shadow, sema: fixture.sema, interner: fixture.interner))
         #expect(lowerer.isCatchAllType(throwableType, sema: fixture.sema, interner: fixture.interner))
         #expect(!lowerer.isCatchAllType(exceptionType, sema: fixture.sema, interner: fixture.interner))
         #expect(!lowerer.isCatchAllType(errorType, sema: fixture.sema, interner: fixture.interner))
@@ -230,10 +239,14 @@ struct ControlFlowAndCallLowererDirectCoverageTests {
         let conditionB = fixture.astArena.appendExpr(.boolLiteral(false, range))
         fixture.bindings.bindExprType(conditionB, type: boolType)
 
+        let branches = [
+            WhenBranch(conditions: [conditionA, conditionB], body: bodyExpr, range: range),
+            WhenBranch(conditions: [conditionB], body: bodyExpr, range: range),
+        ]
         let whenExprID = fixture.astArena.appendExpr(
             .whenExpr(
                 subject: nil,
-                branches: [WhenBranch(conditions: [conditionA, conditionB], body: bodyExpr, range: range)],
+                branches: branches,
                 elseExpr: bodyExpr,
                 range: range
             )
@@ -282,10 +295,12 @@ struct ControlFlowAndCallLowererDirectCoverageTests {
             instructions: &emitted.instructions
         )
 
+        let whenStart = emitted.instructions.count
+        let labelBeforeWhen = fixture.driver.ctx.makeLoopLabel()
         _ = fixture.driver.controlFlowLowerer.lowerWhenExpr(
             whenExprID,
             subject: nil,
-            branches: [WhenBranch(conditions: [conditionA, conditionB], body: bodyExpr, range: range)],
+            branches: branches,
             elseExpr: bodyExpr,
             ast: shared.ast,
             sema: shared.sema,
@@ -294,6 +309,17 @@ struct ControlFlowAndCallLowererDirectCoverageTests {
             propertyConstantInitializers: shared.propertyConstantInitializers,
             instructions: &emitted.instructions
         )
+
+        // The end label is allocated first, both next-branch labels before
+        // the multi-condition body label; emission order is different.
+        let whenLabels = emitted.instructions.dropFirst(whenStart).compactMap { instruction -> Int32? in
+            if case let .label(label) = instruction { return label }
+            return nil
+        }
+        #expect(whenLabels == [
+            labelBeforeWhen + 4, labelBeforeWhen + 2,
+            labelBeforeWhen + 3, labelBeforeWhen + 1,
+        ])
 
         #expect(emitted.instructions.contains { instruction in
             if case .label = instruction { return true }

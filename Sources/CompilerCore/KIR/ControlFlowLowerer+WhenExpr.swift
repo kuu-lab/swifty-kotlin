@@ -50,10 +50,7 @@ extension ControlFlowLowerer {
         let endLabel = driver.ctx.makeLoopLabel()
         let result = arena.appendTemporary(type: boundType ?? sema.types.errorType)
 
-        var nextBranchLabels: [Int32] = []
-        for _ in branches {
-            nextBranchLabels.append(driver.ctx.makeLoopLabel())
-        }
+        let nextBranchLabels = branches.map { _ in driver.ctx.makeLoopLabel() }
 
         let falseID = arena.appendExpr(.boolLiteral(false), type: boolType)
         instructions.append(.constValue(result: falseID, value: .boolLiteral(false)))
