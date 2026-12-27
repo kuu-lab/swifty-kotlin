@@ -291,6 +291,58 @@ struct CommandRunnerTests {
     }
 
     @Test
+    func boundedCaptureDrainsBothLargeStreamsAndKeepsRawBytes() throws {
+        let result = try CommandRunner.run(
+            executable: "/bin/sh",
+            arguments: ["-c", "yes x | head -c 131072; yes e | head -c 131072 >&2"],
+            timeout: 10, maximumOutputBytesPerStream: 131_072
+        )
+        #expect(result.stdoutBytes?.count == 131_072)
+        #expect(result.stderrBytes?.count == 131_072)
+        #expect(result.stdoutBytes == Data(result.stdout.utf8))
+        #expect(result.stderrBytes == Data(result.stderr.utf8))
+    }
+
+    @Test(arguments: ["yes x | head -c 131073", "yes e | head -c 131073 >&2"])
+    func boundedCaptureRejectsOverflowWithoutBlockingChild(command: String) throws {
+        do {
+            _ = try CommandRunner.run(
+                executable: "/bin/sh", arguments: ["-c", command],
+                timeout: 10, maximumOutputBytesPerStream: 131_072
+            )
+            Issue.record("Expected bounded capture to reject excess output")
+        } catch CommandRunnerBoundedOutputError.limitExceeded {}
+    }
+
+    @Test
+    func boundedCapturePreservesNonzeroExitAndRawInvalidUTF8() throws {
+        do {
+            _ = try CommandRunner.run(
+                executable: "/bin/sh", arguments: ["-c", "printf '\\377'; printf 'message' >&2; exit 7"],
+                timeout: 10, maximumOutputBytesPerStream: 1024
+            )
+            Issue.record("Expected nonzero child exit")
+        } catch let CommandRunnerError.nonZeroExit(result) {
+            #expect(result.exitCode == 7)
+            #expect(result.stdoutBytes == Data([0xff]))
+            #expect(result.stderrBytes == Data("message".utf8))
+        }
+    }
+
+    @Test
+    func boundedCaptureRejectsNegativeLimitAndAcceptsEmptyAtZero() throws {
+        do {
+            _ = try CommandRunner.run(executable: "/nonexistent/binary/path", arguments: [],
+                                      maximumOutputBytesPerStream: -1)
+            Issue.record("Expected invalid limit before launch")
+        } catch CommandRunnerBoundedOutputError.invalidLimit {}
+        let result = try CommandRunner.run(executable: "/bin/sh", arguments: ["-c", "exit 0"],
+                                           timeout: 10, maximumOutputBytesPerStream: 0)
+        #expect(result.stdoutBytes == Data())
+        #expect(result.stderrBytes == Data())
+    }
+
+    @Test
     func testRunConcurrentCommandsCaptureDistinctStdout() throws {
         let group = DispatchGroup()
         let results = CommandRunnerConcurrentResults()
@@ -336,6 +388,20 @@ struct CommandRunnerTests {
         } catch {
             Issue.record("Expected timedOut error, got: \(error)")
         }
+        #endif
+    }
+
+    @Test
+    func boundedCaptureUsesExistingTimeoutAndTermination() throws {
+        #if !os(Linux)
+        // Match the existing timeout test's Swift Foundation platform guard.
+        do {
+            _ = try CommandRunner.run(
+                executable: "/bin/sleep", arguments: ["10"], timeout: 0.1,
+                maximumOutputBytesPerStream: 1024
+            )
+            Issue.record("Expected bounded child timeout")
+        } catch CommandRunnerError.timedOut {}
         #endif
     }
 
