@@ -708,6 +708,21 @@ run_jvm_runtime_parity() {
   echo "PASS $file (JVM runtime parity, $mode)"
 }
 
+# A runtime expectation is incompatible with compile-fail, XFAIL, or
+# strict JVM parity. Preserve the first two short circuits and distinguish
+# an actual no-match from a failed parity marker read.
+validate_runtime_expectation_compatibility() {
+  local file="$1" xfail_reason="$2" incompatibility="$3" status=0
+  if [[ "$file" != */compile_fail/*.kt && -z "$xfail_reason" ]]; then
+    grep -Eq '^[[:space:]]*//[[:space:]]*DIFF_JVM_RUNTIME_PARITY:' "$file" || status=$?
+  fi
+  case "$status" in
+    0) echo "FAIL $file ($incompatibility)"; return 1 ;;
+    1) return 0 ;;
+    *) echo "FAIL $file (could not read JVM runtime parity marker)"; return 1 ;;
+  esac
+}
+
 run_case() {
   local file="$1" index="$2"
   local dir="$TEMP_DIR/$index"
@@ -736,11 +751,8 @@ run_case() {
       echo "FAIL $file (expected one DIFF_EXPECT_EXIT header with status 1–123)"
       return 1
     fi
-    if [[ "$file" == */compile_fail/*.kt || -n "$xfail_reason" ]] ||
-       grep -Eq '^[[:space:]]*//[[:space:]]*DIFF_JVM_RUNTIME_PARITY:' "$file"; then
-      echo "FAIL $file (DIFF_EXPECT_EXIT cannot be used with compile_fail, XFAIL, or JVM runtime parity)"
-      return 1
-    fi
+    validate_runtime_expectation_compatibility "$file" "$xfail_reason" \
+      "DIFF_EXPECT_EXIT cannot be used with compile_fail, XFAIL, or JVM runtime parity" || return 1
   fi
   local expect_stderr_empty=0 stderr_header stderr_status=0
   stderr_header="$(grep -nE '^[[:space:]]*//[[:space:]]*DIFF_EXPECT_STDERR_EMPTY([[:space:]:]|$)' "$file")" || stderr_status=$?
@@ -753,11 +765,8 @@ run_case() {
       echo "FAIL $file (expected one DIFF_EXPECT_STDERR_EMPTY header in the first eight lines)"
       return 1
     fi
-    if [[ "$file" == */compile_fail/*.kt || -n "$xfail_reason" ]] ||
-       grep -Eq '^[[:space:]]*//[[:space:]]*DIFF_JVM_RUNTIME_PARITY:' "$file"; then
-      echo "FAIL $file (DIFF_EXPECT_STDERR_EMPTY cannot be used with compile_fail, XFAIL, or strict JVM runtime parity)"
-      return 1
-    fi
+    validate_runtime_expectation_compatibility "$file" "$xfail_reason" \
+      "DIFF_EXPECT_STDERR_EMPTY cannot be used with compile_fail, XFAIL, or strict JVM runtime parity" || return 1
     expect_stderr_empty=1
   fi
   local parity_mode=""
