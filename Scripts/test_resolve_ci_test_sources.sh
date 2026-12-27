@@ -279,6 +279,33 @@ assert info.identifiers == expected
 assert {"literalHelper", "commentHelper", "repeated"} <= info.identifiers
 assert observed.findall_calls == 0 and observed.finditer_calls == 1
 
+# The scan's top-level declaration walk should not copy the entire token
+# list just to look ahead by one. Trailing declarations have no name; final
+# braces only affect the finished local depth counter.
+class ObservedTokens(list):
+    full_prefix_copies = 0
+
+    def __getitem__(self, index):
+        if isinstance(index, slice) and index.start is None and index.stop == -1:
+            ObservedTokens.full_prefix_copies += 1
+        return super().__getitem__(index)
+
+with patch.object(selector_module, "list", ObservedTokens, create=True):
+    for source in ("", "struct", "func", "extension", "{", "}", "}{"):
+        info = scan(source)
+        assert not info.declarations and not info.suites and not info.methods, source
+    for source in ("struct A", "struct A {", "struct A {}", "struct A {} struct",
+                   "struct A { class", "struct A } extension", "struct A {} { } } func"):
+        info = scan(source)
+        assert info.declarations == info.suites == info.primary_suites == {"A"}, source
+    info = scan("struct A {} { } } func b")
+    assert info.declarations == {"A", "b"} and info.suites == {"A"}
+    for tail, required in (("}", False), ("", True), ("} extension", False), ("} class", False)):
+        info = scan("extension A { @Test func a() {} " + tail)
+        assert info.methods == {"a"} and info.extensions["A"].methods == {"a"}
+        assert info.extensions["A"].required is required, tail
+    assert ObservedTokens.full_prefix_copies == 0, ObservedTokens.full_prefix_copies
+
 # A method filter keeps the primary suite and only matching extensions, while
 # retaining test-free or referenced helper extensions and conservative fallbacks.
 assert matches_method(r"^ExampleTests\.FooTests/(works|more)", "FooTests", "moreCases")
