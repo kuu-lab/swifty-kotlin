@@ -346,13 +346,20 @@ extension LeanParser {
                 return values
             }
             guard let kept = indices(keptCount), let omitted = indices(omittedCount) else { return nil }
-            let validPosition = { (index: Int) in index >= 0 && index < parameterCount }
-            guard kept.allSatisfy(validPosition), omitted.allSatisfy(validPosition),
-                  kept.count == Set(kept).count, omitted.count == Set(omitted).count,
-                  Set(kept).isDisjoint(with: Set(omitted)),
-                  (kept + omitted).sorted() == Array(0 ..< parameterCount),
-                  kept == kept.sorted(), omitted == omitted.sorted()
-            else { return nil }
+            guard omitted.count <= parameterCount,
+                  kept.count == parameterCount - omitted.count else { return nil }
+            // Merging in source order must consume each position exactly once.
+            var keptIndex = 0
+            var omittedIndex = 0
+            for position in 0 ..< parameterCount {
+                if keptIndex < kept.count, kept[keptIndex] == position {
+                    keptIndex += 1
+                } else if omittedIndex < omitted.count, omitted[omittedIndex] == position {
+                    omittedIndex += 1
+                } else {
+                    return nil
+                }
+            }
             plans.append((kept: kept, omitted: omitted))
         }
         guard offset == result.words.count else { return nil }

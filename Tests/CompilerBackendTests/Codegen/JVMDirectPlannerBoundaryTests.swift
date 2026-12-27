@@ -2,6 +2,27 @@
 import Testing
 
 @Suite
+struct JVMOverloadsPartitionTests {
+    @Test
+    func allSmallDefaultPatternsPreserveOrderedPartitions() throws {
+        for count in 0 ... 4 {
+            for mask in 0 ..< (1 << count) {
+                let defaults = (0 ..< count).map { mask & (1 << $0) != 0 }
+                let plans = try #require(LeanParser.jvmOverloadsPlans(defaults: defaults))
+                let positions = defaults.indices.filter { defaults[$0] }
+                let thresholds = Array(positions.reversed())
+                try #require(plans.count == thresholds.count)
+                for (plan, threshold) in zip(plans, thresholds) {
+                    let omitted = positions.filter { $0 >= threshold }
+                    #expect(plan.omitted == omitted)
+                    #expect(plan.kept == defaults.indices.filter { !omitted.contains($0) })
+                }
+            }
+        }
+    }
+}
+
+@Suite
 struct JVMClasspathDefaultTests {
     private func method(
         count: Int = 1, isStatic: Bool = false, receiver: Bool = false,
