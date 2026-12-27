@@ -733,16 +733,10 @@ extension CallLowerer {
             case toListName:
                 return interner.intern("kk_sequence_to_list")
             case interner.intern("shuffled"):
-                switch argumentCount {
-                case 1:
-                    return interner.intern("kk_sequence_shuffled_random")
-                default:
-                    return nil
-                }
+                // Valid zero/one-argument requests returned in the compatibility lookup above.
+                return nil
             case interner.intern("elementAt"):
                 return interner.intern("kk_sequence_elementAt")
-            case interner.intern("any") where argumentCount == 0:
-                return interner.intern("kk_sequence_any")
             case interner.intern("none"):
                 return interner.intern("kk_sequence_none")
             case interner.intern("filterNot"):
