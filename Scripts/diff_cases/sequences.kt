@@ -685,6 +685,33 @@ private fun caseConstrainOnce() {
     } catch (e: IllegalStateException) {
         println("constrain-once-error")
     }
+
+    val direct = sequenceOf(7).constrainOnce()
+    println(direct.iterator().next())
+    try {
+        direct.iterator()
+        println("unexpected second iterator")
+    } catch (e: IllegalStateException) {
+        println(e.message)
+    }
+
+    val trace = mutableListOf<String>()
+    val throwing = object : Sequence<Int> {
+        override fun iterator(): Iterator<Int> {
+            trace.add("acquire")
+            throw IllegalStateException("upstream acquisition")
+        }
+    }.constrainOnce()
+    println(trace)
+    repeat(2) {
+        try {
+            throwing.iterator()
+            println("unexpected acquired")
+        } catch (e: IllegalStateException) {
+            println(e.message)
+        }
+    }
+    println(trace)
 }
 
 var edgeSequenceAnyShortCircuitCounter = 0
