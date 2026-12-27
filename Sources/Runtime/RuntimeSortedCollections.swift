@@ -213,20 +213,26 @@ public func kk_tree_set_new(_ comparatorRaw: Int) -> Int {
     registerRuntimeObject(runtimeSortedSetBoxCreate(comparatorRaw: comparatorRaw), typeID: treeSetRuntimeTypeID)
 }
 
+private func runtimeMakeTreeSetFromCollection(
+    _ collectionRaw: Int, comparatorRaw: Int, checked: Bool
+) throws -> Int {
+    let box = runtimeSortedSetBoxCreate(comparatorRaw: comparatorRaw)
+    if checked {
+        _ = try box.insertAllSortedChecked(from: collectionRaw)
+    } else if let values = runtimeIterableValues(from: collectionRaw) {
+        for value in values {
+            box.insert(value: value)
+        }
+    }
+    return registerRuntimeObject(box, typeID: treeSetRuntimeTypeID)
+}
+
 @_cdecl("__kk_tree_set_new_collection")
 public func kk_tree_set_new_collection(
     _ collectionRaw: Int, _ outThrown: UnsafeMutablePointer<Int>? = nil
 ) -> Int {
     runtimeThrowingBridge(outThrown, defaultOnFailure: runtimeNullSentinelInt) {
-        let box = runtimeSortedSetBoxCreate(comparatorRaw: 0)
-        if outThrown != nil {
-            _ = try box.insertAllSortedChecked(from: collectionRaw)
-        } else if let values = runtimeIterableValues(from: collectionRaw) {
-            for value in values {
-                box.insert(value: value)
-            }
-        }
-        return registerRuntimeObject(box, typeID: treeSetRuntimeTypeID)
+        try runtimeMakeTreeSetFromCollection(collectionRaw, comparatorRaw: 0, checked: outThrown != nil)
     }
 }
 
@@ -236,19 +242,11 @@ public func kk_tree_set_new_sorted_set(
 ) -> Int {
     runtimeThrowingBridge(outThrown, defaultOnFailure: runtimeNullSentinelInt) {
         if let source = runtimeSetBox(from: setRaw), source.sorted {
-            let box = runtimeSortedSetBoxCreate(comparatorRaw: source.exposedComparatorRaw())
-            _ = try box.insertAllSortedChecked(from: setRaw)
-            return registerRuntimeObject(box, typeID: treeSetRuntimeTypeID)
+            return try runtimeMakeTreeSetFromCollection(
+                setRaw, comparatorRaw: source.exposedComparatorRaw(), checked: true
+            )
         }
-        let box = runtimeSortedSetBoxCreate(comparatorRaw: 0)
-        if outThrown != nil {
-            _ = try box.insertAllSortedChecked(from: setRaw)
-        } else if let values = runtimeIterableValues(from: setRaw) {
-            for value in values {
-                box.insert(value: value)
-            }
-        }
-        return registerRuntimeObject(box, typeID: treeSetRuntimeTypeID)
+        return try runtimeMakeTreeSetFromCollection(setRaw, comparatorRaw: 0, checked: outThrown != nil)
     }
 }
 
@@ -640,17 +638,23 @@ public func kk_tree_map_new(_ comparatorRaw: Int) -> Int {
     registerRuntimeObject(runtimeSortedMapBoxCreate(comparatorRaw: comparatorRaw), typeID: treeMapRuntimeTypeID)
 }
 
+private func runtimePopulateTreeMap(
+    _ box: RuntimeMapBox, from mapRaw: Int, checked: Bool
+) throws {
+    if checked {
+        try runtimePutAllSortedMapChecked(box, from: mapRaw)
+    } else {
+        runtimeSortedMapCopyEntries(from: mapRaw, into: box)
+    }
+}
+
 @_cdecl("__kk_tree_map_new_map")
 public func kk_tree_map_new_map(
     _ mapRaw: Int, _ outThrown: UnsafeMutablePointer<Int>? = nil
 ) -> Int {
     runtimeThrowingBridge(outThrown, defaultOnFailure: runtimeNullSentinelInt) {
         let box = runtimeSortedMapBoxCreate(comparatorRaw: 0)
-        if outThrown != nil {
-            try runtimePutAllSortedMapChecked(box, from: mapRaw)
-        } else {
-            runtimeSortedMapCopyEntries(from: mapRaw, into: box)
-        }
+        try runtimePopulateTreeMap(box, from: mapRaw, checked: outThrown != nil)
         return registerRuntimeObject(box, typeID: treeMapRuntimeTypeID)
     }
 }
@@ -663,22 +667,14 @@ public func kk_tree_map_new_sorted_map(
         if let source = runtimeMapBox(from: mapRaw), source.sorted {
             let box = runtimeSortedMapBoxCreate(comparatorRaw: source.exposedComparatorRaw())
             if try !box.copyMatchingSortedSource(source) {
-                if outThrown != nil {
-                    try runtimePutAllSortedMapChecked(box, from: mapRaw)
-                } else {
-                    runtimeSortedMapCopyEntries(from: mapRaw, into: box)
-                }
+                try runtimePopulateTreeMap(box, from: mapRaw, checked: outThrown != nil)
             }
             return registerRuntimeObject(box, typeID: treeMapRuntimeTypeID)
         }
         // Legacy compatibility for non-runtime sorted-map representations.
         // Their comparator identity is not available to this runtime bridge.
         let box = runtimeSortedMapBoxCreate(comparatorRaw: 0)
-        if outThrown != nil {
-            try runtimePutAllSortedMapChecked(box, from: mapRaw)
-        } else {
-            runtimeSortedMapCopyEntries(from: mapRaw, into: box)
-        }
+        try runtimePopulateTreeMap(box, from: mapRaw, checked: outThrown != nil)
         return registerRuntimeObject(box, typeID: treeMapRuntimeTypeID)
     }
 }
