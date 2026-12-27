@@ -171,47 +171,46 @@ extension BuildASTPhase.ExpressionParser {
 
         let hasAt = peek(1).map { $0.kind == .symbol(.at) } ?? false
         if hasAt, let nextToken = peek(2) {
+            let savedIndex = index
+            _ = consume()
+            _ = consume()
+            let start = token.range.start
+
             switch nextToken.kind {
-            case .keyword(.for), .keyword(.while), .keyword(.do), .keyword(.fun), .symbol(.lBrace):
-                let savedIndex = index
-                _ = consume()
-                _ = consume()
-                let start = token.range.start
-
-                if matches(.keyword(.for)) {
-                    return parseForExpression(label: name, start: start)
+            case .keyword(.for):
+                return parseForExpression(label: name, start: start)
+            case .keyword(.while):
+                return parseWhileExpression(label: name, start: start)
+            case .keyword(.do):
+                return parseDoWhileExpression(label: name, start: start)
+            case .keyword(.fun):
+                if isAnonymousFunctionLiteralStart(),
+                   let function = parseAnonymousFunctionLiteral(label: name)
+                {
+                    return function
                 }
-                if matches(.keyword(.while)) {
-                    return parseWhileExpression(label: name, start: start)
-                }
-                if matches(.keyword(.do)) {
-                    return parseDoWhileExpression(label: name, start: start)
-                }
-                if matches(.keyword(.fun)), isAnonymousFunctionLiteralStart() {
-                    if let function = parseAnonymousFunctionLiteral(label: name) {
-                        return function
-                    }
-                }
-                if matches(.symbol(.lBrace)) {
-                    let labelBindsToPostfixExpression = labeledLambdaBindsToPostfixExpression()
-                    if let lambda = parseLambdaLiteral(
-                        label: name,
-                        start: start
-                    ) {
-                        if labelBindsToPostfixExpression {
-                            astArena.markNonFunctionLambdaLabel(lambda)
-                        }
-                        return lambda
-                    }
-                }
-
-                index = savedIndex
-            default:
+            case .symbol(.lBrace):
                 break
+            default:
+                return parsePrefixUnary()
             }
-        }
 
-        if hasAt, peek(2) != nil {
+            // A failed anonymous-function attempt may have changed the
+            // cursor. Keep the existing current-token brace check here.
+            if matches(.symbol(.lBrace)) {
+                let labelBindsToPostfixExpression = labeledLambdaBindsToPostfixExpression()
+                if let lambda = parseLambdaLiteral(
+                    label: name,
+                    start: start
+                ) {
+                    if labelBindsToPostfixExpression {
+                        astArena.markNonFunctionLambdaLabel(lambda)
+                    }
+                    return lambda
+                }
+            }
+
+            index = savedIndex
             _ = consume()
             _ = consume()
             return parsePrefixUnary()
