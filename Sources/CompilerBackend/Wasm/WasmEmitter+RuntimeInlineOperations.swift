@@ -61,7 +61,7 @@ extension WasmRuntimeHelpers {
             return
         }
         if floatBinaryOpcodes[name] != nil || floatRemOps.contains(name) {
-            emitFloatArithmetic(name: name, code: &code, scratch: emission.scratchLocal)
+            emitFloatArithmetic(name: name, code: &code, ctx: ctx, scratch: emission.scratchLocal)
             return
         }
         if let conversion = parseConversion(name), !isEmittedHelperName(name) {
@@ -227,6 +227,7 @@ extension WasmRuntimeHelpers {
     private static func emitFloatArithmetic(
         name: String,
         code: inout WasmCode,
+        ctx: WasmModuleContext,
         scratch: Int
     ) {
         let isFloat = name.hasPrefix("kk_op_f")
@@ -267,6 +268,28 @@ extension WasmRuntimeHelpers {
         let aL = scratch, bL = scratch + 1, rL = scratch + 2
         code.localSet(bL)
         code.localSet(aL)
+        if !floorMod {
+            // The exact binary reduction avoids a rounded or overflowing quotient.
+            // Float inputs and their truncating remainder are exactly representable
+            // in f64; demote only after the helper returns, preserving signed zero.
+            for local in [aL, bL] {
+                code.localGet(local)
+                if isFloat {
+                    code.op(WasmOpcode.i32WrapI64)
+                    code.op(WasmOpcode.f32ReinterpretI32)
+                    code.op(WasmOpcode.f64PromoteF32)
+                    code.op(WasmOpcode.i64ReinterpretF64)
+                }
+            }
+            emitHelperCall(&code, ctx: ctx, "$__kk_wasm_trunc_remainder", 2)
+            if isFloat {
+                code.op(WasmOpcode.f64ReinterpretI64)
+                code.op(WasmOpcode.f32DemoteF64)
+                code.op(WasmOpcode.i32ReinterpretF32)
+                code.op(WasmOpcode.i64ExtendI32U)
+            }
+            return
+        }
         code.localGet(aL)
         if isFloat { code.op(WasmOpcode.i32WrapI64); code.op(WasmOpcode.f32ReinterpretI32) }
         else { code.op(WasmOpcode.f64ReinterpretI64) }

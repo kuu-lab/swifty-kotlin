@@ -58,11 +58,13 @@ private fun caseIEEEremainder() {
     for (a in doubleArrayOf(0.0, -0.0, 1.0, -1.0, 3.0, -3.0, 5.0, -5.0, 7.0, Double.MIN_VALUE, -Double.MIN_VALUE, Double.MAX_VALUE, -Double.MAX_VALUE, Double.POSITIVE_INFINITY, Double.NaN)) {
         for (b in doubleArrayOf(0.0, -0.0, 2.0, -2.0, 3.0, 0.1, Double.MIN_VALUE, Double.MAX_VALUE, Double.POSITIVE_INFINITY, Double.NaN)) {
             println(a.IEEErem(b).toBits())
+            println((a % b).toBits())
         }
     }
     for (a in floatArrayOf(0.0f, -0.0f, 3.0f, -3.0f, 5.0f, 7.0f, Float.MIN_VALUE, Float.MAX_VALUE, Float.POSITIVE_INFINITY, Float.NaN)) {
         for (b in floatArrayOf(0.0f, 2.0f, -2.0f, 0.1f, Float.MIN_VALUE, Float.MAX_VALUE, Float.POSITIVE_INFINITY, Float.NaN)) {
             println(a.IEEErem(b).toBits())
+            println((a % b).toBits())
         }
     }
 }

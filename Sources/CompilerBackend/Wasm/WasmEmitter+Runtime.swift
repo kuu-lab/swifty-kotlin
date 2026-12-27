@@ -528,6 +528,7 @@ enum WasmRuntimeHelpers {
     )
 
     private static let fixedArityHelpers: [String: Int] = [
+        "$__kk_wasm_trunc_remainder": 2,
         "__kk_string_codePointCount": 1,
         "__kk_system_exitProcess": 1,
         "__kk_string_codePointCount_from": 2,
@@ -3077,6 +3078,9 @@ enum WasmRuntimeHelpers {
         case "__kk_math_IEEErem":
             extraLocals = 4
             emitIEEEremainderBody(&code, firstLocal: argumentCount)
+        case "$__kk_wasm_trunc_remainder":
+            extraLocals = 3
+            emitIEEEremainderBody(&code, firstLocal: argumentCount, nearest: false)
         case "kk_double_equals", "kk_float_equals",
              "kk_nullable_double_equals", "kk_nullable_float_equals":
             extraLocals = 2
@@ -3737,7 +3741,7 @@ enum WasmRuntimeHelpers {
 
     /// IEEE remainder selects the nearest integer quotient, with ties to even.
     /// Restoring division by powers of two avoids an overflowing x/y quotient.
-    static func emitIEEEremainderBody(_ code: inout WasmCode, firstLocal: Int) {
+    static func emitIEEEremainderBody(_ code: inout WasmCode, firstLocal: Int, nearest: Bool = true) {
         let r = firstLocal
         let d = firstLocal + 1
         let scaled = firstLocal + 2
@@ -3837,34 +3841,38 @@ enum WasmRuntimeHelpers {
         code.end()
         code.end()
 
-        // Final binary digit supplies the integer quotient parity.
+        // Final binary digit; only nearest-even needs the quotient parity.
         code.localGet(r)
         code.localGet(d)
         code.op(WasmOpcode.i64GeU)
         code.openIf()
         subtract(&code, d)
-        code.i64Const(1)
-        code.localSet(odd)
+        if nearest {
+            code.i64Const(1)
+            code.localSet(odd)
+        }
         code.end()
 
-        // Compare r with d-r rather than d/2, which can underflow.
-        value(&code, r)
-        value(&code, d)
-        value(&code, r)
-        code.op(WasmOpcode.f64Sub)
-        code.op(WasmOpcode.f64Gt)
-        value(&code, r)
-        value(&code, d)
-        value(&code, r)
-        code.op(WasmOpcode.f64Sub)
-        code.op(WasmOpcode.f64Eq)
-        code.localGet(odd)
-        code.op(WasmOpcode.i32WrapI64)
-        code.op(WasmOpcode.i32And)
-        code.op(WasmOpcode.i32Or)
-        code.openIf()
-        subtract(&code, d)
-        code.end()
+        if nearest {
+            // Compare r with d-r rather than d/2, which can underflow.
+            value(&code, r)
+            value(&code, d)
+            value(&code, r)
+            code.op(WasmOpcode.f64Sub)
+            code.op(WasmOpcode.f64Gt)
+            value(&code, r)
+            value(&code, d)
+            value(&code, r)
+            code.op(WasmOpcode.f64Sub)
+            code.op(WasmOpcode.f64Eq)
+            code.localGet(odd)
+            code.op(WasmOpcode.i32WrapI64)
+            code.op(WasmOpcode.i32And)
+            code.op(WasmOpcode.i32Or)
+            code.openIf()
+            subtract(&code, d)
+            code.end()
+        }
 
         // Restore the dividend sign (also on a zero remainder).
         code.localGet(r)
