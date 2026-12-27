@@ -187,6 +187,45 @@ extension TypeSystemTests {
     }
 
     @Test
+    func testInheritedFunctionWitnessAndSuspendConversionCountAllInputSlots() {
+        let types = TypeSystem()
+        let functionInterface = SymbolID(rawValue: 80)
+        let implementation = SymbolID(rawValue: 81)
+        types.functionNInterfaceSymbols[3] = functionInterface
+        types.setNominalDirectSupertypes([functionInterface], for: implementation)
+        types.setNominalSupertypeTypeArgs([
+            .invariant(types.intType), .invariant(types.stringType),
+            .invariant(types.booleanType), .invariant(types.unitType),
+        ], for: implementation, supertype: functionInterface)
+        let nominal = types.make(.classType(ClassType(classSymbol: implementation)))
+        let structural = types.make(.functionType(FunctionType(
+            params: [types.intType, types.stringType, types.booleanType], returnType: types.unitType
+        )))
+        let targetShape = FunctionType(
+            contextReceivers: [types.intType], receiver: types.stringType,
+            params: [types.booleanType], returnType: types.unitType
+        )
+        let target = types.make(.functionType(targetShape))
+        #expect(targetShape.inputCount == 3)
+        #expect(types.functionTypeWitness(from: structural, compatibleWith: target) == structural)
+        #expect(types.functionTypeWitness(from: nominal, compatibleWith: target) == structural)
+
+        let suspendTarget = types.make(.functionType(FunctionType(
+            contextReceivers: [types.intType], receiver: types.stringType,
+            params: [types.booleanType], returnType: types.unitType, isSuspend: true
+        )))
+        #expect(types.suspendConversionSourceFunctionType(from: nominal, to: suspendTarget) == structural)
+        #expect(types.suspendConversionType(from: nominal, to: suspendTarget) == types.make(.functionType(FunctionType(
+            params: [types.intType, types.stringType, types.booleanType], returnType: types.unitType, isSuspend: true
+        ))))
+        let tooFewInputs = types.make(.functionType(FunctionType(
+            contextReceivers: [types.intType], receiver: types.stringType,
+            params: [], returnType: types.unitType
+        )))
+        #expect(types.functionTypeWitness(from: nominal, compatibleWith: tooFewInputs) == nil)
+    }
+
+    @Test
     func testFunctionReceiverCompatibilityFoldsContextReceivers() {
         let types = TypeSystem()
         let int = types.make(.primitive(.int, .nonNull))
