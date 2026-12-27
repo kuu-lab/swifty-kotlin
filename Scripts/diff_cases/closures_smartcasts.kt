@@ -2411,6 +2411,8 @@ fun main() {
     caseObjectLiteralCaptureIndependentInstancesExecution()
     println("[recursive_local_function_captures]")
     caseRecursiveCaptureMigration0()
+    println("[kuu2931_local_function_local_class_chain]")
+    caseKuu2931LocalFunctionLocalClassChain()
     println("[recursive_local_function_capture_controls]")
     caseRecursiveCaptureMigration1()
     println("[three_level_recursive_local_functions]")
@@ -2633,6 +2635,24 @@ private fun caseRecursiveCaptureMigration0() {
     println(RecursiveCaptureSearch(2).traverse { place -> if (place < 2) listOf(place + 1 to 1) else emptyList() })
 }
 
+
+// KUU-2931: a local function must forward captures needed to construct a local class.
+fun box(): String {
+    var a = 0
+    fun <T> local(xx: T): T {
+        class A {
+            val b = 0
+            fun id(x: T): T { a = b; return x }
+        }
+        fun local2(): T = A().id(xx)
+        return local2()
+    }
+    return local("OK")
+}
+
+private fun caseKuu2931LocalFunctionLocalClassChain() {
+    println(box())
+}
 
 fun recursiveCapturePlain(): Int {
     fun factorial(n: Int): Int = if (n <= 1) 1 else n * factorial(n - 1)
