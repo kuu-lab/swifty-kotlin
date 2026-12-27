@@ -123,6 +123,35 @@ for mask in ([3, 2], [2, 2], [True, 3], [-1, 3], [], None, "2,3"):
 write(before, baseline, summary(9000))
 write(after, candidate, summary(7000))
 
+# Python bool and integral float equality must not stand in for actual
+# integer receipt fields. Preserve the existing diagnostics and legacy serial default.
+for side, key, value in [
+    ("serial", "schema", True), ("serial", "schema", 1.0),
+    ("capped", "schema", True), ("capped", "schema", 1.0),
+    ("serial", "exit_code", False), ("serial", "exit_code", 0.0),
+    ("capped", "exit_code", False), ("capped", "exit_code", 0.0),
+    ("serial", "codegen_jobs_effective", True), ("serial", "codegen_jobs_effective", 1.0),
+    ("capped", "codegen_jobs_effective", 2.0),
+]:
+    first, second = copy.deepcopy(baseline), copy.deepcopy(candidate)
+    (first if side == "serial" else second)[key] = value
+    write(before, first, summary(9000))
+    write(after, second, summary(7000))
+    rejected = run()
+    assert rejected.returncode != 0 and rejected.stdout == "", (side, key, value, rejected.stdout)
+    expected = ("not a successful timed Native producer" if key != "codegen_jobs_effective"
+                else "baseline must be uncapped serial Codegen" if side == "serial"
+                else "expected an explicit parallel worker cap greater than one")
+    assert expected in rejected.stderr, rejected.stderr
+
+legacy_before = copy.deepcopy(baseline)
+del legacy_before["codegen_jobs_effective"]
+write(before, legacy_before, summary(9000))
+write(after, candidate, summary(7000))
+assert run().returncode == 0
+write(before, baseline, summary(9000))
+write(after, candidate, summary(7000))
+
 # Fail closed on any missing timing, mismatched identity, changed control or
 # invalid producer. Never print a partial comparison on rejection.
 for key, value in [
