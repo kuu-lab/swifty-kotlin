@@ -282,6 +282,9 @@ public fun <T : Comparable<T>> Set<T>.sortedDescending(): List<T> {
 }
 
 public fun <T> Set<T>.toSet(): Set<T> {
+    val count = size
+    if (count == 0) return emptySet()
+    if (count == 1) return setOf(iterator().next())
     val result = mutableSetOf<T>()
     for (element in this) {
         result.add(element)
