@@ -3,7 +3,8 @@
 package kotlin.collections
 
 public operator fun <T> Collection<T>.plus(element: T): List<T> {
-    val result = this.toMutableList()
+    val result = java.util.ArrayList<T>(size + 1)
+    result.addAll(this)
     result.add(element)
     return result
 }

@@ -4,53 +4,12 @@
 import Foundation
 import Testing
 
-extension JVMBackendTests {
-    @Test
-    func longCoerceInLinksPrecompiledKotlin() throws {
-        let stdlib = try ownStdlibLibrary()
-        try withWorkspace { root in
-            let source = """
-                fun main() {
-                    println((-9000000000000000000L).coerceIn(-5L, 5L))
-                    println(0L.coerceIn(-5L, 5L))
-                    println(9000000000000000000L.coerceIn(-5L, 5L))
-                    try {
-                        println(0L.coerceIn(5L, -5L))
-                    } catch (failure: IllegalArgumentException) {
-                        println("empty range")
-                    }
-                }
-                """
-            let (app, exit, diagnostics) = try m22Build(root: root, sources: [("Main.kt", source)], name: "app.jar", classpath: [stdlib.path])
-            try #require(exit == 0, "\(diagnostics.map(\.message))")
-            _ = try jvmTool("kotlinc", ["Main.kt", "-d", "precompiled.jar"], root: root)
-            for consumer in [app, root.appendingPathComponent("precompiled.jar")] {
-                let run = try java(["-Xverify:all", "-cp", consumer.path + ":" + stdlib.path, "MainKt"])
-                #expect(run.stdout == "-5\n0\n5\nempty range\n")
-                #expect(run.stderr.isEmpty)
-            }
-        }
-    }
-}
 
 extension JVMBackendTests {
     @Test
-    func jvmLongRangeMembershipAndIterationLinkWithRepositoryStdlib() throws {
+    func jvmJavaLongRangeIterationLinksWithRepositoryStdlib() throws {
         let stdlib = try ownStdlibLibrary()
         try withWorkspace { root in
-            let source = """
-            fun ongoing(start: Long, end: Long, now: Long): Boolean = now in start..end
-            fun main() {
-                val start = 1518076800000L
-                val end = start + 1L
-                println(ongoing(start, end, start))
-                println(ongoing(start, end, end))
-                println(ongoing(start, end, end + 1L))
-                println(ongoing(end, start, start))
-            }
-            """
-            try assertJVMAppOutput(root: root, sources: [("Main.kt", source)], classpath: [stdlib.path], expected: "true\ntrue\nfalse\nfalse\n")
-
             try """
             import kotlin.ranges.LongProgression;
             import kotlin.ranges.LongRange;

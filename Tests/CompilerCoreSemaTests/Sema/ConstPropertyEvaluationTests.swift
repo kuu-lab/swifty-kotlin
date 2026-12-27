@@ -69,6 +69,29 @@ struct ConstPropertyEvaluationTests {
     }
 
     @Test
+    func foldsDeclaredFloatingModConstants() throws {
+        let ctx = try semaContext(from: """
+        package floatingModConstants
+        const val FLOAT_FLOAT: Float = (-7.0f).mod(other = 3.0f)
+        const val FLOAT_DOUBLE: Double = (-7.0f).mod(other = 3.0)
+        const val DOUBLE_FLOAT: Double = (-7.0).mod(other = 3.0f)
+        const val DOUBLE_DOUBLE: Double = 7.0.mod(other = -3.0)
+        """, includeStdlib: true)
+        #expect(ctx.errorDiagnostics.isEmpty)
+        let sema = try #require(ctx.sema)
+        let expected: [String: KIRExprKind] = [
+            "FLOAT_FLOAT": .floatLiteral(2.0),
+            "FLOAT_DOUBLE": .doubleLiteral(2.0),
+            "DOUBLE_FLOAT": .doubleLiteral(2.0),
+            "DOUBLE_DOUBLE": .doubleLiteral(-2.0),
+        ]
+        for (name, value) in expected {
+            let symbol = try #require(sema.symbols.lookup(fqName: ["floatingModConstants", name].map { ctx.interner.intern($0) }))
+            #expect(sema.symbols.constValueExprKind(for: symbol) == value, "Incorrect constant for \(name)")
+        }
+    }
+
+    @Test
     func foldsFloatingPointArithmeticAndDivisionByZero() throws {
         let source = """
         package floatingConstants
@@ -341,6 +364,7 @@ struct ConstPropertyEvaluationTests {
         const val INT_MOD_LONG = 7.mod(-3L)
         const val INT_FLOOR_DIV_LONG = 7.floorDiv(-3L)
         const val LONG_MOD_INT = (-5L).mod(3)
+        const val INT_MOD_BYTE: Byte = 7.mod((-3).toByte())
         const val LONG_MOD_INT_WRAPS = (5L.mod(3) + Int.MAX_VALUE).toLong()
         const val LONG_FLOOR_DIV_INT = Long.MAX_VALUE.floorDiv(-1)
         """, includeStdlib: true)
@@ -351,6 +375,7 @@ struct ConstPropertyEvaluationTests {
             "INT_MOD_LONG": .longLiteral(-2),
             "INT_FLOOR_DIV_LONG": .longLiteral(-3),
             "LONG_MOD_INT": .intLiteral(1),
+            "INT_MOD_BYTE": .intLiteral(-2),
             "LONG_MOD_INT_WRAPS": .longLiteral(-2_147_483_647),
             "LONG_FLOOR_DIV_INT": .longLiteral(-9_223_372_036_854_775_807),
         ]
@@ -360,6 +385,18 @@ struct ConstPropertyEvaluationTests {
             ))
             #expect(sema.symbols.constValueExprKind(for: symbol) == value, "Incorrect constant for \(name)")
         }
+    }
+
+    @Test
+    func doesNotFoldAUserExtensionInTheKotlinPackage() throws {
+        let context = try semaContext(from: """
+        package kotlin
+        fun Int.mod(other: Int): Int = 91
+        fun Double.mod(marker: Float): Double = 91.0
+        const val USER_VALUE = 7.mod(3)
+        const val USER_FLOATING_VALUE = 7.0.mod(marker = 3.0f)
+        """, includeStdlib: false)
+        #expect(context.errorDiagnostics.filter { $0.code == "KSWIFTK-SEMA-0083" }.count == 2)
     }
 
     @Test

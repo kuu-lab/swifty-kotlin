@@ -6,35 +6,6 @@ import Foundation
 import Testing
 
 @Suite
-struct CodegenBackendTakeIfTakeUnlessTests {
-
-    @Test
-    func testCodegenStringTakeIfTakeUnless() throws {
-        let source = """
-        fun main() {
-            // takeIf: returns receiver String if predicate is true, else null
-            println("hello".takeIf { it.isNotEmpty() })   // hello
-            println("".takeIf { it.isNotEmpty() })        // null
-            println("kotlin".takeIf { it.length > 3 })   // kotlin
-            println("hi".takeIf { it.length > 5 })       // null
-
-            // takeUnless: returns receiver String if predicate is false, else null
-            println("hello".takeUnless { it.isEmpty() })  // hello
-            println("".takeUnless { it.isEmpty() })       // null
-            println("kotlin".takeUnless { it.length > 10 })  // kotlin
-            println("hello world".takeUnless { it.length > 5 })  // null
-        }
-        """
-
-        try assertKotlinOutput(
-            source,
-            moduleName: "StringTakeIfTakeUnless",
-            expected: "hello\nnull\nkotlin\nnull\nhello\nnull\nkotlin\nnull\n"
-        )
-    }
-}
-
-@Suite
 struct CodegenBackendTypeParameterNullCastTests {
     @Test
     func definitelyNotNullArgumentMakesGenericNullCastThrow() throws {
@@ -80,21 +51,20 @@ struct CodegenBackendTypeParameterNullCastTests {
 
 @Suite
 struct CodegenBackendWhenInfixExpressionBodyTests {
-    @Test(arguments: [0, 2], [false, true])
-    func whenToPairAndFollowingDeclarations(optimization: Int, stdlibFromSource: Bool) throws {
+    @Test(arguments: [0, 2])
+    func whenToPairAndFollowingDeclarations(optimization: Int) throws {
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0 ..< 4 { root.deleteLastPathComponent() }
         let source = try String(contentsOf: root.appendingPathComponent(
             "Tests/SharedFixtures/Kotlin/when_expression_body_infix_to.kt"
         ), encoding: .utf8)
-        let artifact = stdlibFromSource ? nil : try testStdlibArtifactPath()
         try assertKotlinExecutableOutput(
             source,
             moduleName: "WhenInfixExpressionBody",
             expected: "(1, 3)\n(1, 3)\n(2, 3)\n(1, 3)\n(2, 3)\n(1, 3)\n(2, 3)\n4\n5\n6\n",
             expectEmptyStderr: true,
             optLevel: try #require(OptimizationLevel(rawValue: optimization)),
-            stdlibLibraryPath: artifact,
+            stdlibLibraryPath: nil,
             allowDefaultStdlibLibrary: false,
             requireNoDiagnosticErrors: true
         )

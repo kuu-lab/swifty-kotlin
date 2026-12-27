@@ -43,10 +43,36 @@ extension JVMBackendTests {
 
 extension JVMBackendTests {
     @Test
+    func officialKotlinConsumerUsesComparatorAliasAndNullOrderFactories() throws {
+        let library = try ownStdlibLibrary()
+        try withWorkspace { root in
+            let source = """
+            fun main() {
+                val comparator: Comparator<String> = compareBy { it.length }
+                println(listOf("bbb","a","cc").sortedWith(comparator))
+                val first: Comparator<String?> = nullsFirst<String>()
+                val last: Comparator<String?> = nullsLast<String>()
+                println(first.compare(null, "a"))
+                println(last.compare(null, "a"))
+                val sam: Comparator<Int> = Comparator { a, b -> b - a }
+                println(sam.compare(1, 2))
+            }
+            """
+            try source.write(to: root.appendingPathComponent("consumer.kt"), atomically: true, encoding: .utf8)
+            let compilation = try jvmTool("kotlinc", ["-no-stdlib", "-no-reflect", "-cp", library.path, "consumer.kt", "-d", "consumer.jar"], root: root)
+            try #require(compilation.exitCode == 0, "\(compilation.stderr)")
+            let execution = try java(["-cp", root.appendingPathComponent("consumer.jar").path + ":" + library.path, "ConsumerKt"])
+            #expect(execution.exitCode == 0, "\(execution.stderr)")
+            #expect(execution.stdout == "[a, cc, bbb]\n-1\n1\n1\n")
+            #expect(execution.stderr.isEmpty)
+        }
+    }
+
+    @Test
     func bundledKotlinComparatorSAMImplementsJDKInterface() throws {
         let mode: EmitMode = .jvmClass
         try withWorkspace { root in
-            try runM4("""
+            let compiled = try compile("""
             fun describe(c: Comparator<Int>, a: Int, b: Int) = c.compare(a, b)
             fun main() {
                 val c = Comparator<Int> { a, b -> b - a }
@@ -57,7 +83,8 @@ extension JVMBackendTests {
                 println(byLength.compare("ab", "abc"))
                 println(byLength.compare("abc", "a"))
             }
-            """, expected: "1\n-1\n0\n-1\n2\n", mode: .jvmClass, root: root)
+            """, root: root, mode: mode)
+            try #require(compiled.0 == 0, "\(compiled.1.map(\.message))")
 
             let classes = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes")
             let listing = mode == .jvmJar

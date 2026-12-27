@@ -86,6 +86,108 @@ struct ParallelCodegenEmissionTests {
     }
 
     @Test
+    func partitionFunctionCatalogPreservesNamesAndDeclarationOrder() throws {
+        let bindings = try #require(LLVMCAPIBindings.loadUsable())
+        let interner = StringInterner()
+        let types = TypeSystem()
+        let symbols = SymbolTable()
+        let arena = KIRArena()
+        let file = FileID(rawValue: 1)
+        let range = SourceRange(
+            start: SourceLocation(file: file, offset: 0),
+            end: SourceLocation(file: file, offset: 1)
+        )
+        let name = interner.intern("overloaded")
+        let package = interner.intern("sample")
+        func function(arity: Int, inline: Bool = false, inlineOnly: Bool = false) -> KIRFunction {
+            let symbol = symbols.define(kind: .function, name: name, fqName: [package, name],
+                                        declSite: nil, visibility: .public)
+            return KIRFunction(
+                symbol: symbol, name: name,
+                params: (0..<arity).map { KIRParameter(symbol: SymbolID(rawValue: Int32(100 + $0)), type: types.stringType) },
+                returnType: types.stringType, body: [], isSuspend: false, isInline: inline,
+                isInlineOnly: inlineOnly, sourceRange: range
+            )
+        }
+        let first = function(arity: 1)
+        let second = function(arity: 1, inline: true)
+        let third = function(arity: 0)
+        let skipped = function(arity: 1, inline: true, inlineOnly: true)
+        symbols.setAnnotations(
+            [MetadataAnnotationRecord(annotationFQName: "kotlin.jvm.JvmName", arguments: ["\"renamedForJava\""])],
+            for: second.symbol
+        )
+        let facade = [file.rawValue: "SpecialFacade"]
+        let ordered = [second, first, third]
+        func makeEmitter() -> NativeEmitter {
+            NativeEmitter(
+                target: .hostDefault(), optLevel: .O0, debugInfo: false, bindings: bindings,
+                module: KIRModule(files: [], arena: arena), interner: interner,
+                moduleName: "Catalog", typeSystem: types, symbols: symbols,
+                fileFacadeNamesByFileID: facade, linkOnceODRSymbols: [first.symbol, second.symbol]
+            )
+        }
+        #expect(makeEmitter().emittableFunctionNames().isEmpty)
+        _ = arena.appendDecl(.function(second))
+        #expect(makeEmitter().emittableFunctionNames().map { $0.0.symbol } == [second.symbol])
+        _ = arena.appendDecl(.global(KIRGlobal(symbol: SymbolID(rawValue: 900), type: types.intType)))
+        _ = arena.appendDecl(.function(skipped))
+        _ = arena.appendDecl(.function(first))
+        _ = arena.appendDecl(.function(third))
+
+        let emitter = makeEmitter()
+        let rows = emitter.emittableFunctionNames()
+        let expectedNames = ordered.map {
+            CodegenSymbolSupport.cFunctionSymbol(
+                for: $0, interner: interner, moduleName: "Catalog", symbols: symbols,
+                fileFacadeNamesByFileID: facade
+            )
+        }
+        #expect(rows.map { $0.0.symbol } == ordered.map(\.symbol))
+        #expect(rows.map { $0.1 } == expectedNames)
+        #expect(Set(expectedNames).count == ordered.count)
+        #expect(expectedNames[0].contains("renamedForJava"))
+        #expect(expectedNames[0] != CodegenSymbolSupport.cFunctionSymbol(
+            for: second, interner: interner, moduleName: "Catalog", symbols: symbols
+        ))
+
+        let context = try #require(bindings.createContext())
+        defer { bindings.disposeContext(context) }
+        let llvmModule = try #require(bindings.createModule(name: "Catalog", context: context))
+        defer { bindings.disposeModule(llvmModule) }
+        let int64 = try #require(bindings.int64Type(context: context))
+        let thrownPointer = try #require(bindings.pointerType(int64, addressSpace: 0))
+        let lowering = try #require(emitter.makeLLVMTypeLowering(context: context, int64Type: int64))
+        let declared = try emitter.declareFunctions(
+            llvmModule: llvmModule, int64Type: int64, outThrownPointerType: thrownPointer,
+            typeLowering: lowering, runtimeCallbackRawABISymbols: [second.symbol],
+            definedSymbols: [first.symbol]
+        )
+        #expect(declared.emittableFunctions.map { $0.1 } == expectedNames.sorted())
+        #expect(declared.internalFunctions.count == ordered.count)
+        #expect(declared.internalFunctions[skipped.symbol] == nil)
+        for (function, linkName) in rows {
+            let emitted = try #require(declared.internalFunctions[function.symbol])
+            #expect(bindings.getNamedFunction(module: llvmModule, name: linkName) == emitted.value)
+        }
+        let lookup = NativeEmitter.FunctionLookupKey(name: "overloaded", parameterCount: 1)
+        #expect(declared.internalFunctionsByLookupKey[lookup]?.map(\.symbol) == [second.symbol, first.symbol])
+        let raw = try #require(declared.internalFunctions[second.symbol])
+        #expect(raw.type == bindings.functionType(
+            returnType: int64, parameters: [int64, thrownPointer], isVarArg: false
+        ))
+        let normal = try #require(declared.internalFunctions[first.symbol])
+        #expect(normal.type == bindings.functionType(
+            returnType: lowering.stringStructType,
+            parameters: [lowering.stringStructType, thrownPointer], isVarArg: false
+        ))
+        let ir = try #require(bindings.printModule(llvmModule))
+        let declarationRows = ir.components(separatedBy: "\n").filter { $0.hasPrefix("declare ") }
+        #expect(declarationRows.contains { $0.contains("@\(expectedNames[1])(") && $0.contains("linkonce_odr") })
+        #expect(declarationRows.contains { $0.contains("@\(expectedNames[0])(") && !$0.contains("linkonce_odr") })
+    }
+
+    @Test
     func partitionedEmissionRunsAndCoversSerialDefinitions() throws {
         try withTemporaryFile(contents: Self.source) { path in
             let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -200,6 +302,7 @@ struct ParallelCodegenEmissionTests {
                 records.flatMap { [$0.name] + namesIn($0.subRecords) }
             }
             let phase = try #require(timer.phaseRecords.first)
+            #expect(namesIn(phase.subRecords).contains("IR/partition function catalog"))
             #expect(namesIn(phase.subRecords).contains("IR+obj/partition parallel"))
             let result = try CommandRunner.run(executable: outputPath, arguments: [])
             #expect(result.exitCode == 0)
@@ -240,6 +343,7 @@ struct ParallelCodegenEmissionTests {
                 records.flatMap { [$0.name] + namesIn($0.subRecords) }
             }
             let phase = try #require(timer.phaseRecords.first)
+            #expect(namesIn(phase.subRecords).contains("IR/partition function catalog"))
             #expect(namesIn(phase.subRecords).contains("IR+obj/partition parallel"))
 
             let kklibDir = libBase + ".kklib"

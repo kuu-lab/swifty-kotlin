@@ -46,7 +46,7 @@ extern lean_object *initialize_leanParserProofs_ParserProofs_Runtime_ClosureCapt
 
 extern lean_object *initialize_leanParserProofs_ParserProofs_Runtime_TypeInferenceRuntime(uint8_t builtin);
 extern lean_object *initialize_leanParserProofs_ParserProofs_Runtime_OverloadSelectionFFI(uint8_t builtin);
-extern lean_object *initialize_leanParserProofs_ParserProofs_Runtime_MemberCallBindingFFI(uint8_t builtin);
+extern lean_object *initialize_leanParserProofs_ParserProofs_Runtime_MemberCallToCandidate(uint8_t builtin);
 extern lean_object *initialize_leanParserProofs_ParserProofs_Runtime_OverrideDefaultProviderFFI(uint8_t builtin);
 extern lean_object *initialize_leanParserProofs_ParserProofs_MethodDescriptor(uint8_t builtin);
 
@@ -277,7 +277,7 @@ int kswiftk_lean_parser_init(void) {
     if (!ok) {
         return 0;
     }
-    lean_object *member_call_binding_result = initialize_leanParserProofs_ParserProofs_Runtime_MemberCallBindingFFI(1);
+    lean_object *member_call_binding_result = initialize_leanParserProofs_ParserProofs_Runtime_MemberCallToCandidate(1);
     ok = lean_io_result_is_ok(member_call_binding_result);
     lean_dec_ref(member_call_binding_result);
     if (!ok) {
@@ -736,34 +736,6 @@ size_t kswiftk_lean_parser_run_lookahead(void *state, read_token_fn read_token, 
     }
     parser_callbacks callbacks = {.state = state, .read_token = read_token};
     return kswiftk_lean_parser_lookahead((size_t)&callbacks, count, start, operation, argument);
-}
-
-int32_t kswiftk_lean_parser_classify_before_newline(uint8_t kind) {
-    if (!prepare_thread()) {
-        return -1;
-    }
-    return kswiftk_lean_parser_continues_before_newline(kind);
-}
-
-int32_t kswiftk_lean_parser_classify_split_on_newline(uint8_t kind) {
-    if (!prepare_thread()) {
-        return -1;
-    }
-    return kswiftk_lean_parser_should_split_on_newline(kind);
-}
-
-int32_t kswiftk_lean_parser_classify_statement_stop(uint8_t kind, uint8_t in_block, uint8_t newline) {
-    if (!prepare_thread()) {
-        return -1;
-    }
-    return kswiftk_lean_parser_should_stop_statement(kind, in_block, newline);
-}
-
-int32_t kswiftk_lean_parser_dispatch_control_flow_body(uint8_t kind) {
-    if (!prepare_thread()) {
-        return -1;
-    }
-    return kswiftk_lean_dispatch_control_flow_body(kind);
 }
 
 uint64_t kswiftk_lean_parser_scan(void *state, read_token_fn read_token,
