@@ -1,0 +1,116 @@
+#!/usr/bin/env bash
+# A partial manifest extraction result is not a successful class-name read.
+set -euo pipefail
+scripts="$(cd "$(dirname "$0")" && pwd)"
+repo="$(mktemp -d)"
+trap 'rm -rf "$repo"' EXIT
+mkdir -p "$repo/Scripts" "$repo/bin"
+cp "$scripts/diff_kotlinc.sh" "$repo/Scripts/"
+# Tiny independent no-op JVM class, no javac or actual Kotlin compiler.
+# The persistent test uses real ZIP/unzip and a fake Java invocation trace;
+# an optional explicit local JRE runs the same class for additional evidence.
+python3 - "$repo" <<'PY'
+from pathlib import Path
+import struct
+import sys
+import zipfile
+
+root = Path(sys.argv[1])
+def u2(n): return struct.pack(">H", n)
+def u4(n): return struct.pack(">I", n)
+def utf(s): return b"\x01" + u2(len(s)) + s.encode()
+cp = (utf("HelloKt") + b"\x07" + u2(1)
+      + utf("java/lang/Object") + b"\x07" + u2(3)
+      + utf("main") + utf("([Ljava/lang/String;)V") + utf("Code"))
+body = (b"\xca\xfe\xba\xbe" + u2(0) + u2(52) + u2(8) + cp
+        + u2(0x21) + u2(2) + u2(4) + u2(0) + u2(0) + u2(1)
+        + u2(0x09) + u2(5) + u2(6) + u2(1)
+        + u2(7) + u4(13) + u2(0) + u2(1) + u4(1) + b"\xb1"
+        + u2(0) + u2(0) + u2(0))
+valid = "Manifest-Version: 1.0\nMain-Class: HelloKt\nComment: CORRUPT-ME-UNIQUE\n\n"
+for name, manifest in (
+    ("good", valid), ("bad", valid),
+    ("folded", "Manifest-Version: 1.0\r\nMain-Class: Hello\r\n Kt\r\n\r\n"),
+    ("no-main", "Manifest-Version: 1.0\n\n"), ("no-manifest", None),
+):
+    jar = root / (name + ".jar")
+    with zipfile.ZipFile(jar, "w") as archive:
+        if manifest is not None:
+            archive.writestr("META-INF/MANIFEST.MF", manifest)
+        archive.writestr("HelloKt.class", body)
+    if name == "bad":
+        raw = jar.read_bytes()
+        assert raw.count(b"CORRUPT-ME-UNIQUE") == 1
+        jar.write_bytes(raw.replace(b"CORRUPT-ME-UNIQUE", b"CORRUPT-ME-BROKEN"))
+PY
+# The corrupt file still emits a valid class name before unzip reports CRC.
+status=0
+unzip -p "$repo/bad.jar" META-INF/MANIFEST.MF > "$repo/manifest" 2> "$repo/unzip-error" || status=$?
+[[ "$status" != 0 ]]
+grep -Fq 'Main-Class: HelloKt' "$repo/manifest"
+grep -Fq 'CRC' "$repo/unzip-error"
+export TRACE="$repo/trace"
+cat > "$repo/bin/kotlinc" <<'TOOL'
+#!/usr/bin/env bash
+set -euo pipefail
+echo stock >> "$TRACE"
+while [[ $# -gt 0 ]]; do
+    if [[ "$1" == -d ]]; then cp "$REFERENCE" "$2"; exit 0; fi
+    shift
+done
+exit 2
+TOOL
+cat > "$repo/bin/compiler" <<'TOOL'
+#!/usr/bin/env bash
+set -euo pipefail
+echo candidate >> "$TRACE"
+while [[ $# -gt 0 ]]; do
+    if [[ "$1" == -o ]]; then cp "$CANDIDATE" "$2"; exit 0; fi
+    shift
+done
+exit 2
+TOOL
+cat > "$repo/bin/java" <<'TOOL'
+#!/usr/bin/env bash
+set -euo pipefail
+[[ "${*: -1}" == HelloKt ]]
+if [[ "$*" == *candidate.jar* ]]; then
+    echo candidate-run >> "$TRACE"
+else
+    echo reference-run >> "$TRACE"
+fi
+if [[ -n "${DIFF_MANIFEST_REAL_JAVA:-}" ]]; then
+    exec "$DIFF_MANIFEST_REAL_JAVA" "$@"
+fi
+TOOL
+chmod +x "$repo/bin/"*
+export KSWIFTC="$repo/bin/compiler" KOTLINC="$repo/bin/kotlinc" JAVA_BIN="$repo/bin/java"
+export DIFF_BACKEND=jvm DIFF_JVM_STDLIB_JAR="$repo/good.jar"
+unset DIFF_KSWIFTC_FLAGS KOTLINC_CLASSPATH KOTLINC_COROUTINES_JAR DIFF_ORACLE_CACHE_DIR
+printf '// DIFF_JVM\nfun main() {}\n' > "$repo/probe.kt"
+check() {
+    local ref="$1" candidate="$2" expected="$3" trace="$4" message="$5"
+    export REFERENCE="$repo/$ref.jar" CANDIDATE="$repo/$candidate.jar"
+    : > "$TRACE"
+    local rc=0
+    bash "$repo/Scripts/diff_kotlinc.sh" "$repo/probe.kt" > "$repo/out" 2> "$repo/err" || rc=$?
+    [[ "$rc" == "$expected" ]]
+    [[ "$(cat "$TRACE")" == "$trace" ]]
+    grep -F "$message" "$repo/out"
+}
+full=$'stock\nreference-run\ncandidate\ncandidate-run'
+if [[ ${1:-} == old-witness ]]; then
+    check bad good 0 "$full" 'Summary: total=1 failed=0 passed=1'
+    check good bad 0 "$full" 'Summary: total=1 failed=0 passed=1'
+    echo 'Old differential runner accepted actual corrupt manifests on both legs'
+    exit 0
+fi
+check bad good 1 stock 'could not read kotlinc jar manifest'
+check good bad 1 $'stock\nreference-run\ncandidate' 'could not read candidate JVM jar manifest'
+check no-manifest good 1 stock 'could not read kotlinc jar manifest'
+check good no-manifest 1 $'stock\nreference-run\ncandidate' 'could not read candidate JVM jar manifest'
+check no-main good 1 stock 'kotlinc jar has no Main-Class'
+check good no-main 1 $'stock\nreference-run\ncandidate' 'compile kotlinc=0 kswiftc=1'
+check good good 0 "$full" 'Summary: total=1 failed=0 passed=1'
+check folded folded 0 "$full" 'Summary: total=1 failed=0 passed=1'
+echo 'Kotlin differential Main-Class manifest read status preserved'
