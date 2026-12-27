@@ -707,6 +707,38 @@ extension NativeEmitter.FunctionEmissionContext {
             virtualCallArguments[0] = checkedReceiver
         }
 
+        func defaultImplementationPointer(for symbol: SymbolID, label: String) -> LLVMCAPIBindings.LLVMValueRef? {
+            guard let defaultFunction = sourceDefaultImplementationFunction(
+                for: symbol,
+                fallbackExternalName: effectiveExternalName,
+                argumentCount: argumentValues.count,
+                appendThrownChannel: shouldAppendThrownChannel
+            ) else {
+                return nil
+            }
+            return bindings.buildPtrToInt(
+                builder, value: defaultFunction.value, type: int64Type,
+                name: "\(label)_default_\(instructionIndex)"
+            )
+        }
+
+        func defaultSelection(
+            for symbol: SymbolID, current: LLVMCAPIBindings.LLVMValueRef, label: String
+        ) -> LLVMCAPIBindings.LLVMValueRef? {
+            guard let defaultPointer = defaultImplementationPointer(for: symbol, label: label),
+                  let hasOverride = bindings.buildICmpNotEqual(
+                      builder, lhs: current, rhs: zeroValue,
+                      name: "\(label)_override_\(instructionIndex)"
+                  )
+            else {
+                return nil
+            }
+            return bindings.buildSelect(
+                builder, condition: hasOverride, thenValue: current, elseValue: defaultPointer,
+                name: "\(label)_dispatch_\(instructionIndex)"
+            )
+        }
+
         switch physicalPlan.dispatch {
         case let .vtable(plannedVTableSlot):
             // Native dispatcher objects (tags and RuntimeDispatcher handles)
@@ -724,16 +756,7 @@ extension NativeEmitter.FunctionEmissionContext {
                symbols.symbol(owner)?.fqName == knownNames.kotlinxCoroutinesCoroutineDispatcherFQName,
                !member.flags.contains(.abstractType),
                symbols.isSourceBackedSymbol(effectiveSymbol),
-               let defaultFunction = sourceDefaultImplementationFunction(
-                   for: effectiveSymbol,
-                   fallbackExternalName: effectiveExternalName,
-                   argumentCount: argumentValues.count,
-                   appendThrownChannel: shouldAppendThrownChannel
-               ),
-               let defaultPointer = bindings.buildPtrToInt(
-                   builder, value: defaultFunction.value, type: int64Type,
-                   name: "dispatcher_needed_default_\(instructionIndex)"
-               )
+               let defaultPointer = defaultImplementationPointer(for: effectiveSymbol, label: "dispatcher_needed")
             {
                 lookupFunction = declareExternalFunction(
                     named: "kk_vtable_lookup_or_default", argumentCount: 3, appendThrownChannel: false
@@ -783,24 +806,7 @@ extension NativeEmitter.FunctionEmissionContext {
            symbols.symbol(owner)?.fqName == knownNames.kotlinCollectionsListFQName,
            !member.flags.contains(.abstractType),
            symbols.isSourceBackedSymbol(effectiveSymbol),
-           let defaultFunction = sourceDefaultImplementationFunction(
-               for: effectiveSymbol,
-               fallbackExternalName: effectiveExternalName,
-               argumentCount: argumentValues.count,
-               appendThrownChannel: shouldAppendThrownChannel
-           ),
-           let defaultPointer = bindings.buildPtrToInt(
-               builder, value: defaultFunction.value, type: int64Type,
-               name: "list_search_default_\(instructionIndex)"
-           ),
-           let hasOverride = bindings.buildICmpNotEqual(
-               builder, lhs: fptrRaw, rhs: zeroValue,
-               name: "list_search_override_\(instructionIndex)"
-           ),
-           let searchPointer = bindings.buildSelect(
-               builder, condition: hasOverride, thenValue: fptrRaw, elseValue: defaultPointer,
-               name: "list_search_dispatch_\(instructionIndex)"
-           )
+           let searchPointer = defaultSelection(for: effectiveSymbol, current: fptrRaw, label: "list_search")
         {
             fptrRaw = searchPointer
         }
@@ -813,16 +819,7 @@ extension NativeEmitter.FunctionEmissionContext {
            symbols.symbol(owner)?.fqName == knownNames.kotlinCoroutinesContinuationInterceptorFQName,
            !member.flags.contains(.abstractType),
            symbols.isSourceBackedSymbol(effectiveSymbol),
-           let defaultFunction = sourceDefaultImplementationFunction(
-               for: effectiveSymbol,
-               fallbackExternalName: effectiveExternalName,
-               argumentCount: argumentValues.count,
-               appendThrownChannel: shouldAppendThrownChannel
-           ),
-           let defaultPointer = bindings.buildPtrToInt(
-               builder, value: defaultFunction.value, type: int64Type,
-               name: "dispatcher_default_\(instructionIndex)"
-           ),
+           let defaultPointer = defaultImplementationPointer(for: effectiveSymbol, label: "dispatcher"),
            let selectMethod = declareExternalFunction(
                named: "__kk_dispatcher_default_method", argumentCount: 3, appendThrownChannel: false
            ),
@@ -845,25 +842,9 @@ extension NativeEmitter.FunctionEmissionContext {
            (ownerFQName == knownNames.kotlinCollectionsMutableMapFQName && interner.resolve(member.name) == "asJsMapView"
             || ownerFQName == knownNames.kotlinCollectionsMutableSetFQName && interner.resolve(member.name) == "asJsSetView")
         {
-            if let defaultFunction = sourceDefaultImplementationFunction(
-                for: effectiveSymbol,
-                fallbackExternalName: effectiveExternalName,
-                argumentCount: argumentValues.count,
-                appendThrownChannel: shouldAppendThrownChannel
-            ),
-               let defaultPointer = bindings.buildPtrToInt(
-                   builder, value: defaultFunction.value, type: int64Type,
-                   name: "collection_view_default_\(instructionIndex)"
-               ),
-               let hasOverride = bindings.buildICmpNotEqual(
-                   builder, lhs: fptrRaw, rhs: zeroValue,
-                   name: "collection_view_override_\(instructionIndex)"
-               ),
-               let collectionViewPointer = bindings.buildSelect(
-                   builder, condition: hasOverride, thenValue: fptrRaw, elseValue: defaultPointer,
-                   name: "collection_view_dispatch_\(instructionIndex)"
-               )
-            {
+            if let collectionViewPointer = defaultSelection(
+                for: effectiveSymbol, current: fptrRaw, label: "collection_view"
+            ) {
                 fptrRaw = collectionViewPointer
             }
         }
@@ -877,25 +858,9 @@ extension NativeEmitter.FunctionEmissionContext {
            !member.flags.contains(.abstractType),
            symbols.isSourceBackedSymbol(effectiveSymbol)
         {
-            if let defaultFunction = sourceDefaultImplementationFunction(
-                for: effectiveSymbol,
-                fallbackExternalName: effectiveExternalName,
-                argumentCount: argumentValues.count,
-                appendThrownChannel: shouldAppendThrownChannel
-            ),
-               let defaultPointer = bindings.buildPtrToInt(
-                   builder, value: defaultFunction.value, type: int64Type,
-                   name: "list_view_default_\(instructionIndex)"
-               ),
-               let hasOverride = bindings.buildICmpNotEqual(
-                   builder, lhs: fptrRaw, rhs: zeroValue,
-                   name: "list_view_override_\(instructionIndex)"
-               ),
-               let arrayViewPointer = bindings.buildSelect(
-                   builder, condition: hasOverride, thenValue: fptrRaw, elseValue: defaultPointer,
-                   name: "list_view_dispatch_\(instructionIndex)"
-               )
-            {
+            if let arrayViewPointer = defaultSelection(
+                for: effectiveSymbol, current: fptrRaw, label: "list_view"
+            ) {
                 fptrRaw = arrayViewPointer
             }
         }
