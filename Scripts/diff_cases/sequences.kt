@@ -3001,6 +3001,87 @@ private fun case_sequence_tocollection() {
     println(setDestination)
 }
 
+
+private class PlusElementProbe(
+    val trace: MutableList<String>, val failAt: String
+) : Sequence<Int?> {
+    var failed = false
+    private fun record(event: String) {
+        trace.add(event)
+        if (!failed && event == failAt) {
+            failed = true
+            throw IllegalStateException(event)
+        }
+    }
+
+    override fun iterator(): Iterator<Int?> {
+        record("source")
+        return object : Iterator<Int?> {
+            var index = 0
+            override fun hasNext(): Boolean {
+                record("has:" + index)
+                return index < 2
+            }
+            override fun next(): Int? {
+                val current = index++
+                record("next:" + current)
+                if (current >= 2) throw NoSuchElementException()
+                return if (current == 0) null else current
+            }
+        }
+    }
+}
+
+private fun casePlusElementDeferredCursor() {
+    for (failAt in listOf("none", "source", "has:0", "next:0", "has:2")) {
+        val trace = mutableListOf<String>()
+        val combined: Sequence<Int?> = PlusElementProbe(trace, failAt).plus<Int?>(element = null)
+        trace.add("selected")
+        try {
+            val unused = combined.iterator()
+            val cursor = combined.iterator()
+            trace.add("created")
+            for (op in "hhnhnnhhhnhn") {
+                try {
+                    if (op == 'h') trace.add("has-result:" + cursor.hasNext())
+                    else trace.add("next-result:" + cursor.next())
+                } catch (e: IllegalStateException) {
+                    trace.add("failure:" + e.message)
+                } catch (e: NoSuchElementException) {
+                    trace.add("end")
+                }
+            }
+            trace.add("other:" + unused.next())
+        } catch (e: IllegalStateException) {
+            trace.add("creation-or-other:" + e.message)
+        }
+        println(trace.joinToString())
+    }
+    val trace = mutableListOf<String>()
+    val once: Sequence<Int?> = PlusElementProbe(trace, "none").constrainOnce()
+    val combined: Sequence<Int?> = once.plus<Int?>(element = 7)
+    val unused = combined.iterator()
+    val cursor = combined.iterator()
+    println(trace.joinToString())
+    println(cursor.next())
+    try { println(unused.hasNext()) }
+    catch (e: IllegalStateException) { println(e.message) }
+    println(cursor.next())
+    println(cursor.next())
+    println(cursor.hasNext())
+    println(trace.joinToString())
+
+    val nestedTrace = mutableListOf<String>()
+    val nested: Sequence<Int?> = PlusElementProbe(nestedTrace, "none")
+    val initial: Sequence<Sequence<Int?>> = sequenceOf(emptySequence<Int?>())
+    val nestedCombined: Sequence<Sequence<Int?>> = initial.plus<Sequence<Int?>>(element = nested)
+    val nestedCursor = nestedCombined.iterator()
+    println(nestedCursor.next() === nested)
+    println(nestedCursor.next() === nested)
+    println(nestedCursor.hasNext())
+    println(nestedTrace.joinToString())
+}
+
 private fun caseSequenceSharedHashSet() {
     val trace = mutableListOf<String>()
     val data = arrayOf<Int?>(3, 1, null, 3, 2)
@@ -3648,6 +3729,8 @@ fun main() {
     case_sequence_tocollection()
     println("[sequence_tohashset]")
     case_sequence_tohashset()
+    println("[plus_element_deferred_cursor]")
+    casePlusElementDeferredCursor()
     println("[sequence_shared_hash_set]")
     caseSequenceSharedHashSet()
     println("[sequence_tosortedset]")
