@@ -4,6 +4,42 @@ set -euo pipefail
 scripts="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 python3 "$scripts/check_lean_native_decide.py"
 
+# Ordinary token alternatives are disjoint from literals and cannot contain LF.
+# Keep gap scans, comment/literal line accounting, and lazy errors unchanged.
+python3 -B - "$scripts" <<'PY'
+import sys
+
+sys.path.insert(0, sys.argv[1])
+import check_lean_native_decide as guard
+
+class ObservedSource(str):
+    count_calls = 0
+
+    def count(self, *args):
+        ObservedSource.count_calls += 1
+        return super().count(*args)
+
+source = ObservedSource("def a := 1\n+native [x]")
+ordinary = [("def", 1), ("a", 1), (":=", 1), ("1", 1),
+            ("+native", 2), ("[", 2), ("x", 2), ("]", 2)]
+assert list(guard.code_tokens(source)) == ordinary
+assert ObservedSource.count_calls == len(ordinary), ObservedSource.count_calls
+mixed = str(source) + '\n-- note\n/- nested /- x -/\n body -/\n"one\ntwo" r#"raw\ntext"# ' + "'x'\nlast"
+tail = [("<literal>", 6), ("<literal>", 7), ("<literal>", 8), ("last", 9)]
+assert list(guard.code_tokens(mixed)) == ordinary + tail
+assert list(guard.code_tokens(mixed, include_line_comments=True)) == ordinary + [("-- note", 3)] + tail
+assert list(guard.code_tokens("x\u2028y\r\nz")) == [("x", 1), ("y", 1), ("z", 2)]
+tokens = guard.code_tokens("def x /- unfinished")
+assert next(tokens) == ("def", 1) and next(tokens) == ("x", 1)
+try:
+    next(tokens)
+except ValueError as error:
+    assert str(error) == "line 1: unterminated Lean block comment"
+else:
+    raise AssertionError("missing lazy lexer error")
+print("PASS ordinary Lean tokens need only gap newline scans")
+PY
+
 fixture="$(mktemp -d)"
 trap 'rm -rf "$fixture"' EXIT
 proofs="$fixture/Sources/LeanParser/ParserProofs"
