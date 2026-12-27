@@ -1770,6 +1770,23 @@ private fun caseMigratedLongRangeHOFExecution() {
     println((5L downTo 1L).last { it % 2L == 0L })
     println((5L downTo 3L).mapIndexed { index, value -> index + value })
     println((1L..4L).average())
+    println(ULong.MAX_VALUE.toLong())
+    println(Long.MIN_VALUE.toULong())
+    println((Long.MAX_VALUE.toULong() - Long.MIN_VALUE.toULong()) / Long.MAX_VALUE.toULong())
+    for (n in listOf(0, 1, 2, 5, 9, Int.MAX_VALUE)) {
+        println((Long.MAX_VALUE - 4..Long.MAX_VALUE).drop(n))
+        println((Long.MIN_VALUE..Long.MIN_VALUE + 4).drop(n))
+        println((Long.MIN_VALUE + 4 downTo Long.MIN_VALUE step 2).drop(n))
+        println((Long.MAX_VALUE downTo Long.MAX_VALUE - 4 step 2).drop(n))
+        println((Long.MIN_VALUE..Long.MAX_VALUE step Long.MAX_VALUE).drop(n))
+        println((Long.MAX_VALUE downTo Long.MIN_VALUE step Long.MAX_VALUE).drop(n))
+        println((1L..0L).drop(n))
+        println((1L downTo 2L).drop(n))
+        println((0L until 0L).drop(n))
+        println((1L..9L step 3).drop(n))
+    }
+    try { (1L..0L).drop(-1) } catch (e: IllegalArgumentException) { println(e.message) }
+    try { (1L downTo 2L).drop(-1) } catch (e: IllegalArgumentException) { println(e.message) }
 }
 
 private fun caseMigratedUIntRangeMapFilterHOFExecution() {
