@@ -4,6 +4,7 @@
 
 size_t *kswiftk_lean_parser_declaration_identifier_spans(const uint8_t *bytes, size_t count,
                                                         size_t *span_count) {
+    if (span_count == NULL || (count != 0 && bytes == NULL)) return NULL;
     if (!kswiftk_lean_bridge_prepare_thread()) return NULL;
     lean_object *input = kswiftk_lean_bridge_copy_bytes(bytes, count);
     if (input == NULL) return NULL;

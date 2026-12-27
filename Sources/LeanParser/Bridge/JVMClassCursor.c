@@ -23,6 +23,9 @@ lean_object *kswiftk_lean_jvm_class_cursor_position(size_t context, size_t posit
 
 uint64_t kswiftk_lean_parser_scan_jvm_class_cursor(const uint8_t *bytes, size_t size, size_t *position,
                                                   uint8_t width, uint64_t distance) {
+    if (position == NULL || (size != 0 && bytes == NULL)) {
+        return UINT64_MAX;
+    }
     if (!kswiftk_lean_bridge_prepare_thread()) {
         return UINT64_MAX;
     }

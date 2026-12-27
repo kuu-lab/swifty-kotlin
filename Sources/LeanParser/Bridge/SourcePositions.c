@@ -15,6 +15,7 @@ size_t kswiftk_lean_source_read_line_start(size_t context, size_t index) {
 int32_t kswiftk_lean_source_window(const size_t *starts, size_t count, size_t file_size,
                                   intptr_t coordinate, intptr_t character, uint8_t by_line,
                                   size_t *line, size_t *start, size_t *stop) {
+    if (line == NULL || start == NULL || stop == NULL || (count != 0 && starts == NULL)) return 0;
     if (!kswiftk_lean_bridge_prepare_thread()) return 0;
     source_line_index index = {.starts = starts, .count = count};
     lean_object *position = lean_int64_to_int(coordinate);
@@ -23,6 +24,6 @@ int32_t kswiftk_lean_source_window(const size_t *starts, size_t count, size_t fi
     *line = lean_usize_of_nat(lean_ctor_get(window, 0));
     *start = lean_usize_of_nat(lean_ctor_get(window, 1));
     *stop = lean_usize_of_nat(lean_ctor_get(window, 2));
-    lean_dec_ref(window);
+    lean_dec(window);
     return 1;
 }
