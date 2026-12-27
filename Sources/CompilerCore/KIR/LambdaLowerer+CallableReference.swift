@@ -55,8 +55,7 @@ extension LambdaLowerer {
         var body: [KIRInstruction] = [.beginBlock]
         let captureRefs: [KIRExprID]
         if needsHOFWrapper, let closureParam {
-            let closureRef = arena.appendExpr(.symbolRef(closureParam.symbol), type: closureParam.type)
-            body.append(.constValue(result: closureRef, value: .symbolRef(closureParam.symbol)))
+            let closureRef = emitConstant(.symbolRef(closureParam.symbol), type: closureParam.type, arena: arena, into: &body)
             captureRefs = driver.callLowerer.appendCallableCaptureLoads(
                 callableInfo: KIRCallableValueInfo(
                     symbol: callableSymbol,
@@ -72,14 +71,12 @@ extension LambdaLowerer {
             )
         } else {
             captureRefs = captureParams.map { parameter -> KIRExprID in
-                let reference = arena.appendExpr(.symbolRef(parameter.symbol), type: parameter.type)
-                body.append(.constValue(result: reference, value: .symbolRef(parameter.symbol)))
+                let reference = emitConstant(.symbolRef(parameter.symbol), type: parameter.type, arena: arena, into: &body)
                 return reference
             }
         }
         let valueRefs = valueParams.map { parameter -> KIRExprID in
-            let reference = arena.appendExpr(.symbolRef(parameter.symbol), type: parameter.type)
-            body.append(.constValue(result: reference, value: .symbolRef(parameter.symbol)))
+            let reference = emitConstant(.symbolRef(parameter.symbol), type: parameter.type, arena: arena, into: &body)
             return reference
         }
 
@@ -491,17 +488,13 @@ extension LambdaLowerer {
         let interfaceTypeID = RuntimeTypeCheckToken.stableNominalTypeID(
             symbol: interfaceType.classSymbol, sema: sema, interner: interner
         )
-        let interfaceTypeExpr = arena.appendExpr(.intLiteral(interfaceTypeID), type: intType)
-        instructions.append(.constValue(result: interfaceTypeExpr, value: .intLiteral(interfaceTypeID)))
-        let identityTarget = arena.appendExpr(.symbolRef(targetSymbol), type: intType)
-        instructions.append(.constValue(result: identityTarget, value: .symbolRef(targetSymbol)))
+        let interfaceTypeExpr = emitConstant(.intLiteral(interfaceTypeID), type: intType, arena: arena, into: &instructions)
+        let identityTarget = emitConstant(.symbolRef(targetSymbol), type: intType, arena: arena, into: &instructions)
         let capturesExpr = emitIdentityCaptureList(
             captures, sema: sema, arena: arena, interner: interner, instructions: &instructions
         )
-        let arityExpr = arena.appendExpr(.intLiteral(arity), type: intType)
-        instructions.append(.constValue(result: arityExpr, value: .intLiteral(arity)))
-        let flagsExpr = arena.appendExpr(.intLiteral(flags), type: intType)
-        instructions.append(.constValue(result: flagsExpr, value: .intLiteral(flags)))
+        let arityExpr = emitConstant(.intLiteral(arity), type: intType, arena: arena, into: &instructions)
+        let flagsExpr = emitConstant(.intLiteral(flags), type: intType, arena: arena, into: &instructions)
         instructions.append(.call(
             callee: interner.intern("__kk_sam_adapter_set_identity"),
             arguments: [callableExpr, interfaceTypeExpr, identityTarget, capturesExpr, arityExpr, flagsExpr],
@@ -850,8 +843,7 @@ extension LambdaLowerer {
                 args: [],
                 nullability: .nonNull
             )))
-            let receiver = arena.appendExpr(.symbolRef(dispatchReceiverSymbol), type: receiverType)
-            instructions.append(.constValue(result: receiver, value: .symbolRef(dispatchReceiverSymbol)))
+            let receiver = emitConstant(.symbolRef(dispatchReceiverSymbol), type: receiverType, arena: arena, into: &instructions)
             captureArguments.append(receiver)
         }
 
@@ -1376,8 +1368,7 @@ extension LambdaLowerer {
             }
             var body: [KIRInstruction] = [.beginBlock]
             let refs = parameters.map { parameter -> KIRExprID in
-                let ref = arena.appendExpr(.symbolRef(parameter.symbol), type: parameter.type)
-                body.append(.constValue(result: ref, value: .symbolRef(parameter.symbol)))
+                let ref = emitConstant(.symbolRef(parameter.symbol), type: parameter.type, arena: arena, into: &body)
                 return ref
             }
             let arguments = packOrdinaryCallableVarargValues(
@@ -1460,8 +1451,7 @@ extension LambdaLowerer {
         }
 
         let callableType = boundType ?? typeForSymbolReference(callableSymbol, sema: sema)
-        let callableExpr = arena.appendExpr(.symbolRef(callableSymbol), type: callableType)
-        instructions.append(.constValue(result: callableExpr, value: .symbolRef(callableSymbol)))
+        let callableExpr = emitConstant(.symbolRef(callableSymbol), type: callableType, arena: arena, into: &instructions)
         driver.ctx.registerCallableValue(
             callableExpr,
             symbol: callableSymbol,
@@ -2035,28 +2025,23 @@ extension LambdaLowerer {
         ) else { return }
 
         let intType = sema.types.intType
-        let samInterfaceTypeIDExpr = arena.appendExpr(.intLiteral(0), type: intType)
-        instructions.append(.constValue(result: samInterfaceTypeIDExpr, value: .intLiteral(0)))
-        let identityTarget = arena.appendExpr(.symbolRef(identityTargetSymbol), type: intType)
-        instructions.append(.constValue(result: identityTarget, value: .symbolRef(identityTargetSymbol)))
+        let samInterfaceTypeIDExpr = emitConstant(.intLiteral(0), type: intType, arena: arena, into: &instructions)
+        let identityTarget = emitConstant(.symbolRef(identityTargetSymbol), type: intType, arena: arena, into: &instructions)
         let capturesExpr = emitIdentityCaptureList(
             captures, sema: sema, arena: arena, interner: interner, instructions: &instructions
         )
         let arity = Int64(functionType.contextReceivers.count
             + (functionType.receiver == nil ? 0 : 1) + functionType.params.count)
-        let arityExpr = arena.appendExpr(.intLiteral(arity), type: intType)
-        instructions.append(.constValue(result: arityExpr, value: .intLiteral(arity)))
+        let arityExpr = emitConstant(.intLiteral(arity), type: intType, arena: arena, into: &instructions)
 
         let flags = callableModifierFlags(
             initialFlags: functionType.isSuspend ? 1 : 0, targetSymbol: targetSymbol, sema: sema
         )
-        let flagsExpr = arena.appendExpr(.intLiteral(flags), type: intType)
-        instructions.append(.constValue(result: flagsExpr, value: .intLiteral(flags)))
+        let flagsExpr = emitConstant(.intLiteral(flags), type: intType, arena: arena, into: &instructions)
         let returnTypeName = interner.intern(
             sema.types.displayName(of: functionType.returnType, symbols: sema.symbols, interner: interner)
         )
-        let returnTypeExpr = arena.appendExpr(.stringLiteral(returnTypeName), type: sema.types.stringType)
-        instructions.append(.constValue(result: returnTypeExpr, value: .stringLiteral(returnTypeName)))
+        let returnTypeExpr = emitConstant(.stringLiteral(returnTypeName), type: sema.types.stringType, arena: arena, into: &instructions)
         instructions.append(.call(
             callee: interner.intern("__kk_callable_adapter_set_identity"),
             arguments: [
@@ -2122,8 +2107,7 @@ extension LambdaLowerer {
             value: .stringLiteral(returnTypeName)
         ))
 
-        let arityExpr = arena.appendExpr(.intLiteral(arity), type: sema.types.intType)
-        instructions.append(.constValue(result: arityExpr, value: .intLiteral(arity)))
+        let arityExpr = emitConstant(.intLiteral(arity), type: sema.types.intType, arena: arena, into: &instructions)
 
         let tagCallee: String = switch refKind {
         case .functionRef:
@@ -2140,8 +2124,7 @@ extension LambdaLowerer {
             let flags = callableModifierFlags(
                 initialFlags: isSuspendFlag, targetSymbol: targetSymbol, sema: sema
             )
-            let isSuspendExpr = arena.appendExpr(.intLiteral(flags), type: sema.types.intType)
-            instructions.append(.constValue(result: isSuspendExpr, value: .intLiteral(flags)))
+            let isSuspendExpr = emitConstant(.intLiteral(flags), type: sema.types.intType, arena: arena, into: &instructions)
             tagArguments.append(isSuspendExpr)
         }
 
@@ -2324,8 +2307,7 @@ extension LambdaLowerer {
             )
         }
         if boxedCaptures.isEmpty {
-            let result = arena.appendExpr(.null, type: sema.types.nullableAnyType)
-            instructions.append(.constValue(result: result, value: .null))
+            let result = emitConstant(.null, type: sema.types.nullableAnyType, arena: arena, into: &instructions)
             return result
         }
         return makeReflectionArgumentList(
@@ -2362,8 +2344,7 @@ extension LambdaLowerer {
         let identityCallee: String
         if let identityMetadata {
             for value in [identityMetadata.arity, identityMetadata.kind, identityMetadata.flags] {
-                let valueExpr = arena.appendExpr(.intLiteral(value), type: sema.types.intType)
-                instructions.append(.constValue(result: valueExpr, value: .intLiteral(value)))
+                let valueExpr = emitConstant(.intLiteral(value), type: sema.types.intType, arena: arena, into: &instructions)
                 identityArguments.append(valueExpr)
             }
             identityCallee = "__kk_function_value_set_callable_ref_identity"
