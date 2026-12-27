@@ -4165,6 +4165,29 @@ fun trimAround(value: CharSequence): String {
     return value.removeSurrounding("foo").toString()
 }
 
+private class CharBoundaryText(
+    private val value: String,
+    private val trace: StringBuilder,
+    private val mode: Int = 0
+) : CharSequence {
+    private var reads = 0
+    override val length: Int get() {
+        reads++
+        trace.append("length$reads;")
+        if (mode == 1 && reads == 2) return 1
+        if (mode == 2 && reads == 2) error("length-stop")
+        return value.length
+    }
+    override fun get(index: Int): Char {
+        trace.append("get$index;")
+        if (mode == 3) error("get-stop")
+        return value[index]
+    }
+    override fun subSequence(startIndex: Int, endIndex: Int): CharSequence =
+        value.subSequence(startIndex, endIndex)
+    override fun toString(): String = error("render-stop")
+}
+
 private fun caseEdgeKotlinTextRemovePrefixSuffixCharSequenceEdgeCases() {
     val cs: CharSequence = "foofoobarfoo"
 
@@ -4185,6 +4208,33 @@ private fun caseEdgeKotlinTextRemovePrefixSuffixCharSequenceEdgeCases() {
 
     // String argument passed to a CharSequence parameter
     println(trimAround("foofoobarfoo"))
+
+    val trace = StringBuilder()
+    val custom: CharSequence = CharBoundaryText("Ab", trace)
+    println(custom.startsWith('a', ignoreCase = true))
+    println(trace.toString())
+    trace.clear()
+    println(custom.endsWith('B', ignoreCase = false))
+    println(trace.toString())
+    trace.clear()
+    val empty: CharSequence = CharBoundaryText("", trace)
+    println(empty.startsWith('a'))
+    println(empty.endsWith('a'))
+    println(trace.toString())
+    trace.clear()
+    val drift: CharSequence = CharBoundaryText("ab", trace, 1)
+    println(drift.endsWith('a'))
+    println(trace.toString())
+    trace.clear()
+    val lengthFailure: CharSequence = CharBoundaryText("ab", trace, 2)
+    try { println(lengthFailure.endsWith('b')) }
+    catch (e: IllegalStateException) { println(e.message) }
+    println(trace.toString())
+    trace.clear()
+    val getFailure: CharSequence = CharBoundaryText("ab", trace, 3)
+    try { println(getFailure.startsWith('a')) }
+    catch (e: IllegalStateException) { println(e.message) }
+    println(trace.toString())
 }
 
 fun String.findDelimiter(delimiter: String): Int = indexOf(delimiter)
