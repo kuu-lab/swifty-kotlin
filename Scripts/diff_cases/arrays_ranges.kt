@@ -2634,6 +2634,20 @@ private fun caseIntRangeAndProgressionIterableMembers() {
     println(p.partition { it % 2 == 0 })
     println(r.takeWhile { it < 4 })
     println(p.dropWhile { it < 5 })
+    for (n in listOf(0, 1, 2, 5, 9, Int.MAX_VALUE)) {
+        println((Int.MAX_VALUE - 4..Int.MAX_VALUE).drop(n))
+        println((Int.MIN_VALUE..Int.MIN_VALUE + 4).drop(n))
+        println((Int.MIN_VALUE + 4 downTo Int.MIN_VALUE step 2).drop(n))
+        println((Int.MAX_VALUE downTo Int.MAX_VALUE - 4 step 2).drop(n))
+        println((Int.MIN_VALUE..Int.MAX_VALUE step Int.MAX_VALUE).drop(n))
+        println((Int.MAX_VALUE downTo Int.MIN_VALUE step Int.MAX_VALUE).drop(n))
+        println((1..0).drop(n))
+        println((1 downTo 2).drop(n))
+        println((0 until 0).drop(n))
+        println((1..9 step 3).drop(n))
+    }
+    try { (1..0).drop(-1) } catch (e: IllegalArgumentException) { println(e.message) }
+    try { (1 downTo 2).drop(-1) } catch (e: IllegalArgumentException) { println(e.message) }
     println(r.distinct())
     println(p.sortedDescending())
     println(r.flatMap { listOf(it, -it) })
