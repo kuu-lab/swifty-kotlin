@@ -508,23 +508,16 @@ extension CallTypeChecker {
         if case .typeParam = sema.types.kind(of: declared) {
             return true
         }
-        func typeArgumentLikeMatch(actual: TypeID?, declared: TypeID?) -> Bool {
-            switch (actual, declared) {
-            case let (actual?, declared?):
-                let actualNonNull = sema.types.makeNonNullable(actual)
-                let declaredNonNull = sema.types.makeNonNullable(declared)
-                if sema.types.isSubtype(actualNonNull, declaredNonNull) {
-                    return true
-                }
-                if case .typeParam = sema.types.kind(of: declaredNonNull) {
-                    return true
-                }
-                return false
-            case (nil, nil):
+        func typeArgumentLikeMatch(actual: TypeID, declared: TypeID) -> Bool {
+            let actualNonNull = sema.types.makeNonNullable(actual)
+            let declaredNonNull = sema.types.makeNonNullable(declared)
+            if sema.types.isSubtype(actualNonNull, declaredNonNull) {
                 return true
-            default:
-                return false
             }
+            if case .typeParam = sema.types.kind(of: declaredNonNull) {
+                return true
+            }
+            return false
         }
         func containsTypeParam(_ t: TypeID) -> Bool {
             let nonNull = sema.types.makeNonNullable(t)
@@ -540,6 +533,16 @@ extension CallTypeChecker {
                 })
             }
             return false
+        }
+        func hasTypeParameterArgument(_ arguments: [TypeArg]) -> Bool {
+            arguments.contains { arg in
+                switch arg {
+                case let .invariant(t), let .out(t), let .in(t):
+                    return containsTypeParam(t)
+                case .star:
+                    return false
+                }
+            }
         }
         if case let .functionType(declaredFn) = sema.types.kind(of: declared),
            case let .functionType(actualFn) = sema.types.kind(of: actual)
@@ -580,28 +583,14 @@ extension CallTypeChecker {
            case let .classType(actualCt) = sema.types.kind(of: actual),
            actualCt.classSymbol != declaredCt.classSymbol,
            sema.types.isNominalSubtypeSymbol(actualCt.classSymbol, of: declaredCt.classSymbol),
-           declaredCt.args.contains(where: { arg in
-               switch arg {
-               case let .invariant(t), let .out(t), let .in(t):
-                   return containsTypeParam(t)
-               case .star:
-                   return false
-               }
-           })
+           hasTypeParameterArgument(declaredCt.args)
         {
             return true
         }
         if case let .classType(declaredCt) = sema.types.kind(of: declared),
            case let .classType(actualCt) = sema.types.kind(of: actual),
            actualCt.classSymbol == declaredCt.classSymbol,
-           declaredCt.args.contains(where: { arg in
-               switch arg {
-               case let .invariant(t), let .out(t), let .in(t):
-                   return containsTypeParam(t)
-               case .star:
-                   return false
-               }
-           })
+           hasTypeParameterArgument(declaredCt.args)
         {
             return true
         }

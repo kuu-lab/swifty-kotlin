@@ -266,6 +266,45 @@ struct StructuredProjectedExtensionReceiverTests {
     }
 
     @Test
+    func syntheticReceiverMatchingKeepsConcreteAndGenericArgumentsDistinct() {
+        let fixture = makeTypeCheckFixture()
+        let types = fixture.types
+        func symbol(_ name: String, kind: SymbolKind) -> SymbolID {
+            let interned = fixture.interner.intern(name)
+            return fixture.symbols.define(
+                kind: kind, name: interned, fqName: [interned], declSite: nil, visibility: .public
+            )
+        }
+        let t = types.make(.typeParam(TypeParamType(symbol: symbol("T", kind: .typeParameter))))
+        let base = symbol("Base", kind: .class)
+        let derived = symbol("Derived", kind: .class)
+        let unrelated = symbol("Unrelated", kind: .class)
+        types.setNominalDirectSupertypes([base], for: derived)
+        func nominal(_ symbol: SymbolID, _ argument: TypeID) -> TypeID {
+            types.make(.classType(ClassType(classSymbol: symbol, args: [.invariant(argument)])))
+        }
+        func function(_ parameter: TypeID, _ result: TypeID) -> TypeID {
+            types.make(.functionType(FunctionType(params: [parameter], returnType: result)))
+        }
+        func kClass(_ argument: TypeID) -> TypeID {
+            types.make(.kClassType(KClassType(argument: argument)))
+        }
+        func matches(_ actual: TypeID, _ declared: TypeID) -> Bool {
+            fixture.driver.callChecker.extensionSyntheticFallbackReceiverMatches(
+                callSiteReceiver: actual, declaredReceiver: declared, sema: fixture.sema
+            )
+        }
+
+        #expect(matches(nominal(base, types.intType), nominal(base, t)))
+        #expect(matches(nominal(derived, types.intType), nominal(base, t)))
+        #expect(!matches(nominal(unrelated, types.intType), nominal(base, t)))
+        #expect(matches(function(types.stringType, types.intType), function(t, t)))
+        #expect(!matches(function(types.stringType, types.intType), function(types.stringType, types.stringType)))
+        #expect(matches(kClass(types.intType), kClass(t)))
+        #expect(!matches(kClass(types.intType), kClass(types.stringType)))
+    }
+
+    @Test
     func ordinaryAndExplicitlyProjectedReceiversStillResolve() throws {
         let ctx = makeContextFromSource(Self.declarations + "\n" + """
         fun <T> ordinary(cell: Cell<Pack<T>>): T = cell.read()
