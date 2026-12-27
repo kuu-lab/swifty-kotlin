@@ -142,6 +142,38 @@ class InventoryTests(unittest.TestCase):
         for incomplete in ('"unfinished', '##"unfinished#', '/* nested /* unfinished'):
             self.assertEqual(swift_mask(prefix + incomplete), prefix + " " * len(incomplete))
 
+    def test_direct_test_tag_matches_full_prefix_for_unusual_lines(self):
+        import itertools
+        import re
+        from inventory_executable_tests import has_direct_test_tag
+
+        lines = ("", " ", "\t", "@Test", " @Test ", "@Test(arguments: [0])",
+                 "x @Test", "// @Test", "@Test\r", "\r", "🚋 @Test", "\v", "\u2028")
+        pattern = re.compile(r"(?m)^[ \t]*@Test[ \t]*(?:\n[ \t]*)?\Z")
+        for a, b, c in itertools.product(lines, repeat=3):
+            source = "\n".join((a, b, c)) + "func example()"
+            for start in range(len(source) + 1):
+                self.assertEqual(has_direct_test_tag(source, start),
+                                 pattern.search(source[:start]) is not None,
+                                 (source, start))
+
+    def test_narrow_tag_search_reads_only_adjacent_lines(self):
+        import re
+        from inventory_executable_tests import narrow_source
+
+        method = '''func example() throws { try assertKotlinOutput("""
+fun main() { println(42) }
+""", moduleName: "Example", expected: "42\\n") }'''
+        source = ("irrelevant line\n" * 1000) + "@Test\n" + method
+        start = len(source) - len(method)
+        with patch("inventory_executable_tests.re.search", wraps=re.search) as search:
+            result = narrow_source(ROOT, source, start, method, lambda _: None)
+        self.assertIsNotNone(result)
+        self.assertEqual(result["module_name"], "Example")
+        tag_searches = [call.args[1] for call in search.call_args_list
+                        if isinstance(call.args[0], str) and call.args[0].startswith("(?m)^") and "@Test" in call.args[0]]
+        self.assertEqual(tag_searches, ["@Test\n"])
+
     def test_snapshot_and_narrow_cases(self):
         original = self.audit()
         self.write(ROOT, "worktree changed but not committed")
