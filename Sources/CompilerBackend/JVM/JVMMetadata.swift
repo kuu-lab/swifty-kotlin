@@ -178,7 +178,19 @@ enum JVMMetadata {
         }
         func contract(_ function: JVMFunction) -> Data? {
             var result = Proto()
-            for planned in jvmMetadataContractEffects(for: function) {
+            for planned in jvmMetadataContractEffects(
+                callsInPlaceEffects: function.callsInPlaceEffects,
+                parameterCount: function.parameterNames.count,
+                normalReturnConditionParameter: function.normalReturnConditionParameter,
+                invocation: { kind in
+                    switch kind {
+                    case .unknown: .unknown
+                    case .atMostOnce: .atMostOnce
+                    case .exactlyOnce: .exactlyOnce
+                    case .atLeastOnce: .atLeastOnce
+                    }
+                }
+            ) {
                 var effect = Proto()
                 switch planned {
                 case let .normalReturn(parameter):

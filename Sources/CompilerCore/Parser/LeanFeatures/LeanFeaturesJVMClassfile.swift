@@ -282,20 +282,27 @@ package enum JVMMetadataContractEffect: Equatable {
     case callsInPlace(parameterReference: Int, invocation: Int)
 }
 
-package func jvmMetadataContractEffects(for function: JVMFunction) -> [JVMMetadataContractEffect] {
-    let calls = function.callsInPlaceEffects.flatMap { parameter, kind -> [UInt64] in
-        let tag: UInt64 = switch kind {
-        case .unknown: 0
-        case .atMostOnce: 1
-        case .exactlyOnce: 2
-        case .atLeastOnce: 3
-        }
+package enum JVMMetadataContractInvocation: UInt64 {
+    case unknown = 0
+    case atMostOnce = 1
+    case exactlyOnce = 2
+    case atLeastOnce = 3
+}
+
+package func jvmMetadataContractEffects<Kind>(
+    callsInPlaceEffects: [Int: Kind],
+    parameterCount: @autoclosure () -> Int,
+    normalReturnConditionParameter: @autoclosure () -> Int?,
+    invocation: (Kind) -> JVMMetadataContractInvocation
+) -> [JVMMetadataContractEffect] {
+    let calls = callsInPlaceEffects.flatMap { parameter, kind -> [UInt64] in
+        let tag = invocation(kind).rawValue
         return [UInt64(parameter), tag]
     }
     let input = JVMMetadataContractInput(
         calls: calls,
-        parameterCount: UInt64(function.parameterNames.count),
-        condition: function.normalReturnConditionParameter.flatMap(UInt64.init(exactly:)) ?? .max
+        parameterCount: UInt64(parameterCount()),
+        condition: normalReturnConditionParameter().flatMap(UInt64.init(exactly:)) ?? .max
     )
     // Each pair is a one-based parameter reference and an invocation ordinal.
     // Tag 3 marks the parameter in a normal-return implication.
