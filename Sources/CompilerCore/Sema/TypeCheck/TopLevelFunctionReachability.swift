@@ -126,7 +126,7 @@ enum TopLevelFunctionReachability {
             }
         }
         if start != bytes.endIndex {
-            result.insert(String(decoding: bytes[start ...], as: UTF8.self))
+            result.insert(String(decoding: bytes[start ..< bytes.endIndex], as: UTF8.self))
         }
         return result
     }
