@@ -96,17 +96,53 @@ struct RuntimeRangeStepTests {
         // (Int.min..Int.max) step 2 should not trap
         let range = kk_op_rangeTo(Int.min, Int.max)
         let stepped = __kk_op_step(range, 2, nil)
-        // Should not crash; just verify we get a valid range back
-        _ = kk_range_first(stepped)
-        _ = kk_range_last(stepped)
+        #expect(kk_range_first(stepped) == Int.min)
+        #expect(kk_range_last(stepped) == Int.max - 1)
+        #expect(kk_range_step(stepped) == 2)
+        let widestStep = __kk_op_step(range, Int.max, nil)
+        #expect(kk_range_first(widestStep) == Int.min)
+        #expect(kk_range_last(widestStep) == Int.max - 1)
+        #expect(kk_range_step(widestStep) == Int.max)
     }
 
     @Test func testExtremeRangeDownToDoesNotTrap() {
         // (Int.max downTo Int.min) step 2 should not trap
         let range = __kk_op_downTo(Int.max, Int.min)
         let stepped = __kk_op_step(range, 2, nil)
-        _ = kk_range_first(stepped)
-        _ = kk_range_last(stepped)
+        #expect(kk_range_first(stepped) == Int.max)
+        #expect(kk_range_last(stepped) == Int.min + 1)
+        #expect(kk_range_step(stepped) == -2)
+        let widestStep = __kk_op_step(range, Int.max, nil)
+        #expect(kk_range_first(widestStep) == Int.max)
+        #expect(kk_range_last(widestStep) == Int.min + 1)
+        #expect(kk_range_step(widestStep) == -Int.max)
+    }
+
+    @Test func testStepPreservesZeroOriginalStepAndInvalidHandleIdentity() throws {
+        let raw = registerRuntimeObject(RuntimeRangeBox(
+            first: 8, last: 2, step: 0, kind: .longRange
+        ))
+        var thrown = 0
+        let stepped = __kk_op_step(raw, Int.max, &thrown)
+        #expect(thrown == 0)
+        #expect(stepped != raw)
+        let result = try #require(runtimeRangeBox(from: stepped))
+        #expect(result.first == 8)
+        #expect(result.last == 2)
+        #expect(result.step == 0)
+        #expect(result.kind == .longProgression)
+
+        for invalid in [0, -1, Int.min] {
+            thrown = 0
+            #expect(__kk_op_step(raw, invalid, &thrown) == raw)
+            #expect(thrown != 0)
+        }
+
+        thrown = 17
+        #expect(__kk_op_step(0, 1, &thrown) == 0)
+        #expect(thrown == 0)
+        #expect(__kk_op_step(0, 0, &thrown) == 0)
+        #expect(thrown != 0)
     }
 
     @Test func testStepSingleElementRange() {
