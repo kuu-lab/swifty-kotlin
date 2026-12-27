@@ -650,11 +650,12 @@ public inline fun <T> Iterable<T>.singleOrNull(predicate: (T) -> Boolean): T? {
 }
 
 public fun <T> Iterable<T>.any(): Boolean {
-    for (element in this) return true
-    return false
+    if (this is Collection<*>) return !(this as Collection<*>).isEmpty()
+    return iterator().hasNext()
 }
 
 public inline fun <T> Iterable<T>.any(predicate: (T) -> Boolean): Boolean {
+    if (this is Collection<*> && (this as Collection<*>).isEmpty()) return false
     for (element in this) {
         if (predicate(element)) return true
     }
@@ -662,6 +663,7 @@ public inline fun <T> Iterable<T>.any(predicate: (T) -> Boolean): Boolean {
 }
 
 public inline fun <T> Iterable<T>.all(predicate: (T) -> Boolean): Boolean {
+    if (this is Collection<*> && (this as Collection<*>).isEmpty()) return true
     for (element in this) {
         if (!predicate(element)) return false
     }
