@@ -235,6 +235,13 @@ def compare(baseline_path, candidate_path):
     check(resolved_serial != resolved_capped, f"reused phase log path: {resolved_capped}")
     check(not serial_log.samefile(capped_log),
           f"reused phase log file/directory identity: {resolved_capped}")
+    # Match the recorder's explicit Native backend guard. Validate only after
+    # every previous check so malformed receipts retain their original errors.
+    for receipt in (baseline, candidate):
+        target = receipt["target"]
+        check(isinstance(target, str)
+              and not any(name in target.lower() for name in ("wasm", "jvm")),
+              "invalid producer Native target")
     return report
 
 

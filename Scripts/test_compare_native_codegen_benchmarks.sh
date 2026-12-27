@@ -278,6 +278,45 @@ write(before, baseline, summary(9000))
 write(after, candidate, summary(7000))
 print("PASS producer optimization/boolean control contract")
 
+# The Native recorder refuses non-Native targets before invoking the producer.
+# Even if every supplied target and argv field agrees, the pair cannot be valid.
+def with_target(receipt, target):
+    value = copy.deepcopy(receipt)
+    value["target"] = target
+    index = value["argv"].index("--stdlib-only")
+    value["argv"][index:index] = ["--target", target]
+    return value
+
+for target in ("wasm32-unknown-wasi", "wasm32-unknown-js", "WASM64-unknown-WASI", "jvm", 7):
+    write(before, with_target(baseline, target), summary(9000))
+    write(after, with_target(candidate, target), summary(7000))
+    rejected = run()
+    assert rejected.returncode == 1 and not rejected.stdout, (target, rejected)
+    assert "invalid producer Native target" in rejected.stderr, (target, rejected.stderr)
+    assert "Traceback" not in rejected.stderr
+# Retain the earlier physical log identity and receipt finalization diagnostics.
+write(before, with_target(baseline, "jvm"), summary(9000))
+write(after, with_target(candidate, "jvm"), summary(7000))
+capped_log.unlink()
+os.link(serial_log, capped_log)
+rejected = run()
+assert rejected.returncode != 0 and "reused phase log file/directory identity" in rejected.stderr
+capped_log.unlink()
+write(after, with_target(candidate, "jvm"), summary(7000))
+write(before, dict(with_target(baseline, "jvm"), receipt_stage="started"), summary(9000))
+rejected = run()
+assert rejected.returncode != 0 and "incomplete or changed-input producer receipt" in rejected.stderr
+for target in ("x86_64-unknown-linux-gnu", "arm64-apple-macosx"):
+    write(before, with_target(baseline, target), summary(9000))
+    write(after, with_target(candidate, target), summary(7000))
+    accepted = run()
+    assert accepted.returncode == 0 and json.loads(accepted.stdout) == report, accepted.stderr
+write(before, baseline, summary(9000))
+write(after, candidate, summary(7000))
+accepted = run()
+assert accepted.returncode == 0 and json.loads(accepted.stdout) == report, accepted.stderr
+print("PASS producer Native target contract and earlier diagnostic precedence")
+
 # If a contradictory receipt also violates an existing checker, retain
 # that earlier diagnostic rather than moving the new guard ahead of it.
 first = dict(baseline, wall_seconds=1e-300, receipt_stage="started")

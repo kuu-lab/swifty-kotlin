@@ -141,6 +141,28 @@ for path, raw in originals.items():
 accepted = invoke()
 assert accepted.returncode == 0 and json.loads(accepted.stdout) == r, accepted.stderr
 
+# A consistent target/argv contradiction is still not a Native producer.
+for target in ("wasm32-unknown-wasi", "wasm32-unknown-js", "WASM64-unknown-WASI", "jvm", 7,
+               "x86_64-unknown-linux-gnu", "arm64-apple-macosx"):
+    for path, raw in originals.items():
+        data = json.loads(raw)
+        data["target"] = target
+        index = data["argv"].index("--stdlib-only")
+        data["argv"][index:index] = ["--target", target]
+        path.write_text(json.dumps(data))
+    if target in ("x86_64-unknown-linux-gnu", "arm64-apple-macosx"):
+        valid = invoke()
+        assert valid.returncode == 0, valid.stderr
+        report = json.loads(valid.stdout)
+        assert report["pairs"] == r["pairs"] and report["process"] == r["process"]
+        assert report["top_level_phase_seconds"] == r["top_level_phase_seconds"]
+    else:
+        reject("non-Native or non-string producer target", expected="invalid producer Native target")
+for path, raw in originals.items():
+    path.write_bytes(raw)
+accepted = invoke()
+assert accepted.returncode == 0 and json.loads(accepted.stdout) == r, accepted.stderr
+
 reject("declared nonalternation", [(pairs[0][0], *pairs[0][1:]), (pairs[0][0], *pairs[1][1:]), pairs[2]], "alternating")
 reject("invalid declared order", [("unknown", *pairs[0][1:]),*pairs[1:]],"invalid declared")
 reject("duplicate receipt", [pairs[0],pairs[1],("serial-first",pairs[0][1],pairs[2][2])], "reused receipt")
