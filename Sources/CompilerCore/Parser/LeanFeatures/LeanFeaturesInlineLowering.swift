@@ -18,12 +18,11 @@ extension LeanParser {
 
 extension LeanParser {
     /// Runs the Lean inline control-flow body scan.
-    /// Input words: `[count, flags, word...]`; returns the consumed count.
-    static func inlineBodyScan(_ input: [UInt64]) -> UInt64? {
-        guard input.count >= 2 else { return nil }
+    /// Returns the consumed count.
+    static func inlineBodyScan(words: [UInt64], flags: UInt64) -> UInt64? {
         return runScan(InlineBodyScanInput(
-            words: Array(input.dropFirst(2)),
-            flags: input[1]
+            words: words,
+            flags: flags
         ))?.consumed
     }
 }
