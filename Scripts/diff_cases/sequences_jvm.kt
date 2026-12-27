@@ -1627,6 +1627,25 @@ private fun caseSequenceFilterDestinations() {
     val necessary = mutableListOf<Any>(0)
     val nonnull = source.asSequence().filterNotNullTo(necessary)
     println("nonnull=$necessary:${nonnull === necessary}")
+    val marker = Any()
+    for (fail in listOf(false, true)) {
+        val events = mutableListOf<String>()
+        val values = arrayOf<Any?>(marker, null, Long.MIN_VALUE, "stop", "tail")
+        val input: Sequence<Any?> = sequenceNaturalSortedTrace(values, events)
+        val stored = mutableListOf<Any>()
+        val output: MutableList<Any> = object : MutableList<Any> by stored {
+            override fun add(element: Any): Boolean {
+                events.add(if (element === marker) "add:marker" else "add:$element")
+                if (fail && element == "stop") error("add")
+                return stored.add(element)
+            }
+        }
+        try {
+            val answer = input.filterNotNullTo<MutableList<Any>, Any>(output)
+            println(answer === output)
+        } catch (e: IllegalStateException) { println(e.message) }
+        println("${stored[0] === marker}:${stored.size}:${stored[1]}:$events")
+    }
     val empty = emptySequence<Int>()
     println("empty=${empty.filterTo(dest) { error("unexpected") } === dest}:$dest")
     val escape = mutableListOf<Int>()
