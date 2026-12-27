@@ -183,56 +183,42 @@ public final class DiagnosticEngine: @unchecked Sendable {
         )
     }
 
-    public func error(
-        _ code: String, _ message: String, range: SourceRange?, codeActions: [DiagnosticCodeAction] = []
+    private func emit(
+        _ severity: DiagnosticSeverity, _ code: String, _ message: String,
+        range: SourceRange?, codeActions: [DiagnosticCodeAction]
     ) {
         emit(Diagnostic(
-            severity: .error,
+            severity: severity,
             code: code,
             message: message,
             primaryRange: range,
             secondaryRanges: [],
             codeActions: codeActions
         ))
+    }
+
+    public func error(
+        _ code: String, _ message: String, range: SourceRange?, codeActions: [DiagnosticCodeAction] = []
+    ) {
+        emit(.error, code, message, range: range, codeActions: codeActions)
     }
 
     public func warning(
         _ code: String, _ message: String, range: SourceRange?, codeActions: [DiagnosticCodeAction] = []
     ) {
-        emit(Diagnostic(
-            severity: .warning,
-            code: code,
-            message: message,
-            primaryRange: range,
-            secondaryRanges: [],
-            codeActions: codeActions
-        ))
+        emit(.warning, code, message, range: range, codeActions: codeActions)
     }
 
     public func note(
         _ code: String, _ message: String, range: SourceRange?, codeActions: [DiagnosticCodeAction] = []
     ) {
-        emit(Diagnostic(
-            severity: .note,
-            code: code,
-            message: message,
-            primaryRange: range,
-            secondaryRanges: [],
-            codeActions: codeActions
-        ))
+        emit(.note, code, message, range: range, codeActions: codeActions)
     }
 
     public func info(
         _ code: String, _ message: String, range: SourceRange?, codeActions: [DiagnosticCodeAction] = []
     ) {
-        emit(Diagnostic(
-            severity: .info,
-            code: code,
-            message: message,
-            primaryRange: range,
-            secondaryRanges: [],
-            codeActions: codeActions
-        ))
+        emit(.info, code, message, range: range, codeActions: codeActions)
     }
 
     public var hasError: Bool { hasDiagnostic { $0.severity == .error } }
