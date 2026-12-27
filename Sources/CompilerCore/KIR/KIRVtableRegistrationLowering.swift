@@ -1204,32 +1204,25 @@ func itableBridgeSymbolForMethod(
     }
     let needsErasedValueReturnBoxing = isErasedValueSlot(interfaceSig.returnType)
         && hasBoxableValueRepresentation(implementationReturnType)
-    let needsErasedValueReturnUnboxing: Bool = {
-        guard isErasedValueSlot(implementationReturnType),
-              case .primitive(_, .nonNull) = sema.types.kind(of: interfaceSig.returnType)
+    func isErasedToNonNullPrimitive(erased: TypeID, primitive: TypeID) -> Bool {
+        guard isErasedValueSlot(erased),
+              case .primitive(_, .nonNull) = sema.types.kind(of: primitive)
         else {
             return false
         }
         return true
-    }()
+    }
+    let needsErasedValueReturnUnboxing = isErasedToNonNullPrimitive(
+        erased: implementationReturnType, primitive: interfaceSig.returnType
+    )
     if needsErasedValueReturnBoxing || needsErasedValueReturnUnboxing {
         needsBridge = true
     }
     func needsErasedValueParamUnboxing(implType: TypeID, ifaceType: TypeID) -> Bool {
-        guard isErasedValueSlot(ifaceType),
-              case .primitive(_, .nonNull) = sema.types.kind(of: implType)
-        else {
-            return false
-        }
-        return true
+        isErasedToNonNullPrimitive(erased: ifaceType, primitive: implType)
     }
     func needsErasedValueParamBoxing(implType: TypeID, ifaceType: TypeID) -> Bool {
-        guard isErasedValueSlot(implType),
-              case .primitive(_, .nonNull) = sema.types.kind(of: ifaceType)
-        else {
-            return false
-        }
-        return true
+        isErasedToNonNullPrimitive(erased: implType, primitive: ifaceType)
     }
     func needsErasedValueParamAdaptation(implType: TypeID, ifaceType: TypeID) -> Bool {
         needsErasedValueParamUnboxing(implType: implType, ifaceType: ifaceType)
@@ -1242,18 +1235,18 @@ func itableBridgeSymbolForMethod(
     // passed straight through would be boxed a second time. Itable dispatch
     // always hands over the box, so the bridge unboxes it (`kk_unbox_int`
     // passes a raw ordinal through unchanged) before forwarding.
-    let needsEnumReceiverUnboxing: Bool = {
+    let enumReceiverTypeToUnbox: TypeID? = {
         guard let interfaceReceiver,
               let implReceiver = implementationParamTypes.first,
               implReceiver != interfaceReceiver,
               case let .classType(receiverClass) = sema.types.kind(of: implReceiver),
               sema.symbols.symbol(receiverClass.classSymbol)?.kind == .enumClass
         else {
-            return false
+            return nil
         }
-        return true
+        return implReceiver
     }()
-    if needsEnumReceiverUnboxing {
+    if enumReceiverTypeToUnbox != nil {
         needsBridge = true
     }
     if !needsBridge {
@@ -1380,7 +1373,7 @@ func itableBridgeSymbolForMethod(
         body.append(.label(continueLabel))
         forwardedArgExprs[index] = checked
     }
-    if needsEnumReceiverUnboxing, let implReceiver = implementationParamTypes.first {
+    if let implReceiver = enumReceiverTypeToUnbox {
         let ordinal = arena.appendTemporary(type: implReceiver)
         body.append(.call(
             callee: ABILoweringPass.primitiveUnboxingCallee(for: .int, interner: interner),
@@ -1475,18 +1468,13 @@ func itableBridgeSymbolForMethod(
     body.append(.returnValue(bridgeResult))
     if let barrierFailLabel, let barrierDefault {
         body.append(.label(barrierFailLabel))
-        let defaultExpr: KIRExprID
-        switch barrierDefault {
-        case .booleanFalse:
-            defaultExpr = arena.appendExpr(.boolLiteral(false), type: interfaceSig.returnType)
-            body.append(.constValue(result: defaultExpr, value: .boolLiteral(false)))
-        case .indexNegativeOne:
-            defaultExpr = arena.appendExpr(.intLiteral(-1), type: interfaceSig.returnType)
-            body.append(.constValue(result: defaultExpr, value: .intLiteral(-1)))
-        case .nullValue:
-            defaultExpr = arena.appendExpr(.null, type: interfaceSig.returnType)
-            body.append(.constValue(result: defaultExpr, value: .null))
+        let literal: KIRExprKind = switch barrierDefault {
+        case .booleanFalse: .boolLiteral(false)
+        case .indexNegativeOne: .intLiteral(-1)
+        case .nullValue: .null
         }
+        let defaultExpr = arena.appendExpr(literal, type: interfaceSig.returnType)
+        body.append(.constValue(result: defaultExpr, value: literal))
         body.append(.returnValue(defaultExpr))
     }
     body.append(.endBlock)
