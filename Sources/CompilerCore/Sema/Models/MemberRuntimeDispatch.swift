@@ -296,36 +296,25 @@ enum MemberRuntimeDispatch {
         return LeanParser.stringRuntimeCall(memberName: key.memberName, arity: key.arity)
     }
 
-    static func rangeFirstLastPropertyLinkName(kind: MemberDispatchReceiverKind, wantLast: Bool) -> String {
-        rangeFirstLastLinkName(kind: kind, wantLast: wantLast, orThrow: false)
-    }
-
-    static func rangeFirstLastOrThrowLinkName(kind: MemberDispatchReceiverKind, wantLast: Bool) -> String {
-        rangeFirstLastLinkName(kind: kind, wantLast: wantLast, orThrow: true)
-    }
-
-    private static func rangeFirstLastLinkName(
-        kind: MemberDispatchReceiverKind,
-        wantLast: Bool,
-        orThrow: Bool
-    ) -> String {
-        let member = wantLast ? "last" : "first"
-        if orThrow {
-            if kind.isULongRangeLike {
-                return "__kk_ulong_range_\(member)_orThrow"
-            }
-            if kind.isUIntRangeLike {
-                return "__kk_uint_range_\(member)_orThrow"
-            }
-            return "__kk_range_\(member)_orThrow"
-        }
+    static func rangeFirstLastPropertyLinkName(wantLast: Bool) -> String {
         // KSP-1523/KSP-1524: the non-throwing property getter has no
         // dedicated `__kk_uint_range_first`/`__kk_ulong_range_first` (or `_last`)
         // entry point — both UInt and ULong share the common `__kk_range_*`
         // bridge with signed ranges. The raw bits stored in the box are
         // reinterpreted by the caller, so no unsigned-specific comparison is
         // needed for a plain getter (unlike `contains`, which does need one).
-        return "__kk_range_\(member)"
+        wantLast ? "__kk_range_last" : "__kk_range_first"
+    }
+
+    static func rangeFirstLastOrThrowLinkName(kind: MemberDispatchReceiverKind, wantLast: Bool) -> String {
+        let member = wantLast ? "last" : "first"
+        if kind.isULongRangeLike {
+            return "__kk_ulong_range_\(member)_orThrow"
+        }
+        if kind.isUIntRangeLike {
+            return "__kk_uint_range_\(member)_orThrow"
+        }
+        return "__kk_range_\(member)_orThrow"
     }
 
     private static func stdlibSurfaceOwnerKind(

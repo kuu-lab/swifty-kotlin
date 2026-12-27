@@ -1861,6 +1861,10 @@ private fun caseMigratedRangePropertyReadsAndExplicitExtremaHaveDistinctSemantic
     println(ulongs.step)
     println(longs.first())
     println(chars.last())
+    println("${longs.first}:${longs.last}")
+    println("${chars.first}:${chars.last}")
+    println("${uints.first}:${uints.first()}:${uints.last}:${uints.last()}")
+    println("${ulongRange.first}:${ulongRange.first()}:${ulongRange.last}:${ulongRange.last()}")
 
     val empty: IntProgression = 1 downTo 2
     printFailure { println(empty.first()) }
