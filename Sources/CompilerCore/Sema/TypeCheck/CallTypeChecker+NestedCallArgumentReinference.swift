@@ -429,16 +429,16 @@ extension CallTypeChecker {
                 || typeContainsLeakedTypeParameterArgument(argumentType, sema: ctx.sema)
         })
         let distinctExpectationIndices = Set(nestedArgumentIndices.filter { index in
-            var distinctTypes: [TypeID] = []
+            var firstType: TypeID?
             for candidate in candidates {
-                guard let type = expectedTypesByCandidate[candidate]?[index],
-                      !distinctTypes.contains(type)
-                else {
-                    continue
+                guard let type = expectedTypesByCandidate[candidate]?[index] else { continue }
+                if let firstType {
+                    if firstType != type { return true }
+                } else {
+                    firstType = type
                 }
-                distinctTypes.append(type)
             }
-            return distinctTypes.count > 1
+            return false
         })
         // A nested call can also *resolve too loosely*: `compareBy { -it }`'s
         // selector is the only use of its `T`, so with no expected type the
@@ -707,32 +707,41 @@ extension CallTypeChecker {
             substitution: partialSubstitution,
             typeVarBySymbol: typeVarBySymbol
         )
+        func combinedUpperBounds(of parameter: SymbolID, at index: Int) -> [TypeID] {
+            let signatureBounds = index < signature.typeParameterUpperBoundsList.count
+                ? signature.typeParameterUpperBoundsList[index]
+                : []
+            let symbolBounds = sema.symbols.typeParameterUpperBounds(for: parameter)
+                .filter { !signatureBounds.contains($0) }
+            return signatureBounds + symbolBounds
+        }
+        func closedSubstitutedBound(_ upperBound: TypeID) -> TypeID? {
+            let substitutedBound = sema.types.substituteTypeParameters(
+                in: upperBound,
+                substitution: partialSubstitution,
+                typeVarBySymbol: typeVarBySymbol
+            )
+            guard !ctx.resolver.containsTypeVariable(
+                substitutedBound,
+                typeVarBySymbol: typeVarBySymbol,
+                typeSystem: sema.types
+            ) else { return nil }
+            return substitutedBound
+        }
         if isReinferableLinkedHashMapConstructor(argumentExpr, ctx: ctx),
            case let .typeParam(parameterTypeParam) = sema.types.kind(of: parameterType),
            let typeParameterIndex = signature.typeParameterSymbols.firstIndex(of: parameterTypeParam.symbol)
         {
-            let signatureBounds = typeParameterIndex < signature.typeParameterUpperBoundsList.count
-                ? signature.typeParameterUpperBoundsList[typeParameterIndex]
-                : []
-            let symbolBounds = sema.symbols.typeParameterUpperBounds(for: parameterTypeParam.symbol)
-                .filter { !signatureBounds.contains($0) }
-            for upperBound in signatureBounds + symbolBounds {
-                let substitutedBound = sema.types.substituteTypeParameters(
-                    in: upperBound,
-                    substitution: partialSubstitution,
-                    typeVarBySymbol: typeVarBySymbol
-                )
-                guard !ctx.resolver.containsTypeVariable(
-                    substitutedBound,
-                    typeVarBySymbol: typeVarBySymbol,
-                    typeSystem: sema.types
-                ), let expectedType = concreteNestedCallExpectedType(
-                    originalArgumentType: argumentType,
-                    boundType: substitutedBound,
-                    sema: sema,
-                    nestedCallExpr: argumentExpr,
-                    ctx: ctx
-                ) else {
+            for upperBound in combinedUpperBounds(of: parameterTypeParam.symbol, at: typeParameterIndex) {
+                guard let substitutedBound = closedSubstitutedBound(upperBound),
+                      let expectedType = concreteNestedCallExpectedType(
+                          originalArgumentType: argumentType,
+                          boundType: substitutedBound,
+                          sema: sema,
+                          nestedCallExpr: argumentExpr,
+                          ctx: ctx
+                      )
+                else {
                     continue
                 }
                 let parameterStillUninferred: Bool
@@ -771,24 +780,8 @@ extension CallTypeChecker {
         else {
             return nil
         }
-        let signatureBounds = typeParameterIndex < signature.typeParameterUpperBoundsList.count
-            ? signature.typeParameterUpperBoundsList[typeParameterIndex]
-            : []
-        let symbolBounds = sema.symbols.typeParameterUpperBounds(for: typeParam.symbol)
-            .filter { !signatureBounds.contains($0) }
-        for upperBound in signatureBounds + symbolBounds {
-            let substitutedBound = sema.types.substituteTypeParameters(
-                in: upperBound,
-                substitution: partialSubstitution,
-                typeVarBySymbol: typeVarBySymbol
-            )
-            guard !ctx.resolver.containsTypeVariable(
-                substitutedBound,
-                typeVarBySymbol: typeVarBySymbol,
-                typeSystem: sema.types
-            ) else {
-                continue
-            }
+        for upperBound in combinedUpperBounds(of: typeParam.symbol, at: typeParameterIndex) {
+            guard let substitutedBound = closedSubstitutedBound(upperBound) else { continue }
             return concreteNestedCallExpectedType(
                 originalArgumentType: argumentType,
                 boundType: substitutedBound,
