@@ -61,45 +61,45 @@ public inline fun <T, R : Comparable<R>> List<T>.minByOrNull(selector: (T) -> R)
 }
 
 public inline fun <T> List<T>.maxWith(comparator: Comparator<in T>): T {
-    if (size == 0) throw NoSuchElementException()
-    var best = this[0]
-    var i = 1
-    while (i < size) {
-        if (comparator.compare(best, this[i]) < 0) best = this[i]
-        i++
+    val elements = iterator()
+    if (!elements.hasNext()) throw NoSuchElementException()
+    var best = elements.next()
+    while (elements.hasNext()) {
+        val element = elements.next()
+        if (comparator.compare(best, element) < 0) best = element
     }
     return best
 }
 
 public inline fun <T> List<T>.maxWithOrNull(comparator: Comparator<in T>): T? {
-    if (size == 0) return null
-    var best = this[0]
-    var i = 1
-    while (i < size) {
-        if (comparator.compare(best, this[i]) < 0) best = this[i]
-        i++
+    val elements = iterator()
+    if (!elements.hasNext()) return null
+    var best = elements.next()
+    while (elements.hasNext()) {
+        val element = elements.next()
+        if (comparator.compare(best, element) < 0) best = element
     }
     return best
 }
 
 public inline fun <T> List<T>.minWith(comparator: Comparator<in T>): T {
-    if (size == 0) throw NoSuchElementException()
-    var best = this[0]
-    var i = 1
-    while (i < size) {
-        if (comparator.compare(best, this[i]) > 0) best = this[i]
-        i++
+    val elements = iterator()
+    if (!elements.hasNext()) throw NoSuchElementException()
+    var best = elements.next()
+    while (elements.hasNext()) {
+        val element = elements.next()
+        if (comparator.compare(best, element) > 0) best = element
     }
     return best
 }
 
 public inline fun <T> List<T>.minWithOrNull(comparator: Comparator<in T>): T? {
-    if (size == 0) return null
-    var best = this[0]
-    var i = 1
-    while (i < size) {
-        if (comparator.compare(best, this[i]) > 0) best = this[i]
-        i++
+    val elements = iterator()
+    if (!elements.hasNext()) return null
+    var best = elements.next()
+    while (elements.hasNext()) {
+        val element = elements.next()
+        if (comparator.compare(best, element) > 0) best = element
     }
     return best
 }

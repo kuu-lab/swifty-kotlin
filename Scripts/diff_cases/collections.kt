@@ -2552,6 +2552,36 @@ private fun caseListMaxByNegatedIntAndEmpty() {
     }
 }
 
+private class ObservedComparatorList<T>(
+    private val backing: List<T>,
+    private val trace: MutableList<String>
+) : AbstractList<T>() {
+    override val size: Int get() {
+        trace.add("size")
+        return backing.size
+    }
+    override fun get(index: Int): T {
+        trace.add("get:$index")
+        return backing[index]
+    }
+    override fun iterator(): Iterator<T> {
+        trace.add("iterator")
+        val underlying = backing.iterator()
+        return object : Iterator<T> {
+            override fun hasNext(): Boolean {
+                trace.add("hasNext")
+                return underlying.hasNext()
+            }
+            override fun next(): T {
+                trace.add("next")
+                return underlying.next()
+            }
+        }
+    }
+}
+
+private class ExtremaIdentityEntry(val rank: Int, val label: String)
+
 private fun caseListMaxWithIntNaturalOrderAndEmpty() {
     val values = listOf(3, 1, 4, 2)
     println(values.maxWith(naturalOrder<Int>()))
@@ -2561,6 +2591,49 @@ private fun caseListMaxWithIntNaturalOrderAndEmpty() {
     } catch (e: NoSuchElementException) {
         println("empty")
     }
+
+    val trace = mutableListOf<String>()
+    val first = ExtremaIdentityEntry(2, "first")
+    val maximum = ExtremaIdentityEntry(3, "max")
+    val minimum = ExtremaIdentityEntry(1, "min")
+    val tied = ExtremaIdentityEntry(3, "tie")
+    val observed: List<ExtremaIdentityEntry> =
+        ObservedComparatorList(listOf(first, maximum, minimum, tied), trace)
+    val cmp = Comparator<ExtremaIdentityEntry> { left, right ->
+        trace.add("compare:${left.label}:${right.label}")
+        left.rank.compareTo(right.rank)
+    }
+    println(observed.maxWith(cmp) === maximum)
+    println(trace)
+    trace.clear()
+    println(observed.minWith(cmp) === minimum)
+    println(trace)
+    trace.clear()
+    println(observed.maxWithOrNull(cmp) === maximum)
+    println(trace)
+    trace.clear()
+    println(observed.minWithOrNull(cmp) === minimum)
+    println(trace)
+    trace.clear()
+    val singleton: List<ExtremaIdentityEntry> = ObservedComparatorList(listOf(first), trace)
+    println(singleton.maxWith(cmp) === first)
+    println(trace)
+    trace.clear()
+    val emptyObserved: List<ExtremaIdentityEntry> = ObservedComparatorList(emptyList(), trace)
+    println(emptyObserved.minWithOrNull(cmp))
+    println(trace)
+    trace.clear()
+    try { emptyObserved.maxWith(cmp) }
+    catch (e: NoSuchElementException) { println(e.message) }
+    println(trace)
+    trace.clear()
+    val failing = Comparator<ExtremaIdentityEntry> { left, right ->
+        trace.add("compare:${left.label}:${right.label}")
+        error("compare-stop")
+    }
+    try { observed.minWith(failing) }
+    catch (e: IllegalStateException) { println(e.message) }
+    println(trace)
 }
 
 private fun caseListMinByModuloAndEmpty() {
