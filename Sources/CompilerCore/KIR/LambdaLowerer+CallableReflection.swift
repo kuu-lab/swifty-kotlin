@@ -409,8 +409,7 @@ extension LambdaLowerer {
                   signature.reifiedTypeParameterIndices.isEmpty,
                   !driver.callLowerer.kirIsRuntimeBridgedCallee(targetSymbol, sema: sema)
             else { return nil }
-            if unboundMemberFunction { return targetSymbol }
-            guard signature.valueParameterIsVararg.contains(true) else { return nil }
+            guard unboundMemberFunction || signature.valueParameterIsVararg.contains(true) else { return nil }
             return targetSymbol
         }()
         let packsValueVarargs = packedConstructorVarargs || packedFunctionTarget != nil
@@ -429,22 +428,18 @@ extension LambdaLowerer {
                         && signature?.valueParameterIsVararg[$0] == true
                 } == true
                 let storageType: TypeID
-                let keepsArray: Bool
                 if isVararg, let signature, let valueIndex {
                     let declarationType = signature.parameterTypes[valueIndex]
                     if targetSymbol.flatMap({ sema.symbols.symbol($0) })?.flags.contains(.localFunction) == true {
                         storageType = primitiveVarargArrayType(elementType: declarationType, sema: sema, interner: interner)
                             ?? referenceVarargArrayType(elementType: declarationType, sema: sema, interner: interner) ?? type
-                        keepsArray = true
                     } else {
                         storageType = driver.constructorParameterStorageType(
                             at: valueIndex, signature: signature, sema: sema, interner: interner
                         )
-                        keepsArray = true
                     }
                 } else {
                     storageType = type
-                    keepsArray = false
                 }
                 func normalizedValue() -> KIRExprID {
                     guard isVararg else {
@@ -452,16 +447,11 @@ extension LambdaLowerer {
                                                                interner: interner, instructions: &body)
                     }
                     let packed = arena.appendTemporary(type: storageType)
-                    if keepsArray {
-                        body.append(.copy(from: raw, to: packed))
-                    } else {
-                        body.append(.call(callee: interner.intern("__kk_array_toList"),
-                                          arguments: [raw], result: packed, canThrow: false))
-                    }
+                    body.append(.copy(from: raw, to: packed))
                     return packed
                 }
                 // callBy places zero in an omitted optional slot. In
-                // particular, do not array-to-List or unbox that placeholder.
+                // particular, do not unbox that placeholder.
                 guard packsValueVarargs, let valueIndex, valueIndex < 30,
                       signature?.valueParameterHasDefaultValues.indices.contains(valueIndex) == true,
                       signature?.valueParameterHasDefaultValues[valueIndex] == true
