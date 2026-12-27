@@ -1,12 +1,4 @@
 package kotlin.collections
-fun <T> Iterable<T>.isEmpty(): Boolean {
-    if (this is Collection<*>) return (this as Collection<*>).isEmpty()
-    return !iterator().hasNext()
-}
-fun <T> Iterable<T>.isNotEmpty(): Boolean {
-    if (this is Collection<*>) return !(this as Collection<*>).isEmpty()
-    return iterator().hasNext()
-}
 inline fun <T, K, V, M : MutableMap<in K, in V>> Iterable<T>.associateTo(
     destination: M,
     transform: (T) -> Pair<K, V>
