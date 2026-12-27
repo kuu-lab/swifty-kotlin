@@ -166,9 +166,7 @@ final class JVMMetroBindingEmitter {
         if let info = program.context.jvmImports?.metroClassInfo(owner),
            info.fields.contains(where: { $0.name == "INSTANCE" && $0.isPublic && $0.isStatic && $0.descriptor == "L" + owner + ";" }) {
             let type = JVMValueType.reference(owner, nullable: false)
-            let result = try builder.value(type)
-            builder.instructions.append(.getStatic(JVMField(owner: owner, name: "INSTANCE", type: type, access: 0x0019), result))
-            return result
+            return try builder.loadStatic(JVMField(owner: owner, name: "INSTANCE", type: type, access: 0x0019))
         }
         if let source = program.classes.values.first(where: { $0.name == owner }), source.isObject {
             return try builder.singleton(source)
