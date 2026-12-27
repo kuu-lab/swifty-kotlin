@@ -1,6 +1,4 @@
 package kotlin.collections
 fun <T: Comparable<T>> MutableList<T>.sort(): Unit = null!!
 fun <T: Comparable<T>> MutableList<T>.sortDescending(): Unit = null!!
-fun <T> List<T>.takeLast(n: Int): List<T> = null!!
-fun <T> List<T>.dropLast(n: Int): List<T> = null!!
 fun <K, V> Iterable<Pair<K, V>>.toMap(): Map<K, V> = null!!

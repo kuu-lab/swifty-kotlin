@@ -6721,6 +6721,23 @@ fun case_iterable_materializing_transforms() {
     for (which in 0..2) println(escapeIterableMaterialization(values, which))
 }
 
+fun case_list_indexed_slices() {
+    val source = mutableListOf("a", "b", "c", "d")
+    val values: List<String> = source
+    println(values.getOrNull(index = -1)); println(values.getOrNull(2)); println(values.getOrNull(4))
+    val middle = values.slice(indices = 1..2)
+    println(middle); println(values.slice(20..10))
+    println(values.takeLast(n = 0)); println(values.takeLast(2)); println(values.takeLast(10))
+    println(values.dropLast(n = 0)); println(values.dropLast(2)); println(values.dropLast(10))
+    try { values.slice(1..4); println("unexpected") } catch (_: IndexOutOfBoundsException) { println("invalid slice") }
+    try { values.takeLast(-1); println("unexpected") } catch (e: IllegalArgumentException) { println(e.message) }
+    try { values.dropLast(-1); println("unexpected") } catch (e: IllegalArgumentException) { println(e.message) }
+    source[1] = "changed"
+    println(middle)
+    val empty: List<String> = listOf()
+    println(empty.getOrNull(0)); println(empty.takeLast(2)); println(empty.dropLast(2))
+}
+
 fun main() {
     println("[shared_reified_filter_destinations]")
     caseSharedReifiedFilterDestinations()
@@ -7145,6 +7162,8 @@ fun main() {
     case_iterable_selector_reductions()
     println("[iterable_materializing_transforms]")
     case_iterable_materializing_transforms()
+    println("[list_indexed_slices]")
+    case_list_indexed_slices()
 }
 
 @OptIn(ExperimentalUnsignedTypes::class)
