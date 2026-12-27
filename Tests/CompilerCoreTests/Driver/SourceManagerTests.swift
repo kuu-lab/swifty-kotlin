@@ -62,6 +62,40 @@ struct SourceManagerTests {
     }
 
     @Test
+    func testSameContentPreservesOriginAndSnapshotWhileChangedContentReindexesUTF16() {
+        let manager = SourceManager()
+        let original = Data("A😀\nZ".utf8)
+        let updated = Data("head\nB𐐷Y\n".utf8)
+        let id = manager.addFile(path: "mixed.kt", contents: original, origin: .bundledStdlib)
+        let other = manager.addFile(path: "other.kt", contents: Data("other".utf8))
+        let snapshot = manager.makeSnapshotCopy()
+
+        #expect(manager.addFile(path: "mixed.kt", contents: original, origin: .user) == id)
+        #expect(manager.origin(of: id) == .bundledStdlib)
+        #expect(manager.addFile(path: "mixed.kt", contents: updated, origin: .residualStdlib) == id)
+        #expect(manager.addFile(path: "mixed.kt", contents: updated, origin: .user) == id)
+        #expect(manager.origin(of: id) == .residualStdlib)
+        #expect(manager.fileIDs() == [id, other])
+        #expect(manager.fileID(forPath: "mixed.kt") == id)
+        #expect(manager.contents(of: other) == Data("other".utf8))
+        #expect(manager.contents(of: id) == updated)
+
+        let originalEnd = SourceLocation(file: id, offset: 5)
+        #expect(snapshot.contents(of: id) == original)
+        #expect(snapshot.origin(of: id) == .bundledStdlib)
+        #expect(snapshot.lspPosition(of: originalEnd).line == 0)
+        #expect(snapshot.lspPosition(of: originalEnd).character == 3)
+        let updatedEnd = SourceLocation(file: id, offset: 10)
+        #expect(manager.lspPosition(of: updatedEnd).line == 1)
+        #expect(manager.lspPosition(of: updatedEnd).character == 3)
+        #expect(manager.lineColumn(of: updatedEnd) == LineColumn(line: 2, column: 3))
+        #expect(snapshot.fileIDs() == [id, other])
+        #expect(snapshot.fileID(forPath: "mixed.kt") == id)
+        #expect(manager.addFile(path: "third.kt", contents: Data()).rawValue == other.rawValue + 1)
+        #expect(snapshot.fileCount == 2)
+    }
+
+    @Test
     func testInvalidFileIDUsesSafeFallbacks() {
         let manager = SourceManager()
         let invalid = FileID(rawValue: 999)

@@ -38,31 +38,28 @@ public final class SourceManager: @unchecked Sendable {
     }
 
     public func addFile(path: String, contents: Data, origin: SourceOrigin = .user) -> FileID {
-        if let existingID = fileIDByPath[path] {
+        let existingID = fileIDByPath[path]
+        if let existingID {
             let index = Int(existingID.rawValue)
             guard index >= 0, index < files.count else {
                 return existingID
             }
-            let existingRecord = files[index]
-            if existingRecord.contents != contents {
-                files[index] = FileRecord(
-                    path: path,
-                    contents: contents,
-                    lineStartOffsets: LeanParser.sourceLineStarts(contents),
-                    origin: origin
-                )
-            }
-            return existingID
+            if files[index].contents == contents { return existingID }
         }
-        let id = FileID(rawValue: files.count)
+
+        let id = existingID ?? FileID(rawValue: files.count)
         let record = FileRecord(
             path: path,
             contents: contents,
             lineStartOffsets: LeanParser.sourceLineStarts(contents),
             origin: origin
         )
-        files.append(record)
-        fileIDByPath[path] = id
+        if let existingID {
+            files[Int(existingID.rawValue)] = record
+        } else {
+            files.append(record)
+            fileIDByPath[path] = id
+        }
         return id
     }
 
