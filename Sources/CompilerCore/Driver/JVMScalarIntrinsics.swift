@@ -30,6 +30,12 @@ extension JVMFunctionBuilder {
            sema.symbols.externalLinkName(for: symbolID) == "kk_op_inv" {
             return try emitIntegralInverse(receiver, type: program.type(signature.returnType))
         }
+        if args.isEmpty, signature.parameterTypes.isEmpty,
+           let target = Self.numericConversions[context.interner.resolve(symbol.name)],
+           target == (try program.type(signature.returnType))
+        {
+            return JVMIntrinsicResult(value: try convert(receiver, to: target))
+        }
         guard let op = Self.scalarBinaryOperations[context.interner.resolve(symbol.name)],
               signature.parameterTypes.count == 1, args.count == 1, !args[0].isSpread
         else { return nil }
