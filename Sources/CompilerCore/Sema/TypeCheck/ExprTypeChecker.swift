@@ -2070,6 +2070,22 @@ final class ExprTypeChecker {
             ctx: ctx
         )
         let displayOperatorName = interner.resolve(operatorNames[0])
+        func noViableOverload() -> TypeID {
+            ctx.sema.diagnostics.error(
+                "KSWIFTK-SEMA-0002",
+                "No viable overload found for operator '\(displayOperatorName)'.",
+                range: range
+            )
+            return driver.helpers.bindAndReturnErrorType(id, sema: sema)
+        }
+        func unsafeNullableReceiver() -> TypeID {
+            ctx.sema.diagnostics.error(
+                "KSWIFTK-SEMA-0026",
+                "Only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver.",
+                range: range
+            )
+            return driver.helpers.bindAndReturnErrorType(id, sema: sema)
+        }
 
         if !operatorCandidates.isEmpty {
             let hasUninferredOperatorReturn = operatorCandidates.contains { candidate in
@@ -2099,30 +2115,12 @@ final class ExprTypeChecker {
                 ctx: ctx.sema
             )
             if let diagnostic = resolved.diagnostic {
-                if operandIsNullableReceiver {
-                    ctx.sema.diagnostics.error(
-                        "KSWIFTK-SEMA-0026",
-                        "Only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver.",
-                        range: range
-                    )
-                } else {
-                    ctx.sema.diagnostics.emit(diagnostic)
-                }
-                sema.bindings.bindExprType(id, type: sema.types.errorType)
-                return sema.types.errorType
+                if operandIsNullableReceiver { return unsafeNullableReceiver() }
+                ctx.sema.diagnostics.emit(diagnostic)
+                return driver.helpers.bindAndReturnErrorType(id, sema: sema)
             }
             guard let chosen = resolved.chosenCallee else {
-                ctx.sema.diagnostics.error(
-                    operandIsNullableReceiver
-                        ? "KSWIFTK-SEMA-0026"
-                        : "KSWIFTK-SEMA-0002",
-                    operandIsNullableReceiver
-                        ? "Only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver."
-                        : "No viable overload found for operator '\(displayOperatorName)'.",
-                    range: range
-                )
-                sema.bindings.bindExprType(id, type: sema.types.errorType)
-                return sema.types.errorType
+                return operandIsNullableReceiver ? unsafeNullableReceiver() : noViableOverload()
             }
             let returnType = driver.callChecker.bindCallAndResolveReturnType(
                 id,
@@ -2150,44 +2148,23 @@ final class ExprTypeChecker {
         if hasCapturedOperand, op == .unaryPlus || op == .unaryMinus,
            !sema.types.isBuiltinArithmeticOperand(operandType)
         {
-            ctx.sema.diagnostics.error(
-                "KSWIFTK-SEMA-0002", "No viable overload found for operator '\(displayOperatorName)'.", range: range
-            )
-            return driver.helpers.bindAndReturnErrorType(id, sema: sema)
+            return noViableOverload()
         }
         if operandIsNullableReceiver {
-            ctx.sema.diagnostics.error(
-                "KSWIFTK-SEMA-0026",
-                "Only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver.",
-                range: range
-            )
-            sema.bindings.bindExprType(id, type: sema.types.errorType)
-            return sema.types.errorType
+            return unsafeNullableReceiver()
         }
         if op == .unaryPlus || op == .unaryMinus,
            case let .primitive(primitive, _) = sema.types.kind(of: operandType),
            primitive == .boolean || primitive == .char
         {
-            ctx.sema.diagnostics.error(
-                "KSWIFTK-SEMA-0002",
-                "No viable overload found for operator '\(displayOperatorName)'.",
-                range: range
-            )
-            sema.bindings.bindExprType(id, type: sema.types.errorType)
-            return sema.types.errorType
+            return noViableOverload()
         }
         if (!lhsIsPrimitive || sema.types.isUnsigned(operandType)),
            operandType != sema.types.anyType,
            operandType != sema.types.nullableAnyType,
            operandType != sema.types.errorType
         {
-            ctx.sema.diagnostics.error(
-                "KSWIFTK-SEMA-0002",
-                "No viable overload found for operator '\(displayOperatorName)'.",
-                range: range
-            )
-            sema.bindings.bindExprType(id, type: sema.types.errorType)
-            return sema.types.errorType
+            return noViableOverload()
         }
 
         return nil
