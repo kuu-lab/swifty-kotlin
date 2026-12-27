@@ -24,6 +24,53 @@ struct LambdaCaptureEligibilityTests {
 struct LocalFunctionCaptureExpansionTests {
 
     @Test
+    func captureExpansionUsesBindingOrderAndReusesMutableCells() throws {
+        let fixture = makeKIRDirectLoweringFixture()
+        let function = defineSemanticSymbol(in: fixture, kind: .function, fqName: ["local"], flags: [.localFunction])
+        let empty = defineSemanticSymbol(in: fixture, kind: .function, fqName: ["empty"], flags: [.localFunction])
+        let first = defineSemanticSymbol(in: fixture, kind: .local, fqName: ["first"], flags: [.mutable])
+        let constant = defineSemanticSymbol(in: fixture, kind: .valueParameter, fqName: ["constant"])
+        let second = defineSemanticSymbol(in: fixture, kind: .local, fqName: ["second"], flags: [.mutable])
+        let original: [SymbolID: KIRExprID] = [
+            first: fixture.kirArena.appendExpr(.intLiteral(11), type: fixture.types.intType),
+            constant: fixture.kirArena.appendExpr(.intLiteral(22), type: fixture.types.intType),
+            second: fixture.kirArena.appendExpr(.intLiteral(33), type: fixture.types.intType),
+        ]
+        for (symbol, value) in original {
+            fixture.driver.ctx.setLocalValue(value, for: symbol)
+        }
+        fixture.bindings.bindLocalFunctionCaptureSymbols(function, symbols: [second, constant, first, second])
+        let symbols = [first, constant, second].sorted { $0.rawValue < $1.rawValue }
+        #expect(fixture.bindings.localFunctionCaptureSymbols(for: function) == symbols)
+
+        var instructions: [KIRInstruction] = []
+        func expand(_ symbol: SymbolID, missingCaptureKind: String) -> [KIRExprID] {
+            fixture.driver.lambdaLowerer.localFunctionCaptureValues(
+                for: symbol, missingCaptureKind: missingCaptureKind, sema: fixture.sema,
+                arena: fixture.kirArena, interner: fixture.interner, instructions: &instructions
+            )
+        }
+        #expect(expand(empty, missingCaptureKind: "local operator").isEmpty)
+        #expect(instructions.isEmpty)
+        let values = expand(function, missingCaptureKind: "local function")
+        let firstCell = try #require(fixture.driver.ctx.mutableCaptureCell(for: first))
+        let secondCell = try #require(fixture.driver.ctx.mutableCaptureCell(for: second))
+        let constantValue = try #require(original[constant])
+        let expected: [SymbolID: KIRExprID] = [first: firstCell, constant: constantValue, second: secondCell]
+        #expect(values == symbols.compactMap { expected[$0] })
+        #expect(firstCell != secondCell)
+        let orderedMutables = symbols.filter { $0 != constant }
+        let stores = kirCalls(in: instructions).filter { $0.arguments.count == 3 }
+        #expect(stores.compactMap { $0.arguments.first } == orderedMutables.compactMap { expected[$0] })
+        #expect(stores.compactMap { $0.arguments.last } == orderedMutables.compactMap { original[$0] })
+        let firstInstructions = instructions
+        let expressionCount = fixture.kirArena.expressions.count
+        #expect(expand(function, missingCaptureKind: "local component function") == values)
+        #expect(instructions == firstInstructions)
+        #expect(fixture.kirArena.expressions.count == expressionCount)
+    }
+
+    @Test
     func recursiveCallInsideStoredLambdaReceivesLocalFunctionCapture() throws {
         let context = try kirContext(from: """
         fun host(seed: Int): Int {

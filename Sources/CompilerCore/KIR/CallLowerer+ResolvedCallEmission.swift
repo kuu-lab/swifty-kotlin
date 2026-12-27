@@ -444,20 +444,10 @@ extension CallLowerer {
                 // whose context has its free variables but no callable-value
                 // metadata. Rebuild the direct-call environment from Sema's
                 // declaration-time capture list.
-                var captureArguments: [KIRExprID] = []
-                for capturedSymbol in sema.bindings.localFunctionCaptureSymbols(for: chosen) {
-                    guard let captureValue = driver.lambdaLowerer.captureValueExpr(
-                        for: capturedSymbol,
-                        sema: sema,
-                        arena: arena,
-                        interner: interner,
-                        instructions: &instructions
-                    ) else {
-                        assertionFailure("BuildKIRPhase: missing local function capture '\(capturedSymbol)'")
-                        continue
-                    }
-                    captureArguments.append(captureValue)
-                }
+                let captureArguments = driver.lambdaLowerer.localFunctionCaptureValues(
+                    for: chosen, missingCaptureKind: "local function", sema: sema,
+                    arena: arena, interner: interner, instructions: &instructions
+                )
                 finalArgIDs.insert(contentsOf: captureArguments, at: 0)
             }
         } else if let chosen,

@@ -210,19 +210,10 @@ extension CallLowerer {
         let isMemberExtension = candidate.map { sema.symbols.memberExtensionOwnerSymbol(for: $0) != nil } == true
 
         if isLocalFunction, let candidate {
-            for capturedSymbol in sema.bindings.localFunctionCaptureSymbols(for: candidate) {
-                guard let captureValue = driver.lambdaLowerer.captureValueExpr(
-                    for: capturedSymbol,
-                    sema: sema,
-                    arena: arena,
-                    interner: interner,
-                    instructions: &instructions
-                ) else {
-                    assertionFailure("BuildKIRPhase: missing local component function capture '\(capturedSymbol)'")
-                    continue
-                }
-                arguments.append(captureValue)
-            }
+            arguments = driver.lambdaLowerer.localFunctionCaptureValues(
+                for: candidate, missingCaptureKind: "local component function", sema: sema,
+                arena: arena, interner: interner, instructions: &instructions
+            )
         }
 
         if isMemberExtension, let candidate {
