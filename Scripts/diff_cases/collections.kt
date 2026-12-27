@@ -3286,6 +3286,31 @@ private fun case_list_slice() {
     println(list.slice(0..0))   // [0]
     println(list.slice(2..5))   // [2, 3, 4, 5]
     println(list.slice(listOf(0, 2, 4)))  // [0, 2, 4]
+
+    for (custom in listOf(false, true)) {
+        val backing = mutableListOf(10, 20, 30, 40)
+        val source: List<Int> = if (custom) DiffAbstractViewList(backing) else backing
+        val snapshot = source.slice(1..2)
+        val view = source.subList(1, 3)
+        val singleton = source.slice(2..2)
+        println(snapshot)
+        backing[2] = 99
+        println(snapshot)
+        println(snapshot[1])
+        println(singleton[0])
+        println(view[1])
+        println(source.slice(9..8))
+        try {
+            println(source.slice(1..4))
+        } catch (e: IndexOutOfBoundsException) {
+            println("slice bounds")
+        }
+        try {
+            println(source.slice(-1..1))
+        } catch (e: IndexOutOfBoundsException) {
+            println("slice bounds")
+        }
+    }
 }
 
 private fun case_list_sort_max_min() {
