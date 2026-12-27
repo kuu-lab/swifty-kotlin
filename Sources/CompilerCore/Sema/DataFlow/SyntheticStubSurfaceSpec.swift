@@ -75,11 +75,10 @@ struct SyntheticStubParameterSpec: Hashable, Sendable {
 
 struct SyntheticFunctionStubSpec: Sendable {
     let name: String
-    let externalLinkName: String?
+    let externalLinkName: String
     let receiverType: SyntheticStubTypeRef?
     let parameters: [SyntheticStubParameterSpec]
     let returnType: SyntheticStubTypeRef
-    let visibility: Visibility
     let flags: SymbolFlags
     let canThrow: Bool
     let typeParameterNames: [String]
@@ -88,11 +87,10 @@ struct SyntheticFunctionStubSpec: Sendable {
 
     init(
         name: String,
-        externalLinkName: String? = nil,
+        externalLinkName: String,
         receiverType: SyntheticStubTypeRef? = nil,
         parameters: [SyntheticStubParameterSpec] = [],
         returnType: SyntheticStubTypeRef,
-        visibility: Visibility = .public,
         flags: SymbolFlags = [.synthetic],
         canThrow: Bool = false,
         typeParameterNames: [String] = [],
@@ -104,7 +102,6 @@ struct SyntheticFunctionStubSpec: Sendable {
         self.receiverType = receiverType
         self.parameters = parameters
         self.returnType = returnType
-        self.visibility = visibility
         self.flags = flags
         self.canThrow = canThrow
         self.typeParameterNames = typeParameterNames
@@ -367,143 +364,27 @@ extension DataFlowSemaPhase {
             return nil
         }
 
-        if let externalLinkName = spec.externalLinkName, spec.visibility == .public {
-            return CompilerCore.registerSyntheticFunctionStub(
-                named: spec.name,
-                ownerFQName: context.ownerFQName,
-                parentSymbol: context.parentSymbol,
-                receiverType: receiverType,
-                parameters: parameters,
-                returnType: returnType,
-                externalLinkName: externalLinkName,
-                flags: spec.flags,
-                canThrow: spec.canThrow,
-                typeParameterSymbols: typeParameterSymbols,
-                typeParameterUpperBoundsList: upperBounds,
-                classTypeParameterCount: spec.classTypeParameterCount,
-                matchReturnType: true,
-                bundledIndex: context.bundledIndex,
-                skipStats: context.skipStats,
-                types: types,
-                symbols: symbols,
-                interner: interner
-            )
-        }
-
-        return registerSyntheticFunctionDeclaration(
-            spec,
-            context: context,
+        return CompilerCore.registerSyntheticFunctionStub(
+            named: spec.name,
+            ownerFQName: context.ownerFQName,
+            parentSymbol: context.parentSymbol,
             receiverType: receiverType,
             parameters: parameters,
             returnType: returnType,
+            externalLinkName: spec.externalLinkName,
+            flags: spec.flags,
+            canThrow: spec.canThrow,
             typeParameterSymbols: typeParameterSymbols,
             typeParameterUpperBoundsList: upperBounds,
-            symbols: symbols,
-            interner: interner
-        )
-    }
-
-    @discardableResult
-    private func registerSyntheticFunctionDeclaration(
-        _ spec: SyntheticFunctionStubSpec,
-        context: SyntheticStubRegistrationContext,
-        receiverType: TypeID?,
-        parameters: [(name: String, type: TypeID, hasDefault: Bool, isVararg: Bool)],
-        returnType: TypeID,
-        typeParameterSymbols: [SymbolID],
-        typeParameterUpperBoundsList: [[TypeID]],
-        symbols: SymbolTable,
-        interner: StringInterner
-    ) -> SymbolID? {
-        let functionName = interner.intern(spec.name)
-        let functionFQName = context.ownerFQName + [functionName]
-        let parameterTypes = parameters.map(\.type)
-
-        if symbols.deferWorkUntilImportedMemberMaterializes(at: functionFQName, work: { [self] in
-            _ = registerSyntheticFunctionDeclaration(
-                spec,
-                context: context,
-                receiverType: receiverType,
-                parameters: parameters,
-                returnType: returnType,
-                typeParameterSymbols: typeParameterSymbols,
-                typeParameterUpperBoundsList: typeParameterUpperBoundsList,
-                symbols: symbols,
-                interner: interner
-            )
-        }) {
-            return nil
-        }
-        if let existing = symbols.lookupAll(fqName: functionFQName).first(where: { symbolID in
-            guard let signature = symbols.functionSignature(for: symbolID) else {
-                return false
-            }
-            return signature.receiverType == receiverType
-                && signature.parameterTypes == parameterTypes
-                && signature.returnType == returnType
-        }) {
-            if let externalLinkName = spec.externalLinkName {
-                symbols.setExternalLinkName(externalLinkName, for: existing)
-            }
-            return existing
-        }
-
-        if shouldSkipSyntheticStub(
+            classTypeParameterCount: spec.classTypeParameterCount,
+            matchReturnType: true,
             bundledIndex: context.bundledIndex,
-            ownerFQName: context.ownerFQName,
-            name: functionName,
-            arity: parameterTypes.count
-        ) {
-            context.skipStats?.recordSkip(
-                ownerFQName: context.ownerFQName,
-                name: functionName,
-                arity: parameterTypes.count,
-                interner: interner
-            )
-            return .invalid
-        }
-
-        let functionSymbol = symbols.define(
-            kind: .function,
-            name: functionName,
-            fqName: functionFQName,
-            declSite: nil,
-            visibility: spec.visibility,
-            flags: spec.flags
-        )
-        if let parentSymbol = context.parentSymbol, parentSymbol != .invalid {
-            symbols.setParentSymbol(parentSymbol, for: functionSymbol)
-        }
-        if let externalLinkName = spec.externalLinkName {
-            symbols.setExternalLinkName(externalLinkName, for: functionSymbol)
-        }
-
-        let valueParameterSymbols = defineSyntheticStubValueParameters(
-            parameters,
-            ownerSymbol: functionSymbol,
-            ownerFQName: functionFQName,
+            skipStats: context.skipStats,
+            types: types,
             symbols: symbols,
             interner: interner
         )
-
-        symbols.setFunctionSignature(
-            FunctionSignature(
-                receiverType: receiverType,
-                parameterTypes: parameterTypes,
-                returnType: returnType,
-                canThrow: spec.canThrow,
-                valueParameterSymbols: valueParameterSymbols,
-                valueParameterHasDefaultValues: parameters.map(\.hasDefault),
-                valueParameterIsVararg: parameters.map(\.isVararg),
-                typeParameterSymbols: typeParameterSymbols,
-                typeParameterUpperBoundsList: typeParameterUpperBoundsList,
-                classTypeParameterCount: spec.classTypeParameterCount
-            ),
-            for: functionSymbol
-        )
-        return functionSymbol
     }
-
 
     private func resolveSyntheticStubType(
         _ ref: SyntheticStubTypeRef,
