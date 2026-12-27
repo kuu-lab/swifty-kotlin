@@ -797,37 +797,30 @@ extension TypeCheckHelpers {
                     nullability: base.nullability,
                     throws: base.throws
                 )))
+                let isSignatureAdapted = scalarVarargCount != nil || sourceParameterCount != parameterCount
+                    || !contextArgumentTypes.isEmpty
                 return CallableReferenceFunctionShape(
                     functionType: functionType,
                     parameterMapping: mapping,
-                    requiresAdapter: scalarVarargCount != nil || sourceParameterCount != parameterCount
-                        || !contextArgumentTypes.isEmpty || requiresErasedPrimitiveInputAdapter,
-                    isSignatureAdapted: scalarVarargCount != nil || sourceParameterCount != parameterCount
-                        || !contextArgumentTypes.isEmpty,
+                    requiresAdapter: isSignatureAdapted || requiresErasedPrimitiveInputAdapter,
+                    isSignatureAdapted: isSignatureAdapted,
                     isScalarVarargAdaptation: scalarVarargCount != nil,
                     contextArgumentTypes: contextArgumentTypes,
                     boundContextParameterTypes: contextArgumentTypes.isEmpty ? [] : base.contextReceivers
                 )
             }
 
-            guard let varargIndex = isVararg.firstIndex(of: true) else {
-                guard expectedValueArity <= parameterCount,
-                      canOmitTrailingParameters(from: expectedValueArity)
-                else { return [] }
-                return contextBindingChoices.map {
-                    makeShape(sourceParameterCount: expectedValueArity, contextArgumentTypes: $0)
-                }
-            }
-
+            let varargIndex = isVararg.firstIndex(of: true)
             var shapes: [CallableReferenceFunctionShape] = []
             if expectedValueArity <= parameterCount,
                canOmitTrailingParameters(from: expectedValueArity)
             {
-                shapes.append(contentsOf: contextBindingChoices.map {
+                shapes = contextBindingChoices.map {
                     makeShape(sourceParameterCount: expectedValueArity, contextArgumentTypes: $0)
-                })
+                }
             }
-            guard allowScalarVarargAdaptation,
+            guard let varargIndex,
+                  allowScalarVarargAdaptation,
                   expectedValueArity > varargIndex,
                   (varargIndex + 1 ..< parameterCount).allSatisfy({ hasDefaults[$0] })
             else { return shapes }
