@@ -227,15 +227,8 @@ extension CallTypeChecker {
         guard case let .lambdaLiteral(_, bodyExprID, _, _) = ctx.ast.arena.expr(lambdaExprID) else {
             return kind == .buildMap ? .keyed([]) : .unary([])
         }
-        var unaryArgumentExprs: [ExprID] = []
-        var keyedArgumentExprs: [(ExprID, ExprID)] = []
-        collectBuilderDSLArgumentExprs(
-            in: bodyExprID,
-            kind: kind,
-            ast: ctx.ast,
-            interner: interner,
-            unary: &unaryArgumentExprs,
-            keyed: &keyedArgumentExprs
+        let (unaryArgumentExprs, keyedArgumentExprs) = builderDSLArgumentExprs(
+            in: bodyExprID, kind: kind, ast: ctx.ast, interner: interner
         )
 
         var previewLocals = locals
@@ -562,198 +555,202 @@ extension CallTypeChecker {
         substitution[typeVar] = inferredType
     }
 
-    // swiftlint:disable:next cyclomatic_complexity
-    private func collectBuilderDSLArgumentExprs(
+    private func builderDSLArgumentExprs(
         in exprID: ExprID,
         kind: BuilderDSLKind,
         ast: ASTModule,
-        interner: StringInterner,
-        unary: inout [ExprID],
-        keyed: inout [(ExprID, ExprID)]
-    ) {
-        guard let expr = ast.arena.expr(exprID) else {
-            return
-        }
+        interner: StringInterner
+    ) -> (unary: [ExprID], keyed: [(ExprID, ExprID)]) {
+        var unary: [ExprID] = []
+        var keyed: [(ExprID, ExprID)] = []
+        // swiftlint:disable:next cyclomatic_complexity
+        func visit(_ exprID: ExprID) {
+            guard let expr = ast.arena.expr(exprID) else {
+                return
+            }
 
-        // A nested builder installs its own MutableList/MutableSet/MutableMap
-        // receiver, so `add`/`put` calls inside its lambda bind to the inner
-        // collection and must not feed the outer builder's inference. Only
-        // same-namespace builders shadow: `put` inside a nested `buildList`
-        // still falls through to an outer `buildMap` receiver because
-        // MutableList has no `put` member. Receiver lambdas (`x.apply { }`,
-        // `with(x) { }`, `x.run { }`) install an arbitrary `this` that may
-        // itself declare `add`/`put` (e.g. `list.apply { add(1) }`), so their
-        // bodies are skipped for the same reason; parameter lambdas such as
-        // `forEach`/`let` keep the builder receiver reachable and are scanned.
-        func shadowsBuilderReceiver(_ name: String, explicitReceiver: Bool) -> Bool {
-            switch kind {
-            case .buildList, .buildSet:
-                if name == "buildList" || name == "buildSet" { return true }
-            case .buildMap:
-                if name == "buildMap" { return true }
+            // A nested builder installs its own MutableList/MutableSet/MutableMap
+            // receiver, so `add`/`put` calls inside its lambda bind to the inner
+            // collection and must not feed the outer builder's inference. Only
+            // same-namespace builders shadow: `put` inside a nested `buildList`
+            // still falls through to an outer `buildMap` receiver because
+            // MutableList has no `put` member. Receiver lambdas (`x.apply { }`,
+            // `with(x) { }`, `x.run { }`) install an arbitrary `this` that may
+            // itself declare `add`/`put` (e.g. `list.apply { add(1) }`), so their
+            // bodies are skipped for the same reason; parameter lambdas such as
+            // `forEach`/`let` keep the builder receiver reachable and are scanned.
+            func shadowsBuilderReceiver(_ name: String, explicitReceiver: Bool) -> Bool {
+                switch kind {
+                case .buildList, .buildSet:
+                    if name == "buildList" || name == "buildSet" { return true }
+                case .buildMap:
+                    if name == "buildMap" { return true }
+                }
+                if explicitReceiver {
+                    return name == "apply" || name == "run"
+                }
+                return name == "with"
             }
-            if explicitReceiver {
-                return name == "apply" || name == "run"
+            func isLambdaArgument(_ argument: CallArgument) -> Bool {
+                if case .lambdaLiteral = ast.arena.expr(argument.expr) {
+                    return true
+                }
+                return false
             }
-            return name == "with"
-        }
-        func isLambdaArgument(_ argument: CallArgument) -> Bool {
-            if case .lambdaLiteral = ast.arena.expr(argument.expr) {
-                return true
-            }
-            return false
-        }
 
-        switch expr {
-        case let .call(callee, _, args, _):
-            var calleeName: String?
-            if case let .nameRef(name, _) = ast.arena.expr(callee) {
-                calleeName = interner.resolve(name)
-                if isMatchingBuilderDSLFunctionName(calleeName ?? "", kind: kind) {
+            switch expr {
+            case let .call(callee, _, args, _):
+                var calleeName: String?
+                if case let .nameRef(name, _) = ast.arena.expr(callee) {
+                    calleeName = interner.resolve(name)
+                    if isMatchingBuilderDSLFunctionName(calleeName ?? "", kind: kind) {
+                        if kind == .buildList || kind == .buildSet, let first = args.first {
+                            unary.append(first.expr)
+                        } else if kind == .buildMap, args.count >= 2 {
+                            keyed.append((args[0].expr, args[1].expr))
+                        }
+                    }
+                }
+                let nestedBuilder = calleeName.map { shadowsBuilderReceiver($0, explicitReceiver: false) } ?? false
+                visit(callee)
+                for argument in args where !(nestedBuilder && isLambdaArgument(argument)) {
+                    visit(argument.expr)
+                }
+            case let .memberCall(receiver, callee, _, args, _):
+                let resolvedCallee = interner.resolve(callee)
+                if isMatchingBuilderDSLFunctionName(resolvedCallee, kind: kind),
+                   case .thisRef = ast.arena.expr(receiver)
+                {
                     if kind == .buildList || kind == .buildSet, let first = args.first {
                         unary.append(first.expr)
                     } else if kind == .buildMap, args.count >= 2 {
                         keyed.append((args[0].expr, args[1].expr))
                     }
                 }
-            }
-            let nestedBuilder = calleeName.map { shadowsBuilderReceiver($0, explicitReceiver: false) } ?? false
-            collectBuilderDSLArgumentExprs(in: callee, kind: kind, ast: ast, interner: interner, unary: &unary, keyed: &keyed)
-            for argument in args where !(nestedBuilder && isLambdaArgument(argument)) {
-                collectBuilderDSLArgumentExprs(in: argument.expr, kind: kind, ast: ast, interner: interner, unary: &unary, keyed: &keyed)
-            }
-        case let .memberCall(receiver, callee, _, args, _):
-            let resolvedCallee = interner.resolve(callee)
-            if isMatchingBuilderDSLFunctionName(resolvedCallee, kind: kind),
-               case .thisRef = ast.arena.expr(receiver)
-            {
-                if kind == .buildList || kind == .buildSet, let first = args.first {
-                    unary.append(first.expr)
-                } else if kind == .buildMap, args.count >= 2 {
-                    keyed.append((args[0].expr, args[1].expr))
+                let nestedBuilder = shadowsBuilderReceiver(resolvedCallee, explicitReceiver: true)
+                visit(receiver)
+                for argument in args where !(nestedBuilder && isLambdaArgument(argument)) {
+                    visit(argument.expr)
                 }
-            }
-            let nestedBuilder = shadowsBuilderReceiver(resolvedCallee, explicitReceiver: true)
-            collectBuilderDSLArgumentExprs(in: receiver, kind: kind, ast: ast, interner: interner, unary: &unary, keyed: &keyed)
-            for argument in args where !(nestedBuilder && isLambdaArgument(argument)) {
-                collectBuilderDSLArgumentExprs(in: argument.expr, kind: kind, ast: ast, interner: interner, unary: &unary, keyed: &keyed)
-            }
-        case let .safeMemberCall(receiver, callee, _, args, _):
-            let nestedBuilder = shadowsBuilderReceiver(interner.resolve(callee), explicitReceiver: true)
-            collectBuilderDSLArgumentExprs(in: receiver, kind: kind, ast: ast, interner: interner, unary: &unary, keyed: &keyed)
-            for argument in args where !(nestedBuilder && isLambdaArgument(argument)) {
-                collectBuilderDSLArgumentExprs(in: argument.expr, kind: kind, ast: ast, interner: interner, unary: &unary, keyed: &keyed)
-            }
-        case let .blockExpr(statements, trailingExpr, _):
-            for statement in statements {
-                collectBuilderDSLArgumentExprs(in: statement, kind: kind, ast: ast, interner: interner, unary: &unary, keyed: &keyed)
-            }
-            if let trailingExpr {
-                collectBuilderDSLArgumentExprs(in: trailingExpr, kind: kind, ast: ast, interner: interner, unary: &unary, keyed: &keyed)
-            }
-        case let .lambdaLiteral(_, body, _, _):
-            collectBuilderDSLArgumentExprs(in: body, kind: kind, ast: ast, interner: interner, unary: &unary, keyed: &keyed)
-        case let .forExpr(_, iterable, body, _, _),
-             let .forDestructuringExpr(_, iterable, body, _, _):
-            collectBuilderDSLArgumentExprs(in: iterable, kind: kind, ast: ast, interner: interner, unary: &unary, keyed: &keyed)
-            collectBuilderDSLArgumentExprs(in: body, kind: kind, ast: ast, interner: interner, unary: &unary, keyed: &keyed)
-        case let .whileExpr(condition, body, _, _):
-            collectBuilderDSLArgumentExprs(in: condition, kind: kind, ast: ast, interner: interner, unary: &unary, keyed: &keyed)
-            collectBuilderDSLArgumentExprs(in: body, kind: kind, ast: ast, interner: interner, unary: &unary, keyed: &keyed)
-        case let .doWhileExpr(body, condition, _, _):
-            collectBuilderDSLArgumentExprs(in: body, kind: kind, ast: ast, interner: interner, unary: &unary, keyed: &keyed)
-            collectBuilderDSLArgumentExprs(in: condition, kind: kind, ast: ast, interner: interner, unary: &unary, keyed: &keyed)
-        case let .ifExpr(condition, thenExpr, elseExpr, _):
-            collectBuilderDSLArgumentExprs(in: condition, kind: kind, ast: ast, interner: interner, unary: &unary, keyed: &keyed)
-            collectBuilderDSLArgumentExprs(in: thenExpr, kind: kind, ast: ast, interner: interner, unary: &unary, keyed: &keyed)
-            if let elseExpr {
-                collectBuilderDSLArgumentExprs(in: elseExpr, kind: kind, ast: ast, interner: interner, unary: &unary, keyed: &keyed)
-            }
-        case let .whenExpr(subject, branches, elseExpr, _):
-            if let subject {
-                collectBuilderDSLArgumentExprs(in: subject, kind: kind, ast: ast, interner: interner, unary: &unary, keyed: &keyed)
-            }
-            for branch in branches {
-                for condition in branch.conditions {
-                    collectBuilderDSLArgumentExprs(in: condition, kind: kind, ast: ast, interner: interner, unary: &unary, keyed: &keyed)
+            case let .safeMemberCall(receiver, callee, _, args, _):
+                let nestedBuilder = shadowsBuilderReceiver(interner.resolve(callee), explicitReceiver: true)
+                visit(receiver)
+                for argument in args where !(nestedBuilder && isLambdaArgument(argument)) {
+                    visit(argument.expr)
                 }
-                if let guardExpr = branch.guard_ {
-                    collectBuilderDSLArgumentExprs(in: guardExpr, kind: kind, ast: ast, interner: interner, unary: &unary, keyed: &keyed)
-                }
-                collectBuilderDSLArgumentExprs(in: branch.body, kind: kind, ast: ast, interner: interner, unary: &unary, keyed: &keyed)
-            }
-            if let elseExpr {
-                collectBuilderDSLArgumentExprs(in: elseExpr, kind: kind, ast: ast, interner: interner, unary: &unary, keyed: &keyed)
-            }
-        case let .tryExpr(body, catchClauses, finallyExpr, _):
-            collectBuilderDSLArgumentExprs(in: body, kind: kind, ast: ast, interner: interner, unary: &unary, keyed: &keyed)
-            for catchClause in catchClauses {
-                collectBuilderDSLArgumentExprs(in: catchClause.body, kind: kind, ast: ast, interner: interner, unary: &unary, keyed: &keyed)
-            }
-            if let finallyExpr {
-                collectBuilderDSLArgumentExprs(in: finallyExpr, kind: kind, ast: ast, interner: interner, unary: &unary, keyed: &keyed)
-            }
-        case let .binary(_, lhs, rhs, _),
-             let .inExpr(lhs, rhs, _),
-             let .notInExpr(lhs, rhs, _):
-            collectBuilderDSLArgumentExprs(in: lhs, kind: kind, ast: ast, interner: interner, unary: &unary, keyed: &keyed)
-            collectBuilderDSLArgumentExprs(in: rhs, kind: kind, ast: ast, interner: interner, unary: &unary, keyed: &keyed)
-        case let .unaryExpr(_, operand, _),
-             let .nullAssert(operand, _),
-             let .throwExpr(operand, _),
-             let .isCheck(operand, _, _, _),
-             let .asCast(operand, _, _, _),
-             let .returnExpr(operand?, _, _):
-            collectBuilderDSLArgumentExprs(in: operand, kind: kind, ast: ast, interner: interner, unary: &unary, keyed: &keyed)
-        case let .localDecl(_, _, _, initializer, _, _, _):
-            if let initializer {
-                collectBuilderDSLArgumentExprs(in: initializer, kind: kind, ast: ast, interner: interner, unary: &unary, keyed: &keyed)
-            }
-        case let .localFunDecl(_, _, _, _, body, _, _, _, _):
-            switch body {
-            case let .block(statements, _):
+            case let .blockExpr(statements, trailingExpr, _):
                 for statement in statements {
-                    collectBuilderDSLArgumentExprs(in: statement, kind: kind, ast: ast, interner: interner, unary: &unary, keyed: &keyed)
+                    visit(statement)
                 }
-            case let .expr(bodyExpr, _):
-                collectBuilderDSLArgumentExprs(in: bodyExpr, kind: kind, ast: ast, interner: interner, unary: &unary, keyed: &keyed)
-            case .unit:
+                if let trailingExpr {
+                    visit(trailingExpr)
+                }
+            case let .lambdaLiteral(_, body, _, _):
+                visit(body)
+            case let .forExpr(_, iterable, body, _, _),
+                 let .forDestructuringExpr(_, iterable, body, _, _):
+                visit(iterable)
+                visit(body)
+            case let .whileExpr(condition, body, _, _):
+                visit(condition)
+                visit(body)
+            case let .doWhileExpr(body, condition, _, _):
+                visit(body)
+                visit(condition)
+            case let .ifExpr(condition, thenExpr, elseExpr, _):
+                visit(condition)
+                visit(thenExpr)
+                if let elseExpr {
+                    visit(elseExpr)
+                }
+            case let .whenExpr(subject, branches, elseExpr, _):
+                if let subject {
+                    visit(subject)
+                }
+                for branch in branches {
+                    for condition in branch.conditions {
+                        visit(condition)
+                    }
+                    if let guardExpr = branch.guard_ {
+                        visit(guardExpr)
+                    }
+                    visit(branch.body)
+                }
+                if let elseExpr {
+                    visit(elseExpr)
+                }
+            case let .tryExpr(body, catchClauses, finallyExpr, _):
+                visit(body)
+                for catchClause in catchClauses {
+                    visit(catchClause.body)
+                }
+                if let finallyExpr {
+                    visit(finallyExpr)
+                }
+            case let .binary(_, lhs, rhs, _),
+                 let .inExpr(lhs, rhs, _),
+                 let .notInExpr(lhs, rhs, _):
+                visit(lhs)
+                visit(rhs)
+            case let .unaryExpr(_, operand, _),
+                 let .nullAssert(operand, _),
+                 let .throwExpr(operand, _),
+                 let .isCheck(operand, _, _, _),
+                 let .asCast(operand, _, _, _),
+                 let .returnExpr(operand?, _, _):
+                visit(operand)
+            case let .localDecl(_, _, _, initializer, _, _, _):
+                if let initializer {
+                    visit(initializer)
+                }
+            case let .localFunDecl(_, _, _, _, body, _, _, _, _):
+                switch body {
+                case let .block(statements, _):
+                    for statement in statements {
+                        visit(statement)
+                    }
+                case let .expr(bodyExpr, _):
+                    visit(bodyExpr)
+                case .unit:
+                    break
+                }
+            case let .localAssign(_, value, _),
+                 let .compoundAssign(_, _, value, _),
+                 let .destructuringDecl(_, _, value, _):
+                visit(value)
+            case let .memberAssign(receiver, _, value, _),
+                 let .safeMemberAssign(receiver, _, value, _),
+                 let .memberCompoundAssign(_, receiver, _, value, _):
+                visit(receiver)
+                visit(value)
+            case let .indexedAssign(receiver, indices, value, _),
+                 let .indexedCompoundAssign(_, receiver, indices, value, _):
+                visit(receiver)
+                for index in indices {
+                    visit(index)
+                }
+                visit(value)
+            case let .indexedAccess(receiver, indices, _):
+                visit(receiver)
+                for index in indices {
+                    visit(index)
+                }
+            case let .stringTemplate(parts, _):
+                for part in parts {
+                    if case let .expression(partExpr) = part {
+                        visit(partExpr)
+                    }
+                }
+            case let .callableRef(receiver, _, _):
+                if let receiver {
+                    visit(receiver)
+                }
+            default:
                 break
             }
-        case let .localAssign(_, value, _),
-             let .compoundAssign(_, _, value, _),
-             let .destructuringDecl(_, _, value, _):
-            collectBuilderDSLArgumentExprs(in: value, kind: kind, ast: ast, interner: interner, unary: &unary, keyed: &keyed)
-        case let .memberAssign(receiver, _, value, _),
-             let .safeMemberAssign(receiver, _, value, _),
-             let .memberCompoundAssign(_, receiver, _, value, _):
-            collectBuilderDSLArgumentExprs(in: receiver, kind: kind, ast: ast, interner: interner, unary: &unary, keyed: &keyed)
-            collectBuilderDSLArgumentExprs(in: value, kind: kind, ast: ast, interner: interner, unary: &unary, keyed: &keyed)
-        case let .indexedAssign(receiver, indices, value, _),
-             let .indexedCompoundAssign(_, receiver, indices, value, _):
-            collectBuilderDSLArgumentExprs(in: receiver, kind: kind, ast: ast, interner: interner, unary: &unary, keyed: &keyed)
-            for index in indices {
-                collectBuilderDSLArgumentExprs(in: index, kind: kind, ast: ast, interner: interner, unary: &unary, keyed: &keyed)
-            }
-            collectBuilderDSLArgumentExprs(in: value, kind: kind, ast: ast, interner: interner, unary: &unary, keyed: &keyed)
-        case let .indexedAccess(receiver, indices, _):
-            collectBuilderDSLArgumentExprs(in: receiver, kind: kind, ast: ast, interner: interner, unary: &unary, keyed: &keyed)
-            for index in indices {
-                collectBuilderDSLArgumentExprs(in: index, kind: kind, ast: ast, interner: interner, unary: &unary, keyed: &keyed)
-            }
-        case let .stringTemplate(parts, _):
-            for part in parts {
-                if case let .expression(partExpr) = part {
-                    collectBuilderDSLArgumentExprs(in: partExpr, kind: kind, ast: ast, interner: interner, unary: &unary, keyed: &keyed)
-                }
-            }
-        case let .callableRef(receiver, _, _):
-            if let receiver {
-                collectBuilderDSLArgumentExprs(in: receiver, kind: kind, ast: ast, interner: interner, unary: &unary, keyed: &keyed)
-            }
-        default:
-            break
         }
+        visit(exprID)
+        return (unary, keyed)
     }
 
     private func isMatchingBuilderDSLFunctionName(_ name: String, kind: BuilderDSLKind) -> Bool {
