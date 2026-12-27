@@ -21,7 +21,7 @@ extension CallLowerer {
             return unit
         }
 
-        let receiverID = driver.lowerExpr(
+        let rawReceiverID = driver.lowerExpr(
             receiverExpr,
             ast: ast,
             sema: sema,
@@ -30,6 +30,12 @@ extension CallLowerer {
             propertyConstantInitializers: propertyConstantInitializers,
             instructions: &instructions
         )
+        // The receiver is evaluated once, before the indices and RHS. A
+        // reassignment of its local slot must not redirect either get or set.
+        let receiverID = needsEvaluationOrderFreeze(receiverExpr, ast: ast, sema: sema)
+            && anyExpressionMayMutateState(indices + [valueExpr], ast: ast)
+            ? freezeEvaluationOrderOperand(rawReceiverID, arena: arena, instructions: &instructions)
+            : rawReceiverID
 
         // KSWIFTK-BUG: when Sema resolved a custom (or source-backed member,
         // e.g. MutableList) get()/set() pair for this compound assign, both
