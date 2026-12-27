@@ -702,6 +702,12 @@ struct NativeEmitter {
         return symbols.objectInitializerSymbol(for: symbol) == nil
     }
 
+    func hasNativeThreadLocalAnnotation(_ symbol: SymbolID) -> Bool {
+        symbols?.annotations(for: symbol).contains {
+            KnownCompilerAnnotation.nativeThreadLocal.matches($0.annotationFQName)
+        } == true
+    }
+
     static func collectImportedGlobalReferenceCandidates(module: KIRModule) -> Set<SymbolID> {
         var referencedSymbols: Set<SymbolID> = []
         for declaration in module.arena.declarations {
@@ -776,9 +782,7 @@ struct NativeEmitter {
                 continue
             }
             if let llvmGlobal = bindings.addGlobal(module: llvmModule, type: int64Type, name: slotName) {
-                if symbols?.annotations(for: symbol).contains(where: {
-                    KnownCompilerAnnotation.nativeThreadLocal.matches($0.annotationFQName)
-                }) == true {
+                if hasNativeThreadLocalAnnotation(symbol) {
                     bindings.setThreadLocal(llvmGlobal)
                 }
                 if emitDefinitions {
