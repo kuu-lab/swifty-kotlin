@@ -583,6 +583,29 @@ private fun caseCodegenListToMapKeepsLastValueForDuplicateKeys() {
     println(map[1])
     println(map[2])
     println(map.containsKey(3))
+    for (failSize in listOf(false, true)) {
+        val trace = mutableListOf<String>()
+        val backing = emptyList<Pair<Long?, String?>>()
+        val source: List<Pair<Long?, String?>> = object : List<Pair<Long?, String?>> by backing {
+            override val size: Int get() {
+                trace.add("size")
+                if (failSize) error("size")
+                return 0
+            }
+            override fun iterator(): Iterator<Pair<Long?, String?>> {
+                trace.add("iterator")
+                error("iterator")
+            }
+        }
+        try {
+            val result = source.toMap()
+            println("${result.isEmpty()}:${result === emptyMap<Long?, String?>()}")
+        } catch (e: IllegalStateException) {
+            println(e.message)
+        }
+        println(trace)
+    }
+    println(listOf(null to "first", Long.MIN_VALUE to null, null to "last").toMap())
 }
 
 private class SharedOrEmptyTrace : AbstractCollection<String?>() {
