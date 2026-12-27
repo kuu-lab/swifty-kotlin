@@ -405,6 +405,7 @@ final class IndexedMetadataFile {
             let decoder = MetadataDecoder()
             while let range = readLine() {
                 if Self.stringMarkerMatches(range, bytes: bytes, marker: "body") {
+                    guard entries.count == recordCount else { return nil }
                     return (entries, cursor)
                 }
                 if range.isEmpty, recordCount == 0 { continue }
