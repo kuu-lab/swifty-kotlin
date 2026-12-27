@@ -223,6 +223,24 @@ final class InlineExpansionIndex {
             .map(\.key)
     }
 
+    /// The frozen original bodies already reference interned names. A
+    /// single value snapshot avoids locking the interner in every comparison.
+    func snapshotOrderedBodies(interner: StringInterner) -> [KIRFunction] {
+        let bodies = originalBodies.values
+        guard bodies.count > 1 else { return Array(bodies) }
+        let names = interner.snapshotValues()
+        guard bodies.allSatisfy({ names.indices.contains(Int($0.name.rawValue)) }) else {
+            // Keep the live interner's existing recovery semantics for a
+            // malformed or not-yet-interned name ID.
+            return bodies.sorted { Self.snapshotExpansionOrder($0, $1, interner: interner) }
+        }
+        return bodies.sorted {
+            Self.snapshotExpansionOrder(
+                $0, $1, lhsName: names[Int($0.name.rawValue)], rhsName: names[Int($1.name.rawValue)]
+            )
+        }
+    }
+
     static func snapshotExpansionOrder(
         _ lhs: KIRFunction,
         _ rhs: KIRFunction,
@@ -230,6 +248,12 @@ final class InlineExpansionIndex {
     ) -> Bool {
         let lhsName = interner.resolve(lhs.name)
         let rhsName = interner.resolve(rhs.name)
+        return snapshotExpansionOrder(lhs, rhs, lhsName: lhsName, rhsName: rhsName)
+    }
+
+    private static func snapshotExpansionOrder(
+        _ lhs: KIRFunction, _ rhs: KIRFunction, lhsName: String, rhsName: String
+    ) -> Bool {
         if lhsName != rhsName { return lhsName < rhsName }
         if lhs.params.count != rhs.params.count { return lhs.params.count < rhs.params.count }
         if let lhsRange = lhs.sourceRange, let rhsRange = rhs.sourceRange {
