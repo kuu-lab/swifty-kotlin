@@ -374,12 +374,12 @@ struct FlowScopeOwnershipTests {
         #expect(collectIndices.count == extraRootCount + 1)
         #expect(collectIndices.allSatisfy { releaseIndices.contains($0 + 2) })
         for index in releaseIndices {
-            guard case let .call(_, _, arguments, _, _, _, _, _) = instructions[index],
+            guard index > 0, instructions.indices.contains(index + 1),
+                  case let .call(_, _, arguments, _, _, _, _, _) = instructions[index],
                   let slot = arguments.first,
                   case let .jumpIfEqual(lhs, rhs, _) = instructions[index - 1],
                   lhs == slot, rhs == null,
-                  instructions[index + 1] == .copy(from: null, to: slot)
-            else {
+                  instructions[index + 1] == .copy(from: null, to: slot) else {
                 Issue.record("Flow release must be guarded and clear its slot")
                 continue
             }
