@@ -2,6 +2,7 @@
 """Regression controls for the JVM runtime linkage audit (requires a JDK)."""
 import pathlib
 import subprocess
+from jvm_duplicate_member_controls import DuplicateMemberDeclarationTests
 import sys
 import tempfile
 import unittest
