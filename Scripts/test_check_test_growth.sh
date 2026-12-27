@@ -236,3 +236,61 @@ with patch.object(growth.re, "sub", wraps=growth.re.sub) as strip:
     assert strip.call_count == 6, strip.call_count
 print("PASS ordinary colon-bearing opt-in checks skip identity stripping")
 PY
+
+# Triple literal bodies must stop at the first exact delimiter even when the
+# suffix fails; the run-based regex avoids per-character backtracking storage.
+python3 -B - "$scripts" <<'PYTEST'
+import itertools
+import random
+import re
+import sys
+import tracemalloc
+
+sys.path.insert(0, sys.argv[1])
+import check_test_growth as growth
+
+chunk = r'(?:[^"]*"(?!""))*[^"]*'
+reference_body = r'(?:(?!""")[\s\S])*'
+reference = tuple(re.compile(pattern.pattern.replace(chunk, reference_body), pattern.flags)
+                  for pattern in growth.INLINE_WRAPPERS)
+
+def wrapper(kotlin, expected, *, variable=False, suffix=""):
+    opening = '@Test func sample() throws {\n'
+    if variable:
+        return opening + ' let source = """' + kotlin + '"""\n try assertKotlinOutput(source, expected: ' + expected + ')\n}\n' + suffix
+    return opening + ' try assertKotlinOutput("""' + kotlin + '""", expected: ' + expected + ')\n}\n' + suffix
+
+def captures(patterns, source):
+    return [[(match.span(), match.groupdict(), match[0]) for match in pattern.finditer(source)] for pattern in patterns]
+
+for size in range(7):
+    for parts in itertools.product(('a', '"', '\n'), repeat=size):
+        payload = "".join(parts)
+        for variable in (False, True):
+            for source in (wrapper(payload, '"""' + payload + '"""', variable=variable),
+                           wrapper(payload, '"ordinary"', variable=variable),
+                           wrapper(payload, '"""' + payload + '"""', variable=variable).replace("expected:", "bad:"),
+                           wrapper(payload, '"""' + payload + '"""', variable=variable)[:-5]):
+                assert captures(growth.INLINE_WRAPPERS, source) == captures(reference, source), repr(source)
+
+rng = random.Random(29)
+pieces = ['a', '"', '""', '"""', '\\', '\n', '\r', 'π🚋', ' ', '//', 'fun main() {}', '}']
+for _ in range(3000):
+    kotlin = "".join(rng.choices(pieces, k=rng.randrange(60)))
+    expected = '"""' + "".join(rng.choices(pieces, k=rng.randrange(30))) + '"""'
+    source = wrapper(kotlin, expected, variable=rng.choice((False, True)), suffix=wrapper("next", '""'))
+    assert captures(growth.INLINE_WRAPPERS, source) == captures(reference, source), repr(source)
+
+# Input is allocated before tracing. A long nonquote run requires only a
+# small fixed regex workspace, even when the first delimiter's suffix fails.
+for source in (wrapper("x" * 200000, '"ok"'),
+               wrapper("x" * 200000, '"ok"').replace("expected:", "bad:"),
+               wrapper("ok", '"""' + "x" * 200000 + '"""'),
+               '@Test func sample() throws {\n try assertKotlinOutput("""' + "x" * 200000):
+    tracemalloc.start()
+    list(growth.INLINE_WRAPPERS[0].finditer(source))
+    _, peak = tracemalloc.get_traced_memory()
+    tracemalloc.stop()
+    assert peak < 4 * 1024 * 1024, peak
+print("PASS triple literal matching preserves first delimiter and bounds nonquote-run regex allocation")
+PYTEST
