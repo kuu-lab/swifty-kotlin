@@ -130,22 +130,8 @@ public inline fun <K, V> Map<out K, V>.__kspMapIterator(): Iterator<Map.Entry<K,
 @kotlin.internal.InlineOnly
 public inline fun <K, V, R : Comparable<R>> Map<out K, V>.maxBy(
     selector: (Map.Entry<K, V>) -> R
-): Map.Entry<K, V> {
-    val iterator = this.entries.iterator()
-    if (!iterator.hasNext()) throw NoSuchElementException()
-    var maxEntry = iterator.next()
-    if (!iterator.hasNext()) return maxEntry
-    var maxValue = selector(maxEntry)
-    while (iterator.hasNext()) {
-        val entry = iterator.next()
-        val value = selector(entry)
-        if (maxValue < value) {
-            maxEntry = entry
-            maxValue = value
-        }
-    }
-    return maxEntry
-}
+): Map.Entry<K, V> =
+    (entries as Iterable<Map.Entry<K, V>>).maxBy(selector)
 
 @SinceKotlin("1.7")
 @kotlin.jvm.JvmName("minByOrThrow")
@@ -153,22 +139,8 @@ public inline fun <K, V, R : Comparable<R>> Map<out K, V>.maxBy(
 @Suppress("CONFLICTING_OVERLOADS")
 public inline fun <K, V, R : Comparable<R>> Map<out K, V>.minBy(
     selector: (Map.Entry<K, V>) -> R
-): Map.Entry<K, V> {
-    val iterator = this.entries.iterator()
-    if (!iterator.hasNext()) throw NoSuchElementException()
-    var minEntry = iterator.next()
-    if (!iterator.hasNext()) return minEntry
-    var minValue = selector(minEntry)
-    do {
-        val entry = iterator.next()
-        val value = selector(entry)
-        if (minValue > value) {
-            minEntry = entry
-            minValue = value
-        }
-    } while (iterator.hasNext())
-    return minEntry
-}
+): Map.Entry<K, V> =
+    (entries as Iterable<Map.Entry<K, V>>).minBy(selector)
 
 @SinceKotlin("1.4")
 @OptIn(kotlin.experimental.ExperimentalTypeInference::class)

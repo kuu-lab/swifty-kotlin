@@ -4960,6 +4960,62 @@ private fun caseMapMaxByOrNullNonEmpty() {
     val entry = map.maxByOrNull { it.value }
     println(entry?.key)
     println(entry?.value)
+
+    for (mode in 0..3) {
+        for (count in listOf(0, 1, 3)) {
+            for (failProbe in listOf(false, true)) {
+                val trace = StringBuilder()
+                val backing: Map<String, Int> = when (count) {
+                    0 -> emptyMap()
+                    1 -> mapOf("single" to 2)
+                    else -> linkedMapOf("a" to 2, "b" to 1, "c" to 2)
+                }
+                val source: Map<String, Int> = object : Map<String, Int> by backing {
+                    override val entries: Set<Map.Entry<String, Int>> get() {
+                        trace.append("E;")
+                        val base = backing.entries
+                        return object : Set<Map.Entry<String, Int>> by base {
+                            override fun iterator(): Iterator<Map.Entry<String, Int>> {
+                                trace.append("I;")
+                                val delegate = base.iterator()
+                                var probes = 0
+                                return object : Iterator<Map.Entry<String, Int>> {
+                                    override fun hasNext(): Boolean {
+                                        trace.append("H;")
+                                        probes += 1
+                                        if (failProbe && probes == 3) throw IllegalStateException("entry probe")
+                                        return delegate.hasNext()
+                                    }
+                                    override fun next(): Map.Entry<String, Int> {
+                                        trace.append("N;")
+                                        return delegate.next()
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                val selector: (Map.Entry<String, Int>) -> Int = { selected ->
+                    trace.append("S${selected.key};")
+                    selected.value
+                }
+                try {
+                    val result = when (mode) {
+                        0 -> source.maxBy(selector)
+                        1 -> source.minBy(selector)
+                        2 -> source.maxByOrNull(selector)
+                        else -> source.minByOrNull(selector)
+                    }
+                    println(result?.key)
+                } catch (e: NoSuchElementException) {
+                    println("empty extrema")
+                } catch (e: IllegalStateException) {
+                    println(e.message)
+                }
+                println(trace.toString())
+            }
+        }
+    }
 }
 
 private fun caseMapMinByOrNullEmptyMap() {
