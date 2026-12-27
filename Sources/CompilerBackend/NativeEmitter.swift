@@ -438,10 +438,9 @@ struct NativeEmitter {
         return symbolInfo.flags.contains(.synthetic)
     }
 
-    private static func runtimeCallbackArgumentPositionsByCallee(
-        interner: StringInterner
-    ) -> [InternedString: [Int]] {
-        var positionsByCallee: [InternedString: [Int]] = [:]
+    // Retain ABI declaration order and keep interning local to each compiler context.
+    private static let runtimeCallbackArgumentPositionRows: [(name: String, positions: [Int])] = {
+        var rows: [(name: String, positions: [Int])] = []
         for spec in RuntimeABISpec.allFunctions {
             if spec.name == "kk_object_register_itable_method"
                 || spec.name == "kk_object_register_vtable_method"
@@ -479,8 +478,18 @@ struct NativeEmitter {
                 abiIndex += 1
             }
             if !positions.isEmpty {
-                positionsByCallee[interner.intern(spec.name)] = positions
+                rows.append((spec.name, positions))
             }
+        }
+        return rows
+    }()
+
+    private static func runtimeCallbackArgumentPositionsByCallee(
+        interner: StringInterner
+    ) -> [InternedString: [Int]] {
+        var positionsByCallee: [InternedString: [Int]] = [:]
+        for row in runtimeCallbackArgumentPositionRows {
+            positionsByCallee[interner.intern(row.name)] = row.positions
         }
         return positionsByCallee
     }
