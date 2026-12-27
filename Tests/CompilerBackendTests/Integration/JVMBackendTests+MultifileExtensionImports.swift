@@ -31,6 +31,7 @@ extension JVMBackendTests {
             package kotlin.uuid
 
             fun uuidSupportMarker(): Int = 1
+            fun List<String>.secondPartDefault(label: String = "ok"): String = label + this[0]
             """.write(to: root.appendingPathComponent("UuidSupport.kt"), atomically: true, encoding: .utf8)
 
             let library = root.appendingPathComponent("provider.jar")
@@ -46,6 +47,8 @@ extension JVMBackendTests {
             import kotlin.uuid.Uuid
             import kotlin.uuid.itemAt
             import kotlin.uuid.putUuid
+            import kotlin.uuid.uuidSupportMarker
+            import kotlin.uuid.secondPartDefault
             import java.nio.ByteBuffer
 
             fun main() {
@@ -54,6 +57,8 @@ extension JVMBackendTests {
                 println(buffer.getLong(0))
                 println(buffer.getLong(8))
                 println(listOf("first").itemAt())
+                uuidSupportMarker()
+                listOf("second").secondPartDefault()
             }
             """
             let result = try compile(source, root: root, mode: .jvmJar, classpath: classpath)
@@ -63,6 +68,8 @@ extension JVMBackendTests {
             let bytecode = try jvmTool("javap", ["-c", "-classpath", app.path, "HelloKt"], root: root)
             #expect(bytecode.stdout.contains("kotlin/uuid/BufferUuidExtensions.putUuid:"))
             #expect(bytecode.stdout.contains("kotlin/uuid/BufferUuidExtensions.itemAt$default:"))
+            #expect(bytecode.stdout.contains("kotlin/uuid/BufferUuidExtensions.uuidSupportMarker:()I"))
+            #expect(bytecode.stdout.contains("kotlin/uuid/BufferUuidExtensions.secondPartDefault$default:(Ljava/util/List;Ljava/lang/String;ILjava/lang/Object;)Ljava/lang/String;"))
 
             let runtimeClasspath = ([app.path] + classpath)
                 .joined(separator: ":")
