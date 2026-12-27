@@ -63,7 +63,7 @@ final class MetadataDecoder {
     }
 
     func decodeIndexRecordLine(_ bytes: UnsafeBufferPointer<UInt8>) -> MetadataRecord? {
-        guard String(bytes: bytes, encoding: .utf8) != nil else { return nil }
+        guard let validated = String(bytes: bytes, encoding: .utf8) else { return nil }
         var cursor = 0
         var end = bytes.count
         func isWhitespace(_ byte: UInt8) -> Bool {
@@ -74,11 +74,20 @@ final class MetadataDecoder {
         if cursor < end, bytes[cursor] >= 0x80 || bytes[end - 1] >= 0x80 {
             return decode(String(decoding: UnsafeBufferPointer(rebasing: bytes[cursor ..< end]), as: UTF8.self)).first
         }
+        var mayContainNewline = false
         func nextToken() -> Range<Int>? {
             while cursor < end, bytes[cursor] == 0x20 { cursor += 1 }
             guard cursor < end else { return nil }
             let start = cursor
-            while cursor < end, bytes[cursor] != 0x20 { cursor += 1 }
+            while cursor < end, bytes[cursor] != 0x20 {
+                let byte = bytes[cursor]
+                // ASCII line separators, or terminal UTF-8 bytes of NEL/LS/PS.
+                // The validated String decides actual Character boundaries.
+                if (0x0A ... 0x0D).contains(byte) || byte == 0x85 || byte == 0xA8 || byte == 0xA9 {
+                    mayContainNewline = true
+                }
+                cursor += 1
+            }
             return start ..< cursor
         }
         func string(_ range: Range<Int>) -> String {
@@ -106,6 +115,20 @@ final class MetadataDecoder {
         }
         guard !rec.fqName.isEmpty, rec.schemaVersion == nil || rec.schemaVersion == "v1" else {
             return nil
+        }
+        if mayContainNewline {
+            let lines = validated.split(maxSplits: 1, omittingEmptySubsequences: false, whereSeparator: \.isNewline)
+            if lines.count == 2,
+               !lines[1].trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                let first = lines[0].trimmingCharacters(in: .whitespacesAndNewlines)
+                // Only an ordinary, already valid first record can replace
+                // a successful byte parse. Never interpret nested v2 headers.
+                if let token = first.split(separator: " ", maxSplits: 1).first,
+                   symbolKindFromMetadata(String(token)) != nil,
+                   let firstRecord = decode(first).first {
+                    return firstRecord
+                }
+            }
         }
         return makeRecord(kind: kind, mangledName: mangledName, rec: rec)
     }
