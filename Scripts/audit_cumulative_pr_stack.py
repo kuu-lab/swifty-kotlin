@@ -20,6 +20,7 @@ import argparse
 import json
 import os
 import re
+import signal
 import subprocess
 import sys
 from pathlib import Path
@@ -64,11 +65,37 @@ class Git:
 
     def run(self, *args, allowed=(0,), stdin=None):
         try:
-            result = subprocess.run(
-                ["git", "-C", str(self.repo), "-c", "commit.gpgSign=false",
-                 "-c", "gc.auto=0", "-c", "maintenance.auto=false", *args],
-                input=stdin, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                env=self.env, timeout=self.timeout, check=False)
+            argv = ["git", "-C", str(self.repo), "-c", "commit.gpgSign=false",
+                    "-c", "gc.auto=0", "-c", "maintenance.auto=false", *args]
+            if os.name != "posix":
+                result = subprocess.run(
+                    argv, input=stdin, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                    env=self.env, timeout=self.timeout, check=False)
+            else:
+                # A local merge-tree can launch a configured merge driver.
+                # Own this Git session so a timeout stops only its group.
+                with subprocess.Popen(
+                    argv, stdin=subprocess.PIPE if stdin is not None else None,
+                    stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                    env=self.env, start_new_session=True,
+                ) as child:
+                    try:
+                        stdout, stderr = child.communicate(input=stdin, timeout=self.timeout)
+                    except subprocess.TimeoutExpired:
+                        # Do not poll/reap before signalling: the unreaped
+                        # leader reserves the group ID even if it exited.
+                        if child.returncode is None:
+                            try:
+                                os.killpg(child.pid, signal.SIGKILL)
+                            except ProcessLookupError:
+                                pass
+                        # Close pipes and reap the direct child without
+                        # waiting for a drain of inherited output handles.
+                        raise
+                    except BaseException:
+                        child.kill()
+                        raise
+                    result = subprocess.CompletedProcess(argv, child.returncode, stdout, stderr)
         except (OSError, subprocess.TimeoutExpired) as error:
             raise AuditError(f"git {args[0]}: {error}") from error
         if result.returncode not in allowed:
