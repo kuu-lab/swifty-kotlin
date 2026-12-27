@@ -10,11 +10,9 @@ extension CollectionLiteralConstructionLoweringPass {
         state: inout CollectionRewriteState,
         loweredBody: inout KIRLoweringEmitContext
     ) -> Bool {
-    if callee == lookup.mapName || callee == lookup.filterName || callee == lookup.filterNotName || callee == lookup.mapNotNullName || callee == lookup.forEachName || callee == lookup.onEachName
-        || callee == lookup.flatMapName || callee == lookup.flatMapIndexedName || callee == lookup.anyName || callee == lookup.noneName
-        || callee == lookup.allName || callee == lookup.mapValuesName || callee == lookup.mapKeysName
-        || callee == lookup.toListName
-    {
+    // Only List.forEach and Range.map/forEach are handled here.
+    // Other collection operations continue through the later rewrite routes.
+    if callee == lookup.mapName || callee == lookup.forEachName {
         if let rewrite = rewriteCollectionHOFCall(
             call: .init(
                 callee: callee,

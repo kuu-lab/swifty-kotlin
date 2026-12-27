@@ -171,17 +171,32 @@ struct ListTransformFilterPreservationTests {
             }
         }
 
-        // The retired transforms on List receivers do not allocate or emit a call.
-        for name in [lookup.mapName, lookup.filterName, lookup.flatMapName, lookup.onEachName] {
-            var state = CollectionLiteralLoweringSupport.CollectionRewriteState()
-            state.listExprIDs.insert(receiver.rawValue)
-            var body: KIRLoweringEmitContext = []
-            #expect(!registry.constructionPass.rewriteCoreHigherOrderCollectionCall(
-                callee: name, arguments: [receiver, callback], result: result,
-                canThrow: false, thrownResult: nil, module: module, lookup: lookup,
-                state: &state, loweredBody: &body
-            ))
-            #expect(body.isEmpty)
+        // All twelve retired core dispatch names must fall through unchanged,
+        // even with both List and Range provenance; other rewrite routes may
+        // still handle these names. List-only map also remains source-backed.
+        let retired = [
+            lookup.filterName, lookup.filterNotName, lookup.mapNotNullName,
+            lookup.onEachName, lookup.flatMapName, lookup.flatMapIndexedName,
+            lookup.anyName, lookup.noneName, lookup.allName,
+            lookup.mapValuesName, lookup.mapKeysName, lookup.toListName,
+        ]
+        for name in retired + [lookup.mapName] {
+            for count in 0...4 {
+                for markRange in [false, true] where !markRange || name != lookup.mapName {
+                    var state = CollectionLiteralLoweringSupport.CollectionRewriteState()
+                    state.listExprIDs.insert(receiver.rawValue)
+                    if markRange { state.rangeExprIDs.insert(receiver.rawValue) }
+                    var body: KIRLoweringEmitContext = []
+                    let candidates = [receiver, callback, environment, thrown]
+                    #expect(!registry.constructionPass.rewriteCoreHigherOrderCollectionCall(
+                        callee: name, arguments: Array(candidates.prefix(count)), result: result,
+                        canThrow: false, thrownResult: nil, module: module, lookup: lookup,
+                        state: &state, loweredBody: &body
+                    ))
+                    #expect(body.isEmpty)
+                    #expect(state.listExprIDs == [receiver.rawValue])
+                }
+            }
         }
     }
 
