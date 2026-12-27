@@ -45,13 +45,15 @@ private extension ProtoFields {
     }
 
     func globalCoordinates(_ field: Int) -> KlibCoordinates? {
-        guard has(field), let code = int64(field) else { return nil }
-        return KlibBinaryEncoding.decodeCoordinates(code, usesZigZag: false)
+        coordinates(field, usesZigZag: false)
     }
 
     func localCoordinates(_ field: Int) -> KlibCoordinates? {
-        guard has(field), let code = int64(field) else { return nil }
-        return KlibBinaryEncoding.decodeCoordinates(code, usesZigZag: true)
+        coordinates(field, usesZigZag: true)
+    }
+
+    private func coordinates(_ field: Int, usesZigZag: Bool) -> KlibCoordinates? {
+        int64(field).map { KlibBinaryEncoding.decodeCoordinates($0, usesZigZag: usesZigZag) }
     }
 
     func decoded<T>(_ field: Int, _ decode: (ProtoFields) throws -> T) throws -> T? {
