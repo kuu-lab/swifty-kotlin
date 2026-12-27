@@ -57,7 +57,8 @@ def hash_file(digest, path):
         require(stat.S_ISREG(before.st_mode))
         field(digest, str(stat.S_IMODE(before.st_mode)))
         field(digest, str(before.st_size))
-        while chunk := handle.read(1024 * 1024):
+        # Bound temporary read buffers without changing the complete digest.
+        while chunk := handle.read(256 * 1024):
             digest.update(chunk)
         after = os.fstat(handle.fileno())
         require((before.st_dev, before.st_ino, before.st_size, before.st_mtime_ns, before.st_ctime_ns)
