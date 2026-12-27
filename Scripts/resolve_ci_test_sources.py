@@ -149,9 +149,12 @@ def test_method_declarations(tokens: list[str]) -> tuple[set[int], bool]:
     """
     methods: set[int] = set()
     complete = "XCTestCase" not in tokens
-    for index, token in enumerate(tokens):
-        if token != "@Test":
-            continue
+    index = -1
+    while True:
+        try:
+            index = tokens.index("@Test", index + 1)
+        except ValueError:
+            break
         nesting: list[str] = []
         found = False
         for i in range(index + 1, len(tokens) - 1):
