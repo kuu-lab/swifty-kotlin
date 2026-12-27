@@ -207,9 +207,7 @@ internal fun <T> removeAllIterable(
     if (elements is Collection) {
         return removeAllCollection(destination, elements as Collection<T>)
     }
-    val list = mutableListOf<T>()
-    for (element in elements) list.add(element)
-    return removeAllCollection(destination, list)
+    return removeAllCollection(destination, elements.toList())
 }
 
 @IgnorableReturnValue
@@ -258,9 +256,7 @@ private fun <T> retainAllIterable(
     if (elements is Collection) {
         return retainAllCollection(destination, elements as Collection<T>)
     }
-    val list = mutableListOf<T>()
-    for (element in elements) list.add(element)
-    return retainAllCollection(destination, list)
+    return retainAllCollection(destination, elements.toList())
 }
 
 @IgnorableReturnValue
