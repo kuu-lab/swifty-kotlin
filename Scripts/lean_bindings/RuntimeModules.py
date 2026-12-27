@@ -105,6 +105,9 @@ def expand_glob(source_dir: str, glob_spec: str) -> list:
     return results
 
 
+HEADER_COMMENT_DELIMITER = re.compile(r"/-|-/")
+
+
 def parse_header_imports(path: str) -> list:
     with open(path, "r", encoding="utf-8") as f:
         text = f.read()
@@ -125,14 +128,12 @@ def parse_header_imports(path: str) -> list:
                 depth = 1
                 pos += 2
                 while pos < n and depth > 0:
-                    if text[pos] == "/" and pos + 1 < n and text[pos + 1] == "-":
-                        depth += 1
-                        pos += 2
-                    elif text[pos] == "-" and pos + 1 < n and text[pos + 1] == "/":
-                        depth -= 1
-                        pos += 2
-                    else:
-                        pos += 1
+                    delimiter = HEADER_COMMENT_DELIMITER.search(text, pos)
+                    if delimiter is None:
+                        pos = n
+                        break
+                    depth += 1 if delimiter[0] == "/-" else -1
+                    pos = delimiter.end()
             else:
                 break
         return pos
