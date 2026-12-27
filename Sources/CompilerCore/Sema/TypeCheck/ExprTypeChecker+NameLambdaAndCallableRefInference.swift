@@ -241,8 +241,12 @@ extension ExprTypeChecker {
             sema.bindings.bindExprType(id, type: sema.types.errorType)
             return sema.types.errorType
         }
-        var extensionPropertyMatchedEntries: [SymbolID: (index: Int, type: TypeID, symbol: SymbolID?)] = [:]
-        var extensionPropertyReceiverSubstitutions: [SymbolID: (typeVarBySymbol: [SymbolID: TypeVarID], substitution: [TypeVarID: TypeID])] = [:]
+        var extensionPropertyMatchedEntries: [SymbolID: (
+            index: Int,
+            type: TypeID,
+            symbol: SymbolID?,
+            receiverSubstitution: (typeVarBySymbol: [SymbolID: TypeVarID], substitution: [TypeVarID: TypeID])
+        )] = [:]
         for candidate in candidates {
             guard let declaredReceiver = sema.symbols.extensionPropertyReceiverType(for: candidate.id) else {
                 continue
@@ -268,8 +272,9 @@ extension ExprTypeChecker {
                 else {
                     continue
                 }
-                extensionPropertyMatchedEntries[candidate.id] = (index, entry.type, entry.symbol)
-                extensionPropertyReceiverSubstitutions[candidate.id] = receiverSubstitution
+                extensionPropertyMatchedEntries[candidate.id] = (
+                    index, entry.type, entry.symbol, receiverSubstitution
+                )
                 break
             }
         }
@@ -462,7 +467,7 @@ extension ExprTypeChecker {
                     if let receiverSymbol = match.symbol {
                         sema.bindings.markImplicitReceiverOuterReceiver(id, symbol: receiverSymbol)
                     }
-                    implicitReceiverPropertySubstitution = extensionPropertyReceiverSubstitutions[preferredCandidate.id]
+                    implicitReceiverPropertySubstitution = match.receiverSubstitution
                 }
             }
             driver.helpers.checkDeprecation(
