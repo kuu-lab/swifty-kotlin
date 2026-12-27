@@ -1,4 +1,4 @@
-import Std
+import Init.Data.List.Sort.Basic
 
 namespace ParserProofs.Runtime.IncrementalBuildKey
 

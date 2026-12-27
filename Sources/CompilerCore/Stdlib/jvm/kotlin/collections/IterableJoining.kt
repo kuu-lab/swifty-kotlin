@@ -22,7 +22,7 @@ public fun <T, A : Appendable> Iterable<T>.joinTo(
         if (count > 1) buffer.append(separator)
         if (limit >= 0 && count > limit) break
         if (transform != null) buffer.append(transform(element))
-        else if (element is CharSequence) buffer.append(element)
+        else if (element is CharSequence?) buffer.append(element)
         else if (element is Char) buffer.append(element)
         else buffer.append(element.toString())
     }

@@ -114,10 +114,102 @@ fun caseIntegerOverflowAndFormatting(): String {
     return values.joinToString("|") { "%+d".format(it) }
 }
 
+private fun case_unsigned_scalar_narrowing_conversions() {
+    println(UInt.MAX_VALUE.toByte())
+    println(UInt.MAX_VALUE.toShort())
+    println(ULong.MAX_VALUE.toByte())
+    println(ULong.MAX_VALUE.toShort())
+    println(UByte.MAX_VALUE.toByte())
+    println(UByte.MAX_VALUE.toShort())
+    println(UShort.MAX_VALUE.toByte())
+    println(UShort.MAX_VALUE.toShort())
+}
+
+private fun case_signed_unsigned_scalar_reinterpretation() {
+    val n: Long = -1L
+    println(n.toUInt())
+    println(n.toUInt() == 4294967295u)
+    println((-1).toUInt())
+    println((-1).toLong().toUInt())
+    println((n and 0xffffffffL).toInt().toUInt())
+    println(4294967295u.toInt())
+    println(2147483648u.toInt())
+    println(4294967296uL.toInt())
+}
+
+private fun case_uint_companion_and_type_boundary_values() {
+    val directMax: UInt = UInt.MAX_VALUE
+    val directMin: UInt = UInt.MIN_VALUE
+    val receiverMax: UInt = UInt.Companion.MAX_VALUE
+    val receiverMin: UInt = UInt.Companion.MIN_VALUE
+    println(directMax)
+    println(directMin)
+    println(receiverMax)
+    println(receiverMin)
+    println(UInt.MAX_VALUE + 1u)
+    println(UInt.MIN_VALUE - 1u)
+}
+
+private fun case_uint_add_subtract_multiply_wraps() {
+    println(UInt.MAX_VALUE + 1u)
+    println(0u - 1u)
+    println(UInt.MAX_VALUE * 2u)
+}
+
+private fun case_ulong_to_uint_truncation_and_control() {
+    println(ULong.MAX_VALUE.toUInt())
+    println(ULong.MAX_VALUE.toUInt() == UInt.MAX_VALUE)
+    println(4294967301uL.toUInt())
+    println(100uL.toUInt())
+}
+
 fun caseUnsignedNarrowingRegression(): String {
     val maximum = ULong.MAX_VALUE.toUInt()
     val wrapped = 4_294_967_301uL.toUInt()
     return "$maximum|${maximum == UInt.MAX_VALUE}|$wrapped"
+}
+
+@JvmInline private value class AnyMemberToken(val bits: Long) {
+    override fun toString(): String = "token"
+}
+
+private class AnyMemberCustom {
+    override fun toString(): String = "custom"
+    override fun hashCode(): Int = 123
+    override fun equals(other: Any?): Boolean = other is AnyMemberCustom
+}
+
+private fun anyMemberShowFloat(x: Float?): String = x.toString()
+private fun anyMemberShowDouble(x: Double?): String = x.toString()
+private fun anyMemberShowUnsigned(x: ULong?): String = x.toString()
+private fun anyMemberShowToken(x: AnyMemberToken?): String = x.toString()
+private fun anyMemberShowAny(x: Any?): String = x.toString()
+private fun anyMemberHashAny(x: Any?): Int = x.hashCode()
+private fun <T> anyMemberShowGeneric(x: T): String = x.toString()
+private fun <T : Any> anyMemberHashGeneric(x: T): Int = x.hashCode()
+private fun <T : Any> anyMemberEqualGeneric(x: T, other: Any?): Boolean = x.equals(other)
+
+private fun caseAnyMemberDispatchRepresentations() {
+    println(anyMemberShowFloat(null))
+    println(anyMemberShowDouble(null))
+    println(anyMemberShowUnsigned(null))
+    println(anyMemberShowFloat(-0.0f))
+    println(anyMemberShowDouble(-0.0))
+    println(anyMemberShowUnsigned(1UL shl 63))
+    println(anyMemberShowToken(null))
+    println(anyMemberShowAny(null))
+    println(anyMemberHashAny(null))
+    println(anyMemberShowToken(AnyMemberToken(Long.MIN_VALUE)))
+    val erased: Any = AnyMemberCustom()
+    println(anyMemberShowAny(erased))
+    println(anyMemberHashAny(erased))
+    println(erased.equals(AnyMemberCustom()))
+    println(anyMemberShowGeneric(12))
+    println(anyMemberHashGeneric(12))
+    println(anyMemberEqualGeneric(12, 12))
+    println(String::class.equals(String::class))
+    println(String::class.toString().contains("String"))
+    println("string".toString())
 }
 
 fun caseBoxedNumericSentinels(): String {
@@ -353,6 +445,22 @@ private fun case_string_builder_index_out_of_bounds() {
     } catch (e: IndexOutOfBoundsException) {
         println("replace: caught")
     }
+    val bounds = StringBuilder("hello")
+    println(bounds.substring(5))
+    println(bounds.substring(2, 4))
+    println(bounds.replace(3, 99, "X"))
+    try {
+        bounds.substring(3, 2)
+        println("substring: no exception")
+    } catch (e: IndexOutOfBoundsException) {
+        println("substring: caught")
+    }
+    try {
+        bounds.insertRange(-1, "X", 0, 1)
+        println("insertRange: no exception")
+    } catch (e: IndexOutOfBoundsException) {
+        println("insertRange: caught")
+    }
 }
 
 private fun case_string_builder_insert_typed() {
@@ -531,6 +639,8 @@ private fun case_string_contains() {
     val cs: CharSequence = s
     println(cs.contains("World"))
     println(cs.contains("world", true))
+
+    println("hello world".contains(""))
 }
 
 private fun case_string_conversions() {
@@ -573,6 +683,13 @@ private fun case_string_equality_content() {
     println(nullableA.contentEquals(nullableUpper))
     println(nullableA.contentEquals(nullableUpper, true))
     println(nullableA.contentEquals(nullableUpper, false))
+
+    val accented: CharSequence? = "é🌟"
+    val same: CharSequence? = StringBuilder("é🌟")
+    val other: CharSequence? = "É🌟"
+    println(accented.contentEquals(same))
+    println(accented.contentEquals(other))
+    println(accented.contentEquals(other, true))
 }
 
 private fun case_string_find() {
@@ -706,12 +823,122 @@ private fun case_string_hof_scalars() {
     val text = "abca"
     val charSequence: CharSequence = text
 
+    class MutablePredicateText(initial: String) : CharSequence {
+        var value = initial
+        val events = mutableListOf<String>()
+        override val length: Int
+            get() { events.add("length:${value.length}"); return value.length }
+        override fun get(index: Int): Char {
+            events.add("get:$index")
+            return value[index]
+        }
+        override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = error("unexpected subsequence")
+    }
+    fun observePredicate(mode: String, initial: String, mutate: String?, match: Int, throws: Boolean = false) {
+        val input = MutablePredicateText(initial)
+        val visited = mutableListOf<Int>()
+        val predicate = { c: Char ->
+            visited.add(c.code)
+            if (visited.size == 1 && mutate != null) input.value = mutate
+            if (throws && c == 'b') throw IllegalStateException("predicate:$mode")
+            if (mode == "all") c.code != match else c.code == match
+        }
+        try {
+            when (mode) {
+                "any" -> println(input.any(predicate))
+                "all" -> println(input.all(predicate))
+                else -> println(input.count(predicate))
+            }
+        } catch (_: IndexOutOfBoundsException) {
+            println("index-error")
+        } catch (error: IllegalStateException) {
+            println(error.message)
+        }
+        println(visited)
+        println(input.events)
+    }
+    for (mode in listOf("any", "all", "count")) {
+        observePredicate(mode, "a", "ab", 'b'.code)
+        observePredicate(mode, "abc", "a", if (mode == "count") 'a'.code else 'z'.code)
+        observePredicate(mode, "abc", "abcd", 'a'.code)
+        observePredicate(mode, "😀", null, 56832)
+        observePredicate(mode, "", null, 'a'.code)
+        observePredicate(mode, "abc", null, 'z'.code, true)
+    }
+    fun escapeAny(input: MutablePredicateText): Int {
+        input.any { if (it == 'b') return it.code; false }
+        return -1
+    }
+    fun escapeAll(input: MutablePredicateText): Int {
+        input.all { if (it == 'b') return it.code; true }
+        return -1
+    }
+    fun escapeCount(input: MutablePredicateText): Int {
+        input.count { if (it == 'b') return it.code; false }
+        return -1
+    }
+    val anyEscape = MutablePredicateText("abc")
+    println(escapeAny(anyEscape))
+    println(anyEscape.events)
+    val allEscape = MutablePredicateText("abc")
+    println(escapeAll(allEscape))
+    println(allEscape.events)
+    val countEscape = MutablePredicateText("abc")
+    println(escapeCount(countEscape))
+    println(countEscape.events)
+
     println(text.count { it == 'a' })
     println(charSequence.count { it > 'b' })
     println("".any { true })
     println(text.any { it == 'c' })
     println(charSequence.all { it >= 'a' && it <= 'z' })
     println(text.none { it == 'z' })
+    class MutableNoneText(initial: String) : CharSequence {
+        var value = initial
+        val events = mutableListOf<String>()
+        override val length: Int
+            get() { events.add("length:${value.length}"); return value.length }
+        override fun get(index: Int): Char {
+            events.add("get:$index")
+            return value[index]
+        }
+        override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = error("unexpected subsequence")
+    }
+    fun observeNone(initial: String, mutate: String?, match: Int) {
+        val input = MutableNoneText(initial)
+        val visited = mutableListOf<Int>()
+        try {
+            println(input.none { c ->
+                visited.add(c.code)
+                if (visited.size == 1 && mutate != null) input.value = mutate
+                c.code == match
+            })
+        } catch (_: IndexOutOfBoundsException) {
+            println("index-error")
+        }
+        println(visited)
+        println(input.events)
+    }
+    observeNone("a", "ab", 'b'.code)
+    observeNone("abc", "a", 'z'.code)
+    observeNone("abc", "abcd", 'a'.code)
+    observeNone("😀", null, 56832)
+    observeNone("", null, 'a'.code)
+    fun escapeNone(input: MutableNoneText): Int {
+        input.none { if (it == 'b') return it.code; false }
+        return -1
+    }
+    val escaped = MutableNoneText("abc")
+    println(escapeNone(escaped))
+    println(escaped.events)
+    val throwing = MutableNoneText("abc")
+    try {
+        throwing.none { if (it == 'b') throw IllegalStateException("predicate"); false }
+        println("unexpected")
+    } catch (error: IllegalStateException) {
+        println(error.message)
+    }
+    println(throwing.events)
     println(text.indexOfFirst { it == 'c' })
     println(charSequence.indexOfLast { it == 'a' })
 }
@@ -960,6 +1187,12 @@ private fun case_string_numeric_parse() {
     println("NaN".toFloat())
     println("Infinity".toFloat())
     println("abc".toFloatOrNull())
+    println("3.5".toDouble())
+    println("abc".toDoubleOrNull())
+    println("4.5".toDoubleOrNull())
+    println("5.5".toFloatOrNull())
+
+    case_string_numeric_shadowed_extensions()
 
     println("true".toBoolean())
     println("TRUE".toBoolean())
@@ -970,10 +1203,91 @@ private fun case_string_numeric_parse() {
     println("false".toBooleanStrictOrNull())
 }
 
+// Local extensions shadow the stdlib parsers, and may return another type.
+private fun case_string_numeric_shadowed_extensions() {
+    fun String.toDouble(): String = "double:$this"
+    fun String.toDoubleOrNull(): String = "nullable-double:$this"
+    fun String.toFloatOrNull(): String = "nullable-float:$this"
+    println("3".toDouble())
+    println("4".toDoubleOrNull())
+    println("5".toFloatOrNull())
+}
+
 private fun case_string_oneach() {
     val result = "abc".onEach { print("$it ") }
     println()
     println(result)
+    class MutableVisitText(initial: String) : CharSequence {
+        var value = initial
+        val events = mutableListOf<String>()
+        override val length: Int
+            get() { events.add("length:${value.length}"); return value.length }
+        override fun get(index: Int): Char {
+            events.add("get:$index")
+            return value[index]
+        }
+        override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = error("unexpected subsequence")
+    }
+    fun observeVisit(initial: String, indexed: Boolean, mutate: String?) {
+        val input = MutableVisitText(initial)
+        val visited = mutableListOf<String>()
+        try {
+            val result = if (indexed) {
+                input.onEachIndexed { index, c ->
+                    visited.add("$index:${c.code}")
+                    if (visited.size == 1 && mutate != null) input.value = mutate
+                }
+            } else {
+                input.onEach { c ->
+                    visited.add(c.code.toString())
+                    if (visited.size == 1 && mutate != null) input.value = mutate
+                }
+            }
+            println(result === input)
+        } catch (_: IndexOutOfBoundsException) {
+            println("index-error")
+        }
+        println(visited)
+        println(input.events)
+    }
+    observeVisit("a", false, "ab")
+    observeVisit("abc", false, "a")
+    observeVisit("a", true, "ab")
+    observeVisit("abc", true, "a")
+    observeVisit("😀", false, null)
+    observeVisit("😀", true, null)
+    observeVisit("", false, null)
+    observeVisit("", true, null)
+    fun escapePlain(input: MutableVisitText): Int {
+        input.onEach { if (it == 'b') return it.code }
+        return -1
+    }
+    fun escapeIndexed(input: MutableVisitText): Int {
+        input.onEachIndexed { index, c -> if (c == 'b') return index }
+        return -1
+    }
+    val plainEscape = MutableVisitText("abc")
+    println(escapePlain(plainEscape))
+    println(plainEscape.events)
+    val indexedEscape = MutableVisitText("abc")
+    println(escapeIndexed(indexedEscape))
+    println(indexedEscape.events)
+    val plainThrow = MutableVisitText("abc")
+    try {
+        plainThrow.onEach { if (it == 'b') throw IllegalStateException("plain") }
+        println("unexpected")
+    } catch (error: IllegalStateException) {
+        println(error.message)
+    }
+    println(plainThrow.events)
+    val indexedThrow = MutableVisitText("abc")
+    try {
+        indexedThrow.onEachIndexed { index, _ -> if (index == 1) throw IllegalStateException("indexed") }
+        println("unexpected")
+    } catch (error: IllegalStateException) {
+        println(error.message)
+    }
+    println(indexedThrow.events)
 }
 
 private fun case_string_oneachindexed() {
@@ -1077,6 +1391,15 @@ private fun case_string_remove_prefix_suffix_surrounding() {
     // removePrefix/removeSuffix with special characters
     println("hello\nworld".removePrefix("hello\n"))
     println("hello\tworld".removeSuffix("\tworld"))
+
+    val unicode = "é🌟z"
+    println(unicode.removePrefix("é"))
+    println(unicode.removeSuffix("z"))
+    println(unicode.removeSurrounding("é", "z"))
+    val sequence: CharSequence = StringBuilder("[é🌟]")
+    println(sequence.removePrefix("[").toString())
+    println(sequence.removeSuffix("]").toString())
+    println(sequence.removeSurrounding("[", "]").toString())
 }
 
 private fun case_string_remove_suffix() {
@@ -1500,6 +1823,14 @@ private fun case_string_take_drop() {
     // chaining
     println("hello world".drop(6).take(3))
     println("  trimmed  ".takeWhile { it == ' ' }.length)
+
+    val unicode = "é\uD83D\uDF1Fz"
+    println(unicode.take(2).map { it.code })
+    println(unicode.takeLast(2).map { it.code })
+    println(unicode.drop(2).map { it.code })
+    println(unicode.dropLast(2).map { it.code })
+    println(unicode.take(4) == unicode)
+    println(unicode.drop(4).isEmpty())
 }
 
 private fun case_string_template_complex() {
@@ -1578,6 +1909,10 @@ private fun case_string_utf16_normalization() {
     println("emojiHash=${emoji.hashCode()}")
     println("compare=${emoji.compareTo(0xE000.toChar().toString())}")
     println("reversedUnits=${reversedEmoji.toList().map { it.code }}")
+    val nonString: CharSequence = StringBuilder("a😀é")
+    println(nonString.reversed().toString().toList().map { it.code })
+    println("a😀é".reversed().toList().map { it.code })
+    println(nonString.toString())
 }
 
 private fun case_string_zip() {
@@ -1662,6 +1997,20 @@ private fun case_shift_amount_masking() {
     printLongShifts(1L, -1)
 }
 
+private fun caseI18NCommonEdgeCases() {
+    println("%s:%d".format("age", 7))
+    println("%.1f".format(3.5))
+
+    println("Hello".uppercase())
+    println("Hello".lowercase())
+    println("I".lowercase(Locale("tr")))
+    println("i".uppercase(Locale("tr")))
+
+    val locale = Locale("en", "US")
+    println("HELLO".lowercase(locale))
+    println("hello".uppercase(locale))
+}
+
 private fun case_java_util_locale_calendar_timezone() {
     println(Locale.US)
     println(Locale.JAPAN)
@@ -1725,6 +2074,28 @@ private fun case_java_util_calendar_timezone_property() {
     println(utcCal.get(Calendar.DAY_OF_MONTH))
     println(utcCal.get(Calendar.DAY_OF_WEEK))
     println(utcCal.timeZone.id)
+}
+
+private fun case_ulong_decimal_formatting_high_bit() {
+    val big: ULong = 17663719463477156090uL
+    println(big.toString())
+    println(ULong.MAX_VALUE.toString())
+    // 2^63 shares its raw bit pattern with the compiler's null
+    // sentinel (Int.min); toString() must still render the real
+    // unsigned value rather than the literal string "null".
+    val boundary: ULong = 9223372036854775808uL
+    println(boundary.toString())
+}
+
+private fun case_ulong_string_templates_high_bit_and_nullable() {
+    val big: ULong = 17663719463477156090uL
+    println("value=$big")
+    println("concat=" + big)
+
+    val nullableBig: ULong? = big
+    println("nullable=$nullableBig")
+    val nullableNone: ULong? = null
+    println("isNull=$nullableNone")
 }
 
 // Preserves source regression unsigned_toString_radix.kt.
@@ -1936,6 +2307,61 @@ private fun casePrimitiveComparisonMinMaxOfDoubleTwoArg() {
     println(minOf(a, b))
 }
 
+private fun caseOrderedComparisonUnsignedComparisonMaxOf() {
+    println(maxOf(1u, 4000000000u) == 4000000000u)
+    println(maxOf(1u, 3u, 4000000000u) == 4000000000u)
+}
+
+private fun caseOrderedComparisonUnsignedComparisonMinOf() {
+    println(minOf(1u, 4000000000u) == 1u)
+    println(minOf(1u, 3u, 4000000000u) == 1u)
+}
+
+private fun caseIntegralVarargMinMaxOfLongVararg() {
+    println(maxOf(5L, 2L, 8L, 1L))
+    println(minOf(5L, 2L, 8L, 1L))
+    val a = 100L
+    val b = 400L
+    val c = 200L
+    val d = 300L
+    println(maxOf(a, b, c, d, 50L))
+    println(minOf(a, b, c, d, 50L))
+}
+
+private fun caseIntegralVarargMinOfByteVararg() {
+    val a: Byte = 5
+    val b: Byte = 2
+    val c: Byte = 8
+    val d: Byte = 1
+    println(minOf(a, b, c, d))
+}
+
+private fun case_raw_string_simple_name_templates() {
+    val x = 5
+    println("""$x""")
+    println("""a$x b""")
+    println("""${x}""")
+}
+
+private fun case_int_conversion_float_byte_short() {
+    println(42.toFloat())
+    println(300.toByte())
+    println(32768.toShort())
+}
+
+private fun case_int_literal_min_max_top_level() {
+    println(maxOf(3, 7))
+    println(minOf(3, 7))
+}
+
+private fun <T> chooseGreaterComparableForNaN(a: T, b: T): T where T : Comparable<T> = if (a > b) a else b
+
+private fun case_comparable_nan_orders_after_finite() {
+    val nan = "NaN".toDouble()
+    println(chooseGreaterComparableForNaN(nan, 1.0))
+    println(chooseGreaterComparableForNaN(1.0, nan))
+}
+
 private fun <T : Double> squareGenericDouble(value: T) = value * value
 
 private fun <T : Double> scaleGenericDouble(value: T): Double = value * 1.0
@@ -1946,7 +2372,247 @@ private fun caseGenericDoubleUpperBoundArithmetic() {
     println(scaleGenericDouble(2.0))
 }
 
+private fun caseGenericStringEmptyBlankExtensions() {
+    var calls = 0
+    val empty = ""
+    val nonempty = "ok"
+    val absent: String? = null
+    val present: String? = ""
+    val space: CharSequence = " "
+    val occupied: CharSequence = "word"
+    val fromEmpty: Any = empty.ifEmpty { calls++; 41 }
+    val fromNonempty: Any = nonempty.ifEmpty { calls++; 42 }
+    val fromPresent: Any? = present?.ifEmpty { calls++; 43 }
+    val fromAbsent: Any? = absent?.ifEmpty { calls++; 44 }
+    val fromSpace: Any = space.ifBlank { calls++; 45 }
+    val fromOccupied: Any = occupied.ifBlank { calls++; 46 }
+    println(fromEmpty)
+    println(fromNonempty)
+    println(fromPresent)
+    println(fromAbsent)
+    println(fromSpace)
+    println(fromOccupied)
+    println(fromNonempty is String)
+    println(fromOccupied is String)
+    println(calls)
+}
+
+private fun Byte.addFloatForPrimitivePromotion(other: Float): Float = plus(other = other)
+private fun Float.addDoubleForPrimitivePromotion(other: Double): Double = plus(other = other)
+private fun Double.addIntForPrimitivePromotion(other: Int): Double = plus(other = other)
+
+private fun safeAddFloatForPrimitivePromotion(value: Int?, other: Float): Float? =
+    value?.plus(other = other)
+
+private fun case_implicit_numeric_addition_promotes_both_operands() {
+    println(3.toByte().addFloatForPrimitivePromotion(1.25f))
+    println(16777216.0f.addDoubleForPrimitivePromotion(1.0))
+    println(1.5.addIntForPrimitivePromotion(4))
+    println(safeAddFloatForPrimitivePromotion(1, 2.5f))
+    println(safeAddFloatForPrimitivePromotion(null, 2.5f))
+}
+
+private fun Byte.subtractFloatForPrimitivePromotion(other: Float): Float = minus(other = other)
+private fun Float.subtractDoubleForPrimitivePromotion(other: Double): Double = minus(other = other)
+private fun Double.subtractIntForPrimitivePromotion(other: Int): Double = minus(other = other)
+
+private fun safeSubtractDoubleForPrimitivePromotion(value: Float?, other: Double): Double? =
+    value?.minus(other = other)
+
+private fun case_implicit_numeric_subtraction_promotes_both_operands() {
+    println(3.toByte().subtractFloatForPrimitivePromotion(1.25f))
+    println(16777216.0f.subtractDoubleForPrimitivePromotion(1.0))
+    println(1.5.subtractIntForPrimitivePromotion(4))
+    println(safeSubtractDoubleForPrimitivePromotion(1.0f, 2.5))
+    println(safeSubtractDoubleForPrimitivePromotion(null, 2.5))
+}
+
+private fun Byte.multiplyFloatForPrimitivePromotion(other: Float): Float = times(other = other)
+private fun Float.multiplyDoubleForPrimitivePromotion(other: Double): Double = times(other = other)
+private fun Double.multiplyIntForPrimitivePromotion(other: Int): Double = times(other = other)
+
+private fun safeMultiplyFloatForPrimitivePromotion(value: Int?, other: Float): Float? =
+    value?.times(other = other)
+
+private fun case_implicit_numeric_multiplication_promotes_both_operands() {
+    println(3.toByte().multiplyFloatForPrimitivePromotion(1.25f))
+    println(16777216.0f.multiplyDoubleForPrimitivePromotion(1.000000059604644775390625))
+    println(1.5.multiplyIntForPrimitivePromotion(4))
+    println(safeMultiplyFloatForPrimitivePromotion(2, 2.5f))
+    println(safeMultiplyFloatForPrimitivePromotion(null, 2.5f))
+}
+
+private fun Byte.divideFloatForPrimitivePromotion(other: Float): Float = div(other = other)
+private fun Float.divideDoubleForPrimitivePromotion(other: Double): Double = div(other = other)
+
+private fun safeDivideFloatForPrimitivePromotion(value: Int?, other: Float): Float? =
+    value?.div(other = other)
+
+private fun Int.catchesPrimitiveDivisionByZero(other: Int): String =
+    try { "value:" + div(other = other) } catch (e: ArithmeticException) { "caught" }
+
+private fun case_implicit_numeric_division_promotes_and_preserves_exceptions() {
+    println(2.toByte().divideFloatForPrimitivePromotion(0.5f))
+    println(8.0f.divideDoubleForPrimitivePromotion(0.5))
+    println(safeDivideFloatForPrimitivePromotion(3, 0.5f))
+    println(safeDivideFloatForPrimitivePromotion(null, 0.5f))
+    println(7.catchesPrimitiveDivisionByZero(0))
+    println((-2147483647 - 1).catchesPrimitiveDivisionByZero(-1))
+}
+
+private fun Byte.remainderFloatForPrimitivePromotion(other: Float): Float = rem(other = other)
+private fun Float.remainderDoubleForPrimitivePromotion(other: Double): Double = rem(other = other)
+
+private fun safeRemainderFloatForPrimitivePromotion(value: Int?, other: Float): Float? =
+    value?.rem(other = other)
+
+private fun Long.catchesPrimitiveRemainderByZero(other: Int): String =
+    try { "value:" + rem(other = other) } catch (e: ArithmeticException) { "caught" }
+
+private fun case_implicit_numeric_remainder_promotes_and_preserves_exceptions() {
+    println(3.toByte().remainderFloatForPrimitivePromotion(1.25f))
+    println((-7.5f).remainderDoubleForPrimitivePromotion(2.0))
+    println(safeRemainderFloatForPrimitivePromotion(3, 2.5f))
+    println(safeRemainderFloatForPrimitivePromotion(null, 2.5f))
+    println((-7L).catchesPrimitiveRemainderByZero(0))
+    println((-9223372036854775807L - 1L).catchesPrimitiveRemainderByZero(-1))
+}
+
+private fun ULong.implicitUnsignedAddition(other: UInt): ULong = plus(other = other)
+
+private fun case_unsigned_addition_promotes_and_wraps_at_the_result_width() {
+    val low: UInt = 4294967295u
+    val high: ULong = 18446744073709551615uL
+    val safe: UInt? = low
+    val absent: UInt? = null
+    println(low.plus(other = 2u.toUShort()))
+    println(high.plus(other = 2u))
+    println(high.implicitUnsignedAddition(2u))
+    println(low.plus(other = 2uL))
+    println(safe?.plus(other = 2u.toUByte()))
+    println(absent?.plus(other = 2u.toUByte()))
+}
+
+private fun ULong.implicitUnsignedMultiplication(other: UInt): ULong = times(other = other)
+
+private fun case_unsigned_subtraction_and_multiplication_wrap_at_the_result_width() {
+    val low: UInt = 4294967295u
+    val high: ULong = 18446744073709551615uL
+    val safe: UInt? = 0u
+    val absent: ULong? = null
+    println(0u.minus(other = 2u.toUShort()))
+    println(low.times(other = 2u.toUByte()))
+    println(high.minus(other = 2u))
+    println(high.implicitUnsignedMultiplication(2u))
+    println(safe?.minus(other = 2u.toUByte()))
+    println(absent?.times(other = 2u.toUByte()))
+}
+
+private fun ULong.checkedUnsignedDivision(other: UInt): String =
+    try { "${div(other = other)}" } catch (e: ArithmeticException) { "caught-div" }
+
+private fun ULong?.checkedUnsignedRemainder(other: () -> UInt): String =
+    try { "${this?.rem(other = other())}" } catch (e: ArithmeticException) { "caught-rem" }
+
+private fun case_unsigned_division_and_remainder_use_checked_arithmetic() {
+    val high: ULong = 18446744073709551615uL
+    val absent: ULong? = null
+    var evaluations = 0
+    val zero: () -> UInt = { evaluations += 1; 0u }
+    println(high.checkedUnsignedDivision(2u))
+    println(high.checkedUnsignedDivision(0u))
+    println(high.checkedUnsignedRemainder({ 2u }))
+    println(high.checkedUnsignedRemainder(zero))
+    println(absent.checkedUnsignedRemainder(zero))
+    println(evaluations)
+}
+
+private fun unsignedFlooringFloorDirect(a: ULong, b: UInt): String =
+    try { "${a.floorDiv(other = b)}" } catch (e: ArithmeticException) { "caught-floor-direct" }
+private fun ULong.unsignedFlooringFloorImplicit(b: UInt): String =
+    try { "${floorDiv(other = b)}" } catch (e: ArithmeticException) { "caught-floor-implicit" }
+private fun unsignedFlooringFloorSafe(a: ULong?, rhs: () -> UInt): String =
+    try { "${a?.floorDiv(other = rhs())}" } catch (e: ArithmeticException) { "caught-floor-safe" }
+private fun unsignedFlooringModDirect(a: ULong, b: UShort): String =
+    try { "${a.mod(other = b)}" } catch (e: ArithmeticException) { "caught-mod-direct" }
+private fun ULong.unsignedFlooringModImplicit(b: UShort): String =
+    try { "${mod(other = b)}" } catch (e: ArithmeticException) { "caught-mod-implicit" }
+private fun unsignedFlooringModSafe(a: ULong?, rhs: () -> UShort): String =
+    try { "${a?.mod(other = rhs())}" } catch (e: ArithmeticException) { "caught-mod-safe" }
+private fun case_unsigned_flooring_uses_kotlin_extension_declarations() {
+    val high = 18446744073709551615uL
+    var calls = 0
+    val floorZero: () -> UInt = { calls += 1; 0u }
+    val modZero: () -> UShort = { calls += 1; 0u.toUShort() }
+    println(unsignedFlooringFloorDirect(high, 0u))
+    println(high.unsignedFlooringFloorImplicit(0u))
+    println(unsignedFlooringFloorSafe(high, floorZero))
+    println(unsignedFlooringFloorSafe(null, floorZero))
+    println(unsignedFlooringFloorDirect(high, 2u))
+    println(unsignedFlooringModDirect(high, 0u.toUShort()))
+    println(high.unsignedFlooringModImplicit(0u.toUShort()))
+    println(unsignedFlooringModSafe(high, modZero))
+    println(unsignedFlooringModSafe(null, modZero))
+    println(unsignedFlooringModDirect(high, 2u.toUShort()))
+    println(calls)
+}
+
+private fun signedFlooringFloorDirect(a: Int, b: Byte): String =
+    try { "${a.floorDiv(other = b)}" } catch (e: ArithmeticException) { "caught-floor-direct" }
+private fun Long.signedFlooringFloorImplicit(b: Int): String =
+    try { "${floorDiv(other = b)}" } catch (e: ArithmeticException) { "caught-floor-implicit" }
+private fun signedFlooringFloorSafe(a: Long?, rhs: () -> Int): String =
+    try { "${a?.floorDiv(other = rhs())}" } catch (e: ArithmeticException) { "caught-floor-safe" }
+private fun signedFlooringModDirect(a: Int, b: Byte): String =
+    try { "${a.mod(other = b)}" } catch (e: ArithmeticException) { "caught-mod-direct" }
+private fun Long.signedFlooringModImplicit(b: Short): String =
+    try { "${mod(other = b)}" } catch (e: ArithmeticException) { "caught-mod-implicit" }
+private fun signedFlooringModSafe(a: Long?, rhs: () -> Short): String =
+    try { "${a?.mod(other = rhs())}" } catch (e: ArithmeticException) { "caught-mod-safe" }
+private fun case_signed_flooring_uses_kotlin_extension_declarations() {
+    var calls = 0
+    val floorZero: () -> Int = { calls += 1; 0 }
+    val modZero: () -> Short = { calls += 1; 0.toShort() }
+    println(signedFlooringFloorDirect(-7, 0.toByte()))
+    println((-7L).signedFlooringFloorImplicit(0))
+    println(signedFlooringFloorSafe(-7L, floorZero))
+    println(signedFlooringFloorSafe(null, floorZero))
+    println(signedFlooringFloorDirect(-7, 3.toByte()))
+    println(signedFlooringModDirect(-7, 0.toByte()))
+    println((-7L).signedFlooringModImplicit(0.toShort()))
+    println(signedFlooringModSafe(-7L, modZero))
+    println(signedFlooringModSafe(null, modZero))
+    println(signedFlooringModDirect(7, (-3).toByte()))
+    println(calls)
+    val small: Short = (-7).mod(other = 3.toShort())
+    println(small)
+    println((-2147483647 - 1).floorDiv(other = -1))
+    println((-9223372036854775807L - 1L).floorDiv(other = -1L))
+    println((-9223372036854775807L - 1L).mod(other = -1L))
+}
+
+private fun case_floating_mod_uses_kotlin_extension_declarations() {
+    val f = -7.0f
+    val d = -7.0
+    val nullable: Float? = f
+    val absent: Double? = null
+    val ff: Float = f.mod(other = 3.0f)
+    val fd: Double = nullable?.mod(other = 3.0) ?: -1.0
+    val df: Double = d.mod(other = 3.0f)
+    val dd: Double = 7.0.mod(other = -3.0)
+    println("$ff,$fd,$df,$dd")
+    println(absent?.mod(other = 3.0f))
+    println((-0.0f).mod(other = 3.0f).toBits())
+    println((-0.0).mod(other = 3.0).toBits())
+    println((-1.0f).mod(other = Double.POSITIVE_INFINITY))
+    println(1.0.mod(other = Float.NEGATIVE_INFINITY))
+    println(7.0f.mod(other = 0.0f).isNaN())
+    println(Double.POSITIVE_INFINITY.mod(other = 2.0).isNaN())
+}
+
 fun main() {
+    println("[generic_string_empty_blank_extensions]")
+    caseGenericStringEmptyBlankExtensions()
     println("[edge_compiles_math_edge_cases]")
     caseEdgeCompilesMathEdgeCases()
     println("[edge_math_float_pure_kotlin_overloads]")
@@ -1981,18 +2647,53 @@ fun main() {
     println("[primitive_comparison_min_max_of_double_two_arg]")
     casePrimitiveComparisonMinMaxOfDoubleTwoArg()
 
+    println("[ordered_comparison_unsigned_comparison_max_of]")
+    caseOrderedComparisonUnsignedComparisonMaxOf()
+    println("[ordered_comparison_unsigned_comparison_min_of]")
+    caseOrderedComparisonUnsignedComparisonMinOf()
+    println("[integral_vararg_min_max_of_long_vararg]")
+    caseIntegralVarargMinMaxOfLongVararg()
+    println("[integral_vararg_min_of_byte_vararg]")
+    caseIntegralVarargMinOfByteVararg()
+
+    println("[raw_string_simple_name_templates]")
+    case_raw_string_simple_name_templates()
+    println("[int_conversion_float_byte_short]")
+    case_int_conversion_float_byte_short()
+    println("[int_literal_min_max_top_level]")
+    case_int_literal_min_max_top_level()
+    println("[comparable_nan_orders_after_finite]")
+    case_comparable_nan_orders_after_finite()
     caseGenericDoubleUpperBoundArithmetic()
     println("[java_util_locale_calendar_timezone]")
     case_java_util_locale_calendar_timezone()
+    println("[i18n_common_edge_cases]")
+    caseI18NCommonEdgeCases()
     println("[java_util_calendar_timezone_property]")
     case_java_util_calendar_timezone_property()
 
+    println("[ulong_decimal_formatting_high_bit]")
+    case_ulong_decimal_formatting_high_bit()
+    println("[ulong_string_templates_high_bit_and_nullable]")
+    case_ulong_string_templates_high_bit_and_nullable()
     println("[unsigned_toString_radix]")
     case_codegen_unsigned_tostring_radix()
     println("[utf8_string_round_trip] ${caseUtf8StringRoundTrip()}")
     println("[integer_overflow_format] ${caseIntegerOverflowAndFormatting()}")
+    println("[unsigned_scalar_narrowing_conversions]")
+    case_unsigned_scalar_narrowing_conversions()
+    println("[signed_unsigned_scalar_reinterpretation]")
+    case_signed_unsigned_scalar_reinterpretation()
+    println("[uint_companion_and_type_boundary_values]")
+    case_uint_companion_and_type_boundary_values()
+    println("[uint_add_subtract_multiply_wraps]")
+    case_uint_add_subtract_multiply_wraps()
+    println("[ulong_to_uint_truncation_and_control]")
+    case_ulong_to_uint_truncation_and_control()
     println("[unsigned_narrowing_regression] ${caseUnsignedNarrowingRegression()}")
     println("[boxed_numeric_sentinels] ${caseBoxedNumericSentinels()}")
+    println("[any_member_dispatch_representations]")
+    caseAnyMemberDispatchRepresentations()
 
     println("[integral_max_of_byte_three_arg]")
     caseIntegralMaxOfByteThreeArg()
@@ -2131,6 +2832,22 @@ fun main() {
     case_string_utf16_normalization()
     println("[string_zip]")
     case_string_zip()
+    println("[implicit_numeric_addition_promotes_both_operands]")
+    case_implicit_numeric_addition_promotes_both_operands()
+    println("[implicit_numeric_subtraction_promotes_both_operands]")
+    case_implicit_numeric_subtraction_promotes_both_operands()
+    println("[implicit_numeric_multiplication_promotes_both_operands]")
+    case_implicit_numeric_multiplication_promotes_both_operands()
+    println("[implicit_numeric_division_promotes_and_preserves_exceptions]")
+    case_implicit_numeric_division_promotes_and_preserves_exceptions()
+    println("[implicit_numeric_remainder_promotes_and_preserves_exceptions]")
+    case_implicit_numeric_remainder_promotes_and_preserves_exceptions()
+    case_unsigned_addition_promotes_and_wraps_at_the_result_width()
+    case_unsigned_subtraction_and_multiplication_wrap_at_the_result_width()
+    case_unsigned_division_and_remainder_use_checked_arithmetic()
+    case_unsigned_flooring_uses_kotlin_extension_declarations()
+    case_signed_flooring_uses_kotlin_extension_declarations()
+    case_floating_mod_uses_kotlin_extension_declarations()
     println("[shift_amount_masking]")
     case_shift_amount_masking()
     println("[boxed_long_to_u_long_preserves_unsigned_equality]")

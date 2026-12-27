@@ -38,8 +38,7 @@ extension CallLowerer {
         let stringType = sema.types.stringType
         let emptyLiteral = interner.intern("")
         let msgExpr = arena.appendTemporary(type: stringType)
-        let emptyConst = arena.appendExpr(.stringLiteral(emptyLiteral), type: stringType)
-        instructions.append(.constValue(result: emptyConst, value: .stringLiteral(emptyLiteral)))
+        let emptyConst = emitConstant(.stringLiteral(emptyLiteral), type: stringType, arena: arena, into: &instructions)
         instructions.append(.copy(from: emptyConst, to: msgExpr))
 
         let condType = arena.exprType(condExprID)
@@ -51,8 +50,7 @@ extension CallLowerer {
         if nonNullCondType == sema.types.booleanType,
            sema.types.nullability(of: condType) == .nonNull
         {
-            let trueExpr = arena.appendExpr(.boolLiteral(true), type: sema.types.booleanType)
-            instructions.append(.constValue(result: trueExpr, value: .boolLiteral(true)))
+            let trueExpr = emitConstant(.boolLiteral(true), type: sema.types.booleanType, arena: arena, into: &instructions)
             instructions.append(.jumpIfEqual(lhs: condExprID, rhs: trueExpr, target: skipLabel))
             emittedGuard = true
         } else if sema.types.nullability(of: condType) != .nonNull {
@@ -102,8 +100,7 @@ extension CallLowerer {
         let captureParam = KIRParameter(symbol: msgParamSym, type: stringType)
 
         var lambdaBody: [KIRInstruction] = [.beginBlock]
-        let paramRef = arena.appendExpr(.symbolRef(msgParamSym), type: stringType)
-        lambdaBody.append(.constValue(result: paramRef, value: .symbolRef(msgParamSym)))
+        let paramRef = emitConstant(.symbolRef(msgParamSym), type: stringType, arena: arena, into: &lambdaBody)
         let retValue: KIRExprID
         if lambdaReturnType != stringType, lambdaReturnType != sema.types.anyType {
             retValue = boxValueForAnySlot(
@@ -134,8 +131,7 @@ extension CallLowerer {
         driver.ctx.appendGeneratedCallableDecl(lambdaDeclID)
 
         let lambdaValueType = overloadLambdaParamType ?? sema.types.make(.functionType(expectedFuncType))
-        let rawLambdaExpr = arena.appendExpr(.symbolRef(lambdaSymbol), type: lambdaValueType)
-        instructions.append(.constValue(result: rawLambdaExpr, value: .symbolRef(lambdaSymbol)))
+        let rawLambdaExpr = emitConstant(.symbolRef(lambdaSymbol), type: lambdaValueType, arena: arena, into: &instructions)
         driver.ctx.registerCallableValue(
             rawLambdaExpr,
             symbol: lambdaSymbol,
@@ -182,9 +178,7 @@ extension CallLowerer {
             canThrow: true
         ))
         if returnType == sema.types.unitType {
-            let unit = arena.appendExpr(.unit, type: sema.types.unitType)
-            instructions.append(.constValue(result: unit, value: .unit))
-            return unit
+            return emitConstant(.unit, type: sema.types.unitType, arena: arena, into: &instructions)
         }
         return resultExpr
     }
@@ -202,9 +196,7 @@ extension CallLowerer {
 
         guard !sorted.isEmpty else {
             let textInterned = interner.intern(callLineText)
-            let expr = arena.appendExpr(.stringLiteral(textInterned), type: stringType)
-            instructions.append(.constValue(result: expr, value: .stringLiteral(textInterned)))
-            return expr
+            return emitConstant(.stringLiteral(textInterned), type: stringType, arena: arena, into: &instructions)
         }
 
         let maxCol = sorted.last?.columnOffset ?? 0
@@ -215,8 +207,7 @@ extension CallLowerer {
         let headerAndPipes = callLineText + "\n" + String(pipesChars) + "\n"
 
         let headerInterned = interner.intern(headerAndPipes)
-        var accExpr: KIRExprID = arena.appendExpr(.stringLiteral(headerInterned), type: stringType)
-        instructions.append(.constValue(result: accExpr, value: .stringLiteral(headerInterned)))
+        var accExpr: KIRExprID = emitConstant(.stringLiteral(headerInterned), type: stringType, arena: arena, into: &instructions)
 
         // 3. Emit value lines from rightmost column to leftmost so vertical lines don't cross
         let reversed = Array(sorted.enumerated()).reversed()
@@ -233,8 +224,7 @@ extension CallLowerer {
             let prefixStr = String(linePrefixChars)
             if !prefixStr.isEmpty {
                 let prefixInterned = interner.intern(prefixStr)
-                let prefixExpr = arena.appendExpr(.stringLiteral(prefixInterned), type: stringType)
-                instructions.append(.constValue(result: prefixExpr, value: .stringLiteral(prefixInterned)))
+                let prefixExpr = emitConstant(.stringLiteral(prefixInterned), type: stringType, arena: arena, into: &instructions)
                 let joined = arena.appendTemporary(type: stringType)
                 instructions.append(.call(callee: concatCallee, arguments: [accExpr, prefixExpr], result: joined, canThrow: false))
                 accExpr = joined
@@ -254,8 +244,7 @@ extension CallLowerer {
 
             if index > 0 {
                 let nlInterned = interner.intern("\n")
-                let nlExpr = arena.appendExpr(.stringLiteral(nlInterned), type: stringType)
-                instructions.append(.constValue(result: nlExpr, value: .stringLiteral(nlInterned)))
+                let nlExpr = emitConstant(.stringLiteral(nlInterned), type: stringType, arena: arena, into: &instructions)
                 let withNL = arena.appendTemporary(type: stringType)
                 instructions.append(.call(callee: concatCallee, arguments: [accExpr, nlExpr], result: withNL, canThrow: false))
                 accExpr = withNL

@@ -66,6 +66,16 @@ public interface Channel<E> : SendChannel<E> {
 
     @KsSymbolName("kk_channel_is_empty")
     public val isEmpty: Boolean
+
+    public companion object Factory {
+        public const val RENDEZVOUS: Int = 0
+        public const val UNLIMITED: Int = 2147483647
+        public const val CONFLATED: Int = -1
+        public const val BUFFERED: Int = -2
+
+        // Internal builders normalize this to BUFFERED before allocation.
+        internal const val OPTIONAL_CHANNEL: Int = -3
+    }
 }
 
 @KsSymbolName("__kk_channel_invoke_on_close")
@@ -108,12 +118,8 @@ internal fun Channel<*>.cancelConsumed(cause: Throwable?) {
     )
 }
 
-// `Channel.Factory` capacity constants (RENDEZVOUS / UNLIMITED / CONFLATED /
-// BUFFERED / OPTIONAL_CHANNEL) live as extension properties on the synthetic
-// `Channel.Factory` companion anchor. The two-argument factory overload below
-// forwards both the capacity and the overflow policy to the runtime through
-// `__kk_channel_create_with_policy` so a single constructor call can express
-// every kotlinx Channel(capacity, onBufferOverflow) shape.
+// The two-argument factory overload forwards both the capacity and the
+// overflow policy to the runtime so one call expresses each Channel shape.
 
 @KsSymbolName("__kk_channel_create_with_policy")
 private external fun <T> __kkChannelCreateWithPolicy(capacity: Int, onBufferOverflow: Int): Channel<T>
@@ -125,25 +131,6 @@ public fun <T> Channel(capacity: Int, onBufferOverflow: BufferOverflow): Channel
     }
     return __kkChannelCreateWithPolicy(capacity, onBufferOverflow.ordinal)
 }
-
-public val Channel.Factory.RENDEZVOUS: Int
-    get() = 0
-
-public val Channel.Factory.UNLIMITED: Int
-    get() = Int.MAX_VALUE
-
-public val Channel.Factory.CONFLATED: Int
-    get() = -1
-
-public val Channel.Factory.BUFFERED: Int
-    get() = -2
-
-// Upstream declares OPTIONAL_CHANNEL as `internal` ("only for internal use,
-// cannot be used with Channel(...)"): internal builders normalize it to
-// BUFFERED before allocating a channel (ChannelFlow.produceCapacity), and the
-// public factories reject the raw -3 sentinel with IllegalArgumentException.
-internal val Channel.Factory.OPTIONAL_CHANNEL: Int
-    get() = -3
 
 // `receiveOrNull` stays an extension (upstream shape): it is a convenience
 // wrapper over the `receiveCatching` member and is not part of the

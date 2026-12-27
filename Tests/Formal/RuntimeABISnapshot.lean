@@ -50,6 +50,14 @@ def main (arguments : List String) : IO Unit := do
   unless cTypes.map (toJson ∘ CType.llvmType layout) == expectedTypes do
     throw (IO.userError "C type mappings differ")
 
+  -- These entry points can report Kotlin failures from traversal and callbacks.
+  for name in ["kk_sequence_box_iterator", "kk_sequence_iterator_hasNext", "kk_sequence_iterator_next"] do
+    let some iteratorOp := snapshot.declarations.find? (·.name == name)
+      | throw (IO.userError s!"missing Runtime ABI declaration {name}")
+    let iteratorCall ← requireOk (iteratorOp.callType layout 0)
+    unless iteratorOp.isThrowing && (iteratorCall.parameters.back?.map (·.role)) == some .thrown do
+      throw (IO.userError s!"expected an exception channel at {name}")
+
   requireError "unsupported Runtime ABI schema version"
     (readCurrent (source.setObjValAs! "schemaVersion" (2 : Nat)) version layout)
   requireError "Runtime ABI spec version mismatch"
@@ -65,9 +73,24 @@ def main (arguments : List String) : IO Unit := do
   let firstName ← requireOk (first.getObjValAs? String "name")
   requireError s!"duplicate Runtime ABI symbol: {firstName}"
     (readCurrent (source.setObjValAs! "declarations" #[first, first]) version layout)
+  let namedParameter : Parameter := { name := "value", type := .intptr }
+  let repeatedParameter := first.setObjValAs! "parameters" #[namedParameter, namedParameter]
+  requireError s!"duplicate Runtime ABI parameter: {firstName}.value"
+    (readCurrent (source.setObjValAs! "declarations" #[repeatedParameter]) version layout)
+  let unnamedParameter : Parameter := { name := "", type := .intptr }
+  let emptyName := first.setObjValAs! "parameters" #[unnamedParameter]
+  requireError s!"empty Runtime ABI parameter name: {firstName}"
+    (readCurrent (source.setObjValAs! "declarations" #[emptyName]) version layout)
   let unknownType := first.setObjValAs! "returnType" "unknown"
   requireError "unknown Runtime ABI type: unknown"
     (readCurrent (source.setObjValAs! "declarations" #[unknownType]) version layout)
+
+  let some futureState := snapshot.declarations.find? (·.name == "kk_future_getState")
+    | throw (IO.userError "missing Runtime ABI declaration kk_future_getState")
+  let futureStateCall ← requireOk (futureState.callType layout 0)
+  unless !futureState.isThrowing && futureStateCall.parameters.size == 1 &&
+      (futureStateCall.parameters[0]?.map (·.role)) == some .value do
+    throw (IO.userError "Future state is a nonthrowing lookup on one handle")
 
   let mut linkDeclarations := #[]
   let mut caller ← IO.FS.readFile callerPath
@@ -78,9 +101,15 @@ def main (arguments : List String) : IO Unit := do
     let call ← requireOk (declaration.callType layout receivers)
     unless name == declaration.name && toJson call == expectedType do
       throw (IO.userError s!"call type differs for {declaration.name}")
+    if name == "__kk_string_toInt_radix_flat" || name == "__kk_string_toBigDecimal_flat" then
+      unless declaration.isThrowing && (call.parameters.back?.map (·.role)) == some .thrown do
+        throw (IO.userError s!"expected a throwing String conversion with an exception slot: {name}")
+      -- The effect flag and ABI parameter layout are still independent.
+      let hypothetical : Declaration := { declaration with isThrowing := false }
+      let hypotheticalCall ← requireOk (hypothetical.callType layout receivers)
+      unless toJson hypotheticalCall == toJson call do
+        throw (IO.userError s!"effect metadata changed the exception slot layout: {name}")
     if name == "__kk_string_toInt_radix_flat" then
-      unless !declaration.isThrowing && (call.parameters.back?.map (·.role)) == some .thrown do
-        throw (IO.userError "expected a throw slot independent of isThrowing")
       requireError "invalid parameter __kk_string_toInt_radix_flat.outThrown"
         (declaration.callType layout declaration.parameters.size)
       let mutated : Declaration := { declaration with

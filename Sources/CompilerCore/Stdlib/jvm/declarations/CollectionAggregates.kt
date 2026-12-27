@@ -1,7 +1,5 @@
 package kotlin.collections
 
-public fun <T, R> Iterable<T>.runningFold(initial: R, operation: (R, T) -> R): List<R> = null!!
-
 @OptIn(kotlin.experimental.ExperimentalTypeInference::class)
 @OverloadResolutionByLambdaReturnType
 public inline fun <T> Iterable<T>.maxOf(selector: (T) -> Double): Double {

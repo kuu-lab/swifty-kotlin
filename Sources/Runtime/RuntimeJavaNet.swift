@@ -92,7 +92,7 @@ private func runtimeAllocateNoRouteToHostException(_ message: String) -> Int {
         ["java.net.SocketException", "java.io.IOException"], message)
 }
 
-private func javaNetString(_ raw: Int) -> String? {
+func javaNetString(_ raw: Int) -> String? {
     guard let ptr = UnsafeMutableRawPointer(bitPattern: raw),
           let surrogate = extractString(from: ptr)
     else { return nil }

@@ -477,11 +477,8 @@ extension ExprLowerer {
                     rememberIncrementDecrementResult(resultID)
                 }
             } else if let symInfo = sema.symbols.symbol(symbol),
-                      symInfo.kind == .property || symInfo.kind == .field || symInfo.kind == .backingField, {
-                          let p = sema.symbols.parentSymbol(for: symbol)
-                          let pk = p.flatMap { sema.symbols.symbol($0) }?.kind
-                          return pk == nil || pk == .package || pk == .object
-                      }() {
+                      symInfo.kind == .property || symInfo.kind == .field || symInfo.kind == .backingField,
+                      isGloballyOwned(symbol, sema: sema) {
                 let ownerSymbol = sema.symbols.parentSymbol(for: symbol)
                 let parentKind = ownerSymbol.flatMap { sema.symbols.symbol($0)?.kind }
                 let isObjectOwnedProperty = symInfo.kind == .property
@@ -513,11 +510,9 @@ extension ExprLowerer {
                 let writeBackingFieldSymbol = sema.symbols.backingFieldSymbol(for: symbol)
                 let objectReceiver: KIRExprID? = {
                     guard isObjectOwnedProperty, let ownerSymbol else { return nil }
-                    let ownerType = sema.types.make(.classType(ClassType(
-                        classSymbol: ownerSymbol, args: [], nullability: .nonNull
-                    )))
-                    let receiver = arena.appendExpr(.symbolRef(ownerSymbol), type: ownerType)
-                    instructions.append(.constValue(result: receiver, value: .symbolRef(ownerSymbol)))
+                    let receiver = emitObjectReference(
+                        ownerSymbol, sema: sema, arena: arena, instructions: &instructions
+                    )
                     return receiver
                 }()
                 let setterSymbol: SymbolID? = if sema.symbols.symbol(symbol)?.kind == .property,
@@ -529,8 +524,14 @@ extension ExprLowerer {
                 } else {
                     nil
                 }
+                let directPackageStore = symInfo.kind == .property
+                    && symInfo.declSite != nil
+                    && symInfo.flags.contains(.mutable)
+                    && !symInfo.flags.contains(.importedLibrary)
+                    && sema.symbols.externalLinkNameIfKnown(for: symbol) == nil
+                    && (parentKind == nil || parentKind == .package)
                 let globalRef: KIRExprID?
-                if setterSymbol == nil && writeBackingFieldSymbol == nil {
+                if setterSymbol == nil && writeBackingFieldSymbol == nil && !directPackageStore {
                     let ref = arena.appendExpr(.symbolRef(symbol), type: propType)
                     instructions.append(.constValue(result: ref, value: .symbolRef(symbol)))
                     globalRef = ref
@@ -602,6 +603,10 @@ extension ExprLowerer {
                             into: &instructions
                         )
                         instructions.append(.storeGlobal(value: storedValue, symbol: writeBackingFieldSymbol))
+                    } else if directPackageStore {
+                        let storedValue = arena.appendTemporary(type: propType)
+                        instructions.append(.copy(from: value, to: storedValue))
+                        instructions.append(.storeGlobal(value: storedValue, symbol: symbol))
                     } else if let globalRef {
                         instructions.append(.copy(from: value, to: globalRef))
                     }
