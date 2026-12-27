@@ -5,6 +5,39 @@ import Testing
 
 @Suite
 struct TypeCheckDelegateCoverageTests {
+    @Test func joinMemberFlowKeepsOnlyFactsPresentInEveryReachingBranch() {
+        let fixture = makeTypeCheckFixture()
+        let checker = fixture.driver.controlFlowChecker
+        let kept = DataFlowReference(root: SymbolID(rawValue: 10), properties: [SymbolID(rawValue: 11)])
+        let missingLater = DataFlowReference(root: SymbolID(rawValue: 10), properties: [SymbolID(rawValue: 12)])
+        let onlyLater = DataFlowReference(root: SymbolID(rawValue: 10), properties: [SymbolID(rawValue: 13)])
+        let stablePlatform = VariableFlowState(
+            possibleTypes: [fixture.types.intType], nullability: .platformType, isStable: true,
+            valueFacts: DataFlowValueFacts(possibleValues: [.boolean(true)])
+        )
+        let unstableNullable = VariableFlowState(
+            possibleTypes: [fixture.types.stringType], nullability: .nullable, isStable: false
+        )
+        var first: LocalBindings = [:]
+        first.memberFlow = [kept: stablePlatform, missingLater: stablePlatform]
+        var second: LocalBindings = [:]
+        second.memberFlow = [kept: unstableNullable, missingLater: unstableNullable, onlyLater: unstableNullable]
+        var third: LocalBindings = [:]
+        third.memberFlow = [kept: stablePlatform, onlyLater: stablePlatform]
+        let base = [onlyLater: stablePlatform]
+        #expect(checker.joinMemberFlow(from: [], base: base) == base)
+        #expect(checker.joinMemberFlow(from: [first], base: base) == first.memberFlow)
+        #expect(checker.joinMemberFlow(from: [first, second, third], base: base) == [
+            kept: VariableFlowState(
+                possibleTypes: [fixture.types.intType, fixture.types.stringType],
+                nullability: .nullable, isStable: false
+            ),
+        ])
+        #expect(checker.joinMemberFlow(from: [first, first], base: base)[kept] == VariableFlowState(
+            possibleTypes: [fixture.types.intType], nullability: .nonNull, isStable: true
+        ))
+    }
+
     @Test func rangeClassificationsUseTheDeclaredElementType() {
         let fixture = makeTypeCheckFixture()
         let helpers = TypeCheckHelpers()
