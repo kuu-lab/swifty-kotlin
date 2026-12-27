@@ -225,6 +225,25 @@ private fun caseLongProgressionStepABI() {
     println((4L..12L).step)
     println(((4L..12L) step 3L).step)
     println(((12L downTo 4L) step 3L).step)
+    val firstRange: Any = Long.MIN_VALUE..Long.MAX_VALUE
+    val equalRange: Any = Long.MIN_VALUE..Long.MAX_VALUE
+    val differentRange: Any = -4294967296L..Long.MAX_VALUE
+    val emptyLongRange: Any = 3L..1L
+    val otherEmptyLongRange: Any = 0L until Long.MIN_VALUE
+    println(firstRange == equalRange)
+    println(firstRange != differentRange)
+    println(emptyLongRange == otherEmptyLongRange)
+    println(emptyLongRange != firstRange)
+    val smallLongRange: Any = 1L..3L
+    println(smallLongRange == (1..3))
+    println(smallLongRange == ((1L..3L) step 1L))
+    println(firstRange.hashCode())
+    println(equalRange.hashCode())
+    println(differentRange.hashCode())
+    println(emptyLongRange.hashCode())
+    val largeRange: Any = 4294967297L..4294967299L
+    println(largeRange.hashCode())
+    println(listOf(firstRange).contains(equalRange))
     println(((0L..9000000000L) step 3000000000L).step)
     println(((9000000000L downTo 0L) step 3000000000L).step)
 }
