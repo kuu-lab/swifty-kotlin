@@ -752,6 +752,7 @@ struct RuntimeCoroutineIntrinsicsEdgeCaseTests {
         let intercepted = intercept(dispatcher, continuation, &thrown)
         #expect(intercepted != 0 && intercepted != continuation)
         #expect(thrown == 0)
+        #expect(kk_continuation_interceptor_intercept_continuation(dispatcher, intercepted) == intercepted)
         let dispatcherObject = runtimeRegisterObject(RuntimeDispatcher(queue: .global(), tag: dispatcher))
         #expect(runtimeDispatcherInterceptorMethod(dispatcherObject, interfaceID, 0) == interceptRaw)
         let releaseRaw = try #require(runtimeDispatcherInterceptorMethod(dispatcher, interfaceID, 1))

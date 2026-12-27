@@ -57,6 +57,11 @@ struct NullableAnyExtensionFallbackLeanTests {
         #expect(sema.symbols.sourceFileID(for: chosen) == inputFileID)
         #expect(sema.types.nullability(of: sema.bindings.exprType(for: call) ?? sema.types.errorType) == .nonNull)
         #expect(chosen != .invalid)
+        let module = try #require(ctx.kir)
+        let body = try findKIRFunctionBody(named: "renderText", in: module, interner: ctx.interner)
+        #expect(body.contains {
+            if case let .call(symbol, _, _, _, _, _, _, _) = $0 { symbol == chosen } else { false }
+        })
     }
 
     @Test

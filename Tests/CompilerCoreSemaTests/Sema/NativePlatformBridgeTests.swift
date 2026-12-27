@@ -72,6 +72,21 @@ struct NativePlatformBridgeTests {
             memcpy(destination, source, size.convert())
         }
 
+        @OptIn(ExperimentalForeignApi::class, ExperimentalUnsignedTypes::class)
+        fun typedPrimitiveConversions(
+            b: Byte, s: Short, i: Int, l: Long,
+            ub: UByte, us: UShort, ui: UInt, ul: ULong
+        ) {
+            val fromByte: ULong = b.convert()
+            val fromShort: UInt = s.convert()
+            val fromInt: UShort = i.convert()
+            val fromLong: UByte = l.convert()
+            val fromUByte: Long = ub.convert()
+            val fromUShort: Int = us.convert()
+            val fromUInt: Short = ui.convert()
+            val fromULong: Byte = ul.convert()
+        }
+
         fun decodeNativeString(data: NSData): String? =
             NSString.create(data, NSUTF8StringEncoding)
         fun decodeStringCompanion(data: NSData): String? =

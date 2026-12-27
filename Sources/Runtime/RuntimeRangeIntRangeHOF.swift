@@ -140,12 +140,6 @@ public func __kk_range_randomOrNull(_ rangeRaw: Int) -> Int {
                                   functionName: "__kk_range_randomOrNull")
 }
 
-@_cdecl("__kk_range_randomOrNull_random")
-public func __kk_range_randomOrNull_random(_ rangeRaw: Int, _ randomRaw: Int) -> Int {
-    runtimeRangeRandomOrNullEntry(RuntimeSignedRangeHOFKind.self, rangeRaw, randomRaw: randomRaw,
-                                  functionName: "__kk_range_randomOrNull_random")
-}
-
 @_cdecl("__kk_range_last_predicate")
 public func kk_range_last_predicate(_ rangeRaw: Int, _ fnPtr: Int, _ closureRaw: Int,
                                     _ outThrown: UnsafeMutablePointer<Int>?) -> Int
@@ -173,12 +167,6 @@ public func kk_range_lastOrNull(_ rangeRaw: Int) -> Int {
 public func __kk_range_random(_ rangeRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     runtimeRangeRandomEntry(RuntimeSignedRangeHOFKind.self, rangeRaw, 0, outThrown,
                             functionName: "__kk_range_random")
-}
-
-@_cdecl("__kk_range_random_random")
-public func __kk_range_random_random(_ rangeRaw: Int, _ randomRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
-    runtimeRangeRandomEntry(RuntimeSignedRangeHOFKind.self, rangeRaw, randomRaw, outThrown,
-                            functionName: "__kk_range_random_random")
 }
 
 @_cdecl("__kk_random_nextInt_rangeObject")

@@ -2,6 +2,39 @@
 import Foundation
 import CompilerCore
 
+/// SourceManager is read-only during emission. Consecutive lowered
+/// instructions often carry exactly the same source position, so retain
+/// just the last resolved location for this function.
+struct NativeStackTraceLocationCache {
+    struct Location: Equatable {
+        let fileName: String
+        let line: Int
+    }
+
+    let sourceManager: SourceManager
+    private var lastSource: SourceLocation?
+    private var lastResult: Location?
+
+    init(sourceManager: SourceManager) {
+        self.sourceManager = sourceManager
+    }
+
+    mutating func lookup(_ source: SourceLocation) -> Location? {
+        if lastSource == source { return lastResult }
+        let location = sourceManager.lineColumn(of: source)
+        let result: Location?
+        if location.line > 0 {
+            let path = sourceManager.path(of: source.file)
+            result = Location(fileName: URL(fileURLWithPath: path).lastPathComponent, line: location.line)
+        } else {
+            result = nil
+        }
+        lastSource = source
+        lastResult = result
+        return result
+    }
+}
+
 extension NativeEmitter {
 
     func emitFunctionBody(
@@ -12,7 +45,7 @@ extension NativeEmitter {
         int64Type: LLVMCAPIBindings.LLVMTypeRef,
         typeLowering: LLVMTypeLowering?,
         outThrownPointerType: LLVMCAPIBindings.LLVMTypeRef,
-        internalFunctions: [SymbolID: NativeEmitter.LLVMFunction],
+        internalFunctions: NativeEmitter.InternalFunctionAccess,
         internalSignatures: [SymbolID: (parameters: [TypeID], returnType: TypeID)],
         internalFunctionsByLookupKey: [NativeEmitter.FunctionLookupKey: [KIRFunction]],
         globalVariables: [SymbolID: LLVMCAPIBindings.LLVMValueRef] = [:],
@@ -271,7 +304,8 @@ extension NativeEmitter.FunctionEmissionContext {
             module: llvmModule,
             typeLowering: typeLowering,
             entryBlock: entryBlock,
-            allocaBuilder: allocaBuilder
+            allocaBuilder: allocaBuilder,
+            internalFunctions: internalFunctions
         )
 
 
@@ -387,18 +421,13 @@ extension NativeEmitter.FunctionEmissionContext {
             if let instructionRange = sourceRange(
                 for: instructionPlan.runtimeStackTracePosition,
                 instructionIndex: instructionIndex
-            ), let sourceManager
+            ), let location = stackTraceLocationCache?.lookup(instructionRange.start)
             {
-                let location = sourceManager.lineColumn(of: instructionRange.start)
-                if location.line > 0 {
-                    let path = sourceManager.path(of: instructionRange.start.file)
-                    let fileName = URL(fileURLWithPath: path).lastPathComponent
-                    emitRuntimeStackTraceLocation(
-                        fileName: fileName,
-                        line: location.line,
-                        suffix: "\(instructionIndex)"
-                    )
-                }
+                emitRuntimeStackTraceLocation(
+                    fileName: location.fileName,
+                    line: location.line,
+                    suffix: "\(instructionIndex)"
+                )
             }
 
             if let diContext,
@@ -427,6 +456,8 @@ extension NativeEmitter.FunctionEmissionContext {
                 }
             }
 
+            // The location bookkeeping above cannot terminate or change the
+            // insertion block. Non-label instructions passed the entry guard.
             switch instruction {
             case .nop, .beginBlock, .endBlock, .beginFinallyGuard, .endFinallyGuard,
                  .beginNonLocalReturnScope, .endNonLocalReturnScope, .beginFinallyCleanup, .endFinallyCleanup:
@@ -447,16 +478,14 @@ extension NativeEmitter.FunctionEmissionContext {
                 emitGCSafepoint()
 
             case let .jump(target):
-                guard !bindings.hasTerminator(currentBlock),
-                      let destination = blockForLabel(target)
+                guard let destination = blockForLabel(target)
                 else {
                     continue
                 }
                 _ = bindings.buildBr(builder, destination: destination)
 
             case let .jumpIfEqual(lhs, rhs, target):
-                guard !bindings.hasTerminator(currentBlock),
-                      let thenBlock = blockForLabel(target),
+                guard let thenBlock = blockForLabel(target),
                       let continueBlock = bindings.appendBasicBlock(
                           context: context,
                           function: llvmFunction.value,
@@ -485,9 +514,6 @@ extension NativeEmitter.FunctionEmissionContext {
                 }
 
             case let .constValue(result, value):
-                guard !bindings.hasTerminator(currentBlock) else {
-                    continue
-                }
                 let constLLVMValue = valueForConstant(value, expressionRawID: result.rawValue)
                 storeResult(result, constLLVMValue)
 
@@ -555,9 +581,6 @@ extension NativeEmitter.FunctionEmissionContext {
                 }
 
             case let .binary(op, lhs, rhs, result):
-                guard !bindings.hasTerminator(currentBlock) else {
-                    continue
-                }
                 let lhsValue = resolveValue(lhs)
                 let rhsValue = resolveValue(rhs)
                 let lowered: LLVMCAPIBindings.LLVMValueRef? = switch op {
@@ -596,15 +619,9 @@ extension NativeEmitter.FunctionEmissionContext {
                 storeResult(result, lowered)
 
             case let .unary(_, operand, result):
-                guard !bindings.hasTerminator(currentBlock) else {
-                    continue
-                }
                 storeResult(result, resolveValue(operand))
 
             case let .nullAssert(operand, result):
-                guard !bindings.hasTerminator(currentBlock) else {
-                    continue
-                }
                 let operandValue = resolveValue(operand)
                 // A `.nullAssert` materialized after OperatorLoweringPass (an
                 // imported inline body, e.g. `implicitNotNull`) reaches codegen
@@ -716,9 +733,6 @@ extension NativeEmitter.FunctionEmissionContext {
                 )
 
             case let .jumpIfNotNull(value, target):
-                guard !bindings.hasTerminator(currentBlock) else {
-                    continue
-                }
                 let resolved = resolveValue(value)
                 let valueType = module.arena.exprType(value)
                 if let valueType,
@@ -801,9 +815,6 @@ extension NativeEmitter.FunctionEmissionContext {
                 }
 
             case let .copy(from, to):
-                guard !bindings.hasTerminator(currentBlock) else {
-                    continue
-                }
                 var copySource = resolveValue(from)
                 let fromType = module.arena.exprType(from)
                 let toType = module.arena.exprType(to)
@@ -840,9 +851,6 @@ extension NativeEmitter.FunctionEmissionContext {
                 }
 
             case let .storeGlobal(value, symbol):
-                guard !bindings.hasTerminator(currentBlock) else {
-                    continue
-                }
                 var resolved = resolveValue(value)
                 if stringAggregateBridge.isStringAggregateType(module.arena.exprType(value)) {
                     resolved = stringAggregateBridge.bridgeStringAggregateToRuntimeRaw(
@@ -856,9 +864,6 @@ extension NativeEmitter.FunctionEmissionContext {
                 }
 
             case let .loadGlobal(result, symbol):
-                guard !bindings.hasTerminator(currentBlock) else {
-                    continue
-                }
                 if let globalPtr = globalVariables[symbol] {
                     registerGCRootForGlobal(symbol, slot: globalPtr)
                     if let loaded = bindings.buildLoad(
@@ -888,16 +893,12 @@ extension NativeEmitter.FunctionEmissionContext {
                 }
 
             case let .rethrow(value):
-                guard !bindings.hasTerminator(currentBlock) else {
-                    continue
-                }
                 let resolved = resolveValue(value)
                 storeOutThrownIfNonNull(resolved, suffix: "rethrow_\(instructionIndex)")
                 emitGCFrameExit(handoff: resolved, thrown: resolved, returnValue: zeroReturnValue)
 
             case let .returnIfEqual(lhs, rhs):
-                guard !bindings.hasTerminator(currentBlock),
-                      let trueBlock = bindings.appendBasicBlock(
+                guard let trueBlock = bindings.appendBasicBlock(
                           context: context,
                           function: llvmFunction.value,
                           name: "ret_if_true_\(instructionIndex)"
@@ -925,15 +926,9 @@ extension NativeEmitter.FunctionEmissionContext {
                 }
 
             case .returnUnit:
-                guard !bindings.hasTerminator(currentBlock) else {
-                    continue
-                }
                 emitGCFrameExit(handoff: nil, returnValue: zeroReturnValue)
 
             case let .returnValue(value):
-                guard !bindings.hasTerminator(currentBlock) else {
-                    continue
-                }
                 let resolvedReturnValue = resolveValue(value)
                 let returnValue: LLVMCAPIBindings.LLVMValueRef = if returnsRawStringRuntimeCallback {
                     stringAggregateBridge.bridgeStringAggregateToRuntimeRaw(
@@ -956,9 +951,6 @@ extension NativeEmitter.FunctionEmissionContext {
 
             case let .nonLocalReturn(value, _):
                 assertionFailure("nonLocalReturn reached codegen -- InlineLoweringPass should have converted it")
-                guard !bindings.hasTerminator(currentBlock) else {
-                    continue
-                }
                 if let value {
                     let resolvedReturnValue = resolveValue(value)
                     let returnValue: LLVMCAPIBindings.LLVMValueRef = if returnsRawStringRuntimeCallback {
