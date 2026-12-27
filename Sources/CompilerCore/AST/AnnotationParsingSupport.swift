@@ -257,9 +257,7 @@ enum AnnotationParsingSupport {
 
     static func tokenText(_ token: Token, interner: StringInterner) -> String? {
         switch token.kind {
-        case let .identifier(interned):
-            interner.resolve(interned)
-        case let .backtickedIdentifier(interned):
+        case let .identifier(interned), let .backtickedIdentifier(interned):
             interner.resolve(interned)
         case let .keyword(keyword):
             keyword.rawValue
@@ -272,14 +270,12 @@ enum AnnotationParsingSupport {
 
     private static func tokenRawText(_ token: Token, interner: StringInterner) -> String {
         switch token.kind {
-        case let .identifier(interned), let .backtickedIdentifier(interned):
+        case let .identifier(interned), let .backtickedIdentifier(interned), let .stringSegment(interned):
             interner.resolve(interned)
         case let .keyword(keyword):
             keyword.rawValue
         case let .softKeyword(soft):
             soft.rawValue
-        case let .stringSegment(interned):
-            interner.resolve(interned)
         case .stringQuote:
             "\""
         case let .multiDollarStringQuote(dollarCount):
@@ -290,18 +286,10 @@ enum AnnotationParsingSupport {
         case let .multiDollarRawStringQuote(dollarCount):
             (token.range.end.offset - token.range.start.offset > 3
                 ? String(repeating: "$", count: dollarCount) : "") + "\"\"\""
-        case let .intLiteral(value):
-            "\(value)"
-        case let .longLiteral(value):
-            "\(value)"
-        case let .uintLiteral(value):
-            "\(value)"
-        case let .ulongLiteral(value):
-            "\(value)"
-        case let .floatLiteral(value):
-            "\(value)"
-        case let .doubleLiteral(value):
-            "\(value)"
+        case let .intLiteral(value), let .longLiteral(value),
+             let .uintLiteral(value), let .ulongLiteral(value),
+             let .floatLiteral(value), let .doubleLiteral(value):
+            value
         case let .charLiteral(value):
             "'\(UnicodeScalar(value) ?? "?")'"
         case .rawStringQuote:
