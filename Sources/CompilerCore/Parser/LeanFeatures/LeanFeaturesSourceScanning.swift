@@ -336,21 +336,14 @@ extension LeanParser {
     private static let unicodeEscapeScalar = LexerUnicodeEscapeScalar(resolve: resolveFeatureSymbol)
 
     static func scanUnicodeEscape(_ input: LeanLexerByteSlice) -> LeanByteScanResult<(scalar: UInt32, length: Int)> {
-        let result = unicodeEscapeScalar?.call(LexerUnicodeEscapeInput(
+        guard let encoded = unicodeEscapeScalar?.call(LexerUnicodeEscapeInput(
             count: input.count, first: input.first, second: input.second,
             third: input.third, fourth: input.fourth, fifth: input.fifth
-        ))
-        return decodeUnicodeEscapeScanResult(result.map { UInt64($0.encoded) })
-    }
-
-    static func decodeUnicodeEscapeScanResult(
-        _ result: UInt64?
-    ) -> LeanByteScanResult<(scalar: UInt32, length: Int)> {
-        guard let result, result != UInt64.max else { return .unavailable }
-        guard result != 0 else { return .invalidInput }
-        let length = Int(result & 7)
+        ))?.encoded else { return .unavailable }
+        guard encoded != 0 else { return .invalidInput }
+        let length = Int(encoded & 7)
         guard length == 5 else { return .unavailable }
-        return .success((scalar: UInt32(result >> 3), length: length))
+        return .success((scalar: encoded >> 3, length: length))
     }
 
 }

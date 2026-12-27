@@ -78,6 +78,23 @@ struct UnicodeByteScanLeanTests {
         #expect(escapedSurrogate.tokens[0].range.end.offset == 8)
         #expect(escapedSurrogate.diagnostics.isEmpty)
 
+        for (source, expected) in [("u0000", UInt32(0)), ("u0041", 0x41), ("uD800", 0xD800), ("uFFFF", 0xFFFF)] {
+            let lexer = makeLexer(Data(source.utf8))
+            guard case let .success(scan) = lexer.scanUnicodeEscape(escapeStart: 0) else {
+                Issue.record("Expected a valid UTF-16 escape: \(source)")
+                continue
+            }
+            #expect(scan.scalar == expected)
+            #expect(scan.length == 5)
+        }
+        for source in ["", "u123", "u12G4", "x1234"] {
+            let lexer = makeLexer(Data(source.utf8))
+            guard case .invalidInput = lexer.scanUnicodeEscape(escapeStart: 0) else {
+                Issue.record("Expected invalid escape input: \(source)")
+                continue
+            }
+        }
+
         let shortEscape = lexBytes([0x27, 0x5C, 0x75, 0x31, 0x27])
         #expect(shortEscape.tokens.map(\.kind) == [.charLiteral(0), .eof])
         #expect(shortEscape.tokens[0].range.start.offset == 0)
