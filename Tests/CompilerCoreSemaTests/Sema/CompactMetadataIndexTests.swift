@@ -53,6 +53,28 @@ struct CompactMetadataIndexTests {
         #expect(decoder.decode(encoder.serializeCompactIndexed([record])).map(\.fqName) == [record.fqName])
     }
 
+    @Test(arguments: [false, true])
+    func indexedRecordCacheDistinguishesLengthsAtSameOffset(reverse: Bool) throws {
+        let incomplete = "function _same"
+        let short = incomplete + " fq=demo.same arity=1"
+        let long = short + " arity=2"
+        let indexRecord = "function _same fq=demo.same schema=v1"
+        let lengths = [short.utf8.count, long.utf8.count, incomplete.utf8.count, short.utf8.count]
+        let rows = lengths.map { "0\t\($0)\t\(indexRecord)" }
+        let header = (["kklib-metadata-v2", "records=4", "index"] + rows + ["body"]).joined(separator: "\n")
+        let file = try #require(IndexedMetadataFile(data: Data((header + "\n" + long).utf8)))
+        #expect(file.metadataVersion == 2)
+        #expect(file.entries.count == 4)
+        let order = reverse ? [1, 0, 2, 3] : [0, 1, 2, 3]
+        let expected: [Int?] = [1, 2, nil, 1]
+        for i in order {
+            #expect(file.record(for: file.entries[i])?.arity == expected[i])
+        }
+        for i in order.reversed() {
+            #expect(file.record(for: file.entries[i])?.arity == expected[i])
+        }
+    }
+
     @Test(arguments: CompactMetadataIndex.kinds, CompactMetadataIndex.visibilities)
     func compactShellAndBodyMatchV2(kind: SymbolKind, visibility: Visibility) throws {
         let record = MetadataRecord(
