@@ -329,8 +329,8 @@ struct FlowScopeOwnershipTests {
         })
     }
 
-    @Test
-    func releaseFollowsLastAliasConsumeAndClearsItsGuardSlot() throws {
+    @Test(arguments: [0, 7])
+    func releaseFollowsLastAliasConsumeAndClearsItsGuardSlot(extraRootCount: Int) throws {
         let interner = StringInterner()
         let arena = KIRArena()
         let root = arena.appendTemporary()
@@ -341,18 +341,22 @@ struct FlowScopeOwnershipTests {
         body.append(.call(callee: interner.intern("kk_flow_create"), arguments: [callback], result: root, canThrow: false))
         body.append(.copy(from: root, to: alias))
         body.append(.copy(from: alias, to: lastAlias))
+        for _ in 0..<extraRootCount {
+            let other = arena.appendTemporary()
+            body.append(.call(callee: interner.intern("kk_flow_create"), arguments: [callback], result: other, canThrow: false))
+            body.append(.call(callee: interner.intern("collect"), arguments: [other], result: nil, canThrow: false))
+        }
         body.append(.call(callee: interner.intern("collect"), arguments: [lastAlias], result: nil, canThrow: false))
         body.append(.returnUnit)
         let module = KIRModule(files: [], arena: arena)
-
         let cleaned = CoroutineLoweringPass().cleanUpOwnedFlows(
             body, module: module, ctx: makeKIRContext(interner: interner), freshFunctions: []
         )
         let instructions = cleaned.instructions
-        let collectIndex = try #require(instructions.firstIndex { instruction in
-            guard case let .call(_, callee, _, _, _, _, _, _) = instruction else { return false }
+        let collectIndices = instructions.indices.filter { index in
+            guard case let .call(_, callee, _, _, _, _, _, _) = instructions[index] else { return false }
             return interner.resolve(callee) == "collect"
-        })
+        }
         let returnIndex = try #require(instructions.firstIndex(of: .returnUnit))
         let null = try #require(instructions.compactMap { instruction -> KIRExprID? in
             guard case let .constValue(result, .null) = instruction else { return nil }
@@ -366,17 +370,13 @@ struct FlowScopeOwnershipTests {
             else { return nil }
             return index
         }
-        #expect(releaseIndices.contains { $0 > collectIndex && $0 < returnIndex })
-        #expect(!releaseIndices.isEmpty)
+        #expect(collectIndices.last.map { $0 + 2 < returnIndex } == true)
+        #expect(collectIndices.count == extraRootCount + 1)
+        #expect(collectIndices.allSatisfy { releaseIndices.contains($0 + 2) })
         for index in releaseIndices {
-            guard index > 0, instructions.indices.contains(index + 1),
-                  case let .call(_, _, arguments, _, _, _, _, _) = instructions[index],
-                  let slot = arguments.first
-            else {
-                Issue.record("Flow release must have a guard slot")
-                continue
-            }
-            guard case let .jumpIfEqual(lhs, rhs, _) = instructions[index - 1],
+            guard case let .call(_, _, arguments, _, _, _, _, _) = instructions[index],
+                  let slot = arguments.first,
+                  case let .jumpIfEqual(lhs, rhs, _) = instructions[index - 1],
                   lhs == slot, rhs == null,
                   instructions[index + 1] == .copy(from: null, to: slot)
             else {
