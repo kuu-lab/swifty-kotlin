@@ -122,7 +122,6 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                let sourceBackedIterableAggregateTypeArguments,
                bindBundledIterableSourceFunction(
                    typeArguments: sourceBackedIterableAggregateTypeArguments,
-                   matchingParameterTypes: sourceBackedIterableAggregateMatchingParameterTypes,
                    enforceTypeParameterCount: true,
                    matchingReceiverElementType: collectionElementType,
                    allowNominalIterableReceiver: true,

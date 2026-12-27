@@ -246,7 +246,6 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
     @discardableResult
     func bindBundledIterableSourceFunction(
         typeArguments: [TypeID],
-        matchingParameterTypes: [TypeID]? = nil,
         enforceTypeParameterCount: Bool = false,
         matchingReceiverElementType: TypeID? = nil,
         allowNominalIterableReceiver: Bool = false,
@@ -293,21 +292,6 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             let substitution = Dictionary(uniqueKeysWithValues: typeArguments.enumerated().map {
                 (TypeVarID(rawValue: Int32($0.offset)), $0.element)
             })
-            if let matchingParameterTypes,
-               matchingParameterTypes.count == signature.parameterTypes.count,
-               !signature.typeParameterSymbols.isEmpty
-            {
-                for (parameterType, matchingType) in zip(signature.parameterTypes, matchingParameterTypes) {
-                    let substitutedParameterType = sema.types.substituteTypeParameters(
-                        in: parameterType,
-                        substitution: substitution,
-                        typeVarBySymbol: typeVarBySymbol
-                    )
-                    guard typeMatches(substitutedParameterType, matchingType) else {
-                        return false
-                    }
-                }
-            }
             if let matchingReceiverElementType,
                let (receiverClassType, _) = resolveClassTypeSymbol(
                    sema.types.substituteTypeParameters(
