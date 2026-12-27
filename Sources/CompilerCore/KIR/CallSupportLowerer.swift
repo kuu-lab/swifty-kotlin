@@ -1205,9 +1205,12 @@ final class CallSupportLowerer {
             guard !isSpread else { continue }
             arguments[argIndex] = boxVarargElementIfNeeded(
                 arguments[argIndex],
+                types: sema.types,
+                symbols: sema.symbols,
                 sema: sema,
                 arena: arena,
                 interner: interner,
+                anyType: sema.types.anyType,
                 instructions: &instructions
             )
         }
@@ -1218,29 +1221,6 @@ final class CallSupportLowerer {
         if case .classType = elementKind { return true }
         if case .typeParam = elementKind { return true }
         return false
-    }
-
-    private func boxVarargElementIfNeeded(
-        _ argID: KIRExprID,
-        sema: SemaModule,
-        arena: KIRArena,
-        interner: StringInterner,
-        instructions: inout [KIRInstruction]
-    ) -> KIRExprID {
-        guard let argType = arena.exprType(argID) else {
-            return argID
-        }
-        return boxValueForAnySlot(
-            argID,
-            sourceType: argType,
-            types: sema.types,
-            symbols: sema.symbols,
-            interner: interner,
-            arena: arena,
-            sema: sema,
-            cache: driver.ctx.nominalDispatchCache,
-            into: &instructions
-        )
     }
 
     private func isStdlibCollectionFactory(
