@@ -153,7 +153,7 @@ extension DataFlowSemaPhase {
         let kotlinCoroutinesIntrinsicsPkg = context.kotlinCoroutinesIntrinsicsPkg
         let coroutineSuspendedType = context.coroutineSuspendedType!
         let hasBundledSuspendIntrinsic = context.hasBundledSuspendIntrinsic
-        let continuationSymbol = context.continuationSymbol!
+        _ = context.continuationSymbol!
         let cancellationPkg = context.cancellationPkg
 
         let coroutineSuspendedName = interner.intern("COROUTINE_SUSPENDED")
@@ -174,67 +174,11 @@ extension DataFlowSemaPhase {
         }
         let suspendCoroutineName = interner.intern("suspendCoroutineUninterceptedOrReturn")
         let suspendCoroutineFQName = kotlinCoroutinesIntrinsicsPkg + [suspendCoroutineName]
-        if !hasBundledSuspendIntrinsic, symbols.lookup(fqName: suspendCoroutineFQName) == nil {
-            let suspendCoroutineTypeParamName = interner.intern("T")
-            let suspendCoroutineTypeParamFQName = suspendCoroutineFQName + [suspendCoroutineTypeParamName]
-            let suspendCoroutineTypeParamSymbol = symbols.define(
-                kind: .typeParameter,
-                name: suspendCoroutineTypeParamName,
-                fqName: suspendCoroutineTypeParamFQName,
-                declSite: nil,
-                visibility: .private,
-                flags: [.synthetic]
-            )
-            let suspendCoroutineTypeParamType = types.make(.typeParam(TypeParamType(
-                symbol: suspendCoroutineTypeParamSymbol,
-                nullability: .nonNull
-            )))
-            let suspendCoroutineContinuationType = types.make(.classType(ClassType(
-                classSymbol: continuationSymbol,
-                args: [.invariant(suspendCoroutineTypeParamType)],
-                nullability: .nonNull
-            )))
-            let suspendCoroutineBlockType = types.make(.functionType(FunctionType(
-                params: [suspendCoroutineContinuationType],
-                returnType: types.nullableAnyType,
-                isSuspend: false,
-                nullability: .nonNull
-            )))
-            let suspendCoroutineBlockName = interner.intern("block")
-            let suspendCoroutineBlockSymbol = symbols.define(
-                kind: .valueParameter,
-                name: suspendCoroutineBlockName,
-                fqName: suspendCoroutineFQName + [suspendCoroutineBlockName],
-                declSite: nil,
-                visibility: .private,
-                flags: [.synthetic]
-            )
-            let suspendCoroutineSymbol = symbols.define(
-                kind: .function,
-                name: suspendCoroutineName,
-                fqName: suspendCoroutineFQName,
-                declSite: nil,
-                visibility: .public,
-                flags: [.synthetic]
-            )
-            if let packageSymbol = symbols.lookup(fqName: kotlinCoroutinesIntrinsicsPkg) {
-                symbols.setParentSymbol(packageSymbol, for: suspendCoroutineSymbol)
-            }
-            symbols.setParentSymbol(suspendCoroutineSymbol, for: suspendCoroutineTypeParamSymbol)
-            symbols.setParentSymbol(suspendCoroutineSymbol, for: suspendCoroutineBlockSymbol)
-            symbols.setFunctionSignature(
-                FunctionSignature(
-                    parameterTypes: [suspendCoroutineBlockType],
-                    returnType: suspendCoroutineTypeParamType,
-                    isSuspend: true,
-                    valueParameterSymbols: [suspendCoroutineBlockSymbol],
-                    valueParameterHasDefaultValues: [false],
-                    valueParameterIsVararg: [false],
-                    typeParameterSymbols: [suspendCoroutineTypeParamSymbol],
-                    classTypeParameterCount: 0
-                ),
-                for: suspendCoroutineSymbol
-            )
+        // The earlier suspend intrinsic registration guarantees a nonempty
+        // FQName entry in this branch. Retain the existing lookup's deferred
+        // materialization and read recording without a second binder.
+        if !hasBundledSuspendIntrinsic {
+            _ = symbols.lookup(fqName: suspendCoroutineFQName)
         }
 
         // Native source owns the ordinary suspend wrappers; keep bare and
