@@ -582,24 +582,20 @@ public func __kk_throwable_set_options(
     _ suppressionEnabledRaw: Int,
     _ writableStackTraceRaw: Int
 ) -> Int {
-    guard let ptr = UnsafeMutableRawPointer(bitPattern: throwableRaw),
-          runtimeStorage.withGCLock({ state in
-              state.objectPointers.contains(UInt(bitPattern: ptr))
-          })
-    else {
+    guard let object = resolveRuntimeObjectHandle(throwableRaw) else {
         return throwableRaw
     }
 
     let suppressionEnabled = suppressionEnabledRaw != 0
     let writableStackTrace = writableStackTraceRaw != 0
-    if let throwable = tryCast(ptr, to: RuntimeThrowableBox.self) {
+    if let throwable = object as? RuntimeThrowableBox {
         throwable.suppressionEnabled = suppressionEnabled
         throwable.writableStackTrace = writableStackTrace
         if !writableStackTrace {
             throwable.stackTraceAddresses = []
             throwable.stackTraceFrames = []
         }
-    } else if let throwable = tryCast(ptr, to: RuntimeObjectBox.self) {
+    } else if let throwable = object as? RuntimeObjectBox {
         throwable.throwableSuppressionEnabled = suppressionEnabled
         throwable.throwableWritableStackTrace = writableStackTrace
         if !writableStackTrace {

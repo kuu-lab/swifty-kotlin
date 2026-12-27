@@ -194,15 +194,11 @@ private func runtimeKTypeCreate(
     _ isNullable: Int,
     typeNameRaw: Int = 0
 ) -> Int {
-    var argumentRaws: [Int] = []
-    if argsRaw != 0 && argsRaw != runtimeNullSentinelInt,
-       let ptr = UnsafeMutableRawPointer(bitPattern: argsRaw) {
-        let isObj = runtimeStorage.withGCLock { state in
-            state.objectPointers.contains(UInt(bitPattern: ptr))
-        }
-        if isObj, let listBox = tryCast(ptr, to: RuntimeListBox.self) {
-            argumentRaws = listBox.elements
-        }
+    let argumentRaws: [Int]
+    if argsRaw != 0 && argsRaw != runtimeNullSentinelInt {
+        argumentRaws = resolveRuntimeHandle(argsRaw, as: RuntimeListBox.self)?.elements ?? []
+    } else {
+        argumentRaws = []
     }
     return runtimeKTypeCreate(
         classifierRaw,
