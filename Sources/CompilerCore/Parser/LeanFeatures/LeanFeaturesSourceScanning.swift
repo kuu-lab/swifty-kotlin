@@ -1501,26 +1501,9 @@ extension LeanParser {
     }
 
     static func scanSupertypeHeader(
-        in tokens: [Token], from start: Int, mode: SupertypeHeaderMode,
-        diagnostics: DiagnosticEngine?,
-        delegateMarker: SupertypeDelegateMarker = .automatic,
-        stopAfterFirstEntry: Bool = false
-    ) -> SupertypeHeaderScan? {
-        scanSupertypeHeader(
-            in: tokens[...],
-            from: start,
-            mode: mode,
-            diagnostics: diagnostics,
-            delegateMarker: delegateMarker,
-            stopAfterFirstEntry: stopAfterFirstEntry
-        )
-    }
-
-    static func scanSupertypeHeader(
         in tokens: ArraySlice<Token>, from start: Int, mode: SupertypeHeaderMode,
         diagnostics: DiagnosticEngine?,
-        delegateMarker: SupertypeDelegateMarker = .automatic,
-        stopAfterFirstEntry: Bool = false
+        delegateMarker: SupertypeDelegateMarker = .automatic
     ) -> SupertypeHeaderScan? {
         guard start >= 0, start <= tokens.count else {
             reportUnavailable(diagnostics, at: tokens.last?.rangeIfAvailable)
@@ -1599,10 +1582,7 @@ extension LeanParser {
                 delegateIndex: delegateIndex,
                 stop: stop
             ))
-            guard stop == .comma else {
-                return SupertypeHeaderScan(entries: entries, boundaryIndex: end)
-            }
-            if stopAfterFirstEntry || delegateMarker != .automatic {
+            guard stop == .comma, delegateMarker == .automatic else {
                 return SupertypeHeaderScan(entries: entries, boundaryIndex: end)
             }
             entryStart = end + 1

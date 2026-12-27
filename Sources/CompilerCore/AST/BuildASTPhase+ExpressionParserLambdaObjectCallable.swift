@@ -113,8 +113,7 @@ extension BuildASTPhase.ExpressionParser {
                     from: entryStart,
                     mode: .anonymousObject,
                     diagnostics: diagnostics,
-                    delegateMarker: delegateMarker,
-                    stopAfterFirstEntry: true
+                    delegateMarker: delegateMarker
                 ), let scannedEntry = scan.entries.first,
                     scannedEntry.range.lowerBound == entryStart
                 else {
