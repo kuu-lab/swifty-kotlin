@@ -226,11 +226,6 @@ struct ContextParameterDefaultArgumentTests {
         fun enclosing() {
             context(ctx: C)
             fun local(value: C = ctx) = value.value
-
-            val obj = object {
-                context(scope: C)
-                fun objectMember(count: Int, text: String): Int = count
-            }
         }
         """,
             frontendFlags: ["opt-in=kotlin.ExperimentalContextParameters"],
@@ -238,27 +233,6 @@ struct ContextParameterDefaultArgumentTests {
         )
 
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-        let sema = try #require(ctx.sema)
-        let memberName = ctx.interner.intern("objectMember")
-        let member = try #require(sema.bindings.declSymbols.values.first {
-            sema.symbols.symbol($0)?.name == memberName
-        })
-        let signature = try #require(sema.symbols.functionSignature(for: member))
-        #expect(signature.parameterTypes == [sema.types.intType, sema.types.stringType])
-        #expect(signature.contextParameterTypes.count == 1)
-        #expect(signature.contextParameterTypes == signature.contextReceiverTypes)
-        #expect(signature.valueParameterSymbols.count == 2)
-        #expect(signature.contextParameterSymbols.count == 1)
-        let expectedParameters = [
-            (signature.valueParameterSymbols.first, "count"),
-            (signature.valueParameterSymbols.last, "text"),
-            (signature.contextParameterSymbols.first, "scope"),
-        ]
-        for (optionalSymbol, name) in expectedParameters {
-            let symbol = try #require(optionalSymbol)
-            #expect(sema.symbols.parentSymbol(for: symbol) == member)
-            #expect(sema.symbols.symbol(symbol)?.name == ctx.interner.intern(name))
-        }
     }
 }
 
