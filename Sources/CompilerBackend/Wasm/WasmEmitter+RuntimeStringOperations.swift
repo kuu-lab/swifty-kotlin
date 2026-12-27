@@ -41,7 +41,7 @@ extension WasmRuntimeHelpers {
 
     /// Wraps `dataLocal`/`charLenLocal`/`byteLenLocal` into a boxed String
     /// object (`{typeID@-16, +0:data, +8:len, +16:byteLen}`), pushing it.
-    private static func emitWrapString(
+    static func emitWrapString(
         _ code: inout WasmCode,
         ctx: WasmModuleContext,
         dataLocal: Int,
