@@ -274,8 +274,14 @@ for file in "${CASES[@]}"; do
     if ! jvm_uses_only_official_runtime "$mode"; then requires_jvm_stdlib=1; fi
     if [[ "$mode" == own-class-with-official-reference ]]; then continue; fi
   fi
-  if [[ $requires_coroutines -eq 0 ]] && grep -Eq '^[[:space:]]*import[[:space:]]+kotlinx\.coroutines' "$file"; then
-    requires_coroutines=1
+  if [[ $requires_coroutines -eq 0 ]]; then
+    coroutine_status=0
+    grep -Eq '^[[:space:]]*import[[:space:]]+kotlinx\.coroutines' "$file" || coroutine_status=$?
+    case "$coroutine_status" in
+      0) requires_coroutines=1 ;;
+      1) ;;
+      *) echo "FAIL $file (could not scan coroutine dependency marker)" >&2; exit 1 ;;
+    esac
   fi
 done
 if [[ $selected -eq 0 ]]; then
