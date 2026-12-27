@@ -438,7 +438,7 @@ extension CoroutineLoweringPass {
         let nonThrowing = ABILoweringPass().nonThrowingCallees(interner: ctx.interner)
         func needsExplicitFailure(_ symbol: SymbolID?, _ callee: InternedString) -> Bool {
             let link = symbol.flatMap { ctx.sema?.symbols.externalLinkName(for: $0) }.map(ctx.interner.intern)
-            return !nonThrowing.contains(link ?? callee) && !module.nonThrowingClosureCallees.contains(callee)
+            return !nonThrowing.contains(link ?? callee)
         }
         func explicitFailure(_ instruction: KIRInstruction) -> (KIRInstruction, KIRExprID?) {
             switch instruction {

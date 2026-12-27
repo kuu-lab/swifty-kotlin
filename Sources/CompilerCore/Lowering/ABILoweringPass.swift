@@ -391,9 +391,7 @@ final class ABILoweringPass: LoweringPass {
                             checkCallee: listViewCheckCallee, newBody: &newBody
                         )
                     }
-                    let vcIsClosureRelated = module.nonThrowingClosureCallees.contains(vcCallee)
-                    let vcCanThrow = !vcIsClosureRelated
-                        && !nonThrowingCalleeSet.contains(vcCallee)
+                    let vcCanThrow = !nonThrowingCalleeSet.contains(vcCallee)
                     let vcBoxedArguments: [KIRExprID] = if let vcSignature, let types {
                         applyArgumentBoxing(
                             arguments: vcArguments,
@@ -711,7 +709,6 @@ final class ABILoweringPass: LoweringPass {
                 // Only explicitly proven non-throwing callees may bypass the
                 // channel. Closure conversion does not prove source lambda bodies
                 // non-throwing before their calls have undergone ABI lowering.
-                let isClosureRelatedCallee = module.nonThrowingClosureCallees.contains(effectiveCallee)
                 let effectiveCalleeName = ctx.interner.resolve(effectiveCallee)
                 let isFunctionValueInvoke = effectiveCalleeName == "kk_function_invoke"
                     || effectiveCalleeName.hasPrefix("kk_function_invoke_")
@@ -721,10 +718,9 @@ final class ABILoweringPass: LoweringPass {
                     || isDelegatedAccessor
                     // FunctionN.invoke forwards exceptions from an arbitrary
                     // callback, even though its own Kotlin declaration has no
-                    // throws annotation and closure analysis may mark it pure.
+                    // throws annotation.
                     || isFunctionValueInvoke
                     || (!isSyntheticAccessor
-                        && !isClosureRelatedCallee
                         && !nonThrowingCalleeSet.contains(effectiveCallee)
                         && !isNonThrowingExternalLink)
 
