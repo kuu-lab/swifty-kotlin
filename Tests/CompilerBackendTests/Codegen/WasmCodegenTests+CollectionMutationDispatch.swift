@@ -290,6 +290,11 @@ extension WasmCodegenTests {
         let throwingAddAt = SymbolID(rawValue: 16)
         let throwingEquals = SymbolID(rawValue: 17)
         let laterEquals = SymbolID(rawValue: 18)
+        let distinctIterator = SymbolID(rawValue: 19)
+        let distinctHasNext = SymbolID(rawValue: 20)
+        let distinctNext = SymbolID(rawValue: 21)
+        let distinctIndex = SymbolID(rawValue: 30)
+        let distinctFirst = SymbolID(rawValue: 31)
         let printlnRaw = interner.intern("__kk_println_raw")
 
         func constant(_ kind: KIRExprKind, into body: inout [KIRInstruction]) -> KIRExprID {
@@ -350,6 +355,40 @@ extension WasmCodegenTests {
             eqArgument, constant(.intLiteral(77), into: &laterEqualsBody),
         ], into: &laterEqualsBody)
         laterEqualsBody.append(.returnValue(laterMatch))
+
+        let iteratorParameters = [eqParameters[0]]
+        var iteratorBody: [KIRInstruction] = []
+        let iteratorReceiver = constant(.symbolRef(iteratorParameters[0].symbol), into: &iteratorBody)
+        iteratorBody.append(.returnValue(iteratorReceiver))
+
+        var hasNextBody: [KIRInstruction] = []
+        let hasIndex = arena.appendExpr(.unit)
+        hasNextBody.append(.loadGlobal(result: hasIndex, symbol: distinctIndex))
+        let twoNext = constant(.intLiteral(2), into: &hasNextBody)
+        hasNextBody.append(.jumpIfEqual(lhs: hasIndex, rhs: twoNext, target: 200))
+        let yes = constant(.intLiteral(1), into: &hasNextBody)
+        hasNextBody.append(.returnValue(yes))
+        hasNextBody.append(.label(200))
+        let poisonText = constant(.stringLiteral(interner.intern("distinct poison hasNext")), into: &hasNextBody)
+        hasNextBody.append(println(printlnRaw, poisonText))
+        let poison = call("__kk_illegal_state_exception_new", [], into: &hasNextBody)
+        hasNextBody.append(.rethrow(value: poison))
+
+        var nextBody: [KIRInstruction] = []
+        let nextIndex = arena.appendExpr(.unit)
+        nextBody.append(.loadGlobal(result: nextIndex, symbol: distinctIndex))
+        let noNext = constant(.intLiteral(0), into: &nextBody)
+        nextBody.append(.jumpIfEqual(lhs: nextIndex, rhs: noNext, target: 201))
+        let secondNext = constant(.intLiteral(2), into: &nextBody)
+        nextBody.append(.storeGlobal(value: secondNext, symbol: distinctIndex))
+        let secondValue = constant(.intLiteral(77), into: &nextBody)
+        nextBody.append(.returnValue(secondValue))
+        nextBody.append(.label(201))
+        let firstNext = constant(.intLiteral(1), into: &nextBody)
+        nextBody.append(.storeGlobal(value: firstNext, symbol: distinctIndex))
+        let firstValue = arena.appendExpr(.unit)
+        nextBody.append(.loadGlobal(result: firstValue, symbol: distinctFirst))
+        nextBody.append(.returnValue(firstValue))
 
         var body: [KIRInstruction] = []
         func install(_ interface: String, slot: Int64, implementation: SymbolID) -> KIRExprID {
@@ -423,6 +462,27 @@ extension WasmCodegenTests {
                 call("__kk_wasm_list_modcount", [mutableSet], into: &body), setVersion,
             ], into: &body))
         }
+        // The distinct helper must not even probe the source iterator after its addition throws.
+        let distinctSource = install("kotlin.collections.Iterable", slot: 0, implementation: distinctIterator)
+        let iteratorType = constant(.intLiteral(WasmRuntimeHelpers.stableNominalTypeID("kotlin.collections.Iterator")), into: &body)
+        _ = call("kk_object_register_itable_iface", [distinctSource, iteratorType, one], into: &body)
+        for (slot, method) in [(Int64(0), distinctHasNext), (Int64(1), distinctNext)] {
+            _ = call("kk_object_register_itable_method", [
+                distinctSource, one, constant(.intLiteral(slot), into: &body),
+                constant(.symbolRef(method), into: &body),
+            ], into: &body)
+        }
+        body.append(.storeGlobal(value: zero, symbol: distinctIndex))
+        body.append(.storeGlobal(value: firstEqualsObject, symbol: distinctFirst))
+        let distinctThrown = arena.appendExpr(.unit)
+        let distinctResult = call("__kk_wasm_iterable_distinct", [distinctSource],
+                                  thrownResult: distinctThrown, into: &body)
+        emitInteger(call("kk_op_eq", [distinctThrown, firstEqualsObject], into: &body))
+        emitInteger(call("kk_op_eq", [distinctResult, zero], into: &body))
+        let observedIndex = arena.appendExpr(.unit)
+        body.append(.loadGlobal(result: observedIndex, symbol: distinctIndex))
+        emitInteger(observedIndex)
+
         let ordinaryMap = install("kotlin.collections.MutableMap", slot: 0, implementation: put)
         let ordinaryList = install("kotlin.collections.MutableList", slot: 2, implementation: add)
         let failingMap = install("kotlin.collections.MutableMap", slot: 0, implementation: throwingPut)
@@ -492,6 +552,12 @@ extension WasmCodegenTests {
                                                    params: eqParameters, body: firstEqualsBody))),
             arena.appendDecl(.function(makeFunction(symbol: laterEquals, name: "laterSetEquals",
                                                    params: eqParameters, body: laterEqualsBody))),
+            arena.appendDecl(.function(makeFunction(symbol: distinctIterator, name: "distinctIterator",
+                                                   params: iteratorParameters, body: iteratorBody))),
+            arena.appendDecl(.function(makeFunction(symbol: distinctHasNext, name: "distinctHasNext",
+                                                   params: iteratorParameters, body: hasNextBody))),
+            arena.appendDecl(.function(makeFunction(symbol: distinctNext, name: "distinctNext",
+                                                   params: iteratorParameters, body: nextBody))),
         ]
         let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: declarations)], arena: arena)
         let wasm = try emit(module, entry: main)
@@ -508,6 +574,7 @@ extension WasmCodegenTests {
             "value", "1", "value", "1", "value", "key", "key", "value",
             "set first equals", "1", "1", "2", "1",
             "set first equals", "1", "1", "2", "1",
+            "set first equals", "1", "1", "2",
             "custom put", "custom add", "custom old value", "custom removed value", "custom clear", "custom indexed add", "caught put", "caught add",
             "caught source set", "caught source removeAt", "caught source clear", "caught source addAt",
             "caught out-of-bounds set", "caught read-only set", "value", "",
