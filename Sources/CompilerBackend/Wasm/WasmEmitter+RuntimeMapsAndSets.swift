@@ -449,6 +449,20 @@ extension WasmRuntimeHelpers {
         code.op(WasmOpcode.i32Add)
         code.i64Load(offset: 0)
         code.localSet(elemL)
+        if name == "__kk_set_of_not_null" || name == "__kk_set_of_not_null_single" {
+            // Keep raw zero (a legitimate erased numeric value); only the
+            // canonical null sentinel is unambiguously null in this ABI.
+            code.localGet(elemL)
+            code.i64Const(L.nullSentinel)
+            code.op(WasmOpcode.i64Eq)
+            code.openIf()
+            code.localGet(iL)
+            code.i64Const(1)
+            code.op(WasmOpcode.i64Add)
+            code.localSet(iL)
+            code.br(1)
+            code.end()
+        }
         code.i64Const(0)
         code.localSet(jL)
         code.i64Const(0)

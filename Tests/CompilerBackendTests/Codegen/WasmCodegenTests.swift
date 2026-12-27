@@ -3485,6 +3485,30 @@ struct WasmCodegenTests {
         call("__kk_list_get", [view2, n1], result: got)
         call("kk_any_to_string", [got], result: str)
         call("__kk_println_raw", [str])
+        func setCall(_ name: String, _ args: [KIRExprID]) -> KIRExprID {
+            let result = e()
+            call(name, args, result: result)
+            return result
+        }
+        func printSetInt(_ value: KIRExprID) {
+            let rendered = setCall("kk_any_to_string", [value, n1])
+            call("__kk_println_raw", [rendered])
+        }
+        let nullWord = const(Int64.min)
+        let boxedMinimum = setCall("__kk_wasm_box_long_sentinel", [nullWord])
+        let elements = setCall("kk_array_new", [n3])
+        call("kk_array_set", [elements, n0, nullWord])
+        call("kk_array_set", [elements, n1, n0])
+        call("kk_array_set", [elements, n2, boxedMinimum])
+        let filtered = setCall("__kk_set_of_not_null", [elements, n3])
+        printSetInt(setCall("__kk_set_size", [filtered]))
+        printSetInt(setCall("__kk_set_contains", [filtered, n0]))
+        printSetInt(setCall("__kk_set_contains", [filtered, boxedMinimum]))
+        printSetInt(setCall("__kk_set_contains", [filtered, nullWord]))
+        printSetInt(setCall("__kk_set_size", [setCall("__kk_set_of_not_null_single", [elements, n1])]))
+        let ordinary = setCall("__kk_set_of", [elements, n3])
+        printSetInt(setCall("__kk_set_size", [ordinary]))
+        printSetInt(setCall("__kk_set_contains", [ordinary, nullWord]))
         body.append(.returnUnit)
         let main = makeFunction(symbol: mainSymbol, name: "main", params: [], body: body)
         let declID = arena.appendDecl(.function(main))
@@ -3496,7 +3520,7 @@ struct WasmCodegenTests {
                 + "kotlin.NoSuchElementException\n"
                 + "1\n2\n"
                 + "kotlin.ConcurrentModificationException\n"
-                + "3\n")
+                + "3\n2\n1\n1\n0\n0\n3\n1\n")
     }
 
     @Test
