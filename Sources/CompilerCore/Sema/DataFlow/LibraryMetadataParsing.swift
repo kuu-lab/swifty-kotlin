@@ -513,10 +513,10 @@ extension DataFlowSemaPhase {
         // symbol reference from the freshly-imported `valueParameterSymbols`,
         // mirroring how `recordContractEffects` derives it from a parameter
         // index when parsing source directly.
-        for (index, kind) in record.valueParameterCallsInPlaceKinds.enumerated() where kind != nil {
-            guard index < valueParameterSymbols.count else { continue }
+        for (kind, parameterSymbol) in zip(record.valueParameterCallsInPlaceKinds, valueParameterSymbols) {
+            guard let kind else { continue }
             symbols.addContractCallsInPlaceEffect(
-                ContractCallsInPlaceEffect(parameterSymbol: valueParameterSymbols[index], kind: kind!),
+                ContractCallsInPlaceEffect(parameterSymbol: parameterSymbol, kind: kind),
                 for: ownerSymbol
             )
         }
@@ -623,6 +623,13 @@ extension DataFlowSemaPhase {
         var seen: Set<SymbolID> = []
         var result: [SymbolID] = []
 
+        func visitFunctionChildren(_ function: FunctionType, visit: (TypeID) -> Void) {
+            for ctx in function.contextReceivers { visit(ctx) }
+            if let receiver = function.receiver { visit(receiver) }
+            for param in function.params { visit(param) }
+            visit(function.returnType)
+        }
+
         func visit(_ type: TypeID) {
             switch types.kind(of: type) {
             case let .typeParam(typeParam):
@@ -637,10 +644,7 @@ extension DataFlowSemaPhase {
                     }
                 }
             case let .functionType(fn):
-                for ctx in fn.contextReceivers { visit(ctx) }
-                if let receiver = fn.receiver { visit(receiver) }
-                for param in fn.params { visit(param) }
-                visit(fn.returnType)
+                visitFunctionChildren(fn, visit: visit)
             case let .kClassType(kc):
                 visit(kc.argument)
             case let .intersection(parts):
@@ -650,10 +654,7 @@ extension DataFlowSemaPhase {
             }
         }
 
-        for ctx in functionType.contextReceivers { visit(ctx) }
-        if let receiver = functionType.receiver { visit(receiver) }
-        for param in functionType.params { visit(param) }
-        visit(functionType.returnType)
+        visitFunctionChildren(functionType, visit: visit)
         let declarationOrderedSyntheticParameters = result
             .filter { $0.rawValue <= DataFlowSemaPhase.syntheticTypeParameterBase }
             .sorted { $0.rawValue > $1.rawValue }
