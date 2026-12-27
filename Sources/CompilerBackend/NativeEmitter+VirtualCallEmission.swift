@@ -285,8 +285,7 @@ extension NativeEmitter.FunctionEmissionContext {
             resolveUnnamedInternalFunction(
                 named: calleeName,
                 argumentCount: argumentValues.count,
-                argumentTypes: argumentTypes,
-                appendThrownChannel: usesThrownChannel
+                argumentTypes: argumentTypes
             )
         } else {
             nil
