@@ -472,6 +472,7 @@ enum WasmRuntimeHelpers {
         "__kk_wasm_iterable_single", "__kk_wasm_iterable_single_or_null",
         "__kk_wasm_iterable_element_at", "__kk_wasm_iterable_element_at_or_null",
         "__kk_wasm_prim_array_sum_int", "__kk_wasm_prim_array_sum_fp",
+        "__kk_wasm_prim_array_sum_float",
         "__kk_wasm_int_array_sorted", "__kk_wasm_int_array_sorted_desc",
         "__kk_wasm_println_int", "__kk_wasm_print_int",
         "__kk_println_any", "__kk_print_any", "__kk_wasm_println_empty",
@@ -3461,6 +3462,10 @@ enum WasmRuntimeHelpers {
         case "__kk_wasm_prim_array_sum_fp":
             extraLocals = 4
             emitPrimArrayScanBody(&code, ctx: ctx, mode: .sumFp,
+                                  argumentCount: argumentCount)
+        case "__kk_wasm_prim_array_sum_float":
+            extraLocals = 4
+            emitPrimArrayScanBody(&code, ctx: ctx, mode: .sumFloat,
                                   argumentCount: argumentCount)
         case "__kk_wasm_int_array_sorted":
             extraLocals = 5

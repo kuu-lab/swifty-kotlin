@@ -659,7 +659,7 @@ extension WasmRuntimeHelpers {
     }
 
     enum PrimArrayMode {
-        case sumInt, sumFp, sortedCopy, sortedCopyDesc
+        case sumInt, sumFp, sumFloat, sortedCopy, sortedCopyDesc
     }
 
     static func emitPrimArrayScanBody(
@@ -744,6 +744,15 @@ extension WasmRuntimeHelpers {
             code.op(WasmOpcode.f64ReinterpretI64)
             code.op(WasmOpcode.f64Add)
             code.op(WasmOpcode.i64ReinterpretF64)
+        } else if mode == .sumFloat {
+            code.op(WasmOpcode.i32WrapI64)
+            code.op(WasmOpcode.f32ReinterpretI32)
+            code.localGet(acc)
+            code.op(WasmOpcode.i32WrapI64)
+            code.op(WasmOpcode.f32ReinterpretI32)
+            code.op(WasmOpcode.f32Add)
+            code.op(WasmOpcode.i32ReinterpretF32)
+            code.op(WasmOpcode.i64ExtendI32U)
         } else {
             code.localGet(acc)
             code.op(WasmOpcode.i64Add)

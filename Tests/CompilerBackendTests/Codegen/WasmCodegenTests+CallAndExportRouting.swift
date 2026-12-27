@@ -296,6 +296,30 @@ extension WasmCodegenTests {
         } else {
             Issue.record("Expected the Kotlin Result helper")
         }
+
+        // The declared primitive-array receiver must select its own FP width.
+        for (arrayName, resultType, helper, index) in [
+            ("FloatArray", types.floatType, "__kk_wasm_prim_array_sum_float", 43),
+            ("DoubleArray", types.doubleType, "__kk_wasm_prim_array_sum_fp", 44),
+            ("IntArray", types.intType, "__kk_wasm_prim_array_sum_int", 45),
+        ] {
+            let arraySymbol = defineThunkSymbol(["kotlin", arrayName], kind: .class, in: symbols)
+            let arrayType = types.make(.classType(ClassType(classSymbol: arraySymbol)))
+            let sum = defineThunkSymbol(["kotlin", "collections", "sum"], in: symbols)
+            symbols.setFunctionSignature(
+                FunctionSignature(receiverType: arrayType, parameterTypes: [], returnType: resultType),
+                for: sum
+            )
+            #expect(WasmRuntimeHelpers.isEmittedHelperName(helper))
+            context.helperIndexByName["\(helper)/1"] = index
+            let resolved = context.resolveCallee(name: "sum", symbol: sum, argumentCount: 1,
+                                                 argumentTypes: [arrayType])
+            if case let .emittedHelper(actual) = resolved {
+                #expect(actual == index)
+            } else {
+                Issue.record("Expected the primitive array sum helper")
+            }
+        }
     }
 
     @Test
