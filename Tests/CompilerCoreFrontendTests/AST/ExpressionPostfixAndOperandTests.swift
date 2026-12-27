@@ -183,6 +183,31 @@ struct PostfixExpressionParsingTests {
         #expect(labeledDiagnostics == 0)
     }
 
+    @Test(arguments: [
+        ("val ref = String?::receiverNullable", true),
+        ("val ref = Int?::toString", true),
+        ("val ref = Boolean?::toString", true),
+        ("val ref = A?::foo", true),
+        ("val ref = String::toString", true),
+        ("val ref = nullableValue::toString", true),
+        ("val x = a ?: b", true),
+        ("val x = a?.b", true),
+        ("val ref = String?::class", false),
+        ("val ref = String?::1", false),
+        ("val ref = String?::", false),
+        ("val ref = make()?::toString", false),
+        ("val ref = 1?::toString", false),
+        ("val ref = String ?::toString", false),
+        ("val ref = String? ::toString", false),
+        ("val ref = String?:: toString", false),
+    ])
+    func validatesJVMAdjacentNullableCallableReference(source: String, accepted: Bool) throws {
+        let context = makeContextFromSource(source, emit: .jvmJar, includeStdlib: false)
+        try LexPhase().run(context)
+        try JVMSourceValidationPhase().run(context)
+        #expect(context.diagnostics.hasError == !accepted, "\(context.diagnostics.diagnostics)")
+    }
+
     @Test
     func nullableTypeReceiverAndCallableReferenceStillParse() throws {
         let (arena, expr, diagnosticsCount) = try parseExpression("Array<Int>?::class")
