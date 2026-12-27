@@ -110,7 +110,9 @@ final class LLVMBackend {
                         fileFacadeNamesByFileID: fileFacadeNamesByFileID,
                         reflectionMetadataRecords: reflectionMetadataRecords,
                         reflectionMetadataSymbolPrefix: reflectionMetadataSymbolPrefix,
-                        linkOnceODRSymbols: linkOnceODRSymbols
+                        linkOnceODRSymbols: linkOnceODRSymbols,
+                        maxInstructionsPerObjectPartition: maxInstructionsPerObjectPartition,
+                        profileLinuxLLVMProcessLock: profileLinuxLLVMProcessLock
                     )
                 }
                 try emitter.emitObject(outputPath: outputObjectPath, bitcodeOutputPath: bitcodeOutputPath)
@@ -147,8 +149,7 @@ final class LLVMBackend {
             return [outputObjectPath]
         }
         try FileManager.default.createDirectory(atPath: outputObjectsDir, withIntermediateDirectories: true)
-        var relativePaths: [String] = []
-        try emitNative(
+        let relativePaths: [String] = try emitNative(
             context: "partitioned executable objects",
             nativeEmit: { bindings in
                 let emitter = withSubPhaseTiming("initEmitter", timer: phaseTimer) {
@@ -162,10 +163,12 @@ final class LLVMBackend {
                         fileFacadeNamesByFileID: fileFacadeNamesByFileID,
                         reflectionMetadataRecords: reflectionMetadataRecords,
                         reflectionMetadataSymbolPrefix: reflectionMetadataSymbolPrefix,
-                        linkOnceODRSymbols: linkOnceODRSymbols
+                        linkOnceODRSymbols: linkOnceODRSymbols,
+                        maxInstructionsPerObjectPartition: maxInstructionsPerObjectPartition,
+                        profileLinuxLLVMProcessLock: profileLinuxLLVMProcessLock
                     )
                 }
-                relativePaths = try emitter.emitPartitionedObjects(
+                return try emitter.emitPartitionedObjects(
                     outputObjectsDir: outputObjectsDir,
                     moduleName: moduleName
                 )
@@ -189,8 +192,7 @@ final class LLVMBackend {
         reportPartitionPlan: Bool = false,
         bitcodeOutputPath: String? = nil
     ) throws -> [String] {
-        var relativeObjectPaths: [String] = []
-        try emitNative(
+        return try emitNative(
             context: "library objects",
             nativeEmit: { bindings in
                 let emitter = withSubPhaseTiming("initEmitter", timer: phaseTimer) {
@@ -204,14 +206,16 @@ final class LLVMBackend {
                         fileFacadeNamesByFileID: fileFacadeNamesByFileID,
                         reflectionMetadataRecords: reflectionMetadataRecords,
                         reflectionMetadataSymbolPrefix: reflectionMetadataSymbolPrefix,
-                        linkOnceODRSymbols: linkOnceODRSymbols
+                        linkOnceODRSymbols: linkOnceODRSymbols,
+                        maxInstructionsPerObjectPartition: maxInstructionsPerObjectPartition,
+                        profileLinuxLLVMProcessLock: profileLinuxLLVMProcessLock
                     )
                 }
                 if serialPartitions, bitcodeOutputPath != nil {
                     throw LLVMBackendError.nativeEmissionFailed("serial library partitions do not support bitcode")
                 }
                 if (serialPartitions || parallelJobs > 1), bitcodeOutputPath == nil {
-                    relativeObjectPaths = try emitter.emitPartitionedObjects(
+                    return try emitter.emitPartitionedObjects(
                         outputObjectsDir: outputObjectsDir,
                         moduleName: moduleName,
                         serial: serialPartitions,
@@ -226,11 +230,10 @@ final class LLVMBackend {
                     }
                     let objectPath = outputObjectsDir + "/\(moduleName)_0.o"
                     try emitter.emitObject(outputPath: objectPath, bitcodeOutputPath: bitcodeOutputPath)
-                    relativeObjectPaths = ["objects/\(moduleName)_0.o"]
+                    return ["objects/\(moduleName)_0.o"]
                 }
             }
         )
-        return relativeObjectPaths
     }
 
     private func makeEmitter(
@@ -243,7 +246,9 @@ final class LLVMBackend {
         fileFacadeNamesByFileID: [Int32: String],
         reflectionMetadataRecords: [MetadataRecord],
         reflectionMetadataSymbolPrefix: String?,
-        linkOnceODRSymbols: Set<SymbolID>
+        linkOnceODRSymbols: Set<SymbolID>,
+        maxInstructionsPerObjectPartition: Int,
+        profileLinuxLLVMProcessLock: Bool
     ) -> NativeEmitter {
         NativeEmitter(
             target: target,
@@ -283,23 +288,19 @@ final class LLVMBackend {
             context: "LLVM IR",
             nativeEmit: { bindings in
                 let emitter = withSubPhaseTiming("initEmitter", timer: phaseTimer) {
-                    NativeEmitter(
-                        target: target,
-                        optLevel: optLevel,
-                        debugInfo: debugInfo,
+                    makeEmitter(
                         bindings: bindings,
-                        reusableContext: reusableContext,
                         module: module,
                         interner: interner,
-                        moduleName: moduleName,
                         typeSystem: typeSystem,
                         symbols: symbols,
                         sourceManager: sourceManager,
                         fileFacadeNamesByFileID: fileFacadeNamesByFileID,
                         reflectionMetadataRecords: reflectionMetadataRecords,
                         reflectionMetadataSymbolPrefix: reflectionMetadataSymbolPrefix,
-                        parallelJobs: parallelJobs,
-                        phaseTimer: phaseTimer
+                        linkOnceODRSymbols: [],
+                        maxInstructionsPerObjectPartition: CompilerOptions.defaultCodegenPartitionInstructions,
+                        profileLinuxLLVMProcessLock: false
                     )
                 }
                 try emitter.emitLLVMIR(outputPath: outputIRPath)
@@ -307,12 +308,12 @@ final class LLVMBackend {
         )
     }
 
-    private func emitNative(
+    private func emitNative<T>(
         context: String,
-        nativeEmit: (LLVMCAPIBindings) throws -> Void
-    ) throws {
+        nativeEmit: (LLVMCAPIBindings) throws -> T
+    ) throws -> T {
         do {
-            try nativeEmit(bindings)
+            return try nativeEmit(bindings)
         } catch {
             let reason = describe(error: error)
             diagnostics.error(
