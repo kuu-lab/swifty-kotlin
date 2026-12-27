@@ -68,21 +68,18 @@ public inline fun <T, R> List<T>.flatMap(transform: (T) -> Iterable<R>): List<R>
 }
 
 public fun <T, R, C : MutableCollection<R>> List<T>.flatMapTo(destination: C, transform: (T) -> Iterable<R>): C {
-    var i = 0
-    while (i < size) {
-        val nestedIterator = transform(this[i]).iterator()
-        while (nestedIterator.hasNext()) { destination.add(nestedIterator.next()) }
-        i += 1
+    for (element in this) {
+        addAllIterable(destination, transform(element))
     }
     return destination
 }
 
 public fun <T, R, C : MutableCollection<R>> List<T>.flatMapIndexedTo(destination: C, transform: (Int, T) -> Iterable<R>): C {
-    var i = 0
-    while (i < size) {
-        val nestedIterator = transform(i, this[i]).iterator()
-        while (nestedIterator.hasNext()) { destination.add(nestedIterator.next()) }
-        i += 1
+    var index = 0
+    for (element in this) {
+        val i = checkIndexOverflow(index)
+        index++
+        addAllIterable(destination, transform(i, element))
     }
     return destination
 }
