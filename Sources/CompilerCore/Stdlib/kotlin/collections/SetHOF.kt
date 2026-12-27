@@ -243,9 +243,10 @@ public operator fun <T> Set<T>.plus(elements: Array<out T>): Set<T> {
 public inline fun <T> Set<T>.plusElement(element: T): Set<T> = plus(element)
 
 public infix fun <T> Set<T>.intersect(other: Iterable<T>): Set<T> {
+    val membership = if (other is Collection<*>) other as Collection<T> else other.toList()
     val result = mutableSetOf<T>()
     for (element in this) {
-        if (other.contains(element)) result.add(element)
+        if (membership.contains(element)) result.add(element)
     }
     return result
 }
@@ -262,9 +263,10 @@ public infix fun <T> Set<T>.union(other: Iterable<T>): Set<T> {
 }
 
 public infix fun <T> Set<T>.subtract(other: Iterable<T>): Set<T> {
+    val membership = if (other is Collection<*>) other as Collection<T> else other.toList()
     val result = mutableSetOf<T>()
     for (element in this) {
-        if (!other.contains(element)) result.add(element)
+        if (!membership.contains(element)) result.add(element)
     }
     return result
 }

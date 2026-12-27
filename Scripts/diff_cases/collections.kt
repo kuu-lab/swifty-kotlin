@@ -5288,6 +5288,65 @@ private fun caseDeclaredIterableSetOperations() {
     println(left.union(other = "lexical"))
     val absent: Set<Number?>? = null
     println(absent?.subtract(other = left))
+
+    for (subtract in listOf(false, true)) {
+        for (leftEmpty in listOf(false, true)) {
+            for (collectionRhs in listOf(false, true)) {
+                for (failure in listOf("", "RI", "RN1", "LI", "C2")) {
+                    val trace = mutableListOf<String>()
+                    fun event(label: String) {
+                        trace.add(label)
+                        if (label == failure) error(label)
+                    }
+                    val base: Set<Int?> = if (leftEmpty) emptySet() else linkedSetOf(2, null, 3)
+                    val setLeft: Set<Int?> = object : Set<Int?> by base {
+                        override fun iterator(): Iterator<Int?> {
+                            event("LI")
+                            val iterator = base.iterator()
+                            return object : Iterator<Int?> {
+                                override fun hasNext(): Boolean { event("LH"); return iterator.hasNext() }
+                                override fun next(): Int? { event("LN"); return iterator.next() }
+                            }
+                        }
+                    }
+                    val values = listOf<Int?>(null, 2, 2)
+                    val rhs: Iterable<Int?> = if (collectionRhs) {
+                        object : Collection<Int?> by values {
+                            override fun contains(element: Int?): Boolean {
+                                event("C$element")
+                                return values.contains(element)
+                            }
+                            override fun iterator(): Iterator<Int?> = error("collection membership iterator")
+                        }
+                    } else {
+                        object : Iterable<Int?> {
+                            private var acquired = false
+                            override fun iterator(): Iterator<Int?> {
+                                if (acquired) error("rhs second iterator")
+                                acquired = true
+                                event("RI")
+                                val iterator = values.iterator()
+                                var pulls = 0
+                                return object : Iterator<Int?> {
+                                    override fun hasNext(): Boolean { event("RH"); return iterator.hasNext() }
+                                    override fun next(): Int? {
+                                        pulls++
+                                        event("RN$pulls")
+                                        return iterator.next()
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    try {
+                        val result: Set<Int?> = if (subtract) setLeft.subtract(rhs) else setLeft.intersect(rhs)
+                        println(result)
+                    } catch (e: IllegalStateException) { println(e.message) }
+                    println("set-membership:$subtract:$leftEmpty:$collectionRhs:$failure:$trace")
+                }
+            }
+        }
+    }
 }
 
 private fun case_set_hof_flat_map() {
