@@ -176,13 +176,21 @@ def decode_expected(value):
     return json.loads(value)
 
 
+def has_direct_test_tag(source, start):
+    # The anchored pattern can span at most the current and preceding lines.
+    # Start at their true physical line boundary, not an arbitrary suffix.
+    last_newline = source.rfind("\n", 0, start)
+    previous_newline = source.rfind("\n", 0, last_newline) if last_newline >= 0 else -1
+    prefix = source[previous_newline + 1:start]
+    return re.search(r"(?m)^[ \t]*@Test[ \t]*(?:\n[ \t]*)?\Z", prefix) is not None
+
+
 def narrow_source(path, source, start, method, lookup):
     # Require an unparameterized Swift Testing method directly tagged @Test.
     # Full-method matching rejects additional assertions, flags, loops, and helpers.
     if not path.startswith("Tests/CompilerBackendTests/") or "ABI" in path or "/TestSupport/" in path:
         return None
-    prefix = source[:start]
-    if not re.search(r"(?m)^[ \t]*@Test[ \t]*(?:\n[ \t]*)?\Z", prefix):
+    if not has_direct_test_tag(source, start):
         return None
     opening = re.match(r"func \w+\(\) throws \{\s*", method)
     if not opening:
