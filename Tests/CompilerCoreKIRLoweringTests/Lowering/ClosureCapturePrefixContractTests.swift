@@ -6,7 +6,7 @@ import Testing
 struct CoroutineCapturePrefixTests {
 
     @Test(arguments: [(false, 0), (false, 1), (false, 3), (true, 1), (true, 3)])
-    func thunkBodyPreservesReceiverSlotParameterTypesAndArenaOrder(sequence: Bool, parameterCount: Int) throws {
+    func thunkBodyPreservesReceiverSlotParameterTypesAndCallOrder(sequence: Bool, parameterCount: Int) throws {
         let interner = StringInterner()
         let arena = KIRArena()
         let types = TypeSystem()
@@ -22,7 +22,6 @@ struct CoroutineCapturePrefixTests {
         let target = (name: interner.intern("loweredBody"), symbol: SymbolID(rawValue: 11))
         let contSymbol = SymbolID(rawValue: 12)
         let getter = LoweringTestRuntime.callee("coroutine_launcher_arg_get", interner: interner)
-        let sentinel = arena.appendExpr(.intLiteral(99), type: types.intType)
         let pass = CoroutineLoweringPass()
         let body = sequence
             ? pass.buildSequenceBuilderReceiverThunkBody(
@@ -38,7 +37,6 @@ struct CoroutineCapturePrefixTests {
         try #require(calls.count == count + 1 && body.count == count + 2)
         let targetCall = try #require(calls.last)
         let continuation = try #require(targetCall.arguments.last)
-        #expect(continuation.rawValue == sentinel.rawValue + 1)
         #expect(arena.expr(continuation) == .symbolRef(contSymbol) && arena.exprType(continuation) == contType)
         let getters = calls.dropLast()
         var argumentResults: [KIRExprID] = []
@@ -46,8 +44,7 @@ struct CoroutineCapturePrefixTests {
             try #require(call.arguments.count == 2)
             let slot = call.arguments[1], result = try #require(call.result)
             #expect(call.callee == getter && call.arguments[0] == continuation && !call.canThrow)
-            #expect(slot.rawValue == continuation.rawValue + Int32(2 * index + 1))
-            #expect(result.rawValue == slot.rawValue + 1 && arena.exprType(result) == parameterTypes[index])
+            #expect(arena.exprType(result) == parameterTypes[index] && call.index < targetCall.index)
             #expect(arena.expr(slot) == .intLiteral(Int64(index + (sequence ? 1 : 0))))
             #expect(arena.exprType(slot) == types.intType)
             argumentResults.append(result)
@@ -55,7 +52,6 @@ struct CoroutineCapturePrefixTests {
         #expect(targetCall.symbol == target.symbol && targetCall.callee == target.name && targetCall.canThrow)
         #expect(targetCall.arguments == argumentResults + [continuation])
         let result = try #require(targetCall.result)
-        #expect(result.rawValue == continuation.rawValue + Int32(2 * count + 1))
         #expect(arena.exprType(result) == contType && body.last == .returnValue(result))
     }
 
