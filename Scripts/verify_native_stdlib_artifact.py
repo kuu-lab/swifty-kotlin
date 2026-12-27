@@ -2,8 +2,11 @@
 """Read-only verification of the produced tree beside a Native benchmark receipt."""
 
 import argparse
+import errno
 import json
+import os
 from pathlib import Path
+import stat
 import sys
 
 sys.dont_write_bytecode = True
@@ -22,6 +25,12 @@ def _unique_object(pairs):
 
 
 def verify(receipt_path):
+    mode = receipt_path.stat().st_mode
+    if stat.S_ISDIR(mode):
+        # Preserve the previous read_text directory diagnostic.
+        raise IsADirectoryError(errno.EISDIR, os.strerror(errno.EISDIR), str(receipt_path))
+    if not stat.S_ISREG(mode):
+        raise ValueError("receipt must be a regular file")
     receipt = json.loads(receipt_path.read_text(), object_pairs_hook=_unique_object)
     if (type(receipt.get("schema")) is not int or receipt.get("schema") != 1
             or receipt.get("mode") != "stdlib-producer"
