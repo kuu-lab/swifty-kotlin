@@ -32,13 +32,13 @@ struct NullableAnyExtensionFallbackLeanTests {
         #expect(sema.bindings.callBinding(for: hashCodeCall) == nil)
     }
 
-    @Test
-    func applicableNullableUserExtensionKeepsItsCallBinding() throws {
+    @Test(arguments: ["Box", "Int", "Long"])
+    func applicableNullableUserExtensionKeepsItsCallBinding(receiver: String) throws {
         let ctx = try kirContext(from: """
         class Box
 
-        fun Box?.toString(): String = "custom"
-        fun renderText(value: Box?): String = value.toString()
+        fun \(receiver)?.toString(): String = "custom"
+        fun renderText(value: \(receiver)?): String = value.toString()
         """, includeStdlib: false)
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -57,6 +57,11 @@ struct NullableAnyExtensionFallbackLeanTests {
         #expect(sema.symbols.sourceFileID(for: chosen) == inputFileID)
         #expect(sema.types.nullability(of: sema.bindings.exprType(for: call) ?? sema.types.errorType) == .nonNull)
         #expect(chosen != .invalid)
+        let module = try #require(ctx.kir)
+        let body = try findKIRFunctionBody(named: "renderText", in: module, interner: ctx.interner)
+        #expect(body.contains {
+            if case let .call(symbol, _, _, _, _, _, _, _) = $0 { symbol == chosen } else { false }
+        })
     }
 
     @Test
