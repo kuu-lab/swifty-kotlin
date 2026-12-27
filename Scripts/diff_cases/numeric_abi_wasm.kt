@@ -907,7 +907,7 @@ private fun runExistingNumericABIDomain() {
     caseIntShiftABI()
     caseSquareRootABI()
     caseLongShiftABI()
-    caseCheckedArrayBounds()
+    caseCheckedArrayGetBounds()
     caseCharArrayBulkCopyABI()
     caseIEEEremainder()
 }
