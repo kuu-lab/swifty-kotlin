@@ -40,37 +40,24 @@ extension JVMFunctionBuilder {
                     ?? textLibraryCall(args, receiver: lhs, id: id) { return call.value }
             }
             let lower = try requireValue(lhs), upper = try requireValue(rhs)
-            if lower.type == .double, upper.type == .double {
+            if lower.type == .double || lower.type == .float, upper.type == lower.type {
                 // Kotlin's concrete floating range classes are package-private;
                 // construct them through the public stdlib facade.
                 return try jdkCall(
-                    "kotlin/ranges/RangesKt", "rangeTo", [.double, .double],
-                    .reference("kotlin/ranges/ClosedFloatingPointRange", nullable: false),
-                    arguments: [lower, upper]
-                )
-            }
-            if lower.type == .float, upper.type == .float {
-                return try jdkCall(
-                    "kotlin/ranges/RangesKt", "rangeTo", [.float, .float],
+                    "kotlin/ranges/RangesKt", "rangeTo", [lower.type, lower.type],
                     .reference("kotlin/ranges/ClosedFloatingPointRange", nullable: false),
                     arguments: [lower, upper]
                 )
             }
             let rangeType = try program.expressionType(id)
-            let rangeClass: String
+            let unsupportedRange = "JVM range expressions currently support IntRange, LongRange, CharRange, and floating-point ranges."
+            guard let rangeClass = rangeType.referenceName else { throw fail(unsupportedRange, id) }
             let elementType: JVMValueType
-            switch rangeType.referenceName {
-            case "kotlin/ranges/IntRange":
-                rangeClass = "kotlin/ranges/IntRange"
-                elementType = .int
-            case "kotlin/ranges/LongRange":
-                rangeClass = "kotlin/ranges/LongRange"
-                elementType = .long
-            case "kotlin/ranges/CharRange":
-                rangeClass = "kotlin/ranges/CharRange"
-                elementType = .char
-            default:
-                throw fail("JVM range expressions currently support IntRange, LongRange, CharRange, and floating-point ranges.", id)
+            switch rangeClass {
+            case "kotlin/ranges/IntRange": elementType = .int
+            case "kotlin/ranges/LongRange": elementType = .long
+            case "kotlin/ranges/CharRange": elementType = .char
+            default: throw fail(unsupportedRange, id)
             }
             return try constructJDK(
                 rangeClass,
