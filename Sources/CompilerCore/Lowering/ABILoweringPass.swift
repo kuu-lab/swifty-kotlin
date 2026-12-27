@@ -1174,22 +1174,12 @@ final class ABILoweringPass: LoweringPass {
                                       preferStaticPrimitive: true
                                   )
                             else { continue }
-                            let boxedTemp = module.arena.appendTemporary(type: types.anyType)
-                            emitBoxCallWithValueClassTag(
-                                boxCallee: boxCallee,
-                                value: boxedArguments[i],
-                                rawSourceKind: types.kind(of: argType),
-                                result: boxedTemp,
-                                resultType: types.anyType,
-                                types: types,
-                                symbols: symbols,
-                                interner: ctx.interner,
-                                arena: module.arena,
-                                sema: ctx.sema,
-                                cache: ctx.nominalDispatchCache,
-                                into: &newBody
+                            boxedArguments[i] = emitBoxedTemporary(
+                                boxCallee: boxCallee, value: boxedArguments[i],
+                                rawSourceKind: types.kind(of: argType), resultType: types.anyType,
+                                types: types, symbols: symbols, interner: ctx.interner, arena: module.arena,
+                                sema: ctx.sema, cache: ctx.nominalDispatchCache, into: &newBody
                             )
-                            boxedArguments[i] = boxedTemp
                         default:
                             continue
                         }
@@ -1244,22 +1234,12 @@ final class ABILoweringPass: LoweringPass {
                            preferStaticPrimitive: true
                        )
                     {
-                        let boxedResult = module.arena.appendTemporary(type: types.anyType)
-                        emitBoxCallWithValueClassTag(
-                            boxCallee: boxCallee,
-                            value: firstArg,
-                            rawSourceKind: rawArgKind ?? argKind,
-                            result: boxedResult,
-                            resultType: types.anyType,
-                            types: types,
-                            symbols: symbols,
-                            interner: ctx.interner,
-                            arena: module.arena,
-                            sema: ctx.sema,
-                            cache: ctx.nominalDispatchCache,
-                            into: &newBody
+                        boxedArguments[0] = emitBoxedTemporary(
+                            boxCallee: boxCallee, value: firstArg, rawSourceKind: rawArgKind ?? argKind,
+                            resultType: types.anyType, types: types, symbols: symbols,
+                            interner: ctx.interner, arena: module.arena, sema: ctx.sema,
+                            cache: ctx.nominalDispatchCache, into: &newBody
                         )
-                        boxedArguments[0] = boxedResult
                     } else if let rawArgKind,
                        case let .classType(argClass) = rawArgKind,
                        argClass.nullability == .nonNull,
@@ -1517,20 +1497,10 @@ final class ABILoweringPass: LoweringPass {
             return nil
         }
         var instructions: [KIRInstruction] = []
-        let boxedResult = module.arena.appendTemporary(type: returnType)
-        emitBoxCallWithValueClassTag(
-            boxCallee: boxCallee,
-            value: value,
-            rawSourceKind: rawValueKind,
-            result: boxedResult,
-            resultType: returnType,
-            types: types,
-            symbols: symbols,
-            interner: interner,
-            arena: module.arena,
-            sema: sema,
-            cache: cache,
-            into: &instructions
+        let boxedResult = emitBoxedTemporary(
+            boxCallee: boxCallee, value: value, rawSourceKind: rawValueKind,
+            resultType: returnType, types: types, symbols: symbols, interner: interner,
+            arena: module.arena, sema: sema, cache: cache, into: &instructions
         )
         instructions.append(.returnValue(boxedResult))
         return instructions
