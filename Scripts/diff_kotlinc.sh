@@ -601,6 +601,10 @@ run_jvm_m22_own_runtime() {
     return 1
   fi
   official="$(official_jvm_runtime "$file")" || return 1
+  if [[ "$JVM_STDLIB" -ef "${official%%:*}" || "$JVM_STDLIB" -ef "${official#*:}" ]]; then
+    echo "FAIL $file (M22 parity requires distinct own and official runtimes)"
+    return 1
+  fi
   # Original fixture loader writes the logical source as hello.kt, even when
   # the fixture path has a descriptive name. Match the original package rule.
   package="$(sed -n 's/^package //p' "$file" | head -n 1 | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
