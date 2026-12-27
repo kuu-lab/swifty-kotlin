@@ -122,10 +122,22 @@ public fun UIntRange.take(n: Int): List<UInt> {
 public fun UIntRange.drop(n: Int): List<UInt> {
     require(n >= 0) { "Requested element count $n is less than zero." }
     val result = mutableListOf<UInt>()
-    var count = 0
-    for (element in this) {
-        if (count < n) { count++; continue }
-        result.add(element)
+    val stride = step.toLong()
+    if (stride == 0L) return result
+    var current = first.toLong() + n.toLong() * stride
+    val end = last.toLong()
+    // UInt endpoints and Int-sized skipped offsets fit in signed Long.
+    // Compare before narrowing so stepping past either UInt bound cannot wrap.
+    if (stride > 0L) {
+        while (current <= end) {
+            result.add(current.toUInt())
+            current += stride
+        }
+    } else {
+        while (current >= end) {
+            result.add(current.toUInt())
+            current += stride
+        }
     }
     return result
 }
