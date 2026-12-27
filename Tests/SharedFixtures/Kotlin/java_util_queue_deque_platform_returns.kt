@@ -80,6 +80,29 @@ fun main() {
     clq.add(4)
     println("clq:${clq.poll() + 1}:${clq.peek() == null}")
 
+    val locked = ConcurrentLinkedQueue<String>()
+    check(locked.offer("a"))
+    check(locked.addAll(listOf("b", "c", "d")))
+    check(locked.size == 4 && !locked.isEmpty())
+    check(locked.element() == "a" && locked.peek() == "a")
+    check(locked.contains("c") && locked.containsAll(listOf("a", "d")))
+    check(locked.iterator().next() == "a")
+    check(locked.toArray().toList() == listOf("a", "b", "c", "d"))
+    check(locked.toString() == "[a, b, c, d]")
+    check(locked.remove("a"))
+    check(locked.removeAll(listOf("b")))
+    check(locked.retainAll(listOf("c")))
+    check(locked.remove() == "c")
+    try { locked.element(); error("empty element accepted") } catch (_: NoSuchElementException) {}
+    try { locked.remove(); error("empty remove accepted") } catch (_: NoSuchElementException) {}
+    check(locked.poll() == null && locked.peek() == null)
+    locked.add("again")
+    locked.clear()
+    check(locked.isEmpty())
+    val nullQueue = ConcurrentLinkedQueue<String?>()
+    try { nullQueue.add(null); error("null accepted") } catch (_: NullPointerException) {}
+    check(nullQueue.isEmpty())
+
     // NavigableSet members through the concrete TreeSet receiver
     val ts = TreeSet<Int>()
     ts.add(10)
