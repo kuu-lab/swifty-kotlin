@@ -113,7 +113,6 @@ public class Signature private constructor(
 }
 
 private val supportedSignatureAlgorithms = setOf(
-    "SHA1WITHRSA",
     "SHA256WITHRSA",
     "SHA384WITHRSA",
     "SHA512WITHRSA",

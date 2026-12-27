@@ -36,8 +36,8 @@ public class KeyPairGenerator private constructor(
     }
 
     private fun validateKeySize(value: Int) {
-        if (value < 512 || value > 16384 || value % 64 != 0) {
-            throw InvalidParameterException("RSA key size must be a multiple of 64 between 512 and 16384 bits")
+        if (value < 2048 || value > 16384 || value % 64 != 0) {
+            throw InvalidParameterException("RSA key size must be a multiple of 64 between 2048 and 16384 bits")
         }
     }
 

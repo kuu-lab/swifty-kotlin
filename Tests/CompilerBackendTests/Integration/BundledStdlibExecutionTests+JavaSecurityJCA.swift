@@ -7,6 +7,8 @@ extension BundledStdlibExecutionTests {
         try compileAndRunKotlin(
             """
             import java.security.KeyPairGenerator
+            import java.security.InvalidParameterException
+            import java.security.NoSuchAlgorithmException
             import java.security.KeyStore
             import java.security.PublicKey
             import java.security.Signature
@@ -14,6 +16,20 @@ extension BundledStdlibExecutionTests {
 
             fun main() {
                 val generator = KeyPairGenerator.getInstance("RSA")
+                for (size in listOf(512, 1024)) {
+                    try {
+                        generator.initialize(size)
+                        println("weak key size accepted")
+                    } catch (e: InvalidParameterException) {
+                        println("weak key size rejected")
+                    }
+                }
+                try {
+                    Signature.getInstance("SHA1withRSA")
+                    println("weak signature accepted")
+                } catch (e: NoSuchAlgorithmException) {
+                    println("weak signature rejected")
+                }
                 generator.initialize(2048)
                 val pair = generator.generateKeyPair()
                 println(pair.getPrivate().algorithm)
@@ -49,6 +65,9 @@ extension BundledStdlibExecutionTests {
             }
             """,
             expectedOutput: """
+            weak key size rejected
+            weak key size rejected
+            weak signature rejected
             RSA
             PKCS#8
             X.509
