@@ -685,34 +685,16 @@ enum LeanParser {
         ) else { return nil }
         let allAssignments = scanResult.assignments
         guard allAssignments.count == scanWords.count else { return nil }
-        let parameterAssignments = Array(allAssignments.prefix(parameterValues.count))
-        let expressionAssignments = Array(allAssignments.dropFirst(parameterValues.count))
-
-        func decodeSlots(
-            _ assignments: [UInt64], targets: [UInt32], offset: Int, totalCount: Int
-        ) -> [Int]? {
-            guard assignments.count == targets.count else { return nil }
-            var slots: [Int] = []
-            slots.reserveCapacity(assignments.count)
-            for (ordinal, word) in assignments.enumerated() {
-                let target = UInt32(truncatingIfNeeded: word >> 32)
-                let slotWord = UInt32(truncatingIfNeeded: word)
-                guard target == targets[ordinal], let slot = Int(exactly: slotWord),
-                      slot == offset + ordinal, slot < totalCount
-                else { return nil }
-                slots.append(slot)
-            }
-            return slots
+        for (ordinal, word) in allAssignments.enumerated() {
+            let slotWord = UInt32(truncatingIfNeeded: word)
+            guard word >> 32 == scanWords[ordinal], let slot = Int(exactly: slotWord),
+                  slot == ordinal
+            else { return nil }
         }
-
-        let totalCount = parameterValues.count + expressionValues.count
-        guard let parameterSlots = decodeSlots(
-            parameterAssignments, targets: parameterValues, offset: 0, totalCount: totalCount
-        ), let expressionSlots = decodeSlots(
-            expressionAssignments, targets: expressionValues,
-            offset: parameterValues.count, totalCount: totalCount
-        ) else { return nil }
-        return (parameterSlots, expressionSlots)
+        return (
+            Array(0 ..< parameterValues.count),
+            Array(parameterValues.count ..< scanWords.count)
+        )
     }
 
 
