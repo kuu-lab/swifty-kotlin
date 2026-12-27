@@ -455,47 +455,6 @@ extension LambdaLowerer {
                 }
             }
 
-        case let .stringTemplate(parts, _):
-            for part in parts {
-                guard case let .expression(nestedExprID) = part else {
-                    continue
-                }
-                collectBoundIdentifierSymbols(
-                    in: nestedExprID,
-                    ast: ast,
-                    sema: sema,
-                    referenced: &referenced,
-                    seen: &seen
-                )
-            }
-
-        case let .forExpr(_, iterableExpr, bodyExpr, _, _):
-            collectBoundIdentifierSymbols(in: iterableExpr, ast: ast, sema: sema, referenced: &referenced, seen: &seen)
-            collectBoundIdentifierSymbols(in: bodyExpr, ast: ast, sema: sema, referenced: &referenced, seen: &seen)
-
-        case let .whileExpr(conditionExpr, bodyExpr, _, _):
-            collectBoundIdentifierSymbols(in: conditionExpr, ast: ast, sema: sema, referenced: &referenced, seen: &seen)
-            collectBoundIdentifierSymbols(in: bodyExpr, ast: ast, sema: sema, referenced: &referenced, seen: &seen)
-
-        case let .doWhileExpr(bodyExpr, conditionExpr, _, _):
-            collectBoundIdentifierSymbols(in: bodyExpr, ast: ast, sema: sema, referenced: &referenced, seen: &seen)
-            collectBoundIdentifierSymbols(in: conditionExpr, ast: ast, sema: sema, referenced: &referenced, seen: &seen)
-
-        case let .localDecl(_, _, _, initializer, _, _, _):
-            if let initializer {
-                collectBoundIdentifierSymbols(in: initializer, ast: ast, sema: sema, referenced: &referenced, seen: &seen)
-            }
-
-        case let .localAssign(_, valueExpr, _):
-            collectBoundIdentifierSymbols(in: valueExpr, ast: ast, sema: sema, referenced: &referenced, seen: &seen)
-
-        case let .indexedAssign(receiverExpr, indices, valueExpr, _):
-            collectBoundIdentifierSymbols(in: receiverExpr, ast: ast, sema: sema, referenced: &referenced, seen: &seen)
-            for idx in indices {
-                collectBoundIdentifierSymbols(in: idx, ast: ast, sema: sema, referenced: &referenced, seen: &seen)
-            }
-            collectBoundIdentifierSymbols(in: valueExpr, ast: ast, sema: sema, referenced: &referenced, seen: &seen)
-
         case let .call(calleeExpr, _, args, _):
             if let symbol = sema.bindings.implicitReceiverOuterReceiver(for: exprID),
                seen.insert(symbol).inserted
@@ -534,57 +493,6 @@ extension LambdaLowerer {
                 collectBoundIdentifierSymbols(in: argument.expr, ast: ast, sema: sema, referenced: &referenced, seen: &seen)
             }
 
-        case let .indexedAccess(receiverExpr, indices, _):
-            collectBoundIdentifierSymbols(in: receiverExpr, ast: ast, sema: sema, referenced: &referenced, seen: &seen)
-            for idx in indices {
-                collectBoundIdentifierSymbols(in: idx, ast: ast, sema: sema, referenced: &referenced, seen: &seen)
-            }
-
-        case let .binary(_, lhs, rhs, _):
-            collectBoundIdentifierSymbols(in: lhs, ast: ast, sema: sema, referenced: &referenced, seen: &seen)
-            collectBoundIdentifierSymbols(in: rhs, ast: ast, sema: sema, referenced: &referenced, seen: &seen)
-
-        case let .whenExpr(subjectExpr, branches, elseExpr, _):
-            if let subjectExpr {
-                collectBoundIdentifierSymbols(in: subjectExpr, ast: ast, sema: sema, referenced: &referenced, seen: &seen)
-            }
-            for branch in branches {
-                for condition in branch.conditions {
-                    collectBoundIdentifierSymbols(in: condition, ast: ast, sema: sema, referenced: &referenced, seen: &seen)
-                }
-                if let guardExpr = branch.guard_ {
-                    collectBoundIdentifierSymbols(in: guardExpr, ast: ast, sema: sema, referenced: &referenced, seen: &seen)
-                }
-                collectBoundIdentifierSymbols(in: branch.body, ast: ast, sema: sema, referenced: &referenced, seen: &seen)
-            }
-            if let elseExpr {
-                collectBoundIdentifierSymbols(in: elseExpr, ast: ast, sema: sema, referenced: &referenced, seen: &seen)
-            }
-
-        case let .returnExpr(value, _, _):
-            if let value {
-                collectBoundIdentifierSymbols(in: value, ast: ast, sema: sema, referenced: &referenced, seen: &seen)
-            }
-
-        case let .ifExpr(condition, thenExpr, elseExpr, _):
-            collectBoundIdentifierSymbols(in: condition, ast: ast, sema: sema, referenced: &referenced, seen: &seen)
-            collectBoundIdentifierSymbols(in: thenExpr, ast: ast, sema: sema, referenced: &referenced, seen: &seen)
-            if let elseExpr {
-                collectBoundIdentifierSymbols(in: elseExpr, ast: ast, sema: sema, referenced: &referenced, seen: &seen)
-            }
-
-        case let .tryExpr(bodyExpr, catchClauses, finallyExpr, _):
-            collectBoundIdentifierSymbols(in: bodyExpr, ast: ast, sema: sema, referenced: &referenced, seen: &seen)
-            for catchClause in catchClauses {
-                collectBoundIdentifierSymbols(in: catchClause.body, ast: ast, sema: sema, referenced: &referenced, seen: &seen)
-            }
-            if let finallyExpr {
-                collectBoundIdentifierSymbols(in: finallyExpr, ast: ast, sema: sema, referenced: &referenced, seen: &seen)
-            }
-
-        case let .unaryExpr(_, operandExpr, _):
-            collectBoundIdentifierSymbols(in: operandExpr, ast: ast, sema: sema, referenced: &referenced, seen: &seen)
-
         case let .isCheck(operandExpr, _, _, _):
             collectBoundIdentifierSymbols(in: operandExpr, ast: ast, sema: sema, referenced: &referenced, seen: &seen)
             if let targetType = sema.bindings.isCheckTargetType(for: exprID),
@@ -607,23 +515,6 @@ extension LambdaLowerer {
                 referenced.append(typeParam.symbol)
             }
 
-        case let .nullAssert(operandExpr, _),
-             let .throwExpr(operandExpr, _):
-            collectBoundIdentifierSymbols(in: operandExpr, ast: ast, sema: sema, referenced: &referenced, seen: &seen)
-
-        case let .compoundAssign(_, _, valueExpr, _):
-            collectBoundIdentifierSymbols(in: valueExpr, ast: ast, sema: sema, referenced: &referenced, seen: &seen)
-
-        case let .indexedCompoundAssign(_, receiverExpr, indices, valueExpr, _):
-            collectBoundIdentifierSymbols(in: receiverExpr, ast: ast, sema: sema, referenced: &referenced, seen: &seen)
-            for idx in indices {
-                collectBoundIdentifierSymbols(in: idx, ast: ast, sema: sema, referenced: &referenced, seen: &seen)
-            }
-            collectBoundIdentifierSymbols(in: valueExpr, ast: ast, sema: sema, referenced: &referenced, seen: &seen)
-
-        case let .lambdaLiteral(_, bodyExpr, _, _):
-            collectBoundIdentifierSymbols(in: bodyExpr, ast: ast, sema: sema, referenced: &referenced, seen: &seen)
-
         case let .callableRef(receiverExpr, _, _):
             if let symbol = sema.bindings.implicitReceiverOuterReceiver(for: exprID),
                seen.insert(symbol).inserted
@@ -639,37 +530,6 @@ extension LambdaLowerer {
                 collectBoundIdentifierSymbols(in: receiverExpr, ast: ast, sema: sema, referenced: &referenced, seen: &seen)
             }
 
-        case let .localFunDecl(_, _, valueParams, _, functionBody, _, _, _, _):
-            for valueParam in valueParams {
-                guard let defaultValue = valueParam.defaultValue else { continue }
-                collectBoundIdentifierSymbols(
-                    in: defaultValue, ast: ast, sema: sema, referenced: &referenced, seen: &seen
-                )
-            }
-            switch functionBody {
-            case let .block(exprIDs, _):
-                for nestedExpr in exprIDs {
-                    collectBoundIdentifierSymbols(in: nestedExpr, ast: ast, sema: sema, referenced: &referenced, seen: &seen)
-                }
-            case let .expr(nestedExpr, _):
-                collectBoundIdentifierSymbols(in: nestedExpr, ast: ast, sema: sema, referenced: &referenced, seen: &seen)
-            case .unit:
-                break
-            }
-
-        case let .blockExpr(statements, trailingExpr, _):
-            for statement in statements {
-                collectBoundIdentifierSymbols(in: statement, ast: ast, sema: sema, referenced: &referenced, seen: &seen)
-            }
-            if let trailingExpr {
-                collectBoundIdentifierSymbols(in: trailingExpr, ast: ast, sema: sema, referenced: &referenced, seen: &seen)
-            }
-
-        case let .inExpr(lhsExpr, rhsExpr, _),
-             let .notInExpr(lhsExpr, rhsExpr, _):
-            collectBoundIdentifierSymbols(in: lhsExpr, ast: ast, sema: sema, referenced: &referenced, seen: &seen)
-            collectBoundIdentifierSymbols(in: rhsExpr, ast: ast, sema: sema, referenced: &referenced, seen: &seen)
-
         case let .destructuringDecl(_, _, initializer, _):
             if let components = sema.bindings.destructuringComponentCallees[exprID] {
                 for index in components.keys.sorted() {
@@ -679,18 +539,11 @@ extension LambdaLowerer {
             }
             collectBoundIdentifierSymbols(in: initializer, ast: ast, sema: sema, referenced: &referenced, seen: &seen)
 
-        case let .forDestructuringExpr(_, iterable, body, _, _):
-            collectBoundIdentifierSymbols(in: iterable, ast: ast, sema: sema, referenced: &referenced, seen: &seen)
-            collectBoundIdentifierSymbols(in: body, ast: ast, sema: sema, referenced: &referenced, seen: &seen)
-
-        case let .memberAssign(receiverExpr, _, valueExpr, _),
-             let .safeMemberAssign(receiverExpr, _, valueExpr, _):
-            collectBoundIdentifierSymbols(in: receiverExpr, ast: ast, sema: sema, referenced: &referenced, seen: &seen)
-            collectBoundIdentifierSymbols(in: valueExpr, ast: ast, sema: sema, referenced: &referenced, seen: &seen)
-
-        case let .memberCompoundAssign(_, receiverExpr, _, valueExpr, _):
-            collectBoundIdentifierSymbols(in: receiverExpr, ast: ast, sema: sema, referenced: &referenced, seen: &seen)
-            collectBoundIdentifierSymbols(in: valueExpr, ast: ast, sema: sema, referenced: &referenced, seen: &seen)
+        default:
+            _ = visitCaptureChildren(of: expr) { child in
+                collectBoundIdentifierSymbols(in: child, ast: ast, sema: sema, referenced: &referenced, seen: &seen)
+                return false
+            }
         }
     }
 
@@ -816,45 +669,6 @@ extension LambdaLowerer {
                 }
             }
 
-        case let .stringTemplate(parts, _):
-            for part in parts {
-                guard case let .expression(nestedExprID) = part else {
-                    continue
-                }
-                if containsImplicitReceiverReference(in: nestedExprID, ast: ast) {
-                    return true
-                }
-            }
-            return false
-
-        case let .forExpr(_, iterableExpr, bodyExpr, _, _):
-            return containsImplicitReceiverReference(in: iterableExpr, ast: ast)
-                || containsImplicitReceiverReference(in: bodyExpr, ast: ast)
-
-        case let .whileExpr(conditionExpr, bodyExpr, _, _):
-            return containsImplicitReceiverReference(in: conditionExpr, ast: ast)
-                || containsImplicitReceiverReference(in: bodyExpr, ast: ast)
-
-        case let .doWhileExpr(bodyExpr, conditionExpr, _, _):
-            return containsImplicitReceiverReference(in: bodyExpr, ast: ast)
-                || containsImplicitReceiverReference(in: conditionExpr, ast: ast)
-
-        case let .localDecl(_, _, _, initializer, _, _, _):
-            guard let initializer else {
-                return false
-            }
-            return containsImplicitReceiverReference(in: initializer, ast: ast)
-
-        case let .localAssign(_, valueExpr, _):
-            return containsImplicitReceiverReference(in: valueExpr, ast: ast)
-
-        case let .indexedAssign(receiverExpr, indices, valueExpr, _):
-            if containsImplicitReceiverReference(in: receiverExpr, ast: ast) { return true }
-            for idx in indices where containsImplicitReceiverReference(in: idx, ast: ast) {
-                return true
-            }
-            return containsImplicitReceiverReference(in: valueExpr, ast: ast)
-
         case let .call(calleeExpr, _, args, _):
             if containsImplicitReceiverReference(in: calleeExpr, ast: ast) {
                 return true
@@ -868,35 +682,109 @@ extension LambdaLowerer {
             }
             return args.contains { containsImplicitReceiverReference(in: $0.expr, ast: ast) }
 
+        case let .isCheck(operandExpr, _, _, _),
+             let .asCast(operandExpr, _, _, _):
+            return containsImplicitReceiverReference(in: operandExpr, ast: ast)
+
+        case let .callableRef(receiverExpr, _, _):
+            guard let receiverExpr else {
+                return false
+            }
+            return containsImplicitReceiverReference(in: receiverExpr, ast: ast)
+
+        case let .destructuringDecl(_, _, initializer, _):
+            return containsImplicitReceiverReference(in: initializer, ast: ast)
+
+        default:
+            return visitCaptureChildren(of: expr) { child in
+                containsImplicitReceiverReference(in: child, ast: ast)
+            }
+        }
+    }
+
+    /// Visits ordinary expression children in capture order. A true visitor
+    /// result stops traversal; the collector returns false to visit every child.
+    // swiftlint:disable:next cyclomatic_complexity
+    private func visitCaptureChildren(of expr: Expr, visit: (ExprID) -> Bool) -> Bool {
+        switch expr {
+        // These routes have caller-specific capture or receiver semantics.
+        // Both callers handle them before invoking this visitor.
+        case .thisRef, .superRef, .nullLiteral, .intLiteral, .longLiteral,
+             .uintLiteral, .ulongLiteral, .floatLiteral, .doubleLiteral,
+             .charLiteral, .boolLiteral, .stringLiteral, .nameRef, .breakExpr,
+             .continueExpr, .objectLiteral, .localNominalDecl, .call,
+             .memberCall, .safeMemberCall, .isCheck, .asCast, .callableRef,
+             .destructuringDecl:
+            return false
+
+        case let .stringTemplate(parts, _):
+            for part in parts {
+                guard case let .expression(nestedExprID) = part else {
+                    continue
+                }
+                if visit(nestedExprID) {
+                    return true
+                }
+            }
+            return false
+
+        case let .forExpr(_, iterableExpr, bodyExpr, _, _):
+            return visit(iterableExpr)
+                || visit(bodyExpr)
+
+        case let .whileExpr(conditionExpr, bodyExpr, _, _):
+            return visit(conditionExpr)
+                || visit(bodyExpr)
+
+        case let .doWhileExpr(bodyExpr, conditionExpr, _, _):
+            return visit(bodyExpr)
+                || visit(conditionExpr)
+
+        case let .localDecl(_, _, _, initializer, _, _, _):
+            guard let initializer else {
+                return false
+            }
+            return visit(initializer)
+
+        case let .localAssign(_, valueExpr, _):
+            return visit(valueExpr)
+
+        case let .indexedAssign(receiverExpr, indices, valueExpr, _):
+            if visit(receiverExpr) { return true }
+            for idx in indices where visit(idx) {
+                return true
+            }
+            return visit(valueExpr)
+
         case let .indexedAccess(receiverExpr, indices, _):
-            if containsImplicitReceiverReference(in: receiverExpr, ast: ast) { return true }
-            return indices.contains { containsImplicitReceiverReference(in: $0, ast: ast) }
+            if visit(receiverExpr) { return true }
+            return indices.contains { visit($0) }
 
         case let .binary(_, lhsExpr, rhsExpr, _):
-            return containsImplicitReceiverReference(in: lhsExpr, ast: ast)
-                || containsImplicitReceiverReference(in: rhsExpr, ast: ast)
+            return visit(lhsExpr)
+                || visit(rhsExpr)
 
         case let .whenExpr(subjectExpr, branches, elseExpr, _):
             if let subjectExpr,
-               containsImplicitReceiverReference(in: subjectExpr, ast: ast)
+               visit(subjectExpr)
             {
                 return true
             }
             for branch in branches {
-                for condition in branch.conditions where containsImplicitReceiverReference(in: condition, ast: ast) {
+                for condition in branch.conditions where visit(condition) {
                     return true
                 }
                 if let guardExpr = branch.guard_,
-                   containsImplicitReceiverReference(in: guardExpr, ast: ast)
+                   visit(guardExpr)
                 {
                     return true
                 }
-                if containsImplicitReceiverReference(in: branch.body, ast: ast) {
+                if visit(branch.body) {
                     return true
                 }
             }
             if let elseExpr,
-               containsImplicitReceiverReference(in: elseExpr, ast: ast)
+               visit(elseExpr)
             {
                 return true
             }
@@ -906,99 +794,88 @@ extension LambdaLowerer {
             guard let value else {
                 return false
             }
-            return containsImplicitReceiverReference(in: value, ast: ast)
+            return visit(value)
 
         case let .ifExpr(conditionExpr, thenExpr, elseExpr, _):
-            if containsImplicitReceiverReference(in: conditionExpr, ast: ast)
-                || containsImplicitReceiverReference(in: thenExpr, ast: ast)
+            if visit(conditionExpr)
+                || visit(thenExpr)
             {
                 return true
             }
             if let elseExpr {
-                return containsImplicitReceiverReference(in: elseExpr, ast: ast)
+                return visit(elseExpr)
             }
             return false
 
         case let .tryExpr(bodyExpr, catchClauses, finallyExpr, _):
-            if containsImplicitReceiverReference(in: bodyExpr, ast: ast) {
+            if visit(bodyExpr) {
                 return true
             }
-            for catchClause in catchClauses where containsImplicitReceiverReference(in: catchClause.body, ast: ast) {
+            for catchClause in catchClauses where visit(catchClause.body) {
                 return true
             }
             if let finallyExpr {
-                return containsImplicitReceiverReference(in: finallyExpr, ast: ast)
+                return visit(finallyExpr)
             }
             return false
 
         case let .unaryExpr(_, operandExpr, _),
-             let .isCheck(operandExpr, _, _, _),
-             let .asCast(operandExpr, _, _, _),
              let .nullAssert(operandExpr, _),
              let .compoundAssign(_, _, operandExpr, _),
              let .throwExpr(operandExpr, _):
-            return containsImplicitReceiverReference(in: operandExpr, ast: ast)
+            return visit(operandExpr)
 
         case let .indexedCompoundAssign(_, receiverExpr, indices, valueExpr, _):
-            if containsImplicitReceiverReference(in: receiverExpr, ast: ast) { return true }
-            for idx in indices where containsImplicitReceiverReference(in: idx, ast: ast) {
+            if visit(receiverExpr) { return true }
+            for idx in indices where visit(idx) {
                 return true
             }
-            return containsImplicitReceiverReference(in: valueExpr, ast: ast)
+            return visit(valueExpr)
 
         case let .lambdaLiteral(_, bodyExpr, _, _):
-            return containsImplicitReceiverReference(in: bodyExpr, ast: ast)
-
-        case let .callableRef(receiverExpr, _, _):
-            guard let receiverExpr else {
-                return false
-            }
-            return containsImplicitReceiverReference(in: receiverExpr, ast: ast)
+            return visit(bodyExpr)
 
         case let .localFunDecl(_, _, valueParams, _, functionBody, _, _, _, _):
             if valueParams.contains(where: {
-                $0.defaultValue.map { containsImplicitReceiverReference(in: $0, ast: ast) } ?? false
+                $0.defaultValue.map { visit($0) } ?? false
             }) {
                 return true
             }
             switch functionBody {
             case let .block(exprIDs, _):
-                return exprIDs.contains { containsImplicitReceiverReference(in: $0, ast: ast) }
+                return exprIDs.contains { visit($0) }
             case let .expr(nestedExprID, _):
-                return containsImplicitReceiverReference(in: nestedExprID, ast: ast)
+                return visit(nestedExprID)
             case .unit:
                 return false
             }
 
         case let .blockExpr(statements, trailingExpr, _):
-            if statements.contains(where: { containsImplicitReceiverReference(in: $0, ast: ast) }) {
+            if statements.contains(where: { visit($0) }) {
                 return true
             }
             if let trailingExpr {
-                return containsImplicitReceiverReference(in: trailingExpr, ast: ast)
+                return visit(trailingExpr)
             }
             return false
 
         case let .inExpr(lhsExpr, rhsExpr, _),
              let .notInExpr(lhsExpr, rhsExpr, _):
-            return containsImplicitReceiverReference(in: lhsExpr, ast: ast)
-                || containsImplicitReceiverReference(in: rhsExpr, ast: ast)
-
-        case let .destructuringDecl(_, _, initializer, _):
-            return containsImplicitReceiverReference(in: initializer, ast: ast)
+            return visit(lhsExpr)
+                || visit(rhsExpr)
 
         case let .forDestructuringExpr(_, iterable, body, _, _):
-            return containsImplicitReceiverReference(in: iterable, ast: ast)
-                || containsImplicitReceiverReference(in: body, ast: ast)
+            return visit(iterable)
+                || visit(body)
 
         case let .memberAssign(receiverExpr, _, valueExpr, _),
              let .safeMemberAssign(receiverExpr, _, valueExpr, _):
-            return containsImplicitReceiverReference(in: receiverExpr, ast: ast)
-                || containsImplicitReceiverReference(in: valueExpr, ast: ast)
+            return visit(receiverExpr)
+                || visit(valueExpr)
 
         case let .memberCompoundAssign(_, receiverExpr, _, valueExpr, _):
-            return containsImplicitReceiverReference(in: receiverExpr, ast: ast)
-                || containsImplicitReceiverReference(in: valueExpr, ast: ast)
+            return visit(receiverExpr)
+                || visit(valueExpr)
         }
     }
 }
