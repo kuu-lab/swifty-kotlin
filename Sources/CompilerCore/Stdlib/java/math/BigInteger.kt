@@ -1084,10 +1084,7 @@ private fun signMagnitudeToDecimal(signum: Int, magnitude: ByteArray): String {
     return if (signum < 0) "-" + result else result
 }
 
-private fun randomMagnitudeDecimal(numBits: Int, random: Random): String {
-    if (numBits < 0) {
-        throw IllegalArgumentException("numBits must be non-negative")
-    }
+private fun randomBits(numBits: Int, random: Random): IntArray {
     val bits = IntArray(numBits)
     var produced = 0
     while (produced < numBits) {
@@ -1100,7 +1097,14 @@ private fun randomMagnitudeDecimal(numBits: Int, random: Random): String {
         }
         produced += count
     }
-    return bitsToMagnitude(bits)
+    return bits
+}
+
+private fun randomMagnitudeDecimal(numBits: Int, random: Random): String {
+    if (numBits < 0) {
+        throw IllegalArgumentException("numBits must be non-negative")
+    }
+    return bitsToMagnitude(randomBits(numBits, random))
 }
 
 private fun randomPrimeDecimal(bitLength: Int, random: Random): String {
@@ -1108,18 +1112,7 @@ private fun randomPrimeDecimal(bitLength: Int, random: Random): String {
         throw ArithmeticException("bitLength < 2")
     }
     while (true) {
-        val bits = IntArray(bitLength)
-        var produced = 0
-        while (produced < bitLength) {
-            val count = minOf(32, bitLength - produced)
-            val chunk = random.delegate.nextBits(count)
-            var index = 0
-            while (index < count) {
-                bits[produced + index] = (chunk ushr index) and 1
-                index++
-            }
-            produced += count
-        }
+        val bits = randomBits(bitLength, random)
         bits[0] = 1
         bits[bitLength - 1] = 1
         val candidate = BigInteger(bitsToMagnitude(bits))
