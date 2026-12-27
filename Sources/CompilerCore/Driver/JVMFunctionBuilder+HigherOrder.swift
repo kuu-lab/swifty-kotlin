@@ -116,7 +116,7 @@ extension JVMFunctionBuilder {
         }
         guard let callbackEntry = supplied[operation == "fold" ? 1 : 0], let signature = functionType(callbackEntry.0) else { throw fail("Missing JVM higher-order callback.", id) }
         let array = receiver.type.referenceName?.hasPrefix("[") == true
-        let iterator = array ? nil : try jdkCall("java/lang/Iterable", "iterator", [], .reference("java/util/Iterator", nullable: false), receiver: receiver, interface: true)
+        let iterator = array ? nil : try jdkIterableIterator(receiver)
         let index = array ? try value(.int) : nil, size = array ? try value(.int) : nil
         if let index, let size { instructions.append(.constant(.int(0), index)); instructions.append(.arrayLength(receiver, size)) }
         let accumulator: JVMValue?
@@ -131,7 +131,7 @@ extension JVMFunctionBuilder {
                 hasFirst = try value(.boolean)
                 instructions.append(.binary(.lessThan, index, size, hasFirst))
             } else {
-                hasFirst = try jdkCall("java/util/Iterator", "hasNext", [], .boolean, receiver: iterator, interface: true)!
+                hasFirst = try jdkIteratorHasNext(iterator)!
             }
             instructions.append(.jumpIfFalse(hasFirst, empty))
             let first: JVMValue
@@ -140,7 +140,7 @@ extension JVMFunctionBuilder {
                 instructions.append(.arrayGet(receiver, index, first))
                 instructions.append(.constant(.int(1), index))
             } else {
-                first = try jdkCall("java/util/Iterator", "next", [], .reference("java/lang/Object", nullable: true), receiver: iterator, interface: true)!
+                first = try jdkIteratorNext(iterator)!
             }
             instructions.append(.copy(try convert(first, to: stored.type), stored))
             jump(ready)
@@ -161,11 +161,11 @@ extension JVMFunctionBuilder {
         let object: JVMValueType = .reference("java/lang/Object", nullable: true)
         let check: JVMValue
         if let index, let size { check = try value(.boolean); instructions.append(.binary(.lessThan, index, size, check)) }
-        else { check = try jdkCall("java/util/Iterator", "hasNext", [], .boolean, receiver: iterator, interface: true)! }
+        else { check = try jdkIteratorHasNext(iterator)! }
         instructions.append(.jumpIfFalse(check, end))
         let item: JVMValue
         if let index { item = try value(object); instructions.append(.arrayGet(receiver, index, item)) }
-        else { item = try jdkCall("java/util/Iterator", "next", [], object, receiver: iterator, interface: true)! }
+        else { item = try jdkIteratorNext(iterator)! }
         switch operation {
         case "forEach": _ = try invoke(callback, signature: signature, arguments: [item], resultType: .unit)
         case "map":
