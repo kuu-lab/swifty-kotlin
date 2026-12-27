@@ -17,18 +17,22 @@ extension DataFlowSemaPhase {
         let channelSymbol = context.channelSymbol!
         let kotlinCoroutinesPkg = context.kotlinCoroutinesPkg
 
+        func scopeBlock(_ returnType: TypeID) -> TypeID {
+            types.make(.functionType(FunctionType(
+                receiver: coroutineScopeType,
+                params: [],
+                returnType: returnType,
+                isSuspend: true,
+                nullability: .nonNull
+            )))
+        }
+
         if !bundledIndex.contains(ownerFQName: coroutinesPkg, name: interner.intern("runBlocking"), arity: 2) {
             registerSyntheticCoroutineTopLevelFunction(
                 named: "runBlocking",
                 packageFQName: coroutinesPkg,
                 parameterName: "block",
-                parameterType: types.make(.functionType(FunctionType(
-                    receiver: coroutineScopeType,
-                    params: [],
-                    returnType: types.nullableAnyType,
-                    isSuspend: true,
-                    nullability: .nonNull
-                ))),
+                parameterType: scopeBlock(types.nullableAnyType),
                 returnType: types.anyType,
                 symbols: symbols,
                 interner: interner
@@ -39,13 +43,7 @@ extension DataFlowSemaPhase {
                 named: "launch",
                 packageFQName: coroutinesPkg,
                 parameterName: "block",
-                parameterType: types.make(.functionType(FunctionType(
-                    receiver: coroutineScopeType,
-                    params: [],
-                    returnType: types.unitType,
-                    isSuspend: true,
-                    nullability: .nonNull
-                ))),
+                parameterType: scopeBlock(types.unitType),
                 returnType: jobType,
                 symbols: symbols,
                 interner: interner
@@ -55,13 +53,7 @@ extension DataFlowSemaPhase {
                 packageFQName: coroutinesPkg,
                 parameters: [
                     (name: "context", type: dispatcherType),
-                    (name: "block", type: types.make(.functionType(FunctionType(
-                        receiver: coroutineScopeType,
-                        params: [],
-                        returnType: types.unitType,
-                        isSuspend: true,
-                        nullability: .nonNull
-                    )))),
+                    (name: "block", type: scopeBlock(types.unitType)),
                 ],
                 returnType: jobType,
                 symbols: symbols,
@@ -72,13 +64,7 @@ extension DataFlowSemaPhase {
                 packageFQName: coroutinesPkg,
                 parameters: [
                     (name: "start", type: coroutineStartType),
-                    (name: "block", type: types.make(.functionType(FunctionType(
-                        receiver: coroutineScopeType,
-                        params: [],
-                        returnType: types.unitType,
-                        isSuspend: true,
-                        nullability: .nonNull
-                    )))),
+                    (name: "block", type: scopeBlock(types.unitType)),
                 ],
                 returnType: jobType,
                 symbols: symbols,
@@ -100,13 +86,7 @@ extension DataFlowSemaPhase {
                 named: "async",
                 packageFQName: coroutinesPkg,
                 parameterName: "block",
-                parameterType: types.make(.functionType(FunctionType(
-                    receiver: coroutineScopeType,
-                    params: [],
-                    returnType: types.nullableAnyType,
-                    isSuspend: true,
-                    nullability: .nonNull
-                ))),
+                parameterType: scopeBlock(types.nullableAnyType),
                 returnType: deferredType,
                 symbols: symbols,
                 interner: interner
@@ -116,13 +96,7 @@ extension DataFlowSemaPhase {
                 packageFQName: coroutinesPkg,
                 parameters: [
                     (name: "start", type: coroutineStartType),
-                    (name: "block", type: types.make(.functionType(FunctionType(
-                        receiver: coroutineScopeType,
-                        params: [],
-                        returnType: types.nullableAnyType,
-                        isSuspend: true,
-                        nullability: .nonNull
-                    )))),
+                    (name: "block", type: scopeBlock(types.nullableAnyType)),
                 ],
                 returnType: deferredType,
                 symbols: symbols,
@@ -260,13 +234,7 @@ extension DataFlowSemaPhase {
             packageFQName: coroutinesPkg,
             parameters: [
                 (name: "context", type: withContextContextType),
-                (name: "block", type: types.make(.functionType(FunctionType(
-                    receiver: coroutineScopeType,
-                    params: [],
-                    returnType: withContextResultType,
-                    isSuspend: true,
-                    nullability: .nonNull
-                )))),
+                (name: "block", type: scopeBlock(withContextResultType)),
             ],
             returnType: withContextResultType,
             explicitTypeParameterSymbols: [withContextTypeParameterSymbol],

@@ -475,3 +475,80 @@ struct CoroutineContextElementKeySourceTests {
         #expect(!supertypes.contains(unrelated))
     }
 }
+
+extension CoroutineAPIShapeTests {
+    @Test
+    func bootstrapLauncherScopeBlocksKeepAllSevenSignatures() throws {
+        let phase = DataFlowSemaPhase()
+        let symbols = SymbolTable()
+        let types = TypeSystem()
+        let interner = StringInterner()
+        types.symbolTable = symbols
+        let previousIndex = BundledSyntheticStubRegistration.bundledIndex
+        let previousTypes = BundledSyntheticStubRegistration.types
+        let previousSkippedCount = BundledSyntheticStubRegistration.skippedCount
+        defer {
+            BundledSyntheticStubRegistration.bundledIndex = previousIndex
+            BundledSyntheticStubRegistration.types = previousTypes
+            BundledSyntheticStubRegistration.skippedCount = previousSkippedCount
+        }
+        BundledSyntheticStubRegistration.bundledIndex = .empty
+        BundledSyntheticStubRegistration.types = types
+        BundledSyntheticStubRegistration.skippedCount = 0
+        var context = SyntheticCoroutineRegistryContext(
+            symbols: symbols, types: types, interner: interner,
+            bundledIndex: .empty, projectsCoroutineContextIsActive: false
+        )
+        phase.registerCoroutinePackageTree(context: &context)
+        phase.registerChannelAndFlowPackages(context: &context)
+        phase.registerCoreCoroutineTypes(context: &context)
+        phase.registerCoroutineNominalTypes(context: &context)
+        let scopeType = try #require(context.coroutineScopeType)
+        let rows: [(name: String, parameterNames: [[String]])] = [
+            ("runBlocking", [["block"]]),
+            ("launch", [["block"], ["context", "block"], ["start", "block"]]),
+            ("async", [["block"], ["start", "block"]]),
+            ("withContext", [["context", "block"]]),
+        ]
+        var previousIDs: [SymbolID] = []
+        for _ in 0 ..< 2 {
+            phase.registerCoroutineLauncherStubs(context: &context)
+            var ids: [SymbolID] = []
+            for row in rows {
+                let path = context.coroutinesPkg + [interner.intern(row.name)]
+                let candidates = symbols.lookupAll(fqName: path).filter { symbols.symbol($0)?.kind == .function }
+                try #require(candidates.count == row.parameterNames.count)
+                for (candidate, names) in zip(candidates, row.parameterNames) {
+                    let signature = try #require(symbols.functionSignature(for: candidate))
+                    #expect(signature.receiverType == nil)
+                    #expect(signature.valueParameterSymbols.compactMap {
+                        symbols.symbol($0)?.name
+                    }.map(interner.resolve) == names)
+                    try #require(signature.parameterTypes.count == names.count)
+                    let blockType = try #require(signature.parameterTypes.last)
+                    guard case let .functionType(block) = types.kind(of: blockType) else {
+                        Issue.record("Expected a suspend launcher block")
+                        continue
+                    }
+                    #expect(block.receiver == scopeType)
+                    #expect(block.params.isEmpty)
+                    #expect(block.isSuspend)
+                    #expect(block.nullability == .nonNull)
+                    let expectedResult = row.name == "launch"
+                        ? types.unitType
+                        : (row.name == "withContext" ? signature.returnType : types.nullableAnyType)
+                    #expect(block.returnType == expectedResult)
+                    #expect(signature.valueParameterHasDefaultValues == Array(repeating: false, count: names.count))
+                    #expect(signature.valueParameterIsVararg == Array(repeating: false, count: names.count))
+                    ids.append(candidate)
+                }
+            }
+            #expect(ids.count == 7)
+            #expect(Set(ids).count == 7)
+            if !previousIDs.isEmpty {
+                #expect(ids == previousIDs)
+            }
+            previousIDs = ids
+        }
+    }
+}
