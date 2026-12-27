@@ -10,7 +10,7 @@ import statistics
 import sys
 
 sys.dont_write_bytecode = True
-from compare_native_codegen_benchmarks import check, compare, decode_receipt
+from compare_native_codegen_benchmarks import check, compare, decode_receipt, require_regular_input
 
 
 CONTROL_KEYS = ("provenance", "host", "profile", "target", "jobs", "opt",
@@ -18,6 +18,7 @@ CONTROL_KEYS = ("provenance", "host", "profile", "target", "jobs", "opt",
 
 
 def file_digest(path):
+    require_regular_input(path)
     digest = hashlib.sha256()
     with path.open("rb") as stream:
         for chunk in iter(lambda: stream.read(1024 * 1024), b""):
@@ -28,6 +29,7 @@ def file_digest(path):
 def input_snapshot(path):
     path = path.resolve(strict=True)
     stderr = path.parent / "stderr.log"
+    require_regular_input(path)
     raw = path.read_bytes()
     receipt = decode_receipt(raw)
     return path, receipt, {
