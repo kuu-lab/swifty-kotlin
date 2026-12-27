@@ -328,6 +328,28 @@ private fun caseJvmClassMappingIssue2062() {
 
 private class ClassMappingProbeJavaClassIdentityBox(val value: Int)
 
+private fun caseJavaDurationUnitFactoryOverflow() {
+    for (unit in longArrayOf(86_400L, 3_600L, 60L)) {
+        for (count in longArrayOf(
+            Long.MIN_VALUE, Long.MIN_VALUE / unit - 1L, Long.MIN_VALUE / unit,
+            -1L, 0L, 1L, Long.MAX_VALUE / unit, Long.MAX_VALUE / unit + 1L, Long.MAX_VALUE
+        )) {
+            try {
+                val value = when (unit) {
+                    86_400L -> java.time.Duration.ofDays(count)
+                    3_600L -> java.time.Duration.ofHours(count)
+                    else -> java.time.Duration.ofMinutes(count)
+                }
+                println(value.getSeconds())
+                println(value.getNano())
+                println(value.isZero())
+            } catch (_: ArithmeticException) {
+                println("unit factory overflow")
+            }
+        }
+    }
+}
+
 private fun caseJavaClassHandlesAreInternedForSameRuntimeType() {
     println(ClassMappingProbeJavaClassIdentityBox(5).javaClass == ClassMappingProbeJavaClassIdentityBox(6).javaClass)
     println(ClassMappingProbeJavaClassIdentityBox(5).javaClass === ClassMappingProbeJavaClassIdentityBox(6).javaClass)
@@ -591,6 +613,8 @@ fun main() {
     caseJavaClassHandlesAreInternedForSameRuntimeType()
     println("[java_void_primitive_type]")
     caseJvmClassMappingIssue2391()
+    println("[JavaDurationUnitFactoryOverflow]")
+    caseJavaDurationUnitFactoryOverflow()
     println("[sha1_message_digest_contract]")
     caseDigestSha1()
     println("[sha256_message_digest_contract]")
