@@ -148,7 +148,6 @@ extension TypeSystem {
         }
 
         if case let .classType(rhsClass) = rhs, let annotationSym = annotationInterfaceSymbol, rhsClass.classSymbol == annotationSym {
-            if case .nothing(.nonNull) = lhs { return true }
             if case let .classType(lhsClass) = lhs {
                 guard nullabilitySubtype(lhsClass.nullability, rhsClass.nullability) else {
                     return false
@@ -195,9 +194,6 @@ extension TypeSystem {
         }
 
         switch (lhs, rhs) {
-        case (.any(.nonNull), .any(.nullable)):
-            return true
-
         case let (.typeParam(leftParam), .typeParam(rightParam)):
             return leftParam.symbol == rightParam.symbol
                 && nullabilitySubtype(leftParam.nullability, rightParam.nullability)
@@ -221,7 +217,8 @@ extension TypeSystem {
                     return false
                 }
                 let mappedArgs = liftedNominalSupertypeArgs(from: leftClass, to: rightClass.classSymbol) ?? []
-                if mappedArgs.count == allTypeArguments(for: rightClass).count, !mappedArgs.isEmpty {
+                let rightArguments = allTypeArguments(for: rightClass)
+                if mappedArgs.count == rightArguments.count, !mappedArgs.isEmpty {
                     let liftedSupertype = make(.classType(classType(
                         for: rightClass.classSymbol,
                         arguments: mappedArgs,
@@ -229,7 +226,7 @@ extension TypeSystem {
                     )))
                     return isSubtype(liftedSupertype, supertype)
                 }
-                return allTypeArguments(for: rightClass).isEmpty || allTypeArguments(for: rightClass).allSatisfy { arg in
+                return rightArguments.allSatisfy { arg in
                     if case .star = arg {
                         return true
                     }
@@ -460,9 +457,6 @@ extension TypeSystem {
             }
             return isSubtype(samReturnType, rightFunction.returnType)
 
-        case let (.any(leftNullability), .any(rightNullability)):
-            return nullabilitySubtype(leftNullability, rightNullability)
-
         case let (.kClassType(leftKClass), .kClassType(rightKClass)):
             guard nullabilitySubtype(leftKClass.nullability, rightKClass.nullability) else {
                 return false
@@ -483,7 +477,7 @@ extension TypeSystem {
             guard isNominalSubtypeSymbol(kClassSymbol, of: rightClass.classSymbol) else {
                 return false
             }
-            return rightClass.args.isEmpty || rightClass.args.allSatisfy {
+            return rightClass.args.allSatisfy {
                 if case .star = $0 { return true }
                 return false
             }
