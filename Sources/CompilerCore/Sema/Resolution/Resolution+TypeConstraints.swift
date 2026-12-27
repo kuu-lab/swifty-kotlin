@@ -422,6 +422,15 @@ extension OverloadResolver {
                 blameRange: blameRange
             )]
         }
+        func recurse(_ sub: TypeID, _ sup: TypeID) -> [VariableConstraint] {
+            decomposeSubtypeConstraintImpl(
+                subtype: sub, supertype: sup,
+                typeVarBySymbol: typeVarBySymbol, typeSystem: typeSystem,
+                blameRange: blameRange, depth: depth + 1,
+                rigidSubtypeTypeParameters: rigidSubtypeTypeParameters,
+                rigidSupertypeTypeParameters: rigidSupertypeTypeParameters
+            )
+        }
         func decomposeTypeArgumentConstraints(
             _ subtypeArguments: [TypeArg],
             _ supertypeArguments: [TypeArg],
@@ -587,16 +596,7 @@ extension OverloadResolver {
         if case let .intersection(parts) = supertypeKind {
             var result: [VariableConstraint] = []
             for part in parts {
-                result.append(contentsOf: decomposeSubtypeConstraintImpl(
-                    subtype: subtype,
-                    supertype: part,
-                    typeVarBySymbol: typeVarBySymbol,
-                    typeSystem: typeSystem,
-                    blameRange: blameRange,
-                    depth: depth + 1,
-                    rigidSubtypeTypeParameters: rigidSubtypeTypeParameters,
-                    rigidSupertypeTypeParameters: rigidSupertypeTypeParameters
-                ))
+                result.append(contentsOf: recurse(subtype, part))
             }
             if !result.isEmpty {
                 return result
@@ -633,16 +633,7 @@ extension OverloadResolver {
            containsTypeVariable(superArgument, typeVarBySymbol: typeVarBySymbol, typeSystem: typeSystem),
            let actualArgument = comparableArgument(of: subtype, typeSystem: typeSystem)
         {
-            return decomposeSubtypeConstraintImpl(
-                subtype: actualArgument,
-                supertype: superArgument,
-                typeVarBySymbol: typeVarBySymbol,
-                typeSystem: typeSystem,
-                blameRange: blameRange,
-                depth: depth + 1,
-                rigidSubtypeTypeParameters: rigidSubtypeTypeParameters,
-                rigidSupertypeTypeParameters: rigidSupertypeTypeParameters
-            )
+            return recurse(actualArgument, superArgument)
         }
 
         if containsTypeVariable(subtype, typeVarBySymbol: typeVarBySymbol, typeSystem: typeSystem)
@@ -651,13 +642,7 @@ extension OverloadResolver {
             if case .functionType = typeSystem.kind(of: subtype),
                let function = typeSystem.nominalFunctionType(for: supertype)
             {
-                return decomposeSubtypeConstraintImpl(
-                    subtype: subtype, supertype: typeSystem.make(.functionType(function)),
-                    typeVarBySymbol: typeVarBySymbol, typeSystem: typeSystem,
-                    blameRange: blameRange, depth: depth + 1,
-                    rigidSubtypeTypeParameters: rigidSubtypeTypeParameters,
-                    rigidSupertypeTypeParameters: rigidSupertypeTypeParameters
-                )
+                return recurse(subtype, typeSystem.make(.functionType(function)))
             }
             if case let .functionType(superFunction) = supertypeKind,
                let function = typeSystem.nominalFunctionType(for: subtype)
@@ -667,13 +652,7 @@ extension OverloadResolver {
                        typeSystem: typeSystem
                    )
             {
-                return decomposeSubtypeConstraintImpl(
-                    subtype: typeSystem.make(.functionType(function)), supertype: supertype,
-                    typeVarBySymbol: typeVarBySymbol, typeSystem: typeSystem,
-                    blameRange: blameRange, depth: depth + 1,
-                    rigidSubtypeTypeParameters: rigidSubtypeTypeParameters,
-                    rigidSupertypeTypeParameters: rigidSupertypeTypeParameters
-                )
+                return recurse(typeSystem.make(.functionType(function)), supertype)
             }
         }
 
@@ -705,13 +684,7 @@ extension OverloadResolver {
             }
             if !matchingBounds.isEmpty {
                 return matchingBounds.flatMap { bound in
-                    decomposeSubtypeConstraintImpl(
-                        subtype: bound, supertype: supertype,
-                        typeVarBySymbol: typeVarBySymbol, typeSystem: typeSystem,
-                        blameRange: blameRange, depth: depth + 1,
-                        rigidSubtypeTypeParameters: rigidSubtypeTypeParameters,
-                        rigidSupertypeTypeParameters: rigidSupertypeTypeParameters
-                    )
+                    recurse(bound, supertype)
                 }
             }
             if superClass.classSymbol == typeSystem.functionInterfaceSymbol,
@@ -721,16 +694,7 @@ extension OverloadResolver {
             {
                 switch returnArg {
                 case let .out(type), let .invariant(type):
-                    return decomposeSubtypeConstraintImpl(
-                        subtype: subFunction.returnType,
-                        supertype: type,
-                        typeVarBySymbol: typeVarBySymbol,
-                        typeSystem: typeSystem,
-                        blameRange: blameRange,
-                        depth: depth + 1,
-                        rigidSubtypeTypeParameters: rigidSubtypeTypeParameters,
-                        rigidSupertypeTypeParameters: rigidSupertypeTypeParameters
-                    )
+                    return recurse(subFunction.returnType, type)
                 case .in, .star:
                     break
                 }
@@ -751,16 +715,7 @@ extension OverloadResolver {
             {
                 switch returnArg {
                 case let .out(type), let .invariant(type):
-                    return decomposeSubtypeConstraintImpl(
-                        subtype: subFunction.returnType,
-                        supertype: type,
-                        typeVarBySymbol: typeVarBySymbol,
-                        typeSystem: typeSystem,
-                        blameRange: blameRange,
-                        depth: depth + 1,
-                        rigidSubtypeTypeParameters: rigidSubtypeTypeParameters,
-                        rigidSupertypeTypeParameters: rigidSupertypeTypeParameters
-                    )
+                    return recurse(subFunction.returnType, type)
                 case .in, .star:
                     break
                 }
@@ -799,16 +754,7 @@ extension OverloadResolver {
                    ),
                    liftedSubtype != subtype
                 {
-                    return decomposeSubtypeConstraintImpl(
-                        subtype: liftedSubtype,
-                        supertype: supertype,
-                        typeVarBySymbol: typeVarBySymbol,
-                        typeSystem: typeSystem,
-                        blameRange: blameRange,
-                        depth: depth + 1,
-                        rigidSubtypeTypeParameters: rigidSubtypeTypeParameters,
-                        rigidSupertypeTypeParameters: rigidSupertypeTypeParameters
-                    )
+                    return recurse(liftedSubtype, supertype)
                 }
                 let subArguments = typeSystem.allTypeArguments(for: alignedClass)
                 let superArguments = typeSystem.allTypeArguments(for: superClass)
@@ -838,16 +784,7 @@ extension OverloadResolver {
                ),
                liftedSubtype != subtype
             {
-                return decomposeSubtypeConstraintImpl(
-                    subtype: liftedSubtype,
-                    supertype: supertype,
-                    typeVarBySymbol: typeVarBySymbol,
-                    typeSystem: typeSystem,
-                    blameRange: blameRange,
-                    depth: depth + 1,
-                    rigidSubtypeTypeParameters: rigidSubtypeTypeParameters,
-                    rigidSupertypeTypeParameters: rigidSupertypeTypeParameters
-                )
+                return recurse(liftedSubtype, supertype)
             }
         }
 
@@ -912,15 +849,7 @@ extension OverloadResolver {
                             )
                     }
                 if functionBounds.count == 1, let bound = functionBounds.first {
-                    return decomposeSubtypeConstraintImpl(
-                        subtype: bound, supertype: supertype,
-                        typeVarBySymbol: typeVarBySymbol,
-                        typeSystem: typeSystem,
-                        blameRange: blameRange,
-                        depth: depth + 1,
-                        rigidSubtypeTypeParameters: rigidSubtypeTypeParameters,
-                        rigidSupertypeTypeParameters: rigidSupertypeTypeParameters
-                    )
+                    return recurse(bound, supertype)
                 }
             }
             if case let .functionType(subFunc) = subtypeKind,
@@ -940,16 +869,7 @@ extension OverloadResolver {
                         depth: depth + 1
                     ))
                 }
-                result.append(contentsOf: decomposeSubtypeConstraintImpl(
-                    subtype: subFunc.returnType,
-                    supertype: superFunc.returnType,
-                    typeVarBySymbol: typeVarBySymbol,
-                    typeSystem: typeSystem,
-                    blameRange: blameRange,
-                    depth: depth + 1,
-                    rigidSubtypeTypeParameters: rigidSubtypeTypeParameters,
-                    rigidSupertypeTypeParameters: rigidSupertypeTypeParameters
-                ))
+                result.append(contentsOf: recurse(subFunc.returnType, superFunc.returnType))
                 return result
             }
         }
@@ -1001,16 +921,7 @@ extension OverloadResolver {
                ),
                liftedSubtype != subtype
             {
-                return decomposeSubtypeConstraintImpl(
-                    subtype: liftedSubtype,
-                    supertype: supertype,
-                    typeVarBySymbol: typeVarBySymbol,
-                    typeSystem: typeSystem,
-                    blameRange: blameRange,
-                    depth: depth + 1,
-                    rigidSubtypeTypeParameters: rigidSubtypeTypeParameters,
-                    rigidSupertypeTypeParameters: rigidSupertypeTypeParameters
-                )
+                return recurse(liftedSubtype, supertype)
             }
         }
 
