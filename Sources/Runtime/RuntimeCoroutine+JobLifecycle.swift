@@ -517,12 +517,7 @@ final class RuntimeChildHandleBox: @unchecked Sendable {
 }
 
 private func runtimeChildHandleBox(from rawValue: Int) -> RuntimeChildHandleBox? {
-    guard let ptr = UnsafeMutableRawPointer(bitPattern: rawValue) else { return nil }
-    let isObjectPointer = runtimeStorage.withGCLock { state in
-        state.objectPointers.contains(UInt(bitPattern: ptr))
-    }
-    guard isObjectPointer, let box = tryCast(ptr, to: RuntimeChildHandleBox.self) else { return nil }
-    return box
+    resolveRuntimeHandle(rawValue, as: RuntimeChildHandleBox.self)
 }
 
 func runtimeJobFamilyNominalTypeID(rawValue: Int) -> Int64? {
@@ -580,12 +575,7 @@ func runtimeJobHandleDebugString(_ rawValue: Int) -> String? {
 /// a `toString()` explicitly declared on a JobSupport subclass still wins,
 /// matching kotlinx dispatch.
 func runtimeJobWrapperDebugString(_ rawValue: Int) -> String? {
-    guard let ptr = UnsafeMutableRawPointer(bitPattern: rawValue) else { return nil }
-    let isObjectPointer = runtimeStorage.withGCLock { state in
-        state.objectPointers.contains(UInt(bitPattern: ptr))
-    }
-    guard isObjectPointer,
-          let box = tryCast(ptr, to: RuntimeObjectBox.self),
+    guard let box = resolveRuntimeHandle(rawValue, as: RuntimeObjectBox.self),
           case .job(let job) = RuntimeJobOrTask(box)
     else { return nil }
     if job === runtimeNonCancellableJob {
@@ -893,17 +883,9 @@ public func kk_coroutine_cancel_current(_ message: Int, _ causeRaw: Int) -> Int 
 
 @_cdecl("kk_is_cancellation_exception")
 public func kk_is_cancellation_exception(_ throwableRaw: Int) -> Int {
-    guard let ptr = UnsafeMutableRawPointer(bitPattern: throwableRaw) else {
-        return 0
-    }
-    let isObjectPointer = runtimeStorage.withGCLock { state in
-        state.objectPointers.contains(UInt(bitPattern: ptr))
-    }
-    guard isObjectPointer else {
-        return 0
-    }
-    if tryCast(ptr, to: RuntimeCancellationBox.self) != nil { return 1 }
-    guard let object = tryCast(ptr, to: RuntimeObjectBox.self) else { return 0 }
+    guard let registered = resolveRuntimeObjectHandle(throwableRaw) else { return 0 }
+    if registered is RuntimeCancellationBox { return 1 }
+    guard let object = registered as? RuntimeObjectBox else { return 0 }
     return runtimeIsAssignable(
         sourceTypeID: object.classID,
         targetTypeID: runtimeStableNominalTypeID(fqName: "kotlin.coroutines.cancellation.CancellationException")
