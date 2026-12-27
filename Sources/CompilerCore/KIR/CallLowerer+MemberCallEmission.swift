@@ -422,88 +422,77 @@ extension CallLowerer {
     ) {
         let receiverType = sema.bindings.exprTypes[receiverExpr] ?? sema.types.anyType
         let calleeText = interner.resolve(calleeName)
-        if sema.bindings.isRangeExpr(receiverExpr) {
-            let rangeMembers: Set<String> = [
-                "first", "last", "endExclusive", "step", "contains", "isEmpty", "sum", "count",
-                "toList", "forEach", "map", "mapIndexed", "mapNotNull",
-                "filter", "filterIndexed", "filterNot", "reduce", "reduceIndexed",
-                "fold", "foldIndexed", "find", "findLast", "firstOrNull",
-                "lastOrNull", "any", "all", "none", "chunked", "windowed",
-                "reversed",
-                "take", "drop", "average", "sorted",
-                "random",
-            ]
-            if rangeMembers.contains(calleeText) {
-                arguments.insert(loweredReceiverID, at: 0)
-                return
+        let needsReceiver: Bool = {
+            if sema.bindings.isRangeExpr(receiverExpr) {
+                let rangeMembers: Set<String> = [
+                    "first", "last", "endExclusive", "step", "contains", "isEmpty", "sum", "count",
+                    "toList", "forEach", "map", "mapIndexed", "mapNotNull",
+                    "filter", "filterIndexed", "filterNot", "reduce", "reduceIndexed",
+                    "fold", "foldIndexed", "find", "findLast", "firstOrNull",
+                    "lastOrNull", "any", "all", "none", "chunked", "windowed",
+                    "reversed",
+                    "take", "drop", "average", "sorted",
+                    "random",
+                ]
+                if rangeMembers.contains(calleeText) {
+                    return true
+                }
             }
-        }
-        if let chosenCallee,
-           let signature = sema.symbols.functionSignature(for: chosenCallee),
-           signature.receiverType != nil
-        {
+            if let chosenCallee {
+                return sema.symbols.functionSignature(for: chosenCallee)?.receiverType != nil
+            }
+            if unresolvedAnyMemberLinkName(
+                memberName: calleeName,
+                receiverType: receiverType,
+                argumentCount: arguments.count,
+                sema: sema,
+                interner: interner
+            ) != nil {
+                return true
+            }
+            guard prependReceiverForUnresolvedCollectionCall else {
+                return false
+            }
+            if sequenceMemberCompatibilityCallee(
+                memberName: calleeName, receiverExpr: receiverExpr, receiverType: receiverType,
+                sourceArgumentCount: sourceArgumentCount ?? arguments.count, sema: sema, interner: interner
+            ) != nil {
+                return true
+            }
+            if Self.unresolvedCollectionMemberNames.contains(calleeText) {
+                return true
+            }
+            if calleeText == "length" {
+                return true
+            }
+            if calleeText == "name" || calleeText == "ordinal",
+               let (_, classSym) = resolveClassTypeSymbol(receiverType, sema: sema),
+               classSym.kind == .enumClass
+            {
+                return true
+            }
+            let receiverClassifier = ReceiverClassifier(sema: sema, interner: interner)
+            let isCoroutineHandleReceiver = receiverClassifier.isCoroutineHandleReceiverType(receiverType)
+            if isCoroutineHandleReceiver,
+               Self.unresolvedCoroutineHandleMemberNames.contains(calleeText)
+            {
+                return true
+            }
+            let isChannelReceiver = receiverClassifier.isChannelReceiverType(receiverType)
+            if isChannelReceiver,
+               Self.unresolvedChannelMemberNames.contains(calleeText)
+            {
+                return true
+            }
+            if Self.unresolvedFlowMemberNames.contains(calleeText),
+               isFlowReceiverType(receiverType, sema: sema, interner: interner)
+            {
+                return true
+            }
+            return false
+        }()
+        if needsReceiver {
             arguments.insert(loweredReceiverID, at: 0)
-            return
-        }
-        if chosenCallee == nil,
-           unresolvedAnyMemberLinkName(
-               memberName: calleeName,
-               receiverType: receiverType,
-               argumentCount: arguments.count,
-               sema: sema,
-               interner: interner
-           ) != nil
-        {
-            arguments.insert(loweredReceiverID, at: 0)
-            return
-        }
-        guard chosenCallee == nil,
-              prependReceiverForUnresolvedCollectionCall
-        else {
-            return
-        }
-        if sequenceMemberCompatibilityCallee(
-            memberName: calleeName, receiverExpr: receiverExpr, receiverType: receiverType,
-            sourceArgumentCount: sourceArgumentCount ?? arguments.count, sema: sema, interner: interner
-        ) != nil {
-            arguments.insert(loweredReceiverID, at: 0)
-            return
-        }
-        if Self.unresolvedCollectionMemberNames.contains(calleeText) {
-            arguments.insert(loweredReceiverID, at: 0)
-            return
-        }
-        if calleeText == "length" {
-            arguments.insert(loweredReceiverID, at: 0)
-            return
-        }
-        if calleeText == "name" || calleeText == "ordinal",
-           let (_, classSym) = resolveClassTypeSymbol(receiverType, sema: sema),
-           classSym.kind == .enumClass
-        {
-            arguments.insert(loweredReceiverID, at: 0)
-            return
-        }
-        let receiverClassifier = ReceiverClassifier(sema: sema, interner: interner)
-        let isCoroutineHandleReceiver = receiverClassifier.isCoroutineHandleReceiverType(receiverType)
-        if isCoroutineHandleReceiver,
-           Self.unresolvedCoroutineHandleMemberNames.contains(calleeText)
-        {
-            arguments.insert(loweredReceiverID, at: 0)
-            return
-        }
-        let isChannelReceiver = receiverClassifier.isChannelReceiverType(receiverType)
-        if isChannelReceiver,
-           Self.unresolvedChannelMemberNames.contains(calleeText)
-        {
-            arguments.insert(loweredReceiverID, at: 0)
-            return
-        }
-        if Self.unresolvedFlowMemberNames.contains(calleeText),
-           isFlowReceiverType(receiverType, sema: sema, interner: interner)
-        {
-            arguments.insert(loweredReceiverID, at: 0)
-            return
         }
     }
 
