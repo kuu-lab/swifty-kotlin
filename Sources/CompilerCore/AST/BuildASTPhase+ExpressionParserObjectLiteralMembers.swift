@@ -96,13 +96,7 @@ extension BuildASTPhase.ExpressionParser {
         guard objectLiteralMemberStartsWithNestedDecl(sanitized) else {
             return nil
         }
-        let parseTokens = objectLiteralMemberParseTokens(from: sanitized)
-        let parser = KotlinParser(
-            tokens: parseTokens,
-            interner: interner,
-            diagnostics: diagnostics ?? DiagnosticEngine()
-        )
-        let parsed = parser.parseFile()
+        let parsed = reparseObjectLiteralMember(sanitized)
         let builder = BuildASTPhase(diagnostics: diagnostics)
 
         if let nodeID = firstTopLevelNode(ofKind: .classDecl, in: parsed.arena, root: parsed.root) {
@@ -202,12 +196,7 @@ extension BuildASTPhase.ExpressionParser {
             Token(kind: .identifier(interner.intern("__ObjectLiteralInit")), range: openRange),
             Token(kind: .symbol(.lBrace), range: openRange),
         ] + sanitized + [Token(kind: .symbol(.rBrace), range: closeRange)]
-        let parser = KotlinParser(
-            tokens: objectLiteralMemberParseTokens(from: wrapped),
-            interner: interner,
-            diagnostics: diagnostics ?? DiagnosticEngine()
-        )
-        let parsed = parser.parseFile()
+        let parsed = reparseObjectLiteralMember(wrapped)
         guard let objectNodeID = firstTopLevelNode(
             ofKind: .objectDecl,
             in: parsed.arena,
@@ -274,13 +263,7 @@ extension BuildASTPhase.ExpressionParser {
         guard sanitized.contains(where: { $0.kind == .keyword(.fun) }) else {
             return nil
         }
-        let parseTokens = objectLiteralMemberParseTokens(from: sanitized)
-        let parser = KotlinParser(
-            tokens: parseTokens,
-            interner: interner,
-            diagnostics: diagnostics ?? DiagnosticEngine()
-        )
-        let parsed = parser.parseFile()
+        let parsed = reparseObjectLiteralMember(sanitized)
         guard let functionNodeID = firstTopLevelNode(
             ofKind: .funDecl,
             in: parsed.arena,
@@ -323,6 +306,15 @@ extension BuildASTPhase.ExpressionParser {
             result.append(token)
         }
         return result
+    }
+
+    private func reparseObjectLiteralMember(_ tokens: [Token]) -> (arena: SyntaxArena, root: NodeID) {
+        let parser = KotlinParser(
+            tokens: objectLiteralMemberParseTokens(from: tokens),
+            interner: interner,
+            diagnostics: diagnostics ?? DiagnosticEngine()
+        )
+        return parser.parseFile()
     }
 
     private func objectLiteralMemberParseTokens(from tokens: [Token]) -> [Token] {
@@ -374,9 +366,7 @@ extension BuildASTPhase.ExpressionParser {
         }
 
         if plan.useDeclarationBuilder {
-            let parser = KotlinParser(tokens: objectLiteralMemberParseTokens(from: sanitized),
-                                      interner: interner, diagnostics: diagnostics ?? DiagnosticEngine())
-            let parsed = parser.parseFile()
+            let parsed = reparseObjectLiteralMember(sanitized)
             guard let node = firstTopLevelNode(ofKind: .propertyDecl, in: parsed.arena, root: parsed.root) else { return nil }
             return BuildASTPhase(diagnostics: diagnostics).makePropertyDecl(from: node, in: parsed.arena,
                                                                            interner: interner, astArena: astArena)
