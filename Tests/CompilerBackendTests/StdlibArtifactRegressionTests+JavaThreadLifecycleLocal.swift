@@ -33,6 +33,17 @@ extension StdlibArtifactRegressionTests {
             release.countDown()
             t.join()
             println(t.isAlive)
+            try {
+                t.start()
+                error("expected duplicate start rejection")
+            } catch (_: IllegalThreadStateException) {
+                check(!t.isAlive)
+            }
+            val firstUnstarted = thread(start = false) {}
+            val secondUnstarted = thread(start = false) {}
+            check(firstUnstarted.id != secondUnstarted.id)
+            check(firstUnstarted.name != secondUnstarted.name)
+            check(Thread.activeCount() >= 1)
             val periodic = CountDownLatch(1)
             val oneShot = CountDownLatch(1)
             var defaultTimerName = false
