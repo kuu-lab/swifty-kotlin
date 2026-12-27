@@ -305,9 +305,7 @@ extension CallTypeChecker {
             return nil
         }()
         let coroutineLauncherReceiverType: TypeID? = {
-            guard isCoroutineLauncher,
-                  let lambdaIndex = coroutineLauncherLambdaArgIndex
-            else {
+            guard let lambdaIndex = coroutineLauncherLambdaArgIndex else {
                 return nil
             }
             // Prefer the candidate's receiver identity. Imported CoroutineScope
@@ -332,10 +330,7 @@ extension CallTypeChecker {
             }
             return coroutineScopeType(sema: sema, interner: interner)
         }()
-        if isCoroutineLauncher,
-           let lambdaIndex = coroutineLauncherLambdaArgIndex,
-           lambdaIndex < args.count
-        {
+        if coroutineLauncherLambdaArgIndex != nil {
             let lambdaReturnType: TypeID
             if calleeName == knownNames.launch {
                 lambdaReturnType = sema.types.unitType
@@ -364,16 +359,12 @@ extension CallTypeChecker {
         // has its own dedicated builder branch above (CORO-075) with an early
         // return, so it never reaches this general path and is marked there
         // instead.
-        if isCoroutineLauncher,
+        if let lambdaIndex = coroutineLauncherLambdaArgIndex,
            calleeName == knownNames.runBlocking
                || calleeName == knownNames.launch
                || calleeName == knownNames.async
         {
-            if let firstArgExpr = args.first, case .lambdaLiteral = ast.arena.expr(firstArgExpr.expr) {
-                sema.bindings.markCoroutineLauncherLambdaExpr(firstArgExpr.expr)
-            } else if args.count >= 2, case .lambdaLiteral = ast.arena.expr(args[1].expr) {
-                sema.bindings.markCoroutineLauncherLambdaExpr(args[1].expr)
-            }
+            sema.bindings.markCoroutineLauncherLambdaExpr(args[lambdaIndex].expr)
         }
 
         if let expectedType,
