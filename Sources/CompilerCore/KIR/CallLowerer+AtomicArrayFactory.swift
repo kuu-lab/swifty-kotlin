@@ -92,6 +92,44 @@ extension CallLowerer {
             instructions: &instructions
         )
 
+        // The initializer factory is an argument expression, not the callback body.
+        // Evaluate an ordinary source factory once before allocation, including size zero.
+        var eagerActionExpr: KIRExprID? = nil
+        if args.count == 2,
+           args.allSatisfy({ $0.label == nil && !$0.isSpread }),
+           case let .intLiteral(size, _) = ast.arena.expr(args[0].expr),
+           size >= 0,
+           case let .call(_, _, factoryArgs, _) = ast.arena.expr(args[1].expr),
+           factoryArgs.isEmpty,
+           sema.bindings.stdlibSpecialCallKind(for: args[1].expr) == nil,
+           !sema.symbols.isRecordingOverloadReads,
+           let factoryBinding = sema.bindings.callBinding(for: args[1].expr),
+           factoryBinding.contextArgumentCount == 0,
+           sema.symbols.isSourceBackedSymbol(factoryBinding.chosenCallee),
+           sema.symbols.externalLinkNameIfKnown(for: factoryBinding.chosenCallee) == nil,
+           let factorySignature = sema.symbols.functionSignature(for: factoryBinding.chosenCallee),
+           factorySignature.receiverType == nil,
+           factorySignature.parameterTypes.isEmpty,
+           factorySignature.returnType == sema.bindings.exprTypes[args[1].expr],
+           case let .functionType(function) = sema.types.kind(of: factorySignature.returnType),
+           function.params == [intType],
+           function.returnType == valueType,
+           function.receiver == nil,
+           function.contextReceivers.isEmpty,
+           !function.isSuspend,
+           function.nullability == .nonNull
+        {
+            eagerActionExpr = driver.lowerExpr(
+                args[1].expr,
+                ast: ast,
+                sema: sema,
+                arena: arena,
+                interner: interner,
+                propertyConstantInitializers: propertyConstantInitializers,
+                instructions: &instructions
+            )
+        }
+
         let arrayExpr = arena.appendTemporary(type: resultType)
         emitNonThrowingCall(
             callee: createCallee,
@@ -144,7 +182,7 @@ extension CallLowerer {
                 driver.ctx.clearLocalValue(for: lambdaParamSymbol)
             }
         } else {
-            let actionExpr = driver.lowerExpr(
+            let actionExpr = eagerActionExpr ?? driver.lowerExpr(
                 args[1].expr,
                 ast: ast,
                 sema: sema,
