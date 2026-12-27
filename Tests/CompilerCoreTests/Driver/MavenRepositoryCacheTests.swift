@@ -1,6 +1,9 @@
 #if canImport(Testing)
 @testable import CompilerCore
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 import Testing
 
 @Suite
@@ -181,4 +184,121 @@ extension MavenRepositoryCacheTests {
         }
     }
 }
+
+extension MavenRepositoryCacheTests {
+    private func fetchHTTPFixture(_ scenario: String) throws -> Data? {
+        // This custom scheme cannot fall back to a real HTTP connection.
+        let address = "maven-fixture://transport/\(scenario)"
+        let url = try #require(URL(string: address))
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [MavenDownloadFixtureProtocol.self]
+        configuration.timeoutIntervalForRequest = 5
+        configuration.timeoutIntervalForResource = 5
+        return try MavenRepositorySet.downloadHTTP(
+            URLRequest(url: url, timeoutInterval: 5), address: address,
+            configuration: configuration, maximumBytes: 5
+        )
+    }
+
+    @Test
+    func boundedHTTPDownloadPreservesSuccessMissingAndError() throws {
+        for scenario in ["exact", "unknown", "duplicate-length"] {
+            #expect(try fetchHTTPFixture(scenario) == Data([1, 2, 3, 4, 5]))
+        }
+        #expect(try fetchHTTPFixture("empty") == Data())
+        #expect(try fetchHTTPFixture("404") == nil)
+        #expect(try fetchHTTPFixture("410") == nil)
+        do {
+            _ = try fetchHTTPFixture("503")
+            Issue.record("expected HTTP failure")
+        } catch let MavenResolutionError.download(address, detail) {
+            #expect(address == "maven-fixture://transport/503")
+            #expect(detail == "HTTP 503")
+        }
+
+        do {
+            _ = try fetchHTTPFixture("transport-error")
+            Issue.record("expected transport failure")
+        } catch let MavenResolutionError.download(address, detail) {
+            #expect(address == "maven-fixture://transport/transport-error")
+            #expect(!detail.isEmpty)
+        }
+    }
+
+    @Test(arguments: ["oversized-header", "huge-header", "unknown-growth", "underreported", "oversized-missing"])
+    func boundedHTTPDownloadRejectsOversizedResponses(scenario: String) throws {
+        do {
+            _ = try fetchHTTPFixture(scenario)
+            Issue.record("expected response size rejection")
+        } catch let MavenResolutionError.download(address, detail) {
+            #expect(address == "maven-fixture://transport/\(scenario)")
+            #expect(detail == "response exceeds 5 bytes")
+        }
+    }
+
+    @Test(arguments: ["malformed-length", "conflicting-length"])
+    func boundedHTTPDownloadRejectsMalformedDeclaredLengths(scenario: String) throws {
+        do {
+            _ = try fetchHTTPFixture(scenario)
+            Issue.record("expected invalid length rejection")
+        } catch let MavenResolutionError.download(address, detail) {
+            #expect(address == "maven-fixture://transport/\(scenario)")
+            #expect(detail == "invalid Content-Length")
+        }
+    }
+}
+
+private final class MavenDownloadFixtureProtocol: URLProtocol, @unchecked Sendable {
+    override class func canInit(with request: URLRequest) -> Bool {
+        request.url?.scheme == "maven-fixture"
+    }
+
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        guard let url = request.url else {
+            client?.urlProtocol(self, didFailWithError: URLError(.badURL))
+            return
+        }
+        let scenario = url.lastPathComponent
+        var status = 200
+        var length: String?
+        var chunks = [Data([1, 2]), Data([3, 4, 5])]
+        switch scenario {
+        case "exact": length = "5"
+        case "unknown": break
+        case "duplicate-length": length = "5, 5"
+        case "empty": length = "0"; chunks = []
+        case "404": status = 404; length = "5"
+        case "410": status = 410; length = "5"
+        case "503": status = 503; length = "5"
+        case "oversized-header": length = "6"; chunks = []
+        case "huge-header": length = "18446744073709551616"; chunks = []
+        case "unknown-growth": chunks.append(Data([6]))
+        case "underreported": length = "2"; chunks.append(Data([6]))
+        case "oversized-missing": status = 404; length = "6"; chunks = []
+        case "malformed-length": length = "not-a-number"; chunks = []
+        case "conflicting-length": length = "2, 3"; chunks = []
+        case "transport-error":
+            client?.urlProtocol(self, didFailWithError: URLError(.networkConnectionLost))
+            return
+        default:
+            client?.urlProtocol(self, didFailWithError: URLError(.unsupportedURL))
+            return
+        }
+        let headers = length.map { ["Content-Length": $0] } ?? [:]
+        guard let response = HTTPURLResponse(
+            url: url, statusCode: status, httpVersion: "HTTP/1.1", headerFields: headers
+        ) else {
+            client?.urlProtocol(self, didFailWithError: URLError(.badServerResponse))
+            return
+        }
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        for chunk in chunks { client?.urlProtocol(self, didLoad: chunk) }
+        client?.urlProtocolDidFinishLoading(self)
+    }
+
+    override func stopLoading() {}
+}
+
 #endif
