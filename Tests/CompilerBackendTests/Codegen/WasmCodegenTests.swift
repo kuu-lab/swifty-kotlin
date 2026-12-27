@@ -2465,13 +2465,14 @@ struct WasmCodegenTests {
         guard nodePath() != nil else { return }
         let arena = KIRArena()
         let mainSymbol = SymbolID(rawValue: 1)
+        let throwingEquals = SymbolID(rawValue: 2)
         func e(_ kind: KIRExprKind = .unit) -> KIRExprID { arena.appendExpr(kind) }
         let zero = e(), one = e(), two = e(), three = e(), seven = e(), eight = e()
         let arr = e(), list = e(), idx = e(), s = e()
         let sep = e(), prefix = e(), postfix = e(), mask = e(), joined = e()
         let strA = e(), strB = e(), strHi = e(), tag1 = e()
         let setArr = e(), set = e()
-        let body: [KIRInstruction] = [
+        var body: [KIRInstruction] = [
             .constValue(result: three, value: .intLiteral(3)),
             .call(symbol: nil, callee: interner.intern("kk_array_new"),
                   arguments: [three], result: arr,
@@ -2558,14 +2559,48 @@ struct WasmCodegenTests {
                   arguments: [strHi, tag1], result: s,
                   canThrow: false, thrownResult: nil),
             println(interner.intern("__kk_println_raw"), s),
-            .returnUnit,
         ]
+        func call(_ name: String, _ arguments: [KIRExprID], thrown: KIRExprID? = nil) -> KIRExprID {
+            let result = e()
+            body.append(.call(callee: interner.intern(name), arguments: arguments, result: result,
+                              canThrow: thrown != nil, thrownResult: thrown))
+            return result
+        }
+        let first = call("__kk_illegal_state_exception_new", [])
+        let last = call("__kk_illegal_state_exception_new", [])
+        let throwingElements = call("kk_array_new", [three])
+        _ = call("kk_array_set", [throwingElements, zero, first])
+        _ = call("kk_array_set", [throwingElements, one, seven])
+        _ = call("kk_array_set", [throwingElements, two, last])
+        let throwingList = call("__kk_list_of", [throwingElements, three])
+        for element in [first, last] {
+            _ = call("kk_object_register_equals_override", [element, e(.symbolRef(throwingEquals))])
+        }
+        for (name, expectedException) in [
+            ("__kk_list_index_of", first), ("__kk_list_last_index_of", last),
+        ] {
+            let thrown = e()
+            let result = call(name, [throwingList, seven], thrown: thrown)
+            let identity = call("kk_op_eq", [thrown, expectedException])
+            body.append(println(interner.intern("__kk_println_raw"), call("kk_any_to_string", [identity, one])))
+            body.append(println(interner.intern("__kk_println_raw"), call("kk_any_to_string", [result, one])))
+        }
+        body.append(.returnUnit)
         let main = makeFunction(symbol: mainSymbol, name: "main", params: [], body: body)
         let declID = arena.appendDecl(.function(main))
-        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: [declID])], arena: arena)
+        let receiver = KIRParameter(symbol: SymbolID(rawValue: 10), type: TypeID(rawValue: 0))
+        let argument = KIRParameter(symbol: SymbolID(rawValue: 11), type: TypeID(rawValue: 0))
+        let throwingDecl = arena.appendDecl(.function(makeFunction(
+            symbol: throwingEquals, name: "throwingListElementEquals", params: [receiver, argument],
+            body: [
+                println(interner.intern("__kk_println_raw"), e(.stringLiteral(interner.intern("list element equals")))),
+                .rethrow(value: e(.symbolRef(receiver.symbol))),
+            ]
+        )))
+        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: [declID, throwingDecl])], arena: arena)
         let run = try runUnderNode(try emit(module, entry: mainSymbol))
         #expect(run?.status == 0)
-        #expect(run?.stdout == "1\n2\n1\n[7-8-8]\n7, 8, 8\na+b\nhi\n")
+        #expect(run?.stdout == "1\n2\n1\n[7-8-8]\n7, 8, 8\na+b\nhi\nlist element equals\n1\n-1\nlist element equals\n1\n-1\n")
     }
 
     @Test
