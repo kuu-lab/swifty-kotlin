@@ -4,6 +4,28 @@
 import Testing
 
 extension TypeRefParserTests {
+    @Test
+    func typedNamedTypeScanRetainsFlattenedPairOrderAndResults() throws {
+        let cases: [([UInt64], Bool, Int, Bool, Int)] = [
+            ([], false, 0, false, 0),
+            ([1], false, 0, false, 0),
+            ([1, 0], true, 1, false, 1),
+            ([2, 0, 1, 0], false, 0, false, 0),
+            ([1, 0, 2, 0, 1, 0, 2, 0, 1, 0], true, 5, false, 3),
+            ([1, 0, 2, 0], true, 1, false, 1),
+            ([1, 0, 4, 0, 4, 0], true, 2, true, 1),
+            ([1, 0, 3, 4, 0, 0, 0, 0, 0, 0, 4, 0], true, 6, true, 1),
+            ([1, 0, 3, 0, 4, 0], true, 1, false, 1),
+        ]
+        for (pairs, success, consumed, nullable, segments) in cases {
+            let outcome = try #require(LeanParser.namedTypeScan(pairs: pairs))
+            #expect(outcome.success == success)
+            #expect(outcome.consumed == consumed)
+            #expect(outcome.nullable == nullable)
+            #expect(outcome.segments == segments)
+        }
+    }
+
     @Test(arguments: [
         "@C (() -> Unit)?",
         "@C (() -> Unit)",

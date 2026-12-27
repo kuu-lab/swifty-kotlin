@@ -994,8 +994,8 @@ enum TypeRefParserCore {
         let windowCount = tokens.count - start
         guard windowCount > 0 else { return nil }
 
-        var input: [UInt64] = [UInt64(windowCount)]
-        input.reserveCapacity(1 + 2 * windowCount)
+        var pairs: [UInt64] = []
+        pairs.reserveCapacity(2 * windowCount)
         var cachedArgs: [Int: (args: [TypeArgRef], next: Int)] = [:]
         for offset in 0 ..< windowCount {
             let pos = start + offset
@@ -1010,10 +1010,10 @@ enum TypeRefParserCore {
                 width = UInt64(parsedArgs.next - pos)
                 cachedArgs[offset] = parsedArgs
             }
-            input.append(cls)
-            input.append(width)
+            pairs.append(cls)
+            pairs.append(width)
         }
-        guard let outcome = LeanParser.namedTypeScan(input) else {
+        guard let outcome = LeanParser.namedTypeScan(pairs: pairs) else {
             LeanParser.reportUnavailable(diagnostics, at: tokens[start].range)
             return nil
         }
