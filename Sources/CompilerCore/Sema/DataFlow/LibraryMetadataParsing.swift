@@ -1252,10 +1252,15 @@ extension DataFlowSemaPhase {
         }
 
         private mutating func parseTypeParameterType() -> TypeID? {
-            guard let rawIndex = parseNumber() else {
+            guard let rawIndex = parseNumber(),
+                  let index = Int32(exactly: rawIndex)
+            else {
                 return nil
             }
-            let rawSymbol = syntheticTypeParameterBase - Int32(truncatingIfNeeded: rawIndex)
+            let (rawSymbol, overflow) = syntheticTypeParameterBase.subtractingReportingOverflow(index)
+            guard !overflow else {
+                return nil
+            }
             return types.make(.typeParam(TypeParamType(symbol: SymbolID(rawValue: rawSymbol), nullability: .nonNull)))
         }
 
