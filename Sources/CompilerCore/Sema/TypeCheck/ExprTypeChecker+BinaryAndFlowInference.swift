@@ -390,18 +390,8 @@ extension ExprTypeChecker {
             let rhsType = equalityDeclaredType(rhsID, inferred: rhs, sema: sema)
             if identityEqualityHasValueClassOperand(lhsType, rhsType, sema: sema)
                 || identityEqualityHasDistinctPrimitiveTypes(lhsType, rhsType, sema: sema)
+                || identityEqualityHasForbiddenPrimitiveOperand(lhsType, rhsType, sema: sema)
             {
-                let lhsName = sema.types.displayName(of: lhsType, symbols: sema.symbols, interner: interner)
-                let rhsName = sema.types.displayName(of: rhsType, symbols: sema.symbols, interner: interner)
-                ctx.sema.diagnostics.error(
-                    "KSWIFTK-SEMA-0472",
-                    "Identity equality for arguments of types '\(lhsName)' and '\(rhsName)' is prohibited.",
-                    range: range
-                )
-                sema.bindings.bindExprType(id, type: sema.types.errorType)
-                return sema.types.errorType
-            }
-            if identityEqualityHasForbiddenPrimitiveOperand(lhsType, rhsType, sema: sema) {
                 let lhsName = sema.types.displayName(of: lhsType, symbols: sema.symbols, interner: interner)
                 let rhsName = sema.types.displayName(of: rhsType, symbols: sema.symbols, interner: interner)
                 ctx.sema.diagnostics.error(
@@ -1376,26 +1366,10 @@ extension ExprTypeChecker {
             }
         case .multiply, .divide, .modulo:
             type = promotedArithmeticType()
-        case .equal, .notEqual, .identityEqual, .notIdentityEqual, .lessThan, .lessOrEqual, .greaterThan, .greaterOrEqual:
+        case .equal, .notEqual, .lessThan, .lessOrEqual, .greaterThan, .greaterOrEqual:
             type = boolType
-        case .logicalAnd, .logicalOr:
-            driver.emitSubtypeConstraint(
-                left: lhs, right: boolType,
-                range: ast.arena.exprRange(lhsID) ?? range,
-                solver: ConstraintSolver(), sema: sema,
-                diagnostics: ctx.sema.diagnostics,
-                diagnosticCode: "KSWIFTK-SEMA-0467",
-                failureMessage: "Condition type mismatch: expected Boolean."
-            )
-            driver.emitSubtypeConstraint(
-                left: rhs, right: boolType,
-                range: ast.arena.exprRange(rhsID) ?? range,
-                solver: ConstraintSolver(), sema: sema,
-                diagnostics: ctx.sema.diagnostics,
-                diagnosticCode: "KSWIFTK-SEMA-0467",
-                failureMessage: "Condition type mismatch: expected Boolean."
-            )
-            type = boolType
+        case .logicalAnd, .logicalOr, .identityEqual, .notIdentityEqual:
+            preconditionFailure("Logical and identity operators must return from their earlier inference branches")
         case .elvis:
             let nonNullLhs = sema.types.definitelyNonNullForm(of: lhs)
             let elvisRhs = driver.helpers.retypeBranchClassObjectValue(

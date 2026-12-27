@@ -173,6 +173,8 @@ extension OperatorTypeResolutionTests {
             chars[0] += 2
             text += char
         }
+        fun condition(left: Holder, right: Holder, flag: Boolean): Boolean =
+            (left === right && flag) || left !== right
         """, includeStdlib: false)
     }
 
