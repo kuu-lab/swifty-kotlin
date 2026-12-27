@@ -332,7 +332,8 @@ extension WasmRuntimeHelpers {
                 code.op(WasmOpcode.i32Add)
                 code.i32Load8U()
                 code.i32Const(Int32(byte))
-                code.op(WasmOpcode.i32Ne)
+                code.op(WasmOpcode.i32Eq)
+                code.op(WasmOpcode.i32Eqz)
                 code.brIf(0)
             }
             let doubleBits: UInt64 = negative ? 0xFFF0_0000_0000_0000 : 0x7FF0_0000_0000_0000
