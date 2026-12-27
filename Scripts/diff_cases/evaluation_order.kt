@@ -254,7 +254,34 @@ private class Fahrenheit(initial: Double) {
         }
 }
 
+private open class CompoundAssignmentReceiverSnapshot(initial: Int) {
+    var stored = initial
+    open var custom = initial
+        set(value) { field = value + 1 }
+}
+
+private class DerivedCompoundAssignmentReceiverSnapshot(initial: Int) : CompoundAssignmentReceiverSnapshot(initial) {
+    override var custom = initial
+        set(value) { field = value + 100 }
+}
+
+private fun caseCompoundAssignmentReceiverSnapshot() {
+    val first = CompoundAssignmentReceiverSnapshot(10)
+    val second = DerivedCompoundAssignmentReceiverSnapshot(20)
+    var selected: CompoundAssignmentReceiverSnapshot = first
+    selected.stored += if (first !== second) { selected = second; 5 } else 0
+    println("compound_stored=${first.stored}:${second.stored}")
+    selected = first
+    selected.custom += if (first !== second) { selected = second; 5 } else 0
+    println("compound_custom=${first.custom}:${second.custom}")
+    val stable: CompoundAssignmentReceiverSnapshot = DerivedCompoundAssignmentReceiverSnapshot(20)
+    stable.stored += 2
+    stable.custom += 1
+    println("compound_stable=${stable.stored}:${stable.custom}")
+}
+
 fun caseCompoundAssignmentEvaluationOrder(): String {
+    caseCompoundAssignmentReceiverSnapshot()
     val box = EvaluationBox(2)
     var receiverCalls = 0
     fun receiver(): EvaluationBox {
