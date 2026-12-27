@@ -488,7 +488,7 @@ extension CallLowerer {
         propertyConstantInitializers: [SymbolID: KIRExprKind],
         instructions: inout [KIRInstruction]
     ) -> KIRExprID {
-        let receiverID = driver.lowerExpr(
+        var receiverID = driver.lowerExpr(
             receiverExpr,
             ast: ast,
             sema: sema,
@@ -502,6 +502,37 @@ extension CallLowerer {
         instructions.append(.jumpIfNotNull(value: receiverID, target: nonNullLabel))
         instructions.append(.jump(endLabel))
         instructions.append(.label(nonNullLabel))
+        // Snapshot only in the selected non-null arm, before the RHS can
+        // reassign the local receiver slot passed to the ordinary setter.
+        if sema.pluginOverloadedAssignments[exprID] == nil,
+           !sema.symbols.isRecordingOverloadReads,
+           needsEvaluationOrderFreeze(receiverExpr, ast: ast, sema: sema),
+           expressionMayMutateState(valueExpr, ast: ast),
+           let propertySymbol = sema.bindings.identifierSymbol(for: exprID),
+           let propertyInfo = sema.symbols.symbol(propertySymbol),
+           propertyInfo.kind == .property,
+           propertyInfo.flags.contains(.mutable),
+           !propertyInfo.flags.contains(.static),
+           sema.symbols.isSourceBackedSymbol(propertySymbol),
+           !sema.symbols.isSyntheticStubSymbol(propertySymbol),
+           let owner = sema.symbols.parentSymbol(for: propertySymbol),
+           sema.symbols.symbol(owner)?.kind == .class,
+           let receiverType = sema.bindings.exprTypes[receiverExpr],
+           arena.exprType(receiverID) == receiverType,
+           case let .classType(receiverClass) = sema.types.kind(of: receiverType),
+           receiverClass.nullability == .nullable || receiverClass.nullability == .nonNull,
+           let receiverSymbol = sema.symbols.symbol(receiverClass.classSymbol),
+           receiverSymbol.kind == .class,
+           !receiverSymbol.flags.contains(.valueType),
+           driver.ctx.callableValueInfo(for: receiverID) == nil,
+           arena.callableValueInfo(for: receiverID) == nil,
+           arena.platformNullAssertMessages[receiverID] == nil,
+           !driver.ctx.runtimeCoroutineScopeReceiverExprIDs.contains(receiverID)
+        {
+            receiverID = freezeEvaluationOrderOperand(
+                receiverID, arena: arena, instructions: &instructions
+            )
+        }
         _ = lowerMemberAssignExpr(
             exprID,
             receiverExpr: receiverExpr,
