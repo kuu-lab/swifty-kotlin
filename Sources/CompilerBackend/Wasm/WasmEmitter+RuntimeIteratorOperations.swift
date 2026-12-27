@@ -189,7 +189,12 @@ extension WasmRuntimeHelpers {
             code.localGet(dst)
             code.localGet(e)
             emitHelperCall(&code, ctx: ctx, "__kk_mutable_set_add", 2)
-            returnIfIteratorThrew()
+            code.globalGet(ctx.thrownGlobal)
+            code.i64Truthy()
+            code.openIf()
+            code.i64Const(0)
+            code.op(WasmOpcode.return)
+            code.end()
             code.op(WasmOpcode.drop)
         case .drop:
             code.localGet(i)
