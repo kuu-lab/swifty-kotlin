@@ -91,3 +91,31 @@ git commit -q -m growth
 output="$(python3 "$scripts/check_test_growth.py" HEAD^)"
 [[ "$(wc -l <<< "$output" | tr -d ' ')" == 1 ]]
 grep -F 'Net stdlib opt-in growth: +1' <<< "$output"
+
+# No colon means the string/comment removal cannot expose an opt-in marker.
+# Still handle markers concatenated by that removal when a colon is present.
+python3 -B - "$scripts" <<'PY'
+import sys
+from unittest.mock import patch
+
+sys.path.insert(0, sys.argv[1])
+import check_test_growth as growth
+
+with patch.object(growth.re, "sub", wraps=growth.re.sub) as strip:
+    for line in ("", "let x = 42", '"includeStdlib true"', "// includeStdlib true", '""includeStdlib true'):
+        assert growth.stdlib_opt_in_count(line) == 0, line
+    assert strip.call_count == 0, strip.call_count
+
+for line, expected in (
+    ("includeStdlib: true", 1),
+    ('include""Stdlib: true', 1),
+    ('includeStdlib: t""rue', 1),
+    ('"includeStdlib: true"', 0),
+    ('// includeStdlib: true', 0),
+    ('includeStdlib: false', 0),
+    ('includeStdlib: true // includeStdlib: true', 1),
+    ('includeStdlib: true; includeStdlib: true', 2),
+):
+    assert growth.stdlib_opt_in_count(line) == expected, line
+print("PASS colon-free opt-in checks skip regex while preserving string-removal semantics")
+PY
