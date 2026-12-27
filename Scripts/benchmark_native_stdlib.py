@@ -163,10 +163,31 @@ def runtime_cache_identity(root):
         raise error
 
     def entries():
-        paths = [Path(directory) / name
-                 for directory, dirs, files in os.walk(root, onerror=fail, followlinks=False)
-                 for name in dirs + files]
-        return sorted(paths, key=lambda path: os.fsencode(path.relative_to(root).as_posix()))
+        if os.sep != "/":
+            paths = [Path(directory) / name
+                     for directory, dirs, files in os.walk(root, onerror=fail, followlinks=False)
+                     for name in dirs + files]
+            return sorted(paths, key=lambda path: os.fsencode(path.relative_to(root).as_posix()))
+        # os.walk joins names to the same lexical root. Encode each directory
+        # prefix once and retain the exact relative byte sort keys, not Paths.
+        root_name = os.fspath(root)
+        root_prefix = root_name if root_name.endswith(os.sep) else root_name + os.sep
+        paths = []
+        for directory, dirs, files in os.walk(root, onerror=fail, followlinks=False):
+            if directory == root_name:
+                prefix = b""
+            elif directory.startswith(root_prefix):
+                prefix = os.fsencode(directory[len(root_prefix):]) + b"/"
+            else:
+                # Keep the original lexical relative-path check if a walker
+                # supplies an unexpected directory spelling.
+                relative = Path(directory).relative_to(root)
+                prefix = os.fsencode(relative.as_posix()) + b"/" if relative.parts else b""
+            paths.extend(prefix + os.fsencode(name) for name in dirs + files)
+        return sorted(paths)
+
+    def entry_path(entry):
+        return root / os.fsdecode(entry) if os.sep == "/" else entry
 
     def stamp(info):
         # Reading can change access time; it is not cache content.
@@ -178,10 +199,11 @@ def runtime_cache_identity(root):
     observed = {}
     digest = hashlib.sha256()
     counts = {"files": 0, "directories": 0, "symlinks": 0}
-    for path in paths:
+    for entry in paths:
+        path = entry_path(entry)
         info = path.lstat()
-        observed[path] = stamp(info)
-        relative = os.fsencode(path.relative_to(root).as_posix())
+        observed[entry] = stamp(info)
+        relative = entry if os.sep == "/" else os.fsencode(path.relative_to(root).as_posix())
         if stat.S_ISLNK(info.st_mode):
             kind = b"L"
             counts["symlinks"] += 1
@@ -205,7 +227,7 @@ def runtime_cache_identity(root):
             # this regular file between the directory scan and open.
             fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
             with os.fdopen(fd, "rb") as stream:
-                if stamp(os.fstat(stream.fileno())) != observed[path]:
+                if stamp(os.fstat(stream.fileno())) != observed[entry]:
                     raise ValueError(f"runtime cache changed while opening: {path}")
                 for chunk in iter(lambda: stream.read(1024 * 1024), b""):
                     content.update(chunk)
@@ -219,7 +241,7 @@ def runtime_cache_identity(root):
     # Recheck membership and metadata to catch observed concurrent changes.
     # This remains a snapshot, not a synchronized cache lease.
     if (entries() != paths or stamp(root.lstat()) != root_stamp
-            or any(stamp(path.lstat()) != observed[path] for path in paths)):
+            or any(stamp(entry_path(entry).lstat()) != observed[entry] for entry in paths)):
         raise ValueError("runtime cache changed while hashing")
     return {"algorithm": "sha256-framed-type-path-content-link-v1",
             "sha256": digest.hexdigest(), **counts,
