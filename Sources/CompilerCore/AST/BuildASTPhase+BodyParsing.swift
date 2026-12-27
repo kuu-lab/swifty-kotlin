@@ -186,35 +186,14 @@ extension BuildASTPhase {
         allowsContextualAnonymousFunctionContinuation: Bool = true,
         diagnostics: DiagnosticEngine? = nil
     ) -> Bool where Prev.Element == Token, Next.Element == Token {
-        let prevArray = Array(previousTail)
-        guard let decision = leanContinuationBoundary(
-            previousTail: previousTail,
-            prevArray: prevArray,
-            nextHead: nextHead,
-            allowsContextualAnonymousFunctionContinuation: allowsContextualAnonymousFunctionContinuation,
-            diagnostics: diagnostics
-        ) else {
-            LeanParser.reportUnavailable(diagnostics, at: previousTail.last?.range ?? nextHead.first?.range)
-            return false
-        }
-        return decision
-    }
-
-    /// Lean-decided combination: the depth scan and branch structure are
-    /// verified in Lean; the context-dependent sub-checks still run in Swift
-    /// and feed the oracle bits.
-    private static func leanContinuationBoundary<Prev: BidirectionalCollection, Next: Collection>(
-        previousTail: Prev,
-        prevArray: [Token],
-        nextHead: Next,
-        allowsContextualAnonymousFunctionContinuation: Bool,
-        diagnostics: DiagnosticEngine?
-    ) -> Bool? where Prev.Element == Token, Next.Element == Token {
+        // Lean-decided combination: the depth scan and branch structure are
+        // verified in Lean; the context-dependent sub-checks still run in Swift
+        // and feed the oracle bits.
         func encoded(_ kind: TokenKind) -> UInt64 {
             let cls = classifyContinuationToken(kind)
             return cls + (isBinaryOperatorToken(kind) ? 256 : 0)
         }
-        let previous = prevArray.map { encoded($0.kind) }
+        let previous = previousTail.map { encoded($0.kind) }
         let nextArray = Array(nextHead.prefix(2))
 
         var oracle: UInt64 = 0
@@ -232,12 +211,16 @@ extension BuildASTPhase {
         if nextArray.first?.kind == .symbol(.assign), isDeclarationAssignmentContinuation(previousTail) { oracle |= 64 }
         if nextArray.first?.kind == .symbol(.lBrace), canAcceptTrailingLambda(on: previousTail) { oracle |= 128 }
         if allowsContextualAnonymousFunctionContinuation { oracle |= 256 }
-        return LeanParser.runScan(ContinuationBoundaryInput(
+        guard let decision = LeanParser.runScan(ContinuationBoundaryInput(
             previous: previous,
             nextFirst: nextArray.count > 0 ? encoded(nextArray[0].kind) : 0,
             nextSecond: nextArray.count > 1 ? encoded(nextArray[1].kind) : 0,
             oracle: oracle
-        ))?.continues
+        ))?.continues else {
+            LeanParser.reportUnavailable(diagnostics, at: previousTail.last?.range ?? nextHead.first?.range)
+            return false
+        }
+        return decision
     }
 
     private static func canStartModifiedAnonymousFunction(_ kind: TokenKind) -> Bool {

@@ -62,6 +62,30 @@ struct NewlineOperatorTests {
         #expect(!BuildASTPhase.isContinuationBoundary(previousTail: previous, nextHead: next))
     }
 
+    @Test(arguments: [
+        ("value", "+ other", false),
+        ("value", "?.length", true),
+        ("return@action total plus", "total", true),
+        ("val f = context(a: String)", "fun(y: String): String = a + y", true),
+        ("obj.context()", "fun(y: String): String = y", false),
+        ("do {}", "while (ready)", true),
+    ])
+    func continuationBoundaryReadsNonzeroIndexSlices(
+        _ previousSource: String, _ nextSource: String, _ expected: Bool
+    ) {
+        let previous = Array(lex(previousSource).tokens.dropLast())
+        let next = Array(lex(nextSource).tokens.dropLast())
+        // Preserve the exact Tokens (including trivia and ranges), but give
+        // each slice a non-zero start index.
+        let paddedPrevious = Array(previous.prefix(1)) + previous
+        let paddedNext = Array(next.prefix(1)) + next
+        #expect(BuildASTPhase.isContinuationBoundary(previousTail: previous, nextHead: next) == expected)
+        #expect(BuildASTPhase.isContinuationBoundary(
+            previousTail: paddedPrevious.dropFirst(),
+            nextHead: paddedNext.dropFirst()
+        ) == expected)
+    }
+
     @Test
     func newlineBeforeDoWhileConditionContinuesExpression() {
         let previous = lex("do { value = \"x\" }").tokens.dropLast()
