@@ -385,5 +385,69 @@ struct CompilerPluginParcelizeSerializationBodiesTests {
         }
         #expect(callsBeginStructure)
     }
+
+    @Test
+    func serializationPrimitiveNamesAgreeAcrossDescriptorEncodeAndDecode() throws {
+        let source = """
+        package com.example
+
+        import kotlinx.serialization.Serializable
+
+        @Serializable
+        class Primitives(
+            val text: String,
+            val boolean: Boolean,
+            val byteValue: Byte,
+            val charValue: Char,
+            val shortValue: Short,
+            val intValue: Int,
+            val longValue: Long,
+            val floatValue: Float,
+            val doubleValue: Double
+        )
+        """
+
+        let ctx = try kirContext(from: [source], emit: .kirDump, includeStdlib: true)
+        #expect(ctx.diagnostics.diagnostics.filter { $0.severity == .error }.isEmpty)
+        let sema = try #require(ctx.sema)
+        let owner = try #require(ctx.symbol("com.example.Primitives"))
+        let info = try #require(sema.serializationClasses[owner])
+        let arena = try #require(ctx.kir).arena
+        let descriptorSymbol = try #require(info.descriptorGetter)
+        let serializeSymbol = try #require(info.serializeMethod)
+        let deserializeSymbol = try #require(info.deserializeMethod)
+        let descriptor = try #require(arena.function(for: descriptorSymbol))
+        let serialize = try #require(arena.function(for: serializeSymbol))
+        let deserialize = try #require(arena.function(for: deserializeSymbol))
+        let names = ["String", "Boolean", "Byte", "Char", "Short", "Int", "Long", "Float", "Double"]
+        let kinds = try names.map {
+            try #require(ctx.symbol("kotlinx.serialization.descriptors.PrimitiveKind.\($0.uppercased())"))
+        }
+
+        let kindLoads = descriptor.body.compactMap { instruction -> SymbolID? in
+            if case let .loadGlobal(_, symbol) = instruction, kinds.contains(symbol) {
+                return symbol
+            }
+            return nil
+        }
+        #expect(kindLoads == kinds)
+
+        func elementNames(_ function: KIRFunction, prefix: String) -> [String] {
+            function.body.compactMap { instruction in
+                let name: String
+                switch instruction {
+                case let .virtualCall(_, callee, _, _, _, _, _, _):
+                    name = ctx.interner.resolve(callee)
+                case let .call(_, callee, _, _, _, _, _, _):
+                    name = ctx.interner.resolve(callee)
+                default:
+                    return nil
+                }
+                return name.hasPrefix(prefix) && name.hasSuffix("Element") ? name : nil
+            }
+        }
+        #expect(elementNames(serialize, prefix: "encode") == names.map { "encode\($0)Element" })
+        #expect(elementNames(deserialize, prefix: "decode") == names.map { "decode\($0)Element" })
+    }
 }
 #endif
