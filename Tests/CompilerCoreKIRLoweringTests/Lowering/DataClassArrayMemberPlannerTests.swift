@@ -5,6 +5,58 @@ import Testing
 
 extension LoweringPassRegressionTests {
 
+    @Test(arguments: ["object", "class", "annotation"])
+    func syntheticEqualsKeepsIdentityAndAnnotationRoutes(ownerKind: String) throws {
+        let fixture = makeKIRDirectLoweringFixture()
+        let kind: SymbolKind = ownerKind == "object" ? .object : ownerKind == "class" ? .class : .annotationClass
+        let ownerID = defineSemanticSymbol(in: fixture, kind: kind, fqName: ["Owner"])
+        let owner = try #require(fixture.symbols.symbol(ownerID))
+        let equals = defineSemanticSymbol(in: fixture, kind: .function, fqName: ["Owner", "equals"], flags: [.synthetic])
+        let module = KIRModule(files: [], arena: fixture.kirArena)
+        let pass = DataEnumSealedSynthesisPass()
+        func synthesize(objectRoute: Bool, existing: Set<SymbolID>) {
+            if objectRoute {
+                pass.appendSyntheticDataObjectEqualsIfNeeded(
+                    owner: owner, existingSymbol: equals, module: module, sema: fixture.sema,
+                    existingFunctionSymbols: existing, interner: fixture.interner
+                )
+            } else {
+                pass.appendSyntheticDataClassEqualsIfNeeded(
+                    owner: owner, properties: [], existingSymbol: equals, module: module,
+                    sema: fixture.sema, existingFunctionSymbols: existing, interner: fixture.interner
+                )
+            }
+        }
+        synthesize(objectRoute: ownerKind != "object", existing: [])
+        synthesize(objectRoute: ownerKind == "object", existing: [equals])
+        #expect(module.arena.function(for: equals) == nil)
+        synthesize(objectRoute: ownerKind == "object", existing: [])
+        let function = try #require(module.arena.function(for: equals))
+        let signature = try #require(fixture.symbols.functionSignature(for: equals))
+        try #require(function.params.count == 2)
+        #expect(signature.receiverType == function.params[0].type)
+        #expect(signature.valueParameterSymbols == [function.params[1].symbol])
+        #expect(signature.parameterTypes == [fixture.types.nullableAnyType])
+        #expect(signature.returnType == fixture.types.booleanType && function.returnType == signature.returnType)
+        let calls = kirCalls(in: function.body)
+        func runtime(_ operation: String) -> InternedString {
+            LoweringTestRuntime.callee(operation, interner: fixture.interner)
+        }
+        if ownerKind == "annotation" {
+            #expect(calls.contains { $0.callee == runtime("op_is") })
+            #expect(!calls.contains { $0.callee == runtime("op_eq") })
+        } else {
+            let equal = try #require(calls.first { $0.callee == runtime("op_eq") })
+            try #require(equal.arguments.count == 2)
+            #expect(module.arena.expr(equal.arguments[0]) == .symbolRef(function.params[0].symbol))
+            #expect(module.arena.expr(equal.arguments[1]) == .symbolRef(function.params[1].symbol))
+            #expect(!equal.canThrow && equal.thrownResult == nil)
+            let result = try #require(equal.result)
+            #expect(module.arena.exprType(result) == fixture.types.booleanType)
+            #expect(function.body.last == .returnValue(result))
+        }
+    }
+
     @Test
     func dataClassArrayMemberPlanSelectsExactOverloadAndAnnotationRoute() throws {
         let array = SymbolID(rawValue: 10)
