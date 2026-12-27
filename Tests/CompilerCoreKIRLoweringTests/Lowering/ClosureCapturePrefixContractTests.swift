@@ -87,6 +87,87 @@ struct CoroutineCapturePrefixTests {
     }
 }
 
+extension CoroutineCapturePrefixTests {
+    @Test(arguments: ["dispatcher", "scope", "runBlocking", "produce", "channel"], [false, true])
+    func argumentBearingLauncherKeepsItsRouteChannels(route: String, canThrow: Bool) throws {
+        let fixture = makeKIRDirectLoweringFixture()
+        let arena = fixture.kirArena
+        let type = fixture.types.intType
+        let caller = defineSemanticSymbol(in: fixture, kind: .function, fqName: ["caller"])
+        let blockSymbol = defineSemanticSymbol(in: fixture, kind: .function, fqName: ["block"])
+        let count = route == "produce" || route == "channel" ? 3 : 2
+        let params = (0..<count).map { index in
+            KIRParameter(symbol: defineSemanticSymbol(in: fixture, kind: .valueParameter,
+                                                      fqName: ["block", "param\(index)"]), type: type)
+        }
+        let first = arena.appendExpr(.intLiteral(41), type: type), second = arena.appendExpr(.intLiteral(82), type: type)
+        let extra = arena.appendExpr(.intLiteral(19), type: type)
+        let block = arena.appendExpr(.symbolRef(blockSymbol))
+        let result = arena.appendTemporary(type: type), thrown = arena.appendTemporary(type: fixture.types.nullableAnyType)
+        func runtime(_ operation: String) -> InternedString {
+            LoweringTestRuntime.callee(operation, interner: fixture.interner)
+        }
+        let source: InternedString, operation: String
+        let arguments: [KIRExprID]
+        switch route {
+        case "dispatcher":
+            source = fixture.interner.intern("launch"); operation = "kxmini_launch_with_dispatcher_and_cont"
+            arguments = [extra, block, first, second]
+        case "scope":
+            source = runtime("coroutine_scope_launch"); operation = "coroutine_scope_launch_with_cont"
+            arguments = [extra, block, first, second]
+        case "runBlocking":
+            source = fixture.interner.intern("runBlocking"); operation = "kxmini_run_blocking_with_cont"
+            arguments = [block, first, second]
+        case "produce":
+            source = fixture.interner.intern("produce"); operation = "kxmini_produce_with_cont"
+            arguments = [block, first, second]
+        default:
+            source = runtime("produce_launch"); operation = "produce_launch_with_cont"
+            arguments = [extra, block, first, second]
+            arena.callableValueInfoByExprID[block] = KIRCallableValueInfo(
+                symbol: blockSymbol, callee: fixture.interner.intern("block"),
+                captureArguments: [first, second], hasClosureParam: true
+            )
+        }
+        let child = KIRFunction(symbol: blockSymbol, name: fixture.interner.intern("block"), params: params,
+                                returnType: fixture.types.unitType, body: [.returnUnit], isSuspend: true, isInline: false)
+        let main = KIRFunction(symbol: caller, name: fixture.interner.intern("caller"), params: [], returnType: type,
+                               body: [.call(callee: source, arguments: arguments, result: result,
+                                            canThrow: canThrow, thrownResult: thrown), .returnValue(result)],
+                               isSuspend: false, isInline: false)
+        let ids = [main, child].map { arena.appendDecl(.function($0)) }
+        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: ids)], arena: arena)
+        let ctx = makeKIRContext(moduleName: "LauncherRouteChannels", interner: fixture.interner, sema: fixture.sema)
+        try CoroutineLoweringPass().run(module: module, ctx: ctx)
+        #expect(!ctx.diagnostics.hasError)
+        let lowered = try #require(arena.function(for: caller))
+        let calls = kirCalls(in: lowered.body)
+        let launch = try #require(calls.first { $0.callee == runtime(operation) })
+        let factory = try #require(calls.first { $0.callee == runtime("coroutine_continuation_new") })
+        let continuation = try #require(factory.result)
+        let slots = calls.filter { $0.callee == runtime("coroutine_launcher_arg_set") }
+        try #require(slots.allSatisfy { $0.arguments.count == 3 })
+        let expectedSlots = route == "channel" ? [first, second, extra] : [first, second]
+        #expect(slots.map { $0.arguments[2] } == expectedSlots)
+        let firstSlot = route == "produce" ? 1 : 0
+        #expect(slots.map { arena.expr($0.arguments[1]) } == expectedSlots.indices.map { .intLiteral(Int64($0 + firstSlot)) })
+        #expect(slots.allSatisfy { $0.arguments[0] == continuation && factory.index < $0.index && $0.index < launch.index })
+        let leading = route == "scope" || route == "channel"
+        try #require(launch.arguments.count == (leading || route == "dispatcher" ? 3 : 2))
+        #expect(launch.arguments[leading ? 2 : 1] == continuation)
+        if leading { #expect(launch.arguments[0] == extra) }
+        if route == "dispatcher" { #expect(launch.arguments[2] == extra) }
+        let entry = launch.arguments[leading ? 1 : 0]
+        #expect(lowered.body[..<launch.index].contains { instruction in
+            guard case let .constValue(target, .symbolRef(_)) = instruction else { return false }
+            return target == entry
+        })
+        #expect(launch.result == result && launch.canThrow == (canThrow || route == "runBlocking"))
+        #expect(launch.thrownResult == (route == "dispatcher" ? nil : thrown))
+    }
+}
+
 #if canImport(Testing)
 @Suite
 struct LambdaClosureCapturePrefixTests {
