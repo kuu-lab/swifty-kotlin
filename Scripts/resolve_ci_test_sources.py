@@ -363,14 +363,30 @@ def resolve(
         locations = [target_path] if declared_sources is None else [
             target_path / p for p in declared_sources
         ]
+        def excluded_path(path):
+            return any(p == path or p in path.parents for p in excluded)
+
+        def fail_discovery(error):
+            raise error
+
         files = set()
         for location in locations:
-            files.update(location.rglob("*.swift") if location.is_dir() else [location])
+            if excluded_path(location):
+                continue
+            if not location.is_dir():
+                files.add(location)
+                continue
+            # Path.rglob can silently omit unreadable subdirectories.
+            # Only eligible source directories need to be enumerated.
+            for directory, dirnames, filenames in os.walk(location, onerror=fail_discovery):
+                directory = Path(directory)
+                dirnames[:] = [name for name in dirnames if not excluded_path(directory / name)]
+                files.update(directory / name for name in filenames if name.endswith(".swift"))
         sources = {}
         scan_source = source_cache.scan if source_cache is not None else scan
         for path in sorted(files):
             if (path.suffix == ".swift" and path.is_file()
-                    and not any(p == path or p in path.parents for p in excluded)):
+                    and not excluded_path(path)):
                 sources[path] = scan_source(path.read_text(encoding="utf-8"))
         selected = {path for path, src in sources.items() if not src.has_test}
         suites = defaultdict(set)
