@@ -887,6 +887,8 @@ struct ComparatorOverloadResolutionTests {
         let source = """
         fun main() {
             compareValuesBy("a", "bb") { it.length }
+            val cmp = naturalOrder<Int>()
+            compareValuesBy("a", "bb", cmp) { it.length }
         }
         """
         let ctx = try semaContext(from: source, includeStdlib: true)
@@ -897,24 +899,30 @@ struct ComparatorOverloadResolutionTests {
         let sema = try #require(ctx.sema)
         let ast = try #require(ctx.ast)
         let names = KnownCompilerNames(interner: ctx.interner)
-        let callID = try #require(firstExprID(in: ast, path: ctx.inputPath(), ctx: ctx) { _, expr in
+        let callIDs = allExprIDs(in: ast, path: ctx.inputPath(), ctx: ctx) { _, expr in
             guard case let .call(callee, _, _, _) = expr,
                   case let .nameRef(name, _) = ast.arena.expr(callee)
             else { return false }
             return name == names.compareValuesBy
-        })
-        let binding = try #require(sema.bindings.callBinding(for: callID))
-        #expect(binding.substitutedTypeArguments == [sema.types.stringType])
-
-        guard case let .call(_, _, args, _) = ast.arena.expr(callID),
-              let selector = args.last?.expr,
-              let selectorType = sema.bindings.exprType(for: selector),
-              case let .functionType(functionType) = sema.types.kind(of: selectorType)
-        else {
-            Issue.record("Expected the trailing selector to have an inferred function type")
-            return
         }
-        #expect(functionType.params == [sema.types.stringType])
+        #expect(callIDs.count == 2)
+        for callID in callIDs {
+            let binding = try #require(sema.bindings.callBinding(for: callID))
+            guard case let .call(_, _, args, _) = ast.arena.expr(callID),
+                  let selector = args.last?.expr,
+                  let selectorType = sema.bindings.exprType(for: selector),
+                  case let .functionType(functionType) = sema.types.kind(of: selectorType)
+            else {
+                Issue.record("Expected the trailing selector to have an inferred function type")
+                return
+            }
+            #expect(functionType.params == [sema.types.stringType])
+            #expect(binding.substitutedTypeArguments == (args.count == 4
+                ? [sema.types.stringType, sema.types.intType] : [sema.types.stringType]))
+            #expect(binding.parameterMapping == (args.count == 4
+                ? [0: 0, 1: 1, 2: 2, 3: 3] : [0: 0, 1: 1, 2: 2]))
+            #expect(sema.bindings.exprType(for: callID) == sema.types.intType)
+        }
     }
 
     @Test func testCompareByDescendingGetsContextFromGenericConstructorArgument() throws {
