@@ -148,12 +148,12 @@ final class MemberLowerer {
             // slot, corrupting adjacent globals (including the delegate storage).
             let hasExplicitBackingField = propertyDecl.explicitBackingField != nil
             let isAbstractProperty = sema.symbols.symbol(symbol)?.flags.contains(.abstractType) == true
+            let isDelegateProperty = propertyDecl.delegateExpression != nil
             let isGetterOnlyComputed = propertyDecl.getter != nil
                 && propertyDecl.setter == nil
                 && propertyDecl.initializer == nil
-                && propertyDecl.delegateExpression == nil
+                && !isDelegateProperty
                 && !hasExplicitBackingField
-            let isDelegateProperty = propertyDecl.delegateExpression != nil
 
             if !isInterfaceContext, !isAbstractProperty, !isGetterOnlyComputed, !isDelegateProperty {
                 let kirID = arena.appendDecl(.global(KIRGlobal(symbol: symbol, type: propType)))
@@ -209,7 +209,6 @@ final class MemberLowerer {
             // it a vtable slot, so no call site ever looks for this accessor.
             let hasCustomGetterBody = (propertyDecl.getter?.body).map { $0 != .unit } ?? false
             let hasCustomSetterBody = (propertyDecl.setter?.body).map { $0 != .unit } ?? false
-            let hasDelegate = propertyDecl.delegateExpression != nil
             let propFlags = sema.symbols.symbol(symbol)?.flags
             let needsVirtualAccessor = propFlags.map {
                 $0.contains(.overrideMember) || $0.contains(.openType) || $0.contains(.abstractType)
@@ -223,7 +222,7 @@ final class MemberLowerer {
             } else {
                 (getter: false, setter: false)
             }
-            if !hasCustomGetterBody, !hasDelegate,
+            if !hasCustomGetterBody, !isDelegateProperty,
                let ownerSymbol = sema.symbols.parentSymbol(for: symbol)
             {
                 let isExternalLinked = sema.symbols.externalLinkName(for: symbol).map { !$0.isEmpty } ?? false
@@ -247,7 +246,7 @@ final class MemberLowerer {
                     )
                 }
             }
-            if !hasCustomSetterBody, !hasDelegate,
+            if !hasCustomSetterBody, !isDelegateProperty,
                propFlags?.contains(.mutable) == true,
                let ownerSymbol = sema.symbols.parentSymbol(for: symbol)
             {
@@ -273,7 +272,7 @@ final class MemberLowerer {
                 }
             }
 
-            if !isInterfaceContext, propertyDecl.delegateExpression != nil {
+            if !isInterfaceContext, isDelegateProperty {
                 let delegateStorageSymbol: SymbolID
                 if let existingStorage = sema.symbols.delegateStorageSymbol(for: symbol) {
                     delegateStorageSymbol = existingStorage
@@ -683,8 +682,6 @@ final class MemberLowerer {
             allDecls.append(stubID)
         }
         allDecls.append(contentsOf: driver.ctx.drainGeneratedCallableDecls())
-        driver.ctx.clearImplicitReceiver()
-        driver.ctx.setCurrentFunctionSymbol(nil)
     }
 
     func lowerDelegateAccessor(
