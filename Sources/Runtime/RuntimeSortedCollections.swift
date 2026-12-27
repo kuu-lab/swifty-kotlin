@@ -777,92 +777,59 @@ public func kk_sorted_map_higher_key(
     runtimeSortedMapNavigation(mapRaw, key, lowerSide: false, strict: true, outThrown: outThrown)
 }
 
-@_cdecl("__kk_sorted_map_first_entry")
-public func kk_sorted_map_first_entry(
-    _ mapRaw: Int, _ outThrown: UnsafeMutablePointer<Int>? = nil
+private func runtimeSortedMapEntry(
+    _ mapRaw: Int, first: Bool, removing: Bool, outThrown: UnsafeMutablePointer<Int>?
 ) -> Int {
     if let outThrown {
         return runtimeThrowingBridge(outThrown, defaultOnFailure: runtimeNullSentinelInt) {
-            guard let map = runtimeMapBox(from: mapRaw), let entry = try map.navigationEntries().first else {
-                return runtimeNullSentinelInt
+            guard let map = runtimeMapBox(from: mapRaw) else { return runtimeNullSentinelInt }
+            let entry: (RuntimeValue, RuntimeValue)?
+            if removing {
+                entry = try map.pollNavigationEntry(first: first)
+            } else {
+                let entries = try map.navigationEntries()
+                entry = first ? entries.first : entries.last
             }
+            guard let entry else { return runtimeNullSentinelInt }
             return runtimeMapEntryNew(key: entry.0.legacyRawValue, value: entry.1.legacyRawValue)
         }
     }
     guard let map = runtimeMapBox(from: mapRaw),
-          let key = map.keys.first,
+          let key = first ? map.keys.first : map.keys.last,
           let index = map.index(ofRawKey: key),
           let value = map.rawValue(at: index) else {
         return runtimeNullSentinelInt
     }
+    if removing { _ = map.remove(key: key) }
     return runtimeMapEntryNew(key: key, value: value)
+}
+
+@_cdecl("__kk_sorted_map_first_entry")
+public func kk_sorted_map_first_entry(
+    _ mapRaw: Int, _ outThrown: UnsafeMutablePointer<Int>? = nil
+) -> Int {
+    runtimeSortedMapEntry(mapRaw, first: true, removing: false, outThrown: outThrown)
 }
 
 @_cdecl("__kk_sorted_map_last_entry")
 public func kk_sorted_map_last_entry(
     _ mapRaw: Int, _ outThrown: UnsafeMutablePointer<Int>? = nil
 ) -> Int {
-    if let outThrown {
-        return runtimeThrowingBridge(outThrown, defaultOnFailure: runtimeNullSentinelInt) {
-            guard let map = runtimeMapBox(from: mapRaw), let entry = try map.navigationEntries().last else {
-                return runtimeNullSentinelInt
-            }
-            return runtimeMapEntryNew(key: entry.0.legacyRawValue, value: entry.1.legacyRawValue)
-        }
-    }
-    guard let map = runtimeMapBox(from: mapRaw),
-          let key = map.keys.last,
-          let index = map.index(ofRawKey: key),
-          let value = map.rawValue(at: index) else {
-        return runtimeNullSentinelInt
-    }
-    return runtimeMapEntryNew(key: key, value: value)
+    runtimeSortedMapEntry(mapRaw, first: false, removing: false, outThrown: outThrown)
 }
 
 @_cdecl("__kk_sorted_map_poll_first_entry")
 public func kk_sorted_map_poll_first_entry(
     _ mapRaw: Int, _ outThrown: UnsafeMutablePointer<Int>? = nil
 ) -> Int {
-    if let outThrown {
-        return runtimeThrowingBridge(outThrown, defaultOnFailure: runtimeNullSentinelInt) {
-            guard let map = runtimeMapBox(from: mapRaw),
-                  let entry = try map.pollNavigationEntry(first: true) else {
-                return runtimeNullSentinelInt
-            }
-            return runtimeMapEntryNew(key: entry.0.legacyRawValue, value: entry.1.legacyRawValue)
-        }
-    }
-    guard let map = runtimeMapBox(from: mapRaw),
-          let key = map.keys.first,
-          let index = map.index(ofRawKey: key),
-          let value = map.rawValue(at: index) else {
-        return runtimeNullSentinelInt
-    }
-    _ = map.remove(key: key)
-    return runtimeMapEntryNew(key: key, value: value)
+    runtimeSortedMapEntry(mapRaw, first: true, removing: true, outThrown: outThrown)
 }
 
 @_cdecl("__kk_sorted_map_poll_last_entry")
 public func kk_sorted_map_poll_last_entry(
     _ mapRaw: Int, _ outThrown: UnsafeMutablePointer<Int>? = nil
 ) -> Int {
-    if let outThrown {
-        return runtimeThrowingBridge(outThrown, defaultOnFailure: runtimeNullSentinelInt) {
-            guard let map = runtimeMapBox(from: mapRaw),
-                  let entry = try map.pollNavigationEntry(first: false) else {
-                return runtimeNullSentinelInt
-            }
-            return runtimeMapEntryNew(key: entry.0.legacyRawValue, value: entry.1.legacyRawValue)
-        }
-    }
-    guard let map = runtimeMapBox(from: mapRaw),
-          let key = map.keys.last,
-          let index = map.index(ofRawKey: key),
-          let value = map.rawValue(at: index) else {
-        return runtimeNullSentinelInt
-    }
-    _ = map.remove(key: key)
-    return runtimeMapEntryNew(key: key, value: value)
+    runtimeSortedMapEntry(mapRaw, first: false, removing: true, outThrown: outThrown)
 }
 
 @_cdecl("__kk_sorted_map_descending")
