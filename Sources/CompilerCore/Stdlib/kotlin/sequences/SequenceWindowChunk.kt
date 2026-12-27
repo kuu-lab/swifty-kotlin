@@ -378,7 +378,6 @@ public fun <T, R> Sequence<T>.zip(other: Sequence<R>): Sequence<Pair<T, R>> {
             override fun hasNext(): Boolean = left.hasNext() && right.hasNext()
 
             override fun next(): Pair<T, R> {
-                if (!hasNext()) throw NoSuchElementException()
                 return Pair(left.next(), right.next())
             }
         }
@@ -395,7 +394,6 @@ public fun <T, R, V> Sequence<T>.zip(other: Sequence<R>, transform: (T, R) -> V)
             override fun hasNext(): Boolean = left.hasNext() && right.hasNext()
 
             override fun next(): V {
-                if (!hasNext()) throw NoSuchElementException()
                 return transform(left.next(), right.next())
             }
         }
