@@ -14,9 +14,15 @@ extension JVMClasspathIndex {
 
     var glanceActivityAction: (ordinary: JVMForeignMethod, defaults: JVMForeignMethod)? {
         guard let facade = classes[Self.glanceFacade], facade.hasKotlinMetadata else { return nil }
-        let scan = requireLeanResult(LeanParser.glanceActivityActionTargetScan(
+        let scan = requireLeanResult(LeanJVMGlanceActivityTargets.scan(
             ordinaryMethods: facade.methods,
-            defaultArgumentMethods: facade.defaultArgumentMethods
+            defaultArgumentMethods: facade.defaultArgumentMethods,
+            ordinaryOwner: \.owner,
+            ordinaryName: \.name,
+            ordinaryDescriptor: \.descriptor,
+            ordinaryIsStatic: \.isStatic,
+            defaultName: \.name,
+            defaultDescriptor: \.descriptor
         ))
         guard let selection = scan.complete else { return nil }
         return (facade.methods[selection.ordinary], facade.defaultArgumentMethods[selection.defaults])
