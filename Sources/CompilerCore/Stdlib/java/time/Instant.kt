@@ -67,8 +67,11 @@ public class Instant private constructor(
         public fun ofEpochSecond(epochSecond: Long): Instant = ofEpochSecond(epochSecond, 0L)
 
         public fun ofEpochSecond(epochSecond: Long, nanoAdjustment: Long): Instant {
-            val normalizedSeconds = epochSecond + javaTimeFloorDiv(nanoAdjustment, javaTimeNanosPerSecond)
+            val normalizedSeconds = java.lang.Math.addExact(epochSecond, javaTimeFloorDiv(nanoAdjustment, javaTimeNanosPerSecond))
             val normalizedNano = javaTimeFloorMod(nanoAdjustment, javaTimeNanosPerSecond).toInt()
+            if (normalizedSeconds < -31_557_014_167_219_200L || normalizedSeconds > 31_556_889_864_403_199L) {
+                throw DateTimeException("Instant exceeds minimum or maximum instant")
+            }
             return Instant(normalizedSeconds, normalizedNano)
         }
 
