@@ -634,7 +634,7 @@ extension LeanParser {
         case notEntity
     }
 
-    static func decodeXMLEntity(_ scalars: [UInt32], start: Int = 0) -> XMLEntityDecision? {
+    static func decodeXMLEntity(_ scalars: [UInt32], start: Int) -> XMLEntityDecision? {
         guard start >= 0, start <= scalars.count else { return nil }
         guard let result = runScan(XMLEntityInput(
             scalars: scalars.map(UInt64.init),
@@ -653,10 +653,6 @@ extension LeanParser {
         default:
             return .notEntity
         }
-    }
-
-    static func decodeXMLEntity(_ scalars: UnsafeBufferPointer<UInt32>, start: Int) -> XMLEntityDecision? {
-        decodeXMLEntity(Array(scalars), start: start)
     }
 }
 
