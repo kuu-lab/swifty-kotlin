@@ -5,6 +5,22 @@ import Testing
 @testable import CompilerTestSupport
 
 @Suite struct ImplicitReceiverMemberScopeFallbackTests {
+    @Test func outerExtensionGroupingPreservesFirstReceiverAndDuplicateSymbols() {
+        let a = TypeID(rawValue: 42)
+        let b = TypeID(rawValue: 7)
+        let c = TypeID(rawValue: 19)
+        let one = SymbolID(rawValue: 11)
+        let two = SymbolID(rawValue: 12)
+        let three = SymbolID(rawValue: 13)
+        #expect(CallTypeChecker.groupOuterExtensionCandidates([]).isEmpty)
+        let groups = CallTypeChecker.groupOuterExtensionCandidates([
+            (one, a), (two, b), (three, a), (one, c),
+            (one, a), (one, b), (three, c),
+        ])
+        #expect(groups.map(\.receiverType) == [a, b, c])
+        #expect(groups.map(\.symbols) == [[one, three, one], [two, one], [one, three]])
+    }
+
     private func makeIsolatedContext(_ source: String) -> CompilationContext {
         makeIsolatedContext([source])
     }
