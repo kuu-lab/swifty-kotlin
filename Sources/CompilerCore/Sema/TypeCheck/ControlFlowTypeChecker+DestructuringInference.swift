@@ -319,13 +319,9 @@ extension ControlFlowTypeChecker {
             bindEntry(name, index: index, componentType: componentType, sourceName: "component\(componentIndex)()")
         }
 
-        var newLabelStack = ctx.loopLabelStack
-        if let label = ctx.ast.arena.loopLabel(for: id) {
-            newLabelStack.append(label)
-        }
-        let loopFlowScope = LoopControlFlowInferenceScope(label: ctx.ast.arena.loopLabel(for: id))
-        var loopFlowScopes = ctx.loopFlowScopes
-        loopFlowScopes.append(loopFlowScope)
+        let (newLabelStack, loopFlowScopes, _) = loopEntryStacks(
+            label: ctx.ast.arena.loopLabel(for: id), ctx: ctx
+        )
         _ = driver.inferExpr(
             bodyExpr,
             ctx: ctx.copying(
