@@ -946,14 +946,15 @@ extension CallTypeChecker {
                 continue
             }
             let typeVarBySymbol = sema.types.makeTypeVarBySymbol(signature.typeParameterSymbols)
+            func parameterIndex(at index: Int) -> Int? {
+                guard let mapped = parameterIndexForCallArgument(
+                    at: index, label: args[index].label, in: signature, sema: sema
+                ), mapped < signature.parameterTypes.count else { return nil }
+                return mapped
+            }
             var knownArgumentTypes: [Int: TypeID] = [:]
             for (index, type) in argTypes.enumerated() where !deferredIndices.contains(index) {
-                guard let parameterIndex = parameterIndexForCallArgument(
-                    at: index,
-                    label: args[index].label,
-                    in: signature,
-                    sema: sema
-                ), parameterIndex < signature.parameterTypes.count else {
+                guard let parameterIndex = parameterIndex(at: index) else {
                     continue
                 }
                 knownArgumentTypes[parameterIndex] = type
@@ -967,12 +968,7 @@ extension CallTypeChecker {
                 implicitReceiverType: implicitReceiverType
             )
             for (index, evidence) in nestedEvidence {
-                guard let parameterIndex = parameterIndexForCallArgument(
-                    at: index,
-                    label: args[index].label,
-                    in: signature,
-                    sema: sema
-                ), parameterIndex < signature.parameterTypes.count else {
+                guard let parameterIndex = parameterIndex(at: index) else {
                     continue
                 }
                 let evidenceConstraints = ctx.resolver.decomposeSubtypeConstraint(
@@ -1008,13 +1004,7 @@ extension CallTypeChecker {
             var retryArgTypes = argTypes
             var reinferredIndices: [Int] = []
             for index in deferredIndices {
-                guard let parameterIndex = parameterIndexForCallArgument(
-                    at: index,
-                    label: args[index].label,
-                    in: signature,
-                    sema: sema
-                ), parameterIndex < signature.parameterTypes.count
-                else {
+                guard let parameterIndex = parameterIndex(at: index) else {
                     continue
                 }
                 let expectedArgumentType = deferredArgumentExpectedType(
