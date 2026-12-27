@@ -3,6 +3,59 @@
 import Testing
 
 @Suite
+struct MemberCallBoundaryClassificationTests {
+    @Test
+    func primitiveInvUsesOnlyTheEightIntegralKindsAndHonorsNullableReceiverPolicy() {
+        let fixture = makeKIRDirectLoweringFixture()
+        let integers: [PrimitiveType] = [.int, .long, .uint, .ulong, .ubyte, .ushort, .byte, .short]
+        let primitives = integers + [.boolean, .char, .float, .double]
+        let nullabilities: [Nullability] = [.nonNull, .nullable, .platformType]
+        for primitive in primitives {
+            for nullability in nullabilities {
+                let type = fixture.types.make(.primitive(primitive, nullability))
+                let expr = appendTypedExpr(.nameRef(fixture.interner.intern("value"), makeRange()), type: type, fixture: fixture)
+                for nullableAllowed in [false, true] {
+                    let expected = integers.contains(primitive) && (nullableAllowed || nullability == .nonNull)
+                    #expect(fixture.driver.callLowerer.shouldLowerPrimitiveInv(
+                        receiverExpr: expr, sema: fixture.sema, nullableReceiverAllowed: nullableAllowed
+                    ) == expected)
+                }
+            }
+        }
+        let otherTypes: [TypeID?] = [nil, fixture.types.anyType, fixture.types.stringType, fixture.types.unitType]
+        for type in otherTypes {
+            let expr = appendTypedExpr(.nameRef(fixture.interner.intern("other"), makeRange()), type: type, fixture: fixture)
+            for nullableAllowed in [false, true] {
+                #expect(!fixture.driver.callLowerer.shouldLowerPrimitiveInv(
+                    receiverExpr: expr, sema: fixture.sema, nullableReceiverAllowed: nullableAllowed
+                ))
+            }
+        }
+    }
+
+    @Test
+    func missingChosenMemberStillEmitsTheOrdinaryUnboundCall() throws {
+        let fixture = makeKIRDirectLoweringFixture()
+        let receiverExpr = appendTypedExpr(
+            .nameRef(fixture.interner.intern("receiver"), makeRange()), type: fixture.types.anyType, fixture: fixture
+        )
+        let receiver = fixture.kirArena.appendTemporary(type: fixture.types.anyType)
+        let result = fixture.kirArena.appendTemporary(type: fixture.types.intType)
+        let callee = fixture.interner.intern("fixtureMember")
+        var instructions: [KIRInstruction] = []
+        fixture.driver.callLowerer.emitMemberCallInstruction(
+            normalized: NormalizedCallResult(arguments: [], defaultMask: 0),
+            callBinding: nil, chosenCallee: nil, calleeName: callee,
+            receiver: MemberCallReceiver(expr: receiverExpr, loweredID: receiver), result: result,
+            isSuperCall: false, qualifiedSuperType: nil, sema: fixture.sema, arena: fixture.kirArena,
+            interner: fixture.interner, instructions: &instructions, arguments: [receiver],
+            unboundCompatibilityCallee: callee
+        )
+        #expect(instructions == [.call(callee: callee, arguments: [receiver], result: result, canThrow: false)])
+    }
+}
+
+@Suite
 struct ExecutableEntryPointSignaturePlannerTests {
     private func mode(
         for source: String,

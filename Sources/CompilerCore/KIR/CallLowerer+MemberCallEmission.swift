@@ -386,19 +386,15 @@ extension CallLowerer {
         sema: SemaModule,
         nullableReceiverAllowed: Bool
     ) -> Bool {
-        let intType = sema.types.make(.primitive(.int, .nonNull))
-        let longType = sema.types.make(.primitive(.long, .nonNull))
-        let uintType = sema.types.make(.primitive(.uint, .nonNull))
-        let ulongType = sema.types.make(.primitive(.ulong, .nonNull))
-        let ubyteType = sema.types.make(.primitive(.ubyte, .nonNull))
-        let ushortType = sema.types.make(.primitive(.ushort, .nonNull))
-        let byteType = sema.types.byteType
-        let shortType = sema.types.shortType
         var receiverType = sema.bindings.exprTypes[receiverExpr] ?? sema.types.anyType
         if nullableReceiverAllowed {
             receiverType = sema.types.makeNonNullable(receiverType)
         }
-        return receiverType == intType || receiverType == longType || receiverType == uintType || receiverType == ulongType || receiverType == ubyteType || receiverType == ushortType || receiverType == byteType || receiverType == shortType
+        guard case let .primitive(primitive, .nonNull) = sema.types.kind(of: receiverType) else { return false }
+        switch primitive {
+        case .int, .long, .uint, .ulong, .ubyte, .ushort, .byte, .short: return true
+        default: return false
+        }
     }
 
     func isNumericPrimitiveOperand(_ exprID: ExprID, sema: SemaModule) -> Bool {
@@ -1289,30 +1285,27 @@ extension CallLowerer {
                 isBroadcastChannelReceiverType($0, sema: sema, interner: interner)
             } == true
             && chosenCallee.map { isChannelRuntimeBridgeCallee($0, sema: sema) } == true
-        if (loweredCallee == calleeName && !isRuntimeBridgedCallee)
-            || usesBroadcastChannelVirtualBridge
-            || usesRuntimeSetContains
-            || listIteratorInheritedDispatch
-            || isImportedLibraryLink
-            || chosenCallee.map({ isClockRuntimeVirtualBridge($0, sema: sema) }) == true
-            || chosenCallee.map({
-                isIteratorRuntimeVirtualBridge(
-                    $0,
-                    receiverTypeID: receiver.type(in: sema),
-                    sema: sema,
-                    interner: interner
-                )
-            }) == true
-            || chosenCallee.map({
-                isRuntimeBoxedCollectionVirtualBridge(
-                    $0,
-                    receiverTypeID: receiver.type(in: sema),
-                    sema: sema,
-                    interner: interner
-                )
-            }) == true
-            || usesClassReceiverListGetRuntimeBridge
-            || chosenCallee.map({ isJavaIOStreamVirtualBridge($0, sema: sema, interner: interner) }) == true,
+        if let chosenCallee,
+           (loweredCallee == calleeName && !isRuntimeBridgedCallee)
+           || usesBroadcastChannelVirtualBridge
+           || usesRuntimeSetContains
+           || listIteratorInheritedDispatch
+           || isImportedLibraryLink
+           || isClockRuntimeVirtualBridge(chosenCallee, sema: sema)
+           || isIteratorRuntimeVirtualBridge(
+               chosenCallee,
+               receiverTypeID: receiver.type(in: sema),
+               sema: sema,
+               interner: interner
+           )
+           || isRuntimeBoxedCollectionVirtualBridge(
+               chosenCallee,
+               receiverTypeID: receiver.type(in: sema),
+               sema: sema,
+               interner: interner
+           )
+           || usesClassReceiverListGetRuntimeBridge
+           || isJavaIOStreamVirtualBridge(chosenCallee, sema: sema, interner: interner),
            let inst = tryEmitVirtualDispatch(
                chosenCallee: chosenCallee, calleeName: loweredCallee,
                receiverExpr: memberExtensionDispatchReceiver == nil && receiver.typeOverride == nil ? receiver.expr : nil,
@@ -1321,7 +1314,7 @@ extension CallLowerer {
                result: result, sema: sema, arena: arena, interner: interner
            )
         {
-            if let probeEndLabel = emitFloatingPointRangeMemberProbe(
+            let probeEndLabel = emitFloatingPointRangeMemberProbe(
                 chosenCallee: chosenCallee,
                 receiverID: memberExtensionDispatchReceiver ?? receiver.loweredID,
                 sourceReceiverID: receiver.loweredID,
@@ -1331,12 +1324,9 @@ extension CallLowerer {
                 arena: arena,
                 interner: interner,
                 instructions: &instructions
-            ) {
-                instructions.append(inst)
-                instructions.append(.label(probeEndLabel))
-            } else {
-                instructions.append(inst)
-            }
+            )
+            instructions.append(inst)
+            if let probeEndLabel { instructions.append(.label(probeEndLabel)) }
             return
         }
         var callArguments = finalArguments
@@ -1712,7 +1702,7 @@ extension CallLowerer {
             return nil
         }
 
-        if calleeName == knownNames.windowed,
+        if calleeName == knownNames.windowed || calleeName == knownNames.chunked,
            let chosenCallee, sema.symbols.isSourceBackedSymbol(chosenCallee),
            !sema.symbols.isSyntheticStubSymbol(chosenCallee)
         {
@@ -1743,13 +1733,6 @@ extension CallLowerer {
                sema: sema,
                interner: interner
            )
-        {
-            return nil
-        }
-
-        if calleeName == knownNames.chunked,
-           let chosenCallee, sema.symbols.isSourceBackedSymbol(chosenCallee),
-           !sema.symbols.isSyntheticStubSymbol(chosenCallee)
         {
             return nil
         }
