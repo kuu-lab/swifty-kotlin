@@ -593,6 +593,7 @@ extension WasmCodegenTests {
         let selector = SymbolID(rawValue: 2)
         let comparison = SymbolID(rawValue: 3)
         let freezeDuringComparison = SymbolID(rawValue: 4)
+        let throwDuringSelection = SymbolID(rawValue: 5)
         let closureParam = KIRParameter(symbol: SymbolID(rawValue: 10), type: TypeID(rawValue: 0))
         let firstParam = KIRParameter(symbol: SymbolID(rawValue: 11), type: TypeID(rawValue: 0))
         let secondParam = KIRParameter(symbol: SymbolID(rawValue: 12), type: TypeID(rawValue: 0))
@@ -613,6 +614,18 @@ extension WasmCodegenTests {
                       arguments: [arena.appendExpr(.symbolRef(closureParam.symbol))], result: nil, canThrow: false),
                 .call(callee: interner.intern("kk_op_sub"), arguments: [first, second], result: difference, canThrow: false),
                 .returnValue(difference),
+            ]
+        )
+        let selectionError = arena.appendExpr(.unit)
+        let throwingSelector = makeFunction(
+            symbol: throwDuringSelection, name: "throwingSelector",
+            params: [closureParam, firstParam], body: [
+                .call(callee: interner.intern("__kk_illegal_state_exception_new"),
+                      arguments: [], result: selectionError, canThrow: false),
+                .call(callee: interner.intern("__kk_mutable_list_add"),
+                      arguments: [arena.appendExpr(.symbolRef(closureParam.symbol)), selectionError],
+                      result: nil, canThrow: false),
+                .rethrow(value: selectionError),
             ]
         )
         var body: [KIRInstruction] = []
@@ -679,16 +692,32 @@ extension WasmCodegenTests {
         _ = call("__kk_wasm_stable_sort_by_comparison", [changingView, freezingComparator], thrown: reentrantThrown)
         printInt(call("kk_op_is", [reentrantThrown, unsupported]))
         printInt(call("__kk_list_get", [changingRoot, zero]))
+
+        for descending in [zero, one] {
+            let log = call("__kk_array_list_of", [call("kk_array_new", [zero]), zero])
+            let target = call("__kk_array_list_of", [call("kk_array_new", [zero]), zero])
+            _ = call("__kk_mutable_list_add", [target, integer(20)])
+            _ = call("__kk_mutable_list_add", [target, integer(10)])
+            let callback = call("kk_function_create_1", [arena.appendExpr(.symbolRef(throwDuringSelection)), log])
+            let thrown = arena.appendExpr(.unit)
+            _ = call("__kk_wasm_stable_sort_by_selector", [target, callback, descending], thrown: thrown)
+            printInt(call("__kk_list_size", [log]))
+            printInt(call("kk_op_eq", [thrown, call("__kk_list_get", [log, zero])]))
+            printInt(call("kk_op_is", [thrown, token("kotlin.IllegalStateException")]))
+            printInt(call("__kk_list_get", [target, zero]))
+            printInt(call("__kk_list_get", [target, one]))
+        }
         body.append(.returnUnit)
 
-        let declarations = [makeFunction(symbol: main, name: "main", params: [], body: body), identity, compare, freezeAndCompare]
+        let declarations = [makeFunction(symbol: main, name: "main", params: [], body: body), identity, compare, freezeAndCompare, throwingSelector]
             .map { arena.appendDecl(.function($0)) }
         let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: declarations)], arena: arena)
         let wasm = try emit(module, entry: main)
         let output = try runUnderNode(wasm)
         let result = try #require(output)
         #expect(result.status == 0, Comment(rawValue: result.stderr))
-        #expect(result.stdout == String(repeating: "10\n1\n20\n1\n1\n", count: modes.count) + "1\n20\n")
+        #expect(result.stdout == String(repeating: "10\n1\n20\n1\n1\n", count: modes.count) + "1\n20\n" +
+                String(repeating: "1\n1\n1\n20\n10\n", count: 2))
     }
 
 
