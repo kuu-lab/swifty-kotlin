@@ -69,8 +69,9 @@ def read_phases(path):
 
 def load(path, parallel):
     receipt = json.loads(path.read_text())
-    check(receipt["schema"] == 1 and receipt["mode"] == "stdlib-producer"
-          and receipt["success"] is True and receipt["exit_code"] == 0
+    check(type(receipt["schema"]) is int and receipt["schema"] == 1
+          and receipt["mode"] == "stdlib-producer"
+          and receipt["success"] is True and type(receipt["exit_code"]) is int and receipt["exit_code"] == 0
           and receipt["artifact_present"] is True and receipt["phase_summary_present"] is True
           and receipt["phase_timing"] is True, "not a successful timed Native producer")
     check(receipt["frontend_jobs_mode"] == "explicit" and receipt["incremental"] is False,
@@ -114,10 +115,12 @@ def load(path, parallel):
     check(receipt["codegen_parallel"] is parallel, "expected serial baseline then parallel candidate")
     if parallel:
         check(type(cap) is int and cap > 1
+              and type(receipt["codegen_jobs_effective"]) is int
               and receipt["codegen_jobs_effective"] == min(jobs, cap),
               "expected an explicit parallel worker cap greater than one")
     else:
-        check(cap is None and receipt.get("codegen_jobs_effective", 1) == 1,
+        check(cap is None and type(receipt.get("codegen_jobs_effective", 1)) is int
+              and receipt.get("codegen_jobs_effective", 1) == 1,
               "baseline must be uncapped serial Codegen")
     argv = [provenance["compiler"]["path"], "--no-incremental",
             "-" + receipt["opt"], "-Xfrontend", f"jobs={jobs}",
