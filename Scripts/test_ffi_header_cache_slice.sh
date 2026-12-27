@@ -7,6 +7,7 @@ python3 -B - "$REPO_ROOT/Scripts/lean_bindings/FFIHeader.py" <<'PY'
 import importlib.util
 from pathlib import Path
 import sys
+import subprocess
 from tempfile import TemporaryDirectory
 
 spec = importlib.util.spec_from_file_location("ffi_header", sys.argv[1])
@@ -62,10 +63,59 @@ extern uint8_t kswiftk_lean_flag(void);
 uint64_t kswiftk_lean_call(void) { return 0; }
 """)
     if module.prototypes(ir) != {
-        "kswiftk_lean_real": ("lean_object *", ["lean_object *", "uint64_t"]),
+        "kswiftk_lean_real": ("lean_obj_res", ["lean_obj_arg", "uint64_t"]),
         "kswiftk_lean_flag": ("uint8_t", []),
     }:
         raise SystemExit("FFI prototype discovery changed on mixed IR")
+    # The four ownership aliases must survive generation. Raw-pointer
+    # declarations refine to the explicit ownership aliases in either order.
+    annotated = (
+        "LEAN_EXPORT lean_obj_res kswiftk_lean_owned(lean_obj_arg, b_lean_obj_arg);\n"
+        "extern b_lean_obj_res kswiftk_lean_borrowed(b_lean_obj_arg);\n"
+    )
+    raw = (
+        "extern lean_object *kswiftk_lean_owned(lean_object *, lean_object *);\n"
+        "extern lean_object* kswiftk_lean_borrowed(lean_object*);\n"
+    )
+    expected = {
+        "kswiftk_lean_owned": ("lean_obj_res", ["lean_obj_arg", "b_lean_obj_arg"]),
+        "kswiftk_lean_borrowed": ("b_lean_obj_res", ["b_lean_obj_arg"]),
+    }
+    for left, right in ((raw, annotated), (annotated, raw)):
+        ir.write_text(left + right)
+        assert module.prototypes(ir) == expected
+        other = Path(tmp) / "other.c"
+        out = Path(tmp) / "GeneratedLeanFFI.h"
+        ir.write_text(left)
+        other.write_text(right)
+        command = [sys.executable, sys.argv[1], "--output", str(out), str(ir), str(other)]
+        subprocess.run(command, check=True)
+        assert out.read_text() == module.render(expected)
+        assert "lean_obj_res kswiftk_lean_owned(lean_obj_arg, b_lean_obj_arg);" in out.read_text()
+        assert "b_lean_obj_res kswiftk_lean_borrowed(b_lean_obj_arg);" in out.read_text()
+        key = module.referenced_prototype_key("kswiftk_lean_owned(0, 0)",
+                                              module.generated_prototype_lines(out.read_text()))
+        assert key == "lean_obj_res kswiftk_lean_owned(lean_obj_arg, b_lean_obj_arg);"
+    # Reject conflicting explicit ownership, different ABI types and arity,
+    # within a module and across modules. No truncated header is published.
+    for conflicting in (
+        "lean_obj_res kswiftk_lean_owned(b_lean_obj_arg, b_lean_obj_arg);\n",
+        "lean_obj_res kswiftk_lean_owned(lean_obj_arg, uint64_t);\n",
+        "lean_obj_res kswiftk_lean_owned(lean_obj_arg);\n",
+    ):
+        ir.write_text(annotated + conflicting)
+        try:
+            module.prototypes(ir)
+        except ValueError as error:
+            assert "conflicting prototypes" in str(error)
+        else:
+            raise SystemExit("conflicting in-module declarations accepted")
+        ir.write_text(annotated)
+        other.write_text(conflicting)
+        before = out.read_bytes()
+        result = subprocess.run(command, capture_output=True, text=True)
+        assert result.returncode != 0 and "conflicting prototypes" in result.stderr
+        assert out.read_bytes() == before
     ir.write_text("extern unsupported_type kswiftk_lean_invalid(void);\n")
     try:
         module.prototypes(ir)
