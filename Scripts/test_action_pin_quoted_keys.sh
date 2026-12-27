@@ -15,13 +15,16 @@ jobs:
   smoke:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@$sha
-      - 'uses': 'actions/checkout@$sha' # pinned
-      - "uses": "actions/checkout@$sha"
-      - 'uses': ./.github/actions/local
+      - uses : actions/checkout@$sha
+      - 'uses'  : 'actions/checkout@$sha' # pinned
+      - "uses" : "actions/checkout@$sha"
+      - 'uses' : ./.github/actions/local
+        with:
+          uses-extra : unrelated@text
+          unused_uses : unrelated@text
       - name: "uses: descriptive text only"
         run: echo hello
-      # - "uses": actions/checkout@v4
+      # - "uses" : actions/checkout@v4
 YAML
 cat > "$action" <<YAML
 name: local
@@ -29,31 +32,33 @@ description: local example
 runs:
   using: composite
   steps:
-    - "uses": 'actions/checkout@$sha'
+    - "uses" : 'actions/checkout@$sha'
 YAML
 check
 echo 'PASS pinned plain/quoted keys and local action'
 for key in "uses" "'uses'" '"uses"'; do
+  for spacing in "" " " "  "; do
     cat > "$workflow" <<YAML
 name: pin check
 jobs:
   smoke:
     runs-on: ubuntu-latest
     steps:
-      - $key: actions/checkout@v4
+      - $key$spacing: actions/checkout@v4
 YAML
     if check > "$tmp/rejected.log" 2>&1; then
-        echo "FAIL accepted unpinned $key mapping key" >&2
+        echo "FAIL accepted unpinned $key$spacing mapping key" >&2
         exit 1
     fi
     grep -Fq '.github/workflows/pins.yml:6: remote uses must end in a full 40-character commit SHA: actions/checkout@v4' "$tmp/rejected.log"
+  done
 done
 # Non-list job-level reusable workflow mapping and composite action mapping.
 cat > "$workflow" <<'YAML'
 name: pin check
 jobs:
   smoke:
-    'uses': example/repo/.github/workflows/build.yml@main
+    'uses'  : example/repo/.github/workflows/build.yml@main
 YAML
 cat > "$action" <<'YAML'
 name: local
@@ -61,7 +66,7 @@ description: local example
 runs:
   using: composite
   steps:
-    - "uses": actions/checkout@v4
+    - "uses" : actions/checkout@v4
 YAML
 if check > "$tmp/rejected.log" 2>&1; then
     echo 'FAIL accepted unpinned reusable/composite action' >&2
