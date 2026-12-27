@@ -71,6 +71,47 @@ struct StringTemplateLoweringLeanTests {
         #expect(body.contains(.returnValue(accumulator)))
     }
 
+    @Test func binaryConcatNormalizesRightBeforeLeftAndKeepsArgumentOrder() throws {
+        let fixture = makeKIRDirectLoweringFixture()
+        let range = makeRange()
+        let nullableString = fixture.types.makeNullable(fixture.types.stringType)
+        let leftSymbol = defineSemanticSymbol(in: fixture, kind: .local, fqName: ["left"])
+        let rightSymbol = defineSemanticSymbol(in: fixture, kind: .local, fqName: ["right"])
+        let leftValue = fixture.kirArena.appendTemporary(type: nullableString)
+        let rightValue = fixture.kirArena.appendTemporary(type: nullableString)
+        fixture.driver.ctx.setLocalValue(leftValue, for: leftSymbol)
+        fixture.driver.ctx.setLocalValue(rightValue, for: rightSymbol)
+        let lhs = appendTypedExpr(.nameRef(fixture.interner.intern("left"), range), type: nullableString, fixture: fixture)
+        let rhs = appendTypedExpr(.nameRef(fixture.interner.intern("right"), range), type: nullableString, fixture: fixture)
+        fixture.bindings.bindIdentifier(lhs, symbol: leftSymbol)
+        fixture.bindings.bindIdentifier(rhs, symbol: rightSymbol)
+        let expr = appendTypedExpr(
+            .binary(op: .add, lhs: lhs, rhs: rhs, range: range),
+            type: fixture.types.stringType, fixture: fixture
+        )
+        var body = KIRLoweringEmitContext()
+        let result = fixture.driver.callLowerer.lowerBinaryExpr(
+            expr, op: .add, lhs: lhs, rhs: rhs, shared: fixture.makeShared(), emit: &body
+        )
+        let checked = body.instructions.compactMap { instruction -> KIRExprID? in
+            guard case let .jumpIfNotNull(value, _) = instruction else { return nil }
+            return value
+        }
+        #expect(checked == [rightValue, leftValue])
+        var conversions: [KIRExprID: KIRExprID] = [:]
+        for instruction in body.instructions {
+            if case let .copy(from, to) = instruction, from == leftValue || from == rightValue {
+                conversions[from] = to
+            }
+        }
+        let left = try #require(conversions[leftValue])
+        let right = try #require(conversions[rightValue])
+        let call = try #require(kirCalls(in: body.instructions).last)
+        #expect(call.arguments == [left, right])
+        #expect(call.result == result)
+        #expect(!call.canThrow)
+    }
+
     @Test func usesLoweredOperandTypeWhenSemaTypeIsMissing() throws {
         let source = """
         fun render(value: String): String = "${7}$value"
