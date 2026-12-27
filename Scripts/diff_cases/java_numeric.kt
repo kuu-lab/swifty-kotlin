@@ -48,6 +48,19 @@ private fun caseJavaUtilRandomMembers() {
     println(Random(42).nextInt(5, 10))
 }
 
+private fun caseBigIntegerDivisionTrialProducts() {
+    for (text in listOf("0", "5", "100000000000000000000001", "-100000000000000000000001", "987654321987654321")) {
+        val value = java.math.BigInteger(text)
+        for (divisorText in listOf("7", "-7", "1000000000000")) {
+            val divisor = java.math.BigInteger(divisorText)
+            val combined = value.divideAndRemainder(divisor)
+            println("${value.divide(divisor)}:${value.remainder(divisor)}:${combined[0]}:${combined[1]}")
+        }
+    }
+    try { println(java.math.BigInteger.ONE.divide(java.math.BigInteger.ZERO)) }
+    catch (e: ArithmeticException) { println(e.message) }
+}
+
 private fun caseMathExternalBridge() {
     println(Math.scalb(1.5, 3) == 12.0)
     println(Math.scalb(1.5f, 3) == 12.0f)
@@ -75,6 +88,8 @@ fun main() {
     caseJavaLangWrapperStaticSurface()
     println("[JavaUtilRandomMembers]")
     caseJavaUtilRandomMembers()
+    println("[big_integer_division_trial_products]")
+    caseBigIntegerDivisionTrialProducts()
     println("[java_math_external_bridge]")
     caseMathExternalBridge()
     println("[java_math_star_import]")
