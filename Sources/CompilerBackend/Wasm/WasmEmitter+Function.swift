@@ -35,24 +35,16 @@ final class WasmFunctionEmission {
             intervals = planned
             assignLocals()
             try emitStructuredBody()
-        } catch let error as WasmEmitterError {
-            switch error {
-            case .nonLaminarControlFlow:
-                intervals.removeAll()
-                activeStack.removeAll()
-                code = WasmCode()
-                localIndexByExpr.removeAll()
-                paramLocalBySymbol.removeAll()
-                assignLocals(allowLocalReuse: false)
-                // Coroutine resume dispatch can enter a loop body from outside its structured block.
-                let programCounterLocal = nextLocal
-                nextLocal += 1
-                try emitDispatcherBody(programCounterLocal: programCounterLocal)
-            case .leanBranchDepthUnavailable, .leanVirtualCallPlanUnavailable:
-                throw error
-            }
-        } catch {
-            throw error
+        } catch WasmEmitterError.nonLaminarControlFlow(_) {
+            intervals.removeAll()
+            activeStack.removeAll()
+            code = WasmCode()
+            localIndexByExpr.removeAll()
+            assignLocals(allowLocalReuse: false)
+            // Coroutine resume dispatch can enter a loop body from outside its structured block.
+            let programCounterLocal = nextLocal
+            nextLocal += 1
+            try emitDispatcherBody(programCounterLocal: programCounterLocal)
         }
 
         var body = WasmCode()
@@ -261,7 +253,6 @@ final class WasmFunctionEmission {
         var safeArrayUses: [KIRExprID: Int] = [:]
         boxedEnumArrayResults.removeAll(keepingCapacity: true)
         for (pos, instruction) in function.body.enumerated() {
-            var isControlFlowBoundary = false
             switch instruction {
             case let .constValue(result, _),
                  let .loadGlobal(result, _):
@@ -313,20 +304,17 @@ final class WasmFunctionEmission {
             case let .jumpIfEqual(lhs, rhs, _):
                 recordUse(lhs, at: pos)
                 recordUse(rhs, at: pos)
-                isControlFlowBoundary = true
+                boundaries.append(pos)
             case let .jumpIfNotNull(value, _):
                 recordUse(value, at: pos)
-                isControlFlowBoundary = true
+                boundaries.append(pos)
             case .label, .jump:
-                isControlFlowBoundary = true
+                boundaries.append(pos)
             case .nop, .beginBlock, .endBlock, .returnUnit,
                  .beginNonLocalReturnScope, .endNonLocalReturnScope,
                  .beginFinallyCleanup, .endFinallyCleanup,
                  .beginFinallyGuard, .endFinallyGuard:
                 break
-            }
-            if isControlFlowBoundary {
-                boundaries.append(pos)
             }
         }
 
