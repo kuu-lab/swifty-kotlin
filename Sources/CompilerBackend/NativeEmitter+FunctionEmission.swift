@@ -830,17 +830,10 @@ extension NativeEmitter.FunctionEmissionContext {
                     }
                     emitGCGlobalStore(symbol: targetSymbol, pointer: globalPtr, value: copySource)
                 } else {
-                    if stringAggregateBridge.isStringAggregateType(fromType), !stringAggregateBridge.isStringAggregateType(toType) {
-                        copySource = stringAggregateBridge.bridgeStringAggregateToRuntimeRaw(
-                            copySource,
-                            suffix: "copy_\(instructionIndex)"
-                        ) ?? copySource
-                    } else if !stringAggregateBridge.isStringAggregateType(fromType), stringAggregateBridge.isStringAggregateType(toType) {
-                        copySource = stringAggregateBridge.bridgeRuntimeRawToStringAggregate(
-                            copySource,
-                            suffix: "copy_\(instructionIndex)"
-                        ) ?? copySource
-                    }
+                    copySource = coerceStringValueForType(
+                        copySource, from: fromType, to: toType,
+                        suffix: "copy_\(instructionIndex)"
+                    )
                     if let alloca = copyTargetAllocas[to.rawValue] {
                         _ = bindings.buildStore(builder, value: copySource, pointer: alloca)
                         emitGCShadowSet(to, value: copySource)
@@ -929,20 +922,7 @@ extension NativeEmitter.FunctionEmissionContext {
                 emitGCFrameExit(handoff: nil, returnValue: zeroReturnValue)
 
             case let .returnValue(value):
-                let resolvedReturnValue = resolveValue(value)
-                let returnValue: LLVMCAPIBindings.LLVMValueRef = if returnsRawStringRuntimeCallback {
-                    stringAggregateBridge.bridgeStringAggregateToRuntimeRaw(
-                        resolvedReturnValue,
-                        suffix: "return_\(instructionIndex)"
-                    ) ?? resolvedReturnValue
-                } else {
-                    coerceStringValueForType(
-                        resolvedReturnValue,
-                        from: module.arena.exprType(value),
-                        to: function.returnType,
-                        suffix: "return_\(instructionIndex)"
-                    )
-                }
+                let returnValue = valueForReturn(value, label: "return", instructionIndex: instructionIndex)
                 emitGCFrameExit(handoff: returnValue, result: returnValue, returnValue: returnValue)
 
             case .resumeNonLocalReturn:
@@ -952,20 +932,7 @@ extension NativeEmitter.FunctionEmissionContext {
             case let .nonLocalReturn(value, _):
                 assertionFailure("nonLocalReturn reached codegen -- InlineLoweringPass should have converted it")
                 if let value {
-                    let resolvedReturnValue = resolveValue(value)
-                    let returnValue: LLVMCAPIBindings.LLVMValueRef = if returnsRawStringRuntimeCallback {
-                        stringAggregateBridge.bridgeStringAggregateToRuntimeRaw(
-                            resolvedReturnValue,
-                            suffix: "nonlocal_return_\(instructionIndex)"
-                        ) ?? resolvedReturnValue
-                    } else {
-                        coerceStringValueForType(
-                            resolvedReturnValue,
-                            from: module.arena.exprType(value),
-                            to: function.returnType,
-                            suffix: "nonlocal_return_\(instructionIndex)"
-                        )
-                    }
+                    let returnValue = valueForReturn(value, label: "nonlocal_return", instructionIndex: instructionIndex)
                     emitGCFrameExit(handoff: returnValue, result: returnValue, returnValue: returnValue)
                 } else {
                     emitGCFrameExit(handoff: nil, returnValue: zeroReturnValue)
