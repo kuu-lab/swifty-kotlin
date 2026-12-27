@@ -117,6 +117,49 @@ struct JVMStdlibCatalogTests {
         }
     }
 
+    @Test(arguments: [false, true])
+    func sortedOrderHelpersHaveOneProducerAndConsumerOwner(stdlib: Bool) throws {
+        let path = "kotlin/collections/IterableSortedOrder.kt"
+        let manifest = try JVMStdlibCatalog.manifest()
+        #expect(manifest.commonSources.filter { $0 == path }.count == 1)
+        let declaration = try #require(manifest.declarations.first {
+            $0.virtualPath == "<kswiftk-jvm>/iterable-sorted-order-common.kt"
+        })
+        #expect(manifest.declarations.filter { $0.path == path }.count == 1)
+        #expect(declaration.path == path)
+        #expect(declaration.commonSource == true)
+        #expect(declaration.excludeFromStdlibBuild)
+        #expect(declaration.consumerIdentifiers == nil)
+        #expect(declaration.runtimeFacade == "kotlin/collections/CollectionsKt")
+        let facades = try manifest.producerCommonSourceFacades()
+        #expect(facades[path] == declaration.runtimeFacade)
+
+        let options = CompilerOptions(
+            moduleName: "Catalog", inputs: stdlib ? [] : ["main.kt"], outputPath: "probe.jar",
+            emit: .jvmJar, target: .hostDefault(), stdlibOnly: stdlib
+        )
+        let context = CompilationContext(
+            options: options, sourceManager: SourceManager(),
+            diagnostics: DiagnosticEngine(), interner: StringInterner()
+        )
+        try JVMPreparationPhase().run(context)
+        #expect(!context.diagnostics.hasError)
+        let paths = context.sourceManager.fileIDs().map { context.sourceManager.path(of: $0) }
+        #expect(paths.filter { $0 == declaration.virtualPath }.count == (stdlib ? 0 : 1))
+        #expect(paths.filter { $0.hasSuffix("/Stdlib/" + path) }.count == (stdlib ? 1 : 0))
+        let owner = try #require(context.sourceManager.fileIDs().first {
+            let sourcePath = context.sourceManager.path(of: $0)
+            return stdlib ? sourcePath.hasSuffix("/Stdlib/" + path) : sourcePath == declaration.virtualPath
+        })
+        if stdlib {
+            #expect(context.jvmStdlibProducerFacades[owner] == declaration.runtimeFacade)
+            #expect(!context.jvmStdlibDeclarationFiles.contains(owner))
+        } else {
+            #expect(context.jvmStdlibDeclarationFiles.contains(owner))
+            #expect(!context.jvmConsumerEmittedStdlibFiles.contains(owner))
+        }
+    }
+
     @Test
     func charDigitConversionsUseTheirPackagedSourceAndRuntimeFacade() throws {
         let manifest = try JVMStdlibCatalog.manifest()

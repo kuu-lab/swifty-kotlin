@@ -8,8 +8,9 @@ import sys
 
 ROOT = Path(__file__).resolve().parent.parent
 GITHUB_DIR = ROOT / ".github"
-# YAML plain and literally single-/double-quoted mapping keys are equivalent.
-USES_LINE = re.compile(r"""^\s*(?:-\s*)?(?:uses|'uses'|"uses"):\s*(.*?)\s*(?:#.*)?$""")
+# YAML plain and literally single-/double-quoted mapping keys are equivalent;
+# literal ASCII separation spaces before the mapping colon are also valid.
+USES_LINE = re.compile(r"""^\s*(?:-\s*)?(?:uses|'uses'|"uses")[ ]*:\s*(.*?)\s*(?:#.*)?$""")
 FULL_SHA = re.compile(r"^[0-9a-fA-F]{40}$")
 
 

@@ -613,6 +613,12 @@ run_jvm_m22_own_runtime() {
     return 1
   fi
   facade="${package:+$package.}HelloKt"
+  # This argument must identify exactly one runtime JAR, not be split
+  # into unrelated Java classpath entries.
+  if [[ "$JVM_STDLIB" == *:* ]]; then
+    echo "FAIL $file (ambiguous M22 self-hosted runtime classpath)"
+    return 1
+  fi
   cp "$file" "$dir/hello.kt" || return 1
   jvm_compile_leg "$file" "M22 official producer compilation" "$dir/reference-compile" \
       "$KOTLINC" "$dir/hello.kt" -cp "$official" -d "$dir/consumer.jar" || return 1
@@ -995,7 +1001,14 @@ run_case() {
       return 1
     fi
     stdout_diff=0
-    diff -u "$dir/reference.normalized" "$dir/candidate.normalized" >"$dir/stdout.diff" || stdout_diff=$?
+    if {
+      diff -u "$dir/reference.normalized" "$dir/candidate.normalized" || stdout_diff=$?
+    } >"$dir/stdout.diff"; then
+      :
+    else
+      echo "FAIL $file (could not open runtime stdout diff log)"
+      return 1
+    fi
   fi
   if [[ $stdout_diff -eq 0 && $ref_run -eq $expected_exit && $candidate_run -eq $expected_exit ]]; then
     if [[ -n "$xfail_reason" ]]; then echo "XPASS $file ($xfail_reason)"; return 1; fi
