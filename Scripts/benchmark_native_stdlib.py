@@ -86,12 +86,26 @@ def artifact_tree_identity(root):
 def tree_identity(root):
     digest = hashlib.sha256()
     count = 0
-    for path in sorted(root.rglob("*")):
+
+    def ordered_paths():
+        if os.sep != "/":
+            # Preserve Path ordering and framing on other path flavors.
+            for path in sorted(root.rglob("*")):
+                yield path, None
+            return
+        # rglob yields paths with the common lexical root prefix. POSIX
+        # Path ordering compares components, not the joined path string.
+        # Retain only the sorted relative components, not every Path.
+        prefix = len(root.parts)
+        for parts in sorted(path.parts[prefix:] for path in root.rglob("*")):
+            yield root.joinpath(*parts), parts
+
+    for path, parts in ordered_paths():
         if path.is_symlink():
             raise ValueError(f"resource tree contains a symlink: {path}")
         if not path.is_file():
             continue
-        relative = path.relative_to(root).as_posix().encode("utf-8")
+        relative = (path.relative_to(root).as_posix() if parts is None else "/".join(parts)).encode("utf-8")
         digest.update(len(relative).to_bytes(8, "big"))
         digest.update(relative)
         digest.update(bytes.fromhex(file_identity(path)["sha256"]))
