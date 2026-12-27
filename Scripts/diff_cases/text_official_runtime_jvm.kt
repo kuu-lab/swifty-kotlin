@@ -690,6 +690,10 @@ private fun caseStringCompanionFormatSnapshotsSpreadArraysBeforeLaterArguments()
     }
     checkTextOfficial(String.format("%s|%s|%s", *values, mutateAndReturn()), "first|second|tail")
     checkTextOfficial(values.contentToString(), "[mutated, changed]")
+    val localeValues = arrayOf<Any?>("before", 7)
+    println(String.format(java.util.Locale.ROOT, "%s:%d", *localeValues))
+    println(String.format(java.util.Locale.ROOT, "literal"))
+    println(String.format("%s", null as Any?))
 }
 
 class Box {
