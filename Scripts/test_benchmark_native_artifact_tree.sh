@@ -24,6 +24,7 @@ out.mkdir()
     "metadata":"metadata.bin", "inlineKIRDir":"inline-kir", "objects":["out.o"],
     "bundledMemberIndex":"bundled-members.bin", "bitcode":["out.bc"]
 }))
+if os.environ.get("FAKE_EMPTY_MANIFEST") == "1": (out/"manifest.json").write_bytes(b"")
 (out/"metadata.bin").write_bytes(b"metadata")
 (out/"inline-kir/f.kirbin").write_bytes(b"body")
 (out/"bundled-members.bin").write_bytes(b"index")
@@ -60,6 +61,60 @@ echo 'PASS full tree identity and existing manifest-only field'
 cp -R "$tmp/good" "$tmp/copied"
 verify copied
 echo 'PASS byte-identical relocated tree and receipt'
+# The producer never reports a successful nonempty artifact for an empty
+# manifest. A receipt with self-consistent hashes cannot override that rule.
+status=0
+FAKE_EMPTY_MANIFEST=1 benchmark producer-empty || status=$?
+[[ "$status" == 1 ]]
+python3 - "$tmp/producer-empty/receipt.json" <<'PY'
+import json,sys
+with open(sys.argv[1]) as stream:
+    receipt=json.load(stream)
+assert receipt["exit_code"] == 0 and receipt["artifact_present"] is True
+assert receipt["artifact_nonempty"] is False and receipt["success"] is False
+PY
+python3 - "$scripts" "$tmp" <<'PYEMPTY'
+import hashlib
+import json
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+
+scripts, root = map(Path, sys.argv[1:])
+sys.path.insert(0, str(scripts))
+from benchmark_native_stdlib import artifact_tree_identity
+
+def verify(path):
+    return subprocess.run([sys.executable, str(scripts/"verify_native_stdlib_artifact.py"), str(path)],
+                          capture_output=True, text=True, timeout=5)
+
+for folder, filename in (("empty-manifest", "manifest.json"), ("empty-other", "metadata.bin")):
+    shutil.copytree(root/"good", root/folder)
+    path = root/folder/"receipt.json"
+    artifact = path.parent/"KSwiftKStdlib.kklib"
+    (artifact/filename).write_bytes(b"")
+    stale = verify(path)
+    assert stale.returncode == 1 and not stale.stdout, stale
+    assert "artifact tree identity changed or does not match the receipt" in stale.stderr, stale.stderr
+    receipt = json.loads(path.read_text())
+    actual = artifact_tree_identity(artifact)
+    actual["path"] = receipt["artifact_tree_identity"]["path"]
+    receipt["artifact_tree_identity"] = actual
+    receipt["artifact_identity"]["sha256"] = actual["manifest_sha256"]
+    assert receipt["success"] is True and receipt["artifact_nonempty"] is True
+    path.write_text(json.dumps(receipt))
+    checked = verify(path)
+    if filename == "manifest.json":
+        assert actual["manifest_sha256"] == hashlib.sha256(b"").hexdigest()
+        assert checked.returncode == 1 and not checked.stdout, checked
+        assert "artifact manifest is empty" in checked.stderr, checked.stderr
+    else:
+        # This is content-snapshot verification, not metadata schema parsing.
+        assert checked.returncode == 0, checked.stderr
+        assert "Product validation: not-run" in checked.stdout
+PYEMPTY
+echo 'PASS empty manifest rejected despite matching receipt; stale errors and other empty files preserved'
 # Receipt discovery must never block waiting for a writer on a FIFO.
 # Check the CLI directly with a portable bounded child wait.
 python3 - "$scripts/verify_native_stdlib_artifact.py" "$tmp" <<'PYRECEIPT'
