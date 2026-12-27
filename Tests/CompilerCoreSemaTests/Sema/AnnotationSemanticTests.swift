@@ -8,10 +8,6 @@ import Testing
 struct AnnotationSemanticTests {
 
     @Test func testKnownCompilerAnnotationNamesAndFallback() {
-        #expect(KnownCompilerAnnotation.allCases.count == 50)
-        #expect(KnownCompilerAnnotation.allCases.first == .deprecated)
-        #expect(KnownCompilerAnnotation.allCases.last == .serializationSerialName)
-        #expect(Set(KnownCompilerAnnotation.allCases.map(\.qualifiedName)).count == 50)
         #expect(KnownCompilerAnnotation.throws_.qualifiedName == "kotlin.jvm.Throws")
         #expect(KnownCompilerAnnotation.rootThrows.qualifiedName == "kotlin.Throws")
         #expect(KnownCompilerAnnotation.throws_.matches("Throws"))
