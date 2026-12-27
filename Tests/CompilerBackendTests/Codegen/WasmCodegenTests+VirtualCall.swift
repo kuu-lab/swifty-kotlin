@@ -147,6 +147,32 @@ extension WasmCodegenTests {
         body.append(.returnValue(result))
         function(6, "join", params, body)
 
+        // Raw Map renderer has its own iterator and inline Entry rendering path.
+        for (id, name, keyRenders, fails) in [
+            (Int32(16), "mapRenderKeyFails", true, true),
+            (Int32(17), "mapRenderValueFails", false, true),
+            (Int32(18), "mapRenderSuccess", true, false),
+        ] {
+            var mapBody: [KIRInstruction] = [.storeGlobal(value: int(fails ? 5 : 0), symbol: stage)]
+            for global in counts + [firstError, lastError] {
+                mapBody.append(.storeGlobal(value: int(0), symbol: global))
+            }
+            let element = call("kk_object_new", [int(2), int(WasmRuntimeHelpers.stableNominalTypeID("test.Element"))],
+                               &mapBody)
+            let keys = call("kk_array_new", [int(1)], &mapBody)
+            let values = call("kk_array_new", [int(1)], &mapBody)
+            _ = call("kk_array_set", [keys, int(0), keyRenders ? element : int(7)], &mapBody)
+            _ = call("kk_array_set", [values, int(0), element], &mapBody)
+            let map = call("__kk_hash_map_of", [keys, values, int(1)], &mapBody)
+            _ = call("kk_object_register_any_to_string",
+                     [element, arena.appendExpr(.symbolRef(SymbolID(rawValue: 5)))], &mapBody)
+            let error = arena.appendExpr(.unit)
+            let rendered = call("__kk_wasm_map_to_string", [map], &mapBody, thrown: error)
+            mapBody.append(.storeGlobal(value: error, symbol: lastError))
+            mapBody.append(.returnValue(rendered))
+            function(id, name, [], mapBody)
+        }
+
         let maskedThrown = arena.appendExpr(.unit)
         maskedBody.append(.constValue(result: mask, value: .symbolRef(maskParam)))
         let maskedResult = call("__kk_wasm_join_to_string_full", arguments + [mask],
@@ -180,6 +206,25 @@ extension WasmCodegenTests {
             1: [1, 0, 0, 0, 0], 2: [1, 1, 0, 0, 0], 3: [1, 1, 1, 0, 0],
             4: [1, 1, 1, 1, 0], 5: [1, 1, 1, 0, 1], 6: [1, 3, 3, 2, 0],
         };
+        for (const name of ["mapRenderKeyFails", "mapRenderValueFails", "mapRenderSuccess"]) {
+            const e = (await WebAssembly.instantiate(module)).exports;
+            const result = e[name]();
+            if (name === "mapRenderSuccess") {
+                const view = new DataView(e.memory.buffer), p = Number(result);
+                const data = Number(view.getBigInt64(p, true));
+                const length = Number(view.getBigInt64(p + 16, true));
+                assert.equal(new TextDecoder().decode(new Uint8Array(e.memory.buffer, data, length)),
+                             "{rendered=rendered}");
+                assert.equal(e.state4(), 2n);
+                assert.equal(e.state5(), 0n);
+                assert.equal(e.state6(), 0n);
+            } else {
+                assert.equal(result, 0n);
+                assert.equal(e.state4(), 1n);
+                assert.notEqual(e.state5(), 0n);
+                assert.equal(e.state6(), e.state5());
+            }
+        }
         let tested = 0;
         for (const masked of [false, true]) for (const [stage, limit, size, mask] of cases) {
             if (!masked && mask !== 0) continue;
