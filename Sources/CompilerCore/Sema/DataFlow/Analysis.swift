@@ -84,6 +84,14 @@ struct DataFlowState: Equatable {
         }
     }
 
+    mutating func narrow(_ reference: DataFlowReference, to type: TypeID, nullability: Nullability) {
+        let valueFacts = self[reference]?.valueFacts ?? DataFlowValueFacts()
+        self[reference] = VariableFlowState(
+            possibleTypes: [type], nullability: nullability, isStable: true,
+            valueFacts: valueFacts
+        )
+    }
+
     func includingMembers(from locals: LocalBindings) -> DataFlowState {
         var state = self
         state.members = locals.memberFlow
@@ -398,12 +406,7 @@ final class DataFlowAnalyzer {
             currentType
         }
         var variables = base
-        variables[symbol] = VariableFlowState(
-            possibleTypes: [makeTypeNonNullable(effectiveType, types: sema.types)],
-            nullability: .nonNull,
-            isStable: true,
-            valueFacts: base[symbol]?.valueFacts ?? DataFlowValueFacts()
-        )
+        variables.narrow(symbol, to: makeTypeNonNullable(effectiveType, types: sema.types), nullability: .nonNull)
         return variables
     }
 
@@ -502,12 +505,7 @@ final class DataFlowAnalyzer {
             return base
         }
         var variables = base
-        variables[symbol] = VariableFlowState(
-            possibleTypes: [refinedType],
-            nullability: .nonNull,
-            isStable: true,
-            valueFacts: base[symbol]?.valueFacts ?? DataFlowValueFacts()
-        )
+        variables.narrow(symbol, to: refinedType, nullability: .nonNull)
         return variables
     }
 
@@ -531,12 +529,7 @@ final class DataFlowAnalyzer {
             else {
                 continue
             }
-            state[symbol] = VariableFlowState(
-                possibleTypes: [otherType],
-                nullability: sema.types.nullability(of: otherType),
-                isStable: true,
-                valueFacts: state[symbol]?.valueFacts ?? DataFlowValueFacts()
-            )
+            state.narrow(symbol, to: otherType, nullability: sema.types.nullability(of: otherType))
         }
         return state
     }
@@ -935,22 +928,12 @@ final class DataFlowAnalyzer {
 
         var trueVars = base
         if nullStable {
-            trueVars[symbol] = VariableFlowState(
-                possibleTypes: [nullType],
-                nullability: .nullable,
-                isStable: true,
-                valueFacts: base[symbol]?.valueFacts ?? DataFlowValueFacts()
-            )
+            trueVars.narrow(symbol, to: nullType, nullability: .nullable)
             trueVars[symbol]?.valueFacts.possibleValues = [.null]
         }
         var falseVars = base
         if nonNullStable {
-            falseVars[symbol] = VariableFlowState(
-                possibleTypes: [nonNullType],
-                nullability: .nonNull,
-                isStable: true,
-                valueFacts: base[symbol]?.valueFacts ?? DataFlowValueFacts()
-            )
+            falseVars.narrow(symbol, to: nonNullType, nullability: .nonNull)
             if var possibleValues = falseVars[symbol]?.valueFacts.possibleValues {
                 possibleValues.remove(.null)
                 falseVars[symbol]?.valueFacts.possibleValues = possibleValues
@@ -1027,11 +1010,9 @@ final class DataFlowAnalyzer {
             narrowedType = sema.types.make(.intersection(parts + [targetType]))
         }
         var trueVars = base
-        trueVars[symbol] = VariableFlowState(
-            possibleTypes: [narrowedType],
-            nullability: isKnownNonNullForIsCheck(narrowedType, sema: sema) ? .nonNull : targetNullability,
-            isStable: true,
-            valueFacts: base[symbol]?.valueFacts ?? DataFlowValueFacts()
+        trueVars.narrow(
+            symbol, to: narrowedType,
+            nullability: isKnownNonNullForIsCheck(narrowedType, sema: sema) ? .nonNull : targetNullability
         )
         let falseType: TypeID = if let baseState = base[symbol], baseState.possibleTypes.count == 1,
                                    let baseType = baseState.possibleTypes.first
@@ -1041,11 +1022,9 @@ final class DataFlowAnalyzer {
             currentType
         }
         var falseVars = base
-        falseVars[symbol] = VariableFlowState(
-            possibleTypes: [falseType],
-            nullability: base[symbol]?.nullability ?? (makeTypeNonNullable(falseType, types: sema.types) != falseType ? .nullable : .nonNull),
-            isStable: true,
-            valueFacts: base[symbol]?.valueFacts ?? DataFlowValueFacts()
+        falseVars.narrow(
+            symbol, to: falseType,
+            nullability: base[symbol]?.nullability ?? (makeTypeNonNullable(falseType, types: sema.types) != falseType ? .nullable : .nonNull)
         )
         falseVars[symbol]?.valueFacts.excludedTypes.insert(refinedTargetType)
         return ConditionBranch(
@@ -1097,12 +1076,7 @@ final class DataFlowAnalyzer {
             } else {
                 nullType = sema.types.nullableNothingType
             }
-            vars[subjectSymbol] = VariableFlowState(
-                possibleTypes: [nullType],
-                nullability: .nullable,
-                isStable: true,
-                valueFacts: base[subjectSymbol]?.valueFacts ?? DataFlowValueFacts()
-            )
+            vars.narrow(subjectSymbol, to: nullType, nullability: .nullable)
             return vars
         case .nameRef:
             guard let conditionSymbolID = sema.bindings.identifierSymbols[conditionID] else {
@@ -1128,12 +1102,7 @@ final class DataFlowAnalyzer {
             if case .primitive(.boolean, _) = sema.types.kind(of: subjectType) {
                 let narrowed = sema.types.make(.primitive(.boolean, .nonNull))
                 var vars = base
-                vars[subjectSymbol] = VariableFlowState(
-                    possibleTypes: [narrowed],
-                    nullability: .nonNull,
-                    isStable: true,
-                    valueFacts: base[subjectSymbol]?.valueFacts ?? DataFlowValueFacts()
-                )
+                vars.narrow(subjectSymbol, to: narrowed, nullability: .nonNull)
                 return vars
             }
             return base
@@ -1169,10 +1138,7 @@ final class DataFlowAnalyzer {
                 classSymbol: ownerID, args: [], nullability: .nonNull
             )))
             var vars = base
-            vars[subjectSymbol] = VariableFlowState(
-                possibleTypes: [narrowed], nullability: .nonNull, isStable: true,
-                valueFacts: base[subjectSymbol]?.valueFacts ?? DataFlowValueFacts()
-            )
+            vars.narrow(subjectSymbol, to: narrowed, nullability: .nonNull)
             return vars
         case .class, .interface, .object, .enumClass, .annotationClass, .typeAlias:
             guard let subjectNominal = nominalSymbolID(of: subjectType, types: sema.types),
@@ -1185,10 +1151,7 @@ final class DataFlowAnalyzer {
             )))
             let narrowed = refineIsCheckTargetType(rawNarrowed, priorType: subjectType, sema: sema)
             var vars = base
-            vars[subjectSymbol] = VariableFlowState(
-                possibleTypes: [narrowed], nullability: .nonNull, isStable: true,
-                valueFacts: base[subjectSymbol]?.valueFacts ?? DataFlowValueFacts()
-            )
+            vars.narrow(subjectSymbol, to: narrowed, nullability: .nonNull)
             return vars
         default:
             return base
@@ -1228,10 +1191,7 @@ final class DataFlowAnalyzer {
         let narrowed = refineIsCheckTargetType(rawNarrowed, priorType: subjectType, sema: sema)
         let narrowedNullability = sema.types.nullability(of: narrowed)
         var vars = base
-        vars[subjectSymbol] = VariableFlowState(
-            possibleTypes: [narrowed], nullability: narrowedNullability, isStable: true,
-            valueFacts: base[subjectSymbol]?.valueFacts ?? DataFlowValueFacts()
-        )
+        vars.narrow(subjectSymbol, to: narrowed, nullability: narrowedNullability)
         return vars
     }
 
@@ -1264,12 +1224,7 @@ final class DataFlowAnalyzer {
     ) -> DataFlowState {
         let nonNullType = makeTypeNonNullable(subjectType, types: sema.types)
         var vars = base
-        vars[subjectSymbol] = VariableFlowState(
-            possibleTypes: [nonNullType],
-            nullability: .nonNull,
-            isStable: true,
-            valueFacts: base[subjectSymbol]?.valueFacts ?? DataFlowValueFacts()
-        )
+        vars.narrow(subjectSymbol, to: nonNullType, nullability: .nonNull)
         return vars
     }
 
