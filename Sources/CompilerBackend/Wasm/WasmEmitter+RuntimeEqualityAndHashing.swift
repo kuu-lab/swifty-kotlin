@@ -212,6 +212,28 @@ extension WasmRuntimeHelpers {
         code.i64ExtendFromComparison()
         code.op(WasmOpcode.return)
         code.end()
+        // IntRange's nominal gate is already shared by both operands.
+        // Empty ranges of this family compare equal despite their bounds.
+        code.localGet(paL)
+        code.i64Const(Self.stableNominalTypeID("kotlin.ranges.IntRange"))
+        code.op(WasmOpcode.i64Eq)
+        code.openIf()
+        emitIntRangeEmpty(&code, receiver: 0)
+        emitIntRangeEmpty(&code, receiver: 1)
+        code.op(WasmOpcode.i32And)
+        code.openIf()
+        code.i64Const(1)
+        code.op(WasmOpcode.return)
+        code.end()
+        for offset in [Int64(16), 24] {
+            emitLoadAt(&code, baseLocal: 0, byteOffset: offset)
+            emitLoadAt(&code, baseLocal: 1, byteOffset: offset)
+            code.op(WasmOpcode.i64Eq)
+        }
+        code.op(WasmOpcode.i32And)
+        code.i64ExtendFromComparison()
+        code.op(WasmOpcode.return)
+        code.end()
         code.localGet(paL)
         code.i64Const(Self.stableNominalTypeID("kotlin.Double"))
         code.op(WasmOpcode.i64Eq)
@@ -537,6 +559,14 @@ extension WasmRuntimeHelpers {
         code.end()
     }
 
+    // The only IntRange box constructors (rangeTo and rangeUntil)
+    // store signed Int endpoints and a step of exactly one.
+    private static func emitIntRangeEmpty(_ code: inout WasmCode, receiver: Int) {
+        emitLoadAt(&code, baseLocal: receiver, byteOffset: 16)
+        emitLoadAt(&code, baseLocal: receiver, byteOffset: 24)
+        code.op(WasmOpcode.i64GtS)
+    }
+
     private static func emitBoxedFloatingEquality(
         _ code: inout WasmCode,
         isFloat: Bool
@@ -787,6 +817,24 @@ extension WasmRuntimeHelpers {
         code.localGet(hL)
         code.op(WasmOpcode.i32WrapI64)
         code.op(WasmOpcode.i64ExtendI32S)
+        code.op(WasmOpcode.return)
+        code.end()
+        code.localGet(tidL)
+        code.i64Const(Self.stableNominalTypeID("kotlin.ranges.IntRange"))
+        code.op(WasmOpcode.i64Eq)
+        code.openIf()
+        emitIntRangeEmpty(&code, receiver: 0)
+        code.openIf(result: .i64)
+        code.i64Const(-1)
+        code.elseBranch()
+        emitLoadAt(&code, baseLocal: 0, byteOffset: 16)
+        code.i64Const(31)
+        code.op(WasmOpcode.i64Mul)
+        emitLoadAt(&code, baseLocal: 0, byteOffset: 24)
+        code.op(WasmOpcode.i64Add)
+        code.op(WasmOpcode.i32WrapI64)
+        code.op(WasmOpcode.i64ExtendI32S)
+        code.end()
         code.op(WasmOpcode.return)
         code.end()
         code.localGet(tidL)
