@@ -58,6 +58,34 @@ struct ConstantCollectorTests {
         return result
     }
 
+    @Test func constantStringIndexAndGetPreserveUTF16Units() {
+        let fixture = makeKIRDirectLoweringFixture()
+        var evaluator = ConstantCollector()
+        evaluator.canFoldMemberCall = { _ in true }
+        let range = makeRange()
+        let cases: [(String, [UInt32])] = [
+            ("A😀e\u{301}", [65, 0xD83D, 0xDE00, 101, 0x301]),
+            ("", []),
+            ("xyz", [120, 121, 122]),
+        ]
+        for (text, units) in cases {
+            let receiver = fixture.astArena.appendExpr(.stringLiteral(fixture.interner.intern(text), range))
+            let indices = units.indices.map { Int64($0) } + [Int64.min, -1, Int64(units.count), Int64.max]
+            for index in indices {
+                let argument = fixture.astArena.appendExpr(.intLiteral(index, range))
+                let indexed = fixture.astArena.appendExpr(.indexedAccess(receiver: receiver, indices: [argument], range: range))
+                let get = fixture.astArena.appendExpr(.memberCall(
+                    receiver: receiver, callee: fixture.interner.intern("get"), typeArgs: [],
+                    args: [CallArgument(expr: argument)], range: range
+                ))
+                let expected: KIRExprKind? = index >= 0 && index < Int64(units.count)
+                    ? .charLiteral(units[Int(index)]) : nil
+                #expect(evaluator.literalConstantExpr(indexed, ast: fixture.ast, interner: fixture.interner) == expected)
+                #expect(evaluator.literalConstantExpr(get, ast: fixture.ast, interner: fixture.interner) == expected)
+            }
+        }
+    }
+
     @Test func testInlineGetterExtractsIntegerLiteral() {
         let source = "val x: Int\n    get() = 42"
         let result = collector.inlineGetterConstantExpr(propertyName: "x", source: source, interner: interner)
