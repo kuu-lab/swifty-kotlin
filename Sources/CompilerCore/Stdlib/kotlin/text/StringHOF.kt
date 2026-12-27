@@ -652,15 +652,8 @@ public inline fun <S : CharSequence> S.onEachIndexed(action: (index: Int, Char) 
     return this
 }
 
-public inline fun CharSequence.reduce(operation: (acc: Char, Char) -> Char): Char {
-    if (this.length == 0) throw UnsupportedOperationException("Empty char sequence can't be reduced.")
-    var accumulator = this[0]
-    val lastIndex = this.length - 1
-    for (i in 1..lastIndex) {
-        accumulator = operation(accumulator, this[i])
-    }
-    return accumulator
-}
+public inline fun CharSequence.reduce(operation: (acc: Char, Char) -> Char): Char =
+    reduceOrNull(operation) ?: throw UnsupportedOperationException("Empty char sequence can't be reduced.")
 
 public inline fun CharSequence.reduceOrNull(operation: (acc: Char, Char) -> Char): Char? {
     if (this.length == 0) return null
@@ -672,15 +665,8 @@ public inline fun CharSequence.reduceOrNull(operation: (acc: Char, Char) -> Char
     return accumulator
 }
 
-public inline fun CharSequence.reduceIndexed(operation: (index: Int, acc: Char, Char) -> Char): Char {
-    if (this.length == 0) throw UnsupportedOperationException("Empty char sequence can't be reduced.")
-    var accumulator = this[0]
-    val lastIndex = this.length - 1
-    for (i in 1..lastIndex) {
-        accumulator = operation(i, accumulator, this[i])
-    }
-    return accumulator
-}
+public inline fun CharSequence.reduceIndexed(operation: (index: Int, acc: Char, Char) -> Char): Char =
+    reduceIndexedOrNull(operation) ?: throw UnsupportedOperationException("Empty char sequence can't be reduced.")
 
 public inline fun CharSequence.reduceIndexedOrNull(operation: (index: Int, acc: Char, Char) -> Char): Char? {
     if (this.length == 0) return null

@@ -3620,6 +3620,17 @@ private fun caseEdgeStringHOFReduce() {
     }
     println(reduceForwardReturn())
     println(reduceForwardNullableReturn())
+    val codeUnits: CharSequence = "\uD800\u0000\uDC00"
+    println(codeUnits.reduce { _, _ -> '\u0000' }.code)
+    println(codeUnits.reduceOrNull { _, _ -> '\u0000' }?.code)
+    println(codeUnits.reduce { _, value -> value }.code)
+    println(codeUnits.reduceOrNull { _, value -> value }?.code)
+    fun customForwardReturn(): String {
+        val receiver: CharSequence = ForwardText("ab", "abz")
+        receiver.reduce { _, value -> return "reduce:typed:" + value }
+        return "missed"
+    }
+    println(customForwardReturn())
 }
 
 private fun caseEdgeStringHOFTakeDropWhile() {
@@ -5705,6 +5716,17 @@ private fun caseTextReduceOrNull() {
     }
     println(reduceIndexedForwardReturn())
     println(reduceIndexedForwardNullableReturn())
+    val codeUnits: CharSequence = "\uD800\u0000\uDC00"
+    println(codeUnits.reduceIndexed { _, _, _ -> '\u0000' }.code)
+    println(codeUnits.reduceIndexedOrNull { _, _, _ -> '\u0000' }?.code)
+    println(codeUnits.reduceIndexed { _, _, value -> value }.code)
+    println(codeUnits.reduceIndexedOrNull { _, _, value -> value }?.code)
+    fun customIndexedForwardReturn(): String {
+        val receiver: CharSequence = IndexedForwardText("ab", "abz")
+        receiver.reduceIndexed { index, _, value -> return "reduceIndexed:typed:" + index + ":" + value }
+        return "missed"
+    }
+    println(customIndexedForwardReturn())
 }
 
 private fun caseTextIndexOfAnyDefaults() {
