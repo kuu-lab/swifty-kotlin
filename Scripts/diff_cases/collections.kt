@@ -1503,6 +1503,31 @@ private fun case_list_flat_map_non_list_transforms() {
             }
         }
     }
+    fun nonlocalFlatMapDestination(
+        source: List<Int>, dest: BulkAddSet, probe: ForwardFoldDispatchProbe, indexed: Boolean
+    ): String {
+        if (indexed) source.flatMapIndexedTo(dest) { index, value ->
+            probe.calls += "escape-index:$index:$value;"
+            if (value == 2) return "index:$index"
+            listOf(value, value * 10)
+        } else source.flatMapTo(dest) { value ->
+            probe.calls += "escape:$value;"
+            if (value == 2) return "plain:$value"
+            listOf(value, value * 10)
+        }
+        return "miss"
+    }
+    for (indexed in listOf(false, true)) {
+        for (count in listOf(0, 2)) {
+            val probe = ForwardFoldDispatchProbe(count, 0)
+            val dest = BulkAddSet()
+            dest.backing.add(7)
+            println(nonlocalFlatMapDestination(probe, dest, probe, indexed))
+            println(dest.backing.toList())
+            println(dest.calls)
+            println(probe.calls)
+        }
+    }
 }
 
 private fun case_list_null_transform_preserves_zero() {
