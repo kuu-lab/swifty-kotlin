@@ -205,6 +205,27 @@ import Testing
     }
 
     @Test(arguments: [
+        ("fun f(iterator: Iterator<Int>) { for (x in iterator); println(iterator.index) }", true),
+        ("fun f() { var i = 0; while (i++ < 5); println(i) }", true),
+        ("fun f() { for (x in xs); while (true); done() }", true),
+        ("fun f() { while (true) for (x in xs); done() }", true),
+        ("fun f() { for (x in xs) while (true); done() }", true),
+        ("fun f() { do { while (false); } while (false); }", true),
+        ("fun f() { while (ok) work(); for (x in xs) { work() } }", true),
+        ("fun f() { while (); }", false),
+        ("fun f() { while (true; }", false),
+        ("fun f() { for (x in ); }", false),
+        ("fun f() { for (x xs); }", false),
+        ("fun f() { for (x: in xs); }", false),
+    ])
+    func validatesExplicitSemicolonLoopBodies(source: String, accepted: Bool) throws {
+        let context = makeContextFromSource(source, emit: .jvmJar, includeStdlib: false)
+        try LexPhase().run(context)
+        try JVMSourceValidationPhase().run(context)
+        #expect(context.diagnostics.hasError == !accepted, "\(context.diagnostics.diagnostics)")
+    }
+
+    @Test(arguments: [
         // A parameter needs a type after ':'.
         "fun f(x: Any) = when (x) { else -> { s: -> s } }",
         // A lambda signature must be closed by '->'.
