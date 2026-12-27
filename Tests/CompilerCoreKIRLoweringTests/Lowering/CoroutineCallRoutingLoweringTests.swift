@@ -148,6 +148,60 @@ struct CoroutineReachabilityTests {
 
 @Suite
 struct CoroutineScopeAsyncLoweringTests {
+    @Test(arguments: ["coroutine_scope_async", "coroutine_scope_launch_context"], [false, true])
+    func builderHandleConversionPreservesDefaultsAndCaptures(operation: String, hasHandle: Bool) throws {
+        let fixture = makeKIRDirectLoweringFixture()
+        let interner = fixture.interner
+        let builder = defineSemanticSymbol(in: fixture, kind: .function, fqName: ["fixture", "builder"])
+        let link = try loweringRuntimeABI(operation).name
+        fixture.symbols.setExternalLinkName(link, for: builder)
+        let handle = hasHandle ? defineSemanticSymbol(
+            in: fixture, kind: .function, fqName: ["kotlinx", "coroutines", "__kkScopeHandle"]
+        ) : nil
+        let receiver = appendTypedExpr(.intLiteral(0, makeRange()), type: fixture.types.anyType, fixture: fixture)
+        let receiverID = fixture.kirArena.appendTemporary(type: fixture.types.anyType)
+        let context = fixture.kirArena.appendTemporary(type: fixture.types.anyType)
+        let start = fixture.kirArena.appendTemporary(type: fixture.types.intType)
+        let block = fixture.kirArena.appendTemporary(type: fixture.types.anyType)
+        let capture = fixture.kirArena.appendTemporary(type: fixture.types.intType)
+        let lambda = defineSemanticSymbol(in: fixture, kind: .function, fqName: ["fixture", "lambda"])
+        fixture.driver.ctx.registerCallableValue(
+            block, symbol: lambda, callee: interner.intern("lambda"),
+            captureArguments: [capture], hasClosureParam: false
+        )
+        let result = fixture.kirArena.appendTemporary(type: fixture.types.anyType)
+        let arguments = [receiverID, context, start, block]
+        var instructions: [KIRInstruction] = []
+        fixture.driver.callLowerer.emitMemberCallInstruction(
+            normalized: NormalizedCallResult(arguments: arguments, defaultMask: 3),
+            callBinding: nil, chosenCallee: builder, calleeName: interner.intern("builder"),
+            receiver: MemberCallReceiver(expr: receiver, loweredID: receiverID), result: result,
+            isSuperCall: false, qualifiedSuperType: nil,
+            sema: fixture.sema, arena: fixture.kirArena, interner: interner,
+            instructions: &instructions, arguments: arguments
+        )
+        let calls = kirCalls(in: instructions)
+        let builderCall = try #require(calls.last)
+        #expect(builderCall.symbol == builder)
+        #expect(builderCall.callee == interner.intern(link))
+        try #require(builderCall.arguments.count == 5)
+        #expect(Array(builderCall.arguments.suffix(2)) == [block, capture])
+        for index in 1...2 {
+            #expect(fixture.kirArena.expr(builderCall.arguments[index]) == .intLiteral(0))
+        }
+        if let handle {
+            try #require(calls.count == 2)
+            #expect(calls[0].symbol == handle)
+            #expect(calls[0].arguments == [receiverID])
+            #expect(calls[0].canThrow)
+            #expect(calls[0].result == builderCall.arguments[0])
+            #expect(calls[0].index == 2) // Both default zero stores are emitted first.
+        } else {
+            #expect(calls.count == 1)
+            #expect(builderCall.arguments[0] == receiverID)
+        }
+    }
+
     @Test(arguments: ["DEFAULT", "LAZY", "ATOMIC", "UNDISPATCHED"])
     func sourceBuilderUsesReceiverContinuationAndTypedAwait(start: String) throws {
         let source = """
