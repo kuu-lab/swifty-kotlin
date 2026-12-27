@@ -558,7 +558,8 @@ extension NativeEmitter.FunctionEmissionContext {
             && (virtualSourceCallSignature == nil || isThrowableToStringVirtualCall)
             && !virtualItableFlatAggregateResult
         var virtualCallArguments = argumentValues
-        if isRuntimeCallbackRawABIVirtualCall {
+        if isRuntimeCallbackRawABIVirtualCall || shouldBridgeVirtualExternalStringABI {
+            let label = isRuntimeCallbackRawABIVirtualCall ? "virtual_callback_arg" : "virtual_arg"
             virtualCallArguments = zip(argumentValues, argumentTypes).enumerated().map { index, pair in
                 let (argumentValue, argumentType) = pair
                 guard stringAggregateBridge.isStringAggregateType(argumentType) else {
@@ -566,18 +567,7 @@ extension NativeEmitter.FunctionEmissionContext {
                 }
                 return stringAggregateBridge.bridgeStringAggregateToRuntimeRaw(
                     argumentValue,
-                    suffix: "\(instructionIndex)_virtual_callback_arg\(index)"
-                ) ?? argumentValue
-            }
-        } else if shouldBridgeVirtualExternalStringABI {
-            virtualCallArguments = zip(argumentValues, argumentTypes).enumerated().map { index, pair in
-                let (argumentValue, argumentType) = pair
-                guard stringAggregateBridge.isStringAggregateType(argumentType) else {
-                    return argumentValue
-                }
-                return stringAggregateBridge.bridgeStringAggregateToRuntimeRaw(
-                    argumentValue,
-                    suffix: "\(instructionIndex)_virtual_arg\(index)"
+                    suffix: "\(instructionIndex)_\(label)\(index)"
                 ) ?? argumentValue
             }
         } else if isInternalCall,
@@ -950,24 +940,15 @@ extension NativeEmitter.FunctionEmissionContext {
         // inside this block. `storeResult` writes the result's copy-slot
         // alloca, keeping downstream `resolveValue` loads path-safe.
         let mergedValue: LLVMCAPIBindings.LLVMValueRef
-        if isThrowableMessageVirtualGetter,
+        if isThrowableMessageVirtualGetter || isAnyToStringRawABISlot,
            let result,
            let vCallValue
         {
+            let label = isThrowableMessageVirtualGetter ? "virtual_throwable_message" : "virtual_any_toString"
             mergedValue = isStringAggregateExpr(result)
                 ? stringAggregateBridge.bridgeRuntimeRawToStringAggregate(
                     vCallValue,
-                    suffix: "\(instructionIndex)_virtual_throwable_message"
-                ) ?? vCallValue
-                : vCallValue
-        } else if isAnyToStringRawABISlot,
-           let result,
-           let vCallValue
-        {
-            mergedValue = isStringAggregateExpr(result)
-                ? stringAggregateBridge.bridgeRuntimeRawToStringAggregate(
-                    vCallValue,
-                    suffix: "\(instructionIndex)_virtual_any_toString"
+                    suffix: "\(instructionIndex)_\(label)"
                 ) ?? vCallValue
                 : vCallValue
         } else if isRuntimeCallbackRawABIVirtualCall,
