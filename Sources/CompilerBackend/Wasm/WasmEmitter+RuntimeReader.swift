@@ -41,7 +41,7 @@ extension WasmRuntimeHelpers {
 
     private static func emitReaderAppendInt(_ code: inout WasmCode, ctx: WasmModuleContext, local: Int) {
         code.localGet(local)
-        code.i64Const(1)
+        code.i64Const(14) // raw signed Int, not an erased heap reference
         emitHelperCall(&code, ctx: ctx, "kk_any_to_string", 2)
         emitHelperCall(&code, ctx: ctx, "__kk_string_concat_flat", 2)
     }
