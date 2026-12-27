@@ -21,17 +21,9 @@ extension JVMFunctionBuilder {
             }
         ))
         for (index, argument) in args.enumerated() {
-            guard mappingPlan.rows.indices.contains(index) else {
-                throw fail("Unsupported JVM annotation constructor argument mapping.", id)
-            }
-            let parameter: Int
-            switch mappingPlan.rows[index] {
-            case let .valid(mapped):
-                parameter = mapped
-            case .invalid:
-                throw fail("Unsupported JVM annotation constructor argument mapping.", id)
-            }
-            guard parameterSymbols.indices.contains(parameter), let symbol = parameterSymbols[parameter] else {
+            guard mappingPlan.rows.indices.contains(index),
+                  case let .valid(parameter) = mappingPlan.rows[index],
+                  parameterSymbols.indices.contains(parameter), let symbol = parameterSymbols[parameter] else {
                 throw fail("Unsupported JVM annotation constructor argument mapping.", id)
             }
             let name = try constant(.string(context.interner.resolve(symbol.name)), .string)
