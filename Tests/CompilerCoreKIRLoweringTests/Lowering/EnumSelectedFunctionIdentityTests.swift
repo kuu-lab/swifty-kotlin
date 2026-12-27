@@ -5,6 +5,48 @@ import Testing
 @Suite
 struct EnumSelectedFunctionIdentityTests {
     @Test
+    func synthesisPreservesExistingHelperAndNominalDeclarationOrder() throws {
+        let (sema, symbols, types, interner) = makeSemaModule()
+        let arena = KIRArena()
+        func nominal(_ name: String, flags: SymbolFlags) -> SymbolID {
+            let id = interner.intern(name)
+            return symbols.define(kind: .class, name: id, fqName: [id], declSite: nil,
+                                  visibility: .public, flags: flags)
+        }
+        let zulu = nominal("Zulu", flags: [.sealedType])
+        let alpha = nominal("Alpha", flags: [.sealedType])
+        let meter = nominal("Meter", flags: [.valueType])
+        symbols.setValueClassUnderlyingType(types.intType, for: meter)
+        let name = interner.intern("toString")
+        let meterName = interner.intern("Meter")
+        let helper = symbols.define(kind: .function, name: name, fqName: [meterName, name],
+                                    declSite: nil, visibility: .public, flags: [.synthetic])
+        symbols.setParentSymbol(meter, for: helper)
+        let valueType = types.make(.classType(ClassType(classSymbol: meter)))
+        let value = arena.appendExpr(.stringLiteral(interner.intern("existing")), type: types.stringType)
+        let existingBody: [KIRInstruction] = [
+            .constValue(result: value, value: .stringLiteral(interner.intern("existing"))),
+            .returnValue(value),
+        ]
+        _ = arena.appendDecl(.nominalType(KIRNominalType(symbol: zulu)))
+        _ = arena.appendDecl(.nominalType(KIRNominalType(symbol: meter)))
+        _ = arena.appendDecl(.function(KIRFunction(
+            symbol: helper, name: name, params: [KIRParameter(symbol: SymbolID(rawValue: 700), type: valueType)],
+            returnType: types.stringType, body: existingBody, isSuspend: false, isInline: false
+        )))
+        _ = arena.appendDecl(.nominalType(KIRNominalType(symbol: meter)))
+        _ = arena.appendDecl(.nominalType(KIRNominalType(symbol: alpha)))
+        let module = KIRModule(files: [], arena: arena)
+        try DataEnumSealedSynthesisPass().run(module: module, ctx: makeKIRContext(interner: interner, sema: sema))
+        let functions = arena.declarations.compactMap(\.function)
+        #expect(functions.filter { $0.symbol == helper }.count == 1)
+        #expect(functions.first?.body == existingBody)
+        #expect(functions.map { interner.resolve($0.name) } == [
+            "toString", "Zulu$sealedSubtypeCount", "Alpha$sealedSubtypeCount",
+        ])
+    }
+
+    @Test
     func selectedFunctionsNamedLikeEnumPropertiesSurviveBothLowerings() throws {
         let ctx = try kirContext(from: """
         package sample
