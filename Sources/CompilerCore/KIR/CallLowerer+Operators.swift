@@ -1,5 +1,28 @@
 
 extension CallLowerer {
+    /// Selected primitive members that need the shared operand promotion
+    /// path instead of a direct call with as-written argument widths.
+    func selectedPrimitiveBinaryOperation(_ selected: SymbolID?, sema: SemaModule) -> KIRBinaryOp? {
+        guard let selected, sema.symbols.symbol(selected)?.flags.contains(.compilerDefinedMember) == true,
+              let link = sema.symbols.externalLinkName(for: selected),
+              let signature = sema.symbols.functionSignature(for: selected),
+              !signature.canThrow, signature.parameterTypes.count == 1
+        else { return nil }
+        switch link {
+        case "kk_op_fadd", "kk_op_dadd": return .add
+        case "kk_op_fsub", "kk_op_dsub": return .subtract
+        case "kk_op_fmul", "kk_op_dmul": return .multiply
+        case "kk_op_fdiv", "kk_op_ddiv": return .divide
+        case "kk_op_fmod", "kk_op_dmod": return .modulo
+        case "kk_op_add", "kk_op_sub":
+            // Char.plus(Int), Char.minus(Int) and Char.minus(Char) use
+            // integer bits but still take the typed Char/narrowing path.
+            guard signature.receiverType == sema.types.charType else { return nil }
+            return link == "kk_op_add" ? .add : .subtract
+        default: return nil
+        }
+    }
+
 
     func lowerBinaryExpr(
         _ exprID: ExprID,

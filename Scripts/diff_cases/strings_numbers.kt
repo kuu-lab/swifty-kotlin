@@ -2610,6 +2610,45 @@ private fun case_floating_mod_uses_kotlin_extension_declarations() {
     println(Double.POSITIVE_INFINITY.mod(other = 2.0).isNaN())
 }
 
+private fun charPlusAsMember(c: Char, other: String): String = c.plus(other = other)
+private fun charPlusAsOperator(c: Char, other: String): String = c + other
+private fun Char.charPlusImplicit(other: String): String = plus(other = other)
+private fun charPlusSafely(c: Char?, other: String): String? = c?.plus(other = other)
+
+private fun case_char_plus_string_uses_declared_operator() {
+    println(charPlusAsMember('a', "b"))
+    println(charPlusAsOperator('日', "本"))
+    println(charPlusSafely('x', "yz"))
+    println(charPlusSafely(null, "never"))
+    println('q'.charPlusImplicit("w"))
+    println(charPlusAsOperator('あ', ""))
+    println('a' + 1)
+    println('d' - 'b')
+}
+
+private fun mixedPrimitiveAdd(value: Float, other: Int): Float = value.plus(other = other)
+private fun mixedPrimitiveSafeSubtract(value: Float?, other: Double): Double? = value?.minus(other = other)
+private fun mixedPrimitiveSafeMultiply(value: Long?, other: Float): Float? = value?.times(other = other)
+private fun mixedPrimitiveDivide(value: Float, other: Double): Double = value.div(other = other)
+private fun mixedPrimitiveRemainder(value: Int, other: Float): Float = value.rem(other = other)
+private fun Char.implicitPrimitiveShift(other: Int): Char = plus(other = other)
+private fun Char.implicitPrimitiveDistance(other: Char): Int = minus(other = other)
+private fun safePrimitiveDistance(value: Char?, other: Char): Int? = value?.minus(other = other)
+
+private fun case_declared_primitive_arithmetic_uses_promoted_operands() {
+    println(mixedPrimitiveAdd(0.25f, -2))
+    println(mixedPrimitiveSafeSubtract(0.5f, 2.5))
+    println(mixedPrimitiveSafeSubtract(null, 2.5))
+    println(mixedPrimitiveSafeMultiply(-8L, 0.5f))
+    println(mixedPrimitiveDivide(7.0f, 2.0))
+    println(mixedPrimitiveDivide(1.0f, 0.0))
+    println(mixedPrimitiveRemainder(-15, 4.5f))
+    println('h'.implicitPrimitiveShift(7))
+    println('a'.implicitPrimitiveDistance('d'))
+    println(safePrimitiveDistance('a', 'd'))
+    println(safePrimitiveDistance(null, 'd'))
+}
+
 fun main() {
     println("[generic_string_empty_blank_extensions]")
     caseGenericStringEmptyBlankExtensions()
@@ -2848,6 +2887,10 @@ fun main() {
     case_unsigned_flooring_uses_kotlin_extension_declarations()
     case_signed_flooring_uses_kotlin_extension_declarations()
     case_floating_mod_uses_kotlin_extension_declarations()
+    println("[char_plus_string_uses_declared_operator]")
+    case_char_plus_string_uses_declared_operator()
+    println("[declared_primitive_arithmetic_uses_promoted_operands]")
+    case_declared_primitive_arithmetic_uses_promoted_operands()
     println("[shift_amount_masking]")
     case_shift_amount_masking()
     println("[boxed_long_to_u_long_preserves_unsigned_equality]")
