@@ -133,6 +133,26 @@ struct JSONRPCTests {
     }
 
     @Test
+    func fragmentedMalformedBodySkipsToNextFrameAndTruncatedBodyEndsStream() {
+        let malformed = Data("Content-Length: 4\r\n\r\n{bad".utf8)
+        let valid = LSPTestSupport.frame(["x": 42])
+        let truncated = Data("Content-Length: 10\r\n\r\n{}".utf8)
+        let bytes = malformed + valid + truncated
+        for width in [1, 2, 3, 7, bytes.count] {
+            let chunks = stride(from: 0, to: bytes.count, by: width).map {
+                Data(bytes.dropFirst($0).prefix(width))
+            }
+            let connection = JSONRPCConnection(
+                input: MemoryInputStream(chunks: chunks),
+                output: MemoryOutputStream()
+            )
+            #expect((connection.receive()?["x"] as? Int) == 42, "width \(width)")
+            #expect(connection.receive() == nil, "width \(width)")
+            #expect(connection.receive() == nil, "width \(width)")
+        }
+    }
+
+    @Test
     func everyHeaderAndBodySplitPreservesConsecutiveFrames() {
         let first = LSPTestSupport.frame(["method": "first"])
         let second = LSPTestSupport.frame(["method": "second"])
