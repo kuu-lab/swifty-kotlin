@@ -172,6 +172,67 @@ struct RuntimeIoFileSystemTests {
         #expect(thrown == 0)
     }
 
+    @Test func overflowingByteRangesThrowWithoutReadingOrWriting() throws {
+        let root = try fixture()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let source = root.appendingPathComponent("source")
+        let destination = root.appendingPathComponent("destination")
+        try Data([0x41]).write(to: source)
+        var thrown = 0
+        let readFd = __kk_io_fs_open_read(runtimeMakeStringRaw(source.path), &thrown)
+        try #require(readFd >= 0 && thrown == 0)
+        defer { _ = __kk_io_fs_close(readFd, nil) }
+        let writeFd = __kk_io_fs_open_write(runtimeMakeStringRaw(destination.path), 0, &thrown)
+        try #require(writeFd >= 0 && thrown == 0)
+        defer { _ = __kk_io_fs_close(writeFd, nil) }
+        let array = kk_array_new(4)
+        let list = registerRuntimeObject(RuntimeListBox(elements: [0, 0, 0, 0]))
+        for raw in [array, list] {
+            for (offset, count) in [(Int.max - 4, 16), (Int.max, Int.max), (-1, 1), (1, Int.max)] {
+                _ = __kk_io_fs_read(readFd, raw, offset, count, &thrown)
+                #expect(runtimeThrowableBox(from: thrown)?.exceptionFQName == "kotlin.IllegalArgumentException")
+                _ = __kk_io_fs_write(writeFd, raw, offset, count, &thrown)
+                #expect(runtimeThrowableBox(from: thrown)?.exceptionFQName == "kotlin.IllegalArgumentException")
+            }
+        }
+        // Invalid calls must not consume input or write any output.
+        #expect(__kk_io_fs_read(readFd, array, 0, 1, &thrown) == 1)
+        #expect(thrown == 0)
+        #expect(kk_array_get(array, 0, &thrown) == 0x41)
+        #expect(try Data(contentsOf: destination).isEmpty)
+        #expect(__kk_io_fs_read(readFd, array, Int.max, 0, &thrown) == 0)
+        #expect(thrown == 0)
+    }
+
+    @Test func largeReadReturnsBoundedChunksAndPreservesOffsetsAndEOF() throws {
+        let root = try fixture()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let file = root.appendingPathComponent("data")
+        let chunk = 64 * 1024
+        let data = Data(repeating: 0x41, count: chunk) + Data([0xFF, 0x42, 0])
+        try data.write(to: file)
+        var thrown = 0
+        let fd = __kk_io_fs_open_read(runtimeMakeStringRaw(file.path), &thrown)
+        try #require(fd >= 0 && thrown == 0)
+        defer { _ = __kk_io_fs_close(fd, nil) }
+        let destination = kk_array_new(data.count + 4)
+        _ = kk_array_set(destination, 0, 99, &thrown)
+        _ = kk_array_set(destination, data.count + 2, 77, &thrown)
+        #expect(__kk_io_fs_read(fd, destination, 2, data.count, &thrown) == chunk)
+        #expect(thrown == 0)
+        #expect(kk_array_get(destination, 0, &thrown) == 99)
+        #expect(kk_array_get(destination, 2, &thrown) == 0x41)
+        #expect(kk_array_get(destination, chunk + 1, &thrown) == 0x41)
+        #expect(__kk_io_fs_read(fd, destination, chunk + 2, 3, &thrown) == 3)
+        #expect(thrown == 0)
+        #expect(kk_array_get(destination, chunk + 2, &thrown) == -1)
+        #expect(kk_array_get(destination, chunk + 3, &thrown) == 0x42)
+        #expect(kk_array_get(destination, chunk + 4, &thrown) == 0)
+        #expect(kk_array_get(destination, data.count + 2, &thrown) == 77)
+        #expect(__kk_io_fs_read(fd, destination, 2, data.count, &thrown) == 0)
+        #expect(thrown == 0)
+    }
+
     @Test func openFailuresThrowFileNotFoundAndClosedDescriptorsThrowIOException() throws {
         let root = try fixture()
         defer { try? FileManager.default.removeItem(at: root) }
