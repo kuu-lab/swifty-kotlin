@@ -539,6 +539,28 @@ private fun caseMessageDigestIsEqualComparisonContract() {
     println(java.security.MessageDigest.isEqual(ByteArray(0), ByteArray(0)))
 }
 
+private fun caseLineNumberReaderRepeatedReset() {
+    val reader = java.io.LineNumberReader(java.io.StringReader("prefix\nA\u0000B\uD800C\nsuffix"))
+    println(reader.readLine())
+    reader.mark(32)
+    val data = CharArray(6)
+    for (round in 0..2) {
+        if (round > 0) reader.reset()
+        println(reader.read(data, 0, data.size))
+        println(data[0].code)
+        println(data[1].code)
+        println(data[2].code)
+        println(data[3].code)
+        println(data[4].code)
+        println(data[5].code)
+        println(reader.getLineNumber())
+    }
+    println(reader.readLine())
+    reader.close()
+    try { reader.reset(); println("reset accepted") }
+    catch (e: java.io.IOException) { println("closed reset") }
+}
+
 class TrackingReader : Reader() {
     private var next = 0
     var closed = false
@@ -612,6 +634,8 @@ fun main() {
     caseJavaAtomicIntegerDirectConstruction()
     caseJavaAtomicReferenceArrayCheckedBounds()
     caseJavaAtomicReferenceArrayUpdates()
+    println("[line_number_reader_repeated_reset]")
+    caseLineNumberReaderRepeatedReset()
     println("[java_collection_sort] ${caseJavaCollectionSort()}")
     println("[java_system_output_formatting]")
     caseJavaSystemOutputFormatting()
