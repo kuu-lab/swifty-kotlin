@@ -3299,6 +3299,67 @@ private open class SequenceNaturalRank(val rank: Int, val label: String) : Compa
 
 private class SequenceNaturalChild(rank: Int, label: String) : SequenceNaturalRank(rank, label)
 
+private fun caseFilterNotNullSharedCursorContract() {
+    for (mode in listOf("normal", "empty", "acquire", "probe", "pull")) {
+        val trace = mutableListOf<String>()
+        val source = object : Sequence<Int?> {
+            override fun iterator(): Iterator<Int?> {
+                trace.add("source")
+                if (mode == "acquire") throw IllegalStateException("acquire")
+                return object : Iterator<Int?> {
+                    var index = 0
+                    var probes = 0
+                    override fun hasNext(): Boolean {
+                        probes++
+                        trace.add("has:" + index + ":" + probes)
+                        if (mode == "probe" && probes == 2) throw IllegalStateException("probe")
+                        if (mode == "empty") return false
+                        return index < 5
+                    }
+                    override fun next(): Int? {
+                        val current = index++
+                        trace.add("next:" + current)
+                        if (mode == "pull" && current == 1) throw IllegalStateException("pull")
+                        if (current >= 5) throw NoSuchElementException()
+                        return if (current % 2 == 0) null else current
+                    }
+                }
+            }
+        }
+        val selected: Sequence<Int> = source.filterNotNull()
+        trace.add("selected")
+        try {
+            val cursor = selected.iterator()
+            trace.add("created")
+            for (op in "hhnhnnhhhnhnnh") {
+                try {
+                    if (op == 'h') trace.add("has-result:" + cursor.hasNext())
+                    else trace.add("next-result:" + cursor.next())
+                } catch (e: IllegalStateException) {
+                    trace.add("failure:" + e.message)
+                } catch (e: NoSuchElementException) {
+                    trace.add("end")
+                }
+            }
+        } catch (e: IllegalStateException) {
+            trace.add("creation:" + e.message)
+        }
+        println(trace.joinToString())
+    }
+    println(sequenceOf<Char?>(null, 'x', null, 'y').filterNotNull().toList())
+    println(sequenceOf<Int?>(null, null).filterNotNull().toList())
+    val item = Pair(7, 9)
+    val other = Pair(1, 2)
+    val nonNull: Sequence<Pair<Int, Int>> = sequenceOf<Pair<Int, Int>?>(null, item, null, other).filterNotNull()
+    val first = nonNull.iterator()
+    val second = nonNull.iterator()
+    println(first.next() === item)
+    println(second.next() === item)
+    println(first.next() === other)
+    println(first.hasNext())
+    println(second.next() === other)
+}
+
 private fun caseSequenceSharedNaturalSortedSet() {
     val source = sequenceOf(SequenceNaturalChild(2, "two"), SequenceNaturalChild(1, "one"),
         SequenceNaturalChild(2, "duplicate"), SequenceNaturalChild(3, "three"))
@@ -3712,6 +3773,8 @@ fun main() {
     caseSequenceFilterIndexed()
     println("[SequenceFilterIndexedTo]")
     caseSequenceFilterIndexedTo()
+    println("[filter_notnull_shared_cursor_contract]")
+    caseFilterNotNullSharedCursorContract()
     println("[sequence_tocollection]")
     case_sequence_tocollection()
     println("[sequence_tohashset]")
