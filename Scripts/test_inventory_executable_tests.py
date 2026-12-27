@@ -241,7 +241,7 @@ class InventoryTests(unittest.TestCase):
                               + "; sys.exit(" + str(exit_code) + ")")
 
                     def spawn(command, **kwargs):
-                        self.assertEqual(command, ["git", "-C", str(self.repo), "cat-file", "--batch"])
+                        self.assertEqual(command, ["git", "--no-replace-objects", "-C", str(self.repo), "cat-file", "--batch"])
                         requests.append(kwargs["stdin"])
                         process = actual_popen([sys.executable, "-c", script], **kwargs)
                         processes.append(process)
@@ -467,6 +467,65 @@ fun main() { println(42) }
         tag_searches = [call.args[1] for call in search.call_args_list
                         if isinstance(call.args[0], str) and call.args[0].startswith("(?m)^") and "@Test" in call.args[0]]
         self.assertEqual(tag_searches, ["@Test\n"])
+
+    def test_exact_commit_inventory_ignores_git_replacement_views(self):
+        import os
+
+        script = Path(__file__).with_name("inventory_executable_tests.py")
+        receipt_path = self.repo / "supplied-replacement-receipt.json"
+        env = dict(os.environ)
+        env.pop("GIT_NO_REPLACE_OBJECTS", None)
+
+        def cli(ref, with_receipt=False):
+            args = [sys.executable, str(script), "--repo", str(self.repo), "--ref", ref]
+            if with_receipt:
+                args += ["--receipts", str(receipt_path)]
+            result = subprocess.run(args, env=env, capture_output=True, text=True, timeout=5)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            return json.loads(result.stdout)
+
+        pristine = cli(self.pin)
+        self.git("branch", "original-branch", self.pin)
+        self.git("tag", "original-lightweight", self.pin)
+        self.git("-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+                 "tag", "-a", "original-annotated", self.pin, "-m", "original")
+        modified = SWIFT.replace('moduleName: "Literal"', 'moduleName: "ReplacedLiteral"')
+        self.write(ROOT, modified)
+        self.git("add", ROOT)
+        self.git("-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+                 "commit", "-qm", "replacement")
+        second = self.git("rev-parse", "HEAD").strip()
+        replacement = cli(second)
+        self.assertEqual(self.rows(replacement)["literal"]["module_name"], "ReplacedLiteral")
+        self.assertNotEqual(self.rows(pristine)["literal"]["method_sha256"],
+                            self.rows(replacement)["literal"]["method_sha256"])
+        # Model a supplied receipt based on the replacement view labelled
+        # with the original commit, not an actual executed parity claim.
+        row = next(row for row in audit_file(self.pin, ROOT, modified,
+                    lambda path: KOTLIN if path in (FIXTURE, DESTINATION) else None)
+                   if row["method"] == "literal")
+        receipt = self.receipt(row)
+        receipt_path.write_text(json.dumps([receipt]), encoding="utf-8")
+        originals = (self.pin, self.git("rev-parse", self.pin + "^{tree}").strip(),
+                     self.git("rev-parse", self.pin + ":" + ROOT).strip())
+        substitutes = (second, self.git("rev-parse", second + "^{tree}").strip(),
+                       self.git("rev-parse", second + ":" + ROOT).strip())
+        for kind, original, substitute in zip(("commit", "tree", "blob"), originals, substitutes):
+            with self.subTest(kind=kind):
+                self.git("replace", original, substitute)
+                try:
+                    refs = self.git("show-ref")
+                    config = (self.repo / ".git/config").read_bytes()
+                    for ref in (self.pin, "original-branch", "original-lightweight", "original-annotated"):
+                        self.assertEqual(cli(ref), pristine)
+                    self.assertEqual(cli(second), replacement)
+                    supplied = cli(self.pin, with_receipt=True)
+                    self.assertEqual(self.rows(supplied)["literal"]["status"], "needs-receipt")
+                    self.assertEqual(supplied["unmatched_receipt_ids"], [receipt["id"]])
+                    self.assertEqual(self.git("show-ref"), refs)
+                    self.assertEqual((self.repo / ".git/config").read_bytes(), config)
+                finally:
+                    self.git("replace", "-d", original)
 
     def test_snapshot_and_narrow_cases(self):
         original = self.audit()
