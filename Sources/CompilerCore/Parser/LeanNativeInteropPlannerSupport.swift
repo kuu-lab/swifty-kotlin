@@ -518,12 +518,12 @@ public enum LeanCallableInvokeABIPlanner {
     ) -> Selection? {
         guard let contextCount = UInt64(exactly: contextReceiverCount),
               let parameterCount = UInt64(exactly: valueParameterCount),
-              let output = LeanParser.callableInvokeABISelection(
+              let output = LeanParser.callableInvokeABISelection(.init(
                   contextReceiverCount: contextCount,
                   valueParameterCount: parameterCount,
                   hasExtensionReceiver: hasExtensionReceiver ? 1 : 0,
                   isSuspend: isSuspend ? 1 : 0
-              )
+              ))
         else { return nil }
         return Selection(family: output.family, arity: output.arity)
     }
