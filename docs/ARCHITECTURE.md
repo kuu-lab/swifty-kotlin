@@ -382,7 +382,7 @@ ASTModule                    -- ASTArena (DeclID/ExprID/TypeRefID)
 
 `Sources/CompilerCore/Lowering/LoweringPhase.swift` の `passes` 配列で定義。順序に依存関係あり:
 
-Compiler plugin passes (`CompilerPluginRegistry.plugins(for: ctx.options).flatMap(\.loweringPasses)`) run before the standard passes below. The standard `passes` array is defined in `Sources/CompilerCore/Lowering/LoweringPhase.swift`; order is significant:
+Compiler plugin passes (`ctx.compilerPlugins().flatMap(\.loweringPasses)`) run before the standard passes below. The standard `passes` array is defined in `Sources/CompilerCore/Lowering/LoweringPhase.swift`; order is significant:
 
 ```text
 1.  TailrecLoweringPass          -- tailrec 関数のループ変換 (beginBlock に依存、NormalizeBlocks 前に実行)

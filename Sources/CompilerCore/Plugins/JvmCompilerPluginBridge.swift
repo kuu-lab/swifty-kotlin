@@ -352,10 +352,18 @@ final class JvmCompilerPlugin: CompilerPlugin, @unchecked Sendable {
     let jarPath: String
     let descriptor: JvmPluginInspectionResult
     let planBox = JvmPluginPlanBox()
+    typealias Transform = @Sendable (String, [String: [String]], [JvmSemaClassPayload]) throws -> JvmSemaTransformPlan
+    private let transform: Transform
 
-    init(jarPath: String, descriptor: JvmPluginInspectionResult, fallbackIDPath: String? = nil) {
+    init(
+        jarPath: String, descriptor: JvmPluginInspectionResult, fallbackIDPath: String? = nil,
+        transform: @escaping Transform = {
+            try JvmPluginHostClient.shared.transformSema(pluginJarPath: $0, options: $1, classes: $2)
+        }
+    ) {
         self.jarPath = jarPath
         self.descriptor = descriptor
+        self.transform = transform
         self.id = descriptor.pluginId.isEmpty ? ((fallbackIDPath ?? jarPath) as NSString).lastPathComponent : descriptor.pluginId
     }
 
@@ -450,11 +458,7 @@ final class JvmCompilerPlugin: CompilerPlugin, @unchecked Sendable {
         }
 
         let optionsMap = context.pluginConfig.values[id] ?? [:]
-        let plan = (try? JvmPluginHostClient.shared.transformSema(
-            pluginJarPath: jarPath,
-            options: optionsMap,
-            classes: classPayloads
-        )) ?? JvmSemaTransformPlan()
+        let plan = (try? transform(jarPath, optionsMap, classPayloads)) ?? JvmSemaTransformPlan()
 
         planBox.plan = plan
         return plan

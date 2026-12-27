@@ -272,6 +272,86 @@ struct DynamicJvmPluginPolicyTests {
         #expect(!CompilerPluginRegistry.plugins(for: ctx.options).contains { $0 is JvmCompilerPlugin })
     }
 
+    private final class TransformRecorder: @unchecked Sendable {
+        private let lock = NSLock()
+        private var calls: [[String]] = []
+
+        func plan(classes: [JvmSemaClassPayload]) -> JvmSemaTransformPlan {
+            let names = classes.map(\.fqName).filter { $0 == "First" || $0 == "Second" }
+            lock.lock()
+            calls.append(names)
+            lock.unlock()
+            return JvmSemaTransformPlan(classesToOpen: names, syntheticMethods: names.map {
+                JvmSyntheticMethodPlan(classFqName: $0, name: "generated", returnType: "kotlin.Int",
+                                       defaultIntReturn: $0 == "First" ? 11 : 22)
+            })
+        }
+
+        func snapshot() -> [[String]] {
+            lock.lock()
+            defer { lock.unlock() }
+            return calls
+        }
+    }
+
+    @Test
+    func contextOwnsDynamicPluginPlanAcrossSemaAndLowering() throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try fm.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: root) }
+        let jar = root.appendingPathComponent("fixture.jar")
+        try Data("fixture".utf8).write(to: jar)
+        let cache = DynamicJvmPluginCache()
+        let recorder = TransformRecorder()
+        var inspections = 0
+        func load(_ options: CompilerOptions) -> [any CompilerPlugin] {
+            cache.plugins(for: options, inspect: { _ in
+                inspections += 1
+                return JvmPluginInspectionResult(pluginId: "fixture", commandLineProcessor: "", registrar: "", options: [])
+            }, makePlugin: { path, descriptor, fallback in
+                JvmCompilerPlugin(jarPath: path, descriptor: descriptor, fallbackIDPath: fallback,
+                                  transform: { _, _, classes in recorder.plan(classes: classes) })
+            })
+        }
+
+        try withTemporaryFiles(contents: ["class First", "class Second"]) { paths in
+            func context(_ path: String) -> CompilationContext {
+                makeCompilationContext(inputs: [path], frontendFlags: ["-Xplugin=\(jar.path)"],
+                                       includeStdlib: false, allowDynamicJVMPlugins: true)
+            }
+            let first = context(paths[0]), second = context(paths[1])
+            let p1 = try #require(first.compilerPlugins(using: load).compactMap { $0 as? JvmCompilerPlugin }.first)
+            let p2 = try #require(second.compilerPlugins(using: load).compactMap { $0 as? JvmCompilerPlugin }.first)
+            #expect(p1 !== p2)
+            #expect(inspections == 1)
+            #expect(p1.planBox.plan == nil && p2.planBox.plan == nil)
+            try runSema(first)
+            try runSema(second)
+            #expect(!first.diagnostics.hasError && !second.diagnostics.hasError)
+            #expect(recorder.snapshot() == [["First"], ["Second"]])
+            #expect(p1.planBox.plan?.classesToOpen == ["First"])
+            #expect(p2.planBox.plan?.classesToOpen == ["Second"])
+
+            for (ctx, plugin, name, value) in [(first, p1, "First", 11), (second, p2, "Second", 22)] {
+                let again = try #require(ctx.compilerPlugins().compactMap { $0 as? JvmCompilerPlugin }.first)
+                #expect(again === plugin)
+                let method = try #require(plugin.planBox.syntheticMethodSymbols.first)
+                #expect(plugin.planBox.syntheticMethodSymbols.count == 1)
+                #expect(method.value.classFqName == name)
+                try BuildKIRPhase().run(ctx)
+                try LoweringPhase().run(ctx)
+                let kir = try #require(ctx.kir)
+                let function = try #require(kir.arena.function(for: method.key))
+                #expect(function.body.contains {
+                    if case .constValue(_, .intLiteral(let actual)) = $0 { return actual == Int64(value) }
+                    return false
+                })
+            }
+            #expect(recorder.snapshot() == [["First"], ["Second"]])
+        }
+    }
+
     @Test
     func dynamicCacheReevaluatesSamePathWhenBytesChangeEvenWithSameSizeAndDate() throws {
         let fm = FileManager.default
@@ -304,7 +384,7 @@ struct DynamicJvmPluginPolicyTests {
         let first = try plugin()
         let firstHit = try plugin()
         #expect(first.id == "one")
-        #expect(first === firstHit)
+        #expect(firstHit.id == "one")
         #expect(inspected == 1)
 
         // Rewrite in place with the same byte count and restore the timestamp.
@@ -314,8 +394,7 @@ struct DynamicJvmPluginPolicyTests {
         let second = try plugin()
         let secondHit = try plugin()
         #expect(second.id == "two")
-        #expect(first !== second)
-        #expect(second === secondHit)
+        #expect(secondHit.id == "two")
         #expect(inspected == 2)
 
         // Replacing the file atomically with an earlier digest must not restore
@@ -323,7 +402,6 @@ struct DynamicJvmPluginPolicyTests {
         try Data("one".utf8).write(to: jar, options: .atomic)
         let third = try plugin()
         #expect(third.id == "one")
-        #expect(third !== first)
         #expect(inspected == 3)
 
         var changedOptions = options
