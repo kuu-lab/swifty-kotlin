@@ -942,33 +942,18 @@ extension DataFlowSemaPhase {
         types: TypeSystem,
         interner: StringInterner
     ) -> SymbolID {
-        let sequenceFQName = packageFQName + [interner.intern("Sequence")]
+        let requestedSequenceFQName = packageFQName + [interner.intern("Sequence")]
         // lookupNominal: `kotlin.sequences.Sequence` also names the bundled
         // `Sequence(iterator)` factory; the factory is source-backed yet is
         // not the nominal this stub must reuse (KUU-3246).
-        if let existing = symbols.lookupNominal(fqName: sequenceFQName),
+        if let existing = symbols.lookupNominal(fqName: requestedSequenceFQName),
            symbols.isSourceBackedSymbol(existing) {
             return existing
         }
         let kotlinCollectionsPkg: [InternedString] = [
             interner.intern("kotlin"), interner.intern("collections")
         ]
-        return ensureSyntheticSequenceStub(
-            symbols: symbols,
-            types: types,
-            interner: interner,
-            kotlinCollectionsPkg: kotlinCollectionsPkg,
-            bundledIndex: BundledSyntheticStubRegistration.bundledIndex
-        )
-    }
-
-    func ensureSyntheticSequenceStub(
-        symbols: SymbolTable,
-        types: TypeSystem,
-        interner: StringInterner,
-        kotlinCollectionsPkg: [InternedString],
-        bundledIndex: BundledDeclarationIndex = .empty
-    ) -> SymbolID {
+        let bundledIndex = BundledSyntheticStubRegistration.bundledIndex
         let kotlinSequencesPkg: [InternedString] = [
             interner.intern("kotlin"), interner.intern("sequences")
         ]
