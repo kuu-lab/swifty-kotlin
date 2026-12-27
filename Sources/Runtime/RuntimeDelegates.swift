@@ -422,20 +422,14 @@ public func kk_kproperty_stub_set_delegate(_ handle: Int, _ delegateRaw: Int) ->
 }
 
 func kk_kproperty_stub_is_lateinit(_ handle: Int) -> Int {
-    guard let ptr = UnsafeMutableRawPointer(bitPattern: handle),
-          runtimeStorage.withGCLock({ state in state.objectPointers.contains(UInt(bitPattern: ptr)) }),
-          let stub = tryCast(ptr, to: RuntimeKPropertyStub.self)
-    else {
+    guard let stub = runtimeReflectionObject(from: handle, as: RuntimeKPropertyStub.self) else {
         return 0
     }
     return stub.isLateinit ? 1 : 0
 }
 
 func kk_kproperty_stub_is_const(_ handle: Int) -> Int {
-    guard let ptr = UnsafeMutableRawPointer(bitPattern: handle),
-          runtimeStorage.withGCLock({ state in state.objectPointers.contains(UInt(bitPattern: ptr)) }),
-          let stub = tryCast(ptr, to: RuntimeKPropertyStub.self)
-    else {
+    guard let stub = runtimeReflectionObject(from: handle, as: RuntimeKPropertyStub.self) else {
         return 0
     }
     return stub.isConst ? 1 : 0
