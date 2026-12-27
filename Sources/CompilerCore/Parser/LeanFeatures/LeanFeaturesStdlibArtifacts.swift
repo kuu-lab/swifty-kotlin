@@ -109,8 +109,7 @@ extension LeanParser {
             }
             // Lean compares UTF-8 bytes. Swift String equality recognizes canonical equivalents.
             let utf8 = text.precomposedStringWithCanonicalMapping.utf8
-            input.append(UInt64(utf8.count))
-            input.append(contentsOf: utf8.lazy.map(UInt64.init))
+            appendByteWords(utf8, to: &input)
         }
 
         var input: [UInt64] = [
@@ -234,8 +233,7 @@ extension LeanParser {
     }
 
     private static func appendManifestResolutionString(_ value: String, to words: inout [UInt64]) {
-        words.append(UInt64(value.utf8.count))
-        words.append(contentsOf: value.utf8.lazy.map(UInt64.init))
+        appendByteWords(value.utf8, to: &words)
     }
 
     private static func runManifestResolution(

@@ -85,6 +85,28 @@ struct KlibStringEncodingTests {
     }
 
     @Test
+    func framedByteWordsPreserveRawUTF8AndNormalizedInputs() {
+        let cases: [(String, [UInt64])] = [
+            ("", [0]),
+            ("A\u{0}B", [3, 65, 0, 66]),
+            ("é", [2, 0xC3, 0xA9]),
+            ("e\u{301}", [3, 0x65, 0xCC, 0x81]),
+            ("😀", [4, 0xF0, 0x9F, 0x98, 0x80]),
+        ]
+        var words: [UInt64] = [42]
+        for (text, expected) in cases {
+            var row: [UInt64] = []
+            LeanParser.appendByteWords(text.utf8, to: &row)
+            #expect(row == expected)
+            LeanParser.appendByteWords(text.utf8, to: &words)
+        }
+        #expect(words == [42] + cases.flatMap { $0.1 })
+        var normalized: [UInt64] = []
+        LeanParser.appendByteWords("e\u{301}".precomposedStringWithCanonicalMapping.utf8, to: &normalized)
+        #expect(normalized == [2, 0xC3, 0xA9])
+    }
+
+    @Test
     func rejectsMalformedWobblyTF8() {
         let bytes: [UInt8] = [0x80]
         #expect(throws: KlibFormatError.self) { _ = try KlibStringEncoding.literal(bytes[...]) }
