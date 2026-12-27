@@ -28,6 +28,7 @@ SUFFIX = re.compile(rf'\s*,\s*moduleName:\s*"(?P<module>[\w.-]+)",\s*expected:\s
 EXCLUDED_DIRS = {"Fixtures", "GoldenCases", "SharedFixtures"}
 MASK_OPENER = re.compile(r'//|/\*|[#"]')
 BRACES = re.compile(r"[{}]")
+MASK_ASCII = bytes(10 if i == 10 else 32 for i in range(256))
 
 
 def sha(data):
@@ -84,13 +85,22 @@ def swift_mask(source):
     Unsupported lexical shapes can only create retained/unclassified records.
     The separate full-method matcher, not this approximation, gates candidates.
     """
-    out = list(source)
     n, i = len(source), 0
+    # ASCII byte offsets equal character offsets. Keep the original
+    # character-buffer path for Unicode and str subclasses.
+    ascii_source = type(source) is str and source.isascii()
+    if ascii_source:
+        out = bytearray(source, "ascii")
 
-    def blank(start, end):
-        for j in range(start, end):
-            if out[j] != "\n":
-                out[j] = " "
+        def blank(start, end):
+            out[start:end] = out[start:end].translate(MASK_ASCII)
+    else:
+        out = list(source)
+
+        def blank(start, end):
+            for j in range(start, end):
+                if out[j] != "\n":
+                    out[j] = " "
 
     while i < n:
         opener = MASK_OPENER.search(source, i)
@@ -137,7 +147,7 @@ def swift_mask(source):
                 else:
                     i += 1
             blank(start, min(i, n))
-    return "".join(out)
+    return out.decode("ascii") if ascii_source else "".join(out)
 
 
 def methods(masked):

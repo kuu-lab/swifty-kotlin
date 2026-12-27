@@ -192,6 +192,26 @@ class InventoryTests(unittest.TestCase):
                 self.assertEqual(source.close_searches, [close])
                 self.assertEqual(source.close_checks, 0)
 
+    def test_ascii_mask_uses_byte_offsets_and_retains_unicode_path(self):
+        from unittest.mock import patch
+
+        # Every ASCII codepoint, including NUL, CR, LF, and DEL. A block
+        # comment masks all but LF; outside the comment bytes are untouched.
+        with patch("inventory_executable_tests.bytearray", wraps=bytearray, create=True) as buffer:
+            for codepoint in range(128):
+                char = chr(codepoint)
+                literal = "/* " + char * 3 + " */"
+                expected = "".join("\n" if c == "\n" else " " for c in literal)
+                self.assertEqual(swift_mask("prefix " + literal + " tail"), "prefix " + expected + " tail")
+                self.assertEqual(swift_mask("π🚋 " + literal + " tail"), "π🚋 " + expected + " tail")
+            # Empty input, ordinary source, and str subclasses keep exact semantics.
+            self.assertEqual(swift_mask(""), "")
+            self.assertEqual(swift_mask("plain source"), "plain source")
+            class ObservedSource(str):
+                pass
+            self.assertEqual(swift_mask(ObservedSource("/*masked*/")), " " * 10)
+            self.assertEqual(buffer.call_count, 130)
+
     def test_quote_mask_preserves_original_offsets(self):
         from inventory_executable_tests import swift_mask
 
