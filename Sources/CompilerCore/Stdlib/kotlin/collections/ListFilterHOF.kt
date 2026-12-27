@@ -47,7 +47,7 @@ public inline fun <reified R : Any> List<*>.filterIsInstance(): List<R> {
     return destination
 }
 
-public fun <T, C : MutableCollection<T>> List<T>.filterTo(
+public inline fun <T, C : MutableCollection<T>> List<T>.filterTo(
     destination: C,
     predicate: (T) -> Boolean
 ): C {
@@ -57,7 +57,7 @@ public fun <T, C : MutableCollection<T>> List<T>.filterTo(
     return destination
 }
 
-public fun <T, C : MutableCollection<T>> List<T>.filterNotTo(
+public inline fun <T, C : MutableCollection<T>> List<T>.filterNotTo(
     destination: C,
     predicate: (T) -> Boolean
 ): C {
@@ -76,7 +76,7 @@ public fun <T : Any, C : MutableCollection<T>> List<T?>.filterNotNullTo(
     return destination
 }
 
-public fun <T, C : MutableCollection<T>> List<T>.filterIndexedTo(
+public inline fun <T, C : MutableCollection<T>> List<T>.filterIndexedTo(
     destination: C,
     predicate: (Int, T) -> Boolean
 ): C {

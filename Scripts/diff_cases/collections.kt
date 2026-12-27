@@ -1531,6 +1531,39 @@ private fun case_list_filter_not_even() {
             println(trace)
         }
     }
+    fun nonlocalFilterDestination(
+        source: List<Int?>, dest: MutableList<Int?>, trace: MutableList<String>, operation: Int
+    ): String {
+        when (operation) {
+            0 -> source.filterTo(dest) {
+                trace.add("escape-filter:$it")
+                if (it == null) return "filter"
+                true
+            }
+            1 -> source.filterNotTo(dest) {
+                trace.add("escape-not:$it")
+                if (it == null) return "not"
+                false
+            }
+            else -> source.filterIndexedTo(dest) { index, value ->
+                trace.add("escape-index:$index:$value")
+                if (value == null) return "index:$index"
+                true
+            }
+        }
+        return "miss"
+    }
+    for (operation in 0..2) {
+        for (empty in listOf(false, true)) {
+            val trace = mutableListOf<String>()
+            val input = if (empty) mutableListOf<Int?>() else mutableListOf<Int?>(1, null, 3)
+            val source: List<Int?> = FilterObservedList(input, trace, null)
+            val dest = mutableListOf<Int?>(99)
+            println(nonlocalFilterDestination(source, dest, trace, operation))
+            println(dest)
+            println(trace)
+        }
+    }
 }
 
 private fun case_list_indexed_foreach_map_filter() {
