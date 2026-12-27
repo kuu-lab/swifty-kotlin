@@ -105,26 +105,17 @@ public class IntStream private constructor(private val values: Sequence<Int>) {
     public fun toArray(): IntArray = consumeValues().toList().toIntArray()
     public fun boxed(): Stream<Int> = Stream.fromSequence(consumeValues())
 
-    public fun reduce(identity: Int, operator: IntBinaryOperator): Int {
-        var result = identity
-        for (value in consumeValues()) result = operator.applyAsInt(result, value)
-        return result
-    }
+    public fun reduce(identity: Int, operator: IntBinaryOperator): Int =
+        consumeValues().fold(identity) { result, value -> operator.applyAsInt(result, value) }
 
-    public fun anyMatch(predicate: IntPredicate): Boolean {
-        for (value in consumeValues()) if (predicate.test(value)) return true
-        return false
-    }
+    public fun anyMatch(predicate: IntPredicate): Boolean =
+        consumeValues().any { predicate.test(it) }
 
-    public fun allMatch(predicate: IntPredicate): Boolean {
-        for (value in consumeValues()) if (!predicate.test(value)) return false
-        return true
-    }
+    public fun allMatch(predicate: IntPredicate): Boolean =
+        consumeValues().all { predicate.test(it) }
 
-    public fun noneMatch(predicate: IntPredicate): Boolean {
-        for (value in consumeValues()) if (predicate.test(value)) return false
-        return true
-    }
+    public fun noneMatch(predicate: IntPredicate): Boolean =
+        consumeValues().none { predicate.test(it) }
 
     public companion object {
         internal fun fromSequence(values: Sequence<Int>): IntStream = IntStream(values)
