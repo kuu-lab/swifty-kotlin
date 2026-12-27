@@ -7044,6 +7044,33 @@ private fun case_codegen_list_slice_take_drop_family() {
     println(list.drop(2))
     println(list.takeLast(2))
     println(list.dropLast(2))
+    for (count in listOf(-1, 1, 2, 9)) {
+        val trace = StringBuilder()
+        val values = listOf<String?>(null, "tail")
+        val source: List<String?> = object : AbstractList<String?>() {
+            override val size: Int get() { trace.append("S;"); return values.size }
+            override fun isEmpty(): Boolean { trace.append("E;"); return values.isEmpty() }
+            override fun get(index: Int): String? { trace.append("G$index;"); return values[index] }
+            override fun subList(fromIndex: Int, toIndex: Int): List<String?> {
+                trace.append("V;")
+                return super.subList(fromIndex, toIndex)
+            }
+        }
+        try {
+            val result = source.dropLast(count)
+            println(result)
+        } catch (e: IllegalArgumentException) {
+            println(e.message)
+        }
+        println(trace.toString())
+    }
+    val backing = mutableListOf<String?>(null, "middle", "tail")
+    val dropped = backing.dropLast(1)
+    val unchangedCount = backing.dropLast(0)
+    backing[0] = "changed"
+    println(dropped)
+    println(unchangedCount)
+    println(backing)
     println(list.takeWhile { it < 3 })
     println(list.dropWhile { it < 3 })
     println(list.takeLastWhile { it > 3 })
