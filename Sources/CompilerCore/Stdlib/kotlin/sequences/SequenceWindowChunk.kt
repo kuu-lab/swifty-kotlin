@@ -6,6 +6,7 @@ package kotlin.sequences
 
 public fun <T> Sequence<T>.take(n: Int): Sequence<T> {
     require(n >= 0) { "Requested element count $n is less than zero." }
+    if (n == 0) return emptySequence<T>()
     val source = this
     return object : Sequence<T> {
         override fun iterator(): Iterator<T> = object : Iterator<T> {
@@ -15,7 +16,7 @@ public fun <T> Sequence<T>.take(n: Int): Sequence<T> {
             override fun hasNext(): Boolean = remaining > 0 && sourceIterator.hasNext()
 
             override fun next(): T {
-                if (remaining == 0 || !sourceIterator.hasNext()) {
+                if (remaining == 0) {
                     throw NoSuchElementException()
                 }
                 remaining = remaining - 1
