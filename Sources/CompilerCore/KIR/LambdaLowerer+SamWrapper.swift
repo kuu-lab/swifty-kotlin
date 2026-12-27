@@ -62,18 +62,10 @@ extension LambdaLowerer {
 
         let wrapperName = interner.intern("kk_sam_wrapper_\(exprID.rawValue)")
         let wrapperFQName = [wrapperName]
-        let wrapperSymbol = sema.symbols.define(
-            kind: .class,
-            name: wrapperName,
-            fqName: wrapperFQName,
-            declSite: nil,
-            visibility: .private,
-            flags: [.synthetic]
+        let wrapperSymbol = defineSyntheticImplementation(
+            named: wrapperName, fqName: wrapperFQName, interface: interfaceSymbol,
+            args: interfaceType.args, sema: sema
         )
-        sema.symbols.setDirectSupertypes([interfaceSymbol], for: wrapperSymbol)
-        sema.types.setNominalDirectSupertypes([interfaceSymbol], for: wrapperSymbol)
-        sema.symbols.setSupertypeTypeArgs(interfaceType.args, for: wrapperSymbol, supertype: interfaceSymbol)
-        sema.types.setNominalSupertypeTypeArgs(interfaceType.args, for: wrapperSymbol, supertype: interfaceSymbol)
 
         let wrapperType = sema.types.make(.classType(ClassType(
             classSymbol: wrapperSymbol,
@@ -456,18 +448,10 @@ extension LambdaLowerer {
             driver.ctx.samWrapperClassIdentitySymbols[interfaceSymbol] = existing
             return existing
         }
-        let identitySymbol = sema.symbols.define(
-            kind: .class,
-            name: identityName,
-            fqName: identityFQName,
-            declSite: nil,
-            visibility: .private,
-            flags: [.synthetic]
+        let identitySymbol = defineSyntheticImplementation(
+            named: identityName, fqName: identityFQName, interface: interfaceSymbol,
+            args: interfaceType.args, sema: sema
         )
-        sema.symbols.setDirectSupertypes([interfaceSymbol], for: identitySymbol)
-        sema.types.setNominalDirectSupertypes([interfaceSymbol], for: identitySymbol)
-        sema.symbols.setSupertypeTypeArgs(interfaceType.args, for: identitySymbol, supertype: interfaceSymbol)
-        sema.types.setNominalSupertypeTypeArgs(interfaceType.args, for: identitySymbol, supertype: interfaceSymbol)
         driver.ctx.samWrapperClassIdentitySymbols[interfaceSymbol] = identitySymbol
         return identitySymbol
     }
