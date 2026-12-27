@@ -68,6 +68,7 @@ struct RangeMembershipOverloadResolutionTests {
         let ast = try #require(ctx.ast)
         let name = ctx.interner.intern("contains")
         var boundParameters: [String: TypeID] = [:]
+        var boundCount = 0
         for (index, expression) in ast.arena.exprs.enumerated() {
             guard case let .memberCall(_, callee, _, _, _) = expression, callee == name else { continue }
             let id = ExprID(rawValue: Int32(index))
@@ -78,7 +79,11 @@ struct RangeMembershipOverloadResolutionTests {
             let parameter = try #require(sema.symbols.symbol(parameterSymbol))
             #expect(binding.parameterMapping == [0: 0])
             boundParameters[ctx.interner.resolve(parameter.name)] = parameterType
+            #expect(signature.parameterTypes == [parameterType])
+            #expect(sema.bindings.exprType(for: id) == sema.types.booleanType)
+            boundCount += 1
         }
+        #expect(boundCount == 2)
         #expect(boundParameters == ["marker": sema.types.intType, "value": sema.types.longType])
     }
 

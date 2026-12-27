@@ -444,17 +444,29 @@ extension CallTypeChecker {
                 sema: request.sema,
                 interner: request.interner
             )
+            func scopedRangeCandidates(receiverType: TypeID) -> [SymbolID] {
+                collectScopedRangeUserExtensionCandidates(
+                    named: request.calleeName,
+                    receiverType: receiverType,
+                    ctx: request.ctx,
+                    sema: request.sema,
+                    interner: request.interner
+                )
+            }
+            func matchesScopedRangeArgumentLabel(_ signature: FunctionSignature) -> Bool {
+                guard let label = request.args[0].label else { return true }
+                guard signature.valueParameterSymbols.count == 1,
+                      let parameter = request.sema.symbols.symbol(signature.valueParameterSymbols[0])
+                else {
+                    return false
+                }
+                return parameter.name == label
+            }
             let scopedRangeUserCandidates: [SymbolID] = if request.calleeName == request.knownNames.contains,
                                                                let rangeSourceMemberLookupType,
                                                                rangeReceiverKind == .intRange
             {
-                collectScopedRangeUserExtensionCandidates(
-                    named: request.calleeName,
-                    receiverType: rangeSourceMemberLookupType,
-                    ctx: request.ctx,
-                    sema: request.sema,
-                    interner: request.interner
-                ).filter { candidate in
+                scopedRangeCandidates(receiverType: rangeSourceMemberLookupType).filter { candidate in
                     guard isIntRangeCrossTypeContainsCandidate(candidate, sema: request.sema),
                           request.args.count == 1,
                           argTypes.count == 1,
@@ -463,25 +475,13 @@ extension CallTypeChecker {
                     else {
                         return false
                     }
-                    guard let label = request.args[0].label else { return true }
-                    guard signature.valueParameterSymbols.count == 1,
-                          let parameter = request.sema.symbols.symbol(signature.valueParameterSymbols[0])
-                    else {
-                        return false
-                    }
-                    return parameter.name == label
+                    return matchesScopedRangeArgumentLabel(signature)
                 }
             } else if request.calleeName == request.knownNames.contains,
                       let rangeSourceMemberLookupType,
                       rangeReceiverKind == .uintRange
             {
-                collectScopedRangeUserExtensionCandidates(
-                    named: request.calleeName,
-                    receiverType: rangeSourceMemberLookupType,
-                    ctx: request.ctx,
-                    sema: request.sema,
-                    interner: request.interner
-                ).filter { candidate in
+                scopedRangeCandidates(receiverType: rangeSourceMemberLookupType).filter { candidate in
                     guard isUIntRangeCrossTypeContainsCandidate(candidate, sema: request.sema),
                           request.args.count == 1,
                           argTypes.count == 1,
@@ -490,26 +490,14 @@ extension CallTypeChecker {
                     else {
                         return false
                     }
-                    guard let label = request.args[0].label else { return true }
-                    guard signature.valueParameterSymbols.count == 1,
-                          let parameter = request.sema.symbols.symbol(signature.valueParameterSymbols[0])
-                    else {
-                        return false
-                    }
-                    return parameter.name == label
+                    return matchesScopedRangeArgumentLabel(signature)
                 }
             } else if request.calleeName == request.knownNames.contains,
                       let rangeSourceMemberLookupType,
                       rangeReceiverKind == .longRange,
                       !isLongRangeLiteralContainsCall
             {
-                collectScopedRangeUserExtensionCandidates(
-                    named: request.calleeName,
-                    receiverType: rangeSourceMemberLookupType,
-                    ctx: request.ctx,
-                    sema: request.sema,
-                    interner: request.interner
-                ).filter { candidate in
+                scopedRangeCandidates(receiverType: rangeSourceMemberLookupType).filter { candidate in
                     guard request.args.count == 1,
                           argTypes.count == 1,
                           let signature = request.sema.symbols.functionSignature(for: candidate),
@@ -520,26 +508,14 @@ extension CallTypeChecker {
                     else {
                         return false
                     }
-                    guard let label = request.args[0].label else { return true }
-                    guard signature.valueParameterSymbols.count == 1,
-                          let parameter = request.sema.symbols.symbol(signature.valueParameterSymbols[0])
-                    else {
-                        return false
-                    }
-                    return parameter.name == label
+                    return matchesScopedRangeArgumentLabel(signature)
                 }
             } else if request.calleeName == request.knownNames.contains,
                       let rangeSourceMemberLookupType,
                       rangeReceiverKind == .ulongRange,
                       wideRangeLiteralMember == nil
             {
-                collectScopedRangeUserExtensionCandidates(
-                    named: request.calleeName,
-                    receiverType: rangeSourceMemberLookupType,
-                    ctx: request.ctx,
-                    sema: request.sema,
-                    interner: request.interner
-                ).filter {
+                scopedRangeCandidates(receiverType: rangeSourceMemberLookupType).filter {
                     extensionCandidateMatchesCallShape(
                         $0, request: request, argumentTypes: argTypes, receiverType: rangeSourceMemberLookupType
                     )
