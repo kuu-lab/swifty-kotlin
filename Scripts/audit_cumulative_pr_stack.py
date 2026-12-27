@@ -11,8 +11,14 @@ Nodes need not be ordered. Optional head_ref per node and master_ref
 must be fully qualified local refs; their exact values are checked before
 and after the audit. For a shallow repository only, allow_shallow_base=true
 permits a caller-authenticated merge_base when local history cannot prove
-it. No ref, worktree, index, PR, or queue is changed. Git may write detached
-merge trees/commits to its object database; all Git transports are disabled.
+it. The audit does not intentionally change refs, tracked worktree files,
+the index, PRs, or queues. Git may write detached merge trees/commits to its
+object database, and merge-tree commands that time out can leave untracked
+.merge_file_* scratch files. Configured local merge drivers can write files;
+the audit cannot constrain arbitrary driver side effects. Run with --repo
+pointing to a dedicated disposable audit repository, not a shared developer
+worktree. Never delete files merely because they match a scratch-name pattern.
+All Git transports are disabled.
 Exit 0: clean; 1: conflict/blocked; 2: invalid or unknown.
 """
 
@@ -253,7 +259,8 @@ def audit(git, manifest):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--repo", type=Path, default=Path("."))
+    parser.add_argument("--repo", type=Path, default=Path("."),
+                        help="dedicated disposable audit repository (default: current directory)")
     parser.add_argument("--manifest", required=True)
     parser.add_argument("--git-timeout", type=int, default=60)
     args = parser.parse_args()
