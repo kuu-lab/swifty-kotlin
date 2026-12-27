@@ -2,7 +2,6 @@ package kotlin.text
 
 import kotlin.enums.enumEntries
 import kotlin.internal.KsSymbolName
-import kotlin.sequences.emptySequence
 import kotlin.sequences.generateSequence
 
 public enum class RegexOption {
@@ -56,8 +55,10 @@ public class Regex {
     public fun findAll(input: CharSequence): Sequence<MatchResult> = findAll(input, 0)
 
     public fun findAll(input: CharSequence, startIndex: Int): Sequence<MatchResult> {
-        val first = find(input, startIndex) ?: return emptySequence<MatchResult>()
-        return generateSequence<MatchResult>(first) { it.next() }
+        if (startIndex < 0 || startIndex > input.length) {
+            throw IndexOutOfBoundsException("Start index out of bounds: $startIndex, input length: ${input.length}")
+        }
+        return generateSequence<MatchResult>({ find(input, startIndex) }) { it.next() }
     }
 
     public fun matchAt(input: CharSequence, index: Int): MatchResult? {
