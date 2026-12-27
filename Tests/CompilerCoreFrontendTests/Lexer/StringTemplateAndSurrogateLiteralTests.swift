@@ -281,6 +281,30 @@ struct TemplateQuotedLiteralLeanTests {
 
 @Suite
 struct TemplateScanLeanTests {
+    @Test
+    func typedTemplateScanRetainsEventsAbsolutePositionsAndDepth() throws {
+        let cases: [(String, UInt64, UInt64, Bool, Int, [[Int]])] = [
+            ("", 0, 1, true, 0, [[4, 0, 0]]),
+            ("}", 10, 1, true, 0, [[3, 10, 11]]),
+            ("{}}", 0, 1, true, 0, [[1, 0, 1], [2, 1, 2], [3, 2, 3]]),
+            ("// }\n}", 0, 1, true, 0, [[3, 5, 6]]),
+            ("/* } */ }", 0, 1, true, 0, [[3, 8, 9]]),
+            ("/* }", 0, 1, true, 0, [[4, 4, 4]]),
+            ("\"}", 0, 1, false, 1, [[5, 0, 1]]),
+            ("\"\"\"x", 0, 1, false, 1, [[6, 0, 3]]),
+            ("'", 0, 1, false, 1, [[7, 0, 1]]),
+            ("${", 0, 1, false, 1, [[8, 0, 2]]),
+            ("{ \"", 0, 1, false, 2, [[1, 0, 1], [5, 2, 3]]),
+            ("}}", 0, 2, true, 0, [[2, 0, 1], [3, 1, 2]]),
+        ]
+        for (source, pos, depth, terminal, depthAtStop, events) in cases {
+            let result = try #require(LeanParser.templateScan(bytes: Array(source.utf8), pos: pos, depth: depth))
+            #expect(result.terminal == terminal)
+            #expect(result.depthAtStop == depthAtStop)
+            #expect(result.events.map { [$0.type, $0.start, $0.end] } == events)
+        }
+    }
+
     private let file = FileID(rawValue: 15)
     private let interner = StringInterner()
 

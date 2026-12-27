@@ -601,14 +601,10 @@ struct TemplateScanOutcome {
 }
 
 extension LeanParser {
-    static func templateScan(_ input: [UInt64]) -> TemplateScanOutcome? {
-        guard input.count >= 3 else { return nil }
-        let byteCount = Int(input[0])
-        guard input.count == 3 + byteCount else { return nil }
-        let bytes = input.dropFirst(3).map { UInt8(truncatingIfNeeded: $0) }
+    static func templateScan(bytes: [UInt8], pos: UInt64, depth: UInt64) -> TemplateScanOutcome? {
         guard let result = runScan(
-            TemplateScanInput(bytes: bytes, pos: input[1], depth: input[2]),
-            capacityBoost: 3 * (byteCount + 2)
+            TemplateScanInput(bytes: bytes, pos: pos, depth: depth),
+            capacityBoost: 3 * (bytes.count + 2)
         ) else { return nil }
         guard result.depthAtStop <= UInt64(Int.max) else { return nil }
         let rawEvents = result.events
