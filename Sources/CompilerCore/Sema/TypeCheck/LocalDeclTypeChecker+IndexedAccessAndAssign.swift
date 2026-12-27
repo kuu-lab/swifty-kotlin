@@ -1,5 +1,12 @@
 
 extension LocalDeclTypeChecker {
+    func indexCallArguments(_ indices: [ExprID], types: [TypeID], ast: ASTModule) -> [CallArg] {
+        zip(indices, types).map { index, type in
+            let literal = driver.callChecker.integerLiteralValues(index, ast: ast)
+            return CallArg(type: type, signedIntegerLiteral: literal.signed, unsignedIntegerLiteral: literal.unsigned)
+        }
+    }
+
     func isCanonicalAtomicArrayReceiver(
         _ receiverType: TypeID,
         sema: SemaModule,
@@ -297,10 +304,7 @@ extension LocalDeclTypeChecker {
             indexTypes.append(valueType)
         }
 
-        let getCall = CallExpr(range: range, calleeName: getName, args: zip(indices, indexTypes).map { index, type in
-            let literal = driver.callChecker.integerLiteralValues(index, ast: ast)
-            return CallArg(type: type, signedIntegerLiteral: literal.signed, unsignedIntegerLiteral: literal.unsigned)
-        }, dispatchReceiverTypes: ctx.implicitReceiverMemberLookupEntries().map(\.type), isOperatorCall: true)
+        let getCall = CallExpr(range: range, calleeName: getName, args: indexCallArguments(indices, types: indexTypes, ast: ast), dispatchReceiverTypes: ctx.implicitReceiverMemberLookupEntries().map(\.type), isOperatorCall: true)
         if ctx.resolver.probeCall(
             candidates: getCandidates, call: getCall, expectedType: expectedType,
             implicitReceiverType: receiverType, ctx: sema
@@ -594,10 +598,7 @@ extension LocalDeclTypeChecker {
                     if isBuiltinArray,
                        !driver.callChecker.typeMentionsTypeParameter(paramType, sema: sema)
                     {
-                        let indexArgs = zip(indices, indexTypes).map { expr, type in
-                            let literal = driver.callChecker.integerLiteralValues(expr, ast: ast)
-                            return CallArg(type: type, signedIntegerLiteral: literal.signed, unsignedIntegerLiteral: literal.unsigned)
-                        }
+                        let indexArgs = indexCallArguments(indices, types: indexTypes, ast: ast)
                         let probe = CallExpr(
                             range: range,
                             calleeName: setName,
@@ -696,10 +697,7 @@ extension LocalDeclTypeChecker {
         let valueType = driver.inferExpr(valueExpr, ctx: ctx, locals: &locals, expectedType: valueExpectedType)
 
         let argumentExprs = indices + [valueExpr]
-        var setCallArgs = zip(indices, indexTypes).map { expr, type in
-            let literal = driver.callChecker.integerLiteralValues(expr, ast: ast)
-            return CallArg(type: type, signedIntegerLiteral: literal.signed, unsignedIntegerLiteral: literal.unsigned)
-        }
+        var setCallArgs = indexCallArguments(indices, types: indexTypes, ast: ast)
         setCallArgs.append(CallArg(type: valueType, bindsToLastParameter: true))
         let setCall = CallExpr(
             range: range,
