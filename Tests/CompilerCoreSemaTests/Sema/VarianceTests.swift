@@ -308,11 +308,17 @@ struct VarianceCheckTests {
             fun leak() = item
             val value get() = item
         }
+        class Producer<out R, out P>(private val callback: R.(P) -> Int) {
+            fun explicitCallback(): R.(P) -> Int = callback
+            fun inferredCallback() = callback
+        }
         """
         let ctx = try semaContext(from: [source], expecting: [.anySeverity("KSWIFTK-SEMA-VARIANCE", atLeast: true)], includeStdlib: false)
         let errors = ctx.errorDiagnostics
-        #expect(errors.count == 2, "\(errors)")
+        #expect(errors.count == 6, "\(errors)")
         #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-VARIANCE" })
+        #expect(errors.filter { $0.message == "Type parameter R is declared as 'out' but occurs in 'in' position" }.count == 2)
+        #expect(errors.filter { $0.message == "Type parameter P is declared as 'out' but occurs in 'in' position" }.count == 2)
     }
 
     @Test
