@@ -345,13 +345,21 @@ struct CrossFileInferredMemberDependencyTests {
         let use = """
         package sample
         fun readLabel(tag: Tag): Int = tag.read()
+        fun readZero(tag: Tag): Int = tag.viaNoArgs()
+        fun readOne(tag: Tag): Int = tag.viaArg()
         """
         let declarations = """
         package sample
         class Tag(seed: Int) {
             private val label = seed + 1
             fun read() = label
+            fun viaNoArgs() = route()
+            fun viaArg() = route(2)
+            fun Tag.route(): Int = label
+            fun Tag.route(value: Int): Int = value
         }
+        fun route(): String = "outer"
+        fun route(value: Int): String = "outer"
         """
 
         for sources in [[use, declarations], [declarations, use]] {
@@ -364,6 +372,12 @@ struct CrossFileInferredMemberDependencyTests {
                 fqName: ["sample", "Tag", "read"].map(interner.intern)
             ))
             #expect(sema.symbols.functionSignature(for: read)?.returnType == sema.types.intType)
+            for name in ["viaNoArgs", "viaArg"] {
+                let function = try #require(sema.symbols.lookup(
+                    fqName: ["sample", "Tag", name].map(interner.intern)
+                ))
+                #expect(sema.symbols.functionSignature(for: function)?.returnType == sema.types.intType)
+            }
         }
     }
 

@@ -1142,25 +1142,12 @@ extension DeclTypeChecker {
                     scopeLevel = level.parent as? BaseScope
                     continue
                 }
-                var memberFunctions: [SymbolID] = []
-                var bindsOtherDeclaration = false
-                for candidate in bound {
-                    guard let symbol = ctx.cachedSymbol(candidate),
-                          symbol.kind == .function,
-                          let signature = ctx.sema.symbols.functionSignature(for: candidate),
-                          signature.receiverType != nil
-                    else {
-                        bindsOtherDeclaration = true
-                        break
-                    }
-                    memberFunctions.append(candidate)
-                }
-                if bindsOtherDeclaration {
+                guard allPrecheckReceiverFunctions(bound, in: ctx) else {
                     scopeCandidates = bound
                     break
                 }
                 var applicableMembers: [(candidate: SymbolID, receiverType: TypeID)] = []
-                for candidate in memberFunctions {
+                for candidate in bound {
                     guard let signature = ctx.sema.symbols.functionSignature(for: candidate),
                           signature.contextReceiverTypes.isEmpty,
                           let declaredReceiver = signature.receiverType,
@@ -1292,24 +1279,11 @@ extension DeclTypeChecker {
                 scopeLevel = level.parent as? BaseScope
                 continue
             }
-            var memberFunctions: [SymbolID] = []
-            var bindsOtherDeclaration = false
-            for candidate in bound {
-                guard let symbol = ctx.cachedSymbol(candidate),
-                      symbol.kind == .function,
-                      let signature = ctx.sema.symbols.functionSignature(for: candidate),
-                      signature.receiverType != nil
-                else {
-                    bindsOtherDeclaration = true
-                    break
-                }
-                memberFunctions.append(candidate)
-            }
-            if bindsOtherDeclaration {
+            guard allPrecheckReceiverFunctions(bound, in: ctx) else {
                 scopeCandidates = bound
                 break
             }
-            let applicableMembers = memberFunctions.filter { candidate in
+            let applicableMembers = bound.filter { candidate in
                 guard let signature = ctx.sema.symbols.functionSignature(for: candidate),
                       signature.contextReceiverTypes.isEmpty,
                       canBeCalledWithoutArguments(signature),
@@ -1761,6 +1735,19 @@ extension DeclTypeChecker {
             return fallback
         }
         return narrowedType
+    }
+
+    private func allPrecheckReceiverFunctions(_ candidates: [SymbolID], in ctx: TypeInferenceContext) -> Bool {
+        candidates.allSatisfy { candidate in
+            guard let symbol = ctx.cachedSymbol(candidate),
+                  symbol.kind == .function,
+                  let signature = ctx.sema.symbols.functionSignature(for: candidate),
+                  signature.receiverType != nil
+            else {
+                return false
+            }
+            return true
+        }
     }
 
     private func canBeCalledWithoutArguments(_ signature: FunctionSignature) -> Bool {
