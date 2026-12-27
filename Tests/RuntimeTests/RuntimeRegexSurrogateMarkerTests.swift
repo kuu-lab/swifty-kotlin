@@ -110,6 +110,30 @@ struct RuntimeRegexSurrogateMarkerTests {
     }
 
     @Test
+    func matchRangesReuseUTF16MappingForMissingAndEmptyGroups() {
+        let regex = makeRegex("(\\p{Cs})(x)?()")
+        let units: [UInt16] = [0xD800, 0x71, 0xDC00]
+        let first = findFirst(regex, units: units)
+        let second = __kk_match_result_next(first)
+        for (match, offset, unit) in [(first, 0, units[0]), (second, 2, units[2])] {
+            #expect(match != runtimeNullSentinelInt)
+            #expect(__kk_match_result_group_count(match) == 4)
+            for group in [0, 1] {
+                let value = __kk_match_result_group_value(match, group)
+                #expect(runtimeStringUTF16CodeUnits(value) == [unit])
+                #expect(__kk_match_result_group_start(match, group) == offset)
+                #expect(__kk_match_result_group_end(match, group) == offset)
+            }
+            #expect(__kk_match_result_group_start(match, 2) == -1)
+            #expect(__kk_match_result_group_end(match, 2) == -1)
+            #expect(__kk_match_result_group_start(match, 3) == offset + 1)
+            #expect(__kk_match_result_group_end(match, 3) == offset)
+            #expect(runtimeStringUTF16CodeUnits(__kk_match_result_group_value(match, 3)).isEmpty)
+        }
+        #expect(__kk_match_result_next(second) == runtimeNullSentinelInt)
+    }
+
+    @Test
     func negatedCsDoesNotMatchPrivatePairs() {
         let regex = makeRegex("\\P{Cs}")
         // private-use scalar \uE005: \P{Cs} must match it — and must match
