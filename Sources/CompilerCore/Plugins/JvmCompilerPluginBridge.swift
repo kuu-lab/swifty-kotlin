@@ -192,29 +192,26 @@ public final class JvmPluginHostClient: @unchecked Sendable {
     private init() {}
 
     public func findJavaExecutable() -> String? {
-        if let javaHome = ProcessInfo.processInfo.environment["JAVA_HOME"] {
+        let environment = ProcessInfo.processInfo.environment
+        return findJavaExecutable(
+            javaHome: environment["JAVA_HOME"], pathEnvironment: environment["PATH"] ?? "",
+            commonPaths: ["/opt/homebrew/bin/java", "/usr/bin/java", "/usr/local/bin/java"]
+        )
+    }
+
+    func findJavaExecutable(javaHome: String?, pathEnvironment: String, commonPaths: [String]) -> String? {
+        if let javaHome, javaHome.hasPrefix("/") {
             let candidate = (javaHome as NSString).appendingPathComponent("bin/java")
-            if FileManager.default.isExecutableFile(atPath: candidate) {
-                return candidate
-            }
+            if let trusted = CommandRunner.trustedExecutablePath(candidate) { return trusted }
         }
-        let commonPaths = [
-            "/opt/homebrew/bin/java",
-            "/usr/bin/java",
-            "/usr/local/bin/java",
-        ]
-        for p in commonPaths {
-            if FileManager.default.isExecutableFile(atPath: p) {
-                return p
-            }
+        for candidate in commonPaths {
+            if let trusted = CommandRunner.trustedExecutablePath(candidate) { return trusted }
         }
-        if let pathEnv = ProcessInfo.processInfo.environment["PATH"] {
-            for dir in pathEnv.split(separator: ":") {
-                let candidate = (String(dir) as NSString).appendingPathComponent("java")
-                if FileManager.default.isExecutableFile(atPath: candidate) {
-                    return candidate
-                }
-            }
+        for directory in pathEnvironment.split(separator: ":", omittingEmptySubsequences: false) {
+            let path = String(directory)
+            guard path.hasPrefix("/") else { continue }
+            let candidate = (path as NSString).appendingPathComponent("java")
+            if let trusted = CommandRunner.trustedExecutablePath(candidate) { return trusted }
         }
         return nil
     }
@@ -244,12 +241,10 @@ public final class JvmPluginHostClient: @unchecked Sendable {
 
     func findJvmPluginHostSource(overridePath: String?) -> String? {
         if let overridePath, !overridePath.isEmpty {
-            guard overridePath.hasPrefix("/") else { return nil }
-            let resolved = URL(fileURLWithPath: overridePath).resolvingSymlinksInPath()
-            guard (try? resolved.resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true else {
-                return nil
-            }
-            return overridePath
+            guard let resolved = TrustedFileSystem.trustedLoadableFile(overridePath),
+                  (try? URL(fileURLWithPath: resolved).resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true
+            else { return nil }
+            return resolved
         }
 
         return Bundle.module.url(forResource: "JvmPluginHost", withExtension: "java")?.path
