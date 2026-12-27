@@ -2047,7 +2047,31 @@ private fun caseBundledComparatorSam() {
     println(byLength.compare("abc", "a"))
 }
 
+private class StandaloneReceiverCompoundProbe(private val label: String, seed: Int) {
+    private var stored = seed
+    var amount: Int
+        get() { println("get:$label"); return stored }
+        set(value) { println("set:$label:$value"); stored = value }
+
+    private fun StandaloneReceiverCompoundProbe.change() {
+        println(amount)
+        amount += 2
+        println(amount)
+        println(this@StandaloneReceiverCompoundProbe.amount)
+        this@StandaloneReceiverCompoundProbe.amount += 5
+        println(this@StandaloneReceiverCompoundProbe.amount)
+    }
+    fun run(other: StandaloneReceiverCompoundProbe) {
+        other.change()
+    }
+}
+private fun caseSameTypePropertyReceiverOrder() {
+    StandaloneReceiverCompoundProbe("owner", 10).run(StandaloneReceiverCompoundProbe("extension", 4))
+}
+
 fun main() {
+    println("[same_type_property_receiver_order]")
+    caseSameTypePropertyReceiverOrder()
     println("[stream_find_first_uses_java_optional_when_user_declares_optional]")
     caseStreamFindFirstUsesJavaOptionalWhenUserDeclaresOptional()
     println("[char_property_names_preserve_user_extension_invocations]")
