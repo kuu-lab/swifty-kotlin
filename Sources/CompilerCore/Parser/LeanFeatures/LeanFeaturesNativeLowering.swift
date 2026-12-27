@@ -153,9 +153,7 @@ package func mangleNativeNameWithLean(
 }
 
 extension LeanParser {
-    private static let nativeSymbolRefResolutionScalarBinding: NativeSymbolRefResolutionScalar? = {
-        NativeSymbolRefResolutionScalar(resolve: resolveFeatureSymbol)
-    }()
+    private static let nativeSymbolRefResolutionScalarBinding: NativeSymbolRefResolutionScalar? = NativeSymbolRefResolutionScalar(resolve: resolveFeatureSymbol)
 
     static func nativeSymbolRefResolution(
         hasParameter: Bool,
@@ -480,9 +478,7 @@ extension LeanParser {
 // MARK: - NativeDirectCallSymbolSelection
 
 extension LeanParser {
-    private static let nativeDirectCallSymbolSelectionScalarBinding: NativeDirectCallSymbolSelectionScalar? = {
-        NativeDirectCallSymbolSelectionScalar(resolve: resolveFeatureSymbol)
-    }()
+    private static let nativeDirectCallSymbolSelectionScalarBinding: NativeDirectCallSymbolSelectionScalar? = NativeDirectCallSymbolSelectionScalar(resolve: resolveFeatureSymbol)
 
     static func nativeDirectCallSymbolSelection(
         _ input: NativeDirectCallSymbolSelectionInput
