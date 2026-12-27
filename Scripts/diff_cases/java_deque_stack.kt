@@ -34,6 +34,22 @@ private fun caseArtifactJavaArrayDeque() {
     println(llvmArtifactHailstone(7).first)
 }
 
+private fun caseLinkedListEndpointProperties() {
+    val list = java.util.LinkedList<String?>()
+    list.add(null)
+    list.add("tail")
+    println("${list.first}:${list.getFirst()}:${list.last}:${list.getLast()}")
+    list.removeFirst()
+    list.addLast(null)
+    println("${list.first}:${list.getFirst()}:${list.last}:${list.getLast()}")
+    list.clear()
+    for (mode in 0..3) {
+        try {
+            println(when (mode) { 0 -> list.first; 1 -> list.getFirst(); 2 -> list.last; else -> list.getLast() })
+        } catch (_: NoSuchElementException) { println("$mode:empty") }
+    }
+}
+
 private fun resolveLocalDepth(scopes: Stack<MutableMap<String, Boolean>>, name: String): Int {
     for (i in (scopes.size - 1) downTo 0) {
         if (scopes[i].containsKey(name)) return scopes.size - 1 - i
@@ -78,6 +94,8 @@ private fun caseJavaUtilStack() {
 fun main() {
     println("[artifact_java_array_deque]")
     caseArtifactJavaArrayDeque()
+    println("[linked_list_endpoint_properties]")
+    caseLinkedListEndpointProperties()
     println("[java_util_stack]")
     caseJavaUtilStack()
 }
