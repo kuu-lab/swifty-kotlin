@@ -250,28 +250,10 @@ extension CallTypeChecker {
             guard isUnannotatedBinaryLambda || isPrimitiveOperatorReducerReference else {
                 return nil
             }
-            var scopedCandidates = request.ctx.scope.lookupMergingChain(request.calleeName)
-            if let local = locals[request.calleeName] {
-                scopedCandidates.append(local.symbol)
-            }
-            let hasUserExtension = request.ctx.filterByVisibility(scopedCandidates).visible.contains { candidate in
-                guard let symbol = request.sema.symbols.symbol(candidate),
-                      let site = symbol.declSite,
-                      driver.sourceManager?.origin(of: site.start.file) == .user,
-                      !isHiddenByDeprecationOrVersionAnnotation(candidate, symbols: request.sema.symbols),
-                      let signature = request.sema.symbols.functionSignature(for: candidate),
-                      let receiver = signature.receiverType,
-                      parameterMappingForCallArguments(request.args, in: signature, callRange: request.range, ctx: request.ctx) != nil
-                else {
-                    return false
-                }
-                return extensionSyntheticFallbackReceiverMatches(
-                    callSiteReceiver: request.sema.types.makeNonNullable(receiverType),
-                    declaredReceiver: receiver,
-                    sema: request.sema
-                )
-            }
-            if hasUserExtension {
+            if hasUserDefinedCollectionExtensionCandidate(
+                named: request.calleeName, receiverType: receiverType, args: request.args,
+                range: request.range, ctx: request.ctx, locals: locals
+            ) {
                 return nil
             }
         }
@@ -451,8 +433,7 @@ extension CallTypeChecker {
             return nil
         }
         if isFlowReceiver,
-           hasBundledFlowDeclaration,
-           let bundledFlowType = tryBuiltinFlowMemberCall(
+           let flowType = tryBuiltinFlowMemberCall(
                request.id,
                calleeName: request.calleeName,
                receiverElementType: flowElementType,
@@ -464,6 +445,7 @@ extension CallTypeChecker {
                locals: &locals
            )
         {
+            guard hasBundledFlowDeclaration else { return flowType }
             let flowPackageFQName = [
                 request.interner.intern("kotlinx"),
                 request.interner.intern("coroutines"),
@@ -581,23 +563,7 @@ extension CallTypeChecker {
                     diagnostics: request.ctx.sema.diagnostics
                 )
             }
-            return bundledFlowType
-        }
-        if isFlowReceiver,
-           !hasBundledFlowDeclaration,
-           let builtinFlowType = tryBuiltinFlowMemberCall(
-               request.id,
-               calleeName: request.calleeName,
-               receiverElementType: flowElementType,
-               args: request.args,
-               safeCall: request.safeCall,
-               ast: request.ast,
-               sema: request.sema,
-               ctx: request.ctx,
-               locals: &locals
-           )
-        {
-            return builtinFlowType
+            return flowType
         }
         return nil
     }
