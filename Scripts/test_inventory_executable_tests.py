@@ -635,6 +635,39 @@ runKotlinExecutable()
                     run["target_triple"] = target
                 self.assertEqual(self.rows(self.audit([receipt]))["literal"]["status"], "needs-receipt")
 
+    def test_cli_rejects_wasm_arch_for_native_receipts(self):
+        row = self.rows(self.audit())["literal"]
+        script = Path(__file__).with_name("inventory_executable_tests.py")
+        receipts = self.repo / "target-receipts.json"
+        targets = {
+            "wasm32-unknown-wasi": "needs-receipt",
+            "wasm32-unknown-js": "needs-receipt",
+            "wasm64-unknown-wasi": "needs-receipt",
+            "x86_64-unknown-linux-gnu": "receipt-matched",
+            "aarch64-unknown-linux-gnu": "receipt-matched",
+            "arm64-apple-macosx": "receipt-matched",
+            "riscv64-unknown-linux": "receipt-matched",
+        }
+        for target, expected in targets.items():
+            with self.subTest(target=target):
+                receipt = self.receipt(row)
+                receipt["target_triple"] = target
+                for run in receipt["runs"]:
+                    run["target_triple"] = target
+                receipts.write_text(json.dumps([receipt]), encoding="utf-8")
+                result = subprocess.run(
+                    [sys.executable, str(script), "--repo", str(self.repo),
+                     "--ref", self.pin, "--receipts", str(receipts)],
+                    capture_output=True, text=True, timeout=5, check=False)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                report = json.loads(result.stdout)
+                rows = self.rows(report)
+                self.assertEqual(rows["literal"]["status"], expected)
+                if expected == "needs-receipt":
+                    self.assertEqual(rows["literal"]["reason"],
+                                     "supplied receipt missing or invalid; retain original")
+                self.assertEqual(report, self.audit([receipt]))
+
     def test_receipts_fail_closed(self):
         row = self.rows(self.audit())["literal"]
         receipt = self.receipt(row)
