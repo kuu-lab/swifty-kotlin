@@ -187,16 +187,8 @@ extension NativeEmitter.FunctionEmissionContext {
             }
         }
 
-        for instruction in function.body {
-            guard case let .label(id) = instruction else {
-                continue
-            }
-            if labelBlocks[id] != nil {
-                continue
-            }
-            if let block = bindings.appendBasicBlock(context: context, function: llvmFunction.value, name: nameCounter.nextName("L")) {
-                labelBlocks[id] = block
-            }
+        for case let .label(id) in function.body {
+            _ = blockForLabel(id)
         }
 
         for (index, parameter) in function.params.enumerated() {
