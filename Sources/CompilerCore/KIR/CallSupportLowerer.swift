@@ -811,7 +811,7 @@ final class CallSupportLowerer {
         if isSourceBackedPrimitiveArrayFactory {
             let argIndices = argIndicesByParameter[0] ?? []
             let hasAnySpread = argIndices.contains { idx in
-                idx < spreadFlags.count && spreadFlags[idx]
+                spreadFlags[idx]
             }
             guard hasAnySpread else {
                 return NormalizedCallResult(arguments: providedArguments, defaultMask: 0)
@@ -837,18 +837,11 @@ final class CallSupportLowerer {
             return NormalizedCallResult(arguments: [packed], defaultMask: 0)
         }
 
-        let hasOutOfRangeMapping = argIndicesByParameter.keys.contains(where: { $0 < 0 || $0 >= parameterCount })
-        let hasMergedParameterMapping = argIndicesByParameter.values.contains(where: { $0.count > 1 })
-        if hasOutOfRangeMapping {
+        guard argIndicesByParameter.allSatisfy({ paramIndex, argIndices in
+            (0 ..< parameterCount).contains(paramIndex)
+                && (argIndices.count <= 1 || isVararg[paramIndex])
+        }) else {
             return NormalizedCallResult(arguments: providedArguments, defaultMask: 0)
-        }
-        if hasMergedParameterMapping {
-            let allMergedAreVararg = argIndicesByParameter.allSatisfy { paramIndex, argIndices in
-                argIndices.count <= 1 || isVararg[paramIndex]
-            }
-            if !allMergedAreVararg {
-                return NormalizedCallResult(arguments: providedArguments, defaultMask: 0)
-            }
         }
 
         if (externalLinkName == "kk_array_of" || externalLinkName == "__kk_immutable_blob_of"),
@@ -904,7 +897,7 @@ final class CallSupportLowerer {
                 for argIndex in argIndices {
                     guard argIndex < boxedArguments.count,
                           argIndex < sourceArgExprs.count,
-                          !(argIndex < spreadFlags.count && spreadFlags[argIndex]),
+                          !spreadFlags[argIndex],
                           let materialized = driver.callLowerer.materializeCollectionFactoryFunctionValueElementIfNeeded(
                               boxedArguments[argIndex],
                               sourceArgExprID: sourceArgExprs[argIndex],
@@ -947,7 +940,7 @@ final class CallSupportLowerer {
             }
 
             let hasAnySpread = argIndices.contains { idx in
-                idx < spreadFlags.count && spreadFlags[idx]
+                spreadFlags[idx]
             }
             let countExpr: KIRExprID
             if hasAnySpread {
@@ -980,6 +973,14 @@ final class CallSupportLowerer {
                 typeVarBySymbol: variables
             )
         }
+        func referenceArrayType(_ index: Int) -> TypeID? {
+            guard !driver.callLowerer.kirIsRuntimeBridgedCallee(chosenCallee, sema: sema) else {
+                return nil
+            }
+            return referenceVarargArrayType(
+                elementType: allocatedElementType(index), sema: sema, interner: interner
+            )
+        }
         var normalized: [KIRExprID] = []
         normalized.reserveCapacity(parameterCount)
         let intType = sema.types.make(.primitive(.int, .nonNull))
@@ -990,7 +991,7 @@ final class CallSupportLowerer {
                 if isVararg[paramIndex] {
                     for argIndex in argIndices
                         where sourceArgExprs.indices.contains(argIndex)
-                        && (!spreadFlags.indices.contains(argIndex) || !spreadFlags[argIndex])
+                        && !spreadFlags[argIndex]
                     {
                         boxedArguments[argIndex] = driver.callLowerer.adaptSuspendFunctionValueArgument(
                             providedArguments[argIndex],
@@ -1005,21 +1006,13 @@ final class CallSupportLowerer {
                         sema: sema,
                         interner: interner
                     )
-                    let localReferenceVarargArrayType = primitiveArrayType == nil
-                        && !driver.callLowerer.kirIsRuntimeBridgedCallee(chosenCallee, sema: sema)
-                        ? referenceVarargArrayType(
-                            elementType: allocatedElementType(paramIndex),
-                            sema: sema,
-                            interner: interner
-                        )
-                        : nil
-                    let packedArrayType = primitiveArrayType ?? localReferenceVarargArrayType
+                    let packedArrayType = primitiveArrayType ?? referenceArrayType(paramIndex)
                     if (externalLinkName == nil || externalLinkName?.hasPrefix("kk_fn_") == true),
                        case let .functionType(functionType) = sema.types.kind(of: sema.types.makeNonNullable(signature.parameterTypes[paramIndex]))
                     {
                         for argIndex in argIndices {
                             guard sourceArgExprs.indices.contains(argIndex),
-                                  !(argIndex < spreadFlags.count && spreadFlags[argIndex])
+                                  !spreadFlags[argIndex]
                             else { continue }
                             boxedArguments[argIndex] = driver.callLowerer.materializeFunctionValueArgument(
                                 loweredArgID: boxedArguments[argIndex],
@@ -1088,15 +1081,7 @@ final class CallSupportLowerer {
                     interner: interner,
                     intType: intType,
                     anyType: sema.types.anyType,
-                    resultType: primitiveArrayType ?? (
-                        !driver.callLowerer.kirIsRuntimeBridgedCallee(chosenCallee, sema: sema)
-                            ? referenceVarargArrayType(
-                                elementType: allocatedElementType(paramIndex),
-                                sema: sema,
-                                interner: interner
-                            )
-                            : nil
-                    ),
+                    resultType: primitiveArrayType ?? referenceArrayType(paramIndex),
                     instructions: &instructions
                 )
                 let typedEmptyArray = appendRuntimeArrayComponentTag(
