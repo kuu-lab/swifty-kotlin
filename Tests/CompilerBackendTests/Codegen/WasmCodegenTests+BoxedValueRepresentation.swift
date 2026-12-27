@@ -212,6 +212,11 @@ extension WasmCodegenTests {
         ])
         compare("kk_nullable_primitive_eq", taggedAddressPayload, taggedAddressPayloadCopy, 0)
         compare("kk_nullable_primitive_eq", taggedAddressPayload, taggedMinimumPayload, 0)
+        let distinctRawWord = int(-17)
+        for boxed in [boxedLongMinimum, boxedULongHighBit, boxedDoubleNaN] {
+            compare("kk_nullable_primitive_eq", boxed, distinctRawWord, 0)
+            compare("kk_nullable_primitive_eq", distinctRawWord, boxed, 0)
+        }
 
         body.append(.returnUnit)
         let main = makeFunction(symbol: mainSymbol, name: "main", params: [], body: body)
@@ -219,7 +224,7 @@ extension WasmCodegenTests {
         let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: [declID])], arena: arena)
         let run = try runUnderNode(try emit(module, entry: mainSymbol))
         #expect(run?.status == 0, "Node stderr: \(run?.stderr ?? "")")
-        #expect(run?.stdout == "1\n0\n0\n1\n1\n0\n1\n0\n0\n1\n0\n1\n0\n1\n1\n0\n1\n0\n1\n0\n0\n1\n1\n1\n0\n1\n1\n1\n0\n0\n0\n1\n1\n1\n0\n1\n1\n0\n1\n1\n0\n")
+        #expect(run?.stdout == "1\n0\n0\n1\n1\n0\n1\n0\n0\n1\n0\n1\n0\n1\n1\n0\n1\n0\n1\n0\n0\n1\n1\n1\n0\n1\n1\n1\n0\n0\n0\n1\n1\n1\n0\n1\n1\n0\n1\n1\n0\n0\n0\n0\n0\n0\n0\n")
     }
 
     @Test

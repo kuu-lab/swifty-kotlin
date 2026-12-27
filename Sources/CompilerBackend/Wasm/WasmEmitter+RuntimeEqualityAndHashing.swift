@@ -586,18 +586,18 @@ extension WasmRuntimeHelpers {
         boxLocal: Int,
         rawLocal: Int
     ) {
+        // Keep the Long-first header check: the ULong check is only reached
+        // after a miss. Both accepted nominal kinds compare the same payload.
         emitLoadAt(&code, baseLocal: boxLocal, byteOffset: L.typeIDOffset)
         code.i64Const(Self.stableNominalTypeID("kotlin.Long"))
         code.op(WasmOpcode.i64Eq)
-        code.openIf(result: .i64)
-        emitLoadAt(&code, baseLocal: boxLocal, byteOffset: 16)
-        code.localGet(rawLocal)
-        code.op(WasmOpcode.i64Eq)
-        code.i64ExtendFromComparison()
+        code.openIf(result: .i32)
+        code.i32Const(1)
         code.elseBranch()
         emitLoadAt(&code, baseLocal: boxLocal, byteOffset: L.typeIDOffset)
         code.i64Const(Self.stableNominalTypeID("kotlin.ULong"))
         code.op(WasmOpcode.i64Eq)
+        code.end()
         code.openIf(result: .i64)
         emitLoadAt(&code, baseLocal: boxLocal, byteOffset: 16)
         code.localGet(rawLocal)
@@ -605,7 +605,6 @@ extension WasmRuntimeHelpers {
         code.i64ExtendFromComparison()
         code.elseBranch()
         code.i64Const(0)
-        code.end()
         code.end()
     }
 
