@@ -552,6 +552,7 @@ extension WasmRuntimeHelpers {
         let listObj = argumentCount + 4
         let step = argumentCount + 5
         let next = argumentCount + 6
+        // Endpoint distance is unsigned once the signed progression direction is validated.
         emitLoadAt(&code, baseLocal: 0, byteOffset: 32)
         code.localSet(step)
         code.localGet(step)
@@ -566,7 +567,7 @@ extension WasmRuntimeHelpers {
         emitLoadAt(&code, baseLocal: 0, byteOffset: 16)
         code.op(WasmOpcode.i64Sub)
         code.localGet(step)
-        code.op(WasmOpcode.i64DivS)
+        code.op(WasmOpcode.i64DivU)
         code.i64Const(1)
         code.op(WasmOpcode.i64Add)
         code.elseBranch()
@@ -587,7 +588,7 @@ extension WasmRuntimeHelpers {
         code.i64Const(0)
         code.localGet(step)
         code.op(WasmOpcode.i64Sub)
-        code.op(WasmOpcode.i64DivS)
+        code.op(WasmOpcode.i64DivU)
         code.i64Const(1)
         code.op(WasmOpcode.i64Add)
         code.elseBranch()

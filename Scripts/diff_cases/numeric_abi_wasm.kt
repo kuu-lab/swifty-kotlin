@@ -227,6 +227,12 @@ private fun caseLongProgressionStepABI() {
     println(((12L downTo 4L) step 3L).step)
     println(((0L..9000000000L) step 3000000000L).step)
     println(((9000000000L downTo 0L) step 3000000000L).step)
+    val ascending = ((Long.MIN_VALUE..Long.MAX_VALUE) step Long.MAX_VALUE).toList()
+    println(ascending.size)
+    for (value in ascending) println(value)
+    val descending = ((Long.MAX_VALUE downTo Long.MIN_VALUE) step Long.MAX_VALUE).toList()
+    println(descending.size)
+    for (value in descending) println(value)
 }
 
 private fun caseLongShiftABI() {
