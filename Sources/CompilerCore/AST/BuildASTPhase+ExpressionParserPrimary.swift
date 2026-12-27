@@ -221,24 +221,26 @@ extension BuildASTPhase.ExpressionParser {
         return astArena.appendExpr(.nameRef(name, token.range))
     }
 
+    /// Consume an at-sign and a valid label together; leave both untouched on failure.
+    func consumeAtLabel() -> (name: InternedString, end: SourceLocation)? {
+        guard current()?.kind == .symbol(.at),
+              let labelToken = peek(1),
+              let labelName = labelNameFromToken(labelToken)
+        else { return nil }
+        _ = consume()
+        _ = consume()
+        return (labelName, labelToken.range.end)
+    }
+
     private func parsePrimaryBreakOrContinue(_ token: Token, isBreak: Bool) -> ExprID {
         _ = consume()
-        var label: InternedString?
-        var end = token.range.end
-        let isAtSymbol = current().map { $0.kind == .symbol(.at) } ?? false
-        let labelToken = isAtSymbol ? peek(1) : nil
-        let labelName = labelToken.flatMap { labelNameFromToken($0) }
-        if isAtSymbol, let resolvedToken = labelToken, labelName != nil {
-            _ = consume()
-            _ = consume()
-            label = labelName
-            end = resolvedToken.range.end
-        }
+        let label = consumeAtLabel()
+        let end = label?.end ?? token.range.end
         let range = SourceRange(start: token.range.start, end: end)
         if isBreak {
-            return astArena.appendExpr(.breakExpr(label: label, range: range))
+            return astArena.appendExpr(.breakExpr(label: label?.name, range: range))
         }
-        return astArena.appendExpr(.continueExpr(label: label, range: range))
+        return astArena.appendExpr(.continueExpr(label: label?.name, range: range))
     }
 
     private func parsePrimarySuper(_ token: Token) -> ExprID {
@@ -259,15 +261,7 @@ extension BuildASTPhase.ExpressionParser {
                 index = savedIdx
             }
         }
-        var label: InternedString?
-        if current()?.kind == .symbol(.at),
-           let labelToken = peek(1),
-           let labelName = labelNameFromToken(labelToken)
-        {
-            _ = consume()
-            _ = consume()
-            label = labelName
-        }
+        let label = consumeAtLabel()?.name
         let endPos = tokens[index - 1].range.end
         let superRange = SourceRange(start: token.range.start, end: endPos)
         return astArena.appendExpr(.superRef(interfaceQualifier: qualifier, label: label, superRange))
@@ -275,15 +269,9 @@ extension BuildASTPhase.ExpressionParser {
 
     private func parsePrimaryThis(_ token: Token) -> ExprID {
         _ = consume()
-        let isThisAtSymbol = current().map { $0.kind == .symbol(.at) } ?? false
-        let thisLabelToken = isThisAtSymbol ? peek(1) : nil
-        let thisLabelName = thisLabelToken.flatMap { labelNameFromToken($0) }
-        if isThisAtSymbol, let labelToken = thisLabelToken, let labelName = thisLabelName {
-            _ = consume()
-            _ = consume()
-            let endRange = labelToken.range
-            let range = SourceRange(start: token.range.start, end: endRange.end)
-            return astArena.appendExpr(.thisRef(label: labelName, range))
+        if let label = consumeAtLabel() {
+            let range = SourceRange(start: token.range.start, end: label.end)
+            return astArena.appendExpr(.thisRef(label: label.name, range))
         }
         return astArena.appendExpr(.thisRef(label: nil, token.range))
     }
