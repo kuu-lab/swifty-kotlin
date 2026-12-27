@@ -415,7 +415,9 @@ public inline fun <T> Iterable<T>.last(predicate: (T) -> Boolean): T {
     return last as T
 }
 
+@Suppress("UNCHECKED_CAST")
 public fun <@kotlin.internal.OnlyInputTypes T> Iterable<T>.lastIndexOf(element: T): Int {
+    if (this is List<*>) return (this as List<T>).lastIndexOf(element)
     var lastIndex = -1
     var index = 0
     for (item in this) {
@@ -708,7 +710,9 @@ public inline fun <T> Iterable<T>.count(predicate: (T) -> Boolean): Int {
 // KSP-979: The counter is checked after the previous increment wraps negative,
 // allowing the candidate at Int.MAX_VALUE to be evaluated before the next
 // iteration reports overflow, matching the Kotlin stdlib contract.
+@Suppress("UNCHECKED_CAST")
 public fun <@kotlin.internal.OnlyInputTypes T> Iterable<T>.indexOf(element: T): Int {
+    if (this is List<*>) return (this as List<T>).indexOf(element)
     var index = 0
     for (item in this) {
         if (index < 0) throw ArithmeticException("Index overflow has happened.")
