@@ -1654,6 +1654,74 @@ extension AnnotationSemanticTests {
         try assertThrowableKClass(elementType, in: sema, interner: interner)
     }
 
+    @Test func experimentalOptInValidatorsKeepFileAndUnboundAncestorOrder() {
+        let (sema, symbols, _, interner) = makeSemaModule()
+        let arena = ASTArena()
+        let firstFile = FileID(rawValue: 0)
+        let secondFile = FileID(rawValue: 1)
+        let firstPackage = interner.intern("first")
+        let secondPackage = interner.intern("second")
+        let rootRange = makeRange(file: firstFile, start: 1, end: 2)
+        let nestedRange = makeRange(file: firstFile, start: 3, end: 4)
+        let otherRange = makeRange(file: secondFile, start: 1, end: 2)
+        let markerName = interner.intern("ExperimentalVersionOverloading")
+        let marker = symbols.define(kind: .annotationClass, name: markerName,
+                                    fqName: [interner.intern("kotlin"), markerName], declSite: nil, visibility: .public)
+        let versioned = interner.intern("Versioned")
+        let annotated = symbols.define(kind: .annotationClass, name: versioned,
+                                       fqName: [firstPackage, versioned], declSite: nil, visibility: .public)
+        symbols.setAnnotations([MetadataAnnotationRecord(annotationFQName: "kotlin.ExperimentalVersionOverloading")], for: annotated)
+        _ = symbols.define(kind: .annotationClass, name: versioned,
+                           fqName: [secondPackage, versioned], declSite: nil, visibility: .public)
+
+        func function(_ spelling: String, range: SourceRange, packageName: InternedString) -> DeclID {
+            let name = interner.intern(spelling)
+            let decl = arena.appendDecl(.funDecl(FunDecl(range: range, name: name, modifiers: [])))
+            let symbol = symbols.define(kind: .function, name: name, fqName: [packageName, name],
+                                        declSite: range, visibility: .public)
+            sema.bindings.bindDecl(decl, symbol: symbol)
+            symbols.setAnnotations([
+                MetadataAnnotationRecord(annotationFQName: "kotlin.OverloadResolutionByLambdaReturnType"),
+                MetadataAnnotationRecord(annotationFQName: "Versioned", usageID: spelling),
+            ], for: symbol)
+            return decl
+        }
+        let root = function("root", range: rootRange, packageName: firstPackage)
+        let nested = function("nested", range: nestedRange, packageName: firstPackage)
+        let unboundParent = arena.appendDecl(.classDecl(ClassDecl(
+            range: nestedRange, name: interner.intern("Unbound"), modifiers: [],
+            memberFunctions: [nested]
+        )))
+        let other = function("other", range: otherRange, packageName: secondPackage)
+        let ast = ASTModule(files: [
+            ASTFile(fileID: secondFile, packageFQName: [secondPackage], imports: [],
+                    topLevelDecls: [other], scriptBody: []),
+            ASTFile(fileID: firstFile, packageFQName: [firstPackage], imports: [],
+                    topLevelDecls: [root, unboundParent], scriptBody: []),
+        ], arena: arena, declarationCount: 4, tokenCount: 0)
+
+        let phase = DataFlowSemaPhase()
+        let typeDiagnostics = DiagnosticEngine()
+        phase.validateExperimentalTypeInferenceOptIn(
+            ast: ast, symbols: symbols, bindings: sema.bindings, diagnostics: typeDiagnostics
+        )
+        #expect(typeDiagnostics.diagnostics.map(\.primaryRange) == [rootRange, nestedRange, otherRange])
+        #expect(typeDiagnostics.diagnostics.allSatisfy { $0.code == "KSWIFTK-SEMA-OPTIN" && $0.severity == .error })
+
+        let versionDiagnostics = DiagnosticEngine()
+        let options = CompilerOptions(moduleName: "test", inputs: [], outputPath: "", emit: .executable,
+                                      target: .hostDefault(), includeStdlib: false, allowDefaultStdlibLibrary: false)
+        phase.validateExperimentalVersionOverloadingOptIn(
+            ast: ast, symbols: symbols, bindings: sema.bindings, diagnostics: versionDiagnostics,
+            interner: interner, options: options
+        )
+        #expect(versionDiagnostics.diagnostics.map(\.primaryRange) == [rootRange, nestedRange])
+        #expect(versionDiagnostics.diagnostics.allSatisfy { $0.code == "KSWIFTK-SEMA-OPT-IN" && $0.severity == .error })
+        #expect(sema.bindings.validatedAnnotationOptInMarkers["root"] == [marker])
+        #expect(sema.bindings.validatedAnnotationOptInMarkers["nested"] == [marker])
+        #expect(sema.bindings.validatedAnnotationOptInMarkers["other"] == nil)
+    }
+
     private func assertThrowableKClass(
         _ type: TypeID,
         in sema: SemaModule,
