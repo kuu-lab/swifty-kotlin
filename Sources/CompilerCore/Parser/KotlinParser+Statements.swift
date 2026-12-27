@@ -230,11 +230,21 @@ extension KotlinParser {
         _ = consumeToken(into: &children, range: &range)
 
         if case .symbol(.lParen) = stream.peek().kind {
-            let subjectGroup = parseBalancedGroup(
+            let (subjectGroup, completed) = parseBalancedGroupWithCompletion(
                 opening: .lParen, closing: .rParen, allowsWhenSubjectVariable: true
             )
             children.append(.node(subjectGroup))
             range.append(arena.node(subjectGroup).range)
+            if completed {
+                let next = stream.peek()
+                if next.kind == .eof || (inBlock && next.kind == .symbol(.rBrace)) {
+                    diagnostics.error(
+                        "KSWIFTK-PARSE-0004",
+                        "Expected '{' to start 'when' body.",
+                        range: next.rangeIfAvailable
+                    )
+                }
+            }
         }
 
         if case .symbol(.lBrace) = stream.peek().kind {
