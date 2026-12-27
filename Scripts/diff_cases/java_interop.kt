@@ -613,6 +613,8 @@ fun main() {
     caseJavaAtomicReferenceArrayCheckedBounds()
     caseJavaAtomicReferenceArrayUpdates()
     println("[java_collection_sort] ${caseJavaCollectionSort()}")
+    println("[LocalDateTimeDayCarry]")
+    caseLocalDateTimeDayCarry()
     println("[java_system_output_formatting]")
     caseJavaSystemOutputFormatting()
     println("[java_class_assignability_and_inherited_methods]")
@@ -663,6 +665,29 @@ private class FailBoundComparator : Comparator<Int> {
         return a.compareTo(b)
     }
 }
+private fun printLocalDateTimeCarry(value: java.time.LocalDateTime, amount: Long) {
+    for (unit in 0..3) {
+        try {
+            val shifted = when (unit) {
+                0 -> value.plusHours(amount)
+                1 -> value.plusMinutes(amount)
+                2 -> value.plusSeconds(amount)
+                else -> value.plusNanos(amount)
+            }
+            println(shifted.toString())
+        } catch (_: java.time.DateTimeException) {
+            println("date-time range rejection")
+        }
+    }
+}
+
+private fun caseLocalDateTimeDayCarry() {
+    printLocalDateTimeCarry(java.time.LocalDateTime.of(-999_999_999, 1, 1, 12, 0, 0, 0), -1L)
+    printLocalDateTimeCarry(java.time.LocalDateTime.of(-999_999_999, 1, 1, 0, 0, 0, 0), -1L)
+    printLocalDateTimeCarry(java.time.LocalDateTime.of(999_999_999, 12, 31, 23, 59, 59, 999_999_999), 1L)
+    printLocalDateTimeCarry(java.time.LocalDateTime.of(2024, 2, 29, 23, 59, 59, 999_999_999), 1L)
+}
+
 private fun caseCheckedSortedNavigation() {
     val cmp = FailBoundComparator()
     val set = java.util.TreeSet<Int>(cmp)

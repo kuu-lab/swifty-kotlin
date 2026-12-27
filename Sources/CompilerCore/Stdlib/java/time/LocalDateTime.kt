@@ -62,24 +62,28 @@ public class LocalDateTime private constructor(
     public fun plusHours(hours: Long): LocalDateTime {
         val days = javaTimeFloorDiv(hours, 24L)
         val nanosWithinDay = javaTimeFloorMod(hours, 24L) * javaTimeNanosPerHour
-        return of(date.plusDays(days), time).plusNanos(nanosWithinDay)
+        return plusTimeParts(days, nanosWithinDay)
     }
 
     public fun plusMinutes(minutes: Long): LocalDateTime {
         val days = javaTimeFloorDiv(minutes, 1_440L)
         val nanosWithinDay = javaTimeFloorMod(minutes, 1_440L) * javaTimeNanosPerMinute
-        return of(date.plusDays(days), time).plusNanos(nanosWithinDay)
+        return plusTimeParts(days, nanosWithinDay)
     }
 
     public fun plusSeconds(seconds: Long): LocalDateTime {
         val days = javaTimeFloorDiv(seconds, javaTimeSecondsPerDay)
         val nanosWithinDay = javaTimeFloorMod(seconds, javaTimeSecondsPerDay) * javaTimeNanosPerSecond
-        return of(date.plusDays(days), time).plusNanos(nanosWithinDay)
+        return plusTimeParts(days, nanosWithinDay)
     }
 
     public fun plusNanos(nanos: Long): LocalDateTime {
         val days = javaTimeFloorDiv(nanos, javaTimeNanosPerDay)
         val remainder = javaTimeFloorMod(nanos, javaTimeNanosPerDay)
+        return plusTimeParts(days, remainder)
+    }
+
+    private fun plusTimeParts(days: Long, remainder: Long): LocalDateTime {
         val total = time.nanoOfDay + remainder
         val additionalDay = total / javaTimeNanosPerDay
         val nanoOfDay = total % javaTimeNanosPerDay
