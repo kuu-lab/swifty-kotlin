@@ -260,12 +260,12 @@ extension LeanParser {
     ) -> [Set<String>]? {
 
         var tokenValues: [String: UInt64] = [:]
-        var tokenStrings: [UInt64: String] = [:]
+        var tokenStrings: [String] = []
         func token(for string: String) -> UInt64 {
             if let existing = tokenValues[string] { return existing }
             let value = UInt64(tokenValues.count)
             tokenValues[string] = value
-            tokenStrings[value] = string
+            tokenStrings.append(string)
             return value
         }
 
@@ -299,8 +299,9 @@ extension LeanParser {
             guard referenceCount <= declarations.count, offset + referenceCount <= Int(wordCount) else { return nil }
             var references = Set<String>()
             for _ in 0..<referenceCount {
-                guard let id = tokenStrings[output[offset]] else { return nil }
-                references.insert(id)
+                let id = output[offset]
+                guard id < UInt64(tokenStrings.count) else { return nil }
+                references.insert(tokenStrings[Int(id)])
                 offset += 1
             }
             rows.append(references)
