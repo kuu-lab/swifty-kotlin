@@ -1735,7 +1735,7 @@ enum WasmRuntimeHelpers {
             code.i64Const(0)
         case "__kk_map_of", "__kk_hash_map_of", "__kk_linked_hash_map_of",
              "__kk_emptyMap":
-            extraLocals = 5
+            extraLocals = argumentCount >= 3 ? 11 : 5
             emitMapOfBody(&code, ctx: ctx, name: name, argumentCount: argumentCount)
         case "__kk_map_of_pairs", "__kk_hash_map_of_pairs",
              "__kk_linked_hash_map_of_pairs":
