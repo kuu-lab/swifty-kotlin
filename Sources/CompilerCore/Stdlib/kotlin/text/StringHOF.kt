@@ -549,11 +549,10 @@ public inline fun String.partition(predicate: (Char) -> Boolean): Pair<String, S
 }
 
 @Deprecated("Use sumOf instead.", ReplaceWith("sumOf(selector)"))
-public fun CharSequence.sumBy(selector: (Char) -> Int): Int {
+public inline fun CharSequence.sumBy(selector: (Char) -> Int): Int {
     var sum = 0
     var i = 0
-    val sz = this.length
-    while (i < sz) {
+    while (i < this.length) {
         sum += selector(this[i])
         i++
     }
@@ -561,11 +560,10 @@ public fun CharSequence.sumBy(selector: (Char) -> Int): Int {
 }
 
 @Deprecated("Use sumOf instead.", ReplaceWith("sumOf(selector)"))
-public fun CharSequence.sumByDouble(selector: (Char) -> Double): Double {
+public inline fun CharSequence.sumByDouble(selector: (Char) -> Double): Double {
     var sum = 0.0
     var i = 0
-    val sz = this.length
-    while (i < sz) {
+    while (i < this.length) {
         sum += selector(this[i])
         i++
     }
