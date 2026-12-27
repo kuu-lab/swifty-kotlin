@@ -665,6 +665,12 @@ private struct JVMSourceGrammar {
         } else if [.plus, .minus, .bang, .plusPlus, .minusMinus].contains(where: { kind == .symbol($0) }) {
             index += 1; try primary(allowNewlines: allowNewlines); return
         } else if take(.symbol(.doubleColon)) { try name()
+        } else if kind.isLabelName, tokens.indices.contains(index + 2),
+                  tokens[index + 1].kind == .symbol(.at),
+                  currentRange.end.offset == tokens[index + 1].range.start.offset,
+                  tokens[index + 2].kind == .keyword(.fun) {
+            index += 2
+            try anonymousFunction()
         } else if kind == .softKeyword(.context), startsContextualAnonymousFunction() {
             try contextParameters()
             try anonymousFunction()
