@@ -360,3 +360,62 @@ struct AbstractDoubleTimeSourceConstructorTests {
         }
     }
 }
+
+extension AbstractTimeSourceBindingTests {
+    @Test
+    func syntheticMarkNowMembersKeepExplicitFlagsAndUpdateExistingLink() throws {
+        let phase = DataFlowSemaPhase()
+        let symbols = SymbolTable()
+        let types = TypeSystem()
+        let interner = StringInterner()
+        types.symbolTable = symbols
+        phase.registerSyntheticExperimentalTimeStubs(symbols: symbols, types: types, interner: interner)
+        let prefix = ["kotlin", "time", "TimeSource"]
+        let rows: [(owner: [String], result: String, flags: SymbolFlags)] = [
+            (prefix, "TimeMark", [.synthetic]),
+            (prefix + ["WithComparableMarks"], "ComparableTimeMark", [.synthetic, .abstractType, .overrideMember]),
+            (prefix + ["Monotonic"], "ComparableTimeMark", [.synthetic]),
+        ]
+        var members: [SymbolID] = []
+        var links: [String] = []
+        for row in rows {
+            let path = row.owner.map(interner.intern)
+            let owner = try #require(symbols.lookup(fqName: path))
+            let candidates = symbols.lookupAll(fqName: path + [interner.intern("markNow")])
+            try #require(candidates.count == 1)
+            let member = try #require(candidates.first)
+            let info = try #require(symbols.symbol(member))
+            let signature = try #require(symbols.functionSignature(for: member))
+            let receiver = types.make(.classType(ClassType(
+                classSymbol: owner, args: [], nullability: .nonNull
+            )))
+            let result = try #require(symbols.lookup(fqName: ["kotlin", "time", row.result].map(interner.intern)))
+            #expect(info.visibility == .public)
+            #expect(info.flags == row.flags)
+            #expect(symbols.parentSymbol(for: member) == owner)
+            #expect(signature.receiverType == receiver)
+            #expect(signature.parameterTypes.isEmpty)
+            #expect(signature.returnType == types.make(.classType(ClassType(
+                classSymbol: result, args: [], nullability: .nonNull
+            ))))
+            #expect(!signature.isSuspend)
+            let link = try #require(symbols.externalLinkName(for: member))
+            #expect(!link.isEmpty)
+            members.append(member)
+            links.append(link)
+            symbols.setExternalLinkName("old_test_link", for: member)
+        }
+        symbols.insertFlags(.operatorFunction, for: members[1])
+        phase.registerSyntheticExperimentalTimeStubs(symbols: symbols, types: types, interner: interner)
+        for (index, row) in rows.enumerated() {
+            let path = (row.owner + ["markNow"]).map(interner.intern)
+            #expect(symbols.lookupAll(fqName: path) == [members[index]])
+            #expect(symbols.externalLinkName(for: members[index]) == links[index])
+            var expectedFlags = row.flags
+            if index == 1 {
+                expectedFlags.insert(.operatorFunction)
+            }
+            #expect(symbols.symbol(members[index])?.flags == expectedFlags)
+        }
+    }
+}

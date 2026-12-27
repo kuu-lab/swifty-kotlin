@@ -433,15 +433,13 @@ extension DataFlowSemaPhase {
 
     private func registerExperimentalTimeMemberFunction(
         named name: String,
-        externalLinkName: String?,
+        externalLinkName: String,
         ownerSymbol: SymbolID,
         ownerType: TypeID,
         parameters: [(name: String, type: TypeID)],
         returnType: TypeID,
         symbols: SymbolTable,
         interner: StringInterner,
-        isOperator: Bool = false,
-        visibility: Visibility = .public,
         flags explicitFlags: SymbolFlags? = nil
     ) {
         guard let ownerInfo = symbols.symbol(ownerSymbol) else {
@@ -460,8 +458,6 @@ extension DataFlowSemaPhase {
                 returnType: returnType,
                 symbols: symbols,
                 interner: interner,
-                isOperator: isOperator,
-                visibility: visibility,
                 flags: explicitFlags
             )
         }) {
@@ -475,31 +471,24 @@ extension DataFlowSemaPhase {
                 signature.parameterTypes == desiredParameterTypes &&
                 signature.returnType == returnType
         }) {
-            if let externalLinkName {
-                symbols.setExternalLinkName(externalLinkName, for: existing)
-            }
+            symbols.setExternalLinkName(externalLinkName, for: existing)
             if let explicitFlags {
                 symbols.insertFlags(explicitFlags, for: existing)
             }
             return
         }
 
-        var flags: SymbolFlags = explicitFlags ?? [.synthetic]
-        if isOperator {
-            flags.insert(.operatorFunction)
-        }
+        let flags: SymbolFlags = explicitFlags ?? [.synthetic]
         let memberSymbol = symbols.define(
             kind: .function,
             name: memberName,
             fqName: memberFQName,
             declSite: nil,
-            visibility: visibility,
+            visibility: .public,
             flags: flags
         )
         symbols.setParentSymbol(ownerSymbol, for: memberSymbol)
-        if let externalLinkName {
-            symbols.setExternalLinkName(externalLinkName, for: memberSymbol)
-        }
+        symbols.setExternalLinkName(externalLinkName, for: memberSymbol)
 
         var valueParameterSymbols: [SymbolID] = []
         for parameter in parameters {
