@@ -216,12 +216,6 @@ enum LeanParser {
         return tokens.indices.contains(index) ? tokens[index] : TokenCode.eof.rawValue
     }
 
-    private static let readEmptyLambdaParamTypeToken: ReadToken = { state, index in
-        let tokens = state.assumingMemoryBound(to: UnsafeBufferPointer<Token>.self).pointee
-        guard tokens.indices.contains(index) else { return TokenCode.eof.rawValue }
-        return tokenCode(tokens[index].kind).rawValue
-    }
-
     private static let readFunctionParameterToken: ReadToken = { state, index in
         let tokens = state.assumingMemoryBound(to: UnsafeBufferPointer<Token>.self).pointee
         guard tokens.indices.contains(index) else { return TokenCode.eof.rawValue }
@@ -1536,7 +1530,7 @@ static func deflateHuffman(_ lengths: [Int], outputCapacity: Int) -> [UInt64]? {
         let result = tokens.withUnsafeBufferPointer { buffer in
             withUnsafePointer(to: buffer) { state in
                 bindings.lookahead(
-                    UnsafeMutableRawPointer(mutating: state), readEmptyLambdaParamTypeToken,
+                    UnsafeMutableRawPointer(mutating: state), readBalancedDelimiterToken,
                     buffer.count, 0, LookaheadOperation.emptyLambdaParamTypeArrow.rawValue, 0
                 )
             }
