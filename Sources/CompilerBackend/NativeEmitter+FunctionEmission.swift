@@ -645,7 +645,8 @@ extension NativeEmitter.FunctionEmissionContext {
                 }
                 if operandProbeCannotBeNull {
                     storeResult(result, operandValue)
-                    continue
+                    // Still run the per-instruction dead-root clearance.
+                    break
                 }
                 if let notNullFunc = declareExternalFunction(
                     named: "kk_op_notnull",
