@@ -400,6 +400,7 @@ public inline fun <K, V, R : Comparable<R>> Map<out K, V>.minOfOrNull(
 
 @Suppress("UNCHECKED_CAST")
 public inline operator fun <K, V> Map<out K, V>.plus(pair: Pair<K, V>): Map<K, V> {
+    if (this.isEmpty()) return mapOf(pair)
     val result = mutableMapOf<K, V>()
     for (entry in this.entries) {
         result[entry.key] = entry.value

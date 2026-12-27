@@ -4651,6 +4651,48 @@ private fun caseDeclaredMapPlus() {
     println(raw.values.toList())
     val absent: Map<out Number, String?>? = null
     println(absent?.plus(pair = 7 to null))
+
+    for (count in listOf(0, 2)) {
+        for (failure in listOf("", "isEmpty", "entries")) {
+            val trace = mutableListOf<String>()
+            val backing = linkedMapOf<Int, String?>()
+            if (count != 0) {
+                backing[2] = null
+                backing[7] = "seven"
+            }
+            val input: Map<out Number, String?> = object : Map<Int, String?> by backing {
+                override fun isEmpty(): Boolean {
+                    trace.add("empty")
+                    if (failure == "isEmpty") error("isEmpty")
+                    return backing.isEmpty()
+                }
+                override val entries: Set<Map.Entry<Int, String?>>
+                    get() {
+                        trace.add("entries")
+                        if (failure == "entries") error("entries")
+                        return backing.entries
+                    }
+            }
+            try {
+                val result: Map<Number, String?> = input.plus(pair = 7 to null)
+                backing[7] = "changed"
+                println(result)
+                if (count == 0) {
+                    fun addOutcome(map: Map<Number, String?>): String {
+                        return try {
+                            (map as MutableMap<Number, String?>)[9] = "extra"
+                            "added"
+                        } catch (_: UnsupportedOperationException) { "unsupported" }
+                        catch (_: ClassCastException) { "cast" }
+                    }
+                    println(addOutcome(result) == addOutcome(mapOf<Number, String?>(7 to null)))
+                }
+            } catch (e: IllegalStateException) {
+                println(e.message)
+            }
+            println("map-plus-pair:$count:$failure:$trace")
+        }
+    }
     println(lexicalMapPlusControl(raw))
     println(listOf(2, 7) + 11)
 }
