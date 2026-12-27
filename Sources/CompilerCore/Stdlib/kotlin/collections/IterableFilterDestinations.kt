@@ -6,10 +6,14 @@ public inline fun <T, C : MutableCollection<in T>> Iterable<T>.filterIndexedTo(
     destination: C,
     predicate: (Int, T) -> Boolean
 ): C {
+    val iterator = this.iterator()
     var index = 0
-    for (element in this) {
-        if (predicate(index, element)) destination.add(element)
-        index++
+    while (iterator.hasNext()) {
+        val element = iterator.next()
+        val current = index
+        index += 1
+        if (current < 0) throw ArithmeticException("Index overflow has happened.")
+        if (predicate(current, element)) destination.add(element)
     }
     return destination
 }
