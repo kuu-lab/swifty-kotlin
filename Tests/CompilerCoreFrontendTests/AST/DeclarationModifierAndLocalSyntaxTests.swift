@@ -4,11 +4,11 @@ import Testing
 
 @Suite
 struct LocalDestructuringLeanTests {
-    @Test
-    func preservesSourceOrderAndLayoutInTheFunctionBody() throws {
+    @Test(arguments: [false, true])
+    func preservesSourceOrderAndLayoutInTheFunctionBody(trailingComma: Bool) throws {
         let (ast, ctx) = try buildASTModule(from: """
         fun sample(pair: Pair<Int, Int>) {
-            val (_, second) = pair;
+            val (_, second\(trailingComma ? "," : "")) = pair;
             val [left = first, right = second] = pair;
             [val item = first, var other = second] = pair;
             done

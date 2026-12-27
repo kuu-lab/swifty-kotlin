@@ -451,7 +451,7 @@ private struct JVMSourceGrammar {
         if take(.keyword(.val)) || take(.keyword(.var)) {
             var hasTypeAnnotation = false
             if take(.symbol(.lParen)) {
-                repeat { try name() } while take(.symbol(.comma))
+                repeat { try name() } while take(.symbol(.comma)) && kind != .symbol(.rParen)
                 try require(.symbol(.rParen))
             } else {
                 try name()

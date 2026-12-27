@@ -277,6 +277,29 @@ import Testing
     }
 }
 
+@Suite struct JVMLocalDestructuringGrammarTests {
+    @Test(arguments: [
+        ("fun f(pair: Pair<Int, Int>) { val (a, b) = pair }", true),
+        ("fun f(pair: Pair<Int, Int>) { val (a, b,) = pair }", true),
+        ("fun f(pair: Pair<Int, Int>) { var (a, b,) = pair }", true),
+        ("fun f(pair: Pair<Int, Int>) { val (a,) = pair }", true),
+        ("fun f(pair: Pair<Int, Int>) { val (_, b,) = pair }", true),
+        ("fun f(pair: Pair<Int, Int>) { val (a, b,) = pair; consume(b) }", true),
+        ("fun f(pair: Pair<Int, Int>) { val () = pair }", false),
+        ("fun f(pair: Pair<Int, Int>) { val (,) = pair }", false),
+        ("fun f(pair: Pair<Int, Int>) { val (, a) = pair }", false),
+        ("fun f(pair: Pair<Int, Int>) { val (a,, b) = pair }", false),
+        ("fun f(pair: Pair<Int, Int>) { val (a,,) = pair }", false),
+        ("fun f() { val (a, b,) }", false),
+    ])
+    func validatesLocalDestructuringTrailingComma(source: String, accepted: Bool) throws {
+        let context = makeContextFromSource(source, emit: .jvmJar, includeStdlib: false)
+        try LexPhase().run(context)
+        try JVMSourceValidationPhase().run(context)
+        #expect(context.diagnostics.hasError == !accepted, "\(context.diagnostics.diagnostics)")
+    }
+}
+
 /// OpenAPI-generated models annotate constructor properties with
 /// `@SerialName(value = "id")`. The parameter modifier check scanned the
 /// annotation's argument list and reported the named argument `value` as the
