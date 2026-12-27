@@ -158,7 +158,7 @@ public final class BindingTable {
     /// callable references keep their function type, so the interface must be
     /// recorded separately for KIR lowering.
     public private(set) var samInterfaceTypes: [ExprID: TypeID] = [:]
-    public private(set) var scopeFunctionExprIDs: Set<ExprID> = []
+    public var scopeFunctionExprIDs: Set<ExprID> { Set(scopeFunctionKinds.keys) }
     public private(set) var scopeFunctionKinds: [ExprID: ScopeFunctionKind] = [:]
     public private(set) var collectionHOFLambdaExprIDs: Set<ExprID> = []
     public private(set) var functionValueExpectedTypes: [ExprID: TypeID] = [:]
@@ -195,7 +195,7 @@ public final class BindingTable {
     /// contradict an explicit lambda parameter annotation with `Any`.
     public private(set) var sourceDeclaredExpectedTypeExprIDs: Set<ExprID> = []
     public private(set) var nominalFunctionExpectedTypes: [ExprID: TypeID] = [:]
-    public private(set) var stdlibSpecialCallExprIDs: Set<ExprID> = []
+    public var stdlibSpecialCallExprIDs: Set<ExprID> { Set(stdlibSpecialCallKinds.keys) }
     public private(set) var stdlibSpecialCallKinds: [ExprID: StdlibSpecialCallKind] = [:]
     public private(set) var implicitReceiverMemberNames: [ExprID: InternedString] = [:]
     public private(set) var implicitReceiverMemberReceiverTypes: [ExprID: TypeID] = [:]
@@ -297,7 +297,6 @@ public final class BindingTable {
         samConversionExprs.remove(expr)
         samUnderlyingFunctionTypes.removeValue(forKey: expr)
         samInterfaceTypes.removeValue(forKey: expr)
-        scopeFunctionExprIDs.remove(expr)
         scopeFunctionKinds.removeValue(forKey: expr)
         collectionHOFLambdaExprIDs.remove(expr)
         functionValueExpectedTypes.removeValue(forKey: expr)
@@ -310,7 +309,6 @@ public final class BindingTable {
         coroutineScopeLambdaReceiverTypes.removeValue(forKey: expr)
         sourceDeclaredExpectedTypeExprIDs.remove(expr)
         nominalFunctionExpectedTypes.removeValue(forKey: expr)
-        stdlibSpecialCallExprIDs.remove(expr)
         stdlibSpecialCallKinds.removeValue(forKey: expr)
         implicitReceiverMemberNames.removeValue(forKey: expr)
         implicitReceiverMemberReceiverTypes.removeValue(forKey: expr)
@@ -404,7 +402,6 @@ public final class BindingTable {
         if !samConversionExprs.isEmpty { return false }
         if !samUnderlyingFunctionTypes.isEmpty { return false }
         if !samInterfaceTypes.isEmpty { return false }
-        if !scopeFunctionExprIDs.isEmpty { return false }
         if !scopeFunctionKinds.isEmpty { return false }
         if !collectionHOFLambdaExprIDs.isEmpty { return false }
         if !functionValueExpectedTypes.isEmpty { return false }
@@ -418,7 +415,6 @@ public final class BindingTable {
         if !coroutineScopeLambdaReceiverTypes.isEmpty { return false }
         if !sourceDeclaredExpectedTypeExprIDs.isSubset(of: allowed) { return false }
         if !nominalFunctionExpectedTypes.isEmpty { return false }
-        if !stdlibSpecialCallExprIDs.isEmpty { return false }
         if !stdlibSpecialCallKinds.isEmpty { return false }
         if !implicitReceiverMemberNames.isEmpty { return false }
         if !implicitReceiverMemberReceiverTypes.isEmpty { return false }
@@ -529,7 +525,6 @@ public final class BindingTable {
         worker.samConversionExprs = samConversionExprs
         worker.samUnderlyingFunctionTypes = samUnderlyingFunctionTypes
         worker.samInterfaceTypes = samInterfaceTypes
-        worker.scopeFunctionExprIDs = scopeFunctionExprIDs
         worker.scopeFunctionKinds = scopeFunctionKinds
         worker.collectionHOFLambdaExprIDs = collectionHOFLambdaExprIDs
         worker.functionValueExpectedTypes = functionValueExpectedTypes
@@ -543,7 +538,6 @@ public final class BindingTable {
         worker.coroutineScopeLambdaReceiverTypes = coroutineScopeLambdaReceiverTypes
         worker.sourceDeclaredExpectedTypeExprIDs = sourceDeclaredExpectedTypeExprIDs
         worker.nominalFunctionExpectedTypes = nominalFunctionExpectedTypes
-        worker.stdlibSpecialCallExprIDs = stdlibSpecialCallExprIDs
         worker.stdlibSpecialCallKinds = stdlibSpecialCallKinds
         worker.implicitReceiverMemberNames = implicitReceiverMemberNames
         worker.implicitReceiverMemberReceiverTypes = implicitReceiverMemberReceiverTypes
@@ -1154,7 +1148,6 @@ public final class BindingTable {
     }
 
     public func markScopeFunctionExpr(_ expr: ExprID, kind: ScopeFunctionKind) {
-        scopeFunctionExprIDs.insert(expr)
         scopeFunctionKinds[expr] = kind
     }
 
@@ -1247,7 +1240,6 @@ public final class BindingTable {
     }
 
     public func markStdlibSpecialCallExpr(_ expr: ExprID, kind: StdlibSpecialCallKind) {
-        stdlibSpecialCallExprIDs.insert(expr)
         stdlibSpecialCallKinds[expr] = kind
     }
 
