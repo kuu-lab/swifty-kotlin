@@ -204,6 +204,13 @@ def compare(baseline_path, candidate_path):
     except RuntimeError as error:
         raise ValueError(f"unable to resolve fresh cache paths: {error}") from error
     check(not aliased, "distinct fresh caches required (aliased paths)")
+    # These controls are fixed by the producer CLI, not arbitrary receipt
+    # values. Check after existing validations to keep their diagnostics.
+    for receipt in (baseline, candidate):
+        check(receipt["opt"] in ("O0", "O1", "O2", "O3"),
+              "invalid producer optimization level")
+        check(type(receipt["sema_serial"]) is bool,
+              "invalid producer sema_serial")
     return report
 
 

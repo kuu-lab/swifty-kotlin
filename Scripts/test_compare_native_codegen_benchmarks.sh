@@ -176,6 +176,59 @@ for first, second in (
     accepted = run()
     assert accepted.returncode == 0 and json.loads(accepted.stdout) == report, accepted.stderr
 
+# Producer argparse emits only O0...O3 and the boolean store_true value.
+# Even a self-consistent argv cannot turn impossible controls into a
+# matched producer observation.
+def with_controls(receipt, opt, sema):
+    value = copy.deepcopy(receipt)
+    value["opt"] = opt
+    value["sema_serial"] = sema
+    value["argv"][2] = "-" + opt
+    if sema:
+        value["argv"][7:7] = ["-Xfrontend", "sema-serial"]
+    return value
+
+for opt, sema, message in (
+    ("O999", False, "invalid producer optimization level"),
+    ("", False, "invalid producer optimization level"),
+    ("O0", 0, "invalid producer sema_serial"),
+    ("O0", 1, "invalid producer sema_serial"),
+    ("O0", "false", "invalid producer sema_serial"),
+    ("O0", None, "invalid producer sema_serial"),
+):
+    write(before, with_controls(baseline, opt, sema), summary(9000))
+    write(after, with_controls(candidate, opt, sema), summary(7000))
+    rejected = run()
+    assert rejected.returncode != 0 and not rejected.stdout and message in rejected.stderr, (opt, sema, rejected.stdout, rejected.stderr)
+# Python equality must not treat a boolean and a JSON integer as identical.
+write(before, with_controls(baseline, "O0", False), summary(9000))
+write(after, with_controls(candidate, "O0", 0), summary(7000))
+rejected = run()
+assert rejected.returncode != 0 and "invalid producer sema_serial" in rejected.stderr
+# The now-merged cache-alias diagnostic also takes precedence.
+serial_cache.mkdir()
+capped_cache.symlink_to(serial_cache, target_is_directory=True)
+write(before, with_controls(baseline, "O999", False), summary(9000))
+write(after, with_controls(candidate, "O999", False), summary(7000))
+rejected = run()
+assert rejected.returncode != 0 and "distinct fresh caches required (aliased paths)" in rejected.stderr
+capped_cache.unlink()
+serial_cache.rmdir()
+# Existing finalization and report controls take precedence.
+write(before, dict(with_controls(baseline, "O999", False), receipt_stage="started"), summary(9000))
+write(after, with_controls(candidate, "O999", False), summary(7000))
+rejected = run()
+assert rejected.returncode != 0 and "incomplete or changed-input producer receipt" in rejected.stderr
+for opt in ("O0", "O1", "O2", "O3"):
+    for sema in (False, True):
+        write(before, with_controls(baseline, opt, sema), summary(9000))
+        write(after, with_controls(candidate, opt, sema), summary(7000))
+        accepted = run()
+        assert accepted.returncode == 0 and json.loads(accepted.stdout) == report, (opt, sema, accepted.stderr)
+write(before, baseline, summary(9000))
+write(after, candidate, summary(7000))
+print("PASS producer optimization/boolean control contract")
+
 # If a contradictory receipt also violates an existing checker, retain
 # that earlier diagnostic rather than moving the new guard ahead of it.
 first = dict(baseline, wall_seconds=1e-300, receipt_stage="started")
