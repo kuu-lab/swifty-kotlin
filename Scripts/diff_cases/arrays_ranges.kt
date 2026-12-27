@@ -2096,6 +2096,14 @@ private fun case_migrated_any_receiver_array_extension_overload() {
     println(arrayProbeReceiverBox())
 }
 
+@Suppress("DEPRECATION")
+private fun escapeArrayDeprecatedSum(values: Array<Int>, double: Boolean): Int {
+    if (double) values.sumByDouble { if (it == 2) return 2; it.toDouble() }
+    else values.sumBy { if (it == 2) return 2; it }
+    return -1
+}
+
+@Suppress("DEPRECATION")
 private fun caseCodegenArrayAsIterableAndSumOfOverloads() {
     val values = arrayOf("a", "bb", "ccc")
     println(values.asIterable().joinToString(","))
@@ -2112,6 +2120,30 @@ private fun caseCodegenArrayAsIterableAndSumOfOverloads() {
     println(floatArrayOf(1f, 2f, 3f).sumOf { it.toDouble() })
     println(doubleArrayOf(1.0, 2.0, 3.0).sumOf { it.toLong() })
     println(doubleArrayOf().sumOf { it.toUInt() })
+    val intSelector: (Int) -> Int = { if (it == 1) Int.MAX_VALUE else it }
+    println(arrayOf(1, 2).sumBy(intSelector))
+    println(emptyArray<Int>().sumBy { error("unexpected") })
+    val doubleSelector: (Double) -> Double = { it }
+    println(arrayOf(1.0e16, 1.0, -1.0e16).sumByDouble(doubleSelector))
+    println(arrayOf(-0.0).sumByDouble(doubleSelector).toRawBits())
+    println(arrayOf(Double.NaN, 1.0).sumByDouble(doubleSelector).isNaN())
+    println(emptyArray<Double>().sumByDouble { error("unexpected") }.toRawBits())
+    for (double in listOf(false, true)) {
+        val input = arrayOf<Int?>(1, null, 3)
+        val events = mutableListOf<Int?>()
+        fun observed(item: Int?): Int {
+            events.add(item)
+            if (item == 1) input[1] = 5
+            if (item == 3) error("stop")
+            return item ?: 0
+        }
+        try {
+            if (double) println(input.sumByDouble { observed(it).toDouble() })
+            else println(input.sumBy { observed(it) })
+        } catch (e: IllegalStateException) { println(e.message) }
+        println(events)
+        println(escapeArrayDeprecatedSum(arrayOf(1, 2, 3), double))
+    }
 }
 
 @OptIn(ExperimentalUnsignedTypes::class)
