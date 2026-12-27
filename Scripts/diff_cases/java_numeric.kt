@@ -60,6 +60,13 @@ private fun caseMathExternalBridge() {
     val list = ArrayList<Int>()
     list.add(12)
     println(list.size == 1 && list[0] == 12)
+
+    // BigInteger lowest set bit: zero, odd/even, sign and large powers of two.
+    for (text in listOf("0", "1", "-3", "2", "-12", "18446744073709551616",
+        "-18446744073709551616", "100000000000000000000000000000000000000000001")) {
+        val value = java.math.BigInteger(text)
+        println("${value.getLowestSetBit()}:${value.lowestSetBit}")
+    }
 }
 
 private fun caseMathStarImport() {
