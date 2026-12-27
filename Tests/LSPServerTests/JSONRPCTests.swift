@@ -1,10 +1,30 @@
 #if canImport(Testing)
 import Foundation
+import CompilerCore
 @testable import LSPServer
 import Testing
 
 @Suite("LSP.JSONRPC")
 struct JSONRPCTests {
+    @Test
+    func leanFrameFacadeRetainsEveryActionAndFieldOrder() {
+        let cases: [(String, Int, Int, LeanJSONRPCFrameDecision)] = [
+            ("", 100, 100, .needMoreHeader),
+            ("x", 100, 0, .terminate(reason: 1)),
+            ("", 100, -1, .terminate(reason: 1)),
+            ("Content-Length: -1\r\n\r\n{}", 100, 100, .dropHeader(byteCount: 22)),
+            ("Content-Length: 2\r\n\r\n{}", 1, 100, .discardFrame(headerBytes: 21, bodyBytes: 2)),
+            ("Content-Length: 3\r\n\r\n{}", 100, 100, .needBody(totalNeeded: 24, bodyStart: 21, contentLength: 3)),
+            ("Content-Length: 2\r\n\r\n{}", 100, 100, .consumeFrame(bodyStart: 21, contentLength: 2, totalNeeded: 23)),
+            ("Content-Length: \(Int.max)\r\n\r\n", Int.max, 100, .terminate(reason: 2)),
+        ]
+        for (text, maxBody, maxHeader, expected) in cases {
+            #expect(LeanJSONRPCFrame.plan(
+                for: Data(text.utf8), maxBodyBytes: maxBody, maxHeaderBytes: maxHeader
+            ) == expected)
+        }
+    }
+
     @Test
     func acceptsFrameAtOrBelowMaxBodyBytes() {
         let connection = JSONRPCConnection(
