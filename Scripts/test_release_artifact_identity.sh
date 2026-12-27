@@ -21,7 +21,11 @@ export FAKE_RUNTIME="$tmp/runtime"
 cat > "$tmp/bin/swift" <<'EOF'
 #!/usr/bin/env bash
 if [[ "$1" == -print-target-info ]]; then
-    printf '{"target":{"triple":"x86_64-test-linux"},"paths":{"runtimeLibraryPaths":["%s"]}}\n' "$FAKE_RUNTIME"
+    if [[ -n "${FAKE_RUNTIME_EXTRA:-}" ]]; then
+        printf '{"target":{"triple":"x86_64-test-linux"},"paths":{"runtimeLibraryPaths":["%s","%s"]}}\n' "$FAKE_RUNTIME" "$FAKE_RUNTIME_EXTRA"
+    else
+        printf '{"target":{"triple":"x86_64-test-linux"},"paths":{"runtimeLibraryPaths":["%s"]}}\n' "$FAKE_RUNTIME"
+    fi
 else
     echo "Swift test version"
 fi
@@ -51,6 +55,100 @@ reject() {
 (cd "$tmp/download" && sha256sum --check kswiftc-release.tar.zst.sha256)
 "${verify[@]}"
 "${verify[@]}" "${payload[@]}" "${environment[@]}"
+# A declared missing runtime directory was ignored; an existing but
+# unreadable directory must not silently disappear from the toolchain identity.
+FAKE_RUNTIME_EXTRA="$tmp/missing-runtime" "${verify[@]}" "${payload[@]}" "${environment[@]}"
+mkdir "$tmp/extra-runtime" "$tmp/extra-download"
+printf extra > "$tmp/extra-runtime/libExtra.so.1"
+printf hidden > "$tmp/extra-runtime/.hidden.so"
+printf ignored > "$tmp/extra-runtime/ignored.txt"
+ln -s "$tmp/runtime/libswiftCore.so" "$tmp/extra-runtime/libAlias.so"
+ln -s "$tmp/extra-runtime" "$tmp/extra-alias"
+cp "$archive" "$tmp/extra-download/kswiftc-release.tar.zst"
+FAKE_RUNTIME_EXTRA="$tmp/extra-alias" "${cli[@]}" create "${common[@]}" --directory "$tmp/extra-download" "${payload[@]}" "${environment[@]}"
+FAKE_RUNTIME_EXTRA="$tmp/extra-runtime" "${verify[@]}" --directory "$tmp/extra-download" "${payload[@]}" "${environment[@]}"
+python3 - "$script_dir" "$tmp" <<'PYRUNTIME'
+import errno
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+from unittest.mock import patch
+
+scripts, root = map(Path, sys.argv[1:])
+sys.path.insert(0, str(scripts))
+import release_artifact_identity as verifier
+
+extra = root / "extra-runtime"
+archive = root / "download/kswiftc-release.tar.zst"
+receipt = archive.with_name(archive.name + ".identity.json")
+created = root / "extra-download" / receipt.name
+libs = json.loads(created.read_text())["producer_environment"]["swift_runtime_libraries"]
+assert sorted(libs) == [".hidden.so", "libAlias.so", "libExtra.so.1", "libswiftCore.so"], libs
+assert libs["libAlias.so"] == libs["libswiftCore.so"]
+env = dict(os.environ, FAKE_RUNTIME_EXTRA=str(extra))
+def command(mode, directory):
+    return [sys.executable, str(scripts / "release_artifact_identity.py"), mode,
+            "--directory", str(directory), "--revision", "0123456789abcdef0123456789abcdef01234567",
+            "--run-id", "123", "--run-attempt", "2", "--payload", str(root / "payload"),
+            "--llvm-library", str(root / "llvm.so")]
+
+# Matching directory and broken library links must continue to fail.
+for kind in ("directory", "broken"):
+    invalid = extra / "libInvalid.so"
+    if kind == "directory":
+        invalid.mkdir()
+    else:
+        invalid.symlink_to(extra / "missing")
+    try:
+        result = subprocess.run(command("verify", created.parent), env=env,
+                                capture_output=True, text=True, timeout=10)
+        assert result.returncode == 1 and "missing Swift runtime library" in result.stderr, result
+    finally:
+        if kind == "directory":
+            invalid.rmdir()
+        else:
+            invalid.unlink()
+
+# Deterministic even under elevated filesystem access: cover whichever
+# directory iterator Path uses on the current Python version.
+real_scandir, real_listdir = os.scandir, os.listdir
+def fail_if_extra(real):
+    def read(path):
+        if Path(path) == extra:
+            raise PermissionError(errno.EACCES, "injected Swift runtime discovery failure", str(path))
+        return real(path)
+    return read
+with patch.dict(os.environ, env), patch("os.scandir", side_effect=fail_if_extra(real_scandir)), patch("os.listdir", side_effect=fail_if_extra(real_listdir)):
+    try:
+        verifier.toolchain_identity(root / "llvm.so")
+    except PermissionError as error:
+        assert "injected Swift runtime discovery failure" in str(error)
+    else:
+        raise AssertionError("declared inaccessible Swift runtime directory was silently omitted")
+
+extra.chmod(0)
+try:
+    if not os.access(extra, os.R_OK | os.X_OK):
+        denied = root / "denied-download"
+        denied.mkdir()
+        shutil.copyfile(archive, denied / archive.name)
+        result = subprocess.run(command("create", denied), env=env, capture_output=True, text=True, timeout=10)
+        assert result.returncode == 1 and not result.stdout, result
+        assert "Permission denied" in result.stderr, result.stderr
+        assert not (denied / receipt.name).exists()
+        assert not (denied / (archive.name + ".sha256")).exists()
+        # The visible-only preexisting receipt must not verify by omitting
+        # a newly declared inaccessible runtime path.
+        result = subprocess.run(command("verify", archive.parent), env=env, capture_output=True, text=True, timeout=10)
+        assert result.returncode == 1 and not result.stdout, result
+        assert "Permission denied" in result.stderr, result.stderr
+finally:
+    extra.chmod(0o700)
+print("PASS complete declared Swift runtime directory discovery and absent path/alias controls")
+PYRUNTIME
 # The checksum sidecar must be a regular file before it is opened. This
 # uses the actual archive/receipt produced above; only the sidecar changes.
 python3 - "$archive" "${verify[@]}" <<'PY'

@@ -71,7 +71,13 @@ def toolchain_identity(llvm_library):
     runtime_paths = target["paths"]["runtimeLibraryPaths"]
     libraries = {}
     for directory in runtime_paths:
-        for library in sorted(Path(directory).glob("*.so*")):
+        runtime_dir = Path(directory)
+        if not runtime_dir.is_dir():
+            continue
+        # Keep the one-level *.so* name policy, but never silently
+        # omit an unreadable declared runtime directory.
+        for library in sorted(path for path in runtime_dir.iterdir()
+                              if ".so" in os.path.normcase(path.name)):
             if not library.is_file():
                 raise ValueError(f"missing Swift runtime library: {library}")
             identity = checked_file(library.resolve(strict=True))
