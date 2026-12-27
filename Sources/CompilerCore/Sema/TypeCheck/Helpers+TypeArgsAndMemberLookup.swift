@@ -104,7 +104,6 @@ extension TypeCheckHelpers {
         inferenceContext: TypeInferenceContext? = nil,
         usageRange: SourceRange? = nil
     ) -> [TypeID] {
-        guard !typeArgRefs.isEmpty else { return [] }
         return typeArgRefs.map { typeRefID in
             guard !isExplicitTypeInferencePlaceholder(typeRefID, ast: ast, interner: interner) else {
                 return TypeID.invalid
@@ -811,10 +810,8 @@ extension TypeCheckHelpers {
                 }
                 let initName = interner.intern("<init>")
                 let ctorFQName = nestedFQName + [initName]
-                return sema.symbols.lookupAll(fqName: ctorFQName).filter { ctorID in
-                    guard let ctorSym = sema.symbols.symbol(ctorID),
-                          ctorSym.kind == .constructor else { return false }
-                    return true
+                return sema.symbols.lookupAll(fqName: ctorFQName).filter {
+                    sema.symbols.symbol($0)?.kind == .constructor
                 }
             }
             ownerQueue.append(contentsOf: sema.symbols.directSupertypes(for: owner))
@@ -1285,26 +1282,17 @@ extension TypeCheckHelpers {
         let mutableCandidates = effectiveCandidates.filter {
             sema.symbols.symbol($0.symbol)?.flags.contains(.mutable) == true
         }
-        guard let firstMutable = mutableCandidates.first else {
-            return MemberPropertyLookupResult(
-                symbol: readResult.symbol, type: readResult.type, writeSymbol: nil
-            )
+        let writeSymbol = mutableCandidates.first.flatMap { firstMutable -> SymbolID? in
+            let hasCompatibleSetter = mutableCandidates.allSatisfy { candidate in
+                sema.types.isSubtype(firstMutable.declaredType, candidate.declaredType)
+                    && sema.types.isSubtype(candidate.declaredType, firstMutable.declaredType)
+            } && effectiveCandidates.allSatisfy { candidate in
+                sema.types.isSubtype(firstMutable.declaredType, candidate.declaredType)
+            }
+            return hasCompatibleSetter ? firstMutable.symbol : nil
         }
-
-        let hasCompatibleSetter = mutableCandidates.allSatisfy { candidate in
-            sema.types.isSubtype(firstMutable.declaredType, candidate.declaredType)
-                && sema.types.isSubtype(candidate.declaredType, firstMutable.declaredType)
-        } && effectiveCandidates.allSatisfy { candidate in
-            sema.types.isSubtype(firstMutable.declaredType, candidate.declaredType)
-        }
-        guard hasCompatibleSetter else {
-            return MemberPropertyLookupResult(
-                symbol: readResult.symbol, type: readResult.type, writeSymbol: nil
-            )
-        }
-
         return MemberPropertyLookupResult(
-            symbol: readResult.symbol, type: readResult.type, writeSymbol: firstMutable.symbol
+            symbol: readResult.symbol, type: readResult.type, writeSymbol: writeSymbol
         )
     }
 
@@ -1567,10 +1555,7 @@ extension TypeCheckHelpers {
             }) {
                 return mostDerived.type
             }
-            if let lastConjunct = conjuncts.last {
-                return lastConjunct.type
-            }
-            return nonNullReceiver
+            return conjuncts.last?.type ?? nonNullReceiver
         }
         return nominalSubtypeOfOwner(in: receiverType) ?? nonNullReceiver
     }
