@@ -3349,6 +3349,37 @@ private fun caseArraySortReverseContracts() {
     println(arrayOf("bb", "a", "cc", "d").sortedBy { if (it.length == 1) null else it.length })
     println(arrayOf("bb", "a", "cc", "d").sortedWith(compareBy { it.length }))
     println(arrayOf(3, 1, 2).sortedWith(compareBy { -it }))
+
+    class SortedTraceValue(val id: Int, val rank: Int, val compareAction: (Int, Int) -> Unit) : Comparable<SortedTraceValue> {
+        override fun compareTo(other: SortedTraceValue): Int {
+            compareAction(id, other.id)
+            return if (rank < other.rank) Int.MIN_VALUE else if (rank > other.rank) Int.MAX_VALUE else 0
+        }
+    }
+    for (descending in listOf(false, true)) {
+        for (count in listOf(0, 1, 2, 3)) {
+            for (mode in listOf("normal", "tie", "mutate", "throw")) {
+                val trace = mutableListOf<String>()
+                var source = emptyArray<SortedTraceValue>()
+                val action: (Int, Int) -> Unit = { left, right ->
+                    trace.add("$left:$right")
+                    if (mode == "throw") error("sorted-compare-stop")
+                    if (mode == "mutate" && trace.size == 1 && count >= 3) {
+                        source[1] = SortedTraceValue(99, if (descending) -10 else 10, { l, r -> trace.add("$l:$r") })
+                    }
+                }
+                source = Array(count) { index ->
+                    val rank = if (mode == "tie") 1 else if (descending) count - index else index
+                    SortedTraceValue(index, rank, action)
+                }
+                try {
+                    println("object-array-sorted:$descending:$count:$mode:${if (descending) source.isSortedDescending() else source.isSorted()}:$trace")
+                } catch (e: IllegalStateException) {
+                    println("object-array-sorted:$descending:$count:$mode:${e.message}:$trace")
+                }
+            }
+        }
+    }
     println(emptyArray<String>().sorted())
     println(emptyArray<String>().reversed())
     val singleton = arrayOf("x")
