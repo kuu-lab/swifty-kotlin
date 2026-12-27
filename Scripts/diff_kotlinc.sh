@@ -312,8 +312,8 @@ if [[ $requires_coroutines -eq 1 && -z "$KOTLINC_CLASSPATH" ]]; then
     curl -fSL --retry 3 --retry-delay 2 \
       "https://repo.maven.apache.org/maven2/org/jetbrains/kotlinx/kotlinx-coroutines-core-jvm/$COROUTINES_VERSION/kotlinx-coroutines-core-jvm-$COROUTINES_VERSION.jar" -o "$COROUTINES_JAR"
   fi
-  if command -v shasum >/dev/null 2>&1; then actual_sha="$(shasum -a 256 "$COROUTINES_JAR" | awk '{print $1}')"
-  else actual_sha="$(sha256sum "$COROUTINES_JAR" | awk '{print $1}')"; fi
+  if command -v shasum >/dev/null 2>&1; then actual_sha="$(shasum -a 256 < "$COROUTINES_JAR" | awk '{print $1}')"
+  else actual_sha="$(sha256sum < "$COROUTINES_JAR" | awk '{print $1}')"; fi
   [[ "$actual_sha" == "$COROUTINES_SHA256" ]] || { echo "Coroutines jar checksum mismatch: $COROUTINES_JAR" >&2; exit 1; }
   KOTLINC_CLASSPATH="$COROUTINES_JAR"
 fi
