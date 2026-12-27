@@ -272,7 +272,33 @@ fun caseCompoundAssignmentEvaluationOrder(): String {
     return "$receiverCalls|$value|${box.events.joinToString(",")}"
 }
 
+private open class MemberAssignmentReceiverSnapshot(initial: Int) {
+    var stored = initial
+    open var custom = initial
+        set(value) { field = value + 1 }
+}
+
+private class DerivedMemberAssignmentReceiverSnapshot(initial: Int) : MemberAssignmentReceiverSnapshot(initial) {
+    override var custom = initial
+        set(value) { field = value + 100 }
+}
+
+private fun caseMemberAssignmentReceiverSnapshot() {
+    val first = MemberAssignmentReceiverSnapshot(10)
+    val second = DerivedMemberAssignmentReceiverSnapshot(20)
+    var selected: MemberAssignmentReceiverSnapshot = first
+    selected.stored = if (first !== second) { selected = second; 42 } else 0
+    println("stored=${first.stored}:${second.stored}")
+    selected = first
+    selected.custom = if (first !== second) { selected = second; 42 } else 0
+    println("custom=${first.custom}:${second.custom}")
+    selected.stored = 7
+    selected.custom = 7
+    println("stable=${second.stored}:${second.custom}")
+}
+
 fun caseCustomGetterSetterRead(): String {
+    caseMemberAssignmentReceiverSnapshot()
     val temperature = Fahrenheit(37.0)
     val before = temperature.value
     temperature.value = 212.0
