@@ -1434,6 +1434,32 @@ private fun case_list_flat_map_plain() {
     val result = values.flatMap { listOf(it, it * 10) }
     println(result)
     sharedFlattenProbe()
+    for (count in listOf(0, 2)) {
+        for (failure in 0..2) {
+            for (mode in 0..4) {
+                val probe = ForwardFoldDispatchProbe(count, failure)
+                val source: List<Int> = probe
+                val nestedTrace = StringBuilder()
+                val shared: Iterable<Int> = SharedFlattenProbe("shared", listOf(7, 7), nestedTrace)
+                val transform: (Int) -> Iterable<Int> = { value ->
+                    probe.calls += "T$value;"
+                    nestedTrace.append("transform:$value;")
+                    when (mode) {
+                        0 -> SharedFlattenProbe("$value", listOf(value, value), nestedTrace)
+                        1 -> SharedFlattenProbe<Int>("empty:$value", emptyList(), nestedTrace)
+                        2 -> BulkAddIterable(listOf(value, value + 1), "next")
+                        3 -> shared
+                        else -> if (value == 2) error("flat transform stop")
+                            else SharedFlattenProbe("$value", listOf(value), nestedTrace)
+                    }
+                }
+                try { println(source.flatMap(transform)) }
+                catch (e: IllegalStateException) { println(e.message) }
+                println(probe.calls)
+                println(nestedTrace.toString())
+            }
+        }
+    }
 }
 
 private fun case_list_flat_map_empty_input() {

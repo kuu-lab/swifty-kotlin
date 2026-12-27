@@ -58,11 +58,9 @@ public fun <T, R : Any, C : MutableCollection<R>> List<T>.mapNotNullTo(destinati
 // returning other Iterables (ranges, sets), silently dropping all elements.
 public inline fun <T, R> List<T>.flatMap(transform: (T) -> Iterable<R>): List<R> {
     val result = mutableListOf<R>()
-    var i = 0
-    while (i < size) {
-        val nestedIterator = transform(this[i]).iterator()
+    for (element in this) {
+        val nestedIterator = transform(element).iterator()
         while (nestedIterator.hasNext()) { result.add(nestedIterator.next()) }
-        i += 1
     }
     return result
 }
