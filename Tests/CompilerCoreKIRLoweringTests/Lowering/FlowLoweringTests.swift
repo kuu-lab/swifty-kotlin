@@ -136,9 +136,9 @@ struct FlowScopeOwnershipTests {
         #expect(execution.releases == (symbolBacked ? 4 : 1))
     }
 
-    @Test
-    func cleansUpAliasCopiesAcrossLoopBranches() throws {
-        let execution = try execute(iterations: 3, alias: true, branchCopyDepth: 2)
+    @Test(arguments: [0, 1, 2, 12])
+    func cleansUpAliasCopiesAcrossLoopBranches(branchCopyDepth: Int) throws {
+        let execution = try execute(iterations: 3, alias: true, branchCopyDepth: branchCopyDepth)
         #expect(execution.collections == 3)
         #expect(execution.owners.isEmpty)
         #expect(execution.releases == 1)

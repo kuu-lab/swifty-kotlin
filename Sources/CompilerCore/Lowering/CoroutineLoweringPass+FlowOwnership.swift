@@ -225,8 +225,12 @@ extension CoroutineLoweringPass {
             guard case let .copy(from, to) = instruction else { return nil }
             return (from, to)
         }
-        let expressions = Set(roots).union(copyPairs.flatMap { [$0.0, $0.1] })
-            .sorted { $0.rawValue < $1.rawValue }
+        var expressionSet = roots
+        for (from, to) in copyPairs {
+            expressionSet.insert(from)
+            expressionSet.insert(to)
+        }
+        let expressions = expressionSet.sorted { $0.rawValue < $1.rawValue }
         guard !expressions.isEmpty else { return nil }
         let expressionIndex = Dictionary(uniqueKeysWithValues: expressions.enumerated().map { ($0.element, $0.offset) })
         var successors = Array(repeating: Set<Int>(), count: expressions.count)
@@ -259,11 +263,15 @@ extension CoroutineLoweringPass {
         liveOutSites: [(root: KIRExprID, values: Set<KIRExprID>)]
     ) -> Set<KIRExprID>? {
         guard !roots.isEmpty else { return [] }
-        let expressions = Set(roots)
-            .union(aliases.values.flatMap { $0 })
-            .union(escaped)
-            .union(liveOutSites.flatMap { $0.values })
-            .sorted { $0.rawValue < $1.rawValue }
+        var expressionSet = Set(roots)
+        for family in aliases.values {
+            expressionSet.formUnion(family)
+        }
+        expressionSet.formUnion(escaped)
+        for site in liveOutSites {
+            expressionSet.formUnion(site.values)
+        }
+        let expressions = expressionSet.sorted { $0.rawValue < $1.rawValue }
         let expressionIndex = Dictionary(uniqueKeysWithValues: expressions.enumerated().map { ($0.element, $0.offset) })
         let rootIndex = Dictionary(uniqueKeysWithValues: roots.enumerated().map { ($0.element, $0.offset) })
         guard let expressionCount = UInt64(exactly: expressions.count),
