@@ -103,6 +103,45 @@ try:
     else:raise AssertionError("missing leader child list accepted")
 finally:os.close(fd)
 print("PASS known-task discovery deduplicates descendants and rejects missing interface")
+# Match the previous full-split parser for required fields and failures.
+from unittest.mock import patch
+import tracemalloc
+
+def reference_stat(raw):
+    fields = raw.rpartition(b")")[2].split()
+    return int(fields[1]), int(fields[19]), fields[0], max(0, int(fields[21]))
+
+def outcome(fn):
+    try:
+        return fn()
+    except (IndexError, ValueError) as error:
+        return type(error), str(error)
+
+fields = [b"S", b"17"] + [b"0"] * 17 + [b"123456", b"4096", b"32"]
+for prefix in (b"1 (cmd)", b"1 (command with spaces ) and (", b""):
+    for sep in (b" ", b"\t", b"\n", b"\r", b"\v", b"\f"):
+        for suffix in ([], [b"unused", b"99"], [b")", b"invalid"]):
+            for count in (0, 1, 2, 19, 20, 21, 22):
+                raw = prefix + sep + sep.join(fields[:count] + suffix) + sep
+                with patch.object(m, "_read_at", return_value=raw):
+                    assert outcome(lambda: m._stat_at(None)) == outcome(lambda: reference_stat(raw)), raw
+for index, value in ((1, b"broken"), (19, b""), (21, b"-1"), (21, b"broken")):
+    copy = fields[:]
+    copy[index] = value
+    raw = b"1 (cmd) " + b" ".join(copy)
+    with patch.object(m, "_read_at", return_value=raw):
+        assert outcome(lambda: m._stat_at(None)) == outcome(lambda: reference_stat(raw)), raw
+# The required prefix is exact, even if an unusually long unused suffix is
+# present. Observe allocation rather than weakening any parser validation.
+raw = b"1 (cmd) " + b" ".join(fields) + b" 12345" * 100000
+expected = reference_stat(raw)
+with patch.object(m, "_read_at", return_value=raw):
+    tracemalloc.start()
+    assert m._stat_at(None) == expected
+    _, peak = tracemalloc.get_traced_memory()
+    tracemalloc.stop()
+assert peak < 2 * len(raw) + 65536, peak
+print("PASS stat required fields, malformed prefix and bounded suffix allocation")
 # Actual controlled workers: their PIDs are explicitly supplied by our own
 # fixture (not a production discovery fallback). The sampler still verifies
 # actual /proc parent identities and reads only those three known processes.
