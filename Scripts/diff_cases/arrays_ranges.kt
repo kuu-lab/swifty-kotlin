@@ -6403,6 +6403,57 @@ private fun caseArrayGroupByTo() {
     println(xs.groupByTo(destination = mutableMapOf<Any?, MutableList<Int?>>(), keySelector = key) { it?.length })
     val absent: Array<out String?>? = null
     println(absent?.groupByTo(mutableMapOf(), key))
+    val source: Array<out Int?> = arrayOf(1, null, 2)
+    val partial = mutableMapOf<Int, MutableList<Int?>>()
+    try {
+        source.groupByTo(partial, { 0 }, { value ->
+            if (value == 1) error("array group value stop")
+            value
+        })
+    } catch (e: IllegalStateException) { println(e.message) }
+    println(partial)
+    class ObjectArrayGroupingTraceMap(
+        val trace: MutableList<String>, val failure: String?, seeded: Boolean
+    ) : AbstractMutableMap<Int, MutableList<Int?>>() {
+        private val backing = mutableMapOf<Int, MutableList<Int?>>()
+        init { if (seeded) backing.put(0, mutableListOf<Int?>(9)) }
+        override val entries: MutableSet<MutableMap.MutableEntry<Int, MutableList<Int?>>> get() = backing.entries
+        override fun get(key: Int): MutableList<Int?>? {
+            trace.add("G$key")
+            if (failure == "get") error("array group get stop")
+            return backing[key]
+        }
+        override fun put(key: Int, value: MutableList<Int?>): MutableList<Int?>? {
+            trace.add("P$key:${value.size}")
+            if (failure == "put") error("array group put stop")
+            return backing.put(key, value)
+        }
+    }
+    for (transformed in listOf(false, true)) {
+        for (seeded in listOf(false, true)) {
+            for (failure in listOf(null, "key", "get", "put", "value")) {
+                val trace = mutableListOf<String>()
+                val dest = ObjectArrayGroupingTraceMap(trace, failure, seeded)
+                fun groupKey(value: Int?): Int {
+                    trace.add("K$value")
+                    if (failure == "key") error("array group key stop")
+                    return 0
+                }
+                fun valueTransform(value: Int?): Int? {
+                    trace.add("V$value")
+                    if (failure == "value") error("array group value stop")
+                    return value?.times(2)
+                }
+                try {
+                    val returned = if (transformed) source.groupByTo(dest, { groupKey(it) }, { valueTransform(it) })
+                        else source.groupByTo(dest) { groupKey(it) }
+                    println(returned === dest)
+                } catch (e: IllegalStateException) { println(e.message) }
+                println(dest.entries.map { "${it.key}:${it.value}" })
+                println(trace)
+            }
+        }
+    }
 }
 
 private class SignedRangeCountingRandom: Random() {
