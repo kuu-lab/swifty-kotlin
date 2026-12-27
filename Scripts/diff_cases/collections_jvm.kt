@@ -5494,6 +5494,18 @@ private fun caseIterableAllEqual() {
     println(SearchInput(mutable).allEqualBy { if (it == 1) mutable[1] = 1; it })
     println(mutable)
     println(firstPositiveIterableEquality(SearchInput(listOf(-1, 4, 8))))
+    val probeTrace = mutableListOf<String>()
+    val probeSource = Iterable {
+        probeTrace.add("I")
+        val values = listOf(1, 3, 2, 4)
+        var index = 0
+        object : Iterator<Int> {
+            override fun hasNext(): Boolean { probeTrace.add("H"); return index < values.size }
+            override fun next(): Int { val value = values[index++]; probeTrace.add("N$value"); return value }
+        }
+    }
+    println(probeSource.allEqualBy { probeTrace.add("K$it"); it % 2 })
+    println(probeTrace)
 }
 
 private class SingleObservedList(private val values: List<String?>) : AbstractList<String?>() {
