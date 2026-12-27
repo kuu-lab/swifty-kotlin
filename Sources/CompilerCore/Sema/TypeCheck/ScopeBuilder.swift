@@ -16,20 +16,15 @@ struct TypeCheckScopeBuilder {
             return builtinClassifierFQNames.contains(fqName)
         }
         for packagePath in defaultImportPackages {
-            for importedSymbol in topLevelSymbolsByPackage[packagePath] ?? [] {
-                if shouldSkipDefaultImport(importedSymbol, sema: sema)
-                    || shouldSkipMappedJavaLangTypeDefaultImport(importedSymbol, sema: sema, interner: interner)
-                    || isFilePrivateTopLevel(importedSymbol, sema: sema)
-                {
-                    continue
-                }
-                defaultImportScope.insert(importedSymbol)
-            }
-            defaultImportScope.addPackage(packagePath) { [self, sema] symbolID in
+            let include: (SymbolID) -> Bool = { [self, sema] symbolID in
                 !shouldSkipDefaultImport(symbolID, sema: sema)
                     && !shouldSkipMappedJavaLangTypeDefaultImport(symbolID, sema: sema, interner: interner)
                     && !isFilePrivateTopLevel(symbolID, sema: sema)
             }
+            for importedSymbol in topLevelSymbolsByPackage[packagePath] ?? [] where include(importedSymbol) {
+                defaultImportScope.insert(importedSymbol)
+            }
+            defaultImportScope.addPackage(packagePath, include: include)
         }
         var fileScopes: [Int32: FileScope] = [:]
 
@@ -716,18 +711,12 @@ struct TypeCheckScopeBuilder {
                 }
                 return symbol.kind != .package && !wildcardClassifierOwners.contains(symbolID)
             }
-            if !importedSymbols.isEmpty, !hasPackageImport {
+            if !importedSymbols.isEmpty {
                 guard validateExplicitImport(importedSymbols, range: importDecl.range) else { continue }
                 for importedSymbol in importedSymbols {
                     explicitImportScope.insert(importedSymbol)
                 }
-                continue
-            }
-            if !importedSymbols.isEmpty, hasPackageImport {
-                guard validateExplicitImport(importedSymbols, range: importDecl.range) else { continue }
-                for importedSymbol in importedSymbols {
-                    explicitImportScope.insert(importedSymbol)
-                }
+                if !hasPackageImport { continue }
             }
 
             if sema.symbols.importPathContributesMembers(importDecl.path, isWildcard: importDecl.isWildcard) {

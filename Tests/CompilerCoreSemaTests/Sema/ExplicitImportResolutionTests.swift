@@ -658,13 +658,24 @@ struct ExplicitImportResolutionTests {
             fun token(): Token = Token()
             """,
             """
+            package importfixture.direct
+            fun directToken(): Int = 1
+            """,
+            """
             package importfixture.app
             \(importDirective)
+            import importfixture.direct.directToken
             fun use(): Token = token()
+            fun useDirect(): Int = directToken()
             """,
         ]
         let ctx = try semaContext(from: sources, includeStdlib: true, allowDefaultStdlibLibrary: false)
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        for fqName in ["importfixture.library.token", "importfixture.direct.directToken"] {
+            let chosen = try #require(ctx.symbol(fqName))
+            #expect(sema.bindings.callBindings.values.contains { $0.chosenCallee == chosen })
+        }
     }
 
     @Test
