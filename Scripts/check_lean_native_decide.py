@@ -81,43 +81,54 @@ def code_tokens(source: str, *, include_line_comments: bool = False):
         offset = end
 
 
-def literal_true(tokens: list[str], start: int) -> bool:
+def literal_true(located: list[tuple[str, int]], start: int) -> bool:
     """Match a literal true or Bool.true, optionally parenthesized."""
     cursor = start
-    while cursor < len(tokens) and tokens[cursor] == "(":
+    size = len(located)
+    while cursor < size and located[cursor][0] == "(":
         cursor += 1
-    if tokens[cursor:cursor + 3] == ["Bool", ".", "true"]:
+    if (cursor + 2 < size and located[cursor][0] == "Bool"
+            and located[cursor + 1][0] == "." and located[cursor + 2][0] == "true"):
         end = cursor + 3
-    elif tokens[cursor:cursor + 1] == ["true"]:
+    elif cursor < size and located[cursor][0] == "true":
         end = cursor + 1
     else:
         return False
-    return (tokens[end:end + cursor - start] == [")"] * (cursor - start)
-            and tokens[end + cursor - start:end + cursor - start + 1] in ([","], ["}"]))
+    close = end + cursor - start
+    if close >= size:
+        return False
+    while end < close:
+        if located[end][0] != ")":
+            return False
+        end += 1
+    return located[close][0] in (",", "}")
 
 
-def native_decide_option(tokens: list[str], start: int) -> bool:
+def native_decide_option(located: list[tuple[str, int]], start: int) -> bool:
     """Recognize +native and explicit literal true in an inline decide config.
 
     This lexical guard does not elaborate arbitrary configuration expressions or macros.
     """
     cursor = start
+    size = len(located)
     closing = {"(": ")", "{": "}", "[": "]"}
-    while cursor < len(tokens):
-        if re.fullmatch(r"[+-][a-zA-Z]\w*", tokens[cursor]):
-            if tokens[cursor] == "+native":
+    while cursor < size:
+        token = located[cursor][0]
+        if re.fullmatch(r"[+-][a-zA-Z]\w*", token):
+            if token == "+native":
                 return True
             cursor += 1
             continue
-        if tokens[cursor:cursor + 4] != ["(", "config", ":=", "{"]:
+        if (cursor + 3 >= size or token != "(" or located[cursor + 1][0] != "config"
+                or located[cursor + 2][0] != ":=" or located[cursor + 3][0] != "{"):
             return False
         cursor += 4
         delimiters = [")", "}"]
-        while cursor < len(tokens) and delimiters:
-            token = tokens[cursor]
-            if (len(delimiters) == 2 and tokens[cursor - 1] in {"{", ","}
-                    and tokens[cursor:cursor + 2] == ["native", ":="]
-                    and literal_true(tokens, cursor + 2)):
+        while cursor < size and delimiters:
+            token = located[cursor][0]
+            if (len(delimiters) == 2 and located[cursor - 1][0] in {"{", ","}
+                    and token == "native" and cursor + 1 < size and located[cursor + 1][0] == ":="
+                    and literal_true(located, cursor + 2)):
                 return True
             if token in closing:
                 delimiters.append(closing[token])
@@ -128,13 +139,13 @@ def native_decide_option(tokens: list[str], start: int) -> bool:
 
 
 def inspect_production(located: list[tuple[str, int]]) -> tuple[list[int], list[tuple[int, str]]]:
-    tokens = [token for token, _ in located]
+    # Lookahead uses the existing token tuples; no second projection.
     violations = []
     lines = []
     quoted_identifier = False
     for index, (token, line) in enumerate(located):
         # Native inspection retains its own semantics inside quoted identifiers.
-        if token == "native_decide" or (token == "decide" and native_decide_option(tokens, index + 1)):
+        if token == "native_decide" or (token == "decide" and native_decide_option(located, index + 1)):
             lines.append(line)
         if token == "«":
             quoted_identifier = True
@@ -144,9 +155,10 @@ def inspect_production(located: list[tuple[str, int]]) -> tuple[list[int], list[
             continue
         if token == "example":
             violations.append((line, "production example; move concrete examples to TestSources/"))
-        elif token == "partial" and tokens[index + 1:index + 2] == ["def"]:
+        elif token == "partial" and index + 1 < len(located) and located[index + 1][0] == "def":
             violations.append((line, "production partial def; use a terminating definition"))
-        elif token == "import" and tokens[index + 1:index + 2] == ["Std"] and tokens[index + 2:index + 3] != ["."]:
+        elif (token == "import" and index + 1 < len(located) and located[index + 1][0] == "Std"
+              and (index + 2 >= len(located) or located[index + 2][0] != ".")):
             violations.append((line, "umbrella import Std; import only required submodules"))
     return lines, violations
 
