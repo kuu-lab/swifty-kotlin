@@ -122,15 +122,8 @@ public inline fun <T, R> Iterable<T>.zipWithNext(transform: (T, T) -> R): List<R
     return result
 }
 
-public infix fun <T, R> Iterable<T>.zip(other: Iterable<R>): List<Pair<T, R>> {
-    val first = iterator()
-    val second = other.iterator()
-    val result = mutableListOf<Pair<T, R>>()
-    while (first.hasNext() && second.hasNext()) {
-        result.add(Pair(first.next(), second.next()))
-    }
-    return result
-}
+public infix fun <T, R> Iterable<T>.zip(other: Iterable<R>): List<Pair<T, R>> =
+    zip<T, R, Pair<T, R>>(other) { left, right -> Pair(left, right) }
 
 public inline fun <T, R, V> Iterable<T>.zip(other: Iterable<R>, transform: (T, R) -> V): List<V> {
     val first = iterator()
@@ -144,17 +137,8 @@ public inline fun <T, R, V> Iterable<T>.zip(other: Iterable<R>, transform: (T, R
 
 // Keep the array overload on the source path. The shared iterable bridge
 // materializes both inputs instead of preserving the stdlib iterator order.
-public infix fun <T, R> Iterable<T>.zip(other: Array<out R>): List<Pair<T, R>> {
-    val arraySize = other.size
-    val result = mutableListOf<Pair<T, R>>()
-    var index = 0
-    for (element in this) {
-        if (index >= arraySize) break
-        result.add(Pair(element, other[index]))
-        index++
-    }
-    return result
-}
+public infix fun <T, R> Iterable<T>.zip(other: Array<out R>): List<Pair<T, R>> =
+    zip<T, R, Pair<T, R>>(other) { left, right -> Pair(left, right) }
 
 public inline fun <T, R, V> Iterable<T>.zip(
     other: Array<out R>,
