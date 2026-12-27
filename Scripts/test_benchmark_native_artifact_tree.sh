@@ -91,6 +91,54 @@ PY
     esac
     reject_verify "$mode"
 done
+# JSON booleans and integral floats must not masquerade as producer integers.
+python3 - "$tmp" "$scripts" <<'PYINT'
+import json,pathlib,shutil,sys
+root=pathlib.Path(sys.argv[1])
+sys.path.insert(0,sys.argv[2])
+from benchmark_native_stdlib import artifact_tree_identity
+good=root/"good"
+for name, keys, value in (
+    ("schema-bool", ("schema",), True),
+    ("schema-float", ("schema",), 1.0),
+    ("exit-bool", ("exit_code",), False),
+    ("exit-float", ("exit_code",), 0.0),
+    ("files-float", ("artifact_tree_identity","files"), 6.0),
+    ("directories-float", ("artifact_tree_identity","directories"), 2.0),
+):
+    dst=root/name
+    shutil.copytree(good,dst)
+    p=dst/"receipt.json"
+    receipt=json.loads(p.read_text())
+    parent=receipt
+    for key in keys[:-1]:
+        parent=parent[key]
+    parent[keys[-1]]=value
+    p.write_text(json.dumps(receipt))
+# A zero-directory snapshot is valid; bool False must not compare equal to it.
+dst=root/"zero-directory"
+shutil.copytree(good,dst)
+artifact=dst/"KSwiftKStdlib.kklib"
+shutil.rmtree(artifact/"inline-kir")
+(artifact/"empty-dir").rmdir()
+p=dst/"receipt.json"
+receipt=json.loads(p.read_text())
+original_path=receipt["artifact_tree_identity"]["path"]
+receipt["artifact_tree_identity"]=artifact_tree_identity(artifact)
+receipt["artifact_tree_identity"]["path"]=original_path
+p.write_text(json.dumps(receipt))
+shutil.copytree(dst,root/"directories-bool")
+receipt["artifact_tree_identity"]["directories"]=False
+(root/"directories-bool"/"receipt.json").write_text(json.dumps(receipt))
+PYINT
+verify zero-directory
+for mode in schema-bool schema-float exit-bool exit-float files-float directories-float directories-bool; do
+    reject_verify "$mode"
+    if grep -Fq 'Verified artifact tree SHA-256' "$tmp/verify.out"; then
+        echo "FAIL verifier emitted success for $mode" >&2
+        exit 1
+    fi
+done
 FAKE_OBJECT=OBJECT benchmark other
 verify other
 # Same manifest bytes, distinct object bytes. Swapping the receipt is stale.
