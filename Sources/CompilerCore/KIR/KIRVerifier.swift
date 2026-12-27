@@ -28,6 +28,10 @@ struct KIRVerifier {
     }
 
     private static let maxFailuresPerFunction = 20
+    // The ABI catalog is immutable and the verifier only checks membership.
+    private static let runtimeCalleeNames = Set(RuntimeABISpec.allFunctions.lazy.map(\.name))
+        .union(RuntimeABISpec.compilerInternalNonThrowingCalleeNames)
+        .union(RuntimeABISpec.compilerInternalBuiltinCalleeNames)
 
     static func verify(
         module: KIRModule,
@@ -43,9 +47,7 @@ struct KIRVerifier {
             moduleFunctionSymbols.insert(function.symbol)
             moduleFunctionParameterSymbols.formUnion(function.params.map(\.symbol))
         }
-        let runtimeCalleeNames = Set(RuntimeABISpec.allFunctions.lazy.map(\.name))
-            .union(RuntimeABISpec.compilerInternalNonThrowingCalleeNames)
-            .union(RuntimeABISpec.compilerInternalBuiltinCalleeNames)
+        let runtimeCalleeNames = Self.runtimeCalleeNames
 
         var failures: [KIRVerificationFailure] = []
         for decl in module.arena.declarations {
