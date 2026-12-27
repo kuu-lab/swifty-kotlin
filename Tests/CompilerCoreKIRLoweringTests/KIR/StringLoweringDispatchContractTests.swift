@@ -9,6 +9,10 @@ struct StringTemplateLoweringLeanTests {
         fun first(value: String?): String? = value
         fun second(value: Double?): Double? = value
         fun render(text: String?, number: Double?): String = "a${first(text)}b${second(number)}c"
+        fun renderMutable(flag: Boolean): String {
+            var text = "a"
+            return "$text${if (flag) { text = "b"; "c" } else "c"}"
+        }
         """, includeStdlib: false)
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "render", in: module, interner: ctx.interner)
@@ -69,6 +73,31 @@ struct StringTemplateLoweringLeanTests {
             }.first)
         }
         #expect(body.contains(.returnValue(accumulator)))
+
+        let sema = try #require(ctx.sema)
+        let mutableBody = try findKIRFunctionBody(named: "renderMutable", in: module, interner: ctx.interner)
+        let concats = kirCalls(in: mutableBody).filter { call in
+            call.symbol == nil && !call.canThrow && call.arguments.count == 2
+                && call.arguments.allSatisfy { module.arena.exprType($0) == sema.types.stringType }
+                && call.result.flatMap(module.arena.exprType) == sema.types.stringType
+        }
+        try #require(concats.count == 1)
+        let concat = try #require(concats.first)
+        let saved = concat.arguments[0]
+        let snapshot = try #require(mutableBody[..<concat.index].lastIndex {
+            if case let .copy(_, to) = $0 { return to == saved }
+            return false
+        })
+        guard case let .copy(storage, _) = mutableBody[snapshot] else {
+            Issue.record("Expected saved String operand")
+            return
+        }
+        #expect(storage != saved)
+        #expect(module.arena.exprType(storage) == sema.types.stringType)
+        #expect(mutableBody[(snapshot + 1)..<concat.index].contains {
+            if case let .copy(_, to) = $0 { return to == storage }
+            return false
+        })
     }
 
     @Test func usesLoweredOperandTypeWhenSemaTypeIsMissing() throws {
