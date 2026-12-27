@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Advisory review checks for narrowly recognizable Swift test growth."""
 import argparse
+from bisect import bisect_left
 import re
 import subprocess
 
@@ -112,6 +113,22 @@ def stdlib_opt_in_count(text):
     return len(STDLIB_OPT_IN.findall(code))
 
 
+def covers_added_lines(lines, start, end):
+    """Check a sorted, possibly duplicate list for contiguous coverage."""
+    index = bisect_left(lines, start)
+    expected = start
+    while index < len(lines):
+        line = lines[index]
+        if line == expected:
+            expected += 1
+            if expected > end:
+                return True
+        elif line > expected:
+            return False
+        index += 1
+    return False
+
+
 def advisories(diff, read_file):
     additions = {}
     fixture_paths = {}
@@ -134,15 +151,27 @@ def advisories(diff, read_file):
                 first_stdlib_addition = path, line
         if sign == "-":
             continue
-        # Only the existing wrapper-eligible paths need added-line sets.
-        # Remember ineligible paths too, without allocating a set per path
-        # (or the temporary default set per added line).
+        # Only existing wrapper-eligible paths need added-line lists.
+        # Remember ineligible paths without allocating a line collection.
         if path not in additions:
-            additions[path] = (set() if path.startswith("Tests/CompilerBackendTests/")
+            additions[path] = ((list(), None) if path.startswith("Tests/CompilerBackendTests/")
                                and "ABI" not in path and not is_fixture_path(path) else None)
         wrapper_lines = additions[path]
         if wrapper_lines is not None:
-            wrapper_lines.add(line)
+            ordered, unordered = wrapper_lines
+            if unordered is not None:
+                unordered.add(line)
+            elif not ordered or line > ordered[-1]:
+                ordered.append(line)
+            elif line < ordered[-1]:
+                # Ordinary Git hunks are monotone. Fall back to the original
+                # set representation for decreasing input, so repeated and
+                # out-of-order hunks cannot retain unbounded duplicates.
+                unordered = set(ordered)
+                ordered.clear()
+                unordered.add(line)
+                additions[path] = (None, unordered)
+            # Adjacent equal line numbers need no extra storage.
         if path == FFI_SMOKE and count:
             yield path, line, "Keep FFI smoke tests stdlib-independent; put stdlib integration coverage in its domain suite."
         if (path.startswith(RUNTIME_PIN_TARGETS) and "ABI" not in path
@@ -152,13 +181,17 @@ def advisories(diff, read_file):
     if stdlib_delta > 0 and first_stdlib_addition is not None:
         path, line = first_stdlib_addition
         yield path, line, f"Net stdlib opt-in growth: +{stdlib_delta}; use stdlib-free fixtures where possible."
-    for path, lines in additions.items():
-        if lines is None:
+    for path, retained in additions.items():
+        if retained is None:
             continue
         source = read_file(path)
         # All three wrapper expressions require this literal in raw source.
         if "assertKotlinOutput" not in source:
             continue
+        ordered, unordered = retained
+        # Only the nonmonotone fallback needs sorting, and only if the
+        # source can actually contain a wrapper.
+        lines = ordered if unordered is None else sorted(unordered)
         for pattern in (SIMPLE_WRAPPER, *INLINE_WRAPPERS):
             for match in pattern.finditer(source):
                 if pattern is not SIMPLE_WRAPPER and (
@@ -167,7 +200,7 @@ def advisories(diff, read_file):
                     continue
                 start = source.count("\n", 0, match.start()) + 1
                 end = start + match[0].count("\n")
-                if start in lines and set(range(start, end + 1)) <= lines:
+                if covers_added_lines(lines, start, end):
                     yield path, start, "New simple stdout-only fixture wrapper: prefer a Kotlin diff_cases domain suite when equivalent."
 
 
