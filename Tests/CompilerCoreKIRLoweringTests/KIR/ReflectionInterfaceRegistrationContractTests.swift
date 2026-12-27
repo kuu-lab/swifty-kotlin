@@ -39,6 +39,15 @@ struct PropertyReferenceInterfaceRegistrationLeanTests {
                       case .stringStruct = sema.types.kind(of: implementation.returnType),
                       let result = call.result
                 else { return false }
+                // The typed getter implementation must retain its synthetic receiver
+                // and return the selected (direct or dispatched) value.
+                guard let receiver = implementation.params.first,
+                      case .classType = sema.types.kind(of: receiver.type),
+                      implementation.body.contains(where: { instruction in
+                          if case .returnValue = instruction { return true }
+                          return false
+                      })
+                else { return false }
                 // ABI lowering may add a unary packing conversion before the return.
                 return bridge.body.contains(.returnValue(result)) || calls.contains { conversion in
                     guard conversion.index > call.index, conversion.arguments == [result],
