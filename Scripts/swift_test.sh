@@ -256,7 +256,9 @@ parse_failed_tests() {
     local -n __out="$1"
     local line match
     local -A seen=()
-    while IFS= read -r line; do
+    # A crash can leave a complete failure record without a final newline.
+    # Include that record so a genuine failure cannot be retried as a crash.
+    while IFS= read -r line || [[ -n "$line" ]]; do
         match=""
         if [[ "$line" == *"Test Case '-["* ]] && [[ "$line" =~ "Test Case '-["([^]]+)"]' failed" ]]; then
             match="${BASH_REMATCH[1]}"
