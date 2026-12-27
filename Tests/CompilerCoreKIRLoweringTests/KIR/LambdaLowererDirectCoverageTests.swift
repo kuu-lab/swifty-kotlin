@@ -5,6 +5,55 @@ import Testing
 
 @Suite
 struct LambdaLowererDirectCoverageTests {
+    @Test(arguments: [false, true], [false, true], [false, true])
+    func resolvedArgumentOperandsRetainFreezeAndAllowancePolicy(
+        freezesMutableOperands: Bool, laterMayMutate: Bool, savedAllowance: Bool
+    ) throws {
+        let fixture = makeKIRDirectLoweringFixture()
+        let range = makeRange()
+        let localSymbol = defineSemanticSymbol(
+            in: fixture, kind: .local, fqName: ["pkg", "mutableArgument"], flags: [.mutable]
+        )
+        let local = fixture.kirArena.appendExpr(.symbolRef(localSymbol), type: fixture.types.intType)
+        fixture.driver.ctx.setLocalValue(local, for: localSymbol)
+        fixture.driver.ctx.setLocalDeclaredType(fixture.types.intType, for: localSymbol)
+        let first = appendTypedExpr(
+            .nameRef(fixture.interner.intern("mutableArgument"), range),
+            type: fixture.types.intType, fixture: fixture
+        )
+        fixture.bindings.bindIdentifier(first, symbol: localSymbol)
+        let literal = appendTypedExpr(.intLiteral(7, range), type: fixture.types.intType, fixture: fixture)
+        // A block is conservatively considered effectful, even when its trailing value is a literal.
+        let later = laterMayMutate ? appendTypedExpr(
+            .blockExpr(statements: [], trailingExpr: literal, range: range),
+            type: fixture.types.intType, fixture: fixture
+        ) : literal
+        fixture.driver.ctx.pendingLambdaNonLocalReturnAllowance = savedAllowance
+        var instructions: [KIRInstruction] = []
+
+        let arguments = fixture.driver.callLowerer.lowerResolvedArgumentOperands(
+            [CallArgument(expr: first), CallArgument(expr: later)],
+            callBinding: nil, chosen: nil, freezesMutableOperands: freezesMutableOperands,
+            ast: fixture.ast, sema: fixture.sema, arena: fixture.kirArena, interner: fixture.interner,
+            propertyConstantInitializers: [:], instructions: &instructions
+        )
+        try #require(arguments.count == 2)
+        #expect(fixture.driver.ctx.pendingLambdaNonLocalReturnAllowance == savedAllowance)
+        #expect(fixture.kirArena.expr(arguments[1]) == .intLiteral(7))
+        if freezesMutableOperands && laterMayMutate {
+            #expect(arguments[0] != local)
+            let copyIndex = try #require(instructions.firstIndex(of: .copy(from: local, to: arguments[0])))
+            let literalIndex = try #require(instructions.firstIndex(of: .constValue(result: arguments[1], value: .intLiteral(7))))
+            #expect(copyIndex < literalIndex)
+        } else {
+            #expect(arguments[0] == local)
+            #expect(!instructions.contains { instruction in
+                if case let .copy(from, _) = instruction { return from == local }
+                return false
+            })
+        }
+    }
+
     // Arity stays within the kk_function_create_N family (receiver included).
     @Test(arguments: [0, 1, 2, 5], [false, true])
     func nonCapturingLambdaIsMaterializedIntoFunctionValueBox(
