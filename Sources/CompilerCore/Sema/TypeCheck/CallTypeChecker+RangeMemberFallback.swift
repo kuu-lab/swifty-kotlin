@@ -531,16 +531,28 @@ extension CallTypeChecker {
         sema: SemaModule,
         interner: StringInterner
     ) -> SymbolID? {
+        wideRangeContainsMemberSymbol(
+            receiverType: receiverType, isUnsigned: false,
+            sema: sema, interner: interner
+        )
+    }
+
+    private func wideRangeContainsMemberSymbol(
+        receiverType: TypeID,
+        isUnsigned: Bool,
+        sema: SemaModule,
+        interner: StringInterner
+    ) -> SymbolID? {
         let containsName = interner.intern("contains")
-        let longRangeFQName = [
+        let rangeFQName = [
             interner.intern("kotlin"),
             interner.intern("ranges"),
-            interner.intern("LongRange"),
+            interner.intern(isUnsigned ? "ULongRange" : "LongRange"),
         ]
         let matches: (SymbolID) -> Bool = { candidate in
             guard let signature = sema.symbols.functionSignature(for: candidate),
                   signature.parameterTypes.count == 1,
-                  sema.types.makeNonNullable(signature.parameterTypes[0]) == sema.types.longType,
+                  sema.types.makeNonNullable(signature.parameterTypes[0]) == (isUnsigned ? sema.types.ulongType : sema.types.longType),
                   let declaredReceiver = signature.receiverType,
                   let receiverSymbol = self.driver.helpers.nominalSymbol(
                       of: sema.types.makeNonNullable(declaredReceiver),
@@ -550,7 +562,7 @@ extension CallTypeChecker {
             else {
                 return false
             }
-            return receiverInfo.fqName == longRangeFQName
+            return receiverInfo.fqName == rangeFQName
         }
 
         let candidates = driver.helpers.collectMemberFunctionCandidates(
@@ -596,42 +608,10 @@ extension CallTypeChecker {
         sema: SemaModule,
         interner: StringInterner
     ) -> SymbolID? {
-        let containsName = interner.intern("contains")
-        let ulongRangeFQName = [
-            interner.intern("kotlin"),
-            interner.intern("ranges"),
-            interner.intern("ULongRange"),
-        ]
-        let matches: (SymbolID) -> Bool = { candidate in
-            guard let signature = sema.symbols.functionSignature(for: candidate),
-                  signature.parameterTypes.count == 1,
-                  sema.types.makeNonNullable(signature.parameterTypes[0]) == sema.types.ulongType,
-                  let declaredReceiver = signature.receiverType,
-                  let receiverSymbol = self.driver.helpers.nominalSymbol(
-                      of: sema.types.makeNonNullable(declaredReceiver),
-                      types: sema.types
-                  ),
-                  let receiverInfo = sema.symbols.symbol(receiverSymbol)
-            else {
-                return false
-            }
-            return receiverInfo.fqName == ulongRangeFQName
-        }
-
-        let candidates = driver.helpers.collectMemberFunctionCandidates(
-            named: containsName,
-            receiverType: sema.types.makeNonNullable(receiverType),
-            sema: sema,
-            interner: interner
+        wideRangeContainsMemberSymbol(
+            receiverType: receiverType, isUnsigned: true,
+            sema: sema, interner: interner
         )
-        if let candidate = candidates.first(where: matches) {
-            return candidate
-        }
-        return sema.symbols.lookupAll(fqName: [
-            interner.intern("kotlin"),
-            interner.intern("ranges"),
-            containsName,
-        ]).first(where: matches)
     }
 
     private func bindSourceRangeHOFCall(
