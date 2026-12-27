@@ -149,37 +149,24 @@ final class KIRInterpreterEngine {
         return callee
     }
 
-    private enum GraphAnalysis {
-        case success
-        case failure(String)
-        case unavailable(String)
-    }
-
     func analyzeForTesting(entry: KIRFunction) -> String? {
         analyze(entry: entry)
     }
 
     private func analyze(entry: KIRFunction) -> String? {
-        switch analyzeWithLean(entry: entry) {
-        case .success:
-            return nil
-        case let .failure(reason):
-            return reason
-        case let .unavailable(reason):
-            return "Lean interpreter graph analysis unavailable: \(reason)"
+        func unavailable(_ reason: String) -> String {
+            "Lean interpreter graph analysis unavailable: \(reason)"
         }
-    }
 
-    private func analyzeWithLean(entry: KIRFunction) -> GraphAnalysis {
         let functions = kir.arena.declarations.compactMap { declaration -> KIRFunction? in
             guard case let .function(function) = declaration else { return nil }
             return function
         }
         guard functions.count < 65535 else {
-            return .unavailable("module exceeds graph function limit")
+            return unavailable("module exceeds graph function limit")
         }
         guard let entryIndex = functions.firstIndex(where: { $0.symbol == entry.symbol }) else {
-            return .unavailable("entry function is missing from graph")
+            return unavailable("entry function is missing from graph")
         }
         var indexBySymbol: [SymbolID: Int] = [:]
         for (index, function) in functions.enumerated() { indexBySymbol[function.symbol] = index }
@@ -199,7 +186,7 @@ final class KIRInterpreterEngine {
         }
         for function in functions {
             guard function.body.count < 65535 else {
-                return .unavailable("function exceeds graph instruction limit")
+                return unavailable("function exceeds graph instruction limit")
             }
             bytes.append(function.isSuspend ? 1 : 0)
             appendUInt16(function.body.count)
@@ -249,12 +236,12 @@ final class KIRInterpreterEngine {
             bytes: bytes,
             functionCount: functions.count,
             entryIndex: entryIndex
-        ) else { return .unavailable("Lean graph bridge did not return a valid result") }
-        if analysis.succeeded { return .success }
+        ) else { return unavailable("Lean graph bridge did not return a valid result") }
+        if analysis.succeeded { return nil }
         guard let reason = leanFailureReason(analysis, functions: functions) else {
-            return .unavailable("Lean graph result has an invalid failure description")
+            return unavailable("Lean graph result has an invalid failure description")
         }
-        return .failure(reason)
+        return reason
     }
 
     private func leanFailureReason(
