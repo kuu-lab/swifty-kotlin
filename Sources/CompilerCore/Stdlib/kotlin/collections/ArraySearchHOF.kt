@@ -104,7 +104,7 @@ public inline fun <T> Array<out T>.indexOfFirst(predicate: (T) -> Boolean): Int 
 // Exception messages match kotlinc's Array wording
 // ("Array is empty." / "Array contains no element matching the predicate.").
 
-public fun <T> Array<out T>.find(predicate: (T) -> Boolean): T? {
+public inline fun <T> Array<out T>.find(predicate: (T) -> Boolean): T? {
     var i = 0
     val sz = this.size
     while (i < sz) {
@@ -115,7 +115,7 @@ public fun <T> Array<out T>.find(predicate: (T) -> Boolean): T? {
     return null
 }
 
-public fun <T> Array<out T>.findLast(predicate: (T) -> Boolean): T? {
+public inline fun <T> Array<out T>.findLast(predicate: (T) -> Boolean): T? {
     var i = this.size - 1
     while (i >= 0) {
         val element = this[i]
@@ -130,7 +130,7 @@ public fun <T> Array<out T>.first(): T {
     return this[0]
 }
 
-public fun <T> Array<out T>.first(predicate: (T) -> Boolean): T {
+public inline fun <T> Array<out T>.first(predicate: (T) -> Boolean): T {
     var i = 0
     val sz = this.size
     while (i < sz) {
@@ -146,7 +146,7 @@ public fun <T> Array<out T>.firstOrNull(): T? {
     return this[0]
 }
 
-public fun <T> Array<out T>.firstOrNull(predicate: (T) -> Boolean): T? {
+public inline fun <T> Array<out T>.firstOrNull(predicate: (T) -> Boolean): T? {
     var i = 0
     val sz = this.size
     while (i < sz) {
@@ -162,7 +162,7 @@ public fun <T> Array<out T>.last(): T {
     return this[this.size - 1]
 }
 
-public fun <T> Array<out T>.last(predicate: (T) -> Boolean): T {
+public inline fun <T> Array<out T>.last(predicate: (T) -> Boolean): T {
     var i = this.size - 1
     while (i >= 0) {
         val element = this[i]
@@ -177,7 +177,7 @@ public fun <T> Array<out T>.lastOrNull(): T? {
     return this[this.size - 1]
 }
 
-public fun <T> Array<out T>.lastOrNull(predicate: (T) -> Boolean): T? {
+public inline fun <T> Array<out T>.lastOrNull(predicate: (T) -> Boolean): T? {
     var i = this.size - 1
     while (i >= 0) {
         val element = this[i]
