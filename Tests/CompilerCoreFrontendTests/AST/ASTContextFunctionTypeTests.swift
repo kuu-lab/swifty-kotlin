@@ -263,6 +263,28 @@ struct ASTContextFunctionTypeTests {
         #expect(function.valueParams.isEmpty)
     }
 
+    @Test(arguments: [
+        ("suspend @C () -> Unit", true),
+        ("suspend @C (Int) -> Unit", true),
+        ("suspend @C Int.() -> Unit", true),
+        ("suspend @C Int?.() -> Unit", true),
+        ("suspend @T(\"a\") () -> Unit", true),
+        ("@C suspend @D () -> Unit", true),
+        ("suspend () -> Unit", true),
+        ("suspend Int.() -> Unit", true),
+        ("@C suspend () -> Unit", true),
+        ("context(Int) suspend () -> Unit", true),
+        ("suspend @C Int", false),
+        ("suspend @C() -> Unit", false),
+        ("suspend @C(Int) -> Unit", false),
+    ])
+    func validatesJVMAnnotationsAfterSuspendFunctionTypeModifier(type: String, accepted: Bool) throws {
+        let context = makeContextFromSource("typealias Handler = \(type)", emit: .jvmJar, includeStdlib: false)
+        try LexPhase().run(context)
+        try JVMSourceValidationPhase().run(context)
+        #expect(context.diagnostics.hasError == !accepted, "\(context.diagnostics.diagnostics)")
+    }
+
     @Test(arguments: [false, true])
     func testSuspendFunctionTypeLocalAnnotations(inLambda: Bool) throws {
         let declarations = """
