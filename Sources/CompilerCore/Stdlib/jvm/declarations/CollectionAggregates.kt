@@ -1,17 +1,5 @@
 package kotlin.collections
 
-public inline fun <T> Iterable<T>.count(predicate: (T) -> Boolean): Int {
-    if (this is Collection<*> && isEmpty()) return 0
-    var count = 0
-    for (element in this) {
-        if (predicate(element)) {
-            count += 1
-            if (count < 0) throw ArithmeticException("Count overflow has happened.")
-        }
-    }
-    return count
-}
-
 public fun <T, R> Iterable<T>.maxOfWith(comparator: Comparator<in R>, selector: (T) -> R): R = null!!
 @OptIn(kotlin.experimental.ExperimentalTypeInference::class)
 @OverloadResolutionByLambdaReturnType
