@@ -119,7 +119,9 @@ private struct DynamicJvmPluginJarIdentity: Hashable {
 
     static func read(flag: String) -> Self? {
         let path = String(flag.dropFirst("-Xplugin=".count))
-        guard !path.isEmpty else { return nil }
+        // POSIX open receives a C string: reject embedded NUL before URL
+        // normalization or a shorter path could be inspected accidentally.
+        guard !path.isEmpty, !path.utf8.contains(0) else { return nil }
         let resolved = URL(fileURLWithPath: path).resolvingSymlinksInPath().standardizedFileURL.path
         // Inspect and read the same opened regular file. Nonblocking open
         // prevents a FIFO from stalling discovery; reject it before reading.

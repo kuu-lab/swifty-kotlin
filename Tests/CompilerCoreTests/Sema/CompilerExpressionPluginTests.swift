@@ -371,7 +371,8 @@ struct DynamicJvmPluginPolicyTests {
         let directory = root.appendingPathComponent("directory.jar", isDirectory: true)
         try fm.createDirectory(at: directory, withIntermediateDirectories: true)
         let cache = DynamicJvmPluginCache()
-        let flags = ["-Xplugin=\(directory.path)", "-Xplugin=\(alias.path)"]
+        let flags = ["-Xplugin=\(directory.path)", "-Xplugin=\(alias.path)",
+                     "-Xplugin=\(target.path)\u{0000}.suffix"]
         let denied = makeCompilationContext(inputs: [], frontendFlags: flags, includeStdlib: false).options
         var allowed = denied
         allowed.allowDynamicJVMPlugins = true
