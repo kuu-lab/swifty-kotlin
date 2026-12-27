@@ -229,8 +229,12 @@ try:
                 f"{field} is not a {'directory' if directory else 'regular file'}")
         return candidate
 
+    # Defer the explicit non-JSON token check until normal parsing/validation
+    # completes, preserving syntax, duplicate-name and existing schema errors.
+    nonstandard_constants = set()
     with contained("manifest.json", "manifest.json").open("rb") as stream:
-        manifest = json.load(stream, object_pairs_hook=unique_object)
+        manifest = json.load(stream, object_pairs_hook=unique_object,
+                             parse_constant=nonstandard_constants.add)
 
     require(isinstance(manifest, dict), "manifest.json is not an object")
     # LibraryDiscovery accepts format 1 and 2; the CLI maps wasm32-wasi
@@ -261,6 +265,7 @@ try:
     if isinstance(objects, list) and all(isinstance(path, str) for path in objects):
         for path in objects:
             contained("objects entry", path)
+    require(not nonstandard_constants, "non-standard JSON constant in WASM manifest")
 except (OSError, ValueError, RuntimeError) as error:
     print(f"Invalid WASM stdlib artifact: {artifact}: {error}", file=sys.stderr)
     sys.exit(1)
