@@ -184,6 +184,7 @@ extension CallLowerer {
             calleeName: calleeName,
             args: args,
             loweredReceiverID: loweredReceiverID,
+            allowReceiverSnapshot: precomputedReceiverID == nil,
             boundType: boundType,
             shared: shared,
             emit: &instructions
