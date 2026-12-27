@@ -56,6 +56,30 @@ with tempfile.TemporaryDirectory() as td:
     manifest.write_text(json.dumps({"master": anchor, "nodes": [
         {"id": 1, "parent": None, "parent_head": anchor, "head": one, "merge_base": anchor},
         {"id": 2, "parent": 1, "parent_head": one, "head": two, "merge_base": one}]}))
+    # Audit and preparation must reject duplicate decoded keys before any
+    # Git operation (including otherwise valid missing commit acquisition).
+    valid_manifest = manifest.read_text()
+    for malformed, field in (
+        (valid_manifest.replace('"master":', '"master": "' + anchor + '", "master":', 1), "master"),
+        (valid_manifest.replace('"master":', '"master": "' + anchor + '", "m\\u0061ster":', 1), "master"),
+        (valid_manifest.replace('"head":', '"head": "' + anchor + '", "head":', 1), "head"),
+        (valid_manifest.replace('"parent":', '"parent": null, "p\\u0061rent":', 1), "parent"),
+    ):
+        manifest.write_text(malformed)
+        trace.unlink(missing_ok=True)
+        result = subprocess.run([sys.executable, script, "--repo", str(bare),
+                                 "--minimum-free-mib", "0", "--manifest", str(manifest),
+                                 "--fetch-remote", "origin"], text=True, capture_output=True,
+                                env=dict(os.environ, GIT_TRACE=str(trace)))
+        assert result.returncode == 2 and f"duplicate manifest key: {field}" in result.stderr, result
+        assert not trace.exists() and not result.stdout
+        assert subprocess.run(["git", "-C", str(bare), "cat-file", "-e", one],
+                              capture_output=True).returncode != 0
+    # Escaped spelling of a unique key is still ordinary valid JSON.
+    manifest.write_text(valid_manifest.replace('"master":', '"m\\u0061ster":', 1))
+    data, _ = run([], "--manifest", str(manifest), status=1)
+    assert data["requested"] == [anchor, one, two]
+    manifest.write_text(valid_manifest)
     data, _ = run([], "--manifest", str(manifest), status=1)
     assert data["requested"] == [anchor, one, two]
     data, log = run([one], "--manifest", str(manifest), "--fetch-remote", "origin")

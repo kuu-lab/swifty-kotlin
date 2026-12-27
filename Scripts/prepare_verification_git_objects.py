@@ -27,6 +27,15 @@ def nonnegative(value):
     return number
 
 
+def unique_manifest_keys(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"duplicate manifest key: {key}")
+        result[key] = value
+    return result
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repo", required=True, type=Path, help="existing dedicated bare repository")
@@ -43,7 +52,8 @@ def main():
     pins = []
     if args.manifest:
         try:
-            manifest = json.loads(args.manifest.read_text(encoding="utf-8"))
+            manifest = json.loads(args.manifest.read_text(encoding="utf-8"),
+                                  object_pairs_hook=unique_manifest_keys)
             pins.append(manifest["master"])
             for node in manifest["nodes"]:
                 pins.extend(node[key] for key in ("parent_head", "head", "merge_base"))
