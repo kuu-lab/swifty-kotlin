@@ -128,47 +128,47 @@ extension KIRLoweringDriver {
 
             if let descGetter = info.descriptorGetter,
                arena.function(for: descGetter) == nil,
-               let sig = sema.symbols.functionSignature(for: descGetter),
-               let declID = emitSerializerDescriptorGetter(
-                   getterSymbol: descGetter,
-                   targetClass: classSymbol,
-                   properties: info.serializableProperties,
-                   signature: sig,
-                   shared: shared
-               )
+               let sig = sema.symbols.functionSignature(for: descGetter)
             {
+                let declID = emitSerializerDescriptorGetter(
+                    getterSymbol: descGetter,
+                    targetClass: classSymbol,
+                    properties: info.serializableProperties,
+                    signature: sig,
+                    shared: shared
+                )
                 genMembers.append(declID)
                 extraDecls.append(declID)
             }
 
             if let serializeSym = info.serializeMethod,
                arena.function(for: serializeSym) == nil,
-               let sig = sema.symbols.functionSignature(for: serializeSym),
-               let declID = emitSerializerSerializeMethod(
-                   methodSymbol: serializeSym,
-                   targetClass: classSymbol,
-                   descriptorGetter: info.descriptorGetter,
-                   properties: info.serializableProperties,
-                   signature: sig,
-                   shared: shared
-               )
+               let sig = sema.symbols.functionSignature(for: serializeSym)
             {
+                let declID = emitSerializerSerializeMethod(
+                    methodSymbol: serializeSym,
+                    targetClass: classSymbol,
+                    descriptorGetter: info.descriptorGetter,
+                    properties: info.serializableProperties,
+                    signature: sig,
+                    shared: shared
+                )
                 genMembers.append(declID)
                 extraDecls.append(declID)
             }
 
             if let deserializeSym = info.deserializeMethod,
                arena.function(for: deserializeSym) == nil,
-               let sig = sema.symbols.functionSignature(for: deserializeSym),
-               let declID = emitSerializerDeserializeMethod(
-                   methodSymbol: deserializeSym,
-                   targetClass: classSymbol,
-                   descriptorGetter: info.descriptorGetter,
-                   properties: info.serializableProperties,
-                   signature: sig,
-                   shared: shared
-               )
+               let sig = sema.symbols.functionSignature(for: deserializeSym)
             {
+                let declID = emitSerializerDeserializeMethod(
+                    methodSymbol: deserializeSym,
+                    targetClass: classSymbol,
+                    descriptorGetter: info.descriptorGetter,
+                    properties: info.serializableProperties,
+                    signature: sig,
+                    shared: shared
+                )
                 genMembers.append(declID)
                 extraDecls.append(declID)
             }
@@ -245,7 +245,7 @@ extension KIRLoweringDriver {
         properties: [SerializationPropertyInfo],
         signature: FunctionSignature,
         shared: KIRLoweringSharedContext
-    ) -> KIRDeclID? {
+    ) -> KIRDeclID {
         let sema = shared.sema
         let arena = shared.arena
         let interner = shared.interner
@@ -414,7 +414,7 @@ extension KIRLoweringDriver {
         properties: [SerializationPropertyInfo],
         signature: FunctionSignature,
         shared: KIRLoweringSharedContext
-    ) -> KIRDeclID? {
+    ) -> KIRDeclID {
         let sema = shared.sema
         let arena = shared.arena
         let interner = shared.interner
@@ -551,7 +551,7 @@ extension KIRLoweringDriver {
         properties: [SerializationPropertyInfo],
         signature: FunctionSignature,
         shared: KIRLoweringSharedContext
-    ) -> KIRDeclID? {
+    ) -> KIRDeclID {
         let sema = shared.sema
         let arena = shared.arena
         let interner = shared.interner

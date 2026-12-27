@@ -229,7 +229,7 @@ extension KIRLoweringDriver {
         propertySymbol: SymbolID,
         signature: FunctionSignature,
         shared: KIRLoweringSharedContext
-    ) -> KIRDeclID? {
+    ) -> KIRDeclID {
         let sema = shared.sema
         let arena = shared.arena
         let interner = shared.interner
@@ -277,7 +277,7 @@ extension KIRLoweringDriver {
         returnsSelf: Bool,
         signature: FunctionSignature,
         shared: KIRLoweringSharedContext
-    ) -> KIRDeclID? {
+    ) -> KIRDeclID {
         let sema = shared.sema
         let arena = shared.arena
         let interner = shared.interner
@@ -337,7 +337,7 @@ extension KIRLoweringDriver {
         propertySymbol: SymbolID,
         signature: FunctionSignature,
         shared: KIRLoweringSharedContext
-    ) -> KIRDeclID? {
+    ) -> KIRDeclID {
         let sema = shared.sema
         let arena = shared.arena
         let interner = shared.interner
@@ -417,7 +417,7 @@ extension KIRLoweringDriver {
         includeFieldNames: Bool,
         signature: FunctionSignature,
         shared: KIRLoweringSharedContext
-    ) -> KIRDeclID? {
+    ) -> KIRDeclID {
         let sema = shared.sema
         let arena = shared.arena
         let interner = shared.interner
@@ -526,7 +526,7 @@ extension KIRLoweringDriver {
         properties: [SymbolID],
         signature: FunctionSignature,
         shared: KIRLoweringSharedContext
-    ) -> KIRDeclID? {
+    ) -> KIRDeclID {
         let sema = shared.sema
         let arena = shared.arena
         let interner = shared.interner
@@ -654,7 +654,7 @@ extension KIRLoweringDriver {
         properties: [SymbolID],
         signature: FunctionSignature,
         shared: KIRLoweringSharedContext
-    ) -> KIRDeclID? {
+    ) -> KIRDeclID {
         let sema = shared.sema
         let arena = shared.arena
         let interner = shared.interner
@@ -749,7 +749,7 @@ extension KIRLoweringDriver {
         constructorSymbol: SymbolID,
         signature: FunctionSignature,
         shared: KIRLoweringSharedContext
-    ) -> KIRDeclID? {
+    ) -> KIRDeclID {
         let sema = shared.sema
         let arena = shared.arena
         let interner = shared.interner
@@ -809,7 +809,7 @@ extension KIRLoweringDriver {
         fieldPairs: [(builderProp: SymbolID, targetProp: SymbolID)],
         signature: FunctionSignature,
         shared: KIRLoweringSharedContext
-    ) -> KIRDeclID? {
+    ) -> KIRDeclID {
         let sema = shared.sema
         let arena = shared.arena
         let interner = shared.interner
