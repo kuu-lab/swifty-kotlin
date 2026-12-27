@@ -91,7 +91,7 @@ extension CallLowerer {
         guard decision.route == .directPrimitiveCompare else {
             return nil
         }
-        let lhsID = precomputedReceiver ?? driver.lowerExpr(
+        let rawReceiverID = precomputedReceiver ?? driver.lowerExpr(
             receiverExpr,
             ast: ast,
             sema: sema,
@@ -100,6 +100,30 @@ extension CallLowerer {
             propertyConstantInitializers: propertyConstantInitializers,
             instructions: &instructions
         )
+        let lhsID: KIRExprID
+        // The direct compare consumes the receiver after evaluating the
+        // argument; preserve its old handle if the argument reassigns it.
+        if precomputedReceiver == nil,
+           !sema.symbols.isRecordingOverloadReads,
+           needsEvaluationOrderFreeze(receiverExpr, ast: ast, sema: sema),
+           expressionMayMutateState(args[0].expr, ast: ast),
+           let symbol = sema.bindings.identifierSymbol(for: receiverExpr),
+           driver.ctx.localValue(for: symbol) == rawReceiverID,
+           let receiverType = sema.bindings.exprTypes[receiverExpr],
+           driver.ctx.localDeclaredType(for: symbol) == receiverType,
+           arena.exprType(rawReceiverID) == receiverType,
+           case let .classType(nominal) = sema.types.kind(of: receiverType),
+           nominal.classSymbol == sema.types.comparableInterfaceSymbol,
+           nominal.nullability == .nonNull,
+           driver.ctx.callableValueInfo(for: rawReceiverID) == nil,
+           arena.callableValueInfo(for: rawReceiverID) == nil,
+           arena.platformNullAssertMessages[rawReceiverID] == nil,
+           !driver.ctx.runtimeCoroutineScopeReceiverExprIDs.contains(rawReceiverID)
+        {
+            lhsID = freezeEvaluationOrderOperand(rawReceiverID, arena: arena, instructions: &instructions)
+        } else {
+            lhsID = rawReceiverID
+        }
         let rhsID = driver.lowerExpr(
             args[0].expr,
             ast: ast,
