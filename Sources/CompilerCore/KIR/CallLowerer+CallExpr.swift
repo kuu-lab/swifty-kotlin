@@ -25,7 +25,6 @@ extension CallLowerer {
         return resolved.fqName == KnownCompilerNames(interner: interner).kotlinAssertFQName
     }
 
-    // swiftlint:disable:next cyclomatic_complexity
     func lowerResolvedArgumentOperands(
         _ args: [CallArgument],
         callBinding: CallBinding?, chosen: SymbolID?, freezesMutableOperands: Bool,
@@ -72,6 +71,7 @@ extension CallLowerer {
         }
     }
 
+    // swiftlint:disable:next cyclomatic_complexity
     func lowerCallExpr(
         _ exprID: ExprID,
         calleeExpr: ExprID,
