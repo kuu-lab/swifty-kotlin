@@ -226,8 +226,13 @@ public fun <T> Sequence<T>.toMutableList(): MutableList<T> {
 }
 
 public fun <T> Sequence<T>.toSet(): Set<T> {
+    val cursor = iterator()
+    if (!cursor.hasNext()) return emptySet()
+    val first = cursor.next()
+    if (!cursor.hasNext()) return setOf(first)
     val result = mutableSetOf<T>()
-    for (element in this) result.add(element)
+    result.add(first)
+    while (cursor.hasNext()) result.add(cursor.next())
     return result
 }
 

@@ -3036,6 +3036,68 @@ private fun case_sequence_tohashset() {
     println(hashSet.contains(77))
 }
 
+
+private class SequenceToSetKey(val group: Int, val label: String) {
+    override fun equals(other: Any?): Boolean =
+        other is SequenceToSetKey && other.group == group
+    override fun hashCode(): Int = group
+}
+
+private fun caseSequenceToSetCardinality() {
+    val first = SequenceToSetKey(1, "first")
+    val duplicate = SequenceToSetKey(1, "duplicate")
+    val second = SequenceToSetKey(2, "second")
+    for (values in listOf(
+        emptyList<SequenceToSetKey?>(),
+        listOf<SequenceToSetKey?>(null),
+        listOf<SequenceToSetKey?>(null, null),
+        listOf<SequenceToSetKey?>(first),
+        listOf<SequenceToSetKey?>(first, duplicate),
+        listOf<SequenceToSetKey?>(first, duplicate, second, null)
+    )) {
+        val trace = mutableListOf<String>()
+        val source = object : Sequence<SequenceToSetKey?> {
+            override fun iterator(): Iterator<SequenceToSetKey?> {
+                trace.add("iterator")
+                val upstream = values.iterator()
+                return object : Iterator<SequenceToSetKey?> {
+                    var index = 0
+                    override fun hasNext(): Boolean {
+                        trace.add("has:" + index)
+                        return upstream.hasNext()
+                    }
+                    override fun next(): SequenceToSetKey? {
+                        trace.add("next:" + index)
+                        index++
+                        return upstream.next()
+                    }
+                }
+            }
+        }
+        val result = source.toSet()
+        println(trace.joinToString())
+        println(result.map { it?.label })
+        println(result === emptySet<SequenceToSetKey?>())
+        if (values.isNotEmpty()) println(result.first() === values[0])
+        try {
+            val cursor = result.iterator() as MutableIterator<SequenceToSetKey?>
+            if (cursor.hasNext()) {
+                cursor.next()
+                cursor.remove()
+                println("removed")
+            } else {
+                println("mutable empty iterator")
+            }
+        } catch (e: ClassCastException) {
+            println("ClassCastException")
+        } catch (e: UnsupportedOperationException) {
+            println("UnsupportedOperationException")
+        }
+        println(result.map { it?.label })
+        println(values.map { it?.label })
+    }
+}
+
 private fun case_sequence_tosortedset() {
     val sortedSet = sequenceOf(3, 1, 2, 1, 3).toSortedSet()
     println(sortedSet)
@@ -3648,6 +3710,8 @@ fun main() {
     case_sequence_tohashset()
     println("[sequence_shared_hash_set]")
     caseSequenceSharedHashSet()
+    println("[sequence_to_set_cardinality]")
+    caseSequenceToSetCardinality()
     println("[sequence_tosortedset]")
     case_sequence_tosortedset()
     println("[sequence_withindex]")
