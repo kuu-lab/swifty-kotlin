@@ -9,6 +9,7 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import time
 
 script = sys.argv[1]
 with tempfile.TemporaryDirectory() as td:
@@ -146,5 +147,56 @@ with tempfile.TemporaryDirectory() as td:
         assert "lock" in data["error"] and "built-in: git fetch" not in log
     assert refs(bare) == old_refs and refs(source) == old_source_refs
     assert fetch_head() == old_fetch_head and (bare / "config").read_bytes() == old_config
+    # Actual configured local upload-pack children must not outlive their
+    # fetch timeout. Use a finite worker so even the old-red run is bounded.
+    timeout_bare = root / "timeout.git"
+    subprocess.run(["git", "clone", "-q", "--bare", "--no-hardlinks",
+                    str(source), str(timeout_bare)], check=True)
+    pending = commit("timeout-target")
+    upload = root / "timed-upload-pack"
+    upload.write_text("""#!/usr/bin/env python3
+import json
+import os
+from pathlib import Path
+import time
+Path(os.environ["STARTED"]).write_text(json.dumps({
+    "group": os.getpgrp(), "session": os.getsid(0),
+}))
+if os.environ["MODE"] == "early-exit" and os.fork():
+    os.write(1, b"garbage\\n")
+    os._exit(9)
+time.sleep(4)
+Path(os.environ["COMPLETED"]).write_text("finished")
+""")
+    upload.chmod(0o755)
+    git(timeout_bare, "config", "remote.origin.uploadpack", str(upload))
+    timeout_config = (timeout_bare / "config").read_bytes()
+    timeout_refs = refs(timeout_bare)
+    timeout_fetch_head = timeout_bare / "FETCH_HEAD"
+    for mode in ("running", "early-exit"):
+        started, completed = root / ("started-" + mode), root / ("completed-" + mode)
+        env = dict(os.environ, STARTED=str(started), COMPLETED=str(completed), MODE=mode)
+        result = subprocess.run(
+            [sys.executable, script, "--repo", str(timeout_bare), "--minimum-free-mib", "0",
+             "--timeout", "2", "--oid", pending, "--fetch-remote", "origin"],
+            env=env, capture_output=True, text=True, timeout=15)
+        assert result.returncode == 2 and not result.stderr, result
+        data = json.loads(result.stdout)
+        assert data["status"] == "error" and "timed out after 2 seconds" in data["error"], data
+        assert data["fetched"] == [] and data["missing"] == [pending]
+        assert started.exists(), "local upload-pack must have started"
+        # The finite worker would write its completion marker after four
+        # seconds. Wait past that deadline even on old-red, so no fixture
+        # child is left using the temporary repository on assertion failure.
+        time.sleep(4.5)
+        assert not completed.exists(), ("upload-pack survived timeout", mode)
+        identity = json.loads(started.read_text())
+        assert identity["group"] == identity["session"] != os.getpgrp(), identity
+        assert refs(timeout_bare) == timeout_refs
+        assert not timeout_fetch_head.exists()
+        assert (timeout_bare / "config").read_bytes() == timeout_config
+        # The lock is released and ordinary local inspection still works.
+        data, log = run([pending], repo=timeout_bare, status=1)
+        assert data["missing"] == [pending] and "built-in: git fetch" not in log
 print("verification Git object preparation: PASS")
 PY
