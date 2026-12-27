@@ -23,8 +23,10 @@ extension JVMProgramBuilder {
             throw JVMFrontendError(message: "Unsupported JVM @JvmOverloads function signature.", range: declaration.range)
         }
 
-        let defaultIndices = defaults.indices.filter { defaults[$0] }
-        guard !defaultIndices.isEmpty else { return [] }
+        guard defaults.contains(true) else { return [] }
+        guard defaults.count <= LeanParser.maxJvmOverloadsParameterCount else {
+            throw JVMFrontendError(message: "Unsupported JVM @JvmOverloads parameter count.", range: declaration.range)
+        }
 
         let receiverCount = extensionSymbols.contains(symbol) ? 1 : 0
         let defaultTarget = try defaultReference(defaultOwner(symbol))

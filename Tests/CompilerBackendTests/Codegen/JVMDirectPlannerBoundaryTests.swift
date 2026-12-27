@@ -338,3 +338,41 @@ struct JVMUnsignedConversionPolicyTests {
         }
     }
 }
+
+@Suite
+struct JVMOverloadsPlannerBoundaryTests {
+    @Test
+    func mixedDefaultsKeepRequiredParametersAndWrapperOrder() throws {
+        let plans = try #require(LeanParser.jvmOverloadsPlans(defaults: [true, false, true, false, true]))
+        let kept = plans.map { $0.kept }
+        let omitted = plans.map { $0.omitted }
+        #expect(kept == [[0, 1, 2, 3], [0, 1, 3], [1, 3]])
+        #expect(omitted == [[4], [2, 4], [0, 2, 4]])
+        #expect(LeanParser.jvmOverloadsPlans(defaults: [])?.isEmpty == true)
+        #expect(LeanParser.jvmOverloadsPlans(defaults: [false, false])?.isEmpty == true)
+    }
+
+    @Test
+    func plannerCapacityAtMaximumValueParameterCount() throws {
+        let parameterCount = 255
+        let plans = try #require(LeanParser.jvmOverloadsPlans(
+            defaults: Array(repeating: true, count: parameterCount)
+        ))
+        try #require(plans.count == parameterCount)
+        for (index, plan) in plans.enumerated() {
+            let threshold = parameterCount - 1 - index
+            #expect(plan.kept == Array(0 ..< threshold))
+            #expect(plan.omitted == Array(threshold ..< parameterCount))
+        }
+        let noDefaults = try #require(LeanParser.jvmOverloadsPlans(
+            defaults: Array(repeating: false, count: parameterCount)
+        ))
+        #expect(noDefaults.isEmpty)
+    }
+
+    @Test(arguments: [256, 1_000])
+    func rejectsExcessiveValueParameterCounts(count: Int) {
+        #expect(LeanParser.jvmOverloadsPlans(defaults: Array(repeating: true, count: count)) == nil)
+        #expect(LeanParser.jvmOverloadsPlans(defaults: Array(repeating: false, count: count)) == nil)
+    }
+}
