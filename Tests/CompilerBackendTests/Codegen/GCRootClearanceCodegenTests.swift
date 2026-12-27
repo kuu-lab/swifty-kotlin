@@ -76,8 +76,8 @@ struct GCRootClearanceCodegenTests {
         #expect(storeCount(toRoot: copy, in: ir) == 3)
     }
 
-    @Test
-    func branchMergeKeepsRootLiveWhenAnyPathUsesIt() throws {
+    @Test(arguments: [false, true])
+    func branchMergeKeepsRootLiveWhenAnyPathUsesIt(targetIsFallthrough: Bool) throws {
         let interner = StringInterner()
         let types = TypeSystem()
         let arena = KIRArena()
@@ -92,7 +92,7 @@ struct GCRootClearanceCodegenTests {
                 .constValue(result: zero, value: .intLiteral(0)),
                 .constValue(result: source, value: .symbolRef(parameter)),
                 .jumpIfEqual(lhs: zero, rhs: zero, target: 30),
-                .nop,
+            ] + (targetIsFallthrough ? [] : [.nop]) + [
                 .label(30),
                 .returnValue(source),
             ],
