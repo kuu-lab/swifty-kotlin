@@ -3461,6 +3461,12 @@ private fun caseEdgeStringHOFNullable() {
     val minMixed: CharSequence = "\u0000a\u0000"
     println(minNul.min().code)
     println(minMixed.min().code)
+    val minCodeUnits: CharSequence = "\uD800\u0000\uDC00"
+    println(minCodeUnits.min().code)
+    println(minCodeUnits.minOrNull()?.code)
+    val minSurrogates: CharSequence = "\uDC00\uD800"
+    println(minSurrogates.min().code)
+    println(minSurrogates.minOrNull()?.code)
     val minEmpty: CharSequence = ""
     println(minEmpty.minOrNull())
     try { minEmpty.min(); println("unexpected") }
@@ -5834,6 +5840,13 @@ private fun caseCharSequenceComparatorMinimum() {
     println(empty.minWithOrNull(narrow))
     println(absent?.minWith(wide))
     println(selectedLocalMin(source, narrow))
+    val minCodeUnits: CharSequence = "\uD800\u0000\uDC00"
+    val equalCodeUnits = Comparator<Any> { _, _ -> 0 }
+    val codeUnitOrder = Comparator<Char> { a, b -> a.compareTo(b) }
+    println(minCodeUnits.minWith(equalCodeUnits).code)
+    println(minCodeUnits.minWithOrNull(equalCodeUnits)?.code)
+    println(minCodeUnits.minWith(codeUnitOrder).code)
+    println(minCodeUnits.minWithOrNull(codeUnitOrder)?.code)
     class ComparatorMinText(initial: String, private val atZero: String?) : CharSequence {
         var value = initial
         val events = mutableListOf<String>()
