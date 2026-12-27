@@ -6,6 +6,34 @@ import Testing
 @Suite
 struct RuntimeSystemTests {
     @Test
+    func implicitExecutableLookupSkipsEmptyAndRelativePATHEntries() throws {
+        let fileManager = FileManager.default
+        let name = "kswiftk-path-" + UUID().uuidString
+        let current = URL(fileURLWithPath: fileManager.currentDirectoryPath, isDirectory: true)
+            .appendingPathComponent(name)
+        try Data("#!/bin/sh\n".utf8).write(to: current, options: .withoutOverwriting)
+        defer { try? fileManager.removeItem(at: current) }
+        try fileManager.setAttributes([.posixPermissions: 0o700], ofItemAtPath: current.path)
+        #expect(fileManager.isExecutableFile(atPath: current.path))
+
+        // Supply PATH directly to avoid mutating the process-wide environment.
+        #expect(runtimeProcessExecutablePath(name, pathEnvironment: ":/usr/bin") == nil)
+        #expect(runtimeProcessExecutablePath(name, pathEnvironment: "/usr/bin:") == nil)
+        #expect(runtimeProcessExecutablePath(name, pathEnvironment: "::") == nil)
+        #expect(runtimeProcessExecutablePath(name, pathEnvironment: ".:/usr/bin") == nil)
+        #expect(runtimeProcessExecutablePath(name, pathEnvironment: "./:/usr/bin") == nil)
+        #expect(runtimeProcessExecutablePath("./\(name)", pathEnvironment: "") == "./\(name)")
+
+        let absoluteDirectory = fileManager.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try fileManager.createDirectory(at: absoluteDirectory, withIntermediateDirectories: true)
+        defer { try? fileManager.removeItem(at: absoluteDirectory) }
+        let absolute = absoluteDirectory.appendingPathComponent(name)
+        try fileManager.copyItem(at: current, to: absolute)
+        #expect(runtimeProcessExecutablePath(name, pathEnvironment: ":.:\(absoluteDirectory.path):") == absolute.path)
+        #expect(runtimeProcessExecutablePath(name, pathEnvironment: absoluteDirectory.path) == absolute.path)
+    }
+
+    @Test
     func testProcessStartNanosIsNotInFutureAndStableAcrossCalls() {
         let first = __kk_system_process_start_nanos()
         let now = __kk_system_nanoTime()

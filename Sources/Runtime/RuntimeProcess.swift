@@ -424,14 +424,16 @@ final class RuntimeProcessRegistry: @unchecked Sendable {
 
 let runtimeProcessRegistry = RuntimeProcessRegistry()
 
-private func runtimeProcessExecutablePath(_ name: String) -> String? {
+func runtimeProcessExecutablePath(_ name: String, pathEnvironment: String? = nil) -> String? {
     let fileManager = FileManager.default
     if name.contains("/") {
         return fileManager.isExecutableFile(atPath: name) ? name : nil
     }
 
-    let searchPath = ProcessInfo.processInfo.environment["PATH"] ?? "/usr/bin:/bin"
-    for directory in searchPath.split(separator: ":", omittingEmptySubsequences: false) {
+    let searchPath = pathEnvironment ?? ProcessInfo.processInfo.environment["PATH"] ?? "/usr/bin:/bin"
+    for directory in searchPath.split(separator: ":", omittingEmptySubsequences: true) {
+        // Implicit lookup must not resolve executable names relative to the current directory.
+        guard directory.hasPrefix("/") else { continue }
         let candidate = URL(fileURLWithPath: String(directory), isDirectory: true)
             .appendingPathComponent(name)
             .path
