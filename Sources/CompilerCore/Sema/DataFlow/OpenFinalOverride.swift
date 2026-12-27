@@ -1044,25 +1044,12 @@ extension DataFlowSemaPhase {
 
         let className = classSymbol?.fqName.map { ctx.interner.resolve($0) }.joined(separator: ".")
             ?? ctx.interner.resolve(classDecl.name)
-        let visibilityName = renderVisibility(constructorVisibility)
+        let visibilityName = visibilityToString(constructorVisibility)
         ctx.diagnostics.warning(
             "KSWIFTK-SEMA-DATA-COPY-VISIBILITY",
             "Data class '\(className)' has a \(visibilityName) primary constructor; generated copy() remains public unless '@ConsistentCopyVisibility' or '@ExposedCopyVisibility' is applied.",
             range: classDecl.range
         )
-    }
-
-    private func renderVisibility(_ visibility: Visibility) -> String {
-        switch visibility {
-        case .public:
-            "public"
-        case .private:
-            "private"
-        case .internal:
-            "internal"
-        case .protected:
-            "protected"
-        }
     }
 
     private struct OFODeclInfo {
@@ -1340,7 +1327,7 @@ extension DataFlowSemaPhase {
                 returnType: returnType,
                 hasAbstract: fun.modifiers.contains(.abstract),
                 hasFinal: fun.modifiers.contains(.final),
-                visibility: extractVisibility(from: fun.modifiers),
+                visibility: explicitVisibility(fun.modifiers) ?? .public,
                 hasExplicitVisibility: explicitVisibility(fun.modifiers) != nil,
                 isFunction: true,
                 overrideRange: fun.overrideKeywordRange
@@ -1355,7 +1342,7 @@ extension DataFlowSemaPhase {
                 returnType: nil,
                 hasAbstract: prop.modifiers.contains(.abstract),
                 hasFinal: prop.modifiers.contains(.final),
-                visibility: extractVisibility(from: prop.modifiers),
+                visibility: explicitVisibility(prop.modifiers) ?? .public,
                 hasExplicitVisibility: explicitVisibility(prop.modifiers) != nil,
                 isFunction: false,
                 overrideRange: prop.overrideKeywordRange
@@ -1365,22 +1352,12 @@ extension DataFlowSemaPhase {
         }
     }
 
-    private func extractVisibility(from modifiers: Modifiers) -> Visibility {
-        if modifiers.contains(.private) { return .private }
-        if modifiers.contains(.protected) { return .protected }
-        if modifiers.contains(.internal) { return .internal }
-        if modifiers.contains(.public) { return .public }
-        return .public
-    }
-
     private func validateVisibilityConstraints(
         memberMeta: MemberMeta,
         ownerSymbol: SymbolID,
         memberSymbol: SymbolID,
         ctx: OpenFinalOverrideContext
     ) {
-        guard memberMeta.hasOverride else { return }
-
         let parent = findInheritedMember(
             named: memberMeta.name,
             for: ownerSymbol,
@@ -1415,6 +1392,17 @@ extension DataFlowSemaPhase {
                 memberRange: memberMeta.range,
                 ctx: ctx
             )
+        }
+    }
+
+    private func privilegeViolation(child: Visibility, base: Visibility) -> (code: String, verb: String)? {
+        switch OverrideVisibilityComparison.compare(child, base) {
+        case .narrower:
+            return (code: "KSWIFTK-SEMA-0478", verb: "weaken")
+        case .incomparable:
+            return (code: "KSWIFTK-SEMA-0479", verb: "change")
+        case .equal, .wider:
+            return nil
         }
     }
 
@@ -1508,21 +1496,10 @@ extension DataFlowSemaPhase {
             ) else {
                 return
             }
-            let code: String
-            let verb: String
-            switch OverrideVisibilityComparison.compare(childVisibility, baseVisibility) {
-            case .narrower:
-                code = "KSWIFTK-SEMA-0478"
-                verb = "weaken"
-            case .incomparable:
-                code = "KSWIFTK-SEMA-0479"
-                verb = "change"
-            case .equal, .wider:
-                return
-            }
+            guard let violation = privilegeViolation(child: childVisibility, base: baseVisibility) else { return }
             let candidate = (
-                code: code,
-                message: "cannot \(verb) access privilege \(visibilityToString(childVisibility)) for 'accessor' in '\(baseOwnerName)'.",
+                code: violation.code,
+                message: "cannot \(violation.verb) access privilege \(visibilityToString(childVisibility)) for 'accessor' in '\(baseOwnerName)'.",
                 range: accessor?.range ?? prop.range
             )
             // kotlinc deduplicates diagnostics that share position, factory,
@@ -2898,16 +2875,7 @@ extension DataFlowSemaPhase {
         // `cannot change access privilege` (CANNOT_CHANGE_ACCESS_PRIVILEGE),
         // the same factories the accessor-level check emits, only naming
         // the member itself rather than 'accessor'.
-        let violation: (code: String, verb: String)?
-        switch OverrideVisibilityComparison.compare(childVisibility, parentVisibility) {
-        case .narrower:
-            violation = (code: "KSWIFTK-SEMA-0478", verb: "weaken")
-        case .incomparable:
-            violation = (code: "KSWIFTK-SEMA-0479", verb: "change")
-        case .equal, .wider:
-            violation = nil
-        }
-        if let violation {
+        if let violation = privilegeViolation(child: childVisibility, base: parentVisibility) {
             let name = ctx.interner.resolve(memberName)
             let ownerName = resolveOwnerName(of: parentSymbol, ctx: ctx)
             ctx.diagnostics.error(
