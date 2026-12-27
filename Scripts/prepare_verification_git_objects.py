@@ -51,6 +51,7 @@ def main():
                 raise ValueError("manifest pins must be full lowercase object IDs")
         except (OSError, ValueError, TypeError, KeyError) as error:
             parser.error(f"invalid audit manifest: {error}")
+    manifest_pins = list(dict.fromkeys(pins))
     pins.extend(args.oid)
     if not pins:
         parser.error("provide --manifest or at least one --oid")
@@ -106,6 +107,14 @@ def main():
             result[oid] = parts[1]
         return result
 
+    def check_manifest_commit_types(objects):
+        # The audit consumer expects commits for every manifest pin. Raw
+        # --oid requests still permit trees, blobs and tags.
+        for oid in manifest_pins:
+            kind = objects[oid]
+            if kind not in ("commit", "missing"):
+                raise RuntimeError(f"audit manifest pin {oid}: expected commit, found {kind}")
+
     try:
         if git("rev-parse", "--is-bare-repository").strip() != "true":
             raise RuntimeError("--repo must be an existing bare repository")
@@ -122,6 +131,7 @@ def main():
             before = inspect(requested)
             need = [oid for oid, kind in before.items() if kind == "missing"]
             report.update(objects=before, missing=need)
+            check_manifest_commit_types(before)
             if need and args.fetch_remote:
                 if args.fetch_remote not in git("remote").splitlines():
                     raise RuntimeError("--fetch-remote is not a configured remote name")
@@ -134,6 +144,7 @@ def main():
                 disk_guard()
                 after = inspect(requested)
                 report.update(objects=after, missing=[oid for oid, kind in after.items() if kind == "missing"])
+                check_manifest_commit_types(after)
         report["status"] = "missing" if report["missing"] else "ready"
         print(json.dumps(report, indent=2))
         return int(bool(report["missing"]))
