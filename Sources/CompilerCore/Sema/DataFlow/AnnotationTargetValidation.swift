@@ -195,8 +195,11 @@ extension DataFlowSemaPhase {
                   let owner = symbols.symbol(symbol) else { return nil }
             return (decl.range, owner.fqName)
         }
+        // SourceRange.contains rejects owners with a different start file.
+        // Preserve each file's original declaration order for equal-span ties.
+        let ownersByFile = Dictionary(grouping: owners) { $0.0.start.file }
         validateBodyEmbeddedTypeAnnotations(
-            ast: ast, owners: owners, types: types, bindings: bindings,
+            ast: ast, ownersByFile: ownersByFile, types: types, bindings: bindings,
             symbols: symbols, diagnostics: diagnostics, interner: interner,
             filesByID: filesByID, sourceManager: sourceManager
         )
@@ -207,7 +210,7 @@ extension DataFlowSemaPhase {
         var seenAnnotationUsages: Set<String> = []
         for exprID in annotationsByExpr.keys.sorted(by: { $0.rawValue < $1.rawValue }) {
             guard let range = ast.arena.exprRange(exprID), let file = ast.file(for: range.start.file) else { continue }
-            let enclosingOwners = owners.filter { $0.0.contains(range) }.sorted {
+            let enclosingOwners = (ownersByFile[range.start.file] ?? []).filter { $0.0.contains(range) }.sorted {
                 ($0.0.end.offset - $0.0.start.offset) < ($1.0.end.offset - $1.0.start.offset)
             }.map { $0.1 }
             let resolutionContext = AnnotationTargetResolutionContext(
@@ -283,7 +286,7 @@ extension DataFlowSemaPhase {
 
     private func validateBodyEmbeddedTypeAnnotations(
         ast: ASTModule,
-        owners: [(SourceRange, [InternedString])],
+        ownersByFile: [FileID: [(SourceRange, [InternedString])]],
         types: TypeSystem,
         bindings: BindingTable,
         symbols: SymbolTable,
@@ -339,7 +342,7 @@ extension DataFlowSemaPhase {
                   typeRefs.contains(where: { typeRefContainsAnnotations($0, arena: ast.arena) }),
                   let range = ast.arena.exprRange(exprID),
                   let file = ast.file(for: range.start.file) else { continue }
-            let enclosingOwners = owners.filter { $0.0.contains(range) }.sorted {
+            let enclosingOwners = (ownersByFile[range.start.file] ?? []).filter { $0.0.contains(range) }.sorted {
                 ($0.0.end.offset - $0.0.start.offset) < ($1.0.end.offset - $1.0.start.offset)
             }.map { $0.1 }
             let resolutionContext = AnnotationTargetResolutionContext(
