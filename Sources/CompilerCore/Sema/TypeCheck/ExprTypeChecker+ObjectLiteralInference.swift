@@ -1553,7 +1553,7 @@ extension ExprTypeChecker {
                     kind: .function,
                     name: functionDecl.name,
                     ownerSymbol: objectSymbol,
-                    parameterTypes: parameterTypes,
+                    parameterTypes: values.types,
                     declBySymbol: declBySymbolCache ?? [:],
                     ast: ast,
                     symbols: sema.symbols,
