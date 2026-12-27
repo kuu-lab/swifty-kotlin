@@ -286,7 +286,20 @@ final class RuntimeHTTPSessionDelegate: NSObject, URLSessionDataDelegate, @unche
         newRequest request: URLRequest,
         completionHandler: @escaping (URLRequest?) -> Void
     ) {
-        guard followRedirects else {
+        guard followRedirects,
+              let targetScheme = request.url?.scheme?.lowercased(),
+              targetScheme == "http" || targetScheme == "https"
+        else {
+            completionHandler(nil)
+            return
+        }
+
+        // A trusted origin may retain headers, but cannot override transport
+        // security. The response URL also identifies the immediate hop in
+        // HTTP -> HTTPS -> HTTP chains where the original request was HTTP.
+        if targetScheme == "http",
+           [response.url, task.currentRequest?.url, task.originalRequest?.url]
+               .contains(where: { $0?.scheme?.lowercased() == "https" }) {
             completionHandler(nil)
             return
         }
