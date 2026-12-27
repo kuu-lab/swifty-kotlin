@@ -2215,16 +2215,9 @@ package struct KnownCompilerNames {
     }
 
     func isSetLikeSymbol(_ symbol: SemanticSymbol) -> Bool {
-        if symbolMatches(symbol, fqName: kotlinCollectionsSetFQName)
-            || mutableSetLikeFQNames.contains(symbol.fqName)
-        {
-            return true
-        }
-        return (symbol.name == set
-            || symbol.name == mutableSet
-            || symbol.name == hashSet
-            || symbol.name == linkedHashSet)
-            && symbol.fqName.isEmpty
+        symbolMatches(symbol, fqName: kotlinCollectionsSetFQName)
+            || (symbol.fqName.isEmpty && symbol.name == set)
+            || isMutableSetSymbol(symbol)
     }
 
     func isCollectionLikeSymbol(_ symbol: SemanticSymbol) -> Bool {

@@ -80,6 +80,36 @@ struct CollectionFallbackElementTypeTests {
     }
 
     @Test
+    func setClassificationDistinguishesCanonicalMutableAndForeignNames() throws {
+        let fixture = Fixture()
+        let names = KnownCompilerNames(interner: fixture.interner)
+        func classify(_ components: [String], fqName: [String]? = nil) throws -> (Bool, Bool) {
+            let id = fixture.symbol(components, fqName: fqName)
+            let symbol = try #require(fixture.sema.symbols.symbol(id))
+            return (names.isSetLikeSymbol(symbol), names.isMutableSetSymbol(symbol))
+        }
+
+        let readOnly = try classify(["kotlin", "collections", "Set"])
+        #expect(readOnly.0 && !readOnly.1)
+        let unqualifiedReadOnly = try classify(["Set"], fqName: [])
+        #expect(unqualifiedReadOnly.0 && !unqualifiedReadOnly.1)
+        for components in [["kotlin", "collections", "MutableSet"], ["kotlin", "collections", "HashSet"],
+                           ["kotlin", "collections", "LinkedHashSet"], ["java", "util", "TreeSet"],
+                           ["java", "util", "SortedSet"], ["java", "util", "NavigableSet"]] {
+            let result = try classify(components)
+            #expect(result.0 && result.1)
+        }
+        for name in ["MutableSet", "HashSet", "LinkedHashSet"] {
+            let result = try classify([name], fqName: [])
+            #expect(result.0 && result.1)
+        }
+        for name in ["Set", "MutableSet", "HashSet", "LinkedHashSet", "TreeSet"] {
+            let result = try classify(["shadow", name])
+            #expect(!result.0 && !result.1)
+        }
+    }
+
+    @Test
     func primitiveArrayFallbackUsesKotlinAndUnqualifiedNames() {
         let fixture = Fixture()
         let types = fixture.sema.types
