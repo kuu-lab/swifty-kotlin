@@ -1816,6 +1816,16 @@ enum WasmRuntimeHelpers {
             emitMutableMapRemoveBody(&code, ctx: ctx, argumentCount: argumentCount)
         case "__kk_mutable_map_clear":
             extraLocals = 0
+            emitLoadAt(&code, baseLocal: 0, byteOffset: L.mapFlagsOffset)
+            code.i64Const(1)
+            code.op(WasmOpcode.i64And)
+            code.i64Truthy()
+            code.openIf()
+            emitHelperCall(&code, ctx: ctx, "__kk_unsupported_operation_exception_new", 0)
+            code.globalSet(ctx.thrownGlobal)
+            code.i64Const(0)
+            code.op(WasmOpcode.return)
+            code.end()
             emitStoreAtConst(&code, baseLocal: 0, byteOffset: L.mapCountOffset, value: 0)
             emitBumpModCount(&code, baseLocal: 0, byteOffset: L.mapFlagsOffset)
             code.i64Const(0)
