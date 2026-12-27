@@ -71,6 +71,47 @@ grep -q '^Tests/CompilerCoreSemaTests/Sema/LeanFFIStdlibContractTests.swift:1: w
 grep -q '^Tests/CompilerCoreSemaTests/Sema/Domain.swift:1: warning: Net stdlib opt-in growth: +1' <<< "$output"
 [[ -z "$(python3 "$scripts/check_test_growth.py" HEAD)" ]]
 
+# Classify a path only once per advisory invocation, including paths seen
+# on both sides of the diff. The last path component is not a directory.
+python3 -B - "$scripts" <<'PYPATH'
+import sys
+from collections import Counter
+from unittest.mock import patch
+
+sys.path.insert(0, sys.argv[1])
+import check_test_growth as growth
+
+splits = Counter()
+class CountedPath(str):
+    def split(self, *args, **kwargs):
+        splits[self] += 1
+        return super().split(*args, **kwargs)
+
+ordinary = CountedPath("Tests/CompilerBackendTests/Fixtures.swift")
+hidden = CountedPath("Tests/CompilerBackendTests/Fixtures/Case.swift")
+golden = CountedPath("Tests/CompilerBackendTests/GoldenCases/Case.swift")
+shared = CountedPath("Tests/CompilerBackendTests/SharedFixtures/Case.swift")
+rows = [("-", ordinary, 1, "includeStdlib: true")]
+for path in (ordinary, hidden, golden, shared):
+    rows += [("+", path, 2, "includeStdlib: true"),
+             ("+", path, 3, "includeStdlib: true"),
+             ("+", path, 4, '#expect(callees.contains("kk_test"))')]
+reads = []
+def read(path):
+    reads.append(path)
+    return ""
+
+for _ in range(2):
+    with patch.object(growth, "changed_lines", return_value=iter(rows)):
+        warnings = list(growth.advisories("", read))
+    assert [(path, line) for path, line, _ in warnings] == [(ordinary, 4), (ordinary, 2)]
+    assert reads == [ordinary], reads
+    assert splits == Counter({path: 1 for path in (ordinary, hidden, golden, shared)}), splits
+    reads.clear()
+    splits.clear()
+print("PASS fixture path classification reused only within one advisory invocation")
+PYPATH
+
 git mv Tests/CompilerBackendTests/Fixture.swift Tests/CompilerBackendTests/Renamed.swift
 git commit -q -m move
 [[ -z "$(python3 "$scripts/check_test_growth.py" HEAD^)" ]]
