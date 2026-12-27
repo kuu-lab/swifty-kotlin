@@ -9,11 +9,15 @@ uint8_t kswiftk_lean_jvm_annotation_byte_at(size_t context, size_t index) {
 size_t kswiftk_lean_parser_jvm_annotation_value(
     const uint8_t *bytes, size_t count, uint8_t skip, void *output, emit_annotation_entry_fn emit
 ) {
+    if ((count != 0 && bytes == NULL) || output == NULL || emit == NULL) {
+        return SIZE_MAX;
+    }
     if (!kswiftk_lean_bridge_prepare_thread()) {
         return SIZE_MAX;
     }
     lean_object *result = kswiftk_lean_jvm_annotation_value_compute((size_t)bytes, count, skip);
     if (lean_is_scalar(result)) {
+        lean_dec(result);
         return 0;
     }
     lean_object *pair = lean_ctor_get(result, 0);
@@ -23,14 +27,15 @@ size_t kswiftk_lean_parser_jvm_annotation_value(
     for (size_t index = 0; index < entry_count; ++index) {
         emit(output, lean_unbox_uint64(lean_array_get_core(entries, index)));
     }
-    lean_dec_ref(result);
+    lean_dec(result);
     return consumed;
 }
 
 uint8_t kswiftk_lean_parser_jvm_annotation_constant(
     const uint8_t *bytes, size_t count, uint8_t wide, uint64_t *output
 ) {
-    if (count != (wide ? 8 : 4) || !kswiftk_lean_bridge_prepare_thread()) {
+    if (count != (wide ? 8 : 4) || bytes == NULL || output == NULL ||
+        !kswiftk_lean_bridge_prepare_thread()) {
         return 0;
     }
     *output = kswiftk_lean_jvm_annotation_constant_compute((size_t)bytes, count, wide);
