@@ -256,6 +256,21 @@ extension WasmCodegenTests {
 
         let cast = call("kk_op_cast", [text, comparable], canThrow: true)
         body.append(println(interner.intern("__kk_println_raw"), cast))
+
+        // Nominal Pair storage must have structural erased equality and
+        // hashing, without changing reference identity or other nominal tags.
+        let pair = call("__kk_pair_new", [integer(7), integer(11)])
+        let equal = call("__kk_pair_new", [integer(7), integer(11)])
+        let different = call("__kk_pair_new", [integer(7), integer(12)])
+        let nested = call("__kk_pair_new", [pair, integer(13)])
+        let nestedEqual = call("__kk_pair_new", [equal, integer(13)])
+        printInt(call("kk_any_member_equals", [pair, equal]))
+        printInt(call("kk_any_member_equals", [pair, different]))
+        printInt(call("kk_any_member_equals", [pair, plainObject]))
+        printInt(call("__kk_wasm_identity_eq", [pair, equal]))
+        printInt(call("kk_any_member_hashCode", [pair]))
+        printInt(call("kk_any_member_equals", [nested, nestedEqual]))
+        printInt(call("kk_any_member_hashCode", [nested]))
         body.append(.returnUnit)
 
         let main = makeFunction(symbol: entry, name: "main", params: [], body: body)
@@ -265,7 +280,7 @@ extension WasmCodegenTests {
         )
         let run = try #require(runUnderNode(try emit(module, entry: entry)))
         #expect(run.status == 0, Comment(rawValue: run.stderr))
-        #expect(run.stdout == "1\n1\n1\n0\n0\n0\n1\na\n")
+        #expect(run.stdout == "1\n1\n1\n0\n0\n0\n1\na\n1\n0\n0\n0\n228\n1\n7081\n")
     }
 
     @Test(arguments: [false, true], [false, true])

@@ -39,6 +39,22 @@ private fun caseSystemTiming() {
 }
 
 
+private fun caseNominalPairErasedOperations() {
+    println("[wasm_nominal_pair_erased_operations]")
+    val first: Any = Pair(7, 11)
+    val equal: Any = Pair(7, 11)
+    val different: Any = Pair(7, 12)
+    val nested: Any = Pair(Pair(7, 11), 13)
+    val nestedEqual: Any = Pair(Pair(7, 11), 13)
+    println(first == equal)
+    println(first == different)
+    println(first.hashCode())
+    println(equal.hashCode())
+    println(nested == nestedEqual)
+    println(nested.hashCode())
+    println(listOf(first) == listOf(equal))
+}
+
 private fun caseCurrentKotlinVersionABI() {
     println("[kotlin_version_current_abi]")
     val current = KotlinVersion.CURRENT
@@ -879,6 +895,7 @@ private fun runExistingNumericABIDomain() {
     caseBitwiseXorABI()
     caseFloatSignalingNaNPayload()
     caseCurrentKotlinVersionABI()
+    caseNominalPairErasedOperations()
     caseDoubleAdjacentValues()
     caseFloatingRoundingABI()
     caseDoubleSignalingNaNPayload()
