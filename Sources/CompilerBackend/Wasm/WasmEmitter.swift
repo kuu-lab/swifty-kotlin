@@ -894,9 +894,12 @@ final class WasmModuleContext {
                             return "__kk_wasm_prim_array_sum_fp"
                         }
                         if receiverIsPrimArray(sig, names: [
-                            "IntArray", "LongArray", "ShortArray", "ByteArray",
+                            "IntArray", "ShortArray", "ByteArray",
                         ]) {
                             return "__kk_wasm_prim_array_sum_int"
+                        }
+                        if receiverIsPrimArray(sig, names: ["LongArray"]) {
+                            return "__kk_wasm_prim_array_sum_long"
                         }
                         return elementIsFp(sig)
                             ? "__kk_wasm_iterable_sum_fp"
