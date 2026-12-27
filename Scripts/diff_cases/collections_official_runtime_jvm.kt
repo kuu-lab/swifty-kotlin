@@ -17,6 +17,26 @@ private fun collectionFirstPresent(results: MutableList<String>, entries: Iterab
     return -1
 }
 
+private class LoopConventionProbeSource(val size: Int)
+private class LoopConventionProbeCursor(val size: Int, var position: Int = 0)
+private operator fun LoopConventionProbeSource.iterator(): LoopConventionProbeCursor =
+    LoopConventionProbeCursor(size)
+private operator fun LoopConventionProbeCursor.hasNext(): Boolean =
+    position < size
+private operator fun LoopConventionProbeCursor.next(): Int {
+    val result = position
+    position += 1
+    return result
+}
+
+private fun caseLoopConventionAndIndexedStores() {
+    for (item in LoopConventionProbeSource(3)) println(item)
+    for ((index, value) in intArrayOf(4, 7).withIndex()) println("$index:$value")
+    for ((index, value) in listOf("a", "bc").withIndex()) println("$index:$value")
+    for (value: Any in intArrayOf(128, 256)) println(value === value)
+    for ((index, value) in "xy".withIndex()) println("$index:$value")
+}
+
 private fun caseIterableForEachIndexedPreservesOrderAndReturns() {
     val results = mutableListOf<String>()
     observeCollectionOfficial(results, collectionFirstPresent(results, emptyList()))
@@ -391,6 +411,8 @@ private fun caseCollectionToByteArray() {
 }
 
 fun main() {
+    println("[loop_convention_and_indexed_stores]")
+    caseLoopConventionAndIndexedStores()
     println("[collection_to_byte_array]")
     caseCollectionToByteArray()
     println("[iterable_predicates_match_kotlin_stdlib]")
