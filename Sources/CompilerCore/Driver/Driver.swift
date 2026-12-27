@@ -152,6 +152,9 @@ public final class CompilerDriver {
         // were never written next to the inputs — keep them off the cache
         // even under the default-on scope.
         guard !generatedTestRun else { return false }
+        // External plugins may change without source/flag changes. Do not
+        // restore an old artifact (or bypass a rejected plugin request).
+        guard !options.requestsDynamicJVMPlugins else { return false }
         guard !options.emit.isJVM else { return false }
         // `--run` must execute this compile's KIR, never restore a cached artifact.
         if options.runsImmediately { return false }

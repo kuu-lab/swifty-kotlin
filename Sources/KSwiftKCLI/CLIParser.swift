@@ -86,7 +86,7 @@ enum CLIParser {
                              common-module; codegen-parallel opts into Native
                              parallel Codegen, codegen-jobs=N caps body workers;
                              codegen-serial-partitions emits Native library partitions sequentially)
-      -Xplugin=<path>        Load external compiler plugin JAR (comma-separated paths allowed)
+      -Xplugin=<path>        Load trusted external plugin JAR (requires operator env KSWIFTK_ALLOW_DYNAMIC_JVM_PLUGINS=1)
       -P <arg>               Compiler plugin option (plugin:<id>:<key>=<value>,
                              e.g. -P plugin:org.jetbrains.kotlin.allopen:annotation=com.example.Entity)
       --incremental         Enable incremental compilation (default: on for native
@@ -133,7 +133,8 @@ enum CLIParser {
 
     static func parse(
         args: [String],
-        environment: [String: String] = ProcessInfo.processInfo.environment
+        environment: [String: String] = ProcessInfo.processInfo.environment,
+        allowOperatorPluginOptIn: Bool = true
     ) throws -> CompilerOptions {
         var inputPaths: [String] = []
         var outputPath = "./a.out"
@@ -560,7 +561,8 @@ enum CLIParser {
             javaParameters: javaParameters,
             includeJVMRuntime: includeJVMRuntime,
             stdlibProfile: stdlibProfile,
-            android: android
+            android: android,
+            allowDynamicJVMPlugins: allowOperatorPluginOptIn && environment["KSWIFTK_ALLOW_DYNAMIC_JVM_PLUGINS"] == "1"
         )
         if let error = NativeLibraryPartitionConfiguration.validationError(options) {
             throw CLIParseError.incompatibleNativeCodegenOptions(error)

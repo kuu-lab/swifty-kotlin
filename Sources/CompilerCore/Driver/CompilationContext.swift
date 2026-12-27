@@ -83,6 +83,9 @@ public final class CompilationContext: @unchecked Sendable {
         self.sourceManager = sourceManager
         self.diagnostics = diagnostics
         self.interner = interner
+        if options.requestsDynamicJVMPlugins, !options.allowDynamicJVMPlugins {
+            diagnostics.error("KSWIFTK-PLUGIN-0002", "Dynamic JVM compiler plugins require explicit trusted-host opt-in.", range: nil)
+        }
     }
 
     public var isIncremental: Bool {

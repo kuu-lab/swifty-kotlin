@@ -39,7 +39,8 @@ func makeCompilationContext(
     allowDefaultStdlibLibrary: Bool = false,
     jvmTarget: JVMTarget? = nil,
     reuseBundledStdlib: Bool = false,
-    timing: PhaseTimer? = nil
+    timing: PhaseTimer? = nil,
+    allowDynamicJVMPlugins: Bool = false
 ) -> CompilationContext {
     let destination = outputPath ?? FileManager.default.temporaryDirectory
         .appendingPathComponent(UUID().uuidString)
@@ -56,7 +57,8 @@ func makeCompilationContext(
         includeStdlib: includeStdlib,
         stdlibOnly: stdlibOnly,
         stdlibLibraryPath: stdlibLibraryPath,
-        allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+        allowDefaultStdlibLibrary: allowDefaultStdlibLibrary,
+        allowDynamicJVMPlugins: allowDynamicJVMPlugins
     )
     if let jvmTarget {
         options.jvmTarget = jvmTarget
