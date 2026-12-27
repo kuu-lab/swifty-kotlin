@@ -371,6 +371,7 @@ struct IndexedMetadataFileTests {
         "property _ fq=demo.p visibility=internal recv=Ldemo.C; getterLink=get mutable=true link=external",
         "function _ fq=old fq=demo.call arity=bad arity=7 visibility=unknown visibility=private schema=bad schema=v1 inline=1 inline=0",
         "function _ fq=demo.call arity=9223372036854775808 receiverFq= link= defaultLink= unknown=future",
+        "function _ fq=demo.overflow arity=3 unsafeVarianceParams=0:3;\(Int.max):7;\(Int.min):9;bad:8;2:4;0:5",
         "class _ fq=demo.C fields=3 sig=I annotations=demo.Mark(a) valueUnderlying=I sealedSubs=demo.D",
         "class fq=demo.C",
         " \tclass _ fq=demo.C\t ",
@@ -385,6 +386,9 @@ struct IndexedMetadataFileTests {
             MetadataDecoder().decodeIndexRecordLine($0.bindMemory(to: UInt8.self))
         }
         #expect((actual == nil) == (expected == nil))
+        if line.contains("fq=demo.overflow") {
+            #expect(actual?.valueParameterUnsafeVarianceTypeParameterIndices == [[5], [], [4]])
+        }
         if let actual, let expected {
             #expect(MetadataEncoder().serialize([actual]) == MetadataEncoder().serialize([expected]))
             #expect(actual.arity == expected.arity)

@@ -324,7 +324,7 @@ final class MetadataDecoder {
             for entry in value.split(separator: ";") {
                 let parts = entry.split(separator: ":", maxSplits: 1)
                 guard parts.count == 2,
-                      let parameterIndex = Int(parts[0]), parameterIndex >= 0
+                      let parameterIndex = Int(parts[0]), parameterIndex >= 0, parameterIndex < Int.max
                 else { continue }
                 let typeParameterIndices = parts[1].split(separator: ",").compactMap { Int($0) }
                 guard !typeParameterIndices.isEmpty else { continue }
