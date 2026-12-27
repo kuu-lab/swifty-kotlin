@@ -4,6 +4,8 @@
 
 uint8_t *kswiftk_lean_type_display(const uint64_t *nodes, size_t node_word_count,
                                  const uint8_t *names, size_t name_size, size_t *output_size) {
+    if (output_size == NULL || (node_word_count != 0 && nodes == NULL) ||
+        (name_size != 0 && names == NULL)) return NULL;
     if (!kswiftk_lean_bridge_prepare_thread()) return NULL;
     lean_object *words = lean_mk_empty_array_with_capacity(lean_usize_to_nat(node_word_count));
     for (size_t index = 0; index < node_word_count; ++index) {
