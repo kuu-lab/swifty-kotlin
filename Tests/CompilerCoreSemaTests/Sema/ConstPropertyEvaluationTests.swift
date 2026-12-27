@@ -69,6 +69,29 @@ struct ConstPropertyEvaluationTests {
     }
 
     @Test
+    func foldsDeclaredFloatingModConstants() throws {
+        let ctx = try semaContext(from: """
+        package floatingModConstants
+        const val FLOAT_FLOAT: Float = (-7.0f).mod(other = 3.0f)
+        const val FLOAT_DOUBLE: Double = (-7.0f).mod(other = 3.0)
+        const val DOUBLE_FLOAT: Double = (-7.0).mod(other = 3.0f)
+        const val DOUBLE_DOUBLE: Double = 7.0.mod(other = -3.0)
+        """, includeStdlib: true)
+        #expect(ctx.errorDiagnostics.isEmpty)
+        let sema = try #require(ctx.sema)
+        let expected: [String: KIRExprKind] = [
+            "FLOAT_FLOAT": .floatLiteral(2.0),
+            "FLOAT_DOUBLE": .doubleLiteral(2.0),
+            "DOUBLE_FLOAT": .doubleLiteral(2.0),
+            "DOUBLE_DOUBLE": .doubleLiteral(-2.0),
+        ]
+        for (name, value) in expected {
+            let symbol = try #require(sema.symbols.lookup(fqName: ["floatingModConstants", name].map { ctx.interner.intern($0) }))
+            #expect(sema.symbols.constValueExprKind(for: symbol) == value, "Incorrect constant for \(name)")
+        }
+    }
+
+    @Test
     func foldsFloatingPointArithmeticAndDivisionByZero() throws {
         let source = """
         package floatingConstants
@@ -369,9 +392,11 @@ struct ConstPropertyEvaluationTests {
         let context = try semaContext(from: """
         package kotlin
         fun Int.mod(other: Int): Int = 91
+        fun Double.mod(marker: Float): Double = 91.0
         const val USER_VALUE = 7.mod(3)
+        const val USER_FLOATING_VALUE = 7.0.mod(marker = 3.0f)
         """, includeStdlib: false)
-        #expect(context.errorDiagnostics.contains { $0.code == "KSWIFTK-SEMA-0083" })
+        #expect(context.errorDiagnostics.filter { $0.code == "KSWIFTK-SEMA-0083" }.count == 2)
     }
 
     @Test
