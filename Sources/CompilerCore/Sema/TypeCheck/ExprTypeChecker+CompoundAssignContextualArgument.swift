@@ -103,88 +103,83 @@ extension ExprTypeChecker {
     ) -> [LeanCompoundContextualArgumentPlanner.CandidateFacts] {
         let sema = ctx.sema
         let checker = driver.callChecker
-        return candidates.map { candidate in
-            var hasUnarySignature = false
-            var hasParameterType = false
-            var typeVariableFree = false
-            var hasConcreteExpectedType = false
-            var hasClassTypePair = false
-            var expectedType: TypeID?
-            var projectionFacts: [LeanCompoundContextualArgumentPlanner.ProjectionFact] = []
+        func facts(
+            unary: Bool = false, parameter: Bool = false, variableFree: Bool = false,
+            concrete: Bool = false, classPair: Bool = false, expected: TypeID? = nil,
+            projections: [LeanCompoundContextualArgumentPlanner.ProjectionFact] = []
+        ) -> LeanCompoundContextualArgumentPlanner.CandidateFacts {
+            LeanCompoundContextualArgumentPlanner.CandidateFacts(
+                hasUnarySignature: unary, hasParameterType: parameter, typeVariableFree: variableFree,
+                hasConcreteExpectedType: concrete, hasClassTypePair: classPair,
+                expectedType: expected, projections: projections
+            )
+        }
 
-            if let signature = sema.symbols.functionSignature(for: candidate),
-               signature.parameterTypes.count == 1
-            {
-                hasUnarySignature = true
-                if let parameterType = checker.lambdaLiteralExpectedType(
-                    at: 0, args: [CallArgument(expr: valueExpr)], callRange: range,
-                    candidates: [candidate], receiverType: receiverType,
-                    resolver: ctx.resolver, sema: sema, ctx: ctx
-                ).type {
-                    hasParameterType = true
-                    typeVariableFree = !ctx.resolver.containsTypeVariable(
-                        parameterType,
-                        typeVarBySymbol: sema.types.makeTypeVarBySymbol(signature.typeParameterSymbols),
-                        typeSystem: sema.types
-                    )
-                    if typeVariableFree {
-                        if originalIsError {
-                            expectedType = parameterType
-                        } else if let concreteExpectedType = checker.concreteNestedCallExpectedType(
-                            originalArgumentType: originalType, boundType: parameterType, sema: sema
-                        ) {
-                            hasConcreteExpectedType = true
-                            expectedType = concreteExpectedType
-                            if case let .classType(originalClass) = sema.types.kind(of: originalType),
-                               case let .classType(expectedClass) = sema.types.kind(of: concreteExpectedType)
-                            {
-                                hasClassTypePair = true
-                                for (original, expected) in zip(originalClass.args, expectedClass.args) {
-                                    let originalKind = contextualCompoundAssignmentProjectionKind(original)
-                                    let expectedKind = contextualCompoundAssignmentProjectionKind(expected)
-                                    let payloadContainsNothing: Bool
-                                    switch original {
-                                    case let .invariant(type), let .out(type), let .in(type):
-                                        payloadContainsNothing = checker.typeContainsNothingType(type, sema: sema)
-                                    case .star:
-                                        payloadContainsNothing = false
-                                    }
-                                    let projectionFact = LeanCompoundContextualArgumentPlanner.ProjectionFact(
-                                        original: originalKind,
-                                        expected: expectedKind,
-                                        payloadContainsNothing: payloadContainsNothing,
-                                        projectionsEqual: original == expected
-                                    )
-                                    projectionFacts.append(projectionFact)
-                                    let prefixPlan = LeanCompoundContextualArgumentPlanner.expectedPlan(
-                                        originalIsError: false,
-                                        candidates: [LeanCompoundContextualArgumentPlanner.CandidateFacts(
-                                            hasUnarySignature: true,
-                                            hasParameterType: true,
-                                            typeVariableFree: true,
-                                            hasConcreteExpectedType: true,
-                                            hasClassTypePair: true,
-                                            expectedType: concreteExpectedType,
-                                            projections: [projectionFact]
-                                        )]
-                                    )
-                                    if !prefixPlan.hasUniqueExpected { break }
-                                }
-                            }
-                        }
-                    }
-                }
+        return candidates.map { candidate in
+            guard let signature = sema.symbols.functionSignature(for: candidate),
+                  signature.parameterTypes.count == 1
+            else { return facts() }
+
+            guard let parameterType = checker.lambdaLiteralExpectedType(
+                at: 0, args: [CallArgument(expr: valueExpr)], callRange: range,
+                candidates: [candidate], receiverType: receiverType,
+                resolver: ctx.resolver, sema: sema, ctx: ctx
+            ).type else {
+                return facts(unary: true)
+            }
+            guard !ctx.resolver.containsTypeVariable(
+                parameterType,
+                typeVarBySymbol: sema.types.makeTypeVarBySymbol(signature.typeParameterSymbols),
+                typeSystem: sema.types
+            ) else {
+                return facts(unary: true, parameter: true)
+            }
+            if originalIsError {
+                return facts(unary: true, parameter: true, variableFree: true, expected: parameterType)
+            }
+            guard let concreteExpectedType = checker.concreteNestedCallExpectedType(
+                originalArgumentType: originalType, boundType: parameterType, sema: sema
+            ) else {
+                return facts(unary: true, parameter: true, variableFree: true)
+            }
+            guard case let .classType(originalClass) = sema.types.kind(of: originalType),
+                  case let .classType(expectedClass) = sema.types.kind(of: concreteExpectedType)
+            else {
+                return facts(unary: true, parameter: true, variableFree: true, concrete: true,
+                             expected: concreteExpectedType)
             }
 
-            return LeanCompoundContextualArgumentPlanner.CandidateFacts(
-                hasUnarySignature: hasUnarySignature,
-                hasParameterType: hasParameterType,
-                typeVariableFree: typeVariableFree,
-                hasConcreteExpectedType: hasConcreteExpectedType,
-                hasClassTypePair: hasClassTypePair,
-                expectedType: expectedType,
-                projections: projectionFacts
-            )
+            func classPairFacts(
+                _ projections: [LeanCompoundContextualArgumentPlanner.ProjectionFact]
+            ) -> LeanCompoundContextualArgumentPlanner.CandidateFacts {
+                facts(unary: true, parameter: true, variableFree: true, concrete: true,
+                      classPair: true, expected: concreteExpectedType, projections: projections)
+            }
+            var projectionFacts: [LeanCompoundContextualArgumentPlanner.ProjectionFact] = []
+            for (original, expected) in zip(originalClass.args, expectedClass.args) {
+                let originalKind = contextualCompoundAssignmentProjectionKind(original)
+                let expectedKind = contextualCompoundAssignmentProjectionKind(expected)
+                let payloadContainsNothing: Bool
+                switch original {
+                case let .invariant(type), let .out(type), let .in(type):
+                    payloadContainsNothing = checker.typeContainsNothingType(type, sema: sema)
+                case .star:
+                    payloadContainsNothing = false
+                }
+                let projectionFact = LeanCompoundContextualArgumentPlanner.ProjectionFact(
+                    original: originalKind,
+                    expected: expectedKind,
+                    payloadContainsNothing: payloadContainsNothing,
+                    projectionsEqual: original == expected
+                )
+                projectionFacts.append(projectionFact)
+                let prefixPlan = LeanCompoundContextualArgumentPlanner.expectedPlan(
+                    originalIsError: false,
+                    candidates: [classPairFacts([projectionFact])]
+                )
+                if !prefixPlan.hasUniqueExpected { break }
+            }
+            return classPairFacts(projectionFacts)
         }
     }
 
