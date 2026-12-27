@@ -505,8 +505,7 @@ func emitValueClassBoxCall<C: RangeReplaceableCollection>(
         symbol: classSymbol, symbols: symbols, interner: interner
     )
     let intType = types.make(.primitive(.int, .nonNull))
-    let classIDExpr = arena.appendExpr(.intLiteral(classID), type: intType)
-    instructions.append(.constValue(result: classIDExpr, value: .intLiteral(classID)))
+    let classIDExpr = emitConstant(.intLiteral(classID), type: intType, arena: arena, into: &instructions)
     instructions.append(.call(callee: interner.intern("kk_value_class_box"), arguments: [value, classIDExpr], result: result, canThrow: false))
 }
 
@@ -524,8 +523,7 @@ func emitValueClassUnboxCall<C: RangeReplaceableCollection>(
         symbol: classSymbol, symbols: symbols, interner: interner
     )
     let intType = types.make(.primitive(.int, .nonNull))
-    let classIDExpr = arena.appendExpr(.intLiteral(classID), type: intType)
-    instructions.append(.constValue(result: classIDExpr, value: .intLiteral(classID)))
+    let classIDExpr = emitConstant(.intLiteral(classID), type: intType, arena: arena, into: &instructions)
     instructions.append(.call(callee: interner.intern("kk_value_class_unbox"), arguments: [value, classIDExpr], result: result, canThrow: false))
 }
 
@@ -709,16 +707,13 @@ func emitBoxCallWithValueClassTag<C: RangeReplaceableCollection>(
             return
         }
         let intType = types.make(.primitive(.int, .nonNull))
-        let classIDExpr = arena.appendExpr(.intLiteral(classID), type: intType)
-        instructions.append(.constValue(result: classIDExpr, value: .intLiteral(classID)))
+        let classIDExpr = emitConstant(.intLiteral(classID), type: intType, arena: arena, into: &instructions)
         let isUnsigned = boxCallee == interner.intern("kk_box_ulong_nonnull")
             || boxCallee == interner.intern("kk_box_ulong_nonnull_static")
         let isStatic = boxCallee == interner.intern("kk_box_long_nonnull_static")
             || boxCallee == interner.intern("kk_box_ulong_nonnull_static")
-        let isUnsignedExpr = arena.appendExpr(.intLiteral(isUnsigned ? 1 : 0), type: intType)
-        instructions.append(.constValue(result: isUnsignedExpr, value: .intLiteral(isUnsigned ? 1 : 0)))
-        let isStaticExpr = arena.appendExpr(.intLiteral(isStatic ? 1 : 0), type: intType)
-        instructions.append(.constValue(result: isStaticExpr, value: .intLiteral(isStatic ? 1 : 0)))
+        let isUnsignedExpr = emitConstant(.intLiteral(isUnsigned ? 1 : 0), type: intType, arena: arena, into: &instructions)
+        let isStaticExpr = emitConstant(.intLiteral(isStatic ? 1 : 0), type: intType, arena: arena, into: &instructions)
         instructions.append(.call(
             callee: interner.intern("kk_value_class_box_primitive"),
             arguments: [value, classIDExpr, isUnsignedExpr, isStaticExpr],
@@ -749,8 +744,7 @@ func emitBoxCallWithValueClassTag<C: RangeReplaceableCollection>(
     let boxedTemp = arena.appendTemporary(type: resultType)
     instructions.append(.call(callee: boxCallee, arguments: [value], result: boxedTemp, canThrow: false))
     let intType = types.make(.primitive(.int, .nonNull))
-    let classIDExpr = arena.appendExpr(.intLiteral(classID), type: intType)
-    instructions.append(.constValue(result: classIDExpr, value: .intLiteral(classID)))
+    let classIDExpr = emitConstant(.intLiteral(classID), type: intType, arena: arena, into: &instructions)
     let tagCallee = interner.intern("kk_tag_value_class_box")
     instructions.append(.call(callee: tagCallee, arguments: [boxedTemp, classIDExpr], result: result, canThrow: false))
 }
@@ -815,8 +809,7 @@ func emitEnumOrdinalBoxCall<C: RangeReplaceableCollection>(
     let classID = RuntimeTypeCheckToken.stableNominalTypeID(
         symbol: classSymbol, symbols: symbols, interner: interner
     )
-    let classIDExpr = arena.appendExpr(.intLiteral(classID), type: intType)
-    instructions.append(.constValue(result: classIDExpr, value: .intLiteral(classID)))
+    let classIDExpr = emitConstant(.intLiteral(classID), type: intType, arena: arena, into: &instructions)
 
     instructions.append(.call(
         callee: interner.intern("kk_enum_box_ordinal"),
@@ -867,13 +860,11 @@ func appendEnumAnyToStringRegistration<C: RangeReplaceableCollection>(
           )
     else { return }
     let intType = sema.types.intType
-    let bridgeExpr = arena.appendExpr(.symbolRef(bridge), type: intType)
-    instructions.append(.constValue(result: bridgeExpr, value: .symbolRef(bridge)))
+    let bridgeExpr = emitConstant(.symbolRef(bridge), type: intType, arena: arena, into: &instructions)
     let classID = RuntimeTypeCheckToken.stableNominalTypeID(
         symbol: classSymbol.id, symbols: sema.symbols, interner: interner
     )
-    let classIDExpr = arena.appendExpr(.intLiteral(classID), type: intType)
-    instructions.append(.constValue(result: classIDExpr, value: .intLiteral(classID)))
+    let classIDExpr = emitConstant(.intLiteral(classID), type: intType, arena: arena, into: &instructions)
     let registerResult = arena.appendTemporary(type: intType)
     instructions.append(.call(
         callee: interner.intern("kk_value_class_register_any_to_string"),
@@ -914,10 +905,8 @@ private func appendEnumBoxItableRegistrations<C: RangeReplaceableCollection>(
         let interfaceTypeID = RuntimeTypeCheckToken.stableNominalTypeID(
             symbol: interfaceSymbol, symbols: symbols, interner: interner
         )
-        let interfaceTypeExpr = arena.appendExpr(.intLiteral(interfaceTypeID), type: intType)
-        instructions.append(.constValue(result: interfaceTypeExpr, value: .intLiteral(interfaceTypeID)))
-        let ifaceSlotExpr = arena.appendExpr(.intLiteral(Int64(ifaceSlot)), type: intType)
-        instructions.append(.constValue(result: ifaceSlotExpr, value: .intLiteral(Int64(ifaceSlot))))
+        let interfaceTypeExpr = emitConstant(.intLiteral(interfaceTypeID), type: intType, arena: arena, into: &instructions)
+        let ifaceSlotExpr = emitConstant(.intLiteral(Int64(ifaceSlot)), type: intType, arena: arena, into: &instructions)
         let registerResult = arena.appendTemporary(type: intType)
         instructions.append(.call(
             callee: interner.intern("kk_object_register_itable_iface"),
@@ -1003,8 +992,7 @@ private func appendEnumBoxItableMethodRegistrations<C: RangeReplaceableCollectio
             for: interfaceSymbol, interfaceLayout: interfaceLayout, sema: sema, interner: interner
         )
         guard !entries.isEmpty else { continue }
-        let ifaceSlotExpr = arena.appendExpr(.intLiteral(Int64(ifaceSlot)), type: intType)
-        instructions.append(.constValue(result: ifaceSlotExpr, value: .intLiteral(Int64(ifaceSlot))))
+        let ifaceSlotExpr = emitConstant(.intLiteral(Int64(ifaceSlot)), type: intType, arena: arena, into: &instructions)
 
         for (methodSymbol, methodSlot) in entries {
             let implementation = cache.itableImplementation(
