@@ -688,32 +688,43 @@ final class DataEnumSealedSynthesisPass: LoweringPass {
             return []
         }
 
-        let propertiesByName = Dictionary(
-            symbols.children(of: owner.id)
-                .compactMap { symbols.symbol($0) }
-                .filter {
-                    $0.kind == .property
-                        && !$0.flags.contains(.synthetic)
-                        && !symbols.hasExtensionPropertyReceiver($0.id)
-                }
-                .map { ($0.name, $0) },
-            uniquingKeysWith: { first, _ in first }
-        )
+        let childProperties = symbols.children(of: owner.id).compactMap { childID -> SemanticSymbol? in
+            guard let symbol = symbols.symbol(childID),
+                  symbol.kind == .property, !symbol.flags.contains(.synthetic)
+            else { return nil }
+            return symbol
+        }
+        let propertiesByName = firstStoredPropertiesByName(childProperties, symbols: symbols)
         return primaryConstructorParamNames.compactMap { propertiesByName[$0] }
     }
 
     func primaryConstructorSymbol(owner: SemanticSymbol, symbols: SymbolTable) -> SemanticSymbol? {
-        symbols.children(of: owner.id)
-            .compactMap { symbols.symbol($0) }
-            .filter { $0.kind == .constructor }
-            .min { lhs, rhs in
-                let lhsOffset = lhs.declSite?.start.offset ?? Int.max
-                let rhsOffset = rhs.declSite?.start.offset ?? Int.max
-                if lhsOffset != rhsOffset {
-                    return lhsOffset < rhsOffset
+        var earliest: SemanticSymbol?
+        for childID in symbols.children(of: owner.id) {
+            guard let candidate = symbols.symbol(childID), candidate.kind == .constructor else { continue }
+            if let current = earliest {
+                let candidateOffset = candidate.declSite?.start.offset ?? Int.max
+                let currentOffset = current.declSite?.start.offset ?? Int.max
+                if candidateOffset < currentOffset
+                    || (candidateOffset == currentOffset && candidate.id.rawValue < current.id.rawValue)
+                {
+                    earliest = candidate
                 }
-                return lhs.id.rawValue < rhs.id.rawValue
+            } else {
+                earliest = candidate
             }
+        }
+        return earliest
+    }
+
+    private func firstStoredPropertiesByName(
+        _ properties: [SemanticSymbol], symbols: SymbolTable
+    ) -> [InternedString: SemanticSymbol] {
+        var result: [InternedString: SemanticSymbol] = [:]
+        for property in properties where !symbols.hasExtensionPropertyReceiver(property.id) {
+            result.merge(CollectionOfOne((property.name, property))) { first, _ in first }
+        }
+        return result
     }
 
     private func synthesizeDataClassComponentN(
@@ -865,25 +876,20 @@ final class DataEnumSealedSynthesisPass: LoweringPass {
             }
         // A member extension can share the constructor property's name, but it
         // is not the stored property represented by that constructor parameter.
-        let propertiesByName = Dictionary(
-            childProperties
-                .filter { !sema.symbols.hasExtensionPropertyReceiver($0.id) }
-                .map { ($0.name, $0) },
-            uniquingKeysWith: { first, _ in first }
-        )
+        let propertiesByName = firstStoredPropertiesByName(childProperties, symbols: sema.symbols)
 
-        guard let primaryCtorSymbol = sema.symbols.children(of: owner.id)
-            .compactMap({ childID -> SymbolID? in
-                guard let symbol = sema.symbols.symbol(childID),
-                      symbol.kind == .constructor,
-                      symbol.declSite == owner.declSite
-                else {
-                    return nil
-                }
-                return childID
-            })
-            .first,
-            let primaryCtorSignature = sema.symbols.functionSignature(for: primaryCtorSymbol)
+        var primaryCtorSymbol: SymbolID?
+        for childID in sema.symbols.children(of: owner.id) {
+            guard let symbol = sema.symbols.symbol(childID),
+                  symbol.kind == .constructor,
+                  symbol.declSite == owner.declSite
+            else { continue }
+            if primaryCtorSymbol == nil {
+                primaryCtorSymbol = childID
+            }
+        }
+        guard let primaryCtorSymbol,
+              let primaryCtorSignature = sema.symbols.functionSignature(for: primaryCtorSymbol)
         else {
             return []
         }
