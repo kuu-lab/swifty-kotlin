@@ -655,7 +655,48 @@ private fun casePrecompiledMutableListSort() {
     println(values)
 }
 
+private fun indexedOrderArray(value: IntArray): IntArray {
+    println("array-receiver")
+    return value
+}
+private fun indexedOrderList(value: MutableList<Int>): MutableList<Int> {
+    println("list-receiver")
+    return value
+}
+private fun indexedOrderMap(value: ConcurrentHashMap<String, Int>): ConcurrentHashMap<String, Int> {
+    println("map-receiver")
+    return value
+}
+private fun indexedOrderIndex(): Int { println("index"); return 0 }
+private fun indexedOrderKey(): String { println("key"); return "k" }
+private fun indexedOrderValue(): Int { println("value"); return 7 }
+private fun indexedOrderThrow(): Int { println("throw"); throw IllegalStateException("stop") }
+
+private fun caseIndexedReceiverPreparationOrder() {
+    val array = intArrayOf(1)
+    indexedOrderArray(array)[indexedOrderIndex()] = indexedOrderValue()
+    indexedOrderArray(array)[indexedOrderIndex()] += indexedOrderValue()
+    println(indexedOrderArray(array)[indexedOrderIndex()])
+
+    val list = mutableListOf(2)
+    indexedOrderList(list)[indexedOrderIndex()] = indexedOrderValue()
+    indexedOrderList(list)[indexedOrderIndex()] += indexedOrderValue()
+    println(indexedOrderList(list)[indexedOrderIndex()])
+    try {
+        indexedOrderList(list)[indexedOrderIndex()] = indexedOrderThrow()
+    } catch (error: IllegalStateException) {
+        println(error.message)
+    }
+    println(list[0])
+
+    val map = ConcurrentHashMap<String, Int>()
+    indexedOrderMap(map)[indexedOrderKey()] = indexedOrderValue()
+    println(indexedOrderMap(map)[indexedOrderKey()])
+}
+
 fun main() {
+    println("[indexed_receiver_preparation_order]")
+    caseIndexedReceiverPreparationOrder()
     println("[mutable_collection_bulk_calls_preserve_user_extensions]")
     caseMutableCollectionBulkCallsPreserveUserExtensions()
     println("[collection_operators_preserve_copies_and_official_runtime_abi]")
