@@ -233,7 +233,7 @@ import Testing
         ("fun f() { call(named = ) }", ") }"),
     ])
     func preservesFailureToken(source: String, marker: String) throws {
-        let context = makeContextFromSource(source, emit: .jvmJar, includeStdlib: true)
+        let context = makeContextFromSource(source, emit: .jvmJar, includeStdlib: false)
         try LexPhase().run(context)
         try JVMSourceValidationPhase().run(context)
         let diagnostic = try #require(context.diagnostics.diagnostics.first { $0.code == "KSWIFTK-JVM-0001" })
