@@ -163,7 +163,6 @@ fun __jvmClassName(type: Any): String = null!!
 fun __jvmClassSimpleName(type: Any): String = null!!
 fun __jvmClassModifiers(type: Any): Int = 0
 fun __jvmDeclaredConstructors(type: Any): Array<Any> = null!!
-fun __jvmClassLoader(type: Any): Any? = null
 fun __jvmClassIsPrimitive(type: Any): Boolean = false
 fun __jvmClassIsLocal(type: Any): Boolean = false
 fun __jvmClassIsAnonymous(type: Any): Boolean = false
@@ -175,7 +174,6 @@ fun __jvmConstructorInvoke(constructor: Any, arguments: Array<Any?>): Any = null
 fun __jvmSetAccessible(element: Any, accessible: Boolean): Unit {}
 fun __jvmInvocationCause(exception: Any): Throwable? = null
 fun __jvmRepeatableContainer(annotation: Any): Any = null!!
-fun __jvmComponentType(type: Any): Any = null!!
 fun __jvmProxy(loader: Any?, types: Array<java.lang.Class<*>>, handler: java.lang.reflect.InvocationHandler): Any = null!!
 fun __jvmDeepEquals(first: Any?, second: Any?): Boolean = false
 fun __jvmDeepHash(values: Array<Any?>): Int = 0

@@ -116,11 +116,8 @@ extension CallLowerer {
             }
         }
 
-        let isRangePlusMinusReceiver = ["plus", "minus"].contains(calleeNameStr)
-            && (sema.bindings.isRangeExpr(receiverExpr)
-                || ControlFlowTypeChecker.isRangeExpression(receiverExpr, ast: ast))
         if !isSourceArithmeticExtension, !selectsUserNumericExtension, args.count == 1,
-           !isRangePlusMinusReceiver,
+           explicitFloatingOrCharArithmeticOp(calleeNameStr) == nil,
            shouldLowerPrimitiveInv(receiverExpr: receiverExpr, sema: sema, nullableReceiverAllowed: requireNonNullableReceiverForConstFold),
            isNumericPrimitiveOperand(args[0].expr, sema: sema)
         {
@@ -185,20 +182,23 @@ extension CallLowerer {
         interner: StringInterner
     ) -> Bool {
         guard let chosenCallee, let symbol = sema.symbols.symbol(chosenCallee) else { return false }
-        if explicitFloatingOrCharArithmeticOp(name) == .add,
+        if let op = explicitFloatingOrCharArithmeticOp(name),
+           op == .add || op == .subtract || op == .multiply || op == .divide || op == .modulo,
            let receiver = sema.symbols.functionSignature(for: chosenCallee)?.receiverType
         {
             let nonNullReceiver = sema.types.makeNonNullable(receiver)
             if sema.types.isSigned(nonNullReceiver)
                 || nonNullReceiver == sema.types.floatType || nonNullReceiver == sema.types.doubleType
+                || sema.types.isUnsigned(nonNullReceiver)
             {
-                // Declared signed addition owns its ABI; keep the raw route
+                // Declared arithmetic operators own their ABI; keep the raw route
                 // only for numeric operators that still need the fallback.
                 return symbol.flags.contains(.compilerDefinedMember) || sema.symbols.isSourceBackedSymbol(chosenCallee)
             }
         }
         if name == "floorDiv" || name == "mod" {
-            return symbol.fqName.first != interner.intern("kotlin")
+            return (sema.symbols.isSourceBackedSymbol(chosenCallee) && !sema.symbols.isSyntheticStubSymbol(chosenCallee))
+                || symbol.fqName.first != interner.intern("kotlin")
         }
         return false
     }

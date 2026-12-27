@@ -260,7 +260,7 @@ internal fun expandAnnotations(annotations: Array<Annotation>): List<Annotation>
             if ((method as java.lang.reflect.Method).getName() != "value") continue
             val returnType = (method as java.lang.reflect.Method).getReturnType()
             if (!(returnType as java.lang.Class<*>).isArray()) continue
-            val component = __jvmComponentType(returnType)
+            val component = (returnType as java.lang.Class<*>).getComponentType()!!
             if (!(component as java.lang.Class<*>).isAnnotation()) continue
             val repeatable = __jvmClassAnnotation(component, repeatableType)
             if (repeatable == null || __jvmRepeatableContainer(repeatable) != type) continue
@@ -315,7 +315,7 @@ internal fun loadMetadataType(name: String, owner: Any): Any = when (name) {
             "kotlin/collections/Map.Entry", "kotlin/collections/MutableMap.MutableEntry" -> "java.util.Map\$Entry"
             else -> if (name.startsWith("kotlin/Function") && name != "kotlin/Function") name.replace("kotlin/", "kotlin.jvm.functions.") else name.replace(".", "$").replace("/", ".")
         }
-        __jvmLoadClass(runtimeName, false, __jvmClassLoader(owner))
+        __jvmLoadClass(runtimeName, false, (owner as java.lang.Class<*>).getClassLoader())
     }
 }
 

@@ -4,6 +4,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=lib/common.sh
 source "$SCRIPT_DIR/lib/common.sh"
+kswiftk_verification_worker_cap verification_cap || exit $?
 
 # Detect the swift-driver warning that silently turns compilation caching back
 # off (seen when -cache-compile-job is passed without -explicit-module-build).
@@ -115,6 +116,14 @@ kswiftk_setup_compile_cache_env "${swift_build_args[@]}"
 # not invalidated.
 kswiftk_append_compile_cache_flags swift_build_args
 kswiftk_append_frontend_thread_flags swift_build_args
+
+if [[ -n "$verification_cap" ]] && ! kswiftk_has_explicit_jobs_flag "$@"; then
+    build_jobs="${SWIFT_TEST_BUILD_JOBS:-${SWIFT_BUILD_JOBS:-}}"
+    if [[ -z "$build_jobs" ]]; then
+        build_jobs="$(kswiftk_verification_default_workers "$verification_cap")"
+    fi
+    swift_build_args=(-j "$build_jobs" "${swift_build_args[@]}")
+fi
 
 if [[ "$build_default_products" == "1" ]]; then
     echo "build_swift_tests.sh: building default products." >&2

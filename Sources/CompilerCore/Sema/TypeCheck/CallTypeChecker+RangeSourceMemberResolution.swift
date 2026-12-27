@@ -285,13 +285,13 @@ extension CallTypeChecker {
         let knownNames = KnownCompilerNames(interner: interner)
         let rangesPackageFQName = knownNames.kotlinRangesPackage
         let nonNullReceiver = sema.types.makeNonNullable(receiverType)
+        // Archive import can parent a package extension to its receiver.
+        // Use the declaration FQN to exclude the default-import tier.
         return ctx.cachedScopeLookup(calleeName).filter { candidate in
             guard let symbol = ctx.cachedSymbol(candidate),
                   symbol.kind == .function,
                   sema.symbols.isSourceBackedSymbol(candidate),
-                  let parentID = sema.symbols.parentSymbol(for: candidate),
-                  let parent = sema.symbols.symbol(parentID),
-                  parent.fqName != rangesPackageFQName,
+                  symbol.fqName != rangesPackageFQName + [calleeName],
                   let signature = sema.symbols.functionSignature(for: candidate),
                   let declaredReceiver = signature.receiverType
             else {

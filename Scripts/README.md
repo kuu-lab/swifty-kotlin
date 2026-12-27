@@ -97,6 +97,26 @@ and discovery/listing invocations are unchanged.
 Swift Testing. Without a worker override, the runner keeps its default width.
 Limiting workers reduces concurrent CPU load; it does not skip test cases.
 
+For memory-constrained local/CI verification, opt in to a caller-owned memory
+budget in MiB and a conservative estimated cost per worker, for example:
+
+```bash
+KSWIFTK_VERIFY_MEMORY_BUDGET_MIB=4096 KSWIFTK_VERIFY_MEMORY_PER_WORKER_MIB=1536 bash Scripts/swift_test.sh
+```
+
+Both settings must be positive integers (up to 999999999); a budget smaller
+than one worker is rejected before invoking Swift. The wrappers cap automatic
+jobs at the smaller of detected CPU count and the integer budget divided by
+the per-worker estimate (or use that budget cap if CPU detection fails).
+`swift_build.sh`, `build_swift_tests.sh` and `swift_test.sh` support this opt-in;
+Swift Testing also receives the automatic width unless an explicit override or
+`--no-parallel` is present. Explicit SwiftPM jobs and existing worker overrides
+take precedence, and selected test-target builds honor `SWIFT_TEST_BUILD_JOBS`
+(or `SWIFT_BUILD_JOBS` as fallback) in budget mode. The budget is an estimate,
+not a global process/memory limit; reserve memory for other jobs and account for
+frontend threads and concurrent invocations separately. Without either setting,
+the wrappers' previous job and test-width behavior is unchanged.
+
 For a focused test, anchor and escape the module prefix when it is known:
 
 ```bash
@@ -475,3 +495,39 @@ summary but does not suppress the regular packaging or other verification.
 Only receipt/stdout/stderr are uploaded in the separate
 `native-stdlib-benchmark-<run>-<attempt>` artifact, not the full producer
 archive. An optional measurement failure is not a successful timing result.
+
+
+## Recover a Nightly release bundle after a VM reset
+
+Download the `kswiftc-release-<run-id>` artifact from the trusted repository's
+Nightly run. Check the run's successful status and the exact verification jobs
+needed for your task separately: the release identity receipt records producer
+content, not passing differential tests. Receipts and archives have the existing
+30-day retention. Older artifacts without a receipt cannot use this verifier.
+
+From the checkout corresponding to the requested source revision, with the
+three files in one directory, verify before extracting:
+
+```bash
+python3 Scripts/release_artifact_identity.py verify \
+  --directory /path/to/download \
+  --revision <full-commit-sha> --run-id <run-id> --run-attempt <attempt>
+mkdir /path/to/fresh-extraction
+tar -I zstd -xf /path/to/download/kswiftc-release.tar.zst -C /path/to/fresh-extraction
+python3 Scripts/release_artifact_identity.py verify \
+  --directory /path/to/download \
+  --revision <full-commit-sha> --run-id <run-id> --run-attempt <attempt> \
+  --payload /path/to/fresh-extraction
+```
+
+The receipt binds archive bytes, compiler, bundled Lean library, stdlib source
+resources and both complete Native/Wasm stdlib trees to the producer's exact
+revision and run attempt. The archive hash also covers the remaining packaged
+runtime/build files. It records host/libc, Swift target, actual tool executable
+hashes and versions, Swift dynamic runtime libraries, and the external LLVM
+library. Add `--llvm-library "$KSWIFTK_LLVM_DYLIB"` to verification to require
+the exact producer environment as well; missing/mismatching tools or host
+identity fail closed. Content verification alone never establishes runtime
+compatibility, nor does it authorize using an untrusted or unrelated CI
+artifact. A receipt from the same untrusted source as an archive is not a
+signature. No cache hit or verified receipt skips a required test.

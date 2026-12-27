@@ -207,7 +207,7 @@ extension DeclTypeChecker {
             guard let isConstant = LeanParser.annotationConstant(expression, ctx: ctx, folds: { id in
                 if self.annotationConstantEvaluator == nil {
                     self.annotationConstantEvaluator = ConstPropertyEvaluator(
-                        ast: ctx.ast, sema: ctx.sema, interner: ctx.interner
+                        ast: ctx.ast, sema: ctx.sema, interner: ctx.interner, sourceManager: self.driver.sourceManager
                     )
                 }
                 return self.annotationConstantEvaluator?.constantExpression(id) != nil

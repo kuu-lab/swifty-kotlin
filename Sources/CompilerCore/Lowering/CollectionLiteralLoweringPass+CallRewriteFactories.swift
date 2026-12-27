@@ -363,13 +363,13 @@ extension CollectionLiteralConstructionLoweringPass {
                 loweredBody.append(.call(
                     callee: lookup.kkTreeSetNewCollectionName,
                     arguments: Array(arguments.suffix(1)), result: result,
-                    canThrow: false
+                    canThrow: true, thrownResult: thrownResult
                 ))
             case .sortedSet:
                 loweredBody.append(.call(
                     callee: lookup.kkTreeSetNewSortedSetName,
                     arguments: Array(arguments.suffix(1)), result: result,
-                    canThrow: false
+                    canThrow: true, thrownResult: thrownResult
                 ))
             }
             if let result {
@@ -397,12 +397,12 @@ extension CollectionLiteralConstructionLoweringPass {
                 }
                 loweredBody.append(.call(callee: lookup.kkTreeMapNewName, arguments: callArguments, result: result, canThrow: false))
             case .map:
-                loweredBody.append(.call(callee: lookup.kkTreeMapNewMapName, arguments: Array(arguments.suffix(1)), result: result, canThrow: false))
+                loweredBody.append(.call(callee: lookup.kkTreeMapNewMapName, arguments: Array(arguments.suffix(1)), result: result, canThrow: true, thrownResult: thrownResult))
             case .sortedMap:
                 loweredBody.append(.call(
                     callee: lookup.kkTreeMapNewSortedMapName,
                     arguments: Array(arguments.suffix(1)), result: result,
-                    canThrow: false
+                    canThrow: true, thrownResult: thrownResult
                 ))
             }
             if let result {

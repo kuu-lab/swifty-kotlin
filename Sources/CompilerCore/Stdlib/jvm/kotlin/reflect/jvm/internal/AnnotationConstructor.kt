@@ -10,7 +10,7 @@ internal fun constructAnnotation(type: Any, arguments: Map<String, Any?>): Any {
         if (value == null) throw IllegalArgumentException("Missing annotation argument: $name")
         val resultType = (method as java.lang.reflect.Method).getReturnType()
         values[name] = if (value is KClass<*>) value.java
-        else if (value is Array<*> && (resultType as java.lang.Class<*>).isArray() && __jvmClassName(__jvmComponentType(resultType)) == "java.lang.Class") {
+        else if (value is Array<*> && (resultType as java.lang.Class<*>).isArray() && __jvmClassName((resultType as java.lang.Class<*>).getComponentType()!!) == "java.lang.Class") {
             val classes = arrayOfNulls<java.lang.Class<*>>(value.size)
             var index = 0
             while (index < value.size) {
@@ -21,7 +21,7 @@ internal fun constructAnnotation(type: Any, arguments: Map<String, Any?>): Any {
             classes
         } else value
     }
-    return __jvmProxy(__jvmClassLoader(type), arrayOf(type as java.lang.Class<*>), AnnotationHandler(type, values))
+    return __jvmProxy((type as java.lang.Class<*>).getClassLoader(), arrayOf(type as java.lang.Class<*>), AnnotationHandler(type, values))
 }
 private class AnnotationHandler(private val type: Any, private val values: Map<String, Any?>): java.lang.reflect.InvocationHandler {
     override fun invoke(proxy: Any, method: java.lang.reflect.Method, args: Array<Any?>?): Any? {

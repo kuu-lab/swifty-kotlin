@@ -14,6 +14,12 @@ struct CheckedSortedBoundCallTests {
         _ = manager.addFile(path: "__bundled_kotlin/CheckedRuntimeProbe.kt", contents: Data("""
         package kotlin.internal
         interface CheckedSet {
+            @KsSymbolName("__kk_sorted_set_head_set")
+            fun headSet(e: Int): CheckedSet
+            @KsSymbolName("__kk_sorted_set_tail_set")
+            fun tailSet(e: Int): CheckedSet
+            @KsSymbolName("__kk_sorted_set_sub_set")
+            fun subSet(from: Int, to: Int): CheckedSet
             @KsSymbolName("__kk_sorted_set_lower")
             fun lower(e: Int): Int?
             @KsSymbolName("__kk_sorted_set_floor")
@@ -26,8 +32,20 @@ struct CheckedSortedBoundCallTests {
             fun first(): Int
             @KsSymbolName("__kk_sorted_set_last")
             fun last(): Int
+            @KsSymbolName("__kk_sorted_set_poll_first")
+            fun pollFirst(): Int?
+            @KsSymbolName("__kk_sorted_set_poll_last")
+            fun pollLast(): Int?
+            @KsSymbolName("__kk_sorted_set_descending_iterator")
+            fun descendingIterator(): Any?
         }
         interface CheckedMap {
+            @KsSymbolName("__kk_sorted_map_head_map")
+            fun headMap(k: Int): CheckedMap
+            @KsSymbolName("__kk_sorted_map_tail_map")
+            fun tailMap(k: Int): CheckedMap
+            @KsSymbolName("__kk_sorted_map_sub_map")
+            fun subMap(from: Int, to: Int): CheckedMap
             @KsSymbolName("__kk_sorted_map_lower_key")
             fun lowerKey(key: Int): Int?
             @KsSymbolName("__kk_sorted_map_floor_key")
@@ -50,9 +68,11 @@ struct CheckedSortedBoundCallTests {
             fun pollLastEntry(): Any?
         }
         fun probe(set: CheckedSet, map: CheckedMap) {
+            set.headSet(2); set.tailSet(1); set.subSet(1, 2)
+            map.headMap(2); map.tailMap(1); map.subMap(1, 2)
             set.lower(1); set.floor(1); set.ceiling(1); set.higher(1)
             map.lowerKey(1); map.floorKey(1); map.ceilingKey(1); map.higherKey(1)
-            set.first(); set.last(); map.firstKey(); map.lastKey(); map.firstEntry(); map.lastEntry(); map.pollFirstEntry(); map.pollLastEntry()
+            set.first(); set.last(); set.pollFirst(); set.pollLast(); set.descendingIterator(); map.firstKey(); map.lastKey(); map.firstEntry(); map.lastEntry(); map.pollFirstEntry(); map.pollLastEntry()
         }
         """.utf8), origin: .bundledStdlib)
         let context = CompilationContext(
@@ -67,6 +87,12 @@ struct CheckedSortedBoundCallTests {
         let module = try #require(context.kir)
         let body = try findKIRFunctionBody(named: "probe", in: module, interner: context.interner)
         let expected: Set<String> = [
+            "__kk_sorted_set_head_set",
+            "__kk_sorted_set_tail_set",
+            "__kk_sorted_set_sub_set",
+            "__kk_sorted_map_head_map",
+            "__kk_sorted_map_tail_map",
+            "__kk_sorted_map_sub_map",
             "__kk_sorted_set_lower",
             "__kk_sorted_set_floor",
             "__kk_sorted_set_ceiling",
@@ -77,6 +103,9 @@ struct CheckedSortedBoundCallTests {
             "__kk_sorted_map_higher_key",
             "__kk_sorted_set_first",
             "__kk_sorted_set_last",
+            "__kk_sorted_set_poll_first",
+            "__kk_sorted_set_poll_last",
+            "__kk_sorted_set_descending_iterator",
             "__kk_sorted_map_first_key",
             "__kk_sorted_map_last_key",
             "__kk_sorted_map_first_entry",

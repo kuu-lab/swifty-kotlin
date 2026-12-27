@@ -5,6 +5,8 @@ class Class<T> : java.lang.reflect.Type {
     val isAnnotation: Boolean get() = false
     val enumConstants: Array<T>? get() = null
     external fun isArray(): Boolean
+    external fun getComponentType(): Class<*>?
+    external fun getClassLoader(): ClassLoader?
     external fun isInterface(): Boolean
     external fun isAnnotation(): Boolean
     external fun getDeclaredClasses(): Array<Class<*>>

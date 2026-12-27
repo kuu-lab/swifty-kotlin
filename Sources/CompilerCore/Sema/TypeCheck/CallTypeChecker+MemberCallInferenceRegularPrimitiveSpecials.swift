@@ -39,6 +39,21 @@ extension CallTypeChecker {
         }
     }
 
+    /// Older archives and bare bootstrap tests have no Kotlin flooring
+    /// declarations. Once a public default-imported extension is present,
+    /// ordinary applicability and scope selection must own the entire call.
+    private func hasDeclaredKotlinFlooringExtension(
+        _ request: MemberCallInferenceRequest, receiverType: TypeID
+    ) -> Bool {
+        request.sema.symbols.lookupAll(fqName: [request.knownNames.kotlin, request.calleeName]).contains { candidate in
+            guard let symbol = request.sema.symbols.symbol(candidate), symbol.visibility == .public,
+                  request.sema.symbols.isSourceBackedSymbol(candidate),
+                  !request.sema.symbols.isSyntheticStubSymbol(candidate)
+            else { return false }
+            return request.sema.symbols.functionSignature(for: candidate)?.receiverType == receiverType
+        }
+    }
+
     func tryInferRegularMemberCallPrimitiveSpecials(
         _ request: MemberCallInferenceRequest,
         receiverType: TypeID,
@@ -82,17 +97,7 @@ extension CallTypeChecker {
                 request.sema.bindings.bindExprType(request.id, type: request.sema.types.errorType)
                 return request.sema.types.errorType
             }
-            let isRangeReceiver = ["plus", "minus"].contains(request.interner.resolve(request.calleeName))
-                && (MemberRuntimeDispatch.rangeReceiverKind(
-                    receiverExpr: request.receiverID,
-                    receiverType: lookupReceiverType,
-                    sema: request.sema,
-                    interner: request.interner
-                ) != nil
-                    || ControlFlowTypeChecker.isRangeExpression(request.receiverID, ast: request.ctx.ast))
             let rawRhsType = argTypes[0]
-            let isPrimitiveReceiver = !isRangeReceiver
-                && (receiverForCheck == intType || receiverForCheck == longType || receiverForCheck == uintType || receiverForCheck == ulongType || receiverForCheck == ubyteType || receiverForCheck == ushortType || receiverForCheck == byteType || receiverForCheck == shortType)
             let isSmallUnsigned = { (t: TypeID) -> Bool in t == ubyteType || t == ushortType }
             let isUnsignedInteger = { (t: TypeID) -> Bool in
                 t == uintType || t == ulongType || isSmallUnsigned(t)
@@ -109,41 +114,6 @@ extension CallTypeChecker {
                 }
                 return false
             }()
-            // KUU-3954: Kotlin's primitive arithmetic members take only
-            // non-null numeric operands — `x.plus(xn)` where xn: Int? is
-            // rejected by kotlinc — but the fast path used to strip operand
-            // nullability via makeNonNullable, and the Double/Float/Long/
-            // unsigned receiver branches skipped operand checks entirely
-            // (letting `d.plus("a")` reach codegen and die at link time).
-            // An operand must be a non-null primitive numeric or an error
-            // type; a non-null Nothing operand is additionally accepted for
-            // unsigned receivers, matching kotlinc (`u.plus(TODO())`
-            // resolves, while `x.plus(TODO())` is ambiguous there and still
-            // rejected here). Anything else — including nullable operands —
-            // falls through to normal resolution, which reports the
-            // mismatch.
-            let rejectsArithmeticOperand = { (operand: TypeID) -> Bool in
-                if isSignedInteger(operand) || isFloating(operand) || isUnsignedInteger(operand) {
-                    return false
-                }
-                switch request.sema.types.kind(of: operand) {
-                case .error:
-                    return false
-                case .nothing(.nonNull):
-                    return !isUnsignedInteger(receiverForCheck)
-                default:
-                    return true
-                }
-            }
-            let unsignedOperandResultType = { (operand: TypeID) -> TypeID? in
-                if isUnsignedInteger(operand) {
-                    receiverForCheck == ulongType || operand == ulongType ? ulongType : uintType
-                } else if case .nothing(.nonNull) = request.sema.types.kind(of: operand) {
-                    receiverForCheck == ulongType ? ulongType : uintType
-                } else {
-                    nil
-                }
-            }
             let arithmeticOp: BinaryOp? = switch request.calleeName {
             case request.knownNames.plus: .add
             case request.knownNames.minus: .subtract
@@ -159,80 +129,22 @@ extension CallTypeChecker {
             {
                 return nil
             }
-            let isNumericReceiver = isPrimitiveReceiver
-                || receiverForCheck == floatType
-                || receiverForCheck == doubleType
-                || receiverForCheck == charType
             switch request.calleeName {
             case request.knownNames.plus:
-                let resultType: TypeID? = if !isNumericReceiver {
-                    nil
-                } else if receiverForCheck == charType && request.sema.types.isString(rawRhsType) {
-                    driver.exprChecker.collectScopedOperatorExtensionCandidates(
-                        names: [request.calleeName], receiverType: receiverForCheck, argumentType: rawRhsType, ctx: request.ctx
-                    ).isEmpty ? request.sema.types.stringType : nil
-                } else if isUnsignedInteger(receiverForCheck) {
-                    unsignedOperandResultType(rawRhsType)
-                } else {
-                    nil
-                }
-                if let resultType {
-                    let finalType = request.safeCall ? request.sema.types.makeNullable(resultType) : resultType
-                    request.sema.bindings.bindExprType(request.id, type: finalType)
-                    return finalType
-                }
-            case request.knownNames.minus:
-                let resultType: TypeID? = if !isNumericReceiver {
-                    nil
-                } else if receiverForCheck == charType || rejectsArithmeticOperand(rawRhsType) {
-                    nil
-                } else if isUnsignedInteger(receiverForCheck) {
-                    unsignedOperandResultType(rawRhsType)
-                } else if isUnsignedInteger(rawRhsType) {
-                    nil
-                } else if receiverForCheck == doubleType || rawRhsType == doubleType {
-                    doubleType
-                } else if receiverForCheck == floatType || rawRhsType == floatType {
-                    floatType
-                } else if receiverForCheck == longType || rawRhsType == longType {
-                    longType
-                } else if (receiverForCheck == intType || receiverForCheck == byteType || receiverForCheck == shortType)
-                    && (rawRhsType == intType || rawRhsType == byteType || rawRhsType == shortType) {
-                    intType
-                } else {
-                    nil
-                }
-                if let resultType {
-                    let finalType = request.safeCall ? request.sema.types.makeNullable(resultType) : resultType
-                    request.sema.bindings.bindExprType(request.id, type: finalType)
-                    return finalType
-                }
-            case request.knownNames.times, request.knownNames.div, request.knownNames.rem:
-                let resultType: TypeID? = if rejectsArithmeticOperand(rawRhsType) {
-                    nil
-                } else if isUnsignedInteger(receiverForCheck) {
-                    unsignedOperandResultType(rawRhsType)
-                } else if isUnsignedInteger(rawRhsType) {
-                    nil
-                } else if receiverForCheck == doubleType || rawRhsType == doubleType {
-                    doubleType
-                } else if receiverForCheck == floatType || rawRhsType == floatType {
-                    floatType
-                } else if receiverForCheck == longType || rawRhsType == longType {
-                    longType
-                } else if (receiverForCheck == intType || receiverForCheck == byteType || receiverForCheck == shortType),
-                    rawRhsType == intType || rawRhsType == byteType || rawRhsType == shortType
+                if receiverForCheck == charType, request.sema.types.isString(rawRhsType),
+                   driver.exprChecker.collectScopedOperatorExtensionCandidates(
+                       names: [request.calleeName], receiverType: receiverForCheck, argumentType: rawRhsType, ctx: request.ctx
+                   ).isEmpty
                 {
-                    intType
-                } else {
-                    nil
-                }
-                if let resultType {
+                    let resultType = request.sema.types.stringType
                     let finalType = request.safeCall ? request.sema.types.makeNullable(resultType) : resultType
                     request.sema.bindings.bindExprType(request.id, type: finalType)
                     return finalType
                 }
             case request.knownNames.floorDiv:
+                if hasDeclaredKotlinFlooringExtension(request, receiverType: receiverForCheck) {
+                    return nil
+                }
                 if hasUserFloorDivExtension(
                     request, lookupReceiverType: lookupReceiverType, argTypes: argTypes, locals: locals
                 ) {
@@ -268,6 +180,9 @@ extension CallTypeChecker {
                     return finalType
                 }
             case request.knownNames.mod:
+                if hasDeclaredKotlinFlooringExtension(request, receiverType: receiverForCheck) {
+                    return nil
+                }
                 let resultType: TypeID? = if isNonNullNothingOperand {
                     if isSignedInteger(receiverForCheck) {
                         intType

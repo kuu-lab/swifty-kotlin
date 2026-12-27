@@ -437,7 +437,9 @@ extension CallLowerer {
             }
         }
 
-        if !selectsUserNumericExtension, args.count == 1 {
+        if !selectsUserNumericExtension, args.count == 1,
+           explicitFloatingOrCharArithmeticOp(calleeStr) == nil
+        {
             let receiverType = sema.bindings.exprTypes[receiverExpr] ?? sema.types.anyType
             let nonNullReceiverType = sema.types.makeNonNullable(receiverType)
             if sema.types.isSigned(nonNullReceiverType) || sema.types.isUnsigned(nonNullReceiverType) {

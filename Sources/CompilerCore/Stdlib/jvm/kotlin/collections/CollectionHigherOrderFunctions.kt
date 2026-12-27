@@ -1,47 +1,5 @@
 @file:kotlin.jvm.JvmName("CollectionsKt")
 package kotlin.collections
-fun <T> Iterable<T>.isEmpty(): Boolean {
-    if (this is Collection<*>) return (this as Collection<*>).isEmpty()
-    return !iterator().hasNext()
-}
-fun <T> Iterable<T>.isNotEmpty(): Boolean {
-    if (this is Collection<*>) return !(this as Collection<*>).isEmpty()
-    return iterator().hasNext()
-}
-inline fun <T, K> Iterable<T>.groupBy(keySelector: (T) -> K): Map<K, List<T>> { val result = mutableMapOf<K, MutableList<T>>(); for (item in this) { val key = keySelector(item); val list = result[key]; if (list == null) { val created = mutableListOf<T>(); result[key] = created; created.add(item) } else list.add(item) }; return result }
-inline fun <T, K, V> Iterable<T>.groupBy(keySelector: (T) -> K, valueTransform: (T) -> V): Map<K, List<V>> { val result = mutableMapOf<K, MutableList<V>>(); for (item in this) { val key = keySelector(item); var list = result[key]; if (list == null) { list = mutableListOf<V>(); result[key] = list }; list.add(valueTransform(item)) }; return result }
-inline fun <T, K, V> Iterable<T>.associate(transform: (T) -> Pair<K, V>): Map<K, V> { val result = mutableMapOf<K, V>(); for (item in this) { val pair = transform(item); result[pair.first] = pair.second }; return result }
-inline fun <T, K> Iterable<T>.associateBy(keySelector: (T) -> K): Map<K, T> { val result = mutableMapOf<K, T>(); for (item in this) result[keySelector(item)] = item; return result }
-inline fun <T, K, V> Iterable<T>.associateBy(keySelector: (T) -> K, valueTransform: (T) -> V): Map<K, V> { val result = mutableMapOf<K, V>(); for (item in this) { val key = keySelector(item); result[key] = valueTransform(item) }; return result }
-inline fun <T, V> Iterable<T>.associateWith(valueSelector: (T) -> V): Map<T, V> { val result = mutableMapOf<T, V>(); for (item in this) result[item] = valueSelector(item); return result }
-inline fun <T> Iterable<T>.partition(predicate: (T) -> Boolean): Pair<List<T>, List<T>> { val yes = mutableListOf<T>(); val no = mutableListOf<T>(); for (item in this) { if (predicate(item)) yes.add(item) else no.add(item) }; return Pair(yes, no) }
-inline fun <T, R> Iterable<T>.map(transform: (T) -> R): List<R> { val result = mutableListOf<R>(); for (item in this) result.add(transform(item)); return result }
-inline fun <T, R, C : MutableCollection<in R>> Iterable<T>.mapTo(destination: C, transform: (T) -> R): C {
-    for (item in this) destination.add(transform(item))
-    return destination
-}
-inline fun <T, R> Iterable<T>.mapIndexed(transform: (Int, T) -> R): List<R> { val result = mutableListOf<R>(); var index = 0; for (item in this) { result.add(transform(index, item)); index++ }; return result }
-inline fun <T, R: Any> Iterable<T>.mapNotNull(transform: (T) -> R?): List<R> { val result = mutableListOf<R>(); for (item in this) { val mapped = transform(item); if (mapped != null) result.add(mapped) }; return result }
-fun <T: Any> Iterable<T?>.filterNotNull(): List<T> { val result = mutableListOf<T>(); for (item in this) if (item != null) result.add(item); return result }
-inline fun <T, R> Iterable<T>.flatMap(transform: (T) -> Iterable<R>): List<R> { val result = mutableListOf<R>(); for (item in this) { val iterator = transform(item).iterator(); while (iterator.hasNext()) result.add(iterator.next()) }; return result }
-inline fun <T, K> Iterable<T>.distinctBy(selector: (T) -> K): List<T> { val result = mutableListOf<T>(); val seen = mutableSetOf<K>(); for (item in this) if (seen.add(selector(item))) result.add(item); return result }
-inline fun <T> Iterable<T>.filter(predicate: (T) -> Boolean): List<T> { val result = mutableListOf<T>(); for (item in this) if (predicate(item)) result.add(item); return result }
-inline fun <T> Iterable<T>.filterNot(predicate: (T) -> Boolean): List<T> {
-    val result = mutableListOf<T>()
-    for (item in this) if (!predicate(item)) result.add(item)
-    return result
-}
-inline fun <T> Iterable<T>.forEach(action: (T) -> Unit): Unit { for (item in this) action(item) }
-inline fun <T> Iterable<T>.forEachIndexed(action: (Int, T) -> Unit) {
-    var index = 0
-    for (item in this) {
-        if (index < 0) throw ArithmeticException("Index overflow has happened.")
-        action(index++, item)
-    }
-}
-inline fun <T, R> Iterable<T>.fold(initial: R, operation: (R, T) -> R): R { var result = initial; for (item in this) result = operation(result, item); return result }
-inline fun <T> Iterable<T>.sumBy(selector: (T) -> Int): Int { var sum = 0; for (item in this) sum += selector(item); return sum }
-inline fun <T> Iterable<T>.sumByDouble(selector: (T) -> Double): Double { var sum = 0.0; for (item in this) sum += selector(item); return sum }
 inline fun <T, K> kotlin.Array<out T>.groupBy(keySelector: (T) -> K): Map<K, List<T>> { val result = mutableMapOf<K, MutableList<T>>(); for (item in this) { val key = keySelector(item); val list = result[key]; if (list == null) { val created = mutableListOf<T>(); result[key] = created; created.add(item) } else list.add(item) }; return result }
 inline fun <T, K, V> kotlin.Array<out T>.groupBy(keySelector: (T) -> K, valueTransform: (T) -> V): Map<K, List<V>> { val result = mutableMapOf<K, MutableList<V>>(); for (item in this) { val key = keySelector(item); var list = result[key]; if (list == null) { list = mutableListOf<V>(); result[key] = list }; list.add(valueTransform(item)) }; return result }
 inline fun <T, K, V> kotlin.Array<out T>.associate(transform: (T) -> Pair<K, V>): Map<K, V> { val result = mutableMapOf<K, V>(); for (item in this) { val pair = transform(item); result[pair.first] = pair.second }; return result }
@@ -225,10 +183,6 @@ inline fun <R> kotlin.UShortArray.map(transform: (UShort) -> R): List<R> { val r
 inline fun kotlin.UShortArray.filter(predicate: (UShort) -> Boolean): List<UShort> { val result = mutableListOf<UShort>(); for (item in this) if (predicate(item)) result.add(item); return result }
 inline fun kotlin.UShortArray.forEach(action: (UShort) -> Unit): Unit { for (item in this) action(item) }
 inline fun <R> kotlin.UShortArray.fold(initial: R, operation: (R, UShort) -> R): R { var result = initial; for (item in this) result = operation(result, item); return result }
-inline infix fun <T, R> Iterable<T>.zip(other: Iterable<R>): List<Pair<T, R>> { val result = mutableListOf<Pair<T, R>>(); val leftIterator = this.iterator(); val iterator = other.iterator(); while (leftIterator.hasNext() && !(!iterator.hasNext())) { val left = leftIterator.next(); val right = iterator.next(); result.add(Pair(left, right)) }; return result }
-inline fun <T, R, V> Iterable<T>.zip(other: Iterable<R>, transform: (T, R) -> V): List<V> { val result = mutableListOf<V>(); val leftIterator = this.iterator(); val iterator = other.iterator(); while (leftIterator.hasNext() && !(!iterator.hasNext())) { val left = leftIterator.next(); val right = iterator.next(); result.add(transform(left, right)) }; return result }
-inline infix fun <T, R> Iterable<T>.zip(other: kotlin.Array<out R>): List<Pair<T, R>> { val result = mutableListOf<Pair<T, R>>(); var index = 0; for (left in this) { if (index >= other.size) break; val right = other[index]; index++; result.add(Pair(left, right)) }; return result }
-inline fun <T, R, V> Iterable<T>.zip(other: kotlin.Array<out R>, transform: (T, R) -> V): List<V> { val result = mutableListOf<V>(); var index = 0; for (left in this) { if (index >= other.size) break; val right = other[index]; index++; result.add(transform(left, right)) }; return result }
 inline infix fun <T, R> kotlin.Array<out T>.zip(other: Iterable<R>): List<Pair<T, R>> { val result = mutableListOf<Pair<T, R>>(); val iterator = other.iterator(); for (left in this) { if (!iterator.hasNext()) break; val right = iterator.next(); result.add(Pair(left, right)) }; return result }
 inline fun <T, R, V> kotlin.Array<out T>.zip(other: Iterable<R>, transform: (T, R) -> V): List<V> { val result = mutableListOf<V>(); val iterator = other.iterator(); for (left in this) { if (!iterator.hasNext()) break; val right = iterator.next(); result.add(transform(left, right)) }; return result }
 inline infix fun <T, R> kotlin.Array<out T>.zip(other: kotlin.Array<out R>): List<Pair<T, R>> { val result = mutableListOf<Pair<T, R>>(); var index = 0; for (left in this) { if (index >= other.size) break; val right = other[index]; index++; result.add(Pair(left, right)) }; return result }
@@ -281,8 +235,3 @@ inline infix fun <R> kotlin.UShortArray.zip(other: Iterable<R>): List<Pair<UShor
 inline fun <R, V> kotlin.UShortArray.zip(other: Iterable<R>, transform: (UShort, R) -> V): List<V> { val result = mutableListOf<V>(); val iterator = other.iterator(); for (left in this) { if (!iterator.hasNext()) break; val right = iterator.next(); result.add(transform(left, right)) }; return result }
 inline infix fun <R> kotlin.UShortArray.zip(other: kotlin.Array<out R>): List<Pair<UShort, R>> { val result = mutableListOf<Pair<UShort, R>>(); var index = 0; for (left in this) { if (index >= other.size) break; val right = other[index]; index++; result.add(Pair(left, right)) }; return result }
 inline fun <R, V> kotlin.UShortArray.zip(other: kotlin.Array<out R>, transform: (UShort, R) -> V): List<V> { val result = mutableListOf<V>(); var index = 0; for (left in this) { if (index >= other.size) break; val right = other[index]; index++; result.add(transform(left, right)) }; return result }
-inline fun <T, R> Iterable<T>.zipWithNext(transform: (T, T) -> R): List<R> {
-    val result = mutableListOf<R>(); val iterator = this.iterator(); if (!iterator.hasNext()) return emptyList()
-    var previous = iterator.next(); while (iterator.hasNext()) { val current = iterator.next(); result.add(transform(previous, current)); previous = current }; return result
-}
-inline fun <T> Iterable<T>.zipWithNext(): List<Pair<T, T>> = zipWithNext { a, b -> Pair(a, b) }

@@ -238,13 +238,6 @@ public fun <T> Sequence<T>.toMutableSet(): MutableSet<T> {
     return result
 }
 
-// KUU-1361: `kk_sequence_toSortedSet` now produces a sorted runtime box
-// carrying the java.util.TreeSet identity, so the declared return type can
-// match JVM (`SortedSet`).
-@KsSymbolName("kk_sequence_toSortedSet")
-public fun <T : Comparable<T>> Sequence<T>.toSortedSet(): java.util.SortedSet<T> =
-    java.util.TreeSet(toMutableList())
-
 public operator fun <T> Sequence<T>.plus(element: T): Sequence<T> {
     val source = this
     return object : Sequence<T> {

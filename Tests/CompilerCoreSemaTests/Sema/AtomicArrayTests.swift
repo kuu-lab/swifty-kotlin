@@ -1981,8 +1981,42 @@ struct JavaAtomicReferenceArraySourceTests {
     func nullableClassGenericMembersUseOrdinarySourceWhenBundled(hasBundledSource: Bool) throws {
         let path = "java-atomic-reference-array.kt"
         let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
+        let sourceOnly = hasBundledSource ? """
+            import java.util.concurrent.atomic.getAndSet as aliasSwap
+            import java.util.concurrent.atomic.compareAndSet as aliasCAS
+            import java.util.concurrent.atomic.weakCompareAndSet as aliasWeak
+            import java.util.concurrent.atomic.lazySet as aliasLazy
+            import java.util.concurrent.atomic.length as aliasLength
+            import java.util.concurrent.atomic.getAndUpdate as aliasGetUpdate
+            import java.util.concurrent.atomic.updateAndGet as aliasUpdateGet
+            import java.util.concurrent.atomic.getAndAccumulate as aliasGetAccumulate
+            import java.util.concurrent.atomic.accumulateAndGet as aliasAccumulateGet
+            fun <T> higherOrder(a: AtomicReferenceArray<T>, value: T?): T? {
+                a.getAndUpdate(index = 0, transform = { value })
+                a.updateAndGet(index = 0, transform = { null })
+                a.getAndAccumulate(index = 0, x = value, accumulator = { old, x -> x })
+                a.accumulateAndGet(index = 0, x = value, accumulator = { old, x -> old })
+                a.aliasGetUpdate(0) { value }
+                a.aliasUpdateGet(0) { null }
+                a.aliasGetAccumulate(0, value) { old, x -> x }
+                return a.aliasAccumulateGet(0, value) { old, x -> old }
+            }
+            fun <T> wrappers(a: AtomicReferenceArray<T>, value: T?): Int {
+                a.getAndSet(index = 0, newValue = value)
+                a.compareAndSet(index = 0, expect = null, update = value)
+                a.weakCompareAndSet(index = 0, expect = value, update = null)
+                a.lazySet(index = 0, newValue = null)
+                a.aliasSwap(0, value)
+                a.aliasCAS(0, null, value)
+                a.aliasWeak(0, value, null)
+                a.aliasLazy(0, null)
+                a.aliasLength()
+                return a.length()
+            }
+            """ : ""
         _ = ctx.sourceManager.addFile(path: path, contents: Data("""
             import java.util.concurrent.atomic.AtomicReferenceArray
+            \(sourceOnly)
 
             fun make() { val a = AtomicReferenceArray<Int>(size = 2); a.size }
 
@@ -2005,10 +2039,10 @@ struct JavaAtomicReferenceArraySourceTests {
             let root = (0..<4).reduce(URL(fileURLWithPath: #filePath)) { path, _ in
                 path.deletingLastPathComponent()
             }
-            let source = try Data(contentsOf: root.appendingPathComponent(
-                "Sources/CompilerCore/Stdlib/java/util/concurrent/atomic/AtomicReferenceArray.kt"
-            ))
-            _ = ctx.sourceManager.addFile(path: "java-atomic-reference-array-bundled.kt", contents: source, origin: .bundledStdlib)
+            for relative in ["AtomicReferenceArray.kt", "Atomics.kt"] {
+                let file = root.appendingPathComponent("Sources/CompilerCore/Stdlib/java/util/concurrent/atomic/" + relative)
+                _ = ctx.sourceManager.addFile(path: "bundled/" + relative, contents: try Data(contentsOf: file), origin: .bundledStdlib)
+            }
         }
         try runToLowering(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
@@ -2029,6 +2063,8 @@ struct JavaAtomicReferenceArraySourceTests {
         #expect(ctorSignature.classTypeParameterCount == 1)
 
         var physicalArities: [String: Int] = [:]
+        var checkedMembers: [SymbolID: SymbolID] = [:]
+        var delegateMembers: [SymbolID: String] = [:]
         let expected: [(String, [String])] = [
             ("loadAt", ["index"]), ("storeAt", ["index", "value"]),
             ("get", ["index"]), ("set", ["index", "value"]),
@@ -2072,9 +2108,152 @@ struct JavaAtomicReferenceArraySourceTests {
                 .filter { isUserSourceExpr($0, in: ctx) }
             #expect(!calls.isEmpty)
             #expect(calls.allSatisfy { sema.bindings.callBinding(for: $0)?.chosenCallee == member })
-            let link = try #require(symbols.externalLinkName(for: member))
-            physicalArities[link] = labels.count + 1
+            if hasBundledSource {
+                #expect(symbols.externalLinkName(for: member) == nil)
+                if name == "get" || name == "set" {
+                    delegateMembers[member] = name == "get" ? "loadAt" : "storeAt"
+                    continue
+                }
+                let rawName = "__kkAtomicRefArray" + name.prefix(1).uppercased() + name.dropFirst()
+                let raw = try #require(symbols.lookupAll(fqName: fqName + [ctx.interner.intern(rawName)]).first {
+                    symbols.symbol($0)?.kind == .function
+                })
+                #expect(symbols.parentSymbol(for: raw) == owner)
+                let rawSignature = try #require(symbols.functionSignature(for: raw))
+                #expect(rawSignature.parameterTypes == signature.parameterTypes)
+                #expect(rawSignature.returnType == signature.returnType)
+                #expect(rawSignature.classTypeParameterCount == 1)
+                let link = try #require(symbols.externalLinkName(for: raw))
+                physicalArities[link] = labels.count + 1
+                checkedMembers[member] = raw
+            } else {
+                let link = try #require(symbols.externalLinkName(for: member))
+                physicalArities[link] = labels.count + 1
+            }
         }
+        for (name, alias, labels) in [
+            ("getAndSet", "aliasSwap", ["index", "newValue"]),
+            ("compareAndSet", "aliasCAS", ["index", "expect", "update"]),
+            ("weakCompareAndSet", "aliasWeak", ["index", "expect", "update"]),
+            ("lazySet", "aliasLazy", ["index", "newValue"]),
+            ("length", "aliasLength", []),
+        ] {
+            let interned = ctx.interner.intern(name)
+            let members = symbols.lookupAll(fqName: fqName + [interned])
+                .filter { symbols.symbol($0)?.kind == .function }
+            if !hasBundledSource {
+                #expect(members.isEmpty)
+                continue
+            }
+            let member = try #require(members.count == 1 ? members.first : nil)
+            #expect(symbols.parentSymbol(for: member) == owner)
+            #expect(symbols.isSourceBackedSymbol(member))
+            #expect(!symbols.isSyntheticStubSymbol(member))
+            let signature = try #require(symbols.functionSignature(for: member))
+            #expect(signature.classTypeParameterCount == 1)
+            #expect(signature.typeParameterSymbols == [typeParameter])
+            #expect(signature.parameterTypes.count == labels.count)
+            #expect(signature.valueParameterSymbols.compactMap { symbols.symbol($0)?.name }.map(ctx.interner.resolve) == labels)
+            if name == "length" {
+                #expect(signature.parameterTypes.isEmpty)
+                #expect(signature.returnType == sema.types.intType)
+            } else {
+                #expect(signature.parameterTypes.first == sema.types.intType)
+                for parameter in signature.parameterTypes.dropFirst() {
+                    guard case let .typeParam(type) = sema.types.kind(of: parameter) else {
+                        Issue.record("Wrapper must accept the nullable class parameter")
+                        continue
+                    }
+                    #expect(type.symbol == typeParameter)
+                    #expect(type.nullability == .nullable)
+                }
+                if name == "lazySet" {
+                    #expect(signature.returnType == sema.types.unitType)
+                } else if name == "getAndSet" {
+                    guard case let .typeParam(result) = sema.types.kind(of: signature.returnType) else {
+                        Issue.record("Swap must return the nullable class parameter")
+                        continue
+                    }
+                    #expect(result.symbol == typeParameter)
+                    #expect(result.nullability == .nullable)
+                } else {
+                    #expect(signature.returnType == sema.types.booleanType)
+                }
+            }
+            let calls = memberCallExprIDs(named: name, in: ast, interner: ctx.interner)
+                .filter { isUserSourceExpr($0, in: ctx) }
+            let call = try #require(calls.count == 1 ? calls.first : nil)
+            #expect(sema.bindings.callBinding(for: call)?.chosenCallee == member)
+            let aliases = memberCallExprIDs(named: alias, in: ast, interner: ctx.interner)
+                .filter { isUserSourceExpr($0, in: ctx) }
+            let aliasCall = try #require(aliases.count == 1 ? aliases.first : nil)
+            let chosen = try #require(sema.bindings.callBinding(for: aliasCall)?.chosenCallee)
+            #expect(chosen != member)
+            #expect(symbols.symbol(chosen)?.fqName == Array(fqName.dropLast()) + [interned])
+            #expect(symbols.isSourceBackedSymbol(chosen))
+        }
+
+        for (name, alias, labels, callbackArity) in [
+            ("getAndUpdate", "aliasGetUpdate", ["index", "transform"], 1),
+            ("updateAndGet", "aliasUpdateGet", ["index", "transform"], 1),
+            ("getAndAccumulate", "aliasGetAccumulate", ["index", "x", "accumulator"], 2),
+            ("accumulateAndGet", "aliasAccumulateGet", ["index", "x", "accumulator"], 2),
+        ] {
+            let interned = ctx.interner.intern(name)
+            let members = symbols.lookupAll(fqName: fqName + [interned])
+                .filter { symbols.symbol($0)?.kind == .function }
+            if !hasBundledSource {
+                #expect(members.isEmpty)
+                continue
+            }
+            let member = try #require(members.count == 1 ? members.first : nil)
+            #expect(symbols.parentSymbol(for: member) == owner)
+            #expect(symbols.isSourceBackedSymbol(member))
+            #expect(!symbols.isSyntheticStubSymbol(member))
+            #expect(symbols.externalLinkName(for: member) == nil)
+            let signature = try #require(symbols.functionSignature(for: member))
+            #expect(signature.classTypeParameterCount == 1)
+            #expect(signature.typeParameterSymbols == [typeParameter])
+            #expect(signature.parameterTypes.count == labels.count)
+            #expect(signature.parameterTypes.first == sema.types.intType)
+            #expect(signature.valueParameterSymbols.compactMap { symbols.symbol($0)?.name }.map(ctx.interner.resolve) == labels)
+            let callbackType = try #require(signature.parameterTypes.last)
+            guard case let .functionType(callback) = sema.types.kind(of: callbackType) else {
+                Issue.record("Expected a class-generic callback")
+                continue
+            }
+            #expect(callback.params.count == callbackArity)
+            for type in callback.params + [callback.returnType, signature.returnType]
+                + Array(signature.parameterTypes.dropFirst().dropLast()) {
+                guard case let .typeParam(generic) = sema.types.kind(of: type) else {
+                    Issue.record("Expected nullable class type parameter")
+                    continue
+                }
+                #expect(generic.symbol == typeParameter)
+                #expect(generic.nullability == .nullable)
+            }
+            let calls = memberCallExprIDs(named: name, in: ast, interner: ctx.interner)
+                .filter { isUserSourceExpr($0, in: ctx) }
+            let call = try #require(calls.count == 1 ? calls.first : nil)
+            #expect(sema.bindings.callBinding(for: call)?.chosenCallee == member)
+            let aliasCalls = memberCallExprIDs(named: alias, in: ast, interner: ctx.interner)
+                .filter { isUserSourceExpr($0, in: ctx) }
+            let aliasCall = try #require(aliasCalls.count == 1 ? aliasCalls.first : nil)
+            let chosen = try #require(sema.bindings.callBinding(for: aliasCall)?.chosenCallee)
+            // The compatibility extension remains published. An imported alias
+            // may be normalized to its equivalent ordinary member by lowering.
+            let extensions = symbols.lookupAll(fqName: Array(fqName.dropLast()) + [interned]).filter {
+                guard let receiver = symbols.functionSignature(for: $0)?.receiverType,
+                      case let .classType(receiverClass) = sema.types.kind(of: receiver)
+                else { return false }
+                return receiverClass.classSymbol == owner && symbols.isSourceBackedSymbol($0)
+            }
+            let extensionOwner = try #require(extensions.count == 1 ? extensions.first : nil)
+            #expect(chosen == member || chosen == extensionOwner)
+            #expect(symbols.isSourceBackedSymbol(chosen))
+            #expect(!symbols.isSyntheticStubSymbol(chosen))
+        }
+
         let module = try #require(ctx.kir)
         let ctorLink = try #require(symbols.externalLinkName(for: ctor))
         let makeBody = try findKIRFunctionBody(named: "make", in: module, interner: ctx.interner)
@@ -2088,7 +2267,41 @@ struct JavaAtomicReferenceArraySourceTests {
             return true
         }
         #expect(constructionCalls.count == 1)
-        let body = try findKIRFunctionBody(named: "probe", in: module, interner: ctx.interner)
+        let body: [KIRInstruction]
+        if hasBundledSource {
+            let check = try #require(symbols.lookupAll(fqName: fqName + [ctx.interner.intern("checkIndex")]).first {
+                symbols.symbol($0)?.kind == .function
+            })
+            let functions = findAllKIRFunctions(in: module)
+            var checkedBodies: [KIRInstruction] = []
+            for (member, raw) in checkedMembers {
+                let function = try #require(functions.first { $0.symbol == member })
+                let rawLink = try #require(symbols.externalLinkName(for: raw))
+                let checkPosition = try #require(function.body.firstIndex {
+                    guard case let .call(callee, _, _, _, canThrow, _, _, _) = $0 else { return false }
+                    return callee == check && canThrow
+                })
+                let rawPosition = try #require(function.body.firstIndex {
+                    guard case let .call(symbol, callee, _, _, _, _, _, _) = $0 else { return false }
+                    return (symbol.flatMap(symbols.externalLinkName(for:)) ?? ctx.interner.resolve(callee)) == rawLink
+                })
+                #expect(checkPosition < rawPosition)
+                checkedBodies.append(contentsOf: function.body)
+            }
+            for (member, targetName) in delegateMembers {
+                let target = try #require(symbols.lookupAll(fqName: fqName + [ctx.interner.intern(targetName)]).first {
+                    symbols.symbol($0)?.kind == .function
+                })
+                let function = try #require(functions.first { $0.symbol == member })
+                #expect(function.body.contains {
+                    guard case let .call(callee, _, _, _, canThrow, _, _, _) = $0 else { return false }
+                    return callee == target && canThrow
+                })
+            }
+            body = checkedBodies
+        } else {
+            body = try findKIRFunctionBody(named: "probe", in: module, interner: ctx.interner)
+        }
         var seen: Set<String> = []
         for instruction in body {
             guard case let .call(symbol, callee, args, _, canThrow, thrownResult, _, _) = instruction else { continue }

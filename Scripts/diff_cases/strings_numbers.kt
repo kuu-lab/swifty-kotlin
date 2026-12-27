@@ -2412,6 +2412,185 @@ private fun case_implicit_numeric_addition_promotes_both_operands() {
     println(safeAddFloatForPrimitivePromotion(null, 2.5f))
 }
 
+private fun Byte.subtractFloatForPrimitivePromotion(other: Float): Float = minus(other = other)
+private fun Float.subtractDoubleForPrimitivePromotion(other: Double): Double = minus(other = other)
+private fun Double.subtractIntForPrimitivePromotion(other: Int): Double = minus(other = other)
+
+private fun safeSubtractDoubleForPrimitivePromotion(value: Float?, other: Double): Double? =
+    value?.minus(other = other)
+
+private fun case_implicit_numeric_subtraction_promotes_both_operands() {
+    println(3.toByte().subtractFloatForPrimitivePromotion(1.25f))
+    println(16777216.0f.subtractDoubleForPrimitivePromotion(1.0))
+    println(1.5.subtractIntForPrimitivePromotion(4))
+    println(safeSubtractDoubleForPrimitivePromotion(1.0f, 2.5))
+    println(safeSubtractDoubleForPrimitivePromotion(null, 2.5))
+}
+
+private fun Byte.multiplyFloatForPrimitivePromotion(other: Float): Float = times(other = other)
+private fun Float.multiplyDoubleForPrimitivePromotion(other: Double): Double = times(other = other)
+private fun Double.multiplyIntForPrimitivePromotion(other: Int): Double = times(other = other)
+
+private fun safeMultiplyFloatForPrimitivePromotion(value: Int?, other: Float): Float? =
+    value?.times(other = other)
+
+private fun case_implicit_numeric_multiplication_promotes_both_operands() {
+    println(3.toByte().multiplyFloatForPrimitivePromotion(1.25f))
+    println(16777216.0f.multiplyDoubleForPrimitivePromotion(1.000000059604644775390625))
+    println(1.5.multiplyIntForPrimitivePromotion(4))
+    println(safeMultiplyFloatForPrimitivePromotion(2, 2.5f))
+    println(safeMultiplyFloatForPrimitivePromotion(null, 2.5f))
+}
+
+private fun Byte.divideFloatForPrimitivePromotion(other: Float): Float = div(other = other)
+private fun Float.divideDoubleForPrimitivePromotion(other: Double): Double = div(other = other)
+
+private fun safeDivideFloatForPrimitivePromotion(value: Int?, other: Float): Float? =
+    value?.div(other = other)
+
+private fun Int.catchesPrimitiveDivisionByZero(other: Int): String =
+    try { "value:" + div(other = other) } catch (e: ArithmeticException) { "caught" }
+
+private fun case_implicit_numeric_division_promotes_and_preserves_exceptions() {
+    println(2.toByte().divideFloatForPrimitivePromotion(0.5f))
+    println(8.0f.divideDoubleForPrimitivePromotion(0.5))
+    println(safeDivideFloatForPrimitivePromotion(3, 0.5f))
+    println(safeDivideFloatForPrimitivePromotion(null, 0.5f))
+    println(7.catchesPrimitiveDivisionByZero(0))
+    println((-2147483647 - 1).catchesPrimitiveDivisionByZero(-1))
+}
+
+private fun Byte.remainderFloatForPrimitivePromotion(other: Float): Float = rem(other = other)
+private fun Float.remainderDoubleForPrimitivePromotion(other: Double): Double = rem(other = other)
+
+private fun safeRemainderFloatForPrimitivePromotion(value: Int?, other: Float): Float? =
+    value?.rem(other = other)
+
+private fun Long.catchesPrimitiveRemainderByZero(other: Int): String =
+    try { "value:" + rem(other = other) } catch (e: ArithmeticException) { "caught" }
+
+private fun case_implicit_numeric_remainder_promotes_and_preserves_exceptions() {
+    println(3.toByte().remainderFloatForPrimitivePromotion(1.25f))
+    println((-7.5f).remainderDoubleForPrimitivePromotion(2.0))
+    println(safeRemainderFloatForPrimitivePromotion(3, 2.5f))
+    println(safeRemainderFloatForPrimitivePromotion(null, 2.5f))
+    println((-7L).catchesPrimitiveRemainderByZero(0))
+    println((-9223372036854775807L - 1L).catchesPrimitiveRemainderByZero(-1))
+}
+
+private fun ULong.implicitUnsignedAddition(other: UInt): ULong = plus(other = other)
+
+private fun case_unsigned_addition_promotes_and_wraps_at_the_result_width() {
+    val low: UInt = 4294967295u
+    val high: ULong = 18446744073709551615uL
+    val safe: UInt? = low
+    val absent: UInt? = null
+    println(low.plus(other = 2u.toUShort()))
+    println(high.plus(other = 2u))
+    println(high.implicitUnsignedAddition(2u))
+    println(low.plus(other = 2uL))
+    println(safe?.plus(other = 2u.toUByte()))
+    println(absent?.plus(other = 2u.toUByte()))
+}
+
+private fun ULong.implicitUnsignedMultiplication(other: UInt): ULong = times(other = other)
+
+private fun case_unsigned_subtraction_and_multiplication_wrap_at_the_result_width() {
+    val low: UInt = 4294967295u
+    val high: ULong = 18446744073709551615uL
+    val safe: UInt? = 0u
+    val absent: ULong? = null
+    println(0u.minus(other = 2u.toUShort()))
+    println(low.times(other = 2u.toUByte()))
+    println(high.minus(other = 2u))
+    println(high.implicitUnsignedMultiplication(2u))
+    println(safe?.minus(other = 2u.toUByte()))
+    println(absent?.times(other = 2u.toUByte()))
+}
+
+private fun ULong.checkedUnsignedDivision(other: UInt): String =
+    try { "${div(other = other)}" } catch (e: ArithmeticException) { "caught-div" }
+
+private fun ULong?.checkedUnsignedRemainder(other: () -> UInt): String =
+    try { "${this?.rem(other = other())}" } catch (e: ArithmeticException) { "caught-rem" }
+
+private fun case_unsigned_division_and_remainder_use_checked_arithmetic() {
+    val high: ULong = 18446744073709551615uL
+    val absent: ULong? = null
+    var evaluations = 0
+    val zero: () -> UInt = { evaluations += 1; 0u }
+    println(high.checkedUnsignedDivision(2u))
+    println(high.checkedUnsignedDivision(0u))
+    println(high.checkedUnsignedRemainder({ 2u }))
+    println(high.checkedUnsignedRemainder(zero))
+    println(absent.checkedUnsignedRemainder(zero))
+    println(evaluations)
+}
+
+private fun unsignedFlooringFloorDirect(a: ULong, b: UInt): String =
+    try { "${a.floorDiv(other = b)}" } catch (e: ArithmeticException) { "caught-floor-direct" }
+private fun ULong.unsignedFlooringFloorImplicit(b: UInt): String =
+    try { "${floorDiv(other = b)}" } catch (e: ArithmeticException) { "caught-floor-implicit" }
+private fun unsignedFlooringFloorSafe(a: ULong?, rhs: () -> UInt): String =
+    try { "${a?.floorDiv(other = rhs())}" } catch (e: ArithmeticException) { "caught-floor-safe" }
+private fun unsignedFlooringModDirect(a: ULong, b: UShort): String =
+    try { "${a.mod(other = b)}" } catch (e: ArithmeticException) { "caught-mod-direct" }
+private fun ULong.unsignedFlooringModImplicit(b: UShort): String =
+    try { "${mod(other = b)}" } catch (e: ArithmeticException) { "caught-mod-implicit" }
+private fun unsignedFlooringModSafe(a: ULong?, rhs: () -> UShort): String =
+    try { "${a?.mod(other = rhs())}" } catch (e: ArithmeticException) { "caught-mod-safe" }
+private fun case_unsigned_flooring_uses_kotlin_extension_declarations() {
+    val high = 18446744073709551615uL
+    var calls = 0
+    val floorZero: () -> UInt = { calls += 1; 0u }
+    val modZero: () -> UShort = { calls += 1; 0u.toUShort() }
+    println(unsignedFlooringFloorDirect(high, 0u))
+    println(high.unsignedFlooringFloorImplicit(0u))
+    println(unsignedFlooringFloorSafe(high, floorZero))
+    println(unsignedFlooringFloorSafe(null, floorZero))
+    println(unsignedFlooringFloorDirect(high, 2u))
+    println(unsignedFlooringModDirect(high, 0u.toUShort()))
+    println(high.unsignedFlooringModImplicit(0u.toUShort()))
+    println(unsignedFlooringModSafe(high, modZero))
+    println(unsignedFlooringModSafe(null, modZero))
+    println(unsignedFlooringModDirect(high, 2u.toUShort()))
+    println(calls)
+}
+
+private fun signedFlooringFloorDirect(a: Int, b: Byte): String =
+    try { "${a.floorDiv(other = b)}" } catch (e: ArithmeticException) { "caught-floor-direct" }
+private fun Long.signedFlooringFloorImplicit(b: Int): String =
+    try { "${floorDiv(other = b)}" } catch (e: ArithmeticException) { "caught-floor-implicit" }
+private fun signedFlooringFloorSafe(a: Long?, rhs: () -> Int): String =
+    try { "${a?.floorDiv(other = rhs())}" } catch (e: ArithmeticException) { "caught-floor-safe" }
+private fun signedFlooringModDirect(a: Int, b: Byte): String =
+    try { "${a.mod(other = b)}" } catch (e: ArithmeticException) { "caught-mod-direct" }
+private fun Long.signedFlooringModImplicit(b: Short): String =
+    try { "${mod(other = b)}" } catch (e: ArithmeticException) { "caught-mod-implicit" }
+private fun signedFlooringModSafe(a: Long?, rhs: () -> Short): String =
+    try { "${a?.mod(other = rhs())}" } catch (e: ArithmeticException) { "caught-mod-safe" }
+private fun case_signed_flooring_uses_kotlin_extension_declarations() {
+    var calls = 0
+    val floorZero: () -> Int = { calls += 1; 0 }
+    val modZero: () -> Short = { calls += 1; 0.toShort() }
+    println(signedFlooringFloorDirect(-7, 0.toByte()))
+    println((-7L).signedFlooringFloorImplicit(0))
+    println(signedFlooringFloorSafe(-7L, floorZero))
+    println(signedFlooringFloorSafe(null, floorZero))
+    println(signedFlooringFloorDirect(-7, 3.toByte()))
+    println(signedFlooringModDirect(-7, 0.toByte()))
+    println((-7L).signedFlooringModImplicit(0.toShort()))
+    println(signedFlooringModSafe(-7L, modZero))
+    println(signedFlooringModSafe(null, modZero))
+    println(signedFlooringModDirect(7, (-3).toByte()))
+    println(calls)
+    val small: Short = (-7).mod(other = 3.toShort())
+    println(small)
+    println((-2147483647 - 1).floorDiv(other = -1))
+    println((-9223372036854775807L - 1L).floorDiv(other = -1L))
+    println((-9223372036854775807L - 1L).mod(other = -1L))
+}
+
 fun main() {
     println("[generic_string_empty_blank_extensions]")
     caseGenericStringEmptyBlankExtensions()
@@ -2636,6 +2815,19 @@ fun main() {
     case_string_zip()
     println("[implicit_numeric_addition_promotes_both_operands]")
     case_implicit_numeric_addition_promotes_both_operands()
+    println("[implicit_numeric_subtraction_promotes_both_operands]")
+    case_implicit_numeric_subtraction_promotes_both_operands()
+    println("[implicit_numeric_multiplication_promotes_both_operands]")
+    case_implicit_numeric_multiplication_promotes_both_operands()
+    println("[implicit_numeric_division_promotes_and_preserves_exceptions]")
+    case_implicit_numeric_division_promotes_and_preserves_exceptions()
+    println("[implicit_numeric_remainder_promotes_and_preserves_exceptions]")
+    case_implicit_numeric_remainder_promotes_and_preserves_exceptions()
+    case_unsigned_addition_promotes_and_wraps_at_the_result_width()
+    case_unsigned_subtraction_and_multiplication_wrap_at_the_result_width()
+    case_unsigned_division_and_remainder_use_checked_arithmetic()
+    case_unsigned_flooring_uses_kotlin_extension_declarations()
+    case_signed_flooring_uses_kotlin_extension_declarations()
     println("[shift_amount_masking]")
     case_shift_amount_masking()
     println("[boxed_long_to_u_long_preserves_unsigned_equality]")

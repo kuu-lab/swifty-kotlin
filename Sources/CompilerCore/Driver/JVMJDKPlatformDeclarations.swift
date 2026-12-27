@@ -197,6 +197,10 @@ extension JVMClasspathIndex {
                 method("java/lang/System", "arraycopy", [object, .int, object, .int, .int], .unit, staticMember: true),
                 method("java/lang/System", "exit", [.int], .unit, staticMember: true),
             ]),
+            ("java/lang/ClassLoader", """
+            package java.lang
+            abstract class ClassLoader protected constructor()
+            """, 0x0401, "java/lang/Object", []),
             ("java/lang/StackTraceElement", """
             package java.lang
             class StackTraceElement {
@@ -448,7 +452,11 @@ extension JVMClasspathIndex {
             ]),
             ("java/lang/Void", """
             package java.lang
-            class Void private constructor()
+            class Void private constructor() {
+                companion object {
+                    val TYPE: java.lang.Class<Void> get() = null!!
+                }
+            }
             """, 0x0011, "java/lang/Object", []),
             ("java/lang/reflect/Field", """
             package java.lang.reflect
@@ -644,13 +652,17 @@ extension JVMClasspathIndex {
             package java.util
             class Collections private constructor() {
                 companion object {
+                    external fun <T : Comparable<T>> sort(list: kotlin.collections.List<T>): Unit
                     external fun <T> sort(list: kotlin.collections.List<T>, c: java.util.Comparator<in T>): Unit
+                    external fun <T> reverseOrder(): java.util.Comparator<T>
                     external fun <T> reverse(list: kotlin.collections.List<T>): Unit
                     external fun <T> shuffle(list: kotlin.collections.List<T>): Unit
                 }
             }
             """, 0x0031, "java/lang/Object", [
+                method("java/util/Collections", "sort", [.reference("java/util/List", nullable: false)], .unit, staticMember: true),
                 method("java/util/Collections", "sort", [.reference("java/util/List", nullable: false), comparator], .unit, staticMember: true),
+                method("java/util/Collections", "reverseOrder", [], comparator, staticMember: true),
                 method("java/util/Collections", "reverse", [.reference("java/util/List", nullable: false)], .unit, staticMember: true),
                 method("java/util/Collections", "shuffle", [.reference("java/util/List", nullable: false)], .unit, staticMember: true),
             ]),
@@ -750,6 +762,9 @@ extension JVMClasspathIndex {
             if name == "java/lang/String" {
                 info.fields = [JVMForeignField(name: "CASE_INSENSITIVE_ORDER", descriptor: "Ljava/util/Comparator;", access: 0x0019)]
             }
+            if name == "java/lang/Void" {
+                info.fields = [JVMForeignField(name: "TYPE", descriptor: "Ljava/lang/Class;", access: 0x0019)]
+            }
             if name == "java/util/Locale" {
                 info.fields = ["ROOT", "US", "JAPAN", "JAPANESE", "ENGLISH"].map { JVMForeignField(name: $0, descriptor: "Ljava/util/Locale;", access: 0x0019) }
             }
@@ -760,6 +775,8 @@ extension JVMClasspathIndex {
         }
         let className = "java/lang/Class"
         let classMembers = ["isArray", "isInterface", "isAnnotation"].map { method(className, $0, [], .boolean) } + [
+            method(className, "getClassLoader", [], .reference("java/lang/ClassLoader", nullable: true)),
+            method(className, "getComponentType", [], .reference("java/lang/Class", nullable: true)),
             method(className, "isInstance", [object], .boolean),
             method(className, "getDeclaredMethods", [], .reference("[Ljava/lang/reflect/Method;", nullable: false)),
             method(className, "getDeclaredFields", [], .reference("[Ljava/lang/reflect/Field;", nullable: false)),

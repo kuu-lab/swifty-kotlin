@@ -3296,6 +3296,31 @@ private fun caseDeclaredMapEntryExtremaJvm() {
     println(values.minByOrNull(selector = { it.value?.length ?: 0 })?.key)
 }
 
+private fun caseDeclaredMapComparatorExtremaJvm() {
+    val values: Map<out Number, String?> = linkedMapOf(8 to "aaa", 6 to "bbb", 4 to null, 2 to null)
+    val comparator = Comparator<Map.Entry<Number, String?>> { a, b ->
+        (a.value?.length ?: 0).compareTo(b.value?.length ?: 0)
+    }
+    println(values.maxWithOrNull(comparator = comparator)?.key)
+    println(values.minWithOrNull(comparator = comparator)?.key)
+}
+
+private fun caseDeclaredMapComparatorRequiringEntryJvm() {
+    val values: Map<out Number, String?> = linkedMapOf(8 to "aaa", 6 to "bbb", 4 to null, 2 to null)
+    val comparator = Comparator<Map.Entry<Number, String?>> { a, b ->
+        (a.value?.length ?: 0).compareTo(b.value?.length ?: 0)
+    }
+    println(values.maxWith(comparator = comparator).key)
+    println(values.minWith(comparator = comparator).key)
+}
+
+private fun caseDeclaredMapSelectorComparatorJvm() {
+    val input: Map<out Number, String?> = linkedMapOf(7 to "first", 2 to "equal", 9 to null)
+    val byLength = Comparator<String> { a, b -> a.length.compareTo(b.length) }
+    println(input.maxOfWith(comparator = byLength) { it.value ?: "?" })
+    println(input.minOfWithOrNull(comparator = byLength) { it.value ?: "?" })
+}
+
 private class ObjectArrayDistinctKey(private val value: String, private val trace: MutableList<String>) {
     override fun hashCode(): Int { trace.add("hash:$value"); return 1 }
     override fun equals(other: Any?): Boolean {
@@ -6210,6 +6235,286 @@ private fun caseIterableQuantifierNonlocal(values: Iterable<Int?>): String {
     return "not returned"
 }
 
+private fun caseIterableZipOverloads() {
+    val left: Iterable<String?> = SearchInput(listOf("left", null, "right"))
+    val other: Iterable<Int> = SearchInput(listOf(1, 2))
+    println(left zip other)
+    println(left zip arrayOf(1, 2))
+    println(left.zip(other = other) { text, number -> "${text}:$number" })
+    println(left.zip(arrayOf(1, 2)) { text, number -> "${text}:$number" })
+    println(left.zipWithNext())
+    println(left.zipWithNext { a, b -> "${a}:$b" })
+    println(emptyList<String?>().zip(other))
+    println(emptyList<String?>().zipWithNext())
+    println(caseIterableZipNonlocal(left, other))
+}
+
+private fun caseIterableZipNonlocal(left: Iterable<String?>, right: Iterable<Int>): String {
+    left.zip(right) { text, _ ->
+        if (text == null) return "nonlocal"
+        text
+    }
+    return "not returned"
+}
+
+private fun caseIterableMappingOverloads() {
+    val source: Iterable<String?> = SearchInput(listOf("a", null, "long"))
+    println(source.map { it?.length })
+    println(source.mapIndexed { index, value -> "$index:$value" })
+    println(source.mapNotNull { it })
+    val destination = mutableListOf<Any?>("existing")
+    val returned = source.mapTo(destination) { it?.length }
+    println(returned === destination)
+    println(destination)
+    println(emptyList<String?>().map { it?.length })
+    println(caseIterableMapNonlocal(source))
+}
+
+private fun caseIterableMapNonlocal(source: Iterable<String?>): String {
+    source.map { if (it == null) return "nonlocal"; it.length }
+    return "not returned"
+}
+
+private fun caseIterableFilteringOverloads() {
+    val source: Iterable<String?> = SearchInput(listOf("start", null, "stop", "start"))
+    var calls = 0
+    println(source.filter { calls++; it == "start" || it == null })
+    println(calls)
+    calls = 0
+    println(source.filterNot { calls++; it == "start" })
+    println(calls)
+    val nonnull: List<String> = source.filterNotNull()
+    println(nonnull)
+    println(emptyList<String?>().filterNotNull())
+    println(caseIterableFilterNonlocal(source))
+}
+
+private fun caseIterableFilterNonlocal(source: Iterable<String?>): String {
+    source.filterNot { if (it == null) return "nonlocal"; it == "start" }
+    return "not returned"
+}
+
+private fun caseIterableMapBuilding() {
+    val source: Iterable<String?> = SearchInput(listOf("aa", null, "ab", "b", "aa"))
+    println(source.groupBy { caseIterableMapKey(it) })
+    println(source.groupBy({ caseIterableMapKey(it) }, { it ?: "missing" }))
+    println(source.associate { Pair(caseIterableMapKey(it) ?: "absent", it ?: "missing") })
+    println(source.associateBy { caseIterableMapKey(it) })
+    println(source.associateBy({ caseIterableMapKey(it) }, { it ?: "missing" }))
+    println(source.associateWith { caseIterableMapKey(it) })
+    println(emptyList<String?>().groupBy { caseIterableMapKey(it) })
+    println(caseIterableAssociateNonlocal(source))
+}
+
+private fun caseIterableMapKey(text: String?): String? =
+    if (text == null) null else if (text.length == 2) "two" else "one"
+
+private fun caseIterableAssociateNonlocal(source: Iterable<String?>): String {
+    source.associate { if (it == null) return "nonlocal"; Pair(it, it.length) }
+    return "not returned"
+}
+
+private fun caseJvmImportedGenericNullability() {
+    val missing: String? = null
+    val pair = Pair(missing, missing)
+    println("${pair.first}/${pair.second}")
+
+    val values: Iterable<String?> = listOf("a", null)
+    val nullableReferences = values.associate { Pair(it, it) }
+    val nullablePrimitives = values.associate { Pair(it?.length, it) }
+    val contextual: Map<String?, String?> = values.associate { Pair(it, it) }
+    println(nullableReferences)
+    println(nullablePrimitives)
+    println(contextual)
+
+    println(requireNotNull("non-null"))
+}
+
+fun visitingNonlocal(source: Iterable<String>): String {
+    source.forEach(action = { if (it == "stop") return "visited" })
+    return "missing"
+}
+
+fun case_iterable_visiting() {
+    val source: Iterable<String> = listOf("a", "stop", "bbb")
+    source.forEachIndexed(action = { index, item -> println("$index:$item") })
+    println(source.fold(initial = "") { acc, item -> acc + item })
+    println(visitingNonlocal(source))
+    val empty: Iterable<String> = listOf()
+    empty.forEach { println("unexpected:$it") }
+    empty.forEachIndexed { index, item -> println("unexpected:$index:$item") }
+    println(empty.fold(initial = "seed") { acc, item -> acc + item })
+}
+
+fun case_nullable_predicate_endpoints() {
+    val values: List<String> = listOf("one", "two", "three")
+    val source: Iterable<String> = values
+    println(source.firstOrNull(predicate = { it.length == 3 }))
+    println(source.firstOrNull { it.length == 8 })
+    println(source.lastOrNull { print(it + ","); it.length == 3 })
+    println(values.lastOrNull { print(it + ","); it.length == 3 })
+    println(source.findLast { print(it + ","); it.length == 3 })
+    println(values.findLast { print(it + ","); it.length == 3 })
+    val empty: List<String> = listOf()
+    println(empty.findLast { println("unexpected"); true })
+}
+
+fun case_iterable_numeric_aggregates() {
+    val bytes: Iterable<Byte> = listOf<Byte>(1, -2, 4)
+    val shorts: Iterable<Short> = listOf<Short>(100, -30, 40)
+    val ints: Iterable<Int> = listOf(2, 5, -4)
+    val longs: Iterable<Long> = listOf(5000000000L, -2L)
+    val floats: Iterable<Float> = listOf(1.5f, -2.5f, 4.0f)
+    val doubles: Iterable<Double> = listOf(1.5, -2.5, 5.5)
+    println(bytes.sum()); println(bytes.average())
+    println(shorts.sum()); println(shorts.average())
+    println(ints.sum()); println(ints.average())
+    println(longs.sum()); println(longs.average())
+    println(floats.sum()); println(floats.average())
+    println(doubles.sum()); println(doubles.average())
+    val empty: Iterable<Int> = listOf()
+    println(empty.sum())
+    println(empty.average())
+}
+
+fun case_unsigned_iterable_sums() {
+    val bytes: Iterable<UByte> = listOf<UByte>(255u, 2u)
+    val shorts: Iterable<UShort> = listOf<UShort>(65535u, 2u)
+    val ints: Iterable<UInt> = listOf(4294967295u, 3u)
+    val longs: Iterable<ULong> = listOf(18446744073709551615uL, 5uL)
+    val empty: Iterable<ULong> = listOf()
+    println(bytes.sum().toInt())
+    println(shorts.sum().toInt())
+    println(ints.sum().toInt())
+    println(longs.sum().toLong())
+    println(empty.sum().toLong())
+}
+
+fun case_iterable_scalar_extrema() {
+    val words: Iterable<String> = listOf("x", "abc", "z")
+    val floats: Iterable<Float> = listOf(-0.0f, 0.0f)
+    val doubles: Iterable<Double> = listOf(-3.5, 1.0, 4.5)
+    println(words.maxOrNull())
+    println(words.minOrNull())
+    println(floats.maxOrNull())
+    println(floats.minOrNull())
+    println(doubles.maxOrNull())
+    println(doubles.minOrNull())
+    val empty: Iterable<Double> = listOf()
+    println(empty.minOrNull()); println(empty.maxOrNull())
+}
+
+fun case_iterable_throwing_extrema() {
+    val words: Iterable<String> = listOf("x", "abc", "z")
+    val floats: Iterable<Float> = listOf(-0.0f, 0.0f)
+    val doubles: Iterable<Double> = listOf(-3.5, 1.0, 4.5)
+    println(words.max())
+    println(words.min())
+    println(floats.max())
+    println(floats.min())
+    println(doubles.max())
+    println(doubles.min())
+    val empty: Iterable<Double> = listOf()
+    try { empty.min(); println("unexpected") } catch (_: NoSuchElementException) { println("empty-min") }
+    try { empty.max(); println("unexpected") } catch (_: NoSuchElementException) { println("empty-max") }
+}
+
+fun case_iterable_selector_extrema() {
+    val source: Iterable<String> = listOf("one", "by", "red", "a")
+    println(source.maxBy(selector = { it.length }))
+    println(source.minBy { it.length })
+    println(source.maxByOrNull { item -> print(item + " "); item.length })
+    println(source.minByOrNull { item -> print(item + " "); item.length })
+    val one: Iterable<String> = listOf("only")
+    println(one.maxBy { println("unexpected"); it.length })
+    println(one.minByOrNull { println("unexpected"); it.length })
+    val empty: Iterable<String> = listOf()
+    println(empty.maxByOrNull { it.length })
+    println(empty.minByOrNull { it.length })
+    try { empty.maxBy { it.length }; println("unexpected") } catch (_: NoSuchElementException) { println("empty-max") }
+    try { empty.minBy { it.length }; println("unexpected") } catch (_: NoSuchElementException) { println("empty-min") }
+}
+
+private class SelectorOneShotIterable(private val values: List<String>) : Iterable<String> {
+    var opens = 0
+    override fun iterator(): Iterator<String> {
+        opens++
+        val available: List<String> = if (opens == 1) values else listOf()
+        return available.iterator()
+    }
+}
+
+private fun escapeSelectorExtrema(values: Iterable<String>, which: Int): String {
+    when (which) {
+        0 -> values.maxBy { if (it == "a") return "max"; it.length }
+        1 -> values.minBy { if (it == "a") return "min"; it.length }
+        2 -> values.maxByOrNull { if (it == "a") return "maxOrNull"; it.length }
+        else -> values.minByOrNull { if (it == "a") return "minOrNull"; it.length }
+    }
+    return "unexpected"
+}
+
+fun case_iterable_selector_contract() {
+    val values = listOf("more", "a", "end")
+    val maximum = SelectorOneShotIterable(values)
+    val minimum = SelectorOneShotIterable(values)
+    println(maximum.maxBy { it.length }); println(maximum.opens)
+    println(minimum.minBy { it.length }); println(minimum.opens)
+
+    val nullableMaximum = SelectorOneShotIterable(values)
+    val nullableMinimum = SelectorOneShotIterable(values)
+    println(nullableMaximum.maxByOrNull { it.length }); println(nullableMaximum.opens)
+    println(nullableMinimum.minByOrNull { it.length }); println(nullableMinimum.opens)
+
+    for (which in 0..3) println(escapeSelectorExtrema(values, which))
+    val withNull: Iterable<String?> = listOf("long", null)
+    println(withNull.maxBy { if (it == null) 10 else it.length })
+    println(withNull.minBy { if (it == null) -1 else it.length })
+}
+
+private fun escapePredicateCardinality(values: Iterable<String>, nullable: Boolean): String {
+    if (nullable) values.singleOrNull { if (it == "go") return "escaped nullable"; false }
+    else values.single { if (it == "go") return "escaped required"; false }
+    return "unexpected"
+}
+
+fun case_predicate_cardinality() {
+    val values = listOf("yes", "no", "go", "stop")
+    val iterable: Iterable<String> = values
+    println(iterable.single(predicate = { it == "yes" }))
+    println(values.singleOrNull { it == "no" })
+    println(iterable.singleOrNull { print(it + " "); it.length == 2 })
+    try { values.single { it.length == 2 }; println("unexpected") } catch (e: IllegalArgumentException) { println(e.message) }
+    try { iterable.single { false }; println("unexpected") } catch (e: NoSuchElementException) { println(e.message) }
+    val withNull: Iterable<String?> = listOf(null, "present")
+    println(withNull.single { it == null })
+    println(withNull.singleOrNull { it == null })
+    println(escapePredicateCardinality(values, false))
+    println(escapePredicateCardinality(values, true))
+}
+
+private fun escapePredicateSlice(values: List<Int>, which: Int): String {
+    when (which) {
+        0 -> values.takeWhile { if (it == 1) return "take"; true }
+        1 -> values.dropWhile { if (it == 1) return "drop"; true }
+        else -> values.dropLastWhile { if (it == 1) return "dropLast"; true }
+    }
+    return "unexpected"
+}
+
+fun case_predicate_slices() {
+    val values = listOf(2, 1, 2, 4)
+    val source: Iterable<Int> = values
+    println(source.takeWhile(predicate = { print("$it "); it % 2 == 0 }))
+    println(source.dropWhile { print("$it "); it % 2 == 0 })
+    println(values.dropLastWhile { print("$it "); it % 2 == 0 })
+    println(values.dropLastWhile { true })
+    println(values.dropLastWhile { false })
+    val empty: List<Int> = listOf()
+    println(empty.dropLastWhile { println("unexpected"); false })
+    for (which in 0..2) println(escapePredicateSlice(values, which))
+}
+
 @OptIn(ExperimentalUnsignedTypes::class)
 fun caseUnsignedArrayCollectionEmptiness() {
     println(ubyteArrayOf(0u).isNotEmpty())
@@ -6357,6 +6662,153 @@ private fun caseSharedArraySortedByJvm() {
     }
 }
 
+fun case_iterable_windows() {
+    val values: Iterable<Int> = listOf(1, 2, 3, 4, 5)
+    println(values.chunked(size = 2))
+    println(values.chunked(2, transform = { part -> print("$part "); part.size }))
+    println(values.windowed(3))
+    println(values.windowed(3, step = 2, partialWindows = true))
+    println(values.windowed(2, step = 3, partialWindows = true))
+    val empty: Iterable<Int> = listOf()
+    println(empty.chunked(2))
+    println(empty.windowed(2))
+    try { empty.chunked(0); println("unexpected") } catch (e: IllegalArgumentException) { println(e.message) }
+    try { empty.windowed(2, step = 0); println("unexpected") } catch (e: IllegalArgumentException) { println(e.message) }
+}
+
+@kotlin.Suppress("DEPRECATION")
+private fun escapeIterableReduction(values: Iterable<Int>, which: Int): String {
+    when (which) {
+        0 -> values.count { if (it == 2) return "count"; true }
+        1 -> values.sumBy { if (it == 2) return "sumBy"; it }
+        else -> values.sumByDouble { if (it == 2) return "sumByDouble"; it.toDouble() }
+    }
+    return "unexpected"
+}
+
+@kotlin.Suppress("DEPRECATION")
+fun case_iterable_selector_reductions() {
+    val values: Iterable<Int> = listOf(1, 2, 4)
+    println(values.count(predicate = { print("$it "); it % 2 == 0 }))
+    println(values.sumBy(selector = { print("$it "); it * 2 }))
+    println(values.sumByDouble { print("$it "); it.toDouble() / 2.0 })
+    val empty: Iterable<Int> = listOf()
+    println(empty.count { println("unexpected"); true })
+    println(empty.sumBy { println("unexpected"); it })
+    println(empty.sumByDouble { println("unexpected"); it.toDouble() })
+    for (which in 0..2) println(escapeIterableReduction(values, which))
+}
+
+private fun escapeIterableMaterialization(values: Iterable<Int>, which: Int): String {
+    when (which) {
+        0 -> values.partition { if (it == 2) return "partition"; true }
+        1 -> values.flatMap { if (it == 2) return "flatMap"; listOf(it) }
+        else -> values.distinctBy { if (it == 2) return "distinctBy"; it }
+    }
+    return "unexpected"
+}
+fun case_iterable_materializing_transforms() {
+    val values: Iterable<Int> = listOf(1, 2, 3, 4)
+    val partition = values.partition(predicate = { print("$it "); it % 2 == 0 })
+    println(partition.first)
+    println(partition.second)
+    println(values.flatMap(transform = { print("$it "); if (it % 2 == 0) listOf(it, -it) else listOf() }))
+    println(values.distinctBy(selector = { print("$it "); it % 2 }))
+    val nullable: Iterable<String?> = listOf(null, "a", null, "b")
+    println(nullable.distinctBy { it })
+    val empty: Iterable<Int> = listOf()
+    println(empty.flatMap { println("unexpected"); listOf(it) })
+    for (which in 0..2) println(escapeIterableMaterialization(values, which))
+}
+
+fun case_list_indexed_slices() {
+    val source = mutableListOf("a", "b", "c", "d")
+    val values: List<String> = source
+    println(values.getOrNull(index = -1)); println(values.getOrNull(2)); println(values.getOrNull(4))
+    val middle = values.slice(indices = 1..2)
+    println(middle); println(values.slice(20..10))
+    println(values.takeLast(n = 0)); println(values.takeLast(2)); println(values.takeLast(10))
+    println(values.dropLast(n = 0)); println(values.dropLast(2)); println(values.dropLast(10))
+    try { values.slice(1..4); println("unexpected") } catch (_: IndexOutOfBoundsException) { println("invalid slice") }
+    try { values.takeLast(-1); println("unexpected") } catch (e: IllegalArgumentException) { println(e.message) }
+    try { values.dropLast(-1); println("unexpected") } catch (e: IllegalArgumentException) { println(e.message) }
+    source[1] = "changed"
+    println(middle)
+    val empty: List<String> = listOf()
+    println(empty.getOrNull(0)); println(empty.takeLast(2)); println(empty.dropLast(2))
+}
+
+fun case_mutable_list_mutations() {
+    val values: MutableList<Int> = mutableListOf(3, 1, 2, 4, 2)
+    values.sort(); println(values)
+    values.sortDescending(); println(values)
+    println(values.removeAll(predicate = { print("$it "); it % 2 == 0 }))
+    println(values)
+    println(values.removeAll { false })
+    val others: MutableIterable<String> = mutableListOf("a", "drop", "b")
+    println(others.removeAll(predicate = { it == "drop" })); println(others)
+    val empty = mutableListOf<Int>()
+    empty.sort(); empty.sortDescending(); println(empty.removeAll { true })
+    val single = mutableListOf(1)
+    single.sort(); single.sortDescending(); println(single)
+}
+
+private class MapTestIterable<T>(private val values: List<T>) : Iterable<T> {
+    var opens = 0
+    override fun iterator(): Iterator<T> { opens++; return values.iterator() }
+}
+fun case_iterable_map_materialization() {
+    val input: Iterable<Pair<String?, Int?>> = listOf(Pair("a", 1), Pair(null, 2), Pair("a", null))
+    println(input.toMap())
+    val same = MapTestIterable(listOf(Pair("a", 1), Pair("a", 2)))
+    println(same.toMap()); println(same.opens)
+    val empty: Iterable<Pair<String, Int>> = listOf()
+    println(empty.toMap())
+    val source = MapTestIterable(listOf("one", "two", "three"))
+    var selectorCalls = 0
+    val grouped = source.groupingBy(keySelector = { selectorCalls++; it.length })
+    println(source.opens); println(selectorCalls)
+    println(grouped.eachCount()); println(source.opens); println(selectorCalls)
+    println(grouped.eachCount()); println(source.opens); println(selectorCalls)
+}
+
+private fun escapeFirstPredicate(items: Iterable<Int>): String {
+    items.first { if (it == 2) return "escaped"; false }
+    return "unexpected"
+}
+fun case_first_predicate_shared() {
+    val values: Iterable<Int> = listOf(1, 2, 3, 4)
+    println(values.first(predicate = { print("$it "); it % 2 == 0 }))
+    try { values.first { false }; println("unexpected") }
+    catch (e: NoSuchElementException) { println(e.message) }
+    val nullable: Iterable<String?> = listOf("a", null, "b")
+    println(nullable.first { it == null })
+    println(escapeFirstPredicate(values))
+    println(values.find { it > 2 })
+    println(values.find { it > 4 })
+}
+
+private class LastChoiceRandom : kotlin.random.Random() {
+    var calls = 0
+    override fun nextBits(bitCount: Int): Int = 0
+    override fun nextInt(until: Int): Int { calls++; return until - 1 }
+}
+fun case_collection_random() {
+    val singleton: Collection<String> = listOf("only")
+    println(singleton.random())
+    val selection = LastChoiceRandom()
+    val values: Collection<String> = listOf("a", "b", "c")
+    println(values.random(random = selection)); println(selection.calls)
+    val set: Collection<String> = linkedSetOf("a", "b", "c")
+    println(set.random(selection)); println(selection.calls)
+    val empty: Collection<String> = listOf()
+    try { empty.random(selection); println("unexpected") }
+    catch (e: NoSuchElementException) { println(e.message) }
+    println(selection.calls)
+    try { empty.random(); println("unexpected") }
+    catch (e: NoSuchElementException) { println(e.message) }
+}
+
 fun main() {
     println("[shared_reified_filter_destinations]")
     caseSharedReifiedFilterDestinations()
@@ -6428,6 +6880,14 @@ fun main() {
     caseIterablePlusOverloads()
     println("[iterable_quantifiers]")
     caseIterableQuantifiers()
+    println("[iterable_zip_overloads]")
+    caseIterableZipOverloads()
+    println("[iterable_mapping_overloads]")
+    caseIterableMappingOverloads()
+    println("[iterable_filtering_overloads]")
+    caseIterableFilteringOverloads()
+    println("[iterable_map_building]")
+    caseIterableMapBuilding()
     println("[iterable_set_algebra]")
     caseIterableSetAlgebra()
     println("[array_sorted_with]")
@@ -6503,6 +6963,8 @@ fun main() {
     caseIterableIdentityView()
     println("[list_associate]")
     case_list_associate()
+    println("[jvm_imported_generic_nullability]")
+    caseJvmImportedGenericNullability()
     println("[list_associate_by]")
     case_list_associate_by()
     println("[array_associate_with_destination]")
@@ -6737,8 +7199,50 @@ fun main() {
     case_list_zip()
     println("[jvm_declared_map_entry_extrema]")
     caseDeclaredMapEntryExtremaJvm()
+    println("[jvm_declared_map_comparator_extrema]")
+    caseDeclaredMapComparatorExtremaJvm()
+    println("[jvm_declared_map_comparator_requiring_entry]")
+    caseDeclaredMapComparatorRequiringEntryJvm()
+    println("[jvm_declared_map_selector_comparator]")
+    caseDeclaredMapSelectorComparatorJvm()
     println("[object_array_distinct_quantifiers]")
     caseObjectArrayDistinctQuantifiers()
+    println("[iterable_visiting]")
+    case_iterable_visiting()
+    println("[nullable_predicate_endpoints]")
+    case_nullable_predicate_endpoints()
+    println("[iterable_numeric_aggregates]")
+    case_iterable_numeric_aggregates()
+    println("[unsigned_iterable_sums]")
+    case_unsigned_iterable_sums()
+    println("[iterable_scalar_extrema]")
+    case_iterable_scalar_extrema()
+    println("[iterable_throwing_extrema]")
+    case_iterable_throwing_extrema()
+    println("[iterable_selector_extrema]")
+    case_iterable_selector_extrema()
+    println("[iterable_selector_contract]")
+    case_iterable_selector_contract()
+    println("[predicate_cardinality]")
+    case_predicate_cardinality()
+    println("[predicate_slices]")
+    case_predicate_slices()
+    println("[iterable_windows]")
+    case_iterable_windows()
+    println("[iterable_selector_reductions]")
+    case_iterable_selector_reductions()
+    println("[iterable_materializing_transforms]")
+    case_iterable_materializing_transforms()
+    println("[list_indexed_slices]")
+    case_list_indexed_slices()
+    println("[mutable_list_mutations]")
+    case_mutable_list_mutations()
+    println("[iterable_map_materialization]")
+    case_iterable_map_materialization()
+    println("[first_predicate_shared]")
+    case_first_predicate_shared()
+    println("[collection_random]")
+    case_collection_random()
 }
 
 @OptIn(ExperimentalUnsignedTypes::class)

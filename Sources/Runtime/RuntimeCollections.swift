@@ -839,7 +839,7 @@ func runtimeListIteratorRemove(_ iterRaw: Int, _ outThrown: UnsafeMutablePointer
         guard iter.isBackingReadOnly?() != true, iter.isBackingFixedSize?() != true else {
             throw RuntimeThrownHandle(runtimeAllocateUnsupportedOperationException(message: nil))
         }
-        guard iter.removeLastReturned() else {
+        guard try iter.removeLastReturnedChecked() else {
             throw RuntimeThrownHandle(runtimeAllocateIllegalStateException(message: nil))
         }
         return 0
@@ -993,7 +993,11 @@ public func kk_mutable_collection_add_throwing(
             return kk_box_bool(1)
         }
         if let set = runtimeSetBox(from: collectionRaw) {
-            return kk_box_bool(set.insert(value: runtimeValueFromCollectionABI(elem)) ? 1 : 0)
+            let value = runtimeValueFromCollectionABI(elem)
+            if set.sorted, outThrown != nil {
+                return kk_box_bool(try set.insertSortedChecked(value: value) ? 1 : 0)
+            }
+            return kk_box_bool(set.insert(value: value) ? 1 : 0)
         }
         if let sourceResult = runtimeSourceMutableCollectionAdd(collectionRaw, elem, outThrown: outThrown) {
             return sourceResult
@@ -1156,6 +1160,9 @@ public func kk_mutable_collection_addAll_throwing(
            )
         {
             return result
+        }
+        if outThrown != nil, let set = runtimeSetBox(from: collectionRaw), set.sorted {
+            return kk_box_bool(try set.insertAllSortedChecked(from: elementsRaw) ? 1 : 0)
         }
         guard let values = runtimeCollectionOrArrayValues(from: elementsRaw) else {
             return kk_box_bool(0)
