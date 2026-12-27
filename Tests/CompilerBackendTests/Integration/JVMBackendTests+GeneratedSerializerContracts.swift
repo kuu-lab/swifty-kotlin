@@ -40,8 +40,9 @@ extension JVMBackendTests {
         return Set(result.stdout.split(separator: "\n").map(String.init))
     }
 
-    private func members(_ root: URL, of name: String, jar: String = "hello.jar") throws -> String {
-        let result = try jvmTool("javap", ["-p", "-cp", jar, name], root: root)
+    private func members(_ root: URL, of name: String, jar: String = "hello.jar", code: Bool = false) throws -> String {
+        let flags = code ? ["-p", "-c"] : ["-p"]
+        let result = try jvmTool("javap", flags + ["-cp", jar, name], root: root)
         try #require(result.exitCode == 0, "\(result.stderr)")
         return result.stdout
     }
@@ -69,10 +70,17 @@ extension JVMBackendTests {
             #expect(model.contains("public static final Model$Companion Companion;"))
             #expect(model.contains("write$Self(Model, kotlinx.serialization.encoding.CompositeEncoder, kotlinx.serialization.descriptors.SerialDescriptor)"))
 
-            let companion = try members(root, of: "Model$Companion")
+            let companion = try members(root, of: "Model$Companion", code: true)
             #expect(companion.contains("public final kotlinx.serialization.KSerializer<Model> serializer();"))
+            #expect(companion.split(separator: "\n").filter {
+                $0.contains("getstatic") && $0.contains("INSTANCE:LModel$$serializer;")
+            }.count == 1)
 
-            let generated = try members(root, of: "Model$$serializer")
+            let generated = try members(root, of: "Model$$serializer", code: true)
+            let loads = generated.split(separator: "\n").filter { $0.contains("getstatic") }
+            #expect(loads.filter { $0.contains("descriptor:Lkotlinx/serialization/descriptors/SerialDescriptor;") }.count == 3)
+            #expect(loads.contains { $0.contains("StringSerializer.INSTANCE:Lkotlinx/serialization/internal/StringSerializer;") })
+            #expect(loads.contains { $0.contains("IntSerializer.INSTANCE:Lkotlinx/serialization/internal/IntSerializer;") })
             #expect(generated.contains("implements kotlinx.serialization.internal.GeneratedSerializer<Model>"))
             #expect(generated.contains("public static final Model$$serializer INSTANCE;"))
             #expect(generated.contains("public final kotlinx.serialization.descriptors.SerialDescriptor getDescriptor();"))
