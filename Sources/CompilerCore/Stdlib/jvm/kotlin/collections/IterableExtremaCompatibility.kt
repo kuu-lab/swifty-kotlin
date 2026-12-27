@@ -21,3 +21,9 @@ internal fun Iterable<Float>.legacyIterableMin(): Float = min()
 
 @kotlin.jvm.JvmName("min")
 internal fun <T : Comparable<T>> Iterable<T>.legacyIterableMin(): T = min()
+
+@kotlin.jvm.JvmName("maxBy")
+internal fun <T, R : Comparable<R>> Iterable<T>.legacyIterableMaxBy(selector: (T) -> R): T = maxBy(selector)
+
+@kotlin.jvm.JvmName("minBy")
+internal fun <T, R : Comparable<R>> Iterable<T>.legacyIterableMinBy(selector: (T) -> R): T = minBy(selector)
