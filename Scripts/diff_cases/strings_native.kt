@@ -4189,11 +4189,62 @@ private fun caseEdgeKotlinTextRemovePrefixSuffixCharSequenceEdgeCases() {
 
 fun String.findDelimiter(delimiter: String): Int = indexOf(delimiter)
 
+private class SequenceBoundaryText(
+    private val label: String,
+    private val value: String,
+    private val trace: StringBuilder,
+    private val mode: Int = 0
+) : CharSequence {
+    private var reads = 0
+    override val length: Int get() {
+        reads++
+        trace.append("$label.length$reads;")
+        if (mode == 1 && reads == 2) return 1
+        if (mode == 2 && reads == 2) error("length-stop")
+        return value.length
+    }
+    override fun get(index: Int): Char {
+        trace.append("$label.get$index;")
+        if (mode == 3) error("get-stop")
+        return value[index]
+    }
+    override fun subSequence(startIndex: Int, endIndex: Int): CharSequence =
+        value.subSequence(startIndex, endIndex)
+    override fun toString(): String = error("render-stop")
+}
+
 private fun caseEdgeKotlinTextStringSearchDefaultArgumentsAndImplicitReceiver() {
     println("hello".findDelimiter("ll"))
     println("hello".lastIndexOf('l'))
     println("hello".lastIndexOf('l', 2))
     println("hello".lastIndexOf('x'))
+
+    val trace = StringBuilder()
+    val text: CharSequence = SequenceBoundaryText("T", "Abc", trace)
+    val prefix: CharSequence = SequenceBoundaryText("P", "ab", trace)
+    println(text.startsWith(prefix, ignoreCase = true))
+    println(trace.toString())
+    trace.clear()
+    println(text.startsWith(prefix, startIndex = -1))
+    println(trace.toString())
+    trace.clear()
+    val empty: CharSequence = SequenceBoundaryText("E", "", trace)
+    println(text.startsWith(empty, startIndex = 3))
+    println(trace.toString())
+    trace.clear()
+    val suffix: CharSequence = SequenceBoundaryText("S", "bc", trace, 1)
+    println(text.endsWith(suffix))
+    println(trace.toString())
+    trace.clear()
+    val failingSuffix: CharSequence = SequenceBoundaryText("S", "bc", trace, 2)
+    try { println(text.endsWith(failingSuffix)) }
+    catch (e: IllegalStateException) { println(e.message) }
+    println(trace.toString())
+    trace.clear()
+    val failingText: CharSequence = SequenceBoundaryText("T", "abc", trace, 3)
+    try { println(failingText.startsWith(prefix, ignoreCase = true)) }
+    catch (e: IllegalStateException) { println(e.message) }
+    println(trace.toString())
 }
 
 fun findInParam(s: String): Int {
