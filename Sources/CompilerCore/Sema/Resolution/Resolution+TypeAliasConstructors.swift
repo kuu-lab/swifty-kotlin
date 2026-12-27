@@ -81,12 +81,7 @@ extension OverloadResolver {
         let originalVariables = types.makeTypeVarBySymbol(original.typeParameterSymbols)
         let ownerArguments: [TypeID?]
         if case let .classType(owner) = types.kind(of: alias.expandedType) {
-            ownerArguments = owner.args.map { argument in
-                switch argument {
-                case let .invariant(type), let .out(type), let .in(type): type
-                case .star: nil
-                }
-            }
+            ownerArguments = owner.args.map { $0.projectionComponents.type }
         } else {
             ownerArguments = []
         }

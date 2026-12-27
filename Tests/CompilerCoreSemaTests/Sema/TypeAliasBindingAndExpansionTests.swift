@@ -23,6 +23,36 @@ struct TypeAliasConstructorBindingTests {
         ])
     }
 
+    @Test
+    func bindingPlanKeepsProjectedOwnerSlotsAndStarHoles() {
+        let types = TypeSystem()
+        let owner = SymbolID(rawValue: 90)
+        let parameters = (91...95).map { SymbolID(rawValue: Int32($0)) }
+        let expanded = types.make(.classType(ClassType(
+            classSymbol: owner,
+            args: [.out(types.intType), .star, .in(types.stringType), .invariant(types.booleanType)]
+        )))
+        let original = FunctionSignature(
+            parameterTypes: [], returnType: expanded,
+            typeParameterSymbols: parameters, classTypeParameterCount: 4
+        )
+        let specialized = FunctionSignature(
+            parameterTypes: [], returnType: expanded,
+            typeParameterSymbols: [parameters[4]]
+        )
+        let args = OverloadResolver().typeAliasConstructorBindingArguments(
+            TypeAliasConstructorContext(typeParameterSymbols: [], expandedType: expanded),
+            original: original, specialized: specialized,
+            substitution: [TypeVarID(rawValue: 0): types.longType], types: types
+        )
+        #expect(args == [
+            TypeVarID(rawValue: 0): types.intType,
+            TypeVarID(rawValue: 2): types.stringType,
+            TypeVarID(rawValue: 3): types.booleanType,
+            TypeVarID(rawValue: 4): types.longType,
+        ])
+    }
+
     @Test(arguments: [false, true])
     func resolutionForwardsConstructorLocalArgument(starProjected: Bool) {
         let (ctx, symbols, types, interner) = makeSemaModule()
