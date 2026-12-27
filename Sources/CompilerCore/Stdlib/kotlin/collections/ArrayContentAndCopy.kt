@@ -330,14 +330,13 @@ public fun <T> Array<T>.copyOf(): Array<T> {
 
 public fun <T> Array<T>.copyOf(newSize: Int): Array<T?> {
     requireCopyOfSize(newSize)
-    val source = copyOf()
-    val size = source.size
+    val size = this.size
     @Suppress("UNCHECKED_CAST")
-    val result = arrayWithCopiedComponent(source, newSize) as Array<T>
+    val result = arrayWithCopiedComponent(this, newSize) as Array<T>
     val count = if (newSize < size) newSize else size
     var i = 0
     while (i < count) {
-        result[i] = source[i]
+        result[i] = this[i]
         i++
     }
     @Suppress("UNCHECKED_CAST")
