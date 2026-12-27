@@ -402,7 +402,7 @@ extension CollectionLiteralConstructionLoweringPass {
                 loweredBody.append(.call(
                     callee: lookup.kkTreeMapNewSortedMapName,
                     arguments: Array(arguments.suffix(1)), result: result,
-                    canThrow: false
+                    canThrow: true, thrownResult: thrownResult
                 ))
             }
             if let result {

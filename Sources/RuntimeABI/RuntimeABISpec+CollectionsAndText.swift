@@ -332,7 +332,7 @@ public extension RuntimeABISpec {
         collectionSortedABI.th("__kk_sorted_set_descending_iterator", "setRaw outThrown"),
         collectionSortedABI.nt("__kk_tree_map_new", "comparatorRaw"),
         collectionSortedABI.th("__kk_tree_map_new_map", "mapRaw"),
-        collectionSortedABI.th("__kk_tree_map_new_sorted_map", "mapRaw"),
+        collectionSortedABI.th("__kk_tree_map_new_sorted_map", "mapRaw outThrown"),
         collectionSortedABI.nt("__kk_tree_map_init", "mapRaw comparatorRaw"),
         collectionSortedABI.nt("__kk_sorted_map_comparator", "mapRaw"),
         collectionSortedABI.th("__kk_sorted_map_first_key", "mapRaw outThrown"),

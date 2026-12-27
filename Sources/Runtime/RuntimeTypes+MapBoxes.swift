@@ -27,6 +27,7 @@ final class RuntimeMapBox {
     private(set) var sorted: Bool
     private(set) var comparatorRaw: Int
     private(set) var invertCompare: Bool
+    private var cachedReverseComparatorRaw: Int?
     private(set) var isReadOnly = false
     private(set) var accessOrder = false
     private var directModCount: Int = 0
@@ -53,22 +54,35 @@ final class RuntimeMapBox {
         sorted = true
         self.comparatorRaw = comparatorRaw == runtimeNullSentinelInt ? 0 : comparatorRaw
         self.invertCompare = invertCompare
+        cachedReverseComparatorRaw = nil
+    }
+
+    /// Comparator for this map's iteration order. A same-order range view
+    /// shares its originating descending view's lazily created handle.
+    func exposedComparatorRaw() -> Int {
+        guard invertCompare else { return comparatorRaw }
+        var owner = self
+        while let parent = owner.backingMap,
+              parent.comparatorRaw == comparatorRaw, parent.invertCompare == invertCompare {
+            owner = parent
+        }
+        if let cached = owner.cachedReverseComparatorRaw { return cached }
+        let reversed = runtimeReverseComparatorRaw(comparatorRaw)
+        owner.cachedReverseComparatorRaw = reversed
+        return reversed
     }
 
     func sortedCompare(_ lhs: Int, _ rhs: Int) -> Int {
-        let base = comparatorRaw != 0
-            ? runtimeInvokeComparator(comparatorRaw, lhs, rhs)
-            : runtimeCompareValues(lhs, rhs)
-        return invertCompare ? -base : base
+        let (first, second) = invertCompare ? (rhs, lhs) : (lhs, rhs)
+        return runtimeInvokeComparator(comparatorRaw, first, second)
     }
 
     func sortedCompareChecked(_ lhs: Int, _ rhs: Int) throws -> Int {
         var thrown = 0
-        let base = comparatorRaw != 0
-            ? runtimeInvokeComparator(comparatorRaw, lhs, rhs, outThrown: &thrown)
-            : runtimeCompareValues(lhs, rhs, outThrown: &thrown)
+        let (first, second) = invertCompare ? (rhs, lhs) : (lhs, rhs)
+        let result = runtimeInvokeComparator(comparatorRaw, first, second, outThrown: &thrown)
         if thrown != 0 { throw RuntimeThrownHandle(thrown) }
-        return invertCompare ? -base : base
+        return result
     }
 
     private func sortedKeySearch(for rawKey: Int) -> (found: Bool, index: Int) {
@@ -357,6 +371,22 @@ final class RuntimeMapBox {
         return try entries.filter {
             try rangeView.contains($0.0.legacyRawValue, using: sortedCompareChecked)
         }
+    }
+
+    /// Populate an empty sorted root from already ordered key/value pairs.
+    /// Return true when handled, including an empty matching source. Taking a
+    /// single typed snapshot preserves alignment and avoids key re-comparison.
+    func copyMatchingSortedSource(_ source: RuntimeMapBox) throws -> Bool {
+        guard sorted, source.sorted, keyStorage.isEmpty, valueStorage.isEmpty,
+              backingMap == nil, !isReadOnly, !usesReferenceEquality, !source.usesReferenceEquality,
+              exposedComparatorRaw() == source.exposedComparatorRaw() else { return false }
+        let entries = try source.navigationEntries()
+        if !entries.isEmpty {
+            keyStorage = entries.map { $0.0 }
+            valueStorage = entries.map { $0.1 }
+            directModCount += 1
+        }
+        return true
     }
 
     /// Poll a sorted endpoint by its already-resolved storage index. Searching
@@ -681,7 +711,7 @@ extension RuntimeMapBox: RuntimeChildReferenceProviding {
         var current = self
         while true {
             let metadata: [Int?] = [
-                current.comparatorRaw, current.defaultValueFnPtr, current.defaultValueClosureRaw,
+                current.comparatorRaw, current.cachedReverseComparatorRaw, current.defaultValueFnPtr, current.defaultValueClosureRaw,
                 current.rangeView?.lowerBoundRaw, current.rangeView?.upperBoundRaw,
                 current.rangeBounds?.lowerBoundRaw, current.rangeBounds?.upperBoundRaw,
             ]
