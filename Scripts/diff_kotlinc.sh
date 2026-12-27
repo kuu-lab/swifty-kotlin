@@ -876,8 +876,14 @@ run_case() {
     local ref_main
     ref_main="$(main_class "$ref_jar")"
     if [[ -z "$ref_main" ]]; then echo "FAIL $file (kotlinc jar has no Main-Class)"; return 1; fi
-    run_with_timeout "$RUN_TIMEOUT" "$JAVA_BIN" -cp "$ref_jar${KOTLINC_CLASSPATH:+:$KOTLINC_CLASSPATH}" "$ref_main" \
-      >"$dir/reference.stdout" 2>"$dir/reference.err" || ref_run=$?
+    if {
+      run_with_timeout "$RUN_TIMEOUT" "$JAVA_BIN" -cp "$ref_jar${KOTLINC_CLASSPATH:+:$KOTLINC_CLASSPATH}" "$ref_main" || ref_run=$?
+    } >"$dir/reference.stdout" 2>"$dir/reference.err"; then
+      :
+    else
+      echo "FAIL $file (could not open reference runtime logs)"
+      return 1
+    fi
     if [[ -n "$oracle_key" && $ref_run -eq 0 ]] &&
        { [[ $expect_stderr_empty -eq 0 ]] || [[ ! -s "$dir/reference.err" ]]; }; then
       # Recheck exact source/toolchain identity after a cold run. Do not
@@ -896,7 +902,15 @@ run_case() {
         run_with_timeout "$COMPILE_TIMEOUT" "$KSWIFTC" "${NATIVE_STDLIB_ARGS[@]}" "${CANDIDATE_FLAGS[@]}" "$file" -o "$candidate_out" \
           >"$dir/candidate-compile.out" 2>"$dir/candidate-compile.err" || candidate_compile=$?
       fi
-      if [[ $candidate_compile -eq 0 ]]; then run_with_timeout "$RUN_TIMEOUT" "$candidate_out" >"$dir/candidate.stdout" 2>"$dir/candidate.err" || candidate_run=$?; fi
+      if [[ $candidate_compile -eq 0 ]]; then
+        if { run_with_timeout "$RUN_TIMEOUT" "$candidate_out" || candidate_run=$?; } \
+          >"$dir/candidate.stdout" 2>"$dir/candidate.err"; then
+          :
+        else
+          echo "FAIL $file (could not open candidate runtime logs)"
+          return 1
+        fi
+      fi
       ;;
     jvm)
       candidate_out="$dir/candidate.jar"
@@ -906,7 +920,15 @@ run_case() {
         local candidate_main
         candidate_main="$(main_class "$candidate_out")"
         if [[ -z "$candidate_main" ]]; then candidate_compile=1; echo "Candidate JVM jar has no Main-Class" >"$dir/candidate.err"
-        else run_with_timeout "$RUN_TIMEOUT" "$JAVA_BIN" -Xverify:all -cp "$candidate_out:$JVM_STDLIB" "$candidate_main" >"$dir/candidate.stdout" 2>"$dir/candidate.err" || candidate_run=$?; fi
+        else
+          if { run_with_timeout "$RUN_TIMEOUT" "$JAVA_BIN" -Xverify:all -cp "$candidate_out:$JVM_STDLIB" "$candidate_main" || candidate_run=$?; } \
+            >"$dir/candidate.stdout" 2>"$dir/candidate.err"; then
+            :
+          else
+            echo "FAIL $file (could not open candidate runtime logs)"
+            return 1
+          fi
+        fi
       fi
       ;;
     wasm)
@@ -930,8 +952,18 @@ run_case() {
           printf '%s\n' "$stub_diagnostics"
           return 1
         fi
-        if [[ "$DIFF_ENGINE" == node ]]; then run_with_timeout "$RUN_TIMEOUT" "${NODE_BIN:-node}" "$SCRIPT_DIR/wasi_node_runner.mjs" "$candidate_out" >"$dir/candidate.stdout" 2>"$dir/candidate.err" || candidate_run=$?
-        else run_with_timeout "$RUN_TIMEOUT" "${WASMTIME_BIN:-wasmtime}" run "$candidate_out" >"$dir/candidate.stdout" 2>"$dir/candidate.err" || candidate_run=$?; fi
+        if {
+          if [[ "$DIFF_ENGINE" == node ]]; then
+            run_with_timeout "$RUN_TIMEOUT" "${NODE_BIN:-node}" "$SCRIPT_DIR/wasi_node_runner.mjs" "$candidate_out" || candidate_run=$?
+          else
+            run_with_timeout "$RUN_TIMEOUT" "${WASMTIME_BIN:-wasmtime}" run "$candidate_out" || candidate_run=$?
+          fi
+        } >"$dir/candidate.stdout" 2>"$dir/candidate.err"; then
+          :
+        else
+          echo "FAIL $file (could not open candidate runtime logs)"
+          return 1
+        fi
       fi
       ;;
   esac
