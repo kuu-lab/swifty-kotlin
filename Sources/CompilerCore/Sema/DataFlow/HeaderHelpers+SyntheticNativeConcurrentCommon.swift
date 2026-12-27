@@ -5,10 +5,8 @@ extension DataFlowSemaPhase {
         ownerSymbol: SymbolID,
         ownerType: TypeID,
         name: String,
-        externalLinkName: String? = nil,
         returnType: TypeID,
         parameters: [(name: String, type: TypeID)],
-        defaultValues: [Bool],
         typeParameterSymbols: [SymbolID] = [],
         classTypeParameterCount: Int = 0,
         flags: SymbolFlags = [.synthetic],
@@ -23,10 +21,8 @@ extension DataFlowSemaPhase {
                 ownerSymbol: ownerSymbol,
                 ownerType: ownerType,
                 name: name,
-                externalLinkName: externalLinkName,
                 returnType: returnType,
                 parameters: parameters,
-                defaultValues: defaultValues,
                 typeParameterSymbols: typeParameterSymbols,
                 classTypeParameterCount: classTypeParameterCount,
                 flags: flags,
@@ -50,9 +46,6 @@ extension DataFlowSemaPhase {
             flags: flags
         )
         symbols.setParentSymbol(ownerSymbol, for: memberSymbol)
-        if let externalLinkName {
-            symbols.setExternalLinkName(externalLinkName, for: memberSymbol)
-        }
 
         var valueParameterSymbols: [SymbolID] = []
         for parameter in parameters {
@@ -70,9 +63,7 @@ extension DataFlowSemaPhase {
             valueParameterSymbols.append(paramSymbol)
         }
 
-        let defaults = defaultValues.isEmpty
-            ? Array(repeating: false, count: parameters.count)
-            : defaultValues
+        let defaults = Array(repeating: false, count: parameters.count)
         let varargs = Array(repeating: false, count: parameters.count)
 
         symbols.setFunctionSignature(
