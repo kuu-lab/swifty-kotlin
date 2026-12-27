@@ -772,20 +772,12 @@ extension LeanParser {
 
 extension LeanParser {
     private static let delegateSemicolonSpanEntry = featureSymbol(
-        "kswiftk_lean_parser_delegate_semicolon_span", as: DelegateSemicolonSpan.self
+        "kswiftk_lean_parser_delegate_semicolon_span", as: SemicolonSpan.self
     )
 
-    private typealias DelegateSemicolonSpan = @convention(c) (
+    private typealias SemicolonSpan = @convention(c) (
         UnsafeMutableRawPointer, ReadToken, Int, Int
     ) -> UInt64
-
-    private static let readDelegateSemicolonToken: ReadToken = { state, index in
-        let reader = state.assumingMemoryBound(to: UnsafeBufferPointer<Token>.self).pointee
-        guard index >= 0, index < reader.count else {
-            return TokenCode.eof.rawValue
-        }
-        return tokenCode(reader[index].kind).rawValue
-    }
 
     /// Removes entry-level semicolons from a delegate expression while keeping
     /// semicolons that belong to nested groups or delegate bodies. Each span
@@ -795,7 +787,14 @@ extension LeanParser {
         _ tokens: ArraySlice<Token>, diagnostics: DiagnosticEngine?
     ) -> [Token]? {
         guard !tokens.isEmpty else { return [] }
-        guard let spanCall = delegateSemicolonSpanEntry else {
+        return dropSemicolons(tokens, span: delegateSemicolonSpanEntry, requireSemicolon: false, diagnostics: diagnostics)
+    }
+
+    private static func dropSemicolons(
+        _ tokens: ArraySlice<Token>, span: SemicolonSpan?, requireSemicolon: Bool,
+        diagnostics: DiagnosticEngine?
+    ) -> [Token]? {
+        guard let spanCall = span else {
             reportUnavailable(diagnostics, at: tokens.first?.range)
             return nil
         }
@@ -806,11 +805,12 @@ extension LeanParser {
                 var offset = 0
                 while offset < buffer.count {
                     let result = spanCall(
-                        UnsafeMutableRawPointer(mutating: state), readDelegateSemicolonToken,
+                        UnsafeMutableRawPointer(mutating: state), readBalancedDelimiterToken,
                         buffer.count, offset
                     )
                     guard result > 0, let end = Int(exactly: result - 1),
-                          end >= offset, end <= buffer.count
+                          end >= offset, end <= buffer.count,
+                          !requireSemicolon || end == buffer.count || buffer[end].kind == .symbol(.semicolon)
                     else {
                         reportUnavailable(diagnostics, at: buffer[offset].range)
                         return nil
@@ -1310,20 +1310,8 @@ extension LeanParser {
 
 extension LeanParser {
     private static let topLevelSemicolonSpanEntry = featureSymbol(
-        "kswiftk_lean_parser_top_level_semicolon_span", as: TopLevelSemicolonSpan.self
+        "kswiftk_lean_parser_top_level_semicolon_span", as: SemicolonSpan.self
     )
-
-    private typealias TopLevelSemicolonSpan = @convention(c) (
-        UnsafeMutableRawPointer, ReadToken, Int, Int
-    ) -> UInt64
-
-    private static let readTopLevelSemicolonToken: ReadToken = { state, index in
-        let reader = state.assumingMemoryBound(to: UnsafeBufferPointer<Token>.self).pointee
-        guard index >= 0, index < reader.count else {
-            return TokenCode.eof.rawValue
-        }
-        return tokenCode(reader[index].kind).rawValue
-    }
 
     /// Removes semicolons at brace depth zero one span at a time, keeping
     /// semicolons inside braces. Mirrors the legacy brace-depth filter.
@@ -1332,34 +1320,7 @@ extension LeanParser {
         _ tokens: ArraySlice<Token>, diagnostics: DiagnosticEngine?
     ) -> [Token]? {
         guard !tokens.isEmpty else { return [] }
-        guard let spanCall = topLevelSemicolonSpanEntry else {
-            reportUnavailable(diagnostics, at: tokens.first?.range)
-            return nil
-        }
-        return tokens.withUnsafeBufferPointer { buffer in
-            withUnsafePointer(to: buffer) { state in
-                var retained: [Token] = []
-                retained.reserveCapacity(buffer.count)
-                var offset = 0
-                while offset < buffer.count {
-                    let result = spanCall(
-                        UnsafeMutableRawPointer(mutating: state), readTopLevelSemicolonToken,
-                        buffer.count, offset
-                    )
-                    guard result > 0, let end = Int(exactly: result - 1),
-                          end >= offset, end <= buffer.count,
-                          end == buffer.count || buffer[end].kind == .symbol(.semicolon)
-                    else {
-                        reportUnavailable(diagnostics, at: buffer[offset].range)
-                        return nil
-                    }
-                    retained.append(contentsOf: buffer[offset..<end])
-                    if end == buffer.count { break }
-                    offset = end + 1
-                }
-                return retained
-            }
-        }
+        return dropSemicolons(tokens, span: topLevelSemicolonSpanEntry, requireSemicolon: true, diagnostics: diagnostics)
     }
 }
 
