@@ -7,7 +7,7 @@ public inline fun <T, R> List<T>.map(transform: (T) -> R): List<R> {
     return result
 }
 
-public fun <T, R, C : MutableCollection<R>> List<T>.mapTo(destination: C, transform: (T) -> R): C {
+public inline fun <T, R, C : MutableCollection<R>> List<T>.mapTo(destination: C, transform: (T) -> R): C {
     for (element in this) destination.add(transform(element))
     return destination
 }
@@ -19,7 +19,7 @@ public inline fun <T, R> List<T>.mapIndexed(transform: (Int, T) -> R): List<R> {
     return result
 }
 
-public fun <T, R, C : MutableCollection<R>> List<T>.mapIndexedTo(destination: C, transform: (Int, T) -> R): C {
+public inline fun <T, R, C : MutableCollection<R>> List<T>.mapIndexedTo(destination: C, transform: (Int, T) -> R): C {
     var index = 0
     for (element in this) {
         val i = checkIndexOverflow(index)
