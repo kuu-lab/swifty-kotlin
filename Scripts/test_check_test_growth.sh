@@ -1,6 +1,59 @@
 #!/usr/bin/env bash
 set -euo pipefail
 scripts="$(cd "$(dirname "$0")" && pwd)"
+# Preserve Python's splitlines semantics across chunk boundaries and keep
+# both diff consumers from retaining the full line list on a large diff.
+python3 -B - "$scripts" <<'PYTEST'
+import random
+import sys
+import tracemalloc
+from itertools import zip_longest
+
+sys.path.insert(0, sys.argv[1])
+import check_test_growth as growth
+
+split = getattr(growth, "diff_lines", lambda text: text.splitlines())
+separators = ("\n", "\r", "\r\n", "\v", "\f", "\x1c", "\x1d", "\x1e",
+              "\x85", "\u2028", "\u2029")
+for text in ("", "plain", "\n", "\r\n", "\n\n", "a" * 300000):
+    assert list(split(text)) == text.splitlines()
+for sep in separators + ("\x00", "\x1f", "π", "😀"):
+    for prefix in (65534, 65535, 65536, 65537):
+        for end in ("", "\r\n", "tail"):
+            text = "x" * prefix + sep + "\r\n" + sep + end
+            assert list(split(text)) == text.splitlines(), (repr(sep), prefix, end)
+# Also cross several chunks with mixed separators and repeated empty lines.
+rng = random.Random(59)
+for _ in range(20):
+    text = "".join(rng.choices(separators + ("π", "a", "😀"), k=100000))
+    assert list(split(text)) == text.splitlines()
+class CustomDiff(str):
+    def splitlines(self):
+        return ["custom splitlines"]
+assert list(split(CustomDiff("ignored"))) == ["custom splitlines"]
+
+path = "Tests/CompilerBackendTests/Domain.swift"
+diff = (f"diff --git a/{path} b/{path}\n--- /dev/null\n+++ b/{path}\n@@ -0,0 +1,100000 @@\n"
+        + "+let x = 42; ordinary source line\n" * 100000
+        + "diff --git a/Scripts/diff_cases/new.kt b/Scripts/diff_cases/new.kt\r\n"
+          "new file mode 100644\r\n+++ b/Scripts/diff_cases/new.kt\r\n")
+# A str subclass uses full splitlines, giving the exact pre-chunk parser oracle.
+class FullSplitDiff(str):
+    pass
+assert all(left == right for left, right in zip_longest(
+    growth.changed_lines(diff), growth.changed_lines(FullSplitDiff(diff)), fillvalue=object()))
+assert list(growth.new_diff_case_paths(diff)) == list(growth.new_diff_case_paths(FullSplitDiff(diff))) == ["Scripts/diff_cases/new.kt"]
+
+for iterator, expected in ((growth.changed_lines, 100000), (growth.new_diff_case_paths, 1)):
+    tracemalloc.start()
+    count = sum(1 for _ in iterator(diff))
+    _, peak = tracemalloc.get_traced_memory()
+    tracemalloc.stop()
+    assert count == expected, count
+    assert peak < 2 * 1024 * 1024, peak
+print("PASS bounded diff line chunks preserve splitlines and both consumers")
+PYTEST
+
 repo="$(mktemp -d)"
 trap 'rm -rf "$repo"' EXIT
 cd "$repo"
