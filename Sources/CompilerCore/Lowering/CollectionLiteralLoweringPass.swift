@@ -641,15 +641,6 @@ extension CollectionLiteralLoweringSupport {
         {
             return
         }
-        guard let sema,
-              let typeID = module.arena.exprType(expr)
-        else {
-            return
-        }
-        let nonNullType = sema.types.makeNonNullable(typeID)
-        guard let (_, symbol) = resolveClassTypeSymbol(nonNullType, sema: sema) else {
-            return
-        }
         // Route every tracked kind through `Classification.init(_:)` (via
         // `state.tag`) instead of a hand-written switch that inserts into a
         // raw set here: a second, independent mapping is how `.sequence`'s
@@ -658,7 +649,9 @@ extension CollectionLiteralLoweringSupport {
         // Sequence case below started returning non-nil again
         // (RF-LOWER-STATE-009). `seedCollectionExprIDsFromStaticTypes` in
         // +PreScan.swift already goes through `state.tag` for this reason.
-        guard let trackedKind = trackedStaticTypeKind(of: symbol, lookup: lookup) else {
+        guard let trackedKind = trackedStaticTypeKind(
+            of: expr, module: module, sema: sema, lookup: lookup
+        ) else {
             return
         }
         state.tag(expr, as: trackedKind)
@@ -731,48 +724,41 @@ extension CollectionVirtualCallRewriteLoweringPass {
         state: CollectionRewriteState,
         loweredBody: inout KIRLoweringEmitContext
     ) -> Bool {
+        let runtimeCallee: InternedString
         if callee == lookup.sizeName || callee == lookup.countName, arguments.isEmpty {
             if state.contains(.list, receiver) {
-                loweredBody.append(.call(callee: lookup.kkListSizeName, arguments: [receiver], result: result, canThrow: false))
-                return true
+                runtimeCallee = lookup.kkListSizeName
+            } else if state.contains(.set, receiver) {
+                runtimeCallee = lookup.kkSetSizeName
+            } else if state.contains(.map, receiver) {
+                runtimeCallee = lookup.kkMapSizeName
+            } else if state.contains(.array, receiver) {
+                runtimeCallee = lookup.kkArraySizeName
+            } else {
+                return false
             }
-            if state.contains(.set, receiver) {
-                loweredBody.append(.call(callee: lookup.kkSetSizeName, arguments: [receiver], result: result, canThrow: false))
-                return true
-            }
-            if state.contains(.map, receiver) {
-                loweredBody.append(.call(callee: lookup.kkMapSizeName, arguments: [receiver], result: result, canThrow: false))
-                return true
-            }
-            if state.contains(.array, receiver) {
-                loweredBody.append(.call(callee: lookup.kkArraySizeName, arguments: [receiver], result: result, canThrow: false))
-                return true
-            }
-        }
-
-        if callee == lookup.containsName, arguments.count == 1 {
-            if state.contains(.set, receiver) {
-                loweredBody.append(.call(callee: lookup.kkSetContainsName, arguments: [receiver] + arguments, result: result, canThrow: false))
-                return true
-            }
-        }
-
-        if callee == lookup.isEmptyName, arguments.isEmpty {
+        } else if callee == lookup.containsName, arguments.count == 1,
+                  state.contains(.set, receiver) {
+            runtimeCallee = lookup.kkSetContainsName
+        } else if callee == lookup.isEmptyName, arguments.isEmpty {
             if state.contains(.list, receiver) {
-                loweredBody.append(.call(callee: lookup.kkListIsEmptyName, arguments: [receiver], result: result, canThrow: false))
-                return true
+                runtimeCallee = lookup.kkListIsEmptyName
+            } else if state.contains(.set, receiver) {
+                runtimeCallee = lookup.kkSetIsEmptyName
+            } else if state.contains(.map, receiver) {
+                runtimeCallee = lookup.kkMapIsEmptyName
+            } else {
+                return false
             }
-            if state.contains(.set, receiver) {
-                loweredBody.append(.call(callee: lookup.kkSetIsEmptyName, arguments: [receiver], result: result, canThrow: false))
-                return true
-            }
-            if state.contains(.map, receiver) {
-                loweredBody.append(.call(callee: lookup.kkMapIsEmptyName, arguments: [receiver], result: result, canThrow: false))
-                return true
-            }
+        } else {
+            return false
         }
 
-        return false
+        let runtimeArguments = arguments.isEmpty ? [receiver] : [receiver] + arguments
+        loweredBody.append(.call(
+            callee: runtimeCallee, arguments: runtimeArguments, result: result, canThrow: false
+        ))
+        return true
     }
 }
 
