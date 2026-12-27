@@ -55,7 +55,7 @@ bash "$app/build.sh" --offline  # 2 回目以降はキャッシュだけで解�
   `dependencyManagement`）を読む。バージョン競合は Gradle と同じく最も新しい
   ものを選び、`dependencyConstraints` もグラフ内のモジュールに適用する。
 - **リポジトリ**: 既定は Google Maven → Maven Central。`--maven-repository <url>`
-  で置き換えられる（`file://` 可）。ダウンロードは `.sha1` で検証し、
+  で置き換えられる（HTTPS のみ。平文 HTTP・ローカル `file://` は CLI から利用不可）。ダウンロードは `.sha1` で検証し、
   `~/.kswiftk/maven`（`--maven-cache` / `KSWIFTK_MAVEN_CACHE`）にキャッシュする。
   キャッシュはリポジトリの一覧と検索順ごとに分かれる。`--offline` は同じ設定で
   取得済みのキャッシュを使う。更新後の初回はオンラインで依存を取得し、

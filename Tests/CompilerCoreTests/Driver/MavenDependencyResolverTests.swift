@@ -21,7 +21,8 @@ struct MavenDependencyResolverTests {
 
         func resolve(_ roots: [String], offline: Bool = false) throws -> [String] {
             let repositories = MavenRepositorySet(
-                repositories: [root.absoluteString], cacheDirectory: cache.path, offline: offline
+                repositories: [root.absoluteString], cacheDirectory: cache.path, offline: offline,
+                allowLocalRepositories: true
             )
             return try MavenDependencyResolver(repositories: repositories)
                 .resolve(roots.map { try #require(MavenCoordinate(parsing: $0)) })
@@ -404,7 +405,8 @@ struct MavenDependencyResolverTests {
             try repo.publish("g:evil:1", files: [".module": try module("g:evil:1", file: ".jar", dependencies: [("../../g:escape", "1")])])
             #expect(isInvalidCoordinate { _ = try repo.resolve(["g:evil:1"]) })
             let resolver = MavenDependencyResolver(repositories: MavenRepositorySet(
-                repositories: [repo.root.absoluteString], cacheDirectory: repo.cache.path, offline: false
+                repositories: [repo.root.absoluteString], cacheDirectory: repo.cache.path, offline: false,
+                allowLocalRepositories: true
             ))
             let escaping = MavenCoordinate(module: MavenModuleID(group: "g", artifact: "x"), version: "../../1")
             #expect(isInvalidCoordinate { _ = try resolver.resolve([escaping]) })

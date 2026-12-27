@@ -202,6 +202,7 @@ struct CLIParserTests {
         #expect(options.android.dependencies == ["androidx.core:core:1.13.1", "androidx.activity:activity:1.9.3"])
         #expect(options.android.libraries == ["libs/local.aar"])
         #expect(options.android.mavenRepositories == ["file:///repo"])
+        #expect(!options.android.allowLocalMavenRepositories)
         #expect(options.android.mavenCachePath == "cache")
         #expect(options.android.offline)
         #expect(options.android.namespace == "org.example")

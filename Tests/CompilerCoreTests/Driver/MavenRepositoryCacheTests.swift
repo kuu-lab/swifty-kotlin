@@ -9,6 +9,75 @@ import Testing
 @Suite
 struct MavenRepositoryCacheTests {
     @Test
+    func defaultRepositoryPolicyRejectsNonHTTPSBeforeCacheLookup() throws {
+        try withRepositories { first, _, cache in
+            let coordinate = try #require(MavenCoordinate(parsing: "example:library:1"))
+            try publish("fixture", at: first, coordinate: coordinate, suffix: ".jar")
+            let fixture = MavenRepositorySet(
+                repositories: [first.absoluteString], cacheDirectory: cache.path, offline: false,
+                allowLocalRepositories: true
+            )
+            #expect(try contents(of: fixture, coordinate: coordinate, suffix: ".jar") == "fixture")
+
+            // Even a populated local-fixture cache does not authorize a file
+            // repository supplied without the internal opt-in.
+            for offline in [false, true] {
+                for repository in [first.absoluteString, "http://fixture.invalid", "ftp://fixture.invalid"] {
+                    let denied = MavenRepositorySet(
+                        repositories: [repository], cacheDirectory: cache.path, offline: offline
+                    )
+                    do {
+                        _ = try denied.require(coordinate, suffix: ".jar")
+                        Issue.record("Expected a non-HTTPS repository to fail before cache access")
+                    } catch let MavenResolutionError.download(_, detail) {
+                        #expect(detail == "Maven repositories must use HTTPS")
+                    }
+                }
+            }
+            let allowedOffline = MavenRepositorySet(
+                repositories: [first.absoluteString], cacheDirectory: cache.path, offline: true,
+                allowLocalRepositories: true
+            )
+            #expect(try contents(of: allowedOffline, coordinate: coordinate, suffix: ".jar") == "fixture")
+
+            let remoteOffline = MavenRepositorySet(
+                repositories: ["https://fixture.invalid"], cacheDirectory: cache.path, offline: true
+            )
+            do {
+                _ = try remoteOffline.require(coordinate, suffix: ".jar")
+                Issue.record("Expected valid HTTPS cache miss in offline mode")
+            } catch MavenResolutionError.offline {}
+        }
+    }
+
+    @Test
+    func boundedTransportRejectsInsecureInitialRequests() throws {
+        for address in ["http://fixture.invalid/artifact", "file:///tmp/artifact", "maven-fixture://transport/exact"] {
+            let url = try #require(URL(string: address))
+            do {
+                _ = try MavenRepositorySet.downloadHTTP(
+                    URLRequest(url: url), address: address, configuration: .ephemeral, maximumBytes: 5
+                )
+                Issue.record("Expected transport to reject a non-HTTPS request before opening a session")
+            } catch let MavenResolutionError.download(_, detail) {
+                #expect(detail == "Maven repositories must use HTTPS")
+            }
+        }
+    }
+
+    @Test
+    func redirectPolicyAllowsOnlyHTTPSWithAHost() {
+        for address in ["https://fixture.invalid/artifact", "HTTPS://fixture.invalid/artifact"] {
+            #expect(MavenRepositorySet.isHTTPSRepositoryURL(URL(string: address)))
+        }
+        for address in ["http://fixture.invalid/artifact", "file:///tmp/artifact", "ftp://fixture.invalid",
+                        "https:relative", "/artifact", "maven-fixture://transport/exact"] {
+            #expect(!MavenRepositorySet.isHTTPSRepositoryURL(URL(string: address)))
+        }
+        #expect(!MavenRepositorySet.isHTTPSRepositoryURL(nil))
+    }
+
+    @Test
     func cachedArtifactsRespectRepositoryOrderAndOfflineMode() throws {
         try withRepositories { first, second, cache in
             let coordinate = try #require(MavenCoordinate(parsing: "example:library:1"))
@@ -17,19 +86,19 @@ struct MavenRepositoryCacheTests {
 
             let firstOrder = [first.absoluteString, second.absoluteString]
             let secondOrder = Array(firstOrder.reversed())
-            let firstOrigin = MavenRepositorySet(repositories: firstOrder, cacheDirectory: cache.path, offline: false)
+            let firstOrigin = MavenRepositorySet(repositories: firstOrder, cacheDirectory: cache.path, offline: false, allowLocalRepositories: true)
             let secondOriginOffline = MavenRepositorySet(
-                repositories: secondOrder, cacheDirectory: cache.path, offline: true
+                repositories: secondOrder, cacheDirectory: cache.path, offline: true, allowLocalRepositories: true
             )
             #expect(try contents(of: firstOrigin, coordinate: coordinate, suffix: ".jar") == "first")
             #expect(throws: MavenResolutionError.self) { try secondOriginOffline.require(coordinate, suffix: ".jar") }
 
-            let secondOrigin = MavenRepositorySet(repositories: secondOrder, cacheDirectory: cache.path, offline: false)
+            let secondOrigin = MavenRepositorySet(repositories: secondOrder, cacheDirectory: cache.path, offline: false, allowLocalRepositories: true)
             #expect(try contents(of: secondOrigin, coordinate: coordinate, suffix: ".jar") == "second")
             #expect(try contents(of: secondOriginOffline, coordinate: coordinate, suffix: ".jar") == "second")
 
             let firstOriginOffline = MavenRepositorySet(
-                repositories: firstOrder.map { String($0.dropLast()) }, cacheDirectory: cache.path, offline: true
+                repositories: firstOrder.map { String($0.dropLast()) }, cacheDirectory: cache.path, offline: true, allowLocalRepositories: true
             )
             #expect(try contents(of: firstOriginOffline, coordinate: coordinate, suffix: ".jar") == "first")
         }
@@ -42,16 +111,16 @@ struct MavenRepositoryCacheTests {
             try publish("metadata", at: second, coordinate: coordinate, suffix: ".module")
 
             let firstOrigin = MavenRepositorySet(
-                repositories: [first.absoluteString], cacheDirectory: cache.path, offline: false
+                repositories: [first.absoluteString], cacheDirectory: cache.path, offline: false, allowLocalRepositories: true
             )
             #expect(try firstOrigin.fetch(coordinate, suffix: ".module") == nil)
             let firstOriginOffline = MavenRepositorySet(
-                repositories: [first.absoluteString], cacheDirectory: cache.path, offline: true
+                repositories: [first.absoluteString], cacheDirectory: cache.path, offline: true, allowLocalRepositories: true
             )
             #expect(try firstOriginOffline.fetch(coordinate, suffix: ".module") == nil)
 
             let secondOrigin = MavenRepositorySet(
-                repositories: [second.absoluteString], cacheDirectory: cache.path, offline: false
+                repositories: [second.absoluteString], cacheDirectory: cache.path, offline: false, allowLocalRepositories: true
             )
             #expect(try contents(of: secondOrigin, coordinate: coordinate, suffix: ".module") == "metadata")
         }
@@ -64,9 +133,9 @@ struct MavenRepositoryCacheTests {
             try publish("legacy", at: cache, coordinate: coordinate, suffix: ".jar")
             try publish("current", at: first, coordinate: coordinate, suffix: ".jar")
 
-            let offline = MavenRepositorySet(repositories: [first.absoluteString], cacheDirectory: cache.path, offline: true)
+            let offline = MavenRepositorySet(repositories: [first.absoluteString], cacheDirectory: cache.path, offline: true, allowLocalRepositories: true)
             #expect(throws: MavenResolutionError.self) { try offline.require(coordinate, suffix: ".jar") }
-            let online = MavenRepositorySet(repositories: [first.absoluteString], cacheDirectory: cache.path, offline: false)
+            let online = MavenRepositorySet(repositories: [first.absoluteString], cacheDirectory: cache.path, offline: false, allowLocalRepositories: true)
             #expect(try contents(of: online, coordinate: coordinate, suffix: ".jar") == "current")
             #expect(try contents(of: offline, coordinate: coordinate, suffix: ".jar") == "current")
         }
@@ -110,8 +179,8 @@ extension MavenRepositoryCacheTests {
         try withRepositories { first, second, cache in
             let coordinate = try #require(MavenCoordinate(parsing: "example:library:1"))
             let repositories = [first.absoluteString, second.absoluteString]
-            let online = MavenRepositorySet(repositories: repositories, cacheDirectory: cache.path, offline: false)
-            let offline = MavenRepositorySet(repositories: repositories, cacheDirectory: cache.path, offline: true)
+            let online = MavenRepositorySet(repositories: repositories, cacheDirectory: cache.path, offline: false, allowLocalRepositories: true)
+            let offline = MavenRepositorySet(repositories: repositories, cacheDirectory: cache.path, offline: true, allowLocalRepositories: true)
             try publish("metadata", at: second, coordinate: coordinate, suffix: ".module")
 
             do {
@@ -134,8 +203,8 @@ extension MavenRepositoryCacheTests {
         try withRepositories { first, second, cache in
             let coordinate = try #require(MavenCoordinate(parsing: "example:library:1"))
             let repositories = [first.absoluteString, second.absoluteString]
-            let online = MavenRepositorySet(repositories: repositories, cacheDirectory: cache.path, offline: false)
-            let offline = MavenRepositorySet(repositories: repositories, cacheDirectory: cache.path, offline: true)
+            let online = MavenRepositorySet(repositories: repositories, cacheDirectory: cache.path, offline: false, allowLocalRepositories: true)
+            let offline = MavenRepositorySet(repositories: repositories, cacheDirectory: cache.path, offline: true, allowLocalRepositories: true)
 
             #expect(try online.fetch(coordinate, suffix: ".module") == nil)
             #expect(try offline.fetch(coordinate, suffix: ".module") == nil)
@@ -165,8 +234,8 @@ extension MavenRepositoryCacheTests {
         try withRepositories { _, second, cache in
             let coordinate = try #require(MavenCoordinate(parsing: "example:library:1"))
             let repositories = ["file:relative", second.absoluteString]
-            let online = MavenRepositorySet(repositories: repositories, cacheDirectory: cache.path, offline: false)
-            let offline = MavenRepositorySet(repositories: repositories, cacheDirectory: cache.path, offline: true)
+            let online = MavenRepositorySet(repositories: repositories, cacheDirectory: cache.path, offline: false, allowLocalRepositories: true)
+            let offline = MavenRepositorySet(repositories: repositories, cacheDirectory: cache.path, offline: true, allowLocalRepositories: true)
             try publish("metadata", at: second, coordinate: coordinate, suffix: ".module")
 
             do {
@@ -196,7 +265,7 @@ extension MavenRepositoryCacheTests {
         configuration.timeoutIntervalForResource = 5
         return try MavenRepositorySet.downloadHTTP(
             URLRequest(url: url, timeoutInterval: 5), address: address,
-            configuration: configuration, maximumBytes: 5
+            configuration: configuration, maximumBytes: 5, allowFixtureTransport: true
         )
     }
 
