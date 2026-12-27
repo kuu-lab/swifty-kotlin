@@ -25,7 +25,8 @@ if ! command -v sha256sum >/dev/null 2>&1; then
   exit 1
 fi
 
-actual_sha256="$(sha256sum "$archive_path" | awk '{print $1}')"
+# Hash the archive bytes via stdin; sha256sum may escape filename records.
+actual_sha256="$(sha256sum < "$archive_path" | awk '{print $1}')"
 if [[ "$actual_sha256" != "$expected_sha256" ]]; then
   echo "Kotlin compiler archive checksum mismatch" >&2
   echo "Expected: $expected_sha256" >&2
