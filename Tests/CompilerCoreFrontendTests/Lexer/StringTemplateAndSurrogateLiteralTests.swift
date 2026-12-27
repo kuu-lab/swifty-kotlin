@@ -20,8 +20,8 @@ struct MultiDollarStringLexerTests {
             #expect(result.literalDollars == literal)
             #expect(result.consumedLength == consumed)
         }
-        #expect(LeanParser.multiDollarInterpolation(requiredWidth: -1, consecutiveDollars: 4, followingByteKind: 0) == nil)
-        #expect(LeanParser.multiDollarInterpolation(requiredWidth: 2, consecutiveDollars: -1, followingByteKind: 0) == nil)
+        #expect([(-1, 4), (2, -1), (1, Int.max)].allSatisfy { LeanParser.multiDollarInterpolation(requiredWidth: $0.0, consecutiveDollars: $0.1, followingByteKind: 0) == nil })
+        #expect(LeanParser.multiDollarInterpolation(requiredWidth: 1, consecutiveDollars: Int.max - 1, followingByteKind: 0)?.consumedLength == Int.max)
     }
 
     @Test

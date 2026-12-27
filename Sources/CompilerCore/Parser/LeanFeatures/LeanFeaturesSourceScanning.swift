@@ -425,7 +425,10 @@ extension LeanParser {
         guard let literalDollars = Int(exactly: (literalRun << 2) >> 2) else { return nil }
         let consumedLength: Int
         switch kind {
-        case .expression: consumedLength = consecutiveDollars + 1
+        case .expression:
+            let (length, overflow) = consecutiveDollars.addingReportingOverflow(1)
+            guard !overflow else { return nil }
+            consumedLength = length
         case .literal, .simpleName: consumedLength = consecutiveDollars
         }
         return MultiDollarInterpolationDecision(
