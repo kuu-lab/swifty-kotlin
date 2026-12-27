@@ -577,7 +577,7 @@ extension CallTypeChecker {
             }
         }
         func missingCallableValueParameterName() -> String? {
-            let offsets = receiverOffsetCandidates().sorted()
+            let offsets = receiverOffsetCandidates()
             var interpretations: [(contextCount: Int, offset: Int)] = []
             if !contextTypes.isEmpty, argTypes.count >= contextTypes.count {
                 interpretations += offsets.map { (contextTypes.count, $0) }
@@ -610,10 +610,6 @@ extension CallTypeChecker {
             let ordinal: Int
             if missingIndex >= 0 {
                 ordinal = contextTypes.count + receiverSlotCount + missingIndex + 1
-            } else if best.contextCount == contextTypes.count, !contextTypes.isEmpty,
-                      argTypes.count < contextTypes.count
-            {
-                ordinal = argTypes.count + 1
             } else {
                 ordinal = contextTypes.count + 1
             }
