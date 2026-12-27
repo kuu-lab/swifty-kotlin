@@ -79,6 +79,39 @@ struct RuntimeRangeProgressionEdgeCaseTests {
         _ = kk_range_last(range)
     }
 
+    @Test func containsAcrossSignedAndUnsignedBitBoundaries() {
+        // Direct boxes exercise the helper's full-width storage contract,
+        // including zero/Int.min steps rejected by public constructors.
+        let cases: [(RuntimeRangeKind, Int, Int, Int, Int, Int)] = [
+            (.longProgression, Int.min, Int.max, 2, Int.min, 1),
+            (.longProgression, Int.min, Int.max, 2, Int.max, 0),
+            (.longProgression, Int.min, Int.max, 2, 0, 1),
+            (.longProgression, Int.max, Int.min, -2, Int.min, 0),
+            (.longProgression, Int.max, Int.min, -2, -1, 1),
+            (.longProgression, 0, Int.min, Int.min, Int.min, 1),
+            (.longProgression, 0, Int.min, Int.min, -1, 0),
+            (.ulongProgression, Int.max, Int.min + 3, 2, Int.min + 1, 1),
+            (.ulongProgression, Int.max, Int.min + 3, 2, Int.min, 0),
+            (.ulongProgression, -1, 0, Int.min, Int.max, 1),
+            (.ulongProgression, -1, 0, Int.min, 0, 0),
+            (.ulongRange, -1, 0, 1, -1, 0),
+            (.longRange, 1, 1, 0, 1, 0),
+            (.ulongRange, 1, 1, 0, 1, 0),
+        ]
+        for (kind, first, last, step, element, expected) in cases {
+            let range = RuntimeRangeBox(first: first, last: last, step: step, kind: kind)
+            let boxed = registerRuntimeObject(RuntimeIntBox(element))
+            #expect(runtimeRangeContains(range, boxed) == expected)
+        }
+
+        let signed = __kk_op_step(kk_op_rangeTo(1, 7), 2, nil)
+        #expect(kk_range_contains(signed, kk_box_int(1)) == 1)
+        #expect(kk_range_contains(signed, kk_box_int(6)) == 0)
+        let unsigned = __kk_ulong_step(__kk_ulong_downTo(10, 1), 3)
+        #expect(kk_range_contains(unsigned, kk_box_ulong(7)) == 1)
+        #expect(kk_range_contains(unsigned, kk_box_ulong(8)) == 0)
+    }
+
     // MARK: - Step > 1 (IntProgression)
 
     @Test func intProgressionStepTwo() {
