@@ -752,13 +752,12 @@ struct ContextParamsScanOutcome {
 
 extension LeanParser {
     /// Runs the Lean context params scan.
-    /// Input: `[count, tokenClasses...]`; returns comma positions + close
-    /// index, or nil when the scan fails or is unavailable.
-    static func contextParamsScan(_ input: [UInt64]) -> ContextParamsScanOutcome?? {
-        guard input.count >= 1 else { return nil }
+    /// Returns comma positions + close index, or nil when the scan fails or
+    /// is unavailable.
+    static func contextParamsScan(tokens: [UInt64]) -> ContextParamsScanOutcome?? {
         guard let result = runScan(
-            ContextParamsScanInput(tokens: Array(input.dropFirst())),
-            capacityBoost: input.count + 4
+            ContextParamsScanInput(tokens: tokens),
+            capacityBoost: tokens.count + 5
         ), !result.output.isEmpty else { return nil }
         let output = result.output
         if output[0] == 0 { return .some(nil) }
