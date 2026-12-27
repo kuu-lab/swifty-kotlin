@@ -43,17 +43,34 @@ def check_lean_layout() -> list[str]:
 def check_swift_test_names() -> list[str]:
     violations = []
     tests = ROOT / "Tests"
-    candidates = (path for path in tests.rglob("*.swift")
-                  if ("LeanMigration" in path.name or "LeanParity" in path.name
-                      or re.search(r"KUU-[0-9]+", path.name)))
-    for path in sorted(candidates):
-        relative = path.relative_to(tests)
-        if any(part in {"Fixtures", "GoldenCases", "SharedFixtures"} for part in relative.parts[:-1]):
-            continue
+    if not tests.is_dir():
+        return violations
+
+    excluded = {"Fixtures", "GoldenCases", "SharedFixtures"}
+    discovery_errors = []
+
+    def record_error(error):
+        discovery_errors.append(f"Cannot enumerate Swift test names: {error}")
+
+    def candidates():
+        for directory, dirs, files in os.walk(tests, onerror=record_error, followlinks=False):
+            # Every descendant of these lexical fixture directories was
+            # already excluded by the filename policy.
+            dirs[:] = [name for name in dirs if name not in excluded]
+            for name in dirs + files:
+                if os.path.normcase(name).endswith(".swift") and (
+                    "LeanMigration" in name or "LeanParity" in name
+                    or re.search(r"KUU-[0-9]+", name)
+                ):
+                    yield Path(directory) / name
+
+    for path in sorted(candidates()):
         violations.append(
             f"{path.relative_to(ROOT)} uses a retired migration/ticket filename. "
             "Use a feature or domain name for Swift tests."
         )
+    if discovery_errors:
+        violations.extend(sorted(discovery_errors))
     return violations
 
 
