@@ -2,8 +2,74 @@
 import Testing
 @testable import Runtime
 
+private final class ProgressionRandomProbe {
+    var intBounds: [Int] = []
+    var longCalls = 0
+}
+
+private let progressionRandomLastIndex: @convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int = {
+    raw, until, outThrown in
+    outThrown?.pointee = 0
+    guard let probe = resolveRuntimeHandle(raw, as: ProgressionRandomProbe.self) else { return 0 }
+    probe.intBounds.append(until)
+    return until - 1
+}
+
+private let progressionRandomLongBits: @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int = {
+    raw, outThrown in
+    outThrown?.pointee = 0
+    guard let probe = resolveRuntimeHandle(raw, as: ProgressionRandomProbe.self) else { return kk_box_long(0) }
+    probe.longCalls += 1
+    return kk_box_long(1)
+}
+
 @Suite
 struct RuntimeRangeRandomTests {
+    @Test
+    func testProgressionRandomPreservesNormalizedBoundsAndRandomSource() {
+        let probe = ProgressionRandomProbe()
+        let raw = registerRuntimeObject(probe)
+        defer { _ = runtimeReleaseObject(raw) }
+        _ = kk_object_register_itable_iface(raw, Int(runtimeStableNominalTypeID(fqName: "kotlin.random.RandomSource")), 0)
+        _ = kk_object_register_itable_method(raw, 0, 0, unsafeBitCast(progressionRandomLastIndex, to: Int.self))
+        _ = kk_object_register_itable_iface(raw, Int(runtimeStableNominalTypeID(fqName: "kotlin.random.RandomLongSource")), 1)
+        _ = kk_object_register_itable_method(raw, 1, 0, unsafeBitCast(progressionRandomLongBits, to: Int.self))
+
+        let signedUp = RuntimeRangeBox(first: -5, last: 7, step: 3, kind: .longProgression)
+        let signedDown = RuntimeRangeBox(first: 7, last: -5, step: -3, kind: .longProgression)
+        let highStart = Int(bitPattern: UInt.max - 8)
+        let highEnd = Int(bitPattern: UInt.max - 2)
+        let unsignedUp = RuntimeRangeBox(first: highStart, last: highEnd, step: 2, kind: .ulongProgression)
+        let unsignedDown = RuntimeRangeBox(first: highEnd, last: highStart, step: -2, kind: .ulongProgression)
+        var thrown = 0
+        #expect(runtimeSignedRangeRandom(signedUp, randomRaw: raw, outThrown: &thrown) == 7)
+        #expect(thrown == 0)
+        #expect(runtimeSignedRangeRandom(signedDown, randomRaw: raw, outThrown: &thrown) == -5)
+        #expect(thrown == 0)
+        #expect(runtimeUnsignedRangeRandom(unsignedUp, randomRaw: raw, outThrown: &thrown) == highEnd)
+        #expect(thrown == 0)
+        #expect(runtimeUnsignedRangeRandom(unsignedDown, randomRaw: raw, outThrown: &thrown) == highStart)
+        #expect(thrown == 0)
+        #expect(probe.intBounds == [5, 5, 4, 4])
+        #expect(probe.longCalls == 0)
+
+        let singleton = RuntimeRangeBox(first: -3, last: -3, step: 2, kind: .longProgression)
+        #expect(runtimeSignedRangeRandom(singleton, randomRaw: raw, outThrown: &thrown) == -3)
+        #expect(thrown == 0)
+        #expect(probe.intBounds == [5, 5, 4, 4])
+
+        if Int.bitWidth == 64 {
+            let large = RuntimeRangeBox(
+                first: 0, last: Int(truncatingIfNeeded: Int64(4_294_967_296)),
+                step: 2, kind: .longProgression
+            )
+            #expect(runtimeSignedRangeRandom(large, randomRaw: raw, outThrown: &thrown) == 2)
+            #expect(thrown == 0)
+            #expect(probe.longCalls == 1)
+            #expect(probe.intBounds == [5, 5, 4, 4])
+        }
+    }
+
     @Test
     func testIntRangeRandomReturnsValueInsideBounds() {
         let range = kk_op_rangeTo(1, 5)
