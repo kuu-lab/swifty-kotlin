@@ -985,7 +985,14 @@ run_case() {
       return 1
     fi
     stdout_diff=0
-    diff -u "$dir/reference.normalized" "$dir/candidate.normalized" >"$dir/stdout.diff" || stdout_diff=$?
+    if {
+      diff -u "$dir/reference.normalized" "$dir/candidate.normalized" || stdout_diff=$?
+    } >"$dir/stdout.diff"; then
+      :
+    else
+      echo "FAIL $file (could not open runtime stdout diff log)"
+      return 1
+    fi
   fi
   if [[ $stdout_diff -eq 0 && $ref_run -eq $expected_exit && $candidate_run -eq $expected_exit ]]; then
     if [[ -n "$xfail_reason" ]]; then echo "XPASS $file ($xfail_reason)"; return 1; fi
