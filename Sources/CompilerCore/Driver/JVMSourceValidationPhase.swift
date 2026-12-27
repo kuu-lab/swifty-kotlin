@@ -203,7 +203,11 @@ private struct JVMSourceGrammar {
     }
     mutating func file() throws {
         while kind == .symbol(.at) { try annotation() }
-        if take(.keyword(.package)) { try type(nullable: false); try separator() }
+        if take(.keyword(.package)) {
+            try name()
+            while take(.symbol(.dot)) { try name() }
+            try separator()
+        }
         while take(.keyword(.import)) {
             try name()
             while take(.symbol(.dot)) {
