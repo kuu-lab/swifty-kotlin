@@ -69,20 +69,14 @@ public inline fun <K, V, R, C : MutableCollection<in R>> Map<out K, V>.flatMapTo
 @Suppress("UNCHECKED_CAST")
 public inline fun <K, V> Map<K, V>.filter(predicate: (Map.Entry<K, V>) -> Boolean): Map<K, V> {
     val result = mutableMapOf<K, V>()
-    for (entry in this.entries) {
-        if (predicate(entry)) result[entry.key] = entry.value
-    }
-    return result as Map<K, V>
+    return filterTo<K, V, MutableMap<K, V>>(result, predicate) as Map<K, V>
 }
 
 
 @Suppress("UNCHECKED_CAST")
 public inline fun <K, V> Map<K, V>.filterNot(predicate: (Map.Entry<K, V>) -> Boolean): Map<K, V> {
     val result = mutableMapOf<K, V>()
-    for (entry in this.entries) {
-        if (!predicate(entry)) result[entry.key] = entry.value
-    }
-    return result as Map<K, V>
+    return filterNotTo<K, V, MutableMap<K, V>>(result, predicate) as Map<K, V>
 }
 
 @Suppress("UNCHECKED_CAST")

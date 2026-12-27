@@ -4814,6 +4814,70 @@ private fun caseDeclaredMapFilter() {
     println(lexicalMapFilterControl(raw))
     println(listOf(2, 7, 9).filter { it > 2 })
     println(sequenceOf(2, 7, 9).filter { it > 2 }.toList())
+
+    for (negated in listOf(false, true)) {
+        for (failure in listOf("", "P2", "V1", "V2")) {
+            val trace = mutableListOf<String>()
+            val backing = linkedMapOf<Int, String?>(1 to null, 2 to "two", 3 to "three")
+            val source: Map<Int, String?> = object : Map<Int, String?> by backing {
+                override val entries: Set<Map.Entry<Int, String?>>
+                    get() {
+                        trace.add("E")
+                        return object : Set<Map.Entry<Int, String?>> by backing.entries {
+                            override fun iterator(): Iterator<Map.Entry<Int, String?>> {
+                                trace.add("I")
+                                val iterator = backing.entries.iterator()
+                                return object : Iterator<Map.Entry<Int, String?>> {
+                                    override fun hasNext(): Boolean = iterator.hasNext()
+                                    override fun next(): Map.Entry<Int, String?> {
+                                        val entry = iterator.next()
+                                        val id = entry.key
+                                        return object : Map.Entry<Int, String?> {
+                                            override val key: Int get() { trace.add("K$id"); return entry.key }
+                                            override val value: String? get() {
+                                                trace.add("V$id")
+                                                if (failure == "V$id") error(failure)
+                                                return entry.value
+                                            }
+                                            override fun equals(other: Any?): Boolean = entry == other
+                                            override fun hashCode(): Int = entry.hashCode()
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+            }
+            val select: (Map.Entry<Int, String?>) -> Boolean = { entry ->
+                val key = entry.key
+                trace.add("P$key")
+                if (failure == "P$key") error(failure)
+                if (key == 1) backing[1] = "changed-in-predicate"
+                key % 2 == 1
+            }
+            try {
+                val result = if (negated) source.filterNot(select) else source.filter(select)
+                backing[1] = "changed-after-copy"
+                println(result)
+            } catch (e: IllegalStateException) {
+                println(e.message)
+            }
+            println("map-filter-result:$negated:$failure:$trace")
+        }
+    }
+    fun filterNonlocal(negated: Boolean): String {
+        val input = linkedMapOf<Int, String?>(1 to "first", 2 to null, 3 to "tail")
+        if (negated) input.filterNot { entry ->
+            if (entry.value == null) return "map-filterNot-nonlocal"
+            false
+        } else input.filter { entry ->
+            if (entry.value == null) return "map-filter-nonlocal"
+            true
+        }
+        return "missed"
+    }
+    println(filterNonlocal(false))
+    println(filterNonlocal(true))
 }
 
 private fun lexicalIteratorChoice(values: Map<Int, String?>): Int {
