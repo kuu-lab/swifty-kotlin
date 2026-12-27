@@ -1314,6 +1314,28 @@ extension WasmCodegenTests {
             report(call("kk_op_eq", [thrown, zero]))
         }
         report(call("__kk_set_size", [mutableSet]))
+
+        // Iterable conversion builds its Set before publishing the final flags.
+        let source = list([int(7), int(8), int(7)])
+        for helper in ["__kk_wasm_iterable_to_set", "__kk_wasm_iterable_to_mutable_set",
+                       "__kk_wasm_iterable_to_hash_set"] {
+            let buildThrown = arena.appendExpr(.unit)
+            let collected = call(helper, [source], thrown: buildThrown)
+            report(call("kk_op_eq", [buildThrown, zero]))
+            report(call("__kk_set_size", [collected]))
+            report(call("__kk_set_contains", [collected, int(7)]))
+            report(call("__kk_set_contains", [collected, int(8)]))
+            let addThrown = arena.appendExpr(.unit)
+            let added = call("__kk_mutable_set_add", [collected, int(9)], thrown: addThrown)
+            if helper == "__kk_wasm_iterable_to_set" {
+                typed(addThrown, "UnsupportedOperationException")
+                report(call("kk_op_eq", [added, zero]))
+            } else {
+                report(call("kk_op_eq", [addThrown, zero]))
+                report(added)
+            }
+            report(call("__kk_set_size", [collected]))
+        }
         body.append(.returnUnit)
 
         let params = (0..<3).map {
@@ -1335,7 +1357,10 @@ extension WasmCodegenTests {
             "1", "1", "1", "1", "Index: -1, Size: 7", "1", "1", "1",
             "18", "8", "1", "7", "0", "1", "1", "1", "1",
             "1", "1", "1", "1", "1", "1", "1", "1", "1", "1", "1", "1",
-            "1", "1", "0", "1", "1", "1", "1", "0", "1", "0", "",
+            "1", "1", "0", "1", "1", "1", "1", "0", "1", "0",
+            "1", "2", "1", "1", "1", "1", "2",
+            "1", "2", "1", "1", "1", "1", "3",
+            "1", "2", "1", "1", "1", "1", "3", "",
         ].joined(separator: "\n"))
     }
 

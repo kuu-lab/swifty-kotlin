@@ -92,7 +92,8 @@ extension WasmRuntimeHelpers {
                 : stableNominalTypeID("kotlin.collections.LinkedHashSet")
             emitListBoxBody(
                 &code, ctx: ctx, typeID: typeID,
-                readOnly: mode == .toSet,
+                // Populate through the mutable storage helper before publishing a read-only Set.
+                readOnly: false,
                 arrayLocal: arr, countLocal: nil, objectLocal: dst,
                 listItables: false
             )
@@ -172,6 +173,15 @@ extension WasmRuntimeHelpers {
                 for: isSet ? "__kk_mutable_set_add" : "__kk_mutable_list_add",
                 argumentCount: 2
             ))
+            if isSet {
+                // Equality in Set insertion can call user code. Do not probe the source again on failure.
+                code.globalGet(ctx.thrownGlobal)
+                code.i64Truthy()
+                code.openIf()
+                code.i64Const(0)
+                code.op(WasmOpcode.return)
+                code.end()
+            }
             code.op(WasmOpcode.drop)
             code.localGet(i)
             code.i64Const(1)
@@ -411,6 +421,14 @@ extension WasmRuntimeHelpers {
             code.op(WasmOpcode.return)
         default:
             break
+        }
+        if mode == .toSet {
+            // Preserve the epoch accumulated by successful insertions while sealing the result.
+            emitLoadAt(&code, baseLocal: dst, byteOffset: L.listFlagsOffset)
+            code.i64Const(1)
+            code.op(WasmOpcode.i64Or)
+            code.localSet(i)
+            emitStoreAt(&code, baseLocal: dst, byteOffset: L.listFlagsOffset, valueLocal: i)
         }
         code.localGet(dst)
     }
