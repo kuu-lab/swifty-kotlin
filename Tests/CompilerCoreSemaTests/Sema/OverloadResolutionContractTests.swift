@@ -61,6 +61,45 @@ struct OverloadCandidateBoundEvidenceTests {
 
 @Suite
 struct OverloadRankingTests {
+    @Test
+    func resolvesVarargElementsAndExplicitContextArgumentTogether() {
+        let (sema, _, _, interner) = makeSemaModule()
+        let symbols = sema.symbols
+        let types = sema.types
+        let name = interner.intern("pick")
+        let function = symbols.define(
+            kind: .function, name: name, fqName: [name], declSite: nil, visibility: .public
+        )
+        let valuesName = interner.intern("values")
+        let values = symbols.define(
+            kind: .valueParameter, name: valuesName, fqName: [name, valuesName],
+            declSite: nil, visibility: .private
+        )
+        let scopeName = interner.intern("scope")
+        let scope = symbols.define(
+            kind: .valueParameter, name: scopeName, fqName: [name, scopeName],
+            declSite: nil, visibility: .private
+        )
+        symbols.setFunctionSignature(FunctionSignature(
+            contextParameterSymbols: [scope], contextParameterTypes: [types.stringType],
+            parameterTypes: [types.intType], returnType: types.intType,
+            valueParameterSymbols: [values], valueParameterIsVararg: [true]
+        ), for: function)
+        let resolved = OverloadResolver().resolveCall(
+            candidates: [function],
+            call: CallExpr(range: makeRange(start: 0, end: 1), calleeName: name, args: [
+                CallArg(type: types.intType, signedIntegerLiteral: 1),
+                CallArg(type: types.intType, signedIntegerLiteral: 2),
+                CallArg(label: scopeName, type: types.stringType),
+            ]),
+            expectedType: nil, ctx: sema
+        )
+        #expect(resolved.chosenCallee == function)
+        #expect(resolved.diagnostic == nil)
+        #expect(resolved.parameterMapping == [0: 0, 1: 0])
+        #expect(resolved.contextParameterArgumentMapping == [2: 0])
+    }
+
     @Test func receiverAndArgumentsMustAgreeOnSpecificity() throws {
         _ = try semaContext(from: """
         open class Parent

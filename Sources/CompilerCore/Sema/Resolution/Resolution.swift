@@ -1240,18 +1240,11 @@ extension OverloadResolver {
                     boundSubstitution[variable] = type
                 }
                 for literalIndex in literalIndices {
-                    let parameterType: TypeID
-                    if let parameterIndex = parameterMapping[literalIndex],
-                       signature.parameterTypes.indices.contains(parameterIndex)
-                    {
-                        parameterType = signature.parameterTypes[parameterIndex]
-                    } else if let contextIndex = contextParameterArgumentMapping[literalIndex],
-                              signature.contextParameterTypes.indices.contains(contextIndex)
-                    {
-                        parameterType = signature.contextParameterTypes[contextIndex]
-                    } else {
-                        continue
-                    }
+                    guard let parameterType = declaredParameter(
+                        forArgument: literalIndex, in: signature,
+                        parameterMapping: parameterMapping,
+                        contextParameterArgumentMapping: contextParameterArgumentMapping
+                    )?.type else { continue }
                     guard case let .typeParam(parameter) = ctx.types.kind(of: ctx.types.makeNonNullable(
                               parameterType
                           )),
@@ -1931,18 +1924,11 @@ extension OverloadResolver {
         }
 
         let instantiatedParameterTypes: [TypeID] = call.args.indices.compactMap { argIndex in
-            let parameterType: TypeID
-            if let paramIndex = parameterMapping[argIndex],
-               signature.parameterTypes.indices.contains(paramIndex)
-            {
-                parameterType = signature.parameterTypes[paramIndex]
-            } else if let contextIndex = contextParameterArgumentMapping[argIndex],
-                      signature.contextParameterTypes.indices.contains(contextIndex)
-            {
-                parameterType = signature.contextParameterTypes[contextIndex]
-            } else {
-                return nil
-            }
+            guard let parameterType = self.declaredParameter(
+                forArgument: argIndex, in: signature,
+                parameterMapping: parameterMapping,
+                contextParameterArgumentMapping: contextParameterArgumentMapping
+            )?.type else { return nil }
             return ctx.types.substituteTypeParameters(
                 in: parameterType,
                 substitution: substitution,
@@ -2363,6 +2349,25 @@ extension OverloadResolver {
         })
     }
 
+    private func declaredParameter(
+        forArgument index: Int,
+        in signature: FunctionSignature,
+        parameterMapping: [Int: Int],
+        contextParameterArgumentMapping: [Int: Int]
+    ) -> (type: TypeID, valueParameterIndex: Int?)? {
+        if let parameterIndex = parameterMapping[index],
+           signature.parameterTypes.indices.contains(parameterIndex)
+        {
+            return (signature.parameterTypes[parameterIndex], parameterIndex)
+        }
+        if let contextIndex = contextParameterArgumentMapping[index],
+           signature.contextParameterTypes.indices.contains(contextIndex)
+        {
+            return (signature.contextParameterTypes[contextIndex], nil)
+        }
+        return nil
+    }
+
     private func appendArgumentConstraints(
         to constraints: inout [VariableConstraint],
         call: CallExpr,
@@ -2408,16 +2413,13 @@ extension OverloadResolver {
             if ignoredIntegerLiteralArgumentIndices.contains(argIndex) { continue }
             let paramType: TypeID
             let isVarargParameter: Bool
-            if let paramIndex = parameterMapping[argIndex],
-               signature.parameterTypes.indices.contains(paramIndex)
-            {
-                paramType = signature.parameterTypes[paramIndex]
-                isVarargParameter = isVararg[paramIndex]
-            } else if let contextIndex = contextParameterArgumentMapping[argIndex],
-                      signature.contextParameterTypes.indices.contains(contextIndex)
-            {
-                paramType = signature.contextParameterTypes[contextIndex]
-                isVarargParameter = false
+            if let parameter = declaredParameter(
+                forArgument: argIndex, in: signature,
+                parameterMapping: parameterMapping,
+                contextParameterArgumentMapping: contextParameterArgumentMapping
+            ) {
+                paramType = parameter.type
+                isVarargParameter = parameter.valueParameterIndex.map { isVararg[$0] } ?? false
             } else {
                 constraints.removeAll(keepingCapacity: false)
                 processedAll = false
