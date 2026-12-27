@@ -702,6 +702,8 @@ struct TypeCheckDelegateCoverageTests {
         #expect(ControlFlowTypeChecker.isRangeExpression(downToExpr, ast: fixture.ast))
         #expect(ControlFlowTypeChecker.isRangeExpression(stepExpr, ast: fixture.ast))
         #expect(!(ControlFlowTypeChecker.isRangeExpression(addExpr, ast: fixture.ast)))
+        #expect(!ControlFlowTypeChecker.isRangeExpression(lhs, ast: fixture.ast))
+        #expect(!ControlFlowTypeChecker.isRangeExpression(bodyExpr, ast: fixture.ast))
         #expect(!(ControlFlowTypeChecker.isRangeExpression(ExprID(rawValue: 9999), ast: fixture.ast)))
     }
 

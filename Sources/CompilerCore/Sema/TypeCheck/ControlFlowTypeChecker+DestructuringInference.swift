@@ -455,15 +455,10 @@ extension ControlFlowTypeChecker {
     }
 
     static func isRangeExpression(_ exprID: ExprID, ast: ASTModule) -> Bool {
-        guard let expr = ast.arena.expr(exprID) else { return false }
-        switch expr {
-        case let .binary(op, _, _, _):
-            switch op {
-            case .rangeTo, .rangeUntil, .downTo, .step:
-                return true
-            default:
-                return false
-            }
+        guard case let .binary(op, _, _, _) = ast.arena.expr(exprID) else { return false }
+        switch op {
+        case .rangeTo, .rangeUntil, .downTo, .step:
+            return true
         default:
             return false
         }
@@ -603,9 +598,7 @@ extension ControlFlowTypeChecker {
         func typeParamSymbol(in arg: TypeArg) -> SymbolID? {
             let typeID: TypeID
             switch arg {
-            case let .invariant(t): typeID = t
-            case let .out(t): typeID = t
-            case let .in(t): typeID = t
+            case let .invariant(t), let .out(t), let .in(t): typeID = t
             case .star: return nil
             }
             guard case let .typeParam(typeParam) = sema.types.kind(of: typeID) else { return nil }
@@ -650,10 +643,10 @@ extension ControlFlowTypeChecker {
             }
             guard let typeVar = typeVarBySymbol[tpSymbol] else { continue }
             switch arg {
-            case let .invariant(t): substitution[typeVar] = t
-            case let .out(t):       substitution[typeVar] = t
-            case .in:               substitution[typeVar] = effectiveUpperBound(for: tpSymbol, sema: sema)
-            case .star:             substitution[typeVar] = effectiveUpperBound(for: tpSymbol, sema: sema)
+            case let .invariant(t), let .out(t):
+                substitution[typeVar] = t
+            case .in, .star:
+                substitution[typeVar] = effectiveUpperBound(for: tpSymbol, sema: sema)
             }
         }
 

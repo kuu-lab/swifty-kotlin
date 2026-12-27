@@ -584,9 +584,12 @@ final class ControlFlowTypeChecker {
                 else { return false }
                 return sym.flags.contains(.valueType) || sym.kind == .enumClass
             }()
-            if case .primitive(_, .nonNull) = sema.types.kind(of: loopValueType) {
-                sema.symbols.setPropertyType(loopValueType, for: loopVariableSymbol)
-            } else if isNominalValueElement {
+            let isPrimitive = if case .primitive(_, .nonNull) = sema.types.kind(of: loopValueType) {
+                true
+            } else {
+                false
+            }
+            if isPrimitive || isNominalValueElement {
                 sema.symbols.setPropertyType(loopValueType, for: loopVariableSymbol)
             }
             bodyLocals[loopVariable] = (loopValueType, loopVariableSymbol, false, true)
@@ -722,9 +725,7 @@ final class ControlFlowTypeChecker {
         if bodyCanReachCondition {
             conditionEntryStates.append(bodyLocals)
         }
-        var conditionLocals = conditionEntryStates.isEmpty
-            ? bodyLocals
-            : mergingLoopInitializationFacts(conditionEntryStates, into: bodyLocals)
+        var conditionLocals = mergingLoopInitializationFacts(conditionEntryStates, into: bodyLocals)
         loopFlowScope.recordsJumps = !conditionEntryStates.isEmpty
         let conditionType = driver.inferExpr(
             conditionExpr,
@@ -1619,7 +1620,9 @@ final class ControlFlowTypeChecker {
         case .missingType:
             return sema.types.anyType
         case .unresolved:
-            let name = paramType.map { catchParamTypeDisplayName($0, ctx: ctx) } ?? "?"
+            let name = paramType.flatMap { typeRef in
+                ctx.ast.arena.typeRef(typeRef)?.namedType?.path.map { ctx.interner.resolve($0) }.joined(separator: ".")
+            } ?? "?"
             ctx.sema.diagnostics.error(
                 "KSWIFTK-SEMA-0085",
                 "Unresolved exception type '\(name)' in catch clause.",
@@ -1648,18 +1651,6 @@ final class ControlFlowTypeChecker {
                 )
             }
             return resolved
-        }
-    }
-
-    private func catchParamTypeDisplayName(_ typeRef: TypeRefID, ctx: TypeInferenceContext) -> String {
-        guard let ref = ctx.ast.arena.typeRef(typeRef) else {
-            return "?"
-        }
-        switch ref {
-        case .named, .qualifiedNamed:
-            return ref.namedType?.path.map { ctx.interner.resolve($0) }.joined(separator: ".") ?? "?"
-        default:
-            return "?"
         }
     }
 }
