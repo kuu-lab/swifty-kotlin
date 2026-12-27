@@ -3,6 +3,53 @@
 import Testing
 
 @Suite
+struct SyntheticOperatorCallableThunkTests {
+    @Test(arguments: ["plus", "and", "not", "toString"], [false, true])
+    func operandsLoadBeforeNormalizationAndClosureMetadataStaysPerRoute(operation: String, hof: Bool) throws {
+        let fixture = makeKIRDirectLoweringFixture()
+        let binary = operation == "plus" || operation == "and"
+        let operandType = operation == "plus" ? fixture.types.intType
+            : operation == "toString" ? fixture.types.anyType : fixture.types.booleanType
+        let returnType = operation == "toString" ? fixture.types.stringType : operandType
+        let callableType = fixture.types.make(.functionType(FunctionType(
+            params: Array(repeating: operandType, count: binary ? 2 : 1), returnType: returnType
+        )))
+        let name = fixture.interner.intern(operation)
+        let expr = appendTypedExpr(.callableRef(receiver: nil, member: name, range: makeRange()),
+                                   type: callableType, fixture: fixture)
+        switch operation {
+        case "plus": fixture.bindings.bindPrimitiveOperatorCallableRef(expr, op: .add)
+        case "and": fixture.bindings.bindPrimitiveOperatorCallableRef(expr, op: .bitwiseAnd)
+        case "not": fixture.bindings.bindPrimitiveUnaryOperatorCallableRef(expr, op: .not)
+        default: fixture.bindings.bindAnyToStringCallableRef(expr)
+        }
+        if hof { fixture.bindings.markCollectionHOFLambdaExpr(expr) }
+        var emitted = KIRLoweringEmitContext()
+        let value = fixture.driver.lambdaLowerer.lowerCallableRefExpr(
+            expr, receiverExpr: nil, memberName: name, shared: fixture.makeShared(), emit: &emitted
+        )
+        let info = try #require(fixture.driver.ctx.callableValueInfo(for: value))
+        #expect(info.hasClosureParam == (binary && hof))
+        #expect(info.captureArguments.isEmpty)
+        let thunk = try #require(fixture.kirArena.function(for: info.symbol))
+        #expect(thunk.params.count == (binary ? 2 : 1) + (hof ? 1 : 0))
+        #expect(thunk.returnType == returnType)
+        let loaded = thunk.body.dropFirst().prefix(binary ? 2 : 1).compactMap { instruction -> SymbolID? in
+            if case let .constValue(_, .symbolRef(symbol)) = instruction { return symbol }
+            return nil
+        }
+        #expect(loaded == thunk.params.dropFirst(hof ? 1 : 0).map(\.symbol))
+        #expect(thunk.body.first == .beginBlock && thunk.body.last == .endBlock)
+        let returned = try #require(thunk.body.dropLast().last)
+        guard case let .returnValue(result) = returned else {
+            Issue.record("operator thunk must return a value")
+            return
+        }
+        #expect(fixture.kirArena.exprType(result) == returnType)
+    }
+}
+
+@Suite
 struct CallableReflectionParameterPlanTests {
     @Test func parameterMetadataDoesNotReplaceLookalikeUserProperties() throws {
         let ctx = try kirContext(from: """
