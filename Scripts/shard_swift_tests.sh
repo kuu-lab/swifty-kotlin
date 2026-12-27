@@ -362,7 +362,19 @@ fi
 declare -a all_type_records=()
 if ! type_records="$(
     find "$tests_dir" "${find_exclusion[@]}" -name '*.swift' -print0 \
-        | xargs -0 awk '
+        | xargs -0 "$BASH" -c '
+            program=$1
+            shift
+            # Never silently omit a discovered Swift source or open a
+            # FIFO/device. Follow symlinks to regular files as before.
+            for source in "$@"; do
+                if [[ ! -f "$source" ]]; then
+                    printf "shard_swift_tests.sh: not a regular Swift source: %s\n" "$source" >&2
+                    exit 1
+                fi
+            done
+            exec awk "$program" "$@"
+        ' static-swift-discovery '
             function emit_decl(line, decl, parts, count) {
                 if (match(line, /(^|[[:space:]])((final|private|fileprivate|internal|public|open)[[:space:]]+)*(struct|class)[[:space:]]+[A-Za-z_][A-Za-z0-9_]*/)) {
                     decl = substr(line, RSTART, RLENGTH)
