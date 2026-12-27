@@ -54,8 +54,10 @@ The optional JSON file is an array. A receipt must contain the matching row's
 (`owner`, not `unverified`), an existing Native differential destination
 (`destination`, `destination_sha256`), `backend: "native"`,
 `stock_version: "2.4.20"`, `jdk_major: 21`, `compiler_commit` matching
-the inventoried commit, a concrete `target_triple`, and `destination_case`
-(the name of the mapped Kotlin function in the destination file), and
+the inventoried commit, a concrete `target_triple` (for Linux hosts, preserve
+the exact artifact spelling `x86_64-unknown-linux-gnu` or
+`aarch64-unknown-linux-gnu`), and `destination_case` (the name of the mapped
+Kotlin function in the destination file), and
 `stdlib_profile: "full"` for the reviewed default profile. Supply
 SHA-256 identities for the exact
 `compiler_sha256`, `stdlib_artifact_sha256`, `stock_compiler_sha256` and

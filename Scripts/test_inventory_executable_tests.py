@@ -271,6 +271,34 @@ runKotlinExecutable()
                                             runtime_sha256="d" * 64))
         return receipt
 
+    def test_receipt_accepts_exact_canonical_linux_host_targets(self):
+        row = self.rows(self.audit())["literal"]
+        accepted = ("x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu",
+                    "x86_64-unknown-linux", "arm64-apple-macosx")
+        for target in accepted:
+            with self.subTest(target=target):
+                receipt = self.receipt(row)
+                receipt["target_triple"] = target
+                for run in receipt["runs"]:
+                    run["target_triple"] = target
+                self.assertEqual(self.rows(self.audit([receipt]))["literal"]["status"], "receipt-matched")
+                for lane in ("original", "destination"):
+                    invalid = copy.deepcopy(receipt)
+                    run = next(r for r in invalid["runs"] if r["lane"] == lane)
+                    run["target_triple"] = ("x86_64-unknown-linux-gnu" if target == "aarch64-unknown-linux-gnu"
+                                            else "aarch64-unknown-linux-gnu")
+                    self.assertEqual(self.rows(self.audit([invalid]))["literal"]["status"], "needs-receipt")
+
+        for target in ("x86_64-unknown-linux-musl", "other-unknown-linux-gnu",
+                       "aarch64-unknown-linux-gnu-extra", "x86_64--linux-gnu",
+                       "x86_64-unknown-linux-gnu ", None, []):
+            with self.subTest(target=target):
+                receipt = self.receipt(row)
+                receipt["target_triple"] = target
+                for run in receipt["runs"]:
+                    run["target_triple"] = target
+                self.assertEqual(self.rows(self.audit([receipt]))["literal"]["status"], "needs-receipt")
+
     def test_receipts_fail_closed(self):
         row = self.rows(self.audit())["literal"]
         receipt = self.receipt(row)

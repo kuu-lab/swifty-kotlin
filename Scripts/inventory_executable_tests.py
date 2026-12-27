@@ -317,7 +317,11 @@ def valid_receipt(row, receipt, lookup):
         return False
     target = receipt.get("target_triple")
     case = receipt.get("destination_case")
-    if not isinstance(target, str) or not re.fullmatch(r"[\w.]+-[\w.]+-[\w.]+", target):
+    # Linux hostDefault stores linux-gnu as the OS spelling and the
+    # artifact manifest uses the exact arch-vendor-os string.
+    if (not isinstance(target, str)
+            or (target not in {"x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu"}
+                and not re.fullmatch(r"[\w.]+-[\w.]+-[\w.]+", target))):
         return False
     if (not isinstance(case, str) or not re.fullmatch(r"[A-Za-z_]\w*", case)
             or not re.search(r"\bfun\s+" + re.escape(case) + r"\s*\(", body)):
