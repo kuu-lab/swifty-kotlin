@@ -193,6 +193,11 @@ struct CompilerPluginAllOpenTests {
             class Nested {
                 fun nestedMember(): String = "nested"
             }
+
+            @Entity
+            class AnnotatedNested {
+                fun annotatedNestedMember(): String = "annotated"
+            }
         }
         """
         let ctx = try semaContext(
@@ -213,6 +218,8 @@ struct CompilerPluginAllOpenTests {
         #expect(symbol(named: "fixed")?.flags.contains(.openType) != true)
         #expect(symbol(named: "Nested")?.flags.contains(.openType) == true)
         #expect(symbol(named: "nestedMember")?.flags.contains(.openType) != true)
+        #expect(symbol(named: "AnnotatedNested")?.flags.contains(.openType) == true)
+        #expect(symbol(named: "annotatedNestedMember")?.flags.contains(.openType) == true)
     }
 }
 #endif
