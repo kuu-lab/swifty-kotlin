@@ -425,9 +425,7 @@ public final class CodegenPhase: CompilerPhase {
             let fileName = MetadataEncoder.inlineKIRFileName(for: mangled)
             let filePath = outputDir + "/\(fileName)"
             let parameterSymbols = Set(function.params.map(\.symbol))
-            let inlineBody = module.inlineBodiesBeforeFinallyLowering[function.symbol]
-                ?? module.inlineBodiesBeforeCoroutineLowering[function.symbol]
-                ?? function.body
+            let inlineBody = module.inlineArtifactBody(for: function)
             let referencedExpressions = Self.inlineReferencedExpressions(in: inlineBody)
             let bodyLines = inlineBody.compactMap { instruction -> String? in
                 if case let .constValue(result, .symbolRef(_)) = instruction,
@@ -534,13 +532,7 @@ public final class CodegenPhase: CompilerPhase {
         // their side effects silently drop at materialization. Serialize the
         // transitive closure keyed by the callee's deterministic link name.
         if isWasm {
-            var functionsBySymbol: [SymbolID: KIRFunction] = [:]
-            for decl in module.arena.declarations {
-                guard case let .function(function) = decl else {
-                    continue
-                }
-                functionsBySymbol[function.symbol] = function
-            }
+            let functionsBySymbol = module.inlineArtifactFunctionsBySymbol()
             let functionValueFactories = WasmArchivedFunctionValueFactories(interner: ctx.interner)
             var worklist = initBodyFunctions + standaloneBodyFunctions
             var visited: Set<SymbolID> = []
@@ -548,9 +540,7 @@ public final class CodegenPhase: CompilerPhase {
                 guard visited.insert(function.symbol).inserted else {
                     continue
                 }
-                let body = module.inlineBodiesBeforeFinallyLowering[function.symbol]
-                    ?? module.inlineBodiesBeforeCoroutineLowering[function.symbol]
-                    ?? function.body
+                let body = module.inlineArtifactBody(for: function)
                 var closureBodyParameterCounts: [KIRExprID: Int] = [:]
                 for case let .call(_, callee, arguments, _, _, _, _, _) in body {
                     if let closure = functionValueFactories.closureBody(callee: callee, arguments: arguments) {
@@ -1094,12 +1084,7 @@ public final class CodegenPhase: CompilerPhase {
         functionLinkNames: [SymbolID: String],
         initializerLinks: Set<String>
     ) -> Set<SymbolID> {
-        var functions: [SymbolID: KIRFunction] = [:]
-        for decl in module.arena.declarations {
-            if case let .function(function) = decl {
-                functions[function.symbol] = function
-            }
-        }
+        let functions = module.inlineArtifactFunctionsBySymbol()
         var worklist = functions.values.filter { function in
             let name = interner.resolve(function.name)
             if let link = functionLinkNames[function.symbol], initializerLinks.contains(link) {
@@ -1115,9 +1100,7 @@ public final class CodegenPhase: CompilerPhase {
         var visited: Set<SymbolID> = []
         while let function = worklist.popLast() {
             guard visited.insert(function.symbol).inserted else { continue }
-            let body = module.inlineBodiesBeforeFinallyLowering[function.symbol]
-                ?? module.inlineBodiesBeforeCoroutineLowering[function.symbol]
-                ?? function.body
+            let body = module.inlineArtifactBody(for: function)
             for instruction in body {
                 guard let call = calledFunctionSymbol(instruction),
                       let callee = functions[call.symbol],
