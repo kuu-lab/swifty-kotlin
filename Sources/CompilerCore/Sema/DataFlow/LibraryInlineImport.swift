@@ -84,7 +84,16 @@ extension DataFlowSemaPhase {
                     }
                 }
             case "paramSymbols":
-                parsedParameterSymbols = parseInlineIntList(value).map(Int32.init)
+                let rawSymbols = parseInlineIntList(value)
+                parsedParameterSymbols = rawSymbols.compactMap { Int32(exactly: $0) }
+                guard parsedParameterSymbols.count == rawSymbols.count else {
+                    diagnostics.warning(
+                        "KSWIFTK-LIB-0023",
+                        "Parameter symbol outside signed 32-bit range in inline KIR artifact '\(path)'; the function will not be inlined",
+                        range: nil
+                    )
+                    return nil
+                }
                 guard parsedParameterSymbols.count <= maxAllowedParameterCount else {
                     diagnostics.error(
                         "KSWIFTK-LIB-0020",
