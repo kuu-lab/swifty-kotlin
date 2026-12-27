@@ -152,17 +152,21 @@ extension MultiDollarStringLexerTests {
     @Test(arguments: [false, true])
     func unterminatedMultiDollarStringsKeepTheirDiagnostic(raw: Bool) {
         let quote: TokenKind = raw ? .multiDollarRawStringQuote(dollarCount: 2) : .multiDollarStringQuote(dollarCount: 2)
-        let body = "$name"
-        let source = raw ? "$$\"\"\"\(body)" : "$$\"\(body)"
-        let result = lex(source)
+        let bodies = raw ? ["$name", "x", "xy", "é", "😀", "abc\"", "abc\"\""] : ["$name"]
+        for body in bodies {
+            let source = raw ? "$$\"\"\"\(body)" : "$$\"\(body)"
+            let result = lex(source)
 
-        #expect(result.tokens.first?.kind == quote)
-        #expect(result.tokens.last?.kind == .eof)
-        #expect(result.diagnostics.diagnostics.map(\.code) == ["KSWIFTK-LEX-0002"])
-        #expect(result.diagnostics.diagnostics.first?.message ==
-            (raw ? "Unterminated raw string literal." : "Unterminated string literal."))
-        #expect(result.diagnostics.diagnostics.first?.primaryRange?.start.offset == 0)
-        #expect(result.diagnostics.diagnostics.first?.primaryRange?.end.offset == source.utf8.count)
+            #expect(result.tokens.map(\.kind) == [quote, .stringSegment(result.interner.intern(body)), .eof])
+            #expect(result.tokens.dropFirst().first?.range.start.offset == (raw ? 5 : 3))
+            #expect(result.tokens.dropFirst().first?.range.end.offset == source.utf8.count)
+            #expect(result.tokens.last?.range.start.offset == source.utf8.count)
+            #expect(result.diagnostics.diagnostics.map(\.code) == ["KSWIFTK-LEX-0002"])
+            #expect(result.diagnostics.diagnostics.first?.message ==
+                (raw ? "Unterminated raw string literal." : "Unterminated string literal."))
+            #expect(result.diagnostics.diagnostics.first?.primaryRange?.start.offset == 0)
+            #expect(result.diagnostics.diagnostics.first?.primaryRange?.end.offset == source.utf8.count)
+        }
     }
 }
 
