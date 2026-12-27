@@ -174,7 +174,7 @@ def compare(baseline_path, candidate_path):
             result[key] = {"serial": value, "capped": second[key], "change_percent": change}
         return result
 
-    return {
+    report = {
         "comparison": "one matched recorded observation; not a causal speedup",
         "frontend_jobs": baseline["jobs"],
         "codegen_jobs_requested": candidate["codegen_jobs_requested"],
@@ -183,6 +183,16 @@ def compare(baseline_path, candidate_path):
         "top_level_phase_seconds": rows(before_phases, after_phases),
         "product_equivalence_verified": False,
     }
+    # Apply the aggregate verifier's existing finalization/input contract
+    # to single-pair comparisons too. Check after all previous validations
+    # (including report arithmetic) to retain their error precedence.
+    # Older receipts may omit these fields, but explicit contradictions
+    # must not produce a matched measurement.
+    for receipt in (baseline, candidate):
+        check(receipt.get("receipt_stage", "finalized") == "finalized"
+              and receipt.get("input_identity_unchanged", True) is True,
+              "incomplete or changed-input producer receipt")
+    return report
 
 
 def main():
