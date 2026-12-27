@@ -13,6 +13,62 @@ import Testing
 /// dispatch label and wires the accessor call the same way.
 @Suite
 struct TopLevelDelegateThrowRoutingTests {
+    @Test func finallyGuardRoutingKeepsBoundariesAndOuterJumpPolicy() {
+        let fixture = makeKIRDirectLoweringFixture()
+        let driver = fixture.driver
+        let null = KIRExprID(rawValue: 1)
+        let zero = KIRExprID(rawValue: 2)
+        let slot = KIRExprID(rawValue: 3)
+        let typeSlot = KIRExprID(rawValue: 4)
+        let innerSlot = KIRExprID(rawValue: 5)
+        let innerTypeSlot = KIRExprID(rawValue: 6)
+        let initBlock: [KIRInstruction] = [
+            .constValue(result: null, value: .null),
+            .constValue(result: zero, value: .intLiteral(0)),
+            .copy(from: null, to: slot),
+            .copy(from: zero, to: typeSlot),
+        ]
+        func check(_ body: [KIRInstruction], begin: Int, target: Int32?) {
+            let route = driver.resolveGuardRegionThrowContext(body: body, beginIndex: begin)
+            #expect(route?.thrownTarget == target)
+            #expect(route?.exceptionSlot == (target == nil ? nil : slot))
+            #expect(route?.exceptionTypeSlot == (target == nil ? nil : typeSlot))
+        }
+
+        // A nested jump cannot provide the outer guard's exception context.
+        let nested: [KIRInstruction] = [
+            .beginFinallyGuard, .constValue(result: zero, value: .intLiteral(0)),
+            .copy(from: zero, to: innerTypeSlot), .jumpIfNotNull(value: innerSlot, target: 9),
+            .endFinallyGuard,
+        ]
+        let guardRegion: [KIRInstruction] = [.beginFinallyGuard] + nested + [.endFinallyGuard]
+        for padding in [0, 39, 40] {
+            for gap in [0, 7, 8] {
+                let prefix = initBlock + Array(repeating: KIRInstruction.nop, count: padding)
+                let body = prefix + guardRegion + Array(repeating: KIRInstruction.nop, count: gap) + [.label(77), .label(88)]
+                check(body, begin: prefix.count, target: padding < 40 && gap < 8 ? 77 : nil)
+            }
+        }
+
+        // A barrier between init and guard rejects fallback recovery.
+        let barriers: [KIRInstruction] = [
+            .label(1), .jump(1), .jumpIfEqual(lhs: zero, rhs: zero, target: 1),
+            .jumpIfNotNull(value: slot, target: 1), .beginFinallyGuard, .endFinallyGuard,
+            .beginBlock, .endBlock, .returnUnit, .returnValue(slot), .rethrow(value: slot),
+        ]
+        for barrier in barriers {
+            let prefix = initBlock + [barrier, .nop, .nop, .nop]
+            check(prefix + guardRegion + [.label(77)], begin: prefix.count, target: nil)
+        }
+
+        // An outer in-region jump wins before looking for an end marker or init.
+        check([.beginFinallyGuard] + nested + [
+            .constValue(result: zero, value: .intLiteral(0)),
+            .copy(from: zero, to: typeSlot), .jumpIfNotNull(value: slot, target: 42),
+        ], begin: 0, target: 42)
+        check([.beginFinallyGuard] + nested, begin: 0, target: nil)
+    }
+
     @Test func testTopLevelDelegateGetInsideTryRoutesThrownToCatchDispatch() throws {
         let source = """
         import kotlin.properties.Delegates
