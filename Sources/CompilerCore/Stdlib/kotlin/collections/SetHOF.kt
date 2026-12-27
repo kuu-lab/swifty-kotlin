@@ -36,7 +36,7 @@ inline fun <T> Set<T>.forEach(action: (T) -> Unit) {
     }
 }
 
-fun <T> Set<T>.count(predicate: (T) -> Boolean): Int {
+inline fun <T> Set<T>.count(predicate: (T) -> Boolean): Int {
     if (isEmpty()) return 0
     var count = 0
     for (element in this) {
@@ -50,7 +50,7 @@ fun <T> Set<T>.count(predicate: (T) -> Boolean): Int {
 
 public fun <T> Set<T>.none(): Boolean = isEmpty()
 
-fun <T> Set<T>.any(predicate: (T) -> Boolean): Boolean {
+inline fun <T> Set<T>.any(predicate: (T) -> Boolean): Boolean {
     if (isEmpty()) return false
     for (element in this) {
         if (predicate(element)) return true
@@ -58,7 +58,7 @@ fun <T> Set<T>.any(predicate: (T) -> Boolean): Boolean {
     return false
 }
 
-fun <T> Set<T>.all(predicate: (T) -> Boolean): Boolean {
+inline fun <T> Set<T>.all(predicate: (T) -> Boolean): Boolean {
     if (isEmpty()) return true
     for (element in this) {
         if (!predicate(element)) return false
@@ -66,7 +66,7 @@ fun <T> Set<T>.all(predicate: (T) -> Boolean): Boolean {
     return true
 }
 
-fun <T> Set<T>.none(predicate: (T) -> Boolean): Boolean {
+inline fun <T> Set<T>.none(predicate: (T) -> Boolean): Boolean {
     if (isEmpty()) return true
     for (element in this) {
         if (predicate(element)) return false
