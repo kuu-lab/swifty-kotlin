@@ -937,7 +937,9 @@ extension OverloadResolver {
                         typeVarBySymbol: typeVarBySymbol,
                         typeSystem: typeSystem,
                         blameRange: blameRange,
-                        depth: depth + 1
+                        depth: depth + 1,
+                        rigidSubtypeTypeParameters: rigidSupertypeTypeParameters,
+                        rigidSupertypeTypeParameters: rigidSubtypeTypeParameters
                     ))
                 }
                 result.append(contentsOf: decomposeSubtypeConstraintImpl(
