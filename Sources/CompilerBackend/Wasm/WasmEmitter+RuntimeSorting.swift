@@ -595,6 +595,67 @@ extension WasmRuntimeHelpers {
         code.i64Const(0)
     }
 
+    /// RuntimeABI's primitive floating extrema select an original operand.
+    /// Preserve the first NaN's payload and signed zero like Native.
+    static func emitPrimitiveFloatingExtremumBody(
+        _ code: inout WasmCode,
+        isFloat: Bool,
+        maximum: Bool
+    ) {
+        func operand(_ code: inout WasmCode, _ local: Int) {
+            code.localGet(local)
+            if isFloat {
+                code.op(WasmOpcode.i32WrapI64)
+                code.op(WasmOpcode.f32ReinterpretI32)
+            } else {
+                code.op(WasmOpcode.f64ReinterpretI64)
+            }
+        }
+        operand(&code, 0)
+        operand(&code, 0)
+        code.op(isFloat ? WasmOpcode.f32Ne : WasmOpcode.f64Ne)
+        code.openIf()
+        code.localGet(0)
+        code.op(WasmOpcode.return)
+        code.end()
+
+        // When both operands are zeros, prefer the rhs if its sign is
+        // negative for min, or the lhs sign is negative for max.
+        let magnitudeMask: Int64 = isFloat ? 0x7FFF_FFFF : Int64.max
+        let signMask: Int64 = isFloat ? 0x8000_0000 : Int64.min
+        code.localGet(0)
+        code.i64Const(magnitudeMask)
+        code.op(WasmOpcode.i64And)
+        code.op(WasmOpcode.i64Eqz)
+        code.localGet(1)
+        code.i64Const(magnitudeMask)
+        code.op(WasmOpcode.i64And)
+        code.op(WasmOpcode.i64Eqz)
+        code.op(WasmOpcode.i32And)
+        code.localGet(maximum ? 0 : 1)
+        code.i64Const(signMask)
+        code.op(WasmOpcode.i64And)
+        code.i64Truthy()
+        code.op(WasmOpcode.i32And)
+        code.openIf()
+        code.localGet(1)
+        code.op(WasmOpcode.return)
+        code.end()
+
+        operand(&code, 0)
+        operand(&code, 1)
+        if isFloat {
+            code.op(maximum ? WasmOpcode.f32Ge : WasmOpcode.f32Le)
+        } else {
+            code.op(maximum ? WasmOpcode.f64Ge : WasmOpcode.f64Le)
+        }
+        code.openIf(result: .i64)
+        code.localGet(0)
+        code.elseBranch()
+        code.localGet(1)
+        code.end()
+    }
+
     static func emitMinMaxOfBody(
         _ code: inout WasmCode,
         ctx: WasmModuleContext,
