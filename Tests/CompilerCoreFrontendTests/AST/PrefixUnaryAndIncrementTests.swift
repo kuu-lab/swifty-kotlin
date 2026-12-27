@@ -169,6 +169,46 @@ struct IncrementDecrementDesugaringTests {
         try expectIndexedRead(arena, id: firstRead, range: targetOffsets, captures: captures.map(\.0))
     }
 
+    @Test(arguments: [
+        ("items[i]++", false, true),
+        ("items[i]--", false, true),
+        ("++items[i]", true, true),
+        ("--items[i]", true, true),
+        ("++x", true, false),
+        ("x = y++", false, false),
+    ])
+    func trailingMutationRetainsIndexedCallsAndSpeculationRollback(
+        _ source: String, _ prefix: Bool, _ accepted: Bool
+    ) {
+        let lexed = lex(source)
+        let tokens = lexed.tokens.dropLast()
+        let arena = ASTArena()
+        let parser = BuildASTPhase.ExpressionParser(
+            tokens: tokens, interner: lexed.interner, astArena: arena, diagnostics: lexed.diagnostics
+        )
+        let before = lexed.diagnostics.diagnostics.count
+        let result = prefix
+            ? parser.parseTrailingPrefixMutation(tokens)
+            : parser.parseTrailingPostfixMutation(tokens)
+        #expect((result != nil) == accepted)
+        #expect(lexed.diagnostics.diagnostics.count == before)
+        if let result {
+            guard case let .blockExpr(statements, trailing?, _)? = arena.expr(result),
+                  let mutation = statements.last
+            else {
+                Issue.record("Expected a block ending in the indexed mutation")
+                return
+            }
+            #expect(parser.isIndexedIncDec(mutation))
+            if prefix {
+                guard case .indexedAccess? = arena.expr(trailing) else {
+                    Issue.record("Expected indexed read after the prefix mutation")
+                    return
+                }
+            }
+        }
+    }
+
     @Test(arguments: ["(1 + 2)++", "++factory()", "owner().value()++", "--owner().value()"])
     func rejectsNonAssignableTargets(_ source: String) {
         let lexed = lex(source)

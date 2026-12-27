@@ -173,18 +173,7 @@ extension BuildASTPhase.ExpressionParser {
         default:
             isScalarMutation = false
         }
-        let isIndexedMutation: Bool = {
-            guard case let .indexedAssign(_, _, valueExpr, _) = astArena.expr(mutation),
-                  case let .memberCall(_, callee, typeArgs, args, _) = astArena.expr(valueExpr),
-                  typeArgs.isEmpty,
-                  args.isEmpty,
-                  astArena.isExplicitCall(valueExpr)
-            else {
-                return false
-            }
-            let name = interner.resolve(callee)
-            return name == "inc" || name == "dec"
-        }()
+        let isIndexedMutation = isIndexedIncDec(mutation)
         guard isScalarMutation || isIndexedMutation else {
             if let diagnosticsCheckpoint {
                 diagnostics?.rollback(to: diagnosticsCheckpoint)
@@ -205,6 +194,19 @@ extension BuildASTPhase.ExpressionParser {
             }
             return nil
         }
+    }
+
+    func isIndexedIncDec(_ mutation: ExprID) -> Bool {
+        guard case let .indexedAssign(_, _, valueExpr, _) = astArena.expr(mutation),
+              case let .memberCall(_, callee, typeArgs, args, _) = astArena.expr(valueExpr),
+              typeArgs.isEmpty,
+              args.isEmpty,
+              astArena.isExplicitCall(valueExpr)
+        else {
+            return false
+        }
+        let name = interner.resolve(callee)
+        return name == "inc" || name == "dec"
     }
 
     private func classifyStatementRangeToken(_ kind: TokenKind) -> UInt64 {
