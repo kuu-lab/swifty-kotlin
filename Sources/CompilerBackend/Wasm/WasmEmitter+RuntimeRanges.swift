@@ -258,8 +258,17 @@ extension WasmRuntimeHelpers {
         }
     }
 
-    static func emitRangeHasNextExpr(_ code: inout WasmCode, unsignedBounds: Bool, currentLocal: Int? = nil) {
-        emitLoadAt(&code, baseLocal: 0, byteOffset: 32)
+    static func emitRangeHasNextExpr(
+        _ code: inout WasmCode,
+        unsignedBounds: Bool,
+        currentLocal: Int? = nil,
+        stepLocal: Int? = nil
+    ) {
+        if let stepLocal {
+            code.localGet(stepLocal)
+        } else {
+            emitLoadAt(&code, baseLocal: 0, byteOffset: 32)
+        }
         code.i64Const(0)
         code.op(WasmOpcode.i64GtS)
         code.openIf(result: .i32)
@@ -271,7 +280,11 @@ extension WasmRuntimeHelpers {
         emitLoadAt(&code, baseLocal: 0, byteOffset: 24)
         code.op(unsignedBounds ? WasmOpcode.i64LeU : WasmOpcode.i64LeS)
         code.elseBranch()
-        emitLoadAt(&code, baseLocal: 0, byteOffset: 32)
+        if let stepLocal {
+            code.localGet(stepLocal)
+        } else {
+            emitLoadAt(&code, baseLocal: 0, byteOffset: 32)
+        }
         code.i64Const(0)
         code.op(WasmOpcode.i64LtS)
         code.openIf(result: .i32)
@@ -607,25 +620,7 @@ extension WasmRuntimeHelpers {
         code.localSet(idx)
         code.openBlock()
         code.openLoop()
-        code.localGet(step)
-        code.i64Const(0)
-        code.op(WasmOpcode.i64GtS)
-        code.openIf(result: .i32)
-        code.localGet(cur)
-        emitLoadAt(&code, baseLocal: 0, byteOffset: 24)
-        code.op(WasmOpcode.i64LeS)
-        code.elseBranch()
-        code.localGet(step)
-        code.i64Const(0)
-        code.op(WasmOpcode.i64LtS)
-        code.openIf(result: .i32)
-        code.localGet(cur)
-        emitLoadAt(&code, baseLocal: 0, byteOffset: 24)
-        code.op(WasmOpcode.i64GeS)
-        code.elseBranch()
-        code.i32Const(0)
-        code.end()
-        code.end()
+        emitRangeHasNextExpr(&code, unsignedBounds: false, currentLocal: cur, stepLocal: step)
         code.op(WasmOpcode.i32Eqz)
         code.brIf(1)
         // arr[idx] = cur — elements sit at base + idx*8 (meta is at base-16).

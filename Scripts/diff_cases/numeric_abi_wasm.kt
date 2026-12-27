@@ -223,6 +223,15 @@ private fun printShifts(value: Long, count: Int) {
 
 private fun caseLongProgressionStepABI() {
     println((4L..12L).step)
+    val boundedAscendingList = ((4L..12L) step 3L).toList()
+    val boundedDescendingList = ((9L downTo 1L) step 4L).toList()
+    println(boundedAscendingList.size)
+    println(boundedAscendingList[0])
+    println(boundedAscendingList[2])
+    println(boundedDescendingList.size)
+    println(boundedDescendingList[0])
+    println(boundedDescendingList[2])
+    println((4L..3L).toList().size)
     println(((4L..12L) step 3L).step)
     println(((12L downTo 4L) step 3L).step)
     println(((0L..9000000000L) step 3000000000L).step)
