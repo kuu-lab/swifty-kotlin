@@ -379,6 +379,15 @@ private fun casePropertyAccessorParameterIdentity() {
     val target = C(0)
     setter.callBy(mapOf(setter.parameters[0] to target, setter.parameters[1] to 9))
     println(target.w)
+    val boundRead = target::v
+    val boundMutable = target::w
+    println(boundRead.getter.call())
+    println(boundMutable.getter.call())
+    boundMutable.setter.call(12)
+    println(boundMutable.getter.call())
+    println(C::w.getter.call(target))
+    setter.call(target, 15)
+    println(boundMutable.getter.call())
 }
 
 class ParameterHost {
