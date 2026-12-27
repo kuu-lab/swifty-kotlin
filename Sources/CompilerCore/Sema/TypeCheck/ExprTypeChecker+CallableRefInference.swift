@@ -1066,9 +1066,9 @@ extension ExprTypeChecker {
                 // symbols for one whose recorded extension receiver type
                 // accepts the actual receiver type, including nullability.
                 if candidates.isEmpty, unboundClassType != nil {
-                    let companionExtensions = companionExtensionCallableReferenceCandidates(
+                    let companionExtensions = driver.callChecker.companionExtensionFunctionCandidates(
                         named: member,
-                        receiverType: nonNullReceiver,
+                        ownerReceiverType: nonNullReceiver,
                         ctx: ctx
                     )
                     if !companionExtensions.isEmpty {
@@ -1081,7 +1081,7 @@ extension ExprTypeChecker {
                         guard let symbol = ctx.cachedSymbol(symbolID),
                               symbol.kind == .property,
                               let declaredReceiver = sema.symbols.extensionPropertyReceiverType(for: symbolID),
-                              !isCompanionExtension(symbolID, ctx: ctx)
+                              !driver.callChecker.isCompanionExtension(symbolID, ctx: ctx)
                         else {
                             return false
                         }
@@ -1094,7 +1094,7 @@ extension ExprTypeChecker {
                     let companionExtensionProperty = unboundClassType == nil ? nil : ctx.cachedScopeLookup(member).first { symbolID in
                         guard let symbol = ctx.cachedSymbol(symbolID),
                               symbol.kind == .property,
-                              isCompanionExtension(symbolID, ctx: ctx),
+                              driver.callChecker.isCompanionExtension(symbolID, ctx: ctx),
                               let declaredReceiver = sema.symbols.extensionPropertyReceiverType(for: symbolID)
                         else {
                             return false
@@ -1274,7 +1274,7 @@ extension ExprTypeChecker {
                                   let declaredReceiver = sema.symbols.extensionPropertyReceiverType(
                                       for: symbolID
                                   ),
-                                  !isCompanionExtension(symbolID, ctx: ctx)
+                                  !driver.callChecker.isCompanionExtension(symbolID, ctx: ctx)
                             else {
                                 return false
                             }
@@ -2071,9 +2071,9 @@ extension ExprTypeChecker {
                 for: unboundClassType,
                 ctx: ctx
             )
-            let boundCompanionExtensions = companionExtensionCallableReferenceCandidates(
+            let boundCompanionExtensions = driver.callChecker.companionExtensionFunctionCandidates(
                 named: member,
-                receiverType: sema.types.makeNonNullable(unboundClassType),
+                ownerReceiverType: sema.types.makeNonNullable(unboundClassType),
                 ctx: ctx
             )
             if companionType != nil || !boundCompanionExtensions.isEmpty {
@@ -2599,55 +2599,6 @@ extension ExprTypeChecker {
         sema.bindings.bindCaptureSymbols(id, symbols: fallbackCaptures)
         sema.bindings.bindExprType(id, type: fallbackType)
         return fallbackType
-    }
-
-    private func companionExtensionCallableReferenceCandidates(
-        named name: InternedString,
-        receiverType: TypeID,
-        ctx: TypeInferenceContext
-    ) -> [SymbolID] {
-        let sema = ctx.sema
-        var candidates = ctx.cachedScopeLookup(name)
-        for symbol in driver.companionExtensionFunctionDeclsByName[name] ?? []
-        where !candidates.contains(symbol) {
-            candidates.append(symbol)
-        }
-        return candidates.filter { candidate in
-            guard let symbol = sema.symbols.symbol(candidate),
-                  symbol.kind == .function,
-                  sema.symbols.isFilePrivateTopLevelVisible(symbol, fileID: ctx.currentFileID),
-                  isCompanionExtension(candidate, ctx: ctx),
-                  let declaredReceiver = sema.symbols.functionSignature(for: candidate)?.receiverType
-            else {
-                return false
-            }
-            return driver.callChecker.extensionSyntheticFallbackReceiverMatches(
-                callSiteReceiver: receiverType,
-                declaredReceiver: declaredReceiver,
-                sema: sema
-            )
-        }
-    }
-
-    private func isCompanionExtension(_ symbolID: SymbolID, ctx: TypeInferenceContext) -> Bool {
-        guard let symbol = ctx.sema.symbols.symbol(symbolID),
-              let sourceFileID = symbol.declSite?.start.file,
-              let file = ctx.ast.file(for: sourceFileID)
-        else {
-            return false
-        }
-        for declID in file.topLevelDecls {
-            guard let decl = ctx.ast.arena.decl(declID) else { continue }
-            switch decl {
-            case let .funDecl(function) where function.range == symbol.declSite:
-                return function.modifiers.contains(.companion) && function.receiverType != nil
-            case let .propertyDecl(property) where property.range == symbol.declSite:
-                return property.modifiers.contains(.companion) && property.receiverType != nil
-            default:
-                continue
-            }
-        }
-        return false
     }
 
     private func primitiveCallableRefReceiverName(
