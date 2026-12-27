@@ -148,6 +148,14 @@ extension WasmRuntimeHelpers {
         let it = argumentCount, res = argumentCount + 1
         let i = argumentCount + 2, e = argumentCount + 3
         let isMap = mode == .map
+        func returnIfThrown() {
+            code.globalGet(ctx.thrownGlobal)
+            code.i64Truthy()
+            code.openIf()
+            code.i64Const(0)
+            code.op(WasmOpcode.return)
+            code.end()
+        }
         if isMap {
             code.localGet(0)
             emitHelperCall(&code, ctx: ctx, "__kk_mutable_map_iterator", 1)
@@ -156,6 +164,7 @@ extension WasmRuntimeHelpers {
         } else {
             code.localGet(0)
             emitHelperCall(&code, ctx: ctx, "kk_iterable_iterator", 1)
+            returnIfThrown()
             code.localSet(it)
             emitLiteralString(&code, ctx: ctx, "[")
         }
@@ -169,6 +178,7 @@ extension WasmRuntimeHelpers {
             for: isMap ? "__kk_mutable_map_iterator_hasNext" : "kk_iterator_hasNext",
             argumentCount: 1
         ))
+        if !isMap { returnIfThrown() }
         code.op(WasmOpcode.i64Eqz)
         code.brIf(1)
         code.localGet(i)
@@ -185,6 +195,7 @@ extension WasmRuntimeHelpers {
             for: isMap ? "__kk_mutable_map_iterator_next" : "kk_iterator_next",
             argumentCount: 1
         ))
+        if !isMap { returnIfThrown() }
         code.localSet(e)
         if isMap {
             code.localGet(res)
@@ -206,6 +217,7 @@ extension WasmRuntimeHelpers {
             code.localGet(e)
             code.i64Const(1)
             emitHelperCall(&code, ctx: ctx, "kk_any_to_string", 2)
+            returnIfThrown()
             emitHelperCall(&code, ctx: ctx, "__kk_string_concat_flat", 2)
             code.localSet(res)
         }

@@ -160,6 +160,43 @@ extension WasmCodegenTests {
                 .loadGlobal(result: value, symbol: global), .returnValue(value),
             ])
         }
+        var collectionBody: [KIRInstruction] = [
+            .constValue(result: stageExpr, value: .symbolRef(stageParam)),
+            .storeGlobal(value: stageExpr, symbol: stage),
+            .constValue(result: sizeExpr, value: .symbolRef(sizeParam)),
+            .storeGlobal(value: sizeExpr, symbol: size),
+        ]
+        for global in counts + [firstError, lastError] {
+            collectionBody.append(.storeGlobal(value: int(0), symbol: global))
+        }
+        let collection = call("kk_object_new", [int(2), int(WasmRuntimeHelpers.stableNominalTypeID("test.Iterable"))],
+                              &collectionBody)
+        let collectionIterator = call("kk_object_new", [int(2), int(WasmRuntimeHelpers.stableNominalTypeID("test.Iterator"))],
+                                      &collectionBody)
+        collectionBody.append(.storeGlobal(value: collectionIterator, symbol: iterator))
+        let collectionElement = call("kk_object_new", [int(2), int(WasmRuntimeHelpers.stableNominalTypeID("test.Element"))],
+                                     &collectionBody)
+        _ = call("kk_object_register_any_to_string",
+                 [collectionElement, arena.appendExpr(.symbolRef(SymbolID(rawValue: 5)))], &collectionBody)
+        collectionBody.append(.storeGlobal(value: collectionElement, symbol: renderObject))
+        for (object, name, methods) in [
+            (collection, "kotlin.collections.Iterable", [(Int64(0), Int32(1))]),
+            (collectionIterator, "kotlin.collections.Iterator", [(Int64(0), Int32(2)), (Int64(1), Int32(3))]),
+        ] {
+            _ = call("kk_object_register_itable_iface",
+                     [object, int(WasmRuntimeHelpers.stableNominalTypeID(name)), int(0)], &collectionBody)
+            for (slot, id) in methods {
+                _ = call("kk_object_register_itable_method",
+                         [object, int(0), int(slot), arena.appendExpr(.symbolRef(SymbolID(rawValue: id)))], &collectionBody)
+            }
+        }
+        let collectionThrown = arena.appendExpr(.unit)
+        let collectionResult = call("__kk_wasm_list_to_string", [collection], &collectionBody, thrown: collectionThrown)
+        collectionBody.append(.storeGlobal(value: collectionThrown, symbol: lastError))
+        collectionBody.append(.returnValue(collectionResult))
+        function(11, "collectionRender", [
+            KIRParameter(symbol: stageParam, type: type), KIRParameter(symbol: sizeParam, type: type),
+        ], collectionBody)
         let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: declarations)], arena: arena)
         let emission = try WasmEmitter().emitModule(
             module: module, interner: interner, symbols: nil, types: nil,
@@ -176,6 +213,26 @@ extension WasmCodegenTests {
             for (const limit of [-2, -1, 0, 1, 2, 3, 4]) cases.push([0, limit, size, 0]);
         cases.push([6, 2, 3, 0], [0, 0, 3, 8]);
         for (const stage of [1, 2, 3, 4, 5]) cases.push([stage, -1, 3, 0]);
+        for (const stage of [0, 1, 2, 3, 5]) {
+            const e = (await WebAssembly.instantiate(module)).exports;
+            const result = e.collectionRender(BigInt(stage), 3n);
+            const counts = [0, 1, 2, 3, 4].map(i => Number(e["state" + i]()));
+            if (stage === 0) {
+                assert.deepEqual(counts, [1, 4, 3, 0, 0]);
+                const p = Number(result), view = new DataView(e.memory.buffer);
+                const data = Number(view.getBigInt64(p, true));
+                const length = Number(view.getBigInt64(p + 16, true));
+                assert.equal(new TextDecoder().decode(new Uint8Array(e.memory.buffer, data, length)), "[7, 7, 7]");
+                assert.equal(e.state6(), 0n);
+            } else {
+                const expected = {1: [1, 0, 0, 0, 0], 2: [1, 1, 0, 0, 0],
+                                  3: [1, 1, 1, 0, 0], 5: [1, 1, 1, 0, 1]};
+                assert.deepEqual(counts, expected[stage]);
+                assert.equal(result, 0n);
+                assert.notEqual(e.state5(), 0n);
+                assert.equal(e.state6(), e.state5());
+            }
+        }
         const failureCounts = {
             1: [1, 0, 0, 0, 0], 2: [1, 1, 0, 0, 0], 3: [1, 1, 1, 0, 0],
             4: [1, 1, 1, 1, 0], 5: [1, 1, 1, 0, 1], 6: [1, 3, 3, 2, 0],
