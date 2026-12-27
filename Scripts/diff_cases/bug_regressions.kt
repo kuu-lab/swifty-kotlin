@@ -647,6 +647,11 @@ private fun case_kuu_2072_result_equals_hashcode() {
 
     println(success == equalSuccess)
     println(success.equals(equalSuccess))
+    println(success.equals(Int.MAX_VALUE))
+    println(success.equals(872415232))
+    println(success.equals(Int.MIN_VALUE))
+    println(success.equals(null))
+    println(failure.equals(Int.MAX_VALUE))
     println(successAsAny == equalSuccessAsAny)
     println(success != differentSuccess)
     println(success != failure)
