@@ -13,7 +13,9 @@ import re
 import subprocess
 from pathlib import PurePosixPath
 
-MARKERS = re.compile(r"\b(?:assertKotlinOutput|assertKotlinExecutableOutput|diffCaseSource|runRuntimeParity|compileAndRunKotlin|runKotlinExecutable)\b")
+MARKER_NAMES = ("assertKotlinOutput", "assertKotlinExecutableOutput", "diffCaseSource",
+                "runRuntimeParity", "compileAndRunKotlin", "runKotlinExecutable")
+MARKERS = re.compile(r"\b(?:" + "|".join(MARKER_NAMES) + r")\b")
 FUNCTION = re.compile(r"\bfunc\s+(\w+)\s*\(")
 COMMENT_DELIMITER = re.compile(r"/\*|\*/")
 QUOTE_START = re.compile(r'(#+)?("""|")')
@@ -296,6 +298,11 @@ def record(commit, path, source, name, start, end, markers, lookup, source_file_
 
 
 def audit_file(commit, path, source, lookup):
+    # Masking only preserves characters or replaces them with spaces; it
+    # cannot create a contiguous marker name. Check substrings, not word
+    # boundaries, which can change during masking.
+    if not any(marker in source for marker in MARKER_NAMES):
+        return []
     masked = swift_mask(source)
     uses = [(m.start(), m.group()) for m in MARKERS.finditer(masked)]
     if not uses:
