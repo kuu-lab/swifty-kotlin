@@ -528,6 +528,12 @@ private fun caseStaticPrimitiveCompare() {
     println(compareUInt(UInt.MAX_VALUE, 1u))
     println(compareUInt(1u, UInt.MAX_VALUE))
     println(compareUInt(UInt.MAX_VALUE, UInt.MAX_VALUE))
+    val renderedUInt = 8192u
+    println(renderedUInt.toString())
+    println("uint=$renderedUInt")
+    println(UInt.MIN_VALUE.toString())
+    println(2147483648u.toString())
+    println(UInt.MAX_VALUE.toString())
     println(compareULong(ULong.MAX_VALUE, 1uL))
     println(compareULong(1uL, ULong.MAX_VALUE))
     println(compareULong(ULong.MAX_VALUE, ULong.MAX_VALUE))

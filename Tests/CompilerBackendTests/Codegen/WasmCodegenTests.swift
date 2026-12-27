@@ -2600,6 +2600,16 @@ struct WasmCodegenTests {
             let result=call(name,idx==0 ? [arg]:[arg,int(1)],&body)
             body.append(.returnValue(result));function(Int32(idx+20),"render"+String(idx),[p],body)
         }
+        var uintBody: [KIRInstruction] = [.constValue(result: arg, value: .symbolRef(p.symbol))]
+        let uintText = call("kk_any_to_string", [arg, int(9)], &uintBody)
+        uintBody.append(.returnValue(uintText))
+        function(22, "renderTypedUInt", [p], uintBody)
+        for (index, name) in ["kk_box_long_nonnull", "kk_box_ulong_nonnull"].enumerated() {
+            var body: [KIRInstruction] = []
+            let box = call(name, [int(Int64.min)], &body)
+            body.append(.returnValue(box))
+            function(Int32(index + 23), "uintTestSentinelBox" + String(index), [], body)
+        }
         let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: declarations)], arena: arena)
         let emission = try WasmEmitter().emitModule(
             module: module, interner: interner, symbols: nil, types: nil,
@@ -2630,6 +2640,22 @@ struct WasmCodegenTests {
         }
         console.log(cases.length*2+" cases, "+failures+" mismatches");
         assert.equal(failures,0);
+        const uintProbe = (await WebAssembly.instantiate(module)).exports;
+        const longSentinelBox = uintProbe.uintTestSentinelBox0();
+        const ulongSentinelBox = uintProbe.uintTestSentinelBox1();
+        const ordinaryString = uintProbe.render0(uintProbe.create0(1n, 2n));
+        for (const word of [longSentinelBox, ulongSentinelBox, ordinaryString]) {
+            assert(word > 0n && word <= 4294967295n && (word & 7n) === 0n);
+            const at = Number(word);
+            const before = Array.from(new Uint8Array(uintProbe.memory.buffer, at - 16, 40));
+            assert.equal(read(uintProbe, uintProbe.renderTypedUInt(word)), String(word));
+            assert.deepEqual(Array.from(new Uint8Array(uintProbe.memory.buffer, at - 16, 40)), before);
+        }
+        assert.equal(read(uintProbe, uintProbe.render1(longSentinelBox)), "-9223372036854775808");
+        assert.equal(read(uintProbe, uintProbe.render1(ulongSentinelBox)), "9223372036854775808");
+        assert.equal(read(uintProbe, uintProbe.render1(ordinaryString)), "1..2");
+        for (const word of [0n, 1n, 2147483648n, 4294967295n])
+            assert.equal(read(uintProbe, uintProbe.renderTypedUInt(word)), String(word));
         """)
         let output = try #require(run)
         #expect(output.status == 0, Comment(rawValue: output.stderr))

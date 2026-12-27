@@ -538,6 +538,12 @@ extension WasmRuntimeHelpers {
         // Tag 14 is always a raw signed Int on wasm (integer boxing is the
         // identity there), so an address-valued bit pattern is a collision,
         // not an object reference to inspect.
+        // UInt is likewise raw and must not load the nominal box at a
+        // coincident address.
+        code.localGet(1)
+        code.i64Const(9)
+        code.op(WasmOpcode.i64Ne)
+        code.op(WasmOpcode.i32And)
         code.localGet(1)
         code.i64Const(14)
         code.op(WasmOpcode.i64Ne)
