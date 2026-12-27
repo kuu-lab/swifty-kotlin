@@ -6248,6 +6248,19 @@ private fun caseBuildStringImplicitReceiverMethods() {
     println(buildString { append("abcd"); setRange(1, 3, "XY") })
     println(buildString { append("abcd"); deleteRange(1, 3) })
     println(buildString { append("hello"); append(toString().length) })
+    for (source in listOf("", buildString { append("ab") }, "\u0000", "a\uD83D\uDE00")) {
+        val generic: CharSequence = source
+        for (count in listOf(-1, 0, 1, 2, 4)) {
+            try {
+                val repeated = source.repeat(count)
+                println(repeated.map { it.code })
+                println(repeated == generic.repeat(count))
+                if (count == 1 && source.isNotEmpty()) println(repeated === source)
+            } catch (e: IllegalArgumentException) {
+                println(e.message)
+            }
+        }
+    }
 }
 
 fun main() {

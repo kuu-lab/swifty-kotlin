@@ -38,6 +38,9 @@ public fun CharSequence.codePointCount(startIndex: Int = 0, endIndex: Int): Int 
 
 public fun String.repeat(count: Int): String {
     if (count < 0) throw IllegalArgumentException("Count 'n' must be non-negative, but was $count.")
+    if (count == 0) return ""
+    if (count == 1) return this
+    if (isEmpty()) return ""
     val sb = StringBuilder()
     var i = 0
     while (i < count) { sb.append(this); i += 1 }
