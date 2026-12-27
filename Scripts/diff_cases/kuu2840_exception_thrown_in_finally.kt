@@ -69,6 +69,23 @@ fun outerCatchCase() {
     }
 }
 
+// A null assertion in the inlined finally alone must bypass the exited catch.
+fun nullAssertionReturnCase(value: String?): Int {
+    var innerCaught = false
+    try {
+        try {
+            return 7
+        } catch (fail: Throwable) {
+            innerCaught = true
+            return -1
+        } finally {
+            value!!
+        }
+    } catch (fail: Throwable) {
+        return if (innerCaught) 2 else 1
+    }
+}
+
 fun main() {
     try { breakCase() } catch (fail: RuntimeException) {}
     println(result)
@@ -81,4 +98,6 @@ fun main() {
     result = ""
     outerCatchCase()
     println(result)
+    println(nullAssertionReturnCase(null))
+    println(nullAssertionReturnCase("ok"))
 }
