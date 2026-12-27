@@ -405,25 +405,12 @@ extension DataFlowSemaPhase {
             return
         }
 
-        validateAnnotationRepeatability(
-            annotations: file.annotations, file: file, symbols: symbols,
-            diagnostics: diagnostics, interner: interner, resolutionContext: resolutionContext
+        validateAnnotationGroup(
+            file.annotations, site: .file, ownerRange: file.range,
+            decl: nil, file: file, propertySymbol: nil, symbols: symbols,
+            diagnostics: diagnostics, interner: interner, filesByID: filesByID,
+            resolutionContext: resolutionContext
         )
-        for annotation in file.annotations {
-            validateAnnotationTarget(
-                annotation: annotation,
-                site: .file,
-                ownerRange: file.range,
-                decl: nil,
-                file: file,
-                propertySymbol: nil,
-                symbols: symbols,
-                diagnostics: diagnostics,
-                interner: interner,
-                filesByID: filesByID,
-                resolutionContext: resolutionContext
-            )
-        }
     }
 
     private func validateAnnotationTargets(
@@ -479,25 +466,12 @@ extension DataFlowSemaPhase {
             diagnostics: diagnostics, interner: interner, resolutionContext: resolutionContext
         )
         for typeParam in annotationTypeParameters(in: decl) {
-            validateAnnotationRepeatability(
-                annotations: typeParam.annotations, file: file, symbols: symbols,
-                diagnostics: diagnostics, interner: interner, resolutionContext: resolutionContext
+            validateAnnotationGroup(
+                typeParam.annotations, site: .typeParameter, ownerRange: decl.range,
+                decl: decl, file: file, propertySymbol: nil, symbols: symbols,
+                diagnostics: diagnostics, interner: interner, filesByID: filesByID,
+                resolutionContext: resolutionContext
             )
-            for annotation in typeParam.annotations {
-                validateAnnotationTarget(
-                    annotation: annotation,
-                    site: .typeParameter,
-                    ownerRange: decl.range,
-                    decl: decl,
-                    file: file,
-                    propertySymbol: nil,
-                    symbols: symbols,
-                    diagnostics: diagnostics,
-                    interner: interner,
-                    filesByID: filesByID,
-                    resolutionContext: resolutionContext
-                )
-            }
         }
 
         if !resolutionContext.hasInferredBodies, !decl.annotations.isEmpty,
@@ -573,25 +547,12 @@ extension DataFlowSemaPhase {
                     resolutionContext: memberResolutionContext
                 )
             }
-            validateAnnotationRepeatability(
-                annotations: classDecl.primaryConstructorAnnotations, file: file, symbols: symbols,
-                diagnostics: diagnostics, interner: interner, resolutionContext: memberResolutionContext
+            validateAnnotationGroup(
+                classDecl.primaryConstructorAnnotations, site: .constructor, ownerRange: decl.range,
+                decl: decl, file: file, propertySymbol: nil, symbols: symbols,
+                diagnostics: diagnostics, interner: interner, filesByID: filesByID,
+                resolutionContext: memberResolutionContext
             )
-            for annotation in classDecl.primaryConstructorAnnotations {
-                validateAnnotationTarget(
-                    annotation: annotation,
-                    site: .constructor,
-                    ownerRange: decl.range,
-                    decl: decl,
-                    file: file,
-                    propertySymbol: nil,
-                    symbols: symbols,
-                    diagnostics: diagnostics,
-                    interner: interner,
-                    filesByID: filesByID,
-                    resolutionContext: memberResolutionContext
-                )
-            }
             for param in classDecl.primaryConstructorParams {
                 validateValueParamAnnotations(
                     param: param, ownerDecl: decl, file: file,
@@ -600,25 +561,12 @@ extension DataFlowSemaPhase {
                 )
             }
             for ctor in classDecl.secondaryConstructors {
-                validateAnnotationRepeatability(
-                    annotations: ctor.annotations, file: file, symbols: symbols,
-                    diagnostics: diagnostics, interner: interner, resolutionContext: memberResolutionContext
+                validateAnnotationGroup(
+                    ctor.annotations, site: .constructor, ownerRange: decl.range,
+                    decl: decl, file: file, propertySymbol: nil, symbols: symbols,
+                    diagnostics: diagnostics, interner: interner, filesByID: filesByID,
+                    resolutionContext: memberResolutionContext
                 )
-                for annotation in ctor.annotations {
-                    validateAnnotationTarget(
-                        annotation: annotation,
-                        site: .constructor,
-                        ownerRange: decl.range,
-                        decl: decl,
-                        file: file,
-                        propertySymbol: nil,
-                        symbols: symbols,
-                        diagnostics: diagnostics,
-                        interner: interner,
-                        filesByID: filesByID,
-                        resolutionContext: memberResolutionContext
-                    )
-                }
                 for param in ctor.valueParams {
                     validateValueParamAnnotations(
                         param: param, ownerDecl: decl, file: file,
@@ -628,25 +576,12 @@ extension DataFlowSemaPhase {
                 }
             }
             for entry in classDecl.enumEntries {
-                validateAnnotationRepeatability(
-                    annotations: entry.annotations, file: file, symbols: symbols,
-                    diagnostics: diagnostics, interner: interner, resolutionContext: memberResolutionContext
+                validateAnnotationGroup(
+                    entry.annotations, site: .enumEntry, ownerRange: decl.range,
+                    decl: decl, file: file, propertySymbol: nil, symbols: symbols,
+                    diagnostics: diagnostics, interner: interner, filesByID: filesByID,
+                    resolutionContext: memberResolutionContext
                 )
-                for annotation in entry.annotations {
-                    validateAnnotationTarget(
-                        annotation: annotation,
-                        site: .enumEntry,
-                        ownerRange: decl.range,
-                        decl: decl,
-                        file: file,
-                        propertySymbol: nil,
-                        symbols: symbols,
-                        diagnostics: diagnostics,
-                        interner: interner,
-                        filesByID: filesByID,
-                        resolutionContext: memberResolutionContext
-                    )
-                }
             }
         case let .interfaceDecl(interfaceDecl):
             validateMemberAnnotationTargets(
@@ -695,21 +630,12 @@ extension DataFlowSemaPhase {
             }
         case let .propertyDecl(property):
             for accessor in [property.getter, property.setter].compactMap({ $0 }) {
-                validateAnnotationRepeatability(
-                    annotations: accessor.annotations, file: file, symbols: symbols,
-                    diagnostics: diagnostics, interner: interner, resolutionContext: resolutionContext
+                validateAnnotationGroup(
+                    accessor.annotations, site: accessor.kind == .getter ? .getter : .setter, ownerRange: accessor.range,
+                    decl: decl, file: file, propertySymbol: symbolID, symbols: symbols,
+                    diagnostics: diagnostics, interner: interner, filesByID: filesByID,
+                    resolutionContext: resolutionContext
                 )
-                for annotation in accessor.annotations {
-                    validateAnnotationTarget(
-                        annotation: annotation,
-                        site: accessor.kind == .getter ? .getter : .setter,
-                        ownerRange: accessor.range, decl: decl, file: file,
-                        propertySymbol: symbolID, symbols: symbols,
-                        diagnostics: diagnostics, interner: interner,
-                        filesByID: filesByID,
-                        resolutionContext: resolutionContext
-                    )
-                }
             }
         case .typeAliasDecl, .enumEntryDecl:
             break
@@ -963,6 +889,33 @@ extension DataFlowSemaPhase {
             typeAlias.typeParams
         case .objectDecl, .enumEntryDecl:
             []
+        }
+    }
+
+    private func validateAnnotationGroup(
+        _ annotations: [AnnotationNode],
+        site: AnnotationUsageSite,
+        ownerRange: SourceRange?,
+        decl: Decl?,
+        file: ASTFile,
+        propertySymbol: SymbolID?,
+        symbols: SymbolTable,
+        diagnostics: DiagnosticEngine,
+        interner: StringInterner,
+        filesByID: [Int32: ASTFile],
+        resolutionContext: AnnotationTargetResolutionContext
+    ) {
+        validateAnnotationRepeatability(
+            annotations: annotations, file: file, symbols: symbols,
+            diagnostics: diagnostics, interner: interner, resolutionContext: resolutionContext
+        )
+        for annotation in annotations {
+            validateAnnotationTarget(
+                annotation: annotation, site: site, ownerRange: ownerRange, decl: decl,
+                file: file, propertySymbol: propertySymbol, symbols: symbols,
+                diagnostics: diagnostics, interner: interner, filesByID: filesByID,
+                resolutionContext: resolutionContext
+            )
         }
     }
 
