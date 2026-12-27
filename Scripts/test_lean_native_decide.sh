@@ -218,3 +218,38 @@ with TemporaryDirectory() as tmp:
     assert ObservedLocated.iterations == 2, ObservedLocated.iterations
 print("PASS native and hygiene checks share located token traversals with ordered diagnostics")
 PY
+
+# Plain and unterminated no-quote strings do not need the character-wise
+# repetition regex. Any backslash before the first quote retains the old
+# matcher, including escape parity and multiline token positions.
+python3 -B - "$scripts" <<'PY'
+import sys
+from unittest.mock import patch
+
+sys.path.insert(0, sys.argv[1])
+import check_lean_native_decide as guard
+
+with patch.object(guard, "QUOTED", wraps=guard.QUOTED) as quoted:
+    body = "π🚋 ordinary text " * 5000
+    assert list(guard.code_tokens('"' + body + '"\nlast')) == [("<literal>", 1), ("last", 2)]
+    assert list(guard.code_tokens('"first\nsecond" last')) == [("<literal>", 1), ("last", 2)]
+    assert list(guard.code_tokens('"" last')) == [("<literal>", 1), ("last", 1)]
+    tokens = guard.code_tokens('def x\n"' + body + "\\")
+    assert next(tokens) == ("def", 1) and next(tokens) == ("x", 1)
+    try:
+        next(tokens)
+    except ValueError as error:
+        assert str(error) == "line 2: unterminated Lean string"
+    else:
+        raise AssertionError("missing lazy unterminated string error")
+    assert quoted.match.call_count == 0, quoted.match.call_count
+    for body in ('a\\"b', 'a' + "\\" * 2, 'a\\x\nb'):
+        source = '"' + body + '" last'
+        line = 1 + body.count("\n")
+        assert list(guard.code_tokens(source)) == [("<literal>", 1), ("last", line)]
+    assert quoted.match.call_count == 3, quoted.match.call_count
+    # Raw literal matching remains entirely separate.
+    assert list(guard.code_tokens('r#"a\\"b"# last')) == [("<literal>", 1), ("last", 1)]
+    assert quoted.match.call_count == 3, quoted.match.call_count
+print("PASS plain Lean strings avoid regex allocation; escape fallback and lazy errors preserved")
+PY

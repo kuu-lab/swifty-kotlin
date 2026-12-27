@@ -58,10 +58,18 @@ def code_tokens(source: str, *, include_line_comments: bool = False):
                 raise ValueError(f"line {line}: unterminated Lean raw string")
             end = close + len(terminator)
         elif match["string"]:
-            close = QUOTED.match(source, end)
-            if close is None:
+            quote = source.find('"', end)
+            if quote < 0:
                 raise ValueError(f"line {line}: unterminated Lean string")
-            end = close.end()
+            # Without an escape before the first quote, the regex would
+            # terminate there. Avoid its per-character repetition state.
+            if source.find("\\", end, quote) < 0:
+                end = quote + 1
+            else:
+                close = QUOTED.match(source, end)
+                if close is None:
+                    raise ValueError(f"line {line}: unterminated Lean string")
+                end = close.end()
         elif match["word"] or match["flag"] or match["symbol"]:
             yield match[0], line
             # These alternatives cannot contain a newline or overlap a literal.
