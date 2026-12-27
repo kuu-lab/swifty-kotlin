@@ -272,6 +272,10 @@ extension LeanParser {
         guard input.count >= 2 + count else { return nil }
         let bytes = Array(input[1 ... count])
         let hasMain = input[1 + count]
+        return manifestWrap(bytes: bytes, hasMain: hasMain)
+    }
+
+    static func manifestWrap(bytes: [UInt64], hasMain: UInt64) -> [UInt64]? {
         guard let result = runScan(
             ManifestWrapInput(bytes: bytes, hasMain: hasMain),
             capacityBoost: 2 * bytes.count + 64
@@ -284,6 +288,10 @@ extension LeanParser {
 public enum LeanManifestWrap {
     public static func wrap(_ input: [UInt64]) -> [UInt64]? {
         LeanParser.manifestWrap(input)
+    }
+
+    public static func wrap(mainLine: [UInt8], hasMain: Bool) -> [UInt64]? {
+        LeanParser.manifestWrap(bytes: mainLine.map(UInt64.init), hasMain: hasMain ? 1 : 0)
     }
 }
 
