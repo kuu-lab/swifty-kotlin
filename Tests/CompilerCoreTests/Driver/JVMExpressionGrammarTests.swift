@@ -257,6 +257,27 @@ import Testing
     }
 
     @Test(arguments: [
+        ("fun f() { for (i in 1..3) {} }", true),
+        ("fun f() { for (@Suppress(\"p\") i in 1..3) { i } }", true),
+        ("fun f() { for (@A i: Int in 1..3) {} }", true),
+        ("fun f() { for (@A @B(\"text\") i in xs) {} }", true),
+        ("fun f() { for (@pkg.A(1) `when` in xs) {} }", true),
+        ("fun f() { for ((a, b) in xs) {} }", true),
+        ("fun f() { for (@(1) i in xs) {} }", false),
+        ("fun f() { for (@field:A i in xs) {} }", false),
+        ("fun f() { for (@A in xs) {} }", false),
+        ("fun f() { for (@A i: in xs) {} }", false),
+        ("fun f() { for (@A i, j in xs) {} }", false),
+        ("fun f() { for (@A(1 i in xs) {} }", false),
+    ])
+    func validatesAnnotationsOnSimpleLoopVariables(source: String, accepted: Bool) throws {
+        let ctx = makeContextFromSource(source, emit: .jvmJar, includeStdlib: false)
+        try LexPhase().run(ctx)
+        try JVMSourceValidationPhase().run(ctx)
+        #expect(ctx.diagnostics.hasError == !accepted, "\(ctx.diagnostics.diagnostics)")
+    }
+
+    @Test(arguments: [
         // kotlinc: a for-loop variable cannot be declared with 'val' or 'var'.
         "fun f(xs: List<Int>) { for (val x: Int in xs) { println(x) } }",
         "fun f(xs: List<Int>) { for (var x in xs) { println(x) } }",

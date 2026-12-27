@@ -480,6 +480,12 @@ private struct JVMSourceGrammar {
                 repeat { try loopVariable() } while take(.symbol(.comma)) && kind != .symbol(.rParen)
                 try require(.symbol(.rParen))
             } else {
+                while kind == .symbol(.at) {
+                    guard let parsed = AnnotationParsingSupport.parseAnnotation(
+                        from: tokens, start: index, interner: context.interner, allowUseSiteTarget: false
+                    ), parsed.invalidUseSiteTargetRange == nil, parsed.nextIndex > index else { throw Unsupported() }
+                    index = parsed.nextIndex
+                }
                 try loopVariable()
             }
             try require(.keyword(.in))
