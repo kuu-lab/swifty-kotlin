@@ -68,13 +68,13 @@ struct KClassBooleanIntrospectionTests {
         })
     }
 
-    @Test(arguments: ["constructors", "sealedSubclasses"]) func nativeReflectionPropertyDoesNotReplaceSameNamedFunctionInBootstrap(member: String) throws {
+    @Test(arguments: ["constructors", "sealedSubclasses", "objectInstance"]) func nativeReflectionPropertyDoesNotReplaceSameNamedFunctionInBootstrap(member: String) throws {
         let ctx = try kirContext(from: """
         package sample
         import kotlin.reflect.KClass
         class Box
         fun KClass<*>.\(member)(): String = "extension"
-        fun property(): \(member == "constructors" ? "Collection<kotlin.reflect.KFunction<Box>>" : "List<KClass<out Box>>") = Box::class.\(member)
+        fun property(): \(member == "objectInstance" ? "Box?" : (member == "constructors" ? "Collection<kotlin.reflect.KFunction<Box>>" : "List<KClass<out Box>>")) = Box::class.\(member)
         fun explicit(): String = Box::class.\(member)()
         fun typed(k: KClass<*>): String = k.\(member)()
         fun safe(k: KClass<*>?): String? = k?.\(member)()
