@@ -3090,7 +3090,7 @@ extension OverloadResolver {
         private func isNaturallySatisfied(_ candidate: ViableCandidate) -> Bool {
             call.args.indices.allSatisfy { argIndex in
                 guard let parameterIndex = candidate.parameterMapping[argIndex],
-                      candidate.instantiatedParameterTypes.indices.contains(parameterIndex),
+                      candidate.instantiatedParameterTypes.indices.contains(argIndex),
                       candidate.signature.valueParameterIsVararg.indices.contains(parameterIndex),
                       !candidate.signature.valueParameterIsVararg[parameterIndex]
                 else {
@@ -3098,7 +3098,7 @@ extension OverloadResolver {
                 }
                 let argumentType = call.args[argIndex].type
                 return argumentType == typeSystem.errorType
-                    || typeSystem.isSubtype(argumentType, candidate.instantiatedParameterTypes[parameterIndex])
+                    || typeSystem.isSubtype(argumentType, candidate.instantiatedParameterTypes[argIndex])
             }
         }
     }
