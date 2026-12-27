@@ -1808,6 +1808,38 @@ private fun caseMigratedULongRangeIteratorStepAndWindowingExecution() {
     for (value in 1UL..5UL) print("$value ")
     println()
     println((0UL..ULong.MAX_VALUE step 3).last)
+    for (n in listOf(0, 1, 2, 6)) {
+        println((Int.MAX_VALUE - 4..Int.MAX_VALUE).take(n))
+        println((Int.MIN_VALUE + 4 downTo Int.MIN_VALUE step 2).take(n))
+        println((Long.MIN_VALUE..Long.MIN_VALUE + 4).take(n))
+        println((Long.MAX_VALUE downTo Long.MAX_VALUE - 4 step 2).take(n))
+        println(('a'..'e').take(n))
+        println(('e' downTo 'a' step 2).take(n))
+        println((UInt.MAX_VALUE - 4u..UInt.MAX_VALUE).take(n))
+        println((UInt.MAX_VALUE downTo UInt.MAX_VALUE - 4u step 2).take(n))
+        println((ULong.MAX_VALUE - 4uL..ULong.MAX_VALUE).take(n))
+        println((ULong.MAX_VALUE downTo ULong.MAX_VALUE - 4uL step 2).take(n))
+    }
+    println((1..0).take(0) === emptyList<Int>())
+    println((1 downTo 2).take(0) === emptyList<Int>())
+    println((1L..0L).take(0) === emptyList<Long>())
+    println((1L downTo 2L).take(0) === emptyList<Long>())
+    println(('z'..'a').take(0) === emptyList<Char>())
+    println(('a' downTo 'z').take(0) === emptyList<Char>())
+    println((1u..0u).take(0) === emptyList<UInt>())
+    println((1u downTo 2u).take(0) === emptyList<UInt>())
+    println((1uL..0uL).take(0) === emptyList<ULong>())
+    println((1uL downTo 2uL).take(0) === emptyList<ULong>())
+    try { (1..0).take(-1) } catch (e: IllegalArgumentException) { println(e.message) }
+    try { (1 downTo 2).take(-1) } catch (e: IllegalArgumentException) { println(e.message) }
+    try { (1L..0L).take(-1) } catch (e: IllegalArgumentException) { println(e.message) }
+    try { (1L downTo 2L).take(-1) } catch (e: IllegalArgumentException) { println(e.message) }
+    try { ('z'..'a').take(-1) } catch (e: IllegalArgumentException) { println(e.message) }
+    try { ('a' downTo 'z').take(-1) } catch (e: IllegalArgumentException) { println(e.message) }
+    try { (1u..0u).take(-1) } catch (e: IllegalArgumentException) { println(e.message) }
+    try { (1u downTo 2u).take(-1) } catch (e: IllegalArgumentException) { println(e.message) }
+    try { (1uL..0uL).take(-1) } catch (e: IllegalArgumentException) { println(e.message) }
+    try { (1uL downTo 2uL).take(-1) } catch (e: IllegalArgumentException) { println(e.message) }
 }
 
 private fun caseMigratedULongRangeStepNearMaxValueDoesNotWrap() {

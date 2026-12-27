@@ -59,12 +59,13 @@ public fun UIntProgression.filterNot(predicate: (UInt) -> Boolean): List<UInt> {
 
 public fun UIntProgression.take(n: Int): List<UInt> {
     require(n >= 0) { "Requested element count $n is less than zero." }
+    if (n == 0) return emptyList()
     val result = mutableListOf<UInt>()
     var count = 0
     for (element in this) {
-        if (count >= n) break
         result.add(element)
         count++
+        if (count == n) break
     }
     return result
 }

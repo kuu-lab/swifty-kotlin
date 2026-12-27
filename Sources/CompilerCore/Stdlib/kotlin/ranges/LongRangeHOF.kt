@@ -60,12 +60,13 @@ public fun LongRange.toList(): List<Long> {
 
 public fun LongRange.take(n: Int): List<Long> {
     if (n < 0) throw IllegalArgumentException("Requested element count $n is less than zero.")
+    if (n == 0) return emptyList()
     val result = mutableListOf<Long>()
     var count = 0
     for (element in this) {
-        if (count >= n) break
         result.add(element)
         count++
+        if (count == n) break
     }
     return result
 }
