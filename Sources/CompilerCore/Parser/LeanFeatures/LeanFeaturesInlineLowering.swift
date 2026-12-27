@@ -4,13 +4,11 @@ import Foundation
 
 extension LeanParser {
     /// Runs the Lean inline accessor scan.
-    /// Input words: `[count, sibling, tokenClass...]`; returns the 1-based
-    /// accessor index or 0 when none exists.
-    static func inlineAccessorScan(_ input: [UInt64]) -> Int? {
-        guard input.count >= 2 else { return nil }
+    /// Returns the 1-based accessor index or 0 when none exists.
+    static func inlineAccessorScan(tokens: [UInt64], bodyIsSiblingBlock: Bool) -> Int? {
         guard let result = runScan(InlineAccessorScanInput(
-            tokens: Array(input.dropFirst(2)),
-            sibling: input[1] == 0 ? 0 : 1
+            tokens: tokens,
+            sibling: bodyIsSiblingBlock ? 1 : 0
         )) else { return nil }
         return Int(result.position)
     }
