@@ -28,14 +28,19 @@ with tempfile.TemporaryDirectory() as tmp:
     wrapper = bin_dir / "basename"
     wrapper.write_text("""#!/usr/bin/env bash
 printf 'basename\\n' >> "$TRACE"
-if [[ "${FAIL_BASENAME:-0}" == 1 ]]; then exit 19; fi
+calls=$(wc -l < "$TRACE")
+if [[ "$calls" == "${FAIL_BASENAME:-0}" ]]; then
+    printf '%s' "$FAIL_OUTPUT"
+    printf 'injected basename failure\\n' >&2
+    exit 19
+fi
 exec "$REAL_BASENAME" "$@"
 """)
     wrapper.chmod(0o755)
     real = shutil.which("basename")
     assert real
 
-    def run(names, *, fail_basename=False, dotglob=False):
+    def run(names, *, fail_basename=0, fail_output="", dotglob=False):
         for path in runtime.iterdir():
             path.unlink()
         for name in names:
@@ -43,7 +48,8 @@ exec "$REAL_BASENAME" "$@"
         trace.write_text("")
         output.unlink(missing_ok=True)
         env = {**os.environ, "LC_ALL": "C", "PATH": str(bin_dir) + os.pathsep + os.environ["PATH"],
-               "TRACE": str(trace), "REAL_BASENAME": real, "FAIL_BASENAME": str(int(fail_basename))}
+               "TRACE": str(trace), "REAL_BASENAME": real, "FAIL_BASENAME": str(int(fail_basename)),
+               "FAIL_OUTPUT": fail_output}
         code = 'set -euo pipefail\nsource_dir="$1"; build_dir="$2"; runtime_modules="$3"\n'
         if dotglob:
             code += "shopt -s dotglob\n"
@@ -85,6 +91,13 @@ exec "$REAL_BASENAME" "$@"
         result, calls, data = run(names, dotglob=dotglob)
         assert result.returncode == 1 and data is None and calls == 1, (names, result.stderr, calls)
         assert result.stderr == f"error: Lean runtime module name must be alphanumeric: {runtime / bad}\n".encode()
+    # A transient failure on only the second pass previously occurred in a
+    # printf argument substitution: printf still succeeded with its output.
+    for partial in ("", "Partial\n\n"):
+        result, calls, data = run(["Line\n.lean"], fail_basename=2, fail_output=partial)
+        wanted = expected(["Line"]).replace(b"Runtime_Line(1)", b"Runtime_" + partial.rstrip("\n").encode() + b"(1)")
+        assert result.returncode == 0 and calls == 2 and data == wanted, (partial, result.returncode, result.stderr, data)
+        assert result.stderr == b"injected basename failure\n"
     result, calls, data = run(["Bad-Name.lean"], fail_basename=True)
     assert result.returncode == 19 and calls == 1 and data is None
 print("Lean runtime initializer basename fast path verified")

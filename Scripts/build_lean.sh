@@ -324,7 +324,9 @@ runtime_module_name() {
     done
     printf '\nint kswiftk_lean_bridge_initialize_runtime_modules(void) {\n    lean_object *result;\n'
     for module in "$source_dir"/ParserProofs/Runtime/*.lean; do
-        runtime_module_name "$module"
+        # The original basename substitution was a printf argument: retain
+        # its output even if basename fails on this independent second pass.
+        runtime_module_name "$module" || :
         printf '    result = initialize_leanParserProofs_ParserProofs_Runtime_%s(1);\n' "$name"
         printf '    if (!lean_io_result_is_ok(result)) {\n        lean_dec_ref(result);\n        return 0;\n    }\n'
         printf '    lean_dec_ref(result);\n'
