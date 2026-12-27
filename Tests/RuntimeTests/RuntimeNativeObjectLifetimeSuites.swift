@@ -311,7 +311,7 @@ struct RuntimeWeakReferenceTests {
             // Removing the old record ends its lifetime in the managed heap;
             // registering the initialized storage again creates a new one.
             runtimeStorage.withGCLock { state in
-                _ = state.heapObjects.removeValue(forKey: UInt(bitPattern: pointer))
+                _ = state.removeHeapObjectRegistration(forKey: UInt(bitPattern: pointer))
             }
             runtimeRegisterHeapAllocation(pointer, byteCount: 16)
             let newWeak = kk_weak_ref_create(raw)
@@ -438,7 +438,7 @@ struct RuntimeWeakReferenceTests {
             let raw = Int(bitPattern: pointer)
             // Create an immediate with the same bits as a later allocation.
             runtimeStorage.withGCLock { state in
-                _ = state.heapObjects.removeValue(forKey: UInt(bitPattern: pointer))
+                _ = state.removeHeapObjectRegistration(forKey: UInt(bitPattern: pointer))
             }
             let immediateWeak = kk_weak_ref_create(raw)
             runtimeRegisterHeapAllocation(pointer, byteCount: 16)
