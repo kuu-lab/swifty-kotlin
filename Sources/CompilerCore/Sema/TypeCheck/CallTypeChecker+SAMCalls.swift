@@ -265,20 +265,17 @@ extension CallTypeChecker {
             return bindCallAndResolveReturnType(id, chosen: chosen, resolved: resolved, sema: ctx.sema)
         }
 
-        if args.count == 1, let samType = inferSamConstructorCallExpr(
+        guard args.count == 1 else { return nil }
+        return inferSamConstructorCallExpr(
             id,
             calleeName: calleeName,
             qualifiedName: qualifiedName,
             argExpr: samArgExpr,
-               ctx: ctx,
-               locals: &locals,
-               expectedType: expectedType,
-               explicitTypeArgs: explicitTypeArgs
-           ) {
-            return samType
-        }
-
-        return nil
+            ctx: ctx,
+            locals: &locals,
+            expectedType: expectedType,
+            explicitTypeArgs: explicitTypeArgs
+        )
     }
 
     private func bindResolvedSamLambdaArguments(
@@ -473,10 +470,7 @@ extension CallTypeChecker {
 
         let kotlinFQName = [ctx.interner.intern("kotlin"), name]
         let kotlinCandidates = ctx.filterByVisibility(sema.symbols.lookupAll(fqName: kotlinFQName)).visible
-        if let target = target(in: kotlinCandidates) {
-            return target
-        }
-        return nil
+        return target(in: kotlinCandidates)
     }
 
     func inferQualifiedNestedClassifierSamConstruction(
@@ -790,9 +784,6 @@ extension CallTypeChecker {
         }
         let typeVarBySymbol = sema.types.makeTypeVarBySymbol(aliasTypeParameters)
         let variables = aliasTypeParameters.compactMap { typeVarBySymbol[$0] }
-        guard variables.count == aliasTypeParameters.count else {
-            return nil
-        }
         var constraints: [VariableConstraint] = []
         for (templateArgument, actualArgument) in zip(templateArguments, actualArguments) {
             let templateType: TypeID
@@ -807,8 +798,6 @@ extension CallTypeChecker {
                  let (.in(template), .in(actual)):
                 templateType = template
                 actualType = actual
-            case (.star, _), (_, .star):
-                return nil
             default:
                 return nil
             }
@@ -962,9 +951,6 @@ extension CallTypeChecker {
             return nil
         }
         let typeVarBySymbol = sema.types.makeTypeVarBySymbol(typeParameters)
-        guard typeParameters.allSatisfy({ typeVarBySymbol[$0] != nil }) else {
-            return nil
-        }
 
         let returnProbeType = sema.types.make(.functionType(FunctionType(
             contextReceivers: functionType.contextReceivers,
@@ -1005,19 +991,13 @@ extension CallTypeChecker {
             return nil
         }
 
-        var inferredArgs: [TypeID?] = []
-        inferredArgs.reserveCapacity(typeParameters.count)
-        for typeParameter in typeParameters {
-            if let variable = typeVarBySymbol[typeParameter],
-               let type = solution.substitution[variable],
-               type != sema.types.errorType
-            {
-                inferredArgs.append(type)
-            } else {
-                inferredArgs.append(nil)
-            }
+        return typeParameters.map { typeParameter -> TypeID? in
+            guard let variable = typeVarBySymbol[typeParameter],
+                  let type = solution.substitution[variable],
+                  type != sema.types.errorType
+            else { return nil }
+            return type
         }
-        return inferredArgs
     }
 
 }
