@@ -96,7 +96,7 @@ public final class BindingTable {
     /// the enclosing constructor's `SymbolID` instead. KIR lowering must consult
     /// this rather than re-deriving the target via FQ-name lookup, which cannot
     /// distinguish sibling overloads or exclude the constructor being lowered.
-    public private(set) var constructorDelegationTargets: [SymbolID: SymbolID] = [:]
+    public var constructorDelegationTargets: [SymbolID: SymbolID] { constructorDelegationCallBindings.mapValues { $0.chosenCallee } }
     public private(set) var constructorDelegationCallBindings: [SymbolID: CallBinding] = [:]
     public private(set) var enumEntryConstructorBindings: [SymbolID: CallBinding] = [:]
     public private(set) var enumEntryInvokeReceiverSymbols: [ExprID: SymbolID] = [:]
@@ -357,7 +357,6 @@ public final class BindingTable {
         if !indexedCompoundAssignOperatorBindings.isEmpty { return false }
         if !indexedCompoundAssignElementOperatorBindings.isEmpty { return false }
         if !callableTargets.isEmpty { return false }
-        if !constructorDelegationTargets.isEmpty { return false }
         if !constructorDelegationCallBindings.isEmpty { return false }
         if !enumEntryConstructorBindings.isEmpty { return false }
         if !enumEntryInvokeReceiverSymbols.isEmpty { return false }
@@ -482,7 +481,6 @@ public final class BindingTable {
         worker.indexedCompoundAssignOperatorBindings = indexedCompoundAssignOperatorBindings
         worker.indexedCompoundAssignElementOperatorBindings = indexedCompoundAssignElementOperatorBindings
         worker.callableTargets = callableTargets
-        worker.constructorDelegationTargets = constructorDelegationTargets
         worker.constructorDelegationCallBindings = constructorDelegationCallBindings
         worker.enumEntryConstructorBindings = enumEntryConstructorBindings
         worker.enumEntryInvokeReceiverSymbols = enumEntryInvokeReceiverSymbols
@@ -697,7 +695,6 @@ public final class BindingTable {
 
 
     public func bindConstructorDelegationCall(_ ctorSymbol: SymbolID, binding: CallBinding) {
-        constructorDelegationTargets[ctorSymbol] = binding.chosenCallee
         constructorDelegationCallBindings[ctorSymbol] = binding
     }
 
@@ -1066,7 +1063,7 @@ public final class BindingTable {
     }
 
     public func constructorDelegationTarget(for ctorSymbol: SymbolID) -> SymbolID? {
-        constructorDelegationTargets[ctorSymbol]
+        constructorDelegationCallBindings[ctorSymbol]?.chosenCallee
     }
 
     public func constructorDelegationCallBinding(for ctorSymbol: SymbolID) -> CallBinding? {
