@@ -353,10 +353,10 @@ final class JvmCompilerPlugin: CompilerPlugin, @unchecked Sendable {
     let descriptor: JvmPluginInspectionResult
     let planBox = JvmPluginPlanBox()
 
-    init(jarPath: String, descriptor: JvmPluginInspectionResult) {
+    init(jarPath: String, descriptor: JvmPluginInspectionResult, fallbackIDPath: String? = nil) {
         self.jarPath = jarPath
         self.descriptor = descriptor
-        self.id = descriptor.pluginId.isEmpty ? (jarPath as NSString).lastPathComponent : descriptor.pluginId
+        self.id = descriptor.pluginId.isEmpty ? ((fallbackIDPath ?? jarPath) as NSString).lastPathComponent : descriptor.pluginId
     }
 
     func applySemaTransform(_ context: CompilerPluginSemaContext) {
