@@ -287,3 +287,44 @@ struct JVMJavaToKotlinClassMapTests {
         ])
     }
 }
+
+@Suite
+struct JVMJavaGenericProjectionTests {
+    private func genericResult(_ signature: String, binary: String) -> String? {
+        let index = JVMClasspathIndex()
+        let owner = "fixture/Generic"
+        index.classes[owner] = JVMClassInfo(name: owner, flags: 1, superclass: "java/lang/Object", interfaces: [], methods: [])
+        let result = JVMValueType.reference(binary, nullable: false)
+        var method = JVMForeignMethod(
+            owner: owner, name: "read", descriptor: "()" + result.descriptor,
+            parameters: [], result: result, isStatic: true, isInterface: false, isAbstract: false
+        )
+        method.genericSignature = signature
+        return index.javaGenericTypes(method)?.result
+    }
+
+    @Test(arguments: [
+        ("java/util/List", "-Ljava/lang/String;", "kotlin.collections.MutableList<in kotlin.String>"),
+        ("java/util/List", "+Ljava/lang/String;", "kotlin.collections.List<out kotlin.String>"),
+        ("java/util/Set", "-Ljava/lang/String;", "kotlin.collections.MutableSet<in kotlin.String>"),
+        ("java/lang/Iterable", "-Ljava/lang/String;", "kotlin.collections.MutableIterable<in kotlin.String>"),
+        ("java/util/Map", "-Ljava/lang/String;Ljava/lang/Integer;", "kotlin.collections.Map<in kotlin.String, kotlin.Int>"),
+        ("java/util/Map", "Ljava/lang/String;-Ljava/lang/Integer;", "kotlin.collections.MutableMap<kotlin.String, in kotlin.Int>"),
+        ("java/util/Map", "-Ljava/lang/String;-Ljava/lang/Integer;", "kotlin.collections.MutableMap<in kotlin.String, in kotlin.Int>"),
+        ("java/util/Map", "Ljava/lang/String;Ljava/util/List<-Ljava/lang/String;>;", "kotlin.collections.Map<kotlin.String, kotlin.collections.MutableList<in kotlin.String>>"),
+        ("java/lang/Class", "-Ljava/lang/String;", "java.lang.Class<in kotlin.String>"),
+    ])
+    func preservesLowerBoundOnlyAtCovariantPositions(binary: String, arguments: String, expected: String) {
+        #expect(genericResult("()L\(binary)<\(arguments)>;", binary: binary) == expected)
+    }
+
+    @Test(arguments: [
+        "()Ljava/util/List<-Ljava/lang/String;",
+        "()Ljava/util/List<>;",
+        "()Ljava/util/List<->;",
+        "()Ljava/util/List<-Ljava/lang/String;>",
+    ])
+    func rejectsMalformedGenericArguments(signature: String) {
+        #expect(genericResult(signature, binary: "java/util/List") == nil)
+    }
+}
