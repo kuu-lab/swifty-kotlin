@@ -1,6 +1,5 @@
 
 indirect enum SyntheticStubTypeRef: Hashable, Sendable {
-    case typeID(TypeID)
     case builtin(SyntheticStubBuiltinType)
     case nullable(SyntheticStubTypeRef)
     case classType(fqName: [String], args: [SyntheticStubTypeArg], nullability: Nullability)
@@ -11,7 +10,6 @@ indirect enum SyntheticStubTypeRef: Hashable, Sendable {
     static let char: SyntheticStubTypeRef = .builtin(.char)
     static let int: SyntheticStubTypeRef = .builtin(.int)
     static let double: SyntheticStubTypeRef = .builtin(.double)
-    static let string: SyntheticStubTypeRef = .builtin(.string)
 
     static func namedClass(
         _ fqName: [String],
@@ -30,28 +28,15 @@ indirect enum SyntheticStubTypeRef: Hashable, Sendable {
 }
 
 enum SyntheticStubBuiltinType: Hashable, Sendable {
-    case error
     case unit
-    case nothing
-    case any
     case boolean
     case char
     case int
-    case long
-    case float
     case double
-    case string
-    case uint
-    case ulong
-    case ubyte
-    case ushort
 }
 
 indirect enum SyntheticStubTypeArg: Hashable, Sendable {
     case invariant(SyntheticStubTypeRef)
-    case out(SyntheticStubTypeRef)
-    case `in`(SyntheticStubTypeRef)
-    case star
 }
 
 struct SyntheticStubParameterSpec: Hashable, Sendable {
@@ -513,8 +498,6 @@ extension DataFlowSemaPhase {
         interner: StringInterner
     ) -> TypeID? {
         switch ref {
-        case let .typeID(typeID):
-            return typeID
         case let .builtin(builtin):
             return resolveSyntheticStubBuiltinType(builtin, types: types)
         case let .nullable(inner):
@@ -530,19 +513,18 @@ extension DataFlowSemaPhase {
             guard let classSymbol = symbols.lookup(fqName: internedFQName) else {
                 return nil
             }
-            let resolvedArgs = resolveSyntheticStubTypeArgs(
+            guard let resolvedArgs = resolveSyntheticStubTypeArgs(
                 args,
                 context: context,
                 symbols: symbols,
                 types: types,
                 interner: interner
-            )
-            guard resolvedArgs != nil || args.isEmpty else {
+            ) else {
                 return nil
             }
             return types.make(.classType(ClassType(
                 classSymbol: classSymbol,
-                args: resolvedArgs ?? [],
+                args: resolvedArgs,
                 nullability: nullability
             )))
         case let .typeParameter(name, nullability):
@@ -561,36 +543,16 @@ extension DataFlowSemaPhase {
         types: TypeSystem
     ) -> TypeID {
         switch builtin {
-        case .error:
-            types.errorType
         case .unit:
             types.unitType
-        case .nothing:
-            types.nothingType
-        case .any:
-            types.anyType
         case .boolean:
             types.booleanType
         case .char:
             types.charType
         case .int:
             types.intType
-        case .long:
-            types.longType
-        case .float:
-            types.floatType
         case .double:
             types.doubleType
-        case .string:
-            types.stringType
-        case .uint:
-            types.uintType
-        case .ulong:
-            types.ulongType
-        case .ubyte:
-            types.ubyteType
-        case .ushort:
-            types.ushortType
         }
     }
 
@@ -616,30 +578,6 @@ extension DataFlowSemaPhase {
                     return nil
                 }
                 resolved.append(.invariant(type))
-            case let .out(ref):
-                guard let type = resolveSyntheticStubType(
-                    ref,
-                    context: context,
-                    symbols: symbols,
-                    types: types,
-                    interner: interner
-                ) else {
-                    return nil
-                }
-                resolved.append(.out(type))
-            case let .in(ref):
-                guard let type = resolveSyntheticStubType(
-                    ref,
-                    context: context,
-                    symbols: symbols,
-                    types: types,
-                    interner: interner
-                ) else {
-                    return nil
-                }
-                resolved.append(.in(type))
-            case .star:
-                resolved.append(.star)
             }
         }
         return resolved
