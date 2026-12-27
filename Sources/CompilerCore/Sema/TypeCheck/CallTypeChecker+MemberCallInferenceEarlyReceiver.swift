@@ -314,8 +314,7 @@ extension CallTypeChecker {
         receiverType: TypeID,
         locals: inout LocalBindings
     ) -> TypeID? {
-        let flatMapMemberName = request.interner.resolve(request.calleeName)
-        if flatMapMemberName == "flatMap",
+        if request.calleeName == request.knownNames.flatMap,
            request.args.count == 1,
            !isSequenceLikeType(receiverType, sema: request.sema, interner: request.interner)
         {
@@ -331,8 +330,7 @@ extension CallTypeChecker {
             if receiverIsListLike {
                 claimableReceiver = true
             } else {
-                claimableReceiver = flatMapMemberName == "flatMap"
-                    && classifier.isCollectionLikeType(receiverType)
+                claimableReceiver = classifier.isCollectionLikeType(receiverType)
                     && !classifier.isMapLikeCollectionType(receiverType)
                     && !classifier.isSetLikeType(receiverType)
                     && !classifier.isArrayLikeType(receiverType)
@@ -390,7 +388,7 @@ extension CallTypeChecker {
                 }
                 if claimCall,
                    let sourceCallee = sourceBackedIterableFlatMapOverload(
-                       named: flatMapMemberName,
+                       named: request.calleeName,
                        lambdaBodyType: lambdaBodyType,
                        sema: request.sema,
                        interner: request.interner
@@ -484,7 +482,7 @@ extension CallTypeChecker {
     }
 
     private func sourceBackedIterableFlatMapOverload(
-        named memberName: String,
+        named memberName: InternedString,
         lambdaBodyType: TypeID,
         sema: SemaModule,
         interner: StringInterner
@@ -492,7 +490,7 @@ extension CallTypeChecker {
         let fqName = [
             interner.intern("kotlin"),
             interner.intern("collections"),
-            interner.intern(memberName),
+            memberName,
         ]
         let iterableFQName = [
             interner.intern("kotlin"),

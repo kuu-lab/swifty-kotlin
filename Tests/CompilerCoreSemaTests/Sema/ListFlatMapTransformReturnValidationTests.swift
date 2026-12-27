@@ -23,13 +23,25 @@ struct ListFlatMapTransformReturnValidationTests {
         class Iterable<T>(val item: T)
         fun List<Int>.flatMap(transform: (Int) -> Iterable<Int>): String =
             "own:" + transform(3).item
+        fun List<Int>.flatmap(transform: (Int) -> Iterable<Int>): String =
+            "near:" + transform(3).item
         fun use(x: List<Int>): String = x.flatMap { Iterable(it+1) }
+        fun useNearName(x: List<Int>): String = x.flatmap { Iterable(it+1) }
         """, includeStdlib: true)
         let sema = try #require(ctx.sema)
-        let user = try #require(sema.symbols.lookup(
-            fqName: ["shadows", "flatMap"].map(ctx.interner.intern)
-        ))
-        #expect(sema.bindings.callBindings.values.contains { $0.chosenCallee == user })
+        let ast = try #require(ctx.ast)
+        for name in ["flatMap", "flatmap"] {
+            let user = try #require(sema.symbols.lookup(
+                fqName: ["shadows", name].map(ctx.interner.intern)
+            ))
+            let calls = memberCallExprIDs(
+                named: name, in: ast, path: ctx.inputPath(), ctx: ctx, interner: ctx.interner
+            )
+            #expect(calls.count == 1)
+            let call = try #require(calls.first)
+            #expect(sema.bindings.callBinding(for: call)?.chosenCallee == user)
+            #expect(sema.bindings.exprType(for: call) == sema.types.stringType)
+        }
     }
 
     @Test func iterableSequenceAndDiscreteRangeTransformsStillResolve() throws {
