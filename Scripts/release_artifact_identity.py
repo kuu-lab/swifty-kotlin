@@ -131,6 +131,22 @@ def create(args):
     return receipt
 
 
+def same_identity(recorded, actual):
+    # JSON identity fields must match in value *and* type. Python otherwise
+    # treats booleans and integral floats as equal to integer byte/file counts.
+    if type(recorded) is not type(actual):
+        return False
+    if isinstance(actual, dict):
+        return recorded.keys() == actual.keys() and all(
+            same_identity(recorded[key], value) for key, value in actual.items()
+        )
+    if isinstance(actual, list):
+        return len(recorded) == len(actual) and all(
+            same_identity(left, right) for left, right in zip(recorded, actual)
+        )
+    return recorded == actual
+
+
 def verify(args):
     check_expected(args.revision, args.run_id, args.run_attempt)
     path = args.directory / RECEIPT
@@ -156,14 +172,14 @@ def verify(args):
             or set(receipt["producer_environment"]) != expected_environment_keys):
         raise ValueError("incomplete release payload or environment identity")
     identity = checked_file(args.directory / ARCHIVE)
-    if receipt.get("archive") != identity:
+    if not same_identity(receipt.get("archive"), identity):
         raise ValueError("release archive bytes differ from receipt")
     checksum = args.directory / (ARCHIVE + ".sha256")
     if checksum.is_symlink() or checksum.read_text() != f"{identity['sha256']}  {ARCHIVE}\n":
         raise ValueError("release archive checksum sidecar differs from receipt")
-    if args.payload is not None and receipt.get("payload") != payload_identity(args.payload):
+    if args.payload is not None and not same_identity(receipt.get("payload"), payload_identity(args.payload)):
         raise ValueError("extracted compiler, resources or stdlib identity differs")
-    if args.llvm_library is not None and receipt.get("producer_environment") != toolchain_identity(args.llvm_library):
+    if args.llvm_library is not None and not same_identity(receipt.get("producer_environment"), toolchain_identity(args.llvm_library)):
         raise ValueError("current toolchain/host identity differs from producer")
     return receipt
 
