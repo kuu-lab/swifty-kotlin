@@ -233,8 +233,14 @@ def classes_in(path):
         return [class_at_entry(p.read_bytes(), p.relative_to(path).as_posix(), path)
                 for p in sorted(path.rglob("*.class"))]
     with zipfile.ZipFile(path) as archive:
-        return [class_at_entry(archive.read(name), name, path) for name in sorted(archive.namelist())
-                if name.endswith(".class") and not name.startswith("META-INF/")]
+        names = sorted(name for name in archive.namelist()
+                       if name.endswith(".class") and not name.startswith("META-INF/"))
+        previous = None
+        for name in names:
+            if name == previous:
+                raise ValueError(f"{path}: duplicate class entry {name!r}")
+            previous = name
+        return [class_at_entry(archive.read(name), name, path) for name in names]
 
 
 def main():
