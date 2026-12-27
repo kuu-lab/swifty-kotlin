@@ -9,7 +9,7 @@ final class JVMProgramBuilder {
     var methods: [SymbolID: JVMForeignMethod] = [:] { didSet { methodTablesVersion &+= 1 } }
     var collectionInterfaceMethods: [SymbolID: JVMForeignMethod] = [:] { didSet { methodTablesVersion &+= 1 } }
     var properties: [SymbolID: JVMProperty] = [:]
-    var foreignInterfaceDefaultMethodsCache: [SymbolID: [String: (method: JVMForeignMethod, owner: String)]] = [:]
+    var foreignInterfaceDefaultMethodsCache: [SymbolID: [String: JVMForeignMethod]] = [:]
     var facadeName = ""
     var facadePlan: JVMClassPlan?
     var references: [SymbolID: JVMFunctionReference] = [:]
