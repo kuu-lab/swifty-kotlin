@@ -76,7 +76,11 @@ package struct KlibIrModule {
     }
 
     package func declarations(fileIndex: Int) throws -> [KlibIrDeclaration] {
-        try file(fileIndex).declarationIds.map { try declaration($0, fileIndex: fileIndex) }
+        let declarationIds = try file(fileIndex).declarationIds
+        guard !declarationIds.isEmpty else { return [] }
+        guard let declarations else { throw KlibFormatError.corruptChunk("no declarations table") }
+        let table = try declarations.declarationTable(fileIndex: fileIndex)
+        return try declarationIds.map { try KlibIrDecoding.declaration(ProtoFields(table.element($0))) }
     }
 
     package func declaration(_ declarationId: Int32, fileIndex: Int) throws -> KlibIrDeclaration {
