@@ -197,6 +197,7 @@
       "path": "kotlin/text/CharStringPlus.kt",
       "virtualPath": "<kswiftk-jvm>/m20-char-string-plus-inline.kt",
       "excludeFromStdlibBuild": true,
+      "legacyInlineBodyOnly": true,
       "commonSource": true,
       "consumerIdentifiers": ["plus"]
     },
@@ -204,6 +205,7 @@
       "path": "kotlin/FloatingFlooring.kt",
       "virtualPath": "<kswiftk-jvm>/m20-floating-flooring-inline.kt",
       "excludeFromStdlibBuild": true,
+      "legacyInlineBodyOnly": true,
       "commonSource": true,
       "consumerIdentifiers": ["mod"]
     },
@@ -211,6 +213,7 @@
       "path": "kotlin/SignedIntegralFlooring.kt",
       "virtualPath": "<kswiftk-jvm>/m20-signed-integral-flooring-inline.kt",
       "excludeFromStdlibBuild": true,
+      "legacyInlineBodyOnly": true,
       "commonSource": true,
       "consumerIdentifiers": ["floorDiv", "mod"]
     },
@@ -218,6 +221,7 @@
       "path": "kotlin/UnsignedFlooring.kt",
       "virtualPath": "<kswiftk-jvm>/m20-unsigned-flooring-inline.kt",
       "excludeFromStdlibBuild": true,
+      "legacyInlineBodyOnly": true,
       "commonSource": true,
       "consumerIdentifiers": ["floorDiv", "mod"]
     },
@@ -786,7 +790,8 @@
     {
       "path": "declarations/TextHigherOrderFunctions.kt",
       "virtualPath": "<kswiftk-jvm>/m19-inline.kt",
-      "excludeFromStdlibBuild": true
+      "excludeFromStdlibBuild": true,
+      "legacyInlineBodyOnly": true
     },
     {
       "path": "kotlin/text/TextFiltering.kt",
@@ -805,7 +810,8 @@
     {
       "path": "kotlin/text/TextPrivateInlineFunctions.kt",
       "virtualPath": "<kswiftk-jvm>/m19-text-private-inline.kt",
-      "excludeFromStdlibBuild": true
+      "excludeFromStdlibBuild": true,
+      "legacyInlineBodyOnly": true
     },
     {
       "path": "kotlin/text/TextWindows.kt",
@@ -912,7 +918,8 @@
     {
       "path": "kotlin/Synchronized.kt",
       "virtualPath": "<kswiftk-jvm>/m20-synchronized-inline.kt",
-      "excludeFromStdlibBuild": true
+      "excludeFromStdlibBuild": true,
+      "legacyInlineBodyOnly": true
     },
     {
       "path": "declarations/MonitorBridges.kt",
@@ -922,12 +929,14 @@
     {
       "path": "declarations/PairFunctions.kt",
       "virtualPath": "<kswiftk-jvm>/m20-pair-inline.kt",
-      "excludeFromStdlibBuild": true
+      "excludeFromStdlibBuild": true,
+      "legacyInlineBodyOnly": true
     },
     {
       "path": "kotlin/collections/ListTakeLastWhile.kt",
       "virtualPath": "<kswiftk-jvm>/m20-list-take-last-while-inline.kt",
       "excludeFromStdlibBuild": true,
+      "legacyInlineBodyOnly": true,
       "commonSource": true,
       "runtimeFacade": "kotlin/collections/CollectionsKt"
     },
@@ -954,7 +963,8 @@
     {
       "path": "declarations/CollectionHigherOrderFunctions.kt",
       "virtualPath": "<kswiftk-jvm>/m20-collections-inline.kt",
-      "excludeFromStdlibBuild": true
+      "excludeFromStdlibBuild": true,
+      "legacyInlineBodyOnly": true
     },
     {
       "path": "declarations/IterableIdentity.kt",
@@ -1227,6 +1237,7 @@
       "path": "declarations/ArrayIsEmptyInline.kt",
       "virtualPath": "<kswiftk-jvm>/m20-array-is-empty-inline.kt",
       "excludeFromStdlibBuild": true,
+      "legacyInlineBodyOnly": true,
       "runtimeFacade": "kotlin/collections/ArraysKt"
     },
     {
@@ -1238,7 +1249,8 @@
     {
       "path": "declarations/SequenceHigherOrderFunctions.kt",
       "virtualPath": "<kswiftk-jvm>/m20-sequence-inline.kt",
-      "excludeFromStdlibBuild": true
+      "excludeFromStdlibBuild": true,
+      "legacyInlineBodyOnly": true
     },
     {
       "path": "kotlin/sequences/SequenceInlineAggregates.kt",
@@ -1818,6 +1830,7 @@
       "path": "kotlin/collections/ListSortBy.kt",
       "virtualPath": "<kswiftk-jvm>/m20-list-sort-by-inline.kt",
       "excludeFromStdlibBuild": true,
+      "legacyInlineBodyOnly": true,
       "runtimeFacade": "kotlin/collections/CollectionsKt"
     },
     {
@@ -2844,7 +2857,8 @@
     {
       "path": "declarations/GroupingAggregate.kt",
       "virtualPath": "<kswiftk-jvm>/m20-grouping-aggregate-inline.kt",
-      "excludeFromStdlibBuild": true
+      "excludeFromStdlibBuild": true,
+      "legacyInlineBodyOnly": true
     },
     {
       "path": "declarations/GroupingFoldTo.kt",

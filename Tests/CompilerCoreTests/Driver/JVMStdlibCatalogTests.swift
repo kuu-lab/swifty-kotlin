@@ -82,6 +82,55 @@ struct JVMStdlibCatalogTests {
     }
 
     @Test
+    func legacyInlineBodyOnlyCatalogEntriesContainInlineFunctions() throws {
+        let entries = try JVMStdlibCatalog.manifest().declarations.filter {
+            $0.legacyInlineBodyOnly == true
+        }
+        let expected: Set<String> = [
+            "kotlin/text/CharStringPlus.kt",
+            "kotlin/FloatingFlooring.kt",
+            "kotlin/SignedIntegralFlooring.kt",
+            "kotlin/UnsignedFlooring.kt",
+            "declarations/TextHigherOrderFunctions.kt",
+            "kotlin/text/TextPrivateInlineFunctions.kt",
+            "kotlin/Synchronized.kt",
+            "declarations/PairFunctions.kt",
+            "kotlin/collections/ListTakeLastWhile.kt",
+            "declarations/CollectionHigherOrderFunctions.kt",
+            "declarations/ArrayIsEmptyInline.kt",
+            "declarations/SequenceHigherOrderFunctions.kt",
+            "kotlin/collections/ListSortBy.kt",
+            "declarations/GroupingAggregate.kt",
+        ]
+        #expect(Set(entries.map(\.path)) == expected)
+        #expect(entries.count == expected.count)
+        for declaration in entries {
+            #expect(declaration.excludeFromStdlibBuild)
+            let sources = SourceManager()
+            let fileID = sources.addFile(path: declaration.virtualPath,
+                contents: try JVMStdlibCatalog.readDeclaration(declaration), origin: .user)
+            let options = CompilerOptions(moduleName: "InlineCatalog", inputs: [declaration.virtualPath],
+                outputPath: "probe", emit: .jvmJar, target: .hostDefault(), includeStdlib: false)
+            let ctx = CompilationContext(options: options, sourceManager: sources,
+                diagnostics: DiagnosticEngine(), interner: StringInterner())
+            try LexPhase().run(ctx)
+            try ParsePhase().run(ctx)
+            try BuildASTPhase().run(ctx)
+            try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+            let ast = try #require(ctx.ast)
+            let file = try #require(ast.files.first { $0.fileID == fileID })
+            try #require(!file.topLevelDecls.isEmpty)
+            for id in file.topLevelDecls {
+                guard case let .funDecl(function)? = ast.arena.decl(id) else {
+                    Issue.record("Expected inline function: \(declaration.path)")
+                    continue
+                }
+                #expect(function.isInline)
+            }
+        }
+    }
+
+    @Test
     func legacyLockNominalUsesConsumerSourceWithoutNativeBridge() throws {
         let declaration = try #require(JVMStdlibCatalog.manifest().declarations.first {
             $0.virtualPath == "<kswiftk-jvm>/kswiftk-lock-handle.kt"

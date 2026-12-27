@@ -39,6 +39,9 @@ package enum JVMStdlibCatalog {
         let onlyForStdlibBuild: Bool?
         let appendForConsumers: String?
         let consumerIdentifiers: Set<String>?
+        /// The legacy visitor records only the inline function body for these
+        /// consumer declaration files; an explicit facade remains independent.
+        let legacyInlineBodyOnly: Bool?
     }
     static func resourceRoot() throws -> URL {
         guard let resources = Bundle.module.resourcePath else { throw JVMFrontendError(message: "Missing JVM stdlib resources.") }
