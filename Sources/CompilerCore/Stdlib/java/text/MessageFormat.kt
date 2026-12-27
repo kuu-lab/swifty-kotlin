@@ -246,6 +246,28 @@ public class MessageFormat {
 
     private class ChoiceOption(val limit: Double, val message: String)
 
+    private fun appendQuoted(text: String, start: Int, out: StringBuilder): Int {
+        var i = start + 1
+        if (i < text.length && text[i] == '\'') {
+            out.append('\'')
+            return i + 1
+        }
+        while (i < text.length) {
+            if (text[i] == '\'') {
+                if (i + 1 < text.length && text[i + 1] == '\'') {
+                    out.append('\'')
+                    i += 2
+                } else {
+                    return i + 1
+                }
+            } else {
+                out.append(text[i])
+                i++
+            }
+        }
+        return i
+    }
+
     private fun parsePattern(pattern: String): List<FormatElement> {
         val elements = mutableListOf<FormatElement>()
         val literal = StringBuilder()
@@ -259,28 +281,7 @@ public class MessageFormat {
         while (i < pattern.length) {
             val ch = pattern[i]
             when {
-                ch == '\'' -> {
-                    if (i + 1 < pattern.length && pattern[i + 1] == '\'') {
-                        literal.append('\'')
-                        i += 2
-                    } else {
-                        i++
-                        while (i < pattern.length) {
-                            if (pattern[i] == '\'') {
-                                if (i + 1 < pattern.length && pattern[i + 1] == '\'') {
-                                    literal.append('\'')
-                                    i += 2
-                                } else {
-                                    i++
-                                    break
-                                }
-                            } else {
-                                literal.append(pattern[i])
-                                i++
-                            }
-                        }
-                    }
-                }
+                ch == '\'' -> i = appendQuoted(pattern, i, literal)
                 ch == '{' -> {
                     flushLiteral()
                     val (element, next) = parseArgumentElement(pattern, i)
@@ -612,28 +613,7 @@ public class MessageFormat {
         while (i < raw.length) {
             val ch = raw[i]
             when {
-                ch == '\'' -> {
-                    if (i + 1 < raw.length && raw[i + 1] == '\'') {
-                        out.append('\'')
-                        i += 2
-                    } else {
-                        i++
-                        while (i < raw.length) {
-                            if (raw[i] == '\'') {
-                                if (i + 1 < raw.length && raw[i + 1] == '\'') {
-                                    out.append('\'')
-                                    i += 2
-                                } else {
-                                    i++
-                                    break
-                                }
-                            } else {
-                                out.append(raw[i])
-                                i++
-                            }
-                        }
-                    }
-                }
+                ch == '\'' -> i = appendQuoted(raw, i, out)
                 ch == '%' -> {
                     multiplier *= 100
                     out.append('%')
