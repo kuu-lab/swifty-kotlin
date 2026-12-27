@@ -983,9 +983,7 @@ extension LeanParser {
     /// Cached per-feature resolution of the generated scalar binding. A
     /// missing symbol disables only this planner and leaves the Swift
     /// compatibility decision in place.
-    private static let reifiedPatchPlanScalarBinding: ReifiedPatchPlanScalar? = {
-        ReifiedPatchPlanScalar(resolve: resolveFeatureSymbol)
-    }()
+    private static let reifiedPatchPlanScalarBinding: ReifiedPatchPlanScalar? = ReifiedPatchPlanScalar(resolve: resolveFeatureSymbol)
 
     static func reifiedPatchPlanAction(_ input: ReifiedPatchPlanInput) -> LeanBindings.ReifiedPatchPlan.PatchAction? {
         reifiedPatchPlanScalarBinding?.call(input)?.action
@@ -1011,9 +1009,7 @@ extension LeanParser {
 extension LeanParser {
     /// Cached per-feature resolution of the generated scalar binding: a
     /// missing symbol disables only this feature.
-    private static let symbolRecognitionScalarBinding: SymbolRecognitionScalar? = {
-        SymbolRecognitionScalar(resolve: resolveFeatureSymbol)
-    }()
+    private static let symbolRecognitionScalarBinding: SymbolRecognitionScalar? = SymbolRecognitionScalar(resolve: resolveFeatureSymbol)
 
     /// Keeps the legacy call shape used by the lexer: the packed result is
     /// `consumed * 256 + symbolCode + 1`, zero when nothing matches.
@@ -1490,9 +1486,7 @@ extension LeanParser {
 // MARK: - ObjectOwnerPosition
 
 extension LeanParser {
-    private static let objectOwnerPositionScalarBinding: ObjectOwnerPositionScalar? = {
-        ObjectOwnerPositionScalar(resolve: resolveFeatureSymbol)
-    }()
+    private static let objectOwnerPositionScalarBinding: ObjectOwnerPositionScalar? = ObjectOwnerPositionScalar(resolve: resolveFeatureSymbol)
 
     static func rejectsObjectPosition(ownerKind: UInt8, isLocalOwner: Bool, isCompanion: Bool) -> Bool {
         let input = ObjectOwnerPositionInput(

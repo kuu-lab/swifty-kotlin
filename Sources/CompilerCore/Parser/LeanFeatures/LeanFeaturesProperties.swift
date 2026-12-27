@@ -274,9 +274,7 @@ extension LeanParser {
 // MARK: - PropertyStubCreatePlan
 
 extension LeanParser {
-    private static let propertyStubCreatePlanScalar: PropertyStubCreatePlanScalar? = {
-        PropertyStubCreatePlanScalar(resolve: resolveFeatureSymbol)
-    }()
+    private static let propertyStubCreatePlanScalar: PropertyStubCreatePlanScalar? = PropertyStubCreatePlanScalar(resolve: resolveFeatureSymbol)
 
     static func propertyStubCreatePlan(
         isLocal: Bool,
@@ -862,9 +860,7 @@ extension LeanParser {
 // MARK: - PropertyReferenceGetterRoute
 
 extension LeanParser {
-    private static let propertyReferenceGetterRouteScalar: PropertyReferenceGetterRouteScalar? = {
-        PropertyReferenceGetterRouteScalar(resolve: resolveFeatureSymbol)
-    }()
+    private static let propertyReferenceGetterRouteScalar: PropertyReferenceGetterRouteScalar? = PropertyReferenceGetterRouteScalar(resolve: resolveFeatureSymbol)
 
     static func propertyReferenceGetterRoute(
         cachedVirtualThunk: Bool,
@@ -886,9 +882,7 @@ extension LeanParser {
 // MARK: - PropertyReferenceInterfaceRegistration
 
 extension LeanParser {
-    private static let propertyReferenceInterfaceRegistrationScalar: PropertyReferenceInterfaceRegistrationScalar? = {
-        PropertyReferenceInterfaceRegistrationScalar(resolve: resolveFeatureSymbol)
-    }()
+    private static let propertyReferenceInterfaceRegistrationScalar: PropertyReferenceInterfaceRegistrationScalar? = PropertyReferenceInterfaceRegistrationScalar(resolve: resolveFeatureSymbol)
 
     static func propertyReferenceInterfaceRegistration(
         methodKind: UInt8,
