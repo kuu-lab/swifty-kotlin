@@ -521,7 +521,9 @@ open class GenericBase<T>
 class GenericChild<U : Number> : GenericBase<U>()
 
 class Enclosing() {
-    class Nested
+    class Nested {
+        class Deep
+    }
     inner class Inner
 
     fun methodOwner() {
@@ -547,6 +549,9 @@ private fun caseMigratedEnclosingReflection() {
     println(Enclosing.Nested::class.java.getEnclosingClass() == Enclosing::class.java)
     println(Enclosing.Nested::class.java.getDeclaringClass() == Enclosing::class.java)
     println(Enclosing.Inner::class.java.getEnclosingClass() == Enclosing::class.java)
+    println(Enclosing.Inner::class.java.getDeclaringClass() == Enclosing::class.java)
+    println(Enclosing.Nested.Deep::class.java.getEnclosingClass() == Enclosing.Nested::class.java)
+    println(Enclosing.Nested.Deep::class.java.getDeclaringClass() == Enclosing.Nested::class.java)
     Enclosing().methodOwner()
     Enclosing(true)
 
