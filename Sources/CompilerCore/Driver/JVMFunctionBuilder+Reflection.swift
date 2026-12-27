@@ -438,7 +438,7 @@ extension JVMFunctionBuilder {
         let own = JVMValue(slot: 0, type: receiverType)
         var locals = [own], slot = 1
         for type in types { locals.append(JVMValue(slot: slot, type: type)); slot += type.width }
-        let superMethod = JVMForeignMethod(owner: "kotlin/jvm/internal/FunctionReferenceImpl", name: "<init>", descriptor: "(" + types.map(\.descriptor).joined() + ")V", parameters: types, result: .reference("kotlin/jvm/internal/FunctionReferenceImpl", nullable: false), isStatic: false, isInterface: false, isAbstract: false)
+        let superMethod = JVMForeignMethod.constructor(of: "kotlin/jvm/internal/FunctionReferenceImpl", parameters: types)
         let ctor = program.rawFunction(generated, name: "<init>", parameters: types, result: .unit, access: 1, locals: locals, instructions: [.foreignCall(superMethod, receiver: own, arguments: Array(locals.dropFirst()), result: nil), .returnValue(nil)], constructor: true)
         let b = JVMFunctionBuilder(program: program, declaration: FunDecl(range: arena.exprRange(id)!, name: context.interner.intern("invoke"), modifiers: [], body: .unit), reference: JVMFunctionReference(name: "invoke", parameters: Array(repeating: .reference("java/lang/Object", nullable: true), count: arity), result: .reference("java/lang/Object", nullable: true)))
         b.thisValue = try b.value(receiverType)

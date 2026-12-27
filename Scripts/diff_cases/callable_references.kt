@@ -287,6 +287,13 @@ private fun caseTypedConstructorReferences() {
     println(t(1, 2, 3).third)
     val e: (String) -> IllegalStateException = ::IllegalStateException
     println(e("m").message)
+    val empty: () -> Any = ::Any
+    println(empty() != empty())
+    val wide: (Long, Double, String) -> Triple<Long, Double, String> = ::Triple
+    val triple = wide(4294967297L, -2.5, "wide")
+    println(triple.first)
+    println(triple.second)
+    println(triple.third)
     val ia: (Int) -> IntArray = ::IntArray
     val values = ia(2)
     println(values.size)

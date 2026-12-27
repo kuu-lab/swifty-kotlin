@@ -743,7 +743,7 @@ extension JVMProgramBuilder {
         return type
     }
     func objectConstructor() -> JVMForeignMethod {
-        JVMForeignMethod(owner: "java/lang/Object", name: "<init>", descriptor: "()V", parameters: [], result: .reference("java/lang/Object", nullable: false), isStatic: false, isInterface: false, isAbstract: false)
+        JVMForeignMethod.constructor(of: "java/lang/Object")
     }
     func closureClass(_ name: String, captures: [(String, JVMValueType)], inputs: [JVMValueType], result: JVMValueType, helper: JVMFunctionReference, suspend: Bool = false, superclass: String = "java/lang/Object") throws -> JVMClass {
         let object: JVMValueType = .reference("java/lang/Object", nullable: true)
@@ -798,7 +798,7 @@ extension JVMProgramBuilder {
         let name = "kotlin/Unit", unit: JVMValueType = .reference("kotlin/Unit", nullable: false)
         let receiver = JVMValue(slot: 0, type: unit), text = JVMValue(slot: 1, type: .string)
         let constructor = rawFunction(name, name: "<init>", parameters: [], result: .unit, access: 2, locals: [receiver], instructions: [.foreignCall(objectConstructor(), receiver: receiver, arguments: [], result: nil), .returnValue(nil)], constructor: true)
-        let own = JVMForeignMethod(owner: name, name: "<init>", descriptor: "()V", parameters: [], result: unit, isStatic: false, isInterface: false, isAbstract: false)
+        let own = JVMForeignMethod.constructor(of: name)
         let field = JVMField(owner: name, name: "INSTANCE", type: unit, access: 0x19)
         let initializer = rawFunction(name, name: "<clinit>", parameters: [], result: .unit, access: 8, locals: [receiver], instructions: [.allocate(name, receiver), .foreignCall(own, receiver: receiver, arguments: [], result: nil), .putStatic(field, receiver), .returnValue(nil)])
         let description = rawFunction(name, name: "toString", parameters: [], result: .string, access: 0x11, locals: [receiver, text], instructions: [.constant(.string("kotlin.Unit"), text), .returnValue(text)])
