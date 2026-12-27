@@ -7,6 +7,23 @@ import Testing
 @Suite
 struct AnnotationSemanticTests {
 
+    @Test func testKnownCompilerAnnotationNamesAndFallback() {
+        #expect(KnownCompilerAnnotation.allCases.count == 50)
+        #expect(KnownCompilerAnnotation.allCases.first == .deprecated)
+        #expect(KnownCompilerAnnotation.allCases.last == .serializationSerialName)
+        #expect(Set(KnownCompilerAnnotation.allCases.map(\.qualifiedName)).count == 50)
+        #expect(KnownCompilerAnnotation.throws_.qualifiedName == "kotlin.jvm.Throws")
+        #expect(KnownCompilerAnnotation.rootThrows.qualifiedName == "kotlin.Throws")
+        #expect(KnownCompilerAnnotation.throws_.matches("Throws"))
+        #expect(KnownCompilerAnnotation.rootThrows.matches("Throws"))
+        #expect(!KnownCompilerAnnotation.throws_.matches("kotlin.Throws"))
+        #expect(KnownCompilerAnnotation.isKnownBuiltInAnnotation("Throws"))
+        #expect(KnownCompilerAnnotation.isKnownBuiltInAnnotation("kotlin.ExperimentalVersionOverloading"))
+        #expect(!KnownCompilerAnnotation.isKnownBuiltInAnnotation("JvmRepeatable"))
+        #expect(!KnownCompilerAnnotation.isKnownBuiltInAnnotation("kotlinx.serialization.SerialName"))
+        #expect(!KnownCompilerAnnotation.isKnownBuiltInAnnotation("other.Throws"))
+    }
+
     @Test func testAnnotationSemanticSema() throws {
         let sources: [String] = [
             """
