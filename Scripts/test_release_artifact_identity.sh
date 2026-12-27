@@ -51,6 +51,51 @@ reject() {
 (cd "$tmp/download" && sha256sum --check kswiftc-release.tar.zst.sha256)
 "${verify[@]}"
 "${verify[@]}" "${payload[@]}" "${environment[@]}"
+# The checksum sidecar must be a regular file before it is opened. This
+# uses the actual archive/receipt produced above; only the sidecar changes.
+python3 - "$archive" "${verify[@]}" <<'PY'
+import os
+from pathlib import Path
+import subprocess
+import sys
+
+archive = Path(sys.argv[1])
+sidecar = Path(str(archive) + ".sha256")
+command = sys.argv[2:]
+original = sidecar.read_bytes()
+saved = sidecar.with_name("saved-checksum")
+saved.write_bytes(original)
+
+def reject(expected):
+    # No optional environment probing: this verifier invocation is one
+    # Python process. run(timeout=...) kills and reaps a blocked old read.
+    result = subprocess.run(command, text=True, capture_output=True, timeout=5)
+    assert result.returncode == 1 and not result.stdout, result
+    assert expected in result.stderr, result.stderr
+
+sidecar.unlink()
+os.mkfifo(sidecar)
+reject("release archive checksum sidecar differs from receipt")
+# Preserve earlier archive validation, even while the bad sidecar exists.
+archive_bytes = archive.read_bytes()
+archive.write_bytes(archive_bytes + b"changed")
+reject("release archive bytes differ from receipt")
+archive.write_bytes(archive_bytes)
+sidecar.unlink()
+sidecar.mkdir()
+reject("release archive checksum sidecar differs from receipt")
+sidecar.rmdir()
+sidecar.symlink_to(saved)
+reject("release archive checksum sidecar differs from receipt")
+sidecar.unlink()
+reject("No such file or directory")
+sidecar.write_bytes(b"wrong checksum\n")
+reject("release archive checksum sidecar differs from receipt")
+sidecar.write_bytes(original)
+result = subprocess.run(command, text=True, capture_output=True, timeout=5)
+assert result.returncode == 0, result.stderr
+print("PASS regular checksum sidecar, bounded FIFO rejection and validation order")
+PY
 # Receipt/archives work at a new location after a VM reset.
 cp -R "$tmp/download" "$tmp/recovered"
 mkdir "$tmp/extracted"

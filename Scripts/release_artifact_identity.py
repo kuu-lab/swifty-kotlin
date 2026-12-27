@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import platform
 import re
+import stat
 import shutil
 import subprocess
 import sys
@@ -175,7 +176,9 @@ def verify(args):
     if not same_identity(receipt.get("archive"), identity):
         raise ValueError("release archive bytes differ from receipt")
     checksum = args.directory / (ARCHIVE + ".sha256")
-    if checksum.is_symlink() or checksum.read_text() != f"{identity['sha256']}  {ARCHIVE}\n":
+    # Inspect the sidecar without following links before opening it: a
+    # non-regular file (for example a FIFO) is not an identity receipt.
+    if not stat.S_ISREG(checksum.lstat().st_mode) or checksum.read_text() != f"{identity['sha256']}  {ARCHIVE}\n":
         raise ValueError("release archive checksum sidecar differs from receipt")
     if args.payload is not None and not same_identity(receipt.get("payload"), payload_identity(args.payload)):
         raise ValueError("extracted compiler, resources or stdlib identity differs")
