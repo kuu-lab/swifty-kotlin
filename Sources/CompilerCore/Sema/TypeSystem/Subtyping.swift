@@ -826,12 +826,13 @@ extension TypeSystem {
         guard types.count > 1 else { return nil }
 
         var candidates: [TypeID] = []
+        var candidateSeen = Set<TypeID>()
         var pending = types
         var visitedParameters: Set<SymbolID> = []
         while let input = pending.popLast() {
             guard let parameter = typeParamPart(of: input) else { continue }
             if let capture = parameter.capture {
-                if !candidates.contains(capture.upper) {
+                if candidateSeen.insert(capture.upper).inserted {
                     candidates.append(capture.upper)
                 }
                 continue
@@ -840,7 +841,7 @@ extension TypeSystem {
 
             for bound in declaredUpperBounds(for: parameter.symbol) {
                 let candidate = parameter.nullability == .nullable ? makeNullable(bound) : bound
-                if !candidates.contains(candidate) {
+                if candidateSeen.insert(candidate).inserted {
                     candidates.append(candidate)
                 }
                 if case .typeParam = kind(of: candidate) {
@@ -1084,21 +1085,21 @@ extension TypeSystem {
         return makeNullable(base)
     }
 
+    private func captureOrDeclaredUpperBounds(of parameter: TypeParamType) -> [TypeID] {
+        if let capture = parameter.capture {
+            return [capture.upper]
+        }
+        return declaredUpperBounds(for: parameter.symbol)
+    }
+
     private func isNullableCapableTypeParameter(
         _ type: TypeID,
         visitedParameters: Set<SymbolID>
     ) -> Bool {
         guard case let .typeParam(parameter) = kind(of: type) else { return false }
         if parameter.nullability == .nullable { return true }
-        let bounds: [TypeID]
-        if let capture = parameter.capture {
-            bounds = [capture.upper]
-        } else {
-            guard !visitedParameters.contains(parameter.symbol) else {
-                return true
-            }
-            bounds = declaredUpperBounds(for: parameter.symbol)
-        }
+        if parameter.capture == nil, visitedParameters.contains(parameter.symbol) { return true }
+        let bounds = captureOrDeclaredUpperBounds(of: parameter)
         guard !bounds.isEmpty else { return true }
         var visited = visitedParameters
         visited.insert(parameter.symbol)
@@ -1164,6 +1165,7 @@ extension TypeSystem {
         guard types.count > 1 else { return nil }
 
         var candidates: [TypeID] = []
+        var candidateSeen = Set<TypeID>()
         var pending = types
         var visitedParameters: Set<SymbolID> = []
         while let input = pending.popLast() {
@@ -1174,15 +1176,10 @@ extension TypeSystem {
                 continue
             }
 
-            let bounds: [TypeID]
-            if let capture = parameter.capture {
-                bounds = [capture.upper]
-            } else {
-                bounds = declaredUpperBounds(for: parameter.symbol)
-            }
+            let bounds = captureOrDeclaredUpperBounds(of: parameter)
             for bound in bounds {
                 let candidate = makeNonNullable(bound)
-                if !candidates.contains(candidate) {
+                if candidateSeen.insert(candidate).inserted {
                     candidates.append(candidate)
                 }
                 if case .typeParam = kind(of: candidate) {
@@ -1249,12 +1246,7 @@ extension TypeSystem {
 
         var nextVisited = visitedParameters
         nextVisited.insert(parameter.symbol)
-        let bounds: [TypeID]
-        if let capture = parameter.capture {
-            bounds = [capture.upper]
-        } else {
-            bounds = declaredUpperBounds(for: parameter.symbol)
-        }
+        let bounds = captureOrDeclaredUpperBounds(of: parameter)
         if bounds.isEmpty {
             return isSubtype(subtype, supertype)
         }
@@ -1534,10 +1526,7 @@ extension TypeSystem {
             guard visitedTypeParameters.insert(parameter.symbol).inserted else {
                 return []
             }
-            if let capture = parameter.capture {
-                return [capture.upper]
-            }
-            return declaredUpperBounds(for: parameter.symbol)
+            return captureOrDeclaredUpperBounds(of: parameter)
         }
         switch kind(of: type) {
         case let .functionType(function):
