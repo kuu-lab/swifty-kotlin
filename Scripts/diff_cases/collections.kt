@@ -4648,6 +4648,46 @@ private fun caseDeclaredMapPlus() {
     println(projected.plus(pairs = listOf(11 to "eleven")).keys.toList())
     println(projected.plus(pairs = arrayOf<Pair<Number, String?>>(11 to "eleven")).keys.toList())
     println(projected.plus(pairs = sequenceOf(11 to "eleven")).keys.toList())
+    for (empty in listOf(false, true)) {
+        for (fail in listOf(false, true)) {
+            val trace = StringBuilder()
+            val backing = mutableMapOf("existing" to 1)
+            val rhsBacking: Map<String, Int> = if (empty) emptyMap() else linkedMapOf("a" to 2, "b" to 3)
+            val rhs: Map<String, Int> = ObservedEntriesMap(rhsBacking, fail)
+            val destination: MutableMap<String, Int> = object : MutableMap<String, Int> {
+                override val size: Int get() = backing.size
+                override val keys: MutableSet<String> get() = backing.keys
+                override val values: MutableCollection<Int> get() = backing.values
+                override val entries: MutableSet<MutableMap.MutableEntry<String, Int>> get() = backing.entries
+                override fun isEmpty(): Boolean = backing.isEmpty()
+                override fun containsKey(key: String): Boolean = backing.containsKey(key)
+                override fun containsValue(value: Int): Boolean = backing.containsValue(value)
+                override fun get(key: String): Int? = backing[key]
+                override fun put(key: String, value: Int): Int? {
+                    trace.append("P;")
+                    return backing.put(key, value)
+                }
+                override fun putAll(from: Map<out String, Int>) {
+                    trace.append("B;")
+                    println(from === rhs)
+                    if (fail) throw IllegalStateException("bulk")
+                    backing.putAll(from)
+                }
+                override fun remove(key: String): Int? = backing.remove(key)
+                override fun clear() { backing.clear() }
+            }
+            try {
+                destination.plusAssign(rhs)
+            } catch (e: IllegalStateException) {
+                println(e.message)
+            }
+            println(trace.toString())
+            println(backing)
+        }
+    }
+    val assigned = linkedMapOf<String, Int?>("old" to 1, "replace" to 2)
+    assigned.plusAssign(linkedMapOf("replace" to null, "new" to 3))
+    println(assigned)
     println(raw.values.toList())
     val absent: Map<out Number, String?>? = null
     println(absent?.plus(pair = 7 to null))
