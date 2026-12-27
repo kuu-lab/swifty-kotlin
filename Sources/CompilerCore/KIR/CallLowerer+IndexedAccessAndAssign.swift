@@ -87,7 +87,7 @@ extension CallLowerer {
             instructions.append(.label(endLabel))
             return safeResult
         }
-        let receiverID = precomputedReceiverID ?? driver.lowerExpr(
+        let rawReceiverID = precomputedReceiverID ?? driver.lowerExpr(
             receiverExpr,
             ast: ast,
             sema: sema,
@@ -96,6 +96,13 @@ extension CallLowerer {
             propertyConstantInitializers: propertyConstantInitializers,
             instructions: &instructions
         )
+        // Preserve an evaluated mutable local receiver across index effects.
+        // A safe-chain receiver is already computed by the outer branch.
+        let receiverID = precomputedReceiverID == nil
+            && needsEvaluationOrderFreeze(receiverExpr, ast: ast, sema: sema)
+            && anyExpressionMayMutateState(indices, ast: ast)
+            ? freezeEvaluationOrderOperand(rawReceiverID, arena: arena, instructions: &instructions)
+            : rawReceiverID
         let receiverType = sema.bindings.exprTypes[receiverExpr] ?? sema.types.anyType
         let nonNullReceiverType = sema.types.makeNonNullable(receiverType)
         let receiverIsIntrinsicArray: Bool = if let (_, symbol) = resolveClassTypeSymbol(nonNullReceiverType, sema: sema) {
