@@ -246,3 +246,35 @@ assert r["wall_seconds"]>=0
 PY
     echo "PASS producer rejected unhashable $mode and retained measurement receipt"
 done
+
+# Producer/release file identity hashes stream the entire payload without
+# retaining a large pair of temporary read buffers.
+python3 - "$tmp" "$scripts" <<'PYCHUNK'
+import hashlib, os, pathlib, sys, tracemalloc
+sys.path.insert(0,sys.argv[2])
+from benchmark_native_stdlib import file_identity
+root=pathlib.Path(sys.argv[1])/"chunk-boundaries"
+root.mkdir()
+chunk=256*1024
+for size in (0,1,chunk-1,chunk,chunk+1,2*chunk+17,1024*1024+3):
+    path=root/"data"
+    data=(bytes(range(256))*((size+255)//256))[:size]
+    path.write_bytes(data)
+    sha256=hashlib.sha256(data).hexdigest()
+    assert file_identity(path)=={"path":str(path),"sha256":sha256}
+# A sparse file exercises several old and new chunk boundaries without a
+# large disk allocation. Check every byte via the independent zero digest.
+path=root/"data"
+size=8*1024*1024+7
+with path.open("wb") as stream:stream.truncate(size)
+zero=hashlib.sha256()
+for _ in range(size//chunk):zero.update(b"\0"*chunk)
+zero.update(b"\0"*(size%chunk))
+digest=zero.hexdigest()
+tracemalloc.start()
+assert file_identity(path)["sha256"]==digest
+_,peak=tracemalloc.get_traced_memory()
+tracemalloc.stop()
+assert peak<1024*1024,peak
+print("PASS complete file identity hashes at chunk boundaries with bounded read allocations")
+PYCHUNK

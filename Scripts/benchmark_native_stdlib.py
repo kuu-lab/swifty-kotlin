@@ -16,11 +16,14 @@ import time
 sys.dont_write_bytecode = True
 from compare_native_codegen_benchmarks import read_phases
 
+# Bound temporary read buffers used by complete file identity SHA-256 scans.
+FILE_HASH_CHUNK_BYTES = 256 * 1024
+
 
 def file_identity(path):
     digest = hashlib.sha256()
     with path.open("rb") as stream:
-        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+        for chunk in iter(lambda: stream.read(FILE_HASH_CHUNK_BYTES), b""):
             digest.update(chunk)
     return {"path": str(path), "sha256": digest.hexdigest()}
 
