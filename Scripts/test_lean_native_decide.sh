@@ -215,7 +215,31 @@ with TemporaryDirectory() as tmp:
         f"{guard.SOURCE}/Mixed.lean:4", f"{guard.SOURCE}/Mixed.lean:3",
     ], violations
     assert "3 native decision uses" in violations[-1] and "(lines 3, 5, 6)" in violations[-1], violations
-    assert ObservedLocated.iterations == 2, ObservedLocated.iterations
+    assert ObservedLocated.iterations == 1, ObservedLocated.iterations
+# Bounded lookahead preserves existing lexical behavior at incomplete input,
+# nested delimiters, and optionally parenthesized literal truth.
+for source, expected in (
+    ("decide", []),
+    ("decide +kernel +native", [1]),
+    ("decide -native", []),
+    ("decide (config := {", []),
+    ("decide (config := { native :=", []),
+    ("decide (config := { native := true", []),
+    ("decide (config := { native := true,", [1]),
+    ("decide (config := { native := (Bool.true) })", [1]),
+    ("decide (config := { native := (Bool.true })", []),
+    ("decide (config := { native := (false) })", []),
+    ("decide (config := { native := true x })", []),
+    ("decide (config := { other := { native := true } })", []),
+    ("decide (config := { other := [0], native := true })", [1]),
+    ("decide (config := { native := " + "(" * 5000 + "Bool.true" + ")" * 5000 + " })", [1]),
+    ("decide (config := { native := " + "(" * 5000 + "Bool.true" + ")" * 4999 + " })", []),
+):
+    assert guard.inspect_production(list(guard.code_tokens(source))) == (expected, []), source[:100]
+assert guard.inspect_production(list(guard.code_tokens("partial"))) == ([], [])
+assert guard.inspect_production(list(guard.code_tokens("import Std"))) == (
+    [], [(1, "umbrella import Std; import only required submodules")])
+assert guard.inspect_production(list(guard.code_tokens("import Std."))) == ([], [])
 print("PASS native and hygiene checks share located token traversals with ordered diagnostics")
 PY
 
