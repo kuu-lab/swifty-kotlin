@@ -128,6 +128,9 @@ public class LocalDate private constructor(
         }
 
         public fun ofEpochDay(epochDay: Long): LocalDate {
+            if (epochDay < -365_243_219_162L || epochDay > 365_241_780_471L) {
+                throw DateTimeException("Invalid value for EpochDay (valid values -365243219162 - 365241780471): " + epochDay)
+            }
             val fields = javaTimeCivilFromDays(epochDay)
             return of(fields[0], fields[1], fields[2])
         }
