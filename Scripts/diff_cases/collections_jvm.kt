@@ -5771,6 +5771,33 @@ private fun caseIterableIndexedTransforms() {
     val empty: Iterable<String?> = emptyList()
     println("empty=${empty.mapIndexedNotNull { _, _ -> error("unexpected") }}:${empty.foldIndexed("init") { _, _, _ -> error("unexpected") }}")
     println("escape=${escapeIterableIndexedFold(listOf(-1, 2, 4))}")
+    val events = mutableListOf<String>()
+    val input = arrayOf<Long?>(Long.MIN_VALUE, null, 7L)
+    val first = Any()
+    val last = Any()
+    val markers = iterableNaturalSortedTrace(input, events).mapIndexedNotNull { i, value ->
+        events.add("transform:$i")
+        when (value) { Long.MIN_VALUE -> first; 7L -> last; else -> null }
+    }
+    println("${markers.size}:${markers[0] === first}:${markers[1] === last}:$events")
+    events.clear()
+    try {
+        iterableNaturalSortedTrace(input, events).mapIndexedNotNull { i, value ->
+            events.add("transform:$i")
+            if (i == 1) error("indexed nullable stop")
+            value
+        }
+    } catch (e: IllegalStateException) { println("${e.message}:$events") }
+    events.clear()
+    fun escape(): Int {
+        iterableNaturalSortedTrace(input, events).mapIndexedNotNull { i, value ->
+            events.add("transform:$i")
+            if (value == null) return i
+            value
+        }
+        return -1
+    }
+    println("${escape()}:$events")
 }
 
 private fun caseMutableCollectionAddAll() {
