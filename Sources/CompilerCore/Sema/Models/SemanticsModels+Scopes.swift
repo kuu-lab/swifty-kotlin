@@ -383,6 +383,7 @@ final class ClassMemberScope: BaseScope {
             }
 
             var result: [SymbolID] = []
+            var resultSeen = Set<SymbolID>()
             var seen: Set<SymbolID> = [ownerSymbol]
             var queue = [ownerSymbol]
             // Version of each visited parent sampled before its scan. The
@@ -391,16 +392,15 @@ final class ClassMemberScope: BaseScope {
             // the memo is stored only when every parent's version survives
             // the whole walk unchanged; a drifting walk simply recomputes on
             // the next query, exactly as before (KUU-4574).
-            var preScanVersions: [(parent: SymbolID, version: Int)] = []
+            var preScanVersions: [Int] = []
             preScanVersions.reserveCapacity(4)
             var index = 0
             while index < queue.count {
                 let current = queue[index]
                 index += 1
-                preScanVersions.append((
-                    parent: current,
-                    version: memberLookupSymbols.memberScopeDependencyVersion(of: current)
-                ))
+                preScanVersions.append(
+                    memberLookupSymbols.memberScopeDependencyVersion(of: current)
+                )
                 for child in memberLookupSymbols.children(of: current, named: name) {
                     guard let info = memberLookupSymbols.symbol(child) else { continue }
                     // Private members are not inherited: a `private` nested
@@ -411,7 +411,7 @@ final class ClassMemberScope: BaseScope {
                     guard current == ownerSymbol || info.visibility != .private else { continue }
                     switch info.kind {
                     case .class, .interface, .object, .enumClass, .annotationClass, .typeAlias:
-                        if !result.contains(child) {
+                        if resultSeen.insert(child).inserted {
                             result.append(child)
                         }
                     default:
@@ -431,7 +431,7 @@ final class ClassMemberScope: BaseScope {
             // `queue` visits each parent exactly once, so both lists align.
             let postWalkVersions = memberLookupSymbols.memberScopeDependencyVersions(of: queue)
             let walkWasStable = zip(preScanVersions, postWalkVersions)
-                .allSatisfy { $0.version == $1.version }
+                .allSatisfy { $0 == $1.version }
             if walkWasStable {
                 deferredCacheLock.lock()
                 deferredResults[name] = DeferredResult(
