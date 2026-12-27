@@ -60,6 +60,40 @@ echo 'PASS full tree identity and existing manifest-only field'
 cp -R "$tmp/good" "$tmp/copied"
 verify copied
 echo 'PASS byte-identical relocated tree and receipt'
+# Receipt discovery must never block waiting for a writer on a FIFO.
+# Check the CLI directly with a portable bounded child wait.
+python3 - "$scripts/verify_native_stdlib_artifact.py" "$tmp" <<'PYRECEIPT'
+import os
+from pathlib import Path
+import subprocess
+import sys
+
+script, root = Path(sys.argv[1]), Path(sys.argv[2])
+directory = root / "receipt-directory"
+directory.mkdir()
+fifo = root / "receipt-fifo"
+os.mkfifo(fifo)
+link = root / "receipt-link"
+link.symlink_to(fifo)
+regular_link = root / "receipt-regular-link"
+regular_link.symlink_to(root / "good/receipt.json")
+missing = root / "receipt-missing"
+for path, expected in (
+    (fifo, "receipt must be a regular file"),
+    (link, "receipt must not be a symlink"),
+    (regular_link, "receipt must not be a symlink"),
+    (directory, "Is a directory"),
+    (missing, "No such file or directory"),
+):
+    try:
+        result = subprocess.run([sys.executable, str(script), str(path)],
+                                capture_output=True, text=True, timeout=5)
+    except subprocess.TimeoutExpired:
+        raise AssertionError(f"verifier hung on {path.name}") from None
+    assert result.returncode == 1 and not result.stdout, (path, result)
+    assert expected in result.stderr, (path, result.stderr)
+PYRECEIPT
+echo 'PASS receipt FIFO rejected before read and existing path diagnostics retained'
 reject_verify() {
     local name="$1" rc=0
     verify "$name" > "$tmp/verify.out" 2>&1 || rc=$?
