@@ -144,14 +144,7 @@ struct TypeInferenceContext: CustomStringConvertible {
     var inheritedOptInMarkers: Set<SymbolID> = []
     var activeDslMarkerAnnotations: Set<String> = []
     func with(implicitReceiverType newType: TypeID?) -> TypeInferenceContext {
-        var copy = self
-        copy.implicitReceiverType = newType
-        if let newType {
-            copy.activeDslMarkerAnnotations = copy.collectDslMarkerAnnotations(for: newType)
-        } else {
-            copy.activeDslMarkerAnnotations = []
-        }
-        return copy
+        copying(implicitReceiverType: .some(newType))
     }
 
     var currentASTFile: ASTFile? {
@@ -468,16 +461,8 @@ struct TypeInferenceContext: CustomStringConvertible {
             }
         }
         if let enclosingClassSymbol, !excludesEnclosingClassReceiver {
-            let ownerArgs = sema.types.nominalTypeParameterSymbols(for: enclosingClassSymbol).map {
-                TypeArg.invariant(sema.types.make(.typeParam(TypeParamType(symbol: $0))))
-            }
             appendReceiverAndCompanionBlock(
-                sema.types.make(.classType(ClassType(
-                    classSymbol: enclosingClassSymbol,
-                    args: ownerArgs,
-                    nullability: .nonNull
-                ))),
-                symbol: enclosingClassSymbol
+                enclosingReceiverType(for: enclosingClassSymbol), symbol: enclosingClassSymbol
             )
         }
         return entries
@@ -520,18 +505,18 @@ struct TypeInferenceContext: CustomStringConvertible {
             appendUnique(type)
         }
         if let enclosingClassSymbol, !excludesEnclosingClassReceiver {
-            let ownerArgs = sema.types.nominalTypeParameterSymbols(for: enclosingClassSymbol).map {
-                TypeArg.invariant(sema.types.make(.typeParam(TypeParamType(symbol: $0))))
-            }
-            appendUnique(
-                sema.types.make(.classType(ClassType(
-                    classSymbol: enclosingClassSymbol,
-                    args: ownerArgs,
-                    nullability: .nonNull
-                )))
-            )
+            appendUnique(enclosingReceiverType(for: enclosingClassSymbol))
         }
         return types
+    }
+
+    private func enclosingReceiverType(for symbol: SymbolID) -> TypeID {
+        let ownerArgs = sema.types.nominalTypeParameterSymbols(for: symbol).map {
+            TypeArg.invariant(sema.types.make(.typeParam(TypeParamType(symbol: $0))))
+        }
+        return sema.types.make(.classType(ClassType(
+            classSymbol: symbol, args: ownerArgs, nullability: .nonNull
+        )))
     }
 
     func inheritedCompanionReceiver(for candidate: SymbolID) -> SymbolID? {
@@ -1017,14 +1002,16 @@ struct TypeInferenceContext: CustomStringConvertible {
         let parts = annotationFQName.split(separator: ".").map { String($0) }
         let internedParts = parts.map { interner.intern($0) }
 
-        if let annotationSymbol = sema.symbols.lookup(fqName: internedParts) {
-            let metaAnnotations = sema.symbols.annotations(for: annotationSymbol)
-            for meta in metaAnnotations {
-                // swiftlint:disable:next for_where
-                if KnownCompilerAnnotation.dslMarker.matches(meta.annotationFQName) {
-                    return true
-                }
+        func hasDslMarker(_ symbol: SymbolID) -> Bool {
+            sema.symbols.annotations(for: symbol).contains {
+                KnownCompilerAnnotation.dslMarker.matches($0.annotationFQName)
             }
+        }
+
+        if let annotationSymbol = sema.symbols.lookup(fqName: internedParts),
+           hasDslMarker(annotationSymbol)
+        {
+            return true
         }
         if parts.count == 1 {
             let simpleName = interner.intern(parts[0])
@@ -1034,12 +1021,8 @@ struct TypeInferenceContext: CustomStringConvertible {
                       candidateSymbol.kind == .annotationClass else {
                     continue
                 }
-                let metaAnnotations = sema.symbols.annotations(for: candidateID)
-                for meta in metaAnnotations {
-                    // swiftlint:disable:next for_where
-                    if KnownCompilerAnnotation.dslMarker.matches(meta.annotationFQName) {
-                        return true
-                    }
+                if hasDslMarker(candidateID) {
+                    return true
                 }
             }
         }

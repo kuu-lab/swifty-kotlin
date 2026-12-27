@@ -5,6 +5,59 @@ import Testing
 
 @Suite
 struct TypeCheckDelegateCoverageTests {
+
+    @Test func receiverCopyingKeepsExplicitNilAndGenericEnclosingLookup() throws {
+        let fixture = makeTypeCheckFixture()
+        let base = fixture.makeInferenceContext()
+        let markerName = fixture.interner.intern("Marker")
+        let marker = fixture.symbols.define(
+            kind: .annotationClass, name: markerName,
+            fqName: [fixture.interner.intern("sample"), markerName], declSite: nil, visibility: .public
+        )
+        fixture.symbols.setAnnotations([MetadataAnnotationRecord(annotationFQName: "kotlin.DslMarker")], for: marker)
+        base.scope.insert(marker)
+        let ownerName = fixture.interner.intern("GenericOwner")
+        let owner = fixture.symbols.define(
+            kind: .class, name: ownerName, fqName: [ownerName],
+            declSite: nil, visibility: .public
+        )
+        let parameterName = fixture.interner.intern("T")
+        let parameter = fixture.symbols.define(
+            kind: .typeParameter, name: parameterName, fqName: [ownerName, parameterName],
+            declSite: nil, visibility: .private
+        )
+        fixture.types.setNominalTypeParameterSymbols([parameter], for: owner)
+        fixture.symbols.setAnnotations([
+            MetadataAnnotationRecord(annotationFQName: "sample.Marker"),
+            MetadataAnnotationRecord(annotationFQName: "Marker"),
+        ], for: owner)
+        let genericReceiver = fixture.types.make(.classType(ClassType(
+            classSymbol: owner,
+            args: [.invariant(fixture.types.make(.typeParam(TypeParamType(symbol: parameter))))],
+            nullability: .nonNull
+        )))
+        let withOwner = base.copying(enclosingClassSymbol: .some(owner))
+        #expect(withOwner.implicitReceiverMemberLookupTypes() == [genericReceiver])
+        let entries = withOwner.implicitReceiverMemberLookupEntries()
+        #expect(entries.map { $0.type } == [genericReceiver])
+        #expect(entries.first?.symbol == owner)
+        #expect(withOwner.excludingEnclosingClassReceiver().implicitReceiverMemberLookupTypes().isEmpty)
+        #expect(withOwner.excludingEnclosingClassReceiver().implicitReceiverMemberLookupEntries().isEmpty)
+
+        let markers: Set<String> = ["sample.Marker", "Marker"]
+        let withReceiver = base.with(implicitReceiverType: genericReceiver)
+        #expect(withReceiver.implicitReceiverType == genericReceiver)
+        #expect(withReceiver.activeDslMarkerAnnotations == markers)
+        #expect(withReceiver.copying().implicitReceiverType == genericReceiver)
+        #expect(withReceiver.copying().activeDslMarkerAnnotations == markers)
+        let cleared = withReceiver.with(implicitReceiverType: nil)
+        #expect(cleared.implicitReceiverType == nil)
+        #expect(cleared.activeDslMarkerAnnotations.isEmpty)
+        #expect(withReceiver.copying(implicitReceiverType: .some(nil)).activeDslMarkerAnnotations.isEmpty)
+        #expect(withReceiver.activeDslMarkerAnnotations == markers)
+        #expect(base.implicitReceiverType == nil)
+        #expect(base.activeDslMarkerAnnotations.isEmpty)
+    }
     @Test func rangeClassificationsUseTheDeclaredElementType() {
         let fixture = makeTypeCheckFixture()
         let helpers = TypeCheckHelpers()
