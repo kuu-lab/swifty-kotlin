@@ -615,6 +615,10 @@ private func runtimeMutableMapPut(
         }
         let runtimeKey = map.usesReferenceEquality ? RuntimeValue(raw: key) : runtimeValueFromCollectionABI(key)
         let runtimeValue = map.usesReferenceEquality ? RuntimeValue(raw: value) : runtimeValueFromCollectionABI(value)
+        if map.sorted, outThrown != nil {
+            return try map.putSortedChecked(key: runtimeKey, value: runtimeValue, countAsAccess: countAsAccess)
+                .map(runtimeCollectionABIValue) ?? runtimeNullSentinelInt
+        }
         guard map.acceptsInsertion(rawKey: runtimeKey.legacyRawValue) else {
             runtimeSetThrown(outThrown, runtimeAllocateIllegalArgumentException(message: "Key outside range view"))
             return runtimeNullSentinelInt
@@ -673,11 +677,12 @@ public func kk_mutable_map_putAll(
         if runtimeThrowIfReadOnlyMap(map, outThrown) {
             return 0
         }
-        guard let other = runtimeMapBox(from: otherMapRaw) else {
-            runtimeCopySourceMapEntries(map, from: otherMapRaw, outThrown: outThrown)
+        if map.sorted, outThrown != nil {
+            try runtimePutAllSortedMapChecked(map, from: otherMapRaw)
             return 0
         }
-        if outThrown != nil, try map.copyMatchingSortedSource(other) {
+        guard let other = runtimeMapBox(from: otherMapRaw) else {
+            runtimeCopySourceMapEntries(map, from: otherMapRaw, outThrown: outThrown)
             return 0
         }
         let otherKeys = other.keyValues
@@ -691,6 +696,22 @@ public func kk_mutable_map_putAll(
         }
         return 0
     }
+}
+
+/// Shared checked route for sorted Map constructors and ordinary putAll.
+/// A matching empty sorted root copies an ordered snapshot; otherwise every
+/// key is inserted with checked comparison and only completed entries remain.
+func runtimePutAllSortedMapChecked(_ map: RuntimeMapBox, from raw: Int) throws {
+    if let source = runtimeMapBox(from: raw) {
+        if try map.copyMatchingSortedSource(source) { return }
+        for (key, value) in try source.navigationEntries() {
+            _ = try map.putSortedChecked(key: key, value: value)
+        }
+        return
+    }
+    var thrown = 0
+    runtimeCopySourceMapEntries(map, from: raw, outThrown: &thrown)
+    if thrown != 0 { throw RuntimeThrownHandle(thrown) }
 }
 
 private func runtimeCopySourceMapEntries(
@@ -727,11 +748,24 @@ private func runtimeCopySourceMapEntries(
                   context: "Map.Entry.value dispatch", outThrown: &thrown
               ), thrown == 0
         else { return }
-        if !map.acceptsInsertion(rawKey: key) {
-            thrown = runtimeAllocateIllegalArgumentException(message: "Key outside range view")
-            return
+        if map.sorted, outThrown != nil {
+            do {
+                _ = try map.putSortedChecked(key: runtimeValueFromCollectionABI(key),
+                                             value: runtimeValueFromCollectionABI(value))
+            } catch let failure as RuntimeThrownHandle {
+                thrown = failure.handle
+                return
+            } catch {
+                thrown = runtimeAllocateException(message: String(describing: error))
+                return
+            }
+        } else {
+            if !map.acceptsInsertion(rawKey: key) {
+                thrown = runtimeAllocateIllegalArgumentException(message: "Key outside range view")
+                return
+            }
+            _ = map.put(key: key, value: value)
         }
-        _ = map.put(key: key, value: value)
     }
 }
 

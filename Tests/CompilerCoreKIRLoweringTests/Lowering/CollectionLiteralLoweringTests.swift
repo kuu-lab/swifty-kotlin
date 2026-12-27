@@ -93,8 +93,8 @@ struct CollectionLiteralLoweringTests {
         #expect(found)
     }
 
-    @Test
-    func treeMapSortedFactoryPreservesThrownResult() throws {
+    @Test(arguments: [false, true])
+    func treeMapFactoryPreservesThrownResult(sorted: Bool) throws {
         let interner = StringInterner()
         let arena = KIRArena()
         let (ctx, types, symbols) = makeKIRContextWithSema(interner: interner)
@@ -102,7 +102,7 @@ struct CollectionLiteralLoweringTests {
         let owner = symbols.define(kind: .class, name: ownerName[2], fqName: ownerName,
                                    declSite: nil, visibility: .public, flags: [])
         let ownerType = types.make(.classType(ClassType(classSymbol: owner, args: [], nullability: .nonNull)))
-        let collectionName = ["java", "util", "SortedMap"].map(interner.intern)
+        let collectionName = (sorted ? ["java", "util", "SortedMap"] : ["kotlin", "collections", "Map"]).map(interner.intern)
         let collection = symbols.define(kind: .interface, name: collectionName[2], fqName: collectionName,
                                         declSite: nil, visibility: .public, flags: [])
         let collectionType = types.make(.classType(ClassType(classSymbol: collection, args: [], nullability: .nonNull)))
@@ -124,7 +124,7 @@ struct CollectionLiteralLoweringTests {
         var found = false
         for instruction in bodyInDecl(declID, module: module) {
             guard case let .call(_, callee, arguments, callResult, canThrow, thrownResult, _, _) = instruction,
-                  interner.resolve(callee) == "__kk_tree_map_new_sorted_map" else { continue }
+                  interner.resolve(callee) == (sorted ? "__kk_tree_map_new_sorted_map" : "__kk_tree_map_new_map") else { continue }
             found = true
             #expect(arguments == [argument])
             #expect(callResult == result)
