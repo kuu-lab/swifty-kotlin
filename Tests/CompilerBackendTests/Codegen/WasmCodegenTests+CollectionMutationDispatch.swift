@@ -424,6 +424,25 @@ extension WasmCodegenTests {
 
         let unchangedElement = call("__kk_list_get", [readOnly, zero], into: &body)
         body.append(println(printlnRaw, unchangedElement))
+        // Storage ABI: a singleton map is frozen. Both direct storage
+        // mutations must return zero, set the raw thrown word to one, and
+        // preserve the original entry. Inspect the words, not a rendered exception.
+        let mapKeys = call("kk_array_new", [one], into: &body)
+        let mapValues = call("kk_array_new", [one], into: &body)
+        _ = call("kk_array_set", [mapKeys, zero, key], into: &body)
+        _ = call("kk_array_set", [mapValues, zero, value], into: &body)
+        let readOnlyMap = call("__kk_map_of", [mapKeys, mapValues, one], into: &body)
+        for (helper, arguments) in [
+            ("__kk_wasm_mutable_map_put_storage", [readOnlyMap, key, key]),
+            ("__kk_mutable_map_remove", [readOnlyMap, key]),
+        ] {
+            let exception = arena.appendExpr(.unit)
+            let result = call(helper, arguments, thrownResult: exception, into: &body)
+            emitInteger(result)
+            emitInteger(exception)
+            emitInteger(call("__kk_map_size", [readOnlyMap], into: &body))
+            body.append(println(printlnRaw, call("__kk_map_get", [readOnlyMap, key], into: &body)))
+        }
         body.append(.returnUnit)
 
         let declarations = [
@@ -456,7 +475,8 @@ extension WasmCodegenTests {
             "value", "1", "value", "1", "value", "key", "key", "value",
             "custom put", "custom add", "custom old value", "custom removed value", "custom clear", "custom indexed add", "caught put", "caught add",
             "caught source set", "caught source removeAt", "caught source clear", "caught source addAt",
-            "caught out-of-bounds set", "caught read-only set", "value", "",
+            "caught out-of-bounds set", "caught read-only set", "value",
+            "0", "1", "1", "value", "0", "1", "1", "value", "",
         ].joined(separator: "\n"))
     }
 

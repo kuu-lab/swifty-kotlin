@@ -182,12 +182,7 @@ extension WasmRuntimeHelpers {
         code.op(WasmOpcode.i64Eqz)
         code.op(WasmOpcode.i32Or)
         code.openIf()
-        if let missingThrowable {
-            emitHelperCall(&code, ctx: ctx, missingThrowable, 0)
-            code.globalSet(ctx.thrownGlobal)
-        }
-        code.i64Const(missingResult)
-        code.op(WasmOpcode.return)
+        emitMissingCollectionReceiver(&code, ctx: ctx, missingResult: missingResult, missingThrowable: missingThrowable)
         code.end()
     }
 
@@ -204,15 +199,6 @@ extension WasmRuntimeHelpers {
         unregisteredStorageTypes: [Int64],
         missingThrowable: String? = nil
     ) {
-        func emitMissingReceiver(_ code: inout WasmCode) {
-            if let missingThrowable {
-                emitHelperCall(&code, ctx: ctx, missingThrowable, 0)
-                code.globalSet(ctx.thrownGlobal)
-            }
-            code.i64Const(missingResult)
-            code.op(WasmOpcode.return)
-        }
-
         let methodLocal = argumentCount
         emitCollectionHeapReceiverGuard(&code, ctx: ctx, missingResult: missingResult, missingThrowable: missingThrowable)
         code.localGet(0)
@@ -234,7 +220,7 @@ extension WasmRuntimeHelpers {
             code.op(WasmOpcode.return)
             code.end()
         }
-        emitMissingReceiver(&code)
+        emitMissingCollectionReceiver(&code, ctx: ctx, missingResult: missingResult, missingThrowable: missingThrowable)
         code.end()
         for arg in 0..<argumentCount { code.localGet(arg) }
         code.localGet(methodLocal)
@@ -387,6 +373,19 @@ extension WasmRuntimeHelpers {
         code.callIndirect(ctx.module.funcTypeIndex(.i64Signature(1)))
     }
 
+    static func emitTypeEdges(
+        _ code: inout WasmCode,
+        edgeHelper: Int,
+        edges: [(String, String)]
+    ) {
+        for (child, parent) in edges {
+            code.i64Const(stableNominalTypeID(child))
+            code.i64Const(stableNominalTypeID(parent))
+            code.call(edgeHelper)
+            code.op(WasmOpcode.drop)
+        }
+    }
+
     private static func emitCollectionTypeEdges(
         _ code: inout WasmCode,
         ctx: WasmModuleContext,
@@ -395,12 +394,7 @@ extension WasmRuntimeHelpers {
         let edgeHelper = ctx.emittedHelperIndex(
             for: "kk_type_register_super", argumentCount: 2
         )
-        for (child, parent) in edges {
-            code.i64Const(stableNominalTypeID(child))
-            code.i64Const(stableNominalTypeID(parent))
-            code.call(edgeHelper)
-            code.op(WasmOpcode.drop)
-        }
+        emitTypeEdges(&code, edgeHelper: edgeHelper, edges: edges)
     }
 
     static func emitSetOfBody(
@@ -971,6 +965,16 @@ extension WasmRuntimeHelpers {
         method(1, 7, "__kk_map_values", arity: 1)
     }
 
+    private static let mapTypeEdges: [(String, String)] = [
+        ("kotlin.collections.MutableMap", "kotlin.collections.Map"),
+        ("kotlin.collections.AbstractMutableMap", "kotlin.collections.MutableMap"),
+        ("kotlin.collections.HashMap", "kotlin.collections.MutableMap"),
+        ("kotlin.collections.HashMap", "kotlin.collections.AbstractMutableMap"),
+        ("kotlin.collections.LinkedHashMap", "kotlin.collections.HashMap"),
+        ("kotlin.collections.LinkedHashMap", "kotlin.collections.MutableMap"),
+        ("kotlin.collections.MutableMap.MutableEntry", "kotlin.collections.Map.Entry"),
+    ]
+
     static func emitMapOfBody(
         _ code: inout WasmCode,
         ctx: WasmModuleContext,
@@ -978,15 +982,7 @@ extension WasmRuntimeHelpers {
         argumentCount: Int
     ) {
         let keysL = argumentCount, valuesL = argumentCount + 1, boxL = argumentCount + 2
-        emitCollectionTypeEdges(&code, ctx: ctx, edges: [
-            ("kotlin.collections.MutableMap", "kotlin.collections.Map"),
-            ("kotlin.collections.AbstractMutableMap", "kotlin.collections.MutableMap"),
-            ("kotlin.collections.HashMap", "kotlin.collections.MutableMap"),
-            ("kotlin.collections.HashMap", "kotlin.collections.AbstractMutableMap"),
-            ("kotlin.collections.LinkedHashMap", "kotlin.collections.HashMap"),
-            ("kotlin.collections.LinkedHashMap", "kotlin.collections.MutableMap"),
-            ("kotlin.collections.MutableMap.MutableEntry", "kotlin.collections.Map.Entry"),
-        ])
+        emitCollectionTypeEdges(&code, ctx: ctx, edges: mapTypeEdges)
         // KUU-4144: `mapOf` mirrors the native split — the 0/1-pair results
         // keep the read-only `Map` tag + freeze (EmptyMap/SingletonMap on the
         // JVM) while 2+ is a mutable `LinkedHashMap`. `__kk_emptyMap` has no
@@ -1100,15 +1096,7 @@ extension WasmRuntimeHelpers {
         code.br(0)
         code.end()
         code.end()
-        emitCollectionTypeEdges(&code, ctx: ctx, edges: [
-            ("kotlin.collections.MutableMap", "kotlin.collections.Map"),
-            ("kotlin.collections.AbstractMutableMap", "kotlin.collections.MutableMap"),
-            ("kotlin.collections.HashMap", "kotlin.collections.MutableMap"),
-            ("kotlin.collections.HashMap", "kotlin.collections.AbstractMutableMap"),
-            ("kotlin.collections.LinkedHashMap", "kotlin.collections.HashMap"),
-            ("kotlin.collections.LinkedHashMap", "kotlin.collections.MutableMap"),
-            ("kotlin.collections.MutableMap.MutableEntry", "kotlin.collections.Map.Entry"),
-        ])
+        emitCollectionTypeEdges(&code, ctx: ctx, edges: mapTypeEdges)
         // KUU-4144: `mapOf(vararg pairs)` is a mutable `LinkedHashMap` for
         // every non-empty spread on the JVM — including a single pair —
         // while a zero-pair spread shares `EmptyMap` semantics.
@@ -1386,15 +1374,21 @@ extension WasmRuntimeHelpers {
         }
     }
 
-    static func emitMutableMapPutBody(
+    private static func emitMissingCollectionReceiver(
         _ code: inout WasmCode,
         ctx: WasmModuleContext,
-        argumentCount: Int
+        missingResult: Int64,
+        missingThrowable: String?
     ) {
-        let keysL = argumentCount, valsL = argumentCount + 1
-        let countL = argumentCount + 2, capL = argumentCount + 3
-        let idxL = argumentCount + 4, iL = argumentCount + 5
-        let newKeysL = argumentCount + 6, newValsL = argumentCount + 7
+        if let missingThrowable {
+            emitHelperCall(&code, ctx: ctx, missingThrowable, 0)
+            code.globalSet(ctx.thrownGlobal)
+        }
+        code.i64Const(missingResult)
+        code.op(WasmOpcode.return)
+    }
+
+    private static func emitRejectReadOnlyMap(_ code: inout WasmCode, ctx: WasmModuleContext) {
         emitLoadAt(&code, baseLocal: 0, byteOffset: L.mapFlagsOffset)
         code.i64Const(1)
         code.op(WasmOpcode.i64And)
@@ -1406,6 +1400,18 @@ extension WasmRuntimeHelpers {
         code.i64Const(0)
         code.op(WasmOpcode.return)
         code.end()
+    }
+
+    static func emitMutableMapPutBody(
+        _ code: inout WasmCode,
+        ctx: WasmModuleContext,
+        argumentCount: Int
+    ) {
+        let keysL = argumentCount, valsL = argumentCount + 1
+        let countL = argumentCount + 2, capL = argumentCount + 3
+        let idxL = argumentCount + 4, iL = argumentCount + 5
+        let newKeysL = argumentCount + 6, newValsL = argumentCount + 7
+        emitRejectReadOnlyMap(&code, ctx: ctx)
         code.localGet(0)
         code.localGet(1)
         emitHelperCall(&code, ctx: ctx, "__kk_wasm_map_index_of", 2)
@@ -1540,17 +1546,7 @@ extension WasmRuntimeHelpers {
         let keysL = argumentCount, valsL = argumentCount + 1
         let countL = argumentCount + 2, idxL = argumentCount + 3
         let iL = argumentCount + 4, oldL = argumentCount + 5
-        emitLoadAt(&code, baseLocal: 0, byteOffset: L.mapFlagsOffset)
-        code.i64Const(1)
-        code.op(WasmOpcode.i64And)
-        code.i64Const(0)
-        code.op(WasmOpcode.i64Ne)
-        code.openIf()
-        code.i64Const(1)
-        code.globalSet(ctx.thrownGlobal)
-        code.i64Const(0)
-        code.op(WasmOpcode.return)
-        code.end()
+        emitRejectReadOnlyMap(&code, ctx: ctx)
         code.localGet(0)
         code.localGet(1)
         emitHelperCall(&code, ctx: ctx, "__kk_wasm_map_index_of", 2)
