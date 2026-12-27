@@ -524,6 +524,7 @@ private struct JVMSourceGrammar {
         case .symbol(.lessThan), .symbol(.lessOrEqual), .symbol(.greaterThan), .symbol(.greaterOrEqual): 4
         case .symbol(.dotDot), .symbol(.dotDotLt): 5
         case .identifier: 5
+        case .backtickedIdentifier where index > 0 && tokens[index - 1].range.end.offset < currentRange.start.offset: 5
         case .symbol(.plus), .symbol(.minus): 6
         case .symbol(.star), .symbol(.slash), .symbol(.percent): 7
         default: nil

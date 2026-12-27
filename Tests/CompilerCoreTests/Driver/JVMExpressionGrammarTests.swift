@@ -137,6 +137,28 @@ import Testing
     }
 }
 
+@Suite struct JVMBacktickedInfixGrammarTests {
+    @Test(arguments: [
+        ("fun f() = 1 combine 2", true),
+        ("fun f() = 1 `combine` 2", true),
+        ("fun f() = 1 `when` 2", true),
+        ("fun f() = 1 `a b` 2", true),
+        ("fun f() = 1 `downTo` 2", true),
+        ("fun f() = 1 `step` 2", true),
+        ("fun f() = 1 + 2 `combine` 3 * 4", true),
+        ("fun f() = (1\n`combine` 2)", true),
+        ("fun f() = 1`combine` 2", false),
+        ("fun f() = 1 `combine`", false),
+        ("fun f() = 1 `combine` +", false),
+    ])
+    func validatesEscapedInfixNames(source: String, accepted: Bool) throws {
+        let context = makeContextFromSource(source, emit: .jvmJar, includeStdlib: false)
+        try LexPhase().run(context)
+        try JVMSourceValidationPhase().run(context)
+        #expect(context.diagnostics.hasError == !accepted, "\(context.diagnostics.diagnostics)")
+    }
+}
+
 @Suite struct JVMNewlineContinuationGrammarTests {
     @Test(arguments: [
         ("&&", "true"),

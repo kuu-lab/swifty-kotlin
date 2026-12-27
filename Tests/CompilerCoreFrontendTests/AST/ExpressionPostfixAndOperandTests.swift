@@ -32,10 +32,11 @@ struct ASTExpressionParsingTests {
         }
     }
 
-    @Test
-    func modifierKeywordRemainsAvailableAsInfixRHS() throws {
+    @Test(arguments: [("or", "or"), ("`or`", "or"), ("`when`", "when"), ("`a b`", "a b"),
+                      ("`downTo`", "downTo"), ("`step`", "step")])
+    func modifierKeywordRemainsAvailableAsInfixRHS(spelling: String, name: String) throws {
         let (ast, ctx) = try buildASTModule(from: """
-        fun test() = 0 or value
+        fun test() = 0 \(spelling) value
         """, includeStdlib: false)
         #expect(ctx.diagnostics.diagnostics.isEmpty, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
         let function = try #require(topLevelFunction(named: "test", in: ast, interner: ctx.interner))
@@ -45,7 +46,7 @@ struct ASTExpressionParsingTests {
             Issue.record("Expected the modifier-like identifier to remain a valid infix RHS")
             return
         }
-        #expect(ctx.interner.resolve(callee) == "or")
+        #expect(ctx.interner.resolve(callee) == name)
         #expect(args.count == 1)
     }
 
