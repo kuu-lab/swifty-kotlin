@@ -3439,6 +3439,51 @@ private fun caseEdgeStringHOFNullable() {
     println("abc".getOrNull(3))
     println("hello🌟".lastOrNull())
 
+    class SelectorText(initial: String, private val atZero: String?) : CharSequence {
+        var value = initial
+        val events = mutableListOf<String>()
+        override val length: Int
+            get() { events.add("length:${value.length}"); return value.length }
+        override fun get(index: Int): Char {
+            events.add("get:$index")
+            val c = value[index]
+            if (index == 0 && atZero != null) value = atZero
+            return c
+        }
+        override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = error("unused")
+    }
+    for ((initial, atZero) in listOf("" to null, "\u0000" to null, "baC" to null, "ab" to "abz", "abc" to "a", "\uD800\u0000\uDC00" to null)) {
+        for (maximum in listOf(false, true)) {
+            for (nullable in listOf(false, true)) {
+                val receiver: CharSequence = SelectorText(initial, atZero)
+                val trace = receiver as SelectorText
+                val selector: (Char) -> Int = { ch -> trace.events.add("key:${ch.code}"); ch.code % 2 }
+                try {
+                    val result = if (maximum) {
+                        if (nullable) receiver.maxByOrNull(selector) else receiver.maxBy(selector)
+                    } else {
+                        if (nullable) receiver.minByOrNull(selector) else receiver.minBy(selector)
+                    }
+                    println("by:${result?.code}")
+                } catch (_: IndexOutOfBoundsException) { println("by:index-error") }
+                catch (error: NoSuchElementException) { println("by:empty:${error.message}") }
+                println(trace.events)
+            }
+        }
+    }
+    fun selectorExit(source: CharSequence, maximum: Boolean): String {
+        if (maximum) source.maxBy<Int> { return "max-exit" }
+        else source.minBy<Int> { return "min-exit" }
+        return "unexpected"
+    }
+    println(selectorExit("ab", true))
+    println(selectorExit("ab", false))
+    val failingSelector: CharSequence = "ab"
+    try { failingSelector.maxBy<Int> { error("max-key") } }
+    catch (error: IllegalStateException) { println(error.message) }
+    try { failingSelector.minBy<Int> { error("min-key") } }
+    catch (error: IllegalStateException) { println(error.message) }
+
     val visited = mutableListOf<Char>()
     println("abc".firstOrNull { c -> visited.add(c); false })
     println(visited)
