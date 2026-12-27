@@ -1,5 +1,32 @@
 import Foundation
 
+/// Per-driver factory boundary for the JVM-specific frontend phases.
+/// Keep the concrete bundled implementation here until JVMFrontend is split
+/// into its own target; callers can inject the same ordered phase contract.
+package struct JVMPhaseProvider: Sendable {
+    let makePreparationPhase: @Sendable () -> CompilerPhase
+    let makeValidationPhase: @Sendable () -> CompilerPhase
+    let makeFrontendPhase: @Sendable () -> CompilerPhase
+
+    package init(
+        preparation: @escaping @Sendable () -> CompilerPhase,
+        validation: @escaping @Sendable () -> CompilerPhase,
+        frontend: @escaping @Sendable () -> CompilerPhase
+    ) {
+        makePreparationPhase = preparation
+        makeValidationPhase = validation
+        makeFrontendPhase = frontend
+    }
+
+    static var bundled: Self {
+        Self(
+            preparation: { JVMPreparationPhase() },
+            validation: { JVMSourceValidationPhase() },
+            frontend: { JVMFrontendPhase() }
+        )
+    }
+}
+
 /// Only JVM-specific support declarations are injected. Native stdlib bodies
 /// and Native KIR/ABI lowerings never participate in this route.
 final class JVMPreparationPhase: CompilerPhase {

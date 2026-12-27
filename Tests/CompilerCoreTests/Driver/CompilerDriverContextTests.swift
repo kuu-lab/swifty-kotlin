@@ -111,6 +111,40 @@ struct CompilationContextTests {
 
 @Suite
 struct DriverTests {
+    @Test(arguments: [false, true])
+    func bundledJVMProviderPreservesFrontendPhaseOrder(includeNativeLowering: Bool) {
+        let driver = CompilerDriver()
+        let jvm = driver.makeFrontendPhases(emit: .jvmJar, includeNativeLowering: includeNativeLowering)
+        #expect(jvm.map { type(of: $0).name } == [
+            LoadSourcesPhase.name, JVMPreparationPhase.name, LexPhase.name, ParsePhase.name,
+            BuildASTPhase.name, JVMSourceValidationPhase.name, SemaPhase.name, JVMFrontendPhase.name,
+        ])
+        let native = driver.makeFrontendPhases(emit: .kirDump, includeNativeLowering: includeNativeLowering)
+        let common = [LoadSourcesPhase.name, LexPhase.name, ParsePhase.name, BuildASTPhase.name, SemaPhase.name]
+        let expected = common + (includeNativeLowering ? [BuildKIRPhase.name, LoweringPhase.name] : [])
+        #expect(native.map { type(of: $0).name } == expected)
+    }
+
+    @Test(arguments: [false, true])
+    func injectedJVMProviderControlsOnlyJVMPhaseSlots(includeNativeLowering: Bool) {
+        // Use distinct existing phase types as inert markers. No phase runs.
+        let provider = JVMPhaseProvider(
+            preparation: { BuildKIRPhase() },
+            validation: { LoweringPhase() },
+            frontend: { LoadSourcesPhase() }
+        )
+        let driver = CompilerDriver(jvmPhaseProvider: provider)
+        let jvm = driver.makeFrontendPhases(emit: .jvmJar, includeNativeLowering: includeNativeLowering)
+        #expect(jvm.map { type(of: $0).name } == [
+            LoadSourcesPhase.name, BuildKIRPhase.name, LexPhase.name, ParsePhase.name,
+            BuildASTPhase.name, LoweringPhase.name, SemaPhase.name, LoadSourcesPhase.name,
+        ])
+        let native = driver.makeFrontendPhases(emit: .kirDump, includeNativeLowering: includeNativeLowering)
+        let common = [LoadSourcesPhase.name, LexPhase.name, ParsePhase.name, BuildASTPhase.name, SemaPhase.name]
+        let expected = common + (includeNativeLowering ? [BuildKIRPhase.name, LoweringPhase.name] : [])
+        #expect(native.map { type(of: $0).name } == expected)
+    }
+
     // MARK: - fallbackDiagnostic
 
     @Test
