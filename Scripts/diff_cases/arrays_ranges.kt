@@ -3723,6 +3723,32 @@ private fun caseEdgeArrayCopyContractBoundariesAndOverlap() {
     val overlap = intArrayOf(1, 2, 3, 4)
     overlap.copyInto(overlap, destinationOffset = 1, startIndex = 0, endIndex = 3)
     println(overlap.toList())
+    println(overlap.copyInto(overlap, 0, 1, 4).toList())
+    val intDest = IntArray(2)
+    println(overlap.copyInto(intDest, 0, 1, 3) === intDest)
+    println(intDest.toList())
+
+    val bytesOverlap = byteArrayOf(Byte.MIN_VALUE, -1, 0, Byte.MAX_VALUE)
+    println(bytesOverlap.copyInto(bytesOverlap, 1, 0, 3).toList())
+    println(bytesOverlap.copyInto(bytesOverlap, 0, 1, 4).toList())
+    val byteDest = ByteArray(2)
+    println(bytesOverlap.copyInto(byteDest, 0, 1, 3) === byteDest)
+    println(byteDest.toList())
+
+    val shortsOverlap = shortArrayOf(Short.MIN_VALUE, -1, 0, Short.MAX_VALUE)
+    println(shortsOverlap.copyInto(shortsOverlap, 1, 0, 3).toList())
+    println(shortsOverlap.copyInto(shortsOverlap, 0, 1, 4).toList())
+    val shortDest = ShortArray(2)
+    println(shortsOverlap.copyInto(shortDest, 0, 1, 3) === shortDest)
+    println(shortDest.toList())
+
+    val charsOverlap = charArrayOf('A', '\uD800', '\uDC00', '\u0000')
+    println(charsOverlap.copyInto(charsOverlap, 1, 0, 3).map { it.code })
+    println(charsOverlap.copyInto(charsOverlap, 0, 1, 4).map { it.code })
+    val charDest = CharArray(2)
+    println(charsOverlap.copyInto(charDest, 0, 1, 3) === charDest)
+    println(charDest.map { it.code })
+    println(charsOverlap.copyInto(charDest, 2, 4, 4) === charDest)
 
     try {
         values.copyOf(-1)

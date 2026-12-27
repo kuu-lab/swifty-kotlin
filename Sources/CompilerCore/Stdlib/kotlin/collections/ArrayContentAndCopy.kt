@@ -496,11 +496,20 @@ public fun IntArray.copyInto(
     endIndex: Int = this.size,
 ): IntArray {
     checkCopyIntoArguments(this.size, destination.size, destinationOffset, startIndex, endIndex, "int")
-    val source = copyOfRange(startIndex, endIndex)
-    var index = 0
-    while (index < source.size) {
-        destination[destinationOffset + index] = source[index]
-        index++
+    checkCopyOfRangeArguments(this.size, startIndex, endIndex, "int")
+    val count = endIndex - startIndex
+    if (destinationOffset > startIndex && destinationOffset < endIndex) {
+        var index = count - 1
+        while (index >= 0) {
+            destination[destinationOffset + index] = this[startIndex + index]
+            index--
+        }
+    } else {
+        var index = 0
+        while (index < count) {
+            destination[destinationOffset + index] = this[startIndex + index]
+            index++
+        }
     }
     return destination
 }
@@ -598,11 +607,20 @@ public fun ShortArray.copyInto(
     endIndex: Int = this.size,
 ): ShortArray {
     checkCopyIntoArguments(this.size, destination.size, destinationOffset, startIndex, endIndex, "short")
-    val source = copyOfRange(startIndex, endIndex)
-    var index = 0
-    while (index < source.size) {
-        destination[destinationOffset + index] = source[index]
-        index++
+    checkCopyOfRangeArguments(this.size, startIndex, endIndex, "short")
+    val count = endIndex - startIndex
+    if (destinationOffset > startIndex && destinationOffset < endIndex) {
+        var index = count - 1
+        while (index >= 0) {
+            destination[destinationOffset + index] = this[startIndex + index]
+            index--
+        }
+    } else {
+        var index = 0
+        while (index < count) {
+            destination[destinationOffset + index] = this[startIndex + index]
+            index++
+        }
     }
     return destination
 }
@@ -649,11 +667,20 @@ public fun ByteArray.copyInto(
     endIndex: Int = this.size,
 ): ByteArray {
     checkCopyIntoArguments(this.size, destination.size, destinationOffset, startIndex, endIndex, "byte")
-    val source = copyOfRange(startIndex, endIndex)
-    var index = 0
-    while (index < source.size) {
-        destination[destinationOffset + index] = source[index]
-        index++
+    checkCopyOfRangeArguments(this.size, startIndex, endIndex, "byte")
+    val count = endIndex - startIndex
+    if (destinationOffset > startIndex && destinationOffset < endIndex) {
+        var index = count - 1
+        while (index >= 0) {
+            destination[destinationOffset + index] = this[startIndex + index]
+            index--
+        }
+    } else {
+        var index = 0
+        while (index < count) {
+            destination[destinationOffset + index] = this[startIndex + index]
+            index++
+        }
     }
     return destination
 }
@@ -700,11 +727,20 @@ public fun CharArray.copyInto(
     endIndex: Int = this.size,
 ): CharArray {
     checkCopyIntoArguments(this.size, destination.size, destinationOffset, startIndex, endIndex, "char")
-    val source = copyOfRange(startIndex, endIndex)
-    var index = 0
-    while (index < source.size) {
-        destination[destinationOffset + index] = source[index]
-        index++
+    checkCopyOfRangeArguments(this.size, startIndex, endIndex, "char")
+    val count = endIndex - startIndex
+    if (destinationOffset > startIndex && destinationOffset < endIndex) {
+        var index = count - 1
+        while (index >= 0) {
+            destination[destinationOffset + index] = this[startIndex + index]
+            index--
+        }
+    } else {
+        var index = 0
+        while (index < count) {
+            destination[destinationOffset + index] = this[startIndex + index]
+            index++
+        }
     }
     return destination
 }
