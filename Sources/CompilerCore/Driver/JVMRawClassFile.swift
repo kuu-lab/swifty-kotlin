@@ -209,7 +209,10 @@ public struct JVMRawCode: Sendable {
 
     /// Parses the attribute payload that starts at `offset` (after the attribute header).
     static func parse(_ bytes: [UInt8], at start: Int, size: Int, pool: JVMRawConstantPool) throws -> JVMRawCode {
-        guard let layout = LeanParser.scanJVMRawCode(bytes, at: start, size: size, pool: pool) else { throw Invalid() }
+        guard let layout = LeanJVMRawClassfile.scanJVMRawCode(
+            bytes, at: start, size: size,
+            matchesStackMapName: { pool.utf8($0) == "StackMapTable" }
+        ) else { throw Invalid() }
         return JVMRawCode(
             maxStack: layout.maxStack, maxLocals: layout.maxLocals, code: Array(bytes[layout.code]),
             exceptions: layout.exceptions, stackMapTable: layout.stackMap.map { Data(bytes[$0]) }

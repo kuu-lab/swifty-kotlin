@@ -125,27 +125,28 @@ extension LeanParser {
     }
 }
 
-extension LeanParser {
-    struct JVMRawMethodLayout {
-        struct Attribute {
-            let nameIndex: Int
-            let payload: Range<Int>
+/// Package-level classfile scan ABI. Consumers provide name matching, not an IR constant pool.
+package enum LeanJVMRawClassfile {
+    package struct JVMRawMethodLayout {
+        package struct Attribute {
+            package let nameIndex: Int
+            package let payload: Range<Int>
         }
 
-        let access: UInt16
-        let nameIndex: Int
-        let descriptorIndex: Int
-        let attributes: [Attribute]
-        let code: Range<Int>?
-        let end: Int
+        package let access: UInt16
+        package let nameIndex: Int
+        package let descriptorIndex: Int
+        package let attributes: [Attribute]
+        package let code: Range<Int>?
+        package let end: Int
     }
 
-    struct JVMRawCodeLayout {
-        let maxStack: UInt16
-        let maxLocals: UInt16
-        let code: Range<Int>
-        let exceptions: [(start: UInt16, end: UInt16, handler: UInt16, type: UInt16)]
-        let stackMap: Range<Int>?
+    package struct JVMRawCodeLayout {
+        package let maxStack: UInt16
+        package let maxLocals: UInt16
+        package let code: Range<Int>
+        package let exceptions: [(start: UInt16, end: UInt16, handler: UInt16, type: UInt16)]
+        package let stackMap: Range<Int>?
     }
 
     private typealias MatchName = @convention(c) (UnsafeMutableRawPointer, UInt16) -> UInt8
@@ -159,10 +160,10 @@ extension LeanParser {
         let emitRow: (Int, Int, Int, Int) -> Void
     }
 
-    private static let rawMethodScanner = featureSymbol("kswiftk_lean_parser_scan_jvm_raw_method", as: RawScanner.self)
-    private static let rawCodeScanner = featureSymbol("kswiftk_lean_parser_scan_jvm_raw_code", as: RawScanner.self)
+    private static let rawMethodScanner = LeanParser.featureSymbol("kswiftk_lean_parser_scan_jvm_raw_method", as: RawScanner.self)
+    private static let rawCodeScanner = LeanParser.featureSymbol("kswiftk_lean_parser_scan_jvm_raw_code", as: RawScanner.self)
 
-    static func scanJVMRawMethod(
+    package static func scanJVMRawMethod(
         _ bytes: [UInt8], at start: Int, codeNameIndices: Set<Int>
     ) -> JVMRawMethodLayout? {
         var attributes: [JVMRawMethodLayout.Attribute] = []
@@ -178,14 +179,15 @@ extension LeanParser {
         )
     }
 
-    static func scanJVMRawCode(
-        _ bytes: [UInt8], at start: Int, size: Int, pool: JVMRawConstantPool
+    package static func scanJVMRawCode(
+        _ bytes: [UInt8], at start: Int, size: Int,
+        matchesStackMapName: @escaping (Int) -> Bool
     ) -> JVMRawCodeLayout? {
         guard start >= 0, start <= bytes.count, size >= 0, size <= bytes.count - start else { return nil }
         var exceptions: [(start: UInt16, end: UInt16, handler: UInt16, type: UInt16)] = []
         guard let words = scanJVMRawLayout(
             rawCodeScanner, bytes, start: start, end: start + size,
-            matchesName: { pool.utf8($0) == "StackMapTable" },
+            matchesName: matchesStackMapName,
             emitRow: { lower, upper, handler, type in
                 exceptions.append((UInt16(lower), UInt16(upper), UInt16(handler), UInt16(type)))
             }

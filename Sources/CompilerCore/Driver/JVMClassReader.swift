@@ -191,7 +191,7 @@ struct JVMClassReader {
     }
 
     private mutating func methodAttributes(
-        _ layout: LeanParser.JVMRawMethodLayout, parseAnnotations: Bool, parseParameters: Bool
+        _ layout: LeanJVMRawClassfile.JVMRawMethodLayout, parseAnnotations: Bool, parseParameters: Bool
     ) throws -> MethodAttributes {
         var attributes = MethodAttributes()
         for attribute in layout.attributes {
@@ -548,7 +548,7 @@ struct JVMClassReader {
             name == "Code" ? index : nil
         })
         for _ in 0..<methodCount {
-            guard let layout = LeanParser.scanJVMRawMethod(bytes, at: offset, codeNameIndices: codeNameIndices) else {
+            guard let layout = LeanJVMRawClassfile.scanJVMRawMethod(bytes, at: offset, codeNameIndices: codeNameIndices) else {
                 throw Invalid()
             }
             let access = layout.access
