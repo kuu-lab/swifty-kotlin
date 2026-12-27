@@ -309,11 +309,25 @@ done
 # mixed XCTest/Swift Testing runs print a zero count for one runner even when
 # another runner succeeds, so a positive count takes precedence.
 if [[ "$supports_parallel_flags" == true && ${#filters[@]} -gt 0 ]] && (( test_exit == 0 )); then
-    if { grep -qF 'No matching test cases were run' "$tmpout" \
-        || grep -qE 'Test run with 0 tests?|Executed 0 tests?' "$tmpout"; } \
-        && ! grep -qE 'Test run with [1-9][0-9]* tests?|Executed [1-9][0-9]* tests?' "$tmpout"; then
-        echo "swift_test.sh: no tests matched the filter; check the registered test names." >&2
-        test_exit=1
+    zero_status=0
+    grep -qF 'No matching test cases were run' "$tmpout" || zero_status=$?
+    if (( zero_status == 1 )); then
+        zero_status=0
+        grep -qE 'Test run with 0 tests?|Executed 0 tests?' "$tmpout" || zero_status=$?
+    fi
+    if (( zero_status == 0 )); then
+        positive_status=0
+        grep -qE 'Test run with [1-9][0-9]* tests?|Executed [1-9][0-9]* tests?' "$tmpout" || positive_status=$?
+        if (( positive_status == 1 )); then
+            echo "swift_test.sh: no tests matched the filter; check the registered test names." >&2
+            test_exit=1
+        elif (( positive_status > 1 )); then
+            echo "swift_test.sh: unable to scan filtered test output." >&2
+            test_exit=2
+        fi
+    elif (( zero_status > 1 )); then
+        echo "swift_test.sh: unable to scan filtered test output." >&2
+        test_exit=2
     fi
 fi
 
