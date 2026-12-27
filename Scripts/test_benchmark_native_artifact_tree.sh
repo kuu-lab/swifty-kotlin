@@ -310,6 +310,43 @@ with patch.object(producer, "file_identity", mutate):
     else:
         raise AssertionError("accepted changed file")
 print("PASS exact artifact byte order/framing, relative roots, mutation rejection and one path conversion per entry")
+# An earlier file or directory can change after its own successful read.
+# The receipt must not report the original partial tree as a completed snapshot.
+import tempfile
+for mutation in ("add", "modify-previous", "delete-previous", "rename-previous-dir"):
+    with tempfile.TemporaryDirectory(dir=".") as owned:
+        witness = pathlib.Path(owned)
+        (witness / "manifest.json").write_bytes(b"{}")
+        (witness / "a").write_bytes(b"abc")
+        (witness / "z").write_bytes(b"z")
+        (witness / "dir").mkdir()
+        (witness / "dir" / "x").write_bytes(b"x")
+        fired = []
+        def mutate_earlier(path):
+            result = identity(path)
+            if path == witness / "z" and not fired:
+                fired.append(mutation)
+                if mutation == "add":
+                    (witness / "dir" / "new").write_bytes(b"new")
+                elif mutation == "modify-previous":
+                    (witness / "a").write_bytes(b"changed")
+                elif mutation == "delete-previous":
+                    (witness / "a").unlink()
+                else:
+                    (witness / "dir").rename(witness / "other")
+            return result
+        before = artifact_tree_identity(witness)
+        with patch.object(producer, "file_identity", mutate_earlier):
+            try:
+                artifact_tree_identity(witness)
+            except ValueError as error:
+                assert "stdlib artifact" in str(error) and "changed while hashing" in str(error), error
+            else:
+                raise AssertionError(f"accepted earlier artifact mutation: {mutation}")
+        assert fired == [mutation]
+        assert artifact_tree_identity(witness) != before, mutation
+print("PASS artifact membership and already-read entry changes rejected before receipt")
+
 PYPATH
 FAKE_OBJECT=OBJECT benchmark other
 verify other
