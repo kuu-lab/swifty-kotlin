@@ -53,6 +53,64 @@ struct AnalyzerTests {
     }
 
     @Test
+    func cacheEvictsLeastRecentlyUsedAnalysisWithinCountAndByteLimits() throws {
+        try LSPTestSupport.withEmptyStdlibArtifact { artifactPath in
+            let first = "fun a() {} // α"
+            let second = "fun b() {}"
+            let third = "fun c() {}"
+            let limit = 100 // Enough for all three inputs; count alone causes eviction.
+            let analyzer = Analyzer(
+                stdlibLibraryPath: artifactPath, analysisEvent: nil,
+                maximumCachedAnalyses: 2, maximumCachedSourceBytes: limit
+            )
+            let a = "file:///a.kt", b = "file:///b.kt", c = "file:///c.kt"
+            _ = analyzer.analyze(uri: a, text: first)
+            _ = analyzer.analyze(uri: b, text: second)
+            #expect(analyzer.cacheUsage.count == 2)
+            #expect(analyzer.cacheUsage.sourceBytes == first.utf8.count + second.utf8.count)
+            #expect(analyzer.analysis(for: a) != nil) // A is now most recent.
+
+            let next = analyzer.analyzeWithoutCaching(uri: c, text: third)
+            #expect(analyzer.analysis(for: c) == nil)
+            analyzer.cache(next) // The Server's generation-checked commit route.
+            #expect(analyzer.analysis(for: b) == nil)
+            #expect(analyzer.analysis(for: a) != nil)
+            #expect(analyzer.analysis(for: c) != nil)
+            #expect(analyzer.cacheUsage.count == 2)
+            #expect(analyzer.cacheUsage.sourceBytes == first.utf8.count + third.utf8.count)
+
+            // A larger replacement removes the old entry, and an oversized
+            // analysis can still be returned without retaining it in cache.
+            let oversized = "fun d() {} // " + String(repeating: "é", count: limit)
+            let result = analyzer.analyze(uri: a, text: oversized)
+            #expect(result.fileID != nil)
+            #expect(analyzer.analysis(for: a) == nil)
+            #expect(analyzer.cacheUsage.count == 1)
+            #expect(analyzer.cacheUsage.sourceBytes == third.utf8.count)
+            analyzer.remove(uri: c)
+            #expect(analyzer.cacheUsage.count == 0)
+            #expect(analyzer.cacheUsage.sourceBytes == 0)
+        }
+    }
+
+    @Test
+    func cacheByteBudgetEvictsBeforeCountLimit() throws {
+        try LSPTestSupport.withEmptyStdlibArtifact { artifactPath in
+            let text = "fun main() {}"
+            let analyzer = Analyzer(
+                stdlibLibraryPath: artifactPath, analysisEvent: nil,
+                maximumCachedAnalyses: 8, maximumCachedSourceBytes: text.utf8.count + 1
+            )
+            _ = analyzer.analyze(uri: "file:///first.kt", text: text)
+            _ = analyzer.analyze(uri: "file:///second.kt", text: text)
+            #expect(analyzer.analysis(for: "file:///first.kt") == nil)
+            #expect(analyzer.analysis(for: "file:///second.kt") != nil)
+            #expect(analyzer.cacheUsage.count == 1)
+            #expect(analyzer.cacheUsage.sourceBytes == text.utf8.count)
+        }
+    }
+
+    @Test
     func artifactBackedAnalysisDoesNotInjectBundledStdlibSources() throws {
         try LSPTestSupport.withEmptyStdlibArtifact { artifactPath in
             let analysis = Analyzer(stdlibLibraryPath: artifactPath).analyze(
