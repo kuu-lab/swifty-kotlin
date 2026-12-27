@@ -151,9 +151,20 @@ shard_interleave() {
 
 # Keep per-argument lengths below exec() limits by bounding each alternation.
 chunk_alternations() {
-    awk -v size="$1" '
+    awk -v size="$1" -v byte_limit="${2:-0}" '
+        byte_limit {
+            line_bytes = length($0)
+            if (line_bytes > byte_limit) {
+                print "shard_swift_tests.sh: escaped test identifier exceeds filter byte budget." > "/dev/stderr"
+                exit 1
+            }
+            if (len > 0 && bytes + 1 + line_bytes > byte_limit) {
+                print buf; buf = ""; len = 0; bytes = 0
+            }
+            bytes += (len == 0 ? 0 : 1) + line_bytes
+        }
         { buf = (len == 0) ? $0 : buf "|" $0; len++ }
-        len >= size { print buf; buf = ""; len = 0 }
+        len >= size { print buf; buf = ""; len = 0; bytes = 0 }
         END { if (len > 0) print buf }
     '
 }
@@ -317,20 +328,24 @@ if [[ "$mode" == "dynamic" ]]; then
     # SwiftPM 6.2 does not reliably OR repeated --filter flags, so chunk the
     # alternation across multiple invocations instead of one huge argument.
     chunk_size=400
+    # Limit the escaped argument by bytes as well as test count. Keep the
+    # full regex (including the eight-byte wrapper and terminating NUL)
+    # within 64 KiB, below Linux's 128 KiB minimum per-argument limit.
+    chunk_byte_limit=$((64 * 1024 - 9))
     declare -a filter_args=()
     # Swift Testing may append a runtime case path after the identifier
     # printed by `swift test list`; XCTest ends at the listed identifier.
     if ! chunks="$(
         printf '%s\n' "${shard_tests[@]}" \
             | sed -e 's/[][\\.^$*+?(){}|]/\\&/g' \
-            | chunk_alternations "$chunk_size"
+            | LC_ALL=C chunk_alternations "$chunk_size" "$chunk_byte_limit"
     )" || [[ -z "$chunks" ]]; then
         echo "shard_swift_tests.sh: could not generate dynamic test filters." >&2
         exit 1
     fi
     append_filter_chunks "^" "(/|\$)" filter_args <<< "$chunks"
 
-    echo "shard_swift_tests.sh: split into ${#filter_args[@]} --filter chunks of up to $chunk_size tests each." >&2
+    echo "shard_swift_tests.sh: split into ${#filter_args[@]} --filter chunks of up to $chunk_size tests and 64 KiB per argument." >&2
 
     run_filter_chunks "${filter_args[@]}"
     exit $?
