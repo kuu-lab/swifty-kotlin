@@ -9,8 +9,8 @@ public abstract class AbstractMutableMap<K, V> protected constructor() :
 
     override val size: Int get() = entries.size
     override fun entrySet(): MutableSet<MutableMap.MutableEntry<K, V>> = entries
-    override val keys: Set<K> get() = super.keySet()
-    override fun keySet(): Set<K> = keys
-    override val values: Collection<V> get() = super.values()
-    override fun values(): Collection<V> = values
+    override val keys: MutableSet<K> get() = super.keySet() as MutableSet<K>
+    override fun keySet(): MutableSet<K> = keys
+    override val values: MutableCollection<V> get() = super.values() as MutableCollection<V>
+    override fun values(): MutableCollection<V> = values
 }

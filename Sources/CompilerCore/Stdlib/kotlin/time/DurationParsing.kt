@@ -118,46 +118,17 @@ private fun durationUnitFractionMultiplier(unit: DurationUnit): Double = when (u
     DurationUnit.DAYS -> 0.0864
 }
 
-private fun durationUnitFallbackFractionMultiplier(unit: DurationUnit): Long = when (unit) {
-    DurationUnit.MINUTES -> 60_000_000_000L
-    DurationUnit.HOURS -> 3_600_000_000_000L
-    DurationUnit.DAYS -> 86_400_000_000_000L
-    else -> 1L
-}
-
 private fun durationUnitShortNameLength(unit: DurationUnit): Int = when (unit) {
     DurationUnit.MILLISECONDS, DurationUnit.MICROSECONDS, DurationUnit.NANOSECONDS -> 2
     else -> 1
 }
 
-private fun durationUnitOrder(unit: DurationUnit): Int = when (unit) {
-    DurationUnit.NANOSECONDS -> 0
-    DurationUnit.MICROSECONDS -> 1
-    DurationUnit.MILLISECONDS -> 2
-    DurationUnit.SECONDS -> 3
-    DurationUnit.MINUTES -> 4
-    DurationUnit.HOURS -> 5
-    DurationUnit.DAYS -> 6
-}
-
-private fun durationUnitMillisMultiplier(unit: DurationUnit): Long = when (unit) {
-    DurationUnit.DAYS -> 86_400_000L
-    DurationUnit.HOURS -> 3_600_000L
-    DurationUnit.MINUTES -> 60_000L
-    DurationUnit.SECONDS -> 1_000L
-    DurationUnit.MILLISECONDS -> 1L
-    else -> 0L
-}
-
 // convertDurationUnitToMilliseconds: the input is always non-negative here;
 // overflow of the positive multiplication saturates to MAX_MILLIS.
+// Every caller supplies milliseconds or a larger unit, so the multiplier is positive.
 private fun durationConvertToMilliseconds(value: Long, unit: DurationUnit): Long {
-    val multiplier = durationUnitMillisMultiplier(unit)
-    if (value == 0L) return 0L
-    if (multiplier == 1L) return if (value > MAX_MILLIS) MAX_MILLIS else value
-    if (value > MAX_MILLIS / multiplier) return MAX_MILLIS
-    val product = value * multiplier
-    return if (product > MAX_MILLIS) MAX_MILLIS else product
+    val multiplier = durationUnitScale(unit) / NANOS_PER_MILLISECOND
+    return if (value > MAX_MILLIS / multiplier) MAX_MILLIS else value * multiplier
 }
 
 private fun durationIsInfiniteMillis(value: Long): Boolean = value == MAX_MILLIS || value == -MAX_MILLIS
@@ -236,7 +207,7 @@ private fun durationParseIsoFormat(value: String, startIndex: Int): Long? {
         }
 
         val unit = durationIsoUnitByShortName(value, index) ?: return null
-        if (prevUnit != null && durationUnitOrder(prevUnit) <= durationUnitOrder(unit)) return null
+        if (prevUnit != null && durationUnitScale(prevUnit) <= durationUnitScale(unit)) return null
         prevUnit = unit
 
         if (unit == DurationUnit.DAYS) {
@@ -299,7 +270,7 @@ private fun durationParseDefaultFormat(value: String, startIndex: Int, hasSign: 
         }
 
         val unit = durationDefaultUnitByShortName(value, index) ?: return null
-        if (prevUnit != null && durationUnitOrder(prevUnit) <= durationUnitOrder(unit)) return null
+        if (prevUnit != null && durationUnitScale(prevUnit) <= durationUnitScale(unit)) return null
         prevUnit = unit
 
         if (unit == DurationUnit.MICROSECONDS) {
@@ -318,9 +289,9 @@ private fun durationParseDefaultFormat(value: String, startIndex: Int, hasSign: 
 
         if (hasFractionalPart) {
             if (index < length) return null
-            totalNanos += if (durationUnitOrder(unit) >= durationUnitOrder(DurationUnit.MINUTES) && index - fractionStartIndex > DURATION_PARSE_FRACTION_LIMIT) {
+            totalNanos += if (durationUnitScale(unit) >= NANOS_PER_MINUTE && index - fractionStartIndex > DURATION_PARSE_FRACTION_LIMIT) {
                 val fractionText = value.substring(fractionStartIndex, index - durationUnitShortNameLength(unit))
-                durationRoundPositiveToLong(fractionText.toDouble() * durationUnitFallbackFractionMultiplier(unit).toDouble())
+                durationRoundPositiveToLong(fractionText.toDouble() * durationUnitScale(unit).toDouble())
             } else {
                 durationFractionDigitsToNanos(fractionDigits, durationUnitFractionMultiplier(unit))
             }

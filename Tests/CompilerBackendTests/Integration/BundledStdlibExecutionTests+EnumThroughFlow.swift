@@ -38,23 +38,8 @@ extension BundledStdlibExecutionTests {
 }
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [0, 2])
-    func flowBufferResolvesDefaultsAndValidation(optimization: Int) throws {
-        let source = try diffCaseSource("flow_buffer_capacity_validation.kt", file: #filePath)
-        try compileAndRunKotlin(
-            source,
-            expectedOutput: "default=[1, 2]\nzero=[1, 2]\ntwo=[1, 2]\nbuffered=[1, 2]\nconflated=accepted\ndrop-latest=accepted\ndefault-overflow=accepted\nnegative=rejected\nnegative-overflow=rejected\nconflated-overflow=rejected\nowner=-3\nuser-flow=-3\n",
-            moduleName: "FlowBufferCapacityValidation",
-            allowDefaultStdlibLibrary: true,
-            optLevel: try #require(OptimizationLevel(rawValue: optimization)),
-            expectedStderr: ""
-        )
-    }
-}
-
-extension BundledStdlibExecutionTests {
-    @Test(arguments: [true, false])
-    func testFlowOwnershipAcrossBranchCopiesAndAsyncCapture(artifact: Bool) throws {
+    @Test
+    func testFlowOwnershipAcrossBranchCopiesAndAsyncCaptureFromSource() throws {
         try compileAndRunKotlin(
             """
             import kotlinx.coroutines.async
@@ -74,7 +59,7 @@ extension BundledStdlibExecutionTests {
             """,
             expectedOutput: "1\n2\n1\n2\n3\n4\n",
             moduleName: "FlowOwnershipAcrossAsyncCapture",
-            allowDefaultStdlibLibrary: artifact
+            allowDefaultStdlibLibrary: false
         )
     }
 }

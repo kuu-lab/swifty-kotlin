@@ -74,23 +74,22 @@ extension InlineLoweringPass {
         var output = KIRLoweringEmitContext()
 
         func emitReturn(_ value: KIRExprID?, to destination: KIRExprID?) {
+            let returned = value ?? bareReturnValue
             if let cleanup = cleanupScopes(to: destination).last,
                let index = routes[cleanup.value]?.firstIndex(where: { $0.destination == destination }),
                let route = routes[cleanup.value]?[index] {
-                let returned = value ?? bareReturnValue ?? arena.appendExpr(.unit, type: unitType)
-                output.append(.copy(from: returned, to: route.value))
+                let payload = returned ?? arena.appendExpr(.unit, type: unitType)
+                output.append(.copy(from: payload, to: route.value))
                 if let discriminator = discriminators[cleanup.value] {
                     output.append(.constValue(result: discriminator, value: .intLiteral(Int64(index))))
                 }
                 output.append(.jump(cleanup.target))
             } else if let destination, let scope = scopes.last(where: { $0.value == destination }) {
-                let returned = value ?? bareReturnValue ?? arena.appendExpr(.unit, type: unitType)
-                output.append(.copy(from: returned, to: scope.value))
+                let payload = returned ?? arena.appendExpr(.unit, type: unitType)
+                output.append(.copy(from: payload, to: scope.value))
                 output.append(.jump(scope.target))
-            } else if let value {
-                output.append(.returnValue(value))
-            } else if let bareReturnValue {
-                output.append(.returnValue(bareReturnValue))
+            } else if let returned {
+                output.append(.returnValue(returned))
             } else {
                 output.append(.returnUnit)
             }

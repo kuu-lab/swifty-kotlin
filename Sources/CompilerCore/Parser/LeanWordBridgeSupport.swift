@@ -142,6 +142,36 @@ protocol LeanScanRequest {
 
 extension LeanScanRequest {
     static var fixedOutputWidth: Int { outputWidth }
+
+    /// The word ABI packs bytes little-endian, with zero padding in the
+    /// final partial word. Full words can be loaded without per-byte shifts.
+    static func encodeByteInvocationWords(_ bytes: [UInt8], fixedWordCount: Int) -> [UInt64] {
+        let partial = bytes.count % MemoryLayout<UInt64>.size
+        let fullWordBytes = bytes.count - partial
+        let wordCount = fullWordBytes / MemoryLayout<UInt64>.size + (partial == 0 ? 0 : 1)
+        let count = 2 + wordCount
+        return [UInt64](unsafeUninitializedCapacity: count + fixedWordCount) { buffer, initializedCount in
+            // Capacity is at least two; initialize only the header and payload.
+            // Generated callers append their fixed fields afterward.
+            let base = buffer.baseAddress!
+            base.initialize(to: key)
+            base.advanced(by: 1).initialize(to: UInt64(bytes.count))
+            bytes.withUnsafeBytes { raw in
+                for offset in stride(from: 0, to: fullWordBytes, by: MemoryLayout<UInt64>.size) {
+                    let value = UInt64(littleEndian: raw.loadUnaligned(fromByteOffset: offset, as: UInt64.self))
+                    base.advanced(by: 2 + offset / MemoryLayout<UInt64>.size).initialize(to: value)
+                }
+                if partial != 0 {
+                    var tail: UInt64 = 0
+                    for index in 0 ..< partial {
+                        tail |= UInt64(raw[fullWordBytes + index]) << (index * 8)
+                    }
+                    base.advanced(by: count - 1).initialize(to: tail)
+                }
+            }
+            initializedCount = count
+        }
+    }
 }
 
 extension LeanParser {

@@ -66,7 +66,7 @@ enum ImportedInlineKIRMaterializer {
         return function
     }
 
-    private static func remapInstruction(
+    static func remapInstruction(
         _ instruction: KIRInstruction,
         using remap: (KIRExprID) -> KIRExprID
     ) -> KIRInstruction {

@@ -13,9 +13,13 @@ final class MetadataDecoder {
     }
 
     func decode(_ content: String) -> [MetadataRecord] {
-        if content.hasPrefix("kklib-metadata-v2\n"),
-           let indexed = IndexedMetadataFile(data: Data(content.utf8))
-        {
+        let firstLine = content.split(
+            maxSplits: 1, omittingEmptySubsequences: false, whereSeparator: \.isNewline
+        ).first?.trimmingCharacters(in: .whitespacesAndNewlines)
+        if firstLine == "kklib-metadata-v2" {
+            // An explicitly indexed file must never be reinterpreted as
+            // legacy record text when its index fails to decode.
+            guard let indexed = IndexedMetadataFile(data: Data(content.utf8)) else { return [] }
             return indexed.entries.compactMap { indexed.record(for: $0) }
         }
         var records: [MetadataRecord] = []
@@ -111,6 +115,7 @@ final class MetadataDecoder {
             kind: kind,
             visibility: rec.visibility,
             constructorVisibilityInherited: rec.constructorVisibilityInherited,
+            callableBodyOrigin: kind == .function ? rec.callableBodyOrigin : .unknown,
             mangledName: mangledName,
             fqName: rec.fqName,
             arity: rec.arity,
@@ -180,6 +185,7 @@ final class MetadataDecoder {
         var fqName: String = ""
         var visibility: Visibility = .public
         var constructorVisibilityInherited: Bool = false
+        var callableBodyOrigin: KotlinCallableBodyOrigin = .unknown
         var arity: Int = 0
         var isSuspend: Bool = false
         var isInline: Bool = false
@@ -298,6 +304,8 @@ final class MetadataDecoder {
             return
         }
         switch key {
+        case "callableBodyOrigin":
+            record.callableBodyOrigin = KotlinCallableBodyOrigin(rawValue: value) ?? .unknown
         case "fq":
             record.fqName = value
         case "visibility":

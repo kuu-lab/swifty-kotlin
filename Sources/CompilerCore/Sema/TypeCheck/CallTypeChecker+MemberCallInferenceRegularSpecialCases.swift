@@ -11,6 +11,11 @@ extension CallTypeChecker {
         locals: LocalBindings
     ) -> TypeID? {
         let extensionPropertyReceiverType = callableReferenceFunctionType ?? memberLookupType
+        let potentiallyNullableMemberReceiver = if case .typeParam = request.sema.types.kind(of: lookupReceiverType) {
+            request.sema.types.canHoldNull(lookupReceiverType)
+        } else {
+            request.sema.types.nullability(of: lookupReceiverType) == .nullable
+        }
         let allowsBackingFieldRefinement: Bool = {
             guard let enclosingClass = request.ctx.enclosingClassSymbol,
                   case .thisRef = request.ast.arena.expr(request.receiverID),
@@ -80,6 +85,24 @@ extension CallTypeChecker {
                )
                : memberProperty
         {
+            // A direct nullable receiver cannot invoke the non-null member
+            // getter. Give a lexically visible nullable extension its normal
+            // applicability tier before diagnosing the unsafe member access.
+            if !request.safeCall, !isSuperCall,
+               potentiallyNullableMemberReceiver,
+               let extensionType = resolveExtensionPropertyGetter(
+                   id: request.id,
+                   calleeName: request.calleeName,
+                   range: request.range,
+                   receiverType: lookupReceiverType,
+                   expectedType: request.expectedType,
+                   ctx: request.ctx,
+                   requireInScope: true
+               )
+            {
+                request.sema.bindings.bindExprType(request.id, type: extensionType)
+                return extensionType
+            }
             var propResult = boundPropResult
             if driver.pendingPropertyTypes.contains(propResult.symbol) {
                 driver.resolveInferredPropertyType(for: propResult.symbol)
@@ -118,7 +141,7 @@ extension CallTypeChecker {
                 return driver.helpers.bindAndReturnErrorType(request.id, sema: request.sema)
             }
             if !request.safeCall, !isSuperCall,
-               request.sema.types.nullability(of: lookupReceiverType) == .nullable
+               potentiallyNullableMemberReceiver
             {
                 request.sema.diagnostics.error(
                     "KSWIFTK-SEMA-0026",
@@ -248,7 +271,13 @@ extension CallTypeChecker {
         if !isClassNameReceiver, isChannelReceiver {
             switch (request.calleeName, request.args.count) {
             case (request.knownNames.receive, 0) where request.ast.arena.isExplicitCall(request.id) && request.explicitTypeArgs.isEmpty:
-                guard receiverClassifier.isKotlinxCoroutinesChannelType(lookupReceiverType) else {
+                // A direct nullable receiver may have an applicable nullable
+                // extension, or it may be an unsafe member call. Let ordinary
+                // overload resolution decide rather than binding an unguarded
+                // channel operation before checking receiver applicability.
+                guard receiverClassifier.isKotlinxCoroutinesChannelType(lookupReceiverType),
+                      request.safeCall || request.sema.types.nullability(of: lookupReceiverType) != .nullable
+                else {
                     break
                 }
                 driver.specialSuspendingCallNames[request.id] = request.interner.resolve(request.calleeName)
@@ -271,20 +300,29 @@ extension CallTypeChecker {
             }
         }
 
+        // Only the binary String comparison has a bootstrap intrinsic.
+        // The overload with ignoreCase is a Kotlin extension; resolving it
+        // here could bypass a lexical extension or discard the Boolean.
         if !isClassNameReceiver,
            request.calleeName == request.knownNames.compareTo,
-           request.args.count == 1 || request.args.count == 2
+           request.args.count == 1,
+           !allCandidates.contains(where: { candidate in
+               guard let owner = request.sema.types.stringClassSymbol,
+                     request.sema.symbols.parentSymbol(for: candidate) == owner,
+                     request.sema.symbols.symbol(candidate)?.flags.contains(.extensionMemberAlias) == false
+               else { return false }
+               return request.sema.symbols.functionSignature(for: candidate)?.parameterTypes == [request.sema.types.stringType]
+           })
         {
             let receiverTypeForCheck = request.safeCall
                 ? request.sema.types.makeNonNullable(lookupReceiverType)
                 : lookupReceiverType
-            let arg0Type = request.sema.types.makeNonNullable(argTypes[0])
-            let stringArgMatches = request.sema.types.isSubtype(arg0Type, request.sema.types.stringType)
-            let boolArgMatches = request.args.count == 1
-                || request.sema.types.isSubtype(request.sema.types.makeNonNullable(argTypes[1]), request.sema.types.booleanType)
+            // A safe call guards only the receiver, not a nullable argument.
+            let arg0Type = argTypes[0]
+            let stringArgMatches = arg0Type != request.sema.types.errorType
+                && request.sema.types.isSubtype(arg0Type, request.sema.types.stringType)
             if request.sema.types.isSubtype(receiverTypeForCheck, request.sema.types.stringType),
-               stringArgMatches,
-               boolArgMatches
+               stringArgMatches
             {
                 if let boundType = tryBindSyntheticStringMemberFallback(
                     request.id,
@@ -303,46 +341,6 @@ extension CallTypeChecker {
                 let finalType = request.safeCall
                     ? request.sema.types.makeNullable(request.sema.types.intType)
                     : request.sema.types.intType
-                request.sema.bindings.bindExprType(request.id, type: finalType)
-                return finalType
-            }
-        }
-
-        if let boundType = tryBindStringSliceFallback(
-            request, receiverType: lookupReceiverType, argTypes: argTypes, existingCandidates: allCandidates
-        ) {
-            return boundType
-        }
-
-        let stringMemberName = request.interner.resolve(request.calleeName)
-        if ["minWith", "minWithOrNull"].contains(stringMemberName),
-           isSyntheticStringLikeType(lookupReceiverType, sema: request.sema),
-           request.args.count == 1,
-           let comparatorElementType = resolvedComparatorElementType(
-               of: argTypes[0],
-               sema: request.sema,
-               interner: request.interner
-           ),
-           request.sema.types.nullability(of: argTypes[0]) != .nullable,
-           request.sema.types.isSubtype(request.sema.types.charType, comparatorElementType)
-        {
-            // The source-backed Comparator<in Char> parameter is valid for a
-            // Comparator<Char> argument, but the regular resolver currently
-            // rejects that variance. Bind the uniquely named CharSequence
-            // declaration after the normal candidates have been considered.
-            bindSyntheticStringMemberDirectlyIfAvailable(
-                request.id,
-                calleeName: request.calleeName,
-                argumentCount: request.args.count,
-                receiverType: lookupReceiverType,
-                sema: request.sema,
-                interner: request.interner
-            )
-            if request.sema.bindings.callBindings[request.id] != nil {
-                let resultType = stringMemberName == "minWithOrNull"
-                    ? request.sema.types.make(.primitive(.char, .nullable))
-                    : request.sema.types.make(.primitive(.char, .nonNull))
-                let finalType = request.safeCall ? request.sema.types.makeNullable(resultType) : resultType
                 request.sema.bindings.bindExprType(request.id, type: finalType)
                 return finalType
             }

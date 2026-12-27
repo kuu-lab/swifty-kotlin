@@ -237,29 +237,36 @@ extension DataFlowSemaPhase {
             )
         }
 
-        registerSyntheticCoroutineTopLevelFunction(
-            named: "cancel",
-            packageFQName: cancellationPkg,
-            parameters: [(name: "message", type: types.stringType)],
-            returnType: types.unitType,
-            externalLinkName: "kk_coroutine_cancel_current",
-            isSuspend: true,
-            symbols: symbols,
-            interner: interner
-        )
-
-        registerSyntheticCoroutineTopLevelFunction(
-            named: "cancel",
-            packageFQName: cancellationPkg,
-            parameters: [
-                (name: "message", type: types.stringType),
-                (name: "cause", type: types.makeNullable(types.anyType)),
-            ],
-            returnType: types.unitType,
-            externalLinkName: "kk_coroutine_cancel_current",
-            isSuspend: true,
-            symbols: symbols,
-            interner: interner
-        )
+        // Native source owns the ordinary suspend wrappers; keep bare and
+        // older-artifact compatibility only when an overload is missing.
+        let cancelName = interner.intern("cancel")
+        let bundled = BundledSyntheticStubRegistration.bundledIndex
+        if !bundled.contains(ownerFQName: cancellationPkg, name: cancelName, arity: 1) {
+            registerSyntheticCoroutineTopLevelFunction(
+                named: "cancel",
+                packageFQName: cancellationPkg,
+                parameters: [(name: "message", type: types.stringType)],
+                returnType: types.unitType,
+                externalLinkName: "kk_coroutine_cancel_current",
+                isSuspend: true,
+                symbols: symbols,
+                interner: interner
+            )
+        }
+        if !bundled.contains(ownerFQName: cancellationPkg, name: cancelName, arity: 2) {
+            registerSyntheticCoroutineTopLevelFunction(
+                named: "cancel",
+                packageFQName: cancellationPkg,
+                parameters: [
+                    (name: "message", type: types.stringType),
+                    (name: "cause", type: types.makeNullable(types.anyType)),
+                ],
+                returnType: types.unitType,
+                externalLinkName: "kk_coroutine_cancel_current",
+                isSuspend: true,
+                symbols: symbols,
+                interner: interner
+            )
+        }
     }
 }
