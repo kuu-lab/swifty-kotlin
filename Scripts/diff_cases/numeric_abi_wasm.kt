@@ -311,6 +311,28 @@ private fun caseFloatAdjacentValues() {
     )) {
         printNeighbors(bits)
     }
+
+    println("[wasm_iterable_float_sum]")
+    val emptyFloats: Iterable<Float> = emptyList<Float>()
+    println(emptyFloats.sum().toRawBits() == 0.0f.toRawBits())
+    println(listOf(1.5f, 2.25f, -0.5f).sum().toRawBits() == 3.25f.toRawBits())
+    println(listOf(16777216.0f, 1.0f, -16777216.0f).sum().toRawBits() == 0.0f.toRawBits())
+    println(listOf(-0.0f).sum().toRawBits() == 0.0f.toRawBits())
+    println(listOf(Float.MAX_VALUE, Float.MAX_VALUE).sum() == Float.POSITIVE_INFINITY)
+    println(listOf(Float.MIN_VALUE, Float.MIN_VALUE).sum().toRawBits() == Float.fromBits(2).toRawBits())
+    println(listOf(Float.NaN, 1.0f).sum().isNaN())
+    val throwingFloats: Iterable<Float> = object : Iterable<Float> {
+        override fun iterator(): Iterator<Float> = object : Iterator<Float> {
+            private var used = false
+            override fun hasNext(): Boolean = !used
+            override fun next(): Float {
+                used = true
+                throw IllegalStateException("float sum callback")
+            }
+        }
+    }
+    try { println(throwingFloats.sum()) }
+    catch (e: IllegalStateException) { println(e.message) }
 }
 
 private fun xorInt(left: Int, right: Int): Int = left xor right

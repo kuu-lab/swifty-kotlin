@@ -464,6 +464,7 @@ enum WasmRuntimeHelpers {
         "__kk_wasm_iterable_sorted_with",
         "__kk_wasm_iterable_sorted_by", "__kk_wasm_iterable_sorted_by_desc",
         "__kk_wasm_iterable_sum_int", "__kk_wasm_iterable_sum_fp",
+        "__kk_wasm_iterable_sum_float",
         "__kk_wasm_iterable_min", "__kk_wasm_iterable_max",
         "__kk_wasm_iterable_min_or_null", "__kk_wasm_iterable_max_or_null",
         "__kk_wasm_iterable_count",
@@ -3311,6 +3312,10 @@ enum WasmRuntimeHelpers {
             extraLocals = 1
             emitMinMaxOfBody(&code, ctx: ctx, maximum: true,
                              argumentCount: argumentCount)
+        case "__kk_wasm_iterable_sum_float":
+            extraLocals = 4
+            emitIterScalarBody(&code, ctx: ctx, mode: .sumFloat,
+                               argumentCount: argumentCount)
         case "__kk_wasm_indexed_value_new":
             extraLocals = 1
             emitIndexedValueNewBody(&code, ctx: ctx, argumentCount: argumentCount)

@@ -416,7 +416,7 @@ extension WasmRuntimeHelpers {
     }
 
     enum IterScalarMode {
-        case count, sumInt, sumFp
+        case count, sumInt, sumFp, sumFloat
         case min, max, minOrNull, maxOrNull
         case first, firstOrNull, last, lastOrNull
         case single, singleOrNull, elementAt, elementAtOrNull
@@ -600,6 +600,20 @@ extension WasmRuntimeHelpers {
             code.localGet(acc)
             code.localGet(e)
             code.op(WasmOpcode.i64Add)
+            code.localSet(acc)
+        case .sumFloat:
+            // Iterable's erased iterator uses the existing Float unbox ABI.
+            // Keep each addition in f32, as in the source accumulation loop.
+            code.localGet(acc)
+            code.op(WasmOpcode.i32WrapI64)
+            code.op(WasmOpcode.f32ReinterpretI32)
+            code.localGet(e)
+            emitHelperCall(&code, ctx: ctx, "__kk_wasm_unbox_float", 1)
+            code.op(WasmOpcode.i32WrapI64)
+            code.op(WasmOpcode.f32ReinterpretI32)
+            code.op(WasmOpcode.f32Add)
+            code.op(WasmOpcode.i32ReinterpretF32)
+            code.op(WasmOpcode.i64ExtendI32U)
             code.localSet(acc)
         case .sumFp:
             emitLoadAt(&code, baseLocal: e, byteOffset: 16)
