@@ -89,6 +89,25 @@ struct EnumEntryConstructorInitializationLoweringTests {
 #if canImport(Testing)
 @Suite
 struct EnumConstructorPropertyCallTests {
+    @Test
+    func constructorPropertyWirePreservesAccessAndUTF8Names() {
+        #expect(LeanParser.enumConstructorPropertyParse(
+            callee: "$enumConstructorProperty$-2147483648$value", argumentCount: 1, symbolIsNil: true
+        ) == EnumConstructorPropertyParseOutcome.match(EnumConstructorPropertyPlaceholder(
+            access: .getter, classIDBits: 2147483648,
+            propertyName: "value", helperName: "$enumConstructorProperty$value"
+        )))
+        #expect(LeanParser.enumConstructorPropertyParse(
+            callee: "$enumPropertySetter$7$日本語", argumentCount: 2, symbolIsNil: true
+        ) == EnumConstructorPropertyParseOutcome.match(EnumConstructorPropertyPlaceholder(
+            access: .setter, classIDBits: 7,
+            propertyName: "日本語", helperName: "$enumPropertySetter$日本語"
+        )))
+        #expect(LeanParser.enumConstructorPropertyParse(
+            callee: "$enumConstructorProperty$7$value", argumentCount: 2, symbolIsNil: true
+        ) == EnumConstructorPropertyParseOutcome.noMatch)
+    }
+
     private struct EnumFixture {
         let sema: SemaModule
         let symbols: SymbolTable
