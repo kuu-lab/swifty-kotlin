@@ -198,6 +198,45 @@ print("wrong" if os.environ.get("FAIL_CANDIDATE") else "stable")
     run()
     run(ref=False)
     print("PASS corrupted reference misses, recomputes and restores")
+    # The schema checks must see unique decoded JSON field names, rather
+    # than accidentally validating the final occurrence of an ambiguous
+    # object. Each malformed receipt is a cache miss, with no direct restore.
+    from diff_oracle_cache import FILES, get
+    current = entries[0].read_bytes()
+    variants = {
+        "top-level": (b'"format":1', b'"format":999,"format":1'),
+        "equal duplicate": (b'"format":1', b'"format":1,"format":1'),
+        "payload": (b'"sha256":', b'"sha256":"bad","sha256":'),
+        "file record": (b'"reference-compile.out":', b'"reference-compile.out":null,"reference-compile.out":'),
+        "escaped decoded name": (b'"format":1', b'"\\u0066ormat":999,"format":1'),
+    }
+    direct = root / "duplicate-restore"
+    direct.mkdir()
+    for title, (needle, replacement) in variants.items():
+        malformed = current.replace(needle, replacement, 1)
+        assert malformed != current, title
+        entries[0].write_bytes(malformed)
+        for name in FILES:
+            (direct / name).write_bytes(b"untouched")
+        try:
+            get(cache, entries[0].stem, direct)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("ambiguous reference receipt accepted: " + title)
+        assert all((direct / name).read_bytes() == b"untouched" for name in FILES), title
+        run()
+        run(ref=False)
+        assert entries[0].read_bytes() == current, title
+    # A uniquely named escaped key retains the exact same decoded schema.
+    unique_escaped = current.replace(b'"format":1', b'"\\u0066ormat":1', 1)
+    assert unique_escaped != current
+    entries[0].write_bytes(unique_escaped)
+    get(cache, entries[0].stem, direct)
+    run(ref=False)
+    entries[0].write_bytes(current)
+    print("PASS duplicate decoded receipt keys miss before restore; unique escapes remain valid")
+
 
     fixture.write_text(original + "// changed source\n")
     run()

@@ -34,6 +34,16 @@ def require(condition):
         raise ValueError("ineligible or invalid reference cache entry")
 
 
+def _unique_object(pairs):
+    # JSON object names must be unambiguous at every receipt level. The
+    # default decoder silently keeps the last occurrence of duplicate keys.
+    result = {}
+    for name, value in pairs:
+        require(name not in result)
+        result[name] = value
+    return result
+
+
 def executable(command):
     resolved = shutil.which(command)
     require(resolved is not None)
@@ -184,7 +194,7 @@ def get(root, key, case_dir):
             require(info.st_size <= MAX_ENTRY_BYTES)
             raw = handle.read(MAX_ENTRY_BYTES + 1)
         require(len(raw) <= MAX_ENTRY_BYTES)
-        entry = json.loads(raw)
+        entry = json.loads(raw, object_pairs_hook=_unique_object)
         require(isinstance(entry, dict) and entry.keys() == {"format", "key", "compile", "run", "files"})
         require(type(entry["format"]) is int and entry["format"] == FORMAT and entry["key"] == key)
         require(type(entry["compile"]) is int and entry["compile"] == 0)
