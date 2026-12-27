@@ -276,13 +276,8 @@ func unboxIfEnumTyped<C: RangeReplaceableCollection>(
     else {
         return exprID
     }
-    let intType = sema.types.make(.primitive(.int, .nonNull))
-    return emitNonThrowingCall(
-        callee: ABILoweringPass.primitiveUnboxingCallee(for: .int, interner: interner),
-        arg: exprID,
-        resultType: intType,
-        arena: arena,
-        into: &instructions
+    return unboxEnumOperandForEquality(
+        exprID, sema: sema, arena: arena, interner: interner, into: &instructions
     )
 }
 
@@ -909,7 +904,8 @@ private func appendEnumBoxItableRegistrations<C: RangeReplaceableCollection>(
     guard !interfaceSupertypes.isEmpty else { return }
 
     let intType = types.make(.primitive(.int, .nonNull))
-    for interfaceSymbol in interfaceSupertypes.sorted(by: { $0.rawValue < $1.rawValue }) {
+    interfaceSupertypes.sort(by: { $0.rawValue < $1.rawValue })
+    for interfaceSymbol in interfaceSupertypes {
         guard let ifaceSlot = objectLayout.itableSlots[interfaceSymbol] else { continue }
         let interfaceTypeID = RuntimeTypeCheckToken.stableNominalTypeID(
             symbol: interfaceSymbol, symbols: symbols, interner: interner
@@ -939,7 +935,7 @@ private func appendEnumBoxItableRegistrations<C: RangeReplaceableCollection>(
         appendEnumBoxItableMethodRegistrations(
             boxedValue: boxedValue,
             classSymbol: classSymbol,
-            interfaceSymbols: interfaceSupertypes.sorted(by: { $0.rawValue < $1.rawValue }),
+            interfaceSymbols: interfaceSupertypes,
             objectLayout: objectLayout,
             sema: sema,
             cache: cache ?? KIRNominalDispatchCache(),

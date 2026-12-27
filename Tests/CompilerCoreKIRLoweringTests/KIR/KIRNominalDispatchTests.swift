@@ -329,6 +329,73 @@ struct KIRInterfacePropertyDispatchTests {
     }
 
     @Test
+    func boxedEnumInterfaceSlotsFollowSymbolOrderAndUnboxKeepsTypeGuard() throws {
+        let fixture = makeKIRDirectLoweringFixture()
+        let first = defineSemanticSymbol(in: fixture, kind: .interface, fqName: ["First"])
+        let second = defineSemanticSymbol(in: fixture, kind: .interface, fqName: ["Second"])
+        let enumSymbol = defineSemanticSymbol(in: fixture, kind: .enumClass, fqName: ["Choice"])
+        fixture.symbols.setDirectSupertypes([first, second, first], for: enumSymbol)
+        fixture.symbols.setDirectSupertypes([first], for: second)
+        fixture.symbols.setNominalLayout(
+            NominalLayout(
+                objectHeaderWords: 1, instanceFieldCount: 0, instanceSizeWords: 1,
+                vtableSlots: [:], itableSlots: [first: 9, second: 2], superClass: nil
+            ),
+            for: enumSymbol
+        )
+        let enumType = fixture.types.make(
+            .classType(ClassType(classSymbol: enumSymbol, args: [], nullability: .nonNull))
+        )
+        let ordinal = fixture.kirArena.appendExpr(.intLiteral(0), type: enumType)
+        let result = fixture.kirArena.appendTemporary(type: fixture.types.anyType)
+        var body: [KIRInstruction] = []
+        // This path exercises the layout-only registrations without requiring
+        // an additional full compilation or an interface method fixture.
+        emitEnumOrdinalBoxCall(
+            ordinal: ordinal, classSymbol: enumSymbol, result: result,
+            types: fixture.types, symbols: fixture.symbols, interner: fixture.interner,
+            arena: fixture.kirArena, into: &body
+        )
+        var constants: [KIRExprID: Int64] = [:]
+        var slots: [Int64] = []
+        for instruction in body {
+            if case let .constValue(value, .intLiteral(number)) = instruction {
+                constants[value] = number
+            }
+            if case let .call(_, callee, arguments, _, canThrow, _, _, _) = instruction,
+               fixture.interner.resolve(callee) == "kk_object_register_itable_iface" {
+                try #require(arguments.count == 3)
+                #expect(arguments[0] == result)
+                #expect(!canThrow)
+                slots.append(try #require(constants[arguments[2]]))
+            }
+        }
+        #expect(slots == (first.rawValue < second.rawValue ? [9, 2] : [2, 9]))
+
+        var unboxing: [KIRInstruction] = []
+        for type in [nil, fixture.types.intType] as [TypeID?] {
+            #expect(unboxIfEnumTyped(
+                ordinal, staticType: type, sema: fixture.sema, arena: fixture.kirArena,
+                interner: fixture.interner, into: &unboxing
+            ) == ordinal)
+        }
+        #expect(unboxing.isEmpty)
+        let unboxed = unboxIfEnumTyped(
+            ordinal, staticType: enumType, sema: fixture.sema, arena: fixture.kirArena,
+            interner: fixture.interner, into: &unboxing
+        )
+        try #require(unboxing.count == 1)
+        guard case let .call(_, callee, args, callResult, canThrow, _, _, _) = unboxing[0] else {
+            Issue.record("Expected enum ordinal unboxing")
+            return
+        }
+        #expect(callee == ABILoweringPass.primitiveUnboxingCallee(for: .int, interner: fixture.interner))
+        #expect(args == [ordinal])
+        #expect(callResult == unboxed)
+        #expect(!canThrow)
+    }
+
+    @Test
     func privateSuperclassPropertyDoesNotOverrideInterfaceProperty() throws {
         let source = """
         interface Iface {
