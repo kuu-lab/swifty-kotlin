@@ -154,14 +154,10 @@ public func kk_native_identityHashCode(_ objectRaw: Int) -> Int {
 @_cdecl("kk_native_getStackTraceAddresses")
 public func kk_native_getStackTraceAddresses(_ throwableRaw: Int) -> Int {
     let addresses: [Int]
-    if let pointer = UnsafeMutableRawPointer(bitPattern: throwableRaw),
-       runtimeStorage.withGCLock({ state in
-           state.objectPointers.contains(UInt(bitPattern: pointer))
-       })
-    {
-        if let throwable = tryCast(pointer, to: RuntimeThrowableBox.self) {
+    if let object = resolveRuntimeObjectHandle(throwableRaw) {
+        if let throwable = object as? RuntimeThrowableBox {
             addresses = throwable.writableStackTrace ? throwable.stackTraceAddresses : []
-        } else if let throwable = tryCast(pointer, to: RuntimeObjectBox.self) {
+        } else if let throwable = object as? RuntimeObjectBox {
             addresses = throwable.throwableWritableStackTrace
                 ? throwable.throwableStackTraceAddresses ?? []
                 : []
@@ -176,12 +172,7 @@ public func kk_native_getStackTraceAddresses(_ throwableRaw: Int) -> Int {
 
 @_cdecl("__kk_throwable_captureStackTrace")
 public func __kk_throwable_captureStackTrace(_ throwableRaw: Int) -> Int {
-    guard let pointer = UnsafeMutableRawPointer(bitPattern: throwableRaw),
-          runtimeStorage.withGCLock({ state in
-              state.objectPointers.contains(UInt(bitPattern: pointer))
-          }),
-          let object = tryCast(pointer, to: RuntimeObjectBox.self)
-    else {
+    guard let object = resolveRuntimeHandle(throwableRaw, as: RuntimeObjectBox.self) else {
         return throwableRaw
     }
     guard object.throwableWritableStackTrace else {
@@ -979,17 +970,7 @@ final class RuntimeCleanerBox: @unchecked Sendable {
 }
 
 private func runtimeCleanerBox(from cleanerRaw: Int) -> RuntimeCleanerBox? {
-    guard let ptr = UnsafeMutableRawPointer(bitPattern: cleanerRaw) else {
-        return nil
-    }
-    let key = UInt(bitPattern: ptr)
-    let isObjectPointer = runtimeStorage.withGCLock { state in
-        state.objectPointers.contains(key)
-    }
-    guard isObjectPointer else {
-        return nil
-    }
-    return tryCast(ptr, to: RuntimeCleanerBox.self)
+    resolveRuntimeHandle(cleanerRaw, as: RuntimeCleanerBox.self)
 }
 
 @_cdecl("kk_cleaner_create")

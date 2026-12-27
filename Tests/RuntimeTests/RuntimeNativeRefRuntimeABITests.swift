@@ -303,6 +303,32 @@ struct RuntimeNativeRefCleanerTests {
         #expect(thrown == 0xC1EA)
     }
 
+    @Test func cleanerRejectsWrongTypeAndReleasedHandleEvenWhileObjectLives() {
+        let wrong = registerRuntimeObject(RuntimeStringBox("not a cleaner"))
+        defer { _ = runtimeReleaseObject(wrong) }
+
+        let valueRaw = registerRuntimeObject(RuntimeStringBox("clean"))
+        defer { _ = runtimeReleaseObject(valueRaw) }
+        let blockRaw = unsafeBitCast(nativeRefCleanerBlock, to: Int.self)
+        let raw = kk_cleaner_create(valueRaw, blockRaw)
+        var retained = resolveRuntimeHandle(raw, as: RuntimeCleanerBox.self)
+        weak var observed: RuntimeCleanerBox? = retained
+        #expect(retained != nil)
+        #expect(runtimeReleaseObject(raw))
+        #expect(observed != nil)
+        var thrown = 17
+        withExtendedLifetime(retained) {
+            #expect(kk_cleaner_clean(raw, &thrown) == 0)
+            #expect(kk_cleaner_dispose(raw) == 0)
+            #expect(kk_cleaner_clean(wrong, &thrown) == 0)
+            #expect(kk_cleaner_dispose(wrong) == 0)
+        }
+        #expect(thrown == 17)
+        #expect(nativeRefCleanerCallCount == 0)
+        retained = nil
+        #expect(observed == nil)
+    }
+
     @Test func cleanerInvalidHandleIsNullSafe() {
         #expect(kk_cleaner_create(0, 0) == 0)
         #expect(kk_cleaner_clean(0, nil) == 0)
