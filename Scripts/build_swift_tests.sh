@@ -35,11 +35,17 @@ kswiftk_build_with_retry() {
         fi
 
         if [[ $exit_code -eq 0 ]]; then
-            if kswiftk_compile_cache_was_dropped "$build_log"; then
-                echo "build_swift_tests.sh: SWIFT_ENABLE_COMPILE_CACHE=1 but swift-driver disabled compilation caching (see 'turn off caching' warning above)." >&2
-                return 1
-            fi
-            return 0
+            local cache_status=0
+            kswiftk_compile_cache_was_dropped "$build_log" || cache_status=$?
+            case "$cache_status" in
+                0)
+                    echo "build_swift_tests.sh: SWIFT_ENABLE_COMPILE_CACHE=1 but swift-driver disabled compilation caching (see 'turn off caching' warning above)." >&2
+                    return 1 ;;
+                1) return 0 ;;
+                *)
+                    echo "build_swift_tests.sh: could not read compilation cache warning log." >&2
+                    return 1 ;;
+            esac
         fi
 
         if [[ $exit_code != 132 && $exit_code != 138 && $exit_code != 139 ]]; then
