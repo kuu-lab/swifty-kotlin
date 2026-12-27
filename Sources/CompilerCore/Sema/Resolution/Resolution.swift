@@ -1820,48 +1820,36 @@ extension OverloadResolver {
             var trialSubstitution = substitution
             trialSubstitution[typeVar] = nonNullSolved
 
-            var verified = true
-            for constraint in constraints where constraint.left == .variable(typeVar)
-                || constraint.right == .variable(typeVar)
-            {
-                func resolveOperand(_ operand: ConstraintOperand) -> TypeID? {
-                    switch operand {
-                    case let .type(type): return type
-                    case let .variable(variable): return trialSubstitution[variable]
-                    }
+            func resolveOperand(_ operand: ConstraintOperand) -> TypeID? {
+                switch operand {
+                case let .type(type): return type
+                case let .variable(variable): return trialSubstitution[variable]
+                }
+            }
+            let constraintsHold = constraints.allSatisfy { constraint in
+                guard constraint.left == .variable(typeVar) || constraint.right == .variable(typeVar) else {
+                    return true
                 }
                 guard let left = resolveOperand(constraint.left),
                       let right = resolveOperand(constraint.right)
                 else {
-                    verified = false
-                    break
+                    return false
                 }
-                let satisfied = constraint.kind.isSatisfied(
+                return constraint.kind.isSatisfied(
                     left: left,
                     right: right,
                     typeSystem: ctx.types
                 )
-                if !satisfied {
-                    verified = false
-                    break
-                }
             }
-            guard verified else { continue }
-
-            for bound in upperBounds {
+            guard constraintsHold, upperBounds.allSatisfy({ bound in
                 let substitutedBound = ctx.types.substituteTypeParameters(
                     in: bound,
                     substitution: trialSubstitution,
                     typeVarBySymbol: typeVarBySymbol
                 )
-                if !ctx.types.isSubtype(nonNullSolved, substitutedBound) {
-                    verified = false
-                    break
-                }
-            }
-            if verified {
-                substitution[typeVar] = nonNullSolved
-            }
+                return ctx.types.isSubtype(nonNullSolved, substitutedBound)
+            }) else { continue }
+            substitution[typeVar] = nonNullSolved
         }
 
         guard satisfiesOnlyInputTypes(
