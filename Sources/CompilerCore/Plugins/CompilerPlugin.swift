@@ -33,6 +33,7 @@ struct CompilerPluginSemaContext {
     let diagnostics: DiagnosticEngine
     let interner: StringInterner
     let pluginConfig: CompilerPluginConfig
+    var lombokConfigSnapshot: LombokConfigSnapshot? = nil
     let sema: SemaModule
 }
 
@@ -166,6 +167,7 @@ enum CompilerPluginRegistry {
             diagnostics: diagnostics,
             interner: interner,
             pluginConfig: CompilerPluginConfig.parse(frontendFlags: options.frontendFlags),
+            lombokConfigSnapshot: options.lombokConfigSnapshot,
             sema: sema
         )
     }

@@ -60,6 +60,145 @@ struct DriverIncrementalTests {
     // MARK: - incremental flag
 
     @Test
+    func testLombokSnapshotFingerprintTracksOrderAndIgnoredInputs() throws {
+        defer { try? FileManager.default.removeItem(atPath: tempDir) }
+        let fm = FileManager.default
+        let first = tempDir + "/first.config"
+        let second = tempDir + "/second.config"
+        let missing = tempDir + "/missing.config"
+        let link = tempDir + "/link.config"
+        let oversized = tempDir + "/oversized.config"
+        let invalid = tempDir + "/invalid.config"
+        try "lombok.getter.noIsPrefix = true \n".write(toFile: first, atomically: true, encoding: .utf8)
+        try "lombok.getter.noIsPrefix = false\n".write(toFile: second, atomically: true, encoding: .utf8)
+        try fm.createSymbolicLink(atPath: link, withDestinationPath: first)
+        try Data(repeating: 0x61, count: 1024 * 1024 + 1).write(to: URL(fileURLWithPath: oversized))
+        try Data([0xff]).write(to: URL(fileURLWithPath: invalid))
+
+        let paths = [first, second, missing, link, oversized, invalid, first + "\0suffix"]
+        let before = try #require(LombokConfigSnapshot.capture(paths: paths))
+        #expect(before.contents == [
+            "lombok.getter.noIsPrefix = true \n", "lombok.getter.noIsPrefix = false\n",
+            nil, nil, nil, nil, nil,
+        ])
+        #expect(LombokConfigSnapshot.capture(paths: paths) == before)
+        let reverse = try #require(LombokConfigSnapshot.capture(paths: Array(paths.reversed())))
+        #expect(reverse.fingerprintParts != before.fingerprintParts)
+        #expect(LombokConfigSnapshot.capture(paths: [first], maximumBytes: 1) == nil)
+        try Data().write(to: URL(fileURLWithPath: missing))
+        let becameValid = try #require(LombokConfigSnapshot.capture(paths: paths))
+        #expect(becameValid.contents[2] == "")
+        #expect(becameValid.fingerprintParts != before.fingerprintParts)
+
+        // Memoized build keys must change for same-path content replacement.
+        var options = CompilerOptions(
+            moduleName: "LombokSnapshot", inputs: [], outputPath: outputPath,
+            emit: .kirDump, target: defaultTargetTriple(), includeStdlib: false
+        )
+        options.lombokConfigSnapshot = before
+        let cache = IncrementalCompilationCache(cachePath: tempDir + "/cache")
+        let hashBefore = cache.buildConfigurationHash(for: options)
+        options.lombokConfigSnapshot = becameValid
+        let hashValid = cache.buildConfigurationHash(for: options)
+        #expect(hashValid != hashBefore)
+
+        let old = try #require(before.contents[0])
+        try "lombok.getter.noIsPrefix = false\n".write(toFile: first, atomically: true, encoding: .utf8)
+        #expect(before.contents[0] == old) // Immutable captured text.
+        let after = try #require(LombokConfigSnapshot.capture(paths: paths))
+        options.lombokConfigSnapshot = after
+        let hashAfter = cache.buildConfigurationHash(for: options)
+        #expect(hashAfter != hashValid)
+
+        try fm.removeItem(atPath: link)
+        try old.write(toFile: link, atomically: true, encoding: .utf8)
+        let formerlyRejected = try #require(LombokConfigSnapshot.capture(paths: paths))
+        #expect(formerlyRejected.contents[3] == old)
+        options.lombokConfigSnapshot = formerlyRejected
+        #expect(cache.buildConfigurationHash(for: options) != hashAfter)
+    }
+
+    @Test
+    func testLombokConfigChangeInvalidatesIncrementalOutputAtSamePathAndMTime() throws {
+        defer { try? FileManager.default.removeItem(atPath: tempDir) }
+        let fm = FileManager.default
+        let source = tempDir + "/probe.kt"
+        let stubs = tempDir + "/stubs.kt"
+        let config = tempDir + "/lombok.config"
+        let cachePath = tempDir + "/cache"
+        try """
+        package lombok
+        enum class AccessLevel { PUBLIC, PROTECTED, PACKAGE, PRIVATE, NONE }
+        annotation class Getter(val value: AccessLevel = AccessLevel.PUBLIC)
+        """.write(toFile: stubs, atomically: true, encoding: .utf8)
+        try """
+        package example
+        import lombok.Getter
+        @Getter class Flags { var enabled: Boolean = false }
+        fun probe(flags: Flags): Boolean = flags.getEnabled()
+        """.write(toFile: source, atomically: true, encoding: .utf8)
+        let accepted = "lombok.getter.noIsPrefix = true \n"
+        let changed = "lombok.getter.noIsPrefix = false\n"
+        #expect(accepted.utf8.count == changed.utf8.count)
+        try accepted.write(toFile: config, atomically: true, encoding: .utf8)
+        let mtime = try #require((try fm.attributesOfItem(atPath: config))[.modificationDate] as? Date)
+        let capturedBefore = try #require(LombokConfigSnapshot.capture(paths: [config]))
+        let options = CompilerOptions(
+            moduleName: "LombokIncremental", inputs: [stubs, source], outputPath: outputPath,
+            emit: .kirDump, target: defaultTargetTriple(),
+            frontendFlags: ["incremental", "plugin:org.jetbrains.kotlin.lombok:config=\(config)"],
+            includeStdlib: false, incrementalCachePath: cachePath, allowDefaultStdlibLibrary: false
+        )
+        let first = makeDriver().runForTesting(options: options)
+        try #require(first.exitCode == 0, "\(first.diagnostics.map(\.message))")
+        let original = try Data(contentsOf: URL(fileURLWithPath: kirOutputPath()))
+        try fm.removeItem(atPath: kirOutputPath())
+        #expect(makeDriver().runForTesting(options: options).exitCode == 0)
+        #expect(try Data(contentsOf: URL(fileURLWithPath: kirOutputPath())) == original)
+        let stats = try #require(JSONSerialization.jsonObject(
+            with: Data(contentsOf: URL(fileURLWithPath: cachePath + "/stats.json"))
+        ) as? [String: Any])
+        #expect(stats["restoredOutputs"] as? Int == 1)
+
+        // Changing only same-size config bytes, then restoring mtime, removes
+        // getEnabled in Sema. A stale cache would incorrectly report success.
+        try changed.write(toFile: config, atomically: false, encoding: .utf8)
+        try fm.setAttributes([.modificationDate: mtime], ofItemAtPath: config)
+
+        // Force the same pre-change snapshot through actual Sema after changing
+        // the backing file. The plugin must use the captured value, not reopen it.
+        var capturedOptions = options
+        capturedOptions.lombokConfigSnapshot = capturedBefore
+        let capturedContext = CompilationContext(
+            options: capturedOptions, sourceManager: SourceManager(),
+            diagnostics: DiagnosticEngine(), interner: StringInterner()
+        )
+        try runSema(capturedContext)
+        #expect(!capturedContext.diagnostics.hasError)
+
+        let second = makeDriver().runForTesting(options: options)
+        #expect(second.exitCode != 0)
+        #expect(second.diagnostics.contains { $0.severity == .error && $0.message.contains("getEnabled") })
+
+        try fm.removeItem(atPath: config)
+        #expect(makeDriver().runForTesting(options: options).exitCode != 0)
+        try accepted.write(toFile: config, atomically: true, encoding: .utf8)
+        #expect(makeDriver().runForTesting(options: options).exitCode == 0)
+        #expect(try Data(contentsOf: URL(fileURLWithPath: kirOutputPath())) == original)
+
+        let other = tempDir + "/other.config"
+        try changed.write(toFile: other, atomically: true, encoding: .utf8)
+        var ordered = options
+        ordered.frontendFlags = ["incremental",
+            "plugin:org.jetbrains.kotlin.lombok:config=\(other)",
+            "plugin:org.jetbrains.kotlin.lombok:config=\(config)",
+        ]
+        #expect(makeDriver().runForTesting(options: ordered).exitCode == 0)
+        ordered.frontendFlags.swapAt(1, 2)
+        #expect(makeDriver().runForTesting(options: ordered).exitCode != 0)
+    }
+
+    @Test
     func testExplicitDisableBypassesExistingCache() throws {
         defer { try? FileManager.default.removeItem(atPath: tempDir) }
         let path = tempDir + "/main.kt"
