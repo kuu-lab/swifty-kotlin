@@ -200,11 +200,20 @@ private fun lastIndexOfCharImpl(selfChars: List<Char>, char: Char, startIndex: I
     return -1
 }
 
-public fun CharSequence.lastIndexOf(char: Char, ignoreCase: Boolean = false): Int =
-    lastIndexOfCharImpl(this.toString().toList(), char, null, ignoreCase)
+public fun CharSequence.lastIndexOf(char: Char, ignoreCase: Boolean = false): Int {
+    if (this !is String) {
+        val startIndex = this.length - 1
+        return lastIndexOfAnyIndexed(this, charArrayOf(char), startIndex, ignoreCase)
+    }
+    return lastIndexOfCharImpl(this.toString().toList(), char, null, ignoreCase)
+}
 
-public fun CharSequence.lastIndexOf(char: Char, startIndex: Int, ignoreCase: Boolean = false): Int =
-    lastIndexOfCharImpl(this.toString().toList(), char, startIndex, ignoreCase)
+public fun CharSequence.lastIndexOf(char: Char, startIndex: Int, ignoreCase: Boolean = false): Int {
+    if (this !is String) {
+        return lastIndexOfAnyIndexed(this, charArrayOf(char), startIndex, ignoreCase)
+    }
+    return lastIndexOfCharImpl(this.toString().toList(), char, startIndex, ignoreCase)
+}
 
 public fun CharSequence.indexOfAny(chars: CharArray, startIndex: Int = 0, ignoreCase: Boolean = false): Int {
     val selfChars = this.toString().toList()
@@ -236,11 +245,39 @@ private fun lastIndexOfAnyCharsImpl(selfChars: List<Char>, chars: CharArray, sta
     return -1
 }
 
-public fun CharSequence.lastIndexOfAny(chars: CharArray, ignoreCase: Boolean = false): Int =
-    lastIndexOfAnyCharsImpl(this.toString().toList(), chars, null, ignoreCase)
+public fun CharSequence.lastIndexOfAny(chars: CharArray, ignoreCase: Boolean = false): Int {
+    if (this !is String) {
+        val startIndex = this.length - 1
+        return lastIndexOfAnyIndexed(this, chars, startIndex, ignoreCase)
+    }
+    return lastIndexOfAnyCharsImpl(this.toString().toList(), chars, null, ignoreCase)
+}
 
-public fun CharSequence.lastIndexOfAny(chars: CharArray, startIndex: Int, ignoreCase: Boolean = false): Int =
-    lastIndexOfAnyCharsImpl(this.toString().toList(), chars, startIndex, ignoreCase)
+public fun CharSequence.lastIndexOfAny(chars: CharArray, startIndex: Int, ignoreCase: Boolean = false): Int {
+    if (this !is String) {
+        return lastIndexOfAnyIndexed(this, chars, startIndex, ignoreCase)
+    }
+    return lastIndexOfAnyCharsImpl(this.toString().toList(), chars, startIndex, ignoreCase)
+}
+
+private fun lastIndexOfAnyIndexed(
+    source: CharSequence,
+    chars: CharArray,
+    startIndex: Int,
+    ignoreCase: Boolean
+): Int {
+    var index = startIndex.coerceAtMost(source.length - 1)
+    while (index >= 0) {
+        val charAtIndex = source[index]
+        var needleIndex = 0
+        while (needleIndex < chars.size) {
+            if (__kkCharsEqual(chars[needleIndex], charAtIndex, ignoreCase)) return index
+            needleIndex++
+        }
+        index--
+    }
+    return -1
+}
 
 private fun lastIndexOfAnyStringsImpl(
     selfChars: List<Char>,
