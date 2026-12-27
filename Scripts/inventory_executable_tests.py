@@ -107,6 +107,17 @@ def read_blob_stream(stream, distinct, *, retain=None):
         text = payload.decode("utf-8")
         if len(payload) != size or stream.read(1) != b"\n":
             raise ValueError("malformed Git blob response")
+        # Git can report the requested OID for a corrupt loose object.
+        # Check the exact Git object header and bytes, including blobs we
+        # will discard. Full SHA-1/SHA-256 OIDs identify the object format.
+        algorithm = {40: "sha1", 64: "sha256"}.get(len(oid))
+        if algorithm is None:
+            raise ValueError("unsupported Git blob object ID length")
+        digest = hashlib.new(algorithm)
+        digest.update(f"blob {size}\0".encode("ascii"))
+        digest.update(payload)
+        if digest.hexdigest() != oid:
+            raise ValueError("Git blob content does not match requested OID")
         # Retention is decided only after the complete blob was validated.
         if retain is None or retain(oid, text):
             result[oid] = text
