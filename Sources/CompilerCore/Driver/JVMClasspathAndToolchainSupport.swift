@@ -248,6 +248,7 @@ extension JVMClasspathIndex {
                 path: "<kswiftk-jvm>/platform/" + name + ".kt",
                 contents: Data(source.utf8), origin: .residualStdlib
             )
+            context.jvmJDKPlatformDeclarationFiles.insert(file)
             classes[name] = info
             sourceClasses[file] = info
         }
