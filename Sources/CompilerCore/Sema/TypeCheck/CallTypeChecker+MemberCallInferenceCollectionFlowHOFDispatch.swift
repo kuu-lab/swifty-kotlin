@@ -85,25 +85,24 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             }
 
             if (calleeStr == "reduce" || calleeStr == "reduceOrNull" || calleeStr == "reduceIndexed" || calleeStr == "reduceIndexedOrNull"), args.count == 1 {
-                if calleeStr == "reduce", isListReceiver,
-                   bindBundledIterableSourceFunction(
-                       typeArguments: [collectionElementType, collectionElementType],
-                       enforceTypeParameterCount: true)
+                let boundReduction = (calleeStr == "reduce" && isListReceiver
+                    && bindBundledIterableSourceFunction(
+                        typeArguments: [collectionElementType, collectionElementType],
+                        enforceTypeParameterCount: true))
+                    || bindBundledListSourceFunction(typeArguments: [collectionElementType])
+                    || (!isSequenceReceiver && (isCollectionReceiver || isIterableReceiver)
+                        && bindBundledIterableSourceFunction(
+                            typeArguments: [collectionElementType, collectionElementType]))
+                if boundReduction,
+                   let lambdaExpr = ast.arena.expr(args[0].expr), lambdaExpr.isLambdaOrCallableRef
                 {
-                    if let lambdaExpr = ast.arena.expr(args[0].expr), lambdaExpr.isLambdaOrCallableRef {
-                        sema.bindings.unmarkCollectionHOFLambdaExpr(args[0].expr)
-                    }
-                } else if bindBundledListSourceFunction(typeArguments: [collectionElementType]) {
-                    if let lambdaExpr = ast.arena.expr(args[0].expr), lambdaExpr.isLambdaOrCallableRef {
-                        sema.bindings.unmarkCollectionHOFLambdaExpr(args[0].expr)
-                    }
-                } else if !isSequenceReceiver, (isCollectionReceiver || isIterableReceiver),
-                          bindBundledIterableSourceFunction(
-                              typeArguments: [collectionElementType, collectionElementType]
-                          ) {
-                    if let lambdaExpr = ast.arena.expr(args[0].expr), lambdaExpr.isLambdaOrCallableRef {
-                        sema.bindings.unmarkCollectionHOFLambdaExpr(args[0].expr)
-                    }
+                    sema.bindings.unmarkCollectionHOFLambdaExpr(args[0].expr)
+                }
+            }
+            func unmarkBoundCollectionArguments() {
+                for argument in args
+                where ast.arena.expr(argument.expr)?.isLambdaOrCallableRef == true {
+                    sema.bindings.unmarkCollectionHOFLambdaExpr(argument.expr)
                 }
             }
             // Set-specific source declarations must be selected before the
@@ -111,11 +110,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             // binding Iterable.filter first would make the result depend on
             // bundled source load order.
             if isSetReceiver, sema.bindings.callBindings[id] == nil, bindBundledSetSourceFunction(locals: &locals) {
-                for arg in args {
-                    if let lambdaExpr = ast.arena.expr(arg.expr), lambdaExpr.isLambdaOrCallableRef {
-                        sema.bindings.unmarkCollectionHOFLambdaExpr(arg.expr)
-                    }
-                }
+                unmarkBoundCollectionArguments()
             }
 
             if sema.bindings.callBindings[id] == nil,
@@ -129,10 +124,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                    allowCollectionReceiver: true
                )
             {
-                for argument in args
-                where ast.arena.expr(argument.expr)?.isLambdaOrCallableRef == true {
-                    sema.bindings.unmarkCollectionHOFLambdaExpr(argument.expr)
-                }
+                unmarkBoundCollectionArguments()
             }
 
             if sema.bindings.callBindings[id] == nil,
@@ -141,10 +133,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                knownNames.iterableSourceHOFNames.contains(calleeName),
                bindBundledIterableSourceFunction(typeArguments: [collectionElementType])
             {
-                for argument in args
-                where ast.arena.expr(argument.expr)?.isLambdaOrCallableRef == true {
-                    sema.bindings.unmarkCollectionHOFLambdaExpr(argument.expr)
-                }
+                unmarkBoundCollectionArguments()
             }
             if let sourceBackedSequenceAggregateTypeArguments {
                 bindBundledSequenceAggregateSource(typeArguments: sourceBackedSequenceAggregateTypeArguments, locals: &locals)
