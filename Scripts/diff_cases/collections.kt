@@ -4973,6 +4973,62 @@ private fun caseMapMinByOrNullNonEmpty() {
     val entry = map.minByOrNull { it.value }
     println(entry?.key)
     println(entry?.value)
+
+    for (mode in 0..3) {
+        for (count in listOf(0, 1, 3)) {
+            for (failure in 0..3) {
+                val trace = StringBuilder()
+                val backing: Map<Int, String> = when (count) {
+                    0 -> emptyMap()
+                    1 -> mapOf(1 to "single")
+                    else -> linkedMapOf(1 to "z", 2 to "a", 3 to "z")
+                }
+                val base = backing.entries
+                val source: Map<Int, String> = object : Map<Int, String> by backing {
+                    override val entries: Set<Map.Entry<Int, String>> =
+                        object : Set<Map.Entry<Int, String>> by base {
+                            override fun iterator(): Iterator<Map.Entry<Int, String>> {
+                                trace.append("I;")
+                                val inner = base.iterator()
+                                var probes = 0
+                                return object : Iterator<Map.Entry<Int, String>> {
+                                    override fun hasNext(): Boolean {
+                                        trace.append("H;")
+                                        probes += 1
+                                        if ((failure == 1 || failure == 3) && probes == 2)
+                                            throw IllegalStateException("generic value probe")
+                                        return inner.hasNext()
+                                    }
+                                    override fun next(): Map.Entry<Int, String> {
+                                        trace.append("N;")
+                                        return inner.next()
+                                    }
+                                }
+                            }
+                        }
+                }
+                val selector: (Map.Entry<Int, String>) -> String = { item ->
+                    trace.append("S${item.key};")
+                    if (failure == 2 || failure == 3) throw IllegalStateException("generic value selector")
+                    item.value
+                }
+                try {
+                    val result = when (mode) {
+                        0 -> source.maxOf<Int, String, String>(selector)
+                        1 -> source.minOf<Int, String, String>(selector)
+                        2 -> source.maxOfOrNull<Int, String, String>(selector)
+                        else -> source.minOfOrNull<Int, String, String>(selector)
+                    }
+                    println(result)
+                } catch (e: NoSuchElementException) {
+                    println("empty generic extrema")
+                } catch (e: IllegalStateException) {
+                    println(e.message)
+                }
+                println(trace.toString())
+            }
+        }
+    }
 }
 
 private fun case_stdlib_kotlin_collections_Map_any() {

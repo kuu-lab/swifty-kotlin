@@ -204,16 +204,8 @@ public inline fun <K, V> Map<out K, V>.maxOf(selector: (Map.Entry<K, V>) -> Floa
 @OptIn(kotlin.experimental.ExperimentalTypeInference::class)
 @OverloadResolutionByLambdaReturnType
 @kotlin.internal.InlineOnly
-public inline fun <K, V, R : Comparable<R>> Map<out K, V>.maxOf(selector: (Map.Entry<K, V>) -> R): R {
-    val iterator = this.entries.iterator()
-    if (!iterator.hasNext()) throw NoSuchElementException()
-    var maxValue = selector(iterator.next())
-    while (iterator.hasNext()) {
-        val value = selector(iterator.next())
-        if (maxValue < value) maxValue = value
-    }
-    return maxValue
-}
+public inline fun <K, V, R : Comparable<R>> Map<out K, V>.maxOf(selector: (Map.Entry<K, V>) -> R): R =
+    (entries as Iterable<Map.Entry<K, V>>).maxOf<Map.Entry<K, V>, R>(selector)
 
 @SinceKotlin("1.4")
 @OptIn(kotlin.experimental.ExperimentalTypeInference::class)
@@ -249,16 +241,8 @@ public inline fun <K, V> Map<out K, V>.maxOfOrNull(selector: (Map.Entry<K, V>) -
 @OptIn(kotlin.experimental.ExperimentalTypeInference::class)
 @OverloadResolutionByLambdaReturnType
 @kotlin.internal.InlineOnly
-public inline fun <K, V, R : Comparable<R>> Map<out K, V>.maxOfOrNull(selector: (Map.Entry<K, V>) -> R): R? {
-    val iterator = this.entries.iterator()
-    if (!iterator.hasNext()) return null
-    var maxValue = selector(iterator.next())
-    while (iterator.hasNext()) {
-        val value = selector(iterator.next())
-        if (maxValue < value) maxValue = value
-    }
-    return maxValue
-}
+public inline fun <K, V, R : Comparable<R>> Map<out K, V>.maxOfOrNull(selector: (Map.Entry<K, V>) -> R): R? =
+    (entries as Iterable<Map.Entry<K, V>>).maxOfOrNull<Map.Entry<K, V>, R>(selector)
 
 @SinceKotlin("1.4")
 @OptIn(kotlin.experimental.ExperimentalTypeInference::class)
@@ -316,18 +300,8 @@ public inline fun <K, V> Map<out K, V>.minOf(selector: (Map.Entry<K, V>) -> Floa
 @kotlin.internal.InlineOnly
 public inline fun <K, V, R : Comparable<R>> Map<out K, V>.minOf(
     selector: (Map.Entry<K, V>) -> R
-): R {
-    val iterator = this.entries.iterator()
-    if (!iterator.hasNext()) throw NoSuchElementException()
-    val firstEntry = iterator.next()
-    if (!iterator.hasNext()) return selector(firstEntry)
-    var minValue = selector(firstEntry)
-    do {
-        val value = selector(iterator.next())
-        if (minValue > value) minValue = value
-    } while (iterator.hasNext())
-    return minValue
-}
+): R =
+    (entries as Iterable<Map.Entry<K, V>>).minOf<Map.Entry<K, V>, R>(selector)
 
 @SinceKotlin("1.4")
 @OptIn(kotlin.experimental.ExperimentalTypeInference::class)
@@ -385,18 +359,8 @@ public inline fun <K, V> Map<out K, V>.minOfOrNull(selector: (Map.Entry<K, V>) -
 @kotlin.internal.InlineOnly
 public inline fun <K, V, R : Comparable<R>> Map<out K, V>.minOfOrNull(
     selector: (Map.Entry<K, V>) -> R
-): R? {
-    val iterator = this.entries.iterator()
-    if (!iterator.hasNext()) return null
-    val firstEntry = iterator.next()
-    if (!iterator.hasNext()) return selector(firstEntry)
-    var minValue = selector(firstEntry)
-    do {
-        val value = selector(iterator.next())
-        if (minValue > value) minValue = value
-    } while (iterator.hasNext())
-    return minValue
-}
+): R? =
+    (entries as Iterable<Map.Entry<K, V>>).minOfOrNull<Map.Entry<K, V>, R>(selector)
 
 @Suppress("UNCHECKED_CAST")
 public inline operator fun <K, V> Map<out K, V>.plus(pair: Pair<K, V>): Map<K, V> {
