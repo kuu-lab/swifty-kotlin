@@ -621,6 +621,8 @@ fun main() {
     caseJavaClassAssignabilityBooleanType()
     println("[collection_copy_constructor_delegation]")
     caseCollectionCopyConstructorDelegation()
+    println("[java_uri_raw_component_path_boundaries]")
+    caseURIRawComponentAndPathBoundaries()
     println("[artifact_java_illegal_argument_alias]")
     caseArtifactJavaIllegalArgumentAlias()
     println("[message_digest_is_equal]")
@@ -654,6 +656,20 @@ private fun caseArtifactJavaIllegalArgumentAlias() {
 
     try { require(false) { "bad argument" } }
     catch (e: IllegalArgumentException) { println(e.message) }
+}
+
+private fun caseURIRawComponentAndPathBoundaries() {
+    for (text in listOf("http://h/a/b?x=1#f", "mailto:x@y", "/p?q#f", "a/b", "#only", "//h")) {
+        val uri = java.net.URI(text)
+        println("${uri.rawPath}|${uri.rawQuery}|${uri.rawSchemeSpecificPart}|${uri.rawFragment}")
+    }
+    val base = java.net.URI("http://h/a/b?x=1")
+    println(base.resolve("c?d#e"))
+    println(base.resolve("#f"))
+    println(java.net.URI("http://h/a/").relativize(java.net.URI("http://h/a/c?d")))
+    println(java.net.URI("http", "h", "/p", "q", "f"))
+    println(java.net.URI(null, null, "a", "", null))
+    println(java.net.URI("http", "h", "", null, null))
 }
 
 private class FailBoundComparator : Comparator<Int> {
