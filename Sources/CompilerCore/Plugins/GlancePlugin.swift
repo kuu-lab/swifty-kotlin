@@ -17,3 +17,11 @@ enum GlanceJVMCapabilities {
         requiredProbes: [.classFile(name: facadeName, requiresKotlinMetadata: true)]
     )
 }
+
+struct GlancePlugin: CompilerPlugin {
+    let id = "androidx.glance"
+    var jvmClasspathCapabilities: [JVMClasspathCapability] { [GlanceJVMCapabilities.facade] }
+    var jvmClasspathExposureRules: [JVMClasspathExposureRule] {
+        [JVMClasspathExposureRule(methodProbe: GlanceJVMCapabilities.reifiedMethod, requiresKotlinMetadata: true)]
+    }
+}

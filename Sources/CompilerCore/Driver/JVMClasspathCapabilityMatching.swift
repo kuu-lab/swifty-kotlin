@@ -13,6 +13,16 @@ extension JVMClasspathIndex {
         }
     }
 
+    /// Apply only the declared framework exclusions, preserving their order.
+    func isExcludedByFrameworkClasspathRules(_ method: JVMForeignMethod) -> Bool {
+        JVMFrameworkClasspathExposureRules.ordered.contains { rule in
+            if rule.requiresKotlinMetadata, classes[method.owner]?.hasKotlinMetadata != true {
+                return false
+            }
+            return Self.matchesClasspathCapabilityMethod(method, probe: rule.methodProbe)
+        }
+    }
+
     /// Match a class already retrieved from the exposed view using its lookup key.
     static func matchesClasspathCapabilityClass(
         _ info: JVMClassInfo, name: String, probe: JVMClasspathCapabilityProbe

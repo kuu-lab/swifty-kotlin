@@ -19,3 +19,11 @@ enum WorkManagerJVMCapabilities {
         ]
     )
 }
+
+struct WorkManagerPlugin: CompilerPlugin {
+    let id = "androidx.work"
+    var jvmClasspathCapabilities: [JVMClasspathCapability] { [WorkManagerJVMCapabilities.reifiedBuilder] }
+    var jvmClasspathExposureRules: [JVMClasspathExposureRule] {
+        [JVMClasspathExposureRule(methodProbe: WorkManagerJVMCapabilities.reifiedMethod, requiresKotlinMetadata: true)]
+    }
+}

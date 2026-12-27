@@ -756,7 +756,7 @@ final class JVMClasspathIndex {
            JVMAndroidXActivityViewModel.isEntry(owner: method.owner, name: method.name, descriptor: method.descriptor) {
             return false
         }
-        if isReifiedGlanceAction(method) || isReifiedWorkBuilder(method) { return false }
+        if isExcludedByFrameworkClasspathRules(method) { return false }
         // Reified ContextService and Hilt entry shapes are reserved only
         // for Kotlin-origin classfiles, as in the classfile access planner.
         if classes[method.owner]?.hasKotlinMetadata == true {
