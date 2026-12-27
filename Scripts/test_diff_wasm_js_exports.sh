@@ -88,3 +88,71 @@ DIFF_BACKEND=native expect_fail 'No cases selected' bash "$SCRIPT_DIR/diff_kotli
 DIFF_BACKEND=wasm expect_fail 'No cases selected' bash "$SCRIPT_DIR/diff_kotlinc.sh" "$fixture"
 [[ "$(wc -l < "$tmp/compiler.log")" == "$before" ]]
 echo "PASS fail-closed preflight and unchanged Native/WASI case selection"
+
+# Directory discovery matches the other backends' find -type f: only
+# regular .kt entries, never symlink targets or blocking special files.
+cases="$tmp/discovered"
+mkdir "$cases"
+cp "$fixture" "$cases/z-real.kt"
+ln -s "$fixture" "$cases/a-link.kt"
+before_compiler="$(wc -l < "$tmp/compiler.log")"
+before_stock="$(wc -l < "$tmp/stock.log")"
+DIFF_KSWIFTC_FLAGS=-O0 run_js "$cases" > "$tmp/directory.log"
+grep -q 'total=1 failed=0 passed=1' "$tmp/directory.log" || {
+    cat "$tmp/directory.log"
+    echo 'FAIL directory selected a non-regular fixture' >&2
+    exit 1
+}
+[[ "$(wc -l < "$tmp/compiler.log")" -eq $((before_compiler + 1)) ]]
+[[ "$(wc -l < "$tmp/stock.log")" -eq $((before_stock + 1)) ]]
+# A broken link is not a source and the FIFO must never be opened, even
+# when its name sorts before valid fixtures. Bound the whole witness.
+ln -s "$tmp/missing-target.kt" "$cases/b-broken.kt"
+mkfifo "$cases/0-fifo.kt"
+cp "$fixture" "$cases/c-real.kt"
+timeout_bin="$(command -v timeout || command -v gtimeout)"
+DIFF_BACKEND=wasm-js DIFF_KSWIFTC_FLAGS=-O0 "$timeout_bin" 15 \
+    bash "$SCRIPT_DIR/diff_kotlinc.sh" "$cases" > "$tmp/directory.log"
+grep -q 'total=2 failed=0 passed=2' "$tmp/directory.log"
+python3 - "$tmp/directory.log" "$cases" <<'PYDISC'
+import sys
+from pathlib import Path
+log, cases = map(Path, sys.argv[1:])
+lines = [line for line in log.read_text().splitlines() if line.startswith("PASS ")]
+assert [line.split(" (JS export", 1)[0] for line in lines] == [
+    f"PASS {cases.resolve() / 'c-real.kt'}", f"PASS {cases.resolve() / 'z-real.kt'}"
+], lines
+PYDISC
+# Explicit file targets remain valid even when selected via a symlink.
+DIFF_KSWIFTC_FLAGS=-O0 run_js "$cases/a-link.kt" > "$tmp/direct.log"
+grep -q 'total=1 failed=0 passed=1' "$tmp/direct.log"
+# An empty regular-file selection must fail before compilers.
+mkdir "$tmp/special-only"
+ln -s "$fixture" "$tmp/special-only/link.kt"
+mkfifo "$tmp/special-only/fifo.kt"
+before="$(wc -l < "$tmp/compiler.log")"
+expect_fail 'No DIFF_WASM_JS_EXPORT cases selected' env DIFF_BACKEND=wasm-js \
+    "$timeout_bin" 15 bash "$SCRIPT_DIR/diff_kotlinc.sh" "$tmp/special-only"
+[[ "$(wc -l < "$tmp/compiler.log")" == "$before" ]]
+# A stat failure for a discovered path is not a nonregular entry to skip.
+python3 -B - "$SCRIPT_DIR" "$cases" <<'PYSTAT'
+from pathlib import Path
+from unittest.mock import patch
+import sys
+sys.path.insert(0, sys.argv[1])
+from diff_wasm_js_exports import select_cases
+target = Path(sys.argv[2])
+real_lstat = Path.lstat
+def failed_lstat(path):
+    if path == target / "c-real.kt":
+        raise OSError("injected fixture stat failure")
+    return real_lstat(path)
+with patch.object(Path, "lstat", failed_lstat):
+    try:
+        select_cases(target)
+    except OSError as error:
+        assert str(error) == "injected fixture stat failure"
+    else:
+        raise AssertionError("fixture stat failure was ignored")
+PYSTAT
+echo 'PASS directory regular-file selection, bounded FIFO, explicit file and stat error controls'
