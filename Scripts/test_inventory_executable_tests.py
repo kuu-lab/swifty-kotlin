@@ -131,6 +131,44 @@ class InventoryTests(unittest.TestCase):
     def rows(self, report):
         return {row["method"]: row for row in report["records"] if row["path"] == ROOT}
 
+    def test_raw_string_search_uses_first_exact_closing_delimiter(self):
+        class ObservedSource(str):
+            close_checks = 0
+            close_searches = []
+
+            def startswith(self, prefix, *args):
+                if prefix.endswith("#"):
+                    self.close_checks += 1
+                return super().startswith(prefix, *args)
+
+            def find(self, needle, *args):
+                if needle.endswith("#"):
+                    self.close_searches.append(needle)
+                return super().find(needle, *args)
+
+        body = ("π🚋 " + chr(92) + chr(34) + " # / * " + chr(10)) * 1000
+        for hashes in ("#", "##", "####"):
+            for quote in ('"', '"""'):
+                opening = hashes + quote
+                close = quote + hashes
+                # Short hash runs and partial quote delimiters cannot close.
+                content = body.replace(quote, "") + "\n" + quote + hashes[:-1]
+                literal = opening + content + close
+                # One extra hash is outside the first matching delimiter.
+                for suffix in ("# tail", ""):
+                    source = ObservedSource("prefix " + literal + suffix)
+                    source.close_searches = []
+                    expected = "prefix " + "".join("\n" if c == "\n" else " " for c in literal) + suffix
+                    self.assertEqual(swift_mask(source), expected)
+                    self.assertEqual(source.close_checks, 0)
+                    self.assertEqual(source.close_searches, [close])
+                incomplete = opening + content
+                source = ObservedSource(incomplete)
+                source.close_searches = []
+                self.assertEqual(swift_mask(source), "".join("\n" if c == "\n" else " " for c in incomplete))
+                self.assertEqual(source.close_searches, [close])
+                self.assertEqual(source.close_checks, 0)
+
     def test_quote_mask_preserves_original_offsets(self):
         from inventory_executable_tests import swift_mask
 

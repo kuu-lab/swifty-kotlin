@@ -121,6 +121,11 @@ def swift_mask(source):
             hashes, quote = match.group(1) or "", match.group(2)
             close = quote + hashes
             i += len(match[0])
+            if hashes:
+                end = source.find(close, i)
+                i = n if end < 0 else end + len(close)
+                blank(start, i)
+                continue
             while i < n:
                 if source.startswith(close, i):
                     i += len(close)
