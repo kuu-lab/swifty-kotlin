@@ -1,12 +1,58 @@
 import Foundation
 
+/// Logical RuntimeValue slot bytes in live storage originally created for a
+/// RuntimeObjectBox. This is not malloc capacity, Swift object overhead, GC
+/// registration accounting or process RSS. Plain array storage is excluded.
+private final class RuntimeObjectSlotStorageAccounting: @unchecked Sendable {
+    private let lock = NSLock()
+    private var liveBytes: UInt64 = 0
+
+    func replace(oldBytes: UInt64, newBytes: UInt64) {
+        guard oldBytes != newBytes else { return }
+        lock.lock()
+        defer { lock.unlock() }
+        precondition(oldBytes <= liveBytes, "Object slot storage accounting underflow")
+        let (total, overflow) = (liveBytes - oldBytes).addingReportingOverflow(newBytes)
+        precondition(!overflow, "Object slot storage accounting overflow")
+        liveBytes = total
+    }
+
+    func snapshot() -> UInt64 {
+        lock.lock()
+        defer { lock.unlock() }
+        return liveBytes
+    }
+}
+
+private let runtimeObjectSlotStorageAccounting = RuntimeObjectSlotStorageAccounting()
+
+private func runtimeObjectSlotStorageByteCount(_ count: Int) -> UInt64 {
+    precondition(count >= 0, "Object slot count must be nonnegative")
+    let (bytes, overflow) = UInt64(count).multipliedReportingOverflow(by: UInt64(MemoryLayout<RuntimeValue>.stride))
+    precondition(!overflow, "Object slot storage byte count exhausted")
+    return bytes
+}
+
+func runtimeLiveObjectSlotStorageBytes() -> UInt64 {
+    runtimeObjectSlotStorageAccounting.snapshot()
+}
+
 class RuntimeArrayBox {
     private final class Storage {
         // Every write holds viewLock (see storePrimitiveIfUntracked).
         @exclusivity(unchecked) var values: [RuntimeValue]
         var componentType: Int?
         var nativeBytes: UnsafeMutableBufferPointer<UInt8>?
-        deinit { nativeBytes?.deallocate() }
+        // nil means plain array storage. Views share this Storage, so a
+        // charge belongs to the storage's ARC lifetime, not each handle.
+        private var objectSlotBytes: UInt64? = nil
+
+        deinit {
+            if let objectSlotBytes {
+                runtimeObjectSlotStorageAccounting.replace(oldBytes: objectSlotBytes, newBytes: 0)
+            }
+            nativeBytes?.deallocate()
+        }
         func pullBytes() {
             guard let bytes = nativeBytes else { return }
             for i in values.indices { values[i] = RuntimeValue(raw: Int(Int8(bitPattern: bytes[i]))) }
@@ -19,8 +65,25 @@ class RuntimeArrayBox {
         var viewHandles: [Int64: Int] = [:]
         let viewLock = NSLock()
 
-        init(length: Int) {
+        init(length: Int, tracksObjectSlots: Bool) {
             values = Array(repeating: RuntimeValue(raw: 0), count: max(0, length))
+            if tracksObjectSlots {
+                let bytes = runtimeObjectSlotStorageByteCount(values.count)
+                objectSlotBytes = bytes
+                runtimeObjectSlotStorageAccounting.replace(oldBytes: 0, newBytes: bytes)
+            }
+        }
+
+        // The caller holds viewLock. Element mutation cannot change the
+        // count; only whole-array replacement updates the logical charge.
+        // The accounting lock never acquires viewLock or gcLock in return.
+        func replaceValues(_ newValues: [RuntimeValue]) {
+            values = newValues
+            if let oldBytes = objectSlotBytes {
+                let newBytes = runtimeObjectSlotStorageByteCount(values.count)
+                runtimeObjectSlotStorageAccounting.replace(oldBytes: oldBytes, newBytes: newBytes)
+                objectSlotBytes = newBytes
+            }
         }
     }
 
@@ -108,7 +171,7 @@ class RuntimeArrayBox {
         }
         set {
             mutateObjectFields {
-                storage.values = newValue
+                storage.replaceValues(newValue)
                 storage.pushBytes()
             }
         }
@@ -124,7 +187,7 @@ class RuntimeArrayBox {
         }
         set {
             mutateObjectFields {
-                storage.values = newValue.map { RuntimeValue(raw: $0) }
+                storage.replaceValues(newValue.map { RuntimeValue(raw: $0) })
                 storage.pushBytes()
             }
         }
@@ -273,7 +336,11 @@ class RuntimeArrayBox {
     }
 
     init(length: Int) {
-        storage = Storage(length: length)
+        storage = Storage(length: length, tracksObjectSlots: false)
+    }
+
+    fileprivate init(length: Int, tracksObjectSlots: Bool) {
+        storage = Storage(length: length, tracksObjectSlots: tracksObjectSlots)
     }
 
     private init(sharingStorageOf array: RuntimeArrayBox) {
@@ -348,7 +415,7 @@ final class RuntimeObjectBox: RuntimeArrayBox {
 
     init(length: Int, classID: Int64) {
         self.classID = classID
-        super.init(length: length)
+        super.init(length: length, tracksObjectSlots: true)
     }
 }
 

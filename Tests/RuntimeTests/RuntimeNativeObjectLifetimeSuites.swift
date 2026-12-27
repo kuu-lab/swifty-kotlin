@@ -7,6 +7,66 @@ import Testing
 /// ABI-005 (idempotent kk_unpin_object).
 @Suite(.runtimeIsolation(.gcOnly))
 struct RuntimeNativeABIEdgeCaseTests {
+    @Test func objectSlotStorageCountsResizesAndSharedViewsOnlyOnce() {
+        let stride = UInt64(MemoryLayout<RuntimeValue>.stride)
+        let baseline = runtimeLiveObjectSlotStorageBytes()
+        do {
+            let array = RuntimeArrayBox(length: 3)
+            array.elements = [1, 2, 3, 4]
+            #expect(runtimeLiveObjectSlotStorageBytes() == baseline)
+            withExtendedLifetime(array) {}
+        }
+
+        var object: RuntimeObjectBox? = RuntimeObjectBox(length: 2, classID: 0x24163)
+        #expect(runtimeLiveObjectSlotStorageBytes() == baseline + 2 * stride)
+        object?.values = [RuntimeValue(raw: 1), RuntimeValue(raw: 2), RuntimeValue(raw: 3)]
+        #expect(runtimeLiveObjectSlotStorageBytes() == baseline + 3 * stride)
+        object?.elements = [1]
+        #expect(runtimeLiveObjectSlotStorageBytes() == baseline + stride)
+
+        let raw = registerRuntimeObject(object!)
+        let alias = object!.primitiveView(rawValue: raw, sourceTypeID: 0x24163, targetTypeID: 0x24164)
+        #expect(runtimeLiveObjectSlotStorageBytes() == baseline + stride)
+        #expect(kk_object_release(raw) == 1)
+        object = nil
+        // The plain RuntimeArrayBox view shares and retains object storage.
+        #expect(runtimeLiveObjectSlotStorageBytes() == baseline + stride)
+        runtimeArrayBox(from: alias)?.elements = [1, 2, 3, 4]
+        #expect(runtimeLiveObjectSlotStorageBytes() == baseline + 4 * stride)
+        #expect(kk_object_release(alias) == 1)
+        #expect(runtimeLiveObjectSlotStorageBytes() == baseline)
+    }
+
+    @Test func managedAndRetainedObjectSlotStorageFollowTheirActualLifetimes() {
+        kk_gc_collect()
+        let stride = UInt64(MemoryLayout<RuntimeValue>.stride)
+        let baseline = runtimeLiveObjectSlotStorageBytes()
+        let managed = kk_object_new(5, 0x24163)
+        let retained = kk_value_class_box(7, 0x24164)
+        #expect(runtimeLiveObjectSlotStorageBytes() == baseline + 8 * stride)
+
+        // Reset clears raw GC records and roots but preserves these registered
+        // ARC boxes. Accounting must not blindly reset the live storage count.
+        #expect(kk_runtime_reset_gc())
+        #expect(runtimeLiveObjectSlotStorageBytes() == baseline + 8 * stride)
+        kk_gc_collect()
+        #expect(!runtimeStorage.withGCLock { $0.objectPointers.contains(UInt(bitPattern: managed)) })
+        #expect(runtimeStorage.withGCLock { $0.objectPointers.contains(UInt(bitPattern: retained)) })
+        #expect(runtimeLiveObjectSlotStorageBytes() == baseline + 3 * stride)
+
+        #expect(kk_object_release(retained) == 1)
+        #expect(runtimeLiveObjectSlotStorageBytes() == baseline)
+
+        // Explicit registration release can leave a strong Swift owner alive;
+        // count allocation lifetime, not just membership in objectPointers.
+        var local: RuntimeObjectBox? = RuntimeObjectBox(length: 4, classID: 0x24165)
+        let raw = registerRuntimeObject(local!)
+        #expect(kk_object_release(raw) == 1)
+        #expect(runtimeLiveObjectSlotStorageBytes() == baseline + 4 * stride)
+        local = nil
+        #expect(runtimeLiveObjectSlotStorageBytes() == baseline)
+    }
+
     @Test func testObjectBoxInitialDefaultsAreIndependent() {
         let first = RuntimeObjectBox(length: 2, classID: 41)
         let second = RuntimeObjectBox(length: 1, classID: 42)
