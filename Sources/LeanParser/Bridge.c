@@ -968,8 +968,8 @@ uint64_t kswiftk_lean_parser_tailrec(const uint64_t *input, size_t input_count,
 
 size_t kswiftk_lean_parser_method_descriptor(const uint8_t *input, size_t length, size_t *ends) {
     if (!prepare_thread()) return SIZE_MAX;
-    lean_object *bytes = lean_alloc_sarray(1, length, length);
-    if (length) memcpy(lean_sarray_cptr(bytes), input, length);
+    lean_object *bytes = kswiftk_lean_bridge_copy_bytes(input, length);
+    if (bytes == NULL) return SIZE_MAX;
     lean_object *result = kswiftk_lean_method_descriptor_ends(bytes);
     size_t count = lean_array_size(result);
     if (count <= length) {
