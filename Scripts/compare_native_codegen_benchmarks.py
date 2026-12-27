@@ -71,8 +71,21 @@ def read_phases(path):
     return rows
 
 
+def _unique_receipt_object(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"duplicate Native producer receipt key: {key!r}")
+        result[key] = value
+    return result
+
+
+def decode_receipt(data):
+    return json.loads(data, object_pairs_hook=_unique_receipt_object)
+
+
 def load(path, parallel):
-    receipt = json.loads(path.read_text())
+    receipt = decode_receipt(path.read_text())
     check(type(receipt["schema"]) is int and receipt["schema"] == 1
           and receipt["mode"] == "stdlib-producer"
           and receipt["success"] is True and type(receipt["exit_code"]) is int and receipt["exit_code"] == 0

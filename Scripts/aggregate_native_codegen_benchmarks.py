@@ -10,7 +10,7 @@ import statistics
 import sys
 
 sys.dont_write_bytecode = True
-from compare_native_codegen_benchmarks import check, compare
+from compare_native_codegen_benchmarks import check, compare, decode_receipt
 
 
 CONTROL_KEYS = ("provenance", "host", "profile", "target", "jobs", "opt",
@@ -29,7 +29,7 @@ def input_snapshot(path):
     path = path.resolve(strict=True)
     stderr = path.parent / "stderr.log"
     raw = path.read_bytes()
-    receipt = json.loads(raw)
+    receipt = decode_receipt(raw)
     return path, receipt, {
         "receipt_sha256": hashlib.sha256(raw).hexdigest(),
         "stderr_sha256": file_digest(stderr),
