@@ -198,6 +198,17 @@ struct LexerPrefixMatchingTests {
     }
 
     @Test
+    func dollarRunsUseByteOffsetsWithoutAdvancingTheLexer() {
+        let source = Data("é$$$x$$".utf8)
+        let lexer = KotlinLexer(file: FileID(rawValue: 0), source: source, interner: StringInterner(), diagnostics: DiagnosticEngine())
+        for (position, expected) in [(-1, 0), (0, 0), (1, 0), (2, 3), (3, 2), (4, 1), (5, 0), (6, 2), (7, 1), (8, 0), (9, 0)] {
+            #expect(lexer.countConsecutiveDollars(at: position) == expected)
+            #expect(lexer.offset == 0)
+        }
+        #expect(lexer.diagnostics.diagnostics.isEmpty)
+    }
+
+    @Test
     func prefixComparisonHandlesUTF8AndEndOfInput() {
         let source = "xé🙂//"
         let lexer = KotlinLexer(

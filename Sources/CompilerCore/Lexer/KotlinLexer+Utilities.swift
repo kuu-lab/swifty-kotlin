@@ -104,12 +104,9 @@ extension KotlinLexer {
     }
 
     func countConsecutiveDollars(at position: Int) -> Int {
-        var count = 0
-        var cursor = position
-        while cursor < byteCount(), byte(at: cursor) == 0x24 {
-            count += 1
-            cursor += 1
+        bytes.withUnsafeBytes { (buffer: UnsafeRawBufferPointer) in
+            guard position >= 0, position < buffer.count else { return 0 }
+            return buffer[position...].prefix { $0 == 0x24 }.count
         }
-        return count
     }
 }
