@@ -299,9 +299,11 @@ extension KotlinLexer {
                         pendingTrivia = trivia
                         break
                     }
+                    let beforeScan = offset
                     let scanned = scanNextTokens(leadingTrivia: trivia)
                     if scanned.isEmpty {
                         if stoppedForUnavailableScanner { return nil }
+                        if offset > beforeScan { continue }
                         diagnostics.error(
                             "KSWIFTK-LEX-0001",
                             "Invalid character in template expression.",
@@ -463,9 +465,11 @@ extension KotlinLexer {
                 continue
             }
 
+            let beforeScan = offset
             let scanned = scanNextTokens(leadingTrivia: leadingTrivia)
             if stoppedForUnavailableScanner { break }
             if scanned.isEmpty {
+                if offset > beforeScan { continue }
                 diagnostics.error(
                     "KSWIFTK-LEX-0001",
                     "Invalid character in template expression.",

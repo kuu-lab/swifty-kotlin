@@ -118,6 +118,29 @@ struct UnicodeByteScanLeanTests {
         #expect(stringShortEscape.diagnostics[0].primaryRange?.end.offset == 6)
     }
 
+    @Test(arguments: [0, 8])
+    func templateRecoveryDoesNotSkipByteAfterUnknownCharacter(depth: Int) {
+        for (unknownCount, hasName) in [(0, true), (1, true), (1, false), (2, true)] {
+            let prefix = Array(repeating: UInt8(0x5C), count: unknownCount)
+            let lexer = makeLexer(Data(prefix + (hasName ? [0x61] : []) + [0x7D, 0x78]))
+            lexer.templateExpressionNestingDepth = depth
+            let result = lexer.scanTemplateExpression()
+            let close = unknownCount + (hasName ? 1 : 0)
+            let expectedKinds: [TokenKind] = hasName ? [.identifier(lexer.interner.intern("a"))] : []
+            #expect(result.tokens.map(\.kind) == expectedKinds)
+            if hasName {
+                #expect(result.tokens.first?.range == lexer.makeRange(start: unknownCount, end: close))
+            }
+            #expect(result.closeRange == lexer.makeRange(start: close, end: close + 1))
+            #expect(lexer.offset == close + 1)
+            #expect(lexer.lexAll().map(\.kind) == [.identifier(lexer.interner.intern("x")), .eof])
+            let diagnostics = lexer.diagnostics.diagnostics
+            #expect(diagnostics.map(\.code) == Array(repeating: "KSWIFTK-LEX-0001", count: unknownCount))
+            #expect(diagnostics.map { $0.primaryRange?.start.offset } == (0 ..< unknownCount).map(Optional.some))
+            #expect(diagnostics.map { $0.primaryRange?.end.offset } == (1 ..< unknownCount + 1).map(Optional.some))
+        }
+    }
+
     @Test
     func hotPathTimingsIncludeByteSliceAndResultConversions() {
         let iterations = 20_000
