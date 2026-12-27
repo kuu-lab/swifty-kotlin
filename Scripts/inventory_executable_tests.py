@@ -53,8 +53,8 @@ def tree(repo, commit):
     return files
 
 
-def read_blobs(repo, oids):
-    """Read exact blobs in one Git subprocess, never the mutable checkout."""
+def read_blobs(repo, oids, *, retain=None):
+    """Read and validate exact blobs; optionally retain only needed decoded text."""
     distinct = sorted(set(oids))
     if not distinct:
         return {}
@@ -68,7 +68,7 @@ def read_blobs(repo, oids):
         request.seek(0)
         with subprocess.Popen(command, stdin=request, stdout=subprocess.PIPE) as process:
             try:
-                result = read_blob_stream(process.stdout, distinct)
+                result = read_blob_stream(process.stdout, distinct, retain=retain)
             except (ValueError, OverflowError):
                 # Keep Git's nonzero exit precedence over malformed output,
                 # draining in bounded chunks without retaining the remainder.
@@ -84,7 +84,7 @@ def read_blobs(repo, oids):
             return result
 
 
-def read_blob_stream(stream, distinct):
+def read_blob_stream(stream, distinct, *, retain=None):
     result = {}
     for oid in distinct:
         # A full SHA-1/SHA-256, object kind, and decimal size fit comfortably
@@ -104,9 +104,12 @@ def read_blob_stream(stream, distinct):
             if not chunk:
                 break
             payload.extend(chunk)
-        result[oid] = payload.decode("utf-8")
+        text = payload.decode("utf-8")
         if len(payload) != size or stream.read(1) != b"\n":
             raise ValueError("malformed Git blob response")
+        # Retention is decided only after the complete blob was validated.
+        if retain is None or retain(oid, text):
+            result[oid] = text
     if stream.read(1):
         raise ValueError("trailing Git blob response")
     return result
@@ -340,11 +343,15 @@ def record(commit, path, source, name, start, end, markers, lookup, source_file_
     return row
 
 
-def audit_file(commit, path, source, lookup):
+def has_raw_marker(source):
     # Masking only preserves characters or replaces them with spaces; it
     # cannot create a contiguous marker name. Check substrings, not word
     # boundaries, which can change during masking.
-    if not any(marker in source for marker in MARKER_NAMES):
+    return any(marker in source for marker in MARKER_NAMES)
+
+
+def audit_file(commit, path, source, lookup):
+    if not has_raw_marker(source):
         return []
     masked = swift_mask(source)
     uses = [(m.start(), m.group()) for m in MARKERS.finditer(masked)]
@@ -455,14 +462,21 @@ def inventory(repo, ref, receipts):
     files = tree(repo, commit)
     swift = sorted(p for p in files if p.startswith("Tests/") and p.endswith(".swift")
                    and not EXCLUDED_DIRS.intersection(PurePosixPath(p).parts[:-1]))
-    read_paths = set(swift)
-    read_paths.update(p for p in files if p.endswith(".kt") and (
-        p.startswith("Tests/SharedFixtures/Kotlin/") or p.startswith("Scripts/diff_cases/")))
-    blobs = read_blobs(repo, [files[p] for p in read_paths])
+    kotlin = {p for p in files if p.endswith(".kt") and (
+        p.startswith("Tests/SharedFixtures/Kotlin/") or p.startswith("Scripts/diff_cases/"))}
+    read_paths = set(swift) | kotlin
+    kotlin_oids = {files[p] for p in kotlin}
+    # Still request and validate every exact blob. Keep all Kotlin identities,
+    # including any shared with marker-free Swift, for later receipt/fixture
+    # lookup. Marker-free Swift cannot yield inventory records.
+    blobs = read_blobs(repo, [files[p] for p in read_paths],
+                       retain=lambda oid, text: oid in kotlin_oids or has_raw_marker(text))
     lookup = lambda p: blobs.get(files.get(p))
     rows = []
     for path in swift:
-        rows.extend(audit_file(commit, path, lookup(path), lookup))
+        source = lookup(path)
+        if source is not None:
+            rows.extend(audit_file(commit, path, source, lookup))
     rows.sort(key=lambda row: (row["path"], row["line"], row["method"] or "", row["id"]))
     indexed = {}
     for receipt in receipts:
