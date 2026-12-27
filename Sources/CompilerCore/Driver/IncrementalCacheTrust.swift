@@ -34,6 +34,12 @@ enum IncrementalCacheTrust {
     static let integrityKeyName = "incremental-cache.key"
 
     private static let supportedIndexVersion = 1
+    // Resource policy, not a format change: oversized metadata is a cache
+    // miss. Normal keys are generated at 32 bytes; allow legacy keys up to
+    // 64 KiB (without truncation or replacement). The index budget applies
+    // to encoded JSON bytes, not decoder working memory.
+    static let maximumIntegrityKeyBytes = 64 * 1024
+    static let maximumIntegrityIndexBytes = 16 * 1024 * 1024
 
     private struct IntegrityIndex: Codable {
         struct Entry: Codable {
@@ -169,7 +175,11 @@ enum IncrementalCacheTrust {
     // The explicit key also permits isolated, disposable authentication
     // fixtures without reading or altering the real user's integrity key.
     static func readIntegrityIndex(cachePath: String, key: Data) -> [String: String]? {
-        guard let data = readContainedRegularFile(cachePath: cachePath, relativePath: integrityIndexName),
+        guard let data = readContainedRegularFile(
+                  cachePath: cachePath,
+                  relativePath: integrityIndexName,
+                  maximumBytes: maximumIntegrityIndexBytes
+              ),
               let index = try? JSONDecoder().decode(IntegrityIndex.self, from: data),
               index.version == supportedIndexVersion,
               secureCompare(index.mac, mac(for: index.entries, key: key))
@@ -197,8 +207,15 @@ enum IncrementalCacheTrust {
         return writeIntegrityIndex(in: rootFD, key: key)
     }
 
-    static func writeIntegrityIndex(in rootFD: Int32, key: Data) -> [String: String]? {
-        guard isPrivateCacheRoot(rootFD), var entries = collectIntegrityEntries(in: rootFD) else { return nil }
+    static func writeIntegrityIndex(
+        in rootFD: Int32,
+        key: Data,
+        maximumIndexBytes: Int = IncrementalCacheTrust.maximumIntegrityIndexBytes
+    ) -> [String: String]? {
+        guard maximumIndexBytes >= 0, maximumIndexBytes <= maximumIntegrityIndexBytes,
+              isPrivateCacheRoot(rootFD),
+              var entries = collectIntegrityEntries(in: rootFD, maximumIndexBytes: maximumIndexBytes)
+        else { return nil }
         // Do not publish an ambiguous dictionary (e.g. canonically equivalent
         // Unicode names on a filesystem that distinguishes their byte forms).
         guard Set(entries.map(\.path)).count == entries.count else { return nil }
@@ -210,7 +227,7 @@ enum IncrementalCacheTrust {
         )
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
-        guard let data = try? encoder.encode(index),
+        guard let data = try? encoder.encode(index), data.count <= maximumIndexBytes,
               CacheSecurity.writeAtomicFile(in: rootFD, filename: integrityIndexName, data: data)
         else { return nil }
         return Dictionary(uniqueKeysWithValues: index.entries.map { ($0.path, $0.sha256) })
@@ -251,13 +268,16 @@ enum IncrementalCacheTrust {
     /// Enumerate only beneath the held root descriptor. Explicit DFS frames
     /// avoid recursion on attacker-controlled directory depth and close each
     /// owned subdirectory descriptor either on completion or early failure.
-    private static func collectIntegrityEntries(in rootFD: Int32) -> [IntegrityIndex.Entry]? {
+    private static func collectIntegrityEntries(
+        in rootFD: Int32, maximumIndexBytes: Int
+    ) -> [IntegrityIndex.Entry]? {
         guard let rootNames = entryNames(in: rootFD) else { return nil }
         var stack = [IndexWalkFrame(fd: rootFD, prefix: "", names: rootNames)]
         defer {
             for frame in stack where frame.fd != rootFD { close(frame.fd) }
         }
         var entries: [IntegrityIndex.Entry] = []
+        var minimumEncodedBytes = 0
         while let frame = stack.last {
             if frame.nextIndex == frame.names.count {
                 _ = stack.removeLast()
@@ -295,6 +315,15 @@ enum IncrementalCacheTrust {
                 }
                 stack.append(IndexWalkFrame(fd: fd, prefix: relative + "/", names: names))
             } else {
+                // Each row necessarily contains its UTF-8 path and 64 digest
+                // hex bytes, even before JSON punctuation/escaping. Stop
+                // accumulating rows when that lower bound exceeds the budget.
+                let remaining = maximumIndexBytes - minimumEncodedBytes
+                guard remaining >= 64, relative.utf8.count <= remaining - 64 else {
+                    close(fd)
+                    return nil
+                }
+                minimumEncodedBytes += relative.utf8.count + 64
                 let data = readDescriptor(fd)
                 close(fd)
                 guard let data else { return nil }
@@ -324,7 +353,9 @@ enum IncrementalCacheTrust {
     /// symlinks at every descendant component. Read the same regular file
     /// descriptor whose ownership and mode were validated; no path reopen.
     /// This does not pin later callers' independent path-based restore steps.
-    private static func readContainedRegularFile(cachePath: String, relativePath: String) -> Data? {
+    private static func readContainedRegularFile(
+        cachePath: String, relativePath: String, maximumBytes: Int? = nil
+    ) -> Data? {
         guard !cachePath.utf8.contains(0), !relativePath.utf8.contains(0),
               !relativePath.isEmpty, !relativePath.hasPrefix("/")
         else { return nil }
@@ -362,7 +393,7 @@ enum IncrementalCacheTrust {
               (info.st_mode & mode_t(S_IFMT)) == mode_t(S_IFREG),
               CacheSecurity.isOwnerAndModeSecure(st: info)
         else { return nil }
-        return readDescriptor(fileFD)
+        return readDescriptor(fileFD, maximumBytes: maximumBytes)
     }
 
     static func verifyArtifact(
@@ -495,17 +526,27 @@ enum IncrementalCacheTrust {
         guard fstat(descriptor, &secured) == 0,
               (secured.st_mode & mode_t(S_IFMT)) == mode_t(S_IFREG),
               secured.st_uid == geteuid(), secured.st_mode & 0o077 == 0,
-              let data = readDescriptor(descriptor), data.count >= 32
+              let data = readDescriptor(descriptor, maximumBytes: maximumIntegrityKeyBytes), data.count >= 32
         else { return nil }
         return data
     }
 
-    private static func readDescriptor(_ descriptor: Int32) -> Data? {
+    private static func readDescriptor(_ descriptor: Int32, maximumBytes: Int? = nil) -> Data? {
+        if let maximumBytes {
+            var info = stat()
+            guard maximumBytes >= 0, fstat(descriptor, &info) == 0,
+                  info.st_size >= 0, info.st_size <= off_t(maximumBytes)
+            else { return nil }
+        }
         var buffer = [UInt8](repeating: 0, count: 16 * 1024)
         var data = Data()
         while true {
+            // A final one-byte read distinguishes exact-limit EOF from an
+            // appended byte, including growth after the initial fstat.
+            let remaining = maximumBytes.map { $0 - data.count }
+            let request = remaining.map { max(1, min(buffer.count, $0)) } ?? buffer.count
             let (count, readError) = buffer.withUnsafeMutableBytes { bytes -> (Int, Int32) in
-                let count = read(descriptor, bytes.baseAddress, bytes.count)
+                let count = read(descriptor, bytes.baseAddress, request)
                 return (count, errno)
             }
             if count == 0 { return data }
@@ -513,6 +554,7 @@ enum IncrementalCacheTrust {
                 if readError == EINTR { continue }
                 return nil
             }
+            if let remaining, count > remaining { return nil }
             data.append(contentsOf: buffer.prefix(count))
         }
     }

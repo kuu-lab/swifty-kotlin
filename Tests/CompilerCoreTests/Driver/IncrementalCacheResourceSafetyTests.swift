@@ -240,6 +240,17 @@ struct IncrementalCacheSecurityTests {
         #expect(IncrementalCacheTrust.readIntegrityKey(at: key + "\u{0000}.suffix") == nil)
         try Data(repeating: 0, count: 31).write(to: URL(fileURLWithPath: short))
         #expect(IncrementalCacheTrust.readIntegrityKey(at: short) == nil)
+        let normal = Data(repeating: 0x42, count: 32)
+        try normal.write(to: URL(fileURLWithPath: key))
+        #expect(IncrementalCacheTrust.readIntegrityKey(at: key) == normal)
+        let limit = IncrementalCacheTrust.maximumIntegrityKeyBytes
+        #expect(truncate(key, off_t(limit)) == 0)
+        #expect(IncrementalCacheTrust.readIntegrityKey(at: key)?.count == limit)
+        #expect(truncate(key, off_t(limit + 1)) == 0)
+        #expect(IncrementalCacheTrust.readIntegrityKey(at: key) == nil)
+        #expect(truncate(key, off_t(1 << 30)) == 0)
+        #expect(IncrementalCacheTrust.readIntegrityKey(at: key) == nil)
+        #expect((try fm.attributesOfItem(atPath: key)[.size] as? NSNumber)?.int64Value == 1 << 30)
     }
 
     private func permissions(at path: String) throws -> Int {
@@ -275,6 +286,34 @@ struct IncrementalCacheSecurityTests {
         #expect(IncrementalCacheTrust.readIntegrityIndex(cachePath: root, key: key) == nil)
         #expect(try permissions(at: indexPath) == 0o666)
         try fm.setAttributes([.posixPermissions: NSNumber(value: 0o600)], ofItemAtPath: indexPath)
+        let fd = open(indexPath, O_WRONLY | O_APPEND | O_NOFOLLOW)
+        try #require(fd >= 0)
+        let limit = IncrementalCacheTrust.maximumIntegrityIndexBytes
+        var remaining = limit - index.utf8.count
+        let padding = [UInt8](repeating: 0x20, count: 16 * 1024)
+        while remaining > 0 {
+            let count = min(remaining, padding.count)
+            let written = padding.withUnsafeBytes { write(fd, $0.baseAddress, count) }
+            if written <= 0 { break }
+            remaining -= written
+        }
+        close(fd)
+        try #require(remaining == 0)
+        #expect(IncrementalCacheTrust.readIntegrityIndex(cachePath: root, key: key) == expected)
+        #expect(truncate(indexPath, off_t(limit + 1)) == 0)
+        #expect(IncrementalCacheTrust.readIntegrityIndex(cachePath: root, key: key) == nil)
+        #expect(truncate(indexPath, off_t(1 << 30)) == 0)
+        #expect(IncrementalCacheTrust.readIntegrityIndex(cachePath: root, key: key) == nil)
+        #expect(truncate(indexPath, 10) == 0)
+        #expect(IncrementalCacheTrust.readIntegrityIndex(cachePath: root, key: key) == nil)
+        try Data(index.utf8).write(to: URL(fileURLWithPath: indexPath))
+        #expect(chmod(indexPath, 0o600) == 0)
+        let rootFD = open(root, O_RDONLY | O_DIRECTORY | O_NOFOLLOW)
+        try #require(rootFD >= 0)
+        defer { close(rootFD) }
+        #expect(IncrementalCacheTrust.writeIntegrityIndex(in: rootFD, key: key, maximumIndexBytes: 64) == nil)
+        #expect(IncrementalCacheTrust.writeIntegrityIndex(in: rootFD, key: key, maximumIndexBytes: 128) == nil)
+        #expect(IncrementalCacheTrust.readIntegrityIndex(cachePath: root, key: key) == expected)
         let saved = root + "/valid-index.json"
         try fm.moveItem(atPath: indexPath, toPath: saved)
         try fm.createSymbolicLink(atPath: indexPath, withDestinationPath: saved)
