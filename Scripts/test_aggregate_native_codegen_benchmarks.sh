@@ -110,6 +110,25 @@ for trial, pair in zip(r["trials"], pairs):
         assert trial[label]["stderr_sha256"]==hashlib.sha256((p.parent/"stderr.log").read_bytes()).hexdigest()
 print("PASS exact matched medians, ranges, paired changes, zero denominator count, receipt identities")
 reject("fewer than three", pairs[:2], "at least three")
+# An aggregate must not certify three otherwise matched impossible producer controls.
+originals = {p: p.read_bytes() for pair in pairs for p in pair[1:]}
+for opt, sema, message in (("O999", False, "invalid producer optimization level"),
+                            ("O0", 0, "invalid producer sema_serial"),
+                            ("O0", "false", "invalid producer sema_serial")):
+    for path, raw in originals.items():
+        data = json.loads(raw)
+        data["opt"] = opt
+        data["sema_serial"] = sema
+        data["argv"][2] = "-" + opt
+        if sema:
+            data["argv"][7:7] = ["-Xfrontend", "sema-serial"]
+        path.write_text(json.dumps(data))
+    reject("impossible producer control", expected=message)
+for path, raw in originals.items():
+    path.write_bytes(raw)
+accepted = invoke()
+assert accepted.returncode == 0 and json.loads(accepted.stdout) == r, accepted.stderr
+
 reject("declared nonalternation", [(pairs[0][0], *pairs[0][1:]), (pairs[0][0], *pairs[1][1:]), pairs[2]], "alternating")
 reject("invalid declared order", [("unknown", *pairs[0][1:]),*pairs[1:]],"invalid declared")
 reject("duplicate receipt", [pairs[0],pairs[1],("serial-first",pairs[0][1],pairs[2][2])], "reused receipt")
