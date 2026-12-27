@@ -197,8 +197,7 @@ extension JVMFunctionBuilder {
             instructions.append(.unary(.not, result, result)); return result
         }
         if name == "uppercase" || name == "lowercase" {
-            let locale = try value(.reference("java/util/Locale", nullable: false))
-            instructions.append(.getStatic(JVMField(owner: "java/util/Locale", name: "ROOT", type: locale.type, access: 0x19), locale))
+            let locale = try loadStatic(JVMField(owner: "java/util/Locale", name: "ROOT", type: .reference("java/util/Locale", nullable: false), access: 0x19))
             return try jdkCall("java/lang/String", name == "uppercase" ? "toUpperCase" : "toLowerCase", [locale.type], .string, receiver: source, arguments: [locale])!
         }
         if name == "reversed" {
