@@ -229,7 +229,8 @@ extension KotlinParser {
 
         _ = consumeToken(into: &children, range: &range)
 
-        if case .symbol(.lParen) = stream.peek().kind {
+        let hasSubject = stream.peek().kind == .symbol(.lParen)
+        if hasSubject {
             let subjectGroup = parseBalancedGroup(
                 opening: .lParen, closing: .rParen, allowsWhenSubjectVariable: true
             )
@@ -241,6 +242,15 @@ extension KotlinParser {
             let body = parseWhenBody(inBlock: inBlock)
             children.append(.node(body))
             range.append(arena.node(body).range)
+        } else if !hasSubject {
+            let next = stream.peek()
+            if next.kind == .eof || (inBlock && next.kind == .symbol(.rBrace)) {
+                diagnostics.error(
+                    "KSWIFTK-PARSE-0004",
+                    "Expected '{' to start 'when' body.",
+                    range: next.rangeIfAvailable
+                )
+            }
         }
 
         return arena.appendNode(kind: .whenExpr, range: range.value ?? invalidRange, children)

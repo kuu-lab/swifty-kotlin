@@ -190,6 +190,27 @@ extension ParserControlFlowBoundaryTests {
         #expect(parser.modifierDeclarationLookahead[1] == nil)
     }
 
+    @Test(arguments: [("when", false), ("when }", true), ("when {}", false), ("when (x) {}", false)])
+    func subjectlessWhenRequiresBodyAtBoundary(source: String, inBlock: Bool) {
+        let lexed = lex(source)
+        let parser = KotlinParser(tokens: lexed.tokens, interner: lexed.interner, diagnostics: lexed.diagnostics)
+        let node = parser.parseStatement(inBlock: inBlock)
+        #expect(parser.arena.node(node).kind == .whenExpr)
+        let missing = source == "when" || source == "when }"
+        #expect(parser.stream.peek().kind == (inBlock ? .symbol(.rBrace) : .eof))
+        #expect(parser.diagnostics.diagnostics.map(\.code) == (missing ? ["KSWIFTK-PARSE-0004"] : []))
+        #expect(parser.diagnostics.diagnostics.first?.primaryRange == (missing ? parser.stream.peek().range : nil))
+        if missing { #expect(parser.arena.node(node).range == lexed.tokens[0].range) }
+    }
+    @Test func subjectlessWhenInsideFunctionLeavesOwnerBrace() {
+        let lexed = lex("fun demo() { when }")
+        let parser = KotlinParser(tokens: lexed.tokens, interner: lexed.interner, diagnostics: lexed.diagnostics)
+        _ = parser.parseFile()
+        #expect(parser.stream.atEOF())
+        #expect(parser.diagnostics.diagnostics.map(\.code) == ["KSWIFTK-PARSE-0004"])
+        #expect(parser.diagnostics.diagnostics.first?.primaryRange == lexed.tokens.dropLast().last?.range)
+    }
+
     @Test
     func whenSubjectModifierProbeUsesTheTypeCursor() {
         let subjectStart = 1
