@@ -105,7 +105,7 @@ public class OffsetDateTime private constructor(
 
     public fun minusSeconds(seconds: Long): OffsetDateTime = plusSeconds(-seconds)
 
-    public fun minusNanos(nanos: Long): OffsetDateTime = plusNanos(-nanos)
+    public fun minusNanos(nanos: Long): OffsetDateTime = OffsetDateTime(dateTime.minusNanos(nanos), offset)
 
     public fun minus(period: Period): OffsetDateTime = OffsetDateTime(dateTime.minus(period), offset)
 

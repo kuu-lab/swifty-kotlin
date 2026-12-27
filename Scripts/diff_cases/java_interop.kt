@@ -598,6 +598,8 @@ fun main() {
     println("[sha2_family_message_digest_contract]")
     caseDigestMessageDigestSha2()
 
+    println("[DateTimeMinusNanosExtremes]")
+    caseDateTimeMinusNanosExtremes()
     println("[kuu_2296_java_no_such_element_exception]")
     caseKUU2296JavaNoSuchElementException()
     println("[migrated_java_uuid_to_kotlin_uuid_preserves_both_halves_and_nil]")
@@ -679,4 +681,30 @@ private fun caseCheckedSortedNavigation() {
     for (op in listOf<()->Any?>({set.lower(3)},{map.floorKey(3)},{sv.ceiling(3)},{mv.higherKey(3)})){
         try { println(op()) } catch(e: IllegalStateException){println(e.message)}
     }
+}
+
+private fun printDateTimeMinusNanos(value: java.time.LocalDateTime, amount: Long) {
+    try {
+        println(value.minusNanos(amount).toString())
+    } catch (_: java.time.DateTimeException) {
+        println("date-time range rejection")
+    }
+    val offset = java.time.ZoneOffset.ofTotalSeconds(3_661)
+    try {
+        println(java.time.OffsetDateTime.of(value, offset).minusNanos(amount).toString())
+    } catch (_: java.time.DateTimeException) {
+        println("offset date-time range rejection")
+    }
+}
+
+private fun caseDateTimeMinusNanosExtremes() {
+    val date = java.time.LocalDateTime.of(2024, 2, 29, 0, 0, 0, 1)
+    for (amount in longArrayOf(Long.MIN_VALUE, Long.MAX_VALUE, -1L, 0L, 1L)) {
+        printDateTimeMinusNanos(date, amount)
+    }
+    val minimum = java.time.LocalDateTime.of(-999_999_999, 1, 1, 0, 0, 0, 0)
+    val maximum = java.time.LocalDateTime.of(999_999_999, 12, 31, 23, 59, 59, 999_999_999)
+    printDateTimeMinusNanos(minimum, Long.MIN_VALUE)
+    printDateTimeMinusNanos(minimum, Long.MAX_VALUE)
+    printDateTimeMinusNanos(maximum, Long.MIN_VALUE)
 }

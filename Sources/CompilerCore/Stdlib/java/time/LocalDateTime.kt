@@ -110,7 +110,8 @@ public class LocalDateTime private constructor(
 
     public fun minusSeconds(seconds: Long): LocalDateTime = plusSeconds(-seconds)
 
-    public fun minusNanos(nanos: Long): LocalDateTime = plusNanos(-nanos)
+    public fun minusNanos(nanos: Long): LocalDateTime =
+        if (nanos == Long.MIN_VALUE) plusNanos(Long.MAX_VALUE).plusNanos(1L) else plusNanos(-nanos)
 
     public fun isBefore(other: LocalDateTime): Boolean = compareTo(other) < 0
 
