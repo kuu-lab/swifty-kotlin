@@ -58,7 +58,6 @@ extension CoroutineLoweringPass {
             }
             let transition = SuspendTransition(
                 sourceInstructionIndex: tailInstruction.sourceIndex,
-                callResultExpr: callInfo.result,
                 suspendingInstructionCallInfo: callInfo
             )
             transitionsByResumeLabel[nextResumeLabel] = transition
@@ -247,7 +246,7 @@ extension CoroutineLoweringPass {
         // e.g. `a.await() + b.await()` returning wrong value).
         var ownResultBySource: [Int: KIRExprID] = [:]
         for transition in transitionsByResumeLabel.values {
-            if let expr = transition.callResultExpr {
+            if let expr = transition.suspendingInstructionCallInfo.result {
                 ownResultBySource[transition.sourceInstructionIndex] = expr
             }
         }

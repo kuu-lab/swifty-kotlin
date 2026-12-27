@@ -114,6 +114,44 @@ struct AsyncStartModeLoweringTests {
 struct CoroutineReachabilityTests {
 
     @Test
+    func transitionsKeepTheOriginalCallAndExcludeOnlyItsOwnResultFromSpills() throws {
+        let interner = StringInterner()
+        let callee = interner.intern("suspendFixture")
+        let arena = KIRArena()
+        let firstResult = arena.appendTemporary()
+        let thrown = arena.appendTemporary()
+        let receiver = arena.appendTemporary()
+        let direct = KIRInstruction.call(
+            callee: callee, arguments: [], result: firstResult, canThrow: true, thrownResult: thrown
+        )
+        let virtual = KIRInstruction.virtualCall(
+            callee: callee, receiver: receiver, arguments: [], result: nil,
+            canThrow: false, dispatch: .vtable(slot: 0)
+        )
+        let body: [KIRInstruction] = [direct, virtual, .returnValue(firstResult)]
+        let module = KIRModule(files: [], arena: arena)
+        let plan = CoroutineLoweringPass().analyzeSuspendLoweringPlan(
+            originalBody: body, module: module, suspendFunctionSymbols: [],
+            suspendFunctionNames: [callee], runtimeSuspendCallNames: []
+        )
+        let transitions = plan.transitionsByResumeLabel.values.sorted {
+            $0.sourceInstructionIndex < $1.sourceInstructionIndex
+        }
+        #expect(transitions.map(\.sourceInstructionIndex) == [0, 1])
+        #expect(transitions.map { $0.suspendingInstructionCallInfo.originalInstruction } == [direct, virtual])
+        let first = try #require(transitions.first?.suspendingInstructionCallInfo)
+        let last = try #require(transitions.last?.suspendingInstructionCallInfo)
+        #expect(first.result == firstResult)
+        #expect(first.thrownResult == thrown)
+        #expect(!first.isVirtual && last.isVirtual)
+        #expect(last.result == nil && last.thrownResult == nil)
+        let firstSpills = try #require(plan.spillPlan.exprsByTransitionSource[0])
+        let lastSpills = try #require(plan.spillPlan.exprsByTransitionSource[1])
+        #expect(!firstSpills.contains(firstResult))
+        #expect(lastSpills.contains(firstResult))
+    }
+
+    @Test
     func resumeLabelsFollowSourceOrderAndSkipUnreachableBlocks() {
         let callee = StringInterner().intern("suspendPoint")
         let suspendPoint = KIRInstruction.call(callee: callee, arguments: [], result: nil, canThrow: false)
