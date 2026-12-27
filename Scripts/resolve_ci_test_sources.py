@@ -120,10 +120,13 @@ def swift_tokens(source: str):
                 # Escapes using the matching raw-string delimiter cannot terminate
                 # the literal. Ignore string contents for declaration detection.
                 while (end := source.find(close, pos)) >= 0:
-                    preceding = source[pos:end]
-                    if preceding.endswith(escape):
-                        escaped = preceding[: -len(escape)]
-                        backslashes = len(escaped) - len(escaped.rstrip("\\"))
+                    if source.endswith(escape, pos, end):
+                        backslashes = 0
+                        if not hashes:
+                            cursor = end - len(escape) - 1
+                            while cursor >= pos and source[cursor] == "\\":
+                                backslashes += 1
+                                cursor -= 1
                         if hashes or backslashes % 2 == 0:
                             pos = end + 1
                             continue
