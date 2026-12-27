@@ -201,6 +201,21 @@ struct ConstantCollectorTests {
             val plainDouble: Double = -0.0
             val plainLong: Long = 5L
             val anyString: Any = "hi"
+            private const val fileLocalConstant = 13
+            class Outer {
+                val outerMember = 21
+                class NestedClass { val nestedClassMember = 22 }
+                object NestedObject { const val nestedObjectMember = 23 }
+            }
+            object Root {
+                const val objectMember = 24
+                class InnerClass { val innerClassMember = 25 }
+                object InnerObject { const val innerObjectMember = 26; var mutableMember = 27 }
+            }
+            """,
+            """
+            package negzero
+            private val fileLocalConstant = 37
             """,
         ]
         let ctx = try semaContext(from: sources, includeStdlib: false)
@@ -227,6 +242,17 @@ struct ConstantCollectorTests {
         #expect(mapping[try propertySymbol("plainDouble")] == .doubleLiteral(-0.0))
         #expect(mapping[try propertySymbol("plainLong")] == .longLiteral(5))
         #expect(mapping[try propertySymbol("anyString")] == .stringLiteral(ctx.interner.intern("hi")))
+        for (name, value) in [("outerMember", 21), ("nestedClassMember", 22), ("nestedObjectMember", 23),
+                              ("objectMember", 24), ("innerClassMember", 25), ("innerObjectMember", 26)] {
+            #expect(mapping[try propertySymbol(name)] == .intLiteral(Int64(value)))
+        }
+        #expect(mapping[try propertySymbol("mutableMember")] == nil)
+        let fileLocals = sema.symbols.lookupByShortName(ctx.interner.intern("fileLocalConstant"))
+            .filter { sema.symbols.symbol($0)?.kind == .property }
+        #expect(fileLocals.count == 2)
+        let fileValues = fileLocals.compactMap { mapping[$0] }
+        #expect(fileValues.contains(.intLiteral(13)))
+        #expect(fileValues.contains(.intLiteral(37)))
     }
 
     @Test func testNonLiteralInitializerNotCollected() throws {
