@@ -99,6 +99,23 @@ extension CallTypeChecker {
 
         var companionReceiverType: TypeID?
 
+        func collectShapedExtensionCandidates(
+            on receiverType: TypeID, matching callShapeMatches: @escaping (SymbolID) -> Bool
+        ) -> [SymbolID] {
+            collectExtensionCallCandidates(
+                named: request.calleeName,
+                memberLookupType: receiverType,
+                isSuperCall: isSuperCall,
+                supertypeSymbols: supertypeSymbols,
+                ctx: request.ctx,
+                locals: locals,
+                sema: request.sema,
+                interner: request.interner,
+                callShapeMatches: callShapeMatches,
+                requiresInfix: request.ast.arena.isInfixCall(request.id)
+            )
+        }
+
         var allCandidates: [SymbolID]
         if isClassNameReceiver {
             let companions = classNameCompanionSymbols(
@@ -800,17 +817,8 @@ extension CallTypeChecker {
                         candidate, request: request, argumentTypes: argTypes, receiverType: memberLookupType
                     )
                 }
-                let scopedExtensionCandidates = collectExtensionCallCandidates(
-                    named: request.calleeName,
-                    memberLookupType: memberLookupType,
-                    isSuperCall: isSuperCall,
-                    supertypeSymbols: supertypeSymbols,
-                    ctx: request.ctx,
-                    locals: locals,
-                    sema: request.sema,
-                    interner: request.interner,
-                    callShapeMatches: isPotentialExtensionReplacement,
-                    requiresInfix: request.ast.arena.isInfixCall(request.id)
+                let scopedExtensionCandidates = collectShapedExtensionCandidates(
+                    on: memberLookupType, matching: isPotentialExtensionReplacement
                 )
                 let applicableScopedCandidates = scopedExtensionCandidates.filter(isPotentialExtensionReplacement)
                 return applicableScopedCandidates.isEmpty ? memberCandidates : applicableScopedCandidates
@@ -845,43 +853,21 @@ extension CallTypeChecker {
                     typeAliasConstructor = aliasConstructors.typeAliasConstructor
                 } else {
                     if let callableReferenceFunctionType {
-                        allCandidates = collectExtensionCallCandidates(
-                            named: request.calleeName,
-                            memberLookupType: callableReferenceFunctionType,
-                            isSuperCall: isSuperCall,
-                            supertypeSymbols: supertypeSymbols,
-                            ctx: request.ctx,
-                            locals: locals,
-                            sema: request.sema,
-                            interner: request.interner,
-                            callShapeMatches: {
-                                self.extensionCandidateMatchesCallShape(
-                                    $0, request: request, argumentTypes: argTypes,
-                                    receiverType: callableReferenceFunctionType
-                                )
-                            },
-                            requiresInfix: request.ast.arena.isInfixCall(request.id)
-                        )
+                        allCandidates = collectShapedExtensionCandidates(on: callableReferenceFunctionType) {
+                            self.extensionCandidateMatchesCallShape(
+                                $0, request: request, argumentTypes: argTypes,
+                                receiverType: callableReferenceFunctionType
+                            )
+                        }
                     } else {
                         allCandidates = []
                     }
                     if allCandidates.isEmpty {
-                        allCandidates = collectExtensionCallCandidates(
-                            named: request.calleeName,
-                            memberLookupType: memberLookupType,
-                            isSuperCall: isSuperCall,
-                            supertypeSymbols: supertypeSymbols,
-                            ctx: request.ctx,
-                            locals: locals,
-                            sema: request.sema,
-                            interner: request.interner,
-                            callShapeMatches: {
-                                self.extensionCandidateMatchesCallShape(
-                                    $0, request: request, argumentTypes: argTypes, receiverType: memberLookupType
-                                )
-                            },
-                            requiresInfix: request.ast.arena.isInfixCall(request.id)
-                        )
+                        allCandidates = collectShapedExtensionCandidates(on: memberLookupType) {
+                            self.extensionCandidateMatchesCallShape(
+                                $0, request: request, argumentTypes: argTypes, receiverType: memberLookupType
+                            )
+                        }
                     }
                 }
             }
