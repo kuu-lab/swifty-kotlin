@@ -6,6 +6,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import zlib
 from unittest.mock import patch
 from pathlib import Path
 
@@ -137,12 +138,81 @@ class InventoryTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             read_blobs(str(self.repo), [oids[0], "0" * 40])
 
+    def test_content_oid_matches_real_git_in_both_object_formats(self):
+        for object_format in ("sha1", "sha256"):
+            with self.subTest(object_format=object_format), tempfile.TemporaryDirectory() as owned:
+                repo = Path(owned)
+                def git(*args):
+                    return subprocess.check_output(["git", "-C", str(repo), *args])
+                git("init", "-q", "--object-format=" + object_format)
+                marker_free = "Tests/CompilerCoreTests/Ordinary.swift"
+                originals = {ROOT: SWIFT, FIXTURE: KOTLIN, DESTINATION: KOTLIN,
+                             marker_free: "// ordinary source without wrappers\n"}
+                for name, text in originals.items():
+                    path = repo / name
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    path.write_text(text, encoding="utf-8")
+                git("add", ".")
+                git("-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+                    "commit", "-qm", "owned fixture")
+                pin = git("rev-parse", "HEAD").decode().strip()
+                before = inventory(str(repo), pin, [])
+                literal = next(row for row in before["records"]
+                               if row["path"] == ROOT and row["method"] == "literal")
+                self.assertEqual(literal["status"], "needs-receipt")
+
+                for name, corrupt in ((ROOT, SWIFT.replace("42", "43")),
+                                      (marker_free, originals[marker_free].replace("ordinary", "tampered"))):
+                    original = originals[name].encode("utf-8")
+                    data = corrupt.encode("utf-8")
+                    self.assertNotEqual(data, original)
+                    self.assertEqual(len(data), len(original))
+                    oid = git("rev-parse", "HEAD:" + name).decode().strip()
+                    self.assertEqual(read_blobs(str(repo), [oid]), {oid: originals[name]})
+                    obj = repo / ".git" / "objects" / oid[:2] / oid[2:]
+                    self.assertTrue(obj.is_file())
+                    # The owned loose object is normally read-only. Replace
+                    # only its fixture pathname with a corrupt compressed
+                    # blob under the original OID; never touch a caller repo.
+                    replacement = obj.with_name("test-replacement")
+                    replacement.write_bytes(zlib.compress(
+                        f"blob {len(data)}\0".encode("ascii") + data))
+                    replacement.replace(obj)
+                    # Current Git cat-file trusts this loose object pathname.
+                    # Future Git versions may reject it themselves; either
+                    # way the inventory must never return the corrupt data.
+                    batch = subprocess.run(
+                        ["git", "-C", str(repo), "cat-file", "--batch"],
+                        input=(oid + "\n").encode("ascii"), capture_output=True)
+                    wrong_blob = f"{oid} blob {len(data)}\n".encode("ascii") + data + b"\n"
+                    if batch.returncode:
+                        rejected = lambda: self.assertRaises(subprocess.CalledProcessError)
+                    elif batch.stdout == wrong_blob:
+                        rejected = lambda: self.assertRaisesRegex(
+                            ValueError, "Git blob content does not match requested OID")
+                    else:
+                        # A batch reader may report a per-object error with
+                        # process exit zero. The audit must still fail closed.
+                        rejected = lambda: self.assertRaises(ValueError)
+                    with rejected():
+                        read_blobs(str(repo), [oid])
+                    with patch("inventory_executable_tests.has_raw_marker") as retain:
+                        with rejected():
+                            read_blobs(str(repo), [oid], retain=lambda _oid, text: retain(text))
+                        retain.assert_not_called()
+                    self.assertEqual((repo / name).read_bytes(), original)
+                with self.assertRaises((ValueError, subprocess.CalledProcessError)):
+                    inventory(str(repo), pin, [])
+
     def test_read_blobs_reaps_and_drains_malformed_producer(self):
-        oid = "a" * 40
+        oid = subprocess.check_output(["git", "-C", str(self.repo), "hash-object", "--stdin"],
+                                      input=b"abc").decode().strip()
         header = (oid + " blob ").encode()
         good = header + b"3\nabc\n"
         cases = [
             (good, 0, None, False),
+            (header + b"3\nxyz\n", 0, ValueError, False),
+            (header + b"3\nxyz\n", 7, subprocess.CalledProcessError, True),
             (b"", 0, ValueError, False),
             ((oid + " missing\n").encode(), 0, ValueError, False),
             (b"b" * 40 + b" blob 0\n\n", 0, ValueError, False),
