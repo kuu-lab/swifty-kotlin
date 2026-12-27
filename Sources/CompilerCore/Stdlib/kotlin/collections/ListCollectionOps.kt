@@ -41,7 +41,7 @@ public operator fun <T> Iterable<T>.plus(elements: Sequence<T>): List<T> {
 }
 
 public operator fun <T> Iterable<T>.minus(element: T): List<T> {
-    val result = mutableListOf<T>()
+    val result = ArrayList<T>(collectionSizeOrDefault(10))
     var removed = false
     for (item in this) {
         if (!removed && __valuesEqual(item, element)) {
