@@ -47,6 +47,41 @@ struct TypeCheckDelegateCoverageTests {
     }
 
     @Test
+    func resolvedCollectionElementTypeDoesNotDependOnReceiverSyntax() {
+        let fixture = makeTypeCheckFixture()
+        let ctx = fixture.makeInferenceContext()
+        let types = fixture.types
+        let range = makeRange()
+        let name = fixture.astArena.appendExpr(.nameRef(fixture.interner.intern("receiver"), range))
+        let call = fixture.astArena.appendExpr(.call(callee: name, typeArgs: [], args: [], range: range))
+        let absent = ExprID(rawValue: .max)
+
+        let fqName = ["kotlin", "collections", "List"].map(fixture.interner.intern)
+        let list = fixture.symbols.define(
+            kind: .interface, name: fqName[2], fqName: fqName,
+            declSite: nil, visibility: .public
+        )
+        let concrete = types.make(.classType(ClassType(
+            classSymbol: list, args: [.out(types.stringType)]
+        )))
+        let star = types.make(.classType(ClassType(classSymbol: list, args: [.star])))
+        let cases: [(TypeID, TypeID)] = [
+            (concrete, types.stringType),
+            (types.makeNullable(concrete), types.stringType),
+            (star, types.anyType),
+            (types.intType, types.anyType),
+        ]
+        for receiver in [name, call, absent] {
+            for (type, expected) in cases {
+                #expect(fixture.driver.callChecker.resolvedCollectionElementType(
+                    receiverID: receiver, receiverType: type, sema: fixture.sema,
+                    interner: fixture.interner, ctx: ctx
+                ) == expected)
+            }
+        }
+    }
+
+    @Test
     func testInferIndexedCompoundAssignResolvesOperatorGetPath() {
         let fixture = makeTypeCheckFixture()
         let ctx = fixture.makeInferenceContext()
