@@ -631,6 +631,88 @@ extension NativeEmitter.FunctionEmissionContext {
         // object address and report a missing itable entry.
         var lookupReceiver = virtualCallArguments.first ?? resolveValue(receiver)
 
+        typealias ErasedCastInputs = (
+            slot: LLVMCAPIBindings.LLVMValueRef,
+            function: NativeEmitter.LLVMFunction,
+            token: LLVMCAPIBindings.LLVMValueRef,
+            thrownBlock: LLVMCAPIBindings.LLVMBasicBlockRef,
+            continuationBlock: LLVMCAPIBindings.LLVMBasicBlockRef
+        )
+
+        func prepareErasedCast(nominalTypeID: Int64, prefix: String, continuation: String) -> ErasedCastInputs? {
+            guard let checkSlot = stringAggregateBridge.buildEntrySlot(name: "\(prefix)_thrown_\(instructionIndex)"),
+                  let castFunction = declareExternalFunction(
+                      named: "kk_op_cast",
+                      argumentCount: 2,
+                      appendThrownChannel: true
+                  ),
+                  let tokenValue = bindings.constInt(
+                      int64Type,
+                      value: UInt64(bitPattern: erasedBoundaryCheckcastToken(nominalTypeID: nominalTypeID))
+                  ),
+                  let thrownBlock = bindings.appendBasicBlock(
+                      context: context,
+                      function: llvmFunction.value,
+                      name: "\(prefix)_throw_\(instructionIndex)"
+                  ),
+                  let continuationBlock = bindings.appendBasicBlock(
+                      context: context,
+                      function: llvmFunction.value,
+                      name: "\(continuation)_\(instructionIndex)"
+                  )
+            else {
+                return nil
+            }
+            return (checkSlot, castFunction, tokenValue, thrownBlock, continuationBlock)
+        }
+
+        func emitErasedCastCall(
+            _ inputs: ErasedCastInputs, receiver: LLVMCAPIBindings.LLVMValueRef, name: String
+        ) -> LLVMCAPIBindings.LLVMValueRef? {
+            _ = bindings.buildStore(builder, value: zeroValue, pointer: inputs.slot)
+            return bindings.buildCall(
+                builder,
+                functionType: inputs.function.type,
+                callee: inputs.function.value,
+                arguments: [receiver, inputs.token, inputs.slot],
+                name: "\(name)_\(instructionIndex)"
+            )
+        }
+
+        func emitErasedCastThrownBranch(_ inputs: ErasedCastInputs, prefix: String) -> Bool {
+            guard let thrownValue = bindings.buildLoad(
+                builder,
+                type: int64Type,
+                pointer: inputs.slot,
+                name: "\(prefix)_thrown_val_\(instructionIndex)"
+            ),
+                let isThrown = buildThrownSlotCondition(
+                    from: thrownValue,
+                    name: "\(prefix)_is_thrown_\(instructionIndex)"
+                )
+            else {
+                return false
+            }
+            _ = bindings.buildCondBr(
+                builder,
+                condition: isThrown,
+                thenBlock: inputs.thrownBlock,
+                elseBlock: inputs.continuationBlock
+            )
+            bindings.positionBuilder(builder, at: inputs.thrownBlock)
+            currentBlock = inputs.thrownBlock
+            emitVirtualDispatchThrownEdge(
+                thrownValue,
+                thrownSlotPointer: thrownSlotPointer,
+                thrownResult: thrownResult,
+                mergeBlock: mergeBlock,
+                suffix: "\(prefix)_\(instructionIndex)"
+            )
+            bindings.positionBuilder(builder, at: inputs.continuationBlock)
+            currentBlock = inputs.continuationBlock
+            return true
+        }
+
         // KUU-3786: a member invoked on a non-reified type-parameter
         // receiver goes through the parameter's erasure. When that erasure
         // does not already cover the member's declaring class (e.g.
@@ -644,65 +726,13 @@ extension NativeEmitter.FunctionEmissionContext {
                memberSymbol: normalizedSymbol,
                receiverExpr: receiver
            ),
-           let checkSlot = stringAggregateBridge.buildEntrySlot(name: "vcast_thrown_\(instructionIndex)"),
-           let castFunction = declareExternalFunction(
-               named: "kk_op_cast",
-               argumentCount: 2,
-               appendThrownChannel: true
-           ),
-           let tokenValue = bindings.constInt(
-               int64Type,
-               value: UInt64(bitPattern: erasedBoundaryCheckcastToken(nominalTypeID: boundaryTypeID))
-           ),
-           let thrownBlock = bindings.appendBasicBlock(
-               context: context,
-               function: llvmFunction.value,
-               name: "vcast_throw_\(instructionIndex)"
-           ),
-           let checkedBlock = bindings.appendBasicBlock(
-               context: context,
-               function: llvmFunction.value,
-               name: "vcast_ok_\(instructionIndex)"
-           )
+           let inputs = prepareErasedCast(nominalTypeID: boundaryTypeID, prefix: "vcast", continuation: "vcast_ok")
         {
-            _ = bindings.buildStore(builder, value: zeroValue, pointer: checkSlot)
-            guard let checkedReceiver = bindings.buildCall(
-                builder,
-                functionType: castFunction.type,
-                callee: castFunction.value,
-                arguments: [lookupReceiver, tokenValue, checkSlot],
-                name: "vcast_receiver_\(instructionIndex)"
-            ),
-                let thrownValue = bindings.buildLoad(
-                    builder,
-                    type: int64Type,
-                    pointer: checkSlot,
-                    name: "vcast_thrown_val_\(instructionIndex)"
-                ),
-                let isThrown = buildThrownSlotCondition(
-                    from: thrownValue,
-                    name: "vcast_is_thrown_\(instructionIndex)"
-                )
+            guard let checkedReceiver = emitErasedCastCall(inputs, receiver: lookupReceiver, name: "vcast_receiver"),
+                  emitErasedCastThrownBranch(inputs, prefix: "vcast")
             else {
                 return
             }
-            _ = bindings.buildCondBr(
-                builder,
-                condition: isThrown,
-                thenBlock: thrownBlock,
-                elseBlock: checkedBlock
-            )
-            bindings.positionBuilder(builder, at: thrownBlock)
-            currentBlock = thrownBlock
-            emitVirtualDispatchThrownEdge(
-                thrownValue,
-                thrownSlotPointer: thrownSlotPointer,
-                thrownResult: thrownResult,
-                mergeBlock: mergeBlock,
-                suffix: "vcast_\(instructionIndex)"
-            )
-            bindings.positionBuilder(builder, at: checkedBlock)
-            currentBlock = checkedBlock
             lookupReceiver = checkedReceiver
             virtualCallArguments[0] = checkedReceiver
         }
@@ -1026,64 +1056,10 @@ extension NativeEmitter.FunctionEmissionContext {
         // when the object *does* implement the interface, the miss is a
         // genuine registration gap and keeps the original dispatch trap.
         if case let .itableDynamic(interfaceTypeID, _) = dispatch,
-           let checkSlot = stringAggregateBridge.buildEntrySlot(name: "imiss_thrown_\(instructionIndex)"),
-           let castFunction = declareExternalFunction(
-               named: "kk_op_cast",
-               argumentCount: 2,
-               appendThrownChannel: true
-           ),
-           let tokenValue = bindings.constInt(
-               int64Type,
-               value: UInt64(bitPattern: erasedBoundaryCheckcastToken(nominalTypeID: interfaceTypeID))
-           ),
-           let thrownBlock = bindings.appendBasicBlock(
-               context: context,
-               function: llvmFunction.value,
-               name: "imiss_throw_\(instructionIndex)"
-           ),
-           let trapBlock = bindings.appendBasicBlock(
-               context: context,
-               function: llvmFunction.value,
-               name: "imiss_trap_\(instructionIndex)"
-           )
+           let inputs = prepareErasedCast(nominalTypeID: interfaceTypeID, prefix: "imiss", continuation: "imiss_trap")
         {
-            _ = bindings.buildStore(builder, value: zeroValue, pointer: checkSlot)
-            _ = bindings.buildCall(
-                builder,
-                functionType: castFunction.type,
-                callee: castFunction.value,
-                arguments: [lookupReceiver, tokenValue, checkSlot],
-                name: "imiss_cast_\(instructionIndex)"
-            )
-            if let thrownValue = bindings.buildLoad(
-                builder,
-                type: int64Type,
-                pointer: checkSlot,
-                name: "imiss_thrown_val_\(instructionIndex)"
-            ),
-               let isThrown = buildThrownSlotCondition(
-                   from: thrownValue,
-                   name: "imiss_is_thrown_\(instructionIndex)"
-               )
-            {
-                _ = bindings.buildCondBr(
-                    builder,
-                    condition: isThrown,
-                    thenBlock: thrownBlock,
-                    elseBlock: trapBlock
-                )
-                bindings.positionBuilder(builder, at: thrownBlock)
-                currentBlock = thrownBlock
-                emitVirtualDispatchThrownEdge(
-                    thrownValue,
-                    thrownSlotPointer: thrownSlotPointer,
-                    thrownResult: thrownResult,
-                    mergeBlock: mergeBlock,
-                    suffix: "imiss_\(instructionIndex)"
-                )
-                bindings.positionBuilder(builder, at: trapBlock)
-                currentBlock = trapBlock
-            }
+            _ = emitErasedCastCall(inputs, receiver: lookupReceiver, name: "imiss_cast")
+            _ = emitErasedCastThrownBranch(inputs, prefix: "imiss")
         }
         if let trapFn = declareExternalFunction(named: "kk_dispatch_error", argumentCount: 0, appendThrownChannel: false) {
             _ = bindings.buildCall(builder, functionType: trapFn.type, callee: trapFn.value, arguments: [], name: "trap_\(instructionIndex)")
