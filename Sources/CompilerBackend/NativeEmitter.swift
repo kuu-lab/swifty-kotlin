@@ -489,15 +489,7 @@ struct NativeEmitter {
         let built = try withSubPhaseTiming("emit", timer: phaseTimer) {
             try buildModule()
         }
-        defer {
-            bindings.disposeModule(built.module)
-            for partitionContext in built.partitionContexts {
-                bindings.disposeContext(partitionContext)
-            }
-            if built.ownsContext {
-                bindings.disposeContext(built.context)
-            }
-        }
+        defer { disposeBuiltModule(built) }
 
         let triple = targetTripleString()
         try CodegenCriticalSection.withLinuxLLVMProcessLock(target: target) {
@@ -555,15 +547,7 @@ struct NativeEmitter {
         let built = try withSubPhaseTiming("emit", timer: phaseTimer) {
             try buildModule()
         }
-        defer {
-            bindings.disposeModule(built.module)
-            for partitionContext in built.partitionContexts {
-                bindings.disposeContext(partitionContext)
-            }
-            if built.ownsContext {
-                bindings.disposeContext(built.context)
-            }
-        }
+        defer { disposeBuiltModule(built) }
 
         let lockProfile = makeLinuxLLVMProcessLockProfile()
         defer {
@@ -796,12 +780,24 @@ struct NativeEmitter {
         }
     }
 
-    func buildModule() throws -> (
+    typealias BuiltModule = (
         context: LLVMCAPIBindings.LLVMContextRef,
         module: LLVMCAPIBindings.LLVMModuleRef,
         partitionContexts: [LLVMCAPIBindings.LLVMContextRef],
         ownsContext: Bool
-    ) {
+    )
+
+    private func disposeBuiltModule(_ built: BuiltModule) {
+        bindings.disposeModule(built.module)
+        for partitionContext in built.partitionContexts {
+            bindings.disposeContext(partitionContext)
+        }
+        if built.ownsContext {
+            bindings.disposeContext(built.context)
+        }
+    }
+
+    func buildModule() throws -> BuiltModule {
         let usesReusableContext = reusableContext != nil
         guard let context = reusableContext ?? bindings.createContext() else {
             throw LLVMBackendError.nativeEmissionFailed("LLVMContextCreate returned null")
@@ -908,11 +904,12 @@ struct NativeEmitter {
                 )
             }
         } catch {
-            bindings.disposeModule(llvmModule)
-            for partitionContext in partitionContexts {
-                bindings.disposeContext(partitionContext)
-            }
-            if !usesReusableContext { bindings.disposeContext(context) }
+            disposeBuiltModule((
+                context: context,
+                module: llvmModule,
+                partitionContexts: partitionContexts,
+                ownsContext: !usesReusableContext
+            ))
             throw error
         }
 
