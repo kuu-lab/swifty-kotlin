@@ -763,29 +763,18 @@ extension CallLowerer {
             default:
                 continue
             }
-            // Imported bodies can store callbacks in escaping closures. Without
-            // explicit inline-parameter metadata, preserve the function environment.
-            // Ordinary inline callbacks retain their captures,
-            // including lambdas whose suspension comes from a nested inline
-            // call. Boxing them hides the body and its coroutine context.
-            // Imported parameter metadata excludes escaping callbacks.
-            // An imported declaration can retain its inline flag even when
-            // this compilation has no body to splice (for example, a Sema
-            // snapshot that restored the declaration without its inline KIR
-            // descriptor). In that case the runtime call consumes the regular
-            // boxed function-value ABI, so keep the callback's closure env.
+            // The earlier raw-inline gate already continued when
+            // allowsRawInlineArgument was true for this unchanged symbol ref.
+            // Keep the remaining inline-only implementation raw: no ordinary
+            // function entry will be emitted for it. Imported bodies without
+            // available KIR and virtual calls still require the boxed ABI.
             if isInline,
                (!isImported || hasImportedInlineBody),
                !isCallableReference,
                !callDispatchesVirtually,
                case .symbolRef? = arena.expr(arguments[finalArgIndex]),
                let callable = driver.ctx.callableValueInfo(for: arguments[finalArgIndex]),
-               (!isImported || (!callable.hasClosureParam && callable.captureArguments.isEmpty)
-                   || (signature.hasExplicitInlineParameterMetadata && allowsRawInlineArgument)
-                   || arena.function(for: callable.symbol)?.isInlineOnly == true),
-               (!functionType.isSuspend || arena.function(for: callable.symbol)?.isInlineOnly == true),
-               (allowsRawInlineArgument
-                   || arena.function(for: callable.symbol)?.isInlineOnly == true)
+               arena.function(for: callable.symbol)?.isInlineOnly == true
             {
                 continue
             }
