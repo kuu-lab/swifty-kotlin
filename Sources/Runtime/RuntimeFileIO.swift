@@ -142,23 +142,77 @@ private func runtimeDeprecatedTempSuffix(_ raw: Int, default defaultValue: Strin
     runtimeOptionalFileIOStringArgument(raw) ?? defaultValue
 }
 
+// Each user-supplied fragment must be a single path component. A literal
+// dot within a name is fine; a parent-directory segment is not.
+private func runtimeValidateTempNameFragment(_ fragment: String) throws {
+    guard fragment != "..", !fragment.utf8.contains(where: { $0 == 0 || $0 == 47 || $0 == 92 }) else {
+        throw RuntimeThrownHandle(runtimeAllocateIllegalArgumentException(
+            message: "Temporary name prefix and suffix must be path components."
+        ))
+    }
+}
+
+// Internal UUID injection allows deterministic collision tests without exposing a
+// new ABI or requiring a race against a random production filename.
+func runtimeCreateExclusiveTempPath(
+    rootDirectory: String,
+    prefix: String,
+    suffix: String,
+    isDirectory: Bool,
+    makeUUID: () -> UUID = { UUID() }
+) throws -> String {
+    try runtimeValidateTempNameFragment(prefix)
+    try runtimeValidateTempNameFragment(suffix)
+    guard !rootDirectory.utf8.contains(0) else {
+        throw RuntimeThrownHandle(runtimeAllocateFileSystemException(
+            file: rootDirectory, reason: "Invalid temporary root directory."
+        ))
+    }
+
+    var fullPath = rootDirectory
+    for _ in 0..<10 {
+        let name = "\(prefix)\(makeUUID().uuidString)\(suffix)"
+        fullPath = (rootDirectory as NSString).appendingPathComponent(name)
+        let creationError: Int32
+        if isDirectory {
+            let (result, error) = fullPath.withCString {
+                let result = mkdir($0, mode_t(0o700))
+                return (result, errno)
+            }
+            if result == 0 { return fullPath }
+            creationError = error
+        } else {
+            let (descriptor, error) = fullPath.withCString {
+                let descriptor = open($0, O_RDWR | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, mode_t(0o600))
+                return (descriptor, errno)
+            }
+            if descriptor >= 0 {
+                close(descriptor)
+                return fullPath
+            }
+            creationError = error
+        }
+        // Exclusive creation never opens/truncates a collision, including a
+        // symlink. Retry only a collision; all other failures remain throws.
+        if creationError != EEXIST { break }
+    }
+    throw RuntimeThrownHandle(runtimeAllocateFileSystemException(
+        file: fullPath,
+        reason: isDirectory ? "Failed to create the temporary directory." : "Failed to create the temporary file."
+    ))
+}
+
 private func runtimeCreateDeprecatedTempFile(
     prefixRaw: Int,
     suffixRaw: Int,
     directoryRaw: Int
 ) throws -> Int {
-    let prefix = runtimeDeprecatedTempPrefix(prefixRaw)
-    let suffix = runtimeDeprecatedTempSuffix(suffixRaw, default: ".tmp")
-    let rootDirectory = runtimeDeprecatedTempRootDirectory(directoryRaw: directoryRaw)
-    let fileName = "\(prefix)\(UUID().uuidString)\(suffix)"
-    let fullPath = (rootDirectory as NSString).appendingPathComponent(fileName)
-    let created = FileManager.default.createFile(atPath: fullPath, contents: nil)
-    if !created {
-        throw RuntimeThrownHandle(runtimeAllocateFileSystemException(
-            file: fullPath,
-            reason: "Failed to create the temporary file."
-        ))
-    }
+    let fullPath = try runtimeCreateExclusiveTempPath(
+        rootDirectory: runtimeDeprecatedTempRootDirectory(directoryRaw: directoryRaw),
+        prefix: runtimeDeprecatedTempPrefix(prefixRaw),
+        suffix: runtimeDeprecatedTempSuffix(suffixRaw, default: ".tmp"),
+        isDirectory: false
+    )
     return registerRuntimeObject(RuntimeFileBox(fullPath))
 }
 
@@ -167,19 +221,12 @@ private func runtimeCreateDeprecatedTempDirectory(
     suffixRaw: Int,
     directoryRaw: Int
 ) throws -> Int {
-    let prefix = runtimeDeprecatedTempPrefix(prefixRaw)
-    let suffix = runtimeDeprecatedTempSuffix(suffixRaw, default: ".tmp")
-    let rootDirectory = runtimeDeprecatedTempRootDirectory(directoryRaw: directoryRaw)
-    let dirName = "\(prefix)\(UUID().uuidString)\(suffix)"
-    let fullPath = (rootDirectory as NSString).appendingPathComponent(dirName)
-    do {
-        _ = try FileManager.default.createDirectory(atPath: fullPath, withIntermediateDirectories: true)
-    } catch {
-        throw RuntimeThrownHandle(runtimeAllocateFileSystemException(
-            file: fullPath,
-            reason: error.localizedDescription
-        ))
-    }
+    let fullPath = try runtimeCreateExclusiveTempPath(
+        rootDirectory: runtimeDeprecatedTempRootDirectory(directoryRaw: directoryRaw),
+        prefix: runtimeDeprecatedTempPrefix(prefixRaw),
+        suffix: runtimeDeprecatedTempSuffix(suffixRaw, default: ".tmp"),
+        isDirectory: true
+    )
     return registerRuntimeObject(RuntimeFileBox(fullPath))
 }
 
