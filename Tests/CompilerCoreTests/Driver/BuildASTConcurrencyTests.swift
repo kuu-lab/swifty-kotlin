@@ -6,6 +6,28 @@ import Testing
 
 @Suite(.serialized)
 struct BuildASTDeterminismTests {
+    @Test
+    func typedInnermostExpressionScanRetainsTriplesAndTieBreaks() throws {
+        let cases: [([UInt64], UInt64, UInt64?)] = [
+            ([10, 20, 1], 15, 1),
+            ([10, 40, 1, 12, 20, 2], 15, 2),
+            ([10, 20, 1], 25, nil),
+            ([10, 20, 1], 10, 1),
+            ([10, 20, 1], 20, 1),
+            ([10, 20, 5, 10, 20, 3], 15, 3),
+            ([10, 10, 1], 10, 1),
+            ([10, 10, 1], 11, nil),
+            ([10, 20, 1, 30, 40, 2], 15, 1),
+            ([0, 100, 1, 10, 20, 2, 50, 60, 3], 15, 2),
+            ([], 10, nil),
+        ]
+        for (entries, offset, expected) in cases {
+            let scan = try #require(LeanParser.innermostExpr(entries: entries, offset: offset))
+            #expect(scan == expected)
+        }
+        #expect(LeanParser.innermostExpr(entries: [10, 20], offset: 15) == nil)
+    }
+
     private func build(
         paths: [String], jobs: Int,
         cached: IncrementalFrontendState? = nil,
