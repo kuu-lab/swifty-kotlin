@@ -422,7 +422,11 @@ private struct JVMSourceGrammar {
         } else { throw Unsupported() }
     }
     mutating func block() throws {
-        try require(.symbol(.lBrace)); semicolons()
+        try require(.symbol(.lBrace))
+        try statementsToClosingBrace()
+    }
+    mutating func statementsToClosingBrace() throws {
+        semicolons()
         while !take(.symbol(.rBrace)) {
             guard kind != .eof else { throw Unsupported() }
             try statement(); try separator(); semicolons()
@@ -431,8 +435,7 @@ private struct JVMSourceGrammar {
     mutating func body(allowNewlines: Bool = false) throws {
         while kind == .symbol(.at) { try annotation() }
         if kind == .symbol(.lBrace) {
-            var probe = self
-            if probe.scanLambdaSignature() { try lambda() } else { try block() }
+            try lambda()
         } else { try statement(allowNewlines: allowNewlines) }
     }
     mutating func condition() throws {
@@ -462,13 +465,13 @@ private struct JVMSourceGrammar {
                 if take(.symbol(.assign)) || take(.softKeyword(.by)) { try expression() }
                 else if !hasTypeAnnotation { throw Unsupported() }
             }
-        } else if startsClassDeclaration() {
+        } else if kindAfterModifiers() == .keyword(.class) {
             try declaration(member: false)
         } else if kind == .keyword(.fun) {
             let start = index
             do { try anonymousFunction() }
             catch { index = start; try declaration(member: false) }
-        } else if startsFunctionDeclarationAfterModifiers() {
+        } else if kindAfterModifiers() == .keyword(.fun) {
             try declaration(member: false)
         } else if take(.keyword(.while)) {
             try condition(); try body()
@@ -501,17 +504,10 @@ private struct JVMSourceGrammar {
         try name()
         if take(.symbol(.colon)) { try type() }
     }
-    mutating func startsClassDeclaration() -> Bool {
-        let start = index
-        modifiers()
-        let result = kind == .keyword(.class)
-        index = start
-        return result
-    }
-    func startsFunctionDeclarationAfterModifiers() -> Bool {
+    func kindAfterModifiers() -> TokenKind {
         var lookahead = self
         lookahead.modifiers()
-        return lookahead.kind == .keyword(.fun)
+        return lookahead.kind
     }
     func precedence() -> Int? {
         switch kind {
@@ -546,11 +542,7 @@ private struct JVMSourceGrammar {
     }
     mutating func lambda() throws {
         if !scanLambdaSignature() { try require(.symbol(.lBrace)) }
-        semicolons()
-        while !take(.symbol(.rBrace)) {
-            guard kind != .eof else { throw Unsupported() }
-            try statement(); try separator(); semicolons()
-        }
+        try statementsToClosingBrace()
     }
 
     mutating func scanLambdaSignature() -> Bool {
@@ -721,12 +713,9 @@ private struct JVMSourceGrammar {
                     try expression(allowNewlines: true)
                 } while take(.symbol(.comma)) && kind != .symbol(.rBracket)
                 try require(.symbol(.rBracket))
-            } else if take(.symbol(.lParen)) {
+            } else if kind == .symbol(.lParen) {
                 let header = inDelegationHeader; inDelegationHeader = false
-                if !take(.symbol(.rParen)) {
-                    repeat { try argument() } while take(.symbol(.comma)) && kind != .symbol(.rParen)
-                    try require(.symbol(.rParen))
-                }
+                try arguments()
                 inDelegationHeader = header
             } else if startsTrailingLambda() {
                 if kind.isLabelName { index += 2 }
