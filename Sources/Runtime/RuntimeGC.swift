@@ -2159,13 +2159,19 @@ private func appendRuntimeBoxChildrenLocked(
     }
 }
 
+/// Append a nonzero raw address and return its root-count contribution.
+@inline(__always)
+private func appendRootAddress(_ address: UInt, into worklist: inout [UnsafeMutableRawPointer]) -> Int64 {
+    guard let pointer = UnsafeMutableRawPointer(bitPattern: address) else { return 0 }
+    worklist.append(pointer)
+    return 1
+}
+
 func collectRootPointersLocked(state: GCState, threadLocalValues: [UInt: [ObjectIdentifier: Int]], counts: inout RuntimeGCRootSetCounts, into worklist: inout [UnsafeMutableRawPointer]) {
     for (owner, fields) in state.retainedObjectHeapFields
     where state.objectPointers.contains(owner) && !state.managedObjectPointers.contains(owner) {
         for child in fields.values {
-            guard let value = UnsafeMutableRawPointer(bitPattern: child) else { continue }
-            worklist.append(value)
-            counts.stableReferences += 1
+            counts.stableReferences += appendRootAddress(child, into: &worklist)
         }
     }
 
@@ -2175,25 +2181,19 @@ func collectRootPointersLocked(state: GCState, threadLocalValues: [UInt: [Object
     for (storageID, roots) in state.retainedArrayHeapFields
     where roots.storage != nil && externallyOwnedArrayStorage.contains(storageID) {
         for child in roots.fields.values {
-            guard let value = UnsafeMutableRawPointer(bitPattern: child) else { continue }
-            worklist.append(value)
-            counts.stableReferences += 1
+            counts.stableReferences += appendRootAddress(child, into: &worklist)
         }
     }
 
     for roots in state.retainedCoroutineHeapFields.values where roots.storage != nil {
         for child in roots.fields.values {
-            guard let value = UnsafeMutableRawPointer(bitPattern: child) else { continue }
-            worklist.append(value)
-            counts.stableReferences += 1
+            counts.stableReferences += appendRootAddress(child, into: &worklist)
         }
     }
 
     for roots in state.retainedFutureHeapFields.values where roots.storage != nil {
         for child in roots.fields.values {
-            guard let value = UnsafeMutableRawPointer(bitPattern: child) else { continue }
-            worklist.append(value)
-            counts.stableReferences += 1
+            counts.stableReferences += appendRootAddress(child, into: &worklist)
         }
     }
 
@@ -2310,52 +2310,30 @@ func collectRootPointersLocked(state: GCState, threadLocalValues: [UInt: [Object
     }
 
     for pendingRoot in state.pendingGCRoots {
-        guard let ptr = UnsafeMutableRawPointer(bitPattern: pendingRoot) else {
-            continue
-        }
-        worklist.append(ptr)
-        counts.stackReferences += 1
+        counts.stackReferences += appendRootAddress(pendingRoot, into: &worklist)
     }
 
     for root in state.coroutineRoots {
-        guard let ptr = UnsafeMutableRawPointer(bitPattern: root) else {
-            continue
-        }
-        worklist.append(ptr)
-        counts.stackReferences += 1
+        counts.stackReferences += appendRootAddress(root, into: &worklist)
     }
 
     for pinned in state.pinnedObjectCounts.keys {
-        guard let ptr = UnsafeMutableRawPointer(bitPattern: pinned) else {
-            continue
-        }
-        worklist.append(ptr)
-        counts.stableReferences += 1
+        counts.stableReferences += appendRootAddress(pinned, into: &worklist)
     }
 
     for stableRefTarget in state.stableRefCounts.keys {
-        guard let ptr = UnsafeMutableRawPointer(bitPattern: stableRefTarget) else {
-            continue
-        }
-        worklist.append(ptr)
-        counts.stableReferences += 1
+        counts.stableReferences += appendRootAddress(stableRefTarget, into: &worklist)
     }
 
     for threadValues in threadLocalValues.values {
         for raw in threadValues.values {
-            guard let ptr = UnsafeMutableRawPointer(bitPattern: raw) else {
-                continue
-            }
-            worklist.append(ptr)
-            counts.threadLocalReferences += 1
+            counts.threadLocalReferences += appendRootAddress(UInt(bitPattern: raw), into: &worklist)
         }
     }
 
     for threadValues in state.threadLocalGlobalValues.values {
         for raw in threadValues.values {
-            guard let ptr = UnsafeMutableRawPointer(bitPattern: raw) else { continue }
-            worklist.append(ptr)
-            counts.threadLocalReferences += 1
+            counts.threadLocalReferences += appendRootAddress(UInt(bitPattern: raw), into: &worklist)
         }
     }
 }

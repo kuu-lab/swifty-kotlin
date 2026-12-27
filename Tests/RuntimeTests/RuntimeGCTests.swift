@@ -3834,6 +3834,45 @@ struct RuntimeGCTests {
         #expect(lastGCInfoSnapshot()?.epoch == 2)
     }
 
+    @Test func plainRootAddressesKeepPoolOrderAndCountOnlyNonzeroPointers() {
+        let owner = NSObject()
+        let storage = NSObject()
+        let zeroOwner = NSObject()
+        let ownerKey = UInt(bitPattern: Unmanaged.passUnretained(owner).toOpaque())
+        let storageID = ObjectIdentifier(storage)
+        let ownerID = ObjectIdentifier(owner)
+        let zeroID = ObjectIdentifier(zeroOwner)
+        var state = GCState()
+        state.objectPointers.insert(ownerKey)
+        state.retainedObjectHeapFields[ownerKey] = [0: 0, 1: 0x101]
+        state.arrayStorageByOwner[ownerKey] = storageID
+        state.retainedArrayHeapFields[storageID] = RuntimeStorageHeapRoots(storage: storage, fields: [0: 0, 1: 0x102])
+        state.retainedCoroutineHeapFields[storageID] = RuntimeStorageHeapRoots(storage: storage, fields: [0: 0, 1: 0x103])
+        state.retainedFutureHeapFields[storageID] = RuntimeStorageHeapRoots(storage: storage, fields: [0: 0, 1: 0x104])
+        state.pendingGCRoots = [0, 0x105]
+        state.coroutineRoots = [0, 0x106]
+        state.pinnedObjectCounts = [0: 1, 0x107: 1]
+        state.stableRefCounts = [0: 1, 0x108: 1]
+        let threadValues: [UInt: [ObjectIdentifier: Int]] = [1: [ownerID: -7, zeroID: 0]]
+        state.threadLocalGlobalValues[ownerID] = [1: 0, 2: runtimeNullSentinelInt]
+
+        var counts = RuntimeGCRootSetCounts()
+        var worklist: [UnsafeMutableRawPointer] = []
+        withExtendedLifetime((owner, storage, zeroOwner)) {
+            collectRootPointersLocked(state: state, threadLocalValues: threadValues, counts: &counts, into: &worklist)
+        }
+        // Inspect only pointer bits; the synthetic addresses are never dereferenced.
+        var expected: [UInt] = [0x101, 0x102, 0x103, 0x104, 0x105, 0x106, 0x107, 0x108, UInt(bitPattern: -7)]
+        if runtimeNullSentinelInt != 0 {
+            expected.append(UInt(bitPattern: runtimeNullSentinelInt))
+        }
+        #expect(worklist.map { UInt(bitPattern: $0) } == expected)
+        #expect(counts.stableReferences == 6)
+        #expect(counts.stackReferences == 2)
+        #expect(counts.globalReferences == 0)
+        #expect(counts.threadLocalReferences == (runtimeNullSentinelInt == 0 ? 1 : 2))
+    }
+
     @Test func testLastGCInfoCountsRootSetByPool() {
         // The suite already holds the process gate. Clear this extra root store
         // before releasing it; thread-local state has no dispose operation.
