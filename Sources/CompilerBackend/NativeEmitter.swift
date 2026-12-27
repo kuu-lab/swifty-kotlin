@@ -743,6 +743,20 @@ struct NativeEmitter {
         )
     }
 
+    private func setImportedGlobalLinkage(
+        _ llvmGlobal: LLVMCAPIBindings.LLVMValueRef,
+        for symbol: SymbolID, int64Type: LLVMCAPIBindings.LLVMTypeRef
+    ) {
+        if shouldUseWeakImportedGlobalReference(for: symbol) {
+            bindings.setWeakAnyLinkage(llvmGlobal)
+            if let zero = bindings.constInt(int64Type, value: 0) {
+                bindings.setInitializer(llvmGlobal, value: zero)
+            }
+        } else {
+            bindings.setExternalLinkage(llvmGlobal)
+        }
+    }
+
     private func sortedImportedGlobalReferences() -> [(slotName: String, symbol: SymbolID)] {
         importedGlobalReferenceCandidates
             .map { (slotName: stableGlobalSlotName(for: $0), symbol: $0) }
@@ -782,14 +796,7 @@ struct NativeEmitter {
                     bindings.setThreadLocal(llvmGlobal)
                 }
                 if emitDefinitions {
-                    if shouldUseWeakImportedGlobalReference(for: symbol) {
-                        bindings.setWeakAnyLinkage(llvmGlobal)
-                        if let zero = bindings.constInt(int64Type, value: 0) {
-                            bindings.setInitializer(llvmGlobal, value: zero)
-                        }
-                    } else {
-                        bindings.setExternalLinkage(llvmGlobal)
-                    }
+                    setImportedGlobalLinkage(llvmGlobal, for: symbol, int64Type: int64Type)
                 }
                 globalVariables[symbol] = llvmGlobal
             }
@@ -975,14 +982,7 @@ struct NativeEmitter {
                 }
                 if emitDefinitions {
                     if isImported {
-                        if shouldUseWeakImportedGlobalReference(for: global.symbol) {
-                            bindings.setWeakAnyLinkage(llvmGlobal)
-                            if let zero = bindings.constInt(int64Type, value: 0) {
-                                bindings.setInitializer(llvmGlobal, value: zero)
-                            }
-                        } else {
-                            bindings.setExternalLinkage(llvmGlobal)
-                        }
+                        setImportedGlobalLinkage(llvmGlobal, for: global.symbol, int64Type: int64Type)
                     } else {
                         if definitionsUsedOnlyByOtherObjects {
                             bindings.setWeakODRLinkage(llvmGlobal)
@@ -1292,19 +1292,17 @@ struct NativeEmitter {
         bindings.finalizeDIBuilder(diContext.diBuilder)
         bindings.disposeDIBuilder(diContext.diBuilder)
 
-        if let int32Type = bindings.int32Type(context: context),
-           let debugVersionConst = bindings.constInt(int32Type, value: 3),
-           let debugVersionMD = bindings.valueAsMetadata(debugVersionConst)
-        {
-            bindings.addModuleFlag(llvmModule, behavior: 1, key: "Debug Info Version", value: debugVersionMD)
+        func addVersionFlag(_ key: String, version: UInt64) {
+            if let int32Type = bindings.int32Type(context: context),
+               let flagConst = bindings.constInt(int32Type, value: version),
+               let flagMD = bindings.valueAsMetadata(flagConst)
+            {
+                bindings.addModuleFlag(llvmModule, behavior: 1, key: key, value: flagMD)
+            }
         }
 
-        if let int32Type = bindings.int32Type(context: context),
-           let dwarfVersionConst = bindings.constInt(int32Type, value: 5),
-           let dwarfVersionMD = bindings.valueAsMetadata(dwarfVersionConst)
-        {
-            bindings.addModuleFlag(llvmModule, behavior: 1, key: "Dwarf Version", value: dwarfVersionMD)
-        }
+        addVersionFlag("Debug Info Version", version: 3)
+        addVersionFlag("Dwarf Version", version: 5)
     }
 
     func targetTripleString() -> String {
