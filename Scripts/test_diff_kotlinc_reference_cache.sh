@@ -188,3 +188,64 @@ print("wrong" if os.environ.get("FAIL_CANDIDATE") else "stable")
     link.unlink()
     print("PASS external toolchain symlink is ineligible")
 PY
+
+# The combined output cap is shared by all four files. Accepted bytes
+# serialize exactly; an overflow must not create a cache or temporary entry.
+python3 - "$scripts" <<'PYBUDGET'
+import base64, hashlib, json, os, pathlib, sys, tempfile
+from unittest.mock import patch
+sys.path.insert(0,sys.argv[1])
+from diff_oracle_cache import FILES, MAX_OUTPUT_BYTES, put, get
+with tempfile.TemporaryDirectory(prefix="kswiftk-oracle-output-budget.") as tmp:
+    root=pathlib.Path(tmp)
+    case=root/"case";case.mkdir()
+    cache=root/"cache"
+    restored=root/"restored";restored.mkdir()
+    key="a"*64
+    chunk=MAX_OUTPUT_BYTES//4
+    sizes=(chunk,chunk,2*chunk,0)
+    for name,size in zip(FILES,sizes):
+        (case/name).write_bytes(b"x"*size)
+    calls=[]
+    original_open=pathlib.Path.open
+    class Observed:
+        def __init__(self,stream):self.stream=stream
+        def __enter__(self):return self
+        def __exit__(self,*exc):self.stream.close()
+        def read(self,size):
+            calls.append(size)
+            return self.stream.read(size)
+    def observed_open(path,*args,**kwargs):
+        stream=original_open(path,*args,**kwargs)
+        return Observed(stream) if path.parent==case and path.name in FILES else stream
+    with patch.object(pathlib.Path,"open",observed_open):
+        put(cache,key,case)
+    assert calls==[MAX_OUTPUT_BYTES+1,3*chunk+1,2*chunk+1,1],calls
+    expected={"format":1,"key":key,"compile":0,"run":0,"files":{}}
+    for name,size in zip(FILES,sizes):
+        data=b"x"*size
+        expected["files"][name]={"sha256":hashlib.sha256(data).hexdigest(),
+                                "base64":base64.b64encode(data).decode("ascii")}
+    entry=cache/(key+".json")
+    assert entry.read_bytes()==json.dumps(expected,separators=(",",":")).encode("ascii")
+    get(cache,key,restored)
+    assert all((case/name).read_bytes()==(restored/name).read_bytes() for name in FILES)
+    # The sentinel byte alone distinguishes an exact-cap valid entry from
+    # overflow. Never touch an existing valid receipt on any rejected put.
+    (case/FILES[-1]).write_bytes(b"overflow")
+    previous=entry.read_bytes()
+    calls.clear()
+    with patch.object(pathlib.Path,"open",observed_open):
+        try:put(cache,key,case)
+        except ValueError:pass
+        else:raise AssertionError("combined overflow accepted")
+    assert calls==[MAX_OUTPUT_BYTES+1,3*chunk+1,2*chunk+1,1],calls
+    assert entry.read_bytes()==previous
+    absent=root/"absent"
+    try:put(absent,"b"*64,case)
+    except ValueError:pass
+    else:raise AssertionError("combined overflow accepted")
+    assert not absent.exists()
+    assert sorted(p.name for p in cache.iterdir())==[key+".json"]
+print("PASS exact combined cap, bounded sentinel reads, and no publication on overflow")
+PYBUDGET
