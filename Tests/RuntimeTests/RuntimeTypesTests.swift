@@ -23,6 +23,55 @@ struct RuntimeTypesTests {
         #expect(box.value == "こんにちは")
     }
 
+    @Test
+    func rawListIteratorInitializerKeepsTypedValuesAndCallbackDefaults() {
+        let char = registerRuntimeObject(RuntimeCharBox(65))
+        let string = runtimeMakeStringRaw("held")
+        var calls: [String] = []
+        let snapshot = RuntimeListIteratorBox(
+            elements: [char, string, 0],
+            removeAction: { calls.append("remove:\($0)") },
+            setAction: { index, _ in calls.append("set:\(index)") },
+            addAction: { index, _ in calls.append("add:\(index)") },
+            isBackingReadOnly: { calls.append("readonly"); return false },
+            isBackingFixedSize: { calls.append("fixed"); return true },
+            isBackingDirectArrayView: true,
+            currentModCount: { calls.append("modCount"); return 9 },
+            currentValue: { index in calls.append("value:\(index)"); return RuntimeValue(raw: 7) }
+        )
+        #expect(calls == ["modCount"])
+        #expect(snapshot.index == 0)
+        #expect(snapshot.lastReturnedIndex == -1)
+        #expect(snapshot.expectedModCount == 9)
+        #expect(snapshot.supportsRemove)
+        #expect(snapshot.checkedRemoveAction == nil)
+        #expect(snapshot.isBackingDirectArrayView)
+        #expect(snapshot.reflectedClassID == 0 && snapshot.reflectedClassName == nil)
+        #expect(snapshot.values.count == 3)
+        #expect(snapshot.values[0].tag == RuntimeValue.charTag)
+        #expect(snapshot.values[0].payload0 == 65)
+        #expect(snapshot.values[1].legacyRawValue == string)
+        #expect(snapshot.values[2].legacyRawValue == 0)
+
+        #expect(snapshot.isBackingReadOnly?() == false)
+        #expect(snapshot.isBackingFixedSize?() == true)
+        #expect(snapshot.currentValue?(1).legacyRawValue == 7)
+        snapshot.removeAction?(1)
+        snapshot.setAction?(2, RuntimeValue(raw: 8))
+        snapshot.addAction?(0, RuntimeValue(raw: 9))
+        #expect(calls == ["modCount", "readonly", "fixed", "value:1", "remove:1", "set:2", "add:0"])
+
+        let defaulted = RuntimeListIteratorBox(elements: [1])
+        #expect(defaulted.expectedModCount == 0)
+        #expect(!defaulted.supportsRemove)
+        #expect(!defaulted.isBackingDirectArrayView)
+        #expect(defaulted.currentValue == nil)
+        let raw = registerRuntimeObject(defaulted)
+        #expect(kk_list_iterator_hasNext(raw) == 1)
+        #expect(kk_list_iterator_next(raw) == 1)
+        #expect(kk_list_iterator_hasNext(raw) == 0)
+    }
+
     // MARK: - RuntimeValue
 
     @Test

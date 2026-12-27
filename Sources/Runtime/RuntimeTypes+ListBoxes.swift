@@ -584,7 +584,7 @@ final class RuntimeListIteratorBox {
     var reflectedClassID: Int64 = 0
     var reflectedClassName: String? = nil
 
-    init(
+    convenience init(
         elements: [Int],
         removeAction: ((Int) -> Void)? = nil,
         setAction: ((Int, RuntimeValue) -> Void)? = nil,
@@ -595,19 +595,17 @@ final class RuntimeListIteratorBox {
         currentModCount: (() -> Int)? = nil,
         currentValue: ((Int) -> RuntimeValue)? = nil
     ) {
-        values = elements.map(runtimeValueFromCollectionABI)
-        index = 0
-        lastReturnedIndex = -1
-        self.removeAction = removeAction
-        self.checkedRemoveAction = nil
-        self.setAction = setAction
-        self.addAction = addAction
-        self.isBackingReadOnly = isBackingReadOnly
-        self.isBackingFixedSize = isBackingFixedSize
-        self.isBackingDirectArrayView = isBackingDirectArrayView
-        self.currentModCount = currentModCount
-        self.currentValue = currentValue
-        self.expectedModCount = currentModCount?() ?? 0
+        self.init(
+            values: elements.map(runtimeValueFromCollectionABI),
+            removeAction: removeAction,
+            setAction: setAction,
+            addAction: addAction,
+            isBackingReadOnly: isBackingReadOnly,
+            isBackingFixedSize: isBackingFixedSize,
+            isBackingDirectArrayView: isBackingDirectArrayView,
+            currentModCount: currentModCount,
+            currentValue: currentValue
+        )
     }
 
     init(
