@@ -4966,6 +4966,63 @@ private fun caseMapMinByOrNullEmptyMap() {
     val empty = emptyMap<String, Int>()
     val result = empty.minByOrNull { it.value }
     println(result)
+
+    for (mode in 0..3) {
+        for (count in listOf(0, 1, 3)) {
+            for (failure in 0..3) {
+                val trace = StringBuilder()
+                val backing: Map<Int, Int> = when (count) {
+                    0 -> emptyMap()
+                    1 -> mapOf(1 to 2)
+                    else -> linkedMapOf(1 to 2, 2 to 1, 3 to 2)
+                }
+                val base = backing.entries
+                val source: Map<Int, Int> = object : Map<Int, Int> by backing {
+                    override val entries: Set<Map.Entry<Int, Int>> =
+                        object : Set<Map.Entry<Int, Int>> by base {
+                            override fun iterator(): Iterator<Map.Entry<Int, Int>> {
+                                trace.append("I;")
+                                val inner = base.iterator()
+                                var probes = 0
+                                return object : Iterator<Map.Entry<Int, Int>> {
+                                    override fun hasNext(): Boolean {
+                                        trace.append("H;")
+                                        probes += 1
+                                        if ((failure == 1 || failure == 3) && probes == 2)
+                                            throw IllegalStateException("fp value probe")
+                                        return inner.hasNext()
+                                    }
+                                    override fun next(): Map.Entry<Int, Int> {
+                                        trace.append("N;")
+                                        return inner.next()
+                                    }
+                                }
+                            }
+                        }
+                }
+                fun select(item: Map.Entry<Int, Int>): Int {
+                    trace.append("S${item.key};")
+                    if (failure == 2 || failure == 3) throw IllegalStateException("fp value selector")
+                    return item.value
+                }
+                val doubles: (Map.Entry<Int, Int>) -> Double = { select(it).toDouble() }
+                val floats: (Map.Entry<Int, Int>) -> Float = { select(it).toFloat() }
+                try {
+                    when (mode) {
+                        0 -> println(source.minOf(doubles))
+                        1 -> println(source.minOfOrNull(doubles))
+                        2 -> println(source.minOf(floats))
+                        else -> println(source.minOfOrNull(floats))
+                    }
+                } catch (e: NoSuchElementException) {
+                    println("empty fp extrema")
+                } catch (e: IllegalStateException) {
+                    println(e.message)
+                }
+                println(trace.toString())
+            }
+        }
+    }
 }
 
 private fun caseMapMinByOrNullNonEmpty() {
