@@ -717,26 +717,7 @@ public class MessageFormat {
         info: JavaTextNumberLocale,
     ): String {
         val rounded = value.setScale(body.maxFracDigits, RoundingMode.HALF_EVEN)
-        val parts = decimalDigits(rounded)
-        var intPart = parts.intDigits.trimStart('0')
-        if (intPart.isEmpty()) intPart = "0"
-        intPart = intPart.padStart(body.minIntDigits, '0')
-        var fracPart = parts.fracDigits.trimEnd('0')
-        if (fracPart.length < body.minFracDigits) {
-            fracPart = fracPart.padEnd(body.minFracDigits, '0')
-        }
-        if (body.grouping && intPart.length > 3) {
-            intPart = insertGrouping(intPart, info.groupingSeparator)
-        }
-        val prefix = body.prefix.replace("¤", info.currencySymbol)
-        val suffix = body.suffix.replace("¤", info.currencySymbol)
-        val core = StringBuilder()
-        core.append(intPart)
-        if (fracPart.isNotEmpty()) {
-            core.append(info.decimalSeparator)
-            core.append(fracPart)
-        }
-        return prefix + core.toString() + suffix
+        return renderNumberDigits(rounded, body, info, false, 0)
     }
 
     private fun formatScientific(
@@ -759,22 +740,37 @@ public class MessageFormat {
             mantissa = mantissa.movePointLeft(1)
             finalExp++
         }
-        val parts = decimalDigits(mantissa)
+        return renderNumberDigits(mantissa, body, info, true, finalExp)
+    }
+
+    private fun renderNumberDigits(
+        value: BigDecimal,
+        body: NumberPatternBody,
+        info: JavaTextNumberLocale,
+        scientific: Boolean,
+        exponent: Int,
+    ): String {
+        val parts = decimalDigits(value)
         var intPart = parts.intDigits.trimStart('0')
         if (intPart.isEmpty()) intPart = "0"
-        intPart = intPart.padStart(body.minIntDigits.coerceAtLeast(1), '0')
+        val minInt = if (scientific) body.minIntDigits.coerceAtLeast(1) else body.minIntDigits
+        intPart = intPart.padStart(minInt, '0')
         var fracPart = parts.fracDigits.trimEnd('0')
         if (fracPart.length < body.minFracDigits) {
             fracPart = fracPart.padEnd(body.minFracDigits, '0')
         }
+        if (!scientific && body.grouping && intPart.length > 3) {
+            intPart = insertGrouping(intPart, info.groupingSeparator)
+        }
         val prefix = body.prefix.replace("¤", info.currencySymbol)
+        val suffix = if (scientific) "" else body.suffix.replace("¤", info.currencySymbol)
         val core = StringBuilder()
         core.append(intPart)
         if (fracPart.isNotEmpty()) {
             core.append(info.decimalSeparator)
             core.append(fracPart)
         }
-        return prefix + core.toString() + scientificSuffix(finalExp, body, info)
+        return prefix + core.toString() + (if (scientific) scientificSuffix(exponent, body, info) else suffix)
     }
 
     private fun scientificSuffix(exp: Int, body: NumberPatternBody, info: JavaTextNumberLocale): String {
