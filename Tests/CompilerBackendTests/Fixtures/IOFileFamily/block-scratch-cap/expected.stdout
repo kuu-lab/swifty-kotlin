@@ -1,0 +1,10 @@
+-1:512:3:1030:true
+0:512:3:1030:true
+511:512:3:1030:true
+512:512:3:1030:true
+513:513:3:1030:true
+4096:4096:1:1030:true
+16777216:16777216:1:1030:true
+4096:-1:0:0:true
+default:4096
+oversized:IllegalArgumentException
