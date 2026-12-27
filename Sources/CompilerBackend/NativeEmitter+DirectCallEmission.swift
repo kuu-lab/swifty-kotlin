@@ -322,7 +322,7 @@ extension NativeEmitter.FunctionEmissionContext {
         result: KIRExprID?,
         instructionIndex: Int
     ) -> Bool {
-        let builtinResult = lowerBuiltinCall(
+        let builtinResult = emitter.lowerBuiltinCall(
             calleeName: calleeName,
             argumentValues: argumentValues,
             argumentTypes: argumentTypes,
