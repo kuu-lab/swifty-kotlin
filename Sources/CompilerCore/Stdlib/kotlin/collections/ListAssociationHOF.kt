@@ -189,19 +189,16 @@ public fun <T, K, V, M : MutableMap<in K, MutableList<V>>> List<T>.groupByTo(
 }
 
 public inline fun <T> List<T>.onEach(action: (T) -> Unit): List<T> {
-    var i = 0
-    while (i < size) {
-        action(this[i])
-        i += 1
-    }
+    for (element in this) action(element)
     return this
 }
 
 public inline fun <T> List<T>.onEachIndexed(action: (Int, T) -> Unit): List<T> {
-    var i = 0
-    while (i < size) {
-        action(i, this[i])
-        i += 1
+    var index = 0
+    for (element in this) {
+        val i = checkIndexOverflow(index)
+        index++
+        action(i, element)
     }
     return this
 }
