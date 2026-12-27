@@ -92,6 +92,56 @@ extension WasmCodegenTests {
         callback(3, "transform") { body in body.append(.returnValue(str("ok"))) }
         callback(4, "render") { body in body.append(.returnValue(str("rendered"))) }
 
+        // Map.Entry.toString has a live map value getter between the two render calls.
+        var entryEqualsBody: [KIRInstruction] = []
+        let entryEqualsCount = arena.appendExpr(.unit)
+        entryEqualsBody.append(.loadGlobal(result: entryEqualsCount, symbol: counts[3]))
+        let incremented = call("kk_op_add", [entryEqualsCount, int(1)], &entryEqualsBody)
+        entryEqualsBody.append(.storeGlobal(value: incremented, symbol: counts[3]))
+        let keyError = call("__kk_illegal_state_exception_new", [], &entryEqualsBody)
+        entryEqualsBody.append(.storeGlobal(value: keyError, symbol: firstError))
+        entryEqualsBody.append(.rethrow(value: keyError))
+        function(12, "entryEquals", [parameter, KIRParameter(symbol: SymbolID(rawValue: 105), type: type)],
+                 entryEqualsBody)
+        for (id, name, firstThrows, getterThrows) in [
+            (Int32(13), "entryKeyRenderFails", true, false),
+            (Int32(14), "entryGetterFails", false, true),
+            (Int32(15), "entryValueRenderFails", false, false),
+        ] {
+            var entryBody: [KIRInstruction] = [.storeGlobal(value: int(getterThrows ? 0 : 5), symbol: stage)]
+            for global in counts + [firstError, lastError] {
+                entryBody.append(.storeGlobal(value: int(0), symbol: global))
+            }
+            let element = call("kk_object_new", [int(2), int(WasmRuntimeHelpers.stableNominalTypeID("test.Element"))],
+                               &entryBody)
+            let key = firstThrows ? element : int(7)
+            let blocker = call("kk_object_new", [int(2), int(WasmRuntimeHelpers.stableNominalTypeID("test.Key"))],
+                               &entryBody)
+            let count = int(getterThrows ? 2 : 1)
+            let keys = call("kk_array_new", [count], &entryBody)
+            let values = call("kk_array_new", [count], &entryBody)
+            if getterThrows {
+                _ = call("kk_array_set", [keys, int(0), blocker], &entryBody)
+                _ = call("kk_array_set", [values, int(0), int(11)], &entryBody)
+            }
+            let index = int(getterThrows ? 1 : 0)
+            _ = call("kk_array_set", [keys, index, key], &entryBody)
+            _ = call("kk_array_set", [values, index, element], &entryBody)
+            let map = call("__kk_hash_map_of", [keys, values, count], &entryBody)
+            let entry = call("__kk_wasm_map_entry", [map, key], &entryBody)
+            _ = call("kk_object_register_any_to_string",
+                     [element, arena.appendExpr(.symbolRef(SymbolID(rawValue: 5)))], &entryBody)
+            if getterThrows {
+                _ = call("kk_object_register_equals_override",
+                         [blocker, arena.appendExpr(.symbolRef(SymbolID(rawValue: 12)))], &entryBody)
+            }
+            let error = arena.appendExpr(.unit)
+            let rendered = call("__kk_wasm_entry_to_string", [entry], &entryBody, thrown: error)
+            entryBody.append(.storeGlobal(value: error, symbol: lastError))
+            entryBody.append(.returnValue(rendered))
+            function(id, name, [], entryBody)
+        }
+
         let stageParam = SymbolID(rawValue: 101)
         let stageExpr = arena.appendExpr(.symbolRef(stageParam))
         let limitParam = SymbolID(rawValue: 102)
@@ -171,6 +221,18 @@ extension WasmCodegenTests {
         import assert from "node:assert/strict";
         import fs from "node:fs";
         const module = await WebAssembly.compile(fs.readFileSync(process.argv[2]));
+        for (const [name, renders, comparisons] of [
+            ["entryKeyRenderFails", 1n, 0n],
+            ["entryGetterFails", 0n, 1n],
+            ["entryValueRenderFails", 1n, 0n],
+        ]) {
+            const e = (await WebAssembly.instantiate(module)).exports;
+            assert.equal(e[name](), 0n);
+            assert.equal(e.state4(), renders);
+            assert.equal(e.state3(), comparisons);
+            assert.notEqual(e.state5(), 0n);
+            assert.equal(e.state6(), e.state5());
+        }
         const cases = [];
         for (const size of [0, 3])
             for (const limit of [-2, -1, 0, 1, 2, 3, 4]) cases.push([0, limit, size, 0]);
