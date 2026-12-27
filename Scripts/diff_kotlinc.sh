@@ -206,6 +206,14 @@ def require(condition, message):
     if not condition:
         raise ValueError(message)
 
+
+def unique_object(pairs):
+    result = {}
+    for name, value in pairs:
+        require(name not in result, "duplicate JSON object name in WASM manifest")
+        result[name] = value
+    return result
+
 try:
     root = Path(artifact).resolve(strict=True)
     require(root.is_dir(), "artifact is not a directory")
@@ -222,7 +230,7 @@ try:
         return candidate
 
     with contained("manifest.json", "manifest.json").open("rb") as stream:
-        manifest = json.load(stream)
+        manifest = json.load(stream, object_pairs_hook=unique_object)
 
     require(isinstance(manifest, dict), "manifest.json is not an object")
     # LibraryDiscovery accepts format 1 and 2; the CLI maps wasm32-wasi
