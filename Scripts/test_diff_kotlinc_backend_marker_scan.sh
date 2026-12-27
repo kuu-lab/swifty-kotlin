@@ -23,6 +23,16 @@ if [[ "$FAIL_SCAN" != 0 && "$*" == *"/a.kt"* && ( "$*" == *DIFF_SKIP_NATIVE* || 
 fi
 exec "$REAL_GREP" "$@"
 GREP
+# Observe only the redundant backend-name conversion, not the unrelated
+# manifest normalization via tr -d.
+export REAL_TR="$(command -v tr)" MARKER_TR_TRACE="$repo/marker-tr"
+cat > "$repo/bin/tr" <<'TR'
+#!/usr/bin/env bash
+if [[ "$*" == '[:lower:] [:upper:]' ]]; then
+    echo conversion >> "$MARKER_TR_TRACE"
+fi
+exec "$REAL_TR" "$@"
+TR
 cat > "$repo/bin/kotlinc" <<'TOOL'
 #!/usr/bin/env bash
 echo stock >> "$TRACE"
@@ -84,4 +94,23 @@ for backend in native jvm; do
     if [[ "$backend" == native ]]; then grep -F 'Summary: total=1 failed=0 passed=1 xfailed=0 skipped=1' "$repo/out"
     else grep -F 'Summary: total=2 failed=0 passed=2' "$repo/out"; fi
 done
+# Check Wasm selection without reaching the compiler: the selected case
+# reaches the invalid explicit artifact gate, while the unmarked case skips.
+export DIFF_BACKEND=wasm FAIL_SCAN=0 DIFF_WASM_STDLIB="$repo/stdlib.kklib"
+printf '// DIFF_WASM: selected\nfun main() {}\n' > "$repo/wasm.kt"
+for file in "$repo/wasm.kt" "$repo/cases/b.kt"; do
+    : > "$TRACE"
+    rc=0
+    bash "$repo/Scripts/diff_kotlinc.sh" "$file" > "$repo/out" 2> "$repo/err" || rc=$?
+    [[ "$rc" == 1 && ! -s "$TRACE" ]]
+    if [[ "$file" == "$repo/wasm.kt" ]]; then
+        grep -F 'Invalid WASM stdlib artifact' "$repo/err"
+    else
+        grep -F 'No cases selected for DIFF_BACKEND=wasm' "$repo/err"
+    fi
+done
+[[ ! -s "$MARKER_TR_TRACE" ]] || {
+    echo 'Unexpected backend marker case-conversion subprocess' >&2
+    exit 1
+}
 echo 'Kotlin backend marker scan status verified'

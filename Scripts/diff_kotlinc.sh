@@ -118,7 +118,12 @@ backend_case() {
   if [[ "$DIFF_BACKEND" == native ]]; then
     grep -Eq '^[[:space:]]*//[[:space:]]*DIFF_SKIP_NATIVE([[:space:]:]|$)' "$file" || status=$?
   else
-    marker="$(printf '%s' "$DIFF_BACKEND" | tr '[:lower:]' '[:upper:]')"
+    # The backend was validated above; avoid spawning a case conversion
+    # pipeline in both passes over every JVM/Wasm fixture.
+    case "$DIFF_BACKEND" in
+      jvm) marker=JVM ;;
+      wasm) marker=WASM ;;
+    esac
     grep -Eq "^[[:space:]]*//[[:space:]]*DIFF_${marker}([[:space:]:]|$)" "$file" || status=$?
   fi
   if (( status > 1 )); then
