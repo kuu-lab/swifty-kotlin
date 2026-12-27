@@ -383,6 +383,33 @@ extension CallTypeChecker {
         }
     }
 
+    /// nil means the existing fallback cannot establish conformance from this argument.
+    private func checkableCollectionFallbackArgumentType(
+        _ argumentExpr: ExprID,
+        sema: SemaModule,
+        ctx: TypeInferenceContext,
+        locals: inout LocalBindings
+    ) -> TypeID? {
+        if sema.bindings.exprTypes[argumentExpr] == nil {
+            var argumentCtx = ctx
+            argumentCtx.callArgumentExprBeingInferred = argumentExpr
+            _ = driver.inferExpr(argumentExpr, ctx: argumentCtx, locals: &locals)
+        }
+        let inferredArgumentType = sema.bindings.exprTypes[argumentExpr] ?? sema.types.anyType
+        let argumentType = sourceLevelRangeArgumentType(
+            argumentExpr,
+            inferredType: inferredArgumentType,
+            ctx: ctx
+        )
+        let nonNullArgumentType = sema.types.makeNonNullable(argumentType)
+        guard nonNullArgumentType != sema.types.anyType,
+              !typeContainsErrorType(nonNullArgumentType, sema: sema)
+        else {
+            return nil
+        }
+        return argumentType
+    }
+
     /// KUU-4318: `containsAll`/`addAll`/`removeAll`/`retainAll` are bound by
     /// the synthetic collection fallback without consulting their real
     /// Collection-parameter signatures, and `add`/`remove`/`contains` bind the
@@ -421,23 +448,9 @@ extension CallTypeChecker {
             return true
         }
         let sema = ctx.sema
-        if sema.bindings.exprTypes[argumentExpr] == nil {
-            var argumentCtx = ctx
-            argumentCtx.callArgumentExprBeingInferred = argumentExpr
-            _ = driver.inferExpr(argumentExpr, ctx: argumentCtx, locals: &locals)
-        }
-        let inferredArgumentType = sema.bindings.exprTypes[argumentExpr] ?? sema.types.anyType
-        let argumentType = sourceLevelRangeArgumentType(
-            argumentExpr,
-            inferredType: inferredArgumentType,
-            ctx: ctx
-        )
-        let nonNullArgumentType = sema.types.makeNonNullable(argumentType)
-        guard nonNullArgumentType != sema.types.anyType,
-              !typeContainsErrorType(nonNullArgumentType, sema: sema)
-        else {
-            return true
-        }
+        guard let argumentType = checkableCollectionFallbackArgumentType(
+            argumentExpr, sema: sema, ctx: ctx, locals: &locals
+        ) else { return true }
         if isElementMember {
             return sema.types.isSubtype(argumentType, receiverElementType)
         }
@@ -628,23 +641,9 @@ extension CallTypeChecker {
         }
         let sema = ctx.sema
         let interner = ctx.interner
-        if sema.bindings.exprTypes[argumentExpr] == nil {
-            var argumentCtx = ctx
-            argumentCtx.callArgumentExprBeingInferred = argumentExpr
-            _ = driver.inferExpr(argumentExpr, ctx: argumentCtx, locals: &locals)
-        }
-        let inferredArgumentType = sema.bindings.exprTypes[argumentExpr] ?? sema.types.anyType
-        let argumentType = sourceLevelRangeArgumentType(
-            argumentExpr,
-            inferredType: inferredArgumentType,
-            ctx: ctx
-        )
-        let nonNullArgumentType = sema.types.makeNonNullable(argumentType)
-        guard nonNullArgumentType != sema.types.anyType,
-              !typeContainsErrorType(nonNullArgumentType, sema: sema)
-        else {
-            return true
-        }
+        guard let argumentType = checkableCollectionFallbackArgumentType(
+            argumentExpr, sema: sema, ctx: ctx, locals: &locals
+        ) else { return true }
         let randomFQName: [InternedString] = [
             interner.intern("kotlin"),
             interner.intern("random"),
