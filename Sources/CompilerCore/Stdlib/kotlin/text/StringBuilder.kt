@@ -46,15 +46,7 @@ public class StringBuilder : Appendable, CharSequence, Comparable<StringBuilder>
         if (dst == null) {
             throw NullPointerException("Cannot read the array length because \"dst\" is null")
         }
-        val count = srcEnd - srcBegin
-        if (dstBegin < 0 || dstBegin > dst.size - count) {
-            throw IndexOutOfBoundsException(
-                "Range [$dstBegin, ${dstBegin + count}) out of bounds for length ${dst.size}"
-            )
-        }
-        for (offset in 0 until count) {
-            dst[dstBegin + offset] = this[srcBegin + offset]
-        }
+        toCharArray(dst, dstBegin, srcBegin, srcEnd)
     }
 
     override fun subSequence(startIndex: Int, endIndex: Int): CharSequence =
