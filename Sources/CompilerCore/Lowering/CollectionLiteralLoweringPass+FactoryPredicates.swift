@@ -153,6 +153,39 @@ extension CollectionLiteralLoweringSupport {
 
 extension CollectionLiteralConstructionLoweringPass {
 
+    private func isDelegatedCollectionConstructorCall(
+        callee: InternedString, symbol: SymbolID?, argumentCount: Int, ctx: KIRContext
+    ) -> Bool {
+        guard callee == ctx.interner.intern("<init>"),
+              let symbol,
+              let signature = ctx.sema?.symbols.functionSignature(for: symbol)
+        else { return false }
+        return argumentCount == signature.parameterTypes.count + 1
+    }
+
+    private func constructsCollectionClass(
+        _ expectedFQName: [InternedString], callee: InternedString, symbol: SymbolID?,
+        result: KIRExprID?, module: KIRModule, sema: SemaModule, interner: StringInterner
+    ) -> Bool {
+        if let symbol,
+           sema.symbols.symbol(symbol)?.kind == .constructor,
+           let owner = sema.symbols.parentSymbol(for: symbol),
+           let ownerInfo = sema.symbols.symbol(owner),
+           ownerInfo.fqName == expectedFQName
+        {
+            return true
+        }
+        guard callee == interner.intern("<init>"),
+              let result,
+              let resultType = module.arena.exprType(result),
+              let resultClass = resolveClassType(resultType, sema: sema),
+              let resultInfo = sema.symbols.symbol(resultClass.classSymbol)
+        else {
+            return false
+        }
+        return resultInfo.fqName == expectedFQName
+    }
+
     func isHashSetConstructor(
         callee: InternedString,
         symbol: SymbolID?,
@@ -165,13 +198,9 @@ extension CollectionLiteralConstructionLoweringPass {
         // Delegated `super(...)` / `this(...)` calls initialize an existing
         // receiver. Their source constructor bodies must run; a factory would
         // allocate a different set and count `this` as a value argument.
-        if callee == ctx.interner.intern("<init>"),
-           let symbol,
-           let signature = ctx.sema?.symbols.functionSignature(for: symbol),
-           arguments.count == signature.parameterTypes.count + 1
-        {
-            return false
-        }
+        guard !isDelegatedCollectionConstructorCall(
+            callee: callee, symbol: symbol, argumentCount: arguments.count, ctx: ctx
+        ) else { return false }
         if callee == lookup.hashSetName {
             return isStdlibCollectionConstructor(
                 symbol: symbol, className: lookup.hashSetName,
@@ -184,24 +213,10 @@ extension CollectionLiteralConstructionLoweringPass {
             ctx.interner.intern("collections"),
             lookup.hashSetName,
         ]
-        if let symbol,
-           sema.symbols.symbol(symbol)?.kind == .constructor,
-           let owner = sema.symbols.parentSymbol(for: symbol),
-           let ownerInfo = sema.symbols.symbol(owner),
-           ownerInfo.fqName == expectedFQName
-        {
-            return true
-        }
-
-        guard callee == ctx.interner.intern("<init>"),
-              let result,
-              let resultType = module.arena.exprType(result),
-              let resultClass = resolveClassType(resultType, sema: sema),
-              let resultInfo = sema.symbols.symbol(resultClass.classSymbol)
-        else {
-            return false
-        }
-        return resultInfo.fqName == expectedFQName
+        return constructsCollectionClass(
+            expectedFQName, callee: callee, symbol: symbol, result: result,
+            module: module, sema: sema, interner: ctx.interner
+        )
     }
 
     /// KUU-1361: `java.util.TreeSet`/`java.util.TreeMap` constructors are
@@ -221,35 +236,18 @@ extension CollectionLiteralConstructionLoweringPass {
         // Same delegated `super(...)` / `this(...)` exclusion as
         // `isHashSetConstructor`: a factory here would drop the subclass's
         // comparator into a discarded box instead of running `__kk_tree_*_init`.
-        if callee == ctx.interner.intern("<init>"),
-           let symbol,
-           let signature = sema.symbols.functionSignature(for: symbol),
-           arguments.count == signature.parameterTypes.count + 1
-        {
-            return false
-        }
+        guard !isDelegatedCollectionConstructorCall(
+            callee: callee, symbol: symbol, argumentCount: arguments.count, ctx: ctx
+        ) else { return false }
         let expectedFQName = [
             ctx.interner.intern("java"),
             ctx.interner.intern("util"),
             className,
         ]
-        if let symbol,
-           sema.symbols.symbol(symbol)?.kind == .constructor,
-           let owner = sema.symbols.parentSymbol(for: symbol),
-           let ownerInfo = sema.symbols.symbol(owner),
-           ownerInfo.fqName == expectedFQName
-        {
-            return true
-        }
-        guard callee == ctx.interner.intern("<init>"),
-              let result,
-              let resultType = module.arena.exprType(result),
-              let resultClass = resolveClassType(resultType, sema: sema),
-              let resultInfo = sema.symbols.symbol(resultClass.classSymbol)
-        else {
-            return false
-        }
-        return resultInfo.fqName == expectedFQName
+        return constructsCollectionClass(
+            expectedFQName, callee: callee, symbol: symbol, result: result,
+            module: module, sema: sema, interner: ctx.interner
+        )
     }
 
     func isTreeSetConstructor(
