@@ -119,58 +119,10 @@ extension CoroutineLoweringPass {
             } else {
                 wrapperResult = call.result
             }
-            let continuationTemp = rewrite.module.arena.appendTemporary(
-                type: rewrite.continuationTypeByLoweredSymbol[loweredTarget.symbol] ?? rewrite.anyType
-            )
-            var instructions: [KIRInstruction] = [
-                .constValue(
-                    result: continuationFunctionID,
-                    value: .intLiteral(Int64(loweredTarget.symbol.rawValue))
-                ),
-                .call(
-                    callee: rewrite.continuationFactory,
-                    arguments: [continuationFunctionID],
-                    result: continuationTemp,
-                    canThrow: false
-                ),
-            ]
-            let entryPointSymbol: SymbolID
-            if call.arguments.isEmpty {
-                entryPointSymbol = loweredTarget.symbol
-            } else {
-                let originalSymbol = call.symbol
-                    ?? rewrite.originalByLoweredName[loweredTarget.name]?.original
-                guard let originalSymbol,
-                      let thunk = rewrite.launcherThunkByOriginalSymbol[originalSymbol]
-                else {
-                    return nil
-                }
-                entryPointSymbol = thunk.symbol
-                let stagedArguments = stagedLauncherArguments(
-                    call: call,
-                    originalSymbol: originalSymbol,
-                    using: rewrite,
-                    into: &instructions
-                )
-                for (index, argumentExpr) in stagedArguments.enumerated() {
-                    let slotExpr = rewrite.module.arena.appendExpr(
-                        .intLiteral(Int64(index)),
-                        type: rewrite.intType
-                    )
-                    instructions.append(
-                        .call(
-                            callee: rewrite.launcherArgSetCallee,
-                            arguments: [continuationTemp, slotExpr, argumentExpr],
-                            result: nil,
-                            canThrow: false
-                        )
-                    )
-                }
-            }
-            let entryPointExpr = rewrite.module.arena.appendExpr(
-                .symbolRef(entryPointSymbol),
-                type: rewrite.intType
-            )
+            guard let (entryPointExpr, continuationTemp, prefix) = prepareDirectSuspendContinuation(
+                for: call, loweredTarget: loweredTarget, continuationFunctionID: continuationFunctionID, using: rewrite
+            ) else { return nil }
+            var instructions = prefix
             instructions.append(
                 .call(
                     callee: rewrite.ctx.interner.intern("kk_coroutine_call_suspend_wrapper"),
@@ -219,64 +171,11 @@ extension CoroutineLoweringPass {
             return instructions
         }
 
-        let childContinuationTemp = rewrite.module.arena.appendTemporary(type: rewrite.continuationTypeByLoweredSymbol[loweredTarget.symbol] ?? rewrite.anyType
-        )
+        guard let (entryPointExpr, childContinuationTemp, prefix) = prepareDirectSuspendContinuation(
+            for: call, loweredTarget: loweredTarget, continuationFunctionID: continuationFunctionID, using: rewrite
+        ) else { return nil }
+        var instructions = prefix
 
-        var instructions: [KIRInstruction] = [
-            .constValue(
-                result: continuationFunctionID,
-                value: .intLiteral(Int64(loweredTarget.symbol.rawValue))
-            ),
-            .call(
-                callee: rewrite.continuationFactory,
-                arguments: [continuationFunctionID],
-                result: childContinuationTemp,
-                canThrow: false
-            ),
-        ]
-
-        // A suspend function with parameters is invoked through its launcher
-        // thunk (the same adapter launch/async/runBlocking use), which reads
-        // the real arguments back out of the child continuation's launcher-arg
-        // storage. A 0-arg suspend function's lowered form already matches the
-        // (continuation) -> Int entry-point shape directly.
-        let entryPointSymbol: SymbolID
-        if call.arguments.isEmpty {
-            entryPointSymbol = loweredTarget.symbol
-        } else {
-            let originalSymbol = call.symbol ?? rewrite.originalByLoweredName[loweredTarget.name]?.original
-            guard let originalSymbol,
-                  let thunk = rewrite.launcherThunkByOriginalSymbol[originalSymbol]
-            else {
-                return nil
-            }
-            entryPointSymbol = thunk.symbol
-            let stagedArguments = stagedLauncherArguments(
-                call: call,
-                originalSymbol: originalSymbol,
-                using: rewrite,
-                into: &instructions
-            )
-            for (index, argumentExpr) in stagedArguments.enumerated() {
-                let slotExpr = rewrite.module.arena.appendExpr(
-                    .intLiteral(Int64(index)),
-                    type: rewrite.intType
-                )
-                instructions.append(
-                    .call(
-                        callee: rewrite.launcherArgSetCallee,
-                        arguments: [childContinuationTemp, slotExpr, argumentExpr],
-                        result: nil,
-                        canThrow: false
-                    )
-                )
-            }
-        }
-
-        let entryPointExpr = rewrite.module.arena.appendExpr(
-            .symbolRef(entryPointSymbol),
-            type: rewrite.intType
-        )
         let callerContinuationExpr = rewrite.module.arena.appendExpr(
             .symbolRef(callerContinuationSymbol),
             type: rewrite.anyType
@@ -312,6 +211,70 @@ extension CoroutineLoweringPass {
             )
         )
         return instructions
+    }
+
+    private func prepareDirectSuspendContinuation(
+        for call: CallRewriteInput, loweredTarget: LoweredSuspendFunction,
+        continuationFunctionID: KIRExprID, using rewrite: SuspendRewriteContext
+    ) -> (KIRExprID, KIRExprID, [KIRInstruction])? {
+        let continuationTemp = rewrite.module.arena.appendTemporary(
+            type: rewrite.continuationTypeByLoweredSymbol[loweredTarget.symbol] ?? rewrite.anyType
+        )
+        var instructions: [KIRInstruction] = [
+            .constValue(
+                result: continuationFunctionID,
+                value: .intLiteral(Int64(loweredTarget.symbol.rawValue))
+            ),
+            .call(
+                callee: rewrite.continuationFactory,
+                arguments: [continuationFunctionID],
+                result: continuationTemp,
+                canThrow: false
+            ),
+        ]
+        // A suspend function with parameters is invoked through its launcher
+        // thunk (the same adapter launch/async/runBlocking use), which reads
+        // the real arguments back out of the child continuation's launcher-arg
+        // storage. A 0-arg suspend function's lowered form already matches the
+        // (continuation) -> Int entry-point shape directly.
+        let entryPointSymbol: SymbolID
+        if call.arguments.isEmpty {
+            entryPointSymbol = loweredTarget.symbol
+        } else {
+            let originalSymbol = call.symbol
+                ?? rewrite.originalByLoweredName[loweredTarget.name]?.original
+            guard let originalSymbol,
+                  let thunk = rewrite.launcherThunkByOriginalSymbol[originalSymbol]
+            else {
+                return nil
+            }
+            entryPointSymbol = thunk.symbol
+            let stagedArguments = stagedLauncherArguments(
+                call: call,
+                originalSymbol: originalSymbol,
+                using: rewrite,
+                into: &instructions
+            )
+            for (index, argumentExpr) in stagedArguments.enumerated() {
+                let slotExpr = rewrite.module.arena.appendExpr(
+                    .intLiteral(Int64(index)),
+                    type: rewrite.intType
+                )
+                instructions.append(
+                    .call(
+                        callee: rewrite.launcherArgSetCallee,
+                        arguments: [continuationTemp, slotExpr, argumentExpr],
+                        result: nil,
+                        canThrow: false
+                    )
+                )
+            }
+        }
+        let entryPointExpr = rewrite.module.arena.appendExpr(
+            .symbolRef(entryPointSymbol),
+            type: rewrite.intType
+        )
+        return (entryPointExpr, continuationTemp, instructions)
     }
 
     func resolveLoweredTarget(

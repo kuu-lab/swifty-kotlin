@@ -135,6 +135,67 @@ extension LoweringPassRegressionTests {
 }
 
 extension LoweringPassRegressionTests {
+    @Test(arguments: [false, true], [false, true])
+    func directSuspendContinuationKeepsStagedArgumentsAndCallerRoute(suspendCaller: Bool, hasArguments: Bool) throws {
+        let fixture = makeKIRDirectLoweringFixture()
+        let arena = fixture.kirArena
+        let type = fixture.types.intType
+        let caller = defineSemanticSymbol(in: fixture, kind: .function, fqName: ["caller"])
+        let child = defineSemanticSymbol(in: fixture, kind: .function, fqName: ["child"])
+        let args = hasArguments ? [arena.appendExpr(.intLiteral(41), type: type),
+                                   arena.appendExpr(.intLiteral(82), type: type)] : []
+        let params = args.indices.map { index in
+            KIRParameter(symbol: defineSemanticSymbol(in: fixture, kind: .valueParameter,
+                                                      fqName: ["child", "param\(index)"]), type: type)
+        }
+        let result = arena.appendTemporary(type: type)
+        let thrown = arena.appendTemporary(type: fixture.types.nullableAnyType)
+        let childFn = KIRFunction(symbol: child, name: fixture.interner.intern("child"), params: params,
+                                  returnType: type, body: [.returnValue(arena.appendExpr(.intLiteral(7), type: type))],
+                                  isSuspend: true, isInline: false)
+        let callerFn = KIRFunction(
+            symbol: caller, name: fixture.interner.intern("caller"), params: [], returnType: type,
+            body: [.call(symbol: child, callee: childFn.name, arguments: args, result: result,
+                         canThrow: true, thrownResult: thrown), .returnValue(result)],
+            isSuspend: suspendCaller, isInline: false
+        )
+        let callerID = arena.appendDecl(.function(callerFn))
+        let childID = arena.appendDecl(.function(childFn))
+        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: [callerID, childID])], arena: arena)
+        let ctx = makeKIRContext(moduleName: "DirectSuspendContinuation", interner: fixture.interner, sema: fixture.sema)
+        try CoroutineLoweringPass().run(module: module, ctx: ctx)
+        #expect(!ctx.diagnostics.hasError)
+        func runtime(_ operation: String) -> InternedString {
+            LoweringTestRuntime.callee(operation, interner: fixture.interner)
+        }
+        let target = runtime(suspendCaller ? "coroutine_call_direct_suspend" : "coroutine_call_suspend_wrapper")
+        let body = try #require(arena.declarations.compactMap { declaration -> [KIRInstruction]? in
+            guard case let .function(function) = declaration,
+                  kirCalls(in: function.body).contains(where: { $0.callee == target }) else { return nil }
+            return function.body
+        }.first)
+        let calls = kirCalls(in: body)
+        let launch = try #require(calls.first { $0.callee == target })
+        try #require(launch.arguments.count == (suspendCaller ? 3 : 2))
+        let continuation = launch.arguments[1]
+        let factory = try #require(calls.first { $0.callee == runtime("coroutine_continuation_new") && $0.result == continuation })
+        let slots = calls.filter { $0.callee == runtime("coroutine_launcher_arg_set") && $0.arguments.first == continuation }
+        try #require(slots.allSatisfy { $0.arguments.count == 3 })
+        #expect(slots.map { $0.arguments[2] } == args)
+        #expect(slots.map { arena.expr($0.arguments[1]) } == args.indices.map { .intLiteral(Int64($0)) })
+        #expect(factory.index < launch.index && slots.allSatisfy { factory.index < $0.index && $0.index < launch.index })
+        #expect(launch.canThrow == !suspendCaller && launch.thrownResult == thrown)
+        if !suspendCaller { #expect(launch.result == result) }
+        guard case let .symbolRef(entry)? = arena.expr(launch.arguments[0]) else {
+            Issue.record("expected direct suspend entry")
+            return
+        }
+        let entryFn = try #require(arena.function(for: entry))
+        #expect(entryFn.params.count == 1)
+    }
+}
+
+extension LoweringPassRegressionTests {
     @Test
     func testPairDestructuringAfterPartitionEmitsComponentNCalls() throws {
         let source = """
