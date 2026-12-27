@@ -8,10 +8,9 @@ internal class IndexingIterable<out T>(private val source: Iterable<T>): Iterabl
         private var index = 0
         override fun hasNext(): Boolean = iterator.hasNext()
         override fun next(): IndexedValue<T> {
-            if (index < 0) throw ArithmeticException("Index overflow has happened.")
-            val result = IndexedValue(index, iterator.next())
-            index++
-            return result
+            val current = index++
+            if (current < 0) throw ArithmeticException("Index overflow has happened.")
+            return IndexedValue(current, iterator.next())
         }
     }
 }

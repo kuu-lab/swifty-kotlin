@@ -6,5 +6,5 @@ open class PropertyReference1Impl: PropertyReference1 {
     constructor(owner: java.lang.Class<*>, name: String, signature: String, flags: Int): super(owner, name, signature, null, false)
     constructor(receiver: Any?, owner: java.lang.Class<*>, name: String, signature: String, flags: Int): super(owner, name, signature, receiver, true)
     override fun get(receiver: Any?): Any? = readOne(receiver)
-    override fun invoke(receiver: Any?): Any? = readOne(receiver)
+    override fun invoke(receiver: Any?): Any? = get(receiver)
 }

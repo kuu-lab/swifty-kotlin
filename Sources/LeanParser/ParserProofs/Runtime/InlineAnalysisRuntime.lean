@@ -1,5 +1,4 @@
 import ParserProofs.InlineAnalysis
-import ParserProofs.Runtime.LeanBatch
 
 /-
 Record-shaped inline accessor scan for the generated word binding.
@@ -51,9 +50,21 @@ def run (input : Input) : Result :=
 
 end ParserProofs.Runtime.InlineBodyScan
 
-namespace ParserProofs.Runtime.InlineCalleeInstructionFactsFFI
+namespace ParserProofs.Runtime.InlineCalleeFacts
 
 open ParserProofs.InlineCalleeInstructionFacts
+
+structure Input where
+  words : Array UInt64
+  functionSymbol : UInt64
+
+structure Result where
+  valid : Bool
+  inlineReturnCount : UInt64
+  hasValueReturn : Bool
+  hasReturnIfEqual : Bool
+  bodyOwnsNonLocalReturn : Bool
+  mergeSlots : Array UInt64
 
 private def decodeEvent (kind first second : UInt64) : Option Event :=
   match kind.toNat with
@@ -64,35 +75,23 @@ private def decodeEvent (kind first second : UInt64) : Option Event :=
   | 4 => if first ≤ 2 then some (.nonLocalReturn first second) else none
   | _ => none
 
-@[export kswiftk_lean_inline_callee_instruction_facts_compute]
-def compute (context inputCount : USize) : IO Unit := do
-  let wordCount := inputCount.toNat
-  if wordCount < 2 then
-    throw (IO.userError "Truncated inline callee instruction facts")
-  let functionSymbol ← LeanBatch.read context 0
-  let eventCount := (← LeanBatch.read context 1).toNat
-  if eventCount > (wordCount - 2) / 3 || wordCount != 2 + eventCount * 3 then
-    throw (IO.userError "Invalid inline callee instruction facts length")
+-- @describe word ParserProofs.Runtime.InlineCalleeFacts.run
+def run (input : Input) : Result := Id.run do
+  let invalid : Result := ⟨false, 0, false, false, false, #[]⟩
+  if input.words.size % 3 != 0 then
+    return invalid
+  let eventCount := input.words.size / 3
   let mut events := Array.mkEmpty eventCount
   for index in [:eventCount] do
-    let base := 2 + index * 3
-    let kind ← LeanBatch.read context base.toUSize
-    let first ← LeanBatch.read context (base + 1).toUSize
-    let second ← LeanBatch.read context (base + 2).toUSize
-    let some event := decodeEvent kind first second
-      | throw (IO.userError "Invalid inline callee instruction fact")
+    let base := index * 3
+    let some event := decodeEvent input.words[base]! input.words[base + 1]! input.words[base + 2]!
+      | return invalid
     events := events.push event
-  let state := scan functionSymbol events
-  let mergeSlots := mergeSlotExprs state
-  LeanBatch.append context (UInt64.ofNat state.inlineReturnCount)
-  LeanBatch.append context (if state.hasValueReturn then 1 else 0)
-  LeanBatch.append context (if state.hasReturnIfEqual then 1 else 0)
-  LeanBatch.append context (if state.bodyOwnsNonLocalReturn then 1 else 0)
-  LeanBatch.append context (UInt64.ofNat mergeSlots.size)
-  for expr in mergeSlots do
-    LeanBatch.append context expr
+  let state := scan input.functionSymbol events
+  return ⟨true, UInt64.ofNat state.inlineReturnCount, state.hasValueReturn,
+    state.hasReturnIfEqual, state.bodyOwnsNonLocalReturn, mergeSlotExprs state⟩
 
-end ParserProofs.Runtime.InlineCalleeInstructionFactsFFI
+end ParserProofs.Runtime.InlineCalleeFacts
 
 /-
 Record-shaped inline expansion budget state machine for the generated word

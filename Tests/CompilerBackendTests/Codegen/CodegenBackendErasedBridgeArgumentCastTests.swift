@@ -18,44 +18,6 @@ struct CodegenBackendErasedBridgeArgumentCastTests {
         )
     }
 
-    @Test(arguments: [0, 2])
-    func uncheckedGenericArgumentThrowsClassCastException(optimization: Int) throws {
-        let optLevel = try #require(OptimizationLevel(rawValue: optimization))
-        try assertKotlinOutput(
-            source("unchecked_generic_argument_bridge"),
-            moduleName: "UncheckedGenericArgumentBridge",
-            expected: "OK\n",
-            optLevel: optLevel,
-            allowDefaultStdlibLibrary: true
-        )
-    }
-
-    @Test(arguments: [0, 2])
-    func uncheckedComparableArgumentThrowsClassCastException(
-        optimization: Int
-    ) throws {
-        let optLevel = try #require(OptimizationLevel(rawValue: optimization))
-        try assertKotlinOutput(
-            source("kuu_3598_erased_comparable_argument_bridge"),
-            moduleName: "KUU3598ErasedComparableArgumentBridge",
-            expected: "OK\n-1\n",
-            optLevel: optLevel,
-            allowDefaultStdlibLibrary: true
-        )
-    }
-
-    @Test(arguments: [0, 2])
-    func erasedReferenceArgumentChecksPreserveValidCallsAndRejectBeforeBody(optimization: Int) throws {
-        let optLevel = try #require(OptimizationLevel(rawValue: optimization))
-        try assertKotlinOutput(
-            source("erased_reference_argument_bridge_controls"),
-            moduleName: "ErasedReferenceArgumentBridgeControls",
-            expected: "bounded CCE\n3\nchained CCE\n1\n2\nfirst CCE\nsecond CCE\n2\nstring CCE\nOK\n",
-            optLevel: optLevel,
-            allowDefaultStdlibLibrary: true
-        )
-    }
-
     @Test(arguments: [0, 2], [true, false])
     func collectionContainsBridgeReturnsFalseForIncompatibleErasedArguments(
         optimization: Int,

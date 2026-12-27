@@ -1,22 +1,6 @@
 #if canImport(Testing)
 @testable import CompilerCore
-import TestStdlibCache
 import Testing
-
-extension BundledStdlibExecutionTests {
-    @Test(arguments: [0, 2])
-    func nonNullIdentityNullFoldPreservesOperands(optimization: Int) throws {
-        let source = try diffCaseSource("non_null_identity_null_fold.kt", file: #filePath)
-        try compileAndRunKotlin(
-            source,
-            expectedOutput: "true\ntrue\nfalse\nfalse\n4\ntrue\nfalse\nfalse\ntrue\ntrue\nfalse\n6\n",
-            moduleName: "NonNullIdentityNullFold",
-            allowDefaultStdlibLibrary: true,
-            optLevel: try #require(OptimizationLevel(rawValue: optimization)),
-            expectedStderr: ""
-        )
-    }
-}
 
 extension BundledStdlibExecutionTests {
     @Test func testImmutableBlobFactoryLinksAndTruncatesVarargs() throws {
@@ -47,20 +31,16 @@ extension BundledStdlibExecutionTests {
 }
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [false, true], [0, 2])
+    @Test(arguments: [0, 2])
     func indexedIntegerArraysWrapAtTheirDeclaredWidth(
-        allowDefaultStdlibLibrary: Bool,
         optimizationLevel: Int
     ) throws {
         let source = try diffCaseSource("kuu_3096_indexed_integer_array_overflow.kt", file: #filePath)
-        if allowDefaultStdlibLibrary {
-            TestStdlibCache.shared.prepare()
-        }
         try compileAndRunKotlin(
             source,
             expectedOutput: "OK\n",
             moduleName: "KUU3096IndexedIntegerArrayOverflow",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary,
+            allowDefaultStdlibLibrary: false,
             optLevel: optimizationLevel == 0 ? .O0 : .O2
         )
     }

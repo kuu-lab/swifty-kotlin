@@ -2,7 +2,7 @@ fun main() {
     val s1 = sequenceOf(1, 2, 3)
     val s2 = sequenceOf(4, 5, 6)
 
-    // plus(other: Sequence<T>): Sequence<T>
+    // plus(elements: Sequence<T>): Sequence<T>
     val combined = s1.plus(s2)
     println(combined.toList())
 

@@ -261,6 +261,10 @@ final class LLVMCAPIBindings {
     ) -> LLVMMetadataRef?
     private let handle: UnsafeMutableRawPointer
     let libraryPath: String
+    // The loader returns the same handle for repeated opens of the same image.
+    // The registration owner retains the first usable binding for that image,
+    // so its handle cannot be recycled after dlclose while the key is recorded.
+    var targetRegistryImageID: UInt { UInt(bitPattern: handle) }
     let runPassesFn: LLVMRunPassesFn?
     let createPassBuilderOptionsFn: LLVMCreatePassBuilderOptionsFn?
     let disposePassBuilderOptionsFn: LLVMDisposePassBuilderOptionsFn?

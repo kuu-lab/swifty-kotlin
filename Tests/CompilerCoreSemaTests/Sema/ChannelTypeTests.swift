@@ -281,6 +281,50 @@ struct ChannelIteratorElementTypeTests {
 
 @Suite
 struct ChannelReceiveElementTypeTests {
+    @Test func directNullableReceiversNeedSafeCallOrApplicableExtension() throws {
+        let ctx = makeContextFromSource("""
+            import kotlinx.coroutines.channels.Channel
+            import kotlinx.coroutines.channels.ReceiveChannel
+            suspend fun channel(value: Channel<Int>?): Int = value.receive()
+            suspend fun directAlias(value: ReceiveChannel<Int>?): Int = value.receive()
+            """, includeStdlib: false)
+        try? runSema(ctx)
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let path = try #require(ctx.options.inputs.first)
+        let calls = memberCallExprIDs(named: "receive", in: ast, path: path, ctx: ctx, interner: ctx.interner)
+        #expect(calls.count == 2)
+        #expect(ctx.diagnostics.hasError)
+        #expect(calls.allSatisfy { sema.bindings.exprType(for: $0) == sema.types.errorType })
+    }
+
+    @Test(arguments: ["Channel", "ReceiveChannel"])
+    func nullableReceiveUsesDeclaredExtensionAndSafeMember(receiver: String) throws {
+        let ctx = try semaContext(from: """
+            package probe
+            import kotlinx.coroutines.channels.\(receiver)
+            suspend fun \(receiver)<Int>?.receive(): String = "extension"
+            suspend fun direct(value: \(receiver)<Int>?): String = value.receive()
+            suspend fun safe(value: \(receiver)<Int>?): Int? = value?.receive()
+            suspend fun member(value: \(receiver)<Int>): Int = value.receive()
+            """, includeStdlib: false)
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let path = try #require(ctx.options.inputs.first)
+        let calls = allExprIDs(in: ast, path: path, ctx: ctx) { _, expression in
+            switch expression {
+            case let .memberCall(_, name, _, _, _), let .safeMemberCall(_, name, _, _, _):
+                return ctx.interner.resolve(name) == "receive"
+            default: return false
+            }
+        }
+        #expect(calls.count == 3)
+        let selected = calls.compactMap { sema.bindings.callBinding(for: $0)?.chosenCallee }
+        #expect(selected.filter { sema.symbols.symbol($0)?.fqName.map(ctx.interner.resolve) == ["probe", "receive"] }.count == 1)
+        let types = Set(calls.compactMap { sema.bindings.exprType(for: $0) })
+        #expect(types == [sema.types.stringType, sema.types.intType, sema.types.makeNullable(sema.types.intType)])
+    }
+
     @Test
     func readsPreserveElementAndProjectionTypes() throws {
         TestStdlibCache.shared.prepare()

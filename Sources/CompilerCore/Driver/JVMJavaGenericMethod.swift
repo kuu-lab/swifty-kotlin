@@ -93,8 +93,11 @@ extension JVMClasspathIndex {
     /// classfile descriptor remains the source of truth for invocation.
     func javaGenericTypes(_ method: JVMForeignMethod, forceJavaSignature: Bool = false) -> (parameters: [String], result: String, typeParameters: [String], bounds: [(name: String, type: String)], referencedClasses: Set<String>)? {
         guard let owner = classes[method.owner], forceJavaSignature || owner.isKotlinFileFacade == nil,
-              let signature = method.genericSignature
+              method.genericSignature != nil
+                || method.parameters.contains(where: { $0.referenceName == "kotlin/jvm/functions/Function0" })
+                || method.result.referenceName == "kotlin/jvm/functions/Function0"
         else { return nil }
+        let signature = method.genericSignature ?? method.descriptor
 
         let isJavaOptionalFactory = method.owner == "java/util/Optional"
             && ["empty", "of", "ofNullable"].contains(method.name)
@@ -131,10 +134,13 @@ extension JVMClasspathIndex {
                     guard type.descriptor.hasPrefix("[") else { return nil }
                     return try? JVMDescriptor.parse("()" + type.descriptor.dropFirst()).1
                 }
-                if let component, component.referenceName == nil, let carrier {
-                    guard let marker = remaining.first, marker == component.descriptor.first else { return nil }
+                if let marker = remaining.first, "BCDFIJSZ".contains(marker),
+                   let array = try? JVMDescriptor.parse("()[" + String(marker)).1 {
+                    // A generic argument has no independent erased carrier.
+                    // Its array component still has an exact JVM descriptor.
+                    guard carrier == nil || carrier?.descriptor == array.descriptor else { return nil }
                     remaining.removeFirst()
-                    return kotlinType(carrier)
+                    return kotlinType(array)
                 }
                 guard let element = parseType(component, depth: depth + 1) else { return nil }
                 return "kotlin.Array<" + element + ">"
@@ -146,6 +152,46 @@ extension JVMClasspathIndex {
             let name = String(remaining.prefix { $0 != "<" && $0 != ";" })
             guard !name.isEmpty, carrier == nil || carrier?.referenceName == name else { return nil }
             remaining = remaining.dropFirst(name.count)
+            // Java generic signatures can retain function parameter and result
+            // types even without Kotlin metadata. Only model exact arguments
+            // and projections aligned with the function declaration variance.
+            // A raw/star Function0 result is Any?, but an unknown input type
+            // or a reversed projection needs a separate captured-type model.
+            let functionPrefix = "kotlin/jvm/functions/Function"
+            if name.hasPrefix(functionPrefix), depth == 0, carrier != nil,
+               !owner.hasKotlinMetadata,
+               let arity = Int(name.dropFirst(functionPrefix.count)), (0...22).contains(arity),
+               name == functionPrefix + String(arity) {
+                var inputs: [String] = []
+                var result = "kotlin.Any?"
+                if remaining.first == "<" {
+                    remaining.removeFirst()
+                    for index in 0...arity {
+                        let isResult = index == arity
+                        if remaining.first == "*" {
+                            guard isResult else { return nil }
+                            remaining.removeFirst()
+                        } else {
+                            let projection = remaining.first
+                            guard isResult ? projection != "-" : projection != "+" else { return nil }
+                            if projection == "+" || projection == "-" { remaining.removeFirst() }
+                            // The current JVM function-type lowering does not
+                            // support Unit in the input position.
+                            guard isResult || !remaining.hasPrefix("Lkotlin/Unit;"),
+                                  let argument = parseType(depth: depth + 1) else { return nil }
+                            if isResult { result = argument } else { inputs.append(argument) }
+                        }
+                    }
+                    guard remaining.first == ">" else { return nil }
+                    remaining.removeFirst()
+                } else if arity != 0 {
+                    return nil
+                }
+                guard remaining.first == ";" else { return nil }
+                remaining.removeFirst()
+                hasGenericType = true
+                return "(" + inputs.joined(separator: ", ") + ") -> " + result
+            }
             let type = JVMValueType.reference(name, nullable: false)
             guard exposeSuspendType(type) else { return nil }
             referencedClasses.insert(name)

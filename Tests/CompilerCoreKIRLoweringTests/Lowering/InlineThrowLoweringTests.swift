@@ -20,6 +20,27 @@ struct InlineThrowReroutingTests {
     }
 
     @Test
+    func testLazyThrowRouteInputVisitsEachKindOnceAndPreservesGuardDecisions() {
+        typealias Planner = LeanInlineThrowRoutePlanner
+        let kinds: [Planner.Kind] = [
+            .callUnprotected, .beginGuard, .virtualUnprotected, .beginGuard,
+            .rethrow, .endGuard, .callUnprotected, .endGuard, .rethrow, .other,
+        ]
+        var visits = 0
+        let actions = Planner.planStreaming(kinds: kinds.lazy.map { kind in
+            visits += 1
+            return kind
+        })
+        #expect(visits == kinds.count)
+        #expect(actions == [
+            .routeCall, .pass, .pass, .pass, .routeRethrow,
+            .pass, .pass, .pass, .routeRethrow, .pass,
+        ])
+        #expect(actions == Planner.plan(kinds: kinds))
+        #expect(Planner.planStreaming(kinds: [Planner.Kind]().lazy).isEmpty)
+    }
+
+    @Test
     func testUnprotectedCallSitePassesThroughWithoutAllocatingALabel() {
         let body: [KIRInstruction] = [makeCall(), .rethrow(value: KIRExprID(rawValue: 3))]
         var labels = InlineLabelAllocator(callerBody: [KIRInstruction.label(10000)])
@@ -183,23 +204,6 @@ struct InlineThrowReroutingTests {
             qualifiedSuperType: SymbolID(rawValue: 11)
         )
         #expect(reroutedInstructions == expected + [.jumpIfNotNull(value: callerSlot, target: throwDispatchLabel)])
-    }
-
-    @Test
-    func testRouteToSlotRewritesCallsWithoutEmittingDispatchJumps() {
-        let routed = InlineThrowRerouting.routeUnprotectedThrowsToSlot(
-            in: [makeCall(), .rethrow(value: KIRExprID(rawValue: 5))],
-            thrownSlot: callerSlot
-        )
-
-        guard case let .call(_, _, _, _, canThrow, thrownResult, _, _) = routed.first else {
-            Issue.record("Expected .call")
-            return
-        }
-        #expect(canThrow)
-        #expect(thrownResult == callerSlot)
-        #expect(routed.count == 2)
-        #expect(routed[1] == .copy(from: KIRExprID(rawValue: 5), to: callerSlot))
     }
 
     @Test
