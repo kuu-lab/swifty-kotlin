@@ -228,6 +228,35 @@ struct LocalPropertyNewlineLambdaParsingTests {
 @Suite
 struct ASTDeclarationModifierPrefixLeanTests {
 
+    @Test(arguments: [
+        ("name: Int", false, false),
+        ("val name: Int", true, false),
+        ("var name: Int", true, true),
+        ("val val name: Int", true, false),
+        ("var var name: Int", true, true),
+        ("val var name: Int", true, true),
+        ("var val name: Int", true, true),
+        ("private var name: Int", true, true),
+    ])
+    func constructorPropertyFlagsUseBothPrefixMarkers(
+        _ source: String, _ isProperty: Bool, _ isMutable: Bool
+    ) throws {
+        // Direct parameter builder test: even invalid repeated and mixed
+        // modifiers retain their original flags for subsequent diagnostics.
+        let lexed = lex(source)
+        let phase = BuildASTPhase(diagnostics: lexed.diagnostics)
+        var parameters: [ValueParamDecl] = []
+        phase.appendValueParameter(
+            from: Array(lexed.tokens.dropLast()), into: &parameters,
+            interner: lexed.interner, astArena: ASTArena(), site: .primaryConstructor
+        )
+        try #require(parameters.count == 1)
+        let parameter = try #require(parameters.first)
+        #expect(lexed.interner.resolve(parameter.name) == "name")
+        #expect(parameter.isProperty == isProperty)
+        #expect(parameter.isMutableProperty == isMutable)
+    }
+
     @Test
     func funInterfaceKeepsPrivateAndFunInTheAST() throws {
         let source = "private fun interface I { fun run() }"
