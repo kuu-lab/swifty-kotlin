@@ -92,6 +92,18 @@ create("empty", metadata=False, inline=False, index=False)
 create("malformed").joinpath("manifest.json").write_text("{")
 create("array", [])
 create("wrong-target", dict(manifest, target="wasm32-unknown-js"))
+# Conflicting decoded names must not silently let the final identity win.
+canonical = json.dumps(manifest)
+for name, prefix in (
+    ("duplicate-target", r'{"target":"wasm32-unknown-js",'),
+    ("duplicate-target-escaped", r'{"t\u0061rget":"wasm32-unknown-js",'),
+    ("duplicate-metadata", r'{"metadata":"../outside/metadata.bin",'),
+    ("duplicate-format", r'{"formatVersion":99,'),
+    ("duplicate-nested", r'{"extension":{"a":1,"\u0061":2},'),
+):
+    create(name).joinpath("manifest.json").write_text(prefix + canonical[1:])
+create("unique-escaped-target").joinpath("manifest.json").write_text(
+    canonical.replace('"target"', r'"t\u0061rget"'))
 create("wrong-kind", dict(manifest, libraryKind="library"))
 create("bad-format", dict(manifest, formatVersion=3))
 create("missing-module", dict(manifest, moduleName=""))
@@ -137,10 +149,17 @@ for name in empty malformed array wrong-target wrong-kind bad-format missing-mod
     [[ ! -s "$TRACE" ]]
     printf 'PASS rejected %s before provisioning or compile\n' "$name"
 done
+for name in duplicate-target duplicate-target-escaped duplicate-metadata duplicate-format duplicate-nested; do
+    run_check 1 'duplicate JSON object name in WASM manifest' "$tmp/case.kt" DIFF_WASM_STDLIB="$tmp/artifacts/$name"
+    [[ ! -s "$TRACE" ]]
+    printf 'PASS rejected %s before provisioning or compile\n' "$name"
+done
+run_check 1 'duplicate JSON object name in WASM manifest' "$tmp/coroutines.kt" DIFF_WASM_STDLIB="$tmp/artifacts/duplicate-target-escaped"
+[[ ! -s "$TRACE" ]]
 run_check 1 'Invalid WASM stdlib artifact' "$tmp/coroutines.kt" DIFF_WASM_STDLIB="$tmp/artifacts/empty"
 [[ ! -s "$TRACE" ]]
 printf 'PASS invalid explicit artifact prevents coroutine dependency fetch\n'
-for name in valid legacy minimal contained-symlink; do
+for name in valid legacy minimal contained-symlink unique-escaped-target; do
     run_check 0 'Summary: total=1 failed=0 passed=1' "$tmp/case.kt" DIFF_WASM_STDLIB="$tmp/artifacts/$name"
     [[ "$(cat "$TRACE")" == $'stock\nreference-run\ncandidate\ncandidate-run' ]]
     printf 'PASS accepted %s\n' "$name"
@@ -152,6 +171,9 @@ printf 'PASS excluded case does not validate artifact or provision anything\n'
 run_check 1 'Invalid WASM stdlib artifact' "$tmp/case.kt" DIFF_WASM_STDLIB= MOCK_PRODUCER_VALID=0
 [[ "$(cat "$TRACE")" == producer ]]
 printf 'PASS invalid generated artifact stops before candidate and stock compile\n'
+run_check 1 'duplicate JSON object name in WASM manifest' "$tmp/case.kt" DIFF_WASM_STDLIB= MOCK_PRODUCER_VALID=1 VALID_ARTIFACT="$tmp/artifacts/duplicate-target-escaped"
+[[ "$(cat "$TRACE")" == producer ]]
+printf 'PASS duplicate generated manifest stops before candidate and stock compile\n'
 run_check 0 'Summary: total=1 failed=0 passed=1' "$tmp/case.kt" DIFF_WASM_STDLIB= MOCK_PRODUCER_VALID=1
 [[ "$(cat "$TRACE")" == $'producer\nstock\nreference-run\ncandidate\ncandidate-run' ]]
 printf 'PASS validated generated artifact runs ordinary parity\n'
