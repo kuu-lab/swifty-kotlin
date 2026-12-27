@@ -20,7 +20,10 @@ public class Instant private constructor(
 
     public fun plusMillis(millisToAdd: Long): Instant = plus(Duration.ofMillis(millisToAdd))
 
-    public fun plusNanos(nanosToAdd: Long): Instant = ofEpochSecond(epochSecond, nano.toLong() + nanosToAdd)
+    public fun plusNanos(nanosToAdd: Long): Instant = ofEpochSecond(
+        epochSecond + nanosToAdd / javaTimeNanosPerSecond,
+        nano.toLong() + nanosToAdd % javaTimeNanosPerSecond
+    )
 
     public fun plus(duration: Duration): Instant = ofEpochSecond(epochSecond + duration.seconds, nano.toLong() + duration.nano)
 
@@ -28,7 +31,8 @@ public class Instant private constructor(
 
     public fun minusMillis(millisToSubtract: Long): Instant = plusMillis(-millisToSubtract)
 
-    public fun minusNanos(nanosToSubtract: Long): Instant = plusNanos(-nanosToSubtract)
+    public fun minusNanos(nanosToSubtract: Long): Instant =
+        if (nanosToSubtract == Long.MIN_VALUE) plusNanos(Long.MAX_VALUE).plusNanos(1L) else plusNanos(-nanosToSubtract)
 
     public fun minus(duration: Duration): Instant = ofEpochSecond(epochSecond - duration.seconds, nano.toLong() - duration.nano)
 
