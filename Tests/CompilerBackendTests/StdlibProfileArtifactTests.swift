@@ -126,6 +126,39 @@ struct StdlibProfileArtifactTests {
     }
 
     @Test
+    func artifactResolutionStatusWordsPreservePlannerRoutes() {
+        #expect([LeanStdlibExplicitArtifactStatus.absent, .pending, .valid, .invalid].map(\.rawValue) == [0, 1, 2, 3])
+        #expect([LeanStdlibPackagedArtifactStatus.missing, .invalid, .valid].map(\.rawValue) == [0, 1, 2])
+        #expect([LeanStdlibCacheDirectoryStatus.pending, .available, .unavailable].map(\.rawValue) == [0, 1, 2])
+
+        func action(_ explicit: LeanStdlibExplicitArtifactStatus = .absent, _ count: Int? = nil,
+                    _ packages: [LeanStdlibPackagedArtifactStatus] = [],
+                    _ cache: LeanStdlibCacheDirectoryStatus = .pending) -> LeanStdlibArtifactResolutionAction {
+            LeanStdlibArtifactResolutionPlanner.nextAction(
+                explicitStatus: explicit, candidateCount: count, packageStatuses: packages, cacheStatus: cache
+            )
+        }
+        #expect(action(.pending) == .inspectExplicit)
+        #expect(action(.valid) == .useExplicit)
+        #expect(action(.invalid) == .rejectExplicit)
+        #expect(action() == .loadPackagedCandidates)
+        #expect(action(.absent, 6, [.missing, .invalid]) == .inspectPackaged(2))
+        #expect(action(.absent, 6, [.invalid, .valid, .valid]) == .usePackaged(1))
+        #expect(action(.absent, 0) == .resolveCacheDirectory)
+        #expect(action(.absent, 0, [], .available) == .buildFromCache)
+        #expect(action(.absent, 0, [], .unavailable) == .cacheUnavailable)
+        #expect(LeanParser.stdlibArtifactResolutionAction(
+            explicitStatus: 4, candidateCount: nil, packageStatuses: [], cacheStatus: 0
+        ) == nil)
+        #expect(LeanParser.stdlibArtifactResolutionAction(
+            explicitStatus: 0, candidateCount: 1, packageStatuses: [3], cacheStatus: 0
+        ) == nil)
+        #expect(LeanParser.stdlibArtifactResolutionAction(
+            explicitStatus: 0, candidateCount: 0, packageStatuses: [], cacheStatus: 3
+        ) == nil)
+    }
+
+    @Test
     func profilesUseSeparateCacheSlots() throws {
         let fm = FileManager.default
         let cacheDirectory = fm.temporaryDirectory
