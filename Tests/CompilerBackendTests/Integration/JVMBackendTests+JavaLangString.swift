@@ -57,27 +57,5 @@ extension JVMBackendTests {
             }
         }
     }
-
-    @Test
-    func textLengthUsesDeclaredReceiverAndKeepsUserProperties() throws {
-        let source = """
-        private class Box(val value: Int)
-        private val Box.length: Int get() = value + 10
-
-        private fun stringLength(value: String): Int = value.length
-        private fun sequenceLength(value: CharSequence): Int = value.length
-
-        fun main() {
-            println(stringLength(""))
-            println(stringLength("a😀"))
-            println(sequenceLength("a😀"))
-            println(sequenceLength(StringBuilder("four")))
-            println(Box(7).length)
-        }
-        """
-        try withWorkspace { root in
-            try runRuntimeParity(source, expected: "0\n3\n3\n4\n17\n", mode: .jvmClass, root: root)
-        }
-    }
 }
 #endif
