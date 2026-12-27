@@ -271,6 +271,23 @@ runKotlinExecutable()
         invalid["id"] = "absent"
         self.assertEqual(self.audit([invalid])["unmatched_receipt_ids"], ["absent"])
 
+    def test_receipt_wrong_type_lane_retains_row(self):
+        row = self.rows(self.audit())["literal"]
+        receipt = self.receipt(row)
+        valid = self.rows(self.audit([receipt]))
+        self.assertEqual(valid["literal"]["status"], "receipt-matched")
+
+        for lane in ([], ["stock"], {}, {"lane": "stock"}, None, True, False, 0, 1.5, "unknown"):
+            with self.subTest(lane=lane):
+                invalid = copy.deepcopy(receipt)
+                invalid["runs"][0]["lane"] = lane
+                rows = self.rows(self.audit([invalid]))
+                self.assertEqual(rows["literal"]["status"], "needs-receipt")
+                self.assertEqual(rows["literal"]["reason"], "supplied receipt missing or invalid; retain original")
+                self.assertEqual(rows["shared"], valid["shared"])
+        with self.assertRaisesRegex(ValueError, "duplicate receipt"):
+            self.audit([receipt, receipt])
+
 
 if __name__ == "__main__":
     unittest.main()

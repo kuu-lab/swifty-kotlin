@@ -327,7 +327,8 @@ def valid_receipt(row, receipt, lookup):
             return False
         lane = run.get("lane")
         opt = run.get("optimization")
-        if lane not in {"stock", "original", "destination"} or type(opt) is not int or opt not in {0, 2}:
+        if (not isinstance(lane, str) or lane not in {"stock", "original", "destination"}
+                or type(opt) is not int or opt not in {0, 2}):
             return False
         key = (lane, opt)
         if key in seen:
