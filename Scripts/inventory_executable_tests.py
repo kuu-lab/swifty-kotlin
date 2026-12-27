@@ -6,6 +6,7 @@ recognized default Native stdout wrapper can match a supplied parity receipt.
 All other observed wrapper uses remain retained or require manual inspection.
 """
 import argparse
+from bisect import bisect_left
 import hashlib
 import json
 import re
@@ -234,12 +235,13 @@ def narrow_source(path, source, start, method, lookup):
         return None
 
 
-def record(commit, path, source, name, start, end, markers, lookup):
+def record(commit, path, source, name, start, end, markers, lookup, source_file_sha256=None):
     method = source[start:end]
     line = source.count("\n", 0, start) + 1
     row = {
         "commit": commit, "path": path, "method": name, "line": line,
-        "source_file_sha256": sha(source), "method_sha256": sha(method),
+        "source_file_sha256": source_file_sha256 if source_file_sha256 is not None else sha(source),
+        "method_sha256": sha(method),
         "markers": sorted(set(markers)), "target": path.split("/")[1],
         "backend": "manual-review", "optimization": "manual-review",
         "stdlib": "manual-review", "stdlib_profile": "manual-review",
@@ -264,16 +266,22 @@ def audit_file(commit, path, source, lookup):
     uses = [(m.start(), m.group()) for m in MARKERS.finditer(masked)]
     if not uses:
         return []
+    positions = [pos for pos, _ in uses]
+    source_file_sha256 = sha(source)
     covered, rows = set(), []
     for name, start, end, body in methods(masked):
-        marks = [(pos, marker) for pos, marker in uses if start <= pos < end]
+        # Marker positions are ordered. Select the same half-open interval
+        # for each method, including nested/overlapping method bodies.
+        first = bisect_left(positions, start)
+        last = bisect_left(positions, end, lo=first)
+        marks = uses[first:last]
         if marks:
             covered.update(pos for pos, _ in marks)
             rows.append(record(commit, path, source, name, start, end,
-                               [marker for _, marker in marks], lookup))
+                               [marker for _, marker in marks], lookup, source_file_sha256))
     leftover = [marker for pos, marker in uses if pos not in covered]
     if leftover:
-        rows.append(record(commit, path, source, None, 0, len(source), leftover, lookup))
+        rows.append(record(commit, path, source, None, 0, len(source), leftover, lookup, source_file_sha256))
     return rows
 
 
