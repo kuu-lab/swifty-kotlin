@@ -495,7 +495,7 @@ extension ControlFlowLowerer {
                sema: sema,
                interner: interner
            ) {
-            firstID = driver.lowerExpr(
+            let rawFirstID = driver.lowerExpr(
                 lhs,
                 ast: ast,
                 sema: sema,
@@ -504,6 +504,26 @@ extension ControlFlowLowerer {
                 propertyConstantInitializers: propertyConstantInitializers,
                 instructions: &instructions
             )
+            // The loop copies the start into its induction slot only after
+            // evaluating the end. Preserve an earlier mutable Int local now.
+            if !sema.symbols.isRecordingOverloadReads,
+               driver.callLowerer.needsEvaluationOrderFreeze(lhs, ast: ast, sema: sema),
+               driver.callLowerer.expressionMayMutateState(rhs, ast: ast),
+               let symbol = sema.bindings.identifierSymbol(for: lhs),
+               driver.ctx.localValue(for: symbol) == rawFirstID,
+               driver.ctx.localDeclaredType(for: symbol) == intType,
+               sema.bindings.exprTypes[lhs] == intType,
+               sema.bindings.exprTypes[rhs] == intType,
+               arena.exprType(rawFirstID) == intType,
+               driver.ctx.callableValueInfo(for: rawFirstID) == nil,
+               arena.callableValueInfo(for: rawFirstID) == nil,
+               arena.platformNullAssertMessages[rawFirstID] == nil,
+               !driver.ctx.runtimeCoroutineScopeReceiverExprIDs.contains(rawFirstID)
+            {
+                firstID = driver.callLowerer.freezeEvaluationOrderOperand(rawFirstID, arena: arena, instructions: &instructions)
+            } else {
+                firstID = rawFirstID
+            }
             lastID = driver.lowerExpr(
                 rhs,
                 ast: ast,

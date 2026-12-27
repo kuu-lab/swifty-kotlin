@@ -796,6 +796,16 @@ private fun caseDeepRecursiveTrampolineSum() {
     }
     println(sumTo(20_000))
 }
+private fun caseIntRangeFirstBoundSnapshot() {
+    var start = 1
+    var sum = 0
+    for (i in start..(if (start == 1) { start = 3; 4 } else 0)) sum = sum * 10 + i
+    println("direct_range_first=$sum:$start")
+    var stable = 0
+    for (i in start..4) stable = stable * 10 + i
+    println("direct_range_first_control=$stable:$start")
+}
+
 private fun caseClosedRangeDoubleIteratorForIn() {
     var sum = 0.0
     for (value in 0.0..1.0) sum += value
@@ -1168,6 +1178,8 @@ fun main() {
     caseDeepRecursiveFunctionBasics()
     caseDeepRecursiveTrampolineException()
     caseDeepRecursiveTrampolineSum()
+    println("[direct_int_range_first_bound]")
+    caseIntRangeFirstBoundSnapshot()
     println("[closed_range_double_iterator_for_in]")
     caseClosedRangeDoubleIteratorForIn()
     println("[break_continue_finally_once]")
