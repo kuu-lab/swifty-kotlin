@@ -26,6 +26,20 @@ final class ExprTypeChecker {
         return false
     }
 
+    private func contextFollowingReceiverSpine(
+        _ receiver: ExprID, ctx: TypeInferenceContext, discardCallResult: Bool? = nil
+    ) -> TypeInferenceContext {
+        var result = ctx
+        if let discardCallResult {
+            result.isCallResultDiscarded = discardCallResult
+        }
+        result.receiverConditionallyEvaluated = ctx.isConditionallyEvaluated
+        if exprSpineContainsSafeMemberAccess(receiver, ast: ctx.ast) {
+            result.isConditionallyEvaluated = true
+        }
+        return result
+    }
+
     func isUnguardedSafeIndexedAccessReceiver(_ id: ExprID, ast: ASTModule) -> Bool {
         guard !ast.arena.isParenthesized(id) else { return false }
         switch ast.arena.expr(id) {
@@ -239,11 +253,7 @@ final class ExprTypeChecker {
             return driver.localDeclChecker.inferLocalAssignExpr(id, name: name, value: value, range: range, ctx: ctx, locals: &locals)
 
         case let .memberAssign(receiverExpr, calleeName, valueExpr, range):
-            var assignCtx = ctx
-            assignCtx.receiverConditionallyEvaluated = ctx.isConditionallyEvaluated
-            if exprSpineContainsSafeMemberAccess(receiverExpr, ast: ast) {
-                assignCtx.isConditionallyEvaluated = true
-            }
+            let assignCtx = contextFollowingReceiverSpine(receiverExpr, ctx: ctx)
             return inferMemberAssignExpr(
                 id, receiver: receiverExpr, name: calleeName, value: valueExpr,
                 range: range, ctx: assignCtx, locals: &locals
@@ -277,11 +287,7 @@ final class ExprTypeChecker {
             )
 
         case let .indexedAssign(receiverExpr, indices, valueExpr, range):
-            var assignCtx = ctx
-            assignCtx.receiverConditionallyEvaluated = ctx.isConditionallyEvaluated
-            if exprSpineContainsSafeMemberAccess(receiverExpr, ast: ast) {
-                assignCtx.isConditionallyEvaluated = true
-            }
+            let assignCtx = contextFollowingReceiverSpine(receiverExpr, ctx: ctx)
             return driver.localDeclChecker.inferIndexedAssignExpr(id, receiverExpr: receiverExpr, indices: indices, valueExpr: valueExpr, range: range, ctx: assignCtx, locals: &locals)
 
         case let .returnExpr(value, label, range):
@@ -298,10 +304,10 @@ final class ExprTypeChecker {
             let returnsFromConstructor = ctx.enclosingFunctionSymbol.flatMap {
                 sema.symbols.symbol($0)?.kind == .constructor
             } ?? false
-            let returnsFromInitBlock = ctx.returnTargetIsInitBlock && (label == nil || targetsFunction)
+            let returnsFromInitBlock = ctx.returnTargetIsInitBlock && targetsEnclosingFunction
             let isConstructorReturnWithValue = returnsFromConstructor
                 && value != nil
-                && (label == nil || targetsFunction)
+                && targetsEnclosingFunction
             if returnsFromInitBlock {
                 sema.diagnostics.error(
                     "KSWIFTK-SEMA-0312",
@@ -344,7 +350,7 @@ final class ExprTypeChecker {
             }
             if ctx.enclosingFunctionProhibitsExpressionBodyReturn,
                ctx.lambdaDepth == 0,
-               label == nil || targetsFunction
+               targetsEnclosingFunction
             {
                 ctx.sema.diagnostics.error(
                     "KSWIFTK-SEMA-0311",
@@ -364,14 +370,28 @@ final class ExprTypeChecker {
             // `Int?`, not `x`'s declared `Int`).
             let returnExpectedType: TypeID? = if isConstructorReturnWithValue {
                 nil
-            } else if label == nil || targetsFunction,
-                                                    let enclosingFunctionReturnType = ctx.enclosingFunctionReturnType
+            } else if targetsEnclosingFunction,
+                      let enclosingFunctionReturnType = ctx.enclosingFunctionReturnType
             {
                 enclosingFunctionReturnType
             } else if let lambdaReturnScope {
                 lambdaReturnScope.expectedReturnType
             } else {
                 expectedType
+            }
+            func emitReturnConstraint(_ type: TypeID, expected: TypeID) {
+                driver.emitSubtypeConstraint(
+                    left: type,
+                    right: expected,
+                    range: range,
+                    solver: ConstraintSolver(),
+                    sema: sema,
+                    diagnostics: ctx.sema.diagnostics,
+                    secondaryRanges: enclosingDeclSiteRanges(ctx: ctx),
+                    suppressPlatformWarning: ctx.suppressPlatformReturnWarning,
+                    diagnosticCode: "KSWIFTK-SEMA-0469",
+                    failureMessage: "Return type mismatch."
+                )
             }
             if let value {
                 let resolved = driver.inferExpr(value, ctx: ctx, locals: &locals, expectedType: returnExpectedType)
@@ -385,7 +405,7 @@ final class ExprTypeChecker {
                         range: range
                     )
                 }
-                if (!(label == nil || targetsFunction) || !ctx.isPropertyGetterReturn),
+                if (!targetsEnclosingFunction || !ctx.isPropertyGetterReturn),
                    returnExpectedType == sema.types.unitType,
                    sema.types.makeNonNullable(resolved) == sema.types.unitType
                 {
@@ -404,34 +424,12 @@ final class ExprTypeChecker {
                     )
                 } ?? false
                 if let returnExpectedType, !returnsRangeExpr {
-                    driver.emitSubtypeConstraint(
-                        left: resolved,
-                        right: returnExpectedType,
-                        range: range,
-                        solver: ConstraintSolver(),
-                        sema: sema,
-                        diagnostics: ctx.sema.diagnostics,
-                        secondaryRanges: enclosingDeclSiteRanges(ctx: ctx),
-                        suppressPlatformWarning: ctx.suppressPlatformReturnWarning,
-                        diagnosticCode: "KSWIFTK-SEMA-0469",
-                        failureMessage: "Return type mismatch."
-                    )
+                    emitReturnConstraint(resolved, expected: returnExpectedType)
                 }
             } else {
                 lambdaReturnScope?.returnValueTypes[id] = sema.types.unitType
                 if let returnExpectedType {
-                    driver.emitSubtypeConstraint(
-                        left: sema.types.unitType,
-                        right: returnExpectedType,
-                        range: range,
-                        solver: ConstraintSolver(),
-                        sema: sema,
-                        diagnostics: ctx.sema.diagnostics,
-                        secondaryRanges: enclosingDeclSiteRanges(ctx: ctx),
-                        suppressPlatformWarning: ctx.suppressPlatformReturnWarning,
-                        diagnosticCode: "KSWIFTK-SEMA-0469",
-                        failureMessage: "Return type mismatch."
-                    )
+                    emitReturnConstraint(sema.types.unitType, expected: returnExpectedType)
                 }
             }
             if let lambdaReturnScope {
@@ -460,22 +458,16 @@ final class ExprTypeChecker {
 
         case let .call(calleeID, typeArgRefs, args, range):
             let explicitTypeArgs = driver.helpers.resolveExplicitTypeArgs(typeArgRefs, ast: ast, sema: sema, interner: interner, scope: ctx.scope, diagnostics: ctx.sema.diagnostics, inferenceContext: ctx, usageRange: range)
-            var callCtx = ctx
-            callCtx.isCallResultDiscarded = isStatementContext && expectedType == nil
-            callCtx.receiverConditionallyEvaluated = ctx.isConditionallyEvaluated
-            if exprSpineContainsSafeMemberAccess(calleeID, ast: ast) {
-                callCtx.isConditionallyEvaluated = true
-            }
+            let callCtx = contextFollowingReceiverSpine(
+                calleeID, ctx: ctx, discardCallResult: isStatementContext && expectedType == nil
+            )
             return driver.callChecker.inferCallExpr(id, calleeID: calleeID, args: args, range: range, ctx: callCtx, locals: &locals, expectedType: expectedType, explicitTypeArgs: explicitTypeArgs)
 
         case let .memberCall(receiverID, calleeName, typeArgRefs, args, range):
             let explicitTypeArgs = driver.helpers.resolveExplicitTypeArgs(typeArgRefs, ast: ast, sema: sema, interner: interner, scope: ctx.scope, diagnostics: ctx.sema.diagnostics, inferenceContext: ctx, usageRange: range)
-            var callCtx = ctx
-            callCtx.isCallResultDiscarded = isStatementContext && expectedType == nil
-            callCtx.receiverConditionallyEvaluated = ctx.isConditionallyEvaluated
-            if exprSpineContainsSafeMemberAccess(receiverID, ast: ast) {
-                callCtx.isConditionallyEvaluated = true
-            }
+            let callCtx = contextFollowingReceiverSpine(
+                receiverID, ctx: ctx, discardCallResult: isStatementContext && expectedType == nil
+            )
             return driver.callChecker.inferMemberCallExpr(
                 id, receiverID: receiverID, calleeName: calleeName,
                 args: args, range: range, ctx: callCtx, locals: &locals,
