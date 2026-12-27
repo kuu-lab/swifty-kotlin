@@ -574,12 +574,12 @@ extension KotlinParser {
     /// The outcome index is relative to the current stream position.
     private func leanScanEnumHeader() -> (bodyFound: Bool, index: Int) {
         let remaining = stream.tokens.count - stream.index
-        var input: [UInt64] = [UInt64(remaining)]
-        input.reserveCapacity(1 + remaining)
+        var words: [UInt64] = []
+        words.reserveCapacity(remaining)
         for i in stream.index ..< stream.tokens.count {
-            input.append(classifyEnumHeaderToken(stream.tokens[i]))
+            words.append(classifyEnumHeaderToken(stream.tokens[i]))
         }
-        let outcome = requireLeanResult(LeanParser.enumHeaderScan(input))
+        let outcome = requireLeanResult(LeanParser.enumHeaderScan(words: words))
         return (outcome.bodyFound, outcome.index)
     }
 
