@@ -3558,9 +3558,9 @@ enum WasmRuntimeHelpers {
         case "__kk_string_toIntOrNull", "__kk_wasm_string_to_int_or_null", "__kk_string_toIntOrNull_flat":
             extraLocals = 6
             if argumentCount == 1 {
-                emitStringParseIntOrNull32Body(&code, ctx: ctx)
+                emitStringParseNullableSignedBody(&code, ctx: ctx)
             } else if argumentCount == 2, name == "__kk_wasm_string_to_int_or_null" {
-                emitStringParseIntOrNull32Body(&code, ctx: ctx, argumentCount: argumentCount)
+                emitStringParseNullableSignedBody(&code, ctx: ctx, argumentCount: argumentCount)
             } else {
                 guard name != "__kk_string_toIntOrNull" else {
                     failureReason = .invalidArity
@@ -3571,9 +3571,14 @@ enum WasmRuntimeHelpers {
             }
         case "__kk_wasm_string_to_long_or_null",
              "__kk_string_toLongOrNull_flat":
-            extraLocals = 6
-            emitStringParseIntBody(&code, ctx: ctx, wide: true, orNull: true,
-                                   argumentCount: argumentCount)
+            if argumentCount == 2, name == "__kk_wasm_string_to_long_or_null" {
+                extraLocals = 7
+                emitStringParseNullableSignedBody(&code, ctx: ctx, argumentCount: argumentCount, wide: true)
+            } else {
+                extraLocals = 6
+                emitStringParseIntBody(&code, ctx: ctx, wide: true, orNull: true,
+                                       argumentCount: argumentCount)
+            }
         case "__kk_wasm_string_to_boolean":
             extraLocals = 2
             emitStringToBooleanBody(&code, argumentCount: argumentCount)

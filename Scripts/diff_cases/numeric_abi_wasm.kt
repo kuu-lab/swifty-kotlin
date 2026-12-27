@@ -139,6 +139,28 @@ private fun caseNullableScalarLiteralEquality() {
         try { println("".toIntOrNull(radix)) }
         catch (e: IllegalArgumentException) { println(e.message) }
     }
+
+    println("[wasm_nullable_long_radix]")
+    println("10".toLongOrNull(2) == 2L)
+    println("FF".toLongOrNull(16) == 255L)
+    println("z".toLongOrNull(36) == 35L)
+    println("Ａｆ".toLongOrNull(16) == 175L)
+    println("١٢".toLongOrNull(8) == 10L)
+    println("0".toLongOrNull(2) == 0L)
+    val radixMinimum = "-8000000000000000".toLongOrNull(16)
+    println(radixMinimum == null)
+    println(radixMinimum == Long.MIN_VALUE)
+    println((radixMinimum ?: 42L) == Long.MIN_VALUE)
+    println("7fffffffffffffff".toLongOrNull(16) == Long.MAX_VALUE)
+    println("8000000000000000".toLongOrNull(16) == null)
+    println("-8000000000000001".toLongOrNull(16) == null)
+    println("2".toLongOrNull(2) == null)
+    println("+".toLongOrNull(16) == null)
+    println("𝟙".toLongOrNull(16) == null)
+    for (radix in intArrayOf(-1, 1, 37)) {
+        try { println("".toLongOrNull(radix)) }
+        catch (e: IllegalArgumentException) { println(e.message) }
+    }
 }
 
 private fun caseNullableScalarZeroABI() {
