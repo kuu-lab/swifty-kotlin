@@ -615,6 +615,8 @@ fun main() {
     println("[java_collection_sort] ${caseJavaCollectionSort()}")
     println("[java_system_output_formatting]")
     caseJavaSystemOutputFormatting()
+    println("[java_url_relative_path_query_boundaries]")
+    caseURLRelativePathAndQueryBoundaries()
     println("[java_class_assignability_and_inherited_methods]")
     caseJavaClassAssignabilityAndInheritedMethods()
     println("[java_class_assignability_boolean_type]")
@@ -630,6 +632,17 @@ fun main() {
 }
 
 
+
+private fun caseURLRelativePathAndQueryBoundaries() {
+    val base = java.net.URL("http://user@h:81/a/b?old")
+    for (spec in listOf("", "#f", "/x?new", "/x?", "c", "../c?d#e", "c?x?y", "//other/x", "https://z/x")) {
+        println(java.net.URL(base, spec).toExternalForm())
+    }
+    val directory = java.net.URL("http://h/a/?old")
+    for (spec in listOf("?q", "?", "?#f")) {
+        println(java.net.URL(directory, spec).toExternalForm())
+    }
+}
 
 private fun caseArtifactJavaIllegalArgumentAlias() {
     val cause = Throwable("cause")
