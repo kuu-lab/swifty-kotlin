@@ -365,6 +365,9 @@ struct LLVMIRStructuralComparisonTests {
         let rhsSymbol = SymbolID(rawValue: 3002)
         let lhs = arena.appendExpr(.symbolRef(lhsSymbol), type: types.intType)
         let rhs = arena.appendExpr(.symbolRef(rhsSymbol), type: types.intType)
+        // This is a direct backend ABI-to-opcode contract, not source-language parity.
+        // No typed comparison or range-induction entries exist in KIRRuntimeFunction;
+        // these exact ABI inputs must remain independent of the emitter's predicate mapping.
         let comparisons = [
             ("kk_op_eq", "eq", "eq"),
             ("kk_op_ne", "ne", "ne"),
