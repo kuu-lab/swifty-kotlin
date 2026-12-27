@@ -840,6 +840,24 @@ private fun values(): Array<OrdinalLight> =
     Array(2) { index -> OrdinalLight.valueOf(if (index == 0) "RED" else "GREEN") }
 
 private fun caseBoxedEnumArrayOrdinals() {
+    println("[wasm_checked_array_constructor_negative_size]")
+    var initializerCalls = 0
+    for (size in intArrayOf(-1, -2, Int.MIN_VALUE)) {
+        try { println(IntArray(size).size) }
+        catch (e: NegativeArraySizeException) { println(e.message) }
+        try { println(IntArray(size) { initializerCalls++; 7 }.size) }
+        catch (e: NegativeArraySizeException) { println(e.message) }
+        try { println(Array(size) { initializerCalls++; "unexpected" }.size) }
+        catch (e: NegativeArraySizeException) { println(e.message) }
+    }
+    println(initializerCalls)
+    println(IntArray(0).size)
+    val smallInts = IntArray(2) { index -> initializerCalls++; index + 1 }
+    val smallStrings = Array(2) { index -> initializerCalls++; if (index == 0) "a" else "b" }
+    println(smallInts[0] == 1 && smallInts[1] == 2)
+    println(smallStrings[0] == "a" && smallStrings[1] == "b")
+    println(initializerCalls)
+
     println("[boxed_enum_array_ordinals]")
     val generated = OrdinalLight.values()
     val generic = enumValues<OrdinalLight>()
