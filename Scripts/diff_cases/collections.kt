@@ -2811,6 +2811,33 @@ private fun caseCodegenListMapUsesRuntimeHelper() {
 
     val words = listOf("a", "bb").map { it + "!" }
     println(words)
+    for (indexed in listOf(false, true)) {
+        for (count in listOf(0, 2)) {
+            for (failure in 0..5) {
+                val probe = ForwardFoldDispatchProbe(count, failure)
+                val source: List<Int> = probe
+                val dest = BulkAddSet(failure == 5)
+                dest.backing.add(7)
+                fun transform(value: Int): Int {
+                    probe.calls += "T$value;"
+                    if (failure == 3 && value == 2) error("map transform stop")
+                    if (failure == 4 && value == 2) return 99
+                    return 1
+                }
+                try {
+                    val returned = if (indexed) source.mapIndexedTo(dest) { index, value ->
+                        probe.calls += "X$index;"
+                        transform(value)
+                    } else source.mapTo(dest) { transform(it) }
+                    println(returned === dest)
+                } catch (_: UnsupportedOperationException) { println("frozen") }
+                catch (error: IllegalStateException) { println(error.message) }
+                println(dest.backing.toList())
+                println(dest.calls)
+                println(probe.calls)
+            }
+        }
+    }
 }
 
 private fun portableConsume(values: List<Int>) {
