@@ -40,19 +40,22 @@ public fun LongRange.filter(predicate: (Long) -> Boolean): List<Long> {
 
 public fun LongRange.toList(): List<Long> {
     val result = mutableListOf<Long>()
-    if (step > 0L) {
+    val stride = step
+    if (stride > 0L) {
         var current = first
-        while (current <= last) {
+        val end = last
+        while (current <= end) {
             result.add(current)
-            if (current == last) break
-            current += step
+            if (current == end) break
+            current += stride
         }
-    } else if (step < 0L) {
+    } else if (stride < 0L) {
         var current = first
-        while (current >= last) {
+        val end = last
+        while (current >= end) {
             result.add(current)
-            if (current == last) break
-            current += step
+            if (current == end) break
+            current += stride
         }
     }
     return result

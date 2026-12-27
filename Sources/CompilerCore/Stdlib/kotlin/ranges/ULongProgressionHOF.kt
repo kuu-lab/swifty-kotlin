@@ -146,19 +146,22 @@ public fun <R : Any> ULongProgression.mapNotNull(transform: (ULong) -> R?): List
 
 public fun ULongProgression.toList(): List<ULong> {
     val result = mutableListOf<ULong>()
-    if (step > 0) {
+    val stride = step
+    if (stride > 0) {
         var current = first
-        while (current <= last) {
+        val end = last
+        while (current <= end) {
             result.add(current)
-            if (current == last) break
-            current += step.toULong()
+            if (current == end) break
+            current += stride.toULong()
         }
-    } else if (step < 0) {
+    } else if (stride < 0) {
         var current = first
-        while (current >= last) {
+        val end = last
+        while (current >= end) {
             result.add(current)
-            if (current == last) break
-            current += step.toULong()
+            if (current == end) break
+            current += stride.toULong()
         }
     }
     return result

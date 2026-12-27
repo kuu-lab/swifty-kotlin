@@ -146,19 +146,22 @@ public fun <R : Any> UIntProgression.mapNotNull(transform: (UInt) -> R?): List<R
 
 public fun UIntProgression.toList(): List<UInt> {
     val result = mutableListOf<UInt>()
-    if (step > 0) {
+    val stride = step
+    if (stride > 0) {
         var current = first
-        while (current <= last) {
+        val end = last
+        while (current <= end) {
             result.add(current)
-            if (current == last) break
-            current += step.toUInt()
+            if (current == end) break
+            current += stride.toUInt()
         }
-    } else if (step < 0) {
+    } else if (stride < 0) {
         var current = first
-        while (current >= last) {
+        val end = last
+        while (current >= end) {
             result.add(current)
-            if (current == last) break
-            current += step.toUInt()
+            if (current == end) break
+            current += stride.toUInt()
         }
     }
     return result
