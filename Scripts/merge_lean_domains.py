@@ -360,9 +360,16 @@ def load_sources() -> list[Source]:
         for pkg, rel in RuntimeModules.resolve_runtime_modules(SOURCE, "ParserRuntime", True)
         if not pkg
     }
+    def fail_walk(error):
+        raise error
+
     sources = []
     for source_root in ("ParserProofs", "TestSources/ParserProofs/Tests"):
-        for dirpath, dirnames, filenames in os.walk(os.path.join(SOURCE, source_root)):
+        directory = os.path.join(SOURCE, source_root)
+        if not os.path.isdir(directory):
+            continue
+        # A partial discovery would make plan coverage checks vacuously pass.
+        for dirpath, dirnames, filenames in os.walk(directory, onerror=fail_walk):
             dirnames[:] = [name for name in dirnames if name != ".lake"]
             for filename in filenames:
                 if not filename.endswith(".lean"):
