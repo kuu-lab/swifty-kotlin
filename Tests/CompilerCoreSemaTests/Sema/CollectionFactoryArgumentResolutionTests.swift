@@ -222,6 +222,9 @@ struct CollectionFactorySpreadResolutionTests {
         fun one(): Int = setOf(*arrayOf(1, 2)).first()
         fun two(): Int = mutableSetOf(*arrayOf(1, 2)).first()
         fun three(): String = setOfNotNull(*arrayOf("a", null)).first()
+        fun four(): String = listOfNotNull(*arrayOf("a", null)).first()
+        fun five(): Long = setOf<Long>(1, 2L).first()
+        fun six(): Long = listOfNotNull<Long>(1, null, 2L).first()
         """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError)
     }

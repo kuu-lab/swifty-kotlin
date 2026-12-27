@@ -218,6 +218,43 @@ extension CallTypeChecker {
                     || symbol.name == knownNames.linkedHashMap
             }
 
+            func inferredFactoryElementType(
+                elementTypes: [TypeID],
+                explicitElementType: TypeID?,
+                dropsNulls: Bool,
+                whenEmpty: @autoclosure () -> TypeID
+            ) -> TypeID {
+                let integerConstantArguments = args.indices.filter { index in
+                    guard !args[index].isSpread else { return false }
+                    let literal = integerLiteralValues(args[index].expr, ast: ctx.ast)
+                    return literal.signed != nil || literal.unsigned != nil
+                }
+                let nonLiteralElementTypes = zip(args, argTypes).compactMap { argument, type -> TypeID? in
+                    guard !argument.isSpread else { return nil }
+                    let literal = integerLiteralValues(argument.expr, ast: ctx.ast)
+                    guard literal.signed == nil, literal.unsigned == nil else { return nil }
+                    if dropsNulls, type == sema.types.nullableNothingType {
+                        return nil
+                    }
+                    return dropsNulls ? sema.types.makeNonNullable(type) : type
+                }
+                let contextualIntegerType = explicitElementType
+                    ?? (nonLiteralElementTypes.isEmpty ? nil : sema.types.lub(nonLiteralElementTypes))
+                let canContextualizeIntegerConstants = !args.contains(where: \.isSpread)
+                    && !integerConstantArguments.isEmpty
+                    && contextualIntegerType.map { targetType in
+                        integerConstantArguments.allSatisfy { index in
+                            integerLiteralFitsParameter(args[index].expr, parameterType: targetType, ctx: ctx)
+                        }
+                    } == true
+                let fallbackElementType = elementTypes.isEmpty
+                    ? whenEmpty()
+                    : sema.types.lub(elementTypes)
+                return canContextualizeIntegerConstants
+                    ? contextualIntegerType ?? fallbackElementType
+                    : fallbackElementType
+            }
+
             switch name {
             case knownNames.emptyListFn, knownNames.listOf, knownNames.listOfNotNull, knownNames.mutableListOf, knownNames.arrayListOf:
                 let expectedType = expectedCollectionType(withArity: 1)
@@ -236,35 +273,12 @@ extension CallTypeChecker {
                     : argTypes
                 let contextualElementType = expectedType.flatMap { typeArgs(from: $0).first }
                 let explicitElementType = resolvedExplicitTypeArgument(at: 0, in: explicitTypeArgs)
-                let integerConstantArguments = args.indices.filter { index in
-                    guard !args[index].isSpread else { return false }
-                    let literal = integerLiteralValues(args[index].expr, ast: ctx.ast)
-                    return literal.signed != nil || literal.unsigned != nil
-                }
-                let nonLiteralElementTypes = zip(args, argTypes).compactMap { argument, type -> TypeID? in
-                    guard !argument.isSpread else { return nil }
-                    let literal = integerLiteralValues(argument.expr, ast: ctx.ast)
-                    guard literal.signed == nil, literal.unsigned == nil else { return nil }
-                    if name == knownNames.listOfNotNull, type == sema.types.nullableNothingType {
-                        return nil
-                    }
-                    return name == knownNames.listOfNotNull ? sema.types.makeNonNullable(type) : type
-                }
-                let contextualIntegerType = explicitElementType
-                    ?? (nonLiteralElementTypes.isEmpty ? nil : sema.types.lub(nonLiteralElementTypes))
-                let canContextualizeIntegerConstants = !args.contains(where: \.isSpread)
-                    && !integerConstantArguments.isEmpty
-                    && contextualIntegerType.map { targetType in
-                        integerConstantArguments.allSatisfy { index in
-                            integerLiteralFitsParameter(args[index].expr, parameterType: targetType, ctx: ctx)
-                        }
-                    } == true
-                let fallbackElementType = elementTypes.isEmpty
-                    ? contextualElementType ?? sema.types.nothingType
-                    : sema.types.lub(elementTypes)
-                let inferredElementType = canContextualizeIntegerConstants
-                    ? contextualIntegerType ?? fallbackElementType
-                    : fallbackElementType
+                let inferredElementType = inferredFactoryElementType(
+                    elementTypes: elementTypes,
+                    explicitElementType: explicitElementType,
+                    dropsNulls: name == knownNames.listOfNotNull,
+                    whenEmpty: contextualElementType ?? sema.types.nothingType
+                )
 
                 func collectionType(elementType: TypeID) -> TypeID {
                     if name == knownNames.arrayListOf {
@@ -354,34 +368,12 @@ extension CallTypeChecker {
                     }
                     : argTypes
                 let explicitElementType = resolvedExplicitTypeArgument(at: 0, in: explicitTypeArgs)
-                let integerConstantArguments = args.indices.filter { index in
-                    guard !args[index].isSpread else { return false }
-                    let literal = integerLiteralValues(args[index].expr, ast: ctx.ast)
-                    return literal.signed != nil || literal.unsigned != nil
-                }
-                let nonLiteralElementTypes = zip(args, argTypes).compactMap { argument, type -> TypeID? in
-                    guard !argument.isSpread else { return nil }
-                    let literal = integerLiteralValues(argument.expr, ast: ctx.ast)
-                    guard literal.signed == nil, literal.unsigned == nil else { return nil }
-                    if name == knownNames.setOfNotNull, type == sema.types.nullableNothingType {
-                        return nil
-                    }
-                    return name == knownNames.setOfNotNull ? sema.types.makeNonNullable(type) : type
-                }
-                let contextualIntegerType = explicitElementType
-                    ?? (nonLiteralElementTypes.isEmpty ? nil : sema.types.lub(nonLiteralElementTypes))
-                let canContextualizeIntegerConstants = !args.contains(where: \.isSpread)
-                    && !integerConstantArguments.isEmpty
-                    && contextualIntegerType.map { targetType in
-                        integerConstantArguments.allSatisfy { index in
-                            integerLiteralFitsParameter(args[index].expr, parameterType: targetType, ctx: ctx)
-                        }
-                    } == true
-                let fallbackElementType = elementTypes.isEmpty
-                    ? sema.types.nothingType : sema.types.lub(elementTypes)
-                let inferredElementType = canContextualizeIntegerConstants
-                    ? contextualIntegerType ?? fallbackElementType
-                    : fallbackElementType
+                let inferredElementType = inferredFactoryElementType(
+                    elementTypes: elementTypes,
+                    explicitElementType: explicitElementType,
+                    dropsNulls: name == knownNames.setOfNotNull,
+                    whenEmpty: sema.types.nothingType
+                )
                 let elementType = explicitElementType ?? inferredElementType
                 return (collectionType(elementType: elementType), [elementType])
 
