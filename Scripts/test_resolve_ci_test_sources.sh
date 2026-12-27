@@ -222,6 +222,36 @@ with TemporaryDirectory() as temp:
     assert set(resolve(root, targets, [narrow])["ExampleTests"]) == expected
     assert set(resolve(root, targets, [whole])["ExampleTests"]) == expected | {"Unmatched.swift"}
 
+# Keep conservative dependencies from all text, but stream unique identifiers
+# without first materializing every repeated regex match.
+import resolve_ci_test_sources as selector_module
+from unittest.mock import patch
+
+
+class ObservedIdentifierPattern:
+    def __init__(self, pattern):
+        self.pattern = pattern
+        self.finditer_calls = 0
+        self.findall_calls = 0
+
+    def finditer(self, source):
+        self.finditer_calls += 1
+        return self.pattern.finditer(source)
+
+    def findall(self, source):
+        self.findall_calls += 1
+        return self.pattern.findall(source)
+
+
+source = 'struct FooTests { @Test func works() { let x = "literalHelper repeated repeated" } } // commentHelper repeated'
+expected = set(selector_module.IDENTIFIER.findall(source))
+observed = ObservedIdentifierPattern(selector_module.IDENTIFIER)
+with patch.object(selector_module, "IDENTIFIER", observed):
+    info = scan(source)
+assert info.identifiers == expected
+assert {"literalHelper", "commentHelper", "repeated"} <= info.identifiers
+assert observed.findall_calls == 0 and observed.finditer_calls == 1
+
 # A method filter keeps the primary suite and only matching extensions, while
 # retaining test-free or referenced helper extensions and conservative fallbacks.
 assert matches_method(r"^ExampleTests\.FooTests/(works|more)", "FooTests", "moreCases")

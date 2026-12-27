@@ -181,7 +181,7 @@ def scan(source: str) -> SwiftSource:
     tokens = list(swift_tokens(source))
     # Include text identifiers for dependency resolution too. This is
     # conservative for comments, but catches helpers in interpolated strings.
-    identifiers = set(IDENTIFIER.findall(source))
+    identifiers = {match[0] for match in IDENTIFIER.finditer(source)}
     declarations: set[str] = set()
     suites: set[str] = set()
     primary_suites: set[str] = set()
