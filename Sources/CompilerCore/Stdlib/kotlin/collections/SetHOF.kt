@@ -4,7 +4,7 @@ import kotlin.comparisons.naturalOrder
 import kotlin.comparisons.reverseOrder
 import kotlin.internal.mergeSortWith
 
-fun <T> Set<T>.filter(predicate: (T) -> Boolean): List<T> {
+inline fun <T> Set<T>.filter(predicate: (T) -> Boolean): List<T> {
     val result = mutableListOf<T>()
     for (element in this) {
         if (predicate(element)) result.add(element)
@@ -85,7 +85,7 @@ public inline fun <T, R> Set<T>.foldIndexed(initial: R, operation: (Int, R, T) -
     return accumulator
 }
 
-public fun <T> Set<T>.filterNot(predicate: (T) -> Boolean): List<T> {
+public inline fun <T> Set<T>.filterNot(predicate: (T) -> Boolean): List<T> {
     val result = mutableListOf<T>()
     for (element in this) {
         if (!predicate(element)) result.add(element)
@@ -93,7 +93,7 @@ public fun <T> Set<T>.filterNot(predicate: (T) -> Boolean): List<T> {
     return result
 }
 
-public fun <T, R : Any> Set<T>.mapNotNull(transform: (T) -> R?): List<R> {
+public inline fun <T, R : Any> Set<T>.mapNotNull(transform: (T) -> R?): List<R> {
     val result = mutableListOf<R>()
     for (element in this) {
         val transformed = transform(element)
