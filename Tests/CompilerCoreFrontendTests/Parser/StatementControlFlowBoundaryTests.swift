@@ -106,7 +106,7 @@ extension ParserControlFlowBoundaryTests {
             let arrow = try #require(lexed.tokens.firstIndex(where: { $0.kind == .symbol(.arrow) }))
             let diagnostic = try #require(bodyDiagnostics.first)
             #expect(diagnostic.severity == .error)
-            #expect(diagnostic.range == lexed.tokens[arrow + 1].range)
+            #expect(diagnostic.primaryRange == lexed.tokens[arrow + 1].range)
         }
         if source == "when { else }" {
             #expect(lexed.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-PARSE-0010" })
