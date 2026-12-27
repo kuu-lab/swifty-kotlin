@@ -224,6 +224,17 @@ def compare(baseline_path, candidate_path):
               "invalid producer optimization level")
         check(type(receipt["sema_serial"]) is bool,
               "invalid producer sema_serial")
+    # The aggregate verifier already reserves each phase log by resolved
+    # path and inode. A single pair must not reuse one physical log either.
+    serial_log = baseline_path.parent / "stderr.log"
+    capped_log = candidate_path.parent / "stderr.log"
+    try:
+        resolved_serial, resolved_capped = serial_log.resolve(), capped_log.resolve()
+    except RuntimeError as error:
+        raise ValueError(f"unable to resolve phase log paths: {error}") from error
+    check(resolved_serial != resolved_capped, f"reused phase log path: {resolved_capped}")
+    check(not serial_log.samefile(capped_log),
+          f"reused phase log file/directory identity: {resolved_capped}")
     return report
 
 

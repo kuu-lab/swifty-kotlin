@@ -92,6 +92,36 @@ assert report["top_level_phase_seconds"]["Codegen"]["serial"] == 9
 assert "nested overlap" not in report["top_level_phase_seconds"]
 assert report["top_level_phase_seconds"]["TOTAL"]["capped"] == 7.8
 
+# Distinct receipts/caches must also have distinct phase log identities.
+# Copied equal bytes are still legitimate separate files; the pair is not
+# intended to prove that independently recorded content is authentic.
+serial_log = before.parent / "stderr.log"
+capped_log = after.parent / "stderr.log"
+saved_log = capped_log.read_bytes()
+for kind in ("symlink", "hardlink"):
+    capped_log.unlink()
+    if kind == "symlink":
+        capped_log.symlink_to(serial_log)
+    else:
+        os.link(serial_log, capped_log)
+    rejected = run()
+    assert rejected.returncode != 0 and not rejected.stdout, (kind, rejected)
+    assert "reused phase log" in rejected.stderr, rejected.stderr
+    # Existing earlier validation retains its diagnostic priority.
+    before.write_text(json.dumps(dict(baseline, receipt_stage="started")))
+    earlier = run()
+    assert earlier.returncode != 0 and "incomplete or changed-input producer receipt" in earlier.stderr, earlier
+    before.write_text(json.dumps(baseline))
+capped_log.unlink()
+capped_log.write_bytes(serial_log.read_bytes())
+assert not serial_log.samefile(capped_log)
+copied = run()
+assert copied.returncode == 0, copied.stderr
+assert json.loads(copied.stdout)["top_level_phase_seconds"]["TOTAL"]["change_percent"] == 0
+capped_log.write_bytes(saved_log)
+accepted = run()
+assert accepted.returncode == 0 and json.loads(accepted.stdout) == report, accepted.stderr
+
 # Single-pair fresh cache identity must match the aggregate check.
 # Distinct archived (absent) paths were already accepted above.
 serial_cache = before.parent / "runtime-cache"
