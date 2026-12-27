@@ -474,6 +474,9 @@ fun main() {
     caseGenericArraySortByCompilesAndRuns()
     check(freshGenericArraySortByCompilesAndRunsRows == listOf("[2, 1]", "[2, 1]", "[bb, a, c]"))
 
+    println("[inherited_iterable_receiver]")
+    caseInheritedIterableReceiver()
+
     println("[m20_arrays_text_and_boxed_values]")
     caseM20ArraysTextAndBoxedValues()
 }
@@ -496,4 +499,18 @@ private fun caseM20ArraysTextAndBoxedValues() {
     println("a界".asSequence().map { it.code }.joinToString())
     println(arrayOf(1, 2).asSequence().toList()); println(charArrayOf('a', 'b').asSequence().toList())
     val elements = arrayOf(1, 2); val seq = sequenceOf(*elements, 3); elements[0] = 9; println(seq.toList())
+}
+
+private interface AncestorIterableProbe : Iterable<Int>
+private class AncestorIterableValues(private val values: List<Int>) : AncestorIterableProbe {
+    override fun iterator(): Iterator<Int> = values.iterator()
+}
+private fun <T : AncestorIterableProbe> printAncestorIterable(values: T) {
+    var sum = 0
+    values.forEach { println(it); sum += it }
+    println(sum)
+}
+private fun caseInheritedIterableReceiver() {
+    printAncestorIterable(AncestorIterableValues(listOf(2, 5)))
+    printAncestorIterable(AncestorIterableValues(emptyList()))
 }

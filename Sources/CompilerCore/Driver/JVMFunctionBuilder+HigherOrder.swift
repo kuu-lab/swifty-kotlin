@@ -1,21 +1,27 @@
 extension JVMFunctionBuilder {
     func higherOrderReceiver(_ id: ExprID) -> Bool {
         if (try? program.expressionType(id).referenceName?.hasPrefix("[")) == true { return true }
-        func iterable(_ type: TypeID, visited: Set<SymbolID>) -> Bool {
-            switch program.sema.types.kind(of: type) {
-            case let .typeParam(t):
-                guard !visited.contains(t.symbol) else { return false }
-                return program.sema.symbols.typeParameterUpperBounds(for: t.symbol).contains { iterable($0, visited: visited.union([t.symbol])) }
-            case let .classType(t):
-                guard !visited.contains(t.classSymbol) else { return false }
-                if let name = try? program.className(t.classSymbol), ["kotlin/collections/Iterable", "java/lang/Iterable"].contains(name) { return true }
-                return program.sema.symbols.directSupertypes(for: t.classSymbol).contains {
-                    iterable(program.sema.types.make(.classType(ClassType(classSymbol: $0))), visited: visited.union([t.classSymbol]))
-                }
-            default: return false
+        return program.sema.bindings.exprType(for: id).map {
+            hasNominalAncestor($0) { ["kotlin/collections/Iterable", "java/lang/Iterable"].contains($0) }
+        } ?? false
+    }
+
+    /// Walk the same branch-local ancestry for coroutine and iterable receivers.
+    func hasNominalAncestor(_ type: TypeID, visited: Set<SymbolID> = [], matchingName: (String) -> Bool) -> Bool {
+        switch program.sema.types.kind(of: type) {
+        case let .typeParam(t):
+            guard !visited.contains(t.symbol) else { return false }
+            return program.sema.symbols.typeParameterUpperBounds(for: t.symbol).contains {
+                hasNominalAncestor($0, visited: visited.union([t.symbol]), matchingName: matchingName)
             }
+        case let .classType(t):
+            guard !visited.contains(t.classSymbol) else { return false }
+            if let name = try? program.className(t.classSymbol), matchingName(name) { return true }
+            return program.sema.symbols.directSupertypes(for: t.classSymbol).contains {
+                hasNominalAncestor(program.sema.types.make(.classType(ClassType(classSymbol: $0))), visited: visited.union([t.classSymbol]), matchingName: matchingName)
+            }
+        default: return false
         }
-        return program.sema.bindings.exprType(for: id).map { iterable($0, visited: []) } ?? false
     }
     private func isDirectInlineArrayInitializer(_ id: ExprID) -> Bool {
         guard case let .nameRef(name, _) = arena.expr(id) else { return false }
