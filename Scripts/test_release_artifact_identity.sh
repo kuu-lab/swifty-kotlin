@@ -229,6 +229,35 @@ mv "$tmp/external-stdlib" "$stdlib"
 "${verify[@]}" --payload "$tmp/extracted"
 "${verify[@]}"
 echo 'PASS packaged Stdlib root must be a directory, not external alias'
+# The selected LeanParserResources parent must also be packaged, not an
+# external alias to a matching regular library.
+lean_resources="$tmp/extracted/KSwiftK_CompilerCore.resources/LeanParserResources"
+mv "$lean_resources" "$tmp/external-lean-resources"
+ln -s "$tmp/external-lean-resources" "$lean_resources"
+mkdir "$tmp/lean-symlink-download" "$tmp/lean-symlink-extraction"
+lean_symlink_archive="$tmp/lean-symlink-download/kswiftc-release.tar.zst"
+tar -I zstd -cf "$lean_symlink_archive" -C "$tmp/extracted" .
+tar -I zstd -tf "$lean_symlink_archive" > "$tmp/lean-symlink-entries"
+grep -Fx './KSwiftK_CompilerCore.resources/LeanParserResources' "$tmp/lean-symlink-entries"
+if grep -F 'KSwiftK_CompilerCore.resources/LeanParserResources/liblean_parser.so' "$tmp/lean-symlink-entries"; then
+    echo "Lean resource alias fixture unexpectedly packaged external library bytes" >&2
+    exit 1
+fi
+tar -I zstd -xf "$lean_symlink_archive" -C "$tmp/lean-symlink-extraction"
+test -L "$tmp/lean-symlink-extraction/KSwiftK_CompilerCore.resources/LeanParserResources"
+reject "${cli[@]}" create "${common[@]}" --directory "$tmp/lean-symlink-download" \
+    --payload "$tmp/lean-symlink-extraction" "${environment[@]}"
+grep -F 'packaged LeanParserResources directory must not be a symlink' "$tmp/out"
+test ! -e "$lean_symlink_archive.identity.json" && test ! -e "$lean_symlink_archive.sha256"
+reject "${verify[@]}" --payload "$tmp/extracted"
+grep -F 'packaged LeanParserResources directory must not be a symlink' "$tmp/out"
+test "$(cat "$tmp/external-lean-resources/liblean_parser.so")" = lean
+# The same original archive remains valid without extracted-payload verification.
+"${verify[@]}"
+rm "$lean_resources"
+mv "$tmp/external-lean-resources" "$lean_resources"
+"${verify[@]}" --payload "$tmp/extracted"
+echo 'PASS packaged LeanParserResources parent must be a directory, not external alias'
 reject "${verify[@]}" --revision 1123456789abcdef0123456789abcdef01234567
 reject "${verify[@]}" --run-id 124
 reject "${verify[@]}" --run-attempt 3
