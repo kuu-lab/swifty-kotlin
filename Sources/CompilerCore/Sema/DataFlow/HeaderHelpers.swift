@@ -486,9 +486,6 @@ extension DataFlowSemaPhase {
         newIsExtensionProperty: Bool = false,
         newHasContextParameters: Bool = false
     ) -> Bool {
-        guard !existing.isEmpty else {
-            return false
-        }
         if newKind == .package {
             return false
         }
@@ -496,17 +493,9 @@ extension DataFlowSemaPhase {
         guard !nonPackageExisting.isEmpty else {
             return false
         }
-        func isCallableLike(_ kind: SymbolKind) -> Bool {
-            switch kind {
-            case .function, .constructor:
-                true
-            default:
-                false
-            }
-        }
         if newKind == .property {
             return nonPackageExisting.contains { existing in
-                if isCallableLike(existing.kind) { return false }
+                if isOverloadableSymbol(existing.kind) { return false }
                 guard existing.kind == .property else { return true }
                 if newIsExtensionProperty {
                     return false
@@ -525,16 +514,13 @@ extension DataFlowSemaPhase {
                     && !existingHasContextParameters
             }
         }
-        if isCallableLike(newKind) {
+        if isOverloadableSymbol(newKind) {
             return nonPackageExisting.contains {
-                !(isCallableLike($0.kind) || $0.kind == .property || isNominalTypeSymbol($0.kind))
+                !(isOverloadableSymbol($0.kind) || $0.kind == .property || isNominalTypeSymbol($0.kind))
             }
         }
         if isNominalTypeSymbol(newKind) {
-            return nonPackageExisting.contains { !isCallableLike($0.kind) }
-        }
-        if isOverloadableSymbol(newKind) {
-            return nonPackageExisting.contains(where: { !isOverloadableSymbol($0.kind) })
+            return nonPackageExisting.contains { !isOverloadableSymbol($0.kind) }
         }
         return true
     }
@@ -635,17 +621,9 @@ extension DataFlowSemaPhase {
             }
             return existing
         }
-        guard !matchingDeclarations.isEmpty else { return }
-        if matchingDeclarations.count == 1,
-           let existing = matchingDeclarations.first,
-           isCompatibleExpectActualPair(newKind: .property, newFlags: newFlags, existing: existing)
-        {
-            return
-        }
-        diagnostics.error(
-            "KSWIFTK-SEMA-0001",
-            "Duplicate declaration in the same package scope.",
-            range: range
+        reportDuplicateProperty(
+            matchingDeclarations: matchingDeclarations, newFlags: newFlags,
+            range: range, diagnostics: diagnostics
         )
     }
 
@@ -682,6 +660,18 @@ extension DataFlowSemaPhase {
             }
             return existing
         }
+        reportDuplicateProperty(
+            matchingDeclarations: matchingDeclarations, newFlags: newFlags,
+            range: range, diagnostics: diagnostics
+        )
+    }
+
+    private func reportDuplicateProperty(
+        matchingDeclarations: [SemanticSymbol],
+        newFlags: SymbolFlags,
+        range: SourceRange?,
+        diagnostics: DiagnosticEngine
+    ) {
         guard !matchingDeclarations.isEmpty else { return }
         if matchingDeclarations.count == 1,
            let existing = matchingDeclarations.first,
