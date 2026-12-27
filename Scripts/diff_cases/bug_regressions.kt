@@ -2268,6 +2268,15 @@ private fun casePrimitiveCompareTo() {
     println(cmpFloat(1.0f, 9.0f))
     // Boolean (false < true)
     println(false.compareTo(true))
+
+    var receiver = 10
+    val direct = receiver.compareTo(if (receiver == 10) { receiver = 20; 15 } else 0)
+    println("compare_receiver=$direct:$receiver")
+
+    receiver = 10
+    val mixed = receiver.compareTo(if (receiver == 10) { receiver = 20; 15.5 } else 0.0)
+    println("mixed_compare_receiver=$mixed:$receiver")
+    println("compare_receiver_control=${receiver.compareTo(15)}")
 }
 
 private fun case_kuu_999_closed_floating_point_range_members() {
