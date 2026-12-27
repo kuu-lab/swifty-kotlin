@@ -632,6 +632,19 @@ private fun case_range_long_min_erased_iteration() {
 }
 
 fun caseArrayMutationAndRange(): String {
+    val init: (Int) -> Int = { it + 10 }
+    var n = 3
+    val boxed = Array<Int>(n, if (n == 3) { n = 1; init } else init)
+    println("array_size_snapshot=${boxed.size}:${boxed.contentToString()}:$n")
+    n = 3
+    val primitive = IntArray(n, if (n == 3) { n = 1; init } else init)
+    println("primitive_size_snapshot=${primitive.size}:${primitive.contentToString()}:$n")
+    n = 3
+    val reversed = Array<Int>(init = if (n == 3) { n = 1; init } else init, size = n)
+    println("array_named_order=${reversed.size}:${reversed.contentToString()}:$n")
+    n = 3
+    val stable = Array<Int>(n, init)
+    println("array_size_control=${stable.size}:${stable.contentToString()}:$n")
     val values = IntArray(5) { it + 1 }
     for (index in 1..3) {
         values[index] *= index
