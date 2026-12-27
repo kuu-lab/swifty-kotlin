@@ -100,11 +100,16 @@ struct DelegateFactoryCandidateTiersTests {
         object ConstructorHost {
             val Long.answer: String by Delegate()
         }
+
+        fun <E, R> omittedFactory(unused: Int = 0, vararg rest: Int): Delegate<E, R> = Delegate()
+        object DefaultVarargHost {
+            val Long.answer: String by omittedFactory()
+        }
         """, includeStdlib: false)
 
         let sema = try #require(ctx.sema)
         let delegate = try #require(sema.symbols.lookup(fqName: ["probe", "Delegate"].map(ctx.interner.intern)))
-        for host in ["Host", "ReceiverHost", "ExplicitHost", "ConstructorHost"] {
+        for host in ["Host", "ReceiverHost", "ExplicitHost", "ConstructorHost", "DefaultVarargHost"] {
             let property = try #require(sema.symbols.lookup(fqName: ["probe", host, "answer"].map(ctx.interner.intern)))
             let delegateTypeSymbol = SymbolID(rawValue: -(property.rawValue + 50000))
             let delegateType = try #require(sema.symbols.propertyType(for: delegateTypeSymbol))
