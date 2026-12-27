@@ -1730,6 +1730,7 @@ enum WasmRuntimeHelpers {
             emitMutableSetRemoveBody(&code, ctx: ctx, argumentCount: argumentCount)
         case "__kk_mutable_set_clear":
             extraLocals = 0
+            emitRejectReadOnlySet(&code, ctx: ctx)
             emitStoreAtConst(&code, baseLocal: 0, byteOffset: L.listCountOffset, value: 0)
             emitBumpModCount(&code, baseLocal: 0, byteOffset: L.listFlagsOffset)
             code.i64Const(0)

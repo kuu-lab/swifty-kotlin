@@ -1280,6 +1280,40 @@ extension WasmCodegenTests {
         ])
         _ = call("kk_object_register_itable_method", [custom, zero, int(5), arena.appendExpr(.symbolRef(override))])
         report(insert(custom, zero, list([])).0)
+
+        // The Set factory's read-only flag is consumed by all raw mutation
+        // helpers, including no-op operations and empty collection clear.
+        let setArray = call("kk_array_new", [one])
+        _ = call("kk_array_set", [setArray, zero, int(7)])
+        let frozenSet = call("__kk_set_of", [setArray, one])
+        let emptySet = call("__kk_set_of", [zero, zero])
+        let mutableSet = call("__kk_hash_set_of", [setArray, one])
+        for (name, args) in [
+            ("__kk_mutable_set_add", [frozenSet, int(8)]),
+            ("__kk_mutable_set_add", [frozenSet, int(7)]),
+            ("__kk_mutable_set_remove", [frozenSet, int(7)]),
+            ("__kk_mutable_set_remove", [frozenSet, int(8)]),
+            ("__kk_mutable_set_clear", [frozenSet]),
+            ("__kk_mutable_set_clear", [emptySet]),
+        ] {
+            let thrown = arena.appendExpr(.unit)
+            let result = call(name, args, thrown: thrown)
+            typed(thrown, "UnsupportedOperationException")
+            report(call("kk_op_eq", [result, zero]))
+        }
+        report(call("__kk_set_size", [frozenSet]))
+        report(call("__kk_set_contains", [frozenSet, int(7)]))
+        report(call("__kk_set_size", [emptySet]))
+        for (name, args) in [
+            ("__kk_mutable_set_add", [mutableSet, int(8)]),
+            ("__kk_mutable_set_remove", [mutableSet, int(7)]),
+            ("__kk_mutable_set_clear", [mutableSet]),
+        ] {
+            let thrown = arena.appendExpr(.unit)
+            report(call(name, args, thrown: thrown))
+            report(call("kk_op_eq", [thrown, zero]))
+        }
+        report(call("__kk_set_size", [mutableSet]))
         body.append(.returnUnit)
 
         let params = (0..<3).map {
@@ -1299,7 +1333,9 @@ extension WasmCodegenTests {
         #expect(output.status == 0, Comment(rawValue: output.stderr))
         #expect(output.stdout == [
             "1", "1", "1", "1", "Index: -1, Size: 7", "1", "1", "1",
-            "18", "8", "1", "7", "0", "1", "1", "1", "1", "",
+            "18", "8", "1", "7", "0", "1", "1", "1", "1",
+            "1", "1", "1", "1", "1", "1", "1", "1", "1", "1", "1", "1",
+            "1", "1", "0", "1", "1", "1", "1", "0", "1", "0", "",
         ].joined(separator: "\n"))
     }
 
