@@ -12,7 +12,6 @@ import kotlinx.cinterop.CStructVar
 import kotlinx.cinterop.IntVar
 import kotlinx.cinterop.LongVar
 import kotlinx.cinterop.UIntVar
-import kotlinx.cinterop.plus
 import kotlinx.cinterop.reinterpret
 import kotlinx.cinterop.value
 
@@ -122,10 +121,12 @@ public var timespec.tv_sec: Long
     }
 
 // Darwin's 64-bit timespec stores tv_nsec eight bytes after tv_sec.
+// Keep the non-null byte-offset operation explicit; the nullable pointer plus
+// declarations implement a different arithmetic contract.
 public var timespec.tv_nsec: Long
-    get() = (ptr.reinterpret<ByteVar>() + 8L).reinterpret<LongVar>().pointed.value
+    get() = platform.Foundation.__foundation_byte_pointer_add(ptr.reinterpret<ByteVar>(), 8L).reinterpret<LongVar>().pointed.value
     set(value) {
-        (ptr.reinterpret<ByteVar>() + 8L).reinterpret<LongVar>().pointed.value = value
+        platform.Foundation.__foundation_byte_pointer_add(ptr.reinterpret<ByteVar>(), 8L).reinterpret<LongVar>().pointed.value = value
     }
 
 @KsSymbolName("pthread_get_qos_class_np")
