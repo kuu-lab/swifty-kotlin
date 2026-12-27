@@ -3,6 +3,80 @@ import Testing
 @testable import CompilerTestSupport
 
 @Suite
+struct LegacyTransformSourceArityTests {
+    @Test(arguments: ["chunked", "zip"])
+    func sourceArityRemainsSeparateFromExpandedCallbackSlots(member: String) throws {
+        let fixture = makeKIRDirectLoweringFixture()
+        let range = makeRange()
+        let list = defineSemanticSymbol(in: fixture, kind: .interface, fqName: ["kotlin", "collections", "List"])
+        let listType = fixture.types.make(.classType(ClassType(
+            classSymbol: list, args: [.invariant(fixture.types.intType)], nullability: .nonNull
+        )))
+        let receiver = appendTypedExpr(.nameRef(fixture.interner.intern("receiver"), range),
+            type: listType, fixture: fixture)
+        let firstType = member == "chunked" ? fixture.types.intType : listType
+        let first = appendTypedExpr(.nameRef(fixture.interner.intern("first"), range),
+            type: firstType, fixture: fixture)
+        let callback = appendTypedExpr(
+            .callableRef(receiver: nil, member: fixture.interner.intern("callback"), range: range),
+            type: fixture.types.anyType, fixture: fixture
+        )
+        let arena = fixture.kirArena
+        let loweredReceiver = arena.appendTemporary(type: listType)
+        let loweredFirst = arena.appendTemporary(type: firstType)
+        let loweredCallback = arena.appendTemporary(type: fixture.types.anyType)
+        let environment = arena.appendTemporary(type: fixture.types.intType)
+        let callbackSymbol = defineSemanticSymbol(in: fixture, kind: .function, fqName: ["test", "callback"])
+        fixture.driver.ctx.registerCallableValue(loweredCallback, symbol: callbackSymbol,
+            callee: fixture.interner.intern("callback"), captureArguments: [environment], hasClosureParam: true)
+        fixture.bindings.markCollectionHOFLambdaExpr(callback)
+
+        let lowerer = fixture.driver.callLowerer
+        var normalizationInstructions: [KIRInstruction] = []
+        let expanded = lowerer.addCollectionHOFClosureArguments(
+            loweredArgIDs: [loweredCallback], argExprIDs: [callback], sema: fixture.sema,
+            arena: arena, interner: fixture.interner, instructions: &normalizationInstructions
+        )
+        try #require(expanded.count == 2)
+        #expect(arena.expr(expanded[0]) == .symbolRef(callbackSymbol))
+        #expect(expanded[1] == environment)
+        #expect(!normalizationInstructions.isEmpty)
+
+        let result = arena.appendTemporary(type: listType)
+        func lower(_ source: [CallArgument], normalized: [KIRExprID], into body: inout [KIRInstruction]) -> KIRExprID? {
+            lowerer.lowerLegacyListWindowChunkCall(
+                receiverExpr: receiver, calleeNameStr: member, args: source,
+                ast: fixture.ast, sema: fixture.sema, arena: arena, interner: fixture.interner,
+                chosenCallee: nil, loweredReceiverID: loweredReceiver, normalizedArgIDs: normalized,
+                parameterMapping: [:], result: result, instructions: &body
+            )
+        }
+        let sourceCallback = CallArgument(expr: callback)
+        let sourceFirst = CallArgument(expr: first)
+        let physical = [loweredFirst, loweredCallback]
+        var body: [KIRInstruction] = []
+        let expressionCount = arena.expressions.count
+        #expect(lower([sourceCallback], normalized: expanded, into: &body) == nil)
+        #expect(lower([sourceFirst, sourceFirst, sourceCallback], normalized: physical, into: &body) == nil)
+        #expect(body.isEmpty && arena.expressions.count == expressionCount)
+
+        #expect(lower([sourceFirst, sourceCallback], normalized: physical, into: &body) == result)
+        let calls = kirCalls(in: body)
+        try #require(calls.count == 1)
+        let bridge = calls[0]
+        #expect(fixture.interner.resolve(bridge.callee) == (member == "chunked"
+            ? "__kk_list_chunked_transform" : "__kk_list_zip_transform"))
+        try #require(bridge.arguments.count == 4)
+        #expect(bridge.arguments.prefix(2).elementsEqual([loweredReceiver, loweredFirst]))
+        #expect(arena.expr(bridge.arguments[2]) == .symbolRef(callbackSymbol))
+        #expect(bridge.arguments[3] == environment)
+        #expect(bridge.result == result && bridge.canThrow)
+        let thrown = try #require(bridge.thrownResult)
+        #expect(arena.exprType(thrown) == fixture.types.nullableAnyType)
+    }
+}
+
+@Suite
 struct CollectionChunkedBindingTests {
     @Test(arguments: [false, true])
     func selectedSourceChunkedCallbackSkipsRawHOFAdaptation(recovered: Bool) throws {

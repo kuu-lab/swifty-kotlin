@@ -140,8 +140,8 @@ extension CallLowerer {
                 }
 
                 switch calleeNameStr {
-                case "chunked" where hasHOFLambdaArg && normalizedArgIDs.count == 2,
-                     "zip" where hasHOFLambdaArg && normalizedArgIDs.count == 2:
+                case "chunked" where hasHOFLambdaArg && args.count == 2 && normalizedArgIDs.count == 2,
+                     "zip" where hasHOFLambdaArg && args.count == 2 && normalizedArgIDs.count == 2:
                     let (fnPtrExpr, envPtrExpr) = splitErasedTransformBridgeArgument(
                         normalizedArgIDs[1],
                         argExprID: args[1].expr,
