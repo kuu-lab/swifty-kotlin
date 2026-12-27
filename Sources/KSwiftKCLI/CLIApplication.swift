@@ -56,6 +56,8 @@ func printCLIError(_ error: CLIParseError) {
         break
     case let .missingValue(option):
         print("Missing value for option: \(option)")
+    case .invalidModuleName:
+        print(CompilerOptions.invalidModuleNameMessage)
     case let .unsupportedEmitMode(value):
         print("Unsupported emit mode: \(value)")
     case let .unsupportedOptimizationLevel(value):

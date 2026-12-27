@@ -14,6 +14,10 @@ public final class CodegenPhase: CompilerPhase {
     init(session: LLVMBackendSession) { self.session = session }
 
     public func run(_ ctx: CompilationContext) throws {
+        guard CompilerOptions.isValidModuleName(ctx.options.moduleName) else {
+            ctx.diagnostics.error("KSWIFTK-PIPELINE-0004", CompilerOptions.invalidModuleNameMessage, range: nil)
+            throw CompilerPipelineError.invalidInput(CompilerOptions.invalidModuleNameMessage)
+        }
         if let error = NativeLibraryPartitionConfiguration.validationError(ctx.options) {
             ctx.diagnostics.error("KSWIFTK-PIPELINE-0004", error, range: nil)
             throw CompilerPipelineError.invalidInput(error)
@@ -200,9 +204,14 @@ public final class CodegenPhase: CompilerPhase {
         // needed stdlib bitcode and re-running codegen costs ~6s versus 0.42s
         // for the current prebuilt-object link.
         let bitcodeRelativePath = "bitcode/\(ctx.options.moduleName)_0.bc"
-        let bitcodePath: String? = (ctx.options.stdlibOnly && ctx.options.frontendFlags.contains("stdlib-bitcode")) ? outputDir + "/" + bitcodeRelativePath : nil
-        if bitcodePath != nil {
+        let bitcodePath: String?
+        if ctx.options.stdlibOnly && ctx.options.frontendFlags.contains("stdlib-bitcode") {
             try fm.createDirectory(atPath: outputDir + "/bitcode", withIntermediateDirectories: true)
+            bitcodePath = try NativeArtifactOutputPath.checked(
+                moduleName: ctx.options.moduleName, relativePath: bitcodeRelativePath, under: outputDir
+            )
+        } else {
+            bitcodePath = nil
         }
         let relativeObjectPaths: [String]
         if ctx.options.target.isWasm {

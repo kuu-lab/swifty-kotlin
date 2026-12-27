@@ -78,6 +78,14 @@ public final class CompilerDriver {
         inMemorySources: [String: Data] = [:],
         generatedTestRun: Bool = false
     ) -> (exitCode: Int, diagnostics: [Diagnostic]) {
+        guard CompilerOptions.isValidModuleName(options.moduleName) else {
+            let ctx = CompilationContext(
+                options: options, sourceManager: SourceManager(),
+                diagnostics: DiagnosticEngine(), interner: StringInterner()
+            )
+            ctx.diagnostics.error("KSWIFTK-PIPELINE-0002", CompilerOptions.invalidModuleNameMessage, range: nil)
+            return finalizeRun(ctx: ctx, printDiagnostics: printDiagnostics, timePhasesEnabled: false)
+        }
         if options.frontendFlags.contains("generate-test-runner"), !generatedTestRun {
             var preflightOptions = options
             preflightOptions.incrementalCachePath = nil

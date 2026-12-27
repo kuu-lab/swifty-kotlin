@@ -7,6 +7,58 @@ import Testing
 
 @Suite
 struct ParallelCodegenEmissionTests {
+    @Test(arguments: [
+        "", "../escape", "a/b", "a\\b", ".hidden", "a..b", "a\u{0000}b", "a\nb", "a\u{007F}b",
+        "a/\u{0301}b", "a\\\u{0301}b", ".\u{0301}hidden", "a..\u{0301}b",
+    ])
+    func invalidLibraryModuleNameFailsBeforeCodegenAndPathConstruction(name: String) {
+        let options = CompilerOptions(
+            moduleName: name, inputs: [], outputPath: "unused",
+            emit: .library, target: TargetTriple.hostDefault(), includeStdlib: false
+        )
+        let ctx = CompilationContext(
+            options: options, sourceManager: SourceManager(),
+            diagnostics: DiagnosticEngine(), interner: StringInterner()
+        )
+        #expect(throws: CompilerPipelineError.self) { try CodegenPhase().run(ctx) }
+        #expect(ctx.diagnostics.diagnostics.contains { $0.message == CompilerOptions.invalidModuleNameMessage })
+        let driver = CompilerDriver(backendPhases: { [] })
+        let result = driver.runForTesting(options: options)
+        #expect(result.exitCode == 1)
+        #expect(result.diagnostics.contains { $0.message == CompilerOptions.invalidModuleNameMessage })
+        #expect(throws: LLVMBackendError.self) {
+            try NativeArtifactOutputPath.checked(moduleName: name, relativePath: "safe.o", under: ".")
+        }
+    }
+
+    @Test
+    func generatedArtifactPathsRemainInsideOutputDirectory() throws {
+        let fm = FileManager.default
+        let fixture = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let root = fixture.appendingPathComponent("output")
+        let outside = fixture.appendingPathComponent("outside")
+        try fm.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: fixture) }
+        try fm.createDirectory(at: outside, withIntermediateDirectories: true)
+        try fm.createDirectory(at: root.appendingPathComponent("bitcode"), withIntermediateDirectories: true)
+        for name in ["Main", "module_1", "my-module", "a.b", "日本語"] {
+            for relativePath in ["\(name)_0.o", "\(name)_1.o", "bitcode/\(name)_0.bc"] {
+                #expect(try NativeArtifactOutputPath.checked(
+                    moduleName: name, relativePath: relativePath, under: root.path
+                ) == root.path + "/" + relativePath)
+            }
+        }
+        #expect(throws: LLVMBackendError.self) {
+            try NativeArtifactOutputPath.checked(moduleName: "Main", relativePath: "../outside/Main_0.o", under: root.path)
+        }
+        let target = outside.appendingPathComponent("target.o")
+        try Data().write(to: target)
+        try fm.createSymbolicLink(at: root.appendingPathComponent("Main_0.o"), withDestinationURL: target)
+        #expect(throws: LLVMBackendError.self) {
+            try NativeArtifactOutputPath.checked(moduleName: "Main", relativePath: "Main_0.o", under: root.path)
+        }
+    }
+
     private static let source = """
         object Singleton { val v = 3 }
         open class Base(val x: Int) { open fun describe(): Int = x }
