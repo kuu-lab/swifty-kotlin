@@ -1112,6 +1112,7 @@ extension TypeCheckHelpers {
                 if !added { break }
             }
             guard solution.isSuccess else { return nil }
+            var arguments: [TypeID] = []
             for (index, symbol) in signature.typeParameterSymbols.enumerated() {
                 guard let variable = typeVars[symbol],
                       let argument = solution.substitution[variable],
@@ -1125,6 +1126,7 @@ extension TypeCheckHelpers {
                     )
                     guard types.isSubtype(argument, substitutedBound) else { return nil }
                 }
+                arguments.append(argument)
             }
             if let nullableReceiverConstraint {
                 let specializedReceiver = types.substituteTypeParameters(
@@ -1173,11 +1175,6 @@ extension TypeCheckHelpers {
                 deferScalarVarargInputTypeParameters: shape.isScalarVarargAdaptation,
                 sema: sema
             ) else { return nil }
-            var arguments: [TypeID] = []
-            for symbol in signature.typeParameterSymbols {
-                guard let variable = typeVars[symbol], let argument = solution.substitution[variable] else { return nil }
-                arguments.append(argument)
-            }
             return ContextualCallableReferenceBinding(
                 functionType: expressionType,
                 typeArguments: arguments,
@@ -1193,8 +1190,7 @@ extension TypeCheckHelpers {
         ) -> ContextualCallableReferenceBinding? {
             guard defersToEnclosingInference,
                   nullableReceiverConstraint == nil,
-                  !signature.typeParameterSymbols.isEmpty,
-                  expectedFunctionType != nil
+                  !signature.typeParameterSymbols.isEmpty
             else { return nil }
             let types = sema.types
             let callableType = shape.functionType
