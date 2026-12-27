@@ -223,6 +223,37 @@ struct TestRunnerGeneratorTests {
         #expect(runner.components(separatedBy: "reporter.skip(").count - 1 == 3)
     }
 
+    @Test
+    func testInheritanceTypedInputPreservesMethodOrderAndMasks() throws {
+        let methods: [UInt64] = [10, 1, 0, 3, 11, 2, 0, 8, 12, 1, 1, 5, 13, 1, 0, 8]
+        let cases: [(UInt64, Bool, Bool, Bool, Bool, UInt64, [Int], UInt64, Bool)] = [
+            (1, true, true, true, true, 4, [10, 13], 15, true),
+            (1, true, true, true, true, 1, [10, 13], 9, true),
+            (1, false, true, true, true, 0, [], 0, false),
+            (1, true, false, true, true, 4, [], 4, true),
+            (1, true, true, false, true, 4, [], 4, true),
+            (1, true, true, true, false, 4, [], 4, true),
+            (2, true, true, true, true, 0, [11], 8, true),
+        ]
+        for (name, isOverride, parametersEmpty, receiverNil, contextEmpty, tags, removed, annotations, kept) in cases {
+            let outcome = try #require(LeanParser.testInheritance(TestInheritanceInput(
+                methods: methods, declNameId: name, declOverride: isOverride,
+                declParamsEmpty: parametersEmpty, declReceiverNil: receiverNil,
+                declContextEmpty: contextEmpty, declTags: tags, testBit: 1, ignoreBit: 2, lifecycleMask: 15
+            )))
+            let result = try #require(outcome)
+            #expect(result.removeIDs == removed)
+            #expect(result.annotations == annotations)
+            #expect(result.kept == kept)
+        }
+        let emptyOutcome = try #require(LeanParser.testInheritance(TestInheritanceInput(
+            methods: [], declNameId: 1, declOverride: true, declParamsEmpty: true,
+            declReceiverNil: true, declContextEmpty: true, declTags: 0, testBit: 1, ignoreBit: 2, lifecycleMask: 15
+        )))
+        let empty = try #require(emptyOutcome)
+        #expect(empty.removeIDs.isEmpty && empty.annotations == 0 && !empty.kept)
+    }
+
     @Test(arguments: [
         ("@Test @Ignore", "@Test", false),
         ("@Test", "@Ignore", false),

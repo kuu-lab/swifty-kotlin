@@ -244,7 +244,7 @@ final class TestRunnerGenerator {
         for name in Self.lifecycleNames {
             lifecycleMask |= bit(for: name)
         }
-        var input: [UInt64] = [UInt64(result.count)]
+        var words: [UInt64] = []
         var nameIDs: [InternedString: UInt64] = [:]
         func nameID(of name: InternedString) -> UInt64 {
             if let existing = nameIDs[name] { return existing }
@@ -253,21 +253,23 @@ final class TestRunnerGenerator {
             return assigned
         }
         for inherited in result {
-            input.append(UInt64(Int32(inherited.id.rawValue)))
-            input.append(nameID(of: inherited.declaration.name))
-            input.append(inherited.declaration.modifiers.contains(.private) ? 1 : 0)
-            input.append(mask(of: inherited.tags))
+            words.append(UInt64(Int32(inherited.id.rawValue)))
+            words.append(nameID(of: inherited.declaration.name))
+            words.append(inherited.declaration.modifiers.contains(.private) ? 1 : 0)
+            words.append(mask(of: inherited.tags))
         }
-        input.append(nameID(of: method.declaration.name))
-        input.append(method.declaration.modifiers.contains(.override) ? 1 : 0)
-        input.append(method.declaration.valueParams.isEmpty ? 1 : 0)
-        input.append(method.declaration.receiverType == nil ? 1 : 0)
-        input.append(method.declaration.contextReceivers.isEmpty ? 1 : 0)
-        input.append(mask(of: method.tags))
-        input.append(testBit)
-        input.append(ignoreBit)
-        input.append(lifecycleMask)
-        let outcome = requireLeanResult(LeanParser.testInheritance(input))
+        let outcome = requireLeanResult(LeanParser.testInheritance(TestInheritanceInput(
+            methods: words,
+            declNameId: nameID(of: method.declaration.name),
+            declOverride: method.declaration.modifiers.contains(.override),
+            declParamsEmpty: method.declaration.valueParams.isEmpty,
+            declReceiverNil: method.declaration.receiverType == nil,
+            declContextEmpty: method.declaration.contextReceivers.isEmpty,
+            declTags: mask(of: method.tags),
+            testBit: testBit,
+            ignoreBit: ignoreBit,
+            lifecycleMask: lifecycleMask
+        )))
         guard let scanOutcome = outcome else {
             preconditionFailure("Lean test inheritance returned no outcome")
         }
