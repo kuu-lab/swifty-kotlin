@@ -44,7 +44,8 @@ private struct JVMSourceGrammar {
         let b = tokens[index].range.start.offset
         let data = context.sourceManager.contents(of: currentRange.start.file)
         guard a <= b, a >= 0, b <= data.count else { return false }
-        return data[a..<b].contains(10) || data[a..<b].contains(13)
+        let gap = data[(data.startIndex + a)..<(data.startIndex + b)]
+        return gap.contains(10) || gap.contains(13)
     }
     mutating func separator() throws {
         if take(.symbol(.semicolon)) { semicolons(); return }
