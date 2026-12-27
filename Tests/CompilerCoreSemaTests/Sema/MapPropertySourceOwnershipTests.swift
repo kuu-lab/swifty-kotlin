@@ -5,6 +5,76 @@ import Testing
 
 @Suite
 struct MapEntriesSourceOwnershipTests {
+    @Test
+    func syntheticMapBindersPreserveDeclaredOwnersAndExistingIdentity() throws {
+        let phase = DataFlowSemaPhase()
+        let symbols = SymbolTable()
+        let types = TypeSystem()
+        let interner = StringInterner()
+        types.symbolTable = symbols
+        let previousIndex = BundledSyntheticStubRegistration.bundledIndex
+        let previousTypes = BundledSyntheticStubRegistration.types
+        let previousSkippedCount = BundledSyntheticStubRegistration.skippedCount
+        defer {
+            BundledSyntheticStubRegistration.bundledIndex = previousIndex
+            BundledSyntheticStubRegistration.types = previousTypes
+            BundledSyntheticStubRegistration.skippedCount = previousSkippedCount
+        }
+        BundledSyntheticStubRegistration.bundledIndex = .empty
+        BundledSyntheticStubRegistration.types = types
+        BundledSyntheticStubRegistration.skippedCount = 0
+        let packageFQName = phase.ensurePackage(path: ["kotlin", "collections"], symbols: symbols, interner: interner)
+        for name in ["Map", "MutableMap", "Set", "Collection", "MutableSet", "MutableCollection"] {
+            _ = phase.ensureInterfaceSymbol(named: name, in: packageFQName, symbols: symbols, interner: interner)
+        }
+        let mapPath = packageFQName + [interner.intern("Map")]
+        let mutableMapPath = packageFQName + [interner.intern("MutableMap")]
+        let entryPath = mapPath + [interner.intern("Entry")]
+        let mutableEntryPath = mutableMapPath + [interner.intern("MutableEntry")]
+        let keyName = interner.intern("K")
+        let existingKey = symbols.define(
+            kind: .typeParameter, name: keyName, fqName: mapPath + [keyName],
+            declSite: nil, visibility: .private, flags: [.synthetic]
+        )
+        var previousBinders: [SymbolID] = []
+        for _ in 0 ..< 2 {
+            phase.registerSyntheticMapEntryResiduals(
+                symbols: symbols, types: types, interner: interner,
+                kotlinCollectionsPkg: packageFQName, bundledIndex: .empty
+            )
+            phase.registerSyntheticMapRuntimeResiduals(
+                symbols: symbols, types: types, interner: interner,
+                kotlinCollectionsPkg: packageFQName, bundledIndex: .empty
+            )
+            var allBinders: [SymbolID] = []
+            for path in [mapPath, mutableEntryPath, mutableMapPath] {
+                let owner = try #require(symbols.lookup(fqName: path))
+                var binders: [SymbolID] = []
+                for name in ["K", "V"].map(interner.intern) {
+                    let candidates = symbols.lookupAll(fqName: path + [name])
+                    try #require(candidates.count == 1)
+                    let binder = try #require(candidates.first)
+                    let info = try #require(symbols.symbol(binder))
+                    #expect(info.kind == .typeParameter)
+                    #expect(info.visibility == .private)
+                    #expect(info.flags == (binder == existingKey ? [.synthetic] : []))
+                    #expect(info.fqName == path + [name])
+                    binders.append(binder)
+                }
+                #expect(types.nominalTypeParameterSymbols(for: owner) == binders)
+                allBinders.append(contentsOf: binders)
+            }
+            #expect(allBinders.first == existingKey)
+            #expect(Set(allBinders).count == 6)
+            let entry = try #require(symbols.lookup(fqName: entryPath))
+            #expect(types.nominalTypeParameterSymbols(for: entry) == Array(allBinders.prefix(2)))
+            if !previousBinders.isEmpty {
+                #expect(allBinders == previousBinders)
+            }
+            previousBinders = allBinders
+        }
+    }
+
     @Test(arguments: [false, true])
     func nominalEntriesUsesDeclaredCheckedRuntimeRoute(withSourceLink: Bool) throws {
         let source = """

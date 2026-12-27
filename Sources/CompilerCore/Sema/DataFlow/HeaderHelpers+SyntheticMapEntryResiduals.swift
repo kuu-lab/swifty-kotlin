@@ -10,17 +10,17 @@ extension DataFlowSemaPhase {
         let mapFQName = kotlinCollectionsPkg + [mapName]
         guard let mapSymbol = symbols.lookup(fqName: mapFQName) else { return }
 
-        let mapKeySymbol = ensureSyntheticMapEntryTypeParameter(
+        let mapKeySymbol = ensureSyntheticTypeParameterSymbol(
+            named: "K",
+            in: mapFQName,
             symbols: symbols,
-            interner: interner,
-            ownerFQName: mapFQName,
-            name: "K"
+            interner: interner
         )
-        let mapValueSymbol = ensureSyntheticMapEntryTypeParameter(
+        let mapValueSymbol = ensureSyntheticTypeParameterSymbol(
+            named: "V",
+            in: mapFQName,
             symbols: symbols,
-            interner: interner,
-            ownerFQName: mapFQName,
-            name: "V"
+            interner: interner
         )
         types.setNominalTypeParameterSymbols([mapKeySymbol, mapValueSymbol], for: mapSymbol)
         types.setNominalTypeParameterVariances([.invariant, .out], for: mapSymbol)
@@ -82,17 +82,17 @@ extension DataFlowSemaPhase {
         }
         symbols.setParentSymbol(mutableMapSymbol, for: mutableEntrySymbol)
 
-        let mutableKeySymbol = ensureSyntheticMapEntryTypeParameter(
+        let mutableKeySymbol = ensureSyntheticTypeParameterSymbol(
+            named: "K",
+            in: mutableEntryFQName,
             symbols: symbols,
-            interner: interner,
-            ownerFQName: mutableEntryFQName,
-            name: "K"
+            interner: interner
         )
-        let mutableValueSymbol = ensureSyntheticMapEntryTypeParameter(
+        let mutableValueSymbol = ensureSyntheticTypeParameterSymbol(
+            named: "V",
+            in: mutableEntryFQName,
             symbols: symbols,
-            interner: interner,
-            ownerFQName: mutableEntryFQName,
-            name: "V"
+            interner: interner
         )
         types.setNominalTypeParameterSymbols([mutableKeySymbol, mutableValueSymbol], for: mutableEntrySymbol)
         types.setNominalTypeParameterVariances([.invariant, .invariant], for: mutableEntrySymbol)
@@ -138,27 +138,6 @@ extension DataFlowSemaPhase {
             returnType: valueType,
             externalLinkName: "__kk_pair_second",
             typeParameterSymbols: [mapKeySymbol, mapValueSymbol]
-        )
-    }
-
-    func ensureSyntheticMapEntryTypeParameter(
-        symbols: SymbolTable,
-        interner: StringInterner,
-        ownerFQName: [InternedString],
-        name: String
-    ) -> SymbolID {
-        let nameID = interner.intern(name)
-        let fqName = ownerFQName + [nameID]
-        if let existing = symbols.lookup(fqName: fqName) {
-            return existing
-        }
-        return symbols.define(
-            kind: .typeParameter,
-            name: nameID,
-            fqName: fqName,
-            declSite: nil,
-            visibility: .private,
-            flags: []
         )
     }
 
