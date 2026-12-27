@@ -4,6 +4,7 @@
 import os
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -20,11 +21,13 @@ def select_cases(target):
     def fail_discovery(error):
         raise error
 
+    directory_scan = False
     if target.is_file():
         if target.suffix != ".kt":
             raise ValueError("JS parity target must be a .kt source")
         files = [target]
     elif target.is_dir():
+        directory_scan = True
         files = sorted(
             Path(directory) / name
             for directory, _, names in os.walk(target, onerror=fail_discovery)
@@ -34,6 +37,12 @@ def select_cases(target):
         raise ValueError(f"Target does not exist: {target}")
     selected = []
     for file in files:
+        # Match the other backends' directory discovery (find -type f):
+        # never open a discovered symlink, FIFO or other special file.
+        # A vanished/unreadable stat remains an error, not a silent skip.
+        # Explicit file targets retain the existing behavior.
+        if directory_scan and not stat.S_ISREG(file.lstat().st_mode):
+            continue
         lines = file.read_text(encoding="utf-8").splitlines()
         markers = [(i, line) for i, line in enumerate(lines) if MARKER.match(line)]
         if not markers:
