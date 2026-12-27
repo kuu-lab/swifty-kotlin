@@ -24,6 +24,7 @@ EXPECTED = rf'(?P<expected>{NORMAL_STRING}|"""[\s\S]*?"""(?:\s*\+\s*"\\n")?)'
 SUFFIX = re.compile(rf'\s*,\s*moduleName:\s*"(?P<module>[\w.-]+)",\s*expected:\s*{EXPECTED}\s*\)\s*\}}\s*\Z')
 EXCLUDED_DIRS = {"Fixtures", "GoldenCases", "SharedFixtures"}
 MASK_OPENER = re.compile(r'//|/\*|[#"]')
+BRACES = re.compile(r"[{}]")
 
 
 def sha(data):
@@ -134,22 +135,43 @@ def swift_mask(source):
 
 
 def methods(masked):
-    # Walk braces in the masked file, so a Kotlin literal does not end a method.
+    # Preserve header identification and order; a protocol requirement or
+    # another declaration is not a function body.
+    headers = []
     for match in FUNCTION.finditer(masked):
         start = match.start()
         open_at = masked.find("{", match.end())
-        # A protocol requirement or another declaration is not a function body.
         if open_at < 0 or re.search(r"\bfunc\b|\}|;", masked[match.end():open_at]):
             continue
-        depth, end = 1, open_at + 1
-        while end < len(masked) and depth:
-            if masked[end] == "{":
-                depth += 1
-            elif masked[end] == "}":
-                depth -= 1
-            end += 1
-        if not depth:
-            yield match.group(1), start, end, masked[start:end]
+        headers.append((match.group(1), start, open_at))
+    if not headers:
+        return
+
+    # Match each wanted opening brace in one scan, even when method bodies
+    # overlap. Ignore unmatched closes and leave unmatched opens unresolved.
+    # Only active wanted openings need storage, not every nested brace.
+    pending = {open_at for _, _, open_at in headers}
+    active, ends = [], {}
+    depth = 0
+    for brace in BRACES.finditer(masked, min(pending)):
+        pos = brace.start()
+        if brace.group() == "{":
+            depth += 1
+            if pos in pending:
+                active.append((depth, pos))
+        elif depth:
+            if active and active[-1][0] == depth:
+                _, opening = active.pop()
+                ends[opening] = pos + 1
+                pending.remove(opening)
+                if not pending:
+                    break
+            depth -= 1
+
+    for name, start, open_at in headers:
+        if open_at in ends:
+            end = ends[open_at]
+            yield name, start, end, masked[start:end]
 
 
 def decode_multiline(literal):

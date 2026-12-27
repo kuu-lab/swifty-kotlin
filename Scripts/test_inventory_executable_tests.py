@@ -197,6 +197,60 @@ fun main() { println(42) }
             if row["target"] != "CompilerBackendTests":
                 self.assertEqual(row["status"], "retain-review")
 
+    def test_methods_matches_original_per_open_brace_scan(self):
+        import itertools
+        import re
+        from inventory_executable_tests import FUNCTION
+
+        def original(masked):
+            for match in FUNCTION.finditer(masked):
+                start = match.start()
+                open_at = masked.find("{", match.end())
+                if open_at < 0 or re.search(r"\bfunc\b|\}|;", masked[match.end():open_at]):
+                    continue
+                depth, end = 1, open_at + 1
+                while end < len(masked) and depth:
+                    if masked[end] == "{":
+                        depth += 1
+                    elif masked[end] == "}":
+                        depth -= 1
+                    end += 1
+                if not depth:
+                    yield match.group(1), start, end, masked[start:end]
+
+        chunks = ("", "{", "}", "func first()", "func second();", "func third() throws ",
+                  "func fourth() {", "func fifth() }", " text ", "();")
+        for parts in itertools.product(chunks, repeat=4):
+            masked = " ".join(parts)
+            self.assertEqual(list(methods(masked)), list(original(masked)), masked)
+        for source in (
+            "} { func outer() { func inner() { /* } */ assertKotlinOutput() }",
+            'func a() { let x = """{ ignored }""" ; func b() {} } } func c() {}',
+            "func missing() { func complete() { } func alsoMissing() {",
+            "protocol P { func requirement(); func present() {} }",
+        ):
+            masked = swift_mask(source)
+            self.assertEqual(list(methods(masked)), list(original(masked)), source)
+
+    def test_nested_methods_do_not_rescan_body_characters(self):
+        class TrackedMasked(str):
+            def __new__(cls, text):
+                obj = super().__new__(cls, text)
+                obj.char_reads = 0
+                return obj
+
+            def __getitem__(self, key):
+                if isinstance(key, int):
+                    self.char_reads += 1
+                return super().__getitem__(key)
+
+        text = "".join(f"func nested{i}() {{ " for i in range(50)) + "a" * 2000 + "}" * 50
+        masked = TrackedMasked(text)
+        result = list(methods(masked))
+        self.assertEqual(len(result), 50)
+        self.assertEqual([name for name, _, _, _ in result], [f"nested{i}" for i in range(50)])
+        self.assertEqual(masked.char_reads, 0)
+
     def test_audit_file_masks_source_once(self):
         # Marker-positive and marker-negative sources each scan once.
         for source in (SWIFT, "// assertKotlinOutput()"):
