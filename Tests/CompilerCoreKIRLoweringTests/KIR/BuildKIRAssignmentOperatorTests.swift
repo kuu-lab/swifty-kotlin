@@ -448,6 +448,21 @@ extension BuildKIRRegressionTests {
                 }
             }
         }, "The loop limit and indexed read must use the same snapshot of the array")
+
+        // The shared loop tail must keep its back edge, exit label and Unit
+        // materialization in that order for both of these concrete routes.
+        let unitType = try #require(ctx.sema).types.unitType
+        for body in [rangeBody, arrayBody] {
+            #expect(body.indices.dropLast(2).contains { index in
+                guard case let .jump(continueLabel) = body[index],
+                      case let .label(breakLabel) = body[index + 1],
+                      case let .constValue(unit, .unit) = body[index + 2],
+                      continueLabel != breakLabel
+                else { return false }
+                return body[..<index].contains(.label(continueLabel))
+                    && module.arena.exprType(unit) == unitType
+            })
+        }
     }
 }
 
