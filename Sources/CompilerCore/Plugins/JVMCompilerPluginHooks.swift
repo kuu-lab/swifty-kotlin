@@ -54,7 +54,16 @@ struct JVMPluginSyntheticDeclarationContext {
     }
 }
 
-/// Only the migrated framework classpath hooks are dispatched here. Keep this
+/// An already-bound source call and the active builder that owns its emission.
+/// This is synchronous and does not expose the dynamic plugin registry.
+struct JVMPluginCallLoweringContext {
+    let builder: JVMFunctionBuilder
+    let binding: CallBinding
+    let arguments: [CallArgument]
+    let expression: ExprID
+}
+
+/// Only the migrated framework classpath and lowering hooks are dispatched here. Keep this
 /// independent of the dynamic plugin registry until classpath hook lifecycle
 /// integration can preserve its existing authorization and per-context state.
 enum JVMFrameworkClasspathExposureRules {
@@ -69,5 +78,20 @@ enum JVMFrameworkClasspathExposureRules {
         for plugin in plugins {
             plugin.injectSyntheticJVMDeclarations(context)
         }
+    }
+
+    static func lowerCall(_ context: JVMPluginCallLoweringContext) throws -> JVMIntrinsicResult? {
+        try firstLoweredCall { try $0.lowerJVMCall(context) }
+    }
+
+    /// Preserve the same ordered first-handled result, including a handled
+    /// call whose value is nil. An error stops dispatch immediately.
+    static func firstLoweredCall(
+        _ attempt: (any CompilerPlugin) throws -> JVMIntrinsicResult?
+    ) rethrows -> JVMIntrinsicResult? {
+        for plugin in plugins {
+            if let result = try attempt(plugin) { return result }
+        }
+        return nil
     }
 }

@@ -15,6 +15,9 @@ protocol CompilerPlugin: Sendable {
     /// Synthetic JVM declarations from a stateless classpath hook; default is no-op.
     func injectSyntheticJVMDeclarations(_ context: JVMPluginSyntheticDeclarationContext)
 
+    /// Lower one already-bound JVM call. Nil leaves the next route eligible.
+    func lowerJVMCall(_ context: JVMPluginCallLoweringContext) throws -> JVMIntrinsicResult?
+
     /// Sema-phase transform, run after declaration annotations have been
     /// canonicalized to FQ names and before validation passes consume
     /// symbol flags (modality, overrides, inheritance checks).
@@ -36,6 +39,7 @@ extension CompilerPlugin {
     var jvmClasspathExposureRules: [JVMClasspathExposureRule] { [] }
     var jvmClasspathSuperclassRewriteRules: [JVMClasspathSuperclassRewriteRule] { [] }
     func injectSyntheticJVMDeclarations(_ context: JVMPluginSyntheticDeclarationContext) {}
+    func lowerJVMCall(_ context: JVMPluginCallLoweringContext) throws -> JVMIntrinsicResult? { nil }
     func applySemaTransform(_ context: CompilerPluginSemaContext) {}
     func applyPostInheritanceSemaTransform(_ context: CompilerPluginSemaContext) {}
     var loweringPasses: [any LoweringPass] { [] }
