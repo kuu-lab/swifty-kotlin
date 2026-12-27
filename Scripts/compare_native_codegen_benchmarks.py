@@ -146,9 +146,13 @@ def compare(baseline_path, candidate_path):
     check(before_phases.keys() == after_phases.keys(), "different top-level phase sets")
 
     def rows(first, second):
-        return {key: {"serial": value, "capped": second[key],
-                      "change_percent": (second[key] / value - 1) * 100 if value else None}
-                for key, value in first.items()}
+        result = {}
+        for key, value in first.items():
+            change = (second[key] / value - 1) * 100 if value else None
+            check(change is None or math.isfinite(change),
+                  "non-finite benchmark change percentage: " + key)
+            result[key] = {"serial": value, "capped": second[key], "change_percent": change}
+        return result
 
     return {
         "comparison": "one matched recorded observation; not a causal speedup",

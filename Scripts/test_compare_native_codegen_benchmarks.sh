@@ -91,6 +91,40 @@ assert report["top_level_phase_seconds"]["Codegen"]["serial"] == 9
 assert "nested overlap" not in report["top_level_phase_seconds"]
 assert report["top_level_phase_seconds"]["TOTAL"]["capped"] == 7.8
 
+# Finite operands can overflow either division or percentage multiplication.
+for first, second in [(1e-300, 1e300), (1.0, 1e307)]:
+    modified_before, modified_after = copy.deepcopy(baseline), copy.deepcopy(candidate)
+    modified_before["wall_seconds"], modified_after["wall_seconds"] = first, second
+    write(before, modified_before, summary(9000))
+    write(after, modified_after, summary(7000))
+    rejected = run()
+    assert rejected.returncode != 0 and rejected.stdout == "", (rejected.returncode, rejected.stdout)
+    assert "non-finite benchmark change percentage: wall_seconds" in rejected.stderr
+
+# The same arithmetic is used for finite phase values. Keep totals consistent.
+for small, small_total, large in [
+    ("0." + "0" * 299 + "1", "800.00", "9" * 300 + ".00"),
+    ("1.00", "801.00", "9" * 308 + ".00"),
+]:
+    write(before, baseline, summary(9000).replace("9000.00", small).replace("9800.00", small_total))
+    write(after, candidate, summary(7000).replace("7000.00", large).replace("7800.00", large))
+    rejected = run()
+    assert rejected.returncode != 0 and rejected.stdout == "", (rejected.returncode, rejected.stdout)
+    assert "non-finite benchmark change percentage: Codegen" in rejected.stderr
+
+# The existing null policy for a zero baseline is unchanged for both domains.
+zero_before = copy.deepcopy(baseline)
+zero_before["user_cpu_seconds"] = 0
+write(before, zero_before, summary(0))
+write(after, candidate, summary(7000))
+accepted = run()
+assert accepted.returncode == 0, accepted.stderr
+zero_report = json.loads(accepted.stdout)
+assert zero_report["process"]["user_cpu_seconds"]["change_percent"] is None
+assert zero_report["top_level_phase_seconds"]["Codegen"]["change_percent"] is None
+write(before, baseline, summary(9000))
+write(after, candidate, summary(7000))
+
 # Same logical CPU count does not imply the same allowed Linux CPU set.
 linux_before, linux_after = copy.deepcopy(baseline), copy.deepcopy(candidate)
 linux_host = {"os": "Linux", "release": "test", "arch": "x86_64", "logical_cpus": 8}
