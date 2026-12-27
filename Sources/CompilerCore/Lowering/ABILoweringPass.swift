@@ -533,11 +533,6 @@ final class ABILoweringPass: LoweringPass {
                     idx += 1
                     continue
                 }
-                if case .returnValue = instruction {
-                    newBody.append(instruction)
-                    idx += 1
-                    continue
-                }
 
                 // Narrowing produces a raw Int. Unboxing it again can mistake a
                 // positive arithmetic result for a live box address on non-PIE Linux.
@@ -574,11 +569,6 @@ final class ABILoweringPass: LoweringPass {
                    )
                 {
                     newBody.append(contentsOf: rewritten)
-                    idx += 1
-                    continue
-                }
-                if case .copy = instruction {
-                    newBody.append(instruction)
                     idx += 1
                     continue
                 }
@@ -1289,7 +1279,7 @@ final class ABILoweringPass: LoweringPass {
                     }
                 }
 
-                let resolvedUnbox = resolveUnboxForCall(
+                var effectiveUnbox: (InternedString, TypeID)? = resolveUnboxForCall(
                     callSymbol: effectiveCallSymbol,
                     callee: effectiveCallee,
                     arguments: arguments,
@@ -1304,7 +1294,6 @@ final class ABILoweringPass: LoweringPass {
                     boxedReturnCallees: unboxSkipCallees
                 )
 
-                var effectiveUnbox: (InternedString, TypeID)? = resolvedUnbox
                 let needsErasedResultUnbox =
                     erasedValueAccessorCallees.contains(effectiveCallee)
                     || (effectiveCallee == genericArrayGetCallee
@@ -1591,14 +1580,14 @@ final class ABILoweringPass: LoweringPass {
             }
             return instructions
         }
-        if !isDirectNonNullEnumCopy,
-           isAnyOrNullableAny(toKind) || needsBoxingForCopy(sourceKind: fromKind, targetKind: toKind)
+        if isDirectNonNullEnumCopy { return nil }
+        if isAnyOrNullableAny(toKind) || needsBoxingForCopy(sourceKind: fromKind, targetKind: toKind)
             || isNonValueClassReference(rawToKind, symbols: symbols),
-            let boxCallee = boxCalleeForPrimitive(
-                fromKind,
-                boxingCalleeTable: boxingCalleeTable,
-                preferStaticPrimitive: true
-            )
+           let boxCallee = boxCalleeForPrimitive(
+               fromKind,
+               boxingCalleeTable: boxingCalleeTable,
+               preferStaticPrimitive: true
+           )
         {
             var instructions: [KIRInstruction] = []
             emitBoxCallWithValueClassTag(
@@ -1617,8 +1606,7 @@ final class ABILoweringPass: LoweringPass {
             )
             return instructions
         }
-        if !isDirectNonNullEnumCopy,
-           needsUnboxing(sourceKind: fromKind, targetKind: toKind, symbols: symbols),
+        if needsUnboxing(sourceKind: fromKind, targetKind: toKind, symbols: symbols),
            let unboxCallee = unboxingCallee(
                sourceKind: fromKind, targetKind: toKind,
                boxingCalleeTable: boxingCalleeTable,
