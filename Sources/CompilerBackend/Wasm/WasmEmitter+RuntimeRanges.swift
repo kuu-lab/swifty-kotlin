@@ -869,17 +869,33 @@ extension WasmRuntimeHelpers {
     }
 
     static func emitRangeContainsBody(_ code: inout WasmCode) {
-        // Signed bounds are checked separately; the distance and step magnitude are unsigned.
+        // ULong range carriers store unsigned endpoint words and a signed step.
+        emitLoadAt(&code, baseLocal: 0, byteOffset: L.typeIDOffset)
+        code.i64Const(stableNominalTypeID("kotlin.ranges.ULongRange"))
+        code.op(WasmOpcode.i64Eq)
+        emitLoadAt(&code, baseLocal: 0, byteOffset: L.typeIDOffset)
+        code.i64Const(stableNominalTypeID("kotlin.ranges.ULongProgression"))
+        code.op(WasmOpcode.i64Eq)
+        code.op(WasmOpcode.i32Or)
+        code.openIf()
+        emitRangeContainsBoundsBody(&code, unsignedBounds: true)
+        code.op(WasmOpcode.return)
+        code.end()
+        emitRangeContainsBoundsBody(&code, unsignedBounds: false)
+    }
+
+    private static func emitRangeContainsBoundsBody(_ code: inout WasmCode, unsignedBounds: Bool) {
+        // Bounds use the carrier's ordering; distance and step magnitude are unsigned.
         emitLoadAt(&code, baseLocal: 0, byteOffset: 32)
         code.i64Const(0)
         code.op(WasmOpcode.i64GtS)
         code.openIf(result: .i32)
         code.localGet(1)
         emitLoadAt(&code, baseLocal: 0, byteOffset: 16)
-        code.op(WasmOpcode.i64GeS)
+        code.op(unsignedBounds ? WasmOpcode.i64GeU : WasmOpcode.i64GeS)
         code.localGet(1)
         emitLoadAt(&code, baseLocal: 0, byteOffset: 24)
-        code.op(WasmOpcode.i64LeS)
+        code.op(unsignedBounds ? WasmOpcode.i64LeU : WasmOpcode.i64LeS)
         code.op(WasmOpcode.i32And)
         code.localGet(1)
         emitLoadAt(&code, baseLocal: 0, byteOffset: 16)
@@ -895,10 +911,10 @@ extension WasmRuntimeHelpers {
         code.openIf(result: .i32)
         code.localGet(1)
         emitLoadAt(&code, baseLocal: 0, byteOffset: 16)
-        code.op(WasmOpcode.i64LeS)
+        code.op(unsignedBounds ? WasmOpcode.i64LeU : WasmOpcode.i64LeS)
         code.localGet(1)
         emitLoadAt(&code, baseLocal: 0, byteOffset: 24)
-        code.op(WasmOpcode.i64GeS)
+        code.op(unsignedBounds ? WasmOpcode.i64GeU : WasmOpcode.i64GeS)
         code.op(WasmOpcode.i32And)
         emitLoadAt(&code, baseLocal: 0, byteOffset: 16)
         code.localGet(1)
