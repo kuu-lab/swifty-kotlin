@@ -196,7 +196,6 @@ struct CallableValueArgumentOrderTests {
         ) == arguments)
     }
 }
-#endif
 
 extension CallableInvokeABILeanTests {
     @Test
@@ -255,3 +254,4 @@ extension CallableInvokeABILeanTests {
         ) == childTarget)
     }
 }
+#endif
