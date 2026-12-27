@@ -1614,6 +1614,11 @@ private fun caseSequenceMapDestinations() {
     println("${escapeSequenceMapNotNullTo(sequenceOf(-1, 4, 8), destination)}:$destination")
 }
 
+private fun escapeSequenceFilterNotDestination(values: Sequence<Int>, destination: MutableList<Int>): Int {
+    values.filterNotTo(destination) { if (it > 0) return it; false }
+    return -1
+}
+
 private fun caseSequenceFilterDestinations() {
     val source = listOf(3, null, 2, 3)
     var trace = ""
@@ -1632,6 +1637,29 @@ private fun caseSequenceFilterDestinations() {
     val escape = mutableListOf<Int>()
     val escaped = escapeSequenceFilterDestination(sequenceOf(-1, 2, 4), escape)
     println("escape=$escaped:$escape")
+    escape.clear()
+    println("inverseEscape=${escapeSequenceFilterNotDestination(sequenceOf(-1, 2, 4), escape)}:$escape")
+    for (fail in listOf("", "predicate", "add")) {
+        val events = mutableListOf<String>()
+        val input = tracedSequenceMapDestination(arrayOf<String?>(null, "skip", "stop", "tail"), events)
+        val backing = mutableListOf<Any?>("seed")
+        val output: MutableList<Any?> = object : MutableList<Any?> by backing {
+            override fun add(element: Any?): Boolean {
+                events.add("add:$element")
+                if (fail == "add" && element == "stop") error(fail)
+                return backing.add(element)
+            }
+        }
+        try {
+            val answer = input.filterNotTo(output) { item ->
+                events.add("predicate:$item")
+                if (fail == "predicate" && item == "stop") error(fail)
+                item == "skip"
+            }
+            println(answer === output)
+        } catch (e: IllegalStateException) { println(e.message) }
+        println("$backing:$events")
+    }
 }
 
 private fun case_sequence_windowed() {
