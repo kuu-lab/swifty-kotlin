@@ -227,10 +227,14 @@ struct WasmCode {
         end()
     }
 
-    mutating func elementAddress(array: Int, index: Int) {
+    mutating func elementAddress(array: Int, index: Int, delta: Int64 = 0) {
         localGet(array)
         op(WasmOpcode.i32WrapI64)
         localGet(index)
+        if delta != 0 {
+            i64Const(delta)
+            op(WasmOpcode.i64Add)
+        }
         op(WasmOpcode.i32WrapI64)
         i32Const(8)
         op(WasmOpcode.i32Mul)
