@@ -11,9 +11,11 @@ public final class Server: @unchecked Sendable {
     private let debounceInterval: DispatchTimeInterval
     private let stateLock = NSLock()
     private let publishLock = NSLock()
-    private var generations: [String: UInt64] = [:]
+    // The token is retained by every queued/running analysis, so reopening a URI
+    // cannot reuse an identity while a stale analysis can still commit.
+    private final class Generation: Sendable {}
+    private var generations: [String: Generation] = [:]
     private var pendingChanges: [String: any LSPScheduledTask] = [:]
-    private var closedURIs: Set<String> = []
     private var shuttingDown = false
 
     public convenience init(
@@ -183,7 +185,7 @@ public final class Server: @unchecked Sendable {
             return
         }
         let uri = parsed.textDocument.uri
-        _ = beginGeneration(for: uri, closed: true)
+        replaceGeneration(for: uri, with: nil)
         store.close(uri: uri)
 
         publishLock.lock()
@@ -254,8 +256,9 @@ public final class Server: @unchecked Sendable {
 
     private func ensureAnalysis(uri: String) -> Analyzer.Analysis? {
         stateLock.lock()
-        let generation = generations[uri, default: 0]
+        let generation = generations[uri]
         stateLock.unlock()
+        guard let generation else { return nil }
 
         publishLock.lock()
         stateLock.lock()
@@ -279,32 +282,39 @@ public final class Server: @unchecked Sendable {
         return analysis
     }
 
-    private func beginGeneration(for uri: String, closed: Bool = false) -> UInt64 {
+    private func beginGeneration(for uri: String) -> Generation {
+        let generation = Generation()
+        replaceGeneration(for: uri, with: generation)
+        return generation
+    }
+
+    private func replaceGeneration(for uri: String, with generation: Generation?) {
         publishLock.lock()
 
         stateLock.lock()
         pendingChanges.removeValue(forKey: uri)?.cancel()
-        let generation = generations[uri, default: 0] &+ 1
+        // Assigning nil removes closed entries rather than retaining tombstones.
         generations[uri] = generation
-        if closed {
-            closedURIs.insert(uri)
-        } else {
-            closedURIs.remove(uri)
-        }
         stateLock.unlock()
 
         // Cache invalidation is serialized with generation commits, but does
         // not hold stateLock or wait for the frontend analysis lock.
         analyzer.remove(uri: uri)
         publishLock.unlock()
-        return generation
+    }
+
+    // Internal lifecycle inspection used by the server regression tests.
+    var trackedGenerationCount: Int {
+        stateLock.lock()
+        defer { stateLock.unlock() }
+        return generations.count
     }
 
     private func runDebouncedChange(
         uri: String,
         text: String,
         version: Int?,
-        generation: UInt64
+        generation: Generation
     ) {
         stateLock.lock()
         guard isCurrentLocked(uri: uri, generation: generation) else {
@@ -327,7 +337,7 @@ public final class Server: @unchecked Sendable {
         uri: String,
         text: String,
         version: Int?,
-        generation: UInt64
+        generation: Generation
     ) {
         let analysis = analyzer.analyzeWithoutCaching(uri: uri, text: text)
         publishIfCurrent(
@@ -342,7 +352,7 @@ public final class Server: @unchecked Sendable {
         _ analysis: Analyzer.Analysis,
         uri: String,
         version: Int?,
-        generation: UInt64
+        generation: Generation
     ) {
         let diagnostics = DiagnosticsFeature.lspDiagnostics(for: analysis)
 
@@ -366,7 +376,7 @@ public final class Server: @unchecked Sendable {
     private func cacheIfCurrent(
         _ analysis: Analyzer.Analysis,
         uri: String,
-        generation: UInt64
+        generation: Generation
     ) -> Bool {
         publishLock.lock()
         defer { publishLock.unlock() }
@@ -382,8 +392,8 @@ public final class Server: @unchecked Sendable {
         return true
     }
 
-    private func isCurrentLocked(uri: String, generation: UInt64) -> Bool {
-        generations[uri] == generation && !closedURIs.contains(uri)
+    private func isCurrentLocked(uri: String, generation: Generation) -> Bool {
+        generations[uri] === generation
     }
 
     private func sendPublishDiagnostics(uri: String, version: Int?, diagnostics: [LSPDiagnostic]) {
