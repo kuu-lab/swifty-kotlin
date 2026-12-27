@@ -11,6 +11,9 @@ struct PrimitiveArrayExtensionLexicalPrecedenceTests {
             package kotlin.collections
             public external fun <R> IntArray.flatMap(transform: (Int) -> Iterable<R>): List<R>
             public external fun IntArray.maxOf(selector: (Int) -> Int): Int
+            public external fun <R> UIntArray.flatMap(transform: (UInt) -> Iterable<R>): List<R>
+            public fun LongArray.sumOf(selector: (Long) -> Long): Long = 0L
+            public fun IntArray.copyInto(destination: IntArray, destinationOffset: Int): IntArray = destination
             """.utf8), origin: .bundledStdlib)
         return ctx
     }
@@ -68,7 +71,70 @@ struct PrimitiveArrayExtensionLexicalPrecedenceTests {
         #expect(ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0473" }.count == 2)
     }
 
-    private func assertOwners(_ ctx: CompilationContext, package: [String], count: Int) throws {
+    @Test
+    func namedLabelMismatchKeepsBundledArrayExtension() throws {
+        let ctx = context("""
+            package probe
+            private fun LongArray.sumOf(operation: (Long) -> Long): Long = 9L
+            fun standard(a: LongArray): Long = a.sumOf(selector = { 3L })
+            """)
+        try runSema(ctx)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        try assertOwners(ctx, package: ["kotlin", "collections"], count: 1, names: ["sumOf"])
+    }
+
+    @Test(arguments: [true, false])
+    func multipleArgumentsChooseTheViableLexicalTier(argumentFitsNearer: Bool) throws {
+        let parameter = argumentFitsNearer ? "Int" : "String"
+        let ctx = context("""
+            package probe
+            private fun IntArray.copyInto(
+                destination: IntArray, destinationOffset: \(parameter), useDefaults: Boolean = true
+            ): IntArray = destination
+            fun use(a: IntArray, b: IntArray) = a.copyInto(b, destinationOffset = 1)
+            """)
+        try runSema(ctx)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        try assertOwners(
+            ctx, package: argumentFitsNearer ? ["probe"] : ["kotlin", "collections"],
+            count: 1, names: ["copyInto"]
+        )
+    }
+
+    @Test(arguments: [true, false])
+    func suspendTierRetainsOrdinaryContextCheck(isSuspendCaller: Bool) throws {
+        let modifier = isSuspendCaller ? "suspend " : ""
+        let ctx = context("""
+            package probe
+            private suspend fun IntArray.copyInto(
+                destination: IntArray, destinationOffset: Int, flag: Boolean = false
+            ): IntArray = destination
+            \(modifier)fun use(a: IntArray, b: IntArray): IntArray = a.copyInto(b, destinationOffset = 1)
+            """)
+        if isSuspendCaller {
+            try runSema(ctx)
+            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+            try assertOwners(ctx, package: ["probe"], count: 1, names: ["copyInto"])
+        } else {
+            try? runSema(ctx)
+            #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0308" })
+        }
+    }
+
+    @Test
+    func unsignedPrimitiveArrayFlatMapBindsBundledDeclaration() throws {
+        let ctx = context("""
+            fun flat(a: UIntArray, f: (UInt) -> List<Int>): List<Int> = a.flatMap(f)
+            """)
+        try runSema(ctx)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        try assertOwners(ctx, package: ["kotlin", "collections"], count: 1)
+    }
+
+    private func assertOwners(
+        _ ctx: CompilationContext, package: [String], count: Int,
+        names: Set<String> = ["flatMap", "maxOf"]
+    ) throws {
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
         var owners: [[String]] = []
@@ -82,7 +148,7 @@ struct PrimitiveArrayExtensionLexicalPrecedenceTests {
                 continue
             }
             guard ctx.sourceManager.origin(of: range.start.file) == .user,
-                  ["flatMap", "maxOf"].contains(ctx.interner.resolve(name))
+                  names.contains(ctx.interner.resolve(name))
             else { continue }
             let id = ExprID(rawValue: Int32(index))
             let binding = try #require(sema.bindings.callBinding(for: id))
