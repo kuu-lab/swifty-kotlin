@@ -152,6 +152,51 @@ extension RuntimeStringArrayTests {
     }
 
     @Test
+    func testSuppressedSnapshotsKeepFreshArrayStorageAndManagedFields() throws {
+        let child1 = Int(bitPattern: __kk_throwable_new(makeRuntimeString("child1")))
+        let child2 = Int(bitPattern: __kk_throwable_new(makeRuntimeString("child2")))
+        let nativeRaw = Int(bitPattern: __kk_throwable_new(makeRuntimeString("native")))
+        let native = try #require(runtimeThrowableBox(from: nativeRaw))
+        let object = RuntimeObjectBox(length: 0, classID: runtimeStableNominalTypeID(fqName: "sample.ThrowableSnapshot"))
+        let objectRaw = registerRuntimeObject(object)
+        // Populate the held boxes directly; this test does not exercise or
+        // change raw child-publication/append ownership semantics.
+        native.suppressed = [child1, child2]
+        object.throwableSuppressed = [child1, child2]
+
+        func check(_ raw: Int, expected: [Int]) throws {
+            let first = __kk_throwable_suppressedRaw(raw)
+            let second = __kk_throwable_suppressedRaw(raw)
+            #expect(first != second)
+            let array = try #require(runtimeArrayBox(from: first))
+            let other = try #require(runtimeArrayBox(from: second))
+            #expect(array.elements == expected)
+            #expect(other.elements == expected)
+            let fields: [Int: UInt] = runtimeStorage.withGCLock { state in
+                let key = UInt(bitPattern: first)
+                guard state.objectPointers.contains(key),
+                      let storageID = state.arrayStorageByOwner[key] else { return [-1: 0] }
+                return state.retainedArrayHeapFields[storageID]?.fields ?? [:]
+            }
+            #expect(fields == Dictionary(uniqueKeysWithValues: expected.enumerated().map { ($0.offset, UInt(bitPattern: $0.element)) }))
+            if !expected.isEmpty {
+                array[0] = child2
+                #expect(other.elements == expected)
+                #expect(runtimeArrayBox(from: __kk_throwable_suppressedRaw(raw))?.elements == expected)
+            }
+        }
+
+        try check(nativeRaw, expected: [child1, child2])
+        try check(objectRaw, expected: [child1, child2])
+        native.suppressionEnabled = false
+        object.throwableSuppressionEnabled = false
+        try check(nativeRaw, expected: [])
+        try check(objectRaw, expected: [])
+        try check(0, expected: [])
+        try check(registerRuntimeObject(RuntimeIntBox(123)), expected: [])
+    }
+
+    @Test
     func testThrowableAddSuppressedRejectsSelfSuppression() {
         let primary = Int(bitPattern: __kk_throwable_new(makeRuntimeString("primary")))
 
