@@ -191,99 +191,51 @@ extension DataFlowSemaPhase {
                 ]
             ),
         ]
-        registerSyntheticTopLevelFunction(
+        func registerTempOverloads(
+            named name: String, annotations: [MetadataAnnotationRecord], links: [String]
+        ) {
+            for (arity, link) in links.enumerated() {
+                var parameters: [(name: String, type: TypeID)] = []
+                if arity >= 1 {
+                    parameters.append((name: "prefix", type: types.stringType))
+                }
+                if arity >= 2 {
+                    parameters.append((name: "suffix", type: types.makeNullable(types.stringType)))
+                }
+                if arity >= 3 {
+                    parameters.append((name: "directory", type: types.makeNullable(fileType)))
+                }
+                registerSyntheticTopLevelFunction(
+                    named: name,
+                    packageFQName: createTempKotlinIOPkg,
+                    parameters: parameters,
+                    returnType: fileType,
+                    externalLinkName: link,
+                    annotations: annotations,
+                    symbols: symbols,
+                    interner: interner
+                )
+            }
+        }
+        registerTempOverloads(
             named: "createTempDir",
-            packageFQName: createTempKotlinIOPkg,
-            parameters: [],
-            returnType: fileType,
-            externalLinkName: "__kk_io_createTempDir_default",
             annotations: deprecatedCreateTempDirAnnotations,
-            symbols: symbols,
-            interner: interner
+            links: [
+                "__kk_io_createTempDir_default",
+                "__kk_io_createTempDir_prefix",
+                "__kk_io_createTempDir_prefix_suffix",
+                "__kk_io_createTempDir",
+            ]
         )
-        registerSyntheticTopLevelFunction(
-            named: "createTempDir",
-            packageFQName: createTempKotlinIOPkg,
-            parameters: [(name: "prefix", type: types.stringType)],
-            returnType: fileType,
-            externalLinkName: "__kk_io_createTempDir_prefix",
-            annotations: deprecatedCreateTempDirAnnotations,
-            symbols: symbols,
-            interner: interner
-        )
-        registerSyntheticTopLevelFunction(
-            named: "createTempDir",
-            packageFQName: createTempKotlinIOPkg,
-            parameters: [
-                (name: "prefix", type: types.stringType),
-                (name: "suffix", type: types.makeNullable(types.stringType)),
-            ],
-            returnType: fileType,
-            externalLinkName: "__kk_io_createTempDir_prefix_suffix",
-            annotations: deprecatedCreateTempDirAnnotations,
-            symbols: symbols,
-            interner: interner
-        )
-        registerSyntheticTopLevelFunction(
-            named: "createTempDir",
-            packageFQName: createTempKotlinIOPkg,
-            parameters: [
-                (name: "prefix", type: types.stringType),
-                (name: "suffix", type: types.makeNullable(types.stringType)),
-                (name: "directory", type: types.makeNullable(fileType)),
-            ],
-            returnType: fileType,
-            externalLinkName: "__kk_io_createTempDir",
-            annotations: deprecatedCreateTempDirAnnotations,
-            symbols: symbols,
-            interner: interner
-        )
-        registerSyntheticTopLevelFunction(
+        registerTempOverloads(
             named: "createTempFile",
-            packageFQName: createTempKotlinIOPkg,
-            parameters: [],
-            returnType: fileType,
-            externalLinkName: "__kk_io_createTempFile_default",
             annotations: deprecatedCreateTempFileAnnotations,
-            symbols: symbols,
-            interner: interner
-        )
-        registerSyntheticTopLevelFunction(
-            named: "createTempFile",
-            packageFQName: createTempKotlinIOPkg,
-            parameters: [(name: "prefix", type: types.stringType)],
-            returnType: fileType,
-            externalLinkName: "__kk_io_createTempFile_prefix",
-            annotations: deprecatedCreateTempFileAnnotations,
-            symbols: symbols,
-            interner: interner
-        )
-        registerSyntheticTopLevelFunction(
-            named: "createTempFile",
-            packageFQName: createTempKotlinIOPkg,
-            parameters: [
-                (name: "prefix", type: types.stringType),
-                (name: "suffix", type: types.makeNullable(types.stringType)),
-            ],
-            returnType: fileType,
-            externalLinkName: "__kk_io_createTempFile_prefix_suffix",
-            annotations: deprecatedCreateTempFileAnnotations,
-            symbols: symbols,
-            interner: interner
-        )
-        registerSyntheticTopLevelFunction(
-            named: "createTempFile",
-            packageFQName: createTempKotlinIOPkg,
-            parameters: [
-                (name: "prefix", type: types.stringType),
-                (name: "suffix", type: types.makeNullable(types.stringType)),
-                (name: "directory", type: types.makeNullable(fileType)),
-            ],
-            returnType: fileType,
-            externalLinkName: "__kk_io_createTempFile",
-            annotations: deprecatedCreateTempFileAnnotations,
-            symbols: symbols,
-            interner: interner
+            links: [
+                "__kk_io_createTempFile_default",
+                "__kk_io_createTempFile_prefix",
+                "__kk_io_createTempFile_prefix_suffix",
+                "__kk_io_createTempFile",
+            ]
         )
 
         let nullableStringType = types.makeNullable(types.stringType)
