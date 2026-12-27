@@ -6921,6 +6921,31 @@ private fun caseLLVMReplaceFirstCharRemaining() {
     println("ßeta".replaceFirstChar { it.uppercase() })
     val titlecase: (Char) -> String = Char::titlecase
     println("ßeta".replaceFirstChar(titlecase))
+    class RenderOnlyText(private val text: String, private val fail: Boolean) : CharSequence {
+        val events = mutableListOf<String>()
+        override val length: Int
+            get() { events.add("length"); return 1 }
+        override fun get(index: Int): Char {
+            events.add("get:$index")
+            return '!'
+        }
+        override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = error("unused")
+        override fun toString(): String {
+            events.add("render")
+            if (fail) error("render-failure")
+            return text
+        }
+    }
+    for (input in listOf("", "ab", "a\u0000\uD83D\uDF1F")) {
+        for (fails in listOf(false, true)) {
+            val result = RenderOnlyText("R\u0000", fails)
+            val callback: (Char) -> CharSequence = { ch -> result.events.add("callback:${ch.code}"); result }
+            try {
+                println(input.replaceFirstChar(callback).map { it.code })
+            } catch (error: IllegalStateException) { println(error.message) }
+            println(result.events)
+        }
+    }
     val replacement: CharSequence = "ZZ"
     println("hello".replaceFirstChar { replacement })
     val stringReplacement = "SS"
