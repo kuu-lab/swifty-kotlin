@@ -984,12 +984,19 @@ extension LeanParser {
         outputLimit: Int,
         output: [UInt8]
     ) -> KlibOverlapCopyResult {
+        // A back-reference can only read the last distance bytes (at most
+        // the DEFLATE 32 KiB window) and the bytes appended by this copy.
+        // Translate the absolute output limit into the same suffix coordinates,
+        // using the saturated subtraction of the Lean ocPlan specification.
+        let window = output.suffix(min(max(0, distance), 32_768))
+        let omitted = output.count - window.count
+        let windowLimit = max(0, outputLimit - omitted)
         guard let result = runScan(
             KlibOverlapCopyInput(
-                words: output.map(UInt64.init),
+                words: window.map(UInt64.init),
                 length: UInt64(length),
                 distance: UInt64(distance),
-                outputLimit: UInt64(outputLimit)
+                outputLimit: UInt64(windowLimit)
             ),
             capacityBoost: length + 4
         ) else {
