@@ -306,14 +306,7 @@ extension TypeCheckHelpers {
         }
 
         func parseVersion(_ raw: String?) -> KotlinCompilerVersion? {
-            guard let raw else {
-                return nil
-            }
-            let normalized = stringValue(raw)
-            guard !normalized.isEmpty else {
-                return nil
-            }
-            return KotlinCompilerVersion(rawValue: normalized)
+            raw.flatMap { KotlinCompilerVersion(rawValue: stringValue($0)) }
         }
 
         func positional(_ index: Int) -> String? {
@@ -688,13 +681,13 @@ func isHiddenByDeprecationOrVersionAnnotation(
 
     if let sinceKotlin = annotations.first(where: {
         KnownCompilerAnnotation.sinceKotlin.matches($0.annotationFQName)
-    }), let version = parseMetadataVersionArgument(sinceKotlin.arguments, parameterName: "version"),
+    }), let version = parseMetadataVersionArgument(sinceKotlin.arguments),
        version > kotlinApiVersion
     {
         return true
     }
 
-    guard annotations.contains(where: {
+    guard let annotation = annotations.first(where: {
         KnownCompilerAnnotation.deprecated.matches($0.annotationFQName)
     }) else {
         return false
@@ -702,40 +695,35 @@ func isHiddenByDeprecationOrVersionAnnotation(
 
     if let since = annotations.first(where: {
         KnownCompilerAnnotation.deprecatedSinceKotlin.matches($0.annotationFQName)
+    }), containsMetadataDeprecationArgument(since.arguments, named: "hiddenSince", matching: { value in
+        guard let parsed = parseMetadataVersion(value) else { return false }
+        return parsed <= kotlinApiVersion
     }) {
-        for (index, argument) in since.arguments.enumerated() {
-            let pieces = argument.split(separator: "=", maxSplits: 1).map(String.init)
-            let value: String
-            if pieces.count == 2 {
-                guard pieces[0].trimmingCharacters(in: .whitespacesAndNewlines) == "hiddenSince" else { continue }
-                value = pieces[1]
-            } else {
-                guard index == 2 else { continue }
-                value = argument
-            }
-            if let parsed = parseMetadataVersion(value), parsed <= kotlinApiVersion {
-                return true
-            }
-        }
+        return true
     }
-    guard let annotation = annotations.first(where: {
-        KnownCompilerAnnotation.deprecated.matches($0.annotationFQName)
-    }) else {
-        return false
+    return containsMetadataDeprecationArgument(annotation.arguments, named: "level") { value in
+        let level = value.trimmingCharacters(in: .whitespacesAndNewlines)
+            .split(separator: ".").last.map(String.init)
+        return level == "HIDDEN"
     }
-    for (index, argument) in annotation.arguments.enumerated() {
+}
+
+private func containsMetadataDeprecationArgument(
+    _ arguments: [String],
+    named name: String,
+    matching predicate: (String) -> Bool
+) -> Bool {
+    for (index, argument) in arguments.enumerated() {
         let pieces = argument.split(separator: "=", maxSplits: 1).map(String.init)
         let value: String
         if pieces.count == 2 {
-            guard pieces[0].trimmingCharacters(in: .whitespacesAndNewlines) == "level" else { continue }
+            guard pieces[0].trimmingCharacters(in: .whitespacesAndNewlines) == name else { continue }
             value = pieces[1]
         } else {
             guard index == 2 else { continue }
             value = argument
         }
-        let level = value.trimmingCharacters(in: .whitespacesAndNewlines)
-            .split(separator: ".").last.map(String.init)
-        if level == "HIDDEN" { return true }
+        if predicate(value) { return true }
     }
     return false
 }
@@ -762,23 +750,16 @@ func isLowPriorityInOverloadResolution(_ symbol: SymbolID, symbols: SymbolTable)
     }
 }
 
-private func parseMetadataVersionArgument(
-    _ arguments: [String],
-    parameterName: String
-) -> KotlinCompilerVersion? {
-    var positionalIndex = 0
+private func parseMetadataVersionArgument(_ arguments: [String]) -> KotlinCompilerVersion? {
     for argument in arguments {
         let pieces = argument.split(separator: "=", maxSplits: 1).map(String.init)
         if pieces.count == 2 {
-            guard pieces[0].trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == parameterName.lowercased() else {
+            guard pieces[0].trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "version" else {
                 continue
             }
             return parseMetadataVersion(pieces[1])
         }
-        if positionalIndex == 0 {
-            return parseMetadataVersion(argument)
-        }
-        positionalIndex += 1
+        return parseMetadataVersion(argument)
     }
     return nil
 }
