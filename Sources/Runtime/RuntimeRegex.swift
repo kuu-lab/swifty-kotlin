@@ -456,51 +456,40 @@ func translateJavaPatternForICU(_ pattern: String, unicodeCharacterClassesInitia
             }
             let escape = chars[index + 1]
             if escape == "p" || escape == "P" {
+                var property: (name: String, next: Int, braced: Bool)? = nil
                 if index + 2 < chars.count, chars[index + 2] == "{" {
                     var end = index + 3
                     while end < chars.count, chars[end] != "}" { end += 1 }
                     if end < chars.count {
-                        let name = String(chars[(index + 3)..<end])
-                        let negated = escape == "P"
-                        if classDepth > 0 {
-                            if let replacement = jvmRegexICUPropertyReplacement(
-                                name, negated: negated, unicodeClasses: unicodeClasses
-                            ), replacement.hasPrefix("[") || replacement.hasPrefix("\\p{") || replacement.hasPrefix("\\P{") {
-                                out.append(replacement)
-                            } else {
-                                out.append(contentsOf: chars[index...end])
-                            }
-                        } else {
-                            let emitted = jvmRegexICUPropertyReplacement(
-                                name, negated: negated, unicodeClasses: unicodeClasses
-                            ) ?? String(chars[index...end])
-                            out.append(regexMarkerSpaceWrapEmission(emitted, negated: negated))
-                        }
-                        index = end + 1
-                        continue
+                        property = (String(chars[(index + 3)..<end]), end + 1, true)
                     }
                 } else if index + 2 < chars.count, "LMNPSZC".contains(chars[index + 2]) {
-                    let letter = String(chars[index + 2])
-                    let negated = escape == "P"
-                    if classDepth > 0 {
-                        if let replacement = jvmRegexICUPropertyReplacement(
-                            letter, negated: negated, unicodeClasses: unicodeClasses
-                        ), replacement.hasPrefix("[") || replacement.hasPrefix("\\p{") || replacement.hasPrefix("\\P{") {
-                            out.append(replacement)
-                        } else {
-                            out.append("\\\(escape){\(letter)}")
-                        }
-                    } else {
-                        let emitted = jvmRegexICUPropertyReplacement(
-                            letter, negated: negated, unicodeClasses: unicodeClasses
-                        ) ?? "\\\(escape){\(letter)}"
-                        out.append(regexMarkerSpaceWrapEmission(emitted, negated: negated))
-                    }
-                    index += 3
+                    property = (String(chars[index + 2]), index + 3, false)
+                }
+                guard let property else {
+                    out.append(contentsOf: chars[index...index + 1])
+                    index += 2
                     continue
                 }
-                out.append(contentsOf: chars[index...index + 1])
-                index += 2
+                let negated = escape == "P"
+                let replacement = jvmRegexICUPropertyReplacement(
+                    property.name, negated: negated, unicodeClasses: unicodeClasses
+                )
+                if classDepth > 0 {
+                    if let replacement,
+                       replacement.hasPrefix("[") || replacement.hasPrefix("\\p{") || replacement.hasPrefix("\\P{") {
+                        out.append(replacement)
+                    } else if property.braced {
+                        out.append(contentsOf: chars[index..<property.next])
+                    } else {
+                        out.append("\\\(escape){\(property.name)}")
+                    }
+                } else {
+                    let emitted = replacement ?? (property.braced
+                        ? String(chars[index..<property.next]) : "\\\(escape){\(property.name)}")
+                    out.append(regexMarkerSpaceWrapEmission(emitted, negated: negated))
+                }
+                index = property.next
                 continue
             }
             if classDepth > 0 {
