@@ -874,7 +874,10 @@ run_case() {
 
   if [[ $reference_cached -eq 0 && $ref_compile -eq 0 ]]; then
     local ref_main
-    ref_main="$(main_class "$ref_jar")"
+    if ! ref_main="$(main_class "$ref_jar")"; then
+      echo "FAIL $file (could not read kotlinc jar manifest)"
+      return 1
+    fi
     if [[ -z "$ref_main" ]]; then echo "FAIL $file (kotlinc jar has no Main-Class)"; return 1; fi
     if {
       run_with_timeout "$RUN_TIMEOUT" "$JAVA_BIN" -cp "$ref_jar${KOTLINC_CLASSPATH:+:$KOTLINC_CLASSPATH}" "$ref_main" || ref_run=$?
@@ -918,7 +921,10 @@ run_case() {
         >"$dir/candidate-compile.out" 2>"$dir/candidate-compile.err" || candidate_compile=$?
       if [[ $candidate_compile -eq 0 ]]; then
         local candidate_main
-        candidate_main="$(main_class "$candidate_out")"
+        if ! candidate_main="$(main_class "$candidate_out")"; then
+          echo "FAIL $file (could not read candidate JVM jar manifest)"
+          return 1
+        fi
         if [[ -z "$candidate_main" ]]; then candidate_compile=1; echo "Candidate JVM jar has no Main-Class" >"$dir/candidate.err"
         else
           if { run_with_timeout "$RUN_TIMEOUT" "$JAVA_BIN" -Xverify:all -cp "$candidate_out:$JVM_STDLIB" "$candidate_main" || candidate_run=$?; } \
