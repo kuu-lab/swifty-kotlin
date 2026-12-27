@@ -323,7 +323,9 @@ struct SafeCoroutineOrdinaryFallbackTests {
             )
             #expect(fixture.interner.resolve(ordinary) == expectedLink)
             var emit = KIRLoweringEmitContext()
-            _ = fixture.driver.callLowerer.lowerSafeMemberCallExpr(
+            let sourceRange = makeRange()
+            emit.currentSourceRange = sourceRange
+            let result = fixture.driver.callLowerer.lowerSafeMemberCallExpr(
                 expr, receiverExpr: receiver, calleeName: callee, args: args,
                 shared: fixture.makeShared(), emit: &emit, precomputedReceiverID: receiverID
             )
@@ -343,6 +345,20 @@ struct SafeCoroutineOrdinaryFallbackTests {
                 return false
             })
             #expect(nullGuard < callIndex)
+            let arm = Array(emit.instructions.dropFirst(nullGuard).prefix(5))
+            try #require(arm.count == 5)
+            guard case let .jumpIfNotNull(_, callLabel) = arm[0],
+                  case let .constValue(nullValue, .null) = arm[1],
+                  case let .jump(endLabel) = arm[3]
+            else { Issue.record("Expected complete safe null arm"); continue }
+            #expect(arm == [
+                .jumpIfNotNull(value: receiverID, target: callLabel), .constValue(result: nullValue, value: .null),
+                .copy(from: nullValue, to: result), .jump(endLabel), .label(callLabel),
+            ])
+            #expect(endLabel == callLabel + 1)
+            #expect(fixture.kirArena.expr(nullValue) == .null)
+            try #require(emit.instructionLocations.count >= nullGuard + 5)
+            #expect(emit.instructionLocations[nullGuard..<(nullGuard + 5)].allSatisfy { $0 == sourceRange })
             if let argument = loweredArgs.dropFirst().first {
                 let argumentEvaluation = try #require(emit.instructions.firstIndex {
                     if case let .constValue(result, _) = $0 { return result == argument }
