@@ -54,9 +54,11 @@ public operator fun <T> Iterable<T>.minus(element: T): List<T> {
 }
 
 public operator fun <T> Iterable<T>.minus(elements: Iterable<T>): List<T> {
+    val membership = if (elements is Collection<*>) elements as Collection<T> else elements.toList()
+    if (membership.isEmpty()) return this.toList()
     val result = mutableListOf<T>()
     for (item in this) {
-        if (!listIterableContains(elements, item)) result.add(item)
+        if (!membership.contains(item)) result.add(item)
     }
     return result
 }
