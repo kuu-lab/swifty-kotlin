@@ -41,6 +41,7 @@ public class DateTimeFormatter private constructor(
     }
 
     public fun format(value: ZonedDateTime): String = when (isoKind) {
+        4 -> value.toInstant().toString()
         8 -> javaTimeBasicIsoDate(value.toLocalDate(), value.offset)
         else -> formatPattern(value.toLocalDate(), value.toLocalTime(), value.offset)
     }
