@@ -7,7 +7,7 @@ import unittest
 from unittest.mock import patch
 from pathlib import Path
 
-from inventory_executable_tests import audit_file, inventory, sha, swift_mask
+from inventory_executable_tests import MARKERS, audit_file, inventory, methods, record, sha, swift_mask
 
 SWIFT = '''@Suite
 struct Examples {
@@ -172,6 +172,52 @@ class InventoryTests(unittest.TestCase):
                 rows = audit_file(self.pin, ROOT, source, lambda _: None)
                 mask.assert_called_once_with(source)
             self.assertEqual(bool(rows), source == SWIFT)
+
+    def test_marker_ranges_preserve_nested_methods_and_leftovers(self):
+        source = """
+// ignored assertKotlinOutput
+func outer() {
+    assertKotlinOutput()
+    func inner() { diffCaseSource() }
+    runRuntimeParity()
+}
+func empty() {}
+func next() { compileAndRunKotlin() }
+runKotlinExecutable()
+"""
+        # Reference the original membership scan, including an overlapping
+        # outer and inner range and a marker outside every method.
+        masked = swift_mask(source)
+        uses = [(m.start(), m.group()) for m in MARKERS.finditer(masked)]
+        covered, expected = set(), []
+        for name, start, end, _ in methods(masked):
+            marks = [(pos, marker) for pos, marker in uses if start <= pos < end]
+            if marks:
+                covered.update(pos for pos, _ in marks)
+                expected.append(record(self.pin, ROOT, source, name, start, end,
+                                       [marker for _, marker in marks], lambda _: None))
+        leftover = [marker for pos, marker in uses if pos not in covered]
+        if leftover:
+            expected.append(record(self.pin, ROOT, source, None, 0, len(source),
+                                   leftover, lambda _: None))
+        actual = audit_file(self.pin, ROOT, source, lambda _: None)
+        self.assertEqual(actual, expected)
+        self.assertEqual([row["method"] for row in actual], ["outer", "inner", "next", None])
+        self.assertEqual(actual[0]["markers"], ["assertKotlinOutput", "diffCaseSource", "runRuntimeParity"])
+        self.assertEqual(actual[1]["markers"], ["diffCaseSource"])
+        self.assertEqual(actual[-1]["markers"], ["runKotlinExecutable"])
+
+    def test_audit_hashes_marker_positive_source_only_once(self):
+        source = "@Suite struct Cases {" + "\n".join(
+            f"func example{i}() {{ assertKotlinOutput() }}" for i in range(30)) + "}"
+        with patch("inventory_executable_tests.sha", wraps=sha) as hashing:
+            rows = audit_file(self.pin, ROOT, source, lambda _: None)
+            self.assertEqual(sum(call.args == (source,) for call in hashing.call_args_list), 1)
+        self.assertEqual(len(rows), 30)
+        self.assertEqual({row["source_file_sha256"] for row in rows}, {sha(source)})
+        with patch("inventory_executable_tests.sha", wraps=sha) as hashing:
+            self.assertEqual(audit_file(self.pin, ROOT, "// assertKotlinOutput()", lambda _: None), [])
+            hashing.assert_not_called()
 
     def receipt(self, row):
         receipt = {k: row[k] for k in ("id", "commit", "method_sha256", "kotlin_source_sha256", "expected_stdout_sha256", "module_name")}
