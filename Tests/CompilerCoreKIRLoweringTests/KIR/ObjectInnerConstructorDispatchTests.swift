@@ -325,14 +325,26 @@ struct InnerClassOuterInstanceTests {
         let ctx = try kirContext(from: """
         class Outer {
             private var x = 10
-            val doubled: Int get() = x * 2
+            var doubled: Int
+                get() = x * 2
+                set(v) { x = v / 2 }
             inner class Inner {
-                fun read(): Int = doubled
+                fun read(): Int {
+                    doubled += 2
+                    return doubled
+                }
             }
+        }
+        class Accumulator {
+            operator fun plusAssign(n: Int) {}
+        }
+        fun mutate(accumulator: Accumulator) {
+            accumulator += 1
         }
         fun main() {
             val i = Outer().Inner()
             val v = i.read()
+            mutate(Accumulator())
         }
         """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError,
@@ -349,6 +361,23 @@ struct InnerClassOuterInstanceTests {
             hopResults.contains(getCall.arguments[0]),
             "the getter must receive the $outer-hopped receiver, not the inner `this`"
         )
+        let property = try #require(ctx.symbol("Outer.doubled"))
+        let setter = SyntheticSymbolScheme.propertySetterAccessorSymbol(for: property)
+        let setCall = try #require(kirCalls(to: setter, in: body).first)
+        #expect(setCall.index > getCall.index)
+        #expect(setCall.arguments.count == 2)
+        #expect(hopResults.contains(setCall.arguments[0]))
+
+        let mutationBody = try findKIRFunctionBody(named: "mutate", in: module, interner: ctx.interner)
+        let plusAssign = try #require(ctx.symbol("Accumulator.plusAssign"))
+        let operation = try #require(kirCalls(to: plusAssign, in: mutationBody).first)
+        let sema = try #require(ctx.sema)
+        let operationResult = try #require(operation.result)
+        #expect(module.arena.exprType(operationResult) == sema.types.unitType)
+        #expect(!mutationBody.dropFirst(operation.index + 1).contains {
+            if case .copy = $0 { return true }
+            return false
+        }, "Unit-returning operator must not write back the local")
     }
 
     @Test func testInnerClassOuterCustomSetterReceivesOuterInstance() throws {
