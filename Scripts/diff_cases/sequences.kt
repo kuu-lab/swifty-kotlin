@@ -3079,6 +3079,68 @@ private fun caseSequenceTakeLastWhileRuntime() {
 fun nonEdgeCapturedSequenceWindows(bonus: Int): Sequence<Int> =
     sequenceOf(1, 2, 3).windowed(2, 1, false) { it.size + bonus }
 
+
+private fun caseChunkedPlainObservedCursor() {
+    for (size in listOf(1, 2, 4)) {
+        for (mode in listOf("normal", "empty", "alternate", "acquire", "initial-probe", "later-probe", "pull")) {
+            val trace = mutableListOf<String>()
+            val source = object : Sequence<Int?> {
+                override fun iterator(): Iterator<Int?> {
+                    trace.add("source")
+                    if (mode == "acquire") throw IllegalStateException("acquire")
+                    return object : Iterator<Int?> {
+                        var position = 0
+                        var probes = 0
+                        override fun hasNext(): Boolean {
+                            probes++
+                            trace.add("has:" + position + ":" + probes)
+                            if (mode == "initial-probe" && probes == 1 ||
+                                mode == "later-probe" && probes == 3) {
+                                throw IllegalStateException("probe")
+                            }
+                            if (mode == "empty") return false
+                            if (mode == "alternate") return position < 4 && probes % 2 != 0
+                            return position < 4
+                        }
+                        override fun next(): Int? {
+                            val current = position++
+                            trace.add("next:" + current)
+                            if (mode == "pull" && current == 1) throw IllegalStateException("pull")
+                            if (current >= 4) throw NoSuchElementException()
+                            return if (current % 2 == 0) null else current
+                        }
+                    }
+                }
+            }
+            val selected = source.chunked(size)
+            trace.add("selected")
+            try {
+                val cursor = selected.iterator()
+                trace.add("created")
+                val retained = mutableListOf<List<Int?>>()
+                for (op in "hhnhnnhhhnhnnh") {
+                    try {
+                        if (op == 'h') trace.add("has-result:" + cursor.hasNext())
+                        else {
+                            val chunk = cursor.next()
+                            retained.add(chunk)
+                            trace.add("next-result:" + chunk)
+                        }
+                    } catch (e: IllegalStateException) {
+                        trace.add("failure:" + e.message)
+                    } catch (e: NoSuchElementException) {
+                        trace.add("end")
+                    }
+                }
+                trace.add("retained:" + retained)
+            } catch (e: IllegalStateException) {
+                trace.add("creation:" + e.message)
+            }
+            println(trace.joinToString())
+        }
+    }
+}
+
 private fun caseSequenceWindowedTransformCapture() {
     println(sequenceOf(1, 2, 3).windowed(2, 1, false) { it.size }.toList())
     println(sequenceOf(1, 2, 3).windowed(2) { it.size }.toList())
@@ -3656,6 +3718,8 @@ fun main() {
     caseSequenceTakeLastRuntime()
     println("[SequenceTakeLastWhileRuntime]")
     caseSequenceTakeLastWhileRuntime()
+    println("[chunked_plain_observed_cursor]")
+    caseChunkedPlainObservedCursor()
     println("[SequenceWindowedTransformCapture]")
     caseSequenceWindowedTransformCapture()
     println("[sequence_yieldall_range]")
