@@ -25,6 +25,7 @@ struct LocalNominalAnnotationTargetTests {
         import kotlinx.serialization.*
         @Target(AnnotationTarget.CLASS) annotation class ClassTag
         @Target(AnnotationTarget.CONSTRUCTOR) annotation class ConstructorTag
+        @Target(AnnotationTarget.CONSTRUCTOR) annotation class SecondaryConstructorTag
         @Target(AnnotationTarget.VALUE_PARAMETER) annotation class ParameterTag
         @Target(AnnotationTarget.FIELD) annotation class FieldTag
         @Target(AnnotationTarget.PROPERTY_GETTER) annotation class GetterTag
@@ -37,7 +38,7 @@ struct LocalNominalAnnotationTargetTests {
                 @Transient val temporaryValue: Int = 2,
                 @param:ParameterTag @field:FieldTag @get:GetterTag @set:SetterTag var value: Int = 1
             ) {
-                @ConstructorTag constructor(@ParameterTag text: String) : this(1)
+                @SecondaryConstructorTag constructor(@ParameterTag text: String) : this(1)
                 @FunctionTag fun member(@ParameterTag input: @TypeTag Int): Int = input
             }
             Local(1).member(2)
@@ -55,9 +56,28 @@ struct LocalNominalAnnotationTargetTests {
         #expect(local.annotations.map(\.name) == ["ClassTag"])
         #expect(local.primaryConstructorAnnotations.map(\.name) == ["ConstructorTag"])
         let secondary = try #require(local.secondaryConstructors.first)
-        #expect(secondary.annotations.map(\.name) == ["ConstructorTag"])
+        #expect(secondary.annotations.map(\.name) == ["SecondaryConstructorTag"])
         #expect(secondary.valueParams.first?.annotations.map(\.name) == ["ParameterTag"])
         let sema = try #require(context.sema)
+        let owner = try #require(sema.symbols.allSymbols().first {
+            $0.kind == .class && context.interner.resolve($0.name) == "Local"
+        })
+        let constructors = sema.symbols.allSymbols().filter {
+            $0.kind == .constructor && sema.symbols.parentSymbol(for: $0.id) == owner.id
+        }
+        #expect(constructors.count == 2)
+        let primaryConstructor = try #require(constructors.first {
+            sema.symbols.functionSignature(for: $0.id)?.parameterTypes == [sema.types.intType, sema.types.intType, sema.types.intType]
+        })
+        let secondaryConstructor = try #require(constructors.first {
+            sema.symbols.functionSignature(for: $0.id)?.parameterTypes == [sema.types.stringType]
+        })
+        let primaryTags = sema.symbols.annotations(for: primaryConstructor.id).map(\.annotationFQName)
+        let secondaryTags = sema.symbols.annotations(for: secondaryConstructor.id).map(\.annotationFQName)
+        #expect(primaryTags.contains("ConstructorTag"))
+        #expect(!primaryTags.contains("SecondaryConstructorTag"))
+        #expect(secondaryTags.contains("SecondaryConstructorTag"))
+        #expect(!secondaryTags.contains("ConstructorTag"))
         for (name, annotation) in [("requiredValue", "Required"), ("temporaryValue", "Transient")] {
             let property = try #require(sema.symbols.allSymbols().first {
                 $0.kind == .property && context.interner.resolve($0.name) == name

@@ -54,6 +54,7 @@ extension ExprTypeChecker {
         directSuperSymbols.reserveCapacity(superTypes.count)
         var directSuperTypeArgs: [SymbolID: [TypeArg]] = [:]
         for (index, superTypeRef) in superTypes.enumerated() {
+            let entry = index < objectDecl.superTypeEntries.count ? objectDecl.superTypeEntries[index] : nil
             let resolved = driver.helpers.resolveTypeRef(
                 superTypeRef,
                 ast: ast,
@@ -61,9 +62,7 @@ extension ExprTypeChecker {
                 interner: interner,
                 scope: ctx.scope,
                 diagnostics: ctx.sema.diagnostics,
-                usageRange: index < objectDecl.superTypeEntries.count
-                    ? objectDecl.superTypeEntries[index].range ?? objectDecl.range
-                    : objectDecl.range
+                usageRange: entry?.range ?? objectDecl.range
             )
             let resolvedNominal = driver.helpers.nominalFunctionInterfaceSupertype(
                 for: resolved,
@@ -74,8 +73,7 @@ extension ExprTypeChecker {
             if case let .classType(classType) = sema.types.kind(of: resolvedNominal),
                !directSuperSymbols.contains(classType.classSymbol)
             {
-                if index < objectDecl.superTypeEntries.count {
-                    let entry = objectDecl.superTypeEntries[index]
+                if let entry {
                     if entry.hasConstructorCallSyntax,
                        !declIsBundledStdlib,
                        sema.symbols.symbol(classType.classSymbol)?.kind == .interface

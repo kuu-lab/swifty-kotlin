@@ -203,26 +203,26 @@ extension ExprTypeChecker {
         for typeParameterSymbol in localTypeParameters.values {
             aliasScope.insert(typeParameterSymbol)
         }
-        if typeAliasDecl.underlyingType == nil {
+        guard let underlyingTypeRef = typeAliasDecl.underlyingType else {
             sema.diagnostics.error(
                 "KSWIFTK-SEMA-0061",
                 "Type alias '\(interner.resolve(typeAliasDecl.name))' must have a right-hand side type.",
                 range: typeAliasDecl.range
             )
-        } else if let underlyingTypeRef = typeAliasDecl.underlyingType {
-            let resolved = driver.helpers.resolveTypeRef(
-                underlyingTypeRef,
-                ast: ast,
-                sema: sema,
-                interner: interner,
-                scope: aliasScope,
-                diagnostics: sema.diagnostics,
-                inferenceContext: ctx,
-                usageRange: typeAliasDecl.range
-            )
-            if resolved != sema.types.errorType {
-                sema.symbols.setTypeAliasUnderlyingType(resolved, for: aliasSymbol)
-            }
+            return
+        }
+        let resolved = driver.helpers.resolveTypeRef(
+            underlyingTypeRef,
+            ast: ast,
+            sema: sema,
+            interner: interner,
+            scope: aliasScope,
+            diagnostics: sema.diagnostics,
+            inferenceContext: ctx,
+            usageRange: typeAliasDecl.range
+        )
+        if resolved != sema.types.errorType {
+            sema.symbols.setTypeAliasUnderlyingType(resolved, for: aliasSymbol)
         }
     }
 
@@ -384,27 +384,22 @@ extension ExprTypeChecker {
         // proves the receiver parameter is the captured instance.
         var memberOuterReceiverTypes = ctx.outerReceiverTypes
         if let enclosingFunctionSymbol = ctx.enclosingFunctionSymbol,
-           let enclosingClassSymbol = ctx.enclosingClassSymbol
+           let enclosingClassSymbol = ctx.enclosingClassSymbol,
+           let signature = sema.symbols.functionSignature(for: enclosingFunctionSymbol),
+           let receiverType = signature.receiverType,
+           case let .classType(receiverClass) = sema.types.kind(of: receiverType),
+           receiverClass.classSymbol == enclosingClassSymbol
         {
-            var receiverIsEnclosingClassInstance = false
-            if let signature = sema.symbols.functionSignature(for: enclosingFunctionSymbol),
-               let receiverType = signature.receiverType,
-               case let .classType(receiverClass) = sema.types.kind(of: receiverType)
-            {
-                receiverIsEnclosingClassInstance = receiverClass.classSymbol == enclosingClassSymbol
-            }
-            if receiverIsEnclosingClassInstance {
-                let receiverValueSymbol = SyntheticSymbolScheme.receiverParameterSymbol(for: enclosingFunctionSymbol)
-                for index in memberOuterReceiverTypes.indices {
-                    let entry = memberOuterReceiverTypes[index]
-                    guard entry.symbol == enclosingClassSymbol,
-                          case let .classType(entryClassType) = sema.types.kind(of: entry.type),
-                          entryClassType.classSymbol == enclosingClassSymbol
-                    else {
-                        continue
-                    }
-                    memberOuterReceiverTypes[index].symbol = receiverValueSymbol
+            let receiverValueSymbol = SyntheticSymbolScheme.receiverParameterSymbol(for: enclosingFunctionSymbol)
+            for index in memberOuterReceiverTypes.indices {
+                let entry = memberOuterReceiverTypes[index]
+                guard entry.symbol == enclosingClassSymbol,
+                      case let .classType(entryClassType) = sema.types.kind(of: entry.type),
+                      entryClassType.classSymbol == enclosingClassSymbol
+                else {
+                    continue
                 }
+                memberOuterReceiverTypes[index].symbol = receiverValueSymbol
             }
         }
         let classCtx = ctx.copying(outerReceiverTypes: memberOuterReceiverTypes)
@@ -664,12 +659,12 @@ extension ExprTypeChecker {
                 ctx: classCtx
             )
         }
-        for (index, constructor) in classDecl.secondaryConstructors.enumerated() {
-            let symbolIndex = index + (hasPrimaryConstructor ? 1 : 0)
-            guard constructorSymbols.indices.contains(symbolIndex) else { continue }
+        for (constructor, constructorSymbol) in zip(
+            classDecl.secondaryConstructors, constructorSymbols.dropFirst(hasPrimaryConstructor ? 1 : 0)
+        ) {
             annotationSema.registerAnnotations(
                 constructor.annotations,
-                symbol: constructorSymbols[symbolIndex],
+                symbol: constructorSymbol,
                 declRange: annotationSema.declarationRangeIncludingAnnotationTokens(
                     constructor.annotations, declarationRange: constructor.range
                 ),
