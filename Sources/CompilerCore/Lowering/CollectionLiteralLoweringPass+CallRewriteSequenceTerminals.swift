@@ -170,21 +170,19 @@ extension CollectionLiteralConstructionLoweringPass {
         return true
     case .rangeReversed:
         guard plan.tracksRange else { return false }
-        let transformResult = module.arena.appendTemporary(type: nil)
-        loweredBody.append(.call(
+        let transformResult = appendCallWithTrackedResult(
             callee: lookup.kkRangeReversedName,
             arguments: [receiverID],
-            result: transformResult,
-            canThrow: false
-        ))
-        if let result {
-            state.rangeExprIDs.insert(result.rawValue)
-            state.rangeExprIDs.insert(transformResult.rawValue)
-            if plan.tracksCharRange {
-                state.charRangeExprIDs.insert(result.rawValue)
-                state.charRangeExprIDs.insert(transformResult.rawValue)
-            }
-            loweredBody.append(.copy(from: transformResult, to: result))
+            result: result,
+            canThrow: false,
+            thrownResult: nil,
+            trackedAs: .range,
+            module: module,
+            state: &state,
+            loweredBody: &loweredBody
+        )
+        if plan.tracksCharRange {
+            state.tagResult(.charRange, result, temporary: transformResult)
         }
         return true
     case .none:
