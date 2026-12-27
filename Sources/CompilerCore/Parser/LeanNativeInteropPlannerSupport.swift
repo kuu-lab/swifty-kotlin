@@ -445,19 +445,13 @@ public enum LeanExternalPhysicalSignaturePlanner {
         else {
             return nil
         }
-        let physicalWords = Array(output[3..<(3 + physicalCount)])
-        let physicalParameterKinds = physicalWords.compactMap(PhysicalKind.init(rawValue:))
-        guard physicalWords.count == physicalCount,
-              physicalParameterKinds.count == physicalCount
-        else {
+        let physicalParameterKinds = output[3..<(3 + physicalCount)].compactMap(PhysicalKind.init(rawValue:))
+        guard physicalParameterKinds.count == physicalCount else {
             return nil
         }
         let resolutionStart = 3 + physicalCount
-        let resolutionWords = Array(output[resolutionStart..<output.count])
-        let parameterResolutions = resolutionWords.compactMap(TypeResolution.init(rawValue:))
-        guard resolutionWords.count == parameters.count,
-              parameterResolutions.count == parameters.count
-        else {
+        let parameterResolutions = output[resolutionStart..<output.count].compactMap(TypeResolution.init(rawValue:))
+        guard parameterResolutions.count == parameters.count else {
             return nil
         }
         return Plan(
