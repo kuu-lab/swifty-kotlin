@@ -46,6 +46,18 @@ extension JVMBackendTests {
                     Object positive = box.invoke(null, 2L);
                     MethodHandle compareTo = MethodHandles.lookup().findVirtual(
                             duration, "compareTo", MethodType.methodType(int.class, long.class));
+                    MethodHandle mangledCompareTo = MethodHandles.lookup().findVirtual(
+                            duration, "compareTo-LRDsOJo", MethodType.methodType(int.class, long.class));
+                    for (long left : new long[] { -2L, 0L, 2L }) {
+                        Object boxed = box.invoke(null, left);
+                        for (long right : new long[] { -2L, 0L, 2L }) {
+                            int legacy = (int) compareTo.invoke(boxed, right);
+                            int mangled = (int) mangledCompareTo.invoke(boxed, right);
+                            if (legacy != mangled || Integer.signum(legacy) != Long.compare(left, right)) {
+                                throw new AssertionError("inconsistent Duration compareTo ABI");
+                            }
+                        }
+                    }
                     System.out.println((int) compareTo.invoke(positive, -2L));
                 }
             }
