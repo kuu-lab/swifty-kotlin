@@ -223,40 +223,18 @@ struct LeanWordTransport: Sendable {
     typealias Entry = @convention(c) (UnsafePointer<UInt64>?, Int, UnsafeMutablePointer<UInt64>?, Int) -> UInt64
     let invoke: Entry
 
-    private func withBuffers<R: LeanWordRequest, T>(
-        _ type: R.Type, count: Int, encode: (UnsafeMutableBufferPointer<UInt64>) -> Void,
-        decode: (UnsafeBufferPointer<UInt64>) throws -> T
-    ) throws -> T {
-        try withUnsafeTemporaryAllocation(of: UInt64.self, capacity: 1 + count * R.inputWidth) { input in
-            try withUnsafeTemporaryAllocation(of: UInt64.self, capacity: count * R.outputWidth) { output in
+    func call<R: LeanWordRequest>(_ row: R) throws -> R.Result {
+        try withUnsafeTemporaryAllocation(of: UInt64.self, capacity: 1 + R.inputWidth) { input in
+            try withUnsafeTemporaryAllocation(of: UInt64.self, capacity: R.outputWidth) { output in
                 input[0] = R.key
-                encode(input)
+                row.encode(into: input, at: 1)
                 guard invoke(input.baseAddress, input.count, output.baseAddress, output.count) == output.count
                 else { throw LeanWordError.rejected }
-                return try decode(UnsafeBufferPointer(output))
-            }
-        }
-    }
-
-    func call<R: LeanWordRequest>(_ row: R) throws -> R.Result {
-        try withBuffers(R.self, count: 1, encode: { row.encode(into: $0, at: 1) },
-                        decode: {
-                            guard let decoded = R.decode($0, at: 0) else { throw LeanWordError.rejected }
-                            return decoded
-                        })
-    }
-
-    func call<R: LeanWordRequest>(_ rows: [R]) throws -> [R.Result] {
-        try withBuffers(R.self, count: rows.count, encode: { input in
-            for (index, row) in rows.enumerated() {
-                row.encode(into: input, at: 1 + index * R.inputWidth)
-            }
-        }, decode: { output in
-            try rows.indices.map {
-                guard let decoded = R.decode(output, at: $0 * R.outputWidth) else { throw LeanWordError.rejected }
+                guard let decoded = R.decode(UnsafeBufferPointer(output), at: 0)
+                else { throw LeanWordError.rejected }
                 return decoded
             }
-        })
+        }
     }
 }
 
