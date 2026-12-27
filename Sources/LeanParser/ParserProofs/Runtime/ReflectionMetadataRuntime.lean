@@ -1,6 +1,7 @@
 import ParserProofs.GeneratedEnumCodes
 import ParserProofs.ReflectionMetadata
 import ParserProofs.Runtime.DescriptionTransport
+import ParserProofs.Runtime.WordReader
 import Std.Data.HashMap.Basic
 import Std.Data.HashSet.Basic
 import Batteries.Data.List.Basic
@@ -259,48 +260,18 @@ structure ScanResult where
   needed : UInt64
   words : Array UInt64
 
-private def wordAt (values : Array UInt64) (index : Nat) : UInt64 :=
-  values.getD index 0
+private def readEdge : WordReader.Reader Edge := do
+  return ⟨← WordReader.nat, ← WordReader.word⟩
 
-private def decodeSymbols (values : Array UInt64) : Nat → Nat → List Nat → Option (List Nat × Nat)
-  | 0, cursor, reversed => some (reversed.reverse, cursor)
-  | count + 1, cursor, reversed =>
-    if cursor < values.size then
-      decodeSymbols values count (cursor + 1) ((wordAt values cursor).toNat :: reversed)
-    else
-      none
-
-private def decodeEdges (values : Array UInt64) : Nat → Nat → List Edge → Option (List Edge × Nat)
-  | 0, cursor, reversed => some (reversed.reverse, cursor)
-  | count + 1, cursor, reversed =>
-    if cursor + 1 < values.size then
-      let edge := Edge.mk (wordAt values cursor).toNat (wordAt values (cursor + 1))
-      decodeEdges values count (cursor + 2) (edge :: reversed)
-    else
-      none
-
-private def decodeNodes (values : Array UInt64) : Nat → Nat → List ClassNode → Option (List ClassNode × Nat)
-  | 0, cursor, reversed => some (reversed.reverse, cursor)
-  | count + 1, cursor, reversed =>
-    if cursor + 3 < values.size then
-      let symbol := (wordAt values cursor).toNat
-      let validWord := wordAt values (cursor + 1)
-      let sealedWord := wordAt values (cursor + 2)
-      let superCount := (wordAt values (cursor + 3)).toNat
-      if validWord != 0 && validWord != 1 || sealedWord != 0 && sealedWord != 1 then
-        none
-      else do
-        let (supers, afterSupers) ← decodeEdges values superCount (cursor + 4) []
-        if afterSupers >= values.size then
-          none
-        else
-          let sealedCount := (wordAt values afterSupers).toNat
-          do
-            let (sealeds, afterSealeds) ← decodeEdges values sealedCount (afterSupers + 1) []
-            let node := ClassNode.mk symbol (validWord == 1) (sealedWord == 1) supers sealeds
-            decodeNodes values count afterSealeds (node :: reversed)
-    else
-      none
+private def readNode : WordReader.Reader ClassNode := do
+  let symbol ← WordReader.nat
+  let validWord ← WordReader.word
+  let sealedWord ← WordReader.word
+  let superCount ← WordReader.nat
+  guard (validWord ≤ 1 && sealedWord ≤ 1)
+  let supers ← WordReader.times superCount readEdge
+  let sealeds ← WordReader.counted readEdge
+  return ⟨symbol, validWord == 1, sealedWord == 1, supers, sealeds⟩
 
 private def duplicates (values : List Nat) : Bool := Id.run do
   let mut seen : Std.HashSet Nat := {}
@@ -315,31 +286,20 @@ private structure TransportInput where
   initialVisited : List Nat
   nodes : List ClassNode
 
-private def decodeInput (values : Array UInt64) : Option TransportInput :=
-  if values.size < 5 || wordAt values 0 != 1 then
-    none
-  else
-    let mode :=
-      if wordAt values 1 == 1 then some RootMode.transitiveOnly
-      else if wordAt values 1 == 0 then some RootMode.fullVisit
-      else none
-    do
-      let mode ← mode
-      let root := (wordAt values 2).toNat
-      let initialCount := (wordAt values 3).toNat
-      do
-        let (initialVisited, afterInitial) ← decodeSymbols values initialCount 4 []
-        if afterInitial >= values.size then
-          none
-        else
-          let nodeCount := (wordAt values afterInitial).toNat
-          do
-            let (nodes, cursor) ← decodeNodes values nodeCount (afterInitial + 1) []
-            if cursor != values.size || duplicates initialVisited ||
-                duplicates (nodes.map ClassNode.symbol) then
-              none
-            else
-              some ⟨mode, root, initialVisited, nodes⟩
+private def readInput : WordReader.Reader TransportInput := do
+  guard ((← WordReader.word) == 1)
+  let mode ← WordReader.word
+  guard (mode ≤ 1)
+  let root ← WordReader.nat
+  let initialVisited ← WordReader.counted WordReader.nat
+  let nodes ← WordReader.counted readNode
+  return ⟨if mode == 1 then .transitiveOnly else .fullVisit, root, initialVisited, nodes⟩
+
+private def decodeInput (values : Array UInt64) : Option TransportInput := do
+  guard (values.size ≥ 5)
+  let decoded ← WordReader.decodeAll readInput values
+  guard (!duplicates decoded.initialVisited && !duplicates (decoded.nodes.map ClassNode.symbol))
+  return decoded
 
 private def encodeEvents (events : List Event) : Array UInt64 := Id.run do
   let mut words := #[]
