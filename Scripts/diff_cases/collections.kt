@@ -7037,6 +7037,30 @@ private fun case_codegen_list_slice_take_drop_family() {
             }
         }
     }
+    for (items in listOf(emptyList<Int?>(), listOf(null, 1), listOf(7, null, 1))) {
+        for (fail in listOf(false, true)) {
+            val observed = SharedTakeLastTrace(items)
+            val source: List<Int?> = observed
+            val seen = mutableListOf<Int?>()
+            try {
+                println(source.dropLastWhile {
+                    seen.add(it)
+                    if (fail && it == 1) throw IllegalStateException("dropLastWhile predicate")
+                    it == null || it < 3
+                })
+            } catch (e: IllegalStateException) {
+                println(e.message)
+            }
+            println(seen)
+            println(observed.trace.toString())
+        }
+    }
+    val mutablePrefix = mutableListOf(7, 3, 1)
+    val prefix = mutablePrefix.dropLastWhile { it < 3 }
+    mutablePrefix[1] = 99
+    println(prefix)
+    println(mutablePrefix)
+
     sharedTakeLastTraceProbe()
     println(sharedTakeLastExit(listOf(7, 3, 2, 1)))
     val list = listOf(1, 2, 3, 4, 5)
