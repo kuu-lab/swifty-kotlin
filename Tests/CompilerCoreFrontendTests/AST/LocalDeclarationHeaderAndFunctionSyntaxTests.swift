@@ -232,6 +232,33 @@ struct LocalFunctionSeparatorTests {
         #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
     }
 
+    @Test(arguments: [
+        "fun f() {}",
+        "fun f() {};",
+        "fun f() {;};",
+        "fun f() { } ;",
+        "fun f() {",
+    ])
+    func emptyLocalFunctionBodyRangeStopsAtLastConsumedToken(source: String) throws {
+        let lexed = lex(source)
+        let tokens = Array(lexed.tokens.dropLast())
+        let arena = ASTArena()
+        let phase = BuildASTPhase(diagnostics: lexed.diagnostics)
+        let declaration = try #require(phase.parseLocalFunDeclExpr(
+            from: tokens, interner: lexed.interner, astArena: arena
+        ))
+        guard case let .localFunDecl(_, _, _, _, .block(expressions, bodyRange), _, range, _, _) = arena.expr(declaration) else {
+            Issue.record("Expected an empty local function body")
+            return
+        }
+        #expect(expressions.isEmpty)
+        let open = try #require(tokens.first(where: { $0.kind == .symbol(.lBrace) }))
+        let end = try #require(tokens.last(where: { $0.kind == .symbol(.rBrace) }) ?? tokens.last)
+        #expect(bodyRange.start == open.range.start)
+        #expect(bodyRange.end == end.range.end)
+        #expect(range.end == end.range.end)
+    }
+
     private func build(_ body: String, in context: String) throws -> [Diagnostic] {
         let source: String
         switch context {
