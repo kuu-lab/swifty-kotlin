@@ -63,17 +63,8 @@ extension DataFlowSemaPhase {
         guard let declRange else {
             return
         }
-        guard let suppressionRange = suppressionRange(for: decl, declRange: declRange) else {
-            return
-        }
-        for ann in decl.annotations where KnownCompilerAnnotation.suppress.matches(ann.name) {
-            for arg in ann.arguments {
-                let code = arg.trimmingCharacters(in: CharacterSet(charactersIn: "\"'"))
-                if !code.isEmpty {
-                    diagnostics.addSuppression(code: code, range: suppressionRange)
-                }
-            }
-        }
+        let range = suppressionRange(for: decl, declRange: declRange)
+        registerSuppressions(decl.annotations, range: range, diagnostics: diagnostics)
     }
 
     func metadataAnnotations(for decl: Decl) -> [AnnotationNode] {
@@ -150,11 +141,17 @@ extension DataFlowSemaPhase {
         guard let declRange else {
             return
         }
-        for ann in astAnnotations where KnownCompilerAnnotation.suppress.matches(ann.name) {
+        registerSuppressions(astAnnotations, range: declRange, diagnostics: diagnostics)
+    }
+
+    private func registerSuppressions(
+        _ annotations: [AnnotationNode], range: SourceRange, diagnostics: DiagnosticEngine
+    ) {
+        for ann in annotations where KnownCompilerAnnotation.suppress.matches(ann.name) {
             for arg in ann.arguments {
                 let code = arg.trimmingCharacters(in: CharacterSet(charactersIn: "\"'"))
                 if !code.isEmpty {
-                    diagnostics.addSuppression(code: code, range: declRange)
+                    diagnostics.addSuppression(code: code, range: range)
                 }
             }
         }
@@ -208,48 +205,30 @@ extension DataFlowSemaPhase {
             .replacingOccurrences(of: "\\'", with: "'")
     }
 
-    private func suppressionRange(for decl: Decl, declRange: SourceRange?) -> SourceRange? {
-        guard let declRange else {
-            return nil
-        }
-
-        let bodyRange: SourceRange? = switch decl {
-        case let .funDecl(funDecl):
-            switch funDecl.body {
+    private func suppressionRange(for decl: Decl, declRange: SourceRange) -> SourceRange {
+        func range(of body: FunctionBody) -> SourceRange? {
+            switch body {
             case let .block(_, range), let .expr(_, range):
                 range
             case .unit:
                 nil
             }
+        }
+
+        let bodyRange: SourceRange? = switch decl {
+        case let .funDecl(funDecl):
+            range(of: funDecl.body)
         case let .propertyDecl(propertyDecl):
             switch (propertyDecl.getter?.body, propertyDecl.setter?.body) {
             case (let getterBody?, _):
-                switch getterBody {
-                case let .block(_, range), let .expr(_, range):
-                    range
-                case .unit:
-                    nil
-                }
+                range(of: getterBody)
             case (_, let setterBody?):
-                switch setterBody {
-                case let .block(_, range), let .expr(_, range):
-                    range
-                case .unit:
-                    nil
-                }
+                range(of: setterBody)
             default:
                 nil
             }
-        case let .classDecl(classDecl):
-            classDecl.range
-        case let .interfaceDecl(interfaceDecl):
-            interfaceDecl.range
-        case let .objectDecl(objectDecl):
-            objectDecl.range
-        case let .typeAliasDecl(typeAliasDecl):
-            typeAliasDecl.range
-        case let .enumEntryDecl(enumEntryDecl):
-            enumEntryDecl.range
+        default:
+            decl.range
         }
 
         guard let bodyRange else {
