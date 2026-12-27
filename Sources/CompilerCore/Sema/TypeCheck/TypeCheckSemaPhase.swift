@@ -657,8 +657,7 @@ private final class InlineParameterUsageWalker {
     private let inlineAnonymousFunctionArguments: Set<ExprID>
     private let functionDeclBySymbol: [SymbolID: FunDecl]
 
-    private var parameterIsCrossinline: [SymbolID: Bool] = [:]
-    private var parameterDisplay: [SymbolID: String] = [:]
+    private var parameters: [SymbolID: (isCrossinline: Bool, display: String)] = [:]
 
     init(
         ast: ASTModule,
@@ -682,8 +681,7 @@ private final class InlineParameterUsageWalker {
     }
 
     func check(funDecl: FunDecl, signature: FunctionSignature) {
-        parameterIsCrossinline = [:]
-        parameterDisplay = [:]
+        parameters = [:]
         for index in funDecl.valueParams.indices {
             guard signature.parameterTypes.indices.contains(index),
                   signature.valueParameterSymbols.indices.contains(index)
@@ -698,14 +696,15 @@ private final class InlineParameterUsageWalker {
                 continue
             }
             let paramSymbol = signature.valueParameterSymbols[index]
-            parameterIsCrossinline[paramSymbol] = valueParam.isCrossinline
-            let modifierPrefix = valueParam.isCrossinline ? "crossinline " : ""
+            let isCrossinline = valueParam.isCrossinline
+            let modifierPrefix = isCrossinline ? "crossinline " : ""
             let typeName = sema.types.displayName(
                 of: signature.parameterTypes[index], symbols: sema.symbols, interner: interner
             )
-            parameterDisplay[paramSymbol] = "'\(modifierPrefix)\(interner.resolve(valueParam.name)): \(typeName)'"
+            let display = "'\(modifierPrefix)\(interner.resolve(valueParam.name)): \(typeName)'"
+            parameters[paramSymbol] = (isCrossinline: isCrossinline, display: display)
         }
-        guard !parameterIsCrossinline.isEmpty else { return }
+        guard !parameters.isEmpty else { return }
         for valueParam in funDecl.valueParams {
             if let defaultValue = valueParam.defaultValue {
                 visitExpr(defaultValue, role: .other, materialized: false)
@@ -723,7 +722,7 @@ private final class InlineParameterUsageWalker {
 
     private func inlineParameterReference(_ exprID: ExprID) -> SymbolID? {
         guard let symbol = sema.bindings.identifierSymbols[exprID],
-              parameterIsCrossinline[symbol] != nil
+              parameters[symbol] != nil
         else {
             return nil
         }
@@ -749,7 +748,7 @@ private final class InlineParameterUsageWalker {
     }
 
     private func checkMaterializedContext(_ usage: ExprID, parameterSymbol: SymbolID, materialized: Bool) {
-        guard materialized, parameterIsCrossinline[parameterSymbol] == false else { return }
+        guard materialized, parameters[parameterSymbol]?.isCrossinline == false else { return }
         reportNonLocalReturn(usage, parameterSymbol: parameterSymbol)
     }
 
@@ -804,16 +803,12 @@ private final class InlineParameterUsageWalker {
         if let targetDecl = functionDeclBySymbol[binding.chosenCallee],
            targetDecl.valueParams.indices.contains(parameterIndex) {
             let targetParam = targetDecl.valueParams[parameterIndex]
-            if targetParam.isNoinline {
+            if targetParam.isNoinline || !targetParam.isCrossinline {
                 reportIllegalUsage(usage, parameterSymbol: parameterSymbol)
-            } else if targetParam.isCrossinline {
-                if parameterIsCrossinline[parameterSymbol] != true {
-                    reportNonLocalReturn(usage, parameterSymbol: parameterSymbol)
-                }
-            } else {
-                reportIllegalUsage(usage, parameterSymbol: parameterSymbol)
+            } else if parameters[parameterSymbol]?.isCrossinline != true {
+                reportNonLocalReturn(usage, parameterSymbol: parameterSymbol)
             }
-        } else if parameterIsCrossinline[parameterSymbol] != true {
+        } else if parameters[parameterSymbol]?.isCrossinline != true {
             reportNonLocalReturn(usage, parameterSymbol: parameterSymbol)
         }
     }
@@ -843,7 +838,7 @@ private final class InlineParameterUsageWalker {
     }
 
     private func reportIllegalUsage(_ usage: ExprID, parameterSymbol: SymbolID) {
-        let display = parameterDisplay[parameterSymbol] ?? "'parameter'"
+        let display = parameters[parameterSymbol]?.display ?? "'parameter'"
         diagnostics.error(
             "KSWIFTK-SEMA-0449",
             "illegal usage of inline parameter \(display). Add 'noinline' modifier to the parameter declaration.",
@@ -852,7 +847,7 @@ private final class InlineParameterUsageWalker {
     }
 
     private func reportNonLocalReturn(_ usage: ExprID, parameterSymbol: SymbolID) {
-        let display = parameterDisplay[parameterSymbol] ?? "'parameter'"
+        let display = parameters[parameterSymbol]?.display ?? "'parameter'"
         diagnostics.error(
             "KSWIFTK-SEMA-0450",
             "cannot inline \(display) here: it might contain non-local returns. Add 'crossinline' modifier to parameter declaration \(display).",
