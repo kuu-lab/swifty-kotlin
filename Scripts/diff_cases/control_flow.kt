@@ -1120,6 +1120,26 @@ private fun caseWhenExpressionBodyInfixTo() {
 
 private fun inputWhenTypedSubject(): Int? = 7
 private fun caseWhenTypedSubjects() {
+    var outer = 10
+    val namedBody = when (val saved = outer) {
+        10 -> { outer = 20; saved }
+        else -> -1
+    }
+    println("named_when_body=$namedBody:$outer")
+
+    outer = 10
+    val namedLater = when (val saved = outer) {
+        if (outer == 10) { outer = 20; 15 } else 0 -> -1
+        10 -> saved
+        20 -> -2
+        else -> -3
+    }
+    println("named_when_later=$namedLater:$outer")
+
+    val namedElse = when (val saved = outer) { else -> { outer = 30; saved } }
+    println("named_when_else=$namedElse:$outer")
+    println(when (val saved = outer) { 30 -> saved; else -> 0 })
+
     println(when (val missing: Int? = null) {
         null -> "literal"
         else -> "other"

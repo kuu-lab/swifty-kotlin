@@ -42,6 +42,35 @@ extension ControlFlowLowerer {
                     if let callableInfo = driver.ctx.callableValueInfo(for: loweredSubject) {
                         driver.ctx.callableValueInfoByExprID[slot] = callableInfo
                     }
+                } else if ast.arena.whenSubjectVarName(for: exprID) != nil,
+                          ast.arena.whenSubjectTypeRef(for: exprID) == nil,
+                          !sema.symbols.isRecordingOverloadReads,
+                          driver.callLowerer.needsEvaluationOrderFreeze(subject, ast: ast, sema: sema),
+                          let sourceSymbol = sema.bindings.identifierSymbol(for: subject),
+                          sourceSymbol != subjectSymbol,
+                          driver.ctx.localValue(for: sourceSymbol) == loweredSubject,
+                          let subjectType = sema.bindings.exprTypes[subject],
+                          driver.ctx.localDeclaredType(for: sourceSymbol) == subjectType,
+                          arena.exprType(loweredSubject) == subjectType,
+                          sema.symbols.propertyType(for: subjectSymbol) == subjectType,
+                          case .primitive(_, .nonNull) = sema.types.kind(of: subjectType),
+                          branches.contains(where: { branch in
+                              driver.callLowerer.anyExpressionMayMutateState(branch.conditions, ast: ast)
+                                  || (branch.guard_.map { driver.callLowerer.expressionMayMutateState($0, ast: ast) } ?? false)
+                                  || driver.callLowerer.expressionMayMutateState(branch.body, ast: ast)
+                          }) || (elseExpr.map { driver.callLowerer.expressionMayMutateState($0, ast: ast) } ?? false),
+                          driver.ctx.callableValueInfo(for: loweredSubject) == nil,
+                          arena.callableValueInfo(for: loweredSubject) == nil,
+                          arena.platformNullAssertMessages[loweredSubject] == nil,
+                          !driver.ctx.runtimeCoroutineScopeReceiverExprIDs.contains(loweredSubject)
+                {
+                    // An inferred subject val owns its evaluated value, not
+                    // the mutable initializer's storage slot.
+                    let slot = driver.callLowerer.freezeEvaluationOrderOperand(
+                        loweredSubject, arena: arena, instructions: &instructions
+                    )
+                    subjectID = slot
+                    driver.ctx.setLocalValue(slot, for: subjectSymbol)
                 } else {
                     driver.ctx.setLocalValue(loweredSubject, for: subjectSymbol)
                 }
