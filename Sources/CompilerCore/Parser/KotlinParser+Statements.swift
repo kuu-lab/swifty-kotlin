@@ -138,6 +138,7 @@ extension KotlinParser {
                     ? parseWhenBody(inBlock: inBlock)
                     : parseBlock()
                 children.append(.node(blockID))
+                range.append(arena.node(blockID).range)
                 if isInitializerBlock {
                     if case .symbol(.semicolon) = stream.peek().kind {
                         _ = consumeToken(into: &children, range: &range)
