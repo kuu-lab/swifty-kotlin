@@ -750,11 +750,7 @@ public inline fun <T, R : Any> Iterable<T>.firstNotNullOfOrNull(transform: (T) -
 
 @SinceKotlin("1.5")
 public inline fun <T, R : Any> Iterable<T>.firstNotNullOf(transform: (T) -> R?): R {
-    for (element in this) {
-        val result = transform(element)
-        if (result != null) return result
-    }
-    throw NoSuchElementException("No element of the collection was transformed to a non-null value.")
+    return firstNotNullOfOrNull(transform) ?: throw NoSuchElementException("No element of the collection was transformed to a non-null value.")
 }
 
 // Kotlin 2.3.10 models joinTo's transform as a nullable function with a null
