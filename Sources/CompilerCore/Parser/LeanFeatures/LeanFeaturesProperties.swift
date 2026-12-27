@@ -696,43 +696,9 @@ enum DelegateHandleStoragePlan: UInt64 {
     case dispatchReceiverField = 1
     case implicitReceiverField = 2
     case enumPropertyHelper = 3
-
-    static func fallback(
-        ownerKind: DelegateHandleOwnerKind,
-        isObjectLiteralProperty: Bool,
-        hasFieldOffset: Bool,
-        hasDispatchReceiver: Bool,
-        hasImplicitReceiver: Bool,
-        hasEnumStorageName: Bool
-    ) -> Self {
-        if ownerKind == .enumClassOwner, hasImplicitReceiver, hasEnumStorageName {
-            return .enumPropertyHelper
-        }
-        let ownerStoresInInstanceField = switch ownerKind {
-        case .classOwner, .interfaceOwner:
-            true
-        case .objectOwner:
-            isObjectLiteralProperty
-        default:
-            false
-        }
-        if hasFieldOffset, ownerStoresInInstanceField {
-            if hasDispatchReceiver { return .dispatchReceiverField }
-            if hasImplicitReceiver { return .implicitReceiverField }
-        }
-        return .global
-    }
 }
 
 extension LeanParser {
-    static func delegateHandleStoragePlans(
-        _ inputs: [DelegateHandleStoragePlanInput]
-    ) -> [DelegateHandleStoragePlan]? {
-        guard let results = runWordBatch(inputs), results.count == inputs.count else { return nil }
-        let plans = results.compactMap { DelegateHandleStoragePlan(rawValue: $0.plan) }
-        return plans.count == results.count ? plans : nil
-    }
-
     static func delegateHandleStoragePlan(
         ownerKind: DelegateHandleOwnerKind,
         isObjectLiteralProperty: Bool,
@@ -749,7 +715,8 @@ extension LeanParser {
             hasImplicitReceiver: hasImplicitReceiver,
             hasEnumStorageName: hasEnumStorageName
         )
-        return delegateHandleStoragePlans([input])?.first
+        guard let result = runWordBatch([input])?.first else { return nil }
+        return DelegateHandleStoragePlan(rawValue: result.plan)
     }
 }
 
