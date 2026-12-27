@@ -30,7 +30,11 @@ final class KotlinLexer {
         rawStringQuoteBodyLength: @escaping (Int) -> Int? = LeanParser.rawStringQuoteBodyLength
     ) {
         self.file = file
-        bytes = source
+        // Lexer and Lean scanner coordinates are relative to the first byte.
+        // Data subsequences can retain a nonzero collection start index.
+        bytes = source.startIndex == 0 ? source : source.withUnsafeBytes {
+            Data(buffer: $0.bindMemory(to: UInt8.self))
+        }
         self.interner = interner
         self.diagnostics = diagnostics
         self.symbolRecognizer = symbolRecognizer
