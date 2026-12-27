@@ -1001,9 +1001,9 @@ extension CallLowerer {
            arena.platformNullAssertMessages[loweredReceiverID] == nil,
            !driver.ctx.runtimeCoroutineScopeReceiverExprIDs.contains(loweredReceiverID)
         {
-            loweredReceiverID = freezeEvaluationOrderOperand(
-                loweredReceiverID, arena: arena, instructions: &instructions.instructions
-            )
+            let snapshot = arena.appendTemporary(type: arena.exprType(loweredReceiverID))
+            instructions.append(.copy(from: loweredReceiverID, to: snapshot))
+            loweredReceiverID = snapshot
         }
 
         let loweredArgIDs = args.enumerated().map { argumentIndex, argument in
