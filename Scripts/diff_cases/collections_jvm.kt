@@ -3106,6 +3106,17 @@ private fun caseArrayRunningReductions() {
         values.runningReduce { acc, value -> trace.add(value); if (value == null) error("stop"); acc }
     } catch (e: IllegalStateException) { println("$trace:${e.message}") }
     println(firstPositiveArrayRunningReduce(arrayOf(-1, 4, 8)))
+    val historyInput = arrayOf<Long?>(Long.MIN_VALUE, null, 2L, 3L)
+    val historyEvents = mutableListOf<String>()
+    val history: List<Long?> = historyInput.runningReduce { acc, item ->
+        historyEvents.add("$acc:$item")
+        if (item == null) historyInput[2] = 9L
+        if (item == null) null else item
+    }
+    historyInput[0] = 7L
+    historyInput[2] = 8L
+    println(history)
+    println(historyEvents)
 }
 
 @OptIn(ExperimentalUnsignedTypes::class)
