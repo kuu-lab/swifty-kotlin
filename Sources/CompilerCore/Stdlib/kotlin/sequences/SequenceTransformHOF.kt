@@ -482,7 +482,7 @@ public fun <T : Any> Sequence<T?>.requireNoNulls(): Sequence<T> {
 
             override fun next(): T {
                 val item = sourceIterator.next()
-                if (item == null) throw IllegalArgumentException("null element found in sequence")
+                if (item == null) throw IllegalArgumentException("null element found in $source.")
                 @Suppress("UNCHECKED_CAST")
                 return item as T
             }
