@@ -543,7 +543,7 @@ extension WasmRuntimeHelpers {
         ctx: WasmModuleContext,
         argumentCount: Int
     ) {
-        let t = argumentCount, res = argumentCount + 1
+        let t = argumentCount, res = argumentCount + 1, progression = argumentCount + 2
         emitLoadAt(&code, baseLocal: 0, byteOffset: L.typeIDOffset)
         code.localSet(t)
         func endpoint(_ slot: Int64) {
@@ -563,31 +563,56 @@ extension WasmRuntimeHelpers {
             emitHelperCall(&code, ctx: ctx, "kk_any_to_string", 2)
             code.end()
         }
+        let progressionNames = [
+            "kotlin.ranges.IntProgression",
+            "kotlin.ranges.LongProgression",
+            "kotlin.ranges.CharProgression",
+        ]
+        for (index, name) in progressionNames.enumerated() {
+            code.localGet(t)
+            code.i64Const(stableNominalTypeID(name))
+            code.op(WasmOpcode.i64Eq)
+            if index != 0 { code.op(WasmOpcode.i32Or) }
+        }
+        code.i64ExtendFromComparison()
+        code.localSet(progression)
         endpoint(L.pairFirstOffset)
+        code.localGet(progression)
+        code.i64Truthy()
+        emitLoadAt(&code, baseLocal: 0, byteOffset: 32)
+        code.i64Const(0)
+        code.op(WasmOpcode.i64LtS)
+        code.op(WasmOpcode.i32And)
+        code.openIf(result: .i64)
+        emitLiteralString(&code, ctx: ctx, " downTo ")
+        code.elseBranch()
         emitLiteralString(&code, ctx: ctx, "..")
+        code.end()
         emitHelperCall(&code, ctx: ctx, "__kk_string_concat_flat", 2)
         endpoint(L.pairSecondOffset)
         emitHelperCall(&code, ctx: ctx, "__kk_string_concat_flat", 2)
         code.localSet(res)
-        for fqName in [
-            "kotlin.ranges.IntProgression",
-            "kotlin.ranges.LongProgression",
-            "kotlin.ranges.CharProgression",
-        ] {
-            code.localGet(t)
-            code.i64Const(stableNominalTypeID(fqName))
-            code.op(WasmOpcode.i64Eq)
-            code.openIf()
-            code.localGet(res)
-            emitLiteralString(&code, ctx: ctx, " step ")
-            emitHelperCall(&code, ctx: ctx, "__kk_string_concat_flat", 2)
-            emitLoadAt(&code, baseLocal: 0, byteOffset: 32)
-            code.i64Const(1)
-            emitHelperCall(&code, ctx: ctx, "kk_any_to_string", 2)
-            emitHelperCall(&code, ctx: ctx, "__kk_string_concat_flat", 2)
-            code.localSet(res)
-            code.end()
-        }
+        code.localGet(progression)
+        code.i64Truthy()
+        code.openIf()
+        code.localGet(res)
+        emitLiteralString(&code, ctx: ctx, " step ")
+        emitHelperCall(&code, ctx: ctx, "__kk_string_concat_flat", 2)
+        emitLoadAt(&code, baseLocal: 0, byteOffset: 32)
+        code.i64Const(0)
+        code.op(WasmOpcode.i64LtS)
+        code.openIf(result: .i64)
+        code.i64Const(0)
+        emitLoadAt(&code, baseLocal: 0, byteOffset: 32)
+        code.op(WasmOpcode.i64Sub)
+        code.elseBranch()
+        emitLoadAt(&code, baseLocal: 0, byteOffset: 32)
+        code.end()
+        code.i64Const(1)
+        emitHelperCall(&code, ctx: ctx, "kk_any_to_string", 2)
+        emitHelperCall(&code, ctx: ctx, "__kk_string_concat_flat", 2)
+        code.localSet(res)
+        code.end()
         code.localGet(res)
     }
 

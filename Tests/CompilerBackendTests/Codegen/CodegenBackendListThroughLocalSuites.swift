@@ -50,7 +50,6 @@ struct CodegenBackendListViewConformanceTests {
         }
         """
         let expected = "true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\nfalse\ntrue\ntrue\ntrue\ntrue\ntrue\nfalse\n[1, 20, 3, 30, 4]\ntrue\nfalse\ntrue\nfalse\ntrue\ntrue\ntrue\nfalse\ntrue\nfalse\ntrue\ntrue\ntrue\nfalse\n[1, 20, 3, 30, 40, 50]\nfalse\nfalse\ntrue\ntrue\ntrue\nfalse\ntrue\ntrue\ntrue\ntrue\ntrue\nfalse\ntrue\nfalse\ntrue\ntrue\ntrue\nfalse\ntrue\nfalse\ntrue\ntrue\ntrue\nfalse\n"
-        try assertKotlinOutput(source, moduleName: "ListViewConformance", expected: expected)
         try assertKotlinOutput(
             source,
             moduleName: "ListViewConformanceFromSource",

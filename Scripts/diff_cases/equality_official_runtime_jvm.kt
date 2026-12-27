@@ -311,6 +311,57 @@ private fun caseBundledExperimentalContractMarkers() {
     if (!message.isContractMarkerAbsent()) println(message.length)
 }
 
+data class PropertyPlanFloatingKey(val f: Float, val d: Double)
+data class PropertyPlanIntegerKey(val n: Int)
+data class PropertyPlanNullableKey(val f: Float?, val d: Double?, val text: String?)
+data class PropertyPlanArrayKey(val refs: Array<String?>?, val ints: IntArray?)
+data class PropertyPlanNestedKey(val arrays: Array<IntArray>)
+data class PropertyPlanUnsignedKey(val u: UInt, val values: UIntArray)
+
+private fun caseDataClassPropertyPlan() {
+    val nan = PropertyPlanFloatingKey(Float.NaN, Double.NaN)
+    val otherNaN = PropertyPlanFloatingKey(Float.fromBits(0x7FC00123), Double.fromBits(0x7FF8000000000123L))
+    println(nan == otherNaN)
+    println(nan.hashCode() == otherNaN.hashCode())
+    val zero = PropertyPlanFloatingKey(0.0f, 0.0)
+    val negativeFloat = PropertyPlanFloatingKey(-0.0f, 0.0)
+    val negativeDouble = PropertyPlanFloatingKey(0.0f, -0.0)
+    println(zero != negativeFloat)
+    println(zero.hashCode() != negativeFloat.hashCode())
+    println(zero != negativeDouble)
+    println(zero.hashCode() != negativeDouble.hashCode())
+
+    println(PropertyPlanIntegerKey(7) == PropertyPlanIntegerKey(7))
+    println(PropertyPlanIntegerKey(7) != PropertyPlanIntegerKey(8))
+    println(PropertyPlanIntegerKey(7).hashCode())
+
+    val empty = PropertyPlanNullableKey(null, null, null)
+    println(empty == PropertyPlanNullableKey(null, null, null))
+    println(empty.hashCode())
+    println(empty.equals(null))
+    println(PropertyPlanNullableKey(Float.NaN, Double.NaN, "value") == PropertyPlanNullableKey(otherNaN.f, otherNaN.d, "value"))
+    println(PropertyPlanNullableKey(0.0f, 0.0, null) != PropertyPlanNullableKey(-0.0f, 0.0, null))
+
+    val refs = arrayOf<String?>("a", null)
+    val ints = intArrayOf(1, 2)
+    val arrays = PropertyPlanArrayKey(refs, ints)
+    println(arrays == PropertyPlanArrayKey(refs, ints))
+    println(arrays != PropertyPlanArrayKey(arrayOf<String?>("a", null), ints))
+    println(arrays != PropertyPlanArrayKey(refs, intArrayOf(1, 2)))
+    println(arrays.hashCode())
+    println(PropertyPlanArrayKey(null, null).hashCode())
+
+    val nested = arrayOf(ints)
+    println(PropertyPlanNestedKey(nested) == PropertyPlanNestedKey(nested))
+    println(PropertyPlanNestedKey(nested) != PropertyPlanNestedKey(arrayOf(ints)))
+    println(PropertyPlanNestedKey(nested).hashCode() == 31 + ints.hashCode())
+
+    val unsigned = uintArrayOf(4294967295u, 1u)
+    println(PropertyPlanUnsignedKey(4294967295u, unsigned) == PropertyPlanUnsignedKey(4294967295u, unsigned))
+    println(PropertyPlanUnsignedKey(4294967295u, unsigned) != PropertyPlanUnsignedKey(4294967295u, uintArrayOf(4294967295u, 1u)))
+    println(PropertyPlanUnsignedKey(4294967295u, unsigned).hashCode())
+}
+
 fun main() {
     println("[bundled_experimental_contract_markers]")
     caseBundledExperimentalContractMarkers()
@@ -469,4 +520,6 @@ fun main() {
     check(officialEqualityResults == listOf(
         "false", "true", "1", "true", "true", "absent-null", "false", "true", "true"
     ))
+    println("[dataClassPropertyPlan]")
+    caseDataClassPropertyPlan()
 }

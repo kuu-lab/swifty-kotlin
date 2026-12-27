@@ -252,46 +252,57 @@ def run (input : Input) : Result :=
 
 end ParserProofs.Runtime.MavenPOMExpansion
 
-namespace ParserProofs.Runtime.MavenRepositoryFetchFFI
+namespace ParserProofs.Runtime.MavenRepositoryCache
 
 open ParserProofs.MavenRepositoryFetch
 
-@[export kswiftk_lean_maven_repository_cache_decision]
-def cacheDecision (hasArtifact hasMarker offline : Bool) : IO UInt64 :=
-  pure <| match decideCache hasArtifact hasMarker offline with
-  | .returnCached => 0
-  | .returnMissing => 1
-  | .rejectOffline => 2
-  | .searchRepositories => 3
-
-@[export kswiftk_lean_maven_repository_search_decision]
-def searchDecision (found hasNext : Bool) (suffix : String) : IO UInt64 :=
-  pure <| match decideSearch found hasNext suffix with
-  | .tryRepository => 0
-  | .storeArtifact => 1
-  | .markMissing => 2
-  | .returnMissing => 3
-
-end ParserProofs.Runtime.MavenRepositoryFetchFFI
-
-/-
-Record-shaped Maven request selection for the generated scan binding. Input is
-`[requestCount, (strict, encodedLength, encoded parts...)...]`; the selected
-position is the fixed output. Malformed input and the no-selection case report
-valid = 0.
--/
-
-namespace ParserProofs.Runtime.MavenRequests
-
-open ParserProofs.MavenVersion
-open ParserProofs.MavenRequests
-
 structure Input where
-  words : Array UInt64
+  hasArtifact : Bool
+  hasMarker : Bool
+  offline : Bool
 
 structure Result where
-  valid : UInt64
-  position : UInt64
+  code : UInt8
+
+-- @describe scalar ParserProofs.Runtime.MavenRepositoryCache.run
+def run (input : Input) : Result :=
+  ⟨match decideCache input.hasArtifact input.hasMarker input.offline with
+   | .returnCached => 0
+   | .returnMissing => 1
+   | .rejectOffline => 2
+   | .searchRepositories => 3⟩
+
+end ParserProofs.Runtime.MavenRepositoryCache
+
+namespace ParserProofs.Runtime.MavenRepositorySearch
+
+open ParserProofs.MavenRepositoryFetch
+
+structure Input where
+  bytes : ByteArray
+  found : Bool
+  hasNext : Bool
+
+structure Result where
+  code : UInt8
+
+-- An invalid UTF-8 byte sequence cannot equal the literal ".module".
+-- Use an empty representative in that case, preserving all decision outcomes
+-- without constructing an invalid Lean String from external bytes.
+-- @describe word ParserProofs.Runtime.MavenRepositorySearch.run
+def run (input : Input) : Result :=
+  let suffix := (String.fromUTF8? input.bytes).getD ""
+  ⟨match decideSearch input.found input.hasNext suffix with
+   | .tryRepository => 0
+   | .storeArtifact => 1
+   | .markMissing => 2
+   | .returnMissing => 3⟩
+
+end ParserProofs.Runtime.MavenRepositorySearch
+
+namespace ParserProofs.Runtime
+
+open ParserProofs.MavenVersion
 
 private def readEncodedParts (vals : Array UInt64) (stop cursor : Nat) : Option (List Part × Nat) :=
   let rec go (index : Nat) (parts : List Part) : Option (List Part × Nat) :=
@@ -312,6 +323,27 @@ private def readEncodedParts (vals : Array UInt64) (stop cursor : Nat) : Option 
   termination_by stop - index
   if cursor > stop then none
   else go cursor []
+
+end ParserProofs.Runtime
+
+/-
+Record-shaped Maven request selection for the generated scan binding. Input is
+`[requestCount, (strict, encodedLength, encoded parts...)...]`; the selected
+position is the fixed output. Malformed input and the no-selection case report
+valid = 0.
+-/
+
+namespace ParserProofs.Runtime.MavenRequests
+
+open ParserProofs.MavenVersion
+open ParserProofs.MavenRequests
+
+structure Input where
+  words : Array UInt64
+
+structure Result where
+  valid : UInt64
+  position : UInt64
 
 private def readRequests (vals : Array UInt64) (cursor count inputCount : Nat) :
     Option (Array MRRequest × Nat) :=
@@ -376,49 +408,23 @@ structure Result where
   valid : UInt64
   comparison : UInt64
 
-private def readParts (vals : List UInt64) : Option (List Part) :=
-  let count := vals.length
-  let rec go (index : Nat) (acc : List Part) : Option (List Part) :=
-    if index >= count then some acc.reverse
-    else
-      let length := (vals.getD index 0).toNat
-      if length == 0 then
-        if index + 1 >= count then none
-        else go (index + 2) (.number (vals.getD (index + 1) 0).toNat :: acc)
-      else
-        if length > count - (index + 1) then none
-        else
-          let byteWords := (List.range length).map fun offset => vals.getD (index + 1 + offset) 0
-          if byteWords.any fun byte => byte > 255 then none
-          else
-            let key := byteWords.map fun byte => byte.toUInt8
-            go (index + 1 + length) (.word key :: acc)
-  termination_by count - index
-  go 0 []
-
 -- @describe word ParserProofs.Runtime.MavenVersion.run
 def run (input : Input) : Result :=
-  let vals := input.words.toList
-  match vals with
-  | [] => ⟨0, 0⟩
-  | leftCountWord :: rest =>
-    let leftCount := leftCountWord.toNat
-    if rest.length < leftCount then ⟨0, 0⟩
-    else
-      let left := rest.take leftCount
-      match rest.drop leftCount with
-      | [] => ⟨0, 0⟩
-      | rightCountWord :: restRight =>
-        let rightCount := rightCountWord.toNat
-        if restRight.length != rightCount then ⟨0, 0⟩
-        else
-          match readParts left, readParts restRight with
-          | some leftParts, some rightParts =>
-            ⟨1, match compareVersion leftParts rightParts with
-              | .lt => 0
-              | .eq => 1
-              | .gt => 2⟩
-          | _, _ => ⟨0, 0⟩
+  let decoded : Option (List Part × List Part) := do
+    let vals := input.words
+    let leftStop := 1 + (← vals[0]?).toNat
+    let rightCount := (← vals[leftStop]?).toNat
+    guard (vals.size == leftStop + 1 + rightCount)
+    let (leftParts, _) ← readEncodedParts vals leftStop 1
+    let (rightParts, _) ← readEncodedParts vals vals.size (leftStop + 1)
+    pure (leftParts, rightParts)
+  match decoded with
+  | none => ⟨0, 0⟩
+  | some (leftParts, rightParts) =>
+    ⟨1, match compareVersion leftParts rightParts with
+      | .lt => 0
+      | .eq => 1
+      | .gt => 2⟩
 
 end ParserProofs.Runtime.MavenVersion
 

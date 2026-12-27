@@ -73,6 +73,22 @@ private fun casePrecompiledMapSequenceJoin() {
     println(emptyMap<String, Int>().asSequence().count())
 }
 
+private class JoinObservationBuffer : Appendable {
+    val events = mutableListOf<String>()
+    override fun append(value: CharSequence?): Appendable {
+        events.add(if (value == null) "null" else "sequence:$value")
+        return this
+    }
+    override fun append(value: CharSequence?, startIndex: Int, endIndex: Int): Appendable {
+        events.add("range:$value:$startIndex:$endIndex")
+        return this
+    }
+    override fun append(value: Char): Appendable {
+        events.add("char:$value")
+        return this
+    }
+}
+
 private fun casePrecompiledJoinToBuffer() {
     val buffer = StringBuilder("before ")
     val joined = listOf(1, 2, 3).joinTo(buffer, prefix = "[", postfix = "]", limit = 1) { "n" + it }
@@ -80,6 +96,22 @@ private fun casePrecompiledJoinToBuffer() {
     println(joined)
     println(listOf(null, 'x').joinTo(StringBuilder()))
     println(emptyList<Int>().joinTo(StringBuilder(), prefix = "<", postfix = ">"))
+    val observed = JoinObservationBuffer()
+    val mixed: Iterable<Any?> = listOf(null, "null", 'x', 42, StringBuilder("builder"))
+    println(mixed.joinTo(observed, "|", "<", ">") === observed)
+    println(observed.events)
+    val limited = JoinObservationBuffer()
+    println(mixed.joinTo(limited, "|", "<", ">", 1, "..") === limited)
+    println(limited.events)
+    val zero = JoinObservationBuffer()
+    mixed.joinTo(zero, "|", "<", ">", 0, "..")
+    println(zero.events)
+    val transformed = JoinObservationBuffer()
+    mixed.joinTo(transformed, "|", "<", ">", 2, "..") { if (it == null) "replacement" else "transformed:$it" }
+    println(transformed.events)
+    val empty = JoinObservationBuffer()
+    emptyList<Any?>().joinTo(empty, "|", "<", ">")
+    println(empty.events)
 }
 
 private fun caseOwnIteratorForUsesCursor() {
@@ -761,7 +793,47 @@ private fun caseOwnedM21RestrictedReceiverTypesAndFunctionValues() {
     println(sequence { yield(intArrayOf(3)); yieldAll(listOf(intArrayOf(4))) }.map { it[0] }.toList())
 }
 
+private fun stopFilterNotEarly(values: Iterable<String?>): String {
+    values.filterNot { if (it == null) return "early" else false }
+    return "finished"
+}
+private fun caseIterableFilterNotOwnedStdlib() {
+    val values: Iterable<String?> = listOf("first", null, "second", "first")
+    println(values.filterNot { it == "first" })
+    println(values.filterNot { true })
+    println(emptyList<String>().filterNot { error("must not run") })
+    println(stopFilterNotEarly(values))
+}
+
+private fun caseSequenceAveragePublicFacade() {
+    val averages = listOf(
+        sequenceOf(1.toByte(), 3.toByte()).average(),
+        sequenceOf(2.toShort(), 6.toShort()).average(),
+        sequenceOf(Int.MAX_VALUE, Int.MAX_VALUE).average(),
+        sequenceOf(2L, 8L).average(),
+        sequenceOf(1.5f, 2.5f).average(),
+        sequenceOf(1.25, 2.75).average()
+    )
+    check(averages == listOf(2.0, 4.0, 2147483647.0, 5.0, 2.0, 2.0))
+    println(averages)
+    val empty = listOf(
+        emptySequence<Byte>().average(), emptySequence<Short>().average(),
+        emptySequence<Int>().average(), emptySequence<Long>().average(),
+        emptySequence<Float>().average(), emptySequence<Double>().average()
+    )
+    check(empty.all { it.isNaN() })
+    println(empty)
+    var reads = 0
+    val lazyValues = sequenceOf(1, 2, 3).map { reads++; it }
+    check(reads == 0)
+    val mean = lazyValues.average()
+    check(mean == 2.0 && reads == 3)
+    println("$mean:$reads")
+}
+
 fun main() {
+    println("[sequence_average_public_facade]")
+    caseSequenceAveragePublicFacade()
     println("[PrecompiledMapSequenceJoin]")
     casePrecompiledMapSequenceJoin()
     println("[PrecompiledJoinToBuffer]")
@@ -848,4 +920,6 @@ fun main() {
     caseOwnedM21CaptureGenericHelpersAndReceiverFunctions()
     println("[owned_m21_restricted_receiver_types_and_function_values]")
     caseOwnedM21RestrictedReceiverTypesAndFunctionValues()
+    println("[iterable_filter_not_owned_stdlib]")
+    caseIterableFilterNotOwnedStdlib()
 }

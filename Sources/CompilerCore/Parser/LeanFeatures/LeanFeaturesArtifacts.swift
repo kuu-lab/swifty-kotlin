@@ -68,20 +68,15 @@ extension LeanParser {
         case truncated(width: Int)
     }
 
-    private typealias ScanDeflateHuffman = @convention(c) (UnsafePointer<Int>, UInt64, UInt8, UInt8) -> UInt64
-
-    private static let scanDeflateHuffman = featureSymbol(
-        "kswiftk_lean_parser_deflate_huffman_decode", as: ScanDeflateHuffman.self
-    )
+    private static let scanDeflateHuffman = DeflateHuffmanDecodeFFIDirect(resolve: resolveFeatureSymbol)
 
     static func decodeDeflateHuffman(
         counts: [Int], word: UInt64, available: Int, maxLength: Int
     ) -> DeflateHuffmanDecode? {
-        guard let scanDeflateHuffman else { return nil }
-        let result = counts.withUnsafeBufferPointer {
-            scanDeflateHuffman($0.baseAddress!, word, UInt8(available), UInt8(maxLength))
-        }
-        guard result != UInt64.max else { return nil }
+        guard let scan = scanDeflateHuffman?.call(
+            counts: counts, word: word, available: UInt8(available), maxLength: UInt8(maxLength)
+        ) else { return nil }
+        let result = scan.encoded
         let width = Int((result >> 2) & 15)
         let index = Int(result >> 6)
         switch result & 3 {
@@ -712,10 +707,6 @@ extension LeanParser {
         let bases: [Int]
     }
 
-    private static let klibDefaultInheritance = featureSymbol(
-        "kswiftk_lean_batch_klib_default_inheritance", as: LeanBatchCall.EntryPoint.self
-    )
-
     static func klibDefaultOwners(nodes: [KlibDefaultNode], roots: [Int]) -> [Int?] {
         var input: [UInt64] = [UInt64(nodes.count), UInt64(roots.count)]
         input.append(contentsOf: roots.map(UInt64.init))
@@ -727,10 +718,9 @@ extension LeanParser {
             input.append(UInt64(node.bases.count))
             input.append(contentsOf: node.bases.map(UInt64.init))
         }
-        let output = requireLeanResult(try? LeanBatchCall.invoke(
-            klibDefaultInheritance, input: input, outputCapacity: roots.count
-        ).get())
-        precondition(output.count == roots.count)
+        let result = requireLeanResult(runScan(KlibDefaultInheritanceInput(words: input)))
+        precondition(result.valid && result.owners.count == roots.count)
+        let output = result.owners
         return output.map { word in
             guard word != .max else { return nil }
             precondition(word < UInt64(nodes.count))
@@ -740,60 +730,46 @@ extension LeanParser {
 }
 
 extension LeanParser {
-    private typealias ComputeKlibDependencyOrder = @convention(c) (
-        UnsafePointer<UInt>, Int, UInt, UInt, UInt8, UnsafeMutablePointer<UInt>, Int
-    ) -> Int
-
-    private static let klibDependencyOrderEntry = featureSymbol(
-        "kswiftk_lean_parser_klib_dependency_order", as: ComputeKlibDependencyOrder.self
-    )
-
     static func klibDependencyOrder(
         _ modules: [DataFlowSemaPhase.KlibModule],
         stdlibPresent: Bool,
         reportMissing: (String, String) -> Void
     ) -> [DataFlowSemaPhase.KlibModule]? {
         guard !modules.isEmpty else { return [] }
-        guard let compute = klibDependencyOrderEntry else { return nil }
 
-        var nameIDs: [String: UInt] = [:]
-        func nameID(_ name: String) -> UInt {
+        var nameIDs: [String: UInt64] = [:]
+        func nameID(_ name: String) -> UInt64 {
             if let id = nameIDs[name] { return id }
-            let id = UInt(nameIDs.count)
+            let id = UInt64(nameIDs.count)
             nameIDs[name] = id
             return id
         }
 
         let empty = nameID("")
         let stdlib = nameID("stdlib")
-        var words: [UInt] = []
+        var words: [UInt64] = []
         var edges: [(module: Int, name: String)] = []
         for (index, module) in modules.enumerated() {
             words.append(nameID(module.uniqueName))
-            words.append(UInt(module.manifest.depends.count))
+            words.append(UInt64(module.manifest.depends.count))
             for dependency in module.manifest.depends {
                 words.append(nameID(dependency))
                 edges.append((index, dependency))
             }
         }
 
-        var result = [UInt](repeating: 0, count: modules.count + edges.count)
-        let written = words.withUnsafeBufferPointer { input in
-            result.withUnsafeMutableBufferPointer { output in
-                compute(input.baseAddress!, input.count, empty, stdlib, stdlibPresent ? 1 : 0,
-                        output.baseAddress!, output.count)
-            }
-        }
-        guard written > 0, written <= result.count else { return nil }
+        guard let result = runScan(KlibDependencyOrderInput(
+            words: words, emptyName: empty, stdlibName: stdlib, stdlibPresent: stdlibPresent
+        )), !result.order.isEmpty, result.order.count <= modules.count + edges.count else { return nil }
 
         var ordered: [DataFlowSemaPhase.KlibModule] = []
-        let moduleCount = UInt(modules.count)
-        for node in result.prefix(written) {
+        let moduleCount = UInt64(modules.count)
+        for node in result.order {
             if node < moduleCount {
                 ordered.append(modules[Int(node)])
             } else {
                 let index = node - moduleCount
-                guard index < UInt(edges.count) else { return nil }
+                guard index < UInt64(edges.count) else { return nil }
                 let edge = edges[Int(index)]
                 reportMissing(modules[edge.module].uniqueName, edge.name)
             }

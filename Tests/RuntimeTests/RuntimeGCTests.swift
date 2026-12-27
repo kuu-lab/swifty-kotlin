@@ -9,6 +9,12 @@ import Darwin
 import Glibc
 #endif
 
+private final class ForeignResourceRetirementProbe {
+    let onDeinit: () -> Void
+    init(onDeinit: @escaping () -> Void) { self.onDeinit = onDeinit }
+    deinit { onDeinit() }
+}
+
 private final class ConcurrentFrameSlot: @unchecked Sendable {
     let pointer: UnsafeMutablePointer<UnsafeMutableRawPointer?>
 
@@ -441,6 +447,48 @@ struct RuntimeGCTests {
             #expect(kk_weak_ref_get(weak) == runtimeNullSentinelInt)
             #expect(runtimeForeignResource(token, as: NSObject.self) == nil)
             _ = kk_object_release(weak)
+        }
+    }
+
+    @Test(arguments: [0, 1, 2])
+    func retiringForeignResourcesReleasesAllOwnerLeasesOutsideGCLock(mode: Int) {
+        withDummyTypeInfo { typeInfo in
+            // Heap sweep, managed-box sweep, and explicit object release.
+            let owner = mode == 0
+                ? Int(bitPattern: kk_alloc(16, typeInfo))
+                : kk_object_new(0, 0x36_26_07)
+            let ownerKey = UInt(bitPattern: owner)
+            let unrelated = runtimeForeignResourceCreate(NSObject())
+            defer { runtimeForeignResourceDiscardUnattached(unrelated) }
+            var ownerLeaseCountsAtDeinit: [Int] = []
+            for _ in 0..<2 {
+                let token = runtimeForeignResourceCreate(ForeignResourceRetirementProbe {
+                    // Reentrancy here proves retirement does not release while
+                    // gcLock is held, and both leases have already been removed.
+                    let remaining = runtimeStorage.withGCLock { state in
+                        state.foreignResources.values.filter { $0.owner == ownerKey }.count
+                    }
+                    ownerLeaseCountsAtDeinit.append(remaining)
+                })
+                #expect(runtimeForeignResourceAttach(token, owner: owner))
+            }
+            #expect(ownerLeaseCountsAtDeinit.isEmpty)
+            if mode == 2 {
+                #expect(kk_object_release(owner) == 1)
+            } else {
+                // Publishing and clearing a root follows the existing managed
+                // owner sweep test: the newly created managed box can have a
+                // pending handoff until the first collection.
+                let root = ConcurrentFrameSlot(UnsafeMutableRawPointer(bitPattern: owner))
+                kk_register_global_root(root.pointer)
+                kk_gc_collect()
+                kk_gc_collect()
+                #expect(ownerLeaseCountsAtDeinit.isEmpty)
+                kk_unregister_global_root(root.pointer)
+                kk_gc_collect()
+            }
+            #expect(ownerLeaseCountsAtDeinit == [0, 0])
+            #expect(runtimeForeignResource(unrelated, as: NSObject.self) != nil)
         }
     }
 
@@ -1168,7 +1216,7 @@ struct RuntimeGCTests {
         let slice = RuntimeListBox(subListOf: reversed, fromIndex: 0, toIndex: 1)
         #expect(Set(slice.childRefs).isSuperset(of: [valuesHandle, map]))
         let reversedHandle = registerRuntimeObject(reversed)
-        _ = kk_freeze_object(reversedHandle)
+        _ = runtimeFreezeObject(reversedHandle)
         #expect(kk_is_frozen(valuesHandle) == 1)
         #expect(kk_is_frozen(map) == 1)
         #expect(kk_object_release(reversedHandle) == 1)
@@ -1196,7 +1244,7 @@ struct RuntimeGCTests {
         let intermediate = RuntimeListBox(mapValuesOf: map)
         let intermediateRaw = Int(bitPattern: Unmanaged.passUnretained(intermediate).toOpaque())
         let reversed = registerRuntimeObject(RuntimeListBox(reversedViewOf: intermediate))
-        _ = kk_freeze_object(reversed)
+        _ = runtimeFreezeObject(reversed)
         #expect(kk_is_frozen(intermediateRaw) == 0)
         #expect(kk_is_frozen(map) == 1)
         #expect(kk_object_release(reversed) == 1)
@@ -1207,7 +1255,7 @@ struct RuntimeGCTests {
         withDummyTypeInfo { typeInfo in
             let value = Int(bitPattern: kk_alloc(16, typeInfo))
             let weak = kk_weak_ref_create(value)
-            _ = kk_freeze_object(value)
+            _ = runtimeFreezeObject(value)
             #expect(kk_is_frozen(value) == 1)
             kk_gc_collect()
             #expect(kk_weak_ref_get(weak) == runtimeNullSentinelInt)
@@ -1225,7 +1273,7 @@ struct RuntimeGCTests {
         #expect(view.childRefs.contains(baseHandle))
         #expect(view.childRefs.contains(outside))
         let viewHandle = registerRuntimeObject(view)
-        _ = kk_freeze_object(viewHandle)
+        _ = runtimeFreezeObject(viewHandle)
         #expect(kk_is_frozen(baseHandle) == 1)
         #expect(kk_object_release(viewHandle) == 1)
         #expect(kk_object_release(baseHandle) == 1)
@@ -1326,6 +1374,39 @@ struct RuntimeGCTests {
             #expect(kk_weak_ref_get(weak) == runtimeNullSentinelInt)
             #expect(kk_object_release(iterator) == 1)
             #expect(kk_object_release(channel) == 1)
+        }
+    }
+
+    @Test func indexedHeapFieldsPreserveHolesAndClearEmptyMirrors() {
+        withDummyTypeInfo { typeInfo in
+            let heap = Int(bitPattern: kk_alloc(16, typeInfo))
+            let list = registerRuntimeObject(RuntimeListBox(elements: []))
+            let heapKey = UInt(bitPattern: heap)
+            let listKey = UInt(bitPattern: list)
+            let pairBox = RuntimePairBox(firstValue: RuntimeValue(charScalar: 65), secondValue: RuntimeValue(raw: heap))
+            let pair = registerRuntimeObject(pairBox)
+            let triple = registerRuntimeObject(RuntimeTripleBox(first: 0, second: list, third: heap))
+            let sequence = registerRuntimeObject(RuntimeSequenceBox(steps: [.delegatedSource(raw: list), .delegatedSource(raw: list)]))
+            let storage = RuntimeCoroutineRootStorage()
+            let storageID = ObjectIdentifier(storage)
+            runtimeStorage.withGCLock { state in
+                runtimeRecordCoroutineHeapRootsLocked([0, heap, list, 0, list], storage: storage, state: &state)
+                #expect(state.retainedCoroutineHeapFields[storageID]?.fields == [1: heapKey, 2: listKey, 4: listKey])
+                #expect(state.retainedObjectHeapFields[UInt(bitPattern: pair)] == [1: heapKey])
+                #expect(state.retainedObjectHeapFields[UInt(bitPattern: triple)] == [1: listKey, 2: heapKey])
+                #expect(state.retainedObjectHeapFields[UInt(bitPattern: sequence)] == [0: listKey, 1: listKey])
+                runtimeRecordCoroutineHeapRootsLocked([0], storage: storage, state: &state)
+                #expect(state.retainedCoroutineHeapFields[storageID] == nil)
+            }
+            pairBox.setSecondValue(RuntimeValue(raw: 0))
+            runtimeStorage.withGCLock { state in
+                #expect(state.retainedObjectHeapFields[UInt(bitPattern: pair)] == nil)
+            }
+            #expect(kk_object_release(pair) == 1)
+            #expect(kk_object_release(triple) == 1)
+            #expect(kk_object_release(sequence) == 1)
+            #expect(kk_object_release(list) == 1)
+            kk_gc_collect()
         }
     }
 

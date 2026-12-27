@@ -359,6 +359,24 @@ extension JVMFunctionBuilder {
         return result
     }
 
+    // Unboxed unsigned arrays implement Collection in their boxed value-class
+    // representation. Use the selected override's ordinary collection interface
+    // contract rather than a guessed method on the physical primitive array.
+    func unsignedArrayCollectionOverride(_ receiver: ExprID, id: ExprID) -> Bool {
+        guard let type = try? program.expressionType(receiver),
+              case .unsignedArray = type,
+              let selected = program.sema.bindings.callBinding(for: id)?.chosenCallee,
+              program.inlineDeclarations[selected] == nil,
+              let declaration = program.sema.symbols.symbol(selected),
+              let parent = program.sema.symbols.parentSymbol(for: selected),
+              let collection = program.sema.symbols.lookup(fqName: ["kotlin", "collections", "Collection"].map(context.interner.intern)),
+              parent == collection || (declaration.flags.contains(.overrideMember) && program.sema.types.isNominalSubtypeSymbol(parent, of: collection)),
+              let collectionDeclaration = program.sema.symbols.symbol(collection) else { return false }
+        return program.sema.symbols.lookupAll(fqName: collectionDeclaration.fqName + [declaration.name]).contains {
+            program.sema.symbols.symbol($0)?.kind == declaration.kind
+        }
+    }
+
     func intrinsicMember(_ receiverID: ExprID, name: InternedString, args: [CallArgument], id: ExprID) throws -> JVMIntrinsicResult? {
         let member = context.interner.resolve(name)
         if let sourceType = try? program.expressionType(receiverID), sourceType.referenceName == "java/lang/Object" {
@@ -555,6 +573,9 @@ extension JVMFunctionBuilder {
            collections.contains(selectedOwner) {
             owner = selectedOwner
         }
+        if unsignedArrayCollectionOverride(receiverID, id: id) {
+            owner = "java/util/Collection"
+        }
         if collections.contains(owner) {
             let directSuperOwner = directConcreteSuperOwner(receiverID)
             if member == "withIndex", args.isEmpty {
@@ -634,7 +655,15 @@ extension JVMFunctionBuilder {
                 return try collectionDefaultValueMember(receiverID, owner: owner, member: member, args: args, id: id)
             }
             let invocationOwner = directSuperOwner ?? owner
-            let receiverValue = try requireValue(receiverID)
+            let receiverValue: JVMValue
+            if case let .unsignedArray(primitive, _) = sourceType,
+               unsignedArrayCollectionOverride(receiverID, id: id) {
+                // The non-null/safe-call path can retain the physical primitive
+                // array type. Restore the semantic carrier before interface boxing.
+                receiverValue = try convert(requireValue(receiverID), to: .unsignedArray(primitive, nullable: false))
+            } else {
+                receiverValue = try requireValue(receiverID)
+            }
             let isSuperCall = isSuper(receiverID)
             let source = isSuperCall
                 ? receiverValue

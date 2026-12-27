@@ -8,17 +8,28 @@ extension WasmRuntimeHelpers {
         argumentCount: Int
     ) {
         let itL = argumentCount, eL = argumentCount + 1
+        func returnIfThrew() {
+            code.globalGet(ctx.thrownGlobal)
+            code.i64Truthy()
+            code.openIf()
+            code.i64Const(0)
+            code.op(WasmOpcode.return)
+            code.end()
+        }
         code.localGet(1)
         emitHelperCall(&code, ctx: ctx, "kk_iterable_iterator", 1)
+        returnIfThrew()
         code.localSet(itL)
         code.openBlock()
         code.openLoop()
         code.localGet(itL)
         emitHelperCall(&code, ctx: ctx, "kk_iterator_hasNext", 1)
+        returnIfThrew()
         code.op(WasmOpcode.i64Eqz)
         code.brIf(1)
         code.localGet(itL)
         emitHelperCall(&code, ctx: ctx, "kk_iterator_next", 1)
+        returnIfThrew()
         code.localSet(eL)
         code.localGet(0)
         code.localGet(eL)

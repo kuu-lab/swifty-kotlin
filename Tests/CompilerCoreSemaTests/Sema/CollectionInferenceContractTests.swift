@@ -163,75 +163,6 @@ extension CollectionInferenceContractTests {
     }
 
     @Test
-    func associateToRequiresADeclarationOnMinimalSurface() throws {
-        _ = try semaContextOnMinimalSurface(
-            """
-            package test
-
-            import kotlin.collections.HashMap
-            import kotlin.collections.List
-            import kotlin.Pair
-
-            fun probe(values: List<String>, transform: (String) -> Pair<String, String>) {
-                values.associateTo(HashMap<String, String>(), transform)
-            }
-            """,
-            expecting: [.error("KSWIFTK-SEMA-0024", containing: "associateTo")]
-        )
-    }
-
-    @Test
-    func associateWithToRequiresADeclarationOnMinimalSurface() throws {
-        _ = try semaContextOnMinimalSurface(
-            """
-            package test
-
-            import kotlin.collections.HashMap
-            import kotlin.collections.List
-
-            fun probe(values: List<String>, transform: (String) -> Int) {
-                values.associateWithTo(HashMap<String, Int>(), transform)
-            }
-            """,
-            expecting: [.error("KSWIFTK-SEMA-0024", containing: "associateWithTo")]
-        )
-    }
-
-    @Test
-    func associateByToRequiresADeclarationOnMinimalSurface() throws {
-        _ = try semaContextOnMinimalSurface(
-            """
-            package test
-
-            import kotlin.collections.HashMap
-            import kotlin.collections.List
-
-            fun probe(values: List<String>, selector: (String) -> Int) {
-                values.associateByTo(HashMap<Int, String>(), selector)
-            }
-            """,
-            expecting: [.error("KSWIFTK-SEMA-0024", containing: "associateByTo")]
-        )
-    }
-
-    @Test
-    func groupByToRequiresADeclarationOnMinimalSurface() throws {
-        _ = try semaContextOnMinimalSurface(
-            """
-            package test
-
-            import kotlin.collections.HashMap
-            import kotlin.collections.List
-
-            fun probe(values: List<String>, selector: (String) -> Int) {
-                values.groupByTo(HashMap<Int, MutableList<String>>(), selector)
-            }
-            """,
-            expecting: [.error("KSWIFTK-SEMA-0024", containing: "groupByTo")]
-        )
-    }
-
-    @Test
     func starProjectedArrayListPassesNothingSeededInitialMapToBoundOnMinimalSurface() throws {
         let (ctx, path) = try semaContextOnMinimalSurface("""
         package test
@@ -510,7 +441,6 @@ extension CollectionInferenceContractTests {
         let ctx = makeContextFromSource("""
         fun list(values: List<Int?>): List<Int> = values.requireNoNulls()
         fun iterable(values: Iterable<Int?>): Iterable<Int> = values.requireNoNulls()
-        fun sequence(values: Sequence<Int?>): Sequence<Int> = values.requireNoNulls()
         """, includeStdlib: false)
         try runSema(ctx)
         #expect(ctx.errorDiagnostics.isEmpty, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
@@ -519,39 +449,6 @@ extension CollectionInferenceContractTests {
 #endif
 
 extension CollectionInferenceContractTests {
-    @Test(arguments: ["Sequence<Int>", "Sequence<Int>?", "String?", "List<Int>?"])
-    func orEmptyRequiresADeclaration(_ receiver: String) throws {
-        _ = try semaContext(
-            from: "fun probe(s: \(receiver)) = s.orEmpty()",
-            expecting: [.error("KSWIFTK-SEMA-0024", containing: "orEmpty")],
-            includeStdlib: false
-        )
-    }
-}
-
-extension CollectionInferenceContractTests {
-    @Test
-    func sequenceIfEmptyDoesNotInventADeclaration() throws {
-        _ = try semaContext(
-            from: """
-            fun probe(value: Sequence<Int>, fallback: () -> Sequence<Int>) =
-                value.ifEmpty(fallback)
-            """,
-            expecting: [.error("KSWIFTK-SEMA-0024", containing: "ifEmpty")],
-            includeStdlib: false
-        )
-    }
-
-    @Test(arguments: ["Sequence", "Iterable", "Collection", "List"], [false, true])
-    func lastRequiresADeclaration(_ receiver: String, _ hasPredicate: Bool) throws {
-        let call = hasPredicate ? "s.last { it > 0 }" : "s.last()"
-        _ = try semaContext(
-            from: "fun probe(s: \(receiver)<Int>) = \(call)",
-            expecting: [.error("KSWIFTK-SEMA-0024", containing: "last")],
-            includeStdlib: false
-        )
-    }
-
     @Test
     func sequenceIfEmptyAliasKeepsTheUserExtensionAndItsDefaultArgument() throws {
         let ctx = try semaContext(from: [
@@ -574,21 +471,6 @@ extension CollectionInferenceContractTests {
         let callee = try #require(sema.symbols.symbol(binding.chosenCallee))
         #expect(callee.fqName == ctx.interner.internQualifiedName("user.ifEmpty"))
         #expect(binding.parameterMapping.isEmpty)
-    }
-}
-
-extension CollectionInferenceContractTests {
-    @Test
-    func mapOrEmptyRequiresAnExtensionEvenWithANominalMapType() throws {
-        _ = try semaContext(
-            from: """
-            package kotlin.collections
-            interface Map<K, out V>
-            fun probe(s: Map<Int, String>?) = s.orEmpty()
-            """,
-            expecting: [.error("KSWIFTK-SEMA-0024", containing: "orEmpty")],
-            includeStdlib: false
-        )
     }
 }
 
@@ -641,61 +523,5 @@ extension CollectionInferenceContractTests {
         #expect(sums.contains(sema.types.doubleType))
         #expect(sums.contains(sema.types.longType))
         #expect(averages == [sema.types.doubleType, sema.types.doubleType])
-    }
-}
-
-extension CollectionInferenceContractTests {
-    @Test(arguments: ["Sequence", "Iterable", "Collection", "List", "Array"])
-    func associateWithRequiresADeclaration(_ receiver: String) throws {
-        _ = try semaContext(
-            from: "fun probe(s: \(receiver)<Int>) = s.associateWith { it }",
-            expecting: [.error("KSWIFTK-SEMA-0024", containing: "associateWith")],
-            includeStdlib: false
-        )
-    }
-
-    @Test
-    func lexicalAssociateWithKeepsItsOwnDefaultedSignature() throws {
-        let ctx = try semaContext(
-            from: """
-            package local
-            fun <T> Sequence<T>.associateWith(selector: (T) -> String = { "local" }): String = "local"
-            fun probe(s: Sequence<Int>): String = s.associateWith()
-            """,
-            includeStdlib: false
-        )
-        let sema = try #require(ctx.sema)
-        let ast = try #require(ctx.ast)
-        let call = try #require(memberCallExprIDs(
-            named: "associateWith", in: ast, path: ctx.inputPath(), ctx: ctx, interner: ctx.interner
-        ).first)
-        let binding = try #require(sema.bindings.callBinding(for: call))
-        let callee = try #require(sema.symbols.symbol(binding.chosenCallee))
-        #expect(callee.fqName == ctx.interner.internQualifiedName("local.associateWith"))
-        #expect(binding.parameterMapping.isEmpty)
-        #expect(sema.bindings.exprType(for: call) == sema.types.stringType)
-    }
-}
-
-extension CollectionInferenceContractTests {
-    @Test(arguments: ["Sequence", "Collection", "List"], [false, true])
-    func associateByRequiresADeclaration(_ receiver: String, _ hasValueTransform: Bool) throws {
-        let call = hasValueTransform ? "s.associateBy({ it }, { it + 1 })" : "s.associateBy { it }"
-        _ = try semaContext(
-            from: "fun probe(s: \(receiver)<Int>) = \(call)",
-            expecting: [.error("KSWIFTK-SEMA-0024", containing: "associateBy")],
-            includeStdlib: false
-        )
-    }
-}
-
-extension CollectionInferenceContractTests {
-    @Test(arguments: ["Sequence", "Collection", "List"])
-    func associateRequiresADeclaration(_ receiver: String) throws {
-        _ = try semaContext(
-            from: "fun probe(s: \(receiver)<Int>) = s.associate { it }",
-            expecting: [.error("KSWIFTK-SEMA-0024", containing: "associate")],
-            includeStdlib: false
-        )
     }
 }

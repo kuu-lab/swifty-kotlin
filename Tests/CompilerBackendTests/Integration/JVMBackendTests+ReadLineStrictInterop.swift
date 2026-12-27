@@ -33,9 +33,10 @@ extension JVMBackendTests {
                 root: root
             )
             let execution = try java([
-                "-cp", harnessClasses.path + ":" + artifact.0.path + ":" + apiJar.path,
+                "-cp", harnessClasses.path + ":" + artifact.0.path + ":" + apiJar.path + ":" + (try m11Runtime()),
                 "ReadLineStrictClasspathHarness"
             ])
+            #expect(execution.exitCode == 0, "\(execution.stderr)")
             #expect(execution.stdout == "KUU-2643 imported JVM classpath PASS\n")
             #expect(execution.stderr.isEmpty)
         }
@@ -73,6 +74,7 @@ extension JVMBackendTests {
                 root: root
             )
             let execution = try java(["-cp", classes.path + ":" + artifact.0.path, "ReadLineStrictHarness"])
+            #expect(execution.exitCode == 0, "\(execution.stderr)")
             #expect(execution.stdout == "KUU-2643 actual Source.readLineStrict PASS\n")
             #expect(execution.stderr.isEmpty)
         }
@@ -83,13 +85,23 @@ private func kuu2643JvmApiJar(root: URL, support: URL) throws -> URL {
     let apiSources = support.appendingPathComponent("JvmApi", isDirectory: true)
     let classes = root.appendingPathComponent("jvm-api-classes", isDirectory: true)
     try FileManager.default.createDirectory(at: classes, withIntermediateDirectories: true)
-    let javaFiles = ["Buffer.java", "Source.java", "SourcesKt.java", "Utf8Kt.java"]
+    let javaFiles = ["Buffer.java", "Source.java"]
         .map { apiSources.appendingPathComponent($0).path }
-    _ = try JVMBackendTests().jvmTool(
+    let javac = try JVMBackendTests().jvmTool(
         "javac", ["--release", "8", "-d", classes.path] + javaFiles, root: root
     )
+    try #require(javac.exitCode == 0, "\(javac.stderr)")
+    // Compile real Kotlin extensions so the imported facade has receiver and
+    // function metadata. The Java harness keeps its physical ABI checks.
+    let kotlinFiles = ["Sources.kt", "Utf8.kt"].map { apiSources.appendingPathComponent($0).path }
+    let kotlinc = try JVMBackendTests().jvmTool(
+        "kotlinc", ["-classpath", classes.path, "-jvm-target", "1.8", "-d", classes.path] + kotlinFiles,
+        root: root
+    )
+    try #require(kotlinc.exitCode == 0, "\(kotlinc.stderr)")
     let jar = root.appendingPathComponent("kotlinx-io-api.jar")
-    _ = try JVMBackendTests().jvmTool("jar", ["cf", jar.path, "-C", classes.path, "."], root: root)
+    let packaged = try JVMBackendTests().jvmTool("jar", ["cf", jar.path, "-C", classes.path, "."], root: root)
+    try #require(packaged.exitCode == 0, "\(packaged.stderr)")
     return jar
 }
 
@@ -103,8 +115,10 @@ private func kuu2643ReadLineStrictDeclaration(repository: URL) throws -> String 
     let path = repository.appendingPathComponent("Sources/CompilerCore/Stdlib/kotlinx/io/Utf8.kt")
     let source = try String(contentsOf: path, encoding: .utf8)
     let declarationStart = try #require(source.range(of: "public fun Source.readLineStrict(limit: Long = Long.MAX_VALUE): String {"))
-    let declarationEnd = try #require(source.range(of: "\n// Pinned 0.9.1 validation/streaming helpers", range: declarationStart.lowerBound..<source.endIndex))
-    let declaration = source[declarationStart.lowerBound..<declarationEnd.lowerBound].trimmingCharacters(in: .whitespacesAndNewlines)
+    // The function closes at column zero; surrounding commentary and the
+    // following declaration are not part of its source contract.
+    let declarationEnd = try #require(source.range(of: "\n}\n", range: declarationStart.upperBound..<source.endIndex))
+    let declaration = source[declarationStart.lowerBound..<declarationEnd.upperBound].trimmingCharacters(in: .whitespacesAndNewlines)
     return "package kotlinx.io\n\n\(declaration)\n"
 }
 #endif

@@ -205,18 +205,6 @@ public inline operator fun <K, V> MutableMap<in K, in V>.plusAssign(map: Map<K, 
     for (entry in map.entries) put(entry.key, entry.value)
 }
 
-public fun <K, V> MutableMap<in K, in V>.putAll(pairs: Iterable<Pair<K, V>>): Unit {
-    for (pair in pairs) put(pair.first, pair.second)
-}
-
-public fun <K, V> MutableMap<in K, in V>.putAll(pairs: Sequence<Pair<K, V>>): Unit {
-    for (pair in pairs) put(pair.first, pair.second)
-}
-
-public fun <K, V> MutableMap<in K, in V>.putAll(pairs: Array<out Pair<K, V>>): Unit {
-    for (pair in pairs) put(pair.first, pair.second)
-}
-
 public inline operator fun <K, V> MutableMap<K, V>.set(key: K, value: V) {
     put(key, value)
 }

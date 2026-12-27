@@ -45,10 +45,6 @@ extension LeanParser {
         case nonLocalReturn = 4
     }
 
-    private static let inlineCalleeInstructionFactsEntry = featureSymbol(
-        "kswiftk_lean_batch_inline_callee_instruction_facts", as: LeanBatchCall.EntryPoint.self
-    )
-
     static func inlineCalleeInstructionFacts(in function: KIRFunction) -> InlineCalleeInstructionFactsResult? {
         var events: [UInt64] = []
         events.reserveCapacity(function.body.count * 3)
@@ -99,37 +95,28 @@ extension LeanParser {
         }
 
         let eventCount = events.count / 3
-        var input: [UInt64] = [symbolWord(function.symbol), UInt64(eventCount)]
-        input.append(contentsOf: events)
-        let result = LeanBatchCall.invoke(
-            inlineCalleeInstructionFactsEntry,
-            input: input,
-            outputCapacity: eventCount + 5
-        )
-        guard case let .success(words) = result,
-              words.count >= 5,
-              let inlineReturnCount = Int(exactly: words[0]),
-              words[1] <= 1,
-              words[2] <= 1,
-              words[3] <= 1,
-              let mergeSlotCount = Int(exactly: words[4]),
-              mergeSlotCount <= eventCount,
-              words.count == 5 + mergeSlotCount
+        guard let result = runScan(InlineCalleeFactsInput(
+            words: events,
+            functionSymbol: symbolWord(function.symbol)
+        )), result.valid,
+              let inlineReturnCount = Int(exactly: result.inlineReturnCount),
+              result.mergeSlots.count <= eventCount
         else {
             return nil
         }
 
+        let mergeSlotCount = result.mergeSlots.count
         var mergeSlotExprs: Set<KIRExprID> = []
         mergeSlotExprs.reserveCapacity(mergeSlotCount)
-        for word in words.dropFirst(5) {
+        for word in result.mergeSlots {
             guard let rawValue = UInt32(exactly: word) else { return nil }
             mergeSlotExprs.insert(KIRExprID(rawValue: Int32(bitPattern: rawValue)))
         }
         return InlineCalleeInstructionFactsResult(
             inlineReturnCount: inlineReturnCount,
-            hasValueReturn: words[1] == 1,
-            hasReturnIfEqual: words[2] == 1,
-            bodyOwnsNonLocalReturn: words[3] == 1,
+            hasValueReturn: result.hasValueReturn,
+            hasReturnIfEqual: result.hasReturnIfEqual,
+            bodyOwnsNonLocalReturn: result.bodyOwnsNonLocalReturn,
             mergeSlotExprs: mergeSlotExprs
         )
     }
@@ -170,33 +157,38 @@ extension LeanParser {
 
 extension LeanParser {
     /// Resolves one KIR expression alias through the Lean finite functional-graph
-    /// walker. Swift compacts the arbitrary signed expression IDs to contiguous
-    /// node indexes; `nodeCount` is the terminal sentinel in the FFI stream.
+    /// walker. Only the functional component reachable from the start can
+    /// influence the result; compact it in deterministic discovery order.
+    /// Preserve missing successors, self edges and the edge to the first
+    /// previously visited node so Lean still decides termination and cycles.
     static func inlineExprAliasResolve(of expr: KIRExprID, aliases: [KIRExprID: KIRExprID]) -> KIRExprID? {
-
-        var nodeSet = Set<KIRExprID>()
-        nodeSet.insert(expr)
-        for (source, target) in aliases {
-            nodeSet.insert(source)
-            nodeSet.insert(target)
+        if aliases.isEmpty {
+            guard let result = runScan(
+                InlineExprAliasResolutionInput(words: [1, 0, 1]),
+                capacityBoost: 4
+            ), result.valid != 0, result.resolved == 0 else { return nil }
+            return expr
         }
-        let nodes = nodeSet.sorted { $0.rawValue < $1.rawValue }
-        var indexes: [KIRExprID: Int] = [:]
-        indexes.reserveCapacity(nodes.count)
-        for (index, node) in nodes.enumerated() {
-            indexes[node] = index
-        }
-        guard let start = indexes[expr] else { return nil }
-
-        var input: [UInt64] = [UInt64(nodes.count), UInt64(start)]
-        input.reserveCapacity(nodes.count + 2)
-        for node in nodes {
-            if let target = aliases[node], let targetIndex = indexes[target] {
-                input.append(UInt64(targetIndex))
-            } else {
+        var nodes = [expr]
+        var indexes = [expr: 0]
+        // Header: [nodeCount, startIndex]. The start is always index zero.
+        var input: [UInt64] = [0, 0]
+        while true {
+            let current = nodes[nodes.count - 1]
+            guard let target = aliases[current] else {
                 input.append(UInt64(nodes.count))
+                break
             }
+            if let existing = indexes[target] {
+                input.append(UInt64(existing))
+                break
+            }
+            let position = nodes.count
+            indexes[target] = position
+            nodes.append(target)
+            input.append(UInt64(position))
         }
+        input[0] = UInt64(nodes.count)
 
         guard let result = runScan(
             InlineExprAliasResolutionInput(words: input),
@@ -309,10 +301,6 @@ extension LeanParser {
         case write = 3
     }
 
-    private static let inlineParameterRebindingEntry = featureSymbol(
-        "kswiftk_lean_batch_inline_parameter_rebinding", as: LeanBatchCall.EntryPoint.self
-    )
-
     static func inlineReboundSymbols(in body: [KIRInstruction]) -> Set<SymbolID>? {
         var words: [UInt64] = []
         var symbolRefCount = 0
@@ -340,12 +328,12 @@ extension LeanParser {
         }
 
         guard symbolRefCount > 0 else { return [] }
-        guard case let .success(result) = LeanBatchCall.invoke(
-            inlineParameterRebindingEntry, input: words, outputCapacity: symbolRefCount
-        ) else { return nil }
+        guard let result = runScan(InlineParameterRebindingInput(words: words)), result.valid,
+              result.symbols.count <= symbolRefCount
+        else { return nil }
 
         var rebound: Set<SymbolID> = []
-        for word in result {
+        for word in result.symbols {
             guard let rawValue = UInt32(exactly: word) else { return nil }
             rebound.insert(SymbolID(rawValue: Int32(bitPattern: rawValue)))
         }
@@ -612,10 +600,6 @@ extension LeanParser {
 // MARK: - InlineTypeSubstitution
 
 extension LeanParser {
-    private static let inlineTypeSubstitutionEntry = featureSymbol(
-        "kswiftk_lean_batch_inline_type_substitution", as: LeanBatchCall.EntryPoint.self
-    )
-
     static func inlineTypeSubstitutions(
         _ pairs: [(TypeID, TypeID)],
         types: TypeSystem,
@@ -681,14 +665,16 @@ extension LeanParser {
         }
         input[0] = UInt64(nodes.count)
 
-        guard case let .success(output) = LeanBatchCall.invoke(
-            inlineTypeSubstitutionEntry, input: input, outputCapacity: variableCount
-        ), output.count == variableCount else { return nil }
+        guard let result = runScan(InlineTypeSubstitutionInput(words: input)),
+              result.valid, result.pairs.count.isMultiple(of: 2) else { return nil }
 
         var substitution: [TypeVarID: TypeID] = [:]
-        for (variable, node) in output.enumerated() where node != .max {
-            guard node < UInt64(nodes.count) else { return nil }
-            substitution[TypeVarID(rawValue: Int32(variable))] = nodes[Int(node)]
+        for offset in stride(from: 0, to: result.pairs.count, by: 2) {
+            let variable = result.pairs[offset]
+            let node = result.pairs[offset + 1]
+            guard variable < UInt64(variableCount), let id = Int32(exactly: variable),
+                  node < UInt64(nodes.count) else { return nil }
+            substitution[TypeVarID(rawValue: id)] = nodes[Int(node)]
         }
         return substitution
     }

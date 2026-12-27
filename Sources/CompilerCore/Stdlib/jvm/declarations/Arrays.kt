@@ -1,4 +1,6 @@
 package kotlin
+import kotlin.collections.Collection
+import kotlin.collections.Iterator
 class Array<T> { val size: Int get() = 0; operator fun get(index: Int): T = null!!; operator fun set(index: Int, value: T) {} }
 inline fun <reified T> arrayOf(vararg elements: T): Array<T> = null!!
 inline fun <reified T> arrayOfNulls(size: Int): Array<T?> = null!!
@@ -19,39 +21,51 @@ class ByteArray(size: Int) { val size: Int get() = 0; operator fun get(index: In
 fun byteArrayOf(vararg elements: Byte): ByteArray = null!!
 class ShortArray(size: Int) { val size: Int get() = 0; operator fun get(index: Int): Short = null!!; operator fun set(index: Int, value: Short) {} }
 fun shortArrayOf(vararg elements: Short): ShortArray = null!!
-class UIntArray(size: Int) {
-    val size: Int get() = 0
+class UIntArray(size: Int): Collection<kotlin.UInt> {
+    override val size: Int get() = 0
     operator fun get(index: Int): UInt = null!!
     operator fun set(index: Int, value: UInt) {}
 
-    @kotlin.internal.InlineOnly
-    inline fun isEmpty(): Boolean = this.size == 0
+    // Keep the direct inline implementation but retain the normal interface bridge.
+    final override inline fun isEmpty(): Boolean = this.size == 0
+    override fun contains(element: UInt): Boolean = null!!
+    override fun containsAll(elements: Collection<UInt>): Boolean = null!!
+    override operator fun iterator(): Iterator<UInt> = null!!
 }
 fun uintArrayOf(vararg elements: UInt): UIntArray = null!!
-class ULongArray(size: Int) {
-    val size: Int get() = 0
+class ULongArray(size: Int): Collection<kotlin.ULong> {
+    override val size: Int get() = 0
     operator fun get(index: Int): ULong = null!!
     operator fun set(index: Int, value: ULong) {}
 
-    @kotlin.internal.InlineOnly
-    inline fun isEmpty(): Boolean = this.size == 0
+    // Keep the direct inline implementation but retain the normal interface bridge.
+    final override inline fun isEmpty(): Boolean = this.size == 0
+    override fun contains(element: ULong): Boolean = null!!
+    override fun containsAll(elements: Collection<ULong>): Boolean = null!!
+    override operator fun iterator(): Iterator<ULong> = null!!
 }
 fun ulongArrayOf(vararg elements: ULong): ULongArray = null!!
-class UByteArray(size: Int) {
-    val size: Int get() = 0
+class UByteArray(size: Int): Collection<kotlin.UByte> {
+    override val size: Int get() = 0
     operator fun get(index: Int): UByte = null!!
     operator fun set(index: Int, value: UByte) {}
 
-    @kotlin.internal.InlineOnly
-    inline fun isEmpty(): Boolean = this.size == 0
+    // Keep the direct inline implementation but retain the normal interface bridge.
+    final override inline fun isEmpty(): Boolean = this.size == 0
+    override fun contains(element: UByte): Boolean = null!!
+    override fun containsAll(elements: Collection<UByte>): Boolean = null!!
+    override operator fun iterator(): Iterator<UByte> = null!!
 }
 fun ubyteArrayOf(vararg elements: UByte): UByteArray = null!!
-class UShortArray(size: Int) {
-    val size: Int get() = 0
+class UShortArray(size: Int): Collection<kotlin.UShort> {
+    override val size: Int get() = 0
     operator fun get(index: Int): UShort = null!!
     operator fun set(index: Int, value: UShort) {}
 
-    @kotlin.internal.InlineOnly
-    inline fun isEmpty(): Boolean = this.size == 0
+    // Keep the direct inline implementation but retain the normal interface bridge.
+    final override inline fun isEmpty(): Boolean = this.size == 0
+    override fun contains(element: UShort): Boolean = null!!
+    override fun containsAll(elements: Collection<UShort>): Boolean = null!!
+    override operator fun iterator(): Iterator<UShort> = null!!
 }
 fun ushortArrayOf(vararg elements: UShort): UShortArray = null!!

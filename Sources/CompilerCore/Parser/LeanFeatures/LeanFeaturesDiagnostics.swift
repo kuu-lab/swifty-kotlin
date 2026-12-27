@@ -307,58 +307,33 @@ extension LeanParser {
         case string = 8
     }
 
-    private typealias EncodeMetadataConst = @convention(c) (
-        UInt8, UInt64, UnsafePointer<UInt8>?, Int,
-        UnsafeMutablePointer<UnsafeMutablePointer<UInt8>?>, UnsafeMutablePointer<Int>
-    ) -> Int32
-
-    private typealias DecodeMetadataConst = @convention(c) (
-        UnsafePointer<UInt8>?, Int, UnsafeMutablePointer<UInt8>, UnsafeMutablePointer<UInt64>,
-        UnsafeMutablePointer<UnsafeMutablePointer<UInt8>?>, UnsafeMutablePointer<Int>
-    ) -> Int32
-
-    private static let encodeMetadataConstEntry = featureSymbol(
-        "kswiftk_lean_parser_encode_metadata_const", as: EncodeMetadataConst.self
-    )
-    private static let decodeMetadataConstEntry = featureSymbol(
-        "kswiftk_lean_parser_decode_metadata_const", as: DecodeMetadataConst.self
-    )
+    private static func metadataConstText(byteCount: UInt64, packedBytes: [UInt64]) -> String? {
+        guard let count = Int(exactly: byteCount), count <= Int.max - 7,
+              packedBytes.count == (count + 7) / 8
+        else { return nil }
+        let bytes = (0 ..< count).map { index in
+            UInt8(truncatingIfNeeded: packedBytes[index / 8] >> (8 * (index % 8)))
+        }
+        return String(decoding: bytes, as: UTF8.self)
+    }
 
     static func encodeMetadataConst(_ tag: MetadataConstTag, word: UInt64, text: String = "") -> String {
-        guard let encode = encodeMetadataConstEntry else {
-            preconditionFailure("Lean metadata constant encoder is unavailable")
-        }
-        var output: UnsafeMutablePointer<UInt8>?
-        var count = 0
-        var text = text
-        let status = text.withUTF8 { input in
-            encode(tag.rawValue, word, input.baseAddress, input.count, &output, &count)
-        }
-        precondition(status == 1, "Lean metadata constant encoding failed")
-        defer { free(output) }
-        return String(decoding: UnsafeBufferPointer(start: output, count: count), as: UTF8.self)
+        let bytes = Array(text.utf8)
+        // The Base64 payload expands by at most 4/3 plus a possible BOM and
+        // the fixed tag. Keep the generated result packed in eight-byte words.
+        let result = requireLeanResult(runScan(MetadataConstEncodeInput(
+            bytes: bytes, tag: tag.rawValue, word: word
+        ), capacityBoost: bytes.count / 8 + 8))
+        precondition(result.valid, "Lean metadata constant encoding failed")
+        return requireLeanResult(metadataConstText(byteCount: result.byteCount, packedBytes: result.packedBytes))
     }
 
     static func decodeMetadataConst(_ encoded: String) -> (tag: MetadataConstTag, word: UInt64, text: String)? {
-        guard let decode = decodeMetadataConstEntry else {
-            preconditionFailure("Lean metadata constant decoder is unavailable")
-        }
-        var rawTag: UInt8 = 0
-        var word: UInt64 = 0
-        var output: UnsafeMutablePointer<UInt8>?
-        var count = 0
-        var encoded = encoded
-        let status = encoded.withUTF8 { input in
-            decode(input.baseAddress, input.count, &rawTag, &word, &output, &count)
-        }
-        guard status != 0 else { return nil }
-        precondition(status == 1, "Lean metadata constant decoding failed")
-        defer { free(output) }
-        guard let tag = MetadataConstTag(rawValue: rawTag) else {
-            preconditionFailure("Lean returned an invalid metadata constant tag")
-        }
-        let text = String(decoding: UnsafeBufferPointer(start: output, count: count), as: UTF8.self)
-        return (tag, word, text)
+        let result = requireLeanResult(runScan(MetadataConstDecodeInput(bytes: Array(encoded.utf8))))
+        guard result.valid else { return nil }
+        let tag = requireLeanResult(MetadataConstTag(rawValue: result.tag))
+        let text = requireLeanResult(metadataConstText(byteCount: result.byteCount, packedBytes: result.packedBytes))
+        return (tag, result.word, text)
     }
 }
 
@@ -389,30 +364,18 @@ extension LeanParser {
 }
 
 extension LeanParser {
-    private typealias ScanOptInMarkerNames = @convention(c) (
-        UnsafePointer<UInt8>?, Int, UnsafeMutablePointer<UInt8>?
-    ) -> Int
-
-    private static let scanOptInMarkerNamesEntry = featureSymbol(
-        "kswiftk_lean_parser_scan_opt_in_marker_names", as: ScanOptInMarkerNames.self
-    )
-
     static func optInMarkerNames(in values: [String]) -> [String] {
-        var input = values.joined(separator: ";")
+        let input = Array(values.joined(separator: ";").utf8)
         guard !input.isEmpty else { return [] }
-        guard let scan = scanOptInMarkerNamesEntry else {
-            preconditionFailure("Lean OptIn marker name scanning is unavailable")
+        let result = requireLeanResult(runScan(OptInMarkerNamesInput(bytes: input)))
+        guard result.valid, let count = Int(exactly: result.byteCount), count <= input.count,
+              count <= Int.max - 7, result.packedBytes.count == (count + 7) / 8
+        else { preconditionFailure("Lean OptIn marker name scanning failed") }
+
+        let output = (0 ..< count).map { index in
+            UInt8(truncatingIfNeeded: result.packedBytes[index / 8] >> (8 * (index % 8)))
         }
-        return input.withUTF8 { bytes in
-            var output = [UInt8](repeating: 0, count: bytes.count)
-            let count = output.withUnsafeMutableBufferPointer {
-                scan(bytes.baseAddress, bytes.count, $0.baseAddress)
-            }
-            precondition(count >= 0 && count <= output.count, "Lean OptIn marker name scanning failed")
-            return output.prefix(count).split(separator: UInt8(ascii: "\n")).map {
-                String(decoding: $0, as: UTF8.self)
-            }
-        }
+        return output.split(separator: UInt8(ascii: "\n")).map { String(decoding: $0, as: UTF8.self) }
     }
 }
 

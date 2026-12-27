@@ -201,6 +201,24 @@ private suspend fun caseMutexContention(): String = coroutineScope {
     value.toString()
 }
 
+private fun caseSemaphoreConstructorPermitValidation() {
+    for (permits in listOf(0, -1)) {
+        try {
+            println("accepted:" + Semaphore(permits).availablePermits)
+        } catch (e: IllegalArgumentException) {
+            println("invalid:" + permits)
+        }
+    }
+    println(Semaphore(2).availablePermits)
+    println(Semaphore(2, 1).availablePermits)
+    try {
+        Semaphore(2, 3)
+        println("accepted")
+    } catch (e: IllegalArgumentException) {
+        println("invalid-acquired")
+    }
+}
+
 private suspend fun caseSemaphoreLimit(): String = coroutineScope {
     val semaphore = Semaphore(3)
     val current = AtomicInteger(0)
@@ -371,6 +389,12 @@ private fun caseProduceConsumeEachAndCasts() = runBlocking {
     println(a is ReceiveChannel<*>)
     (a as Channel<*>).cancel()
     println("done")
+}
+
+private fun caseProduceRetainsCapturedFlow() = runBlocking {
+    val source = flowOf(4)
+    val channel = produce<Int> { source.collect { send(it) } }
+    println(channel.receive())
 }
 
 private fun caseProduceLaunchInsideBlock() = runBlocking {
@@ -729,6 +753,8 @@ fun main() {
     caseCallbackFlowAwaitCloseLaunch()
     caseProduceConsumeEachAndCasts()
     caseProduceLaunchInsideBlock()
+    println("[produce_retains_captured_flow]")
+    caseProduceRetainsCapturedFlow()
     println("[lowering_suspend_producer_actor]")
     caseLoweringSuspendProducerActor()
     caseProducerFlowFromSuspendStateMachine()
@@ -746,10 +772,13 @@ fun main() {
     caseMigratedMutexUnlockOnUnlockedMutexIsCatchableIllegalStateException()
     println("[migrated_semaphore_release_beyond_permits_is_catchable_illegal_state_exception]")
     caseMigratedSemaphoreReleaseBeyondPermitsIsCatchableIllegalStateException()
+    println("[semaphore_constructor_permit_validation]")
+    caseSemaphoreConstructorPermitValidation()
     println("[llvm_boxed_channel_close_callback]")
     caseLLVMBoxedChannelCloseCallback()
     println("[llvm_channel_receive_pointer]")
     caseLLVMChannelReceivePointer()
+    caseSelectedSafeContextCancellation()
 }
 
 
@@ -772,4 +801,24 @@ private fun caseLLVMChannelReceivePointer() = runBlocking {
         channel.close()
     }
     println(channel.receive())
+}
+
+private fun caseSelectedSafeContextCancellation() {
+    println("[selected_safe_context_cancellation]")
+    val job = Job()
+    val standard: CoroutineContext? = job
+    standard?.cancel()
+    println(job.isCancelled)
+
+    fun CoroutineContext.cancel(): String = "custom-cancel"
+    fun CoroutineContext.cancel(reason: String): String = "custom:$reason"
+    fun probe(ctx: CoroutineContext?) {
+        println(ctx?.cancel())
+        println(ctx?.cancel("reason"))
+        var count = 0
+        println(ctx?.cancel(run { count++; "arg" }))
+        println(count)
+    }
+    probe(EmptyCoroutineContext)
+    probe(null)
 }

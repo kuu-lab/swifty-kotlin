@@ -344,7 +344,11 @@ extension DataFlowSemaPhase {
         if !bundledIndex.contains(owner: bufferedReaderFQName, name: interner.intern("readLine"), arity: 0) {
             bufferedReaderMembers.fn("readLine", "__kk_buffered_reader_readLine", ret: nullableStringType)
         }
-        bufferedReaderMembers.fn("readLines", "__kk_buffered_reader_readLines", ret: listOfStringType)
+        // JVM compatibility keeps its existing synthetic member. Non-JVM
+        // stdlib source owns the two additional BufferedReader conveniences.
+        if isJVMTarget {
+            bufferedReaderMembers.fn("readLines", "__kk_buffered_reader_readLines", ret: listOfStringType)
+        }
 
         // In bundled-source mode the Kotlin override owns close's dispatch.
         // Keep the bootstrap row for compilations without that declaration.
@@ -410,28 +414,30 @@ extension DataFlowSemaPhase {
             bufferedReaderMembers.fn("ready", "__kk_buffered_reader_ready", ret: types.booleanType)
         }
 
-        let iteratorOfStringType = syntheticIteratorType(
-            elementType: types.stringType,
-            symbols: symbols,
-            types: types,
-            interner: interner
-        )
-        bufferedReaderMembers.fn("iterator", "__kk_buffered_reader_iterator", ret: iteratorOfStringType)
-        let iteratorFQName: [InternedString] = (symbols.symbol(bufferedReaderSymbol)?.fqName ?? [])
-            + [interner.intern("iterator")]
-        let promoteIteratorToOperator = {
-            for candidate in symbols.lookupAll(fqName: iteratorFQName) {
-                guard let info = symbols.symbol(candidate),
-                      info.flags.contains(.synthetic),
-                      let signature = symbols.functionSignature(for: candidate),
-                      signature.receiverType == bufferedReaderType,
-                      signature.parameterTypes.isEmpty
-                else { continue }
-                symbols.insertFlags(.operatorFunction, for: candidate)
+        if isJVMTarget {
+            let iteratorOfStringType = syntheticIteratorType(
+                elementType: types.stringType,
+                symbols: symbols,
+                types: types,
+                interner: interner
+            )
+            bufferedReaderMembers.fn("iterator", "__kk_buffered_reader_iterator", ret: iteratorOfStringType)
+            let iteratorFQName: [InternedString] = (symbols.symbol(bufferedReaderSymbol)?.fqName ?? [])
+                + [interner.intern("iterator")]
+            let promoteIteratorToOperator = {
+                for candidate in symbols.lookupAll(fqName: iteratorFQName) {
+                    guard let info = symbols.symbol(candidate),
+                          info.flags.contains(.synthetic),
+                          let signature = symbols.functionSignature(for: candidate),
+                          signature.receiverType == bufferedReaderType,
+                          signature.parameterTypes.isEmpty
+                    else { continue }
+                    symbols.insertFlags(.operatorFunction, for: candidate)
+                }
             }
-        }
-        if !symbols.deferWorkUntilImportedMemberMaterializes(at: iteratorFQName, work: promoteIteratorToOperator) {
-            promoteIteratorToOperator()
+            if !symbols.deferWorkUntilImportedMemberMaterializes(at: iteratorFQName, work: promoteIteratorToOperator) {
+                promoteIteratorToOperator()
+            }
         }
 
         // The public Reader extension takes precedence when its Kotlin declaration is present.

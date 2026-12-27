@@ -117,17 +117,29 @@ public enum LeanLubNullabilityPlanner {
 public enum LeanNullabilitySubtypePlanner {
     public typealias Tag = Nullability
 
-    public static func accepted(lhs: Tag, rhs: Tag) -> Bool {
-        func map(_ tag: Tag) -> LeanBindings.Nullability {
-            switch tag {
-            case .nonNull: .nonNull
-            case .nullable: .nullable
-            case .platformType: .platformType
+    // The linked Lean model owns the complete, immutable three-by-three
+    // nullability relation. Initialize its exact answers once (Swift static
+    // initialization is thread safe), rather than crossing the FFI for every
+    // subtype check. There are no type IDs, solver state or callbacks here.
+    private static let decisions: [Bool] = {
+        let tags: [LeanBindings.Nullability] = [.nonNull, .nullable, .platformType]
+        return tags.flatMap { lhs in
+            tags.map { rhs in
+                requireLeanResult(LeanParser.nullabilitySubtypeDecision(lhs: lhs, rhs: rhs))
             }
         }
-        return requireLeanResult(LeanParser.nullabilitySubtypeDecision(
-            lhs: map(lhs), rhs: map(rhs)
-        ))
+    }()
+
+    private static func index(_ tag: Tag) -> Int {
+        switch tag {
+        case .nonNull: 0
+        case .nullable: 1
+        case .platformType: 2
+        }
+    }
+
+    public static func accepted(lhs: Tag, rhs: Tag) -> Bool {
+        decisions[index(lhs) * 3 + index(rhs)]
     }
 }
 

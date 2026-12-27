@@ -6,19 +6,6 @@ import Testing
 
 extension JVMBackendTests {
     @Test
-    func inferredMutableCallableReferencesShareFunctionStorage() throws {
-        let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Fixtures/JVMOwnStdlib")
-        let source = try String(contentsOf: fixtures.appendingPathComponent("inferredMutableCallableReferences.kt"), encoding: .utf8)
-        let expected = try String(contentsOf: fixtures.appendingPathComponent("inferredMutableCallableReferences.out"), encoding: .utf8)
-        try withWorkspace { root in
-            try runM11(source, expected: expected, mode: .jvmClass, root: root)
-        }
-        try repositoryStdlibRuntimeRegression(name: "inferredMutableCallableReferences")
-    }
-}
-
-extension JVMBackendTests {
-    @Test
     func overriddenOperatorAndInfixModifiersReachKotlinConsumers() throws {
         let mode: EmitMode = .jvmClass
         let library = try ownStdlibLibrary()

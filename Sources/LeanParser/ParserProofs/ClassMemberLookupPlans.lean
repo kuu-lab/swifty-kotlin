@@ -1,5 +1,4 @@
-import Std.Data.HashMap
-import Std.Data.HashSet
+import Std.Data.HashMap.Lemmas
 import Std.Data.HashSet.Lemmas
 
 section
@@ -11,7 +10,6 @@ set_option warningAsError true
 namespace ParserProofs.ProtectedAccess
 
 structure Facts where
-  chainOffset : Nat
   chainCount : Nat
   edgeOffset : Nat
   edgeCount : Nat
@@ -27,18 +25,10 @@ def decodeFacts (words : Array UInt64) : Option Facts :=
     let edgeOffset := 2 + chainCount
     if words.size != edgeOffset + 2 * edgeCount then none
     else some {
-      chainOffset := 2
       chainCount
       edgeOffset
       edgeCount
     }
-
-def edgeParents (words : Array UInt64) (facts : Facts) (child : UInt64) : List UInt64 := Id.run do
-  let mut parents : Array UInt64 := #[]
-  for index in [0:facts.edgeCount] do
-    if wordAt words (facts.edgeOffset + 2 * index) == child then
-      parents := parents.push (wordAt words (facts.edgeOffset + 2 * index + 1))
-  return parents.toList
 
 private def buildAdjacency (words : Array UInt64) (facts : Facts) :
     Std.HashMap UInt64 (Array UInt64) := Id.run do
@@ -86,22 +76,6 @@ def candidateMatches (candidate scopeOwner : UInt64) (ownerIsCompanion jvmStatic
     (allowsSubclass ownerIsCompanion jvmStatic &&
       inheritsFrom (facts.edgeCount + 2) words facts scopeOwner [candidate] [candidate])
 
-def selectFirstProtectedOwner (candidates : List UInt64) (scopeOwner : UInt64)
-    (ownerIsCompanion jvmStatic : Bool) (words : Array UInt64) (facts : Facts) : Option UInt64 :=
-  match candidates with
-  | [] => none
-  | candidate :: rest =>
-    if candidateMatches candidate scopeOwner ownerIsCompanion jvmStatic words facts then
-      some candidate
-    else
-      selectFirstProtectedOwner rest scopeOwner ownerIsCompanion jvmStatic words facts
-
-def selectProtectedOwner (words : Array UInt64) (facts : Facts) (scopeOwner : UInt64)
-    (ownerIsCompanion jvmStatic : Bool) : Option UInt64 :=
-  let candidates := (List.range facts.chainCount).map fun index =>
-    wordAt words (facts.chainOffset + index)
-  selectFirstProtectedOwner candidates scopeOwner ownerIsCompanion jvmStatic words facts
-
 def receiverAllowed (words : Array UInt64) (facts : Facts) (enclosingClass receiverClass : UInt64) : Bool :=
   receiverClass == enclosingClass ||
     inheritsFrom (facts.edgeCount + 2) words facts enclosingClass [receiverClass] [receiverClass]
@@ -116,7 +90,8 @@ def protectedAccess (words : Array UInt64) (declaringOwner companionContainer : 
   | none => false
   | some facts =>
     let scopeOwner := if ownerIsCompanion then companionContainer else declaringOwner
-    let ownerSelected := (selectProtectedOwner words facts scopeOwner ownerIsCompanion jvmStatic).isSome
+    let ownerSelected := (List.range facts.chainCount).any fun index =>
+      candidateMatches (wordAt words (2 + index)) scopeOwner ownerIsCompanion jvmStatic words facts
     let receiverMatches := receiverAllowed words facts enclosingClass receiverClass
     ownerSelected && classpathReceiverAllowed isClasspathStub receiverIsExplicit hasReceiverClass receiverMatches
 
@@ -136,14 +111,6 @@ theorem ordinary_protected_access_allows_subclass (candidate scopeOwner : UInt64
     candidateMatches candidate scopeOwner false false words facts =
       (candidate == scopeOwner || inheritsFrom (facts.edgeCount + 2) words facts scopeOwner [candidate] [candidate]) := by
   simp [candidateMatches, allowsSubclass]
-
-theorem first_matching_parent_is_selected (candidate scopeOwner : UInt64)
-    (rest : List UInt64) (words : Array UInt64) (facts : Facts)
-    (ownerIsCompanion jvmStatic : Bool)
-    (matchProof : candidateMatches candidate scopeOwner ownerIsCompanion jvmStatic words facts = true) :
-    selectFirstProtectedOwner (candidate :: rest) scopeOwner ownerIsCompanion jvmStatic words facts =
-      some candidate := by
-  simp [selectFirstProtectedOwner, matchProof]
 
 theorem explicit_classpath_receiver_is_required (hasReceiverClass receiverMatches : Bool) :
     classpathReceiverAllowed true true hasReceiverClass receiverMatches =

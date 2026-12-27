@@ -84,6 +84,19 @@ private def whenKw : Nat := 14
 private def nl (cls : Nat) : Nat := cls + 64
 private def decl (cls : Nat) : Nat := cls + 64 + 128
 
+-- Check the generated runtime row as well as the model outcome.
+private def wire (words : Array UInt64) : UInt8 × UInt64 :=
+  let result := Runtime.EnumHeaderScan.run ⟨words⟩
+  (result.bodyFound, result.index)
+
+#guard wire #[] == (0, 0)
+#guard wire #[0, 1] == (1, 1)
+#guard wire #[0, 2] == (0, 1)
+#guard wire #[0, 0] == (0, 2)
+#guard wire #[0, 3, 1, 2, 4, 1] == (1, 5)
+#guard wire #[12, 13, 1, 2, 1] == (1, 4)
+#guard wire #[0, 192] == (0, 1)
+
 -- A bare top-level `{` ends the header as the body start.
 example : ehScanHeader [other, lbrace] = .bodyFound 1 := by decide
 
@@ -203,5 +216,30 @@ private def noSymbol : UInt64 := 18446744073709551615
 #guard !(run ⟨#[4, 0, 7, 2, 5, 6, 8]⟩).valid
 
 end ParserProofs.Tests.EnumLazyInitTriggersWire
+
+end
+
+section
+
+/-! ## Enum constructor property byte packing -/
+
+namespace ParserProofs.Tests.EnumConstructorPropertyWire
+
+open ParserProofs.Runtime.EnumConstructorPropertyParse
+
+private def getter := run ⟨"$enumConstructorProperty$-2147483648$value".toUTF8, 1, true⟩
+private def setter := run ⟨"$enumPropertySetter$7$日本語".toUTF8, 2, true⟩
+private def wrongArity := run ⟨"$enumConstructorProperty$7$value".toUTF8, 2, true⟩
+
+#guard getter.valid && getter.access == 1 && getter.classIDBits == 2147483648 &&
+  getter.propertyByteCount == 5 && getter.helperByteCount == 30 &&
+  getter.packedBytes == #[0x6E652465756C6176, 0x7274736E6F436D75, 0x6F7250726F746375, 0x6176247974726570, 0x65756C]
+#guard setter.valid && setter.access == 2 && setter.classIDBits == 7 &&
+  setter.propertyByteCount == 9 && setter.helperByteCount == 29 &&
+  setter.packedBytes == #[0xAAE8AC9CE6A597E6, 0x72506D756E65249E, 0x655379747265706F, 0xA597E62472657474, 0x9EAAE8AC9CE6]
+#guard !wrongArity.valid && wrongArity.access == 0 && wrongArity.classIDBits == 0 &&
+  wrongArity.propertyByteCount == 0 && wrongArity.helperByteCount == 0 && wrongArity.packedBytes.isEmpty
+
+end ParserProofs.Tests.EnumConstructorPropertyWire
 
 end

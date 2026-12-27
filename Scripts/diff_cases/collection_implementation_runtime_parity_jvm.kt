@@ -643,6 +643,18 @@ private fun caseMutableCollectionBulkCallsPreserveUserExtensions() {
     println(set)
 }
 
+private fun casePrecompiledMutableListSort() {
+    val empty = mutableListOf<String>()
+    val single = mutableListOf("one")
+    val values = mutableListOf("b", "c", "a", "b")
+    empty.sort()
+    single.sort()
+    values.sort()
+    println(empty)
+    println(single)
+    println(values)
+}
+
 fun main() {
     println("[mutable_collection_bulk_calls_preserve_user_extensions]")
     caseMutableCollectionBulkCallsPreserveUserExtensions()
@@ -728,4 +740,6 @@ fun main() {
     ))
     println("[collection_member_dispatch]")
     caseCollectionMemberDispatch()
+    println("[casePrecompiledMutableListSort]")
+    casePrecompiledMutableListSort()
 }

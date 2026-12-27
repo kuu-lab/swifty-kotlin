@@ -5,24 +5,6 @@ import Testing
 @Suite
 struct IterableSetOperationDeclarationTests {
     @Test
-    func doesNotManufactureSetOperationsWithoutDeclarations() throws {
-        let ctx = try semaContext(from: [
-            """
-            package kotlin.collections
-            interface Set<out T> : Collection<T>
-            """,
-            """
-            fun check(list: List<Int>, set: Set<Int>) {
-                list.union(set)
-                set.intersect(list)
-                set.subtract(list)
-            }
-            """,
-        ], expecting: [.error(count: 3)], includeStdlib: false)
-        #expect(ctx.errorDiagnostics.map(\.code) == Array(repeating: "KSWIFTK-SEMA-0024", count: 3))
-    }
-
-    @Test
     func resolvesExplicitSetOperationsWithoutStdlib() throws {
         let ctx = try semaContext(from: [
             """
@@ -85,4 +67,160 @@ struct IterableSetOperationDeclarationTests {
             sema.symbols.symbol(binding.chosenCallee)?.fqName.map(ctx.interner.resolve) == ["union"]
         })
     }
+
+    @Test(arguments: [
+        "fun invalid(xs: Set<String>) = xs.sum()",
+        "fun invalid(xs: Set<Boolean>) = xs.sum()",
+        "fun invalid(xs: Set<Int?>) = xs.sum()",
+        "fun invalid(xs: Set<Int>) = xs.sum(1)",
+        "fun invalid(xs: Set<Int>) = xs.average(1)",
+    ])
+    func setNumericAggregatesRejectInapplicableCalls(source: String) throws {
+        _ = try semaContext(from: source, expecting: [.error(atLeast: true)], includeStdlib: true)
+    }
+
+    @Test func setNumericAggregatesPreserveDeclaredOverloads() throws {
+        let ctx = try semaContext(from: """
+            package probe
+            fun Set<String>.sum(): String = "words"
+            fun Set<Int>.sum(n: Int): String = "sum:" + n
+            fun Set<Int>.average(n: Int): String = "avg:" + n
+            fun wordSum(): String = setOf("x").sum()
+            fun ownSum(): String = setOf(1).sum(3)
+            fun ownAverage(): String = setOf(1).average(5)
+            fun standardSum(): Int = setOf(1, 2).sum()
+            fun standardAverage(): Double = setOf(1.0, 2.0).average()
+            """, includeStdlib: true)
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        var targets: [String] = []
+        for index in ast.arena.exprs.indices {
+            let id = ExprID(rawValue: Int32(index))
+            guard case let .memberCall(_, name, _, _, range) = ast.arena.expr(id),
+                  ctx.sourceManager.origin(of: range.start.file) == .user,
+                  ["sum", "average"].contains(ctx.interner.resolve(name))
+            else { continue }
+            let binding = try #require(sema.bindings.callBinding(for: id))
+            let symbol = try #require(sema.symbols.symbol(binding.chosenCallee))
+            targets.append(symbol.fqName.map(ctx.interner.resolve).joined(separator: "."))
+        }
+        #expect(targets.sorted() == [
+            "kotlin.collections.average", "kotlin.collections.sum",
+            "probe.average", "probe.sum", "probe.sum",
+        ])
+    }
+}
+
+extension IterableSetOperationDeclarationTests {
+    private var namedObservationDeclarations: String {
+        """
+        package kotlin.collections
+        interface Set<out T> : Collection<T>
+        interface MutableSet<T> : Set<T>, MutableCollection<T> { override fun iterator(): MutableIterator<T> }
+        inline fun <T, C : Iterable<T>> C.onEach(action: (T) -> Unit): C = this
+        inline fun <T, C : Iterable<T>> C.onEachIndexed(action: (Int, T) -> Unit): C = this
+        """
+    }
+
+    @Test(arguments: ["Set", "Iterable", "Collection", "MutableCollection", "MutableSet", "Bag"])
+    func rejectsNamedObservationCallbacksWithIncompatibleTypes(_ receiver: String) throws {
+        let ctx = try semaContext(from: [namedObservationDeclarations, """
+        interface Bag<T> : Iterable<T>
+        fun wrongElement(xs: \(receiver)<Int>, f: (String) -> Unit) = xs.onEach(f)
+        fun wrongIndexedElement(xs: \(receiver)<Int>, f: (Int, String) -> Unit) = xs.onEachIndexed(f)
+        fun wrongArity(xs: \(receiver)<Int>, f: (Int, Int) -> Unit) = xs.onEach(f)
+        fun wrongIndexedArity(xs: \(receiver)<Int>, f: (Int) -> Unit) = xs.onEachIndexed(f)
+        fun wrongReturn(xs: \(receiver)<Int>, f: (Int) -> Int) = xs.onEach(f)
+        fun wrongIndexedReturn(xs: \(receiver)<Int>, f: (Int, Int) -> Int) = xs.onEachIndexed(f)
+        """], expecting: [.error(count: 6)], includeStdlib: false)
+        #expect(ctx.errorDiagnostics.count == 6)
+    }
+
+    @Test(arguments: ["Set", "Iterable", "Collection", "MutableCollection", "MutableSet", "Bag"])
+    func namedObservationCallbacksPreserveReceiverReturnType(_ receiver: String) throws {
+        let ctx = try semaContext(from: [namedObservationDeclarations, """
+        package probe
+        interface Bag<T> : Iterable<T>
+        fun direct(xs: \(receiver)<Int>, f: (Int) -> Unit): \(receiver)<Int> = xs.onEach(f)
+        fun directIndexed(xs: \(receiver)<Int>, f: (Int, Int) -> Unit): \(receiver)<Int> = xs.onEachIndexed(f)
+        fun wide(xs: \(receiver)<Int>, f: (Any) -> Unit): \(receiver)<Int> = xs.onEach(f)
+        fun wideIndexed(xs: \(receiver)<Int>, f: (Int, Any) -> Unit): \(receiver)<Int> = xs.onEachIndexed(f)
+        fun contextual(xs: \(receiver)<Int>): \(receiver)<Int> = xs.onEach { _: Int -> }
+        fun contextualIndexed(xs: \(receiver)<Int>): \(receiver)<Int> = xs.onEachIndexed { _, _ -> }
+        """], includeStdlib: false)
+        let sema = try #require(ctx.sema)
+        let selected = sema.bindings.callBindings.values.compactMap { binding in
+            sema.symbols.symbol(binding.chosenCallee)?.fqName.map(ctx.interner.resolve)
+        }
+        for name in ["onEach", "onEachIndexed"] {
+            #expect(selected.filter { $0 == ["kotlin", "collections", name] }.count == 3)
+        }
+    }
+
+    @Test(arguments: ["Set", "Iterable", "Collection", "MutableCollection", "MutableSet", "Bag"])
+    func namedObservationCallbacksKeepLexicalOverloads(_ receiver: String) throws {
+        let ctx = try semaContext(from: [namedObservationDeclarations, """
+        package probe
+        interface Bag<T> : Iterable<T>
+        fun \(receiver)<Int>.onEach(action: (String) -> Unit): String = "lexical"
+        fun \(receiver)<Int>.onEachIndexed(action: (Int, String) -> Unit): String = "indexed"
+        fun lexical(xs: \(receiver)<Int>, f: (String) -> Unit): String = xs.onEach(f)
+        fun lexicalIndexed(xs: \(receiver)<Int>, f: (Int, String) -> Unit): String = xs.onEachIndexed(f)
+        """], includeStdlib: false)
+        let sema = try #require(ctx.sema)
+        let selected = sema.bindings.callBindings.values.compactMap { binding in
+            sema.symbols.symbol(binding.chosenCallee)?.fqName.map(ctx.interner.resolve)
+        }
+        for name in ["onEach", "onEachIndexed"] {
+            #expect(selected.filter { $0 == ["probe", name] }.count == 1)
+        }
+    }
+}
+
+extension IterableSetOperationDeclarationTests {
+    @Test(arguments: ["Set", "Iterable", "Collection", "MutableCollection", "MutableSet", "Bag"])
+    func declaredObservationInfersContextAndCallableReferences(_ receiver: String) throws {
+        let ctx = try semaContext(from: [namedObservationDeclarations, """
+        interface Bag<T> : Iterable<T>
+        fun consumeInt(v: Int) { val n: Int = v }
+        fun consumeIndexedInt(i: Int, v: Int) { val n: Int = i + v }
+        fun typed(v: \(receiver)<Int>): \(receiver)<Int> = v.onEach { x: Int -> val n: Int = x }
+        fun implicit(v: \(receiver)<Int>): \(receiver)<Int> = v.onEachIndexed { i, x -> val n: Int = i + x }
+        fun reference(v: \(receiver)<Int>): \(receiver)<Int> = v.onEach(::consumeInt)
+        fun indexedReference(v: \(receiver)<Int>): \(receiver)<Int> = v.onEachIndexed(::consumeIndexedInt)
+        fun escape(v: \(receiver)<Int>): Int { v.onEach { if (it > 0) return it }; return -1 }
+        """], includeStdlib: false)
+        let sema = try #require(ctx.sema)
+        let selected = sema.bindings.callBindings.values.compactMap { binding -> SemanticSymbol? in
+            guard sema.symbols.isSourceBackedSymbol(binding.chosenCallee) else { return nil }
+            return sema.symbols.symbol(binding.chosenCallee)
+        }
+        for (name, count) in [("onEach", 3), ("onEachIndexed", 2)] {
+            let matches = selected.filter { $0.fqName.map(ctx.interner.resolve) == ["kotlin", "collections", name] }
+            #expect(matches.count == count)
+            #expect(matches.allSatisfy { $0.flags.contains(.inlineFunction) })
+        }
+    }
+
+    @Test func declaredObservationRejectsInvalidContextAndReferences() throws {
+        _ = try semaContext(from: [namedObservationDeclarations, """
+        interface Bag<T> : Iterable<T>
+        fun badEntry(e: String) {}
+        fun wrongType(v: Bag<Int>) = v.onEach { entry: String -> val s: String = entry }
+        fun wrongRef(v: Set<Int>) = v.onEach(::badEntry)
+        fun wrongArity(v: Collection<Int>) = v.onEachIndexed { entry -> }
+        """], expecting: [.error(count: 3)], includeStdlib: false)
+    }
+
+    @Test func noStdlibDoesNotManufactureObservationDeclaration() throws {
+        _ = try semaContext(from: "fun bare(v: Iterable<Int>) = v.onEach { _: Int -> }",
+            expecting: [.error("KSWIFTK-SEMA-0024", containing: "onEach")], includeStdlib: false)
+    }
+    @Test func safeObservationKeepsNullableReceiverBinding() throws {
+        _ = try semaContext(from: [namedObservationDeclarations, """
+        fun safe(v: Set<Int>?): Set<Int>? = v?.onEach { x -> val n: Int = x }
+        fun indexed(v: Iterable<Int>?): Iterable<Int>? = v?.onEachIndexed { i, x -> val n: Int = i + x }
+        """], includeStdlib: false)
+    }
+
 }

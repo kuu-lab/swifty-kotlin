@@ -15,12 +15,20 @@ import kotlinx.cinterop.ExperimentalForeignApi
 @Suppress("NON_PUBLIC_PRIMARY_CONSTRUCTOR_OF_INLINE_CLASS")
 @ObsoleteWorkersApi
 public value class Worker @PublishedApi internal constructor(private val runtimeHandle: Int) {
+    // KSwiftK compatibility property: the runtime exposes whether this
+    // handle has terminated. Keep this a member for Worker-only imports.
+    public val isTerminated: Boolean
+        get() = this.__kkWorkerIsTerminated() != 0
+
     public companion object {
         @Deprecated("Use kotlinx.cinterop.StableRef instead", level = DeprecationLevel.WARNING)
         public fun fromCPointer(pointer: COpaquePointer?): Worker =
             workerFromOpaquePointer(pointer)
     }
 }
+
+@KsSymbolName("kk_worker_is_terminated")
+private external fun Worker.__kkWorkerIsTerminated(): Int
 
 @KsSymbolName("kk_worker_id")
 private external fun Worker.__kkWorkerId(): Int

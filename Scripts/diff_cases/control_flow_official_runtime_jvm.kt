@@ -647,7 +647,166 @@ private fun caseKuu4529ElvisNewlineTakeIfAndAnnotatedCatch() {
     observeControlOfficial(kuu4529ParseOrThrow(""))
 }
 
+class ResolvedIteratorValues {
+    var iteratorCalls = 0
+    operator fun iterator(): Iterator<Int> {
+        iteratorCalls += 1
+        return listOf(1, 2, 3).iterator()
+    }
+}
+
+class ResolvedIteratorCursor(private val values: List<Int>) {
+    private var index = 0
+    operator fun hasNext(): Boolean = index < values.size
+    operator fun next(): Int = values[index++]
+}
+
+class ResolvedIteratorCursorValues {
+    var iteratorCalls = 0
+    operator fun iterator(): ResolvedIteratorCursor {
+        iteratorCalls += 1
+        return ResolvedIteratorCursor(listOf(2, 3, 4))
+    }
+}
+
+class ResolvedIteratorEmptyValues {
+    var iteratorCalls = 0
+    operator fun iterator(): Iterator<Int> {
+        iteratorCalls += 1
+        return emptyList<Int>().iterator()
+    }
+}
+
+class ResolvedIteratorCountingIterable : Iterable<Int> {
+    var iteratorCalls = 0
+    override fun iterator(): Iterator<Int> {
+        iteratorCalls += 1
+        return listOf(4, 5).iterator()
+    }
+}
+
+fun ResolvedIteratorSum(values: ResolvedIteratorValues): Int {
+    var total = 0
+    for (value in values) total += value
+    return total
+}
+
+fun ResolvedIteratorSumEmpty(values: ResolvedIteratorEmptyValues): Int {
+    var total = 0
+    for (value in values) total += value
+    return total
+}
+
+fun ResolvedIteratorSumCursor(values: ResolvedIteratorCursorValues): Int {
+    var total = 0
+    for (value in values) total += value
+    return total
+}
+
+private fun caseResolvedIteratorExecution() {
+    val values = ResolvedIteratorValues()
+    println(ResolvedIteratorSum(values))
+    println(values.iteratorCalls)
+
+    val cursorValues = ResolvedIteratorCursorValues()
+    println(ResolvedIteratorSumCursor(cursorValues))
+    println(cursorValues.iteratorCalls)
+
+    val empty = ResolvedIteratorEmptyValues()
+    println(ResolvedIteratorSumEmpty(empty))
+    println(empty.iteratorCalls)
+
+    val iterable = ResolvedIteratorCountingIterable()
+    var iterableTotal = 0
+    for (value in iterable) iterableTotal += value
+    println(iterableTotal)
+    println(iterable.iteratorCalls)
+
+    var arrayTotal = 0
+    for (value in intArrayOf(6, 7, 8)) arrayTotal += value
+    println(arrayTotal)
+}
+
+var MultiIndexEvents = ""
+var MultiIndexReceiverCount = 0
+
+class MultiIndexGrid {
+    var total = 0
+
+    operator fun get(row: Int, column: Int): Int {
+        MultiIndexEvents = MultiIndexEvents + "G"
+        return row * 10 + column
+    }
+
+    operator fun get(index: Int): Int {
+        MultiIndexEvents = MultiIndexEvents + "g"
+        return index + 100
+    }
+
+    operator fun set(row: Int, column: Int, value: Int) {
+        MultiIndexEvents = MultiIndexEvents + "S"
+        total = row + column + value
+    }
+
+    operator fun set(index: Int, value: Int) {
+        MultiIndexEvents = MultiIndexEvents + "s"
+        total = index + value
+    }
+}
+
+val MultiIndexSharedGrid = MultiIndexGrid()
+
+fun multiIndexGridReceiver(): MultiIndexGrid {
+    MultiIndexReceiverCount += 1
+    MultiIndexEvents = MultiIndexEvents + "R"
+    return MultiIndexSharedGrid
+}
+
+fun MultiIndexRowIndex(): Int {
+    MultiIndexEvents = MultiIndexEvents + "1"
+    return 1
+}
+
+fun MultiIndexColumnIndex(): Int {
+    MultiIndexEvents = MultiIndexEvents + "2"
+    return 2
+}
+
+fun MultiIndexAssignedValue(): Int {
+    MultiIndexEvents = MultiIndexEvents + "V"
+    return 3
+}
+
+private fun caseMultiIndexExecution() {
+    MultiIndexEvents = ""
+    MultiIndexReceiverCount = 0
+    println(multiIndexGridReceiver()[MultiIndexRowIndex(), MultiIndexColumnIndex()])
+    println(MultiIndexEvents)
+    println(MultiIndexReceiverCount)
+
+    MultiIndexEvents = ""
+    MultiIndexReceiverCount = 0
+    multiIndexGridReceiver()[MultiIndexRowIndex(), MultiIndexColumnIndex()] = MultiIndexAssignedValue()
+    println(MultiIndexEvents)
+    println(MultiIndexReceiverCount)
+    println(MultiIndexSharedGrid.total)
+
+    MultiIndexEvents = ""
+    MultiIndexReceiverCount = 0
+    println(multiIndexGridReceiver()[MultiIndexRowIndex()])
+    println(MultiIndexEvents)
+    println(MultiIndexReceiverCount)
+
+    MultiIndexEvents = ""
+    MultiIndexReceiverCount = 0
+    multiIndexGridReceiver()[MultiIndexRowIndex()] = MultiIndexAssignedValue()
+    println(MultiIndexEvents)
+    println(MultiIndexReceiverCount)
+    println(MultiIndexSharedGrid.total)
+}
+
 fun main() {
+    caseMutableCallableStorage()
     println("[labeledDestructuringLoopsHandleBreakContinueAndFinally]")
     officialControlResults.clear()
     caseLabeledDestructuringLoopsHandleBreakContinueAndFinally()
@@ -827,6 +986,10 @@ fun main() {
     check(officialControlResults == listOf(
         "x", "empty", "y", "caught"
     ))
+    println("[CustomIteratorForLoop]")
+    caseResolvedIteratorExecution()
+    println("[MultiIndexOperators]")
+    caseMultiIndexExecution()
 }
 
 class OutputRegressionBox(var value: Int)
@@ -867,4 +1030,35 @@ private fun caseOutputRegressionWhenSubjectNarrowing() {
     println(outputRegressionMessage(OutputRegressionFirst()))
     println(outputRegressionMessage(OutputRegressionSecond()))
     println(outputRegressionMessage(null))
+}
+
+fun storageCallableZero(): Int = 42
+fun storageCallableAdd(value: Int): Int = value + 1
+fun storageCallableSubtract(value: Int): Int = value - 1
+class StorageCallableCounter(val seed: Int) { fun storageCallableAdd(value: Int): Int = seed + value }
+private fun caseMutableCallableStorage() {
+    var same = ::storageCallableZero
+    same = ::storageCallableZero
+    println(same())
+    var changing = ::storageCallableAdd
+    val original = changing
+    changing = ::storageCallableSubtract
+    println(changing.invoke(7))
+    println(changing(7))
+    println(original(7))
+    var captured = ::storageCallableAdd
+    val change = { captured = ::storageCallableSubtract }
+    change()
+    println(captured(7))
+    var bound = StorageCallableCounter(1)::storageCallableAdd
+    bound = StorageCallableCounter(2)::storageCallableAdd
+    println(bound(7))
+    var typed: (Int) -> Int = ::storageCallableAdd
+    typed = ::storageCallableSubtract
+    println(typed(7))
+    var lambda = { value: Int -> value + 1 }
+    lambda = { value: Int -> value - 1 }
+    println(lambda(7))
+    val branch = if (true) ::storageCallableAdd else ::storageCallableSubtract
+    println(branch(7))
 }

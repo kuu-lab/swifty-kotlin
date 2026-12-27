@@ -2,16 +2,18 @@ package final class ConstPropertyEvaluator {
     private let ast: ASTModule
     private let sema: SemaModule
     private let interner: StringInterner
+    private let sourceManager: SourceManager?
     private var properties: [SymbolID: PropertyDecl] = [:]
     private var collected: Set<DeclID> = []
     private var evaluating: Set<SymbolID> = []
     private var evaluated: Set<SymbolID> = []
     private var failed: Set<SymbolID> = []
 
-    init(ast: ASTModule, sema: SemaModule, interner: StringInterner) {
+    init(ast: ASTModule, sema: SemaModule, interner: StringInterner, sourceManager: SourceManager? = nil) {
         self.ast = ast
         self.sema = sema
         self.interner = interner
+        self.sourceManager = sourceManager
         for declID in ast.activeDeclarationIDs.sorted(by: { $0.rawValue < $1.rawValue }) {
             collectProperties(in: declID)
         }
@@ -61,7 +63,9 @@ package final class ConstPropertyEvaluator {
         let collector = ConstantCollector(
             resolvedConstant: { [self] expr in resolvedConstant(for: expr) },
             canFoldMemberCall: { [self] expr in
-                LeanParser.canFoldConstMemberCall(expr, ast: ast, sema: sema, interner: interner)
+                LeanParser.canFoldConstMemberCall(
+                    expr, ast: ast, sema: sema, interner: interner, sourceManager: sourceManager
+                )
             }
         )
         if let value = collector.literalConstantExpr(expression, ast: ast, interner: interner) { return value }

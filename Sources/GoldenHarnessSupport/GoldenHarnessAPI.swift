@@ -75,13 +75,15 @@ public enum GoldenHarness {
         suite resolvedSuite: GoldenHarnessGoldenSuite,
         sourcePath: String,
         caseFile: GoldenHarnessCaseFile,
-        stdlibLibraryPath: String?
+        stdlibLibraryPath: String?,
+        indexedGoldens: [String: [URL]]? = nil
     ) throws -> String {
         do {
             try GoldenHarnessCaseDiscovery.validateCaseFile(
                 caseFile,
                 suite: resolvedSuite,
-                requireExpectedGolden: false
+                requireExpectedGolden: false,
+                indexedGoldens: indexedGoldens
             )
         } catch {
             throw GoldenHarnessAPIError.invalidCaseSpec(String(describing: error))
@@ -138,23 +140,43 @@ public enum GoldenHarness {
     }
 
 
+    /// Render a read-only batch; callers should keep sibling golden filenames
+    /// stable for the duration of this call.
     public static func renderBatch(
         suiteName: String,
         sourcePaths: [String],
         stdlibLibraryPath: String? = nil
     ) -> [GoldenHarnessBatchResult] {
-        sourcePaths.map { sourcePath in
+        // A batch renders a static corpus without writing goldens. Reuse only
+        // successful directory snapshots within this call; case specs are still
+        // read individually and ad-hoc validation/persistence list afresh.
+        var directoryIndexes: [URL: [String: [URL]]] = [:]
+        return sourcePaths.map { sourcePath in
             let caseFile = caseFile(sourcePath: sourcePath)
             let profile = caseFile.spec?.stdlibProfile?.rawValue
             do {
+                let resolvedSuite = try suite(named: suiteName)
+                let directory = caseFile.sourceURL.deletingLastPathComponent()
+                let indexedGoldens: [String: [URL]]
+                if let cached = directoryIndexes[directory] {
+                    indexedGoldens = cached
+                } else if let index = GoldenHarnessCaseDiscovery.profileGoldenIndex(in: directory) {
+                    directoryIndexes[directory] = index
+                    indexedGoldens = index
+                } else {
+                    // Preserve best-effort ad-hoc validation; retry a failed
+                    // listing for a later case rather than caching failure.
+                    indexedGoldens = [:]
+                }
                 return GoldenHarnessBatchResult(
                     sourcePath: sourcePath,
                     resolvedProfile: profile,
                     output: try render(
-                        suite: suite(named: suiteName),
+                        suite: resolvedSuite,
                         sourcePath: sourcePath,
                         caseFile: caseFile,
-                        stdlibLibraryPath: stdlibLibraryPath
+                        stdlibLibraryPath: stdlibLibraryPath,
+                        indexedGoldens: indexedGoldens
                     ),
                     errorDescription: nil
                 )
@@ -263,36 +285,15 @@ private enum GoldenHarnessDiagnosticsComparisonNormalizer {
     private static let symbolReferenceRegex = try! NSRegularExpression(pattern: "(Class#|T#)(\\d+)")
 
     static func normalize(_ output: String) -> String {
-        let nsOutput = output as NSString
-        let range = NSRange(location: 0, length: nsOutput.length)
-        let matches = symbolReferenceRegex.matches(in: output, range: range)
-        guard !matches.isEmpty else {
-            return output
-        }
-
         var remappedIDs: [String: Int] = [:]
-        for match in matches {
-            let fullRange = match.range
-            guard fullRange.location != NSNotFound else { continue }
-            let key = nsOutput.substring(with: fullRange)
-            if remappedIDs[key] == nil {
-                remappedIDs[key] = remappedIDs.count
-            }
-        }
-
-        let mutable = NSMutableString(string: output)
-        for match in matches.reversed() {
+        return GoldenHarnessMatchRewriter.rewrite(output, regex: symbolReferenceRegex) { text, match in
             let prefixRange = match.range(at: 1)
-            let fullRange = match.range
-            guard prefixRange.location != NSNotFound,
-                  fullRange.location != NSNotFound
-            else { continue }
-            let key = nsOutput.substring(with: fullRange)
-            let prefix = nsOutput.substring(with: prefixRange)
-            guard let newID = remappedIDs[key] else { continue }
-            mutable.replaceCharacters(in: fullRange, with: "\(prefix)\(newID)")
+            guard match.range.location != NSNotFound, prefixRange.location != NSNotFound else { return nil }
+            let key = text.substring(with: match.range)
+            let id = remappedIDs[key, default: remappedIDs.count]
+            remappedIDs[key] = id
+            return "\(text.substring(with: prefixRange))\(id)"
         }
-        return mutable as String
     }
 }
 
@@ -370,92 +371,63 @@ private enum GoldenHarnessSemaComparisonNormalizer {
     }
 
     private static func rewriteExpressionIDs(in text: String) -> String {
-        let nsText = text as NSString
-        let range = NSRange(location: 0, length: nsText.length)
-        let matches = exprIDRegex.matches(in: text, range: range)
-        guard !matches.isEmpty else {
-            return text
-        }
-
         var remappedIDs: [String: [String: Int]] = [:]
-        for match in matches {
+        return GoldenHarnessMatchRewriter.rewrite(text, regex: exprIDRegex) { source, match in
             let baseRange = match.range(at: 1)
-            let fullRange = match.range
-            guard baseRange.location != NSNotFound,
-                  fullRange.location != NSNotFound
-            else {
-                continue
-            }
-            let base = nsText.substring(with: baseRange)
-            let full = nsText.substring(with: fullRange)
-            var baseMap = remappedIDs[base, default: [:]]
-            if baseMap[full] == nil {
-                baseMap[full] = baseMap.count
-            }
-            remappedIDs[base] = baseMap
+            guard baseRange.location != NSNotFound, match.range.location != NSNotFound else { return nil }
+            let base = source.substring(with: baseRange)
+            let full = source.substring(with: match.range)
+            let id = remappedIDs[base]?[full] ?? (remappedIDs[base]?.count ?? 0)
+            remappedIDs[base, default: [:]][full] = id
+            return id == 0 ? base : "\(base)#\(id)"
         }
-
-        let mutable = NSMutableString(string: text)
-        for match in matches.reversed() {
-            let baseRange = match.range(at: 1)
-            let fullRange = match.range
-            guard baseRange.location != NSNotFound,
-                  fullRange.location != NSNotFound
-            else {
-                continue
-            }
-            let base = nsText.substring(with: baseRange)
-            let full = nsText.substring(with: fullRange)
-            guard let newID = remappedIDs[base]?[full] else {
-                continue
-            }
-            let replacement = newID == 0 ? base : "\(base)#\(newID)"
-            mutable.replaceCharacters(in: fullRange, with: replacement)
-        }
-        return mutable as String
     }
 
     private static func rewriteOrdinalMatches(
         in text: String,
         regex: NSRegularExpression
     ) -> String {
-        let nsText = text as NSString
-        let range = NSRange(location: 0, length: nsText.length)
-        let matches = regex.matches(in: text, range: range)
-        guard !matches.isEmpty else {
-            return text
-        }
-
         var remappedIDs: [Int: Int] = [:]
-        for match in matches {
-            let valuesRange = match.range(at: 2)
-            guard valuesRange.location != NSNotFound else { continue }
-            for rawValue in nsText.substring(with: valuesRange).split(separator: "_") {
-                guard let oldID = Int(rawValue) else { continue }
-                if remappedIDs[oldID] == nil {
-                    remappedIDs[oldID] = remappedIDs.count
-                }
-            }
-        }
-
-        let mutable = NSMutableString(string: text)
-        for match in matches.reversed() {
+        return GoldenHarnessMatchRewriter.rewrite(text, regex: regex) { source, match in
             let prefixRange = match.range(at: 1)
             let valuesRange = match.range(at: 2)
-            guard prefixRange.location != NSNotFound,
-                  valuesRange.location != NSNotFound
-            else {
-                continue
-            }
-            let rawValues = nsText.substring(with: valuesRange).split(separator: "_")
+            guard prefixRange.location != NSNotFound, valuesRange.location != NSNotFound else { return nil }
+            let rawValues = source.substring(with: valuesRange).split(separator: "_")
             let newValues = rawValues.compactMap { rawValue -> String? in
-                guard let oldID = Int(rawValue), let newID = remappedIDs[oldID] else { return nil }
-                return String(newID)
+                guard let oldID = Int(rawValue) else { return nil }
+                let id = remappedIDs[oldID, default: remappedIDs.count]
+                remappedIDs[oldID] = id
+                return String(id)
             }
-            guard newValues.count == rawValues.count else { continue }
-            let prefix = nsText.substring(with: prefixRange)
-            mutable.replaceCharacters(in: match.range, with: "\(prefix)\(newValues.joined(separator: "_"))")
+            // Even an unreplaced multi-ID match contributes its valid IDs to
+            // first-occurrence numbering, as the previous two-pass scan did.
+            guard newValues.count == rawValues.count else { return nil }
+            return "\(source.substring(with: prefixRange))\(newValues.joined(separator: "_"))"
         }
-        return mutable as String
+    }
+}
+
+/// Visit original UTF-16 match ranges in source order and append untouched
+/// spans once. A nil replacement leaves that match unchanged.
+private enum GoldenHarnessMatchRewriter {
+    static func rewrite(
+        _ text: String,
+        regex: NSRegularExpression,
+        replacement: (NSString, NSTextCheckingResult) -> String?
+    ) -> String {
+        let source = text as NSString
+        let matches = regex.matches(in: text, range: NSRange(location: 0, length: source.length))
+        guard !matches.isEmpty else { return text }
+
+        let output = NSMutableString(capacity: source.length)
+        var cursor = 0
+        for match in matches {
+            guard match.range.location != NSNotFound, let value = replacement(source, match) else { continue }
+            output.append(source.substring(with: NSRange(location: cursor, length: match.range.location - cursor)))
+            output.append(value)
+            cursor = NSMaxRange(match.range)
+        }
+        output.append(source.substring(from: cursor))
+        return output as String
     }
 }

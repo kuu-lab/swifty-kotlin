@@ -1,3 +1,5 @@
+import RuntimeABI
+
 private let runtimeCollectionSizeInterfaceTypeID = runtimeStableNominalTypeID(
     fqName: "kotlin.collections.Collection"
 )
@@ -20,25 +22,25 @@ private let runtimeSourceMapEntryInterfaceTypeID = runtimeStableNominalTypeID(
 // top-level extensions in Collections.kt) removed the two synthetic
 // Collection.random/randomOrNull member registrations that previously
 // contributed 2 more vtable slots here, so this dropped from 6 to 4.
-private let runtimeCollectionSizeGetterSlot = 4
-private let runtimeSetSizeGetterSlot = 3
-private let runtimeCollectionIsEmptyMethodSlot = 0
-private let runtimeListIteratorAtMethodSlot = 1
-private let runtimeListSubListMethodSlot = 2
-private let runtimeListIndexOfMethodSlot = 6
-private let runtimeListLastIndexOfMethodSlot = 7
-private let runtimeMutableListSubListMethodSlot = 0
-private let runtimeMutableListSetMethodSlot = 1
+private let runtimeCollectionSizeGetterSlot = RuntimeCollectionInterfaceSlots.Collection.size
+private let runtimeSetSizeGetterSlot = RuntimeCollectionInterfaceSlots.Set.size
+private let runtimeCollectionIsEmptyMethodSlot = RuntimeCollectionInterfaceSlots.Collection.isEmpty
+private let runtimeListIteratorAtMethodSlot = RuntimeCollectionInterfaceSlots.List.listIteratorAt
+private let runtimeListSubListMethodSlot = RuntimeCollectionInterfaceSlots.List.subList
+private let runtimeListIndexOfMethodSlot = RuntimeCollectionInterfaceSlots.List.indexOf
+private let runtimeListLastIndexOfMethodSlot = RuntimeCollectionInterfaceSlots.List.lastIndexOf
+private let runtimeMutableListSubListMethodSlot = RuntimeCollectionInterfaceSlots.MutableList.subList
+private let runtimeMutableListSetMethodSlot = RuntimeCollectionInterfaceSlots.MutableList.set
 // Map's own methods are isEmpty/get/containsKey/containsValue (slots 0-3).
 // Its properties follow, ordered alphabetically: entries, keys, size, values.
-let runtimeMapEntriesGetterSlot = 4
-private let runtimeMapKeysGetterSlot = 5
-private let runtimeMapSizeGetterSlot = 6
-private let runtimeMapValuesGetterSlot = 7
-private let runtimeMapIsEmptyMethodSlot = 0
-private let runtimeMapGetMethodSlot = 1
-private let runtimeMapContainsKeyMethodSlot = 2
-private let runtimeMapContainsValueMethodSlot = 3
+let runtimeMapEntriesGetterSlot = RuntimeCollectionInterfaceSlots.Map.entries
+private let runtimeMapKeysGetterSlot = RuntimeCollectionInterfaceSlots.Map.keys
+private let runtimeMapSizeGetterSlot = RuntimeCollectionInterfaceSlots.Map.size
+private let runtimeMapValuesGetterSlot = RuntimeCollectionInterfaceSlots.Map.values
+private let runtimeMapIsEmptyMethodSlot = RuntimeCollectionInterfaceSlots.Map.isEmpty
+private let runtimeMapGetMethodSlot = RuntimeCollectionInterfaceSlots.Map.get
+private let runtimeMapContainsKeyMethodSlot = RuntimeCollectionInterfaceSlots.Map.containsKey
+private let runtimeMapContainsValueMethodSlot = RuntimeCollectionInterfaceSlots.Map.containsValue
 private let runtimeListGetInterfaceTypeID = runtimeStableNominalTypeID(
     fqName: "kotlin.collections.List"
 )
@@ -58,10 +60,10 @@ private let runtimeMutableMapInterfaceTypeID = runtimeStableNominalTypeID(
 )
 // MutableMap's own method slots are `put`/`putAll`/`remove`/`clear` in vtable
 // order. Inherited Map members dispatch through the Map itable instead.
-private let runtimeMutableMapPutMethodSlot = 0
-private let runtimeMutableMapPutAllMethodSlot = 1
-private let runtimeMutableMapRemoveMethodSlot = 2
-private let runtimeMutableMapClearMethodSlot = 3
+private let runtimeMutableMapPutMethodSlot = RuntimeCollectionInterfaceSlots.MutableMap.put
+private let runtimeMutableMapPutAllMethodSlot = RuntimeCollectionInterfaceSlots.MutableMap.putAll
+private let runtimeMutableMapRemoveMethodSlot = RuntimeCollectionInterfaceSlots.MutableMap.remove
+private let runtimeMutableMapClearMethodSlot = RuntimeCollectionInterfaceSlots.MutableMap.clear
 
 @inline(__always)
 func runtimeSourceCollectionSize(_ rawValue: Int) -> Int? {
@@ -135,7 +137,7 @@ func runtimeSourceListGet(
     _ index: Int,
     outThrown: UnsafeMutablePointer<Int>?
 ) -> Int? {
-    let fnPtr = kk_itable_lookup_dynamic(rawValue, Int(runtimeListGetInterfaceTypeID), 0)
+    let fnPtr = kk_itable_lookup_dynamic(rawValue, Int(runtimeListGetInterfaceTypeID), RuntimeCollectionInterfaceSlots.List.get)
     guard fnPtr != 0 else { return nil }
     let fn = unsafeBitCast(
         fnPtr,
@@ -243,7 +245,7 @@ func runtimeSourceMutableCollectionAdd(
     let fnPtr = kk_itable_lookup_dynamic(
         rawValue,
         Int(runtimeMutableCollectionInterfaceTypeID),
-        0
+        RuntimeCollectionInterfaceSlots.MutableCollection.add
     )
     guard fnPtr != 0 else { return nil }
     let fn = unsafeBitCast(
@@ -268,7 +270,7 @@ func runtimeSourceMutableSetAdd(
     _ element: Int,
     outThrown: UnsafeMutablePointer<Int>?
 ) -> Int? {
-    let fnPtr = kk_itable_lookup_dynamic(rawValue, Int(runtimeMutableSetInterfaceTypeID), 0)
+    let fnPtr = kk_itable_lookup_dynamic(rawValue, Int(runtimeMutableSetInterfaceTypeID), RuntimeCollectionInterfaceSlots.MutableSet.add)
     guard fnPtr != 0 else { return nil }
     let fn = unsafeBitCast(
         fnPtr,
@@ -618,11 +620,11 @@ func runtimeSourceMapEntryValues(_ rawValue: Int) -> (key: Int, value: Int)? {
     guard let pointer = UnsafeMutableRawPointer(bitPattern: rawValue),
           runtimeIsObjectPointer(pointer), tryCast(pointer, to: RuntimeObjectBox.self) != nil,
           let key = runtimeSourceInterfaceCall0(
-            rawValue, interfaceTypeID: runtimeSourceMapEntryInterfaceTypeID, methodSlot: 0,
+            rawValue, interfaceTypeID: runtimeSourceMapEntryInterfaceTypeID, methodSlot: RuntimeCollectionInterfaceSlots.MapEntry.key,
             context: "Map.Entry.key dispatch"
           ),
           let value = runtimeSourceInterfaceCall0(
-            rawValue, interfaceTypeID: runtimeSourceMapEntryInterfaceTypeID, methodSlot: 1,
+            rawValue, interfaceTypeID: runtimeSourceMapEntryInterfaceTypeID, methodSlot: RuntimeCollectionInterfaceSlots.MapEntry.value,
             context: "Map.Entry.value dispatch"
           ) else { return nil }
     return (key, value)

@@ -70,7 +70,7 @@ public fun String.toCharArray(
 ): CharArray {
     if (startIndex < 0 || endIndex > this.length) throw IndexOutOfBoundsException()
     if (startIndex > endIndex) throw IllegalArgumentException()
-    if (destinationOffset < 0 || destinationOffset + (endIndex - startIndex) > destination.size) {
+    if (destinationOffset < 0 || destinationOffset > destination.size - (endIndex - startIndex)) {
         throw IndexOutOfBoundsException()
     }
     var index = startIndex

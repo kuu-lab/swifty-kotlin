@@ -53,6 +53,7 @@ extension NativeEmitter {
         var gcRootFrameActive = false
         var stackTraceFrameEntered = false
         var gcFrameStackTraceArguments: [LLVMCAPIBindings.LLVMValueRef]?
+        var stackTraceLocationCache: NativeStackTraceLocationCache?
         var stackTraceLastFileName: String?
         var stackTraceLastLine: Int?
         var gcTypeRootEligibility: [TypeID?: Bool] = [:]
@@ -114,6 +115,7 @@ extension NativeEmitter {
                 sourceManager: emitter.sourceManager,
                 fileFacadeNamesByFileID: emitter.fileFacadeNamesByFileID
             )
+            self.stackTraceLocationCache = emitter.sourceManager.map(NativeStackTraceLocationCache.init(sourceManager:))
             self.stackTraceLastFileName = stackTraceMetadata.initialFileName
             self.stackTraceLastLine = stackTraceMetadata.initialLine
             self.maxKIRArgumentCountByExternalCallee = NativeEmitter.maxKIRArgumentCountByExternalCallee(

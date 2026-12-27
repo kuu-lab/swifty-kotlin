@@ -90,10 +90,28 @@ private fun caseArrayIsEmptyPreservesSafeCallsCallableReferencesAndReceiverEvalu
 }
 
 fun main() {
+    caseOfficialCharProgressionIterator()
     println("[array_is_empty_preserves_safe_calls_callable_references_and_receiver_evaluation]")
     caseArrayIsEmptyPreservesSafeCallsCallableReferencesAndReceiverEvaluation()
     println("[bit_intrinsic_side_effects]")
     caseBitIntrinsicSideEffects()
     println("[range_average_official_stdlib]")
     caseRangeAverageOfficialStdlib()
+}
+
+private fun caseOfficialCharProgressionIterator() {
+    val progression: CharProgression = CharRange('a', 'd')
+    val iterator: kotlin.collections.CharIterator = progression.iterator()
+    println(iterator.nextChar())
+    println(iterator.next())
+    val read = iterator::next
+    println(read())
+    println(read.call())
+    println(ProgressionCaseLetters().read())
+}
+
+private class ProgressionCaseLetters : kotlin.collections.CharIterator() {
+    override fun hasNext(): Boolean = true
+    override fun nextChar(): Char = 'x'
+    fun read(): Char = super.next()
 }

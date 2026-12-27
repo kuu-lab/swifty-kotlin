@@ -1,5 +1,6 @@
 import ParserProofs.GeneratedEnumCodes
 import ParserProofs.SemaObjectsVisibility
+import ParserProofs.Runtime.DescriptionTransport
 
 set_option warningAsError true
 
@@ -399,11 +400,24 @@ end ParserProofs.Runtime.OptInFirstDiagnostics
 
 namespace ParserProofs.Runtime.OptInMarkerNames
 
--- Swift passes normalized arguments separated by ';'. Captures contain only ASCII
--- identifier characters and dots, so newline separates the output names.
-@[export kswiftk_lean_opt_in_marker_names]
-def run (text : String) : String :=
-  "\n".intercalate (ParserProofs.OptInMarkerNames.markerNames text).toList
+structure Input where
+  bytes : ByteArray
+
+structure Result where
+  valid : Bool
+  byteCount : UInt64
+  packedBytes : Array UInt64
+
+-- Swift supplies valid UTF-8. Captured names contain only ASCII identifier
+-- characters and dots, so newline separates the output names.
+-- @describe word ParserProofs.Runtime.OptInMarkerNames.run
+def run (input : Input) : Result :=
+  match String.fromUTF8? input.bytes with
+  | none => ⟨false, 0, #[]⟩
+  | some text =>
+    let names := ("\n".intercalate (ParserProofs.OptInMarkerNames.markerNames text).toList).toUTF8
+    if names.size > input.bytes.size then ⟨false, 0, #[]⟩
+    else ⟨true, names.size.toUInt64, DescriptionTransport.appendPacked #[] names⟩
 
 end ParserProofs.Runtime.OptInMarkerNames
 

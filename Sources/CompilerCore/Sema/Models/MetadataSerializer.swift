@@ -319,11 +319,16 @@ final class IndexedMetadataFile {
         let right = entries[$1].fqName
         return left == right ? $0 < $1 : left < right
     }
-    private lazy var entriesSortedByShortName = entries.indices.sorted {
-        let left = Self.shortName(entries[$0].fqName)
-        let right = Self.shortName(entries[$1].fqName)
-        return left == right ? $0 < $1 : left < right
-    }
+    private lazy var entriesSortedByShortName: [Int] = {
+        // Extract each suffix once, rather than traversing the qualified name
+        // for both operands of every sort comparison.
+        let names = entries.map { Self.shortName($0.fqName) }
+        return names.indices.sorted {
+            let left = names[$0]
+            let right = names[$1]
+            return left == right ? $0 < $1 : left < right
+        }
+    }()
     private lazy var entriesSortedByReceiverOwner = entries.indices.filter {
         entries[$0].compactRecord?.receiverOwnerFQName?.isEmpty == false
     }.sorted {

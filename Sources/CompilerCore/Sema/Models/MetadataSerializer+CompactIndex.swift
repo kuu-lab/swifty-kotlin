@@ -96,6 +96,34 @@ enum CompactMetadataIndex {
         CompactIndexScalarCodec.append(value, to: &data)
     }
 
+    // Match the legacy join/split semantics without constructing the joined
+    // text. Printable ASCII and tabs cannot contain a newline. Any other
+    // control or non-ASCII byte takes the original Character-based splitter,
+    // including CRLF, Unicode line separators, and empty fragments.
+    static func bodyLines(from legacyLines: [String]) -> [Substring] {
+        var result: [Substring] = []
+        result.reserveCapacity(max(0, legacyLines.count - 1))
+        for line in legacyLines.dropFirst() {
+            if line.utf8.contains(where: { $0 >= 0x7f || ($0 < 0x20 && $0 != 0x09) }) {
+                result.append(contentsOf: line.split(whereSeparator: \.isNewline))
+            } else if !line.isEmpty {
+                result.append(line[...])
+            }
+        }
+        return result
+    }
+
+    static func appendBodyLine(_ line: Substring, to body: inout Data) -> (offset: Int, length: Int) {
+        let offset = body.count
+        let appended = line.utf8.withContiguousStorageIfAvailable { bytes -> Bool in
+            if let base = bytes.baseAddress { body.append(base, count: bytes.count) }
+            return true
+        } ?? false
+        if !appended { body.append(Data(line.utf8)) }
+        body.append(0x0a)
+        return (offset, body.count - offset)
+    }
+
     static let recordBatchSize = 1024
     private static let parallelChunkSize = 1024
 
@@ -127,19 +155,34 @@ enum CompactMetadataIndex {
     private struct SharedBytes: @unchecked Sendable {
         let raw: UnsafeRawBufferPointer
 
-        func record(at offset: Int, bodySize: UInt64, stringCount: UInt32) -> CompactMetadataRecordDecodeInput {
-            func word(_ index: Int) -> UInt64 {
-                CompactIndexScalarCodec.integer(
-                    UInt64.self, from: raw, at: offset + index * MemoryLayout<UInt64>.size
+        func records(in range: Range<Int>, tableStart: Int, bodySize: UInt64, stringCount: UInt32) -> [CompactMetadataRecordDecodeInput] {
+            var requests: [CompactIndexScalarDecodeInput] = []
+            requests.reserveCapacity(range.count * 10)
+            for index in range {
+                let start = tableStart + index * CompactMetadataIndex.entrySize
+                for wordOffset in stride(from: start, to: start + CompactMetadataIndex.entrySize, by: MemoryLayout<UInt64>.size) {
+                    requests.append(CompactIndexScalarDecodeInput(
+                        b0: raw[wordOffset], b1: raw[wordOffset + 1],
+                        b2: raw[wordOffset + 2], b3: raw[wordOffset + 3],
+                        b4: raw[wordOffset + 4], b5: raw[wordOffset + 5],
+                        b6: raw[wordOffset + 6], b7: raw[wordOffset + 7]
+                    ))
+                }
+            }
+            guard let decoded = LeanParser.runWordBatch(requests) else {
+                preconditionFailure("Lean compact index scalar decoder is unavailable")
+            }
+            return range.indices.map { index in
+                let start = (index - range.lowerBound) * 10
+                return CompactMetadataRecordDecodeInput(
+                    word0: decoded[start].bits, word1: decoded[start + 1].bits,
+                    word2: decoded[start + 2].bits, word3: decoded[start + 3].bits,
+                    word4: decoded[start + 4].bits, word5: decoded[start + 5].bits,
+                    word6: decoded[start + 6].bits, word7: decoded[start + 7].bits,
+                    word8: decoded[start + 8].bits, word9: decoded[start + 9].bits,
+                    bodySize: bodySize, stringCount: stringCount
                 )
             }
-            return CompactMetadataRecordDecodeInput(
-                word0: word(0), word1: word(1),
-                word2: word(2), word3: word(3), word4: word(4),
-                word5: word(5), word6: word(6),
-                word7: word(7), word8: word(8),
-                word9: word(9), bodySize: bodySize, stringCount: stringCount
-            )
         }
 
         func string(_ range: Range<Int>) -> String? {
@@ -203,12 +246,10 @@ enum CompactMetadataIndex {
                 chunk.reserveCapacity(range.count)
                 for start in stride(from: range.lowerBound, to: range.upperBound, by: recordBatchSize) {
                     let end = min(start + recordBatchSize, range.upperBound)
-                    let requests = (start ..< end).map { index in
-                        shared.record(
-                            at: tableStart + index * entrySize, bodySize: UInt64(bodySize),
-                            stringCount: UInt32(stringCount)
-                        )
-                    }
+                    let requests = shared.records(
+                        in: start ..< end, tableStart: tableStart,
+                        bodySize: UInt64(bodySize), stringCount: UInt32(stringCount)
+                    )
                     guard let rows = LeanParser.runWordBatch(requests) else { return nil }
                     for row in rows {
                         guard row.valid, !strings[Int(row.fqName)].isEmpty else { return nil }
@@ -245,12 +286,33 @@ enum CompactMetadataIndex {
 }
 
 extension MetadataEncoder {
+    // Reservations are hints for producer-owned buffers, not format limits.
+    // Bound the optional eager allocation and retain the existing append path
+    // for larger outputs or any arithmetic that would overflow.
+    static let compactAssemblyReservationLimit = 64 * 1024 * 1024
+
+    static func compactAssemblyCapacity(_ lengths: [Int]) -> Int? {
+        var total = 0
+        for length in lengths {
+            guard length >= 0, length <= compactAssemblyReservationLimit - total else {
+                return nil
+            }
+            total += length
+        }
+        return total
+    }
+
     package func serializeCompactIndexed(_ records: [MetadataRecord]) -> Data {
-        let lines = serialize(records).split(whereSeparator: \.isNewline).dropFirst()
+        let lines = CompactMetadataIndex.bodyLines(from: serializedMetadataLines(records))
         let rows = zip(records, lines)
         let strings = LeanParser.compactMetadataStrings(rows.lazy.flatMap { Self.compactStringFields($0.0) })
         var body = Data()
+        body.reserveCapacity(lines.reduce(0) { $0 + $1.utf8.count + 1 })
         var table = Data()
+        let rowCount = min(records.count, lines.count)
+        if rowCount <= Self.compactAssemblyReservationLimit / CompactMetadataIndex.entrySize {
+            table.reserveCapacity(rowCount * CompactMetadataIndex.entrySize)
+        }
         var stringIndexOffset = 0
         var requests: [CompactMetadataRecordEncodeInput] = []
         requests.reserveCapacity(min(records.count, CompactMetadataIndex.recordBatchSize))
@@ -279,11 +341,11 @@ extension MetadataEncoder {
             if record.modality == .open { flags |= 1 << 16 }
             if record.modality == .abstract { flags |= 2 << 16 }
             let setterVisibility = property ? record.propertySetterVisibility : nil
-            let bodyLine = Data((line + "\n").utf8)
+            let bodyRange = CompactMetadataIndex.appendBodyLine(line, to: &body)
             let ids = strings.indices[stringIndexOffset ..< stringIndexOffset + 12].map(UInt64.init)
             stringIndexOffset += 12
             requests.append(CompactMetadataRecordEncodeInput(
-                offset: UInt64(body.count), length: UInt64(bodyLine.count),
+                offset: UInt64(bodyRange.offset), length: UInt64(bodyRange.length),
                 arity: UInt32(callable ? record.arity : 0), flags: flags,
                 kind: UInt32(CompactMetadataIndex.kinds.firstIndex(of: record.kind)!),
                 visibility: UInt32(CompactMetadataIndex.visibilities.firstIndex(of: record.visibility)!),
@@ -297,7 +359,6 @@ extension MetadataEncoder {
                 CompactMetadataIndex.appendRecords(requests, to: &table)
                 requests.removeAll(keepingCapacity: true)
             }
-            body.append(bodyLine)
         }
         CompactMetadataIndex.appendRecords(requests, to: &table)
         var result = CompactMetadataIndex.magic
@@ -305,6 +366,11 @@ extension MetadataEncoder {
         CompactMetadataIndex.append(strings.entryCount, to: &result)
         CompactMetadataIndex.append(UInt32(strings.table.count), to: &result)
         CompactMetadataIndex.append(UInt32(CompactMetadataIndex.entrySize), to: &result)
+        if let capacity = Self.compactAssemblyCapacity([
+            result.count, strings.table.count, table.count, body.count,
+        ]) {
+            result.reserveCapacity(capacity)
+        }
         result.append(strings.table)
         result.append(table)
         result.append(body)

@@ -1,7 +1,6 @@
-import ParserProofs.Runtime.WasmSymbolResolutionRuntime
-import ParserProofs.Runtime.WasmPrimitiveOps
+import ParserProofs.Runtime.WasmCallToSymbol
 import ParserProofs.Runtime.WasmSectionsRuntime
-import ParserProofs.WasmRuntimeShimPlanning
+import BackendProofs.WasmRuntimeShimPlanning
 import ParserProofs.Runtime.WasmLoweringRuntime
 
 section
@@ -39,15 +38,27 @@ namespace ParserProofs.Tests.WasmSectionDataInput
 
 open ParserProofs.Runtime.WasmCodeDataSectionsFFI
 
--- Two pairs: signed offset -1 and two bytes; offset 3 and empty payload.
--- This covers the first and final pair, offset bit reinterpretation, and order.
-#guard (encode 11 #[0xffffffffffffffff, 2, 3, 0] ⟨#[0xaa, 0xbb]⟩).map ByteArray.data ==
-  some #[2, 0, 0x41, 0x7f, 0x0b, 2, 0xaa, 0xbb, 0, 0x41, 3, 0x0b, 0]
+-- Two pairs: signed offset -1 and two payload bytes; offset 3 and empty.
+-- Frame-only transport must retain the exact signed LEB encoding and order.
+#guard
+  let plan := run ⟨#[0xffffffffffffffff, 2, 3, 0], 11, 2⟩
+  plan.valid && plan.frames == #[0x2010000, 0x20b7f4100050002, 0xb034100050000]
 
-#guard (encode 11 #[] ByteArray.empty).map ByteArray.data == some #[]
-#guard (encode 11 #[0] ByteArray.empty).isNone
-#guard (encode 11 #[0, 2] ⟨#[0xaa]⟩).isNone
-#guard (encode 11 #[0, 0] ⟨#[0xaa]⟩).isNone
+#guard (run ⟨#[], 11, 0⟩).valid && (run ⟨#[], 11, 0⟩).frames.isEmpty
+#guard !(run ⟨#[0], 11, 0⟩).valid
+#guard !(run ⟨#[0, 2], 11, 1⟩).valid
+#guard !(run ⟨#[0, 0], 11, 1⟩).valid
+
+-- Missing body emits a complete default frame; present-empty emits only
+-- the zero length. Neither consumes a payload byte.
+#guard
+  let plan := run ⟨#[0xffffffffffffffff, 0, 2], 10, 2⟩
+  plan.valid && plan.frames == #[0x3010000, 0xb0002030000, 0x10000, 0x2010002]
+#guard !(run ⟨#[2], 10, 1⟩).valid
+#guard !(run ⟨#[1], 10, 2⟩).valid
+#guard
+  let plan := run ⟨#[65536], 10, 65536⟩
+  plan.valid && plan.frames == #[0x1010000, 0xffffffffffffffff, 65536, 3, 0x80, 0x80, 4]
 
 end ParserProofs.Tests.WasmSectionDataInput
 

@@ -65,29 +65,18 @@ extension CollectionLiteralConstructionLoweringPass {
             }
 
             switch decision.action {
-            case .arrayBridge:
+            case .arrayBridge, .listBridge:
                 guard let receiverID else {
-                    preconditionFailure("Lean selected the array sequence bridge without a receiver")
-                }
-                loweredBody.append(.call(
-                    callee: lookup.kkArrayAsSequenceName,
-                    arguments: [receiverID],
-                    result: result,
-                    canThrow: false
-                ))
-                if decision.trackSequenceResult {
-                    guard let result else {
-                        preconditionFailure("Lean selected sequence result tracking without a result")
+                    if decision.action == .arrayBridge {
+                        preconditionFailure("Lean selected the array sequence bridge without a receiver")
                     }
-                    state.sequenceExprIDs.insert(result.rawValue)
-                }
-                return true
-            case .listBridge:
-                guard let receiverID else {
                     preconditionFailure("Lean selected the list sequence bridge without a receiver")
                 }
+                let bridgeCallee = decision.action == .arrayBridge
+                    ? lookup.kkArrayAsSequenceName
+                    : lookup.kkListAsSequenceName
                 loweredBody.append(.call(
-                    callee: lookup.kkListAsSequenceName,
+                    callee: bridgeCallee,
                     arguments: [receiverID],
                     result: result,
                     canThrow: false
@@ -126,10 +115,20 @@ extension CollectionLiteralConstructionLoweringPass {
             interner: ctx.interner
         )
         let sequencePlusMinusName = sequenceDeclName ?? callee
-        let isSequencePlusMinusCall = sequencePlusMinusName == lookup.plusMemberName
-            || sequencePlusMinusName == lookup.plusElementName
-            || sequencePlusMinusName == lookup.minusMemberName
-            || sequencePlusMinusName == lookup.minusElementName
+        let sequencePlusMinusOperation: LeanSequencePlusMinusRewritePlanner.Operation?
+        if sequencePlusMinusName == lookup.plusMemberName {
+            sequencePlusMinusOperation = .plus
+        } else if sequencePlusMinusName == lookup.plusElementName {
+            sequencePlusMinusOperation = .plusElement
+        } else if sequencePlusMinusName == lookup.minusMemberName {
+            sequencePlusMinusOperation = .minus
+        } else if sequencePlusMinusName == lookup.minusElementName {
+            sequencePlusMinusOperation = .minusElement
+        } else {
+            sequencePlusMinusOperation = nil
+        }
+
+        let isSequencePlusMinusCall = sequencePlusMinusOperation != nil
 
     if callee == lookup.kkListAsSequenceName || callee == lookup.kkArrayAsSequenceName
         || callee == lookup.kkSequenceMapName || callee == lookup.kkSequenceFilterName
@@ -147,30 +146,15 @@ extension CollectionLiteralConstructionLoweringPass {
         return true
     }
 
-    let symbolOperation: LeanSequencePipelineRewritePlanner.Operation?
-    if sequenceDeclName == lookup.takeName {
-        symbolOperation = .take
-    } else if sequenceDeclName == lookup.dropName {
-        symbolOperation = .drop
-    } else if sequenceDeclName == lookup.takeWhileName {
-        symbolOperation = .takeWhile
-    } else if sequenceDeclName == lookup.dropWhileName {
-        symbolOperation = .dropWhile
-    } else {
-        symbolOperation = nil
+    func limitOperation(_ name: InternedString?) -> LeanSequencePipelineRewritePlanner.Operation? {
+        if name == lookup.takeName { return .take }
+        if name == lookup.dropName { return .drop }
+        if name == lookup.takeWhileName { return .takeWhile }
+        if name == lookup.dropWhileName { return .dropWhile }
+        return nil
     }
-    let calleeOperation: LeanSequencePipelineRewritePlanner.Operation?
-    if callee == lookup.takeName {
-        calleeOperation = .take
-    } else if callee == lookup.dropName {
-        calleeOperation = .drop
-    } else if callee == lookup.takeWhileName {
-        calleeOperation = .takeWhile
-    } else if callee == lookup.dropWhileName {
-        calleeOperation = .dropWhile
-    } else {
-        calleeOperation = nil
-    }
+    let symbolOperation = limitOperation(sequenceDeclName)
+    let calleeOperation = limitOperation(callee)
     let isSequenceLimitCandidate = symbolOperation != nil || (symbol == nil && calleeOperation != nil)
     let receiverID = arguments.first
     let limitPlan: LeanSequencePipelineRewritePlanner.Plan?
@@ -377,19 +361,6 @@ extension CollectionLiteralConstructionLoweringPass {
         }
     }
 
-    let sequencePlusMinusOperation: LeanSequencePlusMinusRewritePlanner.Operation?
-    if sequencePlusMinusName == lookup.plusMemberName {
-        sequencePlusMinusOperation = .plus
-    } else if sequencePlusMinusName == lookup.plusElementName {
-        sequencePlusMinusOperation = .plusElement
-    } else if sequencePlusMinusName == lookup.minusMemberName {
-        sequencePlusMinusOperation = .minus
-    } else if sequencePlusMinusName == lookup.minusElementName {
-        sequencePlusMinusOperation = .minusElement
-    } else {
-        sequencePlusMinusOperation = nil
-    }
-
     if let operation = sequencePlusMinusOperation, arguments.count == 2 {
         let receiverID = arguments[0]
         let argumentID = arguments[1]
@@ -401,7 +372,18 @@ extension CollectionLiteralConstructionLoweringPass {
             state: &state
         )
         let argument: LeanSequencePlusMinusRewritePlanner.Argument
-        if state.sequenceExprIDs.contains(argumentID.rawValue)
+        // A resolved `Sequence<T>.plus(element: T)` appends one value,
+        // even when T itself is a collection. Its declared (unsubstituted)
+        // parameter shape takes precedence over runtime argument tracking.
+        if case .plus = operation,
+           let symbol, let sema = ctx.sema,
+           sema.symbols.isSourceBackedSymbol(symbol),
+           sema.symbols.symbol(symbol)?.fqName == [ctx.interner.intern("kotlin"), ctx.interner.intern("sequences"), lookup.plusMemberName],
+           let signature = sema.symbols.functionSignature(for: symbol),
+           signature.parameterTypes.count == 1,
+           case .typeParam = sema.types.kind(of: signature.parameterTypes[0]) {
+            argument = .element
+        } else if state.sequenceExprIDs.contains(argumentID.rawValue)
             || state.sequenceTypeExprIDs.contains(argumentID.rawValue) {
             argument = .sequence
         } else if state.listExprIDs.contains(argumentID.rawValue) {
@@ -432,23 +414,12 @@ extension CollectionLiteralConstructionLoweringPass {
             return false
         case .preserveSourceCall:
             loweredBody.append(instruction)
-        case .plusCollection:
+        case .plusCollection, .plusSingleElement, .minusElement:
             emitSequencePlusMinusRewrite(
-                operation: .plus,
+                operation: plan.action == .minusElement ? .minus : .plus,
                 receiver: receiverID,
                 argument: argumentID,
-                argumentIsCollection: true,
-                result: result,
-                arena: module.arena,
-                callees: sequencePlusMinusCallees,
-                instructions: &loweredBody
-            )
-        case .plusSingleElement:
-            emitSequencePlusMinusRewrite(
-                operation: .plus,
-                receiver: receiverID,
-                argument: argumentID,
-                argumentIsCollection: false,
+                argumentIsCollection: plan.action == .plusCollection,
                 result: result,
                 arena: module.arena,
                 callees: sequencePlusMinusCallees,
@@ -461,17 +432,6 @@ extension CollectionLiteralConstructionLoweringPass {
                 result: result,
                 canThrow: false
             ))
-        case .minusElement:
-            emitSequencePlusMinusRewrite(
-                operation: .minus,
-                receiver: receiverID,
-                argument: argumentID,
-                argumentIsCollection: false,
-                result: result,
-                arena: module.arena,
-                callees: sequencePlusMinusCallees,
-                instructions: &loweredBody
-            )
         }
         if plan.tracksSequenceResult, let result {
             state.sequenceExprIDs.insert(result.rawValue)

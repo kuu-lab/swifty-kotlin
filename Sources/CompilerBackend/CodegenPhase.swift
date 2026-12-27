@@ -14,6 +14,10 @@ public final class CodegenPhase: CompilerPhase {
     init(session: LLVMBackendSession) { self.session = session }
 
     public func run(_ ctx: CompilationContext) throws {
+        if let error = NativeLibraryPartitionConfiguration.validationError(ctx.options) {
+            ctx.diagnostics.error("KSWIFTK-PIPELINE-0004", error, range: nil)
+            throw CompilerPipelineError.invalidInput(error)
+        }
         if ctx.options.emit.isJVM {
             try JVMCodegenPhase().run(ctx)
             return
@@ -140,8 +144,19 @@ public final class CodegenPhase: CompilerPhase {
             types: ctx.sema?.types,
             entrySymbol: entrySymbol,
             target: ctx.options.target,
-            diagnostics: ctx.diagnostics
+            diagnostics: ctx.diagnostics,
+            assertionsMode: ctx.options.assertionsMode
         )
+        // Keep WasmEmitter available for backend inspection, but never
+        // publish an executable containing its unresolved zero-return stubs.
+        guard result.stubbedCallees.isEmpty else {
+            ctx.diagnostics.error(
+                "KSWIFTK-WASM-0006",
+                "Cannot emit a Wasm executable with unresolved runtime callees; see KSWIFTK-WASM-0001.",
+                range: nil
+            )
+            throw CompilerPipelineError.outputUnavailable
+        }
         try Data(result.bytes).write(to: URL(fileURLWithPath: outputPath), options: .atomic)
     }
 
@@ -189,21 +204,6 @@ public final class CodegenPhase: CompilerPhase {
         if bitcodePath != nil {
             try fm.createDirectory(atPath: outputDir + "/bitcode", withIntermediateDirectories: true)
         }
-        // Bundled stdlib functions appear in every source-backed compilation unit. Use
-        // linkonce_odr there so the linker can deduplicate them. A stdlib artifact is the
-        // provider of those symbols, however; keeping its definitions externally visible
-        // prevents an O2 global-DCE pass from removing entry points that only consumers call.
-        let bundledFileIDs = Set(ctx.sourceManager.fileIDs()
-            .filter { ctx.sourceManager.origin(of: $0)?.isBundledStdlib == true }
-            .map(\.rawValue))
-        let bundledSymbolIDs: Set<SymbolID> = ctx.sema.map { sema in
-            Set(sema.symbols.allSymbols()
-                .filter { sym in
-                    guard let declSite = sym.declSite else { return false }
-                    return bundledFileIDs.contains(declSite.start.file.rawValue)
-                }
-                .map(\.id))
-        } ?? []
         let relativeObjectPaths: [String]
         if ctx.options.target.isWasm {
             // On wasm the artifact's .o is never linked (`LinkPhase` bypasses
@@ -222,7 +222,13 @@ public final class CodegenPhase: CompilerPhase {
                 fileFacadeNamesByFileID: fileFacadeNamesByFileID,
                 reflectionMetadataRecords: reflectionMetadataRecords,
                 reflectionMetadataSymbolPrefix: reflectionMetadataSymbolPrefix,
-                linkOnceODRSymbols: ctx.options.stdlibOnly ? [] : bundledSymbolIDs,
+                linkOnceODRSymbols: Self.libraryLinkOnceODRSymbols(
+                    stdlibOnly: ctx.options.stdlibOnly,
+                    sourceManager: ctx.sourceManager,
+                    symbols: ctx.sema?.symbols
+                ),
+                serialPartitions: NativeLibraryPartitionConfiguration.isEnabled(ctx.options),
+                reportPartitionPlan: ctx.options.frontendFlags.contains("report-native-partition-plan"),
                 bitcodeOutputPath: bitcodePath
             )
             ctx.storeGeneratedObjectPath(outputDir + "/" + (relativeObjectPaths.first ?? "objects/\(ctx.options.moduleName)_0.o"))
@@ -263,7 +269,7 @@ public final class CodegenPhase: CompilerPhase {
             manifestDict["bundledMemberIndex"] = "bundled-members.bin"
             manifestDict["precomputedSyntheticStubs"] = true
         }
-        if let topLevelInitializer = module.arena.declarations.compactMap({ declaration -> KIRFunction? in
+        if let topLevelInitializer = module.arena.declarations.lazy.compactMap({ declaration -> KIRFunction? in
             guard case let .function(function) = declaration,
                   ctx.interner.resolve(function.name).hasPrefix("__kk_library_top_level_init_")
             else { return nil }
@@ -275,7 +281,6 @@ public final class CodegenPhase: CompilerPhase {
         let manifestData = try JSONSerialization.data(withJSONObject: manifestDict, options: [.sortedKeys, .prettyPrinted])
         var manifestString = String(data: manifestData, encoding: .utf8) ?? ""
         manifestString = manifestString.replacingOccurrences(of: "\" : \"", with: "\": \"")
-        try manifestString.write(to: URL(fileURLWithPath: manifestPath), atomically: true, encoding: .utf8)
 
         try withSubPhaseTiming("libraryMetadata", timer: ctx.phaseTimer) {
             let metadata = makeMetadata(ctx: ctx, module: module, functionLinkInfo: functionLinkInfo)
@@ -287,6 +292,32 @@ public final class CodegenPhase: CompilerPhase {
                 )
             }
         }
+        // The manifest is the publication boundary: a failed body or metadata
+        // write leaves this newly created output directory undiscoverable as a
+        // valid library. Publish it atomically only after every payload exists.
+        try manifestString.write(to: URL(fileURLWithPath: manifestPath), atomically: true, encoding: .utf8)
+    }
+
+    // Bundled stdlib functions appear in every source-backed compilation unit.
+    // Use linkonce_odr there so the linker can deduplicate them. The stdlib
+    // artifact itself provides those symbols, so its definitions must remain
+    // externally visible. Do not build the discarded set for that producer.
+    static func libraryLinkOnceODRSymbols(
+        stdlibOnly: Bool,
+        sourceManager: SourceManager,
+        symbols: SymbolTable?
+    ) -> Set<SymbolID> {
+        guard !stdlibOnly, let symbols else { return [] }
+        let bundledFileIDs = Set(sourceManager.fileIDs()
+            .filter { sourceManager.origin(of: $0)?.isBundledStdlib == true }
+            .map(\.rawValue))
+        return Set(symbols.allSymbols()
+            .lazy
+            .filter { sym in
+                guard let declSite = sym.declSite else { return false }
+                return bundledFileIDs.contains(declSite.start.file.rawValue)
+            }
+            .map(\.id))
     }
 
     private func makeBackend(ctx: CompilationContext) throws -> LLVMBackend {
@@ -299,6 +330,7 @@ public final class CodegenPhase: CompilerPhase {
             phaseTimer: ctx.phaseTimer,
             parallelJobs: ctx.options.codegenWorkers,
             maxInstructionsPerObjectPartition: ctx.options.codegenPartitionInstructions,
+            profileLinuxLLVMProcessLock: ctx.options.frontendFlags.contains("time-llvm-lock"),
             session: session ?? LLVMBackendSession()
         )
     }
@@ -343,6 +375,31 @@ public final class CodegenPhase: CompilerPhase {
         return info
     }
 
+    // IDs belong to this emission's interner. Unlike String equality, the
+    // interner preserves distinct UTF-16 spellings (and therefore UTF-8 bytes).
+    // Bound the memo even when emitting a very large user or Wasm library.
+    struct InlineCalleeEncodingCache {
+        private let interner: StringInterner
+        private var encodedByID: [InternedString: String] = [:]
+
+        init(interner: StringInterner) {
+            self.interner = interner
+        }
+
+        mutating func encode(_ callee: InternedString) -> String {
+            if let encoded = encodedByID[callee] {
+                return encoded
+            }
+            let encoded = Data(interner.resolve(callee).utf8).base64EncodedString()
+            // An unknown ID resolves to the empty string; do not memoize it
+            // in case the interner later assigns that ID.
+            if !encoded.isEmpty, encodedByID.count < 4096 {
+                encodedByID[callee] = encoded
+            }
+            return encoded
+        }
+    }
+
     private func emitInlineKIRArtifacts(
         module: KIRModule,
         outputDir: String,
@@ -354,6 +411,15 @@ public final class CodegenPhase: CompilerPhase {
         }
         let mangler = NameMangler()
         let functionLinkNamesBySymbol = functionLinkInfo.functionLinkNamesBySymbol
+        var calleeEncodingCache = InlineCalleeEncodingCache(interner: ctx.interner)
+        let isWasm = ctx.options.target.isWasm
+        // Keep default and Wasm writes synchronous. Opt-in Native payload
+        // batches retain canonical serial planning and at most two writers.
+        var payloadWriter: InlineKIRPayloadWriter? = !isWasm
+            && ctx.options.frontendJobs > 1
+            && ctx.options.frontendFlags.contains("inline-kir-parallel-writes")
+            ? InlineKIRPayloadWriter(directory: URL(fileURLWithPath: outputDir))
+            : nil
 
         func writeKirbin(function: KIRFunction, mangled: String) throws {
             let fileName = MetadataEncoder.inlineKIRFileName(for: mangled)
@@ -362,16 +428,16 @@ public final class CodegenPhase: CompilerPhase {
             let inlineBody = module.inlineBodiesBeforeFinallyLowering[function.symbol]
                 ?? module.inlineBodiesBeforeCoroutineLowering[function.symbol]
                 ?? function.body
-            let referencedExpressions = Set(inlineBody.flatMap(inlineReferencedExpressions))
-            let bodyLines = inlineBody.filter { instruction in
-                if case let .constValue(result, .symbolRef(_)) = instruction {
-                    return referencedExpressions.contains(result)
+            let referencedExpressions = Self.inlineReferencedExpressions(in: inlineBody)
+            let bodyLines = inlineBody.compactMap { instruction -> String? in
+                if case let .constValue(result, .symbolRef(_)) = instruction,
+                   !referencedExpressions.contains(result) {
+                    return nil
                 }
-                return true
-            }.map { instruction in
-                serializeInlineInstruction(
+                return serializeInlineInstruction(
                     instruction,
                     interner: ctx.interner,
+                    calleeEncodingCache: &calleeEncodingCache,
                     functionLinkNames: functionLinkNamesBySymbol,
                     unemittedFunctionSymbols: functionLinkInfo.unemittedFunctionSymbols,
                     parameterSymbols: parameterSymbols,
@@ -388,18 +454,27 @@ public final class CodegenPhase: CompilerPhase {
             body:
             \(bodyLines)
             """
-            try content.write(to: URL(fileURLWithPath: filePath), atomically: true, encoding: .utf8)
+            // emitLibrary recreated this directory and has not published its
+            // manifest. Each body need not create and rename a temporary file.
+            if payloadWriter != nil {
+                try payloadWriter?.append(name: fileName, content: content)
+            } else {
+                try content.write(to: URL(fileURLWithPath: filePath), atomically: false, encoding: .utf8)
+            }
         }
 
         var initBodyFunctions: [KIRFunction] = []
         var standaloneBodyFunctions: [KIRFunction] = []
         var serializedSymbols: Set<SymbolID> = []
         for decl in module.arena.declarations {
-            guard case let .function(function) = decl else {
+            // Native artifacts only serialize inline functions. Do not resolve
+            // a name for every other function in a full stdlib module.
+            guard case let .function(function) = decl,
+                  isWasm || function.isInline else {
                 continue
             }
             let functionName = ctx.interner.resolve(function.name)
-            let isInitBody = ctx.options.target.isWasm
+            let isInitBody = isWasm
                 && Self.isLibraryInitBodyName(functionName)
             // On wasm the artifact's .o is never linked, so a non-inline
             // function's body must ship as serialized KIR keyed by its link
@@ -408,7 +483,7 @@ public final class CodegenPhase: CompilerPhase {
             // abstract, and overriding members stay out: their vtable/itable
             // slots and direct calls resolve through wasm helper thunks that
             // a materialized body would displace.
-            let isStandaloneBody = ctx.options.target.isWasm
+            let isStandaloneBody = isWasm
                 && !function.isInline
                 && !function.isInlineOnly
                 && !function.isSuspend
@@ -440,21 +515,25 @@ public final class CodegenPhase: CompilerPhase {
                 continue
             }
             try writeKirbin(function: function, mangled: mangled)
-            serializedSymbols.insert(function.symbol)
-            if isInitBody {
-                initBodyFunctions.append(function)
-            }
-            if isStandaloneBody {
-                standaloneBodyFunctions.append(function)
+            if isWasm {
+                serializedSymbols.insert(function.symbol)
+                if isInitBody {
+                    initBodyFunctions.append(function)
+                }
+                if isStandaloneBody {
+                    standaloneBodyFunctions.append(function)
+                }
             }
         }
+
+        try payloadWriter?.finish()
 
         // On wasm the artifact's .o is never linked, so functions that
         // init-family or standalone bodies call (object constructors, direct
         // super implementations, top-level `val` factories) must ship too or
         // their side effects silently drop at materialization. Serialize the
         // transitive closure keyed by the callee's deterministic link name.
-        if ctx.options.target.isWasm {
+        if isWasm {
             var functionsBySymbol: [SymbolID: KIRFunction] = [:]
             for decl in module.arena.declarations {
                 guard case let .function(function) = decl else {
@@ -603,33 +682,43 @@ public final class CodegenPhase: CompilerPhase {
     }
 
 
-    private func inlineReferencedExpressions(_ instruction: KIRInstruction) -> [KIRExprID] {
-        switch instruction {
-        case let .jumpIfEqual(lhs, rhs, _), let .returnIfEqual(lhs, rhs), let .binary(_, lhs, rhs, _):
-            [lhs, rhs]
-        case let .unary(_, operand, _), let .nullAssert(operand, _):
-            [operand]
-        case let .call(_, _, arguments, _, _, _, _, _):
-            arguments
-        case let .virtualCall(_, _, receiver, arguments, _, _, _, _):
-            [receiver] + arguments
-        case let .copy(from, to):
-            [from, to]
-        case let .jumpIfNotNull(value, _), let .storeGlobal(value, _),
-             let .rethrow(value), let .returnValue(value), let .resumeNonLocalReturn(value):
-            [value]
-        case let .nonLocalReturn(value, _):
-            value.map { [$0] } ?? []
-        case .nop, .beginBlock, .endBlock, .label, .jump, .constValue, .loadGlobal, .returnUnit,
-             .beginNonLocalReturnScope, .endNonLocalReturnScope, .beginFinallyCleanup, .endFinallyCleanup,
-             .beginFinallyGuard, .endFinallyGuard:
-            []
+    // Collect directly into the set instead of creating an array of every
+    // reference and the short temporary arrays for individual instructions.
+    static func inlineReferencedExpressions(in body: [KIRInstruction]) -> Set<KIRExprID> {
+        var references: Set<KIRExprID> = []
+        for instruction in body {
+            switch instruction {
+            case let .jumpIfEqual(lhs, rhs, _), let .returnIfEqual(lhs, rhs), let .binary(_, lhs, rhs, _):
+                references.insert(lhs)
+                references.insert(rhs)
+            case let .unary(_, operand, _), let .nullAssert(operand, _):
+                references.insert(operand)
+            case let .call(_, _, arguments, _, _, _, _, _):
+                references.formUnion(arguments)
+            case let .virtualCall(_, _, receiver, arguments, _, _, _, _):
+                references.insert(receiver)
+                references.formUnion(arguments)
+            case let .copy(from, to):
+                references.insert(from)
+                references.insert(to)
+            case let .jumpIfNotNull(value, _), let .storeGlobal(value, _),
+                 let .rethrow(value), let .returnValue(value), let .resumeNonLocalReturn(value):
+                references.insert(value)
+            case let .nonLocalReturn(value, _):
+                if let value { references.insert(value) }
+            case .nop, .beginBlock, .endBlock, .label, .jump, .constValue, .loadGlobal, .returnUnit,
+                 .beginNonLocalReturnScope, .endNonLocalReturnScope, .beginFinallyCleanup, .endFinallyCleanup,
+                 .beginFinallyGuard, .endFinallyGuard:
+                break
+            }
         }
+        return references
     }
 
     private func serializeInlineInstruction(
         _ instruction: KIRInstruction,
         interner: StringInterner,
+        calleeEncodingCache: inout InlineCalleeEncodingCache,
         functionLinkNames: [SymbolID: String],
         unemittedFunctionSymbols: Set<SymbolID>,
         parameterSymbols: Set<SymbolID>,
@@ -670,6 +759,7 @@ public final class CodegenPhase: CompilerPhase {
                 result: result,
                 thrownResult: thrownResult,
                 interner: interner,
+                calleeEncodingCache: &calleeEncodingCache,
                 functionLinkNames: functionLinkNames,
                 symbols: symbols
             )
@@ -686,6 +776,7 @@ public final class CodegenPhase: CompilerPhase {
                 result: result,
                 thrownResult: thrownResult,
                 interner: interner,
+                calleeEncodingCache: &calleeEncodingCache,
                 functionLinkNames: functionLinkNames,
                 symbols: symbols
             )
@@ -750,6 +841,7 @@ public final class CodegenPhase: CompilerPhase {
         result: KIRExprID?,
         thrownResult: KIRExprID?,
         interner: StringInterner,
+        calleeEncodingCache: inout InlineCalleeEncodingCache,
         functionLinkNames: [SymbolID: String],
         symbols: SymbolTable?
     ) -> (args: String, symbolValue: String, resultValue: String, thrownResultValue: String, calleeName: String, linkField: String, symbolFQNameField: String) {
@@ -760,7 +852,7 @@ public final class CodegenPhase: CompilerPhase {
             symbolValue: symbol.map { String($0.rawValue) } ?? "_",
             resultValue: result.map { String($0.rawValue) } ?? "_",
             thrownResultValue: thrownResult.map { String($0.rawValue) } ?? "_",
-            calleeName: base64Encode(interner.resolve(callee)),
+            calleeName: calleeEncodingCache.encode(callee),
             linkField: linkField,
             symbolFQNameField: inlineSymbolFQNameField(symbol, interner: interner, symbols: symbols)
         )

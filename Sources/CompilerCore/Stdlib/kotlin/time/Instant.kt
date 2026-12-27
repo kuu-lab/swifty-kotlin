@@ -6,13 +6,20 @@ import kotlin.internal.KsSymbolName
 //   kk_instant_is_distant_past, kk_instant_is_distant_future,
 //   kk_instant_plus_duration, kk_instant_minus_duration
 //
-// The remaining synthetic bridge stubs are registered in
-// HeaderHelpers+SyntheticInstantStubs.swift.
+// Only the compare/until bare compiler fixtures retain synthetic bridges in
+// HeaderHelpers+SyntheticInstantStubs.swift. All bundled operations below own
+// their runtime bindings through private source extensions.
 
 // KSP-1472: the runtime stores Instant values in an opaque native box. The
 // source declaration supplies the public nominal type and Companion while the
 // existing bridge extensions below expose its value operations.
 public class Instant private constructor() {
+    @KsSymbolName("kk_instant_epoch_seconds")
+    public val epochSeconds: Long
+
+    @KsSymbolName("kk_instant_nano_of_second")
+    public val nanosecondsOfSecond: Int
+
     public override fun equals(other: Any?): Boolean =
         this == other
 
@@ -24,17 +31,17 @@ public class Instant private constructor() {
     public companion object {}
 }
 
-@KsSymbolName("kk_instant_epoch_seconds")
-private external fun Instant.__kk_instant_epoch_seconds(): Long
+@KsSymbolName("kk_instant_is_distant_past")
+private external fun Instant.__kk_instant_is_distant_past(): Boolean
 
-@KsSymbolName("kk_instant_nano_of_second")
-private external fun Instant.__kk_instant_nano_of_second(): Int
+@KsSymbolName("kk_instant_is_distant_future")
+private external fun Instant.__kk_instant_is_distant_future(): Boolean
 
-public val Instant.epochSeconds: Long
-    get() = this.__kk_instant_epoch_seconds()
+@KsSymbolName("kk_instant_plus_duration")
+private external fun Instant.__kk_instant_plus_duration(duration: Duration): Instant
 
-public val Instant.nanosecondsOfSecond: Int
-    get() = this.__kk_instant_nano_of_second()
+@KsSymbolName("kk_instant_minus_duration")
+private external fun Instant.__kk_instant_minus_duration(duration: Duration): Instant
 
 public val Instant.isDistantPast: Boolean
     get() = this.__kk_instant_is_distant_past()

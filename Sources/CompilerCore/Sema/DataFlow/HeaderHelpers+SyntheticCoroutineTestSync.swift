@@ -39,14 +39,21 @@ extension DataFlowSemaPhase {
             nullability: .nonNull
         )))
         symbols.setPropertyType(testSchedulerType, for: testSchedulerSymbol)
-        registerSyntheticCoroutineConstructor(
-            ownerSymbol: testSchedulerSymbol,
-            ownerType: testSchedulerType,
-            externalLinkName: "kk_test_scheduler_new",
-            parameters: [],
-            symbols: symbols,
-            interner: interner
-        )
+        // The source constructor returns the same opaque RuntimeTestScheduler
+        // handle. TestScope's synthetic property still needs this nominal
+        // before headers are collected; bare mode also needs the old ctor.
+        let schedulerFQName = testPkg + [interner.intern("TestCoroutineScheduler")]
+        if !(context.bundledIndex.containsNominal(fqName: schedulerFQName) &&
+            context.bundledIndex.contains(owner: schedulerFQName, name: interner.intern("<init>"), arity: 0)) {
+            registerSyntheticCoroutineConstructor(
+                ownerSymbol: testSchedulerSymbol,
+                ownerType: testSchedulerType,
+                externalLinkName: "kk_test_scheduler_new",
+                parameters: [],
+                symbols: symbols,
+                interner: interner
+            )
+        }
 
         let testScopeSymbol = ensureClassSymbol(
             named: "TestScope",
@@ -71,15 +78,23 @@ extension DataFlowSemaPhase {
             symbols: symbols,
             interner: interner
         )
-        registerSyntheticObjectProperty(
-            ownerSymbol: testScopeSymbol,
-            ownerType: testScopeType,
-            name: "currentTime",
-            propertyType: types.longType,
-            externalLinkName: "kk_test_scope_current_time",
-            symbols: symbols,
-            interner: interner
-        )
+        // The actual bundled TestScope extension (including its metadata
+        // receiver key) owns currentTime. Bare compilation keeps the bridge.
+        if !context.bundledIndex.contains(
+            ownerFQName: testPkg + [interner.intern("TestScope")],
+            name: interner.intern("currentTime"),
+            arity: 0
+        ) {
+            registerSyntheticObjectProperty(
+                ownerSymbol: testScopeSymbol,
+                ownerType: testScopeType,
+                name: "currentTime",
+                propertyType: types.longType,
+                externalLinkName: "kk_test_scope_current_time",
+                symbols: symbols,
+                interner: interner
+            )
+        }
         registerSyntheticObjectProperty(
             ownerSymbol: testScopeSymbol,
             ownerType: testScopeType,

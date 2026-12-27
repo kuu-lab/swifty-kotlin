@@ -2,48 +2,6 @@ import ParserProofs.SemaReceiverExtension
 
 section
 
-/-! ## ArrayMemberFallback -/
-
-namespace ParserProofs.Tests.ArrayMemberFallback
-
-open ParserProofs
-
-example : isKnownArrayMemberTag 1 = true := rfl
-example : isKnownArrayMemberTag 11 = true := rfl
-example : isKnownArrayMemberTag 12 = false := rfl
-example : arrayMemberArityIsValid 3 0 = true := rfl
-example : arrayMemberArityIsValid 3 1 = false := rfl
-example : arrayMemberArityIsValid 3 2 = false := rfl
-example : arrayMemberArityIsValid 3 3 = false := rfl
-example : arrayMemberArityIsValid 4 2 = true := rfl
-example : arrayMemberArityIsValid 4 1 = false := rfl
-example : arrayMemberArityIsValid 5 1 = true := rfl
-example : arrayMemberArityIsValid 5 4 = true := rfl
-example : arrayMemberArityIsValid 5 5 = false := rfl
-example : arrayMemberReturnsCollection 1 = true := rfl
-example : arrayMemberReturnsCollection 4 = true := rfl
-example : arrayMemberReturnsCollection 5 = false := rfl
-example : arrayMemberResultKind 1 = 7 := rfl
-example : arrayMemberResultKind 2 = 8 := rfl
-example : arrayMemberResultKind 3 = 6 := rfl
-example : arrayMemberResultKind 7 = 1 := rfl
-example : arrayMemberResultKind 8 = 5 := rfl
-example : arrayMemberResultKind 9 = 2 := rfl
-example : arrayMemberResultKind 11 = 4 := rfl
-example : arrayMemberFallbackDecision 1 0 = ⟨1, 1, 1, 7⟩ := rfl
-example : arrayMemberFallbackDecision 3 0 = ⟨1, 1, 1, 6⟩ := rfl
-example : arrayMemberFallbackDecision 3 1 = ⟨1, 0, 1, 6⟩ := rfl
-example : arrayMemberFallbackDecision 3 2 = ⟨1, 0, 1, 6⟩ := rfl
-example : arrayMemberFallbackDecision 3 3 = ⟨1, 0, 1, 6⟩ := rfl
-example : arrayMemberFallbackDecision 8 1 = ⟨1, 1, 0, 5⟩ := rfl
-example : arrayMemberFallbackDecision 12 0 = ⟨0, 0, 0, 0⟩ := rfl
-
-end ParserProofs.Tests.ArrayMemberFallback
-
-end
-
-section
-
 /-! ## DefinitelyNullReceiverMemberProbe -/
 
 namespace ParserProofs.Tests.DefinitelyNullReceiverMemberProbe
@@ -174,65 +132,5 @@ example : lookupTypeKind (some .iterable) = none := by decide
 example : decodeReceiverKind (encodeReceiverKind .charProgression) = some .charProgression := by decide
 
 end ParserProofs.Tests.RangeSourceMemberResolution
-
-end
-
-section
-
-/-! ## SourceBackedFlatMapOverload -/
-
-set_option warningAsError true
-
-namespace ParserProofs.Tests.SourceBackedFlatMapOverload
-
-open ParserProofs
-
-def candidate (receiverIsIterable hasTransformFunction transformReturnsSequence : Bool) :
-    FlatMapCandidate := {
-  isFunction := true
-  isSourceBacked := true
-  hasSignature := true
-  parameterCount := 1
-  hasReceiver := true
-  receiverIsIterable := receiverIsIterable
-  hasTransformFunction := hasTransformFunction
-  transformReturnsSequence := transformReturnsSequence
-}
-
-def ineligibleCandidate : FlatMapCandidate := {
-  isFunction := false
-  isSourceBacked := true
-  hasSignature := true
-  parameterCount := 1
-  hasReceiver := true
-  receiverIsIterable := true
-  hasTransformFunction := true
-  transformReturnsSequence := true
-}
-
-example : selectSourceBackedFlatMapOverload .sequence true
-    [ineligibleCandidate, candidate false true false, candidate false true true] = some 2 := by
-  rfl
-
-example : selectSourceBackedFlatMapOverload .sequence true
-    [candidate false true false, candidate false true true] = some 1 := by
-  rfl
-
-example : selectSourceBackedFlatMapOverload .iterable true
-    [candidate false true true, candidate true true false, candidate true true true] = some 2 := by
-  rfl
-
-example : selectSourceBackedFlatMapOverload .sequence true
-    [candidate false false false, candidate false true false] = some 0 := by
-  rfl
-
-example : selectSourceBackedFlatMapOverload .iterable false
-    [candidate false true true, candidate true true false] = some 1 := by
-  rfl
-
-example : selectSourceBackedFlatMapOverload .sequence true [] = none := by
-  rfl
-
-end ParserProofs.Tests.SourceBackedFlatMapOverload
 
 end

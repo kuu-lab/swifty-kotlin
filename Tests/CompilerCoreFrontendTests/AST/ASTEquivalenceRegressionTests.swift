@@ -7,19 +7,6 @@ import Testing
 @Suite
 struct ASTEquivalenceRegressionTests {
 
-    private static nonisolated(unsafe) var _bundledStdlibDeclarationCount: Int?
-
-    private var bundledStdlibDeclarationCount: Int {
-        if let cached = Self._bundledStdlibDeclarationCount {
-            return cached
-        }
-        let ctx: CompilationContext = makeContextFromSource("fun __probe__() {}", includeStdlib: false)
-        try! runFrontend(ctx)
-        let count = ctx.ast!.declarationCount - 1
-        Self._bundledStdlibDeclarationCount = count
-        return count
-    }
-
     private func buildAST(from source: String) throws -> (ASTModule, CompilationContext) {
         try buildASTModule(from: source, includeStdlib: false)
     }
@@ -59,7 +46,7 @@ struct ASTEquivalenceRegressionTests {
         """
         let (ast, _) = try buildAST(from: source)
 
-        #expect(ast.declarationCount == 2 + bundledStdlibDeclarationCount, "Expected 56 top-level declarations (2 user + 54 bundled stdlib)")
+        #expect(ast.declarationCount == 2, "Expected 2 user top-level declarations with stdlib disabled")
         #expect(ast.arena.exprs.count >= 2, "Expected at least 2 expressions")
 
         for decl in ast.arena.declarations() {
@@ -85,7 +72,7 @@ struct ASTEquivalenceRegressionTests {
         """
         let (ast, _) = try buildAST(from: source)
 
-        #expect(ast.declarationCount == 2 + bundledStdlibDeclarationCount)
+        #expect(ast.declarationCount == 2)
         #expect(ast.arena.exprs.count >= 6)
 
         assertAllExprRangesValid(in: ast)
@@ -103,7 +90,7 @@ struct ASTEquivalenceRegressionTests {
         """
         let (ast, ctx) = try buildAST(from: source)
 
-        #expect(ast.declarationCount == 2 + bundledStdlibDeclarationCount)
+        #expect(ast.declarationCount == 2)
 
         let classDecls = userClassDecls(in: ast, ctx: ctx)
         #expect(classDecls.count == 1)
@@ -132,7 +119,7 @@ struct ASTEquivalenceRegressionTests {
         """
         let (ast, _) = try buildAST(from: source)
 
-        #expect(ast.declarationCount == 2 + bundledStdlibDeclarationCount)
+        #expect(ast.declarationCount == 2)
         #expect(ast.arena.exprs.count >= 8)
 
         assertAllExprRangesValid(in: ast)
@@ -157,7 +144,7 @@ struct ASTEquivalenceRegressionTests {
         """
         let (ast, _) = try buildAST(from: source)
 
-        #expect(ast.declarationCount == 3 + bundledStdlibDeclarationCount)
+        #expect(ast.declarationCount == 3)
         #expect(ast.arena.exprs.count >= 6)
 
         assertAllExprRangesValid(in: ast)
@@ -176,7 +163,7 @@ struct ASTEquivalenceRegressionTests {
         """
         let (ast, ctx) = try buildAST(from: source)
 
-        #expect(ast.declarationCount == 3 + bundledStdlibDeclarationCount)
+        #expect(ast.declarationCount == 3)
 
         let userInterfaceDecls = ast.arena.declarations().compactMap { decl -> InterfaceDecl? in
             guard case let .interfaceDecl(i) = decl else { return nil }
@@ -198,7 +185,7 @@ struct ASTEquivalenceRegressionTests {
         """
         let (ast, _) = try buildAST(from: source)
 
-        #expect(ast.declarationCount == 2 + bundledStdlibDeclarationCount)
+        #expect(ast.declarationCount == 2)
 
         assertAllExprRangesValid(in: ast)
     }
@@ -226,7 +213,7 @@ struct ASTEquivalenceRegressionTests {
         """
         let (ast, _) = try buildAST(from: source)
 
-        #expect(ast.declarationCount == 3 + bundledStdlibDeclarationCount)
+        #expect(ast.declarationCount == 3)
 
         for decl in ast.arena.declarations() {
             switch decl {

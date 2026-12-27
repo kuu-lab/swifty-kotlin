@@ -56,6 +56,119 @@ struct PrimitiveBitFunctionTypeTests {
     ]
 
     @Test
+    func charArithmeticUsesTypedPrimitiveDeclarations() throws {
+        for (name, operand, result) in [("plus", "Int", "Char"), ("minus", "Int", "Char"), ("minus", "Char", "Int")] {
+            let context = try semaContext(from: """
+            fun Char.probe(rhs: \(operand)): \(result) = \(name)(other = rhs)
+            """, includeStdlib: false)
+            let ast = try #require(context.ast)
+            let sema = try #require(context.sema)
+            let call = try #require(nameRefCallExprID(named: name, in: ast, interner: context.interner))
+            let callee = try #require(sema.bindings.callBinding(for: call)?.chosenCallee)
+            let symbol = try #require(sema.symbols.symbol(callee))
+            let signature = try #require(sema.symbols.functionSignature(for: callee))
+            #expect(symbol.fqName.map(context.interner.resolve) == ["kotlin", "Char", name])
+            #expect(symbol.flags.contains(.operatorFunction))
+            #expect(signature.parameterTypes == [operand == "Int" ? sema.types.intType : sema.types.charType])
+            #expect(signature.returnType == (result == "Int" ? sema.types.intType : sema.types.charType))
+        }
+    }
+
+    @Test(arguments: [
+        ("Byte", "Short", "Int"), ("Short", "Float", "Float"), ("Int", "Long", "Long"),
+        ("Long", "Float", "Float"), ("Float", "Double", "Double"), ("Double", "Byte", "Double"),
+    ])
+    func signedArithmeticOperatorsSelectPromotedPrimitiveMembers(receiver: String, operand: String, result: String) throws {
+        for operatorName in ["plus", "minus", "times", "div", "rem"] {
+            let context = try semaContext(from: """
+            fun \(receiver).probe(rhs: \(operand)): \(result) = \(operatorName)(other = rhs)
+            """, includeStdlib: false)
+            let ast = try #require(context.ast)
+            let sema = try #require(context.sema)
+            let call = try #require(nameRefCallExprID(named: operatorName, in: ast, interner: context.interner))
+            let callee = try #require(sema.bindings.callBinding(for: call)?.chosenCallee)
+            let symbol = try #require(sema.symbols.symbol(callee))
+            #expect(symbol.fqName.map(context.interner.resolve) == ["kotlin", receiver, operatorName])
+            #expect(symbol.flags.contains(.operatorFunction))
+            let signature = try #require(sema.symbols.functionSignature(for: callee))
+            #expect(signature.canThrow == ((operatorName == "div" || operatorName == "rem") && (result == "Int" || result == "Long")))
+        }
+    }
+
+    @Test(arguments: [
+        ("UByte", "UInt", "UInt"), ("UShort", "ULong", "ULong"),
+        ("UInt", "UShort", "UInt"), ("ULong", "UByte", "ULong"),
+        ("UByte", "Nothing", "UInt"), ("ULong", "Nothing", "ULong"),
+    ])
+    func unsignedArithmeticOperatorsSelectTypedPrimitiveMembers(receiver: String, operand: String, result: String) throws {
+        for operation in ["plus", "minus", "times", "div", "rem"] {
+            let context = try semaContext(from: """
+            fun \(receiver).probe(rhs: \(operand)): \(result) = \(operation)(other = rhs)
+            """, includeStdlib: false)
+            let ast = try #require(context.ast)
+            let sema = try #require(context.sema)
+            let call = try #require(nameRefCallExprID(named: operation, in: ast, interner: context.interner))
+            let callee = try #require(sema.bindings.callBinding(for: call)?.chosenCallee)
+            let symbol = try #require(sema.symbols.symbol(callee))
+            let signature = try #require(sema.symbols.functionSignature(for: callee))
+            let types = [
+                "UByte": sema.types.ubyteType, "UShort": sema.types.ushortType,
+                "UInt": sema.types.uintType, "ULong": sema.types.ulongType,
+            ]
+            let expectedParameter = try #require(types[operand == "Nothing" ? "UInt" : operand])
+            let expectedResult = try #require(types[result])
+            #expect(symbol.fqName.map(context.interner.resolve) == ["kotlin", receiver, operation])
+            #expect(symbol.flags.contains(.operatorFunction))
+            #expect(signature.canThrow == (operation == "div" || operation == "rem"))
+            #expect(signature.parameterTypes == [expectedParameter])
+            #expect(signature.returnType == expectedResult)
+        }
+    }
+
+    @Test(arguments: [
+        ("UByte", "UShort", "UInt", "ULong"),
+        ("Byte", "Short", "Int", "Long"),
+    ])
+    func bottomTypedArgumentUsesOrdinaryIntegerOverloadSpecificity(
+        smallest: String, narrower: String, preferred: String, widest: String
+    ) throws {
+        let context = try semaContext(from: """
+        fun choose(value: \(smallest)): \(smallest) = value
+        fun choose(value: \(narrower)): \(narrower) = value
+        fun choose(value: \(preferred)): \(preferred) = value
+        fun choose(value: \(widest)): \(widest) = value
+        fun probe(bottom: Nothing): \(preferred) = choose(value = bottom)
+        """, includeStdlib: false)
+        let ast = try #require(context.ast)
+        let sema = try #require(context.sema)
+        let call = try #require(nameRefCallExprID(named: "choose", in: ast, interner: context.interner))
+        let callee = try #require(sema.bindings.callBinding(for: call)?.chosenCallee)
+        let signature = try #require(sema.symbols.functionSignature(for: callee))
+        let expected = preferred == "Int" ? sema.types.intType : sema.types.uintType
+        #expect(signature.parameterTypes == [expected])
+    }
+
+    @Test
+    func nullableBottomUsesUnsignedSpecificityOnlyAmongApplicableOverloads() throws {
+        let context = try semaContext(from: """
+        fun choose(value: UByte?): UByte? = value
+        fun choose(value: UShort?): UShort? = value
+        fun choose(value: UInt?): UInt? = value
+        fun choose(value: ULong?): ULong? = value
+        fun nullableUInt(value: UInt?): UInt? = value
+        fun nullableUInt(value: ULong): ULong = value
+        fun nullableULong(value: UInt): UInt = value
+        fun nullableULong(value: ULong?): ULong? = value
+
+        fun typed(bottom: Nothing?): UInt? = choose(bottom)
+        fun literal(): UInt? = choose(null)
+        fun mixedNullableUInt(bottom: Nothing?): UInt? = nullableUInt(bottom)
+        fun mixedNullableULong(): ULong? = nullableULong(null)
+        """, includeStdlib: false)
+        #expect(!context.diagnostics.hasError, "Unexpected diagnostics: \(context.diagnostics.diagnostics)")
+    }
+
+    @Test
     func testLongBitFunctionsAndCompoundAssignmentsTypeCheck() throws {
         try withTemporaryFiles(contents: Self.sources) { paths in
             let ctx = makeCompilationContext(inputs: paths, includeStdlib: true)
@@ -201,6 +314,18 @@ struct PrimitiveBitFunctionTypeTests {
         let signature = try #require(sema.symbols.functionSignature(for: callee))
         #expect(signature.parameterTypes == [signature.returnType])
         #expect(signature.receiverType == signature.returnType)
+    }
+
+    @Test
+    func longBitwiseLiteralArgumentsUseOrdinaryParameterContext() throws {
+        let context = try semaContext(from: """
+        fun Long.and(other: Int): String = "scoped"
+        fun named(value: Long): Long = value.and(other = 1)
+        fun infixLiteral(value: Long): Long = value or 4294967296
+        fun safe(value: Long?): Long? = value?.xor(other = -1)
+        fun typed(value: Long, operand: Int): String = value.and(other = operand)
+        """, includeStdlib: false)
+        #expect(!context.diagnostics.hasError)
     }
 
     @Test

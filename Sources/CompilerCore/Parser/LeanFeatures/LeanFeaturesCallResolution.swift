@@ -479,40 +479,23 @@ extension LeanParser {
 }
 
 extension LeanParser {
-    private typealias MatchComposeCallbackCarriers = @convention(c) (
-        UnsafePointer<UInt8>, UnsafePointer<Int>, Int, UnsafePointer<UInt>, Int, Int
-    ) -> Int32
-
-    private static let matchComposeCallbackCarriers = featureSymbol(
-        "kswiftk_lean_parser_matches_compose_callback_carriers", as: MatchComposeCallbackCarriers.self
-    )
-
     static func matchesComposeCallbackCarriers(
         physical: [JVMValueType], logical: [JVMValueType], callbacks: Set<Int>, leadingParameterCount: Int
     ) -> Bool {
         guard physical.count == logical.count, !physical.isEmpty, !callbacks.isEmpty else { return false }
-        let match = requireLeanResult(matchComposeCallbackCarriers)
-        var bytes: [UInt8] = []
-        var offsets = [0]
+        var words = [UInt64(physical.count + logical.count)]
         for parameter in physical + logical {
             // Preserve Swift String equality for canonically equivalent descriptor spellings.
-            bytes.append(contentsOf: parameter.descriptor.precomposedStringWithCanonicalMapping.utf8)
-            offsets.append(bytes.count)
+            let bytes = parameter.descriptor.precomposedStringWithCanonicalMapping.utf8
+            words.append(UInt64(bytes.count))
+            words.append(contentsOf: bytes.lazy.map(UInt64.init))
         }
-        let indices = callbacks.map { UInt(bitPattern: $0) }
-        let result = bytes.withUnsafeBufferPointer { bytes in
-            offsets.withUnsafeBufferPointer { offsets in
-                indices.withUnsafeBufferPointer { indices in
-                    match(bytes.baseAddress!, offsets.baseAddress!, offsets.count - 1,
-                          indices.baseAddress!, indices.count, leadingParameterCount)
-                }
-            }
-        }
-        switch result {
-        case 0: return false
-        case 1: return true
-        default: preconditionFailure("Lean did not return a valid Compose callback carrier match.")
-        }
+        words.append(contentsOf: callbacks.map { UInt64(UInt(bitPattern: $0)) })
+        let result = requireLeanResult(runScan(ComposeCallbackCarriersInput(
+            words: words, leading: UInt64(UInt(bitPattern: leadingParameterCount))
+        )))
+        precondition(result.valid, "Lean did not return a valid Compose callback carrier match.")
+        return result.matched
     }
 }
 
@@ -733,6 +716,9 @@ struct LeanExtensionCallArgumentFacts {
 }
 
 extension LeanParser {
+    private static let extensionCallTypeArgumentsScalarBinding =
+        ExtensionCallTypeArgumentsScalar(resolve: resolveFeatureSymbol)
+
     static func extensionCallTypeArgumentsMatch(
         hasExplicitTypeArgs: Bool,
         isConstructor: Bool,
@@ -740,23 +726,25 @@ extension LeanParser {
         classTypeParameterCount: Int,
         explicitTypeArgCount: Int
     ) -> Bool {
-        guard let result = runWordBatch([ExtensionCallTypeArgumentsInput(
+        guard let result = extensionCallTypeArgumentsScalarBinding?.call(ExtensionCallTypeArgumentsInput(
             hasExplicitTypeArgs: hasExplicitTypeArgs,
             isConstructor: isConstructor,
             typeParameterCount: UInt64(max(typeParameterCount, 0)),
             classTypeParameterCount: UInt64(max(classTypeParameterCount, 0)),
             explicitTypeArgCount: UInt64(max(explicitTypeArgCount, 0))
-        )])?.first else {
+        )) else {
             preconditionFailure("Lean extension-call type argument checking is unavailable")
         }
         return result.accepted
     }
 
+    private static let extensionCallArgumentApplicabilityBinding = ExtensionCallArgumentApplicabilityScalar(resolve: resolveFeatureSymbol)
+
     static func extensionCallArgumentAction(
         facts: LeanExtensionCallArgumentFacts,
         stage: LeanExtensionCallOracleStage
     ) -> LeanExtensionCallArgumentAction {
-        guard let result = runWordBatch([facts.input(stage: stage)])?.first,
+        guard let result = extensionCallArgumentApplicabilityBinding?.call(facts.input(stage: stage)),
               let action = LeanExtensionCallArgumentAction(rawValue: result.action)
         else {
             preconditionFailure("Lean extension-call applicability returned an invalid action")
@@ -1632,17 +1620,24 @@ extension LeanParser {
         facts: LeanImplicitReceiverCompatFacts,
         stage: LeanImplicitReceiverCompatStage
     ) -> LeanImplicitReceiverCompatAction {
-        requireLeanResult(runWordBatch([facts.input(stage: stage)])?.first.flatMap {
+        requireLeanResult(implicitReceiverCompatScalarBinding?.call(facts.input(stage: stage)).flatMap {
             LeanImplicitReceiverCompatAction(rawValue: $0.action)
         })
     }
+
+    private static let unsafeImplicitReceiverCallBinding = UnsafeNullableImplicitReceiverCallScalar(resolve: resolveFeatureSymbol)
 
     static func unsafeImplicitReceiverCallAction(
         facts: LeanUnsafeImplicitReceiverCallFacts,
         stage: LeanUnsafeImplicitReceiverCallStage
     ) -> LeanUnsafeImplicitReceiverCallAction {
-        requireLeanResult(runWordBatch([facts.input(stage: stage)])?.first?.action)
+        requireLeanResult(unsafeImplicitReceiverCallBinding?.call(facts.input(stage: stage))?.action)
     }
+}
+
+extension LeanParser {
+    private static let implicitReceiverCompatScalarBinding =
+        ImplicitReceiverNullabilityCompatibilityScalar(resolve: resolveFeatureSymbol)
 }
 
 extension LeanParser {

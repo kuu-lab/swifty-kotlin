@@ -119,6 +119,37 @@ extension DeclTypeChecker {
         )
         guard !factoryTiers.isEmpty else { return nil }
 
+        func inferFirstGetValueTier(
+            factory: DelegateFactoryContextCandidate,
+            provideDelegate: DelegateConventionContextCandidate?,
+            receiverType: @autoclosure () -> TypeID
+        ) -> Set<TypeID>? {
+            let getValueTiers = delegateConventionCandidateTiers(
+                named: ctx.interner.intern("getValue"),
+                receiverType: receiverType(),
+                locals: locals,
+                ctx: ctx
+            )
+            for getValueTier in getValueTiers {
+                var inferredTypes: Set<TypeID> = []
+                for getValue in getValueTier {
+                    if let inferred = inferredDelegateFactoryTypeWithSetter(
+                        factory: factory,
+                        provideDelegate: provideDelegate,
+                        getValue: getValue,
+                        factoryArguments: arguments,
+                        propertySymbol: propertySymbol,
+                        valueType: valueType,
+                        isMutable: isMutable, ctx: ctx, locals: locals
+                    ) {
+                        inferredTypes.insert(inferred)
+                    }
+                }
+                if !inferredTypes.isEmpty { return inferredTypes }
+            }
+            return nil
+        }
+
         var inferredTypes: Set<TypeID> = []
         for factoryTier in factoryTiers {
             var tierInferredTypes: Set<TypeID> = []
@@ -137,31 +168,11 @@ extension DeclTypeChecker {
                 for provideDelegateTier in provideDelegateTiers {
                     var tierInferredTypes: Set<TypeID> = []
                     for provideDelegate in provideDelegateTier {
-                        let getValueTiers = delegateConventionCandidateTiers(
-                            named: ctx.interner.intern("getValue"),
-                            receiverType: provideDelegate.signature.returnType,
-                            locals: locals,
-                            ctx: ctx
-                        )
-                        for getValueTier in getValueTiers {
-                            var providerInferredTypes: Set<TypeID> = []
-                            for getValue in getValueTier {
-                                if let inferred = inferredDelegateFactoryTypeWithSetter(
-                                    factory: factory,
-                                    provideDelegate: provideDelegate,
-                                    getValue: getValue,
-                                    factoryArguments: arguments,
-                                    propertySymbol: propertySymbol,
-                                    valueType: valueType,
-                                    isMutable: isMutable, ctx: ctx, locals: locals
-                                ) {
-                                    providerInferredTypes.insert(inferred)
-                                }
-                            }
-                            if !providerInferredTypes.isEmpty {
-                                tierInferredTypes.formUnion(providerInferredTypes)
-                                break
-                            }
+                        if let providerInferredTypes = inferFirstGetValueTier(
+                            factory: factory, provideDelegate: provideDelegate,
+                            receiverType: provideDelegate.signature.returnType
+                        ) {
+                            tierInferredTypes.formUnion(providerInferredTypes)
                         }
                     }
                     if !tierInferredTypes.isEmpty {
@@ -171,31 +182,11 @@ extension DeclTypeChecker {
                 }
 
                 if factoryInferredTypes.isEmpty {
-                    let getValueTiers = delegateConventionCandidateTiers(
-                        named: ctx.interner.intern("getValue"),
-                        receiverType: factory.returnType,
-                        locals: locals,
-                        ctx: ctx
-                    )
-                    for getValueTier in getValueTiers {
-                        var tierInferredTypes: Set<TypeID> = []
-                        for getValue in getValueTier {
-                            if let inferred = inferredDelegateFactoryTypeWithSetter(
-                                factory: factory,
-                                provideDelegate: nil,
-                                getValue: getValue,
-                                factoryArguments: arguments,
-                                propertySymbol: propertySymbol,
-                                valueType: valueType,
-                                isMutable: isMutable, ctx: ctx, locals: locals
-                            ) {
-                                tierInferredTypes.insert(inferred)
-                            }
-                        }
-                        if !tierInferredTypes.isEmpty {
-                            factoryInferredTypes.formUnion(tierInferredTypes)
-                            break
-                        }
+                    if let tierInferredTypes = inferFirstGetValueTier(
+                        factory: factory, provideDelegate: nil,
+                        receiverType: factory.returnType
+                    ) {
+                        factoryInferredTypes.formUnion(tierInferredTypes)
                     }
                 }
                 tierInferredTypes.formUnion(factoryInferredTypes)

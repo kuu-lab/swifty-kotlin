@@ -553,23 +553,26 @@ extension OverloadResolver {
         resultIsDiscarded: Bool,
         ctx: SemaModule
     ) -> ResolvedCall {
-        let evaluation = evaluateCandidates(
-            candidates,
-            call: call,
-            expectedType: expectedType,
-            implicitReceiverType: implicitReceiverType,
-            candidateArgumentTypes: candidateArgumentTypes,
-            ignoredLambdaReturnTypeArgumentIndices: [],
-            resultIsDiscarded: resultIsDiscarded,
-            ctx: ctx
-        )
-        let resolved = selectResult(
-            from: evaluation,
-            call: call,
-            typeSystem: ctx.types,
-            preserveMemberExtensionAmbiguity: preserveMemberExtensionAmbiguity,
-            preferInferredArguments: preferInferredArguments
-        )
+        func attempt(_ call: CallExpr) -> ResolvedCall {
+            let evaluation = evaluateCandidates(
+                candidates,
+                call: call,
+                expectedType: expectedType,
+                implicitReceiverType: implicitReceiverType,
+                candidateArgumentTypes: candidateArgumentTypes,
+                ignoredLambdaReturnTypeArgumentIndices: [],
+                resultIsDiscarded: resultIsDiscarded,
+                ctx: ctx
+            )
+            return selectResult(
+                from: evaluation,
+                call: call,
+                typeSystem: ctx.types,
+                preserveMemberExtensionAmbiguity: preserveMemberExtensionAmbiguity,
+                preferInferredArguments: preferInferredArguments
+            )
+        }
+        let resolved = attempt(call)
         guard resolved.diagnostic?.code == "KSWIFTK-SEMA-0003" else {
             return resolved
         }
@@ -585,23 +588,7 @@ extension OverloadResolver {
             return resolved
         }
         let recoveredCall = call.replacingArgumentTypes(errorArgumentTypes)
-        let recovery = evaluateCandidates(
-            candidates,
-            call: recoveredCall,
-            expectedType: expectedType,
-            implicitReceiverType: implicitReceiverType,
-            candidateArgumentTypes: candidateArgumentTypes,
-            ignoredLambdaReturnTypeArgumentIndices: [],
-            resultIsDiscarded: resultIsDiscarded,
-            ctx: ctx
-        )
-        let recovered = selectResult(
-            from: recovery,
-            call: recoveredCall,
-            typeSystem: ctx.types,
-            preserveMemberExtensionAmbiguity: preserveMemberExtensionAmbiguity,
-            preferInferredArguments: preferInferredArguments
-        )
+        let recovered = attempt(recoveredCall)
         return recovered.diagnostic == nil ? recovered : resolved
     }
 
@@ -3436,17 +3423,24 @@ extension OverloadResolver {
             let (lhsParam, rhsParam) = pair
             let lhsSubRhs = typeSystem.isSubtype(lhsParam, rhsParam)
             if !lhsSubRhs {
-                // Kotlin's literal-specific widening order is not subtyping:
-                // Int is preferred to Byte/Short/Long, and Short to Byte.
-                // Unsigned literals follow the same shape: UInt beats
-                // UByte/UShort/ULong, and UShort beats UByte.
-                guard !call.args[index].isSpread,
-                      case let .primitive(lhsPrimitive, _) = typeSystem.kind(of: typeSystem.makeNonNullable(lhsParam)),
+                // Kotlin's integer overload preference is not subtyping:
+                // Int beats Byte/Short/Long, and Short beats Byte; UInt beats
+                // UByte/UShort/ULong, and UShort beats UByte. Both use the same
+                // ordering for literal or bottom-typed arguments once applicable.
+                let arg = call.args.indices.contains(index) ? call.args[index] : nil
+                let signedLiteral = arg?.isSpread == false && arg?.signedIntegerLiteral != nil
+                let unsignedLiteral = arg?.isSpread == false && arg?.unsignedIntegerLiteral != nil
+                // For one supplied argument and one parameter, no candidate-specific
+                // named/default/vararg remapping is needed to relate the operand.
+                let isUnmappedBottom: Bool = if lhs.count == 1, call.args.count == 1,
+                                                let arg, !arg.isSpread,
+                                                case .nothing = typeSystem.kind(of: arg.type) { true } else { false }
+                guard case let .primitive(lhsPrimitive, _) = typeSystem.kind(of: typeSystem.makeNonNullable(lhsParam)),
                       case let .primitive(rhsPrimitive, _) = typeSystem.kind(of: typeSystem.makeNonNullable(rhsParam)),
-                      (call.args[index].signedIntegerLiteral != nil
+                      ((signedLiteral || isUnmappedBottom)
                           && ((lhsPrimitive == .int && [.byte, .short, .long].contains(rhsPrimitive))
                               || (lhsPrimitive == .short && rhsPrimitive == .byte)))
-                          || (call.args[index].unsignedIntegerLiteral != nil
+                          || ((unsignedLiteral || isUnmappedBottom)
                               && ((lhsPrimitive == .uint && [.ubyte, .ushort, .ulong].contains(rhsPrimitive))
                                   || (lhsPrimitive == .ushort && rhsPrimitive == .ubyte)))
                 else { return false }

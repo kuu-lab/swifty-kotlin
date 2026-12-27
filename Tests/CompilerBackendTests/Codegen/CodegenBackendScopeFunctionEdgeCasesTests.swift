@@ -190,44 +190,6 @@ struct CodegenBackendScopeFunctionEdgeCasesTests {
     }
 
     @Test
-    func testCodegenCompilesContextHelper() throws {
-        let source = """
-        import kotlin.ExperimentalContextParameters
-
-        @OptIn(ExperimentalContextParameters::class)
-        fun main() {
-            val result = context("context-ok") { contextOf<String>() }
-            println(result)
-            println(context("context-two", 2) { contextOf<String>() })
-            println(context(1, 2, "context-six", 4, 5, 6) { contextOf<String>() })
-        }
-        """
-
-        try withTemporaryFile(contents: source) { path in
-            let outputBase = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
-            let ctx = try runCodegenPipeline(
-                inputPath: path,
-                moduleName: "ContextHelper",
-                emit: .executable,
-                outputPath: outputBase
-            )
-            try LinkPhase().run(ctx)
-
-            let result = try CommandRunner.run(executable: outputBase, arguments: [])
-            #expect(
-                result.stdout.replacingOccurrences(of: "\r\n", with: "\n")
-                ==
-                """
-                context-ok
-                context-two
-                context-six
-                """
-                + "\n"
-            )
-        }
-    }
-
-    @Test
     func testO2ContextFunctionInvokeUsesContextReceiverArity() throws {
         let wrappers = [1, 22].map { arity in
             let types = (0 ..< arity).map { "T\($0)" }

@@ -104,15 +104,12 @@ struct BuildASTBodyParsingRegressionTests {
         """,
     ]
 
-    private static nonisolated(unsafe) var _sharedBodyParsingKIRCtx: CompilationContext?
+    private static let _sharedBodyParsingKIRCtx = Result<CompilationContext, any Error> {
+        try makeSharedKIRContext(sources: Self.bodyParsingSources)
+    }
 
     private func sharedBodyParsingKIRCtx() throws -> CompilationContext {
-        if let cached = Self._sharedBodyParsingKIRCtx {
-            return cached
-        }
-        let ctx = try makeSharedKIRContext(sources: Self.bodyParsingSources)
-        Self._sharedBodyParsingKIRCtx = ctx
-        return ctx
+        try Self._sharedBodyParsingKIRCtx.get()
     }
 
     @Test

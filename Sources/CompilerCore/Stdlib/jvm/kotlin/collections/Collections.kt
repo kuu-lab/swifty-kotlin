@@ -1,28 +1,10 @@
 package kotlin.collections
 
-import kotlin.jvm.internal.__jvmReverseOrder
 import kotlin.jvm.internal.__jvmSortListWithComparator
-import kotlin.jvm.internal.__jvmSortList
 import kotlin.jvm.internal.__jvmNewArrayList
 import kotlin.jvm.internal.__jvmNewList
 import kotlin.jvm.internal.__jvmSingletonList
 import kotlin.jvm.internal.__jvmArrayList
-import kotlin.random.Random
-
-public fun <T : Comparable<T>> MutableList<T>.sort() {
-    if (size > 1) __jvmSortList(this)
-}
-
-public fun <T : Comparable<T>> MutableList<T>.sortDescending() {
-    if (size > 1) __jvmSortListWithComparator(this, __jvmReverseOrder())
-}
-
-public fun <T> Collection<T>.random(): T = random(Random.Default)
-
-public fun <T> Collection<T>.random(random: Random): T {
-    if (isEmpty()) throw NoSuchElementException("Collection is empty.")
-    return elementAt(random.nextInt(size))
-}
 
 public fun <T> emptyList(): List<T> = RepositoryEmptyList as List<T>
 public fun <T> listOf(): List<T> = emptyList<T>()
@@ -47,153 +29,12 @@ public fun <T> mutableListOf(vararg elements: T): MutableList<T> {
     return result
 }
 
-public fun <T> List<T>.slice(indices: IntRange): List<T> {
-    if (indices.isEmpty()) return emptyList()
-    return subList(indices.first, indices.last + 1).toList()
-}
-
 public fun <T> List<T>.slice(indices: Iterable<Int>): List<T> {
     val capacity = if (indices is Collection<*>) indices.size else 10
     if (capacity == 0) return emptyList()
     val result = java.util.ArrayList<T>(capacity)
     for (index in indices) result.add(this[index])
     return result
-}
-
-public fun <T> List<T>.takeLast(n: Int): List<T> {
-    if (n < 0) throw IllegalArgumentException("Requested element count $n is less than zero.")
-    if (n == 0) return emptyList<T>()
-    val values = this.toList()
-    val start = if (n >= values.size) 0 else values.size - n
-    if (start == 0) return values
-    val result = mutableListOf<T>()
-    var index = start
-    while (index < values.size) {
-        result.add(values[index])
-        index++
-    }
-    return result
-}
-public inline fun <T> Iterable<T>.takeWhile(predicate: (T) -> Boolean): List<T> {
-    val result = mutableListOf<T>()
-    for (element in this) {
-        if (!predicate(element)) break
-        result.add(element)
-    }
-    return result
-}
-public inline fun <T> Iterable<T>.dropWhile(predicate: (T) -> Boolean): List<T> {
-    var dropping = true
-    val result = mutableListOf<T>()
-    for (element in this) {
-        if (dropping && predicate(element)) continue
-        dropping = false
-        result.add(element)
-    }
-    return result
-}
-public fun <T> List<T>.dropLast(n: Int): List<T> {
-    if (n < 0) throw IllegalArgumentException("Requested element count $n is less than zero.")
-    if (n == 0) return this.toList()
-    return take((size - n).coerceAtLeast(0))
-}
-public fun <T> List<T>.dropLastWhile(predicate: (T) -> Boolean): List<T> {
-    var end = size
-    while (end > 0 && predicate(this[end - 1])) end--
-    if (end == 0) return emptyList<T>()
-    val result = mutableListOf<T>()
-    var index = 0
-    while (index < end) {
-        result.add(this[index])
-        index++
-    }
-    return result
-}
-public fun <T> Iterable<T>.withIndex(): Iterable<IndexedValue<T>> = IndexingIterable(this)
-
-public inline fun <T> Iterable<T>.firstOrNull(predicate: (T) -> Boolean): T? {
-    for (element in this) if (predicate(element)) return element
-    return null
-}
-
-public inline fun <T> Iterable<T>.lastOrNull(predicate: (T) -> Boolean): T? {
-    var last: T? = null
-    for (element in this) if (predicate(element)) last = element
-    return last
-}
-
-public inline fun <T> List<T>.lastOrNull(predicate: (T) -> Boolean): T? {
-    var index = this.size - 1
-    while (index >= 0) {
-        val element = this[index]
-        if (predicate(element)) return element
-        index--
-    }
-    return null
-}
-
-public inline fun <T> Iterable<T>.findLast(predicate: (T) -> Boolean): T? = lastOrNull(predicate)
-
-public inline fun <T> List<T>.findLast(predicate: (T) -> Boolean): T? = lastOrNull(predicate)
-
-public fun <T> List<T>.getOrNull(index: Int): T? = if (index >= 0 && index < size) this[index] else null
-
-public inline fun <T> Iterable<T>.single(predicate: (T) -> Boolean): T {
-    if (this is List<*>) return (this as List<T>).single(predicate)
-    var result: T? = null
-    var found = false
-    for (element in this) {
-        if (predicate(element)) {
-            if (found) throw IllegalArgumentException("Collection contains more than one matching element.")
-            result = element
-            found = true
-        }
-    }
-    if (!found) throw NoSuchElementException("Collection contains no element matching the predicate.")
-    @Suppress("UNCHECKED_CAST")
-    return result as T
-}
-
-public inline fun <T> List<T>.single(predicate: (T) -> Boolean): T {
-    var result: T? = null
-    var found = false
-    for (element in this) {
-        if (predicate(element)) {
-            if (found) throw IllegalArgumentException("Collection contains more than one matching element.")
-            result = element
-            found = true
-        }
-    }
-    if (!found) throw NoSuchElementException("Collection contains no element matching the predicate.")
-    @Suppress("UNCHECKED_CAST")
-    return result as T
-}
-
-public inline fun <T> Iterable<T>.singleOrNull(predicate: (T) -> Boolean): T? {
-    if (this is List<*>) return (this as List<T>).singleOrNull(predicate)
-    var result: T? = null
-    var found = false
-    for (element in this) {
-        if (predicate(element)) {
-            if (found) return null
-            result = element
-            found = true
-        }
-    }
-    return if (found) result else null
-}
-
-public inline fun <T> List<T>.singleOrNull(predicate: (T) -> Boolean): T? {
-    var result: T? = null
-    var found = false
-    for (element in this) {
-        if (predicate(element)) {
-            if (found) return null
-            result = element
-            found = true
-        }
-    }
-    return if (found) result else null
 }
 
 fun <T> collectionSizeOrDefault(value: Iterable<T>, defaultValue: Int): Int = if (value is Collection<*>) value.size else defaultValue
@@ -203,113 +44,6 @@ public fun <T> arrayListOf(vararg elements: T): java.util.ArrayList<T> {
     val result = __jvmNewArrayList<T>()
     for (element in elements) result.add(element)
     return result
-}
-
-public operator fun <T> Collection<T>.plus(element: T): List<T> {
-    val result = this.toMutableList()
-    result.add(element)
-    return result
-}
-public operator fun <T> Iterable<T>.plus(element: T): List<T> {
-    val result = mutableListOf<T>()
-    for (item in this) result.add(item)
-    result.add(element)
-    return result
-}
-public operator fun <T> Collection<T>.plus(elements: Iterable<T>): List<T> {
-    val result = this.toMutableList()
-    for (item in elements) result.add(item)
-    return result
-}
-public operator fun <T> Iterable<T>.plus(elements: Iterable<T>): List<T> {
-    val result = mutableListOf<T>()
-    for (item in this) result.add(item)
-    for (item in elements) result.add(item)
-    return result
-}
-public operator fun <T> Iterable<T>.minus(element: T): List<T> {
-    val result = mutableListOf<T>()
-    var removed = false
-    for (item in this) {
-        if (!removed && item == element) removed = true else result.add(item)
-    }
-    return result
-}
-public operator fun <T> Iterable<T>.minus(elements: Iterable<T>): List<T> {
-    val removed = if (elements is Collection<*>) elements as Collection<T> else elements.toList()
-    val result = mutableListOf<T>()
-    for (item in this) if (!removed.contains(item)) result.add(item)
-    return result
-}
-
-public operator fun <T> Collection<T>.plus(elements: Array<out T>): List<T> {
-    val result = this.toMutableList()
-    for (item in elements) result.add(item)
-    return result
-}
-public operator fun <T> Iterable<T>.plus(elements: Array<out T>): List<T> {
-    val result = mutableListOf<T>()
-    for (item in this) result.add(item)
-    for (item in elements) result.add(item)
-    return result
-}
-public operator fun <T> Iterable<T>.minus(elements: Array<out T>): List<T> {
-    val result = mutableListOf<T>()
-    for (item in this) {
-        var removed = false
-        for (element in elements) if (item == element) { removed = true; break }
-        if (!removed) result.add(item)
-    }
-    return result
-}
-
-public operator fun <T> Collection<T>.plus(elements: kotlin.sequences.Sequence<T>): List<T> {
-    val result = this.toMutableList()
-    for (item in elements) result.add(item)
-    return result
-}
-public operator fun <T> Iterable<T>.plus(elements: kotlin.sequences.Sequence<T>): List<T> {
-    val result = mutableListOf<T>()
-    for (item in this) result.add(item)
-    for (item in elements) result.add(item)
-    return result
-}
-public operator fun <T> Iterable<T>.minus(elements: kotlin.sequences.Sequence<T>): List<T> {
-    val removed = mutableListOf<T>()
-    for (item in elements) removed.add(item)
-    val result = mutableListOf<T>()
-    for (item in this) if (!removed.contains(item)) result.add(item)
-    return result
-}
-
-public fun <T> MutableList<T>.removeAll(predicate: (T) -> Boolean): Boolean {
-    val list: MutableList<T> = this
-    if (this !is java.util.RandomAccess) return (this as MutableIterable<T>).removeAll(predicate)
-    val originalSize = size
-    var writeIndex = 0
-    for (readIndex in 0 until originalSize) {
-        val element = list[readIndex]
-        if (!predicate(element)) {
-            if (writeIndex != readIndex) list[writeIndex] = element
-            writeIndex++
-        }
-    }
-    if (writeIndex == originalSize) return false
-    var index = originalSize - 1
-    while (index >= writeIndex) removeAt(index--)
-    return true
-}
-
-public fun <T> MutableIterable<T>.removeAll(predicate: (T) -> Boolean): Boolean {
-    val iterator = iterator()
-    var changed = false
-    while (iterator.hasNext()) {
-        if (predicate(iterator.next())) {
-            iterator.remove()
-            changed = true
-        }
-    }
-    return changed
 }
 
 public fun <T> List<T>.asReversed(): List<T> = ReversedListView(this)

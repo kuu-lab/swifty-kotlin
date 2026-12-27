@@ -1,7 +1,9 @@
+import ParserProofs.Runtime.InlineTypeSubstitution
+import ParserProofs.Runtime.WordReader
 import ParserProofs.ObjectAccessorScan
-import ParserProofs.Runtime.InlineAccessorBodyBoundary
+import ParserProofs.Runtime.ObjectAccessorPlanningRuntime
 import ParserProofs.InlineAnalysis
-import ParserProofs.InlineLowering
+import KIRProofs.InlineAndAliasLoweringPlans
 import ParserProofs.Runtime.InlineLoweringRuntime
 import Batteries.Tactic.OpenPrivate
 
@@ -37,7 +39,51 @@ end ParserProofs.Tests
 
 end
 
+
 section
+
+open ParserProofs.Runtime.InlineTypeSubstitution
+
+-- A sparse variable domain is bounded by the decoded graph, not its declared range.
+#guard (run ⟨#[3, 0xffffffffffffffff, 2, 0, 2, 1, 2,
+    1, 0xfffffffffffffffe, 1, 2, 0]⟩).valid
+#guard (run ⟨#[3, 0xffffffffffffffff, 2, 0, 2, 1, 2,
+    1, 0xfffffffffffffffe, 1, 2, 0]⟩).pairs == #[2, 2, 0xfffffffffffffffe, 2]
+#guard !(run ⟨#[0xffffffffffffffff, 0, 0]⟩).valid
+#guard !(run ⟨#[0, 0, 0xffffffffffffffff]⟩).valid
+#guard !(run ⟨#[1, 1, 0, 1, 1]⟩).valid
+
+#guard (run ⟨#[0, 0, 0]⟩).valid
+#guard (run ⟨#[2, 1, 1, 0, 1, 1, 0, 0]⟩).pairs == #[0, 1]
+#guard !(run ⟨#[2, 1, 1, 0, 2, 1, 0, 0]⟩).valid
+#guard (run ⟨#[1, 0, 0, 2, 77, 1, 0xffffffffffffffff]⟩).valid
+#guard !(run ⟨#[1, 0, 0, 2, 77, 2, 0xffffffffffffffff]⟩).valid
+#guard !(run ⟨#[0, 0, 0, 1]⟩).valid
+
+end
+
+section
+
+section
+
+namespace ParserProofs.Tests.WordReader
+
+open ParserProofs.Runtime.WordReader
+
+#guard decodeAll word #[42] == some 42
+#guard decodeAll word #[] == none
+#guard decodeAll word #[42, 0] == none
+#guard decodeAll (index 3) #[2] == some 2
+#guard decodeAll (index 3) #[3] == none
+#guard decodeAll (counted word) #[0] == some []
+#guard decodeAll (counted word) #[2, 99, 42] == some [99, 42]
+#guard decodeAll (counted word) #[2, 99] == none
+#guard decodeAll (counted word) #[1, 99, 42] == none
+#guard decodeAll (counted word) #[0xffffffffffffffff] == none
+
+end ParserProofs.Tests.WordReader
+
+end
 
 /- Original module: InlineAnalysisCases. -/
 
@@ -213,67 +259,67 @@ def Pe : IBSParams := ⟨false, true, false, false⟩
 def Pall : IBSParams := ⟨true, true, true, true⟩
 
 -- EOF: consumes everything
-#eval decide (ibsScan P0 [x, x] = 2)
-#eval decide (ibsScan P0 [] = 0)
+#guard decide (ibsScan P0 [x, x] = 2)
+#guard decide (ibsScan P0 [] = 0)
 
 -- stop oracle at boundary: [x, stop] inBlock → 1
-#eval decide (ibsScan Pi [x, stopW] = 1)
+#guard decide (ibsScan Pi [x, stopW] = 1)
 
 -- else stops only when flag set: Pe → 1, P0 → 2
-#eval decide (ibsScan Pe [x, elseW] = 1)
-#eval decide (ibsScan P0 [x, elseW] = 2)
+#guard decide (ibsScan Pe [x, elseW] = 1)
+#guard decide (ibsScan P0 [x, elseW] = 2)
 
 -- catch/finally stops with flag
-#eval decide (ibsScan Pall [x, cfW] = 1)
-#eval decide (ibsScan Pi [x, cfW] = 2)
+#guard decide (ibsScan Pall [x, cfW] = 1)
+#guard decide (ibsScan Pi [x, cfW] = 2)
 
 -- comma stops with flag
-#eval decide (ibsScan Pall [x, commaW] = 1)
+#guard decide (ibsScan Pall [x, commaW] = 1)
 
 -- boundary inside parens is consumed: [lp, elseW, rp, elseW] Pe → 3
-#eval decide (ibsScan Pe [lp, elseW, rp, elseW] = 3)
+#guard decide (ibsScan Pe [lp, elseW, rp, elseW] = 3)
 
 -- boundary inside template is consumed: [x, tmpls, elseW, tmple, elseW] Pe → 4
-#eval decide (ibsScan Pe [x, tmpls, elseW, tmple, elseW] = 4)
+#guard decide (ibsScan Pe [x, tmpls, elseW, tmple, elseW] = 4)
 
 -- semicolon at boundary stops after consuming: [x, semi, x] → 2
-#eval decide (ibsScan P0 [x, semiW, x] = 2)
+#guard decide (ibsScan P0 [x, semiW, x] = 2)
 
 -- semicolon inside parens does not stop: [lp, semi, rp, x] → 4
-#eval decide (ibsScan P0 [lp, semiW, rp, x] = 4)
+#guard decide (ibsScan P0 [lp, semiW, rp, x] = 4)
 
 -- inBlock newline-split stops at boundary when body non-empty
-#eval decide (ibsScan Pi [x, nlSplitW] = 1)
+#guard decide (ibsScan Pi [x, nlSplitW] = 1)
 
 -- newline-split does not stop when !inBlock (uses continuation logic instead):
 -- [x, nlSplit] with P0: newline bit set, no continuation → stops after x at 1
-#eval decide (ibsScan P0 [x, nlSplitW] = 1)
+#guard decide (ibsScan P0 [x, nlSplitW] = 1)
 
 -- !inBlock newline with continuation symbol continues:
 -- contSym bit = 2048; [x, nl+contSym] → consumes both → 2
-#eval decide (ibsScan P0 [x, 512 + 2048] = 2)
+#guard decide (ibsScan P0 [x, 512 + 2048] = 2)
 
 -- !inBlock newline while still grouped continues:
 -- [lp, xnl?] — simpler: [lp, x, nlplain, rp, x] — newline inside parens ignored
-#eval decide (ibsScan P0 [lp, x, 512, rp, x] = 5)
+#guard decide (ibsScan P0 [lp, x, 512, rp, x] = 5)
 
 -- pending infix continues: [x, nl+pendinfix] pendInfix bit=16384 → 2
-#eval decide (ibsScan P0 [x, 512 + 16384] = 2)
+#guard decide (ibsScan P0 [x, 512 + 16384] = 2)
 
 -- newline without continuation breaks: [x, nl, x] P0 → 1
-#eval decide (ibsScan P0 [x, nlW, x] = 1)
+#guard decide (ibsScan P0 [x, nlW, x] = 1)
 
 -- ctxClause && anonFun suppresses the inBlock newline-split stop:
 -- ctx=8192 anon=4096: [x, nlSplit+ctx+anon] Pi → continues → 2
-#eval decide (ibsScan Pi [x, nlSplitW + 8192 + 4096] = 2)
+#guard decide (ibsScan Pi [x, nlSplitW + 8192 + 4096] = 2)
 
 -- ctx without anon does not suppress: [x, nlSplit+ctx] Pi → 1
-#eval decide (ibsScan Pi [x, nlSplitW + 8192] = 1)
+#guard decide (ibsScan Pi [x, nlSplitW + 8192] = 1)
 
 -- empty-body newline-split does not stop (nonEmpty false): first token nlSplit
 -- inBlock: [nlSplit, x] → newline-split requires nonEmpty → consumes.
 -- but !inBlock logic doesn't apply (Pi inBlock). → 2
-#eval decide (ibsScan Pi [nlSplitW, x] = 2)
+#guard decide (ibsScan Pi [nlSplitW, x] = 2)
 
 end ParserProofs
 
@@ -465,7 +511,7 @@ section
 namespace ParserProofs.Tests.InlineParameterRebinding
 
 open ParserProofs.InlineParameterRebinding
-open private recordWrite overwrite from ParserProofs.InlineLowering
+open private recordWrite overwrite from KIRProofs.InlineAndAliasLoweringPlans
 
 private def chain (length : Nat) : ExprMap := Id.run do
   let mut edges : ExprMap := {}
