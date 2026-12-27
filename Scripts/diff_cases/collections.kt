@@ -208,6 +208,39 @@ private fun caseCodegenListFirstAndLastPredicateUseSourceImplementation() {
     try { failingIndex.indexOfLast { it == 9 } }
     catch (e: IllegalStateException) { println(e.message) }
     println(trace)
+    fun nonlocalLastOrNull(source: List<Int>): String {
+        source.lastOrNull {
+            trace.add("nonlocal-last:$it")
+            if (it == 9) return "last:$it"
+            false
+        }
+        return "last-miss"
+    }
+    fun nonlocalFindLast(source: List<Int>): String {
+        source.findLast {
+            trace.add("nonlocal-find:$it")
+            if (it == 9) return "find:$it"
+            false
+        }
+        return "find-miss"
+    }
+    fun nonlocalIndexOfLast(source: List<Int>): String {
+        source.indexOfLast {
+            trace.add("nonlocal-index:$it")
+            if (it == 9) return "index:$it"
+            false
+        }
+        return "index-miss"
+    }
+    for (source in listOf(observed, failingIndex, empty)) {
+        for (operation in listOf<(List<Int>) -> String>(
+            { nonlocalLastOrNull(it) }, { nonlocalFindLast(it) }, { nonlocalIndexOfLast(it) }
+        )) {
+            trace.clear()
+            println(operation(source))
+            println(trace)
+        }
+    }
 }
 
 private fun describeCollectionFirstFamily(values: Iterable<Int>): String {
