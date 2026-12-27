@@ -177,14 +177,12 @@ public enum LeanGCRootClearancePlanner {
         input.append(contentsOf: candidates.map { UInt64(bitPattern: Int64($0)) })
         input.append(contentsOf: liveWords)
         input.append(contentsOf: slotWords)
-        guard let output = LeanParser.gcRootClearancePlan(input, candidateCount: candidates.count),
-              let count = Int(exactly: output.first ?? UInt64.max),
-              output.count == count + 1
+        guard let output = LeanParser.gcRootClearancePlan(input, candidateCount: candidates.count)
         else { return nil }
         let allowed = Set(candidates)
         var plan: [Int32] = []
-        plan.reserveCapacity(count)
-        for word in output.dropFirst() {
+        plan.reserveCapacity(output.count)
+        for word in output {
             guard word <= UInt64(Int32.max), let expression = Int32(exactly: word), allowed.contains(expression) else { return nil }
             plan.append(expression)
         }
