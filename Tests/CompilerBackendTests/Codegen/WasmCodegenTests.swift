@@ -3760,6 +3760,7 @@ struct WasmCodegenTests {
         let successful = SymbolID(rawValue: 2)
         let throwing = SymbolID(rawValue: 3)
         let nullable = SymbolID(rawValue: 4)
+        let throwingSelf = SymbolID(rawValue: 5)
         let printlnRaw = interner.intern("__kk_println_raw")
         func int(_ value: Int64) -> KIRExprID { arena.appendExpr(.intLiteral(value)) }
         func str(_ value: String) -> KIRExprID { arena.appendExpr(.stringLiteral(interner.intern(value))) }
@@ -3785,6 +3786,10 @@ struct WasmCodegenTests {
         failure.append(.rethrow(value: throwable))
         let rejecting = override(throwing, body: failure)
         let returnsNull = override(nullable, body: [.returnValue(null)])
+        let selfRejecting = override(throwingSelf, body: [
+            println(printlnRaw, str("join render throws")),
+            .rethrow(value: arena.appendExpr(.symbolRef(SymbolID(rawValue: 10)))),
+        ])
 
         var body: [KIRInstruction] = []
         func receiver(_ method: SymbolID) -> KIRExprID {
@@ -3816,11 +3821,25 @@ struct WasmCodegenTests {
         let boxed = call("kk_box_double_nonnull", [arena.appendExpr(.doubleLiteral(3.5))], into: &body)
         _ = render(boxed)
         printInt(call("kk_op_eq", [render(str("after catch")), int(0)], into: &body))
+        let first = call("__kk_illegal_argument_exception_new_message", [str("join")], into: &body)
+        let later = receiver(successful)
+        let elements = call("kk_array_new", [int(2)], into: &body)
+        _ = call("kk_array_set", [elements, int(0), first], into: &body)
+        _ = call("kk_array_set", [elements, int(1), later], into: &body)
+        let list = call("__kk_list_of", [elements, int(2)], into: &body)
+        _ = call("kk_object_register_any_to_string", [
+            first, arena.appendExpr(.symbolRef(throwingSelf)),
+        ], into: &body)
+        let joinThrown = arena.appendExpr(.unit)
+        let joined = call("__kk_string_joinToString", [list, str("|"), str("["), str("]")],
+                          thrown: joinThrown, into: &body)
+        printInt(call("kk_op_eq", [joinThrown, first], into: &body))
+        printInt(call("kk_op_eq", [joined, int(0)], into: &body))
         body.append(.returnUnit)
 
         let entry = arena.appendDecl(.function(makeFunction(symbol: main, name: "main", params: [], body: body)))
         let module = KIRModule(
-            files: [KIRFile(fileID: FileID(rawValue: 0), decls: [entry, overriding, rejecting, returnsNull])], arena: arena
+            files: [KIRFile(fileID: FileID(rawValue: 0), decls: [entry, overriding, rejecting, returnsNull, selfRejecting])], arena: arena
         )
         let wasm = try emit(module, entry: main)
         #expect(!String(decoding: wasm, as: UTF8.self).contains("$stub___kk_any_to_string_throwing"))
@@ -3829,7 +3848,8 @@ struct WasmCodegenTests {
         #expect(result.status == 0, Comment(rawValue: result.stderr))
         #expect(result.stdout == [
             "called once", "shown", "1", "throw called once", "", "1",
-            "null", "null", "plain", "-42", "true", "3.5", "after catch", "1", "",
+            "null", "null", "plain", "-42", "true", "3.5", "after catch", "1",
+            "join render throws", "1", "1", "",
         ].joined(separator: "\n"))
     }
 
