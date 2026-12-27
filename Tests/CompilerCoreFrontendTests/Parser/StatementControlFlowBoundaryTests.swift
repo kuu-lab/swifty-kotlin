@@ -87,7 +87,7 @@ extension ParserControlFlowBoundaryTests {
             let end = try #require(lexed.tokens.dropLast().last).range.end
             let diagnostic = try #require(unclosed.first)
             #expect(diagnostic.severity == .error)
-            #expect(diagnostic.range == SourceRange(start: end, end: end))
+            #expect(diagnostic.primaryRange == SourceRange(start: end, end: end))
         }
         #expect(lexed.diagnostics.diagnostics.count == unclosed.count)
     }
