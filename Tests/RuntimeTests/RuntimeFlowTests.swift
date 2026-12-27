@@ -1113,7 +1113,8 @@ struct RuntimeFlowTests {
         for name in ["kk_flow_collect", "__kk_flow_collectLatest", "__kk_flow_flat_map_latest_external"] {
             let spec = try #require(RuntimeABISpec.byName[name])
             #expect(spec.isThrowing)
-            #expect(spec.parameters.contains(where: \.isThrownResult))
+            let hasThrownResult = spec.parameters.contains(where: \.isThrownResult)
+            #expect(hasThrownResult)
         }
     }
 
