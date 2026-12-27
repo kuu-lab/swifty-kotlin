@@ -138,3 +138,47 @@ for domain in "$proofs" "$backend" "$sema" "$kir"; do
   rm "$domain/Regression.lean"
 done
 check
+
+# Both checks use the same token sequence while preserving separate diagnostics:
+# native_decide is still counted inside quoted identifiers, but hygiene skips
+# quoted identifiers. Hygiene diagnostics precede the per-file native budget.
+python3 -B - "$scripts" <<'PY'
+import sys
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
+
+sys.path.insert(0, sys.argv[1])
+import check_lean_native_decide as guard
+
+class ObservedLocated(list):
+    iterations = 0
+
+    def __iter__(self):
+        ObservedLocated.iterations += 1
+        return super().__iter__()
+
+with TemporaryDirectory() as tmp:
+    root = Path(tmp)
+    for source, _ in guard.PRODUCTION_SOURCES:
+        (root / source).mkdir(parents=True)
+    baseline = root / guard.BASELINE
+    baseline.parent.mkdir()
+    baseline.write_text("")
+    path = root / guard.SOURCE / "Mixed.lean"
+    path.write_text(
+        "import Std\nexample : True := trivial\n"
+        "def «native_decide» := 1\nprivate partial def loop : Nat := loop\n"
+        "theorem a : True := by decide +native\n"
+        "theorem b : True := by decide (config := { native := (Bool.true) })\n"
+    )
+    with patch.object(guard, "list", ObservedLocated, create=True):
+        violations = guard.check(root)
+    assert [line.split(": ", 1)[0] for line in violations] == [
+        f"{guard.SOURCE}/Mixed.lean:1", f"{guard.SOURCE}/Mixed.lean:2",
+        f"{guard.SOURCE}/Mixed.lean:4", f"{guard.SOURCE}/Mixed.lean:3",
+    ], violations
+    assert "3 native decision uses" in violations[-1] and "(lines 3, 5, 6)" in violations[-1], violations
+    assert ObservedLocated.iterations == 2, ObservedLocated.iterations
+print("PASS native and hygiene checks share located token traversals with ordered diagnostics")
+PY

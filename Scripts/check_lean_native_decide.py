@@ -116,20 +116,15 @@ def native_decide_option(tokens: list[str], start: int) -> bool:
     return False
 
 
-def native_decision_uses(located: list[tuple[str, int]]) -> list[int]:
-    tokens = [token for token, _ in located]
-    return [
-        line for index, (token, line) in enumerate(located)
-        if token == "native_decide"
-        or (token == "decide" and native_decide_option(tokens, index + 1))
-    ]
-
-
-def production_hygiene(located: list[tuple[str, int]]) -> list[tuple[int, str]]:
+def inspect_production(located: list[tuple[str, int]]) -> tuple[list[int], list[tuple[int, str]]]:
     tokens = [token for token, _ in located]
     violations = []
+    lines = []
     quoted_identifier = False
     for index, (token, line) in enumerate(located):
+        # Native inspection retains its own semantics inside quoted identifiers.
+        if token == "native_decide" or (token == "decide" and native_decide_option(tokens, index + 1)):
+            lines.append(line)
         if token == "«":
             quoted_identifier = True
         if token == "»":
@@ -142,7 +137,7 @@ def production_hygiene(located: list[tuple[str, int]]) -> list[tuple[int, str]]:
             violations.append((line, "production partial def; use a terminating definition"))
         elif token == "import" and tokens[index + 1:index + 2] == ["Std"] and tokens[index + 2:index + 3] != ["."]:
             violations.append((line, "umbrella import Std; import only required submodules"))
-    return violations
+    return lines, violations
 
 
 def read_baseline(root: Path) -> dict[Path, int]:
@@ -186,8 +181,8 @@ def check(root: Path) -> list[str]:
             elif path.is_file() and path.suffix == ".lean":
                 try:
                     located = list(code_tokens(path.read_text(encoding="utf-8")))
-                    lines = native_decision_uses(located)
-                    for line, message in production_hygiene(located):
+                    lines, hygiene = inspect_production(located)
+                    for line, message in hygiene:
                         violations.append(f"{source / relative}:{line}: {message}")
                 except (OSError, ValueError) as error:
                     violations.append(f"{source / relative}: {error}")
