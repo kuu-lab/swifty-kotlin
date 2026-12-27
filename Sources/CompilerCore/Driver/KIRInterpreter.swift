@@ -69,7 +69,7 @@ final class KIRInterpreterEngine {
 
     private enum Callee {
         case user(KIRFunction)
-        case builtin(String)
+        case builtin(InterpreterCalleeKind, name: String)
         case console(newline: Bool, hasArgument: Bool)
         case stdlibInit
     }
@@ -138,12 +138,12 @@ final class KIRInterpreterEngine {
         let callee: Callee? = switch kind {
         case .unsupported: nil
         case .user: .user(requireLeanResult(function))
-        case .builtin: .builtin(linkName)
         case .stdlibInit: .stdlibInit
         case .print: .console(newline: false, hasArgument: false)
         case .printString: .console(newline: false, hasArgument: true)
         case .println: .console(newline: true, hasArgument: false)
         case .printlnString: .console(newline: true, hasArgument: true)
+        default: .builtin(kind, name: linkName)
         }
         callees.updateValue(callee, forKey: key)
         return callee
@@ -377,7 +377,7 @@ final class KIRInterpreterEngine {
                 let value: IValue
                 switch callee {
                 case let .user(target): value = try call(target, arguments: values)
-                case let .builtin(name): value = try callBuiltin(name, values)
+                case let .builtin(kind, name): value = try callBuiltin(kind, name: name, values)
                 case let .console(newline, hasArgument): value = try console(newline, hasArgument, values)
                 case .stdlibInit: value = .unit
                 }
@@ -417,7 +417,7 @@ final class KIRInterpreterEngine {
         return .unit
     }
 
-    private func callBuiltin(_ name: String, _ args: [IValue]) throws -> IValue {
+    private func callBuiltin(_ kind: InterpreterCalleeKind, name: String, _ args: [IValue]) throws -> IValue {
         func int(_ index: Int) throws -> Int64 {
             guard index < args.count, case let .int(v) = args[index] else {
                 throw InterpreterBail(reason: "\(name): expected integer operand")
@@ -469,58 +469,54 @@ final class KIRInterpreterEngine {
             }
         }
 
-        switch name {
-        case "kk_unbox_int_static", "kk_unbox_bool_static", "kk_unbox_long_static",
-             "kk_box_int", "kk_box_bool", "kk_box_long", "kk_box_long_nonnull",
-             "kk_box_int_static", "kk_box_bool_static", "kk_box_long_static",
-             "kk_box_long_nonnull_static", "kk_box_byte_static", "kk_box_short_static",
-             "kk_unbox_int", "kk_unbox_bool", "kk_unbox_long":
+        switch kind {
+        case .builtinIdentity:
             guard args.count == 1 else { throw InterpreterBail(reason: "\(name): arity") }
             return args[0]
-        case "kk_int_narrow": return try evaluateInteger(.signedNarrow, width: .int32, unary: true)
-        case "kk_uint_narrow": return try evaluateInteger(.unsignedNarrow, width: .int32, unary: true)
-        case "kk_op_add", "__kk_int_range_induction_add": return try evaluateInteger(.add)
-        case "kk_op_sub": return try evaluateInteger(.subtract)
-        case "kk_op_mul": return try evaluateInteger(.multiply)
-        case "kk_op_div": return try evaluateInteger(.divide)
-        case "kk_op_mod", "kk_op_rem": return try evaluateInteger(.remainder)
-        case "kk_op_eq":
+        case .builtinSignedNarrow: return try evaluateInteger(.signedNarrow, width: .int32, unary: true)
+        case .builtinUnsignedNarrow: return try evaluateInteger(.unsignedNarrow, width: .int32, unary: true)
+        case .builtinAdd: return try evaluateInteger(.add)
+        case .builtinSubtract: return try evaluateInteger(.subtract)
+        case .builtinMultiply: return try evaluateInteger(.multiply)
+        case .builtinDivide: return try evaluateInteger(.divide)
+        case .builtinRemainder: return try evaluateInteger(.remainder)
+        case .builtinEqual:
             guard args.count == 2 else { throw InterpreterBail(reason: "\(name): arity") }
             return flag(args[0] == args[1])
-        case "kk_op_ne":
+        case .builtinNotEqual:
             guard args.count == 2 else { throw InterpreterBail(reason: "\(name): arity") }
             return flag(args[0] != args[1])
-        case "kk_double_equals", "kk_float_equals":
+        case .builtinBoxedDoubleEqual, .builtinBoxedFloatEqual:
             guard args.count >= 2 else { throw InterpreterBail(reason: "\(name): expected integer operand") }
-            return try compare(name == "kk_double_equals" ? .boxedDouble : .boxedFloat)
-        case "kk_nullable_double_equals", "kk_nullable_float_equals":
+            return try compare(kind == .builtinBoxedDoubleEqual ? .boxedDouble : .boxedFloat)
+        case .builtinNullableBoxedDoubleEqual, .builtinNullableBoxedFloatEqual:
             guard args.count == 2 else { throw InterpreterBail(reason: "\(name): arity") }
-            return try compare(name == "kk_nullable_double_equals" ? .nullableBoxedDouble : .nullableBoxedFloat)
-        case "kk_nullable_primitive_eq", "kk_nullable_primitive_ne":
+            return try compare(kind == .builtinNullableBoxedDoubleEqual ? .nullableBoxedDouble : .nullableBoxedFloat)
+        case .builtinNullablePrimitiveEqual, .builtinNullablePrimitiveNotEqual:
             guard args.count == 3, case let .int(peerFlag) = args[2] else {
                 throw InterpreterBail(reason: "\(name): arity")
             }
-            let comparison: InterpreterComparison = name == "kk_nullable_primitive_eq"
+            let comparison: InterpreterComparison = kind == .builtinNullablePrimitiveEqual
                 ? .nullablePrimitiveEqual : .nullablePrimitiveNotEqual
             return try compare(comparison, peerFlag: peerFlag)
-        case "kk_op_lt": return flag(try int(0) < int(1))
-        case "kk_op_le", "__kk_int_range_induction_le": return flag(try int(0) <= int(1))
-        case "kk_op_gt": return flag(try int(0) > int(1))
-        case "kk_op_ge": return flag(try int(0) >= int(1))
-        case "kk_op_and": return flag(try int(0) != 0 && int(1) != 0)
-        case "kk_op_or": return flag(try int(0) != 0 || int(1) != 0)
-        case "kk_op_not": return flag(try int(0) == 0)
-        case "kk_bitwise_and": return try evaluateInteger(.bitwiseAnd)
-        case "kk_bitwise_or": return try evaluateInteger(.bitwiseOr)
-        case "kk_bitwise_xor": return try evaluateInteger(.bitwiseXor)
-        case "kk_op_ishl": return try evaluateInteger(.shl, width: .int32)
-        case "kk_op_ishr": return try evaluateInteger(.narrowedShr, width: .int32)
-        case "__kk_string_concat_flat":
+        case .builtinLess: return flag(try int(0) < int(1))
+        case .builtinLessEqual: return flag(try int(0) <= int(1))
+        case .builtinGreater: return flag(try int(0) > int(1))
+        case .builtinGreaterEqual: return flag(try int(0) >= int(1))
+        case .builtinAnd: return flag(try int(0) != 0 && int(1) != 0)
+        case .builtinOr: return flag(try int(0) != 0 || int(1) != 0)
+        case .builtinNot: return flag(try int(0) == 0)
+        case .builtinBitwiseAnd: return try evaluateInteger(.bitwiseAnd)
+        case .builtinBitwiseOr: return try evaluateInteger(.bitwiseOr)
+        case .builtinBitwiseXor: return try evaluateInteger(.bitwiseXor)
+        case .builtinShiftLeft: return try evaluateInteger(.shl, width: .int32)
+        case .builtinShiftRight: return try evaluateInteger(.narrowedShr, width: .int32)
+        case .builtinStringConcat:
             guard args.count == 2, case let .string(l) = args[0], case let .string(r) = args[1] else {
                 throw InterpreterBail(reason: "string concat of non-string operands")
             }
             return .string(l + r)
-        case "kk_any_to_string":
+        case .builtinAnyToString:
             guard args.count == 2, case let .int(tag) = args[1] else {
                 throw InterpreterBail(reason: "kk_any_to_string: arity")
             }
@@ -534,15 +530,15 @@ final class KIRInterpreterEngine {
             // here (Long shares the Int rendering inside the `.int` domain).
             guard tag == 1 || tag == 2 || tag == 8 || tag == 14 else { throw InterpreterBail(reason: "kk_any_to_string tag \(tag)") }
             return .string(tag == 2 ? (v != 0 ? "true" : "false") : String(v))
-        case "__kk_print_raw", "__kk_println_raw":
+        case .builtinPrint, .builtinPrintln:
             guard args.count == 1, case let .string(s) = args[0] else {
                 throw InterpreterBail(reason: "\(name): argument is not a string")
             }
-            output += name == "__kk_println_raw" ? s + "\n" : s
+            output += kind == .builtinPrintln ? s + "\n" : s
             return .unit
-        case "kk_coroutine_current_context", "kk_native_heap_get", "kk_coroutine_current_is_active":
+        case .builtinZero:
             return .int(0)
-        default:
+        case .unsupported, .user, .stdlibInit, .print, .printString, .println, .printlnString:
             throw InterpreterBail(reason: "unsupported builtin \(name)")
         }
     }

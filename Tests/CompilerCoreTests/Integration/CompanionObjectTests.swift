@@ -247,7 +247,7 @@ import Testing
             }
         }
         """
-        let ctx = makeContextFromSource(source, includeStdlib: true)
+        let ctx = makeContextFromSource(source, includeStdlib: false)
         try runFrontend(ctx)
 
         assertNoDiagnostic("KSWIFTK-PARSE-0002", in: ctx)
@@ -262,7 +262,7 @@ import Testing
             }
         }
         """
-        let ctx = makeContextFromSource(source, includeStdlib: true)
+        let ctx = makeContextFromSource(source, includeStdlib: false)
         try runFrontend(ctx)
 
         assertNoDiagnostic("KSWIFTK-PARSE-0002", in: ctx)
@@ -275,7 +275,7 @@ import Testing
             fun value(): Int = 42
         }
         """
-        let ctx = makeContextFromSource(source, includeStdlib: true)
+        let ctx = makeContextFromSource(source, includeStdlib: false)
         try runFrontend(ctx)
 
         assertNoDiagnostic("KSWIFTK-PARSE-0002", in: ctx)

@@ -1,0 +1,26 @@
+//@ file UnsignedArrayReverseRange UByte UShort UInt ULong
+//@ header
+@file:OptIn(kotlin.ExperimentalUnsignedTypes::class)
+
+package kotlin.collections
+
+//@ body
+@SinceKotlin("1.4")
+@ExperimentalUnsignedTypes
+public inline fun {{T}}Array.reverse(fromIndex: Int, toIndex: Int): Unit {
+    if (fromIndex < 0 || toIndex > size) {
+        throw IndexOutOfBoundsException("fromIndex: $fromIndex, toIndex: $toIndex, size: $size")
+    }
+    if (fromIndex > toIndex) {
+        throw IllegalArgumentException("fromIndex: $fromIndex > toIndex: $toIndex")
+    }
+    var left = fromIndex
+    var right = toIndex - 1
+    while (left < right) {
+        val temporary = this[left]
+        this[left] = this[right]
+        this[right] = temporary
+        left++
+        right--
+    }
+}

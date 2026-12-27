@@ -170,6 +170,7 @@ extension DataFlowSemaPhase {
                 kind: metadataRecord.kind,
                 visibility: metadataRecord.visibility,
                 constructorVisibilityInherited: metadataRecord.constructorVisibilityInherited,
+                callableBodyOrigin: metadataRecord.callableBodyOrigin,
                 mangledName: metadataRecord.mangledName,
                 fqName: fqName,
                 arity: metadataRecord.arity,
@@ -312,31 +313,39 @@ extension DataFlowSemaPhase {
         guard let encodedSignature = record.typeSignature else {
             return fallback
         }
-        guard let decodedRaw = decodeImportedTypeSignature(
-            token: encodedSignature,
-            symbols: symbols,
-            types: types,
-            interner: interner,
-            diagnostics: diagnostics,
-            metadataPath: metadataPath,
-            ownerFQName: record.fqName,
-            cache: cache,
-            allowPlaceholders: allowPlaceholders
-        ) else {
+        func decode(_ token: String) -> TypeID? {
+            decodeImportedTypeSignature(
+                token: token,
+                symbols: symbols,
+                types: types,
+                interner: interner,
+                diagnostics: diagnostics,
+                metadataPath: metadataPath,
+                ownerFQName: record.fqName,
+                cache: cache,
+                allowPlaceholders: allowPlaceholders
+            )
+        }
+
+        func decodeNormalized(_ token: String) -> TypeID? {
+            guard let decoded = decode(token) else { return nil }
+            return normalizeImportedOwnerTypeParameters(
+                decoded,
+                record: record,
+                memberSymbol: ownerSymbol,
+                symbols: symbols,
+                types: types,
+                diagnostics: diagnostics,
+                interner: interner,
+                metadataPath: metadataPath,
+                cache: cache,
+                allowPlaceholders: allowPlaceholders
+            )
+        }
+
+        guard let decoded = decodeNormalized(encodedSignature) else {
             return fallback
         }
-        let decoded = normalizeImportedOwnerTypeParameters(
-            decodedRaw,
-            record: record,
-            memberSymbol: ownerSymbol,
-            symbols: symbols,
-            types: types,
-            diagnostics: diagnostics,
-            interner: interner,
-            metadataPath: metadataPath,
-            cache: cache,
-            allowPlaceholders: allowPlaceholders
-        )
         guard case let .functionType(functionType) = types.kind(of: decoded) else {
             diagnostics.warning(
                 "KSWIFTK-LIB-0003",
@@ -353,21 +362,15 @@ extension DataFlowSemaPhase {
                 range: nil
             )
         }
-        var valueParameterIsVararg = Array(repeating: false, count: functionType.params.count)
-        for index in record.valueParameterIsVararg.indices where index < valueParameterIsVararg.count {
-            valueParameterIsVararg[index] = record.valueParameterIsVararg[index]
+        func padded(_ mask: [Bool], with fill: Bool) -> [Bool] {
+            functionType.params.indices.map { mask.indices.contains($0) ? mask[$0] : fill }
         }
-        var valueParameterHasDefaultValues = Array(repeating: false, count: functionType.params.count)
-        for index in record.valueParameterHasDefaultValues.indices where index < valueParameterHasDefaultValues.count {
-            valueParameterHasDefaultValues[index] = record.valueParameterHasDefaultValues[index]
-        }
+        let valueParameterIsVararg = padded(record.valueParameterIsVararg, with: false)
+        let valueParameterHasDefaultValues = padded(record.valueParameterHasDefaultValues, with: false)
         // Metadata emitted before BUG-209 has no non-local-return mask. Such
         // artifacts predate crossinline/noinline tracking, so retain the
         // historical permissive behavior for their inline function parameters.
-        var valueParameterAllowsNonLocalReturn = Array(repeating: true, count: functionType.params.count)
-        for index in record.valueParameterAllowsNonLocalReturn.indices where index < valueParameterAllowsNonLocalReturn.count {
-            valueParameterAllowsNonLocalReturn[index] = record.valueParameterAllowsNonLocalReturn[index]
-        }
+        let valueParameterAllowsNonLocalReturn = padded(record.valueParameterAllowsNonLocalReturn, with: true)
         var typeParameterSymbols = collectTypeParameterSymbols(
             from: functionType,
             types: types
@@ -394,17 +397,7 @@ extension DataFlowSemaPhase {
             var restored: [SymbolID] = []
             var isWellFormed = true
             for encodedTypeParameter in record.callableTypeParameterSignatures {
-                guard let decodedTypeParameter = decodeImportedTypeSignature(
-                    token: encodedTypeParameter,
-                    symbols: symbols,
-                    types: types,
-                    interner: interner,
-                    diagnostics: diagnostics,
-                    metadataPath: metadataPath,
-                    ownerFQName: record.fqName,
-                    cache: cache,
-                    allowPlaceholders: allowPlaceholders
-                ), case let .typeParam(typeParam) = types.kind(
+                guard let decodedTypeParameter = decode(encodedTypeParameter), case let .typeParam(typeParam) = types.kind(
                     of: types.makeNonNullable(decodedTypeParameter)
                 ) else {
                     isWellFormed = false
@@ -484,33 +477,7 @@ extension DataFlowSemaPhase {
             guard index < record.typeParameterUpperBoundsSignatures.count else {
                 continue
             }
-            typeParameterUpperBoundsList[index] = record.typeParameterUpperBoundsSignatures[index].compactMap { encodedBound in
-                guard let decodedBound = decodeImportedTypeSignature(
-                    token: encodedBound,
-                    symbols: symbols,
-                    types: types,
-                    interner: interner,
-                    diagnostics: diagnostics,
-                    metadataPath: metadataPath,
-                    ownerFQName: record.fqName,
-                    cache: cache,
-                    allowPlaceholders: allowPlaceholders
-                ) else {
-                    return nil
-                }
-                return normalizeImportedOwnerTypeParameters(
-                    decodedBound,
-                    record: record,
-                    memberSymbol: ownerSymbol,
-                    symbols: symbols,
-                    types: types,
-                    diagnostics: diagnostics,
-                    interner: interner,
-                    metadataPath: metadataPath,
-                    cache: cache,
-                    allowPlaceholders: allowPlaceholders
-                )
-            }
+            typeParameterUpperBoundsList[index] = record.typeParameterUpperBoundsSignatures[index].compactMap(decodeNormalized)
         }
         var valueParameterSymbols: [SymbolID] = []
         let enumCompanionValueOf = functionType.params.count == 1
@@ -562,11 +529,7 @@ extension DataFlowSemaPhase {
             default:
                 continue
             }
-            let targetType = effect.targetTypeSignature.flatMap {
-                decodeImportedTypeSignature(token: $0, symbols: symbols, types: types,
-                    interner: interner, diagnostics: diagnostics, metadataPath: metadataPath,
-                    ownerFQName: record.fqName, cache: cache, allowPlaceholders: allowPlaceholders)
-            }
+            let targetType = effect.targetTypeSignature.flatMap(decode)
             guard effect.argumentCondition != .isType || targetType != nil else { continue }
             symbols.addContractImplicationEffect(
                 ContractImplicationEffect(target: effect.target,
@@ -1015,13 +978,13 @@ extension DataFlowSemaPhase {
             defer { depth -= 1 }
 
             if consume(prefix: "P<") {
-                guard let inner = parseType(), consume(character: ">") else {
+                guard let inner = parseClosedType() else {
                     return nil
                 }
                 return types.withNullability(.platformType, for: inner)
             }
             if consume(prefix: "Q<") {
-                guard let inner = parseType(), consume(character: ">") else {
+                guard let inner = parseClosedType() else {
                     return nil
                 }
                 return makeNullable(inner)
@@ -1096,7 +1059,7 @@ extension DataFlowSemaPhase {
                 return parseIntersectionType()
             }
             if consume(prefix: "KC<") {
-                guard let argument = parseType(), consume(character: ">") else {
+                guard let argument = parseClosedType() else {
                     return nil
                 }
                 return types.make(.kClassType(KClassType(argument: argument, nullability: .nonNull)))
@@ -1173,18 +1136,25 @@ extension DataFlowSemaPhase {
             return types.make(.classType(parsedClassType))
         }
 
+        private mutating func parseClosedType() -> TypeID? {
+            guard let type = parseType(), consume(character: ">") else {
+                return nil
+            }
+            return type
+        }
+
         private mutating func parseTypeArg() -> TypeArg? {
             if consume(character: "*") {
                 return .star
             }
             if consume(prefix: "O<") {
-                guard let type = parseType(), consume(character: ">") else {
+                guard let type = parseClosedType() else {
                     return nil
                 }
                 return .out(type)
             }
             if consume(prefix: "N<") {
-                guard let type = parseType(), consume(character: ">") else {
+                guard let type = parseClosedType() else {
                     return nil
                 }
                 return .in(type)

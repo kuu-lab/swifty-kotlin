@@ -168,7 +168,7 @@ struct PrivateMemberExtensionTests {
                 get() = size
             fun read(b: Box) = b.length
         }
-        """, includeStdlib: true)
+        """, includeStdlib: false)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -243,7 +243,7 @@ struct PrivateMemberExtensionTests {
                 withOwner(owner) { 42.value = "outside" }
             }
         }
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-0040", atLeast: true)], includeStdlib: true)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0040", atLeast: true)], includeStdlib: false)
 
         let privateAccessErrors = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0040")
         #expect(privateAccessErrors.count == 1, "\(ctx.diagnostics.diagnostics)")

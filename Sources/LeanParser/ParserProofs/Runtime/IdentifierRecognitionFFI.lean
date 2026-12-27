@@ -1,4 +1,4 @@
-import ParserProofs.IdentifierRecognition
+import ParserProofs.FrontendLexer
 
 set_option warningAsError true
 

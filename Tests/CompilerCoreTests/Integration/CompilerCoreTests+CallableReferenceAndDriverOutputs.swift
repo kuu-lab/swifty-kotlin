@@ -12,7 +12,7 @@ extension CompilerCoreTests {
             val f0: () -> Int = { 42 }
         }
         """
-        let ctx = makeContextFromSource(source, includeStdlib: true)
+        let ctx = makeContextFromSource(source, includeStdlib: false)
         try runFrontend(ctx)
 
         let ast = try #require(ctx.ast)
@@ -74,7 +74,7 @@ extension CompilerCoreTests {
             fun use() = h(1)
             """,
         ]
-        let ctx = makeContextFromSources(sources, includeStdlib: true)
+        let ctx = makeContextFromSources(sources, includeStdlib: false)
         try runFrontend(ctx)
 
         let ast = try #require(ctx.ast)
@@ -100,7 +100,7 @@ extension CompilerCoreTests {
             fun use() = helper(1)
             """,
         ]
-        let ctx = makeContextFromSources(sources, includeStdlib: true)
+        let ctx = makeContextFromSources(sources, includeStdlib: false)
         try runFrontend(ctx)
 
         let ast = try #require(ctx.ast)

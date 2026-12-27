@@ -22,18 +22,44 @@ private func runtimeRegisterComparatorCompareMethod(
 
 @inline(__always)
 func runtimePrimitiveCompareKind(from raw: Int32) -> RuntimePrimitiveCompareKind {
-    switch raw {
-    case 1: return .long
-    case 2: return .uint
-    case 3: return .ulong
-    case 4: return .boolean
-    case 5: return .char
-    case 6: return .float
-    case 7: return .double
-    default: return .int
+    RuntimePrimitiveCompareKind(rawValue: raw) ?? .int
+}
+
+
+/// Reversed ordering retains the original comparator and delegates using
+/// swapped operands rather than negating the result (which can be Int.min).
+final class RuntimeReverseComparatorBox: RuntimeChildReferenceProviding {
+    let originalRaw: Int
+
+    init(originalRaw: Int) {
+        self.originalRaw = originalRaw
+    }
+
+    var childRefs: [Int] {
+        originalRaw == 0 ? [] : [originalRaw]
     }
 }
 
+private let reverseComparatorCompare: @convention(c) (Int, Int, Int, UnsafeMutablePointer<Int>?) -> Int = {
+    receiver, lhs, rhs, outThrown in
+    guard let pointer = UnsafeMutableRawPointer(bitPattern: receiver),
+          let box = tryCast(pointer, to: RuntimeReverseComparatorBox.self) else { return 0 }
+    return kk_box_int(runtimeInvokeComparator(box.originalRaw, rhs, lhs, outThrown: outThrown))
+}
+
+func runtimeReverseComparatorRaw(_ originalRaw: Int) -> Int {
+    // Reversing our own wrapper restores precisely the original comparator,
+    // including the natural-order null comparator.
+    if originalRaw != 0,
+       runtimeStorage.withGCLock({ $0.objectPointers.contains(UInt(bitPattern: originalRaw)) }),
+       let pointer = UnsafeMutableRawPointer(bitPattern: originalRaw),
+       let reversed = tryCast(pointer, to: RuntimeReverseComparatorBox.self) {
+        return reversed.originalRaw
+    }
+    let raw = registerRuntimeObject(RuntimeReverseComparatorBox(originalRaw: originalRaw), typeID: runtimeComparatorInterfaceTypeID)
+    runtimeRegisterComparatorCompareMethod(raw, reverseComparatorCompare)
+    return raw
+}
 
 private final class RuntimeCaseInsensitiveStringComparatorBox {}
 

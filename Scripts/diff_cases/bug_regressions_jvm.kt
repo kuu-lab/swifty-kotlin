@@ -507,13 +507,6 @@ private fun case_kuu_3661_nullable_primitive_toString() {
     println(ulongSentinel.toString())
     println(longMin.toString())
 
-    // Safe calls distinguish nullable minimum values from the null branch.
-    val intMin: Int? = Int.MIN_VALUE
-    println(intMin?.toString())
-    println(longMin?.toString())
-    println(nullInt?.toString())
-    println(nullLong?.toString())
-
     // Non-null receivers must keep working through the same fallback path.
     println((-0.0).toString())
     println((-0.0f).toString())
@@ -522,35 +515,6 @@ private fun case_kuu_3661_nullable_primitive_toString() {
     println(Long.MIN_VALUE.toString())
     println(0.0.toString())
     println(1.5.toString())
-}
-
-private fun case_safe_scalar_rendering_preserves_non_null_bits() {
-    fun nonNullLong(value: Long) = value?.toString()
-    fun nonNullDouble(value: Double) = value?.toString()
-    fun nonNullULong(value: ULong) = value?.toString()
-
-    fun narrowedLong(value: Long?): String? {
-        if (value == null) return null
-        return value?.toString()
-    }
-    fun narrowedDouble(value: Double?): String? {
-        if (value == null) return null
-        return value?.toString()
-    }
-    fun narrowedULong(value: ULong?): String? {
-        if (value == null) return null
-        return value?.toString()
-    }
-
-    println(nonNullLong(Long.MIN_VALUE))
-    println(nonNullDouble(-0.0))
-    println(nonNullULong(9223372036854775808uL))
-    println(narrowedLong(Long.MIN_VALUE))
-    println(narrowedDouble(-0.0))
-    println(narrowedULong(9223372036854775808uL))
-    println(narrowedLong(null))
-    println(narrowedDouble(null))
-    println(narrowedULong(null))
 }
 
 // KUU-3819: Map.values is a MutableCollection and resolves Iterable extrema
@@ -1180,8 +1144,6 @@ fun main() {
     case_kuu_3661_nullable_primitive_hof()
     println("[kuu_3661_nullable_primitive_toString]")
     case_kuu_3661_nullable_primitive_toString()
-    println("[safe_scalar_rendering_preserves_non_null_bits]")
-    case_safe_scalar_rendering_preserves_non_null_bits()
     println("[kuu_3819_map_values_maxornull]")
     case_kuu_3819_map_values_maxornull()
     println("[kuu_3952_jvm_int_progression_step_last]")

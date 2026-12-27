@@ -5,39 +5,62 @@ import Testing
 
 extension BuildKIRRegressionTests {
     @Test
+    func testWorkerCompatibilityBridgesRespectSelectedExtensionOverloads() throws {
+        let ctx = try kirContext(from: """
+        @file:OptIn(kotlin.native.concurrent.ObsoleteWorkersApi::class)
+        package sample
+        import kotlin.native.concurrent.Worker
+        import kotlin.native.concurrent.TransferMode
+        import kotlin.native.concurrent.Future
+        import kotlin.native.concurrent.execute
+        import kotlin.native.concurrent.requestTermination
+        fun Worker.execute(marker: String): String = marker
+        fun Worker.requestTermination(marker: String): String = marker
+        fun customExecute(w: Worker): String = w.execute("local")
+        fun customTermination(w: Worker): String = w.requestTermination("local")
+        fun normalExecute(w: Worker): Future<Int> = w.execute(TransferMode.SAFE, { 1 }) { it + 1 }
+        fun normalTermination(w: Worker): Future<Unit> = w.requestTermination(false)
+        """, includeStdlib: true)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let module = try #require(ctx.kir)
+        let sema = try #require(ctx.sema)
+        for (custom, normal, name, runtime) in [
+            ("customExecute", "normalExecute", "execute", "kk_worker_execute"),
+            ("customTermination", "normalTermination", "requestTermination", "kk_worker_request_termination"),
+        ] {
+            let extensionSymbol = try #require(sema.symbols.lookup(
+                fqName: ["sample", name].map(ctx.interner.intern)
+            ))
+            let customBody = try findKIRFunctionBody(named: custom, in: module, interner: ctx.interner)
+            #expect(kirCalls(in: customBody).contains {
+                $0.symbol == extensionSymbol && ctx.interner.resolve($0.callee) == name
+            })
+            #expect(!kirCalls(in: customBody).contains { ctx.interner.resolve($0.callee) == runtime })
+            let normalBody = try findKIRFunctionBody(named: normal, in: module, interner: ctx.interner)
+            #expect(kirCalls(in: normalBody).contains { ctx.interner.resolve($0.callee) == runtime })
+        }
+    }
+
+    @Test
     func testNativeConcurrentTopLevelFunctionsRetainBundledBodies() throws {
         let source = """
         @file:Suppress("DEPRECATION_ERROR")
         @file:OptIn(kotlin.native.concurrent.ObsoleteWorkersApi::class)
 
         import kotlin.native.concurrent.Future
-        import kotlin.native.concurrent.TransferMode
         import kotlin.native.concurrent.Worker
         import kotlin.native.concurrent.atomicLazy
-        import kotlin.native.concurrent.attachObjectGraphInternal
-        import kotlin.native.concurrent.consumeFuture
-        import kotlin.native.concurrent.detachObjectGraphInternal
-        import kotlin.native.concurrent.executeImpl
         import kotlin.native.concurrent.freeze
         import kotlin.native.concurrent.waitForMultipleFutures
         import kotlin.native.concurrent.waitWorkerTermination
         import kotlin.native.concurrent.withWorker
-        import kotlin.native.internal.NativePtr
-        import kotlinx.cinterop.CFunction
-        import kotlinx.cinterop.CPointer
 
         fun nativeConcurrentProbe(
             futures: Collection<Future<Int>>,
-            worker: Worker,
-            stable: NativePtr,
-            job: CPointer<CFunction<*>>
+            worker: Worker
         ): Int {
             val lazyValue = atomicLazy { 42 }
             val frozen = lazyValue.value.freeze()
-            attachObjectGraphInternal(stable)
-            consumeFuture(0)
-            detachObjectGraphInternal(0) { frozen }
-            executeImpl(worker, TransferMode.SAFE, { frozen }, job)
             waitForMultipleFutures(futures, 0)
             waitWorkerTermination(worker)
             return withWorker(null, true) { frozen }
@@ -69,10 +92,11 @@ extension BuildKIRRegressionTests {
         let package = ["kotlin", "native", "concurrent"]
         let functions = findAllKIRFunctions(in: module)
 
-        for name in [
-            "attachObjectGraphInternal", "consumeFuture", "detachObjectGraphInternal",
-            "executeImpl", "waitForMultipleFutures", "waitWorkerTermination", "withWorker",
-        ] {
+        // Inspect internal declarations in the bundled bodies without having the consumer call them.
+        let internalNames = [
+            "attachObjectGraphInternal", "consumeFuture", "detachObjectGraphInternal", "executeImpl",
+        ]
+        for name in internalNames + ["waitForMultipleFutures", "waitWorkerTermination", "withWorker"] {
             let symbols = sema.symbols.lookupAll(
                 fqName: (package + [name]).map(context.interner.intern)
             ).filter { symbol in
@@ -86,6 +110,10 @@ extension BuildKIRRegressionTests {
             }
             let symbol = try #require(symbols.first, "Expected source symbol for \(name)")
             #expect(sema.symbols.isSourceBackedSymbol(symbol))
+            #expect(
+                sema.symbols.symbol(symbol)?.visibility == (internalNames.contains(name) ? .internal : .public),
+                "Expected the bundled visibility boundary for \(name)"
+            )
             #expect(functions.contains { $0.symbol == symbol && !$0.body.isEmpty },
                     "Expected a bundled KIR body for \(name)")
         }

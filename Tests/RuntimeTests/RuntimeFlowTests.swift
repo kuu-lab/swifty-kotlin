@@ -1,4 +1,5 @@
 import Foundation
+import RuntimeABI
 @testable import Runtime
 import Testing
 
@@ -1069,6 +1070,52 @@ struct RuntimeFlowTests {
     }
 
     // MARK: - TEST-CORO-003: advanced coroutine flow sources
+
+    @Test func advancedFlowConstructionIsColdAndNonthrowing() throws {
+        let emitter: RuntimeFlowEmitterEntry = { thrown in
+            runtimeFlowTestState.recordEmitCall()
+            thrown?.pointee = 0
+            return 0
+        }
+        let mapper: RuntimeFlowUnaryEntry = { _, value, thrown in
+            runtimeFlowTestState.recordMapCall()
+            thrown?.pointee = 0
+            return runtimeFlowOf([value])
+        }
+        let combiner: RuntimeFlowFoldEntry = { _, left, right, thrown in
+            runtimeFlowTestState.recordMapCall()
+            thrown?.pointee = 0
+            return left + right
+        }
+        let source = kk_flow_create(unsafeBitCast(emitter, to: Int.self), 0)
+        let other = kk_flow_create(unsafeBitCast(emitter, to: Int.self), 0)
+        let array = kk_array_new(2)
+        _ = kk_array_set(array, 0, source, nil)
+        _ = kk_array_set(array, 1, other, nil)
+        let mapperPtr = unsafeBitCast(mapper, to: Int.self)
+        let combinerPtr = unsafeBitCast(combiner, to: Int.self)
+        for (name, handle, arity) in [
+            ("__kk_flow_zip", __kk_flow_zip(source, other, combinerPtr, 0), 4),
+            ("__kk_flow_combine", __kk_flow_combine(source, other, combinerPtr, 0), 4),
+            ("__kk_flow_merge", __kk_flow_merge(array, 2, 0), 3),
+            ("__kk_flow_flat_map_concat", __kk_flow_flat_map_concat(source, mapperPtr, 0), 3),
+            ("__kk_flow_flat_map_merge", __kk_flow_flat_map_merge(source, mapperPtr, 0), 3),
+            ("__kk_flow_flat_map_latest", __kk_flow_flat_map_latest(source, mapperPtr, 0), 3),
+        ] {
+            #expect(handle != 0)
+            let spec = try #require(RuntimeABISpec.byName[name])
+            #expect(!spec.isThrowing)
+            #expect(RuntimeABISpec.nonThrowingRuntimeCalleeNames.contains(name))
+            #expect(spec.parameterTypeStrings == Array(repeating: RuntimeABICType.intptr.rawValue, count: arity))
+        }
+        let state = runtimeFlowTestState.snapshot()
+        #expect(state.emitCalls == 0 && state.mapCalls == 0 && state.collectorCalls == 0)
+        for name in ["kk_flow_collect", "__kk_flow_collectLatest", "__kk_flow_flat_map_latest_external"] {
+            let spec = try #require(RuntimeABISpec.byName[name])
+            #expect(spec.isThrowing)
+            #expect(spec.parameters.contains(where: \.isThrownResult))
+        }
+    }
 
     @Test func testAdvancedFlowZipCombinesMatchingPairsAndStopsAtShorterInput() {
         let collectorPtr = unsafeBitCast(runtime_test_flow_collect_store as RuntimeFlowCollectorEntry, to: Int.self)

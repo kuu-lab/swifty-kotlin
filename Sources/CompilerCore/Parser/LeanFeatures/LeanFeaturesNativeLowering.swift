@@ -247,10 +247,6 @@ package enum LeanLinkPhaseObjectPathSource: Equatable {
 }
 
 package enum LeanLinkPhaseObjectPathPlanner {
-    private static let entry = LeanParser.featureSymbol(
-        "kswiftk_lean_parser_link_phase_object_selection", as: LeanParser.WordPlan.self
-    )
-
     package static func select(
         manifestObjectsPresent: Bool,
         manifestFormatVersion: Int?,
@@ -272,9 +268,6 @@ package enum LeanLinkPhaseObjectPathPlanner {
         manifestObjectCount: Int,
         directoryObjectCount: Int
     ) -> LeanLinkPhaseObjectPathSource {
-        guard let entry else {
-            preconditionFailure("Lean link-phase object selection is unavailable")
-        }
         var input: [UInt64] = []
         input.append(manifestObjectsPresent ? 1 : 0)
         input.append(prelinkedObjectIncludesRuntime ? 1 : 0)
@@ -296,16 +289,13 @@ package enum LeanLinkPhaseObjectPathPlanner {
         input.append(UInt64(manifestObjectCount))
         input.append(UInt64(directoryObjectCount))
 
-        var output: [UInt64] = [UInt64.max]
-        let written = input.withUnsafeBufferPointer { inputBuffer in
-            output.withUnsafeMutableBufferPointer { outputBuffer in
-                entry(inputBuffer.baseAddress!, inputBuffer.count, outputBuffer.baseAddress!, outputBuffer.count)
-            }
+        guard let result = LeanParser.runScan(LinkPhaseObjectSelectionFFIInput(words: input)) else {
+            preconditionFailure("Lean link-phase object selection is unavailable")
         }
-        guard written == 1 else {
+        guard result.valid else {
             preconditionFailure("Lean link-phase object selection returned no decision")
         }
-        switch output[0] {
+        switch result.source {
         case 0: return .none
         case 1: return .prelinkedRuntime
         case 2: return .manifestObjects
