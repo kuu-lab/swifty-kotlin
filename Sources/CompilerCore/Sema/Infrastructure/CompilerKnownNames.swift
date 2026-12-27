@@ -1636,7 +1636,6 @@ package struct KnownCompilerNames {
             "mapKeysTo",
             "mapValuesTo",
             "sumOf",
-            "sumBy",
             "maxWith",
             "maxWithOrNull",
             "minWith",
@@ -1706,7 +1705,6 @@ package struct KnownCompilerNames {
         iterableSourceHOFNames = Set([
             "reduce",
             "reduceIndexed",
-            "sumBy",
         ].map { interner.intern($0) })
         // Names shared with generic Array are handled by arraySourceBackedNames,
         // whose exact-receiver candidates already outrank this primitive tier.
