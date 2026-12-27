@@ -53,4 +53,64 @@ struct SortedSetFactoryProvenanceIdentityTests {
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         try checkSourceCalls()
     }
+
+    @Test
+    func constructorArgumentClassificationHandlesMissingDeclaredCandidateAndPreservesPrecedence() {
+        let fixture = makeKIRDirectLoweringFixture()
+        let arena = fixture.kirArena
+        let module = KIRModule(files: [], arena: arena)
+        let context = KIRContext(
+            diagnostics: DiagnosticEngine(), options: makeCompilationContext(inputs: [], includeStdlib: false).options,
+            interner: fixture.interner, sema: fixture.sema
+        )
+        let pass = CollectionLiteralConstructionLoweringPass(sourceBackedPreservation: SourceBackedCallPreservationPolicy())
+        func classType(_ name: String) -> TypeID {
+            let symbol = defineSemanticSymbol(in: fixture, kind: .class, fqName: ["java", "util", name])
+            return fixture.types.make(.classType(ClassType(classSymbol: symbol)))
+        }
+        let sortedSetType = classType("SortedSet")
+        let sortedMapType = classType("SortedMap")
+        let setType = classType("Set")
+        let mapType = classType("Map")
+        let comparatorType = classType("Comparator")
+        let receiver = arena.appendTemporary(type: nil)
+        let sortedSet = arena.appendTemporary(type: sortedSetType)
+        let sortedMap = arena.appendTemporary(type: sortedMapType)
+        let set = arena.appendTemporary(type: setType)
+        let map = arena.appendTemporary(type: mapType)
+        let comparator = arena.appendTemporary(type: comparatorType)
+        let unknown = arena.appendTemporary(type: nil)
+        let noSignature = defineSemanticSymbol(in: fixture, kind: .constructor, fqName: ["NoSignature", "<init>"])
+        let noParameter = defineSemanticSymbol(in: fixture, kind: .constructor, fqName: ["NoParameter", "<init>"])
+        fixture.symbols.setFunctionSignature(
+            FunctionSignature(parameterTypes: [], returnType: fixture.types.unitType), for: noParameter
+        )
+        let declaredComparator = defineSemanticSymbol(in: fixture, kind: .constructor, fqName: ["DeclaredComparator", "<init>"])
+        fixture.symbols.setFunctionSignature(
+            FunctionSignature(parameterTypes: [comparatorType], returnType: fixture.types.unitType), for: declaredComparator
+        )
+        var state = CollectionLiteralLoweringSupport.CollectionRewriteState()
+        state.insert(.set, unknown)
+        state.insert(.map, unknown)
+        func setKind(_ symbol: SymbolID?, _ arg: KIRExprID) -> CollectionLiteralConstructionLoweringPass.TreeSetConstructorKind {
+            pass.treeSetConstructorKind(symbol: symbol, arguments: [receiver, arg], module: module, state: state, ctx: context)
+        }
+        func mapKind(_ symbol: SymbolID?, _ arg: KIRExprID) -> CollectionLiteralConstructionLoweringPass.TreeMapConstructorKind {
+            pass.treeMapConstructorKind(symbol: symbol, arguments: [receiver, arg], module: module, state: state, ctx: context)
+        }
+        // Each typed actual argument used to index candidates[1] when only candidates[0] existed.
+        let unresolvedSymbols: [SymbolID?] = [nil, noSignature, noParameter]
+        for unresolved in unresolvedSymbols {
+            #expect(setKind(unresolved, sortedSet) == .sortedSet)
+            #expect(setKind(unresolved, set) == .collection)
+            #expect(setKind(unresolved, comparator) == .emptyOrComparator)
+            #expect(mapKind(unresolved, sortedMap) == .sortedMap)
+            #expect(mapKind(unresolved, map) == .map)
+            #expect(mapKind(unresolved, comparator) == .emptyOrComparator)
+            #expect(setKind(unresolved, unknown) == .collection)
+            #expect(mapKind(unresolved, unknown) == .map)
+        }
+        #expect(setKind(declaredComparator, sortedSet) == .emptyOrComparator)
+        #expect(mapKind(declaredComparator, sortedMap) == .emptyOrComparator)
+    }
 }
