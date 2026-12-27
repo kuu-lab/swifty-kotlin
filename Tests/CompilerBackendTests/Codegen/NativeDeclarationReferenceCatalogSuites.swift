@@ -53,6 +53,9 @@ struct NativeFunctionDemandDeclarationTests {
                 .call(symbol: directTarget.symbol, callee: directTarget.name, arguments: [], result: nil, canThrow: false),
                 .constValue(result: input, value: .intLiteral(7)),
                 .call(callee: overloadName, arguments: [input], result: result, canThrow: false),
+                // A deliberately unresolved external ABI probe exercises the untyped declaration cache.
+                .call(callee: interner.intern("fixture_external_probe"), arguments: [input], result: nil, canThrow: false),
+                .call(callee: interner.intern("fixture_external_probe"), arguments: [input], result: nil, canThrow: false),
                 .constValue(result: symbolAddress, value: .symbolRef(addressTarget.symbol)),
                 .constValue(result: namedAddress, value: .externSymbolAddress(interner.intern(rawLinkName))),
                 .returnValue(result),
@@ -87,6 +90,14 @@ struct NativeFunctionDemandDeclarationTests {
         #expect(bindings.getNamedFunction(module: partition.module, name: unrelatedEntry.linkName) == nil)
         let demandIR = try #require(bindings.printModule(partition.module))
         #expect(demandIR.contains("declare i64 @\(rawLinkName)(i64, ptr)"))
+        #expect(demandIR.components(separatedBy: "declare i64 @fixture_external_probe(i64)").count - 1 == 1)
+        #expect(demandIR.components(separatedBy: "call i64 @fixture_external_probe(i64 ").count - 1 == 2)
+        // The typed GC entry hook must still declare one pointer-plus-five-word ABI.
+        let frameEntry = try #require(demandIR.split(separator: "\n").first {
+            $0.hasPrefix("declare i64 @kk_gc_frame_enter_traced(")
+        })
+        #expect(frameEntry.contains("(ptr, i64, i64, i64, i64, i64)")
+            || frameEntry.contains("(i8*, i64, i64, i64, i64, i64)"))
         #expect(demandIR.components(separatedBy: "\n").contains {
             $0.contains("call i64 @\(selectedEntry.linkName)(")
         })
