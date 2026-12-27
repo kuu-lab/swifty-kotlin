@@ -3188,6 +3188,74 @@ private fun case_codegen_sequence_foreach_after_filter() {
         .forEach { value -> println(value) }
 }
 
+private fun caseMapNotNullSharedCursorContract() {
+    for (mode in listOf("normal", "empty", "acquire", "probe", "pull", "transform", "all-null")) {
+        val trace = mutableListOf<String>()
+        var transforms = 0
+        val source = object : Sequence<Int?> {
+            override fun iterator(): Iterator<Int?> {
+                trace.add("source")
+                if (mode == "acquire") throw IllegalStateException("acquire")
+                return object : Iterator<Int?> {
+                    var index = 0
+                    var probes = 0
+                    override fun hasNext(): Boolean {
+                        probes++
+                        trace.add("has:" + index + ":" + probes)
+                        if (mode == "probe" && probes == 2) throw IllegalStateException("probe")
+                        if (mode == "empty") return false
+                        return index < 5
+                    }
+                    override fun next(): Int? {
+                        val current = index++
+                        trace.add("next:" + current)
+                        if (mode == "pull" && current == 1) throw IllegalStateException("pull")
+                        if (current >= 5) throw NoSuchElementException()
+                        return if (current % 2 == 0) null else current
+                    }
+                }
+            }
+        }
+        val selected: Sequence<Int> = source.mapNotNull { item ->
+            transforms++
+            trace.add("transform:" + item + ":" + transforms)
+            if (mode == "transform" && transforms == 2) throw IllegalStateException("transform")
+            if (mode == "all-null" || item == null) null else item * 10
+        }
+        trace.add("selected")
+        try {
+            val cursor = selected.iterator()
+            trace.add("created")
+            for (op in "hhnhnnhhhnhnnh") {
+                try {
+                    if (op == 'h') trace.add("has-result:" + cursor.hasNext())
+                    else trace.add("next-result:" + cursor.next())
+                } catch (e: IllegalStateException) {
+                    trace.add("failure:" + e.message)
+                } catch (e: NoSuchElementException) {
+                    trace.add("end")
+                }
+            }
+        } catch (e: IllegalStateException) {
+            trace.add("creation:" + e.message)
+        }
+        println(trace.joinToString())
+    }
+    println(sequenceOf(1, 2, 3).mapNotNull { value -> if (value == 2) null else if (value == 1) 'a' else 'c' }.toList())
+    val item = Pair(7, 9)
+    val other = Pair(1, 2)
+    val mapped: Sequence<Pair<Int, Int>> = sequenceOf(0, 1, 2, 3).mapNotNull { value ->
+        if (value == 1) item else if (value == 3) other else null
+    }
+    val first = mapped.iterator()
+    val second = mapped.iterator()
+    println(first.next() === item)
+    println(second.next() === item)
+    println(first.next() === other)
+    println(first.hasNext())
+    println(second.next() === other)
+}
+
 private fun caseArtifactArrayAsSequenceFilterIsInstanceSharedPath() {
     val values: Array<Any> = arrayOf(1, "two", 3)
     println(values.asSequence().filterIsInstance<Int>().toList())
@@ -3687,6 +3755,8 @@ fun main() {
     caseSequenceMapIndexedRuntime()
     println("[SequenceMapNotNullRuntime]")
     caseSequenceMapNotNullRuntime()
+    println("[mapnotnull_shared_cursor_contract]")
+    caseMapNotNullSharedCursorContract()
     println("[SequenceMapIndexedNotNullRuntime]")
     caseSequenceMapIndexedNotNullRuntime()
     println("[sequence_flatmap_indexed]")
