@@ -69,15 +69,21 @@ extension SymbolTable {
     /// Member extensions use [dispatch, extension, value arguments], while
     /// their semantic signature stores only the extension receiver.
     public func memberExtensionOwnerSymbol(for callee: SymbolID) -> SymbolID? {
+        func nominalParent(of child: SymbolID) -> SymbolID? {
+            guard let owner = parentSymbolIfKnown(for: child),
+                  let ownerInfo = symbol(owner),
+                  [.class, .interface, .enumClass, .object].contains(ownerInfo.kind)
+            else { return nil }
+            return owner
+        }
+
         // The owner edges below are restored at shell registration, so the
         // non-forcing reads answer pending imports the same as decoded ones.
         // Property accessors are parented by their property, not its owner.
         if let property = parentSymbolIfKnown(for: callee),
            symbol(property)?.kind == .property,
            symbol(property)?.flags.contains(.memberExtension) == true,
-           let owner = parentSymbolIfKnown(for: property),
-           let ownerInfo = symbol(owner),
-           [.class, .interface, .enumClass, .object].contains(ownerInfo.kind)
+           let owner = nominalParent(of: property)
         {
             return owner
         }
@@ -87,17 +93,13 @@ extension SymbolTable {
         // A member-extension *property* itself (e.g. `val String.cstr` declared
         // on MemScope) has its dispatch owner as its direct parent.
         if symbol(callee)?.kind == .property,
-           let owner = parentSymbolIfKnown(for: callee),
-           let ownerInfo = symbol(owner),
-           [.class, .interface, .enumClass, .object].contains(ownerInfo.kind)
+           let owner = nominalParent(of: callee)
         {
             return owner
         }
         guard let signature = functionSignature(for: callee),
               signature.receiverType != nil,
-              let owner = parentSymbolIfKnown(for: callee),
-              let ownerInfo = symbol(owner),
-              [.class, .interface, .enumClass, .object].contains(ownerInfo.kind),
+              let owner = nominalParent(of: callee),
               symbol(callee)?.flags.contains(.extensionMemberAlias) != true
         else { return nil }
         return owner

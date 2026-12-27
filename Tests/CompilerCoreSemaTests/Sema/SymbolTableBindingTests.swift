@@ -81,6 +81,47 @@ extension SymbolTableTests {
     }
 
     @Test
+    func testMemberExtensionOwnerAcrossAccessorPropertyAndFunctionRoutes() {
+        let interner = StringInterner()
+        let symbols = SymbolTable()
+        let types = TypeSystem()
+        let ownerKinds: [SymbolKind] = [.class, .interface, .enumClass, .object, .package]
+        for (index, kind) in ownerKinds.enumerated() {
+            func define(_ name: String, kind: SymbolKind, flags: SymbolFlags = []) -> SymbolID {
+                let interned = interner.intern("\(index)-\(name)")
+                return symbols.define(
+                    kind: kind, name: interned, fqName: [interned],
+                    declSite: nil, visibility: .public, flags: flags
+                )
+            }
+            let owner = define("owner", kind: kind)
+            let property = define("property", kind: .property, flags: .memberExtension)
+            let accessor = define("accessor", kind: .function)
+            let function = define("function", kind: .function, flags: .memberExtension)
+            let alias = define("alias", kind: .function, flags: [.memberExtension, .extensionMemberAlias])
+            let noReceiver = define("noReceiver", kind: .function, flags: .memberExtension)
+            symbols.setParentSymbol(owner, for: property)
+            symbols.setParentSymbol(property, for: accessor)
+            for callee in [function, alias, noReceiver] {
+                symbols.setParentSymbol(owner, for: callee)
+            }
+            let signature = FunctionSignature(
+                receiverType: types.stringType, parameterTypes: [], returnType: types.unitType
+            )
+            symbols.setFunctionSignature(signature, for: function)
+            symbols.setFunctionSignature(signature, for: alias)
+            symbols.setFunctionSignature(FunctionSignature(parameterTypes: [], returnType: types.unitType), for: noReceiver)
+
+            let expectedOwner: SymbolID? = kind == .package ? nil : owner
+            #expect(symbols.memberExtensionOwnerSymbol(for: accessor) == expectedOwner)
+            #expect(symbols.memberExtensionOwnerSymbol(for: property) == expectedOwner)
+            #expect(symbols.memberExtensionOwnerSymbol(for: function) == expectedOwner)
+            #expect(symbols.memberExtensionOwnerSymbol(for: alias) == nil)
+            #expect(symbols.memberExtensionOwnerSymbol(for: noReceiver) == nil)
+        }
+    }
+
+    @Test
     func testSetAndGetSourceFileID() {
         let interner = StringInterner()
         let symbols = SymbolTable()
