@@ -30,6 +30,18 @@ private fun caseMigratedJavaUuidToKotlinUuidPreservesBothHalvesAndNil() {
     println(nil == Uuid.NIL)
 }
 
+private fun casePeriodBetweenReverseMonth() {
+    val start = java.time.LocalDate.of(2023, 4, 29)
+    val end = java.time.LocalDate.of(2023, 1, 31)
+    println(java.time.Period.between(start, end).toString())
+    println(java.time.Period.between(end, start).toString())
+    println(java.time.Period.between(java.time.LocalDate.of(2024, 4, 30), java.time.LocalDate.of(2024, 1, 31)).toString())
+    println(java.time.Period.between(java.time.LocalDate.of(2024, 3, 1), java.time.LocalDate.of(2024, 2, 29)).toString())
+    println(java.time.Period.between(java.time.LocalDate.of(-1, 4, 29), java.time.LocalDate.of(-1, 1, 31)).toString())
+    println(java.time.Period.between(java.time.LocalDate.of(999_999_999, 12, 31), java.time.LocalDate.of(-999_999_999, 1, 1)).toString())
+    println(java.time.Period.between(start, start).toString())
+}
+
 @OptIn(kotlin.uuid.ExperimentalUuidApi::class)
 private fun caseMigratedUuidAtReadsNilUuidFromByteBuffer() {
     val nilBytes = Uuid.NIL.toByteArray()
@@ -585,6 +597,8 @@ private fun caseReaderUseLinesContracts() {
 fun main() {
     println("[checked_sorted_navigation]")
     caseCheckedSortedNavigation()
+    println("[PeriodBetweenReverseMonth]")
+    casePeriodBetweenReverseMonth()
     println("[jvm_class_mapping]")
     caseJvmClassMappingIssue2062()
     println("[java_class_identity]")
