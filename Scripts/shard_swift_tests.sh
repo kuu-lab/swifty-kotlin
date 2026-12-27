@@ -563,6 +563,12 @@ if (( ${#own_types[@]} == 0 && ! catch_all )); then
 fi
 
 declare -a filter_args=()
+static_filter_prefix="^${target_prefix}\\."
+static_filter_suffix="(/|\$)"
+# Include the actual UTF-8 prefix and suffix, parentheses and terminating
+# NUL in the same per-argument ceiling used by dynamic discovery.
+static_prefix_bytes="$(LC_ALL=C; printf '%s' "${#static_filter_prefix}")"
+static_suffix_bytes="$(LC_ALL=C; printf '%s' "${#static_filter_suffix}")"
 if (( ${#own_types[@]} > 0 )); then
     # Serialized runs (--no-parallel) exec the whole matched test-identifier
     # list as a single process argument, so their suite chunks must stay far
@@ -583,11 +589,16 @@ if (( ${#own_types[@]} > 0 )); then
     else
         chunk_size=300
     fi
-    if ! chunks="$(printf '%s\n' "${own_types[@]}" | chunk_alternations "$chunk_size")" || [[ -z "$chunks" ]]; then
+    chunk_byte_limit=$((64 * 1024 - static_prefix_bytes - static_suffix_bytes - 3))
+    if (( chunk_byte_limit <= 0 )); then
+        echo "shard_swift_tests.sh: static filter prefix exceeds filter byte budget." >&2
+        exit 1
+    fi
+    if ! chunks="$(printf '%s\n' "${own_types[@]}" | LC_ALL=C chunk_alternations "$chunk_size" "$chunk_byte_limit")" || [[ -z "$chunks" ]]; then
         echo "shard_swift_tests.sh: could not generate static suite filters." >&2
         exit 1
     fi
-    append_filter_chunks "^${target_prefix}\\." "(/|\$)" filter_args <<< "$chunks"
+    append_filter_chunks "$static_filter_prefix" "$static_filter_suffix" filter_args <<< "$chunks"
 
     echo "shard_swift_tests.sh: split suite/class filter into ${#filter_args[@]} chunks of up to $chunk_size names each." >&2
 fi
@@ -595,7 +606,11 @@ fi
 if (( catch_all )); then
     # Extraction found nothing at all; fall back to running everything under
     # this prefix on the last shard so no test target is silently lost.
-    filter_args+=("^${target_prefix}\\.")
+    if (( static_prefix_bytes + 1 > 64 * 1024 )); then
+        echo "shard_swift_tests.sh: static catch-all filter exceeds filter byte budget." >&2
+        exit 1
+    fi
+    filter_args+=("$static_filter_prefix")
 fi
 
 run_filter_chunks "${filter_args[@]}"
