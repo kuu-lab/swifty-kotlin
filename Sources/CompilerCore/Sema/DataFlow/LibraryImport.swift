@@ -761,17 +761,10 @@ extension DataFlowSemaPhase {
                         {
                             symbols.setParentSymbol(receiver, for: symbol)
                         }
-                        if let companionFQName = shell.companionObjectFQName,
-                           let companionSymbol = symbols.lookupAll(fqName: companionFQName)
-                               .first(where: { candidate in
-                                   guard let candidateSymbol = symbols.symbol(candidate) else { return false }
-                                   return candidateSymbol.kind == .object
-                                       || candidateSymbol.kind == .class
-                                       || candidateSymbol.kind == .interface
-                               })
-                        {
-                            symbols.setCompanionObjectSymbol(companionSymbol, for: symbol)
-                        }
+                        self.restoreImportedCompanionEdge(
+                            shell.companionObjectFQName, symbol: symbol,
+                            symbols: symbols, eagerSymbolLookup: false
+                        )
                         if isNominalLayoutTargetSymbol(shell.kind) {
                             self.applyImportedInitializerShells(
                                 record: shell,
@@ -962,18 +955,10 @@ extension DataFlowSemaPhase {
         // companion FQ name, which is enough to restore that structural link
         // without materializing either nominal record.
         for binding in importedBindings {
-            guard let companionFQName = binding.record.companionObjectFQName,
-                  let companionSymbol = symbols.lookupAll(fqName: companionFQName)
-                    .first(where: { candidate in
-                        guard let candidateSymbol = symbols.symbol(candidate) else { return false }
-                        return candidateSymbol.kind == .object
-                            || candidateSymbol.kind == .class
-                            || candidateSymbol.kind == .interface
-                    })
-            else {
-                continue
-            }
-            symbols.setCompanionObjectSymbol(companionSymbol, for: binding.symbol)
+            restoreImportedCompanionEdge(
+                binding.record.companionObjectFQName, symbol: binding.symbol,
+                symbols: symbols, eagerSymbolLookup: false
+            )
         }
         endImportTailSubPhase("importTailStructuralEdges", startedAt: tailStructuralEdgesStartedAt)
 
@@ -1475,13 +1460,10 @@ extension DataFlowSemaPhase {
             interner: interner
         )
 
-        if let companionFQName = binding.record.companionObjectFQName,
-           let companionSymbol = symbols.lookupAll(fqName: companionFQName)
-               .compactMap({ symbols.symbol($0) })
-               .first(where: { $0.kind == .object || $0.kind == .class || $0.kind == .interface })?.id
-        {
-            symbols.setCompanionObjectSymbol(companionSymbol, for: binding.symbol)
-        }
+        restoreImportedCompanionEdge(
+            binding.record.companionObjectFQName, symbol: binding.symbol,
+            symbols: symbols, eagerSymbolLookup: true
+        )
 
         applyImportedNominalLayout(
             record: binding.record,
@@ -1641,13 +1623,10 @@ extension DataFlowSemaPhase {
         }
 
         for binding in work.importedBindings where isNominalLayoutTargetSymbol(binding.record.kind) {
-            if let companionFQName = binding.record.companionObjectFQName,
-               let companionSymbol = symbols.lookupAll(fqName: companionFQName)
-                   .compactMap({ symbols.symbol($0) })
-                   .first(where: { $0.kind == .object || $0.kind == .class || $0.kind == .interface })?.id
-            {
-                symbols.setCompanionObjectSymbol(companionSymbol, for: binding.symbol)
-            }
+            restoreImportedCompanionEdge(
+                binding.record.companionObjectFQName, symbol: binding.symbol,
+                symbols: symbols, eagerSymbolLookup: true
+            )
         }
 
         for binding in work.importedBindings where isNominalLayoutTargetSymbol(binding.record.kind) {
@@ -2257,6 +2236,35 @@ extension DataFlowSemaPhase {
                 types: types,
                 interner: interner
             )
+        }
+    }
+
+    private func restoreImportedCompanionEdge(
+        _ companionFQName: [InternedString]?,
+        symbol: SymbolID,
+        symbols: SymbolTable,
+        eagerSymbolLookup: Bool
+    ) {
+        guard let companionFQName else { return }
+        func isCompanionOwner(_ candidate: SemanticSymbol) -> Bool {
+            candidate.kind == .object || candidate.kind == .class || candidate.kind == .interface
+        }
+        let companionSymbol: SymbolID?
+        if eagerSymbolLookup {
+            companionSymbol = symbols.lookupAll(fqName: companionFQName)
+                .compactMap({ symbols.symbol($0) })
+                .first(where: isCompanionOwner)?.id
+        } else {
+            // Structural shell registration must stop reading symbols at
+            // the first eligible companion, not materialize later records.
+            companionSymbol = symbols.lookupAll(fqName: companionFQName)
+                .first(where: { candidate in
+                    guard let candidateSymbol = symbols.symbol(candidate) else { return false }
+                    return isCompanionOwner(candidateSymbol)
+                })
+        }
+        if let companionSymbol {
+            symbols.setCompanionObjectSymbol(companionSymbol, for: symbol)
         }
     }
 
