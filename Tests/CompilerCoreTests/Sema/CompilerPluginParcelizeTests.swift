@@ -337,6 +337,81 @@ struct CompilerPluginParcelizeSerializationBodiesTests {
         #expect(hasObjectNew)
     }
 
+    @Test(arguments: [false, true])
+    func parcelMethodTagsKeepOrderedNamesAndOriginalArities(hasParcelableWrite: Bool) throws {
+        let optionalWrite = hasParcelableWrite ? "abstract fun writeParcelable(v: Parcelable, flags: Int)" : ""
+        let androidStub = """
+        package android.os
+
+        interface Parcelable {
+            interface Creator<T> {
+                fun createFromParcel(parcel: Parcel): T
+                fun newArray(size: Int): Array<T?>
+            }
+        }
+
+        abstract class Parcel {
+            abstract fun writeString(v: String)
+            abstract fun writeInt(v: Int)
+            abstract fun writeLong(v: Long)
+            abstract fun writeFloat(v: Float)
+            abstract fun writeDouble(v: Double)
+            \(optionalWrite)
+            abstract fun writeValue(v: Any)
+            abstract fun readString(): String
+            abstract fun readInt(): Int
+            abstract fun readLong(): Long
+            abstract fun readFloat(): Float
+            abstract fun readDouble(): Double
+            abstract fun readParcelable(loader: Any?): Parcelable
+        }
+        """
+        let parcelizeStub = """
+        package kotlinx.parcelize
+
+        annotation class Parcelize
+        """
+        let source = """
+        package com.example
+
+        import android.os.Parcelable
+        import kotlinx.parcelize.Parcelize
+
+        @Parcelize
+        class ParcelFields(val text: String, val number: Int, val wide: Long, val single: Float,
+                           val double: Double, val nested: Parcelable) : Parcelable
+        """
+        let ctx = try kirContext(from: [androidStub, parcelizeStub, source], emit: .kirDump, includeStdlib: false)
+        #expect(ctx.diagnostics.diagnostics.filter { $0.severity == .error }.isEmpty)
+        let sema = try #require(ctx.sema)
+        let module = try #require(ctx.kir)
+        let owner = try #require(ctx.symbol("com.example.ParcelFields"))
+        let info = try #require(sema.parcelizeClasses[owner])
+        let write = try #require(module.arena.function(for: try #require(info.writeToParcelMethod)))
+        let read = try #require(module.arena.function(for: try #require(info.createFromParcelMethod)))
+
+        func parcelCalls(_ function: KIRFunction, prefix: String) -> [(String, Int)] {
+            function.body.compactMap { instruction in
+                switch instruction {
+                case let .virtualCall(_, callee, _, arguments, _, _, _, _):
+                    let name = ctx.interner.resolve(callee)
+                    return name.hasPrefix(prefix) ? (name, arguments.count) : nil
+                case let .call(_, callee, arguments, _, _, _, _, _):
+                    let name = ctx.interner.resolve(callee)
+                    return name.hasPrefix(prefix) ? (name, arguments.count - 1) : nil
+                default: return nil
+                }
+            }
+        }
+        let writes = parcelCalls(write, prefix: "write")
+        #expect(writes.map { $0.0 } == ["writeString", "writeInt", "writeLong", "writeFloat", "writeDouble",
+                                        hasParcelableWrite ? "writeParcelable" : "writeValue"])
+        #expect(writes.map { $0.1 } == [1, 1, 1, 1, 1, hasParcelableWrite ? 2 : 1])
+        let reads = parcelCalls(read, prefix: "read")
+        #expect(reads.map { $0.0 } == ["readString", "readInt", "readLong", "readFloat", "readDouble", "readParcelable"])
+        #expect(reads.map { $0.1 } == [0, 0, 0, 0, 0, 1])
+    }
+
     @Test
     func serializationSynthesizesKSerializerMembersAndRespectsSerialNameAndTransient() throws {
         let userSource = """
