@@ -34,13 +34,18 @@ runs:
     - name: Compute SwiftPM cache key
       id: key
       shell: bash
+      env:
+        BUILD_INPUT_HASH: ${{ hashFiles('Package.swift', 'Package.resolved', 'Scripts/build_swift_tests.sh', 'Scripts/swift_test.sh', 'Scripts/lib/common.sh', '.github/actions/setup-swift/action.yml', '.github/actions/setup-swiftpm-cache/action.yml') }}
+        BUILD_VARIANT: ${{ inputs.build-variant }}
+        SWIFT_VERSION: ${{ inputs.swift-version }}
+        CACHE_OS: ${{ runner.os }}
+        CACHE_ARCH: ${{ runner.arch }}
+        COMMIT_SHA: ${{ github.sha }}
       run: |
-        build_input_hash="${{ hashFiles('Package.swift', 'Package.resolved', 'Scripts/build_swift_tests.sh', 'Scripts/swift_test.sh', 'Scripts/lib/common.sh', '.github/actions/setup-swift/action.yml', '.github/actions/setup-swiftpm-cache/action.yml') }}"
-        variant="${{ inputs.build-variant }}"
         schema="v2"
 
-        primary="swiftpm-${schema}-${{ runner.os }}-${{ runner.arch }}-swift-${{ inputs.swift-version }}-${build_input_hash}-${variant}-${{ github.sha }}"
-        prefix="swiftpm-${schema}-${{ runner.os }}-${{ runner.arch }}-swift-${{ inputs.swift-version }}-${build_input_hash}-${variant}-"
+        primary="swiftpm-${schema}-${CACHE_OS}-${CACHE_ARCH}-swift-${SWIFT_VERSION}-${BUILD_INPUT_HASH}-${BUILD_VARIANT}-${COMMIT_SHA}"
+        prefix="swiftpm-${schema}-${CACHE_OS}-${CACHE_ARCH}-swift-${SWIFT_VERSION}-${BUILD_INPUT_HASH}-${BUILD_VARIANT}-"
 
         echo "primary=${primary}" >> "$GITHUB_OUTPUT"
         echo "prefix=${prefix}" >> "$GITHUB_OUTPUT"
