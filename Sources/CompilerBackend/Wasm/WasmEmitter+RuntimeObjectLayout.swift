@@ -312,10 +312,7 @@ extension WasmRuntimeHelpers {
         code.i64Const(L.nullSentinel)
         code.op(WasmOpcode.i64Eq)
         code.op(WasmOpcode.i32Or)
-        code.openIf()
-        code.i64Const(0)
-        code.op(WasmOpcode.return)
-        code.end()
+        code.returnIf(0)
         emitLoadAt(&code, baseLocal: 0, byteOffset: L.typeIDOffset)
         code.i64Const(L.arrayTypeID)
         code.op(WasmOpcode.i64Eq)
@@ -324,10 +321,7 @@ extension WasmRuntimeHelpers {
         code.op(WasmOpcode.i64Eq)
         code.op(WasmOpcode.i32Or)
         code.op(WasmOpcode.i32Eqz)
-        code.openIf()
-        code.i64Const(0)
-        code.op(WasmOpcode.return)
-        code.end()
+        code.returnIf(0)
         emitLoadAt(&code, baseLocal: 0, byteOffset: L.metaOffset)
         code.localTee(count)
         emitHelperCall(&code, ctx: ctx, "kk_array_new", 1)
@@ -534,10 +528,7 @@ extension WasmRuntimeHelpers {
         code.i64Const(L.nullSentinel)
         code.op(WasmOpcode.i64Eq)
         code.op(WasmOpcode.i32Or)
-        code.openIf()
-        code.i64Const(0)
-        code.op(WasmOpcode.return)
-        code.end()
+        code.returnIf(0)
     }
 
     static func emitRegisterItableMethodBody(_ code: inout WasmCode, ctx: WasmModuleContext) {
@@ -688,27 +679,12 @@ extension WasmRuntimeHelpers {
         code.i64Const(Self.stableNominalTypeID("kotlin.CharSequence"))
         code.op(WasmOpcode.i64Eq)
         code.openIf()
-        code.localGet(2)
-        code.i64Const(0)
-        code.op(WasmOpcode.i64Eq)
-        code.openIf()
-        code.i64Const(Int64(getSlot))
-        code.op(WasmOpcode.return)
-        code.end()
-        code.localGet(2)
-        code.i64Const(1)
-        code.op(WasmOpcode.i64Eq)
-        code.openIf()
-        code.i64Const(Int64(subSequenceSlot))
-        code.op(WasmOpcode.return)
-        code.end()
-        code.localGet(2)
-        code.i64Const(2)
-        code.op(WasmOpcode.i64Eq)
-        code.openIf()
-        code.i64Const(Int64(lengthSlot))
-        code.op(WasmOpcode.return)
-        code.end()
+        for (method, slot) in [getSlot, subSequenceSlot, lengthSlot].enumerated() {
+            code.localGet(2)
+            code.i64Const(Int64(method))
+            code.op(WasmOpcode.i64Eq)
+            code.returnIf(Int64(slot))
+        }
         code.i64Const(0)
         code.op(WasmOpcode.return)
         code.end()
@@ -718,10 +694,7 @@ extension WasmRuntimeHelpers {
         emitLoadAt(&code, baseLocal: 0, byteOffset: 0)
         code.localTee(3)
         code.op(WasmOpcode.i64Eqz)
-        code.openIf()
-        code.i64Const(0)
-        code.op(WasmOpcode.return)
-        code.end()
+        code.returnIf(0)
         emitLoadAt(&code, baseLocal: 3, byteOffset: 0)
         code.localSet(4)
         code.i64Const(0)
@@ -730,10 +703,7 @@ extension WasmRuntimeHelpers {
         code.localGet(5)
         code.localGet(4)
         code.op(WasmOpcode.i64GeS)
-        code.openIf()
-        code.i64Const(0)
-        code.op(WasmOpcode.return)
-        code.end()
+        code.returnIf(0)
         code.localGet(3)
         code.op(WasmOpcode.i32WrapI64)
         code.localGet(5)
@@ -757,10 +727,7 @@ extension WasmRuntimeHelpers {
         emitLoadAt(&code, baseLocal: 0, byteOffset: L.vtableSlotOffset)
         code.localTee(7)
         code.op(WasmOpcode.i64Eqz)
-        code.openIf()
-        code.i64Const(0)
-        code.op(WasmOpcode.return)
-        code.end()
+        code.returnIf(0)
         code.localGet(7)
         code.op(WasmOpcode.i32WrapI64)
         code.i32Const(Int32(L.vtableItablePtrOffset))
@@ -768,10 +735,7 @@ extension WasmRuntimeHelpers {
         code.i64Load(offset: 0)
         code.localTee(8)
         code.op(WasmOpcode.i64Eqz)
-        code.openIf()
-        code.i64Const(0)
-        code.op(WasmOpcode.return)
-        code.end()
+        code.returnIf(0)
         code.localGet(8)
         code.op(WasmOpcode.i32WrapI64)
         code.localGet(6)
@@ -834,10 +798,7 @@ extension WasmRuntimeHelpers {
             code.op(WasmOpcode.i64Eq)
             if index != 0 { code.op(WasmOpcode.i32Or) }
         }
-        code.openIf()
-        code.i64Const(1)
-        code.op(WasmOpcode.return)
-        code.end()
+        code.returnIf(1)
         code.end()
         // Opaque floating range storage has fixed Kotlin interface edges.
         // The low-level probes, not fabricated itables, handle member calls.
@@ -847,12 +808,7 @@ extension WasmRuntimeHelpers {
             ([L.openDoubleRangeTypeID, L.openFloatRangeTypeID],
              ["kotlin.ranges.OpenEndRange"]),
         ] {
-            for (index, tag) in tags.enumerated() {
-                code.localGet(0)
-                code.i64Const(tag)
-                code.op(WasmOpcode.i64Eq)
-                if index != 0 { code.op(WasmOpcode.i32Or) }
-            }
+            code.equalsAny(0, tags)
             code.openIf()
             for (index, nominalType) in interfaces.enumerated() {
                 code.localGet(1)
@@ -860,10 +816,7 @@ extension WasmRuntimeHelpers {
                 code.op(WasmOpcode.i64Eq)
                 if index != 0 { code.op(WasmOpcode.i32Or) }
             }
-            code.openIf()
-            code.i64Const(1)
-            code.op(WasmOpcode.return)
-            code.end()
+            code.returnIf(1)
             code.end()
         }
         // KClass metadata handles use a private storage tag. Preserve the
@@ -881,10 +834,7 @@ extension WasmRuntimeHelpers {
             code.op(WasmOpcode.i64Eq)
             if index != 0 { code.op(WasmOpcode.i32Or) }
         }
-        code.openIf()
-        code.i64Const(1)
-        code.op(WasmOpcode.return)
-        code.end()
+        code.returnIf(1)
         code.end()
         let pending = 2
         let edge = 3
@@ -893,10 +843,7 @@ extension WasmRuntimeHelpers {
         code.localGet(0)
         code.localGet(1)
         code.op(WasmOpcode.i64Eq)
-        code.openIf()
-        code.i64Const(1)
-        code.op(WasmOpcode.return)
-        code.end()
+        code.returnIf(1)
 
         // Scanning the whole set of outgoing edges keeps both superclass
         // and interface branches. A per-query mark and intrusive worklist
@@ -951,10 +898,7 @@ extension WasmRuntimeHelpers {
         emitLoadAt(&code, baseLocal: edge, byteOffset: NominalEdge.target)
         code.localGet(1)
         code.op(WasmOpcode.i64Eq)
-        code.openIf()
-        code.i64Const(1)
-        code.op(WasmOpcode.return)
-        code.end()
+        code.returnIf(1)
         emitStoreAt(&code, baseLocal: edge, byteOffset: NominalEdge.pendingNext, valueLocal: pending)
         code.localGet(edge)
         code.localSet(pending)
@@ -966,10 +910,7 @@ extension WasmRuntimeHelpers {
         code.end()
         code.localGet(pending)
         code.op(WasmOpcode.i64Eqz)
-        code.openIf()
-        code.i64Const(0)
-        code.op(WasmOpcode.return)
-        code.end()
+        code.returnIf(0)
         emitLoadAt(&code, baseLocal: pending, byteOffset: NominalEdge.target)
         code.localSet(current)
         emitLoadAt(&code, baseLocal: pending, byteOffset: NominalEdge.pendingNext)
@@ -1032,18 +973,12 @@ extension WasmRuntimeHelpers {
         code.localGet(2)
         code.i64Const(1)
         code.op(WasmOpcode.i64Eq)
-        code.openIf()
-        code.i64Const(1)
-        code.op(WasmOpcode.return)
-        code.end()
+        code.returnIf(1)
         for base: Int64 in [5, 15] {
             code.localGet(2)
             code.i64Const(base)
             code.op(WasmOpcode.i64Eq)
-            code.openIf()
-            code.i64Const(0)
-            code.op(WasmOpcode.return)
-            code.end()
+            code.returnIf(0)
         }
         code.localGet(2)
         code.i64Const(6)
@@ -1108,14 +1043,7 @@ extension WasmRuntimeHelpers {
         code.op(WasmOpcode.return)
         code.end()
         // int-family bases {3,4,7,9,10,16,17} → Int(3)/Bool(4) match tagged.
-        var intFamilyTest = false
-        for base: Int64 in [3, 4, 7, 9, 10, 16, 17] {
-            code.localGet(2)
-            code.i64Const(base)
-            code.op(WasmOpcode.i64Eq)
-            if intFamilyTest { code.op(WasmOpcode.i32Or) }
-            intFamilyTest = true
-        }
+        code.equalsAny(2, [3, 4, 7, 9, 10, 16, 17])
         code.openIf()
         // tagged odd value → only Int/Bool; even non-heap → raw (unsound match,
         // mirroring the native fallback for unboxed primitives); heap → 0.
@@ -1124,13 +1052,7 @@ extension WasmRuntimeHelpers {
         code.op(WasmOpcode.i64And)
         code.i64Truthy()
         code.openIf(result: .i64)
-        code.localGet(2)
-        code.i64Const(3)
-        code.op(WasmOpcode.i64Eq)
-        code.localGet(2)
-        code.i64Const(4)
-        code.op(WasmOpcode.i64Eq)
-        code.op(WasmOpcode.i32Or)
+        code.equalsAny(2, [3, 4])
         code.i64ExtendFromComparison()
         code.op(WasmOpcode.return)
         code.elseBranch()
@@ -1152,14 +1074,7 @@ extension WasmRuntimeHelpers {
         // bits unless boxed — mirror the native kk_op_is fallback where an
         // unboxed value can't be distinguished and matches. Heap objects only
         // match double/float through their nominal numeric boxes.
-        var widePrimitiveTest = false
-        for base: Int64 in [8, 11, 12, 13, 14] {
-            code.localGet(2)
-            code.i64Const(base)
-            code.op(WasmOpcode.i64Eq)
-            if widePrimitiveTest { code.op(WasmOpcode.i32Or) }
-            widePrimitiveTest = true
-        }
+        code.equalsAny(2, [8, 11, 12, 13, 14])
         code.openIf()
         code.localGet(4)
         code.i64Truthy()

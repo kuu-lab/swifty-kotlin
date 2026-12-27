@@ -212,6 +212,23 @@ struct WasmCode {
         op(WasmOpcode.i64Ne)
     }
 
+    mutating func returnIf(_ value: Int64) {
+        openIf()
+        i64Const(value)
+        op(WasmOpcode.return)
+        end()
+    }
+
+    /// Emit equality against a nonempty list of values in its original order.
+    mutating func equalsAny(_ local: Int, _ values: [Int64]) {
+        for (index, value) in values.enumerated() {
+            localGet(local)
+            i64Const(value)
+            op(WasmOpcode.i64Eq)
+            if index != 0 { op(WasmOpcode.i32Or) }
+        }
+    }
+
     mutating func openIf() { op(WasmOpcode.if); op(WasmOpcode.blockVoid) }
     mutating func openIf(result: WasmValType) { op(WasmOpcode.if); op(result.rawValue) }
     mutating func elseBranch() { op(WasmOpcode.else) }
