@@ -169,15 +169,22 @@ struct SyntheticCompanionInitializationTests {
         let zCompanion = defineCompanion(in: fixture, ownerName: "ZOwner")
         let aCompanion = defineCompanion(in: fixture, ownerName: "AOwner", ownerKind: .interface)
         let mCompanion = defineCompanion(in: fixture, ownerName: "MEnum", ownerKind: .enumClass)
+        let accentCompanion = defineCompanion(in: fixture, ownerName: "e\u{301}Owner")
 
+        _ = fixture.kirArena.appendExpr(.symbolRef(accentCompanion), type: fixture.types.intType)
         _ = fixture.kirArena.appendExpr(.symbolRef(zCompanion), type: fixture.types.intType)
         _ = fixture.kirArena.appendExpr(.symbolRef(zCompanion), type: fixture.types.intType)
         _ = fixture.kirArena.appendExpr(.symbolRef(mCompanion), type: fixture.types.intType)
         _ = fixture.kirArena.appendExpr(.symbolRef(aCompanion), type: fixture.types.intType)
 
+        let expectedCompanions = [aCompanion, mCompanion, zCompanion, accentCompanion]
+        let plan = LeanParser.referencedSyntheticCompanionPlan(
+            sema: fixture.sema, arena: fixture.kirArena, interner: fixture.interner
+        )
+        #expect(plan.map(\.symbol) == expectedCompanions)
+        #expect(plan.allSatisfy(\.emitNominalType))
         let declIDs = fixture.driver.synthesizeReferencedSyntheticCompanions(shared: fixture.makeShared())
         let decls = declarations(declIDs, in: fixture.kirArena)
-        let expectedCompanions = [aCompanion, mCompanion, zCompanion]
         #expect(decls.count == expectedCompanions.count * 3)
 
         for (index, companion) in expectedCompanions.enumerated() {
@@ -236,6 +243,9 @@ struct SyntheticCompanionInitializationTests {
             _ = fixture.kirArena.appendExpr(.symbolRef(candidate), type: fixture.types.intType)
         }
 
+        #expect(LeanParser.referencedSyntheticCompanionPlan(
+            sema: fixture.sema, arena: fixture.kirArena, interner: fixture.interner
+        ).isEmpty)
         let declIDs = fixture.driver.synthesizeReferencedSyntheticCompanions(shared: fixture.makeShared())
         #expect(declIDs.isEmpty)
     }
@@ -251,6 +261,10 @@ struct SyntheticCompanionInitializationTests {
         _ = fixture.kirArena.appendExpr(.symbolRef(existingGlobal), type: fixture.types.intType)
         _ = fixture.kirArena.appendExpr(.symbolRef(reusedNominal), type: fixture.types.intType)
 
+        let plan = LeanParser.referencedSyntheticCompanionPlan(
+            sema: fixture.sema, arena: fixture.kirArena, interner: fixture.interner
+        )
+        #expect(plan == [.init(symbol: reusedNominal, emitNominalType: false)])
         let declIDs = fixture.driver.synthesizeReferencedSyntheticCompanions(shared: fixture.makeShared())
         let decls = declarations(declIDs, in: fixture.kirArena)
         #expect(decls.count == 2)
