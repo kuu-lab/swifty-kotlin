@@ -522,25 +522,25 @@ extension CallTypeChecker {
             arguments: [.out(keyType), .out(valueType)]
         )
 
-        func expectationShapes(for argument: CallArgument, position: Int) -> [TypeID] {
+        func expectedParameterType(for argument: CallArgument, position: Int) -> TypeID? {
             if let label = argument.label {
                 switch label {
-                case knownNames.keyLabel: return [keyType]
-                case knownNames.value where memberName == knownNames.containsValue: return [valueType]
+                case knownNames.keyLabel: return keyType
+                case knownNames.value where memberName == knownNames.containsValue: return valueType
                 case knownNames.fromLabel where memberName == knownNames.putAll:
-                    return mapArgumentType.map { [$0] } ?? []
-                default: return []
+                    return mapArgumentType
+                default: return nil
                 }
             }
             switch (memberName, position) {
             case (knownNames.getValue, 0):
-                return [keyType]
+                return keyType
             case (knownNames.containsValue, 0):
-                return [valueType]
+                return valueType
             case (knownNames.putAll, 0):
-                return mapArgumentType.map { [$0] } ?? []
+                return mapArgumentType
             default:
-                return []
+                return nil
             }
         }
 
@@ -549,8 +549,7 @@ extension CallTypeChecker {
             if ctx.ast.arena.expr(argument.expr)?.isLambdaOrCallableRef == true {
                 continue
             }
-            let shapes = expectationShapes(for: argument, position: index)
-            guard !shapes.isEmpty else { continue }
+            guard let expectedType = expectedParameterType(for: argument, position: index) else { continue }
             let argumentExpr = argument.expr
             // Infer without an expected type: a mismatched literal binds the
             // error type under a foreign expected type and would be skipped
@@ -582,25 +581,13 @@ extension CallTypeChecker {
             else {
                 continue
             }
-            var widenedLiteralType: TypeID?
-            let conforms = shapes.contains { expectedType in
-                if sema.types.isSubtype(argumentType, expectedType) {
-                    return true
-                }
-                if integerLiteralFitsParameter(
+            if !sema.types.isSubtype(argumentType, expectedType) {
+                guard integerLiteralFitsParameter(
                     argumentExpr,
                     parameterType: expectedType,
                     ctx: ctx
-                ) {
-                    widenedLiteralType = sema.types.makeNonNullable(expectedType)
-                    return true
-                }
-                return false
-            }
-            if !conforms {
-                return false
-            }
-            if let widenedLiteralType {
+                ) else { return false }
+                let widenedLiteralType = sema.types.makeNonNullable(expectedType)
                 sema.bindings.bindExprType(argumentExpr, type: widenedLiteralType)
             }
         }

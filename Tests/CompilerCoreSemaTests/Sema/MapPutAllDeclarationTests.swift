@@ -9,6 +9,7 @@ struct MapPutAllDeclarationTests {
         let ctx = try semaContext(from: """
             fun check(input: MutableMap<in Int, in String?>, optional: MutableMap<in Int, in String?>?) {
                 input.putAll(from = mapOf(1 to "one"))
+                input.putAll(mapOf(2 to "two"))
                 input.putAll(pairs = listOf(7 to "seven"))
                 input.putAll(pairs = sequenceOf(7 to "seven"))
                 optional?.putAll(pairs = arrayOf(7 to "seven"))
@@ -24,7 +25,7 @@ struct MapPutAllDeclarationTests {
                 return false
             }
         }
-        #expect(calls.count == 4)
+        #expect(calls.count == 5)
         var selected: Set<SymbolID> = []
         var owners: Set<[String]> = []
         for call in calls {
