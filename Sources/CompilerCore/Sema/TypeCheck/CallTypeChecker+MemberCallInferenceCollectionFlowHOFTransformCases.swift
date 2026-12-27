@@ -184,11 +184,24 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                     {
                         sema.bindings.unmarkCollectionHOFLambdaExpr(args[0].expr)
                     }
-                case knownNames.flatMap:
+                case knownNames.flatMap, knownNames.flatMapIndexed:
+                    let indexed = calleeName == knownNames.flatMapIndexed
+                    if indexed {
+                        if let lambdaExpr = ast.arena.expr(args[0].expr), lambdaExpr.isLambdaOrCallableRef {
+                            sema.bindings.markCollectionHOFLambdaExpr(args[0].expr)
+                        }
+                        checker.inferFlatMapTransformArgument(
+                            args[0].expr,
+                            parameterTypes: [sema.types.intType, collectionElementType],
+                            expectedCallResultType: expectedType,
+                            ctx: ctx,
+                            locals: &locals
+                        )
+                    }
                     let lambdaBodyType = inferredLambdaReturnType(
                         argExpr: args[0].expr, ast: ast, sema: sema
                     )
-                    if receiverClassifier.isConcreteListLikeType(receiverType),
+                    if !indexed, receiverClassifier.isConcreteListLikeType(receiverType),
                        checker.flatMapTransformHasKnownIncompatibleReturn(
                            lambdaArgExpr: args[0].expr, returnType: lambdaBodyType,
                            ast: ast, sema: sema, interner: interner
@@ -222,56 +235,10 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                         collectionElementType: collectionElementType,
                         resultElementType: innerElementType,
                         returnsSequence: receiverClassifier.isSequenceLikeType(lambdaBodyType),
-                        allowConcreteListReceiver: transformReturnsNonListFlattenable(
+                        allowConcreteListReceiver: !indexed && transformReturnsNonListFlattenable(
                             lambdaBodyType,
                             lambdaArgExpr: args[0].expr
                         )
-                    )
-                    if !boundIterableSource,
-                       bindBundledListSourceFunction(typeArguments: [collectionElementType, innerElementType])
-                    {
-                        if let lambdaExpr = ast.arena.expr(args[0].expr), lambdaExpr.isLambdaOrCallableRef {
-                            sema.bindings.unmarkCollectionHOFLambdaExpr(args[0].expr)
-                        }
-                    }
-                case knownNames.flatMapIndexed:
-                    if let lambdaExpr = ast.arena.expr(args[0].expr), lambdaExpr.isLambdaOrCallableRef {
-                        sema.bindings.markCollectionHOFLambdaExpr(args[0].expr)
-                    }
-                    checker.inferFlatMapTransformArgument(
-                        args[0].expr,
-                        parameterTypes: [sema.types.intType, collectionElementType],
-                        expectedCallResultType: expectedType,
-                        ctx: ctx,
-                        locals: &locals
-                    )
-                    let lambdaBodyType = inferredLambdaReturnType(
-                        argExpr: args[0].expr, ast: ast, sema: sema
-                    )
-                    let innerElementType = flatMapTransformElementType(
-                        lambdaArgExpr: args[0].expr,
-                        returnType: lambdaBodyType
-                    )
-                    if isSequenceReceiver {
-                        resultType = makeSyntheticSequenceType(
-                            symbols: sema.symbols,
-                            types: sema.types,
-                            interner: interner,
-                            elementType: innerElementType
-                        )
-                    } else if let listSymbol = lookupStdlibSymbol("List", symbols: sema.symbols, interner: interner) {
-                        resultType = sema.types.make(.classType(ClassType(
-                            classSymbol: listSymbol,
-                            args: [.invariant(innerElementType)],
-                            nullability: .nonNull
-                        )))
-                    } else {
-                        resultType = sema.types.anyType
-                    }
-                    let boundIterableSource = bindBundledIterableFlatMapSourceFunction(
-                        collectionElementType: collectionElementType,
-                        resultElementType: innerElementType,
-                        returnsSequence: receiverClassifier.isSequenceLikeType(lambdaBodyType)
                     )
                     if !boundIterableSource,
                        bindBundledListSourceFunction(typeArguments: [collectionElementType, innerElementType])
