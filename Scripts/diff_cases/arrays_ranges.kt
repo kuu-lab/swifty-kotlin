@@ -1791,6 +1791,26 @@ private fun caseMigratedUIntRangeIteratorStepAndWindowingExecution() {
     println((1u..5u).chunked(2))
     println((1u..5u).windowed(3))
     println((1u..5u).windowed(3, 2, true))
+    for (partial in listOf(false, true)) {
+        for (size in listOf(2, Int.MAX_VALUE - 1, Int.MAX_VALUE)) {
+            for (step in listOf(1, 2, Int.MAX_VALUE)) {
+                println((1..5).windowed(size, step, partial))
+                println((5 downTo 1 step 2).windowed(size, step, partial))
+                println((1u..5u).windowed(size, step, partial))
+                println((5u downTo 1u step 2).windowed(size, step, partial))
+                println((1uL..5uL).windowed(size, step, partial))
+                println((5uL downTo 1uL step 2).windowed(size, step, partial))
+            }
+        }
+    }
+    for (size in listOf(-1, 0)) {
+        try { (1..5).windowed(size, size) } catch (e: IllegalArgumentException) { println(e.message) }
+        try { (5 downTo 1).windowed(size, size) } catch (e: IllegalArgumentException) { println(e.message) }
+        try { (1u..5u).windowed(size, size) } catch (e: IllegalArgumentException) { println(e.message) }
+        try { (5u downTo 1u).windowed(size, size) } catch (e: IllegalArgumentException) { println(e.message) }
+        try { (1uL..5uL).windowed(size, size) } catch (e: IllegalArgumentException) { println(e.message) }
+        try { (5uL downTo 1uL).windowed(size, size) } catch (e: IllegalArgumentException) { println(e.message) }
+    }
     println((1u..5u step 2).take(2))
     println((5u downTo 1u).windowed(2, 2, true))
     for (value in 1u..5u) print("$value ")
