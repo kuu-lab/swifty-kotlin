@@ -192,12 +192,14 @@ def scan(source: str) -> SwiftSource:
     test_declarations, methods_complete = test_method_declarations(tokens)
     has_test = "@Test" in tokens or "XCTestCase" in tokens
     depth = 0
-    for i, token in enumerate(tokens[:-1]):
+    for i, token in enumerate(tokens):
         if token == "{":
             depth += 1
         elif token == "}":
             depth = max(0, depth - 1)
         elif token in TYPE_DECLARATIONS or (depth == 0 and token in HELPER_DECLARATIONS):
+            if i + 1 == len(tokens):
+                continue
             name = tokens[i + 1]
             if not name.isidentifier():
                 continue
