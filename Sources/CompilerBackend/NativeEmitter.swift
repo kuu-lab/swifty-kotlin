@@ -193,25 +193,30 @@ struct NativeEmitter {
         ]
         var topLevelStringCallableRefThunkSymbols: Set<SymbolID> = []
         var needsTopLevelNameRescan = false
-        let lambdaSymbols = Set(module.arena.declarations.compactMap { declaration -> SymbolID? in
-            guard case let .function(function) = declaration else { return nil }
-            let name = interner.resolve(function.name)
-            // Nonempty names are immutable. If an ID is unresolved (or empty),
-            // retain the original later scan rather than snapshotting emptiness.
-            if name.isEmpty {
-                needsTopLevelNameRescan = true
-            } else if name.hasPrefix("kk_top_level_string_callable_ref_") {
-                topLevelStringCallableRefThunkSymbols.insert(function.symbol)
+        var lambdaSymbols: Set<SymbolID> = []
+        var globalSymbols: Set<SymbolID> = []
+        for declaration in module.arena.declarations {
+            switch declaration {
+            case let .function(function):
+                let name = interner.resolve(function.name)
+                // Nonempty names are immutable. If an ID is unresolved (or empty),
+                // retain the original later scan rather than snapshotting emptiness.
+                if name.isEmpty {
+                    needsTopLevelNameRescan = true
+                } else if name.hasPrefix("kk_top_level_string_callable_ref_") {
+                    topLevelStringCallableRefThunkSymbols.insert(function.symbol)
+                }
+                if name.hasPrefix("kk_lambda_")
+                    || symbols?.isAnonymousFunction(function.symbol, interner: interner) == true
+                {
+                    lambdaSymbols.insert(function.symbol)
+                }
+            case let .global(global):
+                globalSymbols.insert(global.symbol)
+            case .nominalType:
+                break
             }
-            guard name.hasPrefix("kk_lambda_")
-                || symbols?.isAnonymousFunction(function.symbol, interner: interner) == true
-            else { return nil }
-            return function.symbol
-        })
-        let globalSymbols = Set(module.arena.declarations.compactMap { declaration -> SymbolID? in
-            guard case let .global(global) = declaration else { return nil }
-            return global.symbol
-        })
+        }
         if needsTopLevelNameRescan {
             topLevelStringCallableRefThunkSymbols = Set(module.arena.declarations.compactMap { declaration -> SymbolID? in
                 guard case let .function(function) = declaration,
