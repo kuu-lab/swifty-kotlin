@@ -473,11 +473,11 @@ extension KIRLoweringDriver {
         )))
         ctx.appendGeneratedCallableDecl(lambdaDecl)
 
-        if outerReceiver == nil, !capturedValues.isEmpty {
+        if outerReceiver != nil || !capturedValues.isEmpty {
             return materializeCapturingDelegateLambda(
                 innerLambdaSymbol: lambdaSymbol,
                 innerLambdaName: lambdaName,
-                receiverExpr: nil,
+                receiverExpr: outerReceiver?.exprID,
                 capturedValues: capturedValues,
                 numberedParams: numberedParams,
                 returnType: sema.types.anyType,
@@ -488,48 +488,34 @@ extension KIRLoweringDriver {
             )
         }
 
-        guard let outerReceiver else {
-            // KSP-491: `lambdaSymbol` above was previously returned bare (a
-            // "raw thunk" `(numberedParams...) -> T` function pointer),
-            // relying on it only ever being invoked through
-            // kk_function_invoke_0/_3's raw-thunk branch. Passed instead to a
-            // real Kotlin closure-typed parameter (`LazyImpl`'s
-            // `initializer`, `ObservableProperty`'s callback, ...)
-            // and invoked there through ordinary closure-call syntax, the
-            // value must be a genuine boxed FunctionN -- but
-            // `kk_function_create_N` boxes a `(closureRaw, args..., outThrown)`-
-            // shaped pointer, one parameter more than `lambdaSymbol` has, so
-            // boxing it directly shifts every argument by one slot at
-            // invocation. Wrap it in a trivial closure-shaped adapter (an
-            // unused leading parameter, forwarding the rest) first, mirroring
-            // `materializeCapturingDelegateLambda` below minus the actual
-            // capture load this receiverless case has nothing to load.
-            let adapterSymbol = boxableDelegateLambdaAdapter(
-                innerLambdaSymbol: lambdaSymbol,
-                innerLambdaName: lambdaName,
-                numberedParams: numberedParams,
-                sema: sema,
-                arena: arena,
-                interner: interner
-            )
-            let lambdaRefExpr = arena.appendExpr(.symbolRef(adapterSymbol), type: sema.types.anyType)
-            instructions.append(.constValue(result: lambdaRefExpr, value: .symbolRef(adapterSymbol)))
-            return boxDelegateLambdaAsClosure(
-                lambdaRefExpr: lambdaRefExpr,
-                paramCount: paramCount,
-                sema: sema,
-                arena: arena,
-                interner: interner,
-                instructions: &instructions
-            )
-        }
-        return materializeCapturingDelegateLambda(
+        // KSP-491: `lambdaSymbol` above was previously returned bare (a
+        // "raw thunk" `(numberedParams...) -> T` function pointer),
+        // relying on it only ever being invoked through
+        // kk_function_invoke_0/_3's raw-thunk branch. Passed instead to a
+        // real Kotlin closure-typed parameter (`LazyImpl`'s
+        // `initializer`, `ObservableProperty`'s callback, ...)
+        // and invoked there through ordinary closure-call syntax, the
+        // value must be a genuine boxed FunctionN -- but
+        // `kk_function_create_N` boxes a `(closureRaw, args..., outThrown)`-
+        // shaped pointer, one parameter more than `lambdaSymbol` has, so
+        // boxing it directly shifts every argument by one slot at
+        // invocation. Wrap it in a trivial closure-shaped adapter (an
+        // unused leading parameter, forwarding the rest) first, mirroring
+        // `materializeCapturingDelegateLambda` below minus the actual
+        // capture load this receiverless case has nothing to load.
+        let adapterSymbol = boxableDelegateLambdaAdapter(
             innerLambdaSymbol: lambdaSymbol,
             innerLambdaName: lambdaName,
-            receiverExpr: outerReceiver.exprID,
-            capturedValues: capturedValues,
             numberedParams: numberedParams,
-            returnType: sema.types.anyType,
+            sema: sema,
+            arena: arena,
+            interner: interner
+        )
+        let lambdaRefExpr = arena.appendExpr(.symbolRef(adapterSymbol), type: sema.types.anyType)
+        instructions.append(.constValue(result: lambdaRefExpr, value: .symbolRef(adapterSymbol)))
+        return boxDelegateLambdaAsClosure(
+            lambdaRefExpr: lambdaRefExpr,
+            paramCount: paramCount,
             sema: sema,
             arena: arena,
             interner: interner,
@@ -600,6 +586,18 @@ extension KIRLoweringDriver {
         return adapterSymbol
     }
 
+    private func delegateLambdaCreateCallee(_ arity: Int, interner: StringInterner) -> InternedString {
+        switch arity {
+        case 0: interner.intern("kk_function_create_0")
+        case 1: interner.intern("kk_function_create_1")
+        case 2: interner.intern("kk_function_create_2")
+        case 3: interner.intern("kk_function_create_3")
+        case 4: interner.intern("kk_function_create_4")
+        case 5: interner.intern("kk_function_create_5")
+        default: preconditionFailure("Unsupported delegate callback arity: \(arity)")
+        }
+    }
+
     private func boxDelegateLambdaAsClosure(
         lambdaRefExpr: KIRExprID,
         paramCount: Int,
@@ -610,15 +608,7 @@ extension KIRLoweringDriver {
     ) -> KIRExprID {
         let zeroClosureExpr = arena.appendExpr(.intLiteral(0), type: sema.types.intType)
         instructions.append(.constValue(result: zeroClosureExpr, value: .intLiteral(0)))
-        let createCallee: InternedString = switch paramCount {
-        case 0: interner.intern("kk_function_create_0")
-        case 1: interner.intern("kk_function_create_1")
-        case 2: interner.intern("kk_function_create_2")
-        case 3: interner.intern("kk_function_create_3")
-        case 4: interner.intern("kk_function_create_4")
-        case 5: interner.intern("kk_function_create_5")
-        default: preconditionFailure("Unsupported delegate callback arity: \(paramCount)")
-        }
+        let createCallee = delegateLambdaCreateCallee(paramCount, interner: interner)
         let materializedExpr = arena.appendTemporary(type: sema.types.anyType)
         instructions.append(.call(callee: createCallee, arguments: [lambdaRefExpr, zeroClosureExpr], result: materializedExpr, canThrow: false))
         return materializedExpr
@@ -711,15 +701,7 @@ extension KIRLoweringDriver {
         let adapterExpr = arena.appendExpr(.symbolRef(adapterSymbol), type: sema.types.intType)
         instructions.append(.constValue(result: adapterExpr, value: .symbolRef(adapterSymbol)))
         let materializedExpr = arena.appendTemporary(type: sema.types.anyType)
-        let createCallee: InternedString = switch adapterNumberedParams.count {
-        case 0: interner.intern("kk_function_create_0")
-        case 1: interner.intern("kk_function_create_1")
-        case 2: interner.intern("kk_function_create_2")
-        case 3: interner.intern("kk_function_create_3")
-        case 4: interner.intern("kk_function_create_4")
-        case 5: interner.intern("kk_function_create_5")
-        default: preconditionFailure("Unsupported delegate callback arity: \(adapterNumberedParams.count)")
-        }
+        let createCallee = delegateLambdaCreateCallee(adapterNumberedParams.count, interner: interner)
         instructions.append(.call(callee: createCallee, arguments: [adapterExpr, closureObj], result: materializedExpr, canThrow: false))
         return materializedExpr
     }
