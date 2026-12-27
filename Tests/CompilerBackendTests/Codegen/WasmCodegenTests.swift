@@ -3373,6 +3373,18 @@ struct WasmCodegenTests {
             let result=call("__kk_range_sum",[range],&body)
             body.append(.returnValue(result));function(Int32(idx+1),"sum"+String(idx),params,body)
         }
+        let arrayParam = KIRParameter(symbol: SymbolID(rawValue: 100), type: type)
+        let raw = arena.appendExpr(.symbolRef(arrayParam.symbol))
+        var arrayBody: [KIRInstruction] = [.constValue(result: raw, value: .symbolRef(arrayParam.symbol))]
+        let array = call("kk_array_new", [raw], &arrayBody)
+        let tag = arena.appendExpr(.intLiteral(WasmRuntimeHelpers.stableNominalTypeID("kotlin.UIntArray")))
+        let tagged = call("kk_array_tag_type", [array, tag], &arrayBody)
+        arrayBody.append(.returnValue(tagged))
+        function(7, "newUIntArray", [arrayParam], arrayBody)
+        var sumBody: [KIRInstruction] = [.constValue(result: raw, value: .symbolRef(arrayParam.symbol))]
+        let sum = call("__kk_wasm_prim_array_sum_uint", [raw], &sumBody)
+        sumBody.append(.returnValue(sum))
+        function(8, "sumUIntArray", [arrayParam], sumBody)
         let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: declarations)], arena: arena)
         let emission = try WasmEmitter().emitModule(
             module: module, interner: interner, symbols: nil, types: nil,
@@ -3396,6 +3408,18 @@ struct WasmCodegenTests {
         }
         console.log(cases.length+" cases, "+failures+" mismatches, "+controls+" Long/Char controls");
         assert.equal(failures,0);
+        for (const values of [[], [0n], [1n, 2n], [2147483647n, 1n],
+                              [4294967295n], [4294967295n, 1n],
+                              [4294967295n, 4294967295n], [0n, 4294967295n, 2n]]) {
+            const e = (await WebAssembly.instantiate(module)).exports;
+            const array = e.newUIntArray(BigInt(values.length));
+            const at = Number(array), view = new DataView(e.memory.buffer);
+            values.forEach((value, index) => view.setBigInt64(at + 8 * index, value, true));
+            const expected = BigInt.asUintN(32, values.reduce((sum, value) => sum + value, 0n));
+            const before = Array.from(new Uint8Array(e.memory.buffer, at - 16, 16 + 8 * values.length));
+            assert.equal(e.sumUIntArray(array), expected);
+            assert.deepEqual(Array.from(new Uint8Array(e.memory.buffer, at - 16, 16 + 8 * values.length)), before);
+        }
         """)
         let output = try #require(run)
         #expect(output.status == 0, Comment(rawValue: output.stderr))

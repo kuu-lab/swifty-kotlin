@@ -280,6 +280,11 @@ extension WasmCodegenTests {
             }
         }
 
+        let uintArray = receiver(["kotlin", "UIntArray"])
+        let uintType = types.make(.primitive(.uint, .nonNull))
+        #expect(WasmRuntimeHelpers.isEmittedHelperName("__kk_wasm_prim_array_sum_uint", argumentCount: 1))
+        #expect(!WasmRuntimeHelpers.isEmittedHelperName("__kk_wasm_prim_array_sum_uint", argumentCount: 2))
+        check("sum", receiver: uintArray, result: uintType, helper: "__kk_wasm_prim_array_sum_uint")
         check("isEmpty", receiver: array, helper: nil)
         check("isEmpty", receiver: unrelated, helper: nil)
         check("isEmpty", receiver: list, helper: "__kk_list_is_empty")
