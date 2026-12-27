@@ -2354,6 +2354,30 @@ private fun case_list_ksp429_surface() {
     val values = listOf(1, 2, 3)
     println(listOf("a" to 1, "b" to 2, "a" to 3).toMap())
     println(values.toSet())
+    for (count in listOf(0, 1)) {
+        for (initial in listOf<Long?>(null, Long.MIN_VALUE)) {
+            for (failure in listOf("", "size", "get", "iterator")) {
+                val trace = mutableListOf<String>()
+                val backing = mutableListOf<Long?>()
+                if (count == 1) backing.add(initial)
+                val source: List<Long?> = object : List<Long?> by backing {
+                    override val size: Int get() { trace.add("size"); if (failure == "size") error(failure); return backing.size }
+                    override fun get(index: Int): Long? { trace.add("get:$index"); if (failure == "get") error(failure); return backing[index] }
+                    override fun iterator(): Iterator<Long?> { trace.add("iterator"); if (failure == "iterator") error(failure); return backing.iterator() }
+                }
+                try {
+                    val copied = source.toSet()
+                    backing.clear()
+                    backing.add(7L)
+                    println("${copied.size}:${copied.firstOrNull()}")
+                } catch (e: IllegalStateException) { println(e.message) }
+                println(trace)
+            }
+        }
+    }
+    val listSetMarker = Any()
+    println(listOf(listSetMarker).toSet().first() === listSetMarker)
+    println(listOf<Long?>(null, Long.MIN_VALUE, null, 7L).toSet())
     println(values.toHashSet())
     println(values.toMutableList())
     println(values.toMutableSet())
