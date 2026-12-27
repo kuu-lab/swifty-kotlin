@@ -5566,6 +5566,59 @@ private fun caseEdgeKotlinTextLinesEdgeCases() {
 
     // Windows CRLF only
     println("\r\n".lines())
+
+    class LineScanText(var value: String, private val replacement: String?, private val failLengthAt: Int, private val failGet: Boolean, private val failSub: Boolean) : CharSequence {
+        val events = mutableListOf<String>()
+        private var lengths = 0
+        private var reads = 0
+        private var subs = 0
+        override val length: Int
+            get() {
+                events.add("length:${value.length}")
+                lengths++
+                if (lengths == failLengthAt) error("line-length-failure")
+                return value.length
+            }
+        override fun get(index: Int): Char {
+            events.add("get:$index")
+            reads++
+            if (reads == 1 && failGet) error("line-get-failure")
+            val ch = value[index]
+            if (reads == 1 && replacement != null) value = replacement
+            return ch
+        }
+        override fun subSequence(startIndex: Int, endIndex: Int): CharSequence {
+            events.add("sub:$startIndex:$endIndex")
+            subs++
+            if (subs == 1 && failSub) error("line-sub-failure")
+            return value.substring(startIndex, endIndex)
+        }
+    }
+    val scenarios = listOf(
+        LineScanText("ab", "ab\nc", 0, false, false),
+        LineScanText("abc", "a", 0, false, false),
+        LineScanText("a\r", "a\r\nx", 0, false, false),
+        LineScanText("a\r\nb\n", null, 2, false, false),
+        LineScanText("a\rb\n", null, 0, true, false),
+        LineScanText("\u0000\n\uD83D\uDF1F", null, 0, false, true),
+        LineScanText("", null, 0, false, false)
+    )
+    for (probe in scenarios) {
+        val receiver: CharSequence = probe
+        val sequence = receiver.lineSequence()
+        val cursor = sequence.iterator()
+        println(probe.events)
+        repeat(5) {
+            try {
+                val has = cursor.hasNext()
+                println(has)
+                println(cursor.hasNext())
+                if (has) println(cursor.next().map { ch -> ch.code })
+            } catch (error: IllegalStateException) { println(error.message) }
+            catch (_: IndexOutOfBoundsException) { println("line-index-failure") }
+        }
+        println(probe.events)
+    }
 }
 
 private fun caseEdgeStringBuilderAppendRangeEdgeCases() {
