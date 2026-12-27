@@ -6844,6 +6844,21 @@ private fun case_list_access_element_at() {
     println(nums.elementAtOrNull(5))
     println(nums.elementAtOrElse(1) { -1 })
     println(nums.elementAtOrElse(5) { it * 10 })
+    for (count in listOf(0, 2)) {
+        for (failure in listOf(0, 2)) {
+            for (index in listOf(0, 3)) {
+                val probe = ForwardFoldDispatchProbe(count, failure)
+                val source: List<Int> = probe
+                try { println(source.elementAtOrNull(index)) }
+                catch (e: IllegalStateException) { println(e.message) }
+                println(probe.calls)
+            }
+        }
+    }
+    val nullable: List<Long?> = listOf(null, Long.MIN_VALUE)
+    println(nullable.elementAtOrNull(0))
+    println(nullable.elementAtOrNull(1))
+    println(nullable.elementAtOrNull(2))
 }
 
 private fun case_list_access_element_at_bounds() {

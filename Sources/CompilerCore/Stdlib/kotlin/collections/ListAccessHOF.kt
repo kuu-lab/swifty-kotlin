@@ -26,12 +26,7 @@ public fun <T> List<T>.getOrElse(index: Int, defaultValue: (Int) -> T): T {
 // type and message.
 public fun <T> List<T>.elementAt(index: Int): T = this[index]
 
-public fun <T> List<T>.elementAtOrNull(index: Int): T? {
-    if (index >= 0 && index < size) {
-        return this[index]
-    }
-    return null
-}
+public fun <T> List<T>.elementAtOrNull(index: Int): T? = getOrNull(index)
 
 public inline fun <T> List<T>.elementAtOrElse(index: Int, defaultValue: (Int) -> T): T {
     if (index >= 0 && index < size) {
