@@ -15,7 +15,9 @@ def active_source_lines(source: str) -> list[str]:
     """Exclude lines inside Lean block comments and multiline strings."""
     token = re.compile(r"""(?P<char>'(?:[^'\\\n]|\\.)')|--|/-|(?P<raw>r(?P<hashes>#*)")|(?P<string>")""")
     block = re.compile(r"/-|-/")
-    quoted = re.compile(r'(?:[^"\\]|\\[\s\S])*"')
+    # Ordinary nonquote runs are separated by the same two-character
+    # escapes; avoid one regex repetition frame per ordinary character.
+    quoted = re.compile(r'[^"\\]*(?:\\[\s\S][^"\\]*)*"')
     pos = line = 0
     inactive = set()
     while match := token.search(source, pos):
