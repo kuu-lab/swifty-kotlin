@@ -247,61 +247,66 @@ final class DataFlowAnalyzer {
         visit: (ExprID) -> Void
     ) {
         guard let expr = ast.arena.expr(id) else { return }
+        if case let .nullAssert(operand, _) = expr {
+            visit(operand)
+        }
+        forEachUnconditionallyEvaluatedChild(of: expr) { child in
+            forEachUnconditionallyEvaluatedNullAssertOperand(in: child, ast: ast, visit: visit)
+        }
+    }
+
+    private func forEachUnconditionallyEvaluatedChild(of expr: Expr, visit: (ExprID) -> Void) {
         switch expr {
         case let .nullAssert(operand, _):
             visit(operand)
-            forEachUnconditionallyEvaluatedNullAssertOperand(in: operand, ast: ast, visit: visit)
-        case let .memberCall(receiver, _, _, args, _):
-            forEachUnconditionallyEvaluatedNullAssertOperand(in: receiver, ast: ast, visit: visit)
+        case let .memberCall(receiver, _, _, args, _), let .call(receiver, _, args, _):
+            visit(receiver)
             for arg in args {
-                forEachUnconditionallyEvaluatedNullAssertOperand(in: arg.expr, ast: ast, visit: visit)
+                visit(arg.expr)
             }
         case let .safeMemberCall(receiver, _, _, _, _):
-            forEachUnconditionallyEvaluatedNullAssertOperand(in: receiver, ast: ast, visit: visit)
-        case let .call(callee, _, args, _):
-            forEachUnconditionallyEvaluatedNullAssertOperand(in: callee, ast: ast, visit: visit)
-            for arg in args {
-                forEachUnconditionallyEvaluatedNullAssertOperand(in: arg.expr, ast: ast, visit: visit)
-            }
+            visit(receiver)
         case let .indexedAccess(receiver, indices, _):
-            forEachUnconditionallyEvaluatedNullAssertOperand(in: receiver, ast: ast, visit: visit)
+            visit(receiver)
             for index in indices {
-                forEachUnconditionallyEvaluatedNullAssertOperand(in: index, ast: ast, visit: visit)
+                visit(index)
             }
         case let .binary(op, lhsID, rhsID, _):
             switch op {
             case .logicalAnd, .logicalOr:
                 break
             case .elvis:
-                forEachUnconditionallyEvaluatedNullAssertOperand(in: lhsID, ast: ast, visit: visit)
+                visit(lhsID)
             default:
-                forEachUnconditionallyEvaluatedNullAssertOperand(in: lhsID, ast: ast, visit: visit)
-                forEachUnconditionallyEvaluatedNullAssertOperand(in: rhsID, ast: ast, visit: visit)
+                visit(lhsID)
+                visit(rhsID)
             }
-        case let .unaryExpr(_, operand, _):
-            forEachUnconditionallyEvaluatedNullAssertOperand(in: operand, ast: ast, visit: visit)
-        case let .isCheck(operand, _, _, _), let .asCast(operand, _, _, _):
-            forEachUnconditionallyEvaluatedNullAssertOperand(in: operand, ast: ast, visit: visit)
+        case let .unaryExpr(_, operand, _),
+             let .isCheck(operand, _, _, _), let .asCast(operand, _, _, _):
+            visit(operand)
         case let .inExpr(lhsID, rhsID, _), let .notInExpr(lhsID, rhsID, _):
-            forEachUnconditionallyEvaluatedNullAssertOperand(in: lhsID, ast: ast, visit: visit)
-            forEachUnconditionallyEvaluatedNullAssertOperand(in: rhsID, ast: ast, visit: visit)
+            visit(lhsID)
+            visit(rhsID)
         case let .stringTemplate(parts, _):
             for part in parts {
                 if case let .expression(partID) = part {
-                    forEachUnconditionallyEvaluatedNullAssertOperand(in: partID, ast: ast, visit: visit)
+                    visit(partID)
                 }
             }
-        case let .whenExpr(subject, _, _, _):
+        case let .whenExpr(subject, _, _, _), let .callableRef(subject, _, _):
             if let subject {
-                forEachUnconditionallyEvaluatedNullAssertOperand(in: subject, ast: ast, visit: visit)
+                visit(subject)
             }
         case let .ifExpr(nestedCondition, _, _, _):
-            forEachUnconditionallyEvaluatedNullAssertOperand(in: nestedCondition, ast: ast, visit: visit)
-        case let .callableRef(receiver, _, _):
-            if let receiver {
-                forEachUnconditionallyEvaluatedNullAssertOperand(in: receiver, ast: ast, visit: visit)
-            }
-        default:
+            visit(nestedCondition)
+        case .intLiteral, .longLiteral, .uintLiteral, .ulongLiteral,
+             .floatLiteral, .doubleLiteral, .charLiteral, .nullLiteral,
+             .boolLiteral, .stringLiteral, .nameRef, .forExpr, .whileExpr,
+             .doWhileExpr, .breakExpr, .continueExpr, .localDecl, .localAssign,
+             .memberAssign, .safeMemberAssign, .indexedAssign, .returnExpr,
+             .tryExpr, .compoundAssign, .indexedCompoundAssign, .memberCompoundAssign,
+             .throwExpr, .lambdaLiteral, .objectLiteral, .localFunDecl, .localNominalDecl,
+             .blockExpr, .superRef, .thisRef, .destructuringDecl, .forDestructuringExpr:
             break
         }
     }
