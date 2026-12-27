@@ -169,7 +169,6 @@ struct BuildASTDeterminismTests {
             let phase = BuildASTPhase(diagnostics: legacy.diagnostics)
             var files: [ASTFile] = []
             for (fileID, cst, root) in legacy.syntaxTrees {
-                phase.tokenCache.removeAll()
                 let file = phase.buildFileAST(fileID: fileID, cst: cst, root: root,
                                               interner: legacy.interner, arena: arena)
                 files.append(ASTFile(fileID: fileID, packageFQName: file.packageFQName,
@@ -185,6 +184,37 @@ struct BuildASTDeterminismTests {
                 }
             }
         }
+    }
+
+    @Test func reusedFileBuilderDoesNotReadTokensFromPreviousArena() throws {
+        let interner = StringInterner()
+        let diagnostics = DiagnosticEngine()
+        let phase = BuildASTPhase(diagnostics: diagnostics)
+        let arena = ASTArena()
+        func syntax(_ source: String, file: FileID) -> (arena: SyntaxArena, root: NodeID) {
+            let lexer = KotlinLexer(file: file, source: Data(source.utf8), interner: interner, diagnostics: diagnostics)
+            return KotlinParser(tokens: lexer.lexAll(), interner: interner, diagnostics: diagnostics).parseFile()
+        }
+        let firstFile = FileID(rawValue: 0)
+        let secondFile = FileID(rawValue: 1)
+        let first = syntax("val a = 1", file: firstFile)
+        let second = syntax("val b = 2", file: secondFile)
+        #expect(first.root == second.root)
+        _ = phase.buildFileAST(fileID: firstFile, cst: first.arena, root: first.root, interner: interner, arena: arena)
+        let firstTokens = phase.collectTokens(from: first.root, in: first.arena)
+        #expect(firstTokens.contains { $0.kind == .intLiteral("1") })
+        let result = phase.buildFileAST(fileID: secondFile, cst: second.arena, root: second.root, interner: interner, arena: arena)
+        let secondTokens = phase.collectTokens(from: second.root, in: second.arena)
+        #expect(secondTokens.contains { $0.kind == .intLiteral("2") })
+        #expect(secondTokens.allSatisfy { $0.range.start.file == secondFile })
+        let id = try #require(result.topLevelDecls.first)
+        guard case let .propertyDecl(property) = arena.decl(id) else { Issue.record("Expected second property"); return }
+        #expect(interner.resolve(property.name) == "b")
+        let initializer = try #require(property.initializer)
+        guard case let .intLiteral(value, range) = arena.expr(initializer) else { Issue.record("Expected second initializer"); return }
+        #expect(value == 2)
+        #expect(range.start.file == secondFile)
+        #expect(!diagnostics.hasError)
     }
 
     @Test func incrementalArenaPrefixAndUnchangedFileReferencesArePreserved() throws {
