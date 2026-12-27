@@ -208,6 +208,13 @@ final class SemaSnapshotCodec {
         return result
     }
 
+    /// An absent input is a successful nil; an unrepresentable present input
+    /// is an outer nil and must make the containing snapshot uncacheable.
+    private func mapPresent<Input, Output>(_ item: Input?, _ transform: (Input) -> Output?) -> Output?? {
+        guard let item else { return .some(nil) }
+        return transform(item).map(Optional.some)
+    }
+
     private func encodeAll(_ ids: [TypeID]) -> [SnapshotType]? {
         mapAll(ids) { encode(type: $0) }
     }
@@ -266,10 +273,7 @@ final class SemaSnapshotCodec {
             fields.resolve(\.parameters) { encodeAll(type.params) }
             fields.resolve(\.returnType) { encode(type: type.returnType) }
             fields.resolve(\.throwsTypes) { encodeAll(type.throws) }
-            fields.resolve(\.receiver) {
-                guard let receiver = type.receiver else { return .some(nil) }
-                return encode(type: receiver).map(Optional.some)
-            }
+            fields.resolve(\.receiver) { mapPresent(type.receiver) { encode(type: $0) } }
         case let .intersection(parts):
             kind = .intersection
             fields.parts = encodeAll(parts)
@@ -366,10 +370,7 @@ final class SemaSnapshotCodec {
             fields.resolve(\.parameters) { decodeAll(params) }
             fields.resolve(\.returnType) { decode(type: result) }
             fields.resolve(\.throwsTypes) { decodeAll(thrown) }
-            fields.resolve(\.receiver) {
-                guard let receiver else { return .some(nil) }
-                return decode(type: receiver).map(Optional.some)
-            }
+            fields.resolve(\.receiver) { mapPresent(receiver) { decode(type: $0) } }
         case let .intersection(parts):
             kind = .intersection
             fields.parts = decodeAll(parts)
@@ -411,16 +412,9 @@ final class SemaSnapshotCodec {
               let typeArguments = encodeAll(binding.substitutedTypeArguments),
               let contextTypes = encodeAll(binding.boundContextParameterTypes)
         else { return nil }
-        var owner: SnapshotSymbol?
-        if let id = binding.defaultArgumentOwner {
-            guard let ref = encode(symbol: id) else { return nil }
-            owner = ref
-        }
-        var dispatch: SnapshotSymbol?
-        if let id = binding.dispatchReceiverSymbol {
-            guard let ref = encode(symbol: id) else { return nil }
-            dispatch = ref
-        }
+        guard let owner = mapPresent(binding.defaultArgumentOwner, { encode(symbol: $0) }),
+              let dispatch = mapPresent(binding.dispatchReceiverSymbol, { encode(symbol: $0) })
+        else { return nil }
         let mapping = binding.parameterMapping
             .sorted { $0.key < $1.key }
             .map { SnapshotIndexPair(from: $0.key, to: $0.value) }
@@ -442,16 +436,9 @@ final class SemaSnapshotCodec {
               let typeArguments = decodeAll(ref.substitutedTypeArguments),
               let contextTypes = decodeAll(ref.boundContextParameterTypes)
         else { return nil }
-        var owner: SymbolID?
-        if let ownerRef = ref.defaultArgumentOwner {
-            guard let id = decode(symbol: ownerRef) else { return nil }
-            owner = id
-        }
-        var dispatch: SymbolID?
-        if let dispatchRef = ref.dispatchReceiverSymbol {
-            guard let id = decode(symbol: dispatchRef) else { return nil }
-            dispatch = id
-        }
+        guard let owner = mapPresent(ref.defaultArgumentOwner, { decode(symbol: $0) }),
+              let dispatch = mapPresent(ref.dispatchReceiverSymbol, { decode(symbol: $0) })
+        else { return nil }
         var mapping: [Int: Int] = [:]
         for pair in ref.parameterMapping { mapping[pair.from] = pair.to }
         var contextMapping: [Int: Int] = [:]
