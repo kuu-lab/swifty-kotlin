@@ -282,6 +282,16 @@ extension WasmCodegenTests {
 
         check("isEmpty", receiver: array, helper: nil)
         check("isEmpty", receiver: unrelated, helper: nil)
+        for (arrayName, helper) in [
+            ("UByteArray", "__kk_wasm_prim_array_sum_ubyte"),
+            ("UShortArray", "__kk_wasm_prim_array_sum_ushort"),
+        ] {
+            let unsignedArray = receiver(["kotlin", arrayName])
+            let result = types.make(.primitive(.uint, .nonNull))
+            #expect(WasmRuntimeHelpers.isEmittedHelperName(helper, argumentCount: 1))
+            #expect(!WasmRuntimeHelpers.isEmittedHelperName(helper, argumentCount: 2))
+            check("sum", receiver: unsignedArray, result: result, helper: helper)
+        }
         check("isEmpty", receiver: list, helper: "__kk_list_is_empty")
         check("indexOf", receiver: array, argumentCount: 2, result: types.intType, helper: nil)
         check("indexOf", receiver: list, argumentCount: 2, result: types.intType, helper: "__kk_list_index_of")

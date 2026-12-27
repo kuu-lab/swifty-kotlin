@@ -3356,6 +3356,32 @@ struct WasmCodegenTests {
     func intProgressionSumReturnsWrappedSignedInt() throws {
         let arena = KIRArena(), type = TypeSystem().anyType
         var declarations: [KIRDeclID] = []
+        for (index, nominal, helper) in [
+            (Int32(13), "kotlin.UByteArray", "__kk_wasm_prim_array_sum_ubyte"),
+            (Int32(15), "kotlin.UShortArray", "__kk_wasm_prim_array_sum_ushort"),
+        ] {
+            let parameter = KIRParameter(symbol: SymbolID(rawValue: 100), type: type)
+            let raw = arena.appendExpr(.symbolRef(parameter.symbol))
+            let array = arena.appendExpr(.unit)
+            let tagged = arena.appendExpr(.unit)
+            let tag = arena.appendExpr(.intLiteral(WasmRuntimeHelpers.stableNominalTypeID(nominal)))
+            let newArray = makeFunction(symbol: SymbolID(rawValue: index), name: "newNarrow" + String(index),
+                                        params: [parameter], body: [
+                .constValue(result: raw, value: .symbolRef(parameter.symbol)),
+                .call(callee: interner.intern("kk_array_new"), arguments: [raw], result: array, canThrow: false),
+                .call(callee: interner.intern("kk_array_tag_type"), arguments: [array, tag], result: tagged, canThrow: false),
+                .returnValue(tagged),
+            ])
+            declarations.append(arena.appendDecl(.function(newArray)))
+            let result = arena.appendExpr(.unit)
+            let sumArray = makeFunction(symbol: SymbolID(rawValue: index + 1), name: "sumNarrow" + String(index),
+                                        params: [parameter], body: [
+                .constValue(result: raw, value: .symbolRef(parameter.symbol)),
+                .call(callee: interner.intern(helper), arguments: [raw], result: result, canThrow: false),
+                .returnValue(result),
+            ])
+            declarations.append(arena.appendDecl(.function(sumArray)))
+        }
         func call(_ name: String, _ args: [KIRExprID], _ body: inout [KIRInstruction]) -> KIRExprID {
             let result = arena.appendExpr(.unit)
             body.append(.call(callee: interner.intern(name), arguments: args, result: result, canThrow: false))
@@ -3393,6 +3419,21 @@ struct WasmCodegenTests {
             const actual=e["sum"+kind](...args);
             if(kind>=2)++controls;
             if(actual!==BigInt(expected)){++failures;console.log(kind,f,l,s,String(actual),expected);}
+        }
+        for (const [kind, mask] of [[13, 255n], [15, 65535n]]) {
+            const valuesList = [[], [0n], [1n, 2n], [mask], [-1n], [-1n, 0n, 1n],
+                                [-(mask + 1n) / 2n, mask, 1n], [mask, mask, mask]];
+            if (kind === 15) valuesList.push(Array(65538).fill(-1n));
+            for (const values of valuesList) {
+                const e = (await WebAssembly.instantiate(module)).exports;
+                const array = e["newNarrow" + kind](BigInt(values.length));
+                const at = Number(array), view = new DataView(e.memory.buffer);
+                values.forEach((value, index) => view.setBigInt64(at + 8 * index, value, true));
+                const expected = BigInt.asUintN(32, values.reduce((sum, value) => sum + (value & mask), 0n));
+                const before = new Uint8Array(e.memory.buffer.slice(at - 16, at + 8 * values.length));
+                assert.equal(e["sumNarrow" + kind](array), expected);
+                assert.deepEqual(new Uint8Array(e.memory.buffer.slice(at - 16, at + 8 * values.length)), before);
+            }
         }
         console.log(cases.length+" cases, "+failures+" mismatches, "+controls+" Long/Char controls");
         assert.equal(failures,0);

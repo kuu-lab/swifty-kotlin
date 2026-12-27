@@ -885,6 +885,10 @@ final class WasmModuleContext {
                         return "__kk_wasm_iterable_sorted_with"
                     case "sortedBy":
                         return "__kk_wasm_iterable_sorted_by"
+                    case "sum" where argumentCount == 1 && receiverIsPrimArray(sig, names: ["UByteArray"]):
+                        return "__kk_wasm_prim_array_sum_ubyte"
+                    case "sum" where argumentCount == 1 && receiverIsPrimArray(sig, names: ["UShortArray"]):
+                        return "__kk_wasm_prim_array_sum_ushort"
                     case "sortedByDescending":
                         return "__kk_wasm_iterable_sorted_by_desc"
                     case "sum":

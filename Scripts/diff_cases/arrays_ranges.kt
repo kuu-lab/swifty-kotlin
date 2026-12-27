@@ -2772,6 +2772,12 @@ private fun unsignedArrayMaxSelectorNonlocal(values: UIntArray): String {
 }
 @OptIn(ExperimentalUnsignedTypes::class)
 private fun caseUnsignedArraySelectorMaxOf() {
+    println(ubyteArrayOf(0u, 128u, 255u).sum() == 383u)
+    println(ubyteArrayOf(255u, 255u).sum().toLong() == 510L)
+    println(ubyteArrayOf().sum() == 0u)
+    println(ushortArrayOf(0u, 32768u, 65535u).sum() == 98303u)
+    println(ushortArrayOf(65535u, 65535u).sum().toLong() == 131070L)
+    println(ushortArrayOf().sum() == 0u)
     println(ubyteArrayOf(0u, 255u).maxOf { it })
     println(ushortArrayOf(0u, 65535u).maxOf { it })
     println(uintArrayOf(0u, UInt.MAX_VALUE).maxOf(selector = { it }))
