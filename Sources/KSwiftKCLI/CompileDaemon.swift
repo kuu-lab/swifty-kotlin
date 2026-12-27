@@ -1,4 +1,5 @@
 import Foundation
+import Dispatch
 import CompilerCore
 
 #if canImport(Darwin)
@@ -67,18 +68,82 @@ private enum CompileDaemonSocket {
         return false
     }
 
-    static func writeAll(_ descriptor: Int32, data: Data) throws {
+    static func configureAcceptedClient(_ descriptor: Int32, timeoutMilliseconds: Int32) -> Bool {
+        // Authenticate the connected peer, not an untrusted request field.
+        #if canImport(Darwin)
+        var uid: uid_t = 0
+        var gid: gid_t = 0
+        guard getpeereid(descriptor, &uid, &gid) == 0, uid == geteuid() else { return false }
+        #elseif os(Linux)
+        // Linux's SO_PEERCRED ABI uses struct ucred { pid_t; uid_t; gid_t; }.
+        // All three fields are native-endian 32-bit values. Use contiguous
+        // words, not a Swift struct whose C layout is not guaranteed.
+        guard MemoryLayout<pid_t>.size == 4, MemoryLayout<uid_t>.size == 4,
+              MemoryLayout<gid_t>.size == 4 else { return false }
+        var credentials = [UInt32](repeating: 0, count: 3)
+        let expectedLength = socklen_t(3 * MemoryLayout<UInt32>.stride)
+        var credentialsLength = expectedLength
+        let result = credentials.withUnsafeMutableBytes {
+            getsockopt(descriptor, SOL_SOCKET, SO_PEERCRED, $0.baseAddress, &credentialsLength)
+        }
+        guard result == 0, credentialsLength == expectedLength,
+              credentials[1] == UInt32(geteuid()) else { return false }
+        #else
+        return false
+        #endif
+        var timeout = timeval()
+        timeout.tv_sec = numericCast(timeoutMilliseconds / 1000)
+        timeout.tv_usec = numericCast((timeoutMilliseconds % 1000) * 1000)
+        let length = socklen_t(MemoryLayout<timeval>.size)
+        return setsockopt(descriptor, SOL_SOCKET, SO_RCVTIMEO, &timeout, length) == 0
+            && setsockopt(descriptor, SOL_SOCKET, SO_SNDTIMEO, &timeout, length) == 0
+    }
+
+    static func deadline(after milliseconds: Int32) -> UInt64 {
+        DispatchTime.now().uptimeNanoseconds + UInt64(milliseconds) * 1_000_000
+    }
+
+    static func waitForReadiness(
+        _ descriptor: Int32, events: Int16, deadline: UInt64
+    ) throws {
+        while true {
+            let now = DispatchTime.now().uptimeNanoseconds
+            guard now < deadline else { throw CompileDaemonError.connectionTimedOut }
+            let remaining = deadline - now
+            let milliseconds = Int32(min(UInt64(Int32.max), (remaining + 999_999) / 1_000_000))
+            var watched = pollfd(fd: descriptor, events: events, revents: 0)
+            let ready = poll(&watched, 1, milliseconds)
+            if ready > 0 {
+                guard DispatchTime.now().uptimeNanoseconds < deadline else {
+                    throw CompileDaemonError.connectionTimedOut
+                }
+                return
+            }
+            if ready == 0 { throw CompileDaemonError.connectionTimedOut }
+            let errorCode = errno
+            if errorCode != EINTR { throw socketError("poll", path: "daemon connection", errorCode: errorCode) }
+        }
+    }
+
+    static func writeAll(_ descriptor: Int32, data: Data, deadline: UInt64? = nil) throws {
         var offset = 0
         while offset < data.count {
-            let count = data.withUnsafeBytes { buffer -> Int in
-                guard let baseAddress = buffer.baseAddress else { return 0 }
-                return DarwinOrGlibc.send(
+            if let deadline {
+                try waitForReadiness(descriptor, events: Int16(POLLOUT), deadline: deadline)
+            }
+            let (count, errorCode) = data.withUnsafeBytes { buffer -> (Int, Int32) in
+                guard let baseAddress = buffer.baseAddress else { return (0, EINVAL) }
+                let count = DarwinOrGlibc.send(
                     descriptor,
                     baseAddress.advanced(by: offset),
-                    buffer.count - offset
+                    buffer.count - offset,
+                    nonblocking: deadline != nil
                 )
+                return (count, errno)
             }
-            guard count > 0 else { throw socketError("write", path: "daemon connection") }
+            if count < 0 && errorCode == EINTR { continue }
+            if deadline != nil && count < 0 && (errorCode == EAGAIN || errorCode == EWOULDBLOCK) { continue }
+            guard count > 0 else { throw socketError("write", path: "daemon connection", errorCode: errorCode) }
             offset += count
         }
     }
@@ -138,11 +203,11 @@ private enum DarwinOrGlibc {
         #endif
     }
 
-    static func send(_ descriptor: Int32, _ buffer: UnsafeRawPointer, _ count: Int) -> Int {
+    static func send(_ descriptor: Int32, _ buffer: UnsafeRawPointer, _ count: Int, nonblocking: Bool) -> Int {
         #if os(Linux)
-        Glibc.send(descriptor, buffer, count, Int32(MSG_NOSIGNAL))
+        Glibc.send(descriptor, buffer, count, Int32(MSG_NOSIGNAL) | (nonblocking ? Int32(MSG_DONTWAIT) : 0))
         #else
-        Darwin.send(descriptor, buffer, count, 0)
+        Darwin.send(descriptor, buffer, count, nonblocking ? MSG_DONTWAIT : 0)
         #endif
     }
 
@@ -162,16 +227,19 @@ private enum DarwinOrGlibc {
 
 private enum CompileDaemonError: Error, LocalizedError {
     case message(String)
+    case connectionTimedOut
 
     var errorDescription: String? {
         switch self {
         case let .message(value): value
+        case .connectionTimedOut: "Daemon connection timed out."
         }
     }
 }
 
 final class CompileDaemonServer: @unchecked Sendable {
     private let socketPath: String
+    private let clientTimeoutMilliseconds: Int32
     private let handler: (CompileDaemonRequest) -> CompileDaemonResponse?
     private let lock = NSLock()
     private var listener = Int32(-1)
@@ -179,9 +247,11 @@ final class CompileDaemonServer: @unchecked Sendable {
 
     init(
         socketPath: String? = nil,
+        clientTimeoutMilliseconds: Int32 = 10_000,
         handler: ((CompileDaemonRequest) -> CompileDaemonResponse?)? = nil
     ) {
         self.socketPath = socketPath ?? CompileDaemonSocket.defaultPath
+        self.clientTimeoutMilliseconds = max(1, clientTimeoutMilliseconds)
         if handler == nil {
             KklibSemaSession.isEnabled = true
         }
@@ -245,6 +315,10 @@ final class CompileDaemonServer: @unchecked Sendable {
                 lock.unlock()
                 if isStopped || errno == EINTR { if isStopped { return }; continue }
                 return
+            }
+            guard CompileDaemonSocket.configureAcceptedClient(client, timeoutMilliseconds: clientTimeoutMilliseconds) else {
+                close(client)
+                continue
             }
             DarwinOrGlibc.preventBrokenPipeSignal(client)
             serve(client)
@@ -314,38 +388,59 @@ final class CompileDaemonServer: @unchecked Sendable {
     }
 
     private func serve(_ descriptor: Int32) {
-        let connection = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
-        defer { connection.closeFile() }
+        defer { close(descriptor) }
         do {
-            guard let requestData = try readRequest(from: connection),
+            guard let requestData = try readRequest(from: descriptor),
                   let request = try? JSONDecoder().decode(CompileDaemonRequest.self, from: requestData)
             else {
-                try CompileDaemonSocket.writeAll(descriptor, data: Self.encode(CompileDaemonResponse(
-                    exitCode: 2,
-                    stdout: "",
-                    stderr: "Invalid compile daemon request.\n"
-                )))
+                try writeResponse(CompileDaemonResponse(exitCode: 2, stdout: "", stderr: "Invalid compile daemon request.\n"), to: descriptor)
                 return
             }
             guard let response = handler(request) else { return }
-            try CompileDaemonSocket.writeAll(descriptor, data: Self.encode(response))
+            try writeResponse(response, to: descriptor)
+        } catch CompileDaemonError.connectionTimedOut {
+            // This peer exceeded its I/O budget; do not start another write.
+            // The accept loop resumes after the descriptor is closed.
+            return
         } catch {
             let response = CompileDaemonResponse(exitCode: 1, stdout: "", stderr: "kswiftc daemon: \(error)\n")
-            try? CompileDaemonSocket.writeAll(descriptor, data: Self.encode(response))
+            try? writeResponse(response, to: descriptor)
         }
     }
 
-    private func readRequest(from connection: FileHandle) throws -> Data? {
+    private func writeResponse(_ response: CompileDaemonResponse, to descriptor: Int32) throws {
+        // Compilation itself is not subject to the socket I/O deadline.
+        try CompileDaemonSocket.writeAll(
+            descriptor, data: Self.encode(response),
+            deadline: CompileDaemonSocket.deadline(after: clientTimeoutMilliseconds)
+        )
+    }
+
+    private func readRequest(from descriptor: Int32) throws -> Data? {
         let maximumRequestSize = 4 * 1024 * 1024
+        let deadline = CompileDaemonSocket.deadline(after: clientTimeoutMilliseconds)
         var data = Data()
+        var buffer = [UInt8](repeating: 0, count: 4096)
         while data.count <= maximumRequestSize {
-            let remainingCapacity = maximumRequestSize + 1 - data.count
-            guard let chunk = try connection.read(upToCount: min(4096, remainingCapacity)), !chunk.isEmpty else { break }
-            data.append(chunk)
-            if let newline = data.firstIndex(of: 10) {
-                guard newline <= maximumRequestSize else { return nil }
-                return Data(data[..<newline])
+            try CompileDaemonSocket.waitForReadiness(descriptor, events: Int16(POLLIN), deadline: deadline)
+            let requested = min(buffer.count, maximumRequestSize + 1 - data.count)
+            let (count, errorCode) = buffer.withUnsafeMutableBytes { bytes -> (Int, Int32) in
+                let count = recv(descriptor, bytes.baseAddress, requested, Int32(MSG_DONTWAIT))
+                return (count, errno)
             }
+            if count < 0 && (errorCode == EINTR || errorCode == EAGAIN || errorCode == EWOULDBLOCK) { continue }
+            if count == 0 { break }
+            guard count > 0 else {
+                throw CompileDaemonError.message("Daemon connection read failed: \(String(cString: strerror(errorCode)))")
+            }
+            let chunk = buffer.prefix(count)
+            if let newline = chunk.firstIndex(of: 10) {
+                let length = data.count + newline
+                guard length <= maximumRequestSize else { return nil }
+                data.append(contentsOf: chunk[..<newline])
+                return data
+            }
+            data.append(contentsOf: chunk)
         }
         return nil
     }
