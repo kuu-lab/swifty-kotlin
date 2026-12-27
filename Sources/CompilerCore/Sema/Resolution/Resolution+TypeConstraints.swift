@@ -1131,64 +1131,47 @@ extension OverloadResolver {
             ? superArg
             : applyDeclarationVariance(superArg, declarationVariance: declarationVariance)
 
+        func forward(_ sub: TypeID, _ sup: TypeID, extraDepth: Int = 0) -> [VariableConstraint] {
+            decomposeSubtypeConstraintImpl(
+                subtype: sub, supertype: sup,
+                typeVarBySymbol: typeVarBySymbol, typeSystem: typeSystem,
+                blameRange: blameRange, depth: depth + extraDepth,
+                rigidSubtypeTypeParameters: rigidSubtypeTypeParameters,
+                rigidSupertypeTypeParameters: rigidSupertypeTypeParameters
+            )
+        }
+        func reversed(_ sub: TypeID, _ sup: TypeID, extraDepth: Int = 0) -> [VariableConstraint] {
+            decomposeSubtypeConstraintImpl(
+                subtype: sub, supertype: sup,
+                typeVarBySymbol: typeVarBySymbol, typeSystem: typeSystem,
+                blameRange: blameRange, depth: depth + extraDepth,
+                rigidSubtypeTypeParameters: rigidSupertypeTypeParameters,
+                rigidSupertypeTypeParameters: rigidSubtypeTypeParameters
+            )
+        }
+
         switch (projectedSubArg, projectedSuperArg) {
         case let (.invariant(subInner), .invariant(superInner)):
             // Invariant: both directions (equality). The rigid sets follow
             // the side each symbol came from, so the flipped direction swaps
             // them: caller-derived symbols stay rigid whichever way the
             // constraint decomposes (KUU-4461).
-            var result = decomposeSubtypeConstraintImpl(
-                subtype: subInner, supertype: superInner,
-                typeVarBySymbol: typeVarBySymbol, typeSystem: typeSystem,
-                blameRange: blameRange, depth: depth,
-                rigidSubtypeTypeParameters: rigidSubtypeTypeParameters,
-                rigidSupertypeTypeParameters: rigidSupertypeTypeParameters
-            )
-            result.append(contentsOf: decomposeSubtypeConstraintImpl(
-                subtype: superInner, supertype: subInner,
-                typeVarBySymbol: typeVarBySymbol, typeSystem: typeSystem,
-                blameRange: blameRange, depth: depth,
-                rigidSubtypeTypeParameters: rigidSupertypeTypeParameters,
-                rigidSupertypeTypeParameters: rigidSubtypeTypeParameters
-            ))
+            var result = forward(subInner, superInner)
+            result.append(contentsOf: reversed(superInner, subInner))
             return result
 
         case let (.invariant(subInner), .out(superInner)),
              let (.out(subInner), .out(superInner)):
-            return decomposeSubtypeConstraintImpl(
-                subtype: subInner, supertype: superInner,
-                typeVarBySymbol: typeVarBySymbol, typeSystem: typeSystem,
-                blameRange: blameRange, depth: depth,
-                rigidSubtypeTypeParameters: rigidSubtypeTypeParameters,
-                rigidSupertypeTypeParameters: rigidSupertypeTypeParameters
-            )
+            return forward(subInner, superInner)
 
         case let (.invariant(subInner), .in(superInner)),
              let (.in(subInner), .in(superInner)):
-            return decomposeSubtypeConstraintImpl(
-                subtype: superInner, supertype: subInner,
-                typeVarBySymbol: typeVarBySymbol, typeSystem: typeSystem,
-                blameRange: blameRange, depth: depth,
-                rigidSubtypeTypeParameters: rigidSupertypeTypeParameters,
-                rigidSupertypeTypeParameters: rigidSubtypeTypeParameters
-            )
+            return reversed(superInner, subInner)
 
         case let (.star, .invariant(superInner)), let (.star, .out(superInner)):
             let starUpperBound = subStarUpperBound
                 ?? starProjectionUpperBound(for: superInner, typeSystem: typeSystem)
-            return decomposeSubtypeConstraintImpl(
-                subtype: starUpperBound, supertype: superInner,
-                typeVarBySymbol: typeVarBySymbol, typeSystem: typeSystem,
-                blameRange: blameRange, depth: depth,
-                rigidSubtypeTypeParameters: rigidSubtypeTypeParameters,
-                rigidSupertypeTypeParameters: rigidSupertypeTypeParameters
-            ) + decomposeSubtypeConstraintImpl(
-                subtype: superInner, supertype: starUpperBound,
-                typeVarBySymbol: typeVarBySymbol, typeSystem: typeSystem,
-                blameRange: blameRange, depth: depth,
-                rigidSubtypeTypeParameters: rigidSupertypeTypeParameters,
-                rigidSupertypeTypeParameters: rigidSubtypeTypeParameters
-            )
+            return forward(starUpperBound, superInner) + reversed(superInner, starUpperBound)
 
         case let (.out(_), .in(superInner)):
             // `Context<out X>` <: `Context<in T>` requires `T <: CAP` where the
@@ -1196,22 +1179,10 @@ extension OverloadResolver {
             // `Nothing` itself satisfies that containment, so an inferred `T`
             // collapses to `Nothing` (JVM then throws
             // `KotlinNothingValueException` on the value edge, KUU-3792).
-            return decomposeSubtypeConstraintImpl(
-                subtype: superInner, supertype: typeSystem.nothingType,
-                typeVarBySymbol: typeVarBySymbol, typeSystem: typeSystem,
-                blameRange: blameRange, depth: depth + 1,
-                rigidSubtypeTypeParameters: rigidSupertypeTypeParameters,
-                rigidSupertypeTypeParameters: rigidSubtypeTypeParameters
-            )
+            return reversed(superInner, typeSystem.nothingType, extraDepth: 1)
 
         case let (.in(_), .out(superInner)):
-            return decomposeSubtypeConstraintImpl(
-                subtype: typeSystem.nullableAnyType, supertype: superInner,
-                typeVarBySymbol: typeVarBySymbol, typeSystem: typeSystem,
-                blameRange: blameRange, depth: depth + 1,
-                rigidSubtypeTypeParameters: rigidSubtypeTypeParameters,
-                rigidSupertypeTypeParameters: rigidSupertypeTypeParameters
-            )
+            return forward(typeSystem.nullableAnyType, superInner, extraDepth: 1)
 
         default:
             let subInner: TypeID
@@ -1224,20 +1195,8 @@ extension OverloadResolver {
             case let .invariant(t), let .out(t), let .in(t): superInner = t
             case .star: return []
             }
-            var fallback = decomposeSubtypeConstraintImpl(
-                subtype: subInner, supertype: superInner,
-                typeVarBySymbol: typeVarBySymbol, typeSystem: typeSystem,
-                blameRange: blameRange, depth: depth,
-                rigidSubtypeTypeParameters: rigidSubtypeTypeParameters,
-                rigidSupertypeTypeParameters: rigidSupertypeTypeParameters
-            )
-            fallback.append(contentsOf: decomposeSubtypeConstraintImpl(
-                subtype: superInner, supertype: subInner,
-                typeVarBySymbol: typeVarBySymbol, typeSystem: typeSystem,
-                blameRange: blameRange, depth: depth,
-                rigidSubtypeTypeParameters: rigidSupertypeTypeParameters,
-                rigidSupertypeTypeParameters: rigidSubtypeTypeParameters
-            ))
+            var fallback = forward(subInner, superInner)
+            fallback.append(contentsOf: reversed(superInner, subInner))
             return fallback
         }
     }
