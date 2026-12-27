@@ -970,19 +970,8 @@ extension DeclTypeChecker {
         ) {
             return arrayType
         }
-        var effectiveClassSymbol: SymbolID?
-        var candidatesShareOneClass = true
-        for candidate in namedCandidates {
-            guard let resolved = precheckEffectiveClassSymbol(for: candidate, in: ctx),
-                  effectiveClassSymbol == nil || effectiveClassSymbol == resolved
-            else {
-                candidatesShareOneClass = false
-                break
-            }
-            effectiveClassSymbol = resolved
-        }
-        if candidatesShareOneClass,
-           let classSymbolID = effectiveClassSymbol,
+        if let classSymbolID = namedCandidates.first.flatMap({ precheckEffectiveClassSymbol(for: $0, in: ctx) }),
+           namedCandidates.dropFirst().allSatisfy({ precheckEffectiveClassSymbol(for: $0, in: ctx) == classSymbolID }),
            let symbol = ctx.sema.symbols.symbol(classSymbolID),
            symbol.kind == .class || symbol.kind == .enumClass
         {
@@ -1018,7 +1007,6 @@ extension DeclTypeChecker {
                     argumentTypes.append(argumentType)
                 }
                 var resolvedClassArgs: [TypeArg]? = nil
-                var sawApplicableConstructor = false
                 for ctor in constructorSymbols {
                     guard let signature = ctx.sema.symbols.functionSignature(for: ctor),
                           let bindings = precheckArgumentFitsSignature(
@@ -1032,23 +1020,17 @@ extension DeclTypeChecker {
                     else {
                         continue
                     }
-                    sawApplicableConstructor = true
                     var ctorArgs: [TypeArg] = []
-                    var allBound = true
                     for typeParameter in typeParameters {
-                        guard let bound = bindings.bindings[typeParameter] else {
-                            allBound = false
-                            break
-                        }
+                        guard let bound = bindings.bindings[typeParameter] else { return nil }
                         ctorArgs.append(.invariant(bound))
                     }
-                    guard allBound else { return nil }
                     if let resolvedClassArgs, resolvedClassArgs != ctorArgs {
                         return nil
                     }
                     resolvedClassArgs = ctorArgs
                 }
-                guard sawApplicableConstructor, let resolvedClassArgs else { return nil }
+                guard let resolvedClassArgs else { return nil }
                 return ctx.sema.types.make(.classType(ClassType(
                     classSymbol: symbol.id, args: resolvedClassArgs, nullability: .nonNull
                 )))

@@ -92,12 +92,15 @@ struct InferredTopLevelPropertyForwardReferenceTests {
         let lib = """
         package lib
         internal val p = Pair("k", 1)
+        internal class LocalBox<T>(val entry: T)
+        internal val box = LocalBox(2)
         """
         let use = """
         package use
         import lib.*
         fun first(): String = p.first
         fun second(): Int = p.second
+        fun boxed(): Int = box.entry
         """
         let sources = consumerFirst ? [use, lib] : [lib, use]
         let ctx = try semaContext(from: sources, includeStdlib: true)
@@ -125,6 +128,16 @@ struct InferredTopLevelPropertyForwardReferenceTests {
         }
         #expect(firstArg == sema.types.stringType)
         #expect(secondArg == sema.types.intType)
+
+        let boxSymbol = try #require(ctx.symbol("lib.LocalBox"))
+        let boxProperty = try #require(ctx.symbol("lib.box"))
+        let boxType = try #require(sema.symbols.propertyType(for: boxProperty))
+        guard case let .classType(boxClass) = sema.types.kind(of: boxType) else {
+            Issue.record("Expected the source-defined generic box type")
+            return
+        }
+        #expect(boxClass.classSymbol == boxSymbol)
+        #expect(boxClass.args == [.invariant(sema.types.intType)])
     }
 
     // KUU-4278 (kotlinx-datetime `LocalDateTimeFormat.kt:80` and sibling
