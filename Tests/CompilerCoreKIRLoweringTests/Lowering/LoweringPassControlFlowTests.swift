@@ -74,6 +74,27 @@ extension LoweringPassRegressionTests {
         )
         #expect(spillPlan.exprsByTransitionSource[5]?.contains(captured) == true)
 
+        let empty = pass.computeLiveSetsByInstruction([], arena: arena)
+        #expect(empty.liveIn.isEmpty && empty.liveOut.isEmpty)
+        let invalid = KIRExprID.invalid
+        let negative = KIRExprID(rawValue: -2)
+        let distant = KIRExprID(rawValue: Int32.max)
+        let defsOnly = KIRExprID(rawValue: Int32.min)
+        let duplicates: [KIRInstruction] = [
+            .constValue(result: defsOnly, value: .intLiteral(0)),
+            .call(callee: interner.intern("probe"), arguments: [invalid, invalid, closure, closure],
+                  result: distant, canThrow: true, thrownResult: negative),
+            .virtualCall(callee: interner.intern("probe"), receiver: distant, arguments: [distant, invalid],
+                         result: nil, canThrow: false, dispatch: .vtable(slot: 0)),
+            .copy(from: distant, to: captured),
+            .returnValue(negative),
+        ]
+        let edgeCase = pass.computeLiveSetsByInstruction(duplicates, arena: arena)
+        let initial: Set<KIRExprID> = [invalid, closure, captured]
+        let beforeVirtual: Set<KIRExprID> = [distant, invalid, negative]
+        let beforeCopy: Set<KIRExprID> = [distant, negative]
+        #expect(edgeCase.liveIn == [0: initial, 1: initial, 2: beforeVirtual, 3: beforeCopy, 4: [negative]])
+        #expect(edgeCase.liveOut == [0: initial, 1: beforeVirtual, 2: beforeCopy, 3: [negative], 4: []])
     }
 
 }
