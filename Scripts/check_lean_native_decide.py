@@ -38,12 +38,19 @@ def code_tokens(source: str, *, include_line_comments: bool = False):
         line += source.count("\n", offset, match.start())
         start = match.start()
         end = match.end()
-        if match[0] == "--":
+        # The named alternatives are disjoint; the only unnamed matches
+        # are the two comment openers. Ordinary tokens cannot contain LF.
+        kind = match.lastgroup
+        if kind in ("word", "flag", "symbol"):
+            yield match[0], line
+            offset = end
+            continue
+        if kind is None and match[0] == "--":
             newline = source.find("\n", end)
             end = len(source) if newline == -1 else newline
             if include_line_comments:
                 yield source[start:end], line
-        elif match[0] == "/-":
+        elif kind is None and match[0] == "/-":
             depth = 1
             while depth:
                 marker = BLOCK_DELIMITER.search(source, end)
@@ -51,13 +58,13 @@ def code_tokens(source: str, *, include_line_comments: bool = False):
                     raise ValueError(f"line {line}: unterminated Lean block comment")
                 end = marker.end()
                 depth += 1 if marker[0] == "/-" else -1
-        elif match["raw"]:
+        elif kind == "raw":
             terminator = '"' + match["hashes"]
             close = source.find(terminator, end)
             if close == -1:
                 raise ValueError(f"line {line}: unterminated Lean raw string")
             end = close + len(terminator)
-        elif match["string"]:
+        elif kind == "string":
             quote = source.find('"', end)
             if quote < 0:
                 raise ValueError(f"line {line}: unterminated Lean string")
@@ -70,12 +77,7 @@ def code_tokens(source: str, *, include_line_comments: bool = False):
                 if close is None:
                     raise ValueError(f"line {line}: unterminated Lean string")
                 end = close.end()
-        elif match["word"] or match["flag"] or match["symbol"]:
-            yield match[0], line
-            # These alternatives cannot contain a newline or overlap a literal.
-            offset = end
-            continue
-        if match["char"] or match["raw"] or match["string"]:
+        if kind in ("char", "raw", "string"):
             yield "<literal>", line
         line += source.count("\n", start, end)
         offset = end

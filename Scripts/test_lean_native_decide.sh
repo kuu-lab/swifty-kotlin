@@ -37,6 +37,39 @@ except ValueError as error:
     assert str(error) == "line 1: unterminated Lean block comment"
 else:
     raise AssertionError("missing lazy lexer error")
+# Named alternatives have mutually exclusive dispatch identities, including
+# the outer raw group when the nested hashes group participates.
+for text, expected in (("word", "word"), ("+native", "flag"), (":=", "symbol"),
+                       ("'x'", "char"), ('"', "string"), ('r##"', "raw"),
+                       ('r"', "raw"), ("--", None), ("/-", None)):
+    match = guard.TOKEN.match(text)
+    assert match.lastgroup == expected, (text, match.lastgroup)
+
+from unittest.mock import patch
+
+class ObservedMatch:
+    def __init__(self, match):
+        self.match = match
+
+    def __getattr__(self, name):
+        return getattr(self.match, name)
+
+    def __getitem__(self, key):
+        group_reads.append(key)
+        return self.match[key]
+
+class ObservedPattern:
+    def __init__(self, pattern):
+        self.pattern = pattern
+
+    def search(self, *args):
+        match = self.pattern.search(*args)
+        return ObservedMatch(match) if match is not None else None
+
+group_reads = []
+with patch.object(guard, "TOKEN", ObservedPattern(guard.TOKEN)):
+    assert list(guard.code_tokens(str(source))) == ordinary
+assert group_reads == [0] * len(ordinary), group_reads
 print("PASS ordinary Lean tokens need only gap newline scans")
 PY
 
