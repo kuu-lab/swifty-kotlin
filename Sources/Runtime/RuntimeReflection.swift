@@ -246,14 +246,26 @@ public func __kk_kcallable_get_annotations_typed(_ callableRaw: Int, _ outThrown
     }
 }
 
+private func runtimeDecodeAnnotationRecord(
+    _ fqNameRaw: Int, _ argsEncodedRaw: Int, _ argCount: Int, _ factory: Int,
+    readEncodedWhenEmpty: Bool
+) -> RuntimeAnnotationRecord? {
+    let fqName = extractString(from: UnsafeMutableRawPointer(bitPattern: fqNameRaw)) ?? "Unknown"
+    guard runtimeShouldExposeAnnotation(fqName: fqName) else { return nil }
+    var encoded = ""
+    if readEncodedWhenEmpty || argCount > 0 {
+        encoded = extractString(from: UnsafeMutableRawPointer(bitPattern: argsEncodedRaw)) ?? ""
+    }
+    return RuntimeAnnotationRecord(annotationFQName: fqName,
+        arguments: argCount > 0 && !encoded.isEmpty ? encoded.components(separatedBy: "|") : [], factory: factory)
+}
+
 private func runtimeRegisterCallableAnnotation(
     _ callableRaw: Int, _ fqNameRaw: Int, _ argsEncodedRaw: Int, _ argCount: Int, _ factory: Int
 ) -> Int {
-    let fqName = extractString(from: UnsafeMutableRawPointer(bitPattern: fqNameRaw)) ?? "Unknown"
-    guard runtimeShouldExposeAnnotation(fqName: fqName) else { return 0 }
-    let encoded = extractString(from: UnsafeMutableRawPointer(bitPattern: argsEncodedRaw)) ?? ""
-    let record = RuntimeAnnotationRecord(annotationFQName: fqName,
-        arguments: argCount > 0 && !encoded.isEmpty ? encoded.components(separatedBy: "|") : [], factory: factory)
+    guard let record = runtimeDecodeAnnotationRecord(
+        fqNameRaw, argsEncodedRaw, argCount, factory, readEncodedWhenEmpty: true
+    ) else { return 0 }
     runtimeStorage.withDelegateLock { state in
         guard var metadata = state.callableRefMetadataByValue[callableRaw] else { return }
         runtimeAppendAnnotationRecord(record, to: &metadata.annotations)
@@ -331,14 +343,9 @@ private func runtimeRegisterClassAnnotation(
     _ typeToken: Int, _ fqNameRaw: Int, _ argsEncodedRaw: Int, _ argCount: Int, _ factory: Int,
     readEncodedWhenEmpty: Bool
 ) -> Int {
-    let fqName = extractString(from: UnsafeMutableRawPointer(bitPattern: fqNameRaw)) ?? "Unknown"
-    guard runtimeShouldExposeAnnotation(fqName: fqName) else { return 0 }
-    var encoded = ""
-    if readEncodedWhenEmpty || argCount > 0 {
-        encoded = extractString(from: UnsafeMutableRawPointer(bitPattern: argsEncodedRaw)) ?? ""
-    }
-    let record = RuntimeAnnotationRecord(annotationFQName: fqName,
-        arguments: argCount > 0 && !encoded.isEmpty ? encoded.components(separatedBy: "|") : [], factory: factory)
+    guard let record = runtimeDecodeAnnotationRecord(
+        fqNameRaw, argsEncodedRaw, argCount, factory, readEncodedWhenEmpty: readEncodedWhenEmpty
+    ) else { return 0 }
     runtimeKClassMetadataRegistry.appendAnnotations(typeToken: typeToken, annotations: [record])
     return 0
 }

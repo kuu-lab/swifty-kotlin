@@ -231,6 +231,40 @@ struct RuntimeTypedAnnotationFactoryTests {
         #expect(records.map(\.factory) == [0, 0, 0, factory, factory, 0, factory])
     }
 
+    @Test func classAndCallableAnnotationDecodingStayEquivalent() throws {
+        let (token, _) = klass("sample.SharedAnnotationDecode")
+        let raw = registerRuntimeObject(RuntimeFunctionValueBox(fnPtr: 0, closureRaw: 0, arity: 0))
+        _ = kk_callable_ref_tag_kfunction(raw, runtimeMakeStringRaw("sharedAnnotations"), 0, 0, 0)
+        let emptyList = registerRuntimeObject(RuntimeListBox(elements: []))
+        _ = __kk_kcallable_register(raw, 0, 0, emptyList, emptyList, 1, 0, 0, emptyList)
+        let bridge: KKThunkEntryPoint = reflectedAnnotationFactory
+        let factory = unsafeBitCast(bridge, to: Int.self)
+        let encoded = runtimeMakeStringRaw("a||b|")
+        let empty = runtimeMakeStringRaw("")
+
+        for (index, row) in [(encoded, 1), (encoded, 0), (encoded, -1), (empty, 2), (0, 2)].enumerated() {
+            let (arguments, count) = row
+            let plain = runtimeMakeStringRaw("sample.SharedPlain\(index)")
+            let typed = runtimeMakeStringRaw("sample.SharedFactory\(index)")
+            #expect(__kk_kclass_register_single_annotation(token, plain, arguments, count) == 0)
+            #expect(__kk_kcallable_register_single_annotation(raw, plain, arguments, count) == 0)
+            #expect(__kk_kclass_register_annotation_factory(token, typed, arguments, count, factory) == 0)
+            #expect(__kk_kcallable_register_annotation_factory(raw, typed, arguments, count, factory) == 0)
+        }
+        let hidden = runtimeMakeStringRaw("kotlin.Metadata")
+        #expect(__kk_kclass_register_single_annotation(token, hidden, encoded, 1) == 0)
+        #expect(__kk_kcallable_register_single_annotation(raw, hidden, encoded, 1) == 0)
+
+        let classRecords = try #require(runtimeKClassMetadataRegistry.lookup(typeToken: token)).annotations
+        let callableRecords = runtimeStorage.withDelegateLock { $0.callableRefMetadataByValue[raw]?.annotations ?? [] }
+        #expect(classRecords.count == 10 && callableRecords.count == 10)
+        #expect(classRecords.map(\.annotationFQName) == callableRecords.map(\.annotationFQName))
+        #expect(classRecords.map(\.arguments) == callableRecords.map(\.arguments))
+        #expect(classRecords.map(\.factory) == callableRecords.map(\.factory))
+        #expect(classRecords.prefix(2).map(\.arguments) == [["a", "", "b", ""], ["a", "", "b", ""]])
+        #expect(classRecords.dropFirst(2).allSatisfy { $0.arguments.isEmpty })
+    }
+
     @Test func callableFactoriesPropagateExceptionsAndKeepLegacyRecords() throws {
         let raw = registerRuntimeObject(RuntimeFunctionValueBox(fnPtr: 0, closureRaw: 0, arity: 0))
         _ = kk_callable_ref_tag_kfunction(raw, runtimeMakeStringRaw("marked"), 0, 0, 0)
