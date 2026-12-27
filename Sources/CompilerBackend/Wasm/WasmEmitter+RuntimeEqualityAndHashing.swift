@@ -219,6 +219,17 @@ extension WasmRuntimeHelpers {
         emitBoxedFloatingEquality(&code, isFloat: false)
         code.op(WasmOpcode.return)
         code.end()
+        // Both heap operands already have the same nominal type. Reuse the
+        // Result helper so erased equality compares the active payload only.
+        code.localGet(paL)
+        code.i64Const(Self.stableNominalTypeID("kotlin.Result"))
+        code.op(WasmOpcode.i64Eq)
+        code.openIf()
+        code.localGet(0)
+        code.localGet(1)
+        emitHelperCall(&code, ctx: ctx, "kk_runtime_result_equals", 2)
+        code.op(WasmOpcode.return)
+        code.end()
         code.localGet(paL)
         code.i64Const(Self.stableNominalTypeID("kotlin.Float"))
         code.op(WasmOpcode.i64Eq)
