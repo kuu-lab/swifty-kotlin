@@ -247,6 +247,35 @@ struct BuildASTDeterminismTests {
         }
     }
 
+    @Test(arguments: [1, 2, 4])
+    func mixedFilesKeepExactTopLevelDeclarationCounts(jobs: Int) throws {
+        try withTemporaryFiles(contents: [
+            "class C {}\ninterface I {}\nobject O {}\nfun f() {}\nval n = 1\ntypealias Alias = Int",
+            "package empty",
+        ]) { ordinaryPaths in
+            try withTemporaryFiles(contents: [
+                "fun first() {}\nval x = 1\nx + 2",
+            ], fileExtension: "kts") { scriptPaths in
+                let context = try build(paths: ordinaryPaths + scriptPaths, jobs: jobs)
+                let ast = try #require(context.ast)
+                #expect(!context.diagnostics.hasError)
+                #expect(ast.files.map { $0.topLevelDecls.count } == [6, 0, 2])
+                #expect(ast.declarationCount == 8)
+                #expect(ast.activeDeclsByFileRawID == Dictionary(uniqueKeysWithValues: ast.files.map {
+                    ($0.fileID.rawValue, $0.topLevelDecls)
+                }))
+                let script = try #require(ast.files.last)
+                #expect(!script.scriptBody.isEmpty)
+                let mainID = try #require(script.topLevelDecls.last)
+                guard case let .funDecl(main) = ast.arena.decl(mainID) else {
+                    Issue.record("Synthesized script main must remain a top-level declaration")
+                    return
+                }
+                #expect(main.isScriptEntryPoint)
+            }
+        }
+    }
+
     @Test func reversedInputsRetainTheirDeclarationOrder() throws {
         try withTemporaryFiles(contents: ["fun first(): Int = 1", "fun second(): Int = 2"]) { paths in
             for jobs in [1, 2, 4] {
