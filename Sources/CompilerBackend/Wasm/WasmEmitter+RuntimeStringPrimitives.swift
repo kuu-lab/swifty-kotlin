@@ -500,22 +500,20 @@ extension WasmRuntimeHelpers {
         // Tags 5/6/7 carry raw scalar payloads and decode before every
         // object/null check — the lowering pre-guards nullable receivers (see
         // CallLowerer.emitAnyToStringWithNullGuard).
-        code.localGet(1)
-        code.i64Const(6)
-        code.op(WasmOpcode.i64Eq)
-        code.openIf()
-        code.localGet(0)
-        emitHelperCall(&code, ctx: ctx, "__kk_wasm_format_double", 1)
-        code.op(WasmOpcode.return)
-        code.end()
-        code.localGet(1)
-        code.i64Const(5)
-        code.op(WasmOpcode.i64Eq)
-        code.openIf()
-        code.localGet(0)
-        emitHelperCall(&code, ctx: ctx, "__kk_wasm_format_float", 1)
-        code.op(WasmOpcode.return)
-        code.end()
+        let floatingFormatting: [(tag: Int64, nominalName: String, helper: String)] = [
+            (6, "kotlin.Double", "__kk_wasm_format_double"),
+            (5, "kotlin.Float", "__kk_wasm_format_float"),
+        ]
+        for (tag, _, helper) in floatingFormatting {
+            code.localGet(1)
+            code.i64Const(tag)
+            code.op(WasmOpcode.i64Eq)
+            code.openIf()
+            code.localGet(0)
+            emitHelperCall(&code, ctx: ctx, helper, 1)
+            code.op(WasmOpcode.return)
+            code.end()
+        }
         code.localGet(1)
         code.i64Const(3)
         code.op(WasmOpcode.i64Eq)
@@ -627,34 +625,25 @@ extension WasmRuntimeHelpers {
             callArgs: [0], recL: 9, fnL: 8
         )
         code.end()
-        emitLoadAt(&code, baseLocal: 0, byteOffset: L.typeIDOffset)
-        code.i64Const(Self.stableNominalTypeID("kotlin.Double"))
-        code.op(WasmOpcode.i64Eq)
-        code.openIf()
-        emitLoadAt(&code, baseLocal: 0, byteOffset: 16)
-        emitHelperCall(&code, ctx: ctx, "__kk_wasm_format_double", 1)
-        code.op(WasmOpcode.return)
-        code.end()
-        emitLoadAt(&code, baseLocal: 0, byteOffset: L.typeIDOffset)
-        code.i64Const(Self.stableNominalTypeID("kotlin.Float"))
-        code.op(WasmOpcode.i64Eq)
-        code.openIf()
-        emitLoadAt(&code, baseLocal: 0, byteOffset: 16)
-        emitHelperCall(&code, ctx: ctx, "__kk_wasm_format_float", 1)
-        code.op(WasmOpcode.return)
-        code.end()
+        for (_, nominalName, helper) in floatingFormatting {
+            emitLoadAt(&code, baseLocal: 0, byteOffset: L.typeIDOffset)
+            code.i64Const(Self.stableNominalTypeID(nominalName))
+            code.op(WasmOpcode.i64Eq)
+            code.openIf()
+            emitLoadAt(&code, baseLocal: 0, byteOffset: 16)
+            emitHelperCall(&code, ctx: ctx, helper, 1)
+            code.op(WasmOpcode.return)
+            code.end()
+        }
         // boxes carry sentinel type IDs (negative constants), not nominal
         // hashes.
-        for (typeID, helper) in [
-            (L.listTypeID, "__kk_wasm_list_to_string"),
-            (L.arrayListTypeID, "__kk_wasm_list_to_string"),
-        ] {
+        for typeID in [L.listTypeID, L.arrayListTypeID] {
             emitLoadAt(&code, baseLocal: 0, byteOffset: L.typeIDOffset)
             code.i64Const(typeID)
             code.op(WasmOpcode.i64Eq)
             code.openIf()
             code.localGet(0)
-            code.call(ctx.emittedHelperIndex(for: helper, argumentCount: 1))
+            code.call(ctx.emittedHelperIndex(for: "__kk_wasm_list_to_string", argumentCount: 1))
             code.op(WasmOpcode.return)
             code.end()
         }
