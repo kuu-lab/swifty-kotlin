@@ -325,6 +325,59 @@ private fun caseFirstNotNullOfDeclaredTransforms() {
     var calls = 0
     println(values.firstNotNullOf(transform = { item -> calls++; if (item == 2) "two" else null }))
     println(calls)
+    fun exitIterable(source: Iterable<String?>): Int {
+        source.firstNotNullOf<String?, String> { if (it == "stop") return 41; if (it == "hit") it else null }
+        return -1
+    }
+    fun exitSequence(source: Sequence<String?>): Int {
+        source.firstNotNullOf<String?, String> { if (it == "stop") return 42; if (it == "hit") it else null }
+        return -1
+    }
+    fun exitArray(source: Array<String?>): Int {
+        source.firstNotNullOf<String?, String> { if (it == "stop") return 43; if (it == "hit") it else null }
+        return -1
+    }
+    val exitItems = listOf<String?>(null, "stop", "hit")
+    val exitProbe = SharedNullableEndsIterable(exitItems)
+    println(exitIterable(exitProbe))
+    println(exitProbe.trace.toString())
+    val sequenceExitProbe = SharedNullableEndsIterable(exitItems)
+    val sequenceExit: Sequence<String?> = object : Sequence<String?> {
+        override fun iterator(): Iterator<String?> = sequenceExitProbe.iterator()
+    }
+    println(exitSequence(sequenceExit))
+    println(sequenceExitProbe.trace.toString())
+    println(exitArray(arrayOf(null, "stop", "hit")))
+    for (mode in listOf("empty", "hit", "miss", "throw")) {
+        val items: List<String?> = when (mode) {
+            "empty" -> emptyList()
+            "hit" -> listOf(null, "hit", "late")
+            else -> listOf(null, "late")
+        }
+        for (sequenceMode in listOf(false, true)) {
+            val probe = SharedNullableEndsIterable(items)
+            val sequence: Sequence<String?> = object : Sequence<String?> {
+                override fun iterator(): Iterator<String?> = probe.iterator()
+            }
+            val transform: (String?) -> String? = {
+                if (it == "late" && mode == "throw") throw IllegalStateException("transform")
+                if (it == "hit") it else null
+            }
+            try {
+                println(if (sequenceMode) sequence.firstNotNullOf(transform) else probe.firstNotNullOf(transform))
+            } catch (e: NoSuchElementException) {
+                println(e.message)
+            } catch (e: IllegalStateException) {
+                println(e.message)
+            }
+            println(probe.trace.toString())
+        }
+    }
+    val changing = arrayOf<String?>(null, "before", "late")
+    println(changing.firstNotNullOf { element ->
+        if (element == null) changing[1] = "hit"
+        if (element == "hit") element else null
+    })
     println(values.firstNotNullOfOrNull(transform = { item -> if (item > 3) "late" else null }))
     println(arrayOf(1, 2, 3).firstNotNullOfOrNull(transform = { if (it == 2) "array" else null }))
     println(mapOf(1 to "one", 2 to "two").firstNotNullOfOrNull(
