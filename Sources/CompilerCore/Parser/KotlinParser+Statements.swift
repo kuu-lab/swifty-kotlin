@@ -560,10 +560,12 @@ extension KotlinParser {
             return arena.appendNode(kind: .block, range: range.value ?? invalidRange, children)
         }
 
+        var closed = false
         while !stream.atEOF() {
             let token = stream.peek()
             if case .symbol(.rBrace) = token.kind {
                 _ = consumeToken(into: &children, range: &range)
+                closed = true
                 break
             }
             if token.kind == .symbol(.semicolon) || token.kind == .symbol(.comma) {
@@ -580,6 +582,9 @@ extension KotlinParser {
             }
         }
 
+        if !closed {
+            reportUnclosedBlock(lastRange: lastConsumedToken?.range ?? range.value)
+        }
         return arena.appendNode(kind: .block, range: range.value ?? invalidRange, children)
     }
 

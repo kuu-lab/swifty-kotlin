@@ -88,6 +88,34 @@ extension ParserControlFlowBoundaryTests {
 
 #if canImport(Testing)
 extension ParserControlFlowBoundaryTests {
+    @Test(arguments: [
+        ("when {", "", false),
+        ("when { else -> 1", "", false),
+        ("when (x) { 1 -> 2   ", "", false),
+        ("when {}", "", true),
+        ("when { else -> 1 }", "", true),
+        ("when (x) { 1 -> 2 }", " }", true),
+    ])
+    func unclosedWhenBodyReportsMissingBraceAtLastToken(
+        source: String, trailing: String, closed: Bool
+    ) throws {
+        let lexed = lex(source + trailing)
+        let parser = KotlinParser(tokens: lexed.tokens, interner: lexed.interner, diagnostics: lexed.diagnostics)
+        let node = parser.parseWhenStatement(inBlock: true)
+        #expect(parser.arena.node(node).kind == .whenExpr)
+        #expect(parser.stream.peek().kind == (trailing.isEmpty ? .eof : .symbol(.rBrace)))
+
+        let unclosed = lexed.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-PARSE-0026" }
+        #expect(unclosed.count == (closed ? 0 : 1))
+        if !closed {
+            let end = try #require(lexed.tokens.dropLast().last).range.end
+            let diagnostic = try #require(unclosed.first)
+            #expect(diagnostic.severity == .error)
+            #expect(diagnostic.primaryRange == SourceRange(start: end, end: end))
+        }
+        #expect(lexed.diagnostics.diagnostics.count == unclosed.count)
+    }
+
     @Test(arguments: ["", "suspend ", "List<Int>.", "String?.", "(List<Int>?)."])
     func whenSubjectKeepsMultilineContextFunctionType(prefix: String) {
         let lexed = lex("(val item:\ncontext(String) \(prefix)() -> String = value)\nfun after() {}")
