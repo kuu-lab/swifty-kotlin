@@ -1256,6 +1256,15 @@ private fun caseMigratedExplicitCallableReference() {
     val reference = ::add
     println(reference.invoke(3, 4))
     println(reference(3, 4))
+    val typedInvoke: (Int, Int) -> Int = ::add
+    var n = 10
+    println(typedInvoke.invoke(n, if (n == 10) { n = 20; 15 } else 0))
+    println(n)
+    n = 10
+    val typedLambda: (Int, Int) -> Int = { a, b -> a - b }
+    println(typedLambda.invoke(n, if (n == 10) { n = 20; 15 } else 0))
+    println(n)
+    println(typedInvoke.invoke(n, 1))
     println(reference.name)
     println(reference.call(3, 4))
     var changing = ::add

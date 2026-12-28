@@ -283,8 +283,8 @@ extension CallLowerer {
         else {
             return nil
         }
-        let loweredArgIDs = args.map { argument in
-            driver.lowerExpr(
+        let loweredArgIDs = args.enumerated().map { argumentIndex, argument in
+            let raw = driver.lowerExpr(
                 argument.expr,
                 ast: ast,
                 sema: sema,
@@ -293,6 +293,36 @@ extension CallLowerer {
                 propertyConstantInitializers: propertyConstantInitializers,
                 instructions: &instructions
             )
+            // A later argument can overwrite an earlier mutable-local slot
+            // before the callable invocation consumes the evaluated values.
+            guard argumentIndex + 1 < args.count,
+                  !sema.symbols.isRecordingOverloadReads,
+                  needsEvaluationOrderFreeze(argument.expr, ast: ast, sema: sema),
+                  anyExpressionMayMutateState(args.dropFirst(argumentIndex + 1).lazy.map(\.expr), ast: ast),
+                  case let .functionType(functionType) = sema.types.kind(of: callableValueCallBinding.functionType),
+                  functionType.nullability == .nonNull,
+                  !functionType.isSuspend,
+                  functionType.receiver == nil,
+                  functionType.contextReceivers.isEmpty,
+                  callableValueCallBinding.extensionCallableExpr == nil,
+                  callableValueCallBinding.implicitInvokeReceiverExpr == nil,
+                  callableValueCallBinding.contextArgumentCount == 0,
+                  callableValueCallBinding.receiverArgumentOffset == 0,
+                  let receiverType = arena.exprType(loweredReceiverID),
+                  case let .functionType(receiverFunctionType) = sema.types.kind(of: receiverType),
+                  receiverFunctionType.nullability == .nonNull,
+                  callableValueCallBinding.parameterMapping[argumentIndex] == argumentIndex,
+                  functionType.params.indices.contains(argumentIndex),
+                  let argumentType = sema.bindings.exprTypes[argument.expr],
+                  argumentType == functionType.params[argumentIndex],
+                  arena.exprType(raw) == argumentType,
+                  case .primitive(_, .nonNull) = sema.types.kind(of: argumentType),
+                  driver.ctx.callableValueInfo(for: raw) == nil,
+                  arena.callableValueInfo(for: raw) == nil,
+                  arena.platformNullAssertMessages[raw] == nil,
+                  !driver.ctx.runtimeCoroutineScopeReceiverExprIDs.contains(raw)
+            else { return raw }
+            return freezeEvaluationOrderOperand(raw, arena: arena, instructions: &instructions)
         }
         let loweredCallable = driver.ctx.callableValueInfo(for: loweredReceiverID)
         return lowerResolvedCallBody(
