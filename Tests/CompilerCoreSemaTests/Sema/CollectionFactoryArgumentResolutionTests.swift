@@ -123,6 +123,8 @@ struct CollectionFactoryExplicitTypeResolutionTests {
         fun o() = mutableMapOf<String, String>()
         fun p() = hashMapOf<String, String>()
         fun q() = linkedMapOf<String, String>()
+        fun r() = hashSetOf<Long>(1)
+        fun s() = linkedSetOf<Long>(2)
         """, includeStdlib: true)
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -139,9 +141,25 @@ struct CollectionFactoryExplicitTypeResolutionTests {
             #expect(symbol.fqName == ["kotlin", "collections", ctx.interner.resolve(name)]
                 .map { ctx.interner.intern($0) })
             #expect(binding.substitutedTypeArguments.count == refs.count)
+            let rawName = ctx.interner.resolve(name)
+            let expectedArguments: [TypeID]
+            if ["hashMapOf", "linkedMapOf", "mutableMapOf", "emptyMap", "mapOf"].contains(rawName) {
+                expectedArguments = [sema.types.stringType, sema.types.stringType]
+            } else if ["listOfNotNull", "setOfNotNull", "emptyList"].contains(rawName) {
+                expectedArguments = [sema.types.stringType]
+            } else {
+                expectedArguments = [sema.types.longType]
+            }
+            #expect(binding.substitutedTypeArguments == expectedArguments)
+            let result = try #require(sema.bindings.exprType(for: id))
+            if case let .classType(collection) = sema.types.kind(of: result) {
+                #expect(collection.args.compactMap { $0.projectionComponents.type } == expectedArguments)
+            } else {
+                Issue.record("Expected a collection result for \(rawName)")
+            }
             calls += 1
         }
-        #expect(calls == 17)
+        #expect(calls == 19)
     }
 }
 

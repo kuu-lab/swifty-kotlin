@@ -45,9 +45,7 @@ extension CallTypeChecker {
                 return sema.types.makeNonNullable(expectedType)
             }
 
-            func producedFactoryReturnType(elements: [TypeID]) -> TypeID? {
-                guard let first = elements.first else { return nil }
-                let second = elements.count > 1 ? elements[1] : elements[0]
+            func factoryReturnType(first: TypeID, second: TypeID) -> TypeID? {
                 switch name {
                 case knownNames.emptyListFn, knownNames.listOf, knownNames.listOfNotNull:
                     return makeSyntheticListType(
@@ -107,6 +105,12 @@ extension CallTypeChecker {
                 default:
                     return nil
                 }
+            }
+
+            func producedFactoryReturnType(elements: [TypeID]) -> TypeID? {
+                guard let first = elements.first else { return nil }
+                let second = elements.count > 1 ? elements[1] : elements[0]
+                return factoryReturnType(first: first, second: second)
             }
 
             // A generic expected type supplies element hints; it does not
@@ -266,41 +270,16 @@ extension CallTypeChecker {
                     ? contextualIntegerType ?? fallbackElementType
                     : fallbackElementType
 
-                func collectionType(elementType: TypeID) -> TypeID {
-                    if name == knownNames.arrayListOf {
-                        makeSyntheticListConstructorType(
-                            name: "ArrayList",
-                            symbols: sema.symbols,
-                            types: sema.types,
-                            interner: interner,
-                            elementType: elementType
-                        )
-                    } else if name == knownNames.mutableListOf {
-                        makeSyntheticMutableListType(
-                            symbols: sema.symbols,
-                            types: sema.types,
-                            interner: interner,
-                            elementType: elementType
-                        )
-                    } else {
-                        makeSyntheticListType(
-                            symbols: sema.symbols,
-                            types: sema.types,
-                            interner: interner,
-                            elementType: elementType
-                        )
-                    }
-                }
-
                 var elementType = explicitElementType ?? inferredElementType
-                var resultType = collectionType(elementType: elementType)
+                guard var resultType = factoryReturnType(first: elementType, second: elementType) else { return nil }
                 if explicitElementType == nil, !elementTypes.isEmpty,
                    let expectedType, let contextualElementType,
                    !sema.types.isSubtype(resultType, expectedType),
                    elementTypes.allSatisfy({ sema.types.isSubtype($0, contextualElementType) })
                 {
-                    let contextualResultType = collectionType(elementType: contextualElementType)
-                    if sema.types.isSubtype(contextualResultType, expectedType) {
+                    if let contextualResultType = factoryReturnType(first: contextualElementType, second: contextualElementType),
+                       sema.types.isSubtype(contextualResultType, expectedType)
+                    {
                         elementType = contextualElementType
                         resultType = contextualResultType
                     }
@@ -309,41 +288,11 @@ extension CallTypeChecker {
 
             case knownNames.emptySet, knownNames.setOf, knownNames.setOfNotNull, knownNames.mutableSetOf, knownNames.hashSetOf, knownNames.linkedSetOf:
                 let expectedType = expectedCollectionType(withArity: 1)
-                func collectionType(elementType: TypeID) -> TypeID {
-                    if name == knownNames.linkedSetOf {
-                        makeSyntheticLinkedHashSetType(
-                            symbols: sema.symbols,
-                            types: sema.types,
-                            interner: interner,
-                            elementType: elementType
-                        )
-                    } else if name == knownNames.hashSetOf {
-                        makeSyntheticHashSetType(
-                            symbols: sema.symbols,
-                            types: sema.types,
-                            interner: interner,
-                            elementType: elementType
-                        )
-                    } else if name == knownNames.mutableSetOf {
-                        makeSyntheticMutableSetType(
-                            symbols: sema.symbols,
-                            types: sema.types,
-                            interner: interner,
-                            elementType: elementType
-                        )
-                    } else {
-                        makeSyntheticSetType(
-                            symbols: sema.symbols,
-                            types: sema.types,
-                            interner: interner,
-                            elementType: elementType
-                        )
-                    }
-                }
                 if let expectedType, explicitTypeArgs.isEmpty {
                     let expectedElementType = typeArgs(from: expectedType).first
                     if let expectedElementType,
-                       sema.types.isSubtype(collectionType(elementType: expectedElementType), expectedType)
+                       let expectedResultType = factoryReturnType(first: expectedElementType, second: expectedElementType),
+                       sema.types.isSubtype(expectedResultType, expectedType)
                     {
                         return (expectedType, typeArgs(from: expectedType))
                     }
@@ -383,7 +332,8 @@ extension CallTypeChecker {
                     ? contextualIntegerType ?? fallbackElementType
                     : fallbackElementType
                 let elementType = explicitElementType ?? inferredElementType
-                return (collectionType(elementType: elementType), [elementType])
+                guard let resultType = factoryReturnType(first: elementType, second: elementType) else { return nil }
+                return (resultType, [elementType])
 
             case knownNames.emptyMap, knownNames.mapOf, knownNames.mutableMapOf, knownNames.hashMapOf, knownNames.linkedMapOf:
                 let expectedType = expectedCollectionType(withArity: 2)
@@ -403,23 +353,9 @@ extension CallTypeChecker {
                     ?? inferred?.valueType
                     ?? sema.types.nothingType
                 let resultType: TypeID
-                if name == knownNames.mapOf || name == knownNames.emptyMap {
-                    resultType = makeSyntheticMapType(
-                        symbols: sema.symbols,
-                        types: sema.types,
-                        interner: interner,
-                        keyType: keyType,
-                        valueType: valueType
-                    )
-                } else if name == knownNames.linkedMapOf {
-                    resultType = makeSourceBackedLinkedHashMapType(
-                        symbols: sema.symbols,
-                        types: sema.types,
-                        interner: interner,
-                        keyType: keyType,
-                        valueType: valueType
-                    )
-                } else {
+                if name == knownNames.hashMapOf {
+                    // Preserve the existing inferred-result route for hashMapOf;
+                    // the expected-type probe uses the HashMap declaration.
                     resultType = makeSyntheticMutableMapType(
                         symbols: sema.symbols,
                         types: sema.types,
@@ -427,6 +363,9 @@ extension CallTypeChecker {
                         keyType: keyType,
                         valueType: valueType
                     )
+                } else {
+                    guard let produced = factoryReturnType(first: keyType, second: valueType) else { return nil }
+                    resultType = produced
                 }
                 return (resultType, [keyType, valueType])
 
