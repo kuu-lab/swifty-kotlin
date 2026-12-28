@@ -186,18 +186,6 @@ package struct NativeVTableRootABICandidate: Sendable {
 
 package enum NativeVTableRootABIPlanner {
     package static func selectionIndex(slot: Int, candidates: [NativeVTableRootABICandidate]) -> Int? {
-        guard let result = LeanParser.nativeVTableRootABISelection(slot: slot, candidates: candidates) else {
-            return nil
-        }
-        return result
-    }
-}
-
-extension LeanParser {
-    static func nativeVTableRootABISelection(
-        slot: Int,
-        candidates: [NativeVTableRootABICandidate]
-    ) -> Int? {
         guard let encodedSlot = UInt64(exactly: slot),
               let encodedCandidateCount = UInt64(exactly: candidates.count)
         else { return nil }
@@ -227,7 +215,7 @@ extension LeanParser {
             input.append(candidate.hasRecoverableABI ? 1 : 0)
         }
 
-        guard let result = runScan(NativeVTableRootABIFFIInput(words: input)),
+        guard let result = LeanParser.runScan(NativeVTableRootABIFFIInput(words: input)),
               result.valid, result.selection > 0, result.selection <= encodedCandidateCount else { return nil }
         return Int(exactly: result.selection - 1)
     }
