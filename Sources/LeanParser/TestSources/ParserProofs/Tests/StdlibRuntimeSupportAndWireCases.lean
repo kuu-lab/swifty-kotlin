@@ -454,3 +454,22 @@ example : readSourceFiles (file 65 ++ [0]) 2 = none := by decide
 end ParserProofs.Tests.BundledPredeclareCountedWire
 
 end
+
+section
+namespace ParserProofs.Tests.BundledStdlibPackageSelectionWire
+open ParserProofs.Runtime.BundledStdlibPackageSelection
+#guard (run ⟨#[1, 0, 0, 0]⟩).valid == 1 && (run ⟨#[1, 0, 0, 0]⟩).kind == 0
+#guard (run ⟨#[1, 1, 10, 1, 1, 1, 10, 0]⟩).kind == 1
+#guard
+  let direct := run ⟨#[1, 0, 1, 1, 1, 10, 1, 1, 10, 0]⟩
+  let parent := run ⟨#[1, 0, 1, 1, 1, 10, 1, 2, 10, 20, 1]⟩
+  direct.kind == 2 && direct.importIndexPlusOne == 1 &&
+    parent.kind == 3 && parent.importIndexPlusOne == 1
+#guard
+  ([#[], #[2, 0, 0, 0], #[1, 18446744073709551615], #[1, 0, 18446744073709551615],
+    #[1, 0, 0, 18446744073709551615], #[1, 0, 1, 2], #[1, 0, 0, 1, 0, 2],
+    #[1, 0, 1, 1, 1], #[1, 0, 0, 0, 0]] : List (Array UInt64)).all fun words =>
+    let result := run ⟨words⟩
+    result.valid == 0 && result.kind == 0 && result.importIndexPlusOne == 0
+end ParserProofs.Tests.BundledStdlibPackageSelectionWire
+end
