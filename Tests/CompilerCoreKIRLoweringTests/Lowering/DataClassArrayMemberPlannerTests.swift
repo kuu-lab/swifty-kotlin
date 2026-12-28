@@ -4,6 +4,75 @@ import Testing
 @testable import CompilerTestSupport
 
 extension LoweringPassRegressionTests {
+    @Test(arguments: [true, false])
+    func componentSynthesisRetainsBackingFieldPriorityAndMissingFieldAbort(hasLayout: Bool) throws {
+        let (sema, symbols, types, interner) = makeSemaModule()
+        let ownerName = interner.intern("Record")
+        let owner = symbols.define(kind: .class, name: ownerName, fqName: [ownerName], declSite: nil, visibility: .public, flags: [.dataType])
+        let ownerType = types.make(.classType(ClassType(classSymbol: owner)))
+        func child(_ name: String, kind: SymbolKind, parent: SymbolID, flags: SymbolFlags = []) -> SymbolID {
+            let id = interner.intern(name)
+            let base = symbols.symbol(parent)?.fqName ?? [ownerName]
+            let symbol = symbols.define(kind: kind, name: id, fqName: base + [id], declSite: nil, visibility: .public, flags: flags)
+            symbols.setParentSymbol(parent, for: symbol)
+            return symbol
+        }
+        let constructor = child("<init>", kind: .constructor, parent: owner)
+        let params = (1...4).map { child("p\($0)", kind: .valueParameter, parent: constructor) }
+        symbols.setFunctionSignature(FunctionSignature(receiverType: ownerType,
+            parameterTypes: Array(repeating: types.intType, count: params.count), returnType: ownerType,
+            valueParameterSymbols: params), for: constructor)
+        let properties = (1...3).map { child("p\($0)", kind: .property, parent: owner) }
+        for property in properties { symbols.setPropertyType(types.intType, for: property) }
+        let backing1 = child("backing1", kind: .backingField, parent: owner)
+        let backing2 = child("backing2", kind: .backingField, parent: owner)
+        symbols.setBackingFieldSymbol(backing1, for: properties[0])
+        symbols.setBackingFieldSymbol(backing2, for: properties[1])
+        if hasLayout {
+            symbols.setNominalLayout(NominalLayout(objectHeaderWords: 2, instanceFieldCount: 3, instanceSizeWords: 8,
+                fieldOffsets: [backing1: 3, properties[0]: 4, properties[1]: 7],
+                vtableSlots: [:], itableSlots: [:], superClass: nil), for: owner)
+        }
+        let components = (1...6).map { child("component\($0)", kind: .function, parent: owner, flags: [.synthetic]) }
+        for component in components {
+            symbols.setFunctionSignature(FunctionSignature(receiverType: ownerType, parameterTypes: [], returnType: types.intType), for: component)
+        }
+        let arena = KIRArena()
+        let nominal = arena.appendDecl(.nominalType(KIRNominalType(symbol: owner)))
+        let retainedValue = arena.appendExpr(.intLiteral(42), type: types.intType)
+        let retainedBody: [KIRInstruction] = [.constValue(result: retainedValue, value: .intLiteral(42)), .returnValue(retainedValue)]
+        let retained = arena.appendDecl(.function(KIRFunction(symbol: components[5], name: interner.intern("component6"),
+            params: [], returnType: types.intType, body: retainedBody, isSuspend: false, isInline: false)))
+        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: [nominal, retained])], arena: arena)
+        try DataEnumSealedSynthesisPass().run(module: module, ctx: makeKIRContext(interner: interner, sema: sema))
+        let functions = findAllKIRFunctions(in: module)
+        #expect(functions.filter { $0.symbol == components[5] }.map(\.body) == [retainedBody])
+        for (index, component) in components.prefix(5).enumerated() {
+            let fn = try #require(functions.first { $0.symbol == component })
+            #expect(fn.params.count == 1 && fn.params.first?.type == ownerType)
+            #expect(fn.returnType == types.intType)
+            let calls = loweringCalls(in: fn.body)
+            #expect(calls.count == 1)
+            let call = try #require(calls.first)
+            let result = try #require(call.result)
+            #expect(fn.body.last == .returnValue(result))
+            #expect(arena.exprType(result) == types.intType && !call.canThrow)
+            if hasLayout && index < 2 {
+                #expect(call.callee == LoweringTestRuntime.callee("array_get_inbounds", interner: interner))
+                #expect(call.arguments.count == 2)
+                if call.arguments.count == 2 {
+                    #expect(arena.expr(call.arguments[0]) == fn.params.first.map { KIRExprKind.symbolRef($0.symbol) })
+                    #expect(arena.expr(call.arguments[1]) == .intLiteral(index == 0 ? 3 : 7))
+                }
+            } else {
+                #expect(call.callee == LoweringTestRuntime.callee("abort_unreachable", interner: interner))
+                #expect(call.arguments.isEmpty)
+            }
+        }
+    }
+}
+
+extension LoweringPassRegressionTests {
 
     @Test
     func dataClassArrayMemberPlanSelectsExactOverloadAndAnnotationRoute() throws {
