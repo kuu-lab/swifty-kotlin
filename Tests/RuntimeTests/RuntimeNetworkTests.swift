@@ -1,5 +1,8 @@
 import Dispatch
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 @testable import Runtime
 import Testing
 
@@ -388,6 +391,65 @@ with ThreadedTCPServer(("127.0.0.1", 0), Handler) as httpd:
         #expect(thrown == 0)
         #expect(kk_http_response_statusCode(defaultResponseRaw) == 200)
         #expect(stringValue(kk_http_response_body(defaultResponseRaw)) == "GET:")
+    }
+
+    @Test func redirectDelegateRejectsDowngradesAndNonHTTPSchemes() throws {
+        let session = URLSession(configuration: .ephemeral)
+        defer { session.invalidateAndCancel() }
+
+        // Invoke the delegate directly with synthetic HTTP responses. No task
+        // is resumed, so even HTTPS and non-HTTP destinations need no network.
+        let cases: [(original: String, response: String, target: String, follow: Bool, trusted: Bool, allowed: Bool)] = [
+            ("https", "https", "http", true, false, false),
+            ("https", "https", "http", true, true, false),
+            ("http", "https", "http", true, false, false),
+            ("https", "https", "https", true, false, true),
+            ("https", "https", "HTTPS", true, true, true),
+            ("http", "http", "http", true, false, true),
+            ("http", "http", "https", true, false, true),
+            ("http", "http", "file", true, false, false),
+            ("https", "https", "ftp", true, true, false),
+            ("https", "https", "https", false, false, false),
+        ]
+        for status in [301, 302] {
+            for entry in cases {
+                let original = try #require(URL(string: "\(entry.original)://origin.example/start"))
+                let responseURL = try #require(URL(string: "\(entry.response)://origin.example/hop"))
+                let target = try #require(URL(string: "\(entry.target)://target.example/next"))
+                let delegate = RuntimeHTTPSessionDelegate(
+                    followRedirects: entry.follow,
+                    trustedRedirectOrigins: entry.trusted ? [
+                        "\(entry.target.lowercased())://target.example:\(entry.target.lowercased() == "https" ? 443 : 80)",
+                    ] : [],
+                    maxResponseBodyBytes: 1024,
+                    captureBytes: true
+                )
+                let task = session.dataTask(with: original)
+                let response = try #require(HTTPURLResponse(
+                    url: responseURL, statusCode: status, httpVersion: "HTTP/1.1",
+                    headerFields: ["Location": target.absoluteString]
+                ))
+                var request = URLRequest(url: target)
+                request.setValue("text/plain", forHTTPHeaderField: "Accept")
+                request.setValue("secret", forHTTPHeaderField: "Authorization")
+                var calls = 0
+                var redirected: URLRequest?
+                delegate.urlSession(
+                    session, task: task, willPerformHTTPRedirection: response, newRequest: request
+                ) {
+                    calls += 1
+                    redirected = $0
+                }
+                #expect(calls == 1)
+                #expect((redirected != nil) == entry.allowed)
+                if let redirected {
+                    #expect(redirected.url == target)
+                    #expect(redirected.value(forHTTPHeaderField: "Accept") == "text/plain")
+                    #expect(redirected.value(forHTTPHeaderField: "Authorization") == (entry.trusted ? "secret" : nil))
+                }
+                task.cancel()
+            }
+        }
     }
 
     @Test func crossOriginRedirectDropsCallerSuppliedHeaders() throws {
