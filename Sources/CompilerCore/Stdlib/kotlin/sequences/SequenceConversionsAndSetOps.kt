@@ -291,28 +291,8 @@ public operator fun <T> Sequence<T>.plus(elements: Sequence<T>): Sequence<T> {
     }
 }
 
-public operator fun <T> Sequence<T>.plus(elements: Array<out T>): Sequence<T> {
-    val source = this
-    val array = elements
-    return object : Sequence<T> {
-        override fun iterator(): Iterator<T> = object : Iterator<T> {
-            val sourceIterator = source.iterator()
-            var index = 0
-
-            override fun hasNext(): Boolean = sourceIterator.hasNext() || index < array.size
-
-            override fun next(): T {
-                if (sourceIterator.hasNext()) return sourceIterator.next()
-                if (index < array.size) {
-                    val result = array[index]
-                    index = index + 1
-                    return result
-                }
-                throw NoSuchElementException()
-            }
-        }
-    }
-}
+public operator fun <T> Sequence<T>.plus(elements: Array<out T>): Sequence<T> =
+    this.plus<T>(elements = elements.asList())
 
 private fun <T> Sequence<T>.minusRemoving(toRemove: List<T>): Sequence<T> {
     val source = this
