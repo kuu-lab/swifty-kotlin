@@ -386,7 +386,7 @@ extension KotlinParser {
         if stopBeforeElse { flags |= 2 }
         if stopBeforeCatchFinally { flags |= 4 }
         if stopBeforeTopLevelComma { flags |= 8 }
-        var input: [UInt64] = [0, flags]
+        var words: [UInt64] = []
         var flatTokens: [Token] = []
         var count = 0
         var window = 16
@@ -394,8 +394,7 @@ extension KotlinParser {
         var stoppedAtUnsupportedToken = false
 
         func scanPrefix() -> Int? {
-            input[0] = UInt64(count)
-            guard let consumed = LeanParser.inlineBodyScan(input), consumed <= UInt64(count) else { return nil }
+            guard let consumed = LeanParser.inlineBodyScan(words: words, flags: flags), consumed <= UInt64(count) else { return nil }
             return Int(consumed)
         }
 
@@ -449,7 +448,7 @@ extension KotlinParser {
             // function-start is therefore never consulted by the Lean scan.
             flatTokens.append(token)
             depth.track(token.kind)
-            input.append(UInt64(word))
+            words.append(UInt64(word))
             count += 1
 
             // A strict stop is independent of any token beyond this window.
