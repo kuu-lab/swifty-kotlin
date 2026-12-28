@@ -5,7 +5,7 @@ public final class Server: @unchecked Sendable {
     private static let defaultDebounceInterval: DispatchTimeInterval = .milliseconds(150)
 
     private let connection: JSONRPCConnection
-    private let store = DocumentStore()
+    private let store: DocumentStore
     private let analyzer: Analyzer
     private let scheduler: any LSPDebounceScheduler
     private let debounceInterval: DispatchTimeInterval
@@ -34,9 +34,11 @@ public final class Server: @unchecked Sendable {
         connection: JSONRPCConnection,
         analyzer: Analyzer = Analyzer(),
         scheduler: any LSPDebounceScheduler,
-        debounceInterval: DispatchTimeInterval = Server.defaultDebounceInterval
+        debounceInterval: DispatchTimeInterval = Server.defaultDebounceInterval,
+        store: DocumentStore = DocumentStore()
     ) {
         self.connection = connection
+        self.store = store
         self.analyzer = analyzer
         self.scheduler = scheduler
         self.debounceInterval = debounceInterval
@@ -125,7 +127,7 @@ public final class Server: @unchecked Sendable {
             return
         }
         let doc = parsed.textDocument
-        store.open(uri: doc.uri, version: doc.version, text: doc.text)
+        guard admitDocument(uri: doc.uri, version: doc.version, text: doc.text) else { return }
         let generation = beginGeneration(for: doc.uri)
         analyzeAndPublish(
             uri: doc.uri,
@@ -142,7 +144,7 @@ public final class Server: @unchecked Sendable {
         guard let text = parsed.contentChanges.last?.text else { return }
         let uri = parsed.textDocument.uri
         let version = parsed.textDocument.version
-        store.update(uri: uri, version: parsed.textDocument.version, text: text)
+        guard admitDocument(uri: uri, version: version, text: text) else { return }
         let generation = beginGeneration(for: uri)
         let task = scheduler.schedule(after: debounceInterval) { [weak self] in
             self?.runDebouncedChange(
@@ -168,8 +170,9 @@ public final class Server: @unchecked Sendable {
         }
         let uri = parsed.textDocument.uri
         guard let text = parsed.text ?? store.text(for: uri) else { return }
-        if parsed.text != nil {
-            store.update(uri: uri, version: store.version(for: uri), text: text)
+        if parsed.text != nil,
+           !admitDocument(uri: uri, version: store.version(for: uri), text: text) {
+            return
         }
         let generation = beginGeneration(for: uri)
         analyzeAndPublish(
@@ -185,12 +188,31 @@ public final class Server: @unchecked Sendable {
             return
         }
         let uri = parsed.textDocument.uri
+        closeDocument(uri: uri)
+    }
+
+    private func closeDocument(uri: String) {
         replaceGeneration(for: uri, with: nil)
         store.close(uri: uri)
 
         publishLock.lock()
         sendPublishDiagnostics(uri: uri, version: nil, diagnostics: [])
         publishLock.unlock()
+    }
+
+    private func admitDocument(uri: String, version: Int?, text: String) -> Bool {
+        switch store.admit(uri: uri, version: version, text: text) {
+        case .accepted:
+            return true
+        case let .rejected(removedExisting):
+            if removedExisting {
+                // Reuse the ordinary close path: cancel pending work,
+                // invalidate any in-flight generation and clear diagnostics.
+                closeDocument(uri: uri)
+            }
+            // A rejected new URI must never create a generation/cache row.
+            return false
+        }
     }
 
     private func handleHover(id: Any?, _ params: Any?) {
