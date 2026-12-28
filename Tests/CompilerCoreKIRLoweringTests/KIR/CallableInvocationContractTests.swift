@@ -219,4 +219,62 @@ struct CallableValueArgumentOrderTests {
         ) == arguments)
     }
 }
+
+extension CallableInvokeABILeanTests {
+    @Test
+    func callableReferenceFallbackKeepsCandidatePriorityAndLowestSymbol() {
+        let fixture = makeKIRDirectLoweringFixture()
+        let lowerer = fixture.driver.lambdaLowerer
+        func nominal(_ name: String) -> (SymbolID, TypeID) {
+            let symbol = defineSemanticSymbol(in: fixture, kind: .class, fqName: [name])
+            return (symbol, fixture.types.make(.classType(ClassType(classSymbol: symbol, args: [], nullability: .nonNull))))
+        }
+        func function(_ fqName: [String], receiver: TypeID? = nil) -> SymbolID {
+            let symbol = defineSemanticSymbol(in: fixture, kind: .function, fqName: fqName)
+            fixture.symbols.setFunctionSignature(
+                FunctionSignature(receiverType: receiver, parameterTypes: [], returnType: fixture.types.unitType),
+                for: symbol
+            )
+            return symbol
+        }
+        func reference(_ name: String, receiver: ExprID? = nil) -> ExprID {
+            appendTypedExpr(
+                .callableRef(receiver: receiver, member: fixture.interner.intern(name), range: makeRange()),
+                type: nil, fixture: fixture
+            )
+        }
+        func select(_ name: String, receiver: ExprID? = nil) -> SymbolID? {
+            lowerer.resolveCallableRefTargetSymbol(
+                exprID: reference(name, receiver: receiver), receiverExpr: receiver,
+                memberName: fixture.interner.intern(name), sema: fixture.sema
+            )
+        }
+        let plain = function(["probe"])
+        let extensionTarget = function(["probe"], receiver: fixture.types.anyType)
+        let (base, baseType) = nominal("Base")
+        let (child, childType) = nominal("Child")
+        let (_, orphanType) = nominal("Orphan")
+        fixture.symbols.setDirectSupertypes([base], for: child)
+        let baseTarget = function(["Base", "probe"], receiver: baseType)
+        let childTarget = function(["Child", "probe"], receiver: childType)
+        let childReceiver = appendTypedExpr(.nameRef(fixture.interner.intern("child"), makeRange()), type: childType, fixture: fixture)
+        let orphanReceiver = appendTypedExpr(.nameRef(fixture.interner.intern("orphan"), makeRange()), type: orphanType, fixture: fixture)
+        #expect(plain != extensionTarget && baseTarget.rawValue < childTarget.rawValue)
+        #expect(select("probe", receiver: childReceiver) == baseTarget)
+        #expect(select("probe", receiver: orphanReceiver) == extensionTarget)
+        #expect(select("probe") == plain)
+
+        _ = defineSemanticSymbol(in: fixture, kind: .property, fqName: ["ignored", "fallback"])
+        let shortNameFirst = defineSemanticSymbol(in: fixture, kind: .constructor, fqName: ["first", "fallback"])
+        _ = function(["second", "fallback"])
+        #expect(select("fallback") == shortNameFirst)
+        #expect(select("absent") == nil)
+
+        let bound = reference("probe", receiver: childReceiver)
+        fixture.bindings.bindIdentifier(bound, symbol: childTarget)
+        #expect(lowerer.resolveCallableRefTargetSymbol(
+            exprID: bound, receiverExpr: childReceiver, memberName: fixture.interner.intern("probe"), sema: fixture.sema
+        ) == childTarget)
+    }
+}
 #endif
