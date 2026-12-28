@@ -111,11 +111,11 @@ public class Duration private constructor(
     public companion object {
         public val ZERO: Duration = Duration(0L, 0)
 
-        public fun ofDays(days: Long): Duration = ofSeconds(days * javaTimeSecondsPerDay)
+        public fun ofDays(days: Long): Duration = ofSeconds(java.lang.Math.multiplyExact(days, javaTimeSecondsPerDay))
 
-        public fun ofHours(hours: Long): Duration = ofSeconds(hours * 3_600L)
+        public fun ofHours(hours: Long): Duration = ofSeconds(java.lang.Math.multiplyExact(hours, 3_600L))
 
-        public fun ofMinutes(minutes: Long): Duration = ofSeconds(minutes * 60L)
+        public fun ofMinutes(minutes: Long): Duration = ofSeconds(java.lang.Math.multiplyExact(minutes, 60L))
 
         public fun ofSeconds(seconds: Long): Duration = if (seconds == 0L) ZERO else Duration(seconds, 0)
 
