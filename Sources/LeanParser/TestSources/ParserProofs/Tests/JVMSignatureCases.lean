@@ -2,6 +2,7 @@ import ParserProofs.MethodDescriptor
 import ParserProofs.Runtime.JVMAnnotationToSignature
 import ParserProofs.JVMMetadataPlans
 import ParserProofs.JVMGenericSignaturePlans
+import ParserProofs.Runtime.JVMGenericSignatureRuntime
 import ParserProofs.CompactMetadataWire
 import ParserProofs.Runtime.MetadataConstValue
 
@@ -128,6 +129,40 @@ example : adapt (utf8 "(LBox<-[Ljava/util/List<TR;>;>;)V") [listType] ⟨utf8 "V
     some (utf8 "(Ljava/util/List<+[Ljava/util/List<TR;>;>;)V") := by native_decide
 
 example : adapt (utf8 "()V") [listType] ⟨utf8 "V", none⟩ [] (utf8 "V") 0 none = none := by native_decide
+
+private def wordText (text : String) : Array UInt64 :=
+  #[UInt64.ofNat text.toUTF8.size] ++ (text.toUTF8.toList.map UInt8.toUInt64).toArray
+
+private def duplicateBindingWords (signature name : String) : Array UInt64 :=
+  #[0] ++ wordText signature ++ #[1] ++ wordText "LBox;" ++ #[1] ++
+    wordText "Ljava/util/List<TT;>;" ++ wordText "Ljava/util/List<TT;>;" ++
+    #[2] ++ wordText name ++ wordText name ++ wordText "V" ++ #[0,1] ++
+    wordText "Ljava/util/List;" ++ wordText "V" ++ #[0]
+
+private def adaptWords (words : Array UInt64) (limit : UInt64) : Bool × Nat × Array UInt64 :=
+  let result := ParserProofs.Runtime.JVMValueGenericSignature.run ⟨words, limit⟩
+  (result.valid, result.count, result.output)
+
+private def expectedWire (text : String) : Bool × Nat × Array UInt64 :=
+  (true, text.toUTF8.size, (text.toUTF8.toList.map UInt8.toUInt64).toArray)
+
+private def duplicateInput := duplicateBindingWords "(LBox<Ljava/lang/Integer;Ljava/lang/String;>;)V" "T"
+private def duplicateExpected := "(Ljava/util/List<Ljava/lang/String;>;)V"
+
+#guard adaptWords duplicateInput 200 == expectedWire duplicateExpected
+#guard adaptWords duplicateInput 0 == (true, duplicateExpected.toUTF8.size, #[])
+#guard adaptWords (duplicateBindingWords "(LBox<Ljava/lang/String;+Ljava/lang/Long;>;)V" "T") 200 ==
+  expectedWire "(Ljava/util/List<Ljava/lang/Long;>;)V"
+#guard adaptWords (duplicateBindingWords "(LBox<Ljava/lang/Integer;>;)V" "T") 200 ==
+  expectedWire "(Ljava/util/List<Ljava/lang/Integer;>;)V"
+#guard adaptWords (duplicateBindingWords "(LBox<Ljava/lang/Integer;Ljava/lang/String;Ljava/lang/Long;>;)V" "T") 200 ==
+  expectedWire duplicateExpected
+#guard adaptWords (duplicateBindingWords "(LBox<Ljava/lang/Integer;Ljava/lang/String;>;)V" "U") 200 ==
+  expectedWire "(Ljava/util/List<TT;>;)V"
+#guard adaptWords (duplicateBindingWords "(LBox;)V" "T") 200 ==
+  expectedWire "(Ljava/util/List<TT;>;)V"
+#guard adaptWords (duplicateInput.extract 0 (duplicateInput.size - 1)) 200 == (false,0,#[])
+#guard adaptWords (duplicateInput.push 0) 200 == (false,0,#[])
 
 end ParserProofs.JVMValueGenericSignature.Tests
 
