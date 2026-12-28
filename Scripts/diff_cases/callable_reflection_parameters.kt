@@ -204,6 +204,9 @@ private fun caseClassMemberDispatchReceiver() {
     println(find("add").callBy(mapOf(addParams[0] to c, addParams[1] to 1)))
     println(find("generic").call(c, 42))
     println(find("varargy").call(c, intArrayOf(1, 2, 3)))
+    val directVararg = MemberDispatchHost::varargy
+    check(directVararg.call(c, intArrayOf()) == 0)
+    check(directVararg.call(c, intArrayOf(1, 2, 3)) == 3)
     addParams.forEach { println("${it.index}:${it.name}:${it.kind}") }
     val baseWho = Base::class.members.first { it.name == "who" }
     println(baseWho.call(Derived()))
@@ -451,6 +454,8 @@ private fun caseCallByToTypedArray() {
     val populatedArray = listOf("typed").toTypedArray()
     println("empty:" + reference.callBy(mapOf(parameter to emptyArray)).size)
     println("populated:" + reference.callBy(mapOf(parameter to populatedArray)).joinToString())
+    check(reference.call(emptyArray).isEmpty())
+    check(reference.call(populatedArray).contentEquals(populatedArray))
 }
 
 class ValueHost {
