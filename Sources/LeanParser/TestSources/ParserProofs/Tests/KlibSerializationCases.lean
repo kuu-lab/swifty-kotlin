@@ -286,6 +286,31 @@ example : render true (some "Lfixtures.Owner<T0>;") #["C", "F0<U>"] #["Q<I>"] "U
 
 end ParserProofs.Tests.KlibCallableSignature
 
+
+namespace ParserProofs.Tests.KlibFunctionTypeShape
+
+#guard ParserProofs.KlibFunctionTypeShape.findArity [5, 300, 300, 7] [51, 48, 48] == some 300
+#guard ParserProofs.KlibFunctionTypeShape.findArity [255, 1, 0] [48, 49] == none
+#guard ParserProofs.KlibFunctionTypeShape.findArity [] [48] == none
+
+private def shapeWire (units : Array UInt64) : UInt64 × UInt64 × UInt64 :=
+  let result := ParserProofs.Runtime.KlibFunctionTypeShape.run ⟨units⟩
+  (result.status, result.arity, result.isSuspend)
+
+private def shapeUnits (name : String) : Array UInt64 :=
+  name.toUTF8.data.map UInt8.toUInt64
+
+#guard shapeWire (shapeUnits "kotlin.Function0") == (1, 0, 0)
+#guard shapeWire (shapeUnits "kotlin.Function255") == (1, 255, 0)
+#guard shapeWire (shapeUnits "kotlin.coroutines.SuspendFunction255") == (1, 255, 1)
+#guard shapeWire (shapeUnits "kotlin.Function256") == (0, 0, 0)
+#guard shapeWire (shapeUnits "kotlin.Function01") == (0, 0, 0)
+#guard shapeWire (shapeUnits "kotlin.Function") == (0, 0, 0)
+#guard shapeWire ((shapeUnits "kotlin.Function").push 0xffffffffffffffff) == (0, 0, 0)
+#guard shapeWire #[] == (0, 0, 0)
+
+end ParserProofs.Tests.KlibFunctionTypeShape
+
 /- Original module: KlibIrFlags. -/
 
 namespace ParserProofs.KlibIrFlags
