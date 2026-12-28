@@ -609,6 +609,7 @@ extension CallLowerer {
             }
         }
         guard let value = propertyValue else { return nil }
+        var lastMutatingArgumentIndex: Int?
         let loweredArgs = args.enumerated().map { index, argument in
             let previousAllowance = driver.ctx.pendingLambdaNonLocalReturnAllowance
             driver.ctx.pendingLambdaNonLocalReturnAllowance = allowsNonLocalReturn(
@@ -622,7 +623,10 @@ extension CallLowerer {
             defer { driver.ctx.pendingLambdaNonLocalReturnAllowance = previousAllowance }
             let value = driver.lowerExpr(argument.expr, shared: shared, emit: &instructions)
             return needsEvaluationOrderFreeze(argument.expr, ast: shared.ast, sema: sema)
-                && anyExpressionMayMutateState(args[(index + 1)...].map(\.expr), ast: shared.ast)
+                && laterArgumentMayMutateState(
+                    after: index, args: args, ast: shared.ast,
+                    lastMutatingArgumentIndex: &lastMutatingArgumentIndex
+                )
                 ? freezeEvaluationOrderOperand(value, arena: arena, instructions: &instructions.instructions) : value
         }
         let normalized = driver.callSupportLowerer.normalizedCallArguments(

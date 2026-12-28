@@ -6,6 +6,21 @@ extension CallLowerer {
         return linkName.hasPrefix("kk_fn_")
     }
 
+    /// The AST is fixed throughout operand lowering. Query the last potentially
+    /// mutating sibling only when a mutable local first needs the answer.
+    /// Subsequent operands compare their position without scanning another suffix.
+    func laterArgumentMayMutateState(
+        after index: Int, args: [CallArgument], ast: ASTModule,
+        lastMutatingArgumentIndex: inout Int?
+    ) -> Bool {
+        if let lastMutatingArgumentIndex { return index < lastMutatingArgumentIndex }
+        let last = args.indices.dropFirst(index + 1).reversed().first {
+            expressionMayMutateState(args[$0].expr, ast: ast)
+        } ?? -1
+        lastMutatingArgumentIndex = last
+        return index < last
+    }
+
     static let sourceBackedIterableCollectionMemberNames: Set<String> = [
         "all", "any", "none", "firstNotNullOf", "firstNotNullOfOrNull", "joinTo", "joinToString",
         "containsAll", "count", "isNotEmpty", "intersect", "last", "lastIndexOf", "lastOrNull",
@@ -150,6 +165,7 @@ extension CallLowerer {
         let selectedCallBinding = recoverSelectedMemberCallBinding(
             exprID: exprID, argumentCount: args.count, sema: sema
         )
+        var lastMutatingArgumentIndex: Int?
         let selectedSourceBinding: CallBinding? = selectedCallBinding.flatMap { binding in
             sema.symbols.isSourceBackedSymbol(binding.chosenCallee)
                 && !sema.symbols.isSyntheticStubSymbol(binding.chosenCallee) ? binding : nil
@@ -204,7 +220,10 @@ extension CallLowerer {
             // unconditional freeze here is unsafe for trailing-lambda
             // arguments to inline functions (e.g. range `fold`/`reduce`).
             return needsEvaluationOrderFreeze(argument.expr, ast: ast, sema: sema)
-                && anyExpressionMayMutateState(args[(argumentIndex + 1)...].map(\.expr), ast: ast)
+                && laterArgumentMayMutateState(
+                    after: argumentIndex, args: args, ast: ast,
+                    lastMutatingArgumentIndex: &lastMutatingArgumentIndex
+                )
                 ? freezeEvaluationOrderOperand(rawArgID, arena: arena, instructions: &instructions)
                 : rawArgID
         }

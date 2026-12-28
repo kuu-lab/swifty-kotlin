@@ -158,6 +158,67 @@ struct CallableInvokeABILeanTests {
 #if canImport(Testing)
 @Suite
 struct CallableValueArgumentOrderTests {
+    @Test func memberAndNominalPropertyArgumentFreezeStopsAfterLastEffect() throws {
+        let ctx = try kirContext(from: """
+        class ArgumentProbe {
+            fun combine(a: Int, b: Int, c: Int, d: Int, e: Int): Int = a + b + c + d + e
+            operator fun invoke(a: Int, b: Int, c: Int, d: Int, e: Int): Int = combine(a, b, c, d, e)
+        }
+        class ArgumentHolder(val action: ArgumentProbe)
+        fun memberChanging(probe: ArgumentProbe): Int {
+            var x = 1
+            return probe.combine(x, x, if (x == 1) { x = 2; 3 } else 4, x, x)
+        }
+        fun memberStable(probe: ArgumentProbe): Int {
+            var x = 1
+            return probe.combine(x, x, 3, x, x)
+        }
+        fun propertyChanging(holder: ArgumentHolder): Int {
+            var x = 1
+            return holder.action(x, x, if (x == 1) { x = 2; 3 } else 4, x, x)
+        }
+        fun propertyStable(holder: ArgumentHolder): Int {
+            var x = 1
+            return holder.action(x, x, 3, x, x)
+        }
+        """, includeStdlib: false)
+        let sema = try #require(ctx.sema)
+        let module = try #require(ctx.kir)
+        let property = try #require(sema.symbols.lookup(fqName: ["ArgumentHolder", "action"].map(ctx.interner.intern)))
+        #expect(sema.bindings.invokeOperatorPropertyCalls.values.filter { $0.property == property }.count == 2)
+        for (name, member, changing) in [
+            ("memberChanging", "combine", true), ("memberStable", "combine", false),
+            ("propertyChanging", "invoke", true), ("propertyStable", "invoke", false),
+        ] {
+            let selected = try #require(sema.symbols.lookup(fqName: ["ArgumentProbe", member].map(ctx.interner.intern)))
+            let body = try findKIRFunctionBody(named: name, in: module, interner: ctx.interner)
+            let args = try #require(body.compactMap { instruction -> [KIRExprID]? in
+                switch instruction {
+                case let .call(symbol, _, arguments, _, _, _, _, _),
+                     let .virtualCall(symbol, _, _, arguments, _, _, _, _):
+                    return symbol == selected ? arguments : nil
+                default: return nil
+                }
+            }.first)
+            try #require(args.count >= 5)
+            let values = Array(args.suffix(5))
+            let local = values[3]
+            #expect(values[4] == local)
+            if changing {
+                let first = try #require(body.firstIndex(of: .copy(from: local, to: values[0])))
+                let second = try #require(body.firstIndex(of: .copy(from: local, to: values[1])))
+                let write = try #require(body.lastIndex { instruction in
+                    if case let .copy(_, to) = instruction { return to == local }
+                    return false
+                })
+                #expect(first < second && second < write)
+                #expect(values[0] != local && values[1] != local && values[0] != values[1])
+            } else {
+                #expect(values[0] == local && values[1] == local)
+            }
+        }
+    }
+
     private static let source = """
     fun call(operate: (String, String) -> String): String = operate("left", "right")
     """
