@@ -431,14 +431,12 @@ extension JVMClasspathIndex {
         // Kotlin-origin classfile metadata identifies the reified ABI contract,
         // consistently with the classfile access planner.
         classes[method.owner]?.hasKotlinMetadata == true
-            && method.owner == "androidx/work/OneTimeWorkRequestKt"
-            && method.isStatic && method.name == "OneTimeWorkRequestBuilder"
-            && method.descriptor == "()Landroidx/work/OneTimeWorkRequest$Builder;"
+            && Self.matchesClasspathCapabilityMethod(method, probe: WorkManagerJVMCapabilities.reifiedMethod)
     }
 
     var oneTimeWorkRequestConstructor: JVMForeignMethod? {
-        guard classes["androidx/work/OneTimeWorkRequestKt"]?.methods.contains(where: isReifiedWorkBuilder) == true,
-              let builder = classes["androidx/work/OneTimeWorkRequest$Builder"] else { return nil }
+        guard WorkManagerJVMCapabilities.reifiedBuilder.isAvailable(using: matchesClasspathCapabilityProbe),
+              let builder = classes[WorkManagerJVMCapabilities.builderName] else { return nil }
         return builder.methods.first {
             $0.isConstructor && !$0.isProtected && $0.descriptor == "(Ljava/lang/Class;)V"
         }
