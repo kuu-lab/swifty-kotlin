@@ -6605,6 +6605,61 @@ private fun caseDeclaredMapComparatorRequiringEntry() {
     val optional: Map<Int, String?>? = null
     println(optional?.minWith(comparator = order))
     println(listOf(1, 2).maxWith(Comparator { a, b -> a.compareTo(b) }))
+
+    for (count in listOf(0, 1, 3)) {
+        val backing = linkedMapOf<Int, String?>()
+        for (key in 0 until count) backing[key] = if (key == 0) null else "x"
+        val stableEntries = backing.entries.toList()
+        for (mode in 0..3) {
+            for (failure in listOf("", "H2", "N2", "C")) {
+                val trace = StringBuilder()
+                val input: Map<Int, String?> = object : Map<Int, String?> by backing {
+                    override val entries: Set<Map.Entry<Int, String?>>
+                        get() {
+                            trace.append("E")
+                            return object : Set<Map.Entry<Int, String?>> by backing.entries {
+                                override fun iterator(): Iterator<Map.Entry<Int, String?>> {
+                                    trace.append("I")
+                                    var index = 0
+                                    var probes = 0
+                                    return object : Iterator<Map.Entry<Int, String?>> {
+                                        override fun hasNext(): Boolean {
+                                            probes++
+                                            trace.append("H").append(probes)
+                                            if (failure == "H2" && probes == 2) throw IllegalStateException(failure)
+                                            return index < stableEntries.size
+                                        }
+                                        override fun next(): Map.Entry<Int, String?> {
+                                            trace.append("N").append(index + 1)
+                                            if (failure == "N2" && index == 1) throw IllegalStateException(failure)
+                                            return stableEntries[index++]
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                }
+                val cmp = Comparator<Map.Entry<Int, String?>> { left, right ->
+                    trace.append("C").append(left.key).append(right.key)
+                    if (failure == "C") throw IllegalStateException(failure)
+                    (left.value?.length ?: 0).compareTo(right.value?.length ?: 0)
+                }
+                try {
+                    val result = when (mode) {
+                        0 -> input.maxWith(cmp)
+                        1 -> input.minWith(cmp)
+                        2 -> input.maxWithOrNull(cmp)
+                        else -> input.minWithOrNull(cmp)
+                    }
+                    println("map-entry-comparator:$count:$mode:$failure:${result?.key}:${result != null && result === stableEntries[result.key]}:$trace")
+                } catch (e: NoSuchElementException) {
+                    println("map-entry-comparator:$count:$mode:$failure:empty:${e.message}:$trace")
+                } catch (e: IllegalStateException) {
+                    println("map-entry-comparator:$count:$mode:$failure:${e.message}:$trace")
+                }
+            }
+        }
+    }
 }
 
 private fun caseDeclaredMapSelectorComparator() {

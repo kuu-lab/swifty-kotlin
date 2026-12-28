@@ -17,14 +17,7 @@ public inline fun <K, V, R : Comparable<R>> Map<out K, V>.minByOrNull(
 public inline fun <K, V> Map<out K, V>.maxWithOrNull(
     comparator: Comparator<in Map.Entry<K, V>>
 ): Map.Entry<K, V>? {
-    val iterator = this.entries.iterator()
-    if (!iterator.hasNext()) return null
-    var maxEntry = iterator.next()
-    while (iterator.hasNext()) {
-        val entry = iterator.next()
-        if (comparator.compare(maxEntry, entry) < 0) maxEntry = entry
-    }
-    return maxEntry
+    return entries.maxWithOrNull(comparator)
 }
 
 @SinceKotlin("1.4")
@@ -32,14 +25,7 @@ public inline fun <K, V> Map<out K, V>.maxWithOrNull(
 public inline fun <K, V> Map<out K, V>.minWithOrNull(
     comparator: Comparator<in Map.Entry<K, V>>
 ): Map.Entry<K, V>? {
-    val iterator = this.entries.iterator()
-    if (!iterator.hasNext()) return null
-    var minEntry = iterator.next()
-    while (iterator.hasNext()) {
-        val entry = iterator.next()
-        if (comparator.compare(minEntry, entry) > 0) minEntry = entry
-    }
-    return minEntry
+    return entries.minWithOrNull(comparator)
 }
 
 @SinceKotlin("1.7")
@@ -49,14 +35,7 @@ public inline fun <K, V> Map<out K, V>.minWithOrNull(
 public inline fun <K, V> Map<out K, V>.maxWith(
     comparator: Comparator<in Map.Entry<K, V>>
 ): Map.Entry<K, V> {
-    val iterator = this.entries.iterator()
-    if (!iterator.hasNext()) throw NoSuchElementException()
-    var maxEntry = iterator.next()
-    while (iterator.hasNext()) {
-        val entry = iterator.next()
-        if (comparator.compare(maxEntry, entry) < 0) maxEntry = entry
-    }
-    return maxEntry
+    return entries.maxWith(comparator)
 }
 
 @SinceKotlin("1.7")
@@ -66,14 +45,7 @@ public inline fun <K, V> Map<out K, V>.maxWith(
 public inline fun <K, V> Map<out K, V>.minWith(
     comparator: Comparator<in Map.Entry<K, V>>
 ): Map.Entry<K, V> {
-    val iterator = this.entries.iterator()
-    if (!iterator.hasNext()) throw NoSuchElementException()
-    var minEntry = iterator.next()
-    while (iterator.hasNext()) {
-        val entry = iterator.next()
-        if (comparator.compare(minEntry, entry) > 0) minEntry = entry
-    }
-    return minEntry
+    return entries.minWith(comparator)
 }
 
 @SinceKotlin("1.4")
