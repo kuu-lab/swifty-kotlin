@@ -509,7 +509,24 @@ private fun nestedFinally(): Int {
     return count
 }
 
+private var repeatFactoryEvaluations = 0
+private fun makeRepeatProbeAction(): (Int) -> Unit {
+    repeatFactoryEvaluations += 1
+    return { index -> println("unexpected callback:$index") }
+}
+
 private fun caseInlineLambdaBreakContinue() {
+    repeatFactoryEvaluations = 0
+    repeat(0, makeRepeatProbeAction())
+    println("repeat_zero_factory=$repeatFactoryEvaluations")
+    repeat(-1, makeRepeatProbeAction())
+    println("repeat_negative_factory=$repeatFactoryEvaluations")
+    var count = 0
+    repeat(count, if (count == 0) { count = 2; makeRepeatProbeAction() } else makeRepeatProbeAction())
+    println("repeat_count_snapshot=$repeatFactoryEvaluations:$count")
+    var literal = 0
+    repeat(3) { literal += it }
+    println("repeat_literal_control=$literal")
     println(breakFromInline())
     println(continueFromNestedInline())
     println(continueThroughFinally())
