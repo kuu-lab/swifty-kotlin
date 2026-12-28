@@ -705,6 +705,22 @@ extension NativeEmitter.FunctionEmissionContext {
             case let .jumpIfNotNull(value, target):
                 let resolved = resolveValue(value)
                 let valueType = module.arena.exprType(value)
+                func emitBranch(_ condition: LLVMCAPIBindings.LLVMValueRef) -> Bool {
+                    guard let targetBlock = blockForLabel(target),
+                          let fallthroughBlock = bindings.appendBasicBlock(
+                              context: context,
+                              function: llvmFunction.value,
+                              name: "jnn_cont_\(instructionIndex)"
+                          )
+                    else { return false }
+                    _ = bindings.buildCondBr(builder, condition: condition, thenBlock: targetBlock, elseBlock: fallthroughBlock)
+                    currentBlock = fallthroughBlock
+                    bindings.positionBuilder(builder, at: fallthroughBlock)
+                    if instructionIndex < liveness.deadOnFallthrough.count {
+                        clearDeadGCRoots(liveness.deadOnFallthrough[instructionIndex])
+                    }
+                    return true
+                }
                 if let valueType,
                    let typeLowering,
                    let typeSystem,
@@ -722,19 +738,8 @@ extension NativeEmitter.FunctionEmissionContext {
                        rhs: nullPointer,
                        name: "jnn_string_nonnull_\(instructionIndex)"
                    ),
-                   let targetBlock = blockForLabel(target),
-                   let fallthroughBlock = bindings.appendBasicBlock(
-                       context: context,
-                       function: llvmFunction.value,
-                       name: "jnn_cont_\(instructionIndex)"
-                   )
+                   emitBranch(condition)
                 {
-                    _ = bindings.buildCondBr(builder, condition: condition, thenBlock: targetBlock, elseBlock: fallthroughBlock)
-                    currentBlock = fallthroughBlock
-                    bindings.positionBuilder(builder, at: fallthroughBlock)
-                    if instructionIndex < liveness.deadOnFallthrough.count {
-                        clearDeadGCRoots(liveness.deadOnFallthrough[instructionIndex])
-                    }
                     continue
                 }
                 let nullSentinel = bindings.constInt(
@@ -768,20 +773,8 @@ extension NativeEmitter.FunctionEmissionContext {
                 } else {
                     nil
                 }
-                if let condition,
-                   let targetBlock = blockForLabel(target),
-                   let fallthroughBlock = bindings.appendBasicBlock(
-                       context: context,
-                       function: llvmFunction.value,
-                       name: "jnn_cont_\(instructionIndex)"
-                   )
-                {
-                    _ = bindings.buildCondBr(builder, condition: condition, thenBlock: targetBlock, elseBlock: fallthroughBlock)
-                    currentBlock = fallthroughBlock
-                    bindings.positionBuilder(builder, at: fallthroughBlock)
-                    if instructionIndex < liveness.deadOnFallthrough.count {
-                        clearDeadGCRoots(liveness.deadOnFallthrough[instructionIndex])
-                    }
+                if let condition {
+                    _ = emitBranch(condition)
                 }
 
             case let .copy(from, to):

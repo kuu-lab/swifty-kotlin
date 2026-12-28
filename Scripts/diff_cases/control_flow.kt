@@ -1028,7 +1028,15 @@ private fun nextFloatForSafeNullablePrimitiveArithmetic(): Float {
     return 1f
 }
 
+private fun printNullableJumpBranches(text: String?, number: Int?) {
+    println(text?.length)
+    println(number?.plus(1))
+}
+
 private fun caseSafeNullablePrimitiveArithmetic() {
+    printNullableJumpBranches(null, null)
+    printNullableJumpBranches("", 0)
+    printNullableJumpBranches("hello", -1)
     val f: Float? = 1.5f
     val noFloat: Float? = null
     val d: Double? = -3.5
