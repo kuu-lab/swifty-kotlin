@@ -223,6 +223,16 @@ private fun caseJavaAtomicReferenceArrayUpdates() {
     println(b.getAndAccumulate(0, -4294967297L) { old, x -> x } == 4294967298L)
     println(b.accumulateAndGet(0, null) { old, x -> x } == null)
 }
+private fun caseMessageFormatQuotedLiteralAppend() {
+    val locale = java.util.Locale("en", "US")
+    for (pattern in listOf("it''s '{0}' {0} 'open", "'a''b' {0}", "''{0}''", "'%‰;{x}' {0}")) {
+        println(java.text.MessageFormat(pattern, locale).format(arrayOf<Any?>("x")))
+    }
+    val format = java.text.MessageFormat("''{0,number,'%'0.0}''", locale)
+    println(format.format(arrayOf<Any?>(12)))
+    println(format.format(arrayOf<Any?>(-12)))
+}
+
 private fun caseJavaAtomicIntegerDirectConstruction() {
     val counter = AtomicInteger(0)
     counter.incrementAndGet()
@@ -846,6 +856,8 @@ fun main() {
     caseURLRelativePathAndQueryBoundaries()
     println("[java_class_assignability_and_inherited_methods]")
     caseJavaClassAssignabilityAndInheritedMethods()
+    println("[message_format_quoted_literal_append]")
+    caseMessageFormatQuotedLiteralAppend()
     println("[java_class_assignability_boolean_type]")
     caseJavaClassAssignabilityBooleanType()
     println("[message_format_quoted_number_patterns]")
