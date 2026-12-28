@@ -41,6 +41,13 @@ extension LoweringPassRegressionTests {
         ]
 
         let lean = pass.computeLiveSetsByInstruction(instructions, arena: arena)
+        #expect(pass.computeLiveOutByInstruction(instructions, arena: arena) == lean.liveOut)
+        let zeroWidth: [KIRInstruction] = [.nop, .returnUnit]
+        let zeroWidthFull = pass.computeLiveSetsByInstruction(zeroWidth, arena: arena)
+        #expect(zeroWidthFull.liveIn == [0: [], 1: []])
+        #expect(zeroWidthFull.liveOut == [0: [], 1: []])
+        #expect(pass.computeLiveOutByInstruction(zeroWidth, arena: arena) == zeroWidthFull.liveOut)
+        #expect(pass.computeLiveOutByInstruction([], arena: arena).isEmpty)
         // The branch target needs only expression64; the loop carries expression63,
         // the closure, and its capture across the suspension. The initial definitions
         // kill the corresponding incoming values. Pin both complete fixed-point

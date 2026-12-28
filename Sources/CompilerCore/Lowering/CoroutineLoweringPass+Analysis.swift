@@ -281,12 +281,13 @@ extension CoroutineLoweringPass {
         _ instructions: [KIRInstruction],
         arena: KIRArena
     ) -> [Int: Set<KIRExprID>] {
-        computeLiveSetsByInstruction(instructions, arena: arena).liveOut
+        computeLiveSetsByInstruction(instructions, arena: arena, decodeLiveIn: false).liveOut
     }
 
     func computeLiveSetsByInstruction(
         _ instructions: [KIRInstruction],
-        arena: KIRArena
+        arena: KIRArena,
+        decodeLiveIn: Bool = true
     ) -> (liveIn: [Int: Set<KIRExprID>], liveOut: [Int: Set<KIRExprID>]) {
         guard !instructions.isEmpty else {
             return ([:], [:])
@@ -357,7 +358,8 @@ extension CoroutineLoweringPass {
             defs: defByInstruction.map { set in
                 set.sorted { $0.rawValue < $1.rawValue }.compactMap { denseIndexByExprID[$0] }
             },
-            variableCount: expressionIDs.count
+            variableCount: expressionIDs.count,
+            decodeLiveIn: decodeLiveIn
         )
         guard let result else {
             preconditionFailure("Lean coroutine liveness is unavailable")
