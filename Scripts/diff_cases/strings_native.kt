@@ -2295,6 +2295,42 @@ private fun case_string_withindex() {
     for (iv in "".withIndex()) {
         println(iv)
     }
+    class IndexedRetryText(var value: String) : CharSequence {
+        var failures = 1
+        val events = mutableListOf<String>()
+        override val length: Int
+            get() { events.add("length:${value.length}"); return value.length }
+        override fun get(index: Int): Char {
+            events.add("get:$index")
+            if (failures > 0) { failures--; error("indexed-read-failure") }
+            return value[index]
+        }
+        override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = error("unused")
+    }
+    val source: CharSequence = IndexedRetryText("\u0000ab")
+    val trace = source as IndexedRetryText
+    val indexed = source.withIndex()
+    println(trace.events)
+    val first = indexed.iterator()
+    val independent = indexed.iterator()
+    try { first.next() }
+    catch (error: IllegalStateException) { println(error.message) }
+    println(first.hasNext())
+    println(first.hasNext())
+    val afterFailure = first.next()
+    println("${afterFailure.index}:${afterFailure.value.code}")
+    val other = independent.next()
+    println("${other.index}:${other.value.code}")
+    val last = first.next()
+    println("${last.index}:${last.value.code}")
+    println(first.hasNext())
+    try { first.next() }
+    catch (_: IndexOutOfBoundsException) { println("indexed-exhausted") }
+    trace.value = "\u0000abcd"
+    println(first.hasNext())
+    val afterGrowth = first.next()
+    println("${afterGrowth.index}:${afterGrowth.value.code}")
+    println(trace.events)
     println("done")
 }
 
