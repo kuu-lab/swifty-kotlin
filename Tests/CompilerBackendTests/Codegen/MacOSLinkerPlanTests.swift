@@ -1,8 +1,68 @@
 @testable import CompilerBackend
+import CompilerCore
 import Foundation
 import Testing
+#if canImport(Darwin)
+import Darwin
+#elseif canImport(Glibc)
+import Glibc
+#endif
 
 struct MacOSLinkerPlanTests {
+    @Test
+    func sharedFileSignatureRetainsLegacyCacheIdentityBytes() throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? fm.removeItem(at: root) }
+        try fm.createDirectory(at: root, withIntermediateDirectories: true)
+        let file = root.appendingPathComponent("file")
+        let alias = root.appendingPathComponent("alias")
+        let missing = root.appendingPathComponent("missing")
+        let dangling = root.appendingPathComponent("dangling")
+        try Data([1, 2, 3]).write(to: file)
+        try fm.createSymbolicLink(at: alias, withDestinationURL: file)
+        try fm.createSymbolicLink(at: dangling, withDestinationURL: missing)
+
+        // Independent legacy stat-to-wire oracle, including Optional
+        // descriptions, field order, separator, and the exact mtime fraction.
+        func legacy(_ url: URL) -> String? {
+            let resolved = url.resolvingSymlinksInPath().path
+            var info = stat()
+            guard resolved.withCString({ stat($0, &info) == 0 }) else { return nil }
+            #if canImport(Darwin)
+            let seconds = TimeInterval(info.st_mtimespec.tv_sec)
+            let nanos = TimeInterval(info.st_mtimespec.tv_nsec)
+            #else
+            let seconds = TimeInterval(info.st_mtim.tv_sec)
+            let nanos = TimeInterval(info.st_mtim.tv_nsec)
+            #endif
+            let date = Date(timeIntervalSince1970: seconds + nanos / 1_000_000_000)
+            let size: Any? = NSNumber(value: info.st_size)
+            let fileNumber: Any? = NSNumber(value: info.st_ino)
+            let permissions: Any? = NSNumber(value: Int32(info.st_mode) & 0o7777)
+            return [resolved, String(describing: size), String(describing: date.timeIntervalSince1970 as Double?),
+                    String(describing: fileNumber), String(describing: permissions)]
+                .joined(separator: "\u{0}")
+        }
+
+        for url in [root, file, alias, missing, dangling] {
+            #expect(MacOSLinkerPlan.signature(url.path) == legacy(url))
+            #expect(IncrementalEnvironmentFingerprint.signature(of: url.path) == legacy(url))
+        }
+        #expect(MacOSLinkerPlan.signature(file.path) == MacOSLinkerPlan.signature(alias.path))
+        #expect(MacOSLinkerPlan.signature(missing.path) == nil)
+        #expect(MacOSLinkerPlan.signature(dangling.path) == nil)
+        let initial = try #require(MacOSLinkerPlan.signature(file.path))
+        try fm.setAttributes([.posixPermissions: 0o640, .modificationDate: Date(timeIntervalSince1970: 1_000_000_000.125)],
+                             ofItemAtPath: file.path)
+        let changed = try #require(MacOSLinkerPlan.signature(file.path))
+        #expect(changed != initial)
+        #expect(changed == legacy(file))
+        try Data([1, 2, 3, 4]).write(to: file)
+        #expect(MacOSLinkerPlan.signature(file.path) != changed)
+        #expect(MacOSLinkerPlan.signature(file.path) == legacy(file))
+    }
+
     @Test
     func decodesQuotedArgumentsWithoutShellExpansion() {
         #expect(MacOSLinkerPlan.tokenize(#"'/a path/clang' a\ b "quoted \"text\"" '$(echo unsafe)' ''"#) ==

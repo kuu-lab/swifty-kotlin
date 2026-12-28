@@ -6,7 +6,7 @@ import Darwin
 import Glibc
 #endif
 
-enum IncrementalEnvironmentFingerprint {
+package enum IncrementalEnvironmentFingerprint {
     private static let fixedEnvironmentKeys = [
         "DEVELOPER_DIR",
         "TOOLCHAINS",
@@ -98,7 +98,7 @@ enum IncrementalEnvironmentFingerprint {
 #endif
     }
 
-    static func signature(of path: String) -> String? {
+    package static func signature(of path: String) -> String? {
         let resolved = URL(fileURLWithPath: path).resolvingSymlinksInPath().path
         // `attributesOfItem` pays several xattr syscalls per file; kklib
         // object signatures run on every incremental check, so a single
