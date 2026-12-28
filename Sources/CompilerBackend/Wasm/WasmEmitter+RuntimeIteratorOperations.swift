@@ -623,7 +623,8 @@ extension WasmRuntimeHelpers {
         _ code: inout WasmCode,
         ctx: WasmModuleContext,
         mode: PrimArrayMode,
-        argumentCount: Int
+        argumentCount: Int,
+        narrowIntResult: Bool = false
     ) {
         let n = argumentCount, i = argumentCount + 1
         let acc = argumentCount + 2, dst = argumentCount + 3
@@ -684,5 +685,11 @@ extension WasmRuntimeHelpers {
         code.end()
         code.end()
         code.localGet(acc)
+        if narrowIntResult {
+            // Wrapping each addition modulo 2^32 is equivalent to narrowing
+            // the final sum; expose a signed Int word to subsequent KIR uses.
+            code.op(WasmOpcode.i32WrapI64)
+            code.op(WasmOpcode.i64ExtendI32S)
+        }
     }
 }

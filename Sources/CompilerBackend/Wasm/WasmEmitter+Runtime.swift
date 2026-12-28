@@ -532,6 +532,7 @@ enum WasmRuntimeHelpers {
         "__kk_system_exitProcess": 1,
         "__kk_string_codePointCount_from": 2,
         "__kk_string_codePointCount_range": 3,
+        "__kk_wasm_prim_array_sum_long": 1,
         "__kk_string_writer_new_default": 0,
         "__kk_string_writer_new": 1,
         "__kk_string_writer_to_string": 1,
@@ -3457,7 +3458,7 @@ enum WasmRuntimeHelpers {
         case "__kk_wasm_prim_array_sum_int":
             extraLocals = 4
             emitPrimArrayScanBody(&code, ctx: ctx, mode: .sumInt,
-                                  argumentCount: argumentCount)
+                                  argumentCount: argumentCount, narrowIntResult: true)
         case "__kk_wasm_prim_array_sum_fp":
             extraLocals = 4
             emitPrimArrayScanBody(&code, ctx: ctx, mode: .sumFp,
@@ -3469,6 +3470,10 @@ enum WasmRuntimeHelpers {
         case "__kk_wasm_int_array_sorted_desc":
             extraLocals = 5
             emitPrimArrayScanBody(&code, ctx: ctx, mode: .sortedCopyDesc,
+                                  argumentCount: argumentCount)
+        case "__kk_wasm_prim_array_sum_long":
+            extraLocals = 4
+            emitPrimArrayScanBody(&code, ctx: ctx, mode: .sumInt,
                                   argumentCount: argumentCount)
         case "__kk_println_any", "__kk_print_any", "__kk_wasm_println_int", "__kk_wasm_print_int":
             guard ctx.isWASI else {
