@@ -264,35 +264,19 @@ func runtimeSignedRangeIsEmpty(_ range: RuntimeRangeBox) -> Bool {
 
 func runtimeRangeContains(_ range: RuntimeRangeBox, _ element: Int) -> Int {
     let element = maybeUnbox(element)
-    switch range.kind {
-    case .uintRange, .uintProgression, .ulongRange, .ulongProgression:
+    guard range.step != 0 else { return 0 }
+    let ascending = range.step > 0
+    let (low, high) = ascending ? (range.first, range.last) : (range.last, range.first)
+    if range.kind.usesUnsignedValues {
         let value = UInt(bitPattern: element)
-        let first = UInt(bitPattern: range.first)
-        let last = UInt(bitPattern: range.last)
-        if range.step > 0 {
-            guard value >= first, value <= last else { return 0 }
-            return (value - first) % UInt(range.step) == 0 ? 1 : 0
-        } else if range.step < 0 {
-            guard value <= first, value >= last else { return 0 }
-            return (first - value) % UInt(bitPattern: 0 &- range.step) == 0 ? 1 : 0
-        }
-        return 0
-    default:
-        break
+        guard UInt(bitPattern: low) <= value, value <= UInt(bitPattern: high) else { return 0 }
+    } else {
+        guard low <= element, element <= high else { return 0 }
     }
-    if range.step > 0 {
-        guard element >= range.first, element <= range.last else { return 0 }
-        // The signed distance can exceed Int64 range on full-span ranges
-        // (e.g. element=Int.max, first=Int.min); the wrapping subtraction's
-        // bit pattern is the true unsigned distance.
-        let distance = UInt(bitPattern: element &- range.first)
-        return distance % UInt(range.step) == 0 ? 1 : 0
-    } else if range.step < 0 {
-        guard element <= range.first, element >= range.last else { return 0 }
-        let distance = UInt(bitPattern: range.first &- element)
-        return distance % UInt(bitPattern: 0 &- range.step) == 0 ? 1 : 0
-    }
-    return 0
+    // The distance can exceed Int.max or cross the sign bit; wrapping
+    // subtraction gives its true unsigned bit pattern for either value kind.
+    let distance = UInt(bitPattern: ascending ? element &- range.first : range.first &- element)
+    return distance % range.step.magnitude == 0 ? 1 : 0
 }
 
 func runtimeSignedRangeTraverse(
