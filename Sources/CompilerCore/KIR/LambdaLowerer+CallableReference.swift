@@ -1060,18 +1060,8 @@ extension LambdaLowerer {
             }
             return true
         }()
-        let needsTopLevelStringReturnWrapper: Bool = {
-            guard driver.ctx.topLevelPropertyCallableReferenceInitializerExprID == exprID,
-                  sema.bindings.callableRefKind(for: exprID) == .functionRef,
-                  captureArguments.isEmpty,
-                  let boundType,
-                  case let .functionType(functionType) = sema.types.kind(of: boundType),
-                  case .stringStruct = sema.types.kind(of: functionType.returnType)
-            else {
-                return false
-            }
-            return true
-        }()
+        let needsTopLevelStringReturnWrapper = driver.ctx.topLevelPropertyCallableReferenceInitializerExprID == exprID
+            && needsFunctionValueStringReturnWrapper
         let needsInlineWrapper: Bool = {
             guard let callTargetSymbol else { return false }
             let targetFlags = sema.symbols.symbol(callTargetSymbol)?.flags
@@ -1283,8 +1273,7 @@ extension LambdaLowerer {
             )))
             driver.ctx.appendGeneratedCallableDecl(wrapperDecl)
         } else if let callTargetSymbol,
-                  needsHOFWrapper || needsInlineWrapper || needsTopLevelStringReturnWrapper
-                    || needsFunctionValueStringReturnWrapper
+                  needsHOFWrapper || needsInlineWrapper || needsFunctionValueStringReturnWrapper
         {
             callableSymbol = driver.ctx.syntheticLambdaSymbol(for: exprID)
             callableName = needsTopLevelStringReturnWrapper
