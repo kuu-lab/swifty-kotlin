@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 """Regression controls for the JVM runtime linkage audit (requires a JDK)."""
+from jvm_mutf8_controls import ModifiedUtf8AuditTests
+
 import pathlib
 import struct
 import subprocess

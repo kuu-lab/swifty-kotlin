@@ -58,9 +58,18 @@ def decode_constant_utf8(data):
     # CONSTANT_Utf8 uses Java modified UTF-8: NUL is encoded as C0 80
     # and supplementary characters as pairs of encoded UTF-16 surrogates.
     # Preserve isolated surrogate code units in string/metadata constants.
-    if data.isascii():
-        return data.decode("ascii")
-    text = data.replace(b"\xc0\x80", b"\x00").decode("utf-8", errors="surrogatepass")
+    ascii_only = data.isascii()
+    text = (data.decode("ascii") if ascii_only else
+            data.replace(b"\xc0\x80", b"\x00").decode("utf-8", errors="surrogatepass"))
+    # JVM modified UTF-8 excludes raw NUL and standard four-byte forms.
+    # Check after decoding so other malformed-sequence errors are unchanged,
+    # and before combining the valid encoded UTF-16 surrogate units.
+    if b"\x00" in data:
+        raise ValueError("Invalid modified UTF-8 constant: raw NUL byte")
+    if ascii_only:
+        return text
+    if re.search(rb"[\xf0-\xff]", data):
+        raise ValueError("Invalid modified UTF-8 constant: four-byte UTF-8 sequence")
     return text.encode("utf-16-le", errors="surrogatepass").decode("utf-16-le", errors="surrogatepass")
 
 
