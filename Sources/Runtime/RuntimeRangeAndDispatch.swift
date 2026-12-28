@@ -578,26 +578,25 @@ private func runtimeRangeRandomSample(_ range: RuntimeRangeBox, randomRaw: Int?)
 
     let ascending = range.step > 0
     let absStep = UInt64(range.step.magnitude)
+    let first: UInt64
+    let last: UInt64
+    let signMask: UInt64
     if range.kind.usesUnsignedValues {
-        let first = UInt64(UInt(bitPattern: range.first))
-        let last = UInt64(UInt(bitPattern: range.last))
-        let distance = ascending ? last &- first : first &- last
-        let count = distance / absStep + 1
-        let index = runtimeRandomIndex(upperBound: count, randomRaw: randomRaw)
-        let offset = index &* absStep
-        let chosen = ascending ? first &+ offset : first &- offset
-        return Int(bitPattern: UInt(truncatingIfNeeded: chosen))
+        signMask = 0
+        first = UInt64(UInt(bitPattern: range.first))
+        last = UInt64(UInt(bitPattern: range.last))
+    } else {
+        signMask = UInt64(1) << 63
+        first = UInt64(bitPattern: Int64(range.first)) ^ signMask
+        last = UInt64(bitPattern: Int64(range.last)) ^ signMask
     }
 
-    let signMask = UInt64(1) << 63
-    let firstOrdered = UInt64(bitPattern: Int64(range.first)) ^ signMask
-    let lastOrdered = UInt64(bitPattern: Int64(range.last)) ^ signMask
-    let distance = ascending ? lastOrdered &- firstOrdered : firstOrdered &- lastOrdered
+    let distance = ascending ? last &- first : first &- last
     let count = distance / absStep + 1
     let index = runtimeRandomIndex(upperBound: count, randomRaw: randomRaw)
     let offset = index &* absStep
-    let chosenOrdered = ascending ? firstOrdered &+ offset : firstOrdered &- offset
-    return Int(bitPattern: UInt(truncatingIfNeeded: chosenOrdered ^ signMask))
+    let chosen = ascending ? first &+ offset : first &- offset
+    return Int(bitPattern: UInt(truncatingIfNeeded: chosen ^ signMask))
 }
 
 func runtimeRangeRandomError(_ range: RuntimeRangeBox, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
