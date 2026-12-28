@@ -668,6 +668,8 @@ extension WasmRuntimeHelpers {
         code.openIf()
         code.i64Const(1)
         code.localSet(dupL)
+        // The first match settles insertion. Do not invoke later equality overrides.
+        code.br(2)
         code.end()
         code.localGet(iL)
         code.i64Const(1)

@@ -444,6 +444,12 @@ extension WasmCodegenTests {
         _ = call("kk_array_set", [setElements, one, laterEqualsObject], into: &body)
         let mutableSet = call("__kk_hash_set_of", [setElements, two], into: &body)
         let setVersion = call("__kk_wasm_list_modcount", [mutableSet], into: &body)
+        // A duplicate identity match must not reach the later throwing equals override.
+        let duplicateElements = call("kk_array_new", [two], into: &body)
+        _ = call("kk_array_set", [duplicateElements, zero, laterEqualsObject], into: &body)
+        _ = call("kk_array_set", [duplicateElements, one, firstEqualsObject], into: &body)
+        let duplicateSet = call("__kk_hash_set_of", [duplicateElements, two], into: &body)
+        let duplicateVersion = call("__kk_wasm_list_modcount", [duplicateSet], into: &body)
         // Register after construction so initial set deduplication cannot call these overrides.
         _ = call("kk_object_register_equals_override", [
             firstEqualsObject, constant(.symbolRef(throwingEquals), into: &body),
@@ -451,6 +457,15 @@ extension WasmCodegenTests {
         _ = call("kk_object_register_equals_override", [
             laterEqualsObject, constant(.symbolRef(laterEquals), into: &body),
         ], into: &body)
+        let duplicateError = arena.appendExpr(.unit)
+        let duplicateResult = call("__kk_mutable_set_add", [duplicateSet, laterEqualsObject],
+                                   thrownResult: duplicateError, into: &body)
+        emitInteger(call("kk_op_eq", [duplicateError, zero], into: &body))
+        emitInteger(call("kk_op_eq", [duplicateResult, zero], into: &body))
+        emitInteger(call("__kk_set_size", [duplicateSet], into: &body))
+        emitInteger(call("kk_op_eq", [
+            call("__kk_wasm_list_modcount", [duplicateSet], into: &body), duplicateVersion,
+        ], into: &body))
         for (name, target) in [("__kk_mutable_set_add", Int64(88)), ("__kk_mutable_set_remove", Int64(77))] {
             let exception = arena.appendExpr(.unit)
             let result = call(name, [mutableSet, constant(.intLiteral(target), into: &body)],
@@ -598,6 +613,7 @@ extension WasmCodegenTests {
         #expect(result.status == 0, "\(result.stderr)")
         #expect(result.stdout == [
             "value", "1", "value", "1", "value", "key", "key", "value",
+            "1", "1", "2", "1",
             "set first equals", "1", "1", "2", "1",
             "set first equals", "1", "1", "2", "1",
             "set first equals", "1", "1", "2",
