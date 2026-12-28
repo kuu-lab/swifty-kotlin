@@ -39,6 +39,7 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.yield
 
 import java.lang.Runnable
 import java.util.concurrent.Executor
@@ -871,6 +872,51 @@ private var artifactSetterProperty: String = ""
         field = value
     }
 
+// KUU-1345: Result callbacks inline into their enclosing coroutine.
+
+suspend fun value(): Int { yield(); return 7 }
+suspend fun fail(): Int { yield(); throw IllegalStateException("suspended") }
+
+class Ch {
+    suspend fun flush() { yield(); println("flush") }
+    suspend fun flushAndClose() { runCatching { flush() }.getOrThrow() }
+}
+
+fun nonLocalReturn(): Int {
+    runCatching { return 9 }
+    return -1
+}
+
+fun caseKuu1345ResultInlineSuspend() = runBlocking {
+    val channel = Ch()
+    runCatching { channel.flushAndClose() }.getOrThrow()
+    channel.runCatching { flush() }.getOrThrow()
+    val success = runCatching { value() }
+    val failure = runCatching { fail() }
+    println(success.getOrThrow())
+    println(failure.exceptionOrNull()?.message)
+    println(failure.getOrElse { value() })
+    println(success.map { value() + it }.getOrThrow())
+    println(failure.map { value() }.exceptionOrNull() === failure.exceptionOrNull())
+    println(success.mapCatching { fail() }.exceptionOrNull()?.message)
+    println(success.fold({ value() + it }, { fail() }))
+    println(failure.fold({ fail() }, { value() }))
+    success.onSuccess { println(value() + it) }.onFailure { fail() }
+    failure.onFailure { println(value()) }.onSuccess { fail() }
+    println(failure.recover { value() }.getOrThrow())
+    println(success.recover { fail() }.getOrThrow())
+    println(failure.recoverCatching { value() }.getOrThrow())
+    println(failure.recoverCatching { fail() }.exceptionOrNull()?.message)
+    println(runCatching { failure.recover { fail() } }.exceptionOrNull()?.message)
+    println(nonLocalReturn())
+    val interrupted = runCatching { fail(); println("unreachable"); value() }
+    println(interrupted.exceptionOrNull()?.message)
+    println(runCatching {
+        try { fail() } catch (exception: IllegalStateException) { value() }
+        finally { println("finally") }
+    }.getOrThrow())
+}
+
 private fun caseArtifactFinalSuspendLambdaSetter() {
     artifactSetterBuilder {
         if (artifactSetterSuspendHere() != "OK") println("fail5")
@@ -1030,6 +1076,8 @@ fun main() {
     println("[migrated_duration_factory_timeout]")
     caseMigratedDurationFactoryTimeout()
 
+    println("[kuu1345_result_inline_suspend]")
+    caseKuu1345ResultInlineSuspend()
     println("[artifact_final_suspend_lambda_setter]")
     caseArtifactFinalSuspendLambdaSetter()
     println("[select_ready_clauses_preserve_registration_order]")
