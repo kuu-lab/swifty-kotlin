@@ -409,23 +409,23 @@ public enum LeanStdlibArtifactCompatibility {
     }
 }
 
-package enum LeanStdlibExplicitArtifactStatus {
-    case absent
-    case pending
-    case valid
-    case invalid
+package enum LeanStdlibExplicitArtifactStatus: UInt64 {
+    case absent = 0
+    case pending = 1
+    case valid = 2
+    case invalid = 3
 }
 
-package enum LeanStdlibPackagedArtifactStatus {
-    case missing
-    case invalid
-    case valid
+package enum LeanStdlibPackagedArtifactStatus: UInt64 {
+    case missing = 0
+    case invalid = 1
+    case valid = 2
 }
 
-package enum LeanStdlibCacheDirectoryStatus {
-    case pending
-    case available
-    case unavailable
+package enum LeanStdlibCacheDirectoryStatus: UInt64 {
+    case pending = 0
+    case available = 1
+    case unavailable = 2
 }
 
 package enum LeanStdlibArtifactResolutionAction: Equatable {
@@ -454,10 +454,10 @@ package enum LeanStdlibArtifactResolutionPlanner {
         cacheStatus: LeanStdlibCacheDirectoryStatus
     ) -> LeanStdlibArtifactResolutionAction {
         let result = requireLeanResult(LeanParser.stdlibArtifactResolutionAction(
-            explicitStatus: statusCode(explicitStatus),
+            explicitStatus: explicitStatus.rawValue,
             candidateCount: candidateCount,
-            packageStatuses: packageStatuses.map(statusCode),
-            cacheStatus: statusCode(cacheStatus)
+            packageStatuses: packageStatuses.map(\.rawValue),
+            cacheStatus: cacheStatus.rawValue
         ))
         guard result.count == 2,
               result[0] <= 9,
@@ -476,31 +476,6 @@ package enum LeanStdlibArtifactResolutionPlanner {
         case 8: return .buildFromCache
         case 9: return .cacheUnavailable
         default: return .invalidInput
-        }
-    }
-
-    private static func statusCode(_ status: LeanStdlibExplicitArtifactStatus) -> UInt64 {
-        switch status {
-        case .absent: 0
-        case .pending: 1
-        case .valid: 2
-        case .invalid: 3
-        }
-    }
-
-    private static func statusCode(_ status: LeanStdlibPackagedArtifactStatus) -> UInt64 {
-        switch status {
-        case .missing: 0
-        case .invalid: 1
-        case .valid: 2
-        }
-    }
-
-    private static func statusCode(_ status: LeanStdlibCacheDirectoryStatus) -> UInt64 {
-        switch status {
-        case .pending: 0
-        case .available: 1
-        case .unavailable: 2
         }
     }
 }
