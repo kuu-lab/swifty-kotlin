@@ -171,6 +171,78 @@ struct FlowCollectRoutingLoweringTests {
         #expect(calls.contains { $0.0 == collect && $0.1.first == untrackedHandle && $0.1.count == 2 })
     }
 
+    @Test(arguments: [
+        ("toList", "direct"), ("first", "direct"), ("single", "direct"),
+        ("toList", "member"), ("first", "member"), ("single", "member"),
+        ("toList", "bridge"), ("first", "bridge"),
+    ], [false, true])
+    func terminalRoutesPreserveDeclarationAndConsumeContracts(route: (String, String), borrowed: Bool) throws {
+        let fixture = makeKIRDirectLoweringFixture()
+        let interner = fixture.interner
+        let arena = fixture.kirArena
+        let names = flowLoweringNames(interner: interner)
+        let source = interner.intern(route.0)
+        let runtime = route.0 == "toList" ? names.kkFlowToList
+            : route.0 == "first" ? names.kkFlowFirst : names.kkFlowSingle
+        let declared = defineSemanticSymbol(in: fixture, kind: .function, fqName: ["fixture", route.0])
+        let handle = borrowed ? arena.appendExpr(.symbolRef(declared)) : arena.appendTemporary()
+        let extra = arena.appendExpr(.intLiteral(99))
+        let result = arena.appendTemporary(), thrown = arena.appendTemporary()
+        let bridge = route.1 == "bridge", member = route.1 == "member"
+        func instruction(symbol: SymbolID?) -> KIRInstruction {
+            if member {
+                return .virtualCall(symbol: symbol, callee: source, receiver: handle, arguments: [],
+                                    result: result, canThrow: true, thrownResult: thrown, dispatch: .vtable(slot: 0))
+            }
+            return .call(symbol: symbol, callee: bridge ? runtime : source,
+                         arguments: bridge ? [handle, extra] : [handle], result: result, canThrow: true,
+                         thrownResult: thrown, isSuperCall: true, qualifiedSuperType: declared)
+        }
+        func rewrite(_ instruction: KIRInstruction) -> ([KIRInstruction], Set<Int32>, [Int32: Int]) {
+            var flows: Set<Int32> = [handle.rawValue]
+            var counts = [handle.rawValue: 1]
+            let output = CoroutineLoweringPass().rewriteFlowInstructions(
+                originalBody: [instruction], originalLocations: [], module: KIRModule(files: [], arena: arena),
+                ctx: makeKIRContext(interner: interner, sema: fixture.sema),
+                flowExprIDs: &flows, remainingConsumes: &counts, symbolByExprRaw: [:],
+                names: names, isFlowScopeFunction: false
+            )
+            return (output.instructions, flows, counts)
+        }
+        let (body, flows, counts) = rewrite(instruction(symbol: bridge ? declared : nil))
+        let calls = kirCalls(in: body)
+        let terminal = try #require(calls.first { $0.callee == runtime })
+        let release = try #require(calls.first { $0.callee == names.kkFlowRelease })
+        try #require(terminal.arguments.count == 2)
+        #expect(terminal.symbol == (bridge ? declared : nil))
+        #expect(terminal.result == result && terminal.canThrow == (route.0 == "single") && terminal.thrownResult == nil)
+        guard case let .call(_, _, _, _, _, _, isSuperCall, qualifiedSuper) = body[terminal.index] else {
+            Issue.record("expected terminal call")
+            return
+        }
+        #expect(isSuperCall == !member && qualifiedSuper == nil)
+        #expect(body[..<terminal.index].contains(.constValue(result: terminal.arguments[1], value: .intLiteral(0))))
+        #expect(terminal.index < release.index && release.arguments == [terminal.arguments[0]])
+        if borrowed {
+            let retain = try #require(calls.first { $0.callee == names.kkFlowRetain })
+            #expect(retain.index < terminal.index && retain.arguments == [handle] && retain.result == terminal.arguments[0])
+        } else {
+            #expect(terminal.arguments[0] == handle)
+            #expect(!calls.contains { $0.callee == names.kkFlowRetain })
+        }
+        #expect(counts[handle.rawValue] == (borrowed ? 1 : 0))
+        #expect(!flows.contains(result.rawValue))
+        if !bridge {
+            let original = instruction(symbol: declared)
+            let preserved = rewrite(original)
+            #expect(preserved.0 == [original] && preserved.2[handle.rawValue] == 1)
+        }
+        if route.0 == "single" && !member {
+            let rawSingle = KIRInstruction.call(callee: names.kkFlowSingle, arguments: [handle, extra], result: result, canThrow: true)
+            #expect(rewrite(rawSingle).0 == [rawSingle])
+        }
+    }
+
     @Test
     func preservesSourceDeclaredCollectCallInNormalKIR() throws {
         let ctx = try loweringContext(from: """

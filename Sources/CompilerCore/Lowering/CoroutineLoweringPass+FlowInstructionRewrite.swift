@@ -99,6 +99,26 @@ extension CoroutineLoweringPass {
             if let result { flowExprIDs.insert(result.rawValue) }
         }
 
+        func emitFlowTerminalCall(
+            symbol: SymbolID? = nil,
+            callee: InternedString,
+            handleExpr: KIRExprID,
+            result: KIRExprID?,
+            canThrow: Bool,
+            isSuperCall: Bool = false
+        ) {
+            let consume = prepareFlowHandleForConsume(handleExpr)
+            loweredBody.append(.call(
+                symbol: symbol,
+                callee: callee,
+                arguments: [consume.callArg, appendIntConstantInBody(0)],
+                result: result,
+                canThrow: canThrow,
+                isSuperCall: isSuperCall
+            ))
+            if let releaseHandle = consume.releaseAfterCall { appendFlowReleaseCall(releaseHandle) }
+        }
+
         func emitFlowCollectCall(
             symbol: SymbolID?,
             callee: InternedString,
@@ -397,15 +417,10 @@ extension CoroutineLoweringPass {
                    arguments.count == 1,
                    flowExprIDs.contains(arguments[0].rawValue)
                 {
-                    let consume = prepareFlowHandleForConsume(arguments[0])
-                    loweredBody.append(.call(
-                        callee: names.kkFlowToList,
-                        arguments: [consume.callArg, appendIntConstantInBody(0)],
-                        result: result,
-                        canThrow: false,
-                        isSuperCall: isSuperCall
-                    ))
-                    if let releaseHandle = consume.releaseAfterCall { appendFlowReleaseCall(releaseHandle) }
+                    emitFlowTerminalCall(
+                        callee: names.kkFlowToList, handleExpr: arguments[0],
+                        result: result, canThrow: false, isSuperCall: isSuperCall
+                    )
                     continue
                 }
 
@@ -413,15 +428,10 @@ extension CoroutineLoweringPass {
                    arguments.count == 1,
                    flowExprIDs.contains(arguments[0].rawValue)
                 {
-                    let consume = prepareFlowHandleForConsume(arguments[0])
-                    loweredBody.append(.call(
-                        callee: names.kkFlowFirst,
-                        arguments: [consume.callArg, appendIntConstantInBody(0)],
-                        result: result,
-                        canThrow: false,
-                        isSuperCall: isSuperCall
-                    ))
-                    if let releaseHandle = consume.releaseAfterCall { appendFlowReleaseCall(releaseHandle) }
+                    emitFlowTerminalCall(
+                        callee: names.kkFlowFirst, handleExpr: arguments[0],
+                        result: result, canThrow: false, isSuperCall: isSuperCall
+                    )
                     continue
                 }
 
@@ -429,15 +439,10 @@ extension CoroutineLoweringPass {
                    arguments.count == 1,
                    flowExprIDs.contains(arguments[0].rawValue)
                 {
-                    let consume = prepareFlowHandleForConsume(arguments[0])
-                    loweredBody.append(.call(
-                        callee: names.kkFlowSingle,
-                        arguments: [consume.callArg, appendIntConstantInBody(0)],
-                        result: result,
-                        canThrow: true,
-                        isSuperCall: isSuperCall
-                    ))
-                    if let releaseHandle = consume.releaseAfterCall { appendFlowReleaseCall(releaseHandle) }
+                    emitFlowTerminalCall(
+                        callee: names.kkFlowSingle, handleExpr: arguments[0],
+                        result: result, canThrow: true, isSuperCall: isSuperCall
+                    )
                     continue
                 }
 
@@ -445,16 +450,10 @@ extension CoroutineLoweringPass {
                    !arguments.isEmpty,
                    flowExprIDs.contains(arguments[0].rawValue)
                 {
-                    let consume = prepareFlowHandleForConsume(arguments[0])
-                    loweredBody.append(.call(
-                        symbol: symbol,
-                        callee: names.kkFlowToList,
-                        arguments: [consume.callArg, appendIntConstantInBody(0)],
-                        result: result,
-                        canThrow: false,
-                        isSuperCall: isSuperCall
-                    ))
-                    if let releaseHandle = consume.releaseAfterCall { appendFlowReleaseCall(releaseHandle) }
+                    emitFlowTerminalCall(
+                        symbol: symbol, callee: names.kkFlowToList, handleExpr: arguments[0],
+                        result: result, canThrow: false, isSuperCall: isSuperCall
+                    )
                     continue
                 }
 
@@ -462,16 +461,10 @@ extension CoroutineLoweringPass {
                    !arguments.isEmpty,
                    flowExprIDs.contains(arguments[0].rawValue)
                 {
-                    let consume = prepareFlowHandleForConsume(arguments[0])
-                    loweredBody.append(.call(
-                        symbol: symbol,
-                        callee: names.kkFlowFirst,
-                        arguments: [consume.callArg, appendIntConstantInBody(0)],
-                        result: result,
-                        canThrow: false,
-                        isSuperCall: isSuperCall
-                    ))
-                    if let releaseHandle = consume.releaseAfterCall { appendFlowReleaseCall(releaseHandle) }
+                    emitFlowTerminalCall(
+                        symbol: symbol, callee: names.kkFlowFirst, handleExpr: arguments[0],
+                        result: result, canThrow: false, isSuperCall: isSuperCall
+                    )
                     continue
                 }
 
@@ -678,42 +671,30 @@ extension CoroutineLoweringPass {
                 if callee == names.toList, arguments.isEmpty,
                    flowExprIDs.contains(receiver.rawValue)
                 {
-                    let consume = prepareFlowHandleForConsume(receiver)
-                    loweredBody.append(.call(
-                        callee: names.kkFlowToList,
-                        arguments: [consume.callArg, appendIntConstantInBody(0)],
-                        result: result,
-                        canThrow: false
-                    ))
-                    if let releaseHandle = consume.releaseAfterCall { appendFlowReleaseCall(releaseHandle) }
+                    emitFlowTerminalCall(
+                        callee: names.kkFlowToList, handleExpr: receiver,
+                        result: result, canThrow: false
+                    )
                     continue
                 }
 
                 if callee == names.first, arguments.isEmpty,
                    flowExprIDs.contains(receiver.rawValue)
                 {
-                    let consume = prepareFlowHandleForConsume(receiver)
-                    loweredBody.append(.call(
-                        callee: names.kkFlowFirst,
-                        arguments: [consume.callArg, appendIntConstantInBody(0)],
-                        result: result,
-                        canThrow: false
-                    ))
-                    if let releaseHandle = consume.releaseAfterCall { appendFlowReleaseCall(releaseHandle) }
+                    emitFlowTerminalCall(
+                        callee: names.kkFlowFirst, handleExpr: receiver,
+                        result: result, canThrow: false
+                    )
                     continue
                 }
 
                 if callee == names.single, arguments.isEmpty,
                    flowExprIDs.contains(receiver.rawValue)
                 {
-                    let consume = prepareFlowHandleForConsume(receiver)
-                    loweredBody.append(.call(
-                        callee: names.kkFlowSingle,
-                        arguments: [consume.callArg, appendIntConstantInBody(0)],
-                        result: result,
-                        canThrow: true
-                    ))
-                    if let releaseHandle = consume.releaseAfterCall { appendFlowReleaseCall(releaseHandle) }
+                    emitFlowTerminalCall(
+                        callee: names.kkFlowSingle, handleExpr: receiver,
+                        result: result, canThrow: true
+                    )
                     continue
                 }
 
