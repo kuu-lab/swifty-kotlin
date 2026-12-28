@@ -316,12 +316,6 @@ enum SequencePlusMinusRewriteOperation {
     case minus
 }
 
-enum SequencePlusMinusRewriteResult {
-    case emitted
-    case unsupportedCollectionMinus
-}
-
-@discardableResult
 func emitSequencePlusMinusRewrite<C: RangeReplaceableCollection>(
     operation: SequencePlusMinusRewriteOperation,
     receiver: KIRExprID,
@@ -331,7 +325,7 @@ func emitSequencePlusMinusRewrite<C: RangeReplaceableCollection>(
     arena: KIRArena,
     callees: SequencePlusMinusRuntimeCallees,
     instructions: inout C
-) -> SequencePlusMinusRewriteResult where C.Element == KIRInstruction {
+) where C.Element == KIRInstruction {
     switch operation {
     case .plus:
         let effectiveArgument: KIRExprID
@@ -350,14 +344,9 @@ func emitSequencePlusMinusRewrite<C: RangeReplaceableCollection>(
             effectiveArgument = wrappedArgument
         }
         instructions.append(.call(callee: callees.plus, arguments: [receiver, effectiveArgument], result: result, canThrow: false))
-        return .emitted
 
     case .minus:
-        guard !argumentIsCollection else {
-            return .unsupportedCollectionMinus
-        }
         instructions.append(.call(callee: callees.minus, arguments: [receiver, argument], result: result, canThrow: false))
-        return .emitted
     }
 }
 

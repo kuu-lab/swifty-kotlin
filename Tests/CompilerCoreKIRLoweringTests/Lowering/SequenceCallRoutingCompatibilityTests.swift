@@ -63,6 +63,105 @@ struct SequenceSortedSetCompatibilityTests {
     }
 }
 
+@Suite
+struct SequenceBinaryCompatibilityTests {
+    @Test(arguments: [false, true], [false, true])
+    func bareSequenceOperatorPreservesExistingCollectionAndElementRoutes(minus: Bool, collection: Bool) throws {
+        let fixture = makeKIRDirectLoweringFixture()
+        let range = makeRange()
+        let sequence = defineSemanticSymbol(in: fixture, kind: .interface, fqName: ["kotlin", "sequences", "Sequence"])
+        let sequenceType = fixture.types.make(.classType(ClassType(
+            classSymbol: sequence, args: [.invariant(fixture.types.intType)], nullability: .nonNull
+        )))
+        let lhs = appendTypedExpr(.intLiteral(11, range), type: sequenceType, fixture: fixture)
+        let rhs = appendTypedExpr(.intLiteral(37, range), type: collection ? sequenceType : fixture.types.intType, fixture: fixture)
+        if collection { fixture.bindings.markCollectionExpr(rhs) }
+        let op: BinaryOp = minus ? .subtract : .add
+        let expr = appendTypedExpr(.binary(op: op, lhs: lhs, rhs: rhs, range: range), type: sequenceType, fixture: fixture)
+        var instructions: [KIRInstruction] = []
+        let result = fixture.driver.callLowerer.lowerBinaryExpr(
+            expr, op: op, lhs: lhs, rhs: rhs, ast: fixture.ast, sema: fixture.sema,
+            arena: fixture.kirArena, interner: fixture.interner,
+            propertyConstantInitializers: [:], instructions: &instructions
+        )
+        func operand(_ literal: Int64) throws -> KIRExprID {
+            try #require(instructions.compactMap { instruction -> KIRExprID? in
+                guard case let .constValue(id, .intLiteral(value)) = instruction,
+                      value == literal else { return nil }
+                return id
+            }.first)
+        }
+        let left = try operand(11)
+        let right = try operand(37)
+        let calls = kirCalls(in: instructions)
+        if minus && collection {
+            #expect(calls.isEmpty)
+            #expect(instructions.last == .copy(from: left, to: result))
+        } else {
+            try #require(calls.count == (!minus && !collection ? 2 : 1))
+            let call = try #require(calls.last)
+            #expect(fixture.interner.resolve(call.callee) == (minus ? "kk_sequence_minus" : "kk_sequence_plus"))
+            #expect(call.result == result)
+            #expect(!call.canThrow && call.thrownResult == nil)
+            if !minus && !collection {
+                let wrap = try #require(calls.first)
+                #expect(fixture.interner.resolve(wrap.callee) == "kk_sequence_of_single")
+                #expect(wrap.arguments == [right])
+                let wrapped = try #require(wrap.result)
+                #expect(call.arguments == [left, wrapped])
+            } else {
+                #expect(call.arguments == [left, right])
+            }
+        }
+    }
+
+    @Test(arguments: [false, true], [false, true])
+    func trackedSequencePipelinePreservesExistingCollectionAndElementRoutes(minus: Bool, collection: Bool) throws {
+        let interner = StringInterner()
+        let arena = KIRArena()
+        let module = KIRModule(files: [], arena: arena)
+        let context = makeKIRContext(interner: interner)
+        let lookup = CollectionLiteralLookupTables(interner: interner)
+        let pass = CollectionLiteralConstructionLoweringPass(sourceBackedPreservation: SourceBackedCallPreservationPolicy())
+        let receiver = arena.appendTemporary(type: nil)
+        let argument = arena.appendTemporary(type: nil)
+        let result = arena.appendTemporary(type: nil)
+        let callee = minus ? lookup.minusMemberName : lookup.plusMemberName
+        let original = KIRInstruction.call(callee: callee, arguments: [receiver, argument], result: result, canThrow: true)
+        var state = CollectionLiteralLoweringSupport.CollectionRewriteState()
+        state.sequenceExprIDs.insert(receiver.rawValue)
+        if collection { state.listExprIDs.insert(argument.rawValue) }
+        var emitted = KIRLoweringEmitContext()
+        #expect(pass.rewriteSequencePipelineCall(
+            symbol: nil, callee: callee, arguments: [receiver, argument], result: result,
+            instruction: original, module: module, ctx: context, lookup: lookup,
+            state: &state, loweredBody: &emitted
+        ))
+        if minus && collection {
+            #expect(emitted.instructions == [original])
+            #expect(!state.sequenceExprIDs.contains(result.rawValue))
+        } else {
+            let calls = kirCalls(in: emitted.instructions)
+            try #require(calls.count == (!minus && !collection ? 2 : 1))
+            let call = try #require(calls.last)
+            #expect(call.callee == (minus ? lookup.kkSequenceMinusName : lookup.kkSequencePlusName))
+            #expect(call.result == result)
+            #expect(!call.canThrow && call.thrownResult == nil)
+            #expect(state.sequenceExprIDs.contains(result.rawValue))
+            if !minus && !collection {
+                let wrap = try #require(calls.first)
+                #expect(wrap.callee == lookup.kkSequenceOfSingleName)
+                #expect(wrap.arguments == [argument])
+                let wrapped = try #require(wrap.result)
+                #expect(call.arguments == [receiver, wrapped])
+            } else {
+                #expect(call.arguments == [receiver, argument])
+            }
+        }
+    }
+}
+
+
 #if canImport(Testing)
 import Foundation
 @testable import CompilerCore

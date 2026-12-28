@@ -801,23 +801,23 @@ extension CallLowerer {
                 return result
             }
             if op == .subtract {
-                let rewriteResult = emitSequencePlusMinusRewrite(
-                    operation: .minus,
-                    receiver: lhsID,
-                    argument: rhsID,
-                    argumentIsCollection: sema.bindings.isCollectionExpr(rhs),
-                    result: result,
-                    arena: arena,
-                    callees: callees,
-                    instructions: &instructions
-                )
-                if case .emitted = rewriteResult {
-                    return result
+                if sema.bindings.isCollectionExpr(rhs) {
+                    // Collection-removal is not yet supported at the ABI level.
+                    // Return the LHS unchanged rather than falling through to
+                    // the generic arithmetic path which would miscompile.
+                    instructions.append(.copy(from: lhsID, to: result))
+                } else {
+                    emitSequencePlusMinusRewrite(
+                        operation: .minus,
+                        receiver: lhsID,
+                        argument: rhsID,
+                        argumentIsCollection: false,
+                        result: result,
+                        arena: arena,
+                        callees: callees,
+                        instructions: &instructions
+                    )
                 }
-                // Collection-removal is not yet supported at the ABI level.
-                // Return the LHS unchanged rather than falling through to
-                // the generic arithmetic path which would miscompile.
-                instructions.append(.copy(from: lhsID, to: result))
                 return result
             }
         }
