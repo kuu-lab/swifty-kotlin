@@ -2907,6 +2907,71 @@ private fun case_migrated_sequence_of_boxes_primitive_elements() {
     println(mixed.filterIsInstance<String>().toList())
 }
 
+private fun caseNonOverlappingTransformedWindowCursor() {
+    for (size in listOf(1, 2, 3)) {
+        for (step in listOf(size, size + 1, size + 3)) {
+            for (partial in listOf(false, true)) {
+                for (mode in listOf("normal", "empty", "alternate", "acquire", "initial-probe", "gap-probe", "gap-pull", "transform")) {
+                    val trace = mutableListOf<String>()
+                    val source = object : Sequence<Int?> {
+                        override fun iterator(): Iterator<Int?> {
+                            trace.add("source")
+                            if (mode == "acquire") throw IllegalStateException("acquire")
+                            return object : Iterator<Int?> {
+                                var position = 0
+                                var probes = 0
+                                override fun hasNext(): Boolean {
+                                    probes++
+                                    trace.add("has:" + position + ":" + probes)
+                                    if (mode == "initial-probe" && probes == 1 ||
+                                        mode == "gap-probe" && probes == size + 2) {
+                                        throw IllegalStateException("probe")
+                                    }
+                                    if (mode == "empty") return false
+                                    if (mode == "alternate") return position < 5 && probes % 2 != 0
+                                    return position < 5
+                                }
+                                override fun next(): Int? {
+                                    val current = position++
+                                    trace.add("next:" + current)
+                                    if (mode == "gap-pull" && current == size) throw IllegalStateException("pull")
+                                    if (current >= 5) throw NoSuchElementException()
+                                    return if (current % 2 == 0) null else current
+                                }
+                            }
+                        }
+                    }
+                    var callbacks = 0
+                    val selected = source.windowed(size, step, partial) { window ->
+                        callbacks++
+                        trace.add("transform:" + callbacks + ":" + window.joinToString())
+                        if (mode == "transform" && callbacks == 1) throw IllegalStateException("transform")
+                        if (callbacks % 2 == 0) null else window.size
+                    }
+                    trace.add("selected")
+                    try {
+                        val cursor = selected.iterator()
+                        trace.add("created")
+                        for (op in "hhnhnnhhhnhnnh") {
+                            try {
+                                if (op == 'h') trace.add("has-result:" + cursor.hasNext())
+                                else trace.add("next-result:" + cursor.next())
+                            } catch (e: IllegalStateException) {
+                                trace.add("failure:" + e.message)
+                            } catch (e: NoSuchElementException) {
+                                trace.add("end")
+                            }
+                        }
+                    } catch (e: IllegalStateException) {
+                        trace.add("creation:" + e.message)
+                    }
+                    println(trace.joinToString())
+                }
+            }
+        }
+    }
+}
+
 private fun caseSequenceFilterNotRuntime() {
     val values = sequenceOf(1, 2, 3, 4, 5)
     println(values.filterNot { value -> value % 2 == 0 }.toList())
@@ -4134,6 +4199,8 @@ fun main() {
     caseChunkedPlainObservedCursor()
     println("[SequenceWindowedTransformCapture]")
     caseSequenceWindowedTransformCapture()
+    println("[windowed_nonoverlap_transform_cursor]")
+    caseNonOverlappingTransformedWindowCursor()
     println("[sequence_yieldall_range]")
     case_sequence_yieldall_range()
     println("[sequence_flatmap_callbacks]")
