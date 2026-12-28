@@ -182,17 +182,15 @@ extension KIRLoweringDriver {
             guard visited.insert(current).inserted else { continue }
             if let currentSym = sema.symbols.symbol(current) {
                 let candidates = sema.symbols.lookupAll(fqName: currentSym.fqName + [interned])
-                for candidate in candidates {
-                    guard sema.symbols.symbol(candidate)?.kind == .function,
-                          sema.symbols.parentSymbol(for: candidate) == current,
-                          sema.symbols.functionSignature(for: candidate)?.parameterTypes.count == arity
-                    else { continue }
+                if let candidate = candidates.first(where: {
+                    sema.symbols.symbol($0)?.kind == .function
+                        && sema.symbols.parentSymbol(for: $0) == current
+                        && sema.symbols.functionSignature(for: $0)?.parameterTypes.count == arity
+                }) {
                     return candidate
                 }
             }
-            for superSym in sema.symbols.directSupertypes(for: current) {
-                queue.append(superSym)
-            }
+            queue.append(contentsOf: sema.symbols.directSupertypes(for: current))
         }
         return nil
     }
@@ -227,6 +225,7 @@ extension KIRLoweringDriver {
         let methodOwner = sema.symbols.parentSymbol(for: methodSymbol) ?? receiverNominalSymbol
         let ownerKind = sema.symbols.symbol(methodOwner)?.kind
 
+        let dispatch: KIRDispatchKind?
         if ownerKind == .interface {
             let interfaceTypeID = RuntimeTypeCheckToken.stableNominalTypeID(
                 symbol: methodOwner,
@@ -237,15 +236,7 @@ extension KIRLoweringDriver {
             let methodSlot = interfaceLayout?.vtableSlots[methodSymbol]
                 ?? interfaceLayout?.itableSlots[methodSymbol]
                 ?? 0
-            instructions.append(.virtualCall(
-                symbol: methodSymbol,
-                callee: calleeName,
-                receiver: receiver,
-                arguments: arguments,
-                result: resultExpr,
-                canThrow: false,
-                dispatch: .itableDynamic(interfaceTypeID: interfaceTypeID, methodSlot: methodSlot)
-            ))
+            dispatch = .itableDynamic(interfaceTypeID: interfaceTypeID, methodSlot: methodSlot)
         } else if let layout = sema.symbols.nominalLayout(for: receiverNominalSymbol),
                   let vtableSlot = layout.vtableSlots[methodSymbol],
                   let methodOwnerInfo = sema.symbols.symbol(methodOwner),
@@ -253,6 +244,11 @@ extension KIRLoweringDriver {
                       || methodOwnerInfo.flags.contains(.openType)
                       || !sema.symbols.directSubtypes(of: methodOwner).isEmpty
         {
+            dispatch = .vtable(slot: vtableSlot)
+        } else {
+            dispatch = nil
+        }
+        if let dispatch {
             instructions.append(.virtualCall(
                 symbol: methodSymbol,
                 callee: calleeName,
@@ -260,7 +256,7 @@ extension KIRLoweringDriver {
                 arguments: arguments,
                 result: resultExpr,
                 canThrow: false,
-                dispatch: .vtable(slot: vtableSlot)
+                dispatch: dispatch
             ))
         } else {
             let externalName = sema.symbols.externalLinkName(for: methodSymbol).map { interner.intern($0) }
