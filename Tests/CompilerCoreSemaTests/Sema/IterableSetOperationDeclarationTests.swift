@@ -52,6 +52,18 @@ struct IterableSetOperationDeclarationTests {
             fun contextualCollection(contextualValues: Collection<Int>): Int = contextualValues.sumOf { it }
             fun contextualMutableCollection(contextualValues: MutableCollection<Int>): Int = contextualValues.sumOf { it }
             fun contextualMutableSet(contextualValues: MutableSet<Int>): Int = contextualValues.sumOf { it }
+            fun List<Int>.sumOf(marker: Int): String = marker.toString()
+            fun MutableList<Int>.sumOf(marker: Int): String = marker.toString()
+            fun Set<Int>.sumOf(marker: Int): String = marker.toString()
+            fun scalarList(listValues: List<Int>): String = listValues.sumOf(7)
+            fun scalarMutableList(mutableListValues: MutableList<Int>): String = mutableListValues.sumOf(7)
+            fun scalarSet(setValues: Set<Int>): String = setValues.sumOf(7)
+            fun badList(badValues: List<Int>) = badValues.sumOf(true)
+            fun badMutableList(badValues: MutableList<Int>) = badValues.sumOf(true)
+            fun badSet(badValues: Set<Int>) = badValues.sumOf(true)
+            fun contextualList(contextualValues: List<Int>): Int = contextualValues.sumOf { it }
+            fun contextualMutableList(contextualValues: MutableList<Int>): Int = contextualValues.sumOf { it }
+            fun contextualSet(contextualValues: Set<Int>): Int = contextualValues.sumOf { it }
             """, expecting: [.error(atLeast: true)], includeStdlib: true, allowDefaultStdlibLibrary: true)
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -102,6 +114,9 @@ struct IterableSetOperationDeclarationTests {
             case "collectionValues": "Collection"
             case "mutableCollectionValues": "MutableCollection"
             case "mutableSetValues": "MutableSet"
+            case "listValues": "List"
+            case "mutableListValues": "MutableList"
+            case "setValues": "Set"
             default: ""
             }
             #expect(owner.fqName.map(ctx.interner.resolve) == ["kotlin", "collections", expectedOwner])
@@ -111,9 +126,9 @@ struct IterableSetOperationDeclarationTests {
         #expect(ctx.errorDiagnostics.filter { diagnostic in
             diagnostic.primaryRange.map { site in originalRanges.contains { $0.contains(site.start.offset) } } == true
         }.count == 3)
-        #expect(lexicalOwners.sorted() == ["Collection", "MutableCollection", "MutableSet"])
-        #expect(contextualCalls == 3)
-        #expect(invalidRanges.count == 3)
+        #expect(lexicalOwners.sorted() == ["Collection", "List", "MutableCollection", "MutableList", "MutableSet", "Set"])
+        #expect(contextualCalls == 6)
+        #expect(invalidRanges.count == 6)
         #expect(ctx.errorDiagnostics.allSatisfy { diagnostic in
             diagnostic.primaryRange.map { site in
                 (originalRanges + invalidRanges).contains { $0.contains(site.start.offset) }

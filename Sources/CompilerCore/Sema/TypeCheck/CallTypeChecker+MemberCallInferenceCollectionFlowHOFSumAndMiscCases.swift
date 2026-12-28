@@ -171,15 +171,21 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 default: false
                 }
             }
-            if requiresDeclaredSelector, isCollectionReceiver, !isListReceiver,
-               (!isSetReceiver || receiverClassification.isMutableSetReceiver),
+            let isScalarSelectorArgument = args.count == 1 && requiresDeclaredSelector
+            if requiresDeclaredSelector, isCollectionReceiver, (!isListReceiver || isScalarSelectorArgument),
+               (!isSetReceiver || receiverClassification.isMutableSetReceiver || isScalarSelectorArgument),
                !isSequenceReceiver, !isMapReceiver, !isArrayReceiver, !isRangeReceiver,
                let (receiver, owner) = resolveClassTypeSymbol(receiverType, sema: sema),
                receiver.args.count == 1,
                ((!isSetReceiver
                    && (owner.fqName == knownNames.kotlinCollectionsCollectionFQName
-                       || owner.fqName == knownNames.kotlinCollectionsMutableCollectionFQName))
-                   || (isSetReceiver && owner.fqName == knownNames.kotlinCollectionsMutableSetFQName)),
+                       || owner.fqName == knownNames.kotlinCollectionsMutableCollectionFQName
+                       || (isScalarSelectorArgument
+                           && (owner.fqName == knownNames.kotlinCollectionsListFQName
+                               || owner.fqName == knownNames.kotlinCollectionsMutableListFQName))))
+                   || (isSetReceiver
+                       && (owner.fqName == knownNames.kotlinCollectionsMutableSetFQName
+                           || (isScalarSelectorArgument && owner.fqName == knownNames.kotlinCollectionsSetFQName)))),
                sema.symbols.lookupAll(fqName: knownNames.kotlinCollectionsPackage + [calleeName]).contains(where: { candidate in
                    guard sema.symbols.isSourceBackedSymbol(candidate),
                          !sema.symbols.isSyntheticStubSymbol(candidate),
