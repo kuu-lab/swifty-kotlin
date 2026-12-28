@@ -1,6 +1,7 @@
 package kotlin.text
 
 import kswiftk.internal.*
+import kotlin.collections.ArrayList
 import kotlin.collections.HashSet
 import kotlin.collections.IndexedValue
 import kotlin.collections.Iterable
@@ -11,6 +12,7 @@ import kotlin.collections.MutableSet
 import kotlin.collections.Set
 import kotlin.collections.checkIndexOverflow
 import kotlin.collections.emptyList
+import kotlin.collections.listOf
 import kotlin.collections.mutableListOf
 import kotlin.collections.mutableSetOf
 import kotlin.sequences.Sequence
@@ -20,23 +22,18 @@ import kotlin.sequences.emptySequence
 // CharSequence implementation supplied by the compiler.
 
 public fun CharSequence.toList(): List<Char> {
-    val length = __kk_string_struct_get_length(this)
-    if (length == 0) return emptyList()
-
-    val result = mutableListOf<Char>()
-    var index = 0
-    while (index < length) {
-        result.add(this[index])
-        index++
+    return when (length) {
+        0 -> emptyList()
+        1 -> listOf(this[0])
+        else -> this.toMutableList()
     }
-    return result
 }
 
 public fun CharSequence.toMutableList(): MutableList<Char> {
-    val result = mutableListOf<Char>()
+    val result = ArrayList<Char>(this.length)
     var index = 0
-    val length = __kk_string_struct_get_length(this)
-    while (index < length) {
+    // CharSequence.iterator probes the live length before each get.
+    while (index < this.length) {
         result.add(this[index])
         index++
     }

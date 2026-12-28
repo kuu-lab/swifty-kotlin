@@ -6552,7 +6552,57 @@ private fun caseBuildStringImplicitReceiverMethods() {
     println(buildString { append("hello"); append(toString().length) })
 }
 
+private fun caseCharSequenceListMaterialization() {
+    class LiveListText(initial: String, val afterFirst: String?, val reportedLength: Int?) : CharSequence {
+        var text = initial
+        val trace = mutableListOf<String>()
+        override val length: Int
+            get() {
+                trace.add("length")
+                return reportedLength ?: text.length
+            }
+        override fun get(index: Int): Char {
+            trace.add("get:$index")
+            val value = text[index]
+            if (index == 0 && afterFirst != null) text = afterFirst
+            return value
+        }
+        override fun subSequence(startIndex: Int, endIndex: Int): CharSequence =
+            error("unexpected slice")
+        override fun toString(): String {
+            trace.add("render")
+            return "display-only"
+        }
+    }
+    for (mutable in listOf(false, true)) {
+        for ((initial, afterFirst) in listOf("" to null, "a" to null,
+                "a\uD83D\uDE00" to null, "ab" to "abcd", "abcd" to "a", "a" to "abc")) {
+            val receiver = LiveListText(initial, afterFirst, null)
+            if (mutable) {
+                val result = receiver.toMutableList()
+                println(result.map { it.code })
+                result.add('z')
+                println(result.map { it.code })
+            } else {
+                println(receiver.toList().map { it.code })
+            }
+            println(receiver.trace)
+            println(receiver.text.length)
+        }
+        val negative = LiveListText("abc", null, -1)
+        try {
+            if (mutable) println(negative.toMutableList())
+            else println(negative.toList())
+        } catch (_: IllegalArgumentException) {
+            println("negative capacity")
+        }
+        println(negative.trace)
+    }
+}
+
 fun main() {
+    println("[char_sequence_list_materialization]")
+    caseCharSequenceListMaterialization()
     println("[build_string_implicit_receiver_methods]")
     caseBuildStringImplicitReceiverMethods()
     println("[migrated_char_sequence_if_empty_only_reads_length]")
