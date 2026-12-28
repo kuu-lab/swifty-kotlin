@@ -875,7 +875,7 @@ extension KotlinParser {
 
     private func leanDoBodyScanCount() -> Int? {
         var window = 64
-        var input: [UInt64] = [0]
+        var words: [UInt64] = []
         var count = 0
         while true {
             let token = stream.peek(count)
@@ -888,17 +888,15 @@ extension KotlinParser {
             if facts.stops { word |= 32 }
             if leadingNewline { word |= 64 }
             if facts.splits { word |= 128 }
-            input.append(UInt64(word))
+            words.append(UInt64(word))
             count += 1
             if count == window {
-                input[0] = UInt64(count)
-                guard let consumed = LeanParser.doBodyScan(input), consumed <= UInt64(count) else { return nil }
+                guard let consumed = LeanParser.doBodyScan(tokens: words), consumed <= UInt64(count) else { return nil }
                 if consumed < UInt64(count) { return Int(consumed) }
                 window *= 2
             }
         }
-        input[0] = UInt64(count)
-        guard let consumed = LeanParser.doBodyScan(input), consumed <= UInt64(count) else { return nil }
+        guard let consumed = LeanParser.doBodyScan(tokens: words), consumed <= UInt64(count) else { return nil }
         return Int(consumed)
     }
 
