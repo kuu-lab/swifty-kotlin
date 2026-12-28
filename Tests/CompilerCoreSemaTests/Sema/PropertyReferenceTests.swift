@@ -33,6 +33,61 @@ struct PropertyCallableReferenceDefaultTypeTests {
         }
     }
 
+    @Test func bootstrapPropertyFunctionSupertypesPreserveVarianceAndArity() {
+        let interner = StringInterner()
+        let symbols = SymbolTable()
+        let types = TypeSystem()
+        let phase = DataFlowSemaPhase()
+        func define(_ path: [String], kind: SymbolKind = .interface) -> SymbolID {
+            let fqName = path.map(interner.intern)
+            return symbols.define(
+                kind: kind, name: fqName[fqName.count - 1], fqName: fqName,
+                declSite: nil, visibility: .public
+            )
+        }
+        let functions = (0...2).map { define(["kotlin", "Function", "Function\($0)"]) }
+        let cases = [("KProperty0", 0), ("KProperty1", 1), ("KProperty2", 2),
+                     ("KMutableProperty0", 0), ("KMutableProperty1", 1)]
+        var properties: [(id: SymbolID, parameters: [SymbolID], arity: Int)] = []
+        for (name, arity) in cases {
+            let property = define(["kotlin", "reflect", name])
+            let parameters = (0...arity).map {
+                define(["kotlin", "reflect", name, "T\($0)"], kind: .typeParameter)
+            }
+            types.setNominalTypeParameterSymbols(
+                arity == 2 ? Array(parameters.dropLast()) : parameters, for: property
+            )
+            properties.append((property, parameters, arity))
+        }
+
+        phase.patchKPropertyFunctionSupertypes(symbols: symbols, types: types, interner: interner)
+        phase.patchKMutableProperty0FunctionSupertype(symbols: symbols, types: types, interner: interner)
+        phase.patchKMutableProperty1FunctionSupertype(symbols: symbols, types: types, interner: interner)
+        let property2 = properties[2]
+        #expect(symbols.directSupertypes(for: property2.id).isEmpty)
+        #expect(types.directNominalSupertypes(for: property2.id).isEmpty)
+        types.setNominalTypeParameterSymbols(property2.parameters, for: property2.id)
+        phase.patchKPropertyFunctionSupertypes(symbols: symbols, types: types, interner: interner)
+
+        for (property, parameters, arity) in properties {
+            let function = functions[arity]
+            let parameterTypes = parameters.map {
+                types.make(.typeParam(TypeParamType(symbol: $0, nullability: .nonNull)))
+            }
+            let expected: [TypeArg]
+            switch arity {
+            case 0: expected = [.out(parameterTypes[0])]
+            case 1: expected = [.in(parameterTypes[0]), .out(parameterTypes[1])]
+            case 2: expected = [.in(parameterTypes[0]), .in(parameterTypes[1]), .out(parameterTypes[2])]
+            default: expected = []
+            }
+            #expect(symbols.directSupertypes(for: property) == [function])
+            #expect(types.directNominalSupertypes(for: property) == [function])
+            #expect(symbols.supertypeTypeArgs(for: property, supertype: function) == expected)
+            #expect(types.nominalSupertypeTypeArgs(for: property, supertype: function) == expected)
+        }
+    }
+
     @Test func nullableExtensionPropertyReferences() throws {
         let ctx = try semaContext(from: """
         class A
