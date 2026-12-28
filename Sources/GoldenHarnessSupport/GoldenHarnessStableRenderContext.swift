@@ -221,12 +221,12 @@ final class StableRenderContext {
 
     func expandRequiredSymbols() {
         var queue = Array(requiredSymbols)
-        var visited = Set<Int32>()
+        // The initial queue is a Set snapshot; every later append inserts a new
+        // required symbol first. The FIFO therefore visits each ID exactly once.
         var nextIndex = 0
         while nextIndex < queue.count {
             let rawID = queue[nextIndex]
             nextIndex += 1
-            guard visited.insert(rawID).inserted else { continue }
             let symID = SymbolID(rawValue: rawID)
             if let sig = sema.symbols.functionSignature(for: symID) {
                 collectTypeSymbols(sig.receiverType, into: &queue)
@@ -240,21 +240,16 @@ final class StableRenderContext {
                     }
                 }
                 for tpSym in sig.typeParameterSymbols {
-                    if requiredSymbols.insert(tpSym.rawValue).inserted {
-                        queue.append(tpSym.rawValue)
-                    }
+                    enqueueRequiredSymbol(tpSym, into: &queue)
                 }
                 for vpSym in sig.valueParameterSymbols {
-                    if requiredSymbols.insert(vpSym.rawValue).inserted {
-                        queue.append(vpSym.rawValue)
-                    }
+                    enqueueRequiredSymbol(vpSym, into: &queue)
                 }
             }
             if let propType = sema.symbols.propertyType(for: symID) {
                 collectTypeSymbols(propType, into: &queue)
             }
         }
-        requiredSymbols = visited
     }
 
     private static func buildExprKeys(arena: ASTArena, sourceManager: SourceManager) -> [Int32: String] {
@@ -339,13 +334,17 @@ final class StableRenderContext {
         return mutable as String
     }
 
+    private func enqueueRequiredSymbol(_ symbol: SymbolID, into queue: inout [Int32]) {
+        if requiredSymbols.insert(symbol.rawValue).inserted {
+            queue.append(symbol.rawValue)
+        }
+    }
+
     private func collectTypeSymbols(_ typeID: TypeID?, into queue: inout [Int32]) {
         guard let typeID else { return }
         switch sema.types.kind(of: typeID) {
         case let .classType(ct):
-            if requiredSymbols.insert(ct.classSymbol.rawValue).inserted {
-                queue.append(ct.classSymbol.rawValue)
-            }
+            enqueueRequiredSymbol(ct.classSymbol, into: &queue)
             for arg in ct.args {
                 switch arg {
                 case let .invariant(t), let .out(t), let .in(t):
@@ -355,18 +354,15 @@ final class StableRenderContext {
                 }
             }
         case let .typeParam(tp):
-            if requiredSymbols.insert(tp.symbol.rawValue).inserted {
-                queue.append(tp.symbol.rawValue)
-            }
+            enqueueRequiredSymbol(tp.symbol, into: &queue)
         case let .functionType(ft):
             for cr in ft.contextReceivers { collectTypeSymbols(cr, into: &queue) }
             collectTypeSymbols(ft.receiver, into: &queue)
             for p in ft.params { collectTypeSymbols(p, into: &queue) }
             collectTypeSymbols(ft.returnType, into: &queue)
         case let .kClassType(kc):
-            if let kClassSymbol = sema.types.kClassInterfaceSymbol,
-               requiredSymbols.insert(kClassSymbol.rawValue).inserted {
-                queue.append(kClassSymbol.rawValue)
+            if let kClassSymbol = sema.types.kClassInterfaceSymbol {
+                enqueueRequiredSymbol(kClassSymbol, into: &queue)
             }
             collectTypeSymbols(kc.argument, into: &queue)
         case let .intersection(parts):

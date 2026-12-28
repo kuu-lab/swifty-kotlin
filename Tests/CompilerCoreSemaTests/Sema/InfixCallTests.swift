@@ -70,11 +70,13 @@ struct InfixCallModifierTests {
     func primitiveInfixCallsUseTheSelectedDeclarationsModifier() throws {
         let source = """
         infix fun Int.and(other: String): String = other
+        infix fun Int.floorDiv(other: String): String = other
         fun declaredOperators(value: UInt): UInt {
             val bit: Int = 1 and 2
             val condition: Boolean = true xor false
             val shift: Long = 1L ushr 2
             val custom: String = 1 and "custom"
+            val quotient: String = 1 floorDiv "custom"
             return value shl 2
         }
         """
@@ -82,11 +84,22 @@ struct InfixCallModifierTests {
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
         let calls = ast.arena.snapshot().infixCallExpressions
-        #expect(calls.count == 5)
+        #expect(calls.count == 6)
+        var floorDivCalls = 0
         for id in calls {
             let callee = try #require(sema.bindings.callBinding(for: id)?.chosenCallee)
             #expect(sema.symbols.symbol(callee)?.flags.contains(.infixFunction) == true)
+            if case let .memberCall(_, name, _, _, _) = ast.arena.expr(id),
+               name == ctx.interner.intern("floorDiv")
+            {
+                floorDivCalls += 1
+                let symbol = try #require(sema.symbols.symbol(callee))
+                let site = try #require(symbol.declSite)
+                #expect(ctx.sourceManager.origin(of: site.start.file) == .user)
+                #expect(sema.bindings.exprType(for: id) == sema.types.stringType)
+            }
         }
+        #expect(floorDivCalls == 1)
     }
 
     @Test

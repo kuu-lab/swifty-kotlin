@@ -140,13 +140,7 @@ enum JVMJarArchive {
     /// Lean-generated manifest bytes: version header, wrapped Main-Class
     /// lines (72-byte physical limit), final empty line.
     private static func leanManifestBytes(mainLine: [UInt8], hasMain: Bool) -> [UInt64]? {
-        var input: [UInt64] = [UInt64(mainLine.count)]
-        input.reserveCapacity(2 + mainLine.count)
-        for byte in mainLine {
-            input.append(UInt64(byte))
-        }
-        input.append(hasMain ? 1 : 0)
-        return LeanManifestWrap.wrap(input)
+        LeanManifestWrap.wrap(mainLine: mainLine, hasMain: hasMain)
     }
 }
 

@@ -2,10 +2,33 @@ import Foundation
 import RuntimeCAtomics
 
 
-/// Positive values are the current mutator frame depth while active; negative
-/// values are the same depth while parked in a blocking region or collector
-/// wait. Nested enter/leave pairs do not change collector-visible state, so
-/// they can update this thread-local word without taking the coordinator lock.
+/// The low bit records parking independently of the nonnegative frame depth
+/// in the upper bits. Nested enter/leave pairs do not change collector-visible
+/// state, so they can update this thread-local word without the coordinator lock.
+struct RuntimeGCMutatorState {
+    let encoded: UInt
+
+    @inline(__always)
+    init(encoded: UInt) {
+        self.encoded = encoded
+    }
+
+    @inline(__always)
+    init(depth: Int, parked: Bool) {
+        assert(depth >= 0, "GC mutator depth must be nonnegative")
+        encoded = (UInt(depth) << 1) | (parked ? 1 : 0)
+    }
+
+    @inline(__always)
+    var depth: Int { Int(encoded >> 1) }
+
+    @inline(__always)
+    var parked: Bool { encoded & 1 != 0 }
+
+    @inline(__always)
+    var isActiveUnparkedMutator: Bool { depth > 0 && !parked }
+}
+
 private let runtimeGCMutatorDepthKey: pthread_key_t = {
     var key = pthread_key_t()
     pthread_key_create(&key, nil)
@@ -13,19 +36,17 @@ private let runtimeGCMutatorDepthKey: pthread_key_t = {
 }()
 
 @inline(__always)
-func runtimeGCMutatorTLSState() -> Int {
-    guard let raw = pthread_getspecific(runtimeGCMutatorDepthKey) else { return 0 }
-    return Int(bitPattern: raw)
+func runtimeGCMutatorTLSState() -> RuntimeGCMutatorState {
+    guard let raw = pthread_getspecific(runtimeGCMutatorDepthKey) else {
+        return RuntimeGCMutatorState(encoded: 0)
+    }
+    return RuntimeGCMutatorState(encoded: UInt(bitPattern: raw))
 }
 
 @inline(__always)
-private func runtimeGCSetMutatorTLSState(_ state: Int) {
-    pthread_setspecific(runtimeGCMutatorDepthKey, UnsafeRawPointer(bitPattern: state))
-}
-
-@inline(__always)
-private func runtimeGCSetMutatorTLSState(depth: Int, parked: Bool) {
-    runtimeGCSetMutatorTLSState(parked ? -depth : depth)
+func runtimeGCSetMutatorTLSState(depth: Int, parked: Bool) {
+    let state = RuntimeGCMutatorState(depth: depth, parked: parked)
+    pthread_setspecific(runtimeGCMutatorDepthKey, UnsafeRawPointer(bitPattern: state.encoded))
 }
 
 
@@ -110,14 +131,14 @@ final class RuntimeGCSafepointCoordinator: @unchecked Sendable {
 
     func enter() {
         let state = runtimeGCMutatorTLSState()
-        if state > 0, runtimeGCTLSBlockingDepth() == 0 {
-            runtimeGCSetMutatorTLSState(state + 1)
+        if state.isActiveUnparkedMutator, runtimeGCTLSBlockingDepth() == 0 {
+            runtimeGCSetMutatorTLSState(depth: state.depth + 1, parked: false)
             return
         }
         let id = runtimeGCCurrentThreadID()
         condition.lock()
         defer { condition.unlock() }
-        let depth = abs(state)
+        let depth = state.depth
         let mutator: Mutator
         if let existing = mutators[id] {
             mutator = existing
@@ -134,8 +155,8 @@ final class RuntimeGCSafepointCoordinator: @unchecked Sendable {
 
     func leave() {
         let state = runtimeGCMutatorTLSState()
-        if state > 1, runtimeGCTLSBlockingDepth() == 0 {
-            runtimeGCSetMutatorTLSState(state - 1)
+        if state.isActiveUnparkedMutator, state.depth > 1, runtimeGCTLSBlockingDepth() == 0 {
+            runtimeGCSetMutatorTLSState(depth: state.depth - 1, parked: false)
             return
         }
         let id = runtimeGCCurrentThreadID()
@@ -144,7 +165,7 @@ final class RuntimeGCSafepointCoordinator: @unchecked Sendable {
         guard let mutator = mutators[id] else {
             preconditionFailure("GC mutator leave requires a matching enter")
         }
-        mutator.depth = abs(state)
+        mutator.depth = state.depth
         guard mutator.depth > 0 else {
             preconditionFailure("GC mutator leave requires a matching enter")
         }
@@ -153,7 +174,7 @@ final class RuntimeGCSafepointCoordinator: @unchecked Sendable {
         }
         if mutator.depth == 1 {
             mutators.removeValue(forKey: id)
-            runtimeGCSetMutatorTLSState(0)
+            runtimeGCSetMutatorTLSState(depth: 0, parked: false)
             condition.broadcast()
         } else {
             mutator.depth -= 1
@@ -180,7 +201,8 @@ final class RuntimeGCSafepointCoordinator: @unchecked Sendable {
         guard let mutator = mutators[id], !mutator.parked else {
             preconditionFailure("GC safepoint requires an active mutator")
         }
-        mutator.depth = abs(runtimeGCMutatorTLSState())
+        mutator.depth = runtimeGCMutatorTLSState().depth
+        assert(mutator.depth > 0, "Registered GC mutator requires a positive depth")
         waitForOtherCollector(id)
         runtimeGCSetMutatorTLSState(depth: mutator.depth, parked: mutator.parked)
     }
@@ -192,7 +214,8 @@ final class RuntimeGCSafepointCoordinator: @unchecked Sendable {
         guard let mutator = mutators[id], !mutator.parked else {
             return
         }
-        mutator.depth = abs(runtimeGCMutatorTLSState())
+        mutator.depth = runtimeGCMutatorTLSState().depth
+        assert(mutator.depth > 0, "Registered GC mutator requires a positive depth")
         waitForOtherCollector(id)
         runtimeGCSetMutatorTLSState(depth: mutator.depth, parked: mutator.parked)
     }
@@ -212,7 +235,8 @@ final class RuntimeGCSafepointCoordinator: @unchecked Sendable {
         guard !mutator.parked else {
             preconditionFailure("GC blocking region requires an active mutator")
         }
-        mutator.depth = abs(runtimeGCMutatorTLSState())
+        mutator.depth = runtimeGCMutatorTLSState().depth
+        assert(mutator.depth > 0, "Registered GC mutator requires a positive depth")
         mutator.suspendedAt.append(mutator.depth)
         mutator.parked = true
         runtimeGCSetMutatorTLSState(depth: mutator.depth, parked: true)
@@ -228,7 +252,8 @@ final class RuntimeGCSafepointCoordinator: @unchecked Sendable {
         guard let mutator = mutators[id] else {
             preconditionFailure("GC blocking region end requires a matching begin")
         }
-        mutator.depth = abs(runtimeGCMutatorTLSState())
+        mutator.depth = runtimeGCMutatorTLSState().depth
+        assert(mutator.depth > 0, "Registered GC mutator requires a positive depth")
         guard mutator.suspendedAt.last == mutator.depth else {
             preconditionFailure("GC blocking region end requires a matching begin")
         }
@@ -256,16 +281,17 @@ final class RuntimeGCSafepointCoordinator: @unchecked Sendable {
         }
         collectingThreads += 1
         if let mutator = mutators[id] {
-            mutator.depth = abs(runtimeGCMutatorTLSState())
+            mutator.depth = runtimeGCMutatorTLSState().depth
+            assert(mutator.depth > 0, "Registered GC mutator requires a positive depth")
         }
         let wasBlocking = mutators[id].map { $0.suspendedAt.last == $0.depth } ?? false
         // A registered collector waiting for another collector must itself be
         // considered parked, otherwise both collectors can wait forever.
         waitForOtherCollector(id)
-        runtimeGCSetMutatorTLSState(depth: abs(runtimeGCMutatorTLSState()), parked: false)
+        runtimeGCSetMutatorTLSState(depth: runtimeGCMutatorTLSState().depth, parked: false)
         if wasBlocking {
             mutators[id]?.parked = true
-            runtimeGCSetMutatorTLSState(depth: abs(runtimeGCMutatorTLSState()), parked: true)
+            runtimeGCSetMutatorTLSState(depth: runtimeGCMutatorTLSState().depth, parked: true)
         }
         collector = id
         kkrt_atomic_i32_store(collectionPending, 1)
@@ -328,6 +354,18 @@ final class RuntimeGCSafepointCoordinator: @unchecked Sendable {
         } else {
             count.value -= 1
             runtimeGCSetTLSFrameCount(count.value)
+        }
+    }
+
+    /// GC root registries have already been cleared for this stopped thread.
+    /// A waiting collector can now stop waiting for its abandoned mutator.
+    func discardExitedThread(_ id: ObjectIdentifier) {
+        condition.lock()
+        defer { condition.unlock() }
+        let hadMutator = mutators.removeValue(forKey: id) != nil
+        let hadFrames = frameCounts.removeValue(forKey: id) != nil
+        if hadMutator || hadFrames {
+            condition.broadcast()
         }
     }
 
@@ -405,6 +443,9 @@ final class RuntimeGCSafepointCoordinator: @unchecked Sendable {
                 mutator.parked = true
                 runtimeGCSetMutatorTLSState(depth: mutator.depth, parked: true)
                 condition.broadcast()
+            } else {
+                assert(runtimeGCMutatorTLSState().depth == 0, "Unregistered collector must have zero mutator depth")
+                runtimeGCSetMutatorTLSState(depth: 0, parked: true)
             }
             condition.wait()
         }

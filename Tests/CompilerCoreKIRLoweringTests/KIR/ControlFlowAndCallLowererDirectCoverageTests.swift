@@ -192,6 +192,15 @@ struct ControlFlowAndCallLowererDirectCoverageTests {
         let exceptionType = classType("Exception")
         let errorType = classType("Error")
 
+        // The richer overload must keep the same early catch-all result for
+        // builtins without resolving nominal symbols.
+        for type in [fixture.types.anyType, fixture.types.nullableAnyType, fixture.types.errorType] {
+            #expect(lowerer.isCatchAllType(type, sema: fixture.sema, interner: fixture.interner))
+        }
+        #expect(!lowerer.isCatchAllType(fixture.types.intType, sema: fixture.sema, interner: fixture.interner))
+        let shadowSymbol = defineSemanticSymbol(in: fixture, kind: .class, fqName: ["user", "Throwable"])
+        let shadow = fixture.types.make(.classType(ClassType(classSymbol: shadowSymbol, args: [], nullability: .nonNull)))
+        #expect(!lowerer.isCatchAllType(shadow, sema: fixture.sema, interner: fixture.interner))
         #expect(lowerer.isCatchAllType(throwableType, sema: fixture.sema, interner: fixture.interner))
         #expect(!lowerer.isCatchAllType(exceptionType, sema: fixture.sema, interner: fixture.interner))
         #expect(!lowerer.isCatchAllType(errorType, sema: fixture.sema, interner: fixture.interner))
@@ -230,10 +239,14 @@ struct ControlFlowAndCallLowererDirectCoverageTests {
         let conditionB = fixture.astArena.appendExpr(.boolLiteral(false, range))
         fixture.bindings.bindExprType(conditionB, type: boolType)
 
+        let branches = [
+            WhenBranch(conditions: [conditionA, conditionB], body: bodyExpr, range: range),
+            WhenBranch(conditions: [conditionB], body: bodyExpr, range: range),
+        ]
         let whenExprID = fixture.astArena.appendExpr(
             .whenExpr(
                 subject: nil,
-                branches: [WhenBranch(conditions: [conditionA, conditionB], body: bodyExpr, range: range)],
+                branches: branches,
                 elseExpr: bodyExpr,
                 range: range
             )
@@ -282,10 +295,12 @@ struct ControlFlowAndCallLowererDirectCoverageTests {
             instructions: &emitted.instructions
         )
 
+        let whenStart = emitted.instructions.count
+        let labelBeforeWhen = fixture.driver.ctx.makeLoopLabel()
         _ = fixture.driver.controlFlowLowerer.lowerWhenExpr(
             whenExprID,
             subject: nil,
-            branches: [WhenBranch(conditions: [conditionA, conditionB], body: bodyExpr, range: range)],
+            branches: branches,
             elseExpr: bodyExpr,
             ast: shared.ast,
             sema: shared.sema,
@@ -294,6 +309,17 @@ struct ControlFlowAndCallLowererDirectCoverageTests {
             propertyConstantInitializers: shared.propertyConstantInitializers,
             instructions: &emitted.instructions
         )
+
+        // The end label is allocated first, both next-branch labels before
+        // the multi-condition body label; emission order is different.
+        let whenLabels = emitted.instructions.dropFirst(whenStart).compactMap { instruction -> Int32? in
+            if case let .label(label) = instruction { return label }
+            return nil
+        }
+        #expect(whenLabels == [
+            labelBeforeWhen + 4, labelBeforeWhen + 2,
+            labelBeforeWhen + 3, labelBeforeWhen + 1,
+        ])
 
         #expect(emitted.instructions.contains { instruction in
             if case .label = instruction { return true }
@@ -305,6 +331,73 @@ struct ControlFlowAndCallLowererDirectCoverageTests {
         })
 
         lowered.instructions.append(.nop)
+    }
+
+    @Test func testLegacyFloatingModWidensOnlyTheFloatOperandInMixedPrecision() throws {
+        let fixture = makeKIRDirectLoweringFixture()
+        let float = fixture.types.floatType
+        let double = fixture.types.doubleType
+        let custom = defineSemanticSymbol(in: fixture, kind: .function, fqName: ["example", "mod"])
+        let callee = fixture.interner.intern("mod")
+        let cases: [(TypeID, TypeID, SymbolID?, Bool)] = [
+            (float, float, nil, true), (float, double, nil, true),
+            (double, float, nil, true), (double, double, nil, true),
+            (fixture.types.stringType, float, nil, false), (float, double, custom, false),
+        ]
+        var selectorByWidth: [TypeID: InternedString] = [:]
+        var conversionSelector: InternedString?
+        for (lhsType, rhsType, chosen, shouldLower) in cases {
+            let lhsExpr = appendTypedExpr(.nameRef(fixture.interner.intern("lhs"), makeRange()),
+                                          type: lhsType, fixture: fixture)
+            let rhsExpr = appendTypedExpr(.nameRef(fixture.interner.intern("rhs"), makeRange()),
+                                          type: rhsType, fixture: fixture)
+            let args = [CallArgument(expr: rhsExpr)]
+            let type = lhsType == double || rhsType == double ? double : float
+            let expr = appendTypedExpr(.memberCall(receiver: lhsExpr, callee: callee, typeArgs: [], args: args, range: makeRange()),
+                                       type: type, fixture: fixture)
+            let lhs = fixture.kirArena.appendTemporary(type: lhsType)
+            let rhs = fixture.kirArena.appendTemporary(type: rhsType)
+            let result = fixture.kirArena.appendTemporary(type: type)
+            let before = fixture.kirArena.expressions.count
+            var instructions: [KIRInstruction] = []
+            let lowered = fixture.driver.callLowerer.lowerLegacyPrimitiveMemberOperatorCall(
+                expr, receiverExpr: lhsExpr, calleeName: callee, calleeNameStr: "mod", args: args,
+                ast: fixture.ast, sema: fixture.sema, arena: fixture.kirArena, interner: fixture.interner,
+                chosenCalleeForArgumentAdaptation: chosen, requireNonNullableReceiverForConstFold: false,
+                loweredReceiverID: lhs, loweredArgIDs: [rhs], result: result, instructions: &instructions
+            )
+            if !shouldLower {
+                #expect(lowered == nil)
+                #expect(instructions.isEmpty)
+                #expect(fixture.kirArena.expressions.count == before)
+                continue
+            }
+            #expect(lowered == result)
+            let calls = kirCalls(in: instructions)
+            let mixed = lhsType != rhsType
+            try #require(calls.count == (mixed ? 2 : 1))
+            let final = try #require(calls.last)
+            #expect(final.result == result)
+            #expect(calls.allSatisfy { !$0.canThrow })
+            if let prior = selectorByWidth[type] { #expect(final.callee == prior) }
+            selectorByWidth[type] = final.callee
+            if mixed {
+                let conversion = calls[0]
+                let converted = try #require(conversion.result)
+                #expect(fixture.kirArena.expr(converted) == .temporary(Int32(before)))
+                #expect(fixture.kirArena.exprType(converted) == double)
+                #expect(conversion.arguments == [lhsType == float ? lhs : rhs])
+                #expect(final.arguments == (lhsType == float ? [converted, rhs] : [lhs, converted]))
+                if let prior = conversionSelector { #expect(conversion.callee == prior) }
+                conversionSelector = conversion.callee
+            } else {
+                #expect(final.arguments == [lhs, rhs])
+            }
+            #expect(fixture.kirArena.expressions.count == before + (mixed ? 1 : 0))
+        }
+        #expect(Set(selectorByWidth.values).count == 2)
+        let conversion = try #require(conversionSelector)
+        #expect(!selectorByWidth.values.contains(conversion))
     }
 
     @Test func testCallLowererLowersClassNameMemberValuesAsDirectSymbolRefs() {

@@ -313,27 +313,21 @@ extension DataFlowSemaPhase {
             resolvedITableSlots[interfaceSymbol] = entry.slot
         }
 
+        // The preflight bounds every declared value, slot and entry count
+        // to 0...maximumImportedNominalLayoutValue (1,000,000). Resolution
+        // can only drop or coalesce those entries; each resulting dimension
+        // is nonnegative and at most 1,000,002 including the object header.
         let objectHeaderWords = 2
-        let (maxFieldOffsetSize, fieldOffsetOverflow) =
-            (resolvedFieldOffsets.values.max() ?? (objectHeaderWords - 1)).addingReportingOverflow(1)
+        let maxFieldOffsetSize = (resolvedFieldOffsets.values.max() ?? (objectHeaderWords - 1)) + 1
         let instanceFieldCount = max(record.declaredFieldCount ?? 0, resolvedFieldOffsets.count)
-        let (headerAndFields, fieldCountOverflow) = objectHeaderWords.addingReportingOverflow(instanceFieldCount)
-        let (maxVTableSize, vtableSlotOverflow) = (resolvedVTableSlots.values.max() ?? -1).addingReportingOverflow(1)
-        let (maxITableSize, itableSlotOverflow) = (resolvedITableSlots.values.max() ?? -1).addingReportingOverflow(1)
-        guard !fieldOffsetOverflow, !fieldCountOverflow, !vtableSlotOverflow, !itableSlotOverflow else {
-            diagnoseInvalidImportedLayout(
-                diagnostics: diagnostics,
-                metadataPath: metadataPath,
-                symbol: symbol
-            )
-            return
-        }
+        let headerAndFields = objectHeaderWords + instanceFieldCount
+        let maxVTableSize = (resolvedVTableSlots.values.max() ?? -1) + 1
+        let maxITableSize = (resolvedITableSlots.values.max() ?? -1) + 1
         let instanceSizeWords = max(
             record.declaredInstanceSizeWords ?? 0,
             max(headerAndFields, maxFieldOffsetSize)
         )
         if let declaredVTableSize = record.declaredVtableSize,
-           declaredVTableSize >= 0,
            declaredVTableSize < maxVTableSize
         {
             diagnostics.warning(
@@ -343,7 +337,6 @@ extension DataFlowSemaPhase {
             )
         }
         if let declaredITableSize = record.declaredItableSize,
-           declaredITableSize >= 0,
            declaredITableSize < maxITableSize
         {
             diagnostics.warning(
@@ -361,13 +354,13 @@ extension DataFlowSemaPhase {
         symbols.setNominalLayout(
             NominalLayout(
                 objectHeaderWords: objectHeaderWords,
-                instanceFieldCount: max(0, instanceFieldCount),
-                instanceSizeWords: max(0, instanceSizeWords),
+                instanceFieldCount: instanceFieldCount,
+                instanceSizeWords: instanceSizeWords,
                 fieldOffsets: resolvedFieldOffsets,
                 vtableSlots: resolvedVTableSlots,
                 itableSlots: resolvedITableSlots,
-                vtableSize: max(0, vtableSize),
-                itableSize: max(0, itableSize),
+                vtableSize: vtableSize,
+                itableSize: itableSize,
                 superClass: superClass
             ),
             for: symbol

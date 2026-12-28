@@ -151,6 +151,90 @@ struct CodeActionTests {
         #expect(unknown.isEmpty)
     }
 
+    @Test
+    func sourceBackedTokenPackingPreservesConstGapsAndOverrideSelection() throws {
+        let uri = "file:///tmp/LSPPackedEdits.kt"
+        let path = Analyzer.path(forURI: uri)
+        func actions(
+            source: String, tokens tokenSpecs: [(TokenKind, Range<Int>)],
+            code: String, diagnosticOffsets: Range<Int>
+        ) -> [LSPCodeAction] {
+            let sourceManager = SourceManager()
+            let fileID = sourceManager.addFile(path: path, contents: Data(source.utf8))
+            func range(_ offsets: Range<Int>) -> SourceRange {
+                SourceRange(
+                    start: SourceLocation(file: fileID, offset: offsets.lowerBound),
+                    end: SourceLocation(file: fileID, offset: offsets.upperBound)
+                )
+            }
+            let context = CompilationContext(
+                options: CompilerOptions(
+                    moduleName: "PackedEdits", inputs: [path], outputPath: "/dev/null",
+                    emit: .object, target: .hostDefault(), includeStdlib: false
+                ),
+                sourceManager: sourceManager, diagnostics: DiagnosticEngine(), interner: StringInterner()
+            )
+            let tokens = tokenSpecs.map { kind, offsets in
+                Token(kind: kind, range: range(offsets), leadingTrivia: [], trailingTrivia: [])
+            }
+            context.storeLexResults(allTokens: tokens, tokensByFile: [(fileID, tokens)])
+            let diagnostic = Diagnostic(
+                severity: .error, code: code, message: code,
+                primaryRange: range(diagnosticOffsets), secondaryRanges: [], codeActions: []
+            )
+            let analysis = Analyzer.Analysis(
+                uri: uri, path: path,
+                result: FrontendResult(context: context, diagnostics: [diagnostic]), fileID: fileID
+            )
+            let reported = DiagnosticsFeature.lspDiagnostics(for: analysis)[0]
+            return CodeActionFeature.codeActions(
+                for: analysis,
+                params: CodeActionParams(
+                    textDocument: TextDocumentIdentifier(uri: uri), range: reported.range,
+                    context: CodeActionContext(diagnostics: [reported], only: ["quickfix"])
+                )
+            )
+        }
+
+        for gap in ["", " ", "\t  ", "\n", "/* gap */", "\u{00A0}"] {
+            let start = 5 + gap.utf8.count
+            let source = "const\(gap)var x\n"
+            let result = actions(
+                source: source, tokens: [(.keyword(.const), 0 ..< 5), (.keyword(.var), start ..< (start + 3))],
+                code: "KSWIFTK-SEMA-0080", diagnosticOffsets: 0 ..< source.utf8.count
+            )
+            let edit = try #require(result.first?.edit?.changes?[uri]?.first)
+            #expect(result.count == 1)
+            #expect(edit.newText.isEmpty)
+            #expect(edit.range.start == LSPPosition(line: 0, character: 0))
+            let horizontal = gap.unicodeScalars.allSatisfy { $0 == " " || $0 == "\t" }
+            #expect(edit.range.end == LSPPosition(line: 0, character: horizontal ? 5 + gap.utf16.count : 5))
+        }
+
+        // An unmatched in-range const is not skipped in search of another.
+        #expect(actions(
+            source: "const fun const var",
+            tokens: [(.keyword(.const), 0 ..< 5), (.keyword(.fun), 6 ..< 9),
+                     (.keyword(.const), 10 ..< 15), (.keyword(.var), 16 ..< 19)],
+            code: "KSWIFTK-SEMA-0080", diagnosticOffsets: 0 ..< 19
+        ).isEmpty)
+        #expect(actions(
+            source: "const", tokens: [(.keyword(.const), 0 ..< 5)],
+            code: "KSWIFTK-SEMA-0080", diagnosticOffsets: 0 ..< 5
+        ).isEmpty)
+
+        let override = actions(
+            source: "val /* 😀 */ fun var",
+            tokens: [(.keyword(.val), 0 ..< 3), (.keyword(.fun), 15 ..< 18), (.keyword(.var), 19 ..< 22)],
+            code: "KSWIFTK-SEMA-OVERRIDE", diagnosticOffsets: 15 ..< 22
+        )
+        let insertion = try #require(override.first?.edit?.changes?[uri]?.first)
+        #expect(override.count == 1)
+        #expect(insertion.newText == "override ")
+        #expect(insertion.range.start == LSPPosition(line: 0, character: 13))
+        #expect(insertion.range.start == insertion.range.end)
+    }
+
     private func makeServer(
         uri: String,
         source: String
@@ -319,6 +403,58 @@ struct CodeActionFilteringTests {
         for request in invalid {
             #expect(fixture.titles(at: request, only: ["quickfix"]).isEmpty)
         }
+    }
+
+    @Test
+    func emptySourceActionsAndInvalidRangesDoNotSuppressValidExplicitEdits() throws {
+        let fixture = Fixture()
+        let original = try #require(fixture.analysis.diagnostics.first)
+        let range = try #require(original.primaryRange)
+        let explicit = DiagnosticCodeAction(
+            title: "Keep explicit edit", kind: "quickfix",
+            edits: [DiagnosticTextEdit(range: range, newText: "replacement")]
+        )
+        let empty = DiagnosticCodeAction(title: "No edits", kind: "quickfix", edits: [])
+        func diagnostic(_ code: String, _ actions: [DiagnosticCodeAction]) -> Diagnostic {
+            Diagnostic(
+                severity: .warning, code: code, message: code,
+                primaryRange: range, secondaryRanges: [], codeActions: actions
+            )
+        }
+        // The synthetic context has no tokens. Both source-backed edit routes
+        // must produce no action, but valid explicit edits take precedence.
+        let analysis = Analyzer.Analysis(
+            uri: fixture.analysis.uri, path: fixture.analysis.path,
+            result: FrontendResult(context: fixture.analysis.context, diagnostics: [
+                diagnostic("Unknown", []),
+                diagnostic("Unknown-empty", [empty]),
+                diagnostic("KSWIFTK-SEMA-OVERRIDE", []),
+                diagnostic("KSWIFTK-SEMA-0080", []),
+                diagnostic("KSWIFTK-SEMA-OVERRIDE", [empty, explicit]),
+            ]),
+            fileID: fixture.analysis.fileID
+        )
+        let reported = try #require(DiagnosticsFeature.lspDiagnostics(for: analysis).first)
+        func actions(_ request: LSPRange) -> [LSPCodeAction] {
+            CodeActionFeature.codeActions(
+                for: analysis,
+                params: CodeActionParams(
+                    textDocument: TextDocumentIdentifier(uri: analysis.uri), range: request,
+                    context: CodeActionContext(diagnostics: [], only: ["quickfix"])
+                )
+            )
+        }
+
+        let point = LSPRange(start: reported.range.start, end: reported.range.start)
+        let valid = actions(point)
+        #expect(valid.map(\.title) == ["Keep explicit edit"])
+        #expect(valid.first?.edit?.changes?[analysis.uri]?.first?.newText == "replacement")
+        #expect(actions(LSPRange(
+            start: LSPPosition(line: -1, character: 0), end: reported.range.end
+        )).isEmpty)
+        #expect(actions(LSPRange(
+            start: reported.range.end, end: reported.range.start
+        )).isEmpty)
     }
 
     private struct Fixture {

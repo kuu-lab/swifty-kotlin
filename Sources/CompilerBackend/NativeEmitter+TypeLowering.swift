@@ -45,11 +45,7 @@ extension NativeEmitter {
         else {
             return defaultType
         }
-        let isStringStruct = if case .stringStruct = typeSystem.kind(of: type) {
-            true
-        } else {
-            false
-        }
+        let isStringStruct = isStringAggregateType(type, typeSystem: typeSystem, hasStringLowering: true)
         return switch LeanPhysicalTypeLowering.authoritativeRepr(isStringStruct: isStringStruct) {
         case .stringStructAggregate:
             lowering.stringStructType
@@ -70,11 +66,7 @@ extension NativeEmitter {
         else {
             return bindings.constInt(int64Type, value: 0)
         }
-        let isStringStruct = if case .stringStruct = typeSystem.kind(of: type) {
-            true
-        } else {
-            false
-        }
+        let isStringStruct = isStringAggregateType(type, typeSystem: typeSystem, hasStringLowering: true)
         if LeanPhysicalTypeLowering.usesIntegerZero(isStringStruct: isStringStruct) {
             return bindings.constInt(int64Type, value: 0)
         }

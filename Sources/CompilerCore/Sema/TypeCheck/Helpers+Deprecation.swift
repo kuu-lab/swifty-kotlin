@@ -252,20 +252,7 @@ extension TypeCheckHelpers {
         _ arguments: [String],
         stringValue: (String) -> String
     ) -> DeprecatedArguments {
-        var namedArgs: [String: String] = [:]
-        var positionalArgs: [String] = []
-
-        for raw in arguments {
-            let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !trimmed.isEmpty else {
-                continue
-            }
-            if let (name, value) = splitNamedArgument(trimmed) {
-                namedArgs[name.lowercased()] = value
-            } else {
-                positionalArgs.append(trimmed)
-            }
-        }
+        let (namedArgs, positionalArgs) = partitionAnnotationArguments(arguments)
 
         let messageCandidate = namedArgs["message"] ?? positionalArgs.first
         let message = messageCandidate.map(stringValue) ?? ""
@@ -290,30 +277,10 @@ extension TypeCheckHelpers {
         _ arguments: [String],
         stringValue: (String) -> String
     ) -> DeprecatedSinceKotlinArguments {
-        var namedArgs: [String: String] = [:]
-        var positionalArgs: [String] = []
-
-        for raw in arguments {
-            let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !trimmed.isEmpty else {
-                continue
-            }
-            if let (name, value) = splitNamedArgument(trimmed) {
-                namedArgs[name.lowercased()] = value
-            } else {
-                positionalArgs.append(trimmed)
-            }
-        }
+        let (namedArgs, positionalArgs) = partitionAnnotationArguments(arguments)
 
         func parseVersion(_ raw: String?) -> KotlinCompilerVersion? {
-            guard let raw else {
-                return nil
-            }
-            let normalized = stringValue(raw)
-            guard !normalized.isEmpty else {
-                return nil
-            }
-            return KotlinCompilerVersion(rawValue: normalized)
+            raw.flatMap { KotlinCompilerVersion(rawValue: stringValue($0)) }
         }
 
         func positional(_ index: Int) -> String? {
@@ -331,20 +298,7 @@ extension TypeCheckHelpers {
         _ arguments: [String],
         stringValue: (String) -> String
     ) -> KotlinCompilerVersion? {
-        var namedArgs: [String: String] = [:]
-        var positionalArgs: [String] = []
-
-        for raw in arguments {
-            let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !trimmed.isEmpty else {
-                continue
-            }
-            if let (name, value) = splitNamedArgument(trimmed) {
-                namedArgs[name.lowercased()] = value
-            } else {
-                positionalArgs.append(trimmed)
-            }
-        }
+        let (namedArgs, positionalArgs) = partitionAnnotationArguments(arguments)
 
         guard let raw = namedArgs["version"] ?? positionalArgs.first else {
             return nil
@@ -385,6 +339,24 @@ extension TypeCheckHelpers {
         case 3: .hidden
         default: nil
         }
+    }
+
+    private func partitionAnnotationArguments(
+        _ arguments: [String],
+        alreadyTrimmed: Bool = false
+    ) -> (named: [String: String], positional: [String]) {
+        var namedArgs: [String: String] = [:]
+        var positionalArgs: [String] = []
+        for raw in arguments {
+            let argument = alreadyTrimmed ? raw : raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !argument.isEmpty else { continue }
+            if let (name, value) = splitNamedArgument(argument) {
+                namedArgs[name.lowercased()] = value
+            } else {
+                positionalArgs.append(argument)
+            }
+        }
+        return (namedArgs, positionalArgs)
     }
 
     private func splitNamedArgument(_ argument: String) -> (String, String)? {
@@ -444,46 +416,37 @@ extension TypeCheckHelpers {
         let innerStart = trimmed.index(after: lParen)
         let inner = String(trimmed[innerStart..<rParen])
         let arguments = splitAnnotationArguments(inner)
-        var namedArgs: [String: String] = [:]
-        var positionalArgs: [String] = []
-        for argument in arguments {
-            if let (name, value) = splitNamedArgument(argument) {
-                namedArgs[name.lowercased()] = value
-            } else {
-                positionalArgs.append(argument)
-            }
-        }
+        let (namedArgs, positionalArgs) = partitionAnnotationArguments(arguments, alreadyTrimmed: true)
 
         let expressionCandidate = namedArgs["expression"] ?? positionalArgs.first
         let expression = expressionCandidate.map(stringValue) ?? ""
         return expression.isEmpty ? nil : expression
     }
 
-    private func splitAnnotationArguments(_ raw: String) -> [String] {
-        var arguments: [String] = []
-        var current = ""
-        var parenDepth = 0
-        var bracketDepth = 0
-        var braceDepth = 0
-        var inString = false
-        var stringDelimiter: Character?
-        var previousWasEscape = false
+    private struct AnnotationArgumentScanState {
+        private var parenDepth = 0
+        private var bracketDepth = 0
+        private var braceDepth = 0
+        private var inString = false
+        private var stringDelimiter: Character?
+        private var previousWasEscape = false
 
-        for character in raw {
-            current.append(character)
+        init() {}
+
+        /// Whether the character was entered outside a quoted string and the resulting nesting depth is zero.
+        mutating func consume(_ character: Character) -> Bool {
             if inString {
                 if character == "\\" && !previousWasEscape {
                     previousWasEscape = true
-                    continue
+                    return false
                 }
                 if character == stringDelimiter && !previousWasEscape {
                     inString = false
                     stringDelimiter = nil
                 }
                 previousWasEscape = false
-                continue
+                return false
             }
-
             switch character {
             case "\"", "'":
                 inString = true
@@ -501,15 +464,27 @@ extension TypeCheckHelpers {
                 braceDepth += 1
             case "}":
                 braceDepth = max(0, braceDepth - 1)
-            case "," where parenDepth == 0 && bracketDepth == 0 && braceDepth == 0:
+            default:
+                break
+            }
+            return parenDepth == 0 && bracketDepth == 0 && braceDepth == 0
+        }
+    }
+
+    private func splitAnnotationArguments(_ raw: String) -> [String] {
+        var arguments: [String] = []
+        var current = ""
+        var scanState = AnnotationArgumentScanState()
+
+        for character in raw {
+            current.append(character)
+            if scanState.consume(character), character == "," {
                 current.removeLast()
                 let trimmed = current.trimmingCharacters(in: .whitespacesAndNewlines)
                 if !trimmed.isEmpty {
                     arguments.append(trimmed)
                 }
                 current = ""
-            default:
-                break
             }
         }
 
@@ -521,54 +496,10 @@ extension TypeCheckHelpers {
     }
 
     private func firstTopLevelIndex(of character: Character, in raw: String) -> String.Index? {
-        var parenDepth = 0
-        var bracketDepth = 0
-        var braceDepth = 0
-        var inString = false
-        var stringDelimiter: Character?
-        var previousWasEscape = false
-
+        var scanState = AnnotationArgumentScanState()
         for index in raw.indices {
             let current = raw[index]
-            if inString {
-                if current == "\\" && !previousWasEscape {
-                    previousWasEscape = true
-                    continue
-                }
-                if current == stringDelimiter && !previousWasEscape {
-                    inString = false
-                    stringDelimiter = nil
-                }
-                previousWasEscape = false
-                continue
-            }
-
-            switch current {
-            case "\"", "'":
-                inString = true
-                stringDelimiter = current
-                previousWasEscape = false
-            case "(":
-                parenDepth += 1
-            case ")":
-                parenDepth = max(0, parenDepth - 1)
-            case "[":
-                bracketDepth += 1
-            case "]":
-                bracketDepth = max(0, bracketDepth - 1)
-            case "{":
-                braceDepth += 1
-            case "}":
-                braceDepth = max(0, braceDepth - 1)
-            default:
-                break
-            }
-
-            if current == character,
-               parenDepth == 0,
-               bracketDepth == 0,
-               braceDepth == 0
-            {
+            if scanState.consume(current), current == character {
                 return index
             }
         }
@@ -688,13 +619,13 @@ func isHiddenByDeprecationOrVersionAnnotation(
 
     if let sinceKotlin = annotations.first(where: {
         KnownCompilerAnnotation.sinceKotlin.matches($0.annotationFQName)
-    }), let version = parseMetadataVersionArgument(sinceKotlin.arguments, parameterName: "version"),
+    }), let version = parseMetadataVersionArgument(sinceKotlin.arguments),
        version > kotlinApiVersion
     {
         return true
     }
 
-    guard annotations.contains(where: {
+    guard let annotation = annotations.first(where: {
         KnownCompilerAnnotation.deprecated.matches($0.annotationFQName)
     }) else {
         return false
@@ -702,40 +633,35 @@ func isHiddenByDeprecationOrVersionAnnotation(
 
     if let since = annotations.first(where: {
         KnownCompilerAnnotation.deprecatedSinceKotlin.matches($0.annotationFQName)
+    }), containsMetadataDeprecationArgument(since.arguments, named: "hiddenSince", matching: { value in
+        guard let parsed = parseMetadataVersion(value) else { return false }
+        return parsed <= kotlinApiVersion
     }) {
-        for (index, argument) in since.arguments.enumerated() {
-            let pieces = argument.split(separator: "=", maxSplits: 1).map(String.init)
-            let value: String
-            if pieces.count == 2 {
-                guard pieces[0].trimmingCharacters(in: .whitespacesAndNewlines) == "hiddenSince" else { continue }
-                value = pieces[1]
-            } else {
-                guard index == 2 else { continue }
-                value = argument
-            }
-            if let parsed = parseMetadataVersion(value), parsed <= kotlinApiVersion {
-                return true
-            }
-        }
+        return true
     }
-    guard let annotation = annotations.first(where: {
-        KnownCompilerAnnotation.deprecated.matches($0.annotationFQName)
-    }) else {
-        return false
+    return containsMetadataDeprecationArgument(annotation.arguments, named: "level") { value in
+        let level = value.trimmingCharacters(in: .whitespacesAndNewlines)
+            .split(separator: ".").last.map(String.init)
+        return level == "HIDDEN"
     }
-    for (index, argument) in annotation.arguments.enumerated() {
+}
+
+private func containsMetadataDeprecationArgument(
+    _ arguments: [String],
+    named name: String,
+    matching predicate: (String) -> Bool
+) -> Bool {
+    for (index, argument) in arguments.enumerated() {
         let pieces = argument.split(separator: "=", maxSplits: 1).map(String.init)
         let value: String
         if pieces.count == 2 {
-            guard pieces[0].trimmingCharacters(in: .whitespacesAndNewlines) == "level" else { continue }
+            guard pieces[0].trimmingCharacters(in: .whitespacesAndNewlines) == name else { continue }
             value = pieces[1]
         } else {
             guard index == 2 else { continue }
             value = argument
         }
-        let level = value.trimmingCharacters(in: .whitespacesAndNewlines)
-            .split(separator: ".").last.map(String.init)
-        if level == "HIDDEN" { return true }
+        if predicate(value) { return true }
     }
     return false
 }
@@ -762,23 +688,16 @@ func isLowPriorityInOverloadResolution(_ symbol: SymbolID, symbols: SymbolTable)
     }
 }
 
-private func parseMetadataVersionArgument(
-    _ arguments: [String],
-    parameterName: String
-) -> KotlinCompilerVersion? {
-    var positionalIndex = 0
+private func parseMetadataVersionArgument(_ arguments: [String]) -> KotlinCompilerVersion? {
     for argument in arguments {
         let pieces = argument.split(separator: "=", maxSplits: 1).map(String.init)
         if pieces.count == 2 {
-            guard pieces[0].trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == parameterName.lowercased() else {
+            guard pieces[0].trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "version" else {
                 continue
             }
             return parseMetadataVersion(pieces[1])
         }
-        if positionalIndex == 0 {
-            return parseMetadataVersion(argument)
-        }
-        positionalIndex += 1
+        return parseMetadataVersion(argument)
     }
     return nil
 }

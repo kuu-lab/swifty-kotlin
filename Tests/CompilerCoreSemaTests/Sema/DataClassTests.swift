@@ -490,6 +490,11 @@ struct DataClassUserHashCodeOverrideTests {
         let source = """
         data class OnlyHash(val a: Int) { override fun hashCode() = a * 7 }
         data class Typed(val a: Int) { override fun hashCode(): Int = 1 }
+        open class FinalBase { final override fun hashCode(): Int = 7 }
+        data class FinalHash(val a: Int) : FinalBase()
+        open class OpenBase { override fun hashCode(): Int = 8 }
+        open class OpenMid : OpenBase() { override fun hashCode(): Int = 9 }
+        data class OpenHash(val a: Int) : OpenMid()
         fun main() { println(OnlyHash(3).hashCode()); println(Typed(3).hashCode()) }
         """
         let ctx = try semaContext(from: source, includeStdlib: true)
@@ -504,6 +509,13 @@ struct DataClassUserHashCodeOverrideTests {
             #expect(candidates.first?.flags.contains(.synthetic) == false)
             #expect(candidates.first?.flags.contains(.overrideMember) == true)
         }
+
+        for (owner, expectedCount) in [("FinalHash", 0), ("OpenHash", 1)] {
+            let fqName = [ctx.interner.intern(owner), ctx.interner.intern("hashCode")]
+            let synthetic = sema.symbols.lookupAll(fqName: fqName).compactMap { sema.symbols.symbol($0) }
+                .filter { $0.kind == .function && $0.flags.contains(.synthetic) }
+            #expect(synthetic.count == expectedCount, "\(owner): inherited hashCode finality")
+        }
     }
 
     @Test
@@ -512,10 +524,37 @@ struct DataClassUserHashCodeOverrideTests {
         let ctx = try semaContext(from: source, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError)
         let sema = try #require(ctx.sema)
-        let fqName = [ctx.interner.intern("Plain"), ctx.interner.intern("hashCode")]
-        let synthetic = sema.symbols.lookupAll(fqName: fqName).compactMap { sema.symbols.symbol($0) }
-            .filter { $0.kind == .function && $0.flags.contains(.synthetic) }
-        #expect(synthetic.count == 1)
+        let ownerName = ctx.interner.intern("Plain")
+        let owner = try #require(sema.symbols.lookup(fqName: [ownerName]))
+        let signatures: [(String, TypeID, [TypeID])] = [
+            ("hashCode", sema.types.intType, []),
+            ("toString", sema.types.stringType, []),
+            ("equals", sema.types.booleanType, [sema.types.nullableAnyType]),
+        ]
+        for (name, returnType, parameterTypes) in signatures {
+            let fqName = [ownerName, ctx.interner.intern(name)]
+            let synthetic = sema.symbols.lookupAll(fqName: fqName).compactMap { sema.symbols.symbol($0) }
+                .filter { $0.kind == .function && $0.flags.contains(.synthetic) }
+            #expect(synthetic.count == 1)
+            let member = try #require(synthetic.first)
+            let signature = try #require(sema.symbols.functionSignature(for: member.id))
+            #expect(sema.symbols.parentSymbol(for: member.id) == owner)
+            #expect(signature.returnType == returnType)
+            #expect(signature.parameterTypes == parameterTypes)
+            #expect(signature.valueParameterSymbols.count == parameterTypes.count)
+            #expect(signature.valueParameterHasDefaultValues == Array(repeating: false, count: parameterTypes.count))
+            #expect(signature.valueParameterIsVararg == Array(repeating: false, count: parameterTypes.count))
+            #expect(signature.typeParameterSymbols.isEmpty)
+            #expect(signature.classTypeParameterCount == 0)
+            if name == "equals" {
+                let other = try #require(signature.valueParameterSymbols.first)
+                let parameter = try #require(sema.symbols.symbol(other))
+                #expect(parameter.name == ctx.interner.intern("other"))
+                #expect(parameter.kind == .valueParameter)
+                #expect(parameter.visibility == .private)
+                #expect(parameter.fqName == fqName + [parameter.name])
+            }
+        }
     }
 }
 #endif

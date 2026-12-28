@@ -15,6 +15,41 @@ import Foundation
         """, expecting: [.error("KSWIFTK-SEMA-0470")], includeStdlib: false)
     }
 
+    @Test func memberLookupPreservesReadTypeAndOptionalWriteSymbol() throws {
+        let fixture = Fixture()
+        let setup = fixture.setup
+        let integer = fixture.types.intType
+        let receiver = fixture.types.make(.classType(ClassType(
+            classSymbol: fixture.owner, args: [.invariant(integer), .invariant(integer)]
+        )))
+        let readOnlyName = setup.interner.intern("value")
+        let writableName = setup.interner.intern("writable")
+        let writable = setup.symbols.define(
+            kind: .property, name: writableName,
+            fqName: [setup.interner.intern("Box"), writableName],
+            declSite: nil, visibility: .public, flags: [.mutable]
+        )
+        setup.symbols.setParentSymbol(fixture.owner, for: writable)
+        setup.symbols.setPropertyType(integer, for: fixture.property)
+        setup.symbols.setPropertyType(integer, for: writable)
+        let helpers = TypeCheckHelpers()
+        let readOnly = try #require(helpers.lookupMemberPropertyForWrite(
+            named: readOnlyName, receiverType: receiver, sema: setup.sema
+        ))
+        #expect(readOnly.symbol == fixture.property)
+        #expect(readOnly.type == integer)
+        #expect(readOnly.writeSymbol == nil)
+        let readWrite = try #require(helpers.lookupMemberPropertyForWrite(
+            named: writableName, receiverType: receiver, sema: setup.sema
+        ))
+        #expect(readWrite.symbol == writable)
+        #expect(readWrite.type == integer)
+        #expect(readWrite.writeSymbol == writable)
+        #expect(helpers.lookupMemberPropertyForWrite(
+            named: setup.interner.intern("missing"), receiverType: receiver, sema: setup.sema
+        ) == nil)
+    }
+
     @Test func functionInputsFlipTheBoundAndKeepNullability() {
         let fixture = Fixture()
         let types = fixture.types

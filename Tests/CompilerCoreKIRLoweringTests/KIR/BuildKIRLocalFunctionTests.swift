@@ -293,6 +293,60 @@ extension BuildKIRRegressionTests {
 }
 
 extension BuildKIRRegressionTests {
+    @Test(arguments: [0, 1, 2, 3, 4, 5, 6, 7], [false, true])
+    func inlineCallableMaterializationPreservesOnlyPermittedRawEntries(mode: Int, allowsRaw: Bool) throws {
+        let fixture = makeKIRDirectLoweringFixture()
+        let imported = (mode & 1) != 0
+        let suspending = (mode & 2) != 0
+        let inlineOnly = (mode & 4) != 0
+        let functionType = fixture.types.make(.functionType(FunctionType(
+            params: [], returnType: fixture.types.intType, isSuspend: suspending
+        )))
+        let callback = defineSemanticSymbol(in: fixture, kind: .function, fqName: ["callback"])
+        let consumer = defineSemanticSymbol(in: fixture, kind: .function, fqName: ["consumer"],
+                                            flags: imported ? [.inlineFunction, .importedLibrary] : [.inlineFunction])
+        fixture.symbols.setFunctionSignature(FunctionSignature(
+            parameterTypes: [functionType], returnType: fixture.types.intType,
+            valueParameterAllowsNonLocalReturn: [allowsRaw]
+        ), for: consumer)
+        if imported {
+            fixture.sema.importedInlineFunctions.markPendingBody(for: consumer)
+        }
+
+        let captured = fixture.kirArena.appendExpr(.intLiteral(7), type: fixture.types.intType)
+        let closureParameter = KIRParameter(symbol: fixture.driver.ctx.allocateSyntheticGeneratedSymbol(),
+                                            type: fixture.types.intType)
+        let name = fixture.interner.intern("callback")
+        _ = fixture.kirArena.appendDecl(.function(KIRFunction(
+            symbol: callback, name: name, params: [closureParameter], returnType: fixture.types.intType,
+            body: [.beginBlock, .returnValue(captured), .endBlock],
+            isSuspend: suspending, isInline: false, isInlineOnly: inlineOnly
+        )))
+        let raw = fixture.kirArena.appendExpr(.symbolRef(callback), type: functionType)
+        fixture.driver.ctx.registerCallableValue(raw, symbol: callback, callee: name,
+                                                 captureArguments: [captured], hasClosureParam: true)
+        let expr = appendTypedExpr(.nameRef(name, makeRange()), type: functionType, fixture: fixture)
+
+        var arguments = [raw]
+        var instructions: [KIRInstruction] = []
+        fixture.driver.callLowerer.materializeSourceBackedFunctionValueArguments(
+            chosenCallee: consumer, sourceArgExprs: [expr], sema: fixture.sema,
+            arena: fixture.kirArena, interner: fixture.interner, instructions: &instructions, arguments: &arguments
+        )
+        let value = try #require(arguments.first)
+        if allowsRaw || inlineOnly {
+            #expect(value == raw)
+            #expect(instructions.isEmpty)
+        } else {
+            #expect(value != raw)
+            let info = try #require(fixture.driver.ctx.callableValueInfo(for: value))
+            #expect(info.isFunctionValueBox)
+            #expect(info.captureArguments == [captured])
+            #expect(kirCalls(in: instructions).contains { $0.result == value })
+        }
+        #expect(fixture.driver.ctx.callableValueInfo(for: raw)?.captureArguments == [captured])
+    }
+
     @Test
     func inlineMemberArgumentsPreserveNonLocalAndLabeledReturns() throws {
         let context = try kirContext(from: """

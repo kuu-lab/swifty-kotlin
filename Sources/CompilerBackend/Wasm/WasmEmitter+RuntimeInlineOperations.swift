@@ -61,7 +61,7 @@ extension WasmRuntimeHelpers {
             return
         }
         if floatBinaryOpcodes[name] != nil || floatRemOps.contains(name) {
-            emitFloatArithmetic(name: name, code: &code, scratch: emission.scratchLocal)
+            emitFloatArithmetic(name: name, code: &code, ctx: ctx, scratch: emission.scratchLocal)
             return
         }
         if let conversion = parseConversion(name), !isEmittedHelperName(name) {
@@ -227,6 +227,7 @@ extension WasmRuntimeHelpers {
     private static func emitFloatArithmetic(
         name: String,
         code: inout WasmCode,
+        ctx: WasmModuleContext,
         scratch: Int
     ) {
         let isFloat = name.hasPrefix("kk_op_f")
@@ -235,17 +236,9 @@ extension WasmRuntimeHelpers {
             // operand can be reinterpreted in turn (reinterpret only touches
             // the stack top).
             code.localSet(scratch)
-            if isFloat {
-                code.op(WasmOpcode.i32WrapI64)
-                code.op(WasmOpcode.f32ReinterpretI32)
-                code.localGet(scratch)
-                code.op(WasmOpcode.i32WrapI64)
-                code.op(WasmOpcode.f32ReinterpretI32)
-            } else {
-                code.op(WasmOpcode.f64ReinterpretI64)
-                code.localGet(scratch)
-                code.op(WasmOpcode.f64ReinterpretI64)
-            }
+            code.bitsToFloatingPoint(isFloat: isFloat)
+            code.localGet(scratch)
+            code.bitsToFloatingPoint(isFloat: isFloat)
             code.op(op)
             if op == WasmOpcode.f64Eq || op == WasmOpcode.f64Ne ||
                op == WasmOpcode.f64Lt || op == WasmOpcode.f64Le ||
@@ -255,11 +248,8 @@ extension WasmRuntimeHelpers {
                op == WasmOpcode.f32Gt || op == WasmOpcode.f32Ge
             {
                 code.i64ExtendFromComparison()
-            } else if isFloat {
-                code.op(WasmOpcode.i32ReinterpretF32)
-                code.op(WasmOpcode.i64ExtendI32U)
             } else {
-                code.op(WasmOpcode.i64ReinterpretF64)
+                code.floatingPointToBits(isFloat: isFloat)
             }
             return
         }
@@ -267,27 +257,44 @@ extension WasmRuntimeHelpers {
         let aL = scratch, bL = scratch + 1, rL = scratch + 2
         code.localSet(bL)
         code.localSet(aL)
+        if !floorMod {
+            // The exact binary reduction avoids a rounded or overflowing quotient.
+            // Float inputs and their truncating remainder are exactly representable
+            // in f64; demote only after the helper returns, preserving signed zero.
+            for local in [aL, bL] {
+                code.localGet(local)
+                if isFloat {
+                    code.op(WasmOpcode.i32WrapI64)
+                    code.op(WasmOpcode.f32ReinterpretI32)
+                    code.op(WasmOpcode.f64PromoteF32)
+                    code.op(WasmOpcode.i64ReinterpretF64)
+                }
+            }
+            emitHelperCall(&code, ctx: ctx, "$__kk_wasm_trunc_remainder", 2)
+            if isFloat {
+                code.op(WasmOpcode.f64ReinterpretI64)
+                code.op(WasmOpcode.f32DemoteF64)
+                code.op(WasmOpcode.i32ReinterpretF32)
+                code.op(WasmOpcode.i64ExtendI32U)
+            }
+            return
+        }
         code.localGet(aL)
-        if isFloat { code.op(WasmOpcode.i32WrapI64); code.op(WasmOpcode.f32ReinterpretI32) }
-        else { code.op(WasmOpcode.f64ReinterpretI64) }
+        code.bitsToFloatingPoint(isFloat: isFloat)
         code.localGet(aL)
-        if isFloat { code.op(WasmOpcode.i32WrapI64); code.op(WasmOpcode.f32ReinterpretI32) }
-        else { code.op(WasmOpcode.f64ReinterpretI64) }
+        code.bitsToFloatingPoint(isFloat: isFloat)
         code.localGet(bL)
-        if isFloat { code.op(WasmOpcode.i32WrapI64); code.op(WasmOpcode.f32ReinterpretI32) }
-        else { code.op(WasmOpcode.f64ReinterpretI64) }
+        code.bitsToFloatingPoint(isFloat: isFloat)
         code.op(isFloat ? WasmOpcode.f32Div : WasmOpcode.f64Div)
         code.op(floorMod
             ? (isFloat ? WasmOpcode.f32Floor : WasmOpcode.f64Floor)
             : (isFloat ? WasmOpcode.f32Trunc : WasmOpcode.f64Trunc))
         code.localGet(bL)
-        if isFloat { code.op(WasmOpcode.i32WrapI64); code.op(WasmOpcode.f32ReinterpretI32) }
-        else { code.op(WasmOpcode.f64ReinterpretI64) }
+        code.bitsToFloatingPoint(isFloat: isFloat)
         code.op(isFloat ? WasmOpcode.f32Mul : WasmOpcode.f64Mul)
         code.op(isFloat ? WasmOpcode.f32Sub : WasmOpcode.f64Sub)
         if floorMod {
-            code.op(isFloat ? WasmOpcode.i32ReinterpretF32 : WasmOpcode.i64ReinterpretF64)
-            if isFloat { code.op(WasmOpcode.i64ExtendI32U) }
+            code.floatingPointToBits(isFloat: isFloat)
             code.localSet(rL)
             code.localGet(rL)
             code.i64Const(0x7FFF_FFFF_FFFF_FFFF)
@@ -295,28 +302,16 @@ extension WasmRuntimeHelpers {
             code.op(WasmOpcode.i64Eqz)
             code.openIf(result: .i64)
             code.i64Const(0)
-            if isFloat {
-                code.op(WasmOpcode.i32WrapI64)
-                code.op(WasmOpcode.f32ReinterpretI32)
-                code.localGet(bL)
-                code.op(WasmOpcode.i32WrapI64)
-                code.op(WasmOpcode.f32ReinterpretI32)
-                code.op(WasmOpcode.f32Copysign)
-                code.op(WasmOpcode.i32ReinterpretF32)
-                code.op(WasmOpcode.i64ExtendI32U)
-            } else {
-                code.op(WasmOpcode.f64ReinterpretI64)
-                code.localGet(bL)
-                code.op(WasmOpcode.f64ReinterpretI64)
-                code.op(WasmOpcode.f64Copysign)
-                code.op(WasmOpcode.i64ReinterpretF64)
-            }
+            code.bitsToFloatingPoint(isFloat: isFloat)
+            code.localGet(bL)
+            code.bitsToFloatingPoint(isFloat: isFloat)
+            code.op(isFloat ? WasmOpcode.f32Copysign : WasmOpcode.f64Copysign)
+            code.floatingPointToBits(isFloat: isFloat)
             code.elseBranch()
             code.localGet(rL)
             code.end()
         } else {
-            code.op(isFloat ? WasmOpcode.i32ReinterpretF32 : WasmOpcode.i64ReinterpretF64)
-            if isFloat { code.op(WasmOpcode.i64ExtendI32U) }
+            code.floatingPointToBits(isFloat: isFloat)
         }
     }
 
@@ -377,18 +372,31 @@ extension WasmRuntimeHelpers {
         code.localGet(rhs)
         code.op(WasmOpcode.i64Eqz)
         code.openIf(result: .i64)
-        if opcode == WasmOpcode.i64DivU || opcode == WasmOpcode.i64RemU {
-            emitLiteralString(&code, ctx: ctx, "/ by zero")
-            emitHelperCall(&code, ctx: ctx, "__kk_arithmetic_exception_new_message", 1)
-        } else {
-            code.i64Const(1)
-        }
+        emitLiteralString(&code, ctx: ctx, "/ by zero")
+        emitHelperCall(&code, ctx: ctx, "__kk_arithmetic_exception_new_message", 1)
         code.globalSet(ctx.thrownGlobal)
         code.i64Const(0)
         code.elseBranch()
+        // Wasm i64.div_s traps on MIN_VALUE / -1, but Kotlin wraps to MIN_VALUE.
+        // Remainder and unsigned division cannot overflow on this pair.
+        if opcode == WasmOpcode.i64DivS {
+            code.localGet(lhs)
+            code.i64Const(Int64.min)
+            code.op(WasmOpcode.i64Eq)
+            code.localGet(rhs)
+            code.i64Const(-1)
+            code.op(WasmOpcode.i64Eq)
+            code.op(WasmOpcode.i32And)
+            code.openIf(result: .i64)
+            code.localGet(lhs)
+            code.elseBranch()
+        }
         code.localGet(lhs)
         code.localGet(rhs)
         code.op(opcode)
+        if opcode == WasmOpcode.i64DivS {
+            code.end()
+        }
         code.end()
     }
 }

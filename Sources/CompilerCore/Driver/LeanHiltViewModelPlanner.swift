@@ -58,60 +58,12 @@ enum LeanHiltViewModelPlanner {
         let defaultMaskWord: UInt64
     }
 
-    private static func appendU64(_ bytes: inout [UInt8], _ value: UInt64) {
-        for shift in stride(from: 0, through: 56, by: 8) {
-            bytes.append(UInt8(truncatingIfNeeded: value >> UInt64(shift)))
-        }
-    }
-
-    private static func appendString(_ bytes: inout [UInt8], _ string: String) {
-        let stringBytes = [UInt8](string.utf8)
-        appendU64(&bytes, UInt64(stringBytes.count))
-        bytes.append(contentsOf: stringBytes)
-    }
-
-    private static func appendMethod(_ bytes: inout [UInt8], _ method: JVMForeignMethod) {
-        appendString(&bytes, method.name)
-        appendString(&bytes, method.descriptor)
-        var flags: UInt64 = 0
-        if method.isStatic { flags |= 1 }
-        if method.isProtected { flags |= 2 }
-        if method.isPackagePrivate { flags |= 4 }
-        appendU64(&bytes, flags)
-    }
-
-    private static func facadeStatus(_ info: JVMClassInfo?) -> UInt64 {
-        guard let info else { return 0 }
-        guard let fileFacade = info.isKotlinFileFacade else { return 1 }
-        return fileFacade ? 3 : 2
-    }
-
-    private static func appendClassInput(
-        _ bytes: inout [UInt8],
-        expectedOwner: String,
-        info: JVMClassInfo?
-    ) {
-        appendU64(&bytes, info == nil ? 0 : 1)
-        appendU64(&bytes, facadeStatus(info))
-        appendString(&bytes, info?.name ?? expectedOwner)
-        let methods = info?.methods ?? []
-        appendU64(&bytes, UInt64(methods.count))
-        for method in methods {
-            appendMethod(&bytes, method)
-        }
-    }
-
-    private static func decodeIndex(_ plusOne: UInt64) -> Int? {
-        guard plusOne != 0, plusOne <= UInt64(Int.max) else { return nil }
-        return Int(plusOne) - 1
-    }
-
     static func classifyReified(owner: String, name: String, descriptor: String) -> Version {
         var bytes: [UInt8] = []
-        appendU64(&bytes, 1)
-        appendString(&bytes, owner)
-        appendString(&bytes, name)
-        appendString(&bytes, descriptor)
+        JVMClasspathScanEncoding.appendU64(&bytes, 1)
+        JVMClasspathScanEncoding.appendString(&bytes, owner)
+        JVMClasspathScanEncoding.appendString(&bytes, name)
+        JVMClasspathScanEncoding.appendString(&bytes, descriptor)
         let result = requireLeanResult(LeanParser.runScan(HiltViewModelMethodIdentityInput(bytes: bytes)))
         precondition(result.wellFormed == 1, "Lean rejected a well-formed Hilt method identity scan")
         guard let version = Version(rawValue: result.version) else {
@@ -127,11 +79,11 @@ enum LeanHiltViewModelPlanner {
         viewModelFacade: JVMClassInfo?
     ) -> ClasspathPlan {
         var bytes: [UInt8] = []
-        appendU64(&bytes, 1)
-        appendU64(&bytes, hasComposeRuntime ? 1 : 0)
-        appendClassInput(&bytes, expectedOwner: JVMClasspathIndex.hiltFacade, info: hiltFacade)
-        appendClassInput(&bytes, expectedOwner: JVMClasspathIndex.localOwner, info: localOwner)
-        appendClassInput(&bytes, expectedOwner: JVMClasspathIndex.viewModelFacade, info: viewModelFacade)
+        JVMClasspathScanEncoding.appendU64(&bytes, 1)
+        JVMClasspathScanEncoding.appendU64(&bytes, hasComposeRuntime ? 1 : 0)
+        JVMClasspathScanEncoding.appendClassInput(&bytes, expectedOwner: JVMClasspathIndex.hiltFacade, info: hiltFacade)
+        JVMClasspathScanEncoding.appendClassInput(&bytes, expectedOwner: JVMClasspathIndex.localOwner, info: localOwner)
+        JVMClasspathScanEncoding.appendClassInput(&bytes, expectedOwner: JVMClasspathIndex.viewModelFacade, info: viewModelFacade)
         let result = requireLeanResult(LeanParser.runScan(HiltViewModelClasspathInput(bytes: bytes)))
         precondition(result.wellFormed == 1, "Lean rejected a well-formed Hilt classpath scan")
         guard let version = Version(rawValue: result.version),
@@ -143,10 +95,10 @@ enum LeanHiltViewModelPlanner {
             compatible: result.compatible != 0,
             version: version,
             rejection: rejection,
-            reifiedIndex: decodeIndex(result.reifiedPlusOne),
-            ownerIndex: decodeIndex(result.ownerPlusOne),
-            factoryIndex: decodeIndex(result.factoryPlusOne),
-            modelIndex: decodeIndex(result.modelPlusOne),
+            reifiedIndex: JVMClasspathScanEncoding.decodeIndex(result.reifiedPlusOne),
+            ownerIndex: JVMClasspathScanEncoding.decodeIndex(result.ownerPlusOne),
+            factoryIndex: JVMClasspathScanEncoding.decodeIndex(result.factoryPlusOne),
+            modelIndex: JVMClasspathScanEncoding.decodeIndex(result.modelPlusOne),
             observations: result.observations
         )
     }

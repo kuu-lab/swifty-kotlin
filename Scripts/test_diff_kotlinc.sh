@@ -15,12 +15,14 @@ printf '%s\n' '{"formatVersion":2,"moduleName":"KSwiftKStdlib","libraryKind":"st
 : > "$tmp/tools/lib/kotlin-stdlib.jar"
 : > "$tmp/tools/lib/kotlin-reflect.jar"
 printf 'Manifest-Version: 1.0\nMain-Class: HelloKt\n\n' > "$tmp/jar/META-INF/MANIFEST.MF"
-(cd "$tmp/jar" && zip -q "$tmp/mock.jar" META-INF/MANIFEST.MF)
+printf mock > "$tmp/jar/HelloKt.class" # mocked Java only; entry must exist
+(cd "$tmp/jar" && zip -q "$tmp/mock.jar" META-INF/MANIFEST.MF HelloKt.class)
 export MOCK_JAR="$tmp/mock.jar"
 
 cat > "$tmp/tools/bin/kotlinc" <<'MOCK'
 #!/usr/bin/env bash
 set -eu
+if [[ -n "${MOCK_COROUTINE_TRACE:-}" ]]; then printf "%s\n" "$0" >> "$MOCK_COROUTINE_TRACE"; fi
 if [[ -n "${MOCK_OVERLAP_DIR:-}" ]]; then
   : > "$MOCK_OVERLAP_DIR/reference"
   for ((i = 0; i < 100; i++)); do
@@ -39,6 +41,7 @@ MOCK
 cat > "$tmp/tools/bin/kswiftc" <<'MOCK'
 #!/usr/bin/env bash
 set -eu
+if [[ -n "${MOCK_COROUTINE_TRACE:-}" ]]; then printf "%s\n" "$0" >> "$MOCK_COROUTINE_TRACE"; fi
 if [[ -n "${MOCK_OVERLAP_DIR:-}" ]]; then
   : > "$MOCK_OVERLAP_DIR/candidate"
   for ((i = 0; i < 100; i++)); do
@@ -231,3 +234,76 @@ check 'parallel Native intentional exit' 0 "PASS $tmp/intentional.kt" "$tmp/inte
 check 'parallel Native XFAIL remains stdout-only' 0 "XFAIL $tmp/xfail.kt" "$tmp/xfail.kt" DIFF_PARALLEL_NATIVE_COMPILE=1 MOCK_REF_STDOUT=old MOCK_CANDIDATE_STDOUT=new
 check 'parallel option does not alter compile-fail rejection' 0 "PASS $tmp/compile_fail/invalid.kt" "$tmp/compile_fail/invalid.kt" DIFF_PARALLEL_NATIVE_COMPILE=1 MOCK_REF_COMPILE_EXIT=1 MOCK_CANDIDATE_COMPILE_EXIT=1
 check 'invalid parallel compile setting rejected' 1 'Invalid DIFF_PARALLEL_NATIVE_COMPILE' "$tmp/success.kt" DIFF_PARALLEL_NATIVE_COMPILE=2
+
+# Exercise real checksum output, not a mocked digest. Only the owned fixture
+# script's pin changes to the SHA-256 of the tiny existing test jar.
+mkdir -p "$tmp/coroutines-repo/Scripts"
+fixture_pin="$(python3 - "$scripts/diff_kotlinc.sh" "$tmp/coroutines-repo/Scripts/diff_kotlinc.sh" "$tmp/mock.jar" <<'PY'
+import hashlib
+from pathlib import Path
+import re
+import sys
+source, target, jar = map(Path, sys.argv[1:])
+digest = hashlib.sha256(jar.read_bytes()).hexdigest()
+text, count = re.subn(r'(?m)^COROUTINES_SHA256="[0-9a-f]{64}"$',
+                      'COROUTINES_SHA256="' + digest + '"', source.read_text())
+assert count == 1
+target.write_text(text)
+print(digest)
+PY
+)"
+printf 'import kotlinx.coroutines.*\nfun main() {}\n' > "$tmp/coroutines.kt"
+cp "$tmp/mock.jar" "$tmp/coro\\back.jar"
+cp "$tmp/mock.jar" "$tmp/"$'coro\nline.jar'
+cp "$tmp/mock.jar" "$tmp/bad-coro.jar"
+printf 'changed' >> "$tmp/bad-coro.jar"
+mkdir "$tmp/coro-directory"
+export MOCK_COROUTINE_TRACE="$tmp/coro-trace"
+
+coroutine_check() {
+  local runner_path="$1" jar="$2" wanted="$3" needle="$4" status=0
+  rm -f "$MOCK_COROUTINE_TRACE"
+  LC_ALL=C PATH="$runner_path" KOTLINC_COROUTINES_JAR="$jar" FIXTURE_PIN="$fixture_pin" \
+    bash "$tmp/coroutines-repo/Scripts/diff_kotlinc.sh" "$tmp/coroutines.kt" >"$tmp/coro-out" 2>&1 || status=$?
+  if [[ "$wanted" == nonzero ]]; then
+    [[ "$status" != 0 ]] || { cat "$tmp/coro-out" >&2; return 1; }
+  else
+    [[ "$status" == "$wanted" ]] || { cat "$tmp/coro-out" >&2; return 1; }
+  fi
+  if [[ -n "$needle" ]]; then grep -Fq "$needle" "$tmp/coro-out"; fi
+  if [[ "$wanted" == 0 ]]; then [[ -s "$MOCK_COROUTINE_TRACE" ]]; else [[ ! -e "$MOCK_COROUTINE_TRACE" ]]; fi
+}
+
+# Select either real checksum branch with a private PATH. No download or
+# installation is needed; stock macOS may only have shasum.
+for hash_tool in shasum sha256sum; do
+  real_hash="$(command -v "$hash_tool")" || continue
+  hash_bin="$tmp/hash-$hash_tool"
+  mkdir "$hash_bin"
+  for utility in bash dirname basename mkdir mktemp rm cp cat chmod grep awk sed \
+                 find sort cmp diff tr unzip zip head tail cut wc readlink realpath \
+                 timeout gtimeout python3 perl date stat; do
+    utility_path="$(command -v "$utility")" || continue
+    [[ "$utility_path" == /* ]] && ln -s "$utility_path" "$hash_bin/$utility"
+  done
+  ln -s "$real_hash" "$hash_bin/$hash_tool"
+  for jar in "$tmp/mock.jar" "$tmp/coro\\back.jar" "$tmp/"$'coro\nline.jar'; do
+    coroutine_check "$hash_bin" "$jar" 0 'Summary: total=1 failed=0 passed=1'
+  done
+  coroutine_check "$hash_bin" "$tmp/bad-coro.jar" 1 'Coroutines jar checksum mismatch:'
+  # On filesystems reporting a nonzero directory size, the existing -s
+  # gate reaches the checksum tool. Its read error must remain a failure.
+  if [[ -s "$tmp/coro-directory" ]]; then
+    coroutine_check "$hash_bin" "$tmp/coro-directory" nonzero ''
+  fi
+  # A checksum tool that fails must never supply an accepted digest via awk.
+  rm "$hash_bin/$hash_tool"
+  cat > "$hash_bin/$hash_tool" <<'HASHFAIL'
+#!/bin/sh
+printf '%s  -\n' "$FIXTURE_PIN"
+exit 7
+HASHFAIL
+  chmod +x "$hash_bin/$hash_tool"
+  coroutine_check "$hash_bin" "$tmp/mock.jar" 7 ''
+  printf 'PASS %s verifies exact coroutine bytes independent of escaped filenames and fails closed on checksum errors\n' "$hash_tool"
+done

@@ -42,22 +42,10 @@ extension NativeEmitter.FunctionEmissionContext {
         if appendThrownChannel {
             callParameterTypes.append(outThrownPointerType)
         }
-        guard let externalType = bindings.functionType(
-            returnType: int64Type,
-            parameters: callParameterTypes,
-            isVarArg: false
-        ) else {
-            return nil
-        }
-        let externalValue = internalFunctions.externalFunctionValue(
-            named: effectiveName, functionType: externalType, bindings: bindings, module: llvmModule
+        return declareExternalCacheMiss(
+            named: effectiveName, cacheKey: effectiveName,
+            parameterTypes: callParameterTypes, returnType: int64Type
         )
-        guard let externalValue else {
-            return nil
-        }
-        let declared = NativeEmitter.LLVMFunction(value: externalValue, type: externalType)
-        externalFunctions[effectiveName] = declared
-        return declared
     }
 
     func declareExternalFunction(
@@ -69,6 +57,17 @@ extension NativeEmitter.FunctionEmissionContext {
         if let existing = externalFunctions[key] {
             return existing
         }
+        return declareExternalCacheMiss(
+            named: calleeName, cacheKey: key, parameterTypes: parameterTypes, returnType: returnType
+        )
+    }
+
+    private func declareExternalCacheMiss(
+        named calleeName: String,
+        cacheKey: String,
+        parameterTypes: [LLVMCAPIBindings.LLVMTypeRef?],
+        returnType: LLVMCAPIBindings.LLVMTypeRef?
+    ) -> NativeEmitter.LLVMFunction? {
         guard let externalType = bindings.functionType(
             returnType: returnType,
             parameters: parameterTypes,
@@ -83,7 +82,7 @@ extension NativeEmitter.FunctionEmissionContext {
             return nil
         }
         let declared = NativeEmitter.LLVMFunction(value: externalValue, type: externalType)
-        externalFunctions[key] = declared
+        externalFunctions[cacheKey] = declared
         return declared
     }
 
@@ -161,8 +160,7 @@ extension NativeEmitter.FunctionEmissionContext {
     func resolveUnnamedInternalFunction(
         named calleeName: String,
         argumentCount: Int,
-        argumentTypes: [TypeID?],
-        appendThrownChannel _: Bool
+        argumentTypes: [TypeID?]
     ) -> (symbol: SymbolID, function: NativeEmitter.LLVMFunction)? {
         let lookupKey = NativeEmitter.FunctionLookupKey(name: calleeName, parameterCount: argumentCount)
         let candidates = internalFunctionsByLookupKey[lookupKey, default: []].filter {
@@ -274,24 +272,23 @@ extension NativeEmitter.FunctionEmissionContext {
         let plan = requireLeanResult(LeanExternalPhysicalSignaturePlanner.plan(leanInput))
         precondition(plan.parameterResolutions.count == parameters.count)
         precondition(plan.physicalParameterKinds.count == parameters.count + (appendThrownChannel ? 1 : 0))
-        resolvedParameters = zip(parameters, plan.parameterResolutions).map { parameter, resolution in
+        func resolvedType(
+            _ resolution: LeanExternalPhysicalSignaturePlanner.TypeResolution,
+            original: TypeID
+        ) -> TypeID {
             switch resolution {
             case .original:
-                return parameter
+                return original
             case .any:
                 return typeSystem.anyType
             case .int:
                 return typeSystem.intType
             }
         }
-        switch plan.returnResolution {
-        case .original:
-            resolvedReturnType = fallbackReturnType
-        case .any:
-            resolvedReturnType = typeSystem.anyType
-        case .int:
-            resolvedReturnType = typeSystem.intType
+        resolvedParameters = zip(parameters, plan.parameterResolutions).map { parameter, resolution in
+            resolvedType(resolution, original: parameter)
         }
+        resolvedReturnType = resolvedType(plan.returnResolution, original: fallbackReturnType)
         return SourceExternalSignature(
             parameters: resolvedParameters,
             returnType: resolvedReturnType,
@@ -338,11 +335,7 @@ extension NativeEmitter.FunctionEmissionContext {
         {
             return type
         }
-        return loweredLLVMType(
-            for: signature.returnType,
-            lowering: typeLowering,
-            defaultType: int64Type
-        )
+        return loweredLLVMType(for: signature.returnType)
     }
 
 }

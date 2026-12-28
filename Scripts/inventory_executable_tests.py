@@ -6,14 +6,21 @@ recognized default Native stdout wrapper can match a supplied parity receipt.
 All other observed wrapper uses remain retained or require manual inspection.
 """
 import argparse
+from bisect import bisect_left
 import hashlib
 import json
+import os
 import re
+import stat
 import subprocess
+import tempfile
 from pathlib import PurePosixPath
 
-MARKERS = re.compile(r"\b(?:assertKotlinOutput|assertKotlinExecutableOutput|diffCaseSource|runRuntimeParity|compileAndRunKotlin|runKotlinExecutable)\b")
+MARKER_NAMES = ("assertKotlinOutput", "assertKotlinExecutableOutput", "diffCaseSource",
+                "runRuntimeParity", "compileAndRunKotlin", "runKotlinExecutable")
+MARKERS = re.compile(r"\b(?:" + "|".join(MARKER_NAMES) + r")\b")
 FUNCTION = re.compile(r"\bfunc\s+(\w+)\s*\(")
+COMMENT_DELIMITER = re.compile(r"/\*|\*/")
 QUOTE_START = re.compile(r'(#+)?("""|")')
 SHA = re.compile(r"[a-f0-9]{64}\Z")
 FIXTURE = re.compile(r'\s*let (\w+) = try (?:CompilerTestSupport\.)?diffCaseSource\("([\w.-]+\.kt)"(?:, file: #filePath)?\)\s*')
@@ -23,6 +30,8 @@ EXPECTED = rf'(?P<expected>{NORMAL_STRING}|"""[\s\S]*?"""(?:\s*\+\s*"\\n")?)'
 SUFFIX = re.compile(rf'\s*,\s*moduleName:\s*"(?P<module>[\w.-]+)",\s*expected:\s*{EXPECTED}\s*\)\s*\}}\s*\Z')
 EXCLUDED_DIRS = {"Fixtures", "GoldenCases", "SharedFixtures"}
 MASK_OPENER = re.compile(r'//|/\*|[#"]')
+BRACES = re.compile(r"[{}]")
+MASK_ASCII = bytes(10 if i == 10 else 32 for i in range(256))
 
 
 def sha(data):
@@ -30,7 +39,8 @@ def sha(data):
 
 
 def git(repo, *args):
-    return subprocess.check_output(["git", "-C", repo, *args])
+    # Inventory labels exact object identities, not Git replacement views.
+    return subprocess.check_output(["git", "--no-replace-objects", "-C", repo, *args])
 
 
 def tree(repo, commit):
@@ -46,29 +56,75 @@ def tree(repo, commit):
     return files
 
 
-def read_blobs(repo, oids):
-    """Read exact blobs in one Git subprocess, never the mutable checkout."""
+def read_blobs(repo, oids, *, retain=None):
+    """Read and validate exact blobs; optionally retain only needed decoded text."""
     distinct = sorted(set(oids))
     if not distinct:
         return {}
-    raw = subprocess.check_output(
-        ["git", "-C", repo, "cat-file", "--batch"],
-        input=("".join(oid + "\n" for oid in distinct)).encode("ascii"),
-    )
-    pos, result = 0, {}
+    command = ["git", "--no-replace-objects", "-C", repo, "cat-file", "--batch"]
+    # A small private request file lets Git read requests while we consume
+    # stdout, without a writer thread or two full pipes that can deadlock.
+    # No output is spooled to disk.
+    with tempfile.TemporaryFile() as request:
+        for oid in distinct:
+            request.write((oid + "\n").encode("ascii"))
+        request.seek(0)
+        with subprocess.Popen(command, stdin=request, stdout=subprocess.PIPE) as process:
+            try:
+                result = read_blob_stream(process.stdout, distinct, retain=retain)
+            except (ValueError, OverflowError):
+                # Keep Git's nonzero exit precedence over malformed output,
+                # draining in bounded chunks without retaining the remainder.
+                while process.stdout.read(1024 * 1024):
+                    pass
+                code = process.wait()
+                if code:
+                    raise subprocess.CalledProcessError(code, command) from None
+                raise
+            code = process.wait()
+            if code:
+                raise subprocess.CalledProcessError(code, command)
+            return result
+
+
+def read_blob_stream(stream, distinct, *, retain=None):
+    result = {}
     for oid in distinct:
-        end = raw.index(b"\n", pos)
-        reported, kind, count = raw[pos:end].decode("ascii").split()
+        # A full SHA-1/SHA-256, object kind, and decimal size fit comfortably
+        # here; do not accumulate a malformed newline-free header.
+        header = stream.readline(256)
+        end = header.index(b"\n")
+        reported, kind, count = header[:end].decode("ascii").split()
         if (reported, kind) != (oid, "blob"):
             raise ValueError("unexpected Git blob response")
-        pos = end + 1
         size = int(count)
-        result[oid] = raw[pos:pos + size].decode("utf-8")
-        pos += size
-        if raw[pos:pos + 1] != b"\n":
+        if size < 0:
             raise ValueError("malformed Git blob response")
-        pos += 1
-    if pos != len(raw):
+        # Read only bytes actually supplied, even for a malformed huge size.
+        payload = bytearray()
+        while len(payload) < size:
+            chunk = stream.read(min(size - len(payload), 1024 * 1024))
+            if not chunk:
+                break
+            payload.extend(chunk)
+        text = payload.decode("utf-8")
+        if len(payload) != size or stream.read(1) != b"\n":
+            raise ValueError("malformed Git blob response")
+        # Git can report the requested OID for a corrupt loose object.
+        # Check the exact Git object header and bytes, including blobs we
+        # will discard. Full SHA-1/SHA-256 OIDs identify the object format.
+        algorithm = {40: "sha1", 64: "sha256"}.get(len(oid))
+        if algorithm is None:
+            raise ValueError("unsupported Git blob object ID length")
+        digest = hashlib.new(algorithm)
+        digest.update(f"blob {size}\0".encode("ascii"))
+        digest.update(payload)
+        if digest.hexdigest() != oid:
+            raise ValueError("Git blob content does not match requested OID")
+        # Retention is decided only after the complete blob was validated.
+        if retain is None or retain(oid, text):
+            result[oid] = text
+    if stream.read(1):
         raise ValueError("trailing Git blob response")
     return result
 
@@ -79,13 +135,22 @@ def swift_mask(source):
     Unsupported lexical shapes can only create retained/unclassified records.
     The separate full-method matcher, not this approximation, gates candidates.
     """
-    out = list(source)
     n, i = len(source), 0
+    # ASCII byte offsets equal character offsets. Keep the original
+    # character-buffer path for Unicode and str subclasses.
+    ascii_source = type(source) is str and source.isascii()
+    if ascii_source:
+        out = bytearray(source, "ascii")
 
-    def blank(start, end):
-        for j in range(start, end):
-            if out[j] != "\n":
-                out[j] = " "
+        def blank(start, end):
+            out[start:end] = out[start:end].translate(MASK_ASCII)
+    else:
+        out = list(source)
+
+        def blank(start, end):
+            for j in range(start, end):
+                if out[j] != "\n":
+                    out[j] = " "
 
     while i < n:
         opener = MASK_OPENER.search(source, i)
@@ -101,14 +166,12 @@ def swift_mask(source):
             start, depth = i, 1
             i += 2
             while i < n and depth:
-                if source.startswith("/*", i):
-                    depth += 1
-                    i += 2
-                elif source.startswith("*/", i):
-                    depth -= 1
-                    i += 2
-                else:
-                    i += 1
+                delimiter = COMMENT_DELIMITER.search(source, i)
+                if delimiter is None:
+                    i = n
+                    break
+                depth += 1 if delimiter[0] == "/*" else -1
+                i = delimiter.end()
             blank(start, i)
         else:
             match = QUOTE_START.match(source, i) if source[i] in '#"' else None
@@ -119,6 +182,11 @@ def swift_mask(source):
             hashes, quote = match.group(1) or "", match.group(2)
             close = quote + hashes
             i += len(match[0])
+            if hashes:
+                end = source.find(close, i)
+                i = n if end < 0 else end + len(close)
+                blank(start, i)
+                continue
             while i < n:
                 if source.startswith(close, i):
                     i += len(close)
@@ -129,26 +197,47 @@ def swift_mask(source):
                 else:
                     i += 1
             blank(start, min(i, n))
-    return "".join(out)
+    return out.decode("ascii") if ascii_source else "".join(out)
 
 
 def methods(masked):
-    # Walk braces in the masked file, so a Kotlin literal does not end a method.
+    # Preserve header identification and order; a protocol requirement or
+    # another declaration is not a function body.
+    headers = []
     for match in FUNCTION.finditer(masked):
         start = match.start()
         open_at = masked.find("{", match.end())
-        # A protocol requirement or another declaration is not a function body.
         if open_at < 0 or re.search(r"\bfunc\b|\}|;", masked[match.end():open_at]):
             continue
-        depth, end = 1, open_at + 1
-        while end < len(masked) and depth:
-            if masked[end] == "{":
-                depth += 1
-            elif masked[end] == "}":
-                depth -= 1
-            end += 1
-        if not depth:
-            yield match.group(1), start, end, masked[start:end]
+        headers.append((match.group(1), start, open_at))
+    if not headers:
+        return
+
+    # Match each wanted opening brace in one scan, even when method bodies
+    # overlap. Ignore unmatched closes and leave unmatched opens unresolved.
+    # Only active wanted openings need storage, not every nested brace.
+    pending = {open_at for _, _, open_at in headers}
+    active, ends = [], {}
+    depth = 0
+    for brace in BRACES.finditer(masked, min(pending)):
+        pos = brace.start()
+        if brace.group() == "{":
+            depth += 1
+            if pos in pending:
+                active.append((depth, pos))
+        elif depth:
+            if active and active[-1][0] == depth:
+                _, opening = active.pop()
+                ends[opening] = pos + 1
+                pending.remove(opening)
+                if not pending:
+                    break
+            depth -= 1
+
+    for name, start, open_at in headers:
+        if open_at in ends:
+            end = ends[open_at]
+            yield name, start, end, masked[start:end]
 
 
 def decode_multiline(literal):
@@ -175,13 +264,21 @@ def decode_expected(value):
     return json.loads(value)
 
 
+def has_direct_test_tag(source, start):
+    # The anchored pattern can span at most the current and preceding lines.
+    # Start at their true physical line boundary, not an arbitrary suffix.
+    last_newline = source.rfind("\n", 0, start)
+    previous_newline = source.rfind("\n", 0, last_newline) if last_newline >= 0 else -1
+    prefix = source[previous_newline + 1:start]
+    return re.search(r"(?m)^[ \t]*@Test[ \t]*(?:\n[ \t]*)?\Z", prefix) is not None
+
+
 def narrow_source(path, source, start, method, lookup):
     # Require an unparameterized Swift Testing method directly tagged @Test.
     # Full-method matching rejects additional assertions, flags, loops, and helpers.
     if not path.startswith("Tests/CompilerBackendTests/") or "ABI" in path or "/TestSupport/" in path:
         return None
-    prefix = source[:start]
-    if not re.search(r"(?m)^[ \t]*@Test[ \t]*(?:\n[ \t]*)?\Z", prefix):
+    if not has_direct_test_tag(source, start):
         return None
     opening = re.match(r"func \w+\(\) throws \{\s*", method)
     if not opening:
@@ -234,12 +331,13 @@ def narrow_source(path, source, start, method, lookup):
         return None
 
 
-def record(commit, path, source, name, start, end, markers, lookup):
+def record(commit, path, source, name, start, end, markers, lookup, source_file_sha256=None, source_line=None):
     method = source[start:end]
-    line = source.count("\n", 0, start) + 1
+    line = source.count("\n", 0, start) + 1 if source_line is None else source_line
     row = {
         "commit": commit, "path": path, "method": name, "line": line,
-        "source_file_sha256": sha(source), "method_sha256": sha(method),
+        "source_file_sha256": source_file_sha256 if source_file_sha256 is not None else sha(source),
+        "method_sha256": sha(method),
         "markers": sorted(set(markers)), "target": path.split("/")[1],
         "backend": "manual-review", "optimization": "manual-review",
         "stdlib": "manual-review", "stdlib_profile": "manual-review",
@@ -259,21 +357,42 @@ def record(commit, path, source, name, start, end, markers, lookup):
     return row
 
 
+def has_raw_marker(source):
+    # Masking only preserves characters or replaces them with spaces; it
+    # cannot create a contiguous marker name. Check substrings, not word
+    # boundaries, which can change during masking.
+    return any(marker in source for marker in MARKER_NAMES)
+
+
 def audit_file(commit, path, source, lookup):
+    if not has_raw_marker(source):
+        return []
     masked = swift_mask(source)
     uses = [(m.start(), m.group()) for m in MARKERS.finditer(masked)]
     if not uses:
         return []
+    positions = [pos for pos, _ in uses]
+    source_file_sha256 = sha(source)
     covered, rows = set(), []
+    previous_start, line = 0, 1
     for name, start, end, body in methods(masked):
-        marks = [(pos, marker) for pos, marker in uses if start <= pos < end]
+        # Marker positions are ordered. Select the same half-open interval
+        # for each method, including nested/overlapping method bodies.
+        first = bisect_left(positions, start)
+        last = bisect_left(positions, end, lo=first)
+        marks = uses[first:last]
         if marks:
+            # methods() yields increasing start offsets, even for nested bodies.
+            # Count only the newly covered source prefix, not all earlier lines.
+            line += source.count("\n", previous_start, start)
+            previous_start = start
             covered.update(pos for pos, _ in marks)
             rows.append(record(commit, path, source, name, start, end,
-                               [marker for _, marker in marks], lookup))
+                               [marker for _, marker in marks], lookup, source_file_sha256,
+                               source_line=line))
     leftover = [marker for pos, marker in uses if pos not in covered]
     if leftover:
-        rows.append(record(commit, path, source, None, 0, len(source), leftover, lookup))
+        rows.append(record(commit, path, source, None, 0, len(source), leftover, lookup, source_file_sha256, source_line=1))
     return rows
 
 
@@ -301,7 +420,15 @@ def valid_receipt(row, receipt, lookup):
         return False
     target = receipt.get("target_triple")
     case = receipt.get("destination_case")
-    if not isinstance(target, str) or not re.fullmatch(r"[\w.]+-[\w.]+-[\w.]+", target):
+    # Linux hostDefault stores linux-gnu as the OS spelling and the
+    # artifact manifest uses the exact arch-vendor-os string.
+    if (not isinstance(target, str)
+            or (target not in {"x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu"}
+                and not re.fullmatch(r"[\w.]+-[\w.]+-[\w.]+", target))):
+        return False
+    # TargetTriple.isWasm classifies the architecture by its case-sensitive prefix.
+    # A consistent Wasm triple still contradicts this Native-only receipt lane.
+    if target.split("-", 1)[0].startswith("wasm"):
         return False
     if (not isinstance(case, str) or not re.fullmatch(r"[A-Za-z_]\w*", case)
             or not re.search(r"\bfun\s+" + re.escape(case) + r"\s*\(", body)):
@@ -319,7 +446,8 @@ def valid_receipt(row, receipt, lookup):
             return False
         lane = run.get("lane")
         opt = run.get("optimization")
-        if lane not in {"stock", "original", "destination"} or type(opt) is not int or opt not in {0, 2}:
+        if (not isinstance(lane, str) or lane not in {"stock", "original", "destination"}
+                or type(opt) is not int or opt not in {0, 2}):
             return False
         key = (lane, opt)
         if key in seen:
@@ -352,14 +480,21 @@ def inventory(repo, ref, receipts):
     files = tree(repo, commit)
     swift = sorted(p for p in files if p.startswith("Tests/") and p.endswith(".swift")
                    and not EXCLUDED_DIRS.intersection(PurePosixPath(p).parts[:-1]))
-    read_paths = set(swift)
-    read_paths.update(p for p in files if p.endswith(".kt") and (
-        p.startswith("Tests/SharedFixtures/Kotlin/") or p.startswith("Scripts/diff_cases/")))
-    blobs = read_blobs(repo, [files[p] for p in read_paths])
+    kotlin = {p for p in files if p.endswith(".kt") and (
+        p.startswith("Tests/SharedFixtures/Kotlin/") or p.startswith("Scripts/diff_cases/"))}
+    read_paths = set(swift) | kotlin
+    kotlin_oids = {files[p] for p in kotlin}
+    # Still request and validate every exact blob. Keep all Kotlin identities,
+    # including any shared with marker-free Swift, for later receipt/fixture
+    # lookup. Marker-free Swift cannot yield inventory records.
+    blobs = read_blobs(repo, [files[p] for p in read_paths],
+                       retain=lambda oid, text: oid in kotlin_oids or has_raw_marker(text))
     lookup = lambda p: blobs.get(files.get(p))
     rows = []
     for path in swift:
-        rows.extend(audit_file(commit, path, lookup(path), lookup))
+        source = lookup(path)
+        if source is not None:
+            rows.extend(audit_file(commit, path, source, lookup))
     rows.sort(key=lambda row: (row["path"], row["line"], row["method"] or "", row["id"]))
     indexed = {}
     for receipt in receipts:
@@ -382,6 +517,19 @@ def inventory(repo, ref, receipts):
             "records": rows}
 
 
+class DuplicateReceiptKey(ValueError):
+    pass
+
+
+def unique_receipt_object(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise DuplicateReceiptKey(f"duplicate receipt key: {key}")
+        result[key] = value
+    return result
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repo", default=".")
@@ -390,8 +538,16 @@ def main():
     args = parser.parse_args()
     receipts = []
     if args.receipts:
+        mode = os.stat(args.receipts).st_mode
+        # The documented input is a JSON file. Keep the existing directory
+        # open diagnostic, but do not open a FIFO/device or other special file.
+        if not (stat.S_ISREG(mode) or stat.S_ISDIR(mode)):
+            parser.error("receipts must be a regular file")
         with open(args.receipts, encoding="utf-8") as stream:
-            receipts = json.load(stream)
+            try:
+                receipts = json.load(stream, object_pairs_hook=unique_receipt_object)
+            except DuplicateReceiptKey as error:
+                parser.error(str(error))
         if not isinstance(receipts, list):
             parser.error("receipts must be a JSON array")
     print(json.dumps(inventory(args.repo, args.ref, receipts), sort_keys=True, ensure_ascii=False, indent=2))

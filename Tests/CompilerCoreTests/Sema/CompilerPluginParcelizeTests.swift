@@ -101,6 +101,29 @@ struct CompilerPluginParcelizeTests {
         #expect(writeMethods.count == 1)
         let writeFunc = try #require(kir.arena.function(for: writeMethods[0]))
         #expect(writeFunc.body.contains { $0 == .returnUnit }, "writeToParcel must emit returnUnit")
+
+        let sema = try #require(ctx.sema)
+        let owner = try #require(ctx.symbol("com.example.User"))
+        for (function, symbol, name, parameterCount, returnType) in [
+            (descFunc, descMethods[0], "describeContents", 1, sema.types.intType),
+            (writeFunc, writeMethods[0], "writeToParcel", 3, sema.types.unitType),
+        ] {
+            #expect(function.symbol == symbol)
+            #expect(ctx.interner.resolve(function.name) == name)
+            #expect(function.params.count == parameterCount)
+            #expect(function.returnType == returnType)
+            #expect(!function.isSuspend)
+            #expect(!function.isInline)
+            #expect(!function.isInlineOnly)
+            #expect(!function.isTailrec)
+            #expect(function.sourceRange == nil)
+            #expect(function.instructionLocations.count == function.body.count)
+            #expect(function.instructionLocations.allSatisfy { $0 == nil })
+
+            let signature = try #require(sema.symbols.functionSignature(for: symbol))
+            #expect(function.params.map(\.type) == [signature.receiverType ?? sema.types.anyType] + signature.parameterTypes)
+        }
+        #expect(descFunc.params.first?.symbol == owner)
     }
 
     @Test
@@ -335,6 +358,122 @@ struct CompilerPluginParcelizeSerializationBodiesTests {
             return false
         }
         #expect(hasObjectNew)
+
+        let writeSym = try #require(info.writeToParcelMethod)
+        let writeFunc = try #require(module.arena.function(for: writeSym))
+        let layout = try #require(sema.symbols.nominalLayout(for: itemSym))
+        let expectedOffsets = try info.properties.map { property -> Int64 in
+            let backing = sema.symbols.backingFieldSymbol(for: property) ?? property
+            return Int64(try #require(layout.fieldOffsets[backing] ?? layout.fieldOffsets[property]))
+        }
+        let expectedFieldTypes = info.properties.map {
+            sema.symbols.propertyType(for: $0) ?? sema.types.anyType
+        }
+
+        func fieldAccesses(_ function: KIRFunction, named name: String, arity: Int) throws -> [(Int64, TypeID)] {
+            var accesses: [(Int64, TypeID)] = []
+            for (index, instruction) in function.body.enumerated() {
+                guard case let .call(_, callee, arguments, result, canThrow, _, _, _) = instruction,
+                      interner.resolve(callee) == name
+                else { continue }
+                #expect(!canThrow)
+                #expect(arguments.count == arity)
+                guard index > 0, arguments.count == arity,
+                      case let .constValue(offsetExpr, .intLiteral(offset)) = function.body[index - 1]
+                else {
+                    Testing.Issue.record("Expected field access immediately after its offset constant")
+                    continue
+                }
+                #expect(arguments[1] == offsetExpr)
+                #expect(module.arena.exprType(offsetExpr) == sema.types.intType)
+                let resultExpr = try #require(result)
+                let resultType = try #require(module.arena.exprType(resultExpr))
+                accesses.append((offset, resultType))
+            }
+            return accesses
+        }
+
+        let loads = try fieldAccesses(writeFunc, named: "kk_array_get_inbounds", arity: 2)
+        let stores = try fieldAccesses(createFunc, named: "kk_array_set", arity: 3)
+        #expect(loads.map(\.0) == expectedOffsets)
+        #expect(loads.map(\.1) == expectedFieldTypes)
+        #expect(stores.map(\.0) == expectedOffsets)
+        #expect(stores.map(\.1) == expectedOffsets.map { _ in sema.types.anyType })
+    }
+
+    @Test(arguments: [false, true])
+    func parcelMethodTagsKeepOrderedNamesAndOriginalArities(hasParcelableWrite: Bool) throws {
+        let optionalWrite = hasParcelableWrite ? "abstract fun writeParcelable(v: Parcelable, flags: Int)" : ""
+        let androidStub = """
+        package android.os
+
+        interface Parcelable {
+            interface Creator<T> {
+                fun createFromParcel(parcel: Parcel): T
+                fun newArray(size: Int): Array<T?>
+            }
+        }
+
+        abstract class Parcel {
+            abstract fun writeString(v: String)
+            abstract fun writeInt(v: Int)
+            abstract fun writeLong(v: Long)
+            abstract fun writeFloat(v: Float)
+            abstract fun writeDouble(v: Double)
+            \(optionalWrite)
+            abstract fun writeValue(v: Any)
+            abstract fun readString(): String
+            abstract fun readInt(): Int
+            abstract fun readLong(): Long
+            abstract fun readFloat(): Float
+            abstract fun readDouble(): Double
+            abstract fun readParcelable(loader: Any?): Parcelable
+        }
+        """
+        let parcelizeStub = """
+        package kotlinx.parcelize
+
+        annotation class Parcelize
+        """
+        let source = """
+        package com.example
+
+        import android.os.Parcelable
+        import kotlinx.parcelize.Parcelize
+
+        @Parcelize
+        class ParcelFields(val text: String, val number: Int, val wide: Long, val single: Float,
+                           val double: Double, val nested: Parcelable) : Parcelable
+        """
+        let ctx = try kirContext(from: [androidStub, parcelizeStub, source], emit: .kirDump, includeStdlib: false)
+        #expect(ctx.diagnostics.diagnostics.filter { $0.severity == .error }.isEmpty)
+        let sema = try #require(ctx.sema)
+        let module = try #require(ctx.kir)
+        let owner = try #require(ctx.symbol("com.example.ParcelFields"))
+        let info = try #require(sema.parcelizeClasses[owner])
+        let write = try #require(module.arena.function(for: try #require(info.writeToParcelMethod)))
+        let read = try #require(module.arena.function(for: try #require(info.createFromParcelMethod)))
+
+        func parcelCalls(_ function: KIRFunction, prefix: String) -> [(String, Int)] {
+            function.body.compactMap { instruction in
+                switch instruction {
+                case let .virtualCall(_, callee, _, arguments, _, _, _, _):
+                    let name = ctx.interner.resolve(callee)
+                    return name.hasPrefix(prefix) ? (name, arguments.count) : nil
+                case let .call(_, callee, arguments, _, _, _, _, _):
+                    let name = ctx.interner.resolve(callee)
+                    return name.hasPrefix(prefix) ? (name, arguments.count - 1) : nil
+                default: return nil
+                }
+            }
+        }
+        let writes = parcelCalls(write, prefix: "write")
+        #expect(writes.map { $0.0 } == ["writeString", "writeInt", "writeLong", "writeFloat", "writeDouble",
+                                        hasParcelableWrite ? "writeParcelable" : "writeValue"])
+        #expect(writes.map { $0.1 } == [1, 1, 1, 1, 1, hasParcelableWrite ? 2 : 1])
+        let reads = parcelCalls(read, prefix: "read")
+        #expect(reads.map { $0.0 } == ["readString", "readInt", "readLong", "readFloat", "readDouble", "readParcelable"])
+        #expect(reads.map { $0.1 } == [0, 0, 0, 0, 0, 1])
     }
 
     @Test
@@ -351,6 +490,13 @@ struct CompilerPluginParcelizeSerializationBodiesTests {
             @SerialName("user_id")
             val id: Int,
             val label: String,
+            val booleanValue: Boolean,
+            val byteValue: Byte,
+            val charValue: Char,
+            val shortValue: Short,
+            val longValue: Long,
+            val floatValue: Float,
+            val doubleValue: Double,
             @Transient
             val secret: String = "hidden"
         )
@@ -369,14 +515,78 @@ struct CompilerPluginParcelizeSerializationBodiesTests {
         let interner = ctx.interner
         let accountSym = try #require(ctx.symbol("com.example.Account"))
         let info = try #require(sema.serializationClasses[accountSym])
-        #expect(info.serializableProperties.map(\.serialName) == ["user_id", "label"])
+        #expect(info.serializableProperties.map(\.serialName) == [
+            "user_id", "label", "booleanValue", "byteValue", "charValue",
+            "shortValue", "longValue", "floatValue", "doubleValue",
+        ])
         #expect(info.descriptorGetter != nil)
         #expect(info.serializeMethod != nil)
         #expect(info.deserializeMethod != nil)
 
         let module = try #require(ctx.kir)
+        let generatedSerializer = try #require(info.generatedSerializerClass)
+        let nominal = try #require(module.arena.declarations.compactMap { decl -> KIRNominalType? in
+            guard case let .nominalType(type) = decl, type.symbol == generatedSerializer else { return nil }
+            return type
+        }.first)
+        let expectedMembers = [
+            try #require(info.descriptorGetter),
+            try #require(info.serializeMethod),
+            try #require(info.deserializeMethod),
+        ]
+        let registeredMembers = nominal.memberDecls.compactMap { id -> SymbolID? in
+            guard case let .function(function)? = module.arena.decl(id) else { return nil }
+            return function.symbol
+        }
+        #expect(registeredMembers.filter { expectedMembers.contains($0) } == expectedMembers)
+        for member in expectedMembers {
+            let definitions = module.arena.declarations.filter { decl in
+                if case let .function(function) = decl { return function.symbol == member }
+                return false
+            }
+            #expect(definitions.count == 1)
+        }
         let serializeSym = try #require(info.serializeMethod)
         let serializeFunc = try #require(module.arena.function(for: serializeSym))
+        let checkedDescriptorSymbol = try #require(info.descriptorGetter)
+        let checkedDescriptor = try #require(module.arena.function(for: checkedDescriptorSymbol))
+        let checkedDeserializeSymbol = try #require(info.deserializeMethod)
+        let checkedDeserialize = try #require(module.arena.function(for: checkedDeserializeSymbol))
+        let descriptorCalls = checkedDescriptor.body.compactMap { instruction -> (args: [KIRExprID], result: KIRExprID)? in
+            guard case let .call(symbol, callee, args, result, canThrow, _, _, _) = instruction,
+                  interner.resolve(callee) == "<init>",
+                  let result
+            else { return nil }
+            #expect(symbol != nil)
+            #expect(!canThrow)
+            if let receiver = args.first {
+                #expect(result != receiver)
+                #expect(module.arena.exprType(result) == module.arena.exprType(receiver))
+            }
+            return (args, result)
+        }
+        #expect(descriptorCalls.map { $0.args.count } ==
+            [2] + Array(repeating: 3, count: info.serializableProperties.count) + [6])
+        let finalDescriptorReceiver = try #require(descriptorCalls.last?.args.first)
+        #expect(checkedDescriptor.body.last == .returnValue(finalDescriptorReceiver))
+
+        let checkedDescriptorType = sema.symbols.functionSignature(for: checkedDescriptorSymbol)?.returnType ?? sema.types.anyType
+        for function in [serializeFunc, checkedDeserialize] {
+            let getterCalls = function.body.compactMap { instruction -> KIRExprID? in
+                guard case let .call(symbol, callee, args, result, canThrow, _, _, _) = instruction,
+                      symbol == checkedDescriptorSymbol
+                else { return nil }
+                #expect(interner.resolve(callee) == "<get-descriptor>")
+                #expect(args.count == 1)
+                #expect(!canThrow)
+                return result
+            }
+            #expect(getterCalls.count == 1)
+            for result in getterCalls {
+                #expect(module.arena.exprType(result) == checkedDescriptorType)
+            }
+        }
+
         let callsBeginStructure = serializeFunc.body.contains {
             if case let .virtualCall(_, callee, _, _, _, _, _, _) = $0 {
                 return interner.resolve(callee) == "beginStructure"
@@ -384,6 +594,40 @@ struct CompilerPluginParcelizeSerializationBodiesTests {
             return false
         }
         #expect(callsBeginStructure)
+
+        let descriptorSymbol = try #require(info.descriptorGetter)
+        let deserializeSymbol = try #require(info.deserializeMethod)
+        let descriptor = try #require(module.arena.function(for: descriptorSymbol))
+        let deserialize = try #require(module.arena.function(for: deserializeSymbol))
+        let names = ["Int", "String", "Boolean", "Byte", "Char", "Short", "Long", "Float", "Double"]
+        let kinds = try names.map {
+            try #require(ctx.symbol("kotlinx.serialization.descriptors.PrimitiveKind.\($0.uppercased())"))
+        }
+
+        let kindLoads = descriptor.body.compactMap { instruction -> SymbolID? in
+            if case let .loadGlobal(_, symbol) = instruction, kinds.contains(symbol) {
+                return symbol
+            }
+            return nil
+        }
+        #expect(kindLoads == kinds)
+
+        func elementNames(_ function: KIRFunction, prefix: String) -> [String] {
+            function.body.compactMap { instruction in
+                let name: String
+                switch instruction {
+                case let .virtualCall(_, callee, _, _, _, _, _, _):
+                    name = ctx.interner.resolve(callee)
+                case let .call(_, callee, _, _, _, _, _, _):
+                    name = ctx.interner.resolve(callee)
+                default:
+                    return nil
+                }
+                return name.hasPrefix(prefix) && name.hasSuffix("Element") ? name : nil
+            }
+        }
+        #expect(elementNames(serializeFunc, prefix: "encode") == names.map { "encode\($0)Element" })
+        #expect(elementNames(deserialize, prefix: "decode") == names.map { "decode\($0)Element" })
     }
 }
 #endif

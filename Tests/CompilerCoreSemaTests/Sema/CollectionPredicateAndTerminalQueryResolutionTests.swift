@@ -237,7 +237,7 @@ struct CollectionExtremaResolutionTests {
 
     @Test
     func floatingSelectorsResolveWithoutAContextualResultType() throws {
-        _ = try semaContext(
+        let ctx = try semaContext(
             from: """
             fun probe(singles: Iterable<Float>, doubles: Iterable<Double>) {
                 val a = singles.maxOf { it }
@@ -254,11 +254,26 @@ struct CollectionExtremaResolutionTests {
             """,
             includeStdlib: true
         )
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let calls = allExprIDs(in: ast, path: ctx.inputPath(), ctx: ctx) { _, expression in
+            guard case let .memberCall(_, callee, _, _, _) = expression else { return false }
+            return ["maxOf", "minOf", "maxOfOrNull", "minOfOrNull"].contains(ctx.interner.resolve(callee))
+        }
+        #expect(calls.count == 5)
+        for call in calls {
+            let binding = try #require(sema.bindings.callBinding(for: call))
+            let symbol = try #require(sema.symbols.symbol(binding.chosenCallee))
+            #expect(sema.symbols.isSourceBackedSymbol(binding.chosenCallee))
+            #expect(!sema.symbols.isSyntheticStubSymbol(binding.chosenCallee))
+            #expect(Array(symbol.fqName.dropLast()).map(ctx.interner.resolve) == ["kotlin", "collections"])
+            #expect(binding.parameterMapping == [0: 0])
+        }
     }
 
     @Test
     func comparableReceiversResolveToBundledDeclarations() throws {
-        _ = try semaContext(
+        let ctx = try semaContext(
             from: """
             data class Ver(val n: Int) : Comparable<Ver> {
                 override fun compareTo(other: Ver): Int = n.compareTo(other.n)
@@ -272,9 +287,34 @@ struct CollectionExtremaResolutionTests {
                 val f: Int? = (1..3).minByOrNull { -it }
                 val g: Map.Entry<String, Int>? = mapOf("a" to 1).maxByOrNull { it.value }
             }
+            fun gates(items: Iterable<Int>, list: List<Int>, dest: MutableList<Int>) {
+                val size: Int = items.count()
+                val maximum: Int = items.max()
+                val reduced: Int = list.reduce(Int::plus)
+                val multiplied: Int = list.reduce(Int::times)
+                val selected: MutableList<Int> = items.filterTo(dest) { it > 0 }
+                val rejected: MutableList<Int> = items.filterNotTo(dest) { it < 0 }
+                val indexed: MutableList<Int> = items.filterIndexedTo(dest) { i, v -> i < v }
+            }
             """,
             includeStdlib: true
         )
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let names = ["count", "max", "reduce", "filterTo", "filterNotTo", "filterIndexedTo"]
+        var counts: [String: Int] = [:]
+        for name in names {
+            let calls = memberCallExprIDs(
+                named: name, in: ast, path: ctx.inputPath(), ctx: ctx, interner: ctx.interner
+            )
+            counts[name] = calls.count
+            for call in calls {
+                let chosen = try #require(sema.bindings.callBinding(for: call)?.chosenCallee)
+                let symbol = try #require(sema.symbols.symbol(chosen))
+                #expect(symbol.fqName == ["kotlin", "collections", name].map(ctx.interner.intern))
+            }
+        }
+        #expect(counts == ["count": 1, "max": 3, "reduce": 2, "filterTo": 1, "filterNotTo": 1, "filterIndexedTo": 1])
     }
 }
 #endif

@@ -215,6 +215,31 @@ import Testing
     func rejectsInvalidLambdaBodies(source: String) {
         rejects(source)
     }
+
+    @Test(arguments: [
+        "fun f() = if (true) { x: @Ann(\"x\" + \"y\") String -> x } else { -> null }",
+        "fun f() = if (true) { (a, b): Pair<Int, Int> -> a } else { (x, y) -> y }",
+        "fun f() { while (true) { ; work(); ; break; } }",
+        "fun f() { class Local {}; tailrec fun local(n: Int): Int = n; local(0) }",
+        "class C : I by delegate(factory { x -> x }, named = value,) { fun f() {} }",
+    ])
+    func preservesSignatureRollbackModifiersAndNestedArguments(source: String) {
+        accepts(source)
+    }
+
+    @Test(arguments: [
+        ("fun f() = if (true) { a, b } else { 0 }", ","),
+        ("fun f() = if (true) { a: -> a } else { 0 }", ":"),
+        ("fun f() { call(named = ) }", ") }"),
+    ])
+    func preservesFailureToken(source: String, marker: String) throws {
+        let context = makeContextFromSource(source, emit: .jvmJar, includeStdlib: false)
+        try LexPhase().run(context)
+        try JVMSourceValidationPhase().run(context)
+        let diagnostic = try #require(context.diagnostics.diagnostics.first { $0.code == "KSWIFTK-JVM-0001" })
+        let position = try #require(source.range(of: marker))
+        #expect(diagnostic.primaryRange?.start.offset == source.utf8.distance(from: source.utf8.startIndex, to: position.lowerBound))
+    }
 }
 
 @Suite struct JVMForLoopVariableGrammarTests {
