@@ -45,6 +45,24 @@ struct ForHeaderBoundaryLeanTests {
     private func bit(_ bit: UInt64) -> UInt64 { UInt64(1) << bit }
 
     @Test
+    func typedForHeaderBoundaryPreservesStopAndCommaOffsets() throws {
+        let cases: [([UInt64], ForHeaderBoundaryScan.Stop, Int, [Int])] = [
+            ([], .eof, 0, []),
+            ([bit(0)], .inKeyword, 0, []),
+            ([bit(1), bit(0), bit(2), bit(0)], .inKeyword, 3, []),
+            ([bit(8), 0, bit(0)], .inKeyword, 2, [0]),
+            ([bit(1), bit(8), bit(2), bit(2)], .rparen, 3, []),
+            ([bit(2), bit(0)], .rparen, 0, []),
+        ]
+        for (tokens, stop, offset, commas) in cases {
+            let result = try #require(LeanParser.forHeaderBoundary(tokens: tokens))
+            #expect(result.stop == stop)
+            #expect(result.stopOffset == offset)
+            #expect(result.commaOffsets == commas)
+        }
+    }
+
+    @Test
     func validDestructuringAndTypedHeadersParseWithoutCommaDiagnostics() throws {
         for source in [
             "for (i in x) { }",

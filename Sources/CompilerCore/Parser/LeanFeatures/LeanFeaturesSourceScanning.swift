@@ -965,10 +965,8 @@ struct ForHeaderBoundaryScan {
 
 extension LeanParser {
     /// Runs the Lean `for` header boundary scan.
-    /// Input is `[count, tokenWord...]`; output contains the boundary and all outer comma offsets.
-    static func forHeaderBoundary(_ input: [UInt64]) -> ForHeaderBoundaryScan? {
-        guard !input.isEmpty else { return nil }
-        let tokens = Array(input.dropFirst())
+    /// Output contains the boundary and all outer comma offsets.
+    static func forHeaderBoundary(tokens: [UInt64]) -> ForHeaderBoundaryScan? {
         guard let result = runScan(
             ForHeaderBoundaryInput(tokens: tokens),
             capacityBoost: tokens.count + 3
