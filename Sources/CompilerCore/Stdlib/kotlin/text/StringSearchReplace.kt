@@ -72,21 +72,19 @@ public fun String.replaceFirst(oldValue: String, newValue: String, ignoreCase: B
 }
 
 public fun String.replaceFirst(oldChar: Char, newChar: Char, ignoreCase: Boolean = false): String {
-    val sb = StringBuilder()
-    var replaced = false
+    val length = this.length
     var i = 0
     while (i < length) {
-        val c = this[i]
-        if (!replaced && __kkCharsEqual(c, oldChar, ignoreCase)) {
+        if (__kkCharsEqual(this[i], oldChar, ignoreCase)) {
+            val sb = StringBuilder()
+            sb.appendRange(this, 0, i)
             sb.append(newChar)
-            replaced = true
-        } else {
-            sb.append(c)
+            sb.appendRange(this, i + 1, length)
+            return sb.toString()
         }
         i++
     }
-    if (!replaced) return this
-    return sb.toString()
+    return this
 }
 
 public fun String.replaceFirst(regex: Regex, replacement: String): String =

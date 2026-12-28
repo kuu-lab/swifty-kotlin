@@ -2618,6 +2618,16 @@ private fun case_string_replace_ignore_case() {
 
 private fun case_string_replace_first_kotlin_char_folding() {
     println("ςσΣ".replaceFirst('Σ', 'X', ignoreCase = true))
+    for (source in listOf("", "\u0000A\uD83D\uDE00\uD800a\uDC00", "aAa", "ςσΣ", "ıiIİ")) {
+        for (needle in charArrayOf('!', 'A', '\u0000', '\uD83D', '\uDE00', '\uD800', '\uDC00', 'Σ', 'I')) {
+            for (ignore in listOf(false, true)) {
+                println(source.replaceFirst(needle, needle, ignoreCase = ignore).map { it.code })
+                println(source.replaceFirst(needle, '\uD800', ignoreCase = ignore).map { it.code })
+            }
+        }
+    }
+    val noMatchSource: String = StringBuilder("A\u0000B").toString()
+    println(noMatchSource.replaceFirst('!', '?') === noMatchSource)
     println("Σςσ".replaceFirst('ς', 'X', ignoreCase = true))
     println("ıiIİ".replaceFirst('I', 'X', ignoreCase = true))
     println("İIıi".replaceFirst('i', 'X', ignoreCase = true))
