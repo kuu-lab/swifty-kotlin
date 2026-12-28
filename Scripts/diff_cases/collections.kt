@@ -2448,9 +2448,89 @@ private fun caseCodegenCollectionGenericMembersUseBundledSource() {
     println(set.joinToString(prefix = "<", postfix = ">"))
 }
 
+private class ObservedForwardSearchList<T>(
+    private val values: MutableList<T>,
+    private val trace: MutableList<String>,
+    private val mode: Int = 0
+) : AbstractList<T>() {
+    override val size: Int get() {
+        trace.add("size")
+        return values.size
+    }
+    override fun get(index: Int): T {
+        trace.add("get:$index")
+        return values[index]
+    }
+    override fun iterator(): Iterator<T> {
+        trace.add("iterator")
+        if (mode == 1) error("iterator-stop")
+        val inner = values.iterator()
+        return object : Iterator<T> {
+            override fun hasNext(): Boolean {
+                trace.add("hasNext")
+                return inner.hasNext()
+            }
+            override fun next(): T {
+                trace.add("next")
+                if (mode == 2) error("next-stop")
+                return inner.next()
+            }
+        }
+    }
+}
+
 private fun caseCodegenListIndexOfLastUsesRuntimeHelper() {
     println(listOf(1, 4, 5, 6).indexOfLast { it % 2 == 0 })
     println(listOf(1, 3, 5).indexOfLast { it % 2 == 0 })
+
+    val trace = mutableListOf<String>()
+    val values = mutableListOf(1, 2, 3, 4)
+    val observed: List<Int> = ObservedForwardSearchList(values, trace)
+    val predicate: (Int) -> Boolean = {
+        trace.add("predicate:$it")
+        it == 2
+    }
+    println(observed.first(predicate))
+    println(trace)
+    trace.clear()
+    println(observed.firstOrNull(predicate))
+    println(trace)
+    trace.clear()
+    println(observed.find(predicate))
+    println(trace)
+    trace.clear()
+    println(observed.indexOfFirst(predicate))
+    println(trace)
+    trace.clear()
+    println(observed.indexOfFirst {
+        trace.add("predicate:$it")
+        if (it == 1) values[2] = 9
+        it == 9
+    })
+    println(trace)
+    trace.clear()
+    val nullable: List<Int?> = ObservedForwardSearchList(mutableListOf<Int?>(1, null, 2), trace)
+    println(nullable.firstOrNull { trace.add("nullable:$it"); it == null })
+    println(trace)
+    trace.clear()
+    val empty: List<Int> = ObservedForwardSearchList(mutableListOf<Int>(), trace)
+    try { empty.first(predicate) }
+    catch (e: NoSuchElementException) { println(e.message) }
+    println(trace)
+    trace.clear()
+    val failingIterator: List<Int> = ObservedForwardSearchList(values, trace, 1)
+    try { failingIterator.find(predicate) }
+    catch (e: IllegalStateException) { println(e.message) }
+    println(trace)
+    trace.clear()
+    val failingNext: List<Int> = ObservedForwardSearchList(values, trace, 2)
+    try { failingNext.indexOfFirst(predicate) }
+    catch (e: IllegalStateException) { println(e.message) }
+    println(trace)
+    trace.clear()
+    try { observed.firstOrNull { value -> trace.add("predicate:$value"); error("predicate-stop") } }
+    catch (e: IllegalStateException) { println(e.message) }
+    println(trace)
 }
 
 private class CollectionSearchBag(val items: List<String>) : Iterable<String> {
