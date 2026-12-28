@@ -438,6 +438,22 @@ struct NullableReturnOnlyLambdaInferenceTests {
             sema.symbols.symbol(binding.chosenCallee)?.fqName.map(ctx.interner.resolve) == ["selectOr"]
                 && binding.substitutedTypeArguments == [sema.types.stringType, sema.types.stringType]
         })
+        let ast = try #require(ctx.ast)
+        let lambdas = ast.arena.exprs.indices.compactMap { index -> ExprID? in
+            let id = ExprID(rawValue: Int32(index))
+            if case .lambdaLiteral = ast.arena.expr(id) { return id }
+            return nil
+        }
+        #expect(lambdas.count == 1)
+        let lambda = try #require(lambdas.first)
+        let lambdaType = try #require(sema.bindings.exprType(for: lambda))
+        guard case let .functionType(function) = sema.types.kind(of: lambdaType) else {
+            Issue.record("Expected a contextual function type for selectOr's selector")
+            return
+        }
+        #expect(function.params == [sema.types.stringType])
+        #expect(function.receiver == nil)
+        #expect(sema.types.makeNonNullable(function.returnType) == sema.types.stringType)
     }
 
     @Test
