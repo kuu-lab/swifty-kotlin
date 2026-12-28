@@ -285,7 +285,6 @@ extension MemberLowerer {
         )
         allDecls.append(kirID)
         allDecls.append(contentsOf: driver.ctx.drainGeneratedCallableDecls())
-        driver.ctx.clearImplicitReceiver()
     }
 
     func dispatchedDelegateMemberCall(
@@ -768,7 +767,6 @@ extension MemberLowerer {
         )
         allDecls.append(kirID)
         allDecls.append(contentsOf: driver.ctx.drainGeneratedCallableDecls())
-        driver.ctx.clearImplicitReceiver()
     }
 
     private func appendSynthesizedAccessorDecl(
