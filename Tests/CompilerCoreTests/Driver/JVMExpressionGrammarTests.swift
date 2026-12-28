@@ -61,6 +61,30 @@ import Testing
     }
 
     @Test(arguments: [
+        ("val x = Array<Int>::class", true),
+        ("val x = Array<String>::class.isInstance(arrayOf(\"x\"))", true),
+        ("val x = Array<Array<Int>>::class", true),
+        ("val x = Array<Int?>::class", true),
+        ("val x = Array<Int>::class == Array<String>::class", true),
+        ("val x = Array<Int>::class\nval y = 1", true),
+        ("val x = foo<Int>(1)", true),
+        ("val x = foo<Int> { 1 }", true),
+        ("val x = 1 < 2 && 3 > 2", true),
+        ("val x = a < b > c", true),
+        ("val x = Array<>::class", false),
+        ("val x = Array<Int>::", false),
+        ("val x = 1<Int>::class", false),
+        ("val x = make()<Int>::class", false),
+        ("val x = Array<Int>::class.", false),
+    ])
+    func validatesJVMDirectGenericClassLiteralSuffix(source: String, accepted: Bool) throws {
+        let context = makeContextFromSource(source, emit: .jvmJar, includeStdlib: false)
+        try LexPhase().run(context)
+        try JVMSourceValidationPhase().run(context)
+        #expect(context.diagnostics.hasError == !accepted, "\(context.diagnostics.diagnostics)")
+    }
+
+    @Test(arguments: [
         "fun main() { consume<> { 1 } }",
         "fun main() { consume<Int,> { 1 } }",
         "fun main() { consume<Int> { 1 }",
