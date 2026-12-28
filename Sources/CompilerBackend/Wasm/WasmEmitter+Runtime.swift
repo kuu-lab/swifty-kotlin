@@ -657,6 +657,8 @@ enum WasmRuntimeHelpers {
         "__kk_atomic_ref_store": 2,
         "__kk_atomic_ref_exchange": 2,
         "kk_char_toDouble": 1,
+        "kk_min_float": 2, "kk_max_float": 2,
+        "kk_min_double": 2, "kk_max_double": 2,
         "kk_char_code": 1,
         "kk_atomic_bool_create": 1,
         "__kk_atomic_bool_load": 1,
@@ -3292,6 +3294,13 @@ enum WasmRuntimeHelpers {
         case "__kk_wasm_prim_array_sort", "stableSortImpl":
             extraLocals = 5
             emitPrimArraySortBody(&code, argumentCount: argumentCount)
+        case "kk_min_float", "kk_max_float", "kk_min_double", "kk_max_double":
+            extraLocals = 0
+            emitPrimitiveFloatingExtremumBody(
+                &code,
+                isFloat: name == "kk_min_float" || name == "kk_max_float",
+                maximum: name == "kk_max_float" || name == "kk_max_double"
+            )
         case "__kk_wasm_min_of", "minOf":
             extraLocals = 1
             emitMinMaxOfBody(&code, ctx: ctx, maximum: false,
