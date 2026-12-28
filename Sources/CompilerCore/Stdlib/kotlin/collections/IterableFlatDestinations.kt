@@ -8,7 +8,7 @@ public inline fun <T, R, C : MutableCollection<in R>> Iterable<T>.flatMapTo(
     transform: (T) -> Iterable<R>
 ): C {
     for (element in this) {
-        addAllIterable(destination, transform(element))
+        destination.addAll(transform(element))
     }
     return destination
 }
