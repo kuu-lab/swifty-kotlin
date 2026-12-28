@@ -5955,6 +5955,14 @@ private fun caseObjectArrayPredicateQuantifiers() {
     }
     val values = arrayOf(-1, 4, 8)
     println("${escapeObjectArrayAny(values)}:${escapeObjectArrayAll(values)}:${escapeObjectArrayNone(values)}")
+    val nullable: Array<Long?> = arrayOf(null, Long.MIN_VALUE, 0L)
+    for (positive in listOf(false, true)) {
+        val seen = mutableListOf<Long?>()
+        val predicate: (Long?) -> Boolean = { seen.add(it); (it == Long.MIN_VALUE) == positive }
+        println("${nullable.all(predicate)}:$seen")
+        seen.clear()
+        println("${nullable.none(predicate)}:$seen")
+    }
 }
 
 private fun caseSequenceForEachIndexed() {
