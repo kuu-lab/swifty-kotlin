@@ -362,6 +362,33 @@ extension WasmRuntimeHelpers {
         code.i64Const(-1)
         code.op(WasmOpcode.i64Eq)
         code.openIf()
+        // The exact decimal converter intentionally accepts only decimal
+        // syntax. Recognize the three unpadded infinity spellings here,
+        // after its scratch has been released. A length guard precedes
+        // every byte read; no new allocation or parser ABI is needed.
+        for (spelling, negative) in [("Infinity", false), ("+Infinity", false), ("-Infinity", true)] {
+            code.openBlock()
+            code.localGet(len)
+            code.i64Const(Int64(spelling.utf8.count))
+            code.op(WasmOpcode.i64Ne)
+            code.brIf(0)
+            for (index, byte) in spelling.utf8.enumerated() {
+                code.localGet(data)
+                code.op(WasmOpcode.i32WrapI64)
+                code.i32Const(Int32(index))
+                code.op(WasmOpcode.i32Add)
+                code.i32Load8U()
+                code.i32Const(Int32(byte))
+                code.op(WasmOpcode.i32Eq)
+                code.op(WasmOpcode.i32Eqz)
+                code.brIf(0)
+            }
+            let doubleBits: UInt64 = negative ? 0xFFF0_0000_0000_0000 : 0x7FF0_0000_0000_0000
+            let floatBits: Int64 = negative ? 0xFF80_0000 : 0x7F80_0000
+            code.i64Const(wide ? Int64(bitPattern: doubleBits) : floatBits)
+            code.op(WasmOpcode.return)
+            code.end()
+        }
         emitParseFail(&code, ctx: ctx, orNull: orNull)
         code.end()
         if wide && orNull {
