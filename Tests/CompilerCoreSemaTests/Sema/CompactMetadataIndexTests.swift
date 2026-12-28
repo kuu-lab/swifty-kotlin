@@ -33,6 +33,9 @@ struct CompactMetadataIndexTests {
         let malformedHeaders = [
             ["kklib-metadata-v2", "records=1", "body"],
             ["kklib-metadata-v2", "records=invalid", "index", "body"],
+            ["kklib-metadata-v2", "records=1", "index", "body"],
+            ["kklib-metadata-v2", "records=0", "index", "0\t\(body.utf8.count)\tfunction _demo_test fq=demo.日本語 schema=v1", "body"],
+            ["kklib-metadata-v2", "records=2", "index", "0\t\(body.utf8.count)\tfunction _demo_test fq=demo.日本語 schema=v1", "body"],
             ["kklib-metadata-v2", "records=1", "index", "truncated", "body"],
             ["kklib-metadata-v2", "records=1", "index", "-1\t5\tfunction _demo_test fq=demo.日本語 schema=v1", "body"],
         ]
@@ -47,6 +50,8 @@ struct CompactMetadataIndexTests {
         let v2 = encoder.serializeIndexed([record]).replacingOccurrences(
             of: "kklib-metadata-v2\n", with: "kklib-metadata-v2" + newline
         )
+        let emptyV2 = encoder.serializeIndexed([]).replacingOccurrences(of: "\n", with: newline)
+        #expect(try #require(IndexedMetadataFile(data: Data(emptyV2.utf8))).entries.isEmpty)
         #expect(decoder.decode(v1).map(\.fqName) == [record.fqName])
         #expect(decoder.decode(v2).map(\.fqName) == [record.fqName])
         #expect(decoder.decode(Data(v2.utf8)).map(\.fqName) == [record.fqName])
