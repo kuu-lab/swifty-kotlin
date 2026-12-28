@@ -2108,6 +2108,18 @@ private fun caseEdgeLocalProvideDelegateVarSetValue() {
     println(counter)
     counter = counter + 1
     println(counter)
+
+    // The custom delegate is evaluated once, even when its source local is reassigned.
+    var backing = EdgeLocalProvideDelegateVarSetValueIntBox(10)
+    val original = backing
+    val originalObserve by original
+    val readOnly by backing
+    var readWrite by backing
+    backing = EdgeLocalProvideDelegateVarSetValueIntBox(20)
+    println(readOnly)
+    readWrite = 42
+    val stable by backing
+    println("${readOnly}:${readWrite}:${originalObserve}:${stable}")
 }
 
 class EdgeTopLevelProvideDelegateStillWorksStrDelegate(private val v: String) {
