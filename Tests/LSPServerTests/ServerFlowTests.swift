@@ -360,4 +360,108 @@ extension ServerFlowTests {
         #expect(diagnostic.range.end == LSPPosition(line: 2, character: 10))
     }
 }
+extension ServerFlowTests {
+    @Test
+    func closedDocumentsReclaimGenerationTracking() throws {
+        try LSPTestSupport.withEmptyStdlibArtifact { artifactPath in
+            let scheduler = ManualLSPDebounceScheduler()
+            let output = MemoryOutputStream()
+            let server = Server(
+                connection: JSONRPCConnection(input: MemoryInputStream(Data()), output: output),
+                analyzer: Analyzer(stdlibLibraryPath: artifactPath),
+                scheduler: scheduler
+            )
+            for index in 0 ..< 1_000 {
+                let uri = "file:///tmp/LSPClosedGeneration\(index).kt"
+                _ = server.handle(LSPTestSupport.message(
+                    method: "textDocument/didOpen",
+                    params: JSONCoding.toObject(DidOpenTextDocumentParams(
+                        textDocument: TextDocumentItem(uri: uri, languageId: "kotlin", version: 1, text: "")
+                    ))!
+                ))
+                #expect(server.trackedGenerationCount == 1)
+                _ = server.handle(LSPTestSupport.message(
+                    method: "textDocument/didClose",
+                    params: JSONCoding.toObject(DidCloseTextDocumentParams(
+                        textDocument: TextDocumentIdentifier(uri: uri)
+                    ))!
+                ))
+                #expect(server.trackedGenerationCount == 0)
+            }
+        }
+    }
+
+    @Test(arguments: [false, true])
+    func closedGenerationCannotPublishAfterAnalysisFinishes(createsNewGeneration: Bool) throws {
+        let uri = "file:///tmp/LSPInFlightClose.kt"
+        let oldText = "fun broken( {"
+        let newText = "fun main() {}"
+        try LSPTestSupport.withEmptyStdlibArtifact { artifactPath in
+            let scheduler = ManualLSPDebounceScheduler()
+            let started = DispatchSemaphore(value: 0)
+            let release = DispatchSemaphore(value: 0)
+            let analyzer = Analyzer(stdlibLibraryPath: artifactPath, analysisEvent: { event in
+                if case let .started(_, text) = event, text == oldText {
+                    started.signal()
+                    release.wait()
+                }
+            })
+            let output = MemoryOutputStream()
+            let server = Server(
+                connection: JSONRPCConnection(input: MemoryInputStream(Data()), output: output),
+                analyzer: analyzer,
+                scheduler: scheduler
+            )
+            func change(version: Int, text: String) {
+                _ = server.handle(LSPTestSupport.message(
+                    method: "textDocument/didChange",
+                    params: JSONCoding.toObject(DidChangeTextDocumentParams(
+                        textDocument: VersionedTextDocumentIdentifier(uri: uri, version: version),
+                        contentChanges: [TextDocumentContentChangeEvent(text: text)]
+                    ))!
+                ))
+            }
+            change(version: 1, text: oldText)
+            let inFlight = scheduler.runNextAsync()
+            defer {
+                release.signal()
+                inFlight.wait()
+            }
+            let didStart = started.wait(timeout: .now() + .seconds(5))
+            try #require(didStart == .success)
+            _ = server.handle(LSPTestSupport.message(
+                method: "textDocument/didClose",
+                params: JSONCoding.toObject(DidCloseTextDocumentParams(
+                    textDocument: TextDocumentIdentifier(uri: uri)
+                ))!
+            ))
+            #expect(server.trackedGenerationCount == 0)
+            if createsNewGeneration {
+                // didChange without a preceding didOpen is supported by DocumentStore.
+                // Reusing a numeric generation here would allow the old job to commit.
+                change(version: 2, text: newText)
+                #expect(server.trackedGenerationCount == 1)
+            }
+            release.signal()
+            inFlight.wait()
+            #expect(analyzer.analysis(for: uri) == nil)
+            let messages = LSPTestSupport.decodeMessages(from: output)
+            try #require(messages.count == 1)
+            let clear = try #require(messages[0]["params"] as? [String: Any])
+            #expect(clear["uri"] as? String == uri)
+            #expect((clear["diagnostics"] as? [Any])?.isEmpty == true)
+            #expect(clear["version"] == nil || clear["version"] is NSNull)
+
+            scheduler.runAll()
+            let after = LSPTestSupport.decodeMessages(from: output)
+            #expect(after.count == (createsNewGeneration ? 2 : 1))
+            if createsNewGeneration {
+                let latest = try #require(after.last?["params"] as? [String: Any])
+                #expect(latest["version"] as? Int == 2)
+                #expect(analyzer.analysis(for: uri) != nil)
+            }
+        }
+    }
+}
+
 #endif
