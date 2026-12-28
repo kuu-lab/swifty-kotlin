@@ -1692,6 +1692,45 @@ private fun caseCompareValuesByComparatorMultiCaptureSelector() {
     println(compareValuesBy(13, 25, ascending) { x -> x % mul + off })
 }
 
+private class ObservedSelectorExtremaList<T>(
+    private val values: List<T>,
+    private val trace: MutableList<String>
+) : AbstractList<T>() {
+    override val size: Int get() {
+        trace.add("size")
+        return values.size
+    }
+    override fun get(index: Int): T {
+        trace.add("get:$index")
+        return values[index]
+    }
+    override fun iterator(): Iterator<T> {
+        trace.add("iterator")
+        val underlying = values.iterator()
+        return object : Iterator<T> {
+            override fun hasNext(): Boolean {
+                trace.add("hasNext")
+                return underlying.hasNext()
+            }
+            override fun next(): T {
+                trace.add("next")
+                return underlying.next()
+            }
+        }
+    }
+}
+
+private class SelectorExtremaEntry(
+    val rank: Int,
+    val label: String,
+    private val trace: MutableList<String>
+) : Comparable<SelectorExtremaEntry> {
+    override fun compareTo(other: SelectorExtremaEntry): Int {
+        trace.add("key:$label:${other.label}")
+        return rank.compareTo(other.rank)
+    }
+}
+
 private fun case_list_comparator_consumers() {
     val values = listOf("a", "bb", "ccc", "dddd")
     val comparator: Comparator<Any> = Comparator { left, right ->
@@ -1710,6 +1749,71 @@ private fun case_list_comparator_consumers() {
     val mutableValues = mutableListOf("a", "bb", "ccc", "dddd")
     mutableValues.sortWith(comparator = comparator)
     println(mutableValues)
+
+    val trace = mutableListOf<String>()
+    val first = SelectorExtremaEntry(2, "first", trace)
+    val maximum = SelectorExtremaEntry(3, "max", trace)
+    val minimum = SelectorExtremaEntry(1, "min", trace)
+    val tied = SelectorExtremaEntry(3, "tie", trace)
+    val observed: List<SelectorExtremaEntry> =
+        ObservedSelectorExtremaList(listOf(first, maximum, minimum, tied), trace)
+    val selector: (SelectorExtremaEntry) -> SelectorExtremaEntry = {
+        trace.add("select:${it.label}")
+        it
+    }
+    val cmp = Comparator<SelectorExtremaEntry> { left, right ->
+        trace.add("compare:${left.label}:${right.label}")
+        left.rank.compareTo(right.rank)
+    }
+    println(observed.maxBy(selector) === maximum)
+    println(trace)
+    trace.clear()
+    println(observed.minBy(selector) === minimum)
+    println(trace)
+    trace.clear()
+    println(observed.maxByOrNull(selector) === maximum)
+    println(trace)
+    trace.clear()
+    println(observed.minByOrNull(selector) === minimum)
+    println(trace)
+    trace.clear()
+    println(observed.maxOfWith(cmp, selector) === maximum)
+    println(trace)
+    trace.clear()
+    println(observed.minOfWith(cmp, selector) === minimum)
+    println(trace)
+    trace.clear()
+    println(observed.maxOfWithOrNull(cmp, selector) === maximum)
+    println(trace)
+    trace.clear()
+    println(observed.minOfWithOrNull(cmp, selector) === minimum)
+    println(trace)
+    trace.clear()
+
+    val singleton: List<SelectorExtremaEntry> = ObservedSelectorExtremaList(listOf(first), trace)
+    println(singleton.maxBy(selector) === first)
+    println(trace)
+    trace.clear()
+    println(singleton.maxOfWith(cmp, selector) === first)
+    println(trace)
+    trace.clear()
+    val emptyObserved: List<SelectorExtremaEntry> = ObservedSelectorExtremaList(emptyList(), trace)
+    println(emptyObserved.minByOrNull(selector))
+    println(trace)
+    trace.clear()
+    try { emptyObserved.minOfWith(cmp, selector) }
+    catch (e: NoSuchElementException) { println(e.message) }
+    println(trace)
+    trace.clear()
+    val failingSelector: (SelectorExtremaEntry) -> SelectorExtremaEntry = { error("selector-stop") }
+    try { observed.maxBy(failingSelector) }
+    catch (e: IllegalStateException) { println(e.message) }
+    println(trace)
+    trace.clear()
+    val failing = Comparator<SelectorExtremaEntry> { _, _ -> error("compare-stop") }
+    try { observed.minOfWith(failing, selector) }
+    catch (e: IllegalStateException) { println(e.message) }
+    println(trace)
 }
 
 private fun case_list_filter_is_instance_accumulates_destination() {
