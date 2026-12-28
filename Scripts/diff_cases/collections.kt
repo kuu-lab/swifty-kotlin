@@ -1995,6 +1995,66 @@ private fun case_list_flat_map_indexed() {
     println(absent?.flatMapIndexed { index, value -> sequenceOf(index, value) })
     val sequenceTransform: (Int, Int) -> Sequence<Int> = { index, value -> sequenceOf(index, value) }
     println(values.flatMapIndexed(sequenceTransform))
+    class IterableBulkDestination(private val fail: String?) : AbstractMutableCollection<Int>() {
+        val values = mutableListOf<Int>()
+        val trace = mutableListOf<String>()
+        override val size: Int get() = values.size
+        override fun iterator(): MutableIterator<Int> = values.toMutableList().iterator()
+        override fun add(element: Int): Boolean {
+            trace.add("add:$element")
+            if (fail == "add") error("individual failure")
+            return values.add(element)
+        }
+        override fun addAll(elements: Collection<Int>): Boolean {
+            trace.add("bulk:${elements.size}")
+            if (fail == "bulk") error("bulk failure")
+            for (item in elements) values.add(item)
+            return false
+        }
+    }
+    for (indexed in listOf(false, true)) {
+        for (fail in listOf(null, "bulk", "add", "iterator")) {
+            val destination = IterableBulkDestination(fail)
+            val source: Iterable<Int> = listOf(0, 1, 2)
+            fun transform(value: Int): Iterable<Int> {
+                destination.trace.add("transform:$value")
+                return when (value) {
+                    0 -> emptyList()
+                    1 -> listOf(10, 11)
+                    else -> object : Iterable<Int> {
+                        private var used = false
+                        override fun iterator(): Iterator<Int> {
+                            destination.trace.add("iterator")
+                            if (used || fail == "iterator") error("iterator failure")
+                            used = true
+                            return listOf(20, 21).iterator()
+                        }
+                    }
+                }
+            }
+            val plain: (Int) -> Iterable<Int> = { transform(it) }
+            val withIndex: (Int, Int) -> Iterable<Int> = { index, value ->
+                destination.trace.add("index:$index")
+                transform(value)
+            }
+            try {
+                val returned = if (indexed) source.flatMapIndexedTo(destination, withIndex)
+                    else source.flatMapTo(destination, plain)
+                println(returned === destination)
+            } catch (e: IllegalStateException) { println(e.message) }
+            println(destination.values)
+            println(destination.trace)
+        }
+        val alias = IterableBulkDestination(null)
+        alias.values.add(7)
+        val source: Iterable<Int> = listOf(0)
+        val plain: (Int) -> Iterable<Int> = { alias }
+        val withIndex: (Int, Int) -> Iterable<Int> = { _, _ -> alias }
+        if (indexed) source.flatMapIndexedTo(alias, withIndex)
+        else source.flatMapTo(alias, plain)
+        println(alias.values)
+        println(alias.trace)
+    }
 }
 
 private fun case_list_flat_map_non_list_transforms() {

@@ -290,8 +290,7 @@ public inline fun <T, R, C : MutableCollection<in R>> Iterable<T>.flatMapIndexed
         val currentIndex = index
         if (currentIndex < 0) throw ArithmeticException("Index overflow has happened.")
         index += 1
-        val nestedIterator = transform(currentIndex, element).iterator()
-        while (nestedIterator.hasNext()) destination.add(nestedIterator.next())
+        addAllIterable(destination, transform(currentIndex, element))
     }
     return destination
 }
