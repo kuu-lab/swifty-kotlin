@@ -55,14 +55,14 @@ public class LongStream private constructor(private val values: Sequence<Long>) 
     public fun sum(): Long { var result = 0L; for (value in consumeValues()) result += value; return result }
 
     public fun average(): OptionalDouble {
-        var result = 0.0
+        var result = 0L
         var count = 0L
         for (value in consumeValues()) {
-            result += value.toDouble()
+            result += value
             count++
         }
         return if (count == 0L) OptionalDouble.empty()
-        else OptionalDouble.of(result / count.toDouble())
+        else OptionalDouble.of(result.toDouble() / count.toDouble())
     }
 
     public fun min(): OptionalLong {

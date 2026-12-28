@@ -37,6 +37,23 @@ fun caseIntStreamAverageOverflow(): String {
     return "$maximumAverage|$wrappedSum|$minimumAverage|$mixedAverage"
 }
 
+private fun caseLongStreamAverageAccumulation() {
+    println(LongStream.of(9_007_199_254_740_992L, 1L, -9_007_199_254_740_992L).average().getAsDouble())
+    println(LongStream.of(Long.MAX_VALUE, 1L, -Long.MAX_VALUE).average().getAsDouble())
+    println(LongStream.of(Long.MAX_VALUE, Long.MAX_VALUE).average().getAsDouble())
+    println(LongStream.of(Long.MIN_VALUE, Long.MIN_VALUE).average().getAsDouble())
+    println(LongStream.of(Long.MIN_VALUE, Long.MAX_VALUE, 1L).average().getAsDouble())
+    println(LongStream.of(7L, 8L, 9L).average().getAsDouble())
+    println(LongStream.empty().average().isPresent())
+    val once = LongStream.of(3L)
+    println(once.average().getAsDouble())
+    try {
+        println(once.average().getAsDouble())
+    } catch (e: IllegalStateException) {
+        println(e.message)
+    }
+}
+
 fun caseJavaStreamPipelineSingleUse(): String {
     val stream = IntStream.of(1, 2, 2, 3).mapToObj { "value$it" }.distinct()
     val result = stream.toList().joinToString(",")
@@ -365,6 +382,8 @@ fun main() {
     println("[iterate_seed_and_advance_order]")
     caseIterateSeedAndAdvanceOrder()
     println("[int_stream_average_overflow] ${caseIntStreamAverageOverflow()}")
+    println("[long_stream_average_accumulation]")
+    caseLongStreamAverageAccumulation()
     println("[java_stream_pipeline_single_use] ${caseJavaStreamPipelineSingleUse()}")
     println("[stream_concat_ownership]")
     caseStreamConcatOwnership()
