@@ -1022,12 +1022,13 @@ extension BuildASTPhase.ExpressionParser {
     private func leanFindDoWhileConditionKeyword(startingAt startIndex: Int) -> Int?? {
         guard (tokens.startIndex ... tokens.endIndex).contains(startIndex) else { return nil }
         let count = tokens.count
-        var input: [UInt64] = [UInt64(count), UInt64(startIndex - tokens.startIndex)]
-        input.reserveCapacity(count + 2)
+        let relativeStart = UInt64(startIndex - tokens.startIndex)
+        var words: [UInt64] = []
+        words.reserveCapacity(count)
         for token in tokens {
-            input.append(UInt64(doWhileScanClass(of: token.kind)))
+            words.append(UInt64(doWhileScanClass(of: token.kind)))
         }
-        guard let encoded = LeanParser.doWhileScan(input) else { return nil }
+        guard let encoded = LeanParser.doWhileScan(tokens: words, startIndex: relativeStart) else { return nil }
         if encoded == 0 { return .some(nil) }
         let index = Int(encoded) - 1
         guard index >= 0, index < count else { return nil }

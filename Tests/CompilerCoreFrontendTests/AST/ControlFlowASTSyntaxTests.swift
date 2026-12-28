@@ -8,6 +8,27 @@ struct DoWhileScanLeanTests {
     // class encoding: while=1, <=2, >=3, (=4, )=5, [=6, ]=7, {=8, }=9, tmpls=10, tmple=11
 
     @Test
+    func typedDoWhileScanRetainsRelativeStartAndEncodedIndex() {
+        let cases: [([UInt64], UInt64, UInt64)] = [
+            ([], 0, 0),
+            ([0, 1], 0, 2),
+            ([1], 0, 0),
+            ([1, 0, 1], 0, 3),
+            ([0, 8, 1, 9, 1], 0, 5),
+            ([0, 8, 1], 0, 0),
+            ([0, 2, 1, 3, 1], 0, 5),
+            ([0, 3, 1], 0, 3),
+            ([0, 10, 1, 11, 1], 0, 5),
+            ([0, 0, 1], 1, 3),
+            ([0, 1], 1, 0),
+            ([0, 1], 2, 0),
+        ]
+        for (tokens, start, expected) in cases {
+            #expect(LeanParser.doWhileScan(tokens: tokens, startIndex: start) == expected)
+        }
+    }
+
+    @Test
     func doWhileLoopParses() throws {
         let (ast, _) = try buildASTModule(from: """
         fun demo() {
