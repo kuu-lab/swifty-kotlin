@@ -130,44 +130,30 @@ extension DataFlowSemaPhase {
             .resolvingSymlinksInPath()
             .standardizedFileURL
 
-        guard CompilerFileSystem.isCanonicalPathContained(manifestURL, in: libraryRoot) else {
-            diagnostics.error(
-                "KSWIFTK-LIB-0018",
-                "Manifest path escapes library directory \(libName)",
-                range: nil
-            )
+        func invalid(_ code: String, _ message: String, metadataPath: @autoclosure () -> String) -> LibraryManifestInfo {
+            diagnostics.error(code, message, range: nil)
             return LibraryManifestInfo(
-                metadataPath: libraryRoot.appendingPathComponent("metadata.bin").path,
-                inlineKIRDir: nil,
-                moduleName: nil,
-                isValid: false
+                metadataPath: metadataPath(), inlineKIRDir: nil, moduleName: nil, isValid: false
+            )
+        }
+
+        guard CompilerFileSystem.isCanonicalPathContained(manifestURL, in: libraryRoot) else {
+            return invalid(
+                "KSWIFTK-LIB-0018", "Manifest path escapes library directory \(libName)",
+                metadataPath: libraryRoot.appendingPathComponent("metadata.bin").path
             )
         }
         guard CompilerFileSystem.isRegularFile(at: manifestURL) else {
-            diagnostics.error(
-                "KSWIFTK-LIB-0015",
-                "Missing or invalid manifest.json in \(libName); library cannot be loaded",
-                range: nil
-            )
-            return LibraryManifestInfo(
-                metadataPath: libraryRoot.appendingPathComponent("metadata.bin").path,
-                inlineKIRDir: nil,
-                moduleName: nil,
-                isValid: false
+            return invalid(
+                "KSWIFTK-LIB-0015", "Missing or invalid manifest.json in \(libName); library cannot be loaded",
+                metadataPath: libraryRoot.appendingPathComponent("metadata.bin").path
             )
         }
 
         guard let manifestData = try? Data(contentsOf: manifestURL) else {
-            diagnostics.error(
-                "KSWIFTK-LIB-0015",
-                "Missing manifest.json in \(libName); library cannot be loaded",
-                range: nil
-            )
-            return LibraryManifestInfo(
-                metadataPath: URL(fileURLWithPath: libraryDir).appendingPathComponent("metadata.bin").path,
-                inlineKIRDir: nil,
-                moduleName: nil,
-                isValid: false
+            return invalid(
+                "KSWIFTK-LIB-0015", "Missing manifest.json in \(libName); library cannot be loaded",
+                metadataPath: URL(fileURLWithPath: libraryDir).appendingPathComponent("metadata.bin").path
             )
         }
 
@@ -175,16 +161,9 @@ extension DataFlowSemaPhase {
         do {
             manifest = try JSONDecoder().decode(LibraryManifest.self, from: manifestData)
         } catch {
-            diagnostics.error(
-                "KSWIFTK-LIB-0015",
-                "Invalid JSON in \(libName)/manifest.json: \(error.localizedDescription)",
-                range: nil
-            )
-            return LibraryManifestInfo(
-                metadataPath: URL(fileURLWithPath: libraryDir).appendingPathComponent("metadata.bin").path,
-                inlineKIRDir: nil,
-                moduleName: nil,
-                isValid: false
+            return invalid(
+                "KSWIFTK-LIB-0015", "Invalid JSON in \(libName)/manifest.json: \(error.localizedDescription)",
+                metadataPath: URL(fileURLWithPath: libraryDir).appendingPathComponent("metadata.bin").path
             )
         }
 
@@ -199,9 +178,14 @@ extension DataFlowSemaPhase {
             )
         }
 
+        func libraryPath(_ relativePath: String?) -> String? {
+            guard let relativePath, !relativePath.isEmpty else { return nil }
+            return URL(fileURLWithPath: libraryDir).appendingPathComponent(relativePath).path
+        }
+
         let metadataPath: String
-        if let metadataRelativePath = manifest.metadata, !metadataRelativePath.isEmpty {
-            metadataPath = URL(fileURLWithPath: libraryDir).appendingPathComponent(metadataRelativePath).path
+        if let path = libraryPath(manifest.metadata) {
+            metadataPath = path
         } else {
             diagnostics.warning(
                 "KSWIFTK-LIB-0016",
@@ -210,16 +194,8 @@ extension DataFlowSemaPhase {
             )
             metadataPath = URL(fileURLWithPath: libraryDir).appendingPathComponent("metadata.bin").path
         }
-        let inlineKIRDir: String? = if let inlineRelativePath = manifest.inlineKIRDir, !inlineRelativePath.isEmpty {
-            URL(fileURLWithPath: libraryDir).appendingPathComponent(inlineRelativePath).path
-        } else {
-            nil
-        }
-        let bundledMemberIndexPath: String? = if let relativePath = manifest.bundledMemberIndex, !relativePath.isEmpty {
-            URL(fileURLWithPath: libraryDir).appendingPathComponent(relativePath).path
-        } else {
-            nil
-        }
+        let inlineKIRDir = libraryPath(manifest.inlineKIRDir)
+        let bundledMemberIndexPath = libraryPath(manifest.bundledMemberIndex)
         let resolvedManifestPaths = withSubPhaseTiming("manifestPathResolution", timer: phaseTimer) {
             (
                 metadata: URL(fileURLWithPath: metadataPath).resolvingSymlinksInPath().standardizedFileURL,
