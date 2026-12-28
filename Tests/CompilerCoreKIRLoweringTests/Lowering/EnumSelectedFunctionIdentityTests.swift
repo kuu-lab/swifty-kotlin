@@ -3,6 +3,80 @@ import Testing
 @testable import CompilerTestSupport
 
 @Suite
+struct BundledEnumProbePolicyTests {
+    @Test(arguments: [false, true])
+    func bundledEnumProbesPreserveSourceAndMemberPolicy(sourceBacked: Bool) throws {
+        let paths = [
+            ["kotlinx", "serialization", "EncodeDefault", "Mode"],
+            ["kotlin", "coroutines", "intrinsics", "CoroutineSingletons"],
+            ["kotlin", "native", "MemoryModel"],
+            ["kotlin", "native", "OsFamily"],
+            ["kotlin", "reflect", "KVariance"],
+            ["kotlin", "reflect", "KParameter", "Kind"],
+            ["kotlin", "text", "CharCategory"],
+            ["kotlin", "text", "CharDirectionality"],
+            ["kotlin", "native", "CpuArchitecture"],
+        ]
+        for route in ["values", "entries", "valueOf", "companionEntries", "companionValueOf", "type"] {
+            let fixture = makeKIRDirectLoweringFixture()
+            let arena = fixture.kirArena
+            var expected: [SymbolID] = []
+            // Define in reverse order to ensure probe ordering follows declaration policy, not symbol IDs.
+            for (index, path) in paths.enumerated().reversed() {
+                let fqName = path.map(fixture.interner.intern)
+                let owner = fixture.symbols.define(
+                    kind: .enumClass, name: fqName.last!, fqName: fqName,
+                    declSite: sourceBacked ? makeRange() : nil, visibility: .public,
+                    flags: [.expectDeclaration]
+                )
+                let companionPath = path + ["Companion"]
+                let companion = defineSemanticSymbol(in: fixture, kind: .object, fqName: companionPath)
+                fixture.symbols.setCompanionObjectSymbol(companion, for: owner)
+                let ownValues = defineSemanticSymbol(in: fixture, kind: .function, fqName: path + ["values"])
+                let ownEntries = defineSemanticSymbol(in: fixture, kind: .property, fqName: path + ["entries"])
+                let ownValueOf = defineSemanticSymbol(in: fixture, kind: .function, fqName: path + ["valueOf"])
+                let companionEntries = defineSemanticSymbol(in: fixture, kind: .property, fqName: companionPath + ["entries"])
+                let companionValueOf = defineSemanticSymbol(in: fixture, kind: .function, fqName: companionPath + ["valueOf"])
+                let expr = ExprID(rawValue: Int32(index))
+                switch route {
+                case "values":
+                    fixture.bindings.bindIdentifier(expr, symbol: ownValues)
+                case "entries":
+                    fixture.bindings.bindIdentifier(expr, symbol: ownEntries)
+                case "valueOf":
+                    fixture.bindings.bindCall(expr, binding: .init(
+                        chosenCallee: ownValueOf, substitutedTypeArguments: [], parameterMapping: [:]
+                    ))
+                case "companionEntries":
+                    fixture.bindings.bindIdentifier(expr, symbol: companionEntries)
+                case "companionValueOf":
+                    fixture.bindings.bindCall(expr, binding: .init(
+                        chosenCallee: companionValueOf, substitutedTypeArguments: [], parameterMapping: [:]
+                    ))
+                default:
+                    fixture.bindings.bindExprType(expr, type: fixture.types.make(.classType(ClassType(classSymbol: owner))))
+                }
+                let memoryModel = path == ["kotlin", "native", "MemoryModel"]
+                if memoryModel ? ["values", "entries", "valueOf"].contains(route)
+                    : sourceBacked && ["values", "companionEntries", "companionValueOf", "type"].contains(route)
+                {
+                    expected.append(owner)
+                }
+            }
+            let module = KIRModule(files: [], arena: arena)
+            try DataEnumSealedSynthesisPass().run(module: module, ctx: makeKIRContext(
+                moduleName: "BundledEnumProbe", interner: fixture.interner, sema: fixture.sema
+            ))
+            let actual = arena.declarations.compactMap { declaration -> SymbolID? in
+                guard case let .nominalType(nominal) = declaration else { return nil }
+                return nominal.symbol
+            }
+            #expect(actual == Array(expected.reversed()), "Unexpected probe policy for \(route)")
+        }
+    }
+}
+
+@Suite
 struct EnumSelectedFunctionIdentityTests {
     @Test
     func synthesisPreservesExistingHelperAndNominalDeclarationOrder() throws {

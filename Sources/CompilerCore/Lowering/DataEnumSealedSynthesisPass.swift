@@ -267,6 +267,20 @@ final class DataEnumSealedSynthesisPass: LoweringPass {
         let ownMemberNames: [String]
         let companionMemberNames: [String]
         let checksExprTypes: Bool
+
+        init(
+            pathSegments: [String],
+            requiresSourceBacked: Bool = true,
+            ownMemberNames: [String] = ["values"],
+            companionMemberNames: [String] = ["entries", "valueOf"],
+            checksExprTypes: Bool = true
+        ) {
+            self.pathSegments = pathSegments
+            self.requiresSourceBacked = requiresSourceBacked
+            self.ownMemberNames = ownMemberNames
+            self.companionMemberNames = companionMemberNames
+            self.checksExprTypes = checksExprTypes
+        }
     }
 
     private struct BundledEnumProbe {
@@ -281,20 +295,8 @@ final class DataEnumSealedSynthesisPass: LoweringPass {
         interner: StringInterner
     ) {
         let specs: [BundledEnumSpec] = [
-            BundledEnumSpec(
-                pathSegments: ["kotlinx", "serialization", "EncodeDefault", "Mode"],
-                requiresSourceBacked: true,
-                ownMemberNames: ["values"],
-                companionMemberNames: ["entries", "valueOf"],
-                checksExprTypes: true
-            ),
-            BundledEnumSpec(
-                pathSegments: ["kotlin", "coroutines", "intrinsics", "CoroutineSingletons"],
-                requiresSourceBacked: true,
-                ownMemberNames: ["values"],
-                companionMemberNames: ["entries", "valueOf"],
-                checksExprTypes: true
-            ),
+            BundledEnumSpec(pathSegments: ["kotlinx", "serialization", "EncodeDefault", "Mode"]),
+            BundledEnumSpec(pathSegments: ["kotlin", "coroutines", "intrinsics", "CoroutineSingletons"]),
             BundledEnumSpec(
                 pathSegments: ["kotlin", "native", "MemoryModel"],
                 requiresSourceBacked: false,
@@ -302,48 +304,12 @@ final class DataEnumSealedSynthesisPass: LoweringPass {
                 companionMemberNames: [],
                 checksExprTypes: false
             ),
-            BundledEnumSpec(
-                pathSegments: ["kotlin", "native", "OsFamily"],
-                requiresSourceBacked: true,
-                ownMemberNames: ["values"],
-                companionMemberNames: ["entries", "valueOf"],
-                checksExprTypes: true
-            ),
-            BundledEnumSpec(
-                pathSegments: ["kotlin", "reflect", "KVariance"],
-                requiresSourceBacked: true,
-                ownMemberNames: ["values"],
-                companionMemberNames: ["entries", "valueOf"],
-                checksExprTypes: true
-            ),
-            BundledEnumSpec(
-                pathSegments: ["kotlin", "reflect", "KParameter", "Kind"],
-                requiresSourceBacked: true,
-                ownMemberNames: ["values"],
-                companionMemberNames: ["entries", "valueOf"],
-                checksExprTypes: true
-            ),
-            BundledEnumSpec(
-                pathSegments: ["kotlin", "text", "CharCategory"],
-                requiresSourceBacked: true,
-                ownMemberNames: ["values"],
-                companionMemberNames: ["entries", "valueOf"],
-                checksExprTypes: true
-            ),
-            BundledEnumSpec(
-                pathSegments: ["kotlin", "text", "CharDirectionality"],
-                requiresSourceBacked: true,
-                ownMemberNames: ["values"],
-                companionMemberNames: ["entries", "valueOf"],
-                checksExprTypes: true
-            ),
-            BundledEnumSpec(
-                pathSegments: ["kotlin", "native", "CpuArchitecture"],
-                requiresSourceBacked: true,
-                ownMemberNames: ["values"],
-                companionMemberNames: ["entries", "valueOf"],
-                checksExprTypes: true
-            ),
+            BundledEnumSpec(pathSegments: ["kotlin", "native", "OsFamily"]),
+            BundledEnumSpec(pathSegments: ["kotlin", "reflect", "KVariance"]),
+            BundledEnumSpec(pathSegments: ["kotlin", "reflect", "KParameter", "Kind"]),
+            BundledEnumSpec(pathSegments: ["kotlin", "text", "CharCategory"]),
+            BundledEnumSpec(pathSegments: ["kotlin", "text", "CharDirectionality"]),
+            BundledEnumSpec(pathSegments: ["kotlin", "native", "CpuArchitecture"]),
         ]
 
         var probes: [BundledEnumProbe] = []
