@@ -631,6 +631,20 @@ private instance : Hashable ByteKey where
         h := (h ^^^ (key.bytes.get! i).toUInt64) * 1099511628211
       return h
 
+private structure StringTable where
+  indices : Std.HashMap ByteKey Nat := {}
+  strings : Array ByteArray := #[]
+  payload : Nat := 0
+
+private def StringTable.intern (table : StringTable) (text : ByteArray) : UInt32 × StringTable :=
+  let key : ByteKey := ⟨text⟩
+  match table.indices[key]? with
+  | some index => (UInt32.ofNat index, table)
+  | none =>
+    let ⟨indices, strings, payload⟩ := table
+    let index := strings.size
+    (UInt32.ofNat index, ⟨indices.insert key index, strings.push text, payload + 4 + text.size⟩)
+
 private structure EncodedRecord where
   kind : UInt8
   flags : UInt8
@@ -694,9 +708,7 @@ private def serializeFast (recordCount : Nat) (bytes : ByteArray) : Option ByteA
   let totalInput := bytes.size
   let mut offset : Nat := 0
   let mut records : Array EncodedRecord := Array.mkEmpty recordCount
-  let mut internMap : Std.HashMap ByteKey Nat := {}
-  let mut strings : Array ByteArray := #[]
-  let mut stringTablePayload : Nat := 0
+  let mut table : StringTable := {}
 
   for _ in [0:recordCount] do
     if totalInput < offset + 40 then
@@ -723,39 +735,12 @@ private def serializeFast (recordCount : Nat) (bytes : ByteArray) : Option ByteA
     let fqName := bytes.extract stringStart superStart
     let simpleName := extractSimpleName fqName
 
-    let fqKey : ByteKey := ⟨fqName⟩
-    let fqNameIndex ← match internMap[fqKey]? with
-      | some idx => pure (UInt32.ofNat idx)
-      | none =>
-        let idx := strings.size
-        internMap := internMap.insert fqKey idx
-        strings := strings.push fqName
-        stringTablePayload := stringTablePayload + 4 + fqName.size
-        pure (UInt32.ofNat idx)
-
-    let simpleKey : ByteKey := ⟨simpleName⟩
-    let simpleNameIndex ← match internMap[simpleKey]? with
-      | some idx => pure (UInt32.ofNat idx)
-      | none =>
-        let idx := strings.size
-        internMap := internMap.insert simpleKey idx
-        strings := strings.push simpleName
-        stringTablePayload := stringTablePayload + 4 + simpleName.size
-        pure (UInt32.ofNat idx)
-
-    let superNameIndex ← if superPresent then
-      let superName := bytes.extract superStart next
-      let superKey : ByteKey := ⟨superName⟩
-      match internMap[superKey]? with
-      | some idx => pure (UInt32.ofNat idx)
-      | none =>
-        let idx := strings.size
-        internMap := internMap.insert superKey idx
-        strings := strings.push superName
-        stringTablePayload := stringTablePayload + 4 + superName.size
-        pure (UInt32.ofNat idx)
-    else
-      pure (UInt32.ofNat rmSentinel)
+    let (fqNameIndex, nextTable) := table.intern fqName
+    let (simpleNameIndex, nextTable) := nextTable.intern simpleName
+    let (superNameIndex, nextTable) :=
+      if superPresent then nextTable.intern (bytes.extract superStart next)
+      else (UInt32.ofNat rmSentinel, nextTable)
+    table := nextTable
 
     let unsignedArity := saturateU32 arityNegative arityMagnitude 65535
     let fieldCount :=
@@ -781,7 +766,7 @@ private def serializeFast (recordCount : Nat) (bytes : ByteArray) : Option ByteA
     return none
 
   let stringTableOffset := rmHeaderSize + rmRecordSize * records.size
-  let totalOutputSize := stringTableOffset + 4 + stringTablePayload
+  let totalOutputSize := stringTableOffset + 4 + table.payload
   let mut out := ByteArray.emptyWithCapacity totalOutputSize
   out := pushU32LE out (UInt32.ofNat rmMagic)
   out := pushU32LE out (UInt32.ofNat rmVersion)
@@ -798,8 +783,8 @@ private def serializeFast (recordCount : Nat) (bytes : ByteArray) : Option ByteA
     out := pushU32LE out record.fieldCount
     out := pushU32LE out record.instanceSizeWords
 
-  out := pushU32LE out (UInt32.ofNat strings.size)
-  for strBytes in strings do
+  out := pushU32LE out (UInt32.ofNat table.strings.size)
+  for strBytes in table.strings do
     out := pushU32LE out (UInt32.ofNat strBytes.size)
     out := pushByteArray out strBytes
 
