@@ -6187,6 +6187,39 @@ private fun caseDeclaredMapSequenceEntryReads() {
     println("${first.next().key}:${first.next().value}")
     val second = sequence.iterator()
     println("${second.next().key}:${source.reads}")
+    for (failEntries in listOf(false, true)) {
+        val trace = StringBuilder()
+        val live = linkedMapOf<Int, String?>(1 to null)
+        var attempts = 0
+        val captured: Set<Map.Entry<Int, String?>> = object : Set<Map.Entry<Int, String?>> by live.entries {
+            override fun iterator(): Iterator<Map.Entry<Int, String?>> {
+                trace.append("I;")
+                attempts += 1
+                if (attempts == 1) throw IllegalStateException("iterator")
+                return live.entries.iterator()
+            }
+        }
+        val observed: Map<Int, String?> = object : Map<Int, String?> by live {
+            override val entries: Set<Map.Entry<Int, String?>>
+                get() {
+                    trace.append("E;")
+                    if (failEntries) throw IllegalStateException("entries")
+                    return captured
+                }
+        }
+        try {
+            val view = observed.asSequence()
+            println(trace.toString())
+            live[2] = "two"
+            try { view.iterator() } catch (e: IllegalStateException) { println(e.message) }
+            println(view.map { it.key to it.value }.toList())
+            live[3] = null
+            println(view.map { it.key to it.value }.toList())
+        } catch (e: IllegalStateException) {
+            println(e.message)
+        }
+        println(trace.toString())
+    }
 }
 
 private fun caseDeclaredMapAsSequence() {
