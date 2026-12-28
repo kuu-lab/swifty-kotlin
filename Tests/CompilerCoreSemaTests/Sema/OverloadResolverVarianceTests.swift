@@ -4,6 +4,40 @@ import Testing
 @testable import CompilerTestSupport
 
 extension OverloadResolverTests {
+    @Test func contravariantFunctionInputsKeepTheCorrespondingRigidSymbols() throws {
+        let (resolver, types, symbols, interner, _) = makeEnv()
+        let parameter = defineSymbol(kind: .typeParameter, name: "T", suffix: "rigid_input_T",
+                                     symbols: symbols, interner: interner)
+        let t = types.make(.typeParam(TypeParamType(symbol: parameter)))
+        let variable = TypeVarID(rawValue: 0)
+        let withT = types.make(.functionType(FunctionType(params: [t], returnType: types.unitType)))
+        let withInt = types.make(.functionType(FunctionType(params: [types.intType], returnType: types.unitType)))
+        let blame = makeRange(start: 0, end: 2)
+
+        for rigid in [false, true] {
+            let marked: Set<SymbolID> = rigid ? [parameter] : []
+            let reverseRight = resolver.decomposeSubtypeConstraint(
+                subtype: withT, supertype: withInt, typeVarBySymbol: [parameter: variable],
+                typeSystem: types, blameRange: blame, rigidSubtypeTypeParameters: marked
+            )
+            let right = try #require(reverseRight.first)
+            #expect(right.kind == .subtype)
+            #expect(right.left == .type(types.intType))
+            #expect(right.right == (rigid ? .type(t) : .variable(variable)))
+            #expect(right.blameRange == blame)
+
+            let reverseLeft = resolver.decomposeSubtypeConstraint(
+                subtype: withInt, supertype: withT, typeVarBySymbol: [parameter: variable],
+                typeSystem: types, blameRange: blame, rigidSupertypeTypeParameters: marked
+            )
+            let left = try #require(reverseLeft.first)
+            #expect(left.kind == .subtype)
+            #expect(left.left == (rigid ? .type(t) : .variable(variable)))
+            #expect(left.right == .type(types.intType))
+            #expect(left.blameRange == blame)
+        }
+    }
+
     @Test func testUnifiedInference_StarProjectionProducesNoConstraint() {
         let (resolver, types, symbols, interner, ctx) = makeEnv()
         let intType = types.make(.primitive(.int, .nonNull))
