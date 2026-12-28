@@ -291,6 +291,18 @@ private fun case_kuu4026_mutable_collection_remove_if() {
     val typed: MutableCollection<Int> = mutableListOf(5, 6, 7)
     println(typed.removeIf { it < 7 })
     println(typed)
+    val failureSet: MutableCollection<Int?> = linkedSetOf(null, 1, 2, 3)
+    val removeVisits = mutableListOf<Int?>()
+    try {
+        failureSet.removeIf { value ->
+            removeVisits.add(value)
+            if (value == 2) error("removeIf stop")
+            value == null
+        }
+    } catch (e: IllegalStateException) { println(e.message) }
+    println(removeVisits)
+    println(failureSet)
+    println(failureSet.removeIf { it == null })
 }
 
 private fun case_kuu4100_tocollection_arraydeque_destination() {
