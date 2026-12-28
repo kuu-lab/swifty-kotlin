@@ -395,6 +395,12 @@ private fun case_kuu_3413_string_builder_get_chars() {
     println(destination.concatToString())
 }
 
+interface Reader { fun read(): Int }
+fun String.reader(): Reader = object : Reader {
+    override fun read(): Int = get(0).code
+}
+private fun caseKuu2050ImplicitStringReceiver() { println("A".reader().read()) }
+
 // KUU-3471: Char.toFloat() converts the UTF-16 code unit to Float like the
 // other deprecated Char numeric conversions.
 private fun case_kuu_3471_char_tofloat() {
@@ -1256,6 +1262,8 @@ fun main() {
     case_kuu_3374_deprecated_string_case_conversion()
     println("[kuu_3413_string_builder_get_chars]")
     case_kuu_3413_string_builder_get_chars()
+    println("[object_literal_implicit_string_receiver]")
+    caseKuu2050ImplicitStringReceiver()
     println("[kuu_3471_char_tofloat]")
     case_kuu_3471_char_tofloat()
     println("[kuu_3638_callref_primitive_tostring]")
