@@ -1078,6 +1078,16 @@ private fun caseBoxedEnumArrayOrdinals() {
 private fun runExistingNumericABIDomain() {
     caseSystemTiming()
     caseBoxedEnumArrayOrdinals()
+    println("[wasm_arraylist_get_bounds]")
+    val list = arrayListOf(7, 8, 9)
+    println(list[1])
+    for (index in listOf(-1, list.size)) {
+        try {
+            println(list[index])
+        } catch (e: IndexOutOfBoundsException) {
+            println(e.message)
+        }
+    }
     caseBooleanNotABI()
     caseNextTowards()
     caseFloatFma()
