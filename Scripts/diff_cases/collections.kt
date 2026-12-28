@@ -10659,6 +10659,8 @@ fun main() {
     caseFixtureCollectionsListIsNotEmpty()
     println("[fixture_collections_list_subtract]")
     caseFixtureCollectionsListSubtract()
+    println("[iterable_minus_bulk_membership_order]")
+    caseIterableMinusBulkMembershipOrder()
     println("[fixture_collections_list_sum]")
     caseFixtureCollectionsListSum()
     println("[iterable_minus_element_virtual_size]")
@@ -11778,6 +11780,78 @@ private fun caseFixtureCollectionsListIndexOfFirst() {
 private fun caseFixtureCollectionsListIsNotEmpty() {
     println(listOf(1).isNotEmpty())
     println(emptyList<Int>().isNotEmpty())
+}
+
+private fun caseIterableMinusBulkMembershipOrder() {
+    for (mode in listOf("one-shot", "empty-left", "empty-right", "singleton-left", "rhs-throws", "lhs-throws", "custom-empty", "custom-false", "custom-alternating", "custom-empty-throws", "custom-contains-throws")) {
+        val trace = mutableListOf<String>()
+        val leftValues = when (mode) {
+            "empty-left" -> emptyList<String?>()
+            "singleton-left" -> listOf<String?>(null)
+            else -> listOf("b", null, "a", "b")
+        }
+        val rightValues = if (mode == "empty-right" || mode == "singleton-left") emptyList<String?>() else listOf<String?>(null, "b")
+        fun observed(role: String, data: List<String?>): Iterable<String?> {
+            var used = false
+            return Iterable {
+                trace.add("$role:iterator")
+                if (used) error("$role:second")
+                used = true
+                val cursor = data.iterator()
+                object : Iterator<String?> {
+                    var count = 0
+                    override fun hasNext(): Boolean {
+                        trace.add("$role:hasNext")
+                        return cursor.hasNext()
+                    }
+                    override fun next(): String? {
+                        trace.add("$role:next")
+                        if (((mode == "rhs-throws" && role == "rhs") || (mode == "lhs-throws" && role == "lhs")) && count++ == 1) {
+                            error("$role:failed")
+                        }
+                        return cursor.next()
+                    }
+                }
+            }
+        }
+        val left = observed("lhs", leftValues)
+        val right: Iterable<String?> = if (mode.startsWith("custom")) {
+            object : Collection<String?> by rightValues {
+                var calls = 0
+                override val size: Int get() = error("unexpected size")
+                override fun isEmpty(): Boolean {
+                    trace.add("isEmpty")
+                    if (mode == "custom-empty-throws") error("isEmpty failed")
+                    return mode == "custom-empty"
+                }
+                override fun iterator(): Iterator<String?> = error("unexpected rhs iterator")
+                override fun contains(element: String?): Boolean {
+                    trace.add("contains:$element")
+                    calls++
+                    if (mode == "custom-contains-throws" && calls == 2) error("contains failed")
+                    return mode != "custom-false" && calls % 2 == 1
+                }
+            }
+        } else observed("rhs", rightValues)
+        try {
+            val result = left.minus(elements = right)
+            println(result)
+            if (result.isEmpty()) println(result === emptyList<String?>())
+            if (result.size == 1) {
+                try {
+                    (result as MutableList<String?>).removeAt(0)
+                    println("removed")
+                } catch (_: UnsupportedOperationException) {
+                    println("read-only")
+                } catch (_: ClassCastException) {
+                    println("not mutable")
+                }
+            }
+        } catch (failure: IllegalStateException) {
+            println(failure.message)
+        }
+        println(trace)
+    }
 }
 
 private fun caseFixtureCollectionsListSubtract() {
