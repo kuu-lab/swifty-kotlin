@@ -1,4 +1,5 @@
 // DIFF_EXPECT_STDERR_EMPTY
+import kotlin.coroutines.cancellation.CancellationException
 import java.util.ArrayDeque
 import java.io.SequenceInputStream
 import java.io.IOException
@@ -76,6 +77,25 @@ private fun caseThrowFromInlineReturnCleanup() {
     val marker = InlineCleanupFailure(failure)
     try { withReturningTryAndCleanup({ "body" }) { closeDuringInlineCleanup(marker, it) } }
     catch (caught: Throwable) { println(if (caught === failure) "caught" else "bad") }
+}
+
+fun caseKuu696CancellationConstructors() {
+    val noArg = CancellationException()
+    val message = CancellationException("message")
+    val cause = CancellationException(IllegalArgumentException("cause"))
+    val messageAndCause = CancellationException("both", IllegalArgumentException("root"))
+
+    println(CancellationException(null as Throwable?).message)
+    println(CancellationException(null, null).cause)
+    println(noArg.message ?: "null")
+    println(message.message ?: "null")
+    println(cause.message ?: "null")
+    println(cause.cause?.message ?: "null")
+    println(messageAndCause.message ?: "null")
+    println(messageAndCause.cause?.message ?: "null")
+    println(messageAndCause is IllegalStateException)
+    println(messageAndCause is Exception)
+    println(messageAndCause is Throwable)
 }
 
 private class CancellationCatchScope {
@@ -809,6 +829,8 @@ fun main() {
     caseFixtureInlineCapturedTryFinally()
     println("[throw_from_inline_return_cleanup]")
     caseThrowFromInlineReturnCleanup()
+    println("[kuu696_cancellation_constructors]")
+    caseKuu696CancellationConstructors()
     println("[nominal_cancellation_catch_identity]")
     caseNominalCancellationCatchIdentity()
     println("[artifact_throwable_subclass_to_string]")
