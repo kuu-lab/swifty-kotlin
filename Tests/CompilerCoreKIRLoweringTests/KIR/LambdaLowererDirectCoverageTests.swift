@@ -85,6 +85,14 @@ struct LambdaLowererDirectCoverageTests {
         #expect(creations.first?.result == callable)
         #expect(fixture.driver.ctx.callableValueInfo(for: callable)?.isFunctionValueBox == true)
         #expect(kirCalls(to: .functionTagArity, in: instructions, interner: fixture.interner).isEmpty)
+        let lambdaSymbol = fixture.driver.ctx.syntheticLambdaSymbol(for: lambda)
+        let loweredLambda = try #require(fixture.kirArena.declarations.compactMap { decl -> KIRFunction? in
+            guard case let .function(function) = decl, function.symbol == lambdaSymbol else { return nil }
+            return function
+        }.first)
+        #expect(loweredLambda.params.map(\.type) == Array(
+            repeating: fixture.types.anyType, count: parameterCount + (hasReceiver ? 1 : 0)
+        ))
     }
 
     @Test
@@ -154,6 +162,12 @@ struct LambdaLowererDirectCoverageTests {
         #expect(createsFunctionObject == !allowsNonLocalReturn)
         if allowsNonLocalReturn {
             #expect(fixture.driver.ctx.callableValueInfo(for: callable)?.captureArguments == [captured])
+            let lambdaSymbol = fixture.driver.ctx.syntheticLambdaSymbol(for: lambda)
+            let capturedParamTypes = fixture.kirArena.declarations.compactMap { decl -> [TypeID]? in
+                guard case let .function(function) = decl, function.symbol == lambdaSymbol else { return nil }
+                return function.params.map(\.type)
+            }
+            #expect(capturedParamTypes == [[fixture.types.intType]])
             let importedInline = defineSemanticSymbol(
                 in: fixture, kind: .function, fqName: ["pkg", "importedInline"],
                 flags: [.inlineFunction, .importedLibrary]
