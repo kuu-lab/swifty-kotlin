@@ -332,6 +332,13 @@ extension ComparableCharLoweringTests {
             var charProbeCopyTarget: Comparable<Char> = 'z'
             charProbeCopyTarget = charProbeCopySource
             consumeComparable(charProbeCopyTarget)
+            val charProbeCopyTail: Comparable<Char> = charProbeCopySource
+            charProbeCopyTail.compareTo('a')
+            val charProbeCleanHead: Comparable<Char> = 'z'
+            val charProbeCleanMiddle: Comparable<Char> = charProbeCleanHead
+            var charProbeCleanTail: Comparable<Char> = 'z'
+            charProbeCleanTail = charProbeCleanMiddle
+            charProbeCleanTail.compareTo('a')
         }
         """, includeStdlib: false)
         let sema = try #require(context.sema)
@@ -341,6 +348,7 @@ extension ComparableCharLoweringTests {
         #expect(Set(accepted.filter { $0.hasPrefix("charProbe") }) == Set([
             "charProbeStatement", "charProbeEqual", "charProbeTypeSubject",
             "charProbeSafeReceiver", "charProbeAssertedReceiver", "charProbeCharWrite",
+            "charProbeCleanHead", "charProbeCleanMiddle", "charProbeCleanTail",
         ]))
     }
 }

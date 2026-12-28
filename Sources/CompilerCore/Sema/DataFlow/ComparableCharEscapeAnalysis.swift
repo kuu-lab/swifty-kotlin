@@ -43,11 +43,9 @@ final class ComparableCharEscapeAnalyzer {
     private let bindings: BindingTable
     private let compareToName: InternedString
 
-    private var candidates: Set<SymbolID> = []
     private var candidateDepth: [SymbolID: Int] = [:]
     private var uses: [UseSite] = []
     private var boxed: Set<SymbolID> = []
-    private var unionParent: [SymbolID: SymbolID] = [:]
     private var candidateOrder: [SymbolID] = []
     private var copyEdges: [(source: SymbolID, target: SymbolID)] = []
 
@@ -65,7 +63,7 @@ final class ComparableCharEscapeAnalyzer {
                 collectDecl(declID, depth: 0)
             }
         }
-        guard !candidates.isEmpty else { return [] }
+        guard !candidateDepth.isEmpty else { return [] }
         for file in ast.sortedFiles {
             for declID in file.topLevelDecls {
                 eachDeclChild(of: declID, depth: 1) { [self] exprID, depth, isStatement in
@@ -107,17 +105,17 @@ final class ComparableCharEscapeAnalyzer {
         guard badSymbols.count < 65536 else {
             preconditionFailure("Too many escaped Comparable<Char> symbols for the Lean encoding")
         }
-        var badIndices: [Int] = []
+        var badCount = 0
         for symbol in badSymbols {
             guard let index = indexBySymbol[symbol] else { continue }
-            badIndices.append(index)
+            badCount += 1
             appendUInt16(index, to: &bytes)
         }
         let indices = requireLeanResult(LeanParser.comparableCharComponents(
             bytes: bytes,
             candidateCount: candidateOrder.count,
             edgeCount: copyEdges.count,
-            badCount: badIndices.count
+            badCount: badCount
         ))
         return Set(indices.map { candidateOrder[$0] })
     }
@@ -156,27 +154,11 @@ final class ComparableCharEscapeAnalyzer {
         }
         guard case .nameRef = ast.arena.expr(current),
               let symbol = bindings.identifierSymbols[current],
-              candidates.contains(symbol)
+              candidateDepth[symbol] != nil
         else {
             return nil
         }
         return symbol
-    }
-
-    private func unionFind(_ symbol: SymbolID) -> SymbolID {
-        var current = symbol
-        while let parent = unionParent[current], parent != current {
-            current = parent
-        }
-        return current
-    }
-
-    private func unionCopy(_ lhs: SymbolID, _ rhs: SymbolID) {
-        unionParent[unionFind(rhs)] = unionFind(lhs)
-    }
-
-    private func recordCopy(source: SymbolID, target: SymbolID) {
-        copyEdges.append((source: source, target: target))
     }
 
     private func eachChildExpr(
@@ -470,10 +452,9 @@ final class ComparableCharEscapeAnalyzer {
            let symbol = bindings.identifierSymbols[exprID],
            isComparableCharType(symbols.propertyType(for: symbol) ?? bindings.exprTypes[exprID])
         {
-            if candidates.insert(symbol).inserted {
+            if candidateDepth.updateValue(depth, forKey: symbol) == nil {
                 candidateOrder.append(symbol)
             }
-            candidateDepth[symbol] = depth
         }
         eachChildExpr(of: exprID, depth: depth) { [self] child, childDepth, _ in
             collectExpr(child, depth: childDepth)
@@ -494,8 +475,7 @@ final class ComparableCharEscapeAnalyzer {
                     boxed.insert(site.symbol)
                     continue
                 }
-                recordCopy(source: site.symbol, target: target)
-                unionCopy(target, site.symbol)
+                copyEdges.append((source: site.symbol, target: target))
             }
         }
     }
@@ -532,7 +512,7 @@ final class ComparableCharEscapeAnalyzer {
     }
 
     private func collectWrite(target exprID: ExprID, value: ExprID, depth: Int) {
-        let target = bindings.identifierSymbols[exprID].flatMap { candidates.contains($0) ? $0 : nil }
+        let target = bindings.identifierSymbols[exprID].flatMap { candidateDepth[$0] != nil ? $0 : nil }
         if let source = candidateRead(value) {
             collectRead(source, kind: .copySource, depth: depth, copyTarget: target)
             return
@@ -569,7 +549,7 @@ final class ComparableCharEscapeAnalyzer {
             collectWrite(target: exprID, value: value, depth: depth)
 
         case let .compoundAssign(_, _, value, _):
-            if let symbol = bindings.identifierSymbols[exprID], candidates.contains(symbol) {
+            if let symbol = bindings.identifierSymbols[exprID], candidateDepth[symbol] != nil {
                 uses.append(UseSite(
                     use: ComparableCharUse(kind: .compoundAssignment), symbol: symbol, copyTarget: nil
                 ))
