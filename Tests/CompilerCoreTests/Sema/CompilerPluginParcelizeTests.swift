@@ -524,6 +524,28 @@ struct CompilerPluginParcelizeSerializationBodiesTests {
         #expect(info.deserializeMethod != nil)
 
         let module = try #require(ctx.kir)
+        let generatedSerializer = try #require(info.generatedSerializerClass)
+        let nominal = try #require(module.arena.declarations.compactMap { decl -> KIRNominalType? in
+            guard case let .nominalType(type) = decl, type.symbol == generatedSerializer else { return nil }
+            return type
+        }.first)
+        let expectedMembers = [
+            try #require(info.descriptorGetter),
+            try #require(info.serializeMethod),
+            try #require(info.deserializeMethod),
+        ]
+        let registeredMembers = nominal.memberDecls.compactMap { id -> SymbolID? in
+            guard case let .function(function)? = module.arena.decl(id) else { return nil }
+            return function.symbol
+        }
+        #expect(registeredMembers.filter { expectedMembers.contains($0) } == expectedMembers)
+        for member in expectedMembers {
+            let definitions = module.arena.declarations.filter { decl in
+                if case let .function(function) = decl { return function.symbol == member }
+                return false
+            }
+            #expect(definitions.count == 1)
+        }
         let serializeSym = try #require(info.serializeMethod)
         let serializeFunc = try #require(module.arena.function(for: serializeSym))
         let checkedDescriptorSymbol = try #require(info.descriptorGetter)
