@@ -5,6 +5,56 @@ import Testing
 @Suite
 struct CoroutineCapturePrefixTests {
 
+    @Test(arguments: [(false, 0), (false, 1), (false, 3), (true, 1), (true, 3)])
+    func thunkBodyPreservesReceiverSlotParameterTypesAndCallOrder(sequence: Bool, parameterCount: Int) throws {
+        let interner = StringInterner()
+        let arena = KIRArena()
+        let types = TypeSystem()
+        let contType = types.nullableAnyType
+        let parameterTypes = [types.intType, types.booleanType, types.longType]
+        let params = (0..<parameterCount).map { index in
+            KIRParameter(symbol: SymbolID(rawValue: Int32(20 + index)), type: parameterTypes[index])
+        }
+        let function = KIRFunction(symbol: SymbolID(rawValue: 10), name: interner.intern("body"),
+                                   params: params, returnType: types.unitType,
+                                   body: [.returnUnit], isSuspend: true, isInline: false)
+        let module = KIRModule(files: [], arena: arena)
+        let target = (name: interner.intern("loweredBody"), symbol: SymbolID(rawValue: 11))
+        let contSymbol = SymbolID(rawValue: 12)
+        let getter = LoweringTestRuntime.callee("coroutine_launcher_arg_get", interner: interner)
+        let pass = CoroutineLoweringPass()
+        let body = sequence
+            ? pass.buildSequenceBuilderReceiverThunkBody(
+                suspendFunction: function, loweredTarget: target, thunkContParamSymbol: contSymbol,
+                module: module, intType: types.intType, contType: contType, launcherArgGetCallee: getter
+            )
+            : pass.buildLauncherThunkBody(
+                suspendFunction: function, loweredTarget: target, thunkContParamSymbol: contSymbol,
+                module: module, intType: types.intType, contType: contType, launcherArgGetCallee: getter
+            )
+        let count = sequence ? 1 : parameterCount
+        let calls = kirCalls(in: body)
+        try #require(calls.count == count + 1 && body.count == count + 2)
+        let targetCall = try #require(calls.last)
+        let continuation = try #require(targetCall.arguments.last)
+        #expect(arena.expr(continuation) == .symbolRef(contSymbol) && arena.exprType(continuation) == contType)
+        let getters = calls.dropLast()
+        var argumentResults: [KIRExprID] = []
+        for (index, call) in getters.enumerated() {
+            try #require(call.arguments.count == 2)
+            let slot = call.arguments[1], result = try #require(call.result)
+            #expect(call.callee == getter && call.arguments[0] == continuation && !call.canThrow)
+            #expect(arena.exprType(result) == parameterTypes[index] && call.index < targetCall.index)
+            #expect(arena.expr(slot) == .intLiteral(Int64(index + (sequence ? 1 : 0))))
+            #expect(arena.exprType(slot) == types.intType)
+            argumentResults.append(result)
+        }
+        #expect(targetCall.symbol == target.symbol && targetCall.callee == target.name && targetCall.canThrow)
+        #expect(targetCall.arguments == argumentResults + [continuation])
+        let result = try #require(targetCall.result)
+        #expect(arena.exprType(result) == contType && body.last == .returnValue(result))
+    }
+
     enum ParameterLayout: CaseIterable, Sendable {
         case receiverFirst
         case captureFirst
