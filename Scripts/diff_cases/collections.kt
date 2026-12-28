@@ -3107,6 +3107,39 @@ private fun caseCodegenListMapIndexedNotNullToUsesRuntimeHelper() {
             println(trace)
         }
     }
+    fun nonlocalNullableMap(
+        source: List<Int?>, destination: MutableList<Int>, trace: MutableList<String>, operation: Int
+    ): String {
+        when (operation) {
+            0 -> source.mapIndexedNotNull { index, value ->
+                trace.add("escape-index:$index:$value")
+                if (value == null) return "index:$index"
+                value
+            }
+            1 -> source.mapIndexedNotNullTo(destination) { index, value ->
+                trace.add("escape-index-dest:$index:$value")
+                if (value == null) return "index-dest:$index"
+                value
+            }
+            else -> source.mapNotNullTo(destination) {
+                trace.add("escape-dest:$it")
+                if (it == null) return "dest"
+                it
+            }
+        }
+        return "miss"
+    }
+    for (operation in 0..2) {
+        for (empty in listOf(false, true)) {
+            val trace = mutableListOf<String>()
+            val input = if (empty) mutableListOf<Int?>() else mutableListOf<Int?>(0, null, 3)
+            val source: List<Int?> = NullableMapObservedList(input, trace, null)
+            val destination = mutableListOf(99)
+            println(nonlocalNullableMap(source, destination, trace, operation))
+            println(destination)
+            println(trace)
+        }
+    }
 }
 
 private fun caseCodegenListMapUsesRuntimeHelper() {
