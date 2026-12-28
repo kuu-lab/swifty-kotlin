@@ -29,6 +29,10 @@ add-all-empty-readonly:false
 shuffle:2, 3, 4, 5, 1
 enumeration:true:a, b:false
 empty-iterators:false:0:false
+empty-iterator-errors:IllegalStateException:NoSuchElementException:IllegalStateException
+empty-list-iterator-errors:IllegalStateException:IllegalStateException:UnsupportedOperationException:NoSuchElementException:NoSuchElementException:IllegalStateException:IllegalStateException
+empty-list-iterator-state:false:false:0:-1
+unmodifiable-empty-errors:UnsupportedOperationException:UnsupportedOperationException:UnsupportedOperationException:UnsupportedOperationException
 checked-add
 checked-set
 synchronized:0, 1, 2, 3:0, 1
