@@ -272,18 +272,18 @@ package enum LeanLinkPhaseObjectPathPlanner {
         input.append(prelinkedObjectIsUsable ? 1 : 0)
         appendManifestInteger(manifestFormatVersion, to: &input)
         appendManifestInteger(prelinkedFormatVersion, to: &input)
-        appendManifestString(libraryKind, to: &input)
-        appendManifestString(stdlibManifestHash, to: &input)
-        appendManifestString(expectedStdlibManifestHash, to: &input)
-        appendManifestString(compilerVersion, to: &input)
-        appendManifestString(expectedCompilerVersion, to: &input)
-        appendManifestString(prelinkedCompilerVersion, to: &input)
-        appendManifestString(prelinkedRuntimeFingerprint, to: &input)
-        appendManifestString(expectedRuntimeFingerprint, to: &input)
-        appendManifestString(prelinkedLinkPlanKey, to: &input)
-        appendManifestString(expectedLinkPlanKey, to: &input)
-        appendManifestString(manifestTarget, to: &input)
-        appendManifestString(expectedTarget, to: &input)
+        LeanParser.appendManifestString(libraryKind, to: &input)
+        LeanParser.appendManifestString(stdlibManifestHash, to: &input)
+        LeanParser.appendManifestString(expectedStdlibManifestHash, to: &input)
+        LeanParser.appendManifestString(compilerVersion, to: &input)
+        LeanParser.appendManifestString(expectedCompilerVersion, to: &input)
+        LeanParser.appendManifestString(prelinkedCompilerVersion, to: &input)
+        LeanParser.appendManifestString(prelinkedRuntimeFingerprint, to: &input)
+        LeanParser.appendManifestString(expectedRuntimeFingerprint, to: &input)
+        LeanParser.appendManifestString(prelinkedLinkPlanKey, to: &input)
+        LeanParser.appendManifestString(expectedLinkPlanKey, to: &input)
+        LeanParser.appendManifestString(manifestTarget, to: &input)
+        LeanParser.appendManifestString(expectedTarget, to: &input)
         input.append(UInt64(manifestObjectCount))
         input.append(UInt64(directoryObjectCount))
 
@@ -311,18 +311,6 @@ package enum LeanLinkPhaseObjectPathPlanner {
         }
         input.append(1)
         input.append(value >= 0 ? UInt64(value) : UInt64.max)
-    }
-
-    private static func appendManifestString(_ string: String?, to input: inout [UInt64]) {
-        guard let string else {
-            input.append(0)
-            input.append(0)
-            return
-        }
-        let units = string.utf16.map(UInt64.init)
-        input.append(1)
-        input.append(UInt64(units.count))
-        input.append(contentsOf: units)
     }
 }
 

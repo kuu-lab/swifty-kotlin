@@ -669,8 +669,8 @@ extension LeanParser {
 
     static func klibCompatibility(abiVersion: String?, irSignatureVersions: String?) -> KlibCompatibilityDecision {
         var input: [UInt64] = []
-        appendManifestString(abiVersion, to: &input)
-        appendManifestString(irSignatureVersions, to: &input)
+        LeanParser.appendManifestString(abiVersion, to: &input)
+        LeanParser.appendManifestString(irSignatureVersions, to: &input)
         guard let result = runScan(KlibCompatibilityInput(words: input)) else {
             preconditionFailure("Lean Klib compatibility evaluation is unavailable")
         }
@@ -683,18 +683,6 @@ extension LeanParser {
         default:
             preconditionFailure("Lean Klib compatibility evaluation returned an invalid decision")
         }
-    }
-
-    private static func appendManifestString(_ string: String?, to input: inout [UInt64]) {
-        guard let string else {
-            input.append(0)
-            input.append(0)
-            return
-        }
-        let units = string.utf16.map(UInt64.init)
-        input.append(1)
-        input.append(UInt64(units.count))
-        input.append(contentsOf: units)
     }
 }
 

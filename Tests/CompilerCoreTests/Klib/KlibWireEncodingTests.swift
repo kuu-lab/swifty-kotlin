@@ -59,6 +59,28 @@ struct KlibBinaryEncodingTests {
 @Suite
 struct KlibStringEncodingTests {
     @Test
+    func manifestStringWordFramesPreserveOptionalAndUTF16Boundaries() {
+        let cases: [(String?, [UInt64])] = [
+            (nil, [0, 0]),
+            ("", [1, 0]),
+            ("A", [1, 1, 0x41]),
+            ("A\0B", [1, 3, 0x41, 0, 0x42]),
+            ("\u{00E9}", [1, 1, 0xE9]),
+            ("e\u{0301}", [1, 2, 0x65, 0x301]),
+            ("\u{1F600}", [1, 2, 0xD83D, 0xDE00]),
+            ("\u{10FFFF}", [1, 2, 0xDBFF, 0xDFFF]),
+            ("\u{E800}\u{E000}", [1, 2, 0xE800, 0xE000]),
+        ]
+        var actual: [UInt64] = [99]
+        var expected: [UInt64] = [99]
+        for (value, words) in cases {
+            LeanParser.appendManifestString(value, to: &actual)
+            expected.append(contentsOf: words)
+            #expect(actual == expected)
+        }
+    }
+
+    @Test
     func preservesSurrogatesSupplementaryScalarsAndRuntimeMarkers() throws {
         let cases: [([UInt8], [UInt16])] = [
             ([0xED, 0xA0, 0x80], [0xD800]),

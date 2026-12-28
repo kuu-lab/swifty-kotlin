@@ -261,6 +261,18 @@ struct LeanWordTransport: Sendable {
 }
 
 extension LeanParser {
+    static func appendManifestString(_ string: String?, to input: inout [UInt64]) {
+        guard let string else {
+            input.append(0)
+            input.append(0)
+            return
+        }
+        let units = string.utf16.map(UInt64.init)
+        input.append(1)
+        input.append(UInt64(units.count))
+        input.append(contentsOf: units)
+    }
+
     static let wordTransport = featureSymbol("kswiftk_typed_invoke", as: LeanWordTransport.Entry.self)
         .map(LeanWordTransport.init)
 }
