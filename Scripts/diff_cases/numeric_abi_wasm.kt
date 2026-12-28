@@ -387,6 +387,14 @@ private fun printShifts(value: Long, count: Int) {
 }
 
 private fun caseLongProgressionStepABI() {
+    val uintRangeSum = (4294967294u..UInt.MAX_VALUE).sum()
+    println(uintRangeSum == 4294967293u)
+    println(uintRangeSum.toLong() == 4294967293L)
+    println((2147483647u..2147483649u).sum() == 2147483648u)
+    println(((4294967291u..UInt.MAX_VALUE) step 2).sum() == 4294967287u)
+    println(((UInt.MAX_VALUE downTo 4294967291u) step 2).sum() == 4294967287u)
+    println((UInt.MAX_VALUE..4294967294u).sum() == 0u)
+    println((0u..3u).sum() == 6u)
     println((4L..12L).step)
     println(((4L..12L) step 3L).step)
     println(((12L downTo 4L) step 3L).step)

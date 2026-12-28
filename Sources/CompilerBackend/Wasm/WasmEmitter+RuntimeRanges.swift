@@ -818,6 +818,21 @@ extension WasmRuntimeHelpers {
         code.br(0)
         code.end()
         code.end()
+        // UInt progression endpoints use zero-extended i32 words. The
+        // sum wraps to UInt before subsequent raw-word consumers see it.
+        emitLoadAt(&code, baseLocal: 0, byteOffset: L.typeIDOffset)
+        code.i64Const(stableNominalTypeID("kotlin.ranges.UIntRange"))
+        code.op(WasmOpcode.i64Eq)
+        emitLoadAt(&code, baseLocal: 0, byteOffset: L.typeIDOffset)
+        code.i64Const(stableNominalTypeID("kotlin.ranges.UIntProgression"))
+        code.op(WasmOpcode.i64Eq)
+        code.op(WasmOpcode.i32Or)
+        code.openIf()
+        code.localGet(sum)
+        code.op(WasmOpcode.i32WrapI64)
+        code.op(WasmOpcode.i64ExtendI32U)
+        code.op(WasmOpcode.return)
+        code.end()
         // The Int overload returns a signed 32-bit word. Accumulating
         // in i64 is fine, but the final ABI result must wrap as Kotlin Int.
         emitLoadAt(&code, baseLocal: 0, byteOffset: L.typeIDOffset)
