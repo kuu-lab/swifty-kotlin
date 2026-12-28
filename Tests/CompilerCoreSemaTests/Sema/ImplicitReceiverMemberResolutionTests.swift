@@ -113,15 +113,23 @@ import Testing
         interface S { fun pick(value: Any): Int }
         fun pick(value: String): String = value
         fun S.read(): Int = pick("ok")
+        fun S.readName(value: String): Int = pick(value)
         """)
         try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
-        let call = try #require(nameRefCallExprID(named: "pick", in: ast, interner: ctx.interner))
-        let chosen = try #require(sema.bindings.callBinding(for: call)?.chosenCallee)
-        #expect(sema.symbols.symbol(chosen)?.fqName.map { ctx.interner.resolve($0) } == ["S", "pick"])
-        #expect(sema.bindings.implicitReceiverMemberNames[call] != nil)
+        let calls = allExprIDs(in: ast, path: ctx.inputPath(), ctx: ctx) { _, expression in
+            guard case let .call(target, _, _, _) = expression,
+                  case let .nameRef(name, _) = ast.arena.expr(target) else { return false }
+            return ctx.interner.resolve(name) == "pick"
+        }
+        #expect(calls.count == 2)
+        for call in calls {
+            let chosen = try #require(sema.bindings.callBinding(for: call)?.chosenCallee)
+            #expect(sema.symbols.symbol(chosen)?.fqName.map { ctx.interner.resolve($0) } == ["S", "pick"])
+            #expect(sema.bindings.implicitReceiverMemberNames[call] != nil)
+        }
     }
 
     @Test func conditionalIntegerArgumentRetainsMemberContext() throws {
