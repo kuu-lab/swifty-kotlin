@@ -6,6 +6,18 @@ import Testing
 
 @Suite
 struct MapHOFLoweringRoutingTests {
+    @Test(arguments: [
+        ("map", true), ("maxOfWithOrNull", true), ("trimEnd", true), ("collectLatest", true),
+        ("onFailure", true), ("copyOf", true), ("sortedWith", true), ("map\u{212A}eys", true),
+        ("sorted", false),
+        ("MAP", false), ("mapSuffix", false), ("", false), ("ｍａｐ", false),
+    ])
+    func legacyCollectionHOFMembership(name: String, expected: Bool) {
+        let interner = StringInterner()
+        let driver = KIRLoweringDriver(ctx: KIRLoweringContext())
+        #expect(driver.callLowerer.isCollectionHOFCallee(interner.intern(name), interner: interner) == expected)
+    }
+
     static let legacyMapHOFRuntimeOperations: Set<String> = [
         "map_map", "map_filter", "map_forEach",
         "map_mapValues", "map_mapKeys",

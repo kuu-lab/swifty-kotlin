@@ -6,36 +6,38 @@ extension CallLowerer {
         return sema.symbols.isSourceBackedSymbol(chosenCallee) && !sema.symbols.isSyntheticStubSymbol(chosenCallee)
     }
 
+    private static let collectionHOFNames: Set<String> = [
+        "map", "filter", "mapNotNull", "firstNotNullOf", "firstNotNullOfOrNull", "forEach", "flatMap", "flatMapIndexed",
+        "any", "none", "all", "fold", "foldRight", "reduce", "reduceRight", "scan", "scanIndexed",
+        "runningFold", "runningFoldIndexed", "runningReduce", "runningReduceIndexed", "groupBy", "groupingBy",
+        "aggregate", "aggregateTo",
+        "sortedBy", "count", "first", "last", "find", "firstOrNull", "lastOrNull", "distinctBy",
+        "associateBy", "associateWith", "associate",
+        "forEachIndexed", "mapIndexed", "mapIndexedNotNull", "filterIndexed", "sumOf", "sumBy", "sumByDouble", "mapValues", "mapValuesTo", "mapKeys", "mapKeysTo", "filterKeys", "filterValues",
+        "getOrElse", "elementAtOrElse", "getOrPut",
+        "maxBy", "minBy", "min", "maxByOrNull", "minByOrNull", "maxOfOrNull", "minOfOrNull",
+        "maxOf", "minOf",
+        "maxWith", "maxWithOrNull", "minWith", "minWithOrNull",
+        "maxOfWith", "maxOfWithOrNull", "minOfWith", "minOfWithOrNull",
+        "indexOfFirst", "indexOfLast", "binarySearch", "binarySearchBy", "reduceIndexed", "reduceIndexedOrNull", "reduceRightOrNull", "reduceRightIndexed", "reduceRightIndexedOrNull", "foldIndexed", "foldRightIndexed",
+        "sortedByDescending", "sortedWith", "partition", "zip", "zipWithNext",
+        "takeWhile", "takeLastWhile", "dropWhile", "dropLastWhile", "filterNot", "findLast",
+        "trim", "trimStart", "trimEnd",
+        "sortWith", "sortBy", "sortByDescending",
+        "onEach", "onEachIndexed",
+        "ifEmpty",
+        "ifBlank",
+        "chunked", "chunkedSequence", "windowed", "copyOf",
+        "toComponents",
+        "onSuccess", "onFailure", "recover", "recoverCatching",
+        "collect", "collectLatest",
+    ]
+
     func isCollectionHOFCallee(
         _ calleeName: InternedString,
         interner: StringInterner
     ) -> Bool {
-        [
-            "map", "filter", "mapNotNull", "firstNotNullOf", "firstNotNullOfOrNull", "forEach", "flatMap", "flatMapIndexed",
-            "any", "none", "all", "fold", "foldRight", "reduce", "reduceRight", "scan", "scanIndexed",
-            "runningFold", "runningFoldIndexed", "runningReduce", "runningReduceIndexed", "groupBy", "groupingBy",
-            "aggregate", "aggregateTo",
-            "sortedBy", "count", "first", "last", "find", "firstOrNull", "lastOrNull", "distinctBy",
-            "associateBy", "associateWith", "associate",
-            "forEachIndexed", "mapIndexed", "mapIndexedNotNull", "filterIndexed", "sumOf", "sumBy", "sumByDouble", "mapValues", "mapValuesTo", "mapKeys", "mapKeysTo", "filterKeys", "filterValues",
-            "getOrElse", "elementAtOrElse", "getOrPut",
-            "maxBy", "minBy", "min", "maxByOrNull", "minByOrNull", "maxOfOrNull", "minOfOrNull",
-            "maxOf", "minOf",
-            "maxWith", "maxWithOrNull", "minWith", "minWithOrNull",
-            "maxOfWith", "maxOfWithOrNull", "minOfWith", "minOfWithOrNull",
-            "indexOfFirst", "indexOfLast", "binarySearch", "binarySearchBy", "reduceIndexed", "reduceIndexedOrNull", "reduceRightOrNull", "reduceRightIndexed", "reduceRightIndexedOrNull", "foldIndexed", "foldRightIndexed",
-            "sortedByDescending", "sortedWith", "partition", "zip", "zipWithNext",
-            "takeWhile", "takeLastWhile", "dropWhile", "dropLastWhile", "filterNot", "findLast",
-            "trim", "trimStart", "trimEnd",
-            "sortWith", "sortBy", "sortByDescending",
-            "onEach", "onEachIndexed",
-            "ifEmpty",
-            "ifBlank",
-            "chunked", "chunkedSequence", "windowed", "copyOf",
-            "toComponents",
-            "onSuccess", "onFailure", "recover", "recoverCatching",
-            "collect", "collectLatest",
-        ].contains(interner.resolve(calleeName))
+        Self.collectionHOFNames.contains(interner.resolve(calleeName))
     }
 
     func addCollectionHOFClosureArguments(
