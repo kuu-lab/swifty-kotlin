@@ -1188,6 +1188,31 @@ extension WasmCodegenTests {
         printInt(call("__kk_list_size", [beforeException]))
         printInt(call("__kk_list_get", [beforeException, int(0)]))
         printInt(call("kk_op_eq", [unchanged, call("__kk_wasm_list_modcount", [beforeException])]))
+
+        // Both direct storage and the public dispatcher must propagate a
+        // nominal exception, not the scalar pending-throw marker.
+        let keys = call("kk_array_new", [one])
+        let values = call("kk_array_new", [one])
+        _ = call("kk_array_set", [keys, int(0), int(7)])
+        _ = call("kk_array_set", [values, int(0), int(42)])
+        let frozenMap = call("__kk_hash_map_of", [keys, values, one])
+        _ = call("__kk_map_freeze", [frozenMap])
+        let mapIterator = call("__kk_mutable_map_iterator", [frozenMap])
+        for (name, args) in [
+            ("__kk_wasm_mutable_map_put_storage", [frozenMap, int(7), int(9)]),
+            ("__kk_mutable_map_put", [frozenMap, int(8), int(9)]),
+            ("__kk_mutable_map_remove", [frozenMap, int(7)]),
+            ("__kk_mutable_map_remove", [frozenMap, int(8)]),
+        ] {
+            let thrown = arena.appendExpr(.unit)
+            _ = call(name, args, thrown: thrown)
+            isError(thrown, "UnsupportedOperationException")
+        }
+        printInt(call("__kk_map_size", [frozenMap]))
+        printInt(call("__kk_map_get", [frozenMap, int(7)]))
+        let iteratorError = arena.appendExpr(.unit)
+        _ = call("__kk_mutable_map_iterator_next", [mapIterator], thrown: iteratorError)
+        printInt(call("kk_op_eq", [iteratorError, int(0)]))
         body.append(.returnUnit)
 
         func function(_ symbol: SymbolID, _ name: String, _ arity: Int, _ body: [KIRInstruction]) -> KIRDeclID {
@@ -1228,7 +1253,7 @@ extension WasmCodegenTests {
         let run = try runUnderNode(wasm.bytes)
         let output = try #require(run)
         #expect(output.status == 0, Comment(rawValue: output.stderr))
-        #expect(output.stdout == ["1", "1", "1", "1", "14", "1", "3", "0", "1", "1", "1", "14", "1", "1", "1", "50", "1", ""]
+        #expect(output.stdout == ["1", "1", "1", "1", "14", "1", "3", "0", "1", "1", "1", "14", "1", "1", "1", "50", "1", "1", "1", "1", "1", "1", "42", "1", ""]
             .joined(separator: "\n"))
     }
 
