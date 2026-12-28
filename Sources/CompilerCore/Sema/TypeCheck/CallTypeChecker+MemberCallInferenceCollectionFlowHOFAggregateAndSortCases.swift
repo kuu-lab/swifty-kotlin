@@ -206,6 +206,28 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 didReturnNil = true
                 return nil
             }
+            // A real Sequence declaration has one Comparator parameter.
+            // As for List/Set, ordinary applicability owns non-contextual
+            // comparator values and unusual arities, not direct SAM literals/references.
+            if isSequenceReceiver,
+               (args.count != 1 || ast.arena.expr(args[0].expr)?.isLambdaOrCallableRef != true),
+               let (receiver, owner) = resolveClassTypeSymbol(receiverType, sema: sema),
+               receiver.args.count == 1, owner.fqName == knownNames.kotlinSequenceFQName,
+               sema.symbols.lookupAll(fqName: Array(knownNames.kotlinSequenceFQName.dropLast()) + [calleeName]).contains(where: { candidate in
+                   guard sema.symbols.isSourceBackedSymbol(candidate),
+                         !sema.symbols.isSyntheticStubSymbol(candidate),
+                         let signature = sema.symbols.functionSignature(for: candidate),
+                         let declaredReceiver = signature.receiverType,
+                         resolveClassTypeSymbol(declaredReceiver, sema: sema)?.symbol.fqName == knownNames.kotlinSequenceFQName,
+                         signature.parameterTypes.count == 1,
+                         resolveClassTypeSymbol(signature.parameterTypes[0], sema: sema)?.symbol.fqName == knownNames.kotlinComparatorFQName
+                   else { return false }
+                   return true
+               })
+            {
+                didReturnNil = true
+                return nil
+            }
             guard args.count == 1 else {
                 let failedType = (calleeName == knownNames.maxWithOrNull || calleeName == knownNames.minWithOrNull)
                     ? sema.types.makeNullable(sema.types.errorType)
