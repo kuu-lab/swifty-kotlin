@@ -23,6 +23,19 @@ extension JVMClasspathIndex {
         }
     }
 
+    /// Match only exact binary names and the original signature fragment.
+    /// This does not look up or materialize any hierarchy entries.
+    func frameworkSuperclassReference(_ name: String, child: JVMClassInfo) -> String? {
+        for rule in JVMFrameworkClasspathExposureRules.superclassRewrites {
+            guard name == rule.parent, child.name == rule.child,
+                  child.genericSignature?.contains(rule.requiredSignatureFragment) == true
+            else { continue }
+            return Self.dottedTypeName(rule.parent) + "<"
+                + rule.typeArguments.map(Self.dottedTypeName).joined(separator: ", ") + ">()"
+        }
+        return nil
+    }
+
     /// Match a class already retrieved from the exposed view using its lookup key.
     static func matchesClasspathCapabilityClass(
         _ info: JVMClassInfo, name: String, probe: JVMClasspathCapabilityProbe

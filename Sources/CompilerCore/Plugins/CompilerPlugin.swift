@@ -15,6 +15,9 @@ protocol CompilerPlugin: Sendable {
     /// Exclusions contributed by JVM framework plugins; default is no exclusions.
     var jvmClasspathExposureRules: [JVMClasspathExposureRule] { get }
 
+    /// Exact classpath superclass rewrites; default is no rewrite.
+    var jvmClasspathSuperclassRewriteRules: [JVMClasspathSuperclassRewriteRule] { get }
+
     /// Sema-phase transform, run after declaration annotations have been
     /// canonicalized to FQ names and before validation passes consume
     /// symbol flags (modality, overrides, inheritance checks).
@@ -34,6 +37,7 @@ protocol CompilerPlugin: Sendable {
 extension CompilerPlugin {
     var jvmClasspathCapabilities: [JVMClasspathCapability] { [] }
     var jvmClasspathExposureRules: [JVMClasspathExposureRule] { [] }
+    var jvmClasspathSuperclassRewriteRules: [JVMClasspathSuperclassRewriteRule] { [] }
     func applySemaTransform(_ context: CompilerPluginSemaContext) {}
     func applyPostInheritanceSemaTransform(_ context: CompilerPluginSemaContext) {}
     var loweringPasses: [any LoweringPass] { [] }
