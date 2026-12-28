@@ -575,9 +575,39 @@ private fun caseCollectionFactoryBinding() {
     println(emptyMap<String, Int>())
 }
 
+private class RangeOperatorDispatchProbe(val value: Int) {
+    operator fun rangeTo(other: RangeOperatorDispatchProbe): String {
+        println("rangeTo")
+        return "$value:${other.value}"
+    }
+    operator fun rangeUntil(other: RangeOperatorDispatchProbe) {
+        println("rangeUntil:$value:${other.value}")
+    }
+    infix fun downTo(other: RangeOperatorDispatchProbe): String {
+        println("downTo")
+        return "$value:${other.value}"
+    }
+    infix fun step(other: RangeOperatorDispatchProbe): String {
+        println("step")
+        return "$value:${other.value}"
+    }
+}
+private fun rangeOperatorDispatchProbe(label: String, value: Int): RangeOperatorDispatchProbe {
+    println(label)
+    return RangeOperatorDispatchProbe(value)
+}
+private fun caseRangeOperatorDispatchOrder() {
+    println(rangeOperatorDispatchProbe("left-rangeTo", 1)..rangeOperatorDispatchProbe("right-rangeTo", 2))
+    rangeOperatorDispatchProbe("left-rangeUntil", 3)..<rangeOperatorDispatchProbe("right-rangeUntil", 4)
+    println(rangeOperatorDispatchProbe("left-downTo", 5) downTo rangeOperatorDispatchProbe("right-downTo", 6))
+    println(rangeOperatorDispatchProbe("left-step", 7) step rangeOperatorDispatchProbe("right-step", 8))
+}
+
 fun main() {
     println("[collection_factory_binding]")
     caseCollectionFactoryBinding()
+    println("[range_operator_dispatch_order]")
+    caseRangeOperatorDispatchOrder()
     println("[random_access_jdk_typealias]")
     caseJvmRandomAccessTypealias()
     println("[array_is_empty_preserves_extension_and_member_precedence]")

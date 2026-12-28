@@ -18,27 +18,28 @@ extension JVMFunctionBuilder {
         return [.double, .float, .long].first { $0 == a || $0 == b } ?? .int
     }
 
+    private func resolvedRangeOperatorCall(_ lhs: ExprID, _ rhs: ExprID, _ id: ExprID,
+                                           textLibrary: Bool = false) throws -> JVMIntrinsicResult? {
+        guard let symbol = program.sema.bindings.callBinding(for: id)?.chosenCallee,
+              program.inlineDeclarations[symbol] != nil || program.references[symbol] != nil || program.methods[symbol] != nil
+                || (textLibrary && program.textLibraryMethods[symbol] != nil) else { return nil }
+        let args = [CallArgument(expr: rhs)]
+        if let call = try inlineCall(args, receiver: lhs, id: id)
+            ?? sourceCall(args, receiver: lhs, id: id) { return call }
+        if textLibrary { return try textLibraryCall(args, receiver: lhs, id: id) }
+        return nil
+    }
+
     func binary(_ op: BinaryOp, _ lhs: ExprID, _ rhs: ExprID, _ id: ExprID) throws -> JVMValue? {
         if op == .step {
-            if let symbol = program.sema.bindings.callBinding(for: id)?.chosenCallee,
-               program.inlineDeclarations[symbol] != nil || program.references[symbol] != nil || program.methods[symbol] != nil {
-                let args = [CallArgument(expr: rhs)]
-                if let call = try inlineCall(args, receiver: lhs, id: id)
-                    ?? sourceCall(args, receiver: lhs, id: id) { return call.value }
-            }
+            if let call = try resolvedRangeOperatorCall(lhs, rhs, id) { return call.value }
             guard let result = try rangeStepCall(receiver: lhs, step: rhs) else {
                 throw fail("JVM step expressions currently support Int, Long, and Char progressions.", id)
             }
             return result
         }
         if op == .rangeTo {
-            if let symbol = program.sema.bindings.callBinding(for: id)?.chosenCallee,
-               program.inlineDeclarations[symbol] != nil || program.references[symbol] != nil || program.methods[symbol] != nil || program.textLibraryMethods[symbol] != nil {
-                let args = [CallArgument(expr: rhs)]
-                if let call = try inlineCall(args, receiver: lhs, id: id)
-                    ?? sourceCall(args, receiver: lhs, id: id)
-                    ?? textLibraryCall(args, receiver: lhs, id: id) { return call.value }
-            }
+            if let call = try resolvedRangeOperatorCall(lhs, rhs, id, textLibrary: true) { return call.value }
             let lower = try requireValue(lhs), upper = try requireValue(rhs)
             if lower.type == .double || lower.type == .float, upper.type == lower.type {
                 // Kotlin's concrete floating range classes are package-private;
@@ -66,12 +67,7 @@ extension JVMFunctionBuilder {
             )
         }
         if op == .rangeUntil {
-            if let symbol = program.sema.bindings.callBinding(for: id)?.chosenCallee,
-               program.inlineDeclarations[symbol] != nil || program.references[symbol] != nil || program.methods[symbol] != nil {
-                let args = [CallArgument(expr: rhs)]
-                if let call = try inlineCall(args, receiver: lhs, id: id)
-                    ?? sourceCall(args, receiver: lhs, id: id) { return call.value }
-            }
+            if let call = try resolvedRangeOperatorCall(lhs, rhs, id) { return call.value }
             let lower = try requireValue(lhs), upper = try requireValue(rhs)
             let rangeType = try program.expressionType(id)
             let rangeClass: String
@@ -123,12 +119,7 @@ extension JVMFunctionBuilder {
             return result
         }
         if op == .downTo {
-            if let symbol = program.sema.bindings.callBinding(for: id)?.chosenCallee,
-               program.inlineDeclarations[symbol] != nil || program.references[symbol] != nil || program.methods[symbol] != nil {
-                let args = [CallArgument(expr: rhs)]
-                if let call = try inlineCall(args, receiver: lhs, id: id)
-                    ?? sourceCall(args, receiver: lhs, id: id) { return call.value }
-            }
+            if let call = try resolvedRangeOperatorCall(lhs, rhs, id) { return call.value }
             let first = try requireValue(lhs), last = try requireValue(rhs)
             let signedOperands: Set<JVMValueType> = [.byte, .short, .int, .long]
             guard signedOperands.contains(first.type), signedOperands.contains(last.type) else {
