@@ -603,148 +603,149 @@ extension BuildASTPhase.ExpressionParser {
 
         if matches(.symbol(.lParen)) || matches(.symbol(.lBracket)) {
             let savedIndex = index
-            let syntax: ForDestructuringSyntax = matches(.symbol(.lBracket)) ? .squareBrackets : .parentheses
-            let closingKind: TokenKind = syntax == .squareBrackets
-                ? .symbol(.rBracket)
-                : .symbol(.rParen)
-            _ = consume()
-
-            var destructuringNames: [InternedString?] = []
-            var destructuringProperties: [InternedString?] = []
-            var destructuringMutableFlags: [Bool] = []
-            var entryTypeRefs: [Int: TypeRefID] = [:]
-            var declaringEntryCount = 0
-            var foundClosingDelimiter = false
-            while let token = current() {
-                if token.kind == closingKind {
-                    _ = consume()
-                    foundClosingDelimiter = true
-                    break
-                }
-                if token.kind == .symbol(.comma) {
-                    _ = consume()
-                    continue
-                }
-                // Kotlin 2.4 full-form name-based destructuring prefixes each
-                // entry with `val` (`for ((val value) in it)`). `val` is not a
-                // label name, so `tokenText` below would silently skip it and
-                // flatten the entry to a bare positional name. Record the
-                // marker so Sema can tell the full form (name-based) from the
-                // bare short form (positional). `var` stays unmarked: kotlinc
-                // rejects it in for-headers outright, and swallowing it keeps
-                // the historical positional behavior of `for ((var i, ...)`
-                // instead of regressing it into a name-lookup error.
-                var entryDeclared = false
-                if token.kind == .keyword(.val) {
-                    entryDeclared = true
-                    _ = consume()
-                    guard let head = current(),
-                          head.kind != closingKind,
-                          head.kind != .symbol(.comma)
-                    else {
-                        continue
-                    }
-                }
-                if let nameToken = current(), let name = tokenText(nameToken) {
-                    // Only a bare `_` skips the entry; a backticked `` `_` `` is
-                    // a real variable named `_` that the loop body can use.
-                    if case .identifier = nameToken.kind, interner.resolve(name) == "_" {
-                        destructuringNames.append(nil)
-                    } else {
-                        destructuringNames.append(name)
-                    }
-                    _ = consume()
-                    var property: InternedString?
-                    if consumeIf(.symbol(.assign)) != nil,
-                       let propertyToken = current(),
-                       let propertyName = tokenText(propertyToken)
-                    {
-                        if case .identifier = propertyToken.kind,
-                           interner.resolve(propertyName) == "_"
-                        {
-                            property = nil
-                        } else {
-                            property = propertyName
-                        }
-                        _ = consume()
-                    }
-                    destructuringProperties.append(property)
-                    destructuringMutableFlags.append(false)
-                    if entryDeclared {
-                        declaringEntryCount += 1
-                    }
-                    if let colon = consumeIf(.symbol(.colon)) {
-                        if let typeRef = parseTypeReference(colon.range, allowFunctionType: true) {
-                            entryTypeRefs[destructuringNames.count - 1] = typeRef
-                        } else {
-                            diagnostics?.error(
-                                "KSWIFTK-PARSE-0020",
-                                "Expected type after ':'.",
-                                range: current()?.range ?? colon.range
-                            )
-                        }
-                    }
-                } else {
-                    _ = consume()
-                }
+            if let expression = tryParseForDestructuring(forToken: forToken, label: label, start: start) {
+                return expression
             }
-
-            if foundClosingDelimiter, !destructuringNames.isEmpty {
-                guard consumeIf(.keyword(.in)) != nil else {
-                    index = savedIndex
-                    return parseForExpressionFallback(forToken: forToken, label: label, start: start)
-                }
-                guard let iterable = parseExpression(minPrecedence: 0) else {
-                    index = savedIndex
-                    return parseForExpressionFallback(forToken: forToken, label: label, start: start)
-                }
-                diagnoseAssignmentOperatorAfterExpression()
-                if consumeIf(.symbol(.rParen)) == nil {
-                    diagnostics?.error(
-                        "KSWIFTK-PARSE-0004",
-                        "Expected ')' after 'for' loop header.",
-                        range: current()?.range ?? forToken.range
-                    )
-                }
-                guard let body = parseControlFlowBodyExpression() else {
-                    index = savedIndex
-                    return parseForExpressionFallback(forToken: forToken, label: label, start: start)
-                }
-                let end = astArena.exprRange(body)?.end ?? forToken.range.end
-                let range = SourceRange(start: start ?? forToken.range.start, end: end)
-                let exprID = astArena.appendExpr(.forDestructuringExpr(
-                    names: destructuringNames,
-                    iterable: iterable,
-                    body: body,
-                    syntax: syntax,
-                    range: range
-                ))
-                if declaringEntryCount > 0, declaringEntryCount != destructuringNames.count {
-                    diagnostics?.error(
-                        "KSWIFTK-PARSE-0029",
-                        "Expecting 'val' keyword in destructuring declaration.",
-                        range: forToken.range
-                    )
-                }
-                astArena.setDestructuringDeclLayout(
-                    DestructuringDeclLayout(
-                        syntax: syntax,
-                        properties: destructuringProperties,
-                        mutableFlags: declaringEntryCount > 0 ? destructuringMutableFlags : [],
-                        entryTypeRefs: entryTypeRefs
-                    ),
-                    for: exprID
-                )
-                if let label {
-                    astArena.setLoopLabel(label, for: exprID)
-                }
-                return exprID
-            } else {
-                index = savedIndex
-            }
+            index = savedIndex
         }
 
         return parseForExpressionFallback(forToken: forToken, label: label, start: start)
+    }
+
+    private func tryParseForDestructuring(forToken: Token, label: InternedString?, start: SourceLocation?) -> ExprID? {
+        let syntax: ForDestructuringSyntax = matches(.symbol(.lBracket)) ? .squareBrackets : .parentheses
+        let closingKind: TokenKind = syntax == .squareBrackets
+            ? .symbol(.rBracket)
+            : .symbol(.rParen)
+        _ = consume()
+
+        var destructuringNames: [InternedString?] = []
+        var destructuringProperties: [InternedString?] = []
+        var destructuringMutableFlags: [Bool] = []
+        var entryTypeRefs: [Int: TypeRefID] = [:]
+        var declaringEntryCount = 0
+        var foundClosingDelimiter = false
+        while let token = current() {
+            if token.kind == closingKind {
+                _ = consume()
+                foundClosingDelimiter = true
+                break
+            }
+            if token.kind == .symbol(.comma) {
+                _ = consume()
+                continue
+            }
+            // Kotlin 2.4 full-form name-based destructuring prefixes each
+            // entry with `val` (`for ((val value) in it)`). `val` is not a
+            // label name, so `tokenText` below would silently skip it and
+            // flatten the entry to a bare positional name. Record the
+            // marker so Sema can tell the full form (name-based) from the
+            // bare short form (positional). `var` stays unmarked: kotlinc
+            // rejects it in for-headers outright, and swallowing it keeps
+            // the historical positional behavior of `for ((var i, ...)`
+            // instead of regressing it into a name-lookup error.
+            var entryDeclared = false
+            if token.kind == .keyword(.val) {
+                entryDeclared = true
+                _ = consume()
+                guard let head = current(),
+                      head.kind != closingKind,
+                      head.kind != .symbol(.comma)
+                else {
+                    continue
+                }
+            }
+            if let nameToken = current(), let name = tokenText(nameToken) {
+                // Only a bare `_` skips the entry; a backticked `` `_` `` is
+                // a real variable named `_` that the loop body can use.
+                if case .identifier = nameToken.kind, interner.resolve(name) == "_" {
+                    destructuringNames.append(nil)
+                } else {
+                    destructuringNames.append(name)
+                }
+                _ = consume()
+                var property: InternedString?
+                if consumeIf(.symbol(.assign)) != nil,
+                   let propertyToken = current(),
+                   let propertyName = tokenText(propertyToken)
+                {
+                    if case .identifier = propertyToken.kind,
+                       interner.resolve(propertyName) == "_"
+                    {
+                        property = nil
+                    } else {
+                        property = propertyName
+                    }
+                    _ = consume()
+                }
+                destructuringProperties.append(property)
+                destructuringMutableFlags.append(false)
+                if entryDeclared {
+                    declaringEntryCount += 1
+                }
+                if let colon = consumeIf(.symbol(.colon)) {
+                    if let typeRef = parseTypeReference(colon.range, allowFunctionType: true) {
+                        entryTypeRefs[destructuringNames.count - 1] = typeRef
+                    } else {
+                        diagnostics?.error(
+                            "KSWIFTK-PARSE-0020",
+                            "Expected type after ':'.",
+                            range: current()?.range ?? colon.range
+                        )
+                    }
+                }
+            } else {
+                _ = consume()
+            }
+        }
+
+        guard foundClosingDelimiter, !destructuringNames.isEmpty else { return nil }
+        guard consumeIf(.keyword(.in)) != nil else {
+            return nil
+        }
+        guard let iterable = parseExpression(minPrecedence: 0) else {
+            return nil
+        }
+        diagnoseAssignmentOperatorAfterExpression()
+        if consumeIf(.symbol(.rParen)) == nil {
+            diagnostics?.error(
+                "KSWIFTK-PARSE-0004",
+                "Expected ')' after 'for' loop header.",
+                range: current()?.range ?? forToken.range
+            )
+        }
+        guard let body = parseControlFlowBodyExpression() else {
+            return nil
+        }
+        let end = astArena.exprRange(body)?.end ?? forToken.range.end
+        let range = SourceRange(start: start ?? forToken.range.start, end: end)
+        let exprID = astArena.appendExpr(.forDestructuringExpr(
+            names: destructuringNames,
+            iterable: iterable,
+            body: body,
+            syntax: syntax,
+            range: range
+        ))
+        if declaringEntryCount > 0, declaringEntryCount != destructuringNames.count {
+            diagnostics?.error(
+                "KSWIFTK-PARSE-0029",
+                "Expecting 'val' keyword in destructuring declaration.",
+                range: forToken.range
+            )
+        }
+        astArena.setDestructuringDeclLayout(
+            DestructuringDeclLayout(
+                syntax: syntax,
+                properties: destructuringProperties,
+                mutableFlags: declaringEntryCount > 0 ? destructuringMutableFlags : [],
+                entryTypeRefs: entryTypeRefs
+            ),
+            for: exprID
+        )
+        if let label {
+            astArena.setLoopLabel(label, for: exprID)
+        }
+        return exprID
     }
 
     private func forHeaderTokenWord(_ token: Token) -> UInt64 {

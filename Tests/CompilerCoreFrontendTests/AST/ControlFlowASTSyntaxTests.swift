@@ -158,6 +158,31 @@ struct ControlFlowParenthesisRequirementTests {
     }
 
     @Test(arguments: [
+        ("for ((a, b", "KSWIFTK-PARSE-0004", "Expected 'in' in 'for' loop header.", false),
+        ("for ((a, b) xs) {}", "KSWIFTK-PARSE-0004", "Expected 'in' in 'for' loop header.", true),
+        ("for ((a, b) in) {}", "KSWIFTK-PARSE-0001", "Expected expression.", true),
+        ("for ((a, b) in xs)", "KSWIFTK-PARSE-0004", "Expected loop body after 'for' header.", false),
+    ])
+    func failedDestructuringAttemptKeepsFallbackDiagnosticRange(
+        _ source: String, _ code: String, _ message: String, _ atClosingParenthesis: Bool
+    ) throws {
+        let lexed = lex(source)
+        let tokens = lexed.tokens.dropLast()
+        let parser = BuildASTPhase.ExpressionParser(
+            tokens: tokens, interner: lexed.interner, astArena: ASTArena(),
+            diagnostics: lexed.diagnostics
+        )
+        _ = parser.parse()
+        let diagnostic = try #require(lexed.diagnostics.diagnostics.first {
+            $0.code == code && $0.message == message
+        })
+        let expectedToken = try #require(atClosingParenthesis
+            ? tokens.last(where: { $0.kind == .symbol(.rParen) })
+            : tokens.first)
+        #expect(diagnostic.range == expectedToken.range)
+    }
+
+    @Test(arguments: [
         "if (x > 5) { } else { }",
         "while (x < 5) { }",
         "for (x in 1..5) { }",
