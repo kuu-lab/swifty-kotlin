@@ -710,7 +710,16 @@ private struct JVMSourceGrammar {
         } else { switch kind {
         case .intLiteral, .longLiteral, .uintLiteral, .ulongLiteral, .charLiteral, .floatLiteral, .doubleLiteral, .keyword(.true), .keyword(.false), .keyword(.null): index += 1
         case .keyword(.this): index += 1; if !newlineBeforeCurrent(), take(.symbol(.at)) { try name() }
-        case .identifier, .backtickedIdentifier, .softKeyword, .keyword(.value): try name()
+        case .identifier, .backtickedIdentifier, .softKeyword, .keyword(.value):
+            try name()
+            if kind == .symbol(.question), tokens.indices.contains(index + 2),
+               tokens[index - 1].range.end.offset == currentRange.start.offset,
+               tokens[index + 1].kind == .symbol(.doubleColon),
+               currentRange.end.offset == tokens[index + 1].range.start.offset,
+               tokens[index + 2].kind.isLabelName,
+               tokens[index + 1].range.end.offset == tokens[index + 2].range.start.offset {
+                index += 1
+            }
         case .stringQuote, .rawStringQuote, .multiDollarStringQuote, .multiDollarRawStringQuote:
             let quote = kind
             index += 1
