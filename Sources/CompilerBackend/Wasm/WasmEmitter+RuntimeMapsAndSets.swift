@@ -955,20 +955,87 @@ extension WasmRuntimeHelpers {
             code.i64ExtendFromComparison()
             code.localSet(flagsL)
         }
+        let countL = argumentCount + 5, iL = argumentCount + 6
+        let uniqueCountL = argumentCount + 7, scanL = argumentCount + 8
+        let keyL = argumentCount + 9, valueL = argumentCount + 10
         let arrNew = ctx.emittedHelperIndex(for: "kk_array_new", argumentCount: 1)
-        for (param, target) in [(0, keysL), (1, valuesL)] {
-            if argumentCount >= 3 {
-                code.localGet(param)
-                code.i64Const(0)
-                code.op(WasmOpcode.i64Ne)
-                code.openIf(result: .i64)
-                code.localGet(param)
-                code.elseBranch()
-                code.i64Const(0)
-                code.call(arrNew)
+        if argumentCount >= 3 {
+            // Match Native's owned, bounded prefix for valid arrays.
+            // A missing input or nonpositive count produces an empty map.
+            code.i64Const(0)
+            code.localSet(countL)
+            code.localGet(2)
+            code.i64Const(0)
+            code.op(WasmOpcode.i64GtS)
+            code.localGet(0)
+            code.i64Truthy()
+            code.op(WasmOpcode.i32And)
+            code.localGet(1)
+            code.i64Truthy()
+            code.op(WasmOpcode.i32And)
+            code.openIf()
+            code.localGet(2)
+            code.localSet(countL)
+            for param in [0, 1] {
+                emitLoadAt(&code, baseLocal: param, byteOffset: L.metaOffset)
+                code.localTee(iL)
+                code.localGet(countL)
+                code.op(WasmOpcode.i64LtS)
+                code.openIf()
+                code.localGet(iL)
+                code.localSet(countL)
                 code.end()
+            }
+            code.localGet(countL)
+            code.i64Const(0)
+            code.op(WasmOpcode.i64LtS)
+            code.openIf()
+            code.i64Const(0)
+            code.localSet(countL)
+            code.end()
+            code.end()
+            for target in [keysL, valuesL] {
+                code.localGet(countL)
+                code.call(arrNew)
                 code.localSet(target)
-            } else {
+            }
+            code.i64Const(0)
+            code.localSet(iL)
+            code.openBlock()
+            code.openLoop()
+            code.localGet(iL)
+            code.localGet(countL)
+            code.op(WasmOpcode.i64GeS)
+            code.brIf(1)
+            func pushAddress(_ base: Int) {
+                code.localGet(base)
+                code.op(WasmOpcode.i32WrapI64)
+                code.localGet(iL)
+                code.op(WasmOpcode.i32WrapI64)
+                code.i32Const(8)
+                code.op(WasmOpcode.i32Mul)
+                code.op(WasmOpcode.i32Add)
+            }
+            for (source, target) in [(0, keysL), (1, valuesL)] {
+                pushAddress(target)
+                pushAddress(source)
+                code.i64Load(offset: 0)
+                code.i64Store(offset: 0)
+            }
+            code.localGet(iL)
+            code.i64Const(1)
+            code.op(WasmOpcode.i64Add)
+            code.localSet(iL)
+            code.br(0)
+            code.end()
+            code.end()
+            emitNormalizeMapEntries(
+                &code, ctx: ctx, keysL: keysL, valuesL: valuesL,
+                inputCountL: countL, iL: iL, uniqueCountL: uniqueCountL,
+                scanL: scanL, keyL: keyL, valueL: valueL
+            )
+        } else {
+            for target in [keysL, valuesL] {
                 code.i64Const(0)
                 code.call(arrNew)
                 code.localSet(target)
@@ -979,7 +1046,7 @@ extension WasmRuntimeHelpers {
             typeID: mapTypeID(for: name), readOnly: readOnly,
             keysLocal: keysL,
             valuesLocal: valuesL,
-            countLocal: argumentCount >= 3 ? 2 : nil,
+            countLocal: argumentCount >= 3 ? uniqueCountL : nil,
             objectLocal: boxL,
             typeIDLocal: readOnlyMapOf ? tagL : nil,
             readOnlyLocal: readOnlyMapOf ? flagsL : nil
@@ -987,55 +1054,21 @@ extension WasmRuntimeHelpers {
         code.localGet(boxL)
     }
 
-    static func emitMapOfPairsBody(
+    /// Compact freshly owned backing arrays in place. The read index
+    /// never precedes the destination index, and both words are read before
+    /// a destination write, so unread entries remain intact.
+    private static func emitNormalizeMapEntries(
         _ code: inout WasmCode,
         ctx: WasmModuleContext,
-        name: String,
-        argumentCount: Int
+        keysL: Int,
+        valuesL: Int,
+        inputCountL: Int,
+        iL: Int,
+        uniqueCountL: Int,
+        scanL: Int,
+        keyL: Int,
+        valueL: Int
     ) {
-        let keysL = argumentCount, valuesL = argumentCount + 1
-        let iL = argumentCount + 2, pairL = argumentCount + 3, boxL = argumentCount + 4
-        let tagL = argumentCount + 5, flagsL = argumentCount + 6
-        let arrNew = ctx.emittedHelperIndex(for: "kk_array_new", argumentCount: 1)
-        code.localGet(1)
-        code.call(arrNew)
-        code.localSet(keysL)
-        code.localGet(1)
-        code.call(arrNew)
-        code.localSet(valuesL)
-        code.i64Const(0)
-        code.localSet(iL)
-        code.openBlock()
-        code.openLoop()
-        code.localGet(iL)
-        code.localGet(1)
-        code.op(WasmOpcode.i64GeS)
-        code.brIf(1)
-        code.elementAddress(array: 0, index: iL)
-        code.i64Load(offset: 0)
-        code.localSet(pairL)
-        code.elementAddress(array: keysL, index: iL)
-        emitLoadAt(&code, baseLocal: pairL, byteOffset: L.pairFirstOffset)
-        code.i64Store(offset: 0)
-        code.elementAddress(array: valuesL, index: iL)
-        emitLoadAt(&code, baseLocal: pairL, byteOffset: L.pairSecondOffset)
-        code.i64Store(offset: 0)
-        code.localGet(iL)
-        code.i64Const(1)
-        code.op(WasmOpcode.i64Add)
-        code.localSet(iL)
-        code.br(0)
-        code.end()
-        code.end()
-        emitCollectionTypeEdges(&code, ctx: ctx, edges: mapTypeEdges)
-        // KUU-4144: `mapOf(vararg pairs)` is a mutable `LinkedHashMap` for
-        // every non-empty spread on the JVM — including a single pair —
-        // while a zero-pair spread shares `EmptyMap` semantics.
-        let pairsReadOnly = name == "__kk_map_of_pairs"
-        // Pair extraction is complete. Compact only the freshly allocated
-        // backing arrays, keeping the first key and the last value for each
-        // equal key. Reuse locals whose pair-copy/box/tag lifetimes are disjoint.
-        let uniqueCountL = pairL, scanL = boxL, keyL = tagL, valueL = flagsL
         func pushAddress(_ array: Int, _ index: Int) {
             code.localGet(array)
             code.op(WasmOpcode.i32WrapI64)
@@ -1052,7 +1085,7 @@ extension WasmRuntimeHelpers {
         code.openBlock()
         code.openLoop()
         code.localGet(iL)
-        code.localGet(1)
+        code.localGet(inputCountL)
         code.op(WasmOpcode.i64GeS)
         code.brIf(1)
         // Read the complete current pair before any in-place write.
@@ -1111,6 +1144,62 @@ extension WasmRuntimeHelpers {
         code.br(0)
         code.end()
         code.end()
+    }
+
+    static func emitMapOfPairsBody(
+        _ code: inout WasmCode,
+        ctx: WasmModuleContext,
+        name: String,
+        argumentCount: Int
+    ) {
+        let keysL = argumentCount, valuesL = argumentCount + 1
+        let iL = argumentCount + 2, pairL = argumentCount + 3, boxL = argumentCount + 4
+        let tagL = argumentCount + 5, flagsL = argumentCount + 6
+        let arrNew = ctx.emittedHelperIndex(for: "kk_array_new", argumentCount: 1)
+        code.localGet(1)
+        code.call(arrNew)
+        code.localSet(keysL)
+        code.localGet(1)
+        code.call(arrNew)
+        code.localSet(valuesL)
+        code.i64Const(0)
+        code.localSet(iL)
+        code.openBlock()
+        code.openLoop()
+        code.localGet(iL)
+        code.localGet(1)
+        code.op(WasmOpcode.i64GeS)
+        code.brIf(1)
+        code.elementAddress(array: 0, index: iL)
+        code.i64Load(offset: 0)
+        code.localSet(pairL)
+        code.elementAddress(array: keysL, index: iL)
+        emitLoadAt(&code, baseLocal: pairL, byteOffset: L.pairFirstOffset)
+        code.i64Store(offset: 0)
+        code.elementAddress(array: valuesL, index: iL)
+        emitLoadAt(&code, baseLocal: pairL, byteOffset: L.pairSecondOffset)
+        code.i64Store(offset: 0)
+        code.localGet(iL)
+        code.i64Const(1)
+        code.op(WasmOpcode.i64Add)
+        code.localSet(iL)
+        code.br(0)
+        code.end()
+        code.end()
+        emitCollectionTypeEdges(&code, ctx: ctx, edges: mapTypeEdges)
+        // KUU-4144: `mapOf(vararg pairs)` is a mutable `LinkedHashMap` for
+        // every non-empty spread on the JVM — including a single pair —
+        // while a zero-pair spread shares `EmptyMap` semantics.
+        let pairsReadOnly = name == "__kk_map_of_pairs"
+        // Pair extraction is complete. Compact only the freshly allocated
+        // backing arrays, keeping the first key and the last value for each
+        // equal key. Reuse locals whose pair-copy/box/tag lifetimes are disjoint.
+        let uniqueCountL = pairL, scanL = boxL, keyL = tagL, valueL = flagsL
+        emitNormalizeMapEntries(
+            &code, ctx: ctx, keysL: keysL, valuesL: valuesL,
+            inputCountL: 1, iL: iL, uniqueCountL: uniqueCountL,
+            scanL: scanL, keyL: keyL, valueL: valueL
+        )
         if pairsReadOnly {
             code.localGet(1)
             code.i64Const(0)

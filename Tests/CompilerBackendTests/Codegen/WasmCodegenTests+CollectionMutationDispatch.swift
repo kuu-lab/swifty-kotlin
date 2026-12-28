@@ -762,6 +762,31 @@ extension WasmCodegenTests {
             printInt(call("__kk_map_iterator_next", [iterator]))
             printInt(call("__kk_map_iterator_next", [iterator]))
         }
+        let inputKeys = call("kk_array_new", [three])
+        let inputValues = call("kk_array_new", [three])
+        for (index, key, value) in [(zero, one, 10), (one, two, 20), (two, one, 30)] {
+            _ = call("kk_array_set", [inputKeys, index, key])
+            _ = call("kk_array_set", [inputValues, index, integer(Int64(value))])
+        }
+        let directMap = call("__kk_linked_hash_map_of", [inputKeys, inputValues, three])
+        printInt(call("__kk_map_size", [directMap]))
+        printInt(call("__kk_map_get", [directMap, one]))
+        printInt(call("kk_array_get_inbounds", [inputKeys, two]))
+        printInt(call("kk_array_get_inbounds", [inputValues, two]))
+        _ = call("kk_array_set", [inputKeys, zero, integer(8)])
+        _ = call("kk_array_set", [inputValues, zero, integer(999)])
+        printInt(call("__kk_map_get", [directMap, one]))
+        _ = call("__kk_mutable_map_put", [directMap, one, integer(44)])
+        printInt(call("__kk_map_get", [directMap, one]))
+        printInt(call("kk_array_get_inbounds", [inputKeys, zero]))
+        printInt(call("kk_array_get_inbounds", [inputValues, zero]))
+        printInt(call("kk_array_get_inbounds", [inputValues, two]))
+        let shorter = call("kk_array_new", [one])
+        _ = call("kk_array_set", [shorter, zero, integer(77)])
+        let bounded = call("__kk_hash_map_of", [inputKeys, shorter, three])
+        printInt(call("__kk_map_size", [bounded]))
+        printInt(call("__kk_map_get", [bounded, integer(8)]))
+        printInt(call("__kk_map_size", [call("__kk_map_of", [zero, shorter, three])]))
         body.append(.returnUnit)
 
         let entry = arena.appendDecl(.function(makeFunction(symbol: main, name: "main", params: [], body: body)))
@@ -776,7 +801,8 @@ extension WasmCodegenTests {
         #expect(result.stdout == [
             "1", "1", "1", "1", "0", "1", "0", "1",
             "0", "1", "0", "1", "0", "1", "1", "2", "17", "42",
-            "2", "30", "20", "1", "2", "2", "30", "20", "1", "2", "2", "30", "20", "1", "2", "",
+            "2", "30", "20", "1", "2", "2", "30", "20", "1", "2", "2", "30", "20", "1", "2",
+            "2", "30", "1", "30", "30", "44", "8", "999", "30", "1", "77", "0", "",
         ].joined(separator: "\n"))
     }
 
