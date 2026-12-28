@@ -607,23 +607,15 @@ extension ExprLowerer {
                     let requiresFreshSlotForMutableAlias = isMutable
                         && declaredTypeIsReferenceLike
                         && initializerIsBareSymbolRef
-                    if !isDelegated,
-                       declaredTypeIsReferenceLike || declaredTypeIsNullablePrimitive,
-                       (initializerType != nil && initializerType != declaredType)
-                       || requiresFreshSlotForMutableAlias
-                    {
-                        let localSlot = arena.appendTemporary(type: declaredType)
-                        instructions.append(.copy(from: initializerID, to: localSlot))
-                        driver.ctx.setLocalValue(localSlot, for: symbol)
-                        if let callableInfo = driver.ctx.callableValueInfo(for: initializerID) {
-                            driver.ctx.callableValueInfoByExprID[localSlot] = callableInfo
-                        }
-                    } else if !isDelegated, isBareVariableRead(initializer, ast: ast) {
-                        // `val a = b` must snapshot `b`'s current value. Binding the
-                        // new local directly to the initializer register would alias
-                        // the two, so a later in-place update of `b` (`b += 1`, which
-                        // copies into the same register) would retroactively change
-                        // `a` as well.
+                    let needsDeclaredSlot = (declaredTypeIsReferenceLike || declaredTypeIsNullablePrimitive)
+                        && ((initializerType != nil && initializerType != declaredType)
+                            || requiresFreshSlotForMutableAlias)
+                    // `val a = b` must snapshot `b`'s current value. Binding the
+                    // new local directly to the initializer register would alias
+                    // the two, so a later in-place update of `b` (`b += 1`, which
+                    // copies into the same register) would retroactively change
+                    // `a` as well.
+                    if !isDelegated, needsDeclaredSlot || isBareVariableRead(initializer, ast: ast) {
                         let localSlot = arena.appendTemporary(type: declaredType)
                         instructions.append(.copy(from: initializerID, to: localSlot))
                         driver.ctx.setLocalValue(localSlot, for: symbol)
