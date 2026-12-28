@@ -7,6 +7,7 @@ import kotlin.time.Duration.Companion.INFINITE
 import kotlin.time.Duration.Companion.ZERO as zeroDuration
 import kotlin.coroutines.*
 import kotlin.reflect.*
+import kotlin.reflect.KProperty
 import kotlin.reflect.KCallable
 import kotlin.reflect.KClass
 import kotlin.reflect.KFunction1
@@ -33,6 +34,110 @@ private fun caseCallableReferenceUnitCoercionEquality() {
     println(firstStringReference == firstUnitReference)
     println(firstUnitReference == firstStringReference)
     println(firstUnitReference.hashCode() == secondUnitReference.hashCode())
+}
+
+class CaptureDelegate(var value: Int)
+fun capturedOperators(seed: Int) {
+    operator fun CaptureDelegate.provideDelegate(thisRef: Any?, property: KProperty<*>): CaptureDelegate = CaptureDelegate(seed)
+    operator fun CaptureDelegate.getValue(thisRef: Any?, property: KProperty<*>): Int = value + seed
+    operator fun CaptureDelegate.setValue(thisRef: Any?, property: KProperty<*>, newValue: Int) { value = newValue - seed }
+    var answer by CaptureDelegate(0)
+    println(answer)
+    answer = 50
+    println(answer)
+    answer += 2
+    println(answer)
+    val read = { answer }
+    fun readLocal(): Int = answer
+    println(read())
+    println(readLocal())
+    val create = { val nested by CaptureDelegate(0); nested }
+    fun createLocal(): Int {
+        val nested by CaptureDelegate(0)
+        return nested
+    }
+    println(create())
+    println(createLocal())
+}
+
+class CountingDelegate
+fun mutableCapture() {
+    var count = 0
+    operator fun CountingDelegate.getValue(thisRef: Any?, property: KProperty<*>): Int {
+        count += 1
+        return count
+    }
+    val answer by CountingDelegate()
+    println(answer)
+    println(answer)
+    println(count)
+}
+
+private fun case_kuu2023_local_operator_captures() {
+    capturedOperators(20)
+    mutableCapture()
+}
+
+class LocalDelegate
+fun localOnly() {
+    operator fun LocalDelegate.getValue(thisRef: Any?, property: KProperty<*>): Int = 3
+    val answer by LocalDelegate()
+    println(answer)
+}
+
+class OuterDelegate
+operator fun OuterDelegate.getValue(thisRef: Any?, property: KProperty<*>): Int = 1
+fun nonOperatorFallback() {
+    fun OuterDelegate.getValue(thisRef: Any?, property: KProperty<*>): Int = 4
+    val answer by OuterDelegate()
+    println(answer)
+}
+fun ordinaryLocalCall() {
+    fun OuterDelegate.read(): Int = 4
+    println(OuterDelegate().read())
+}
+fun inapplicableLocalFallback() {
+    operator fun OuterDelegate.getValue(thisRef: String, property: KProperty<*>): Int = 0
+    val answer by OuterDelegate()
+    println(answer)
+}
+
+class MemberDelegate {
+    operator fun getValue(thisRef: Any?, property: KProperty<*>): Int = 9
+}
+fun memberPriority() {
+    operator fun MemberDelegate.getValue(thisRef: Any?, property: KProperty<*>): Int = 0
+    val answer by MemberDelegate()
+    println(answer)
+}
+class Owner {
+    operator fun LocalDelegate.getValue(thisRef: Any?, property: KProperty<*>): Int = 7
+    fun localPriority() {
+        operator fun LocalDelegate.getValue(thisRef: Any?, property: KProperty<*>): Int = 8
+        val answer by LocalDelegate()
+        println(answer)
+    }
+}
+
+class MutableDelegate(var value: Int)
+fun mutableLocalOperators() {
+    operator fun MutableDelegate.provideDelegate(thisRef: Any?, property: KProperty<*>): MutableDelegate = MutableDelegate(13)
+    operator fun MutableDelegate.getValue(thisRef: Any?, property: KProperty<*>): Int = value
+    operator fun MutableDelegate.setValue(thisRef: Any?, property: KProperty<*>, newValue: Int) { value = newValue }
+    var answer by MutableDelegate(0)
+    println(answer)
+    answer = 14
+    println(answer)
+}
+
+private fun case_kuu2023_local_operator_controls() {
+    localOnly()
+    nonOperatorFallback()
+    ordinaryLocalCall()
+    inapplicableLocalFallback()
+    memberPriority()
+    Owner().localPriority()
+    mutableLocalOperators()
 }
 
 // KUU-3743: erased results must be checked at their actual value boundary.
@@ -2214,6 +2319,10 @@ fun main() {
     caseUserCallableImplementationsKeepSourceDispatch()
     println("[function_nominal_type_dispatch]")
     caseFunctionNominalTypeDispatch()
+    println("[kuu2023_local_operator_captures]")
+    case_kuu2023_local_operator_captures()
+    println("[kuu2023_local_operator_controls]")
+    case_kuu2023_local_operator_controls()
     println("[reference_vararg_array_higher_order_functions]")
     caseReferenceVarargArrayHigherOrderFunctions()
     println("[boolean_to_string_sam_reference_uses_boolean_receiver]")
