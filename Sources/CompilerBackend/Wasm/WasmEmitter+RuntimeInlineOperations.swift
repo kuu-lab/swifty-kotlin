@@ -358,9 +358,26 @@ extension WasmRuntimeHelpers {
         code.globalSet(ctx.thrownGlobal)
         code.i64Const(0)
         code.elseBranch()
+        // Wasm i64.div_s traps on MIN_VALUE / -1, but Kotlin wraps to MIN_VALUE.
+        // Remainder and unsigned division cannot overflow on this pair.
+        if opcode == WasmOpcode.i64DivS {
+            code.localGet(lhs)
+            code.i64Const(Int64.min)
+            code.op(WasmOpcode.i64Eq)
+            code.localGet(rhs)
+            code.i64Const(-1)
+            code.op(WasmOpcode.i64Eq)
+            code.op(WasmOpcode.i32And)
+            code.openIf(result: .i64)
+            code.localGet(lhs)
+            code.elseBranch()
+        }
         code.localGet(lhs)
         code.localGet(rhs)
         code.op(opcode)
+        if opcode == WasmOpcode.i64DivS {
+            code.end()
+        }
         code.end()
     }
 }
