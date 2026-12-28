@@ -329,35 +329,52 @@ struct ConstantCollector {
             case .notEqual: return .boolLiteral(l != r)
             default: return nil
             }
-        case let (.floatLiteral(l), .floatLiteral(r)):
-            let lhs = Float(l)
-            let rhs = Float(r)
-            return floatingPointComparison(op, lhs, rhs)
-                ?? floatingPointBinaryOp(op, lhs, rhs).map { .floatLiteral(Double($0)) }
-        case let (.floatLiteral(l), .doubleLiteral(r)):
-            let lhs = Double(Float(l))
-            return floatingPointComparison(op, lhs, r) ?? floatingPointBinaryOp(op, lhs, r).map { .doubleLiteral($0) }
-        case let (.doubleLiteral(l), .floatLiteral(r)):
-            let rhs = Double(Float(r))
-            return floatingPointComparison(op, l, rhs) ?? floatingPointBinaryOp(op, l, rhs).map { .doubleLiteral($0) }
-        case let (.doubleLiteral(l), .doubleLiteral(r)):
-            return floatingPointComparison(op, l, r) ?? floatingPointBinaryOp(op, l, r).map { .doubleLiteral($0) }
-        case let (.intLiteral(l), .floatLiteral(r)), let (.longLiteral(l), .floatLiteral(r)):
-            let lhs = Float(l)
-            let rhs = Float(r)
-            return floatingPointComparison(op, lhs, rhs)
-                ?? floatingPointBinaryOp(op, lhs, rhs).map { .floatLiteral(Double($0)) }
-        case let (.floatLiteral(l), .intLiteral(r)), let (.floatLiteral(l), .longLiteral(r)):
-            let lhs = Float(l)
-            let rhs = Float(r)
-            return floatingPointComparison(op, lhs, rhs)
-                ?? floatingPointBinaryOp(op, lhs, rhs).map { .floatLiteral(Double($0)) }
-        case let (.intLiteral(l), .doubleLiteral(r)), let (.longLiteral(l), .doubleLiteral(r)):
-            let lhs = Double(l)
-            return floatingPointComparison(op, lhs, r) ?? floatingPointBinaryOp(op, lhs, r).map { .doubleLiteral($0) }
-        case let (.doubleLiteral(l), .intLiteral(r)), let (.doubleLiteral(l), .longLiteral(r)):
-            let rhs = Double(r)
-            return floatingPointComparison(op, l, rhs) ?? floatingPointBinaryOp(op, l, rhs).map { .doubleLiteral($0) }
+        default:
+            switch promotedFloatingOperands(lhsConst, rhsConst, allowUnsigned: false) {
+            case let .some(.float(lhs, rhs)):
+                return floatingPointComparison(op, lhs, rhs)
+                    ?? floatingPointBinaryOp(op, lhs, rhs).map { .floatLiteral(Double($0)) }
+            case let .some(.double(lhs, rhs)):
+                return floatingPointComparison(op, lhs, rhs)
+                    ?? floatingPointBinaryOp(op, lhs, rhs).map { .doubleLiteral($0) }
+            case nil:
+                return nil
+            }
+        }
+    }
+
+    private enum PromotedFloatingOperands {
+        case float(Float, Float)
+        case double(Double, Double)
+    }
+
+    private func promotedFloatingOperands(
+        _ lhs: KIRExprKind, _ rhs: KIRExprKind, allowUnsigned: Bool
+    ) -> PromotedFloatingOperands? {
+        func floatOperand(_ value: KIRExprKind) -> Float? {
+            switch value {
+            case let .intLiteral(value), let .longLiteral(value): Float(value)
+            case let .uintLiteral(value), let .ulongLiteral(value): allowUnsigned ? Float(value) : nil
+            case let .floatLiteral(value): Float(value)
+            default: nil
+            }
+        }
+        func doubleOperand(_ value: KIRExprKind) -> Double? {
+            switch value {
+            case let .intLiteral(value), let .longLiteral(value): Double(value)
+            case let .uintLiteral(value), let .ulongLiteral(value): allowUnsigned ? Double(value) : nil
+            case let .floatLiteral(value): Double(Float(value))
+            case let .doubleLiteral(value): value
+            default: nil
+            }
+        }
+        switch (lhs, rhs) {
+        case (.doubleLiteral, _), (_, .doubleLiteral):
+            guard let left = doubleOperand(lhs), let right = doubleOperand(rhs) else { return nil }
+            return .double(left, right)
+        case (.floatLiteral, _), (_, .floatLiteral):
+            guard let left = floatOperand(lhs), let right = floatOperand(rhs) else { return nil }
+            return .float(left, right)
         default:
             return nil
         }
@@ -595,48 +612,12 @@ struct ConstantCollector {
         case let (.uintLiteral(left), .uintLiteral(right)), let (.uintLiteral(left), .ulongLiteral(right)),
              let (.ulongLiteral(left), .uintLiteral(right)), let (.ulongLiteral(left), .ulongLiteral(right)):
             compare(left, right)
-        case let (.floatLiteral(left), .floatLiteral(right)):
-            compareFloatingPoint(Float(left), Float(right))
-        case let (.doubleLiteral(left), .doubleLiteral(right)):
-            compareFloatingPoint(left, right)
-        case let (.floatLiteral(left), .doubleLiteral(right)):
-            compareFloatingPoint(Double(Float(left)), right)
-        case let (.doubleLiteral(left), .floatLiteral(right)):
-            compareFloatingPoint(left, Double(Float(right)))
-        case let (.intLiteral(left), .floatLiteral(right)):
-            compareFloatingPoint(Float(left), Float(right))
-        case let (.longLiteral(left), .floatLiteral(right)):
-            compareFloatingPoint(Float(left), Float(right))
-        case let (.uintLiteral(left), .floatLiteral(right)):
-            compareFloatingPoint(Float(left), Float(right))
-        case let (.ulongLiteral(left), .floatLiteral(right)):
-            compareFloatingPoint(Float(left), Float(right))
-        case let (.floatLiteral(left), .intLiteral(right)):
-            compareFloatingPoint(Float(left), Float(right))
-        case let (.floatLiteral(left), .longLiteral(right)):
-            compareFloatingPoint(Float(left), Float(right))
-        case let (.floatLiteral(left), .uintLiteral(right)):
-            compareFloatingPoint(Float(left), Float(right))
-        case let (.floatLiteral(left), .ulongLiteral(right)):
-            compareFloatingPoint(Float(left), Float(right))
-        case let (.intLiteral(left), .doubleLiteral(right)):
-            compareFloatingPoint(Double(left), right)
-        case let (.longLiteral(left), .doubleLiteral(right)):
-            compareFloatingPoint(Double(left), right)
-        case let (.uintLiteral(left), .doubleLiteral(right)):
-            compareFloatingPoint(Double(left), right)
-        case let (.ulongLiteral(left), .doubleLiteral(right)):
-            compareFloatingPoint(Double(left), right)
-        case let (.doubleLiteral(left), .intLiteral(right)):
-            compareFloatingPoint(left, Double(right))
-        case let (.doubleLiteral(left), .longLiteral(right)):
-            compareFloatingPoint(left, Double(right))
-        case let (.doubleLiteral(left), .uintLiteral(right)):
-            compareFloatingPoint(left, Double(right))
-        case let (.doubleLiteral(left), .ulongLiteral(right)):
-            compareFloatingPoint(left, Double(right))
         default:
-            nil
+            switch promotedFloatingOperands(lhs, rhs, allowUnsigned: true) {
+            case let .some(.float(left, right)): compareFloatingPoint(left, right)
+            case let .some(.double(left, right)): compareFloatingPoint(left, right)
+            case nil: nil
+            }
         }
         return result.map(KIRExprKind.intLiteral)
     }

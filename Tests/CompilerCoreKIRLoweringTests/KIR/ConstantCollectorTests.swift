@@ -187,6 +187,46 @@ struct ConstantCollectorTests {
         #expect(hasBoolTrue, "Expected boolLiteral(true) for !false")
     }
 
+    @Test func floatingPromotionPreservesWidthAndUnsignedCompareOnly() {
+        let fixture = makeKIRDirectLoweringFixture()
+        var evaluator = ConstantCollector()
+        evaluator.canFoldMemberCall = { _ in true }
+        let range = makeRange()
+        func eval(_ lhs: Expr, _ rhs: Expr, compare: Bool = false) -> KIRExprKind? {
+            let left = fixture.astArena.appendExpr(lhs)
+            let right = fixture.astArena.appendExpr(rhs)
+            let expr: Expr = compare
+                ? .memberCall(receiver: left, callee: fixture.interner.intern("compareTo"), typeArgs: [],
+                              args: [CallArgument(expr: right)], range: range)
+                : .binary(op: .add, lhs: left, rhs: right, range: range)
+            return evaluator.literalConstantExpr(fixture.astArena.appendExpr(expr), ast: fixture.ast, interner: fixture.interner)
+        }
+        let long = Expr.longLiteral(Int64.max, range)
+        let rounded = Double(Float(Int64.max))
+        #expect(eval(long, .floatLiteral(0, range)) == .floatLiteral(rounded))
+        #expect(eval(.floatLiteral(0, range), long) == .floatLiteral(rounded))
+        #expect(eval(long, .floatLiteral(rounded, range), compare: true) == .intLiteral(0))
+        #expect(eval(.floatLiteral(rounded, range), long, compare: true) == .intLiteral(0))
+        let directRoundingWitness = Expr.longLiteral((Int64(1) << 62) + (Int64(1) << 38) + 1, range)
+        let directRounded = Double(Float(bitPattern: 0x5e80_0001))
+        #expect(eval(directRoundingWitness, .floatLiteral(0, range)) == .floatLiteral(directRounded))
+        #expect(eval(.floatLiteral(0, range), directRoundingWitness) == .floatLiteral(directRounded))
+        let nonCanonicalFloat = Expr.floatLiteral(16_777_217, range)
+        #expect(eval(nonCanonicalFloat, .doubleLiteral(1, range)) == .doubleLiteral(16_777_217))
+        #expect(eval(.doubleLiteral(1, range), nonCanonicalFloat) == .doubleLiteral(16_777_217))
+        #expect(eval(.intLiteral(1, range), .doubleLiteral(0.5, range)) == .doubleLiteral(1.5))
+        for unsigned in [Expr.uintLiteral(UInt64(UInt32.max), range), .ulongLiteral(UInt64.max, range)] {
+            for floating in [Expr.floatLiteral(1, range), .doubleLiteral(1, range)] {
+                #expect(eval(unsigned, floating) == nil)
+                #expect(eval(floating, unsigned) == nil)
+                #expect(eval(unsigned, floating, compare: true) == .intLiteral(1))
+                #expect(eval(floating, unsigned, compare: true) == .intLiteral(-1))
+            }
+        }
+        #expect(eval(.charLiteral(65, range), .floatLiteral(1, range)) == nil)
+        #expect(eval(.boolLiteral(true, range), .doubleLiteral(1, range), compare: true) == nil)
+    }
+
     @Test func testRawScalarLiteralFoldRequiresRawScalarStorage() throws {
         let sources = [
             """
