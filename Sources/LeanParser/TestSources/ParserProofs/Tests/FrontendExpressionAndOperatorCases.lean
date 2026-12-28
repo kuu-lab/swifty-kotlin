@@ -2,6 +2,7 @@ import ParserProofs.FrontendExpressionsClosures
 import ParserProofs.Runtime.FrontendExpressionsClosuresRuntime
 import ParserProofs.FrontendOperators
 import ParserProofs.Runtime.FrontendOperatorsRuntime
+import ParserProofs.Runtime.FrontendControlFlowRuntime
 
 set_option warningAsError true
 
@@ -251,4 +252,35 @@ private def freshFrame : Array UInt64 := #[1, 1, 0, 0, 1, 4, 0, 0, 4, 0]
     fun words => wire words == (0, #[])
 
 end ParserProofs.Tests.FreshFlowOwnershipWire
+end
+
+section
+namespace ParserProofs.Tests.TrailingLambdaSuffixScanWire
+
+-- Preserve the public reversed-scan functions even for arbitrary depths and bit combinations.
+#guard ParserProofs.tlaCallSuffixRev [2, 1, 256] 0
+#guard ParserProofs.tlaCallSuffixRev [1, 1, 256] 2
+#guard ParserProofs.tlaCallSuffixRev [1, 8] 0
+#guard ParserProofs.tlaCallSuffixRev [3, 1, 256] 0
+#guard !(ParserProofs.tlaCallSuffixRev [3, 256] 0)
+#guard !(ParserProofs.tlaCallSuffixRev [1, 256] (2^130))
+#guard ParserProofs.tlaTypeArgumentsRev [128, 64, 128] 0
+#guard !(ParserProofs.tlaTypeArgumentsRev [128, 64, 2] 0)
+#guard ParserProofs.tlaTypeArgumentsRev [192, 64, 256] 0
+#guard !(ParserProofs.tlaTypeArgumentsRev [192, 256] 0)
+#guard !(ParserProofs.tlaTypeArgumentsRev [64, 256] (2^130))
+
+private def acceptWire (words : Array UInt64) : UInt64 :=
+  (ParserProofs.Runtime.TrailingLambdaAcceptance.run ⟨words⟩).accept
+
+#guard acceptWire #[256, 1, 2] == 1
+#guard acceptWire #[1, 256, 2] == 0
+#guard acceptWire #[256, 1, 256, 1, 2, 2] == 1
+#guard acceptWire #[256, 64, 256, 128] == 1
+#guard acceptWire #[64, 256, 128] == 0
+#guard acceptWire #[256, 64, 256, 64, 256, 128, 128] == 1
+#guard acceptWire #[2, 64, 256, 128] == 0
+#guard acceptWire #[] == 0
+
+end ParserProofs.Tests.TrailingLambdaSuffixScanWire
 end
