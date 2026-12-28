@@ -868,26 +868,42 @@ struct DeclarationPositionValidator {
         validateClassMembers(decl, site: memberSite)
     }
 
-    private func validateClassMembers(_ decl: ClassDecl, site: NominalSite) {
+    private func validateNominalMembers(
+        functions: [DeclID],
+        properties: [DeclID],
+        nestedClasses: [DeclID],
+        nestedObjects: [DeclID],
+        typeAliases: [TypeAliasDecl],
+        companion: DeclID?,
+        site: NominalSite
+    ) {
         let memberSite = OwnerSite.nominal(site)
-        for declID in decl.memberFunctions {
+        for declID in functions {
             validate(declID: declID, site: memberSite)
         }
-        for declID in decl.memberProperties {
+        for declID in properties {
             validate(declID: declID, site: memberSite)
         }
-        for declID in decl.nestedClasses {
+        for declID in nestedClasses {
             validate(declID: declID, site: memberSite)
         }
-        for declID in decl.nestedObjects {
+        for declID in nestedObjects {
             validate(declID: declID, site: memberSite)
         }
-        for typeAlias in decl.nestedTypeAliases {
+        for typeAlias in typeAliases {
             validateTypeAlias(typeAlias, site: memberSite)
         }
-        if let companionID = decl.companionObject {
+        if let companionID = companion {
             validate(declID: companionID, site: memberSite)
         }
+    }
+
+    private func validateClassMembers(_ decl: ClassDecl, site: NominalSite) {
+        validateNominalMembers(
+            functions: decl.memberFunctions, properties: decl.memberProperties,
+            nestedClasses: decl.nestedClasses, nestedObjects: decl.nestedObjects,
+            typeAliases: decl.nestedTypeAliases, companion: decl.companionObject, site: site
+        )
         for entry in decl.enumEntries {
             let entrySite = OwnerSite.nominal(NominalSite(
                 kind: .enumEntry,
@@ -969,25 +985,11 @@ struct DeclarationPositionValidator {
     }
 
     private func validateInterfaceMembers(_ decl: InterfaceDecl, site: NominalSite) {
-        let memberSite = OwnerSite.nominal(site)
-        for declID in decl.memberFunctions {
-            validate(declID: declID, site: memberSite)
-        }
-        for declID in decl.memberProperties {
-            validate(declID: declID, site: memberSite)
-        }
-        for declID in decl.nestedClasses {
-            validate(declID: declID, site: memberSite)
-        }
-        for declID in decl.nestedObjects {
-            validate(declID: declID, site: memberSite)
-        }
-        for typeAlias in decl.nestedTypeAliases {
-            validateTypeAlias(typeAlias, site: memberSite)
-        }
-        if let companionID = decl.companionObject {
-            validate(declID: companionID, site: memberSite)
-        }
+        validateNominalMembers(
+            functions: decl.memberFunctions, properties: decl.memberProperties,
+            nestedClasses: decl.nestedClasses, nestedObjects: decl.nestedObjects,
+            typeAliases: decl.nestedTypeAliases, companion: decl.companionObject, site: site
+        )
     }
 
     private func validateObject(_ decl: ObjectDecl, site: OwnerSite) {
@@ -1071,22 +1073,11 @@ struct DeclarationPositionValidator {
     }
 
     private func validateObjectMembers(_ decl: ObjectDecl, site: NominalSite) {
-        let memberSite = OwnerSite.nominal(site)
-        for declID in decl.memberFunctions {
-            validate(declID: declID, site: memberSite)
-        }
-        for declID in decl.memberProperties {
-            validate(declID: declID, site: memberSite)
-        }
-        for declID in decl.nestedClasses {
-            validate(declID: declID, site: memberSite)
-        }
-        for declID in decl.nestedObjects {
-            validate(declID: declID, site: memberSite)
-        }
-        for typeAlias in decl.nestedTypeAliases {
-            validateTypeAlias(typeAlias, site: memberSite)
-        }
+        validateNominalMembers(
+            functions: decl.memberFunctions, properties: decl.memberProperties,
+            nestedClasses: decl.nestedClasses, nestedObjects: decl.nestedObjects,
+            typeAliases: decl.nestedTypeAliases, companion: nil, site: site
+        )
         if site.kind == .companionObject {
             validateCollectionLiteralOfOverloadSet(decl.memberFunctions)
         }
