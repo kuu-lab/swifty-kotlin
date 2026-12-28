@@ -419,7 +419,12 @@ extension NativeEmitter.FunctionEmissionContext {
             return
         }
 
-        if calleeName == "kk_channel_receive" {
+        if calleeName == "kk_channel_receive",
+           symbol.map({
+               internalFunctions.contains($0)
+                   && symbols?.isUnlinkedOrdinaryTopLevelSourceFunction($0, named: callee) == true
+           }) != true
+        {
             let receivePlan = LeanChannelReceiveCallPlanner.plan(
                 argumentCount: argumentValues.count,
                 usesThrownChannel: usesThrownChannel
