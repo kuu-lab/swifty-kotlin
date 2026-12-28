@@ -1,4 +1,5 @@
 import ParserProofs.JsExportableToFile
+import ParserProofs.Runtime.JsExportAndAnnotationRuntime
 import ParserProofs.PlatformInterop
 import ParserProofs.Runtime.PlatformInteropRuntime
 
@@ -27,6 +28,29 @@ private def nestedArrayBytes :=
   (nestedArrayNodes.map encodeNode).flatten ++ (nestedArrayEdges.map encodeEdge).flatten
 
 example : isExportable nestedArrayBytes 3 2 = true := by decide
+
+private def exportWords (nodes : List TypeNode) (edges : List Nat) : Array UInt64 :=
+  let bytes := (nodes.map encodeNode).flatten ++ (edges.map encodeEdge).flatten
+  (ParserProofs.Runtime.JsExportableType.run
+    ⟨ByteArray.mk bytes.toArray, UInt64.ofNat nodes.length, UInt64.ofNat edges.length⟩).words
+
+#guard exportWords [] [] == #[0]
+#guard exportWords [] [0] == #[0]
+#guard exportWords [⟨kindUnit,0,0,0⟩] [] == #[0]
+#guard exportWords [⟨kindUnit,1,0,0⟩] [] == #[1]
+#guard exportWords [stringNode, ⟨255,0,0,0⟩] [] == #[0]
+#guard exportWords [⟨255,0,0,0⟩,stringNode] [] == #[1]
+#guard exportWords nestedArrayNodes nestedArrayEdges == #[1]
+#guard exportWords nestedArrayNodes [0,2] == #[0]
+#guard exportWords [stringNode,innerArrayNode] [] == #[0]
+#guard exportWords [stringNode,innerArrayNode] [65535] == #[0]
+#guard exportWords [⟨kindCycle,0,0,0⟩,innerArrayNode] [0] == #[1]
+#guard (ParserProofs.Runtime.JsExportableType.run
+  ⟨ByteArray.mk (nestedArrayBytes.toArray.push 0),3,2⟩).words == #[0]
+#guard (ParserProofs.Runtime.JsExportableType.run
+  ⟨ByteArray.mk (nestedArrayBytes.toArray.extract 0 (nestedArrayBytes.length - 1)),3,2⟩).words == #[0]
+#guard (ParserProofs.Runtime.JsExportableType.run
+  ⟨ByteArray.empty,18446744073709551615,0⟩).words == #[0]
 
 end ParserProofs.Tests.JsExportableType
 end
