@@ -1756,27 +1756,8 @@ extension CallLowerer {
         sema: SemaModule,
         arena: KIRArena,
         interner: StringInterner,
-        instructions: inout [KIRInstruction]
-    ) -> KIRExprID? {
-        tryLowerExternalMemberPropertyRead(
-            exprID, loweredReceiverID: loweredReceiverID, receiverExpr: receiverExpr,
-            calleeName: calleeName, args: args, ast: ast, sema: sema, arena: arena,
-            interner: interner, instructions: &instructions, invocationProperty: nil
-        )
-    }
-
-    func tryLowerExternalMemberPropertyRead(
-        _ exprID: ExprID,
-        loweredReceiverID: KIRExprID,
-        receiverExpr: ExprID,
-        calleeName: InternedString,
-        args: [CallArgument],
-        ast: ASTModule,
-        sema: SemaModule,
-        arena: KIRArena,
-        interner: StringInterner,
         instructions: inout [KIRInstruction],
-        invocationProperty: (symbol: SymbolID, type: TypeID)?
+        invocationProperty: (symbol: SymbolID, type: TypeID)? = nil
     ) -> KIRExprID? {
         let property = invocationProperty?.symbol ?? sema.bindings.identifierSymbol(for: exprID)
         let chosen = sema.bindings.callBindings[exprID]?.chosenCallee

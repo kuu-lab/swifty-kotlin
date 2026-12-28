@@ -6,6 +6,69 @@ import Testing
 @Suite
 struct PropertyReadRewriteContractTests {
     @Test
+    func externalReadDefaultAndExplicitInvocationKeepTheirDistinctBindingShapes() throws {
+        let fixture = makeKIRDirectLoweringFixture()
+        let interner = fixture.interner
+        let range = makeRange()
+        let lowerer = fixture.driver.callLowerer
+        let member = interner.intern("propertyProbe")
+        let property = defineSemanticSymbol(in: fixture, kind: .property, fqName: ["probe", "propertyProbe"])
+        let externalName = "fixture_property_probe"
+        fixture.symbols.setExternalLinkName(externalName, for: property)
+        fixture.symbols.setPropertyType(fixture.types.intType, for: property)
+        let receiver = appendTypedExpr(.intLiteral(0, range), type: fixture.types.anyType, fixture: fixture)
+        let receiverValue = fixture.kirArena.appendTemporary(type: fixture.types.anyType)
+        let argument = appendTypedExpr(.intLiteral(1, range), type: fixture.types.intType, fixture: fixture)
+        let args = [CallArgument(expr: argument)]
+        let read = appendTypedExpr(
+            .memberCall(receiver: receiver, callee: member, typeArgs: [], args: [], range: range),
+            type: fixture.types.intType, fixture: fixture
+        )
+        fixture.bindings.bindIdentifier(read, symbol: property)
+        let invocation = appendTypedExpr(
+            .memberCall(receiver: receiver, callee: member, typeArgs: [], args: args, range: range),
+            type: fixture.types.booleanType, fixture: fixture
+        )
+
+        func check(_ result: KIRExprID?, type: TypeID, instructions: [KIRInstruction]) throws {
+            let value = try #require(result)
+            #expect(fixture.kirArena.exprType(value) == type)
+            #expect(instructions == [
+                .call(symbol: property, callee: interner.intern(externalName),
+                      arguments: [receiverValue], result: value, canThrow: false),
+            ])
+        }
+        var ordinary: [KIRInstruction] = []
+        let ordinaryResult = lowerer.tryLowerExternalMemberPropertyRead(
+            read, loweredReceiverID: receiverValue, receiverExpr: receiver, calleeName: member, args: [],
+            ast: fixture.ast, sema: fixture.sema, arena: fixture.kirArena, interner: interner,
+            instructions: &ordinary
+        )
+        try check(ordinaryResult, type: fixture.types.intType, instructions: ordinary)
+        var explicitNil: [KIRInstruction] = []
+        let explicitNilResult = lowerer.tryLowerExternalMemberPropertyRead(
+            read, loweredReceiverID: receiverValue, receiverExpr: receiver, calleeName: member, args: [],
+            ast: fixture.ast, sema: fixture.sema, arena: fixture.kirArena, interner: interner,
+            instructions: &explicitNil, invocationProperty: nil
+        )
+        try check(explicitNilResult, type: fixture.types.intType, instructions: explicitNil)
+
+        var invocationRead: [KIRInstruction] = []
+        #expect(lowerer.tryLowerExternalMemberPropertyRead(
+            invocation, loweredReceiverID: receiverValue, receiverExpr: receiver, calleeName: member, args: args,
+            ast: fixture.ast, sema: fixture.sema, arena: fixture.kirArena, interner: interner,
+            instructions: &invocationRead
+        ) == nil)
+        #expect(invocationRead.isEmpty)
+        let invocationResult = lowerer.tryLowerExternalMemberPropertyRead(
+            invocation, loweredReceiverID: receiverValue, receiverExpr: receiver, calleeName: member, args: args,
+            ast: fixture.ast, sema: fixture.sema, arena: fixture.kirArena, interner: interner,
+            instructions: &invocationRead, invocationProperty: (property, fixture.types.stringType)
+        )
+        try check(invocationResult, type: fixture.types.stringType, instructions: invocationRead)
+    }
+
+    @Test
     func respectsReadShapePriorityAndAvoidsGetterSelfCalls() throws {
         let (sema, symbols, types, interner) = makeSemaModule()
         let arena = KIRArena()
