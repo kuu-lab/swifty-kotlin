@@ -7,6 +7,7 @@ import kotlin.time.Duration.Companion.INFINITE
 import kotlin.time.Duration.Companion.ZERO as zeroDuration
 import kotlin.coroutines.*
 import kotlin.reflect.*
+import kotlin.reflect.KProperty
 import kotlin.reflect.KCallable
 import kotlin.reflect.KClass
 import kotlin.reflect.KFunction1
@@ -58,6 +59,43 @@ private fun CachedErasedAcceptsAny(value: Any?): Boolean = value is CachedErased
 private fun CachedErasedAcceptsParent(value: CachedErasedParent?): Boolean = value is CachedErasedMarker
 private fun <T> CachedErasedIdentity(value: T): T = value
 private fun <T> CachedErasedWrongString(): T = Any() as T
+
+open class Tokenizer
+class DefaultTokenizer : Tokenizer()
+abstract class Grammar<out T> {
+    open val tokenizer: Tokenizer by lazy { DefaultTokenizer() }
+}
+class Demo : Grammar<Int>()
+
+open class MemberBase {
+    protected operator fun Lazy<Int>.getValue(thisRef: MemberBase, property: KProperty<*>): Int = 41
+}
+class MemberGrammar : MemberBase() {
+    val answer by lazy { 1 }
+}
+
+class ValueDelegate
+operator fun ValueDelegate.getValue(thisRef: Any?, property: KProperty<*>): Int = 42
+class LexicalGrammar {
+    operator fun String.getValue(thisRef: LexicalGrammar, property: KProperty<*>): Int = 0
+    val answer by ValueDelegate()
+}
+class WrongArgumentGrammar {
+    operator fun ValueDelegate.getValue(thisRef: String, property: KProperty<*>): Int = 0
+    val answer by ValueDelegate()
+}
+operator fun Lazy<Int>.getValue(thisRef: Any?, property: KProperty<*>): Int = 43
+class LexicalLazyGrammar {
+    val answer by lazy { 1 }
+}
+
+private fun caseKuu2008LazyDelegateScopeControls() {
+    println(Demo().tokenizer is DefaultTokenizer)
+    println(MemberGrammar().answer)
+    println(LexicalGrammar().answer)
+    println(WrongArgumentGrammar().answer)
+    println(LexicalLazyGrammar().answer)
+}
 
 private fun caseCachedErasedGenericValueDestinations() {
     try { println(CachedErasedMarker().CachedErasedUncheckedCast<Int?>()) }
@@ -2092,6 +2130,8 @@ private fun caseAsWithGenericBox() {
 fun main() {
     println("[migrated_bound_map_size_property_reference]")
     caseMigratedBoundMapSizePropertyReference()
+    println("[lazy_delegate_extension_scope_controls]")
+    caseKuu2008LazyDelegateScopeControls()
     println("[erased_generic_value_boundaries]")
     caseCachedErasedGenericValueDestinations()
     println("[migrated_generic_bound_checkcast]")
