@@ -5,6 +5,7 @@ from jvm_mutf8_controls import ModifiedUtf8AuditTests
 import pathlib
 import struct
 import subprocess
+from jvm_duplicate_member_controls import DuplicateMemberDeclarationTests
 import sys
 import tempfile
 import unittest

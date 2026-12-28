@@ -191,12 +191,16 @@ def read_class(data):
     parents += [classname(r.u2()) for _ in range(r.u2())]
 
     noninherited = set()
+    duplicate_member = None
 
-    def declarations(interface_methods=False):
+    def declarations(kind, interface_methods=False):
+        nonlocal duplicate_member
         result = set()
         for _ in range(r.u2()):
             flags = r.u2()
             member_name, descriptor = utf8(r.u2()), utf8(r.u2())
+            if duplicate_member is None and (member_name, descriptor) in result:
+                duplicate_member = (kind, member_name, descriptor)
             result.add((member_name, descriptor))
             # Static and private interface methods are not inherited by
             # implementing classes or subinterfaces.
@@ -206,8 +210,8 @@ def read_class(data):
             attributes()
         return result
 
-    fields = declarations()
-    methods = declarations(is_interface)
+    fields = declarations("field")
+    methods = declarations("method", is_interface)
     attributes()
     if r.offset != len(data):
         raise ValueError(f"Trailing data after class file {name}")
@@ -231,6 +235,11 @@ def read_class(data):
             members.append((entry[0], classname(entry[1]), utf8(pair[1]), utf8(pair[2])))
     for descriptor in descriptors:
         references.update(re.findall(r"L(kotlin/[^;<>()\[\s]+)(?=[;<])", descriptor))
+    # Preserve existing parse/descriptor errors before rejecting a duplicate
+    # declaration in an otherwise successfully consumed class file.
+    if duplicate_member is not None:
+        kind, member_name, descriptor = duplicate_member
+        raise ValueError(f"Duplicate {kind} declaration {member_name}{descriptor} in class {name}")
     return ClassInfo(name, parents, methods, fields, references, members, noninherited, is_interface)
 
 
