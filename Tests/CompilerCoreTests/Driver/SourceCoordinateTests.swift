@@ -183,5 +183,43 @@ struct SourcePositionConversionTests {
             + "snippet.kt:1:1: note: related location\nfirst\n^\n"
             + "snippet.kt:3:1: note: related location\n\n^")
     }
+
+    @Test
+    func diagnosticSnippetsFollowAuthoritativeMixedLineEndings() {
+        let source = "a\rb\r\n\t😀x\nc\r"
+        let normal = Data(source.utf8)
+        let sliced = Data(("padding" + source + "suffix").utf8).dropFirst(7).dropLast(6)
+        let observations: [(offset: Int, position: String, line: String, caret: String)] = [
+            (Int.min, "1:1", "a", "^"),
+            (1, "1:2", "a", " ^"),
+            (2, "2:1", "b", "^"),
+            (3, "2:2", "b", " ^"),
+            (4, "2:3", "b", " ^"), // interior LF of CRLF: header policy unchanged
+            (5, "3:1", "\t😀x", "^"),
+            (10, "3:3", "\t😀x", "\t  ^"),
+            (11, "3:4", "\t😀x", "\t   ^"),
+            (12, "4:1", "c", "^"),
+            (13, "4:2", "c", " ^"),
+            (Int.max, "5:1", "", "^"),
+        ]
+        for bytes in [normal, sliced] {
+            let manager = SourceManager()
+            let file = manager.addFile(path: "mixed.kt", contents: bytes)
+            #expect(manager.contents(of: file).startIndex == bytes.startIndex)
+            func point(_ offset: Int) -> SourceRange {
+                let loc = SourceLocation(file: file, offset: offset)
+                return SourceRange(start: loc, end: loc)
+            }
+            for observation in observations {
+                let diagnostics = DiagnosticEngine()
+                diagnostics.emit(Diagnostic(severity: .error, code: "E-LINE", message: "snippet",
+                    primaryRange: point(observation.offset), secondaryRanges: [point(2), point(bytes.count)]))
+                #expect(diagnostics.render(manager) ==
+                    "mixed.kt:\(observation.position): error E-LINE: snippet\n\(observation.line)\n\(observation.caret)\n"
+                    + "mixed.kt:2:1: note: related location\nb\n^\n"
+                    + "mixed.kt:5:1: note: related location\n\n^")
+            }
+        }
+    }
 }
 #endif

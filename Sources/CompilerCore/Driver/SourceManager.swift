@@ -112,6 +112,23 @@ public final class SourceManager: @unchecked Sendable {
         return LineColumn(line: prefix.line + 1, column: column)
     }
 
+    /// Use the same indexed line as the diagnostic header. Remove only the
+    /// indexed line's terminator, and clamp the caret before that terminator.
+    func diagnosticLineText(at location: SourceLocation, line: Int) -> (text: String, prefix: String)? {
+        guard let record = fileRecord(for: location.file),
+              line > 0, line <= record.lineStartOffsets.count else { return nil }
+        let index = line - 1
+        let start = record.lineStartOffsets[index]
+        var end = line < record.lineStartOffsets.count
+            ? record.lineStartOffsets[line] : record.contents.count
+        let contents = record.contents
+        let base = contents.startIndex
+        if end > start, contents[base + end - 1] == 0x0A { end -= 1 }
+        if end > start, contents[base + end - 1] == 0x0D { end -= 1 }
+        let prefixEnd = max(start, min(location.offset, end))
+        return (decode(start ..< end, in: contents), decode(start ..< prefixEnd, in: contents))
+    }
+
     public func slice(_ range: SourceRange) -> Substring {
         guard range.start.file == range.end.file,
               let record = fileRecord(for: range.start.file) else {
