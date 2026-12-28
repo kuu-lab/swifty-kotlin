@@ -158,6 +158,35 @@ struct UnclosedDelimiterParsingTests {
     }
 
     @Test(arguments: [
+        ("{", false, false),
+        ("{ work()", false, false),
+        ("{ run {}   ", false, false),
+        ("{ fun f() {}   ", true, false),
+        ("{ work() }", false, true),
+        ("{ fun f() {} }", true, true),
+    ])
+    func blockRangeAndUnclosedDiagnosticUseLastConsumedToken(
+        source: String, isClassBody: Bool, closed: Bool
+    ) throws {
+        let lexed = lex(source)
+        let parser = KotlinParser(tokens: lexed.tokens, interner: lexed.interner, diagnostics: lexed.diagnostics)
+        let node = parser.parseBlock(isClassBody: isClassBody)
+        let end = try #require(lexed.tokens.dropLast().last).range.end
+        let range = parser.arena.node(node).range
+        #expect(range.start.offset == 0)
+        #expect(range.end == end)
+        #expect(parser.stream.peek().kind == .eof)
+
+        let unclosed = lexed.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-PARSE-0026" }
+        #expect(unclosed.count == (closed ? 0 : 1))
+        if !closed {
+            let diagnostic = try #require(unclosed.first)
+            #expect(diagnostic.severity == .error)
+            #expect(diagnostic.primaryRange == SourceRange(start: end, end: end))
+        }
+    }
+
+    @Test(arguments: [
         "fun f(x: Int) = x\nfun main() { println(f(21)) }",
         "fun main() {\n    if (true) { println(\"a\") }\n}",
         "fun main() { val b = { println(1) }\n    b() }",
