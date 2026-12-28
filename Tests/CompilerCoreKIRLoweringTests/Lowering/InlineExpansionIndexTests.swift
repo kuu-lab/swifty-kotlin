@@ -348,37 +348,35 @@ struct InlineExpansionIndexTests {
         // Expected order: "alpha" 0-param (sym 10), "alpha" 1-param (sym 20),
         // "mid" (sym 40), "zeta" (sym 30) -- name, then param count, then
         // source range, then symbol.
-        let expected = [
-            SymbolID(rawValue: 10), SymbolID(rawValue: 20),
-            SymbolID(rawValue: 40), SymbolID(rawValue: 30),
-        ]
+        let expected = [SymbolID(rawValue: 10), SymbolID(rawValue: 20), SymbolID(rawValue: 40), SymbolID(rawValue: 30)]
         #expect(forwardIndex.pendingBodylessCallers(interner: interner) == expected)
         #expect(reversedIndex.pendingBodylessCallers(interner: interner) == expected)
+        let orderedRoots = [expected[0], expected[1], bodyless, expected[2], expected[3]]
+        #expect(forwardIndex.snapshotOrderedBodies(interner: interner).map(\.symbol) == orderedRoots)
+        #expect(reversedIndex.snapshotOrderedBodies(interner: interner).map(\.symbol) == orderedRoots)
     }
 
     @Test
     func testSnapshotExpansionOrderUsesSymbolAsFinalTiebreaker() {
         let interner = StringInterner()
         let types = TypeSystem()
-        // Same name, same param count, no source range: only the symbol
-        // distinguishes them, so the order is total regardless of input.
+        // Same name/arity/range: symbol is the total-order tiebreaker.
         let high = makeFunction("same", symbol: 50, interner: interner, types: types)
         let low = makeFunction("same", symbol: 40, interner: interner, types: types)
 
         #expect(InlineExpansionIndex.snapshotExpansionOrder(low, high, interner: interner))
         #expect(!InlineExpansionIndex.snapshotExpansionOrder(high, low, interner: interner))
 
-        // With name and param count tied, a range-less function sorts before
-        // a ranged one (the comparator prefers the body carrying no range).
-        let ranged = makeFunction(
-            "same", symbol: 60, interner: interner, types: types,
-            sourceRange: SourceRange(
-                start: SourceLocation(file: FileID(rawValue: 0), offset: 0),
-                end: SourceLocation(file: FileID(rawValue: 0), offset: 5)
-            )
-        )
+        // A range-less function precedes a ranged one when name/arity agree.
+        let ranged = makeFunction("same", symbol: 60, interner: interner, types: types,
+                                  sourceRange: SourceRange(start: SourceLocation(file: FileID(rawValue: 0), offset: 0),
+                                                           end: SourceLocation(file: FileID(rawValue: 0), offset: 5)))
         #expect(InlineExpansionIndex.snapshotExpansionOrder(low, ranged, interner: interner))
         #expect(!InlineExpansionIndex.snapshotExpansionOrder(ranged, low, interner: interner))
+        let invalid = KIRFunction(symbol: SymbolID(rawValue: 70), name: InternedString(rawValue: -1), params: [], returnType: types.unitType,
+                                  body: [.returnUnit], isSuspend: false, isInline: false)
+        let index = InlineExpansionIndex(module: makeModule([ranged, high, invalid, low]), importedInlineFunctions: ImportedInlineFunctionStore())
+        #expect(index.snapshotOrderedBodies(interner: interner).map(\.symbol) == [invalid.symbol, low.symbol, high.symbol, ranged.symbol])
     }
 
     // MARK: - Mandatory-expansion contract
