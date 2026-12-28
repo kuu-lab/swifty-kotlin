@@ -9,6 +9,22 @@ enum WasmRuntimeHelpers {
     static let wasiReadBridge = "__kk_io_fs_read"
     static let wasiWriteBridge = "__kk_io_fs_write"
 
+    private static let tokenRegistrationKinds: [String: Int64] = [
+        "__kk_kclass_register_metadata": 1,
+        "__kk_kclass_register_object": 2,
+        "__kk_kclass_register_companion": 5,
+        "__kk_kclass_register_display_name": 6,
+        "__kk_kclass_register_enclosing_metadata": 7,
+        "__kk_kclass_register_single_annotation": 8,
+        "__kk_kclass_register_annotation_factory": 9,
+        "__kk_kclass_register_type_parameter": 10,
+        "__kk_java_class_register_declared_method": 11,
+        "__kk_java_class_register_declared_field": 12,
+        "__kk_kcallable_register": 14,
+        "__kk_kcallable_register_return_type": 15,
+        "__kk_kcallable_register_annotation_factory": 16,
+    ]
+
     static let wasiClockBridgeArities = [
         "__kk_time_source_monotonic_mark_now": 1,
         "__kk_time_mark_now_reading_nanos": 0,
@@ -857,6 +873,10 @@ enum WasmRuntimeHelpers {
         var code = WasmCode()
         if let tag = charsetTags[name] {
             code.i64Const(Int64(tag))
+            return finish(code: &code, extraLocals: 0)
+        }
+        if let kind = tokenRegistrationKinds[name] {
+            emitTokenRegisterBody(&code, ctx: ctx, kind: kind, argumentCount: argumentCount)
             return finish(code: &code, extraLocals: 0)
         }
         let extraLocals: Int
@@ -2137,9 +2157,6 @@ enum WasmRuntimeHelpers {
         case "__kk_kconstructor_set_parameter_type":
             extraLocals = 0
             emitKConstructorSetParameterTypeBody(&code, ctx: ctx)
-        case "__kk_kclass_register_metadata":
-            extraLocals = 0
-            emitTokenRegisterBody(&code, ctx: ctx, kind: 1, argumentCount: argumentCount)
         case "__kk_kclass_object_instance":
             guard argumentCount == 1 else {
                 failureReason = .invalidArity
@@ -2147,9 +2164,6 @@ enum WasmRuntimeHelpers {
             }
             extraLocals = 2
             emitKClassObjectInstanceBody(&code, ctx: ctx)
-        case "__kk_kclass_register_object":
-            extraLocals = 0
-            emitTokenRegisterBody(&code, ctx: ctx, kind: 2, argumentCount: argumentCount)
         case "__kk_kclass_nested_classes", "__kk_kclass_sealed_subclasses":
             guard argumentCount == 1 else {
                 failureReason = .invalidArity
@@ -2172,12 +2186,6 @@ enum WasmRuntimeHelpers {
             }
             extraLocals = 1
             emitKClassCompanionObjectBody(&code, ctx: ctx)
-        case "__kk_kclass_register_companion":
-            extraLocals = 0
-            emitTokenRegisterBody(&code, ctx: ctx, kind: 5, argumentCount: argumentCount)
-        case "__kk_kclass_register_display_name":
-            extraLocals = 0
-            emitTokenRegisterBody(&code, ctx: ctx, kind: 6, argumentCount: argumentCount)
         case "__kk_kclass_register_cast_name":
             guard argumentCount == 2 else {
                 failureReason = .invalidArity
@@ -2191,39 +2199,12 @@ enum WasmRuntimeHelpers {
         case "$__kk_wasm_cast_qualified_name":
             extraLocals = 1
             emitWasmCastQualifiedNameBody(&code, ctx: ctx)
-        case "__kk_kclass_register_enclosing_metadata":
-            extraLocals = 0
-            emitTokenRegisterBody(&code, ctx: ctx, kind: 7, argumentCount: argumentCount)
-        case "__kk_kclass_register_single_annotation":
-            extraLocals = 0
-            emitTokenRegisterBody(&code, ctx: ctx, kind: 8, argumentCount: argumentCount)
-        case "__kk_kclass_register_annotation_factory":
-            extraLocals = 0
-            emitTokenRegisterBody(&code, ctx: ctx, kind: 9, argumentCount: argumentCount)
-        case "__kk_kclass_register_type_parameter":
-            extraLocals = 0
-            emitTokenRegisterBody(&code, ctx: ctx, kind: 10, argumentCount: argumentCount)
-        case "__kk_java_class_register_declared_method":
-            extraLocals = 0
-            emitTokenRegisterBody(&code, ctx: ctx, kind: 11, argumentCount: argumentCount)
-        case "__kk_java_class_register_declared_field":
-            extraLocals = 0
-            emitTokenRegisterBody(&code, ctx: ctx, kind: 12, argumentCount: argumentCount)
         case "__kk_kclass_register_member":
             extraLocals = 0
             emitOwnerRegisterBody(&code, ctx: ctx, kind: 13)
         case "__kk_kclass_register_member_extension":
             extraLocals = 0
             emitOwnerRegisterBody(&code, ctx: ctx, kind: 17)
-        case "__kk_kcallable_register":
-            extraLocals = 0
-            emitTokenRegisterBody(&code, ctx: ctx, kind: 14, argumentCount: argumentCount)
-        case "__kk_kcallable_register_return_type":
-            extraLocals = 0
-            emitTokenRegisterBody(&code, ctx: ctx, kind: 15, argumentCount: argumentCount)
-        case "__kk_kcallable_register_annotation_factory":
-            extraLocals = 0
-            emitTokenRegisterBody(&code, ctx: ctx, kind: 16, argumentCount: argumentCount)
         case "kk_enum_box_ordinal":
             extraLocals = 3
             emitEnumBoxOrdinalBody(&code, ctx: ctx)
