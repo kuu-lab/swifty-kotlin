@@ -131,7 +131,15 @@ public final class SourceManager: @unchecked Sendable {
             return (0, 0)
         }
         let prefix = record.prefix(at: loc.offset)
-        return (prefix.line, LeanParser.sourceColumn(decode(prefix.bytes, in: record.contents)))
+        var bytes = prefix.bytes
+        let stop = record.contents.startIndex + bytes.upperBound
+        // A byte offset inside CRLF is not a separate LSP character position.
+        if !bytes.isEmpty, stop < record.contents.endIndex,
+           record.contents[stop] == 0x0A, record.contents[stop - 1] == 0x0D
+        {
+            bytes = bytes.lowerBound ..< (bytes.upperBound - 1)
+        }
+        return (prefix.line, LeanParser.sourceColumn(decode(bytes, in: record.contents)))
     }
 
     /// Converts a 0-based LSP position (line + UTF-16 character offset) into a

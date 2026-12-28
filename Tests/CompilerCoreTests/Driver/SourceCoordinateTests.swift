@@ -47,6 +47,32 @@ struct SourcePositionConversionTests {
         #expect(manager.offset(ofLine: 0, utf16Character: Int.max, in: file) == contents.count - 2)
     }
 
+    @Test(arguments: ["", "padding"])
+    func lspPositionClampsInteriorOfCRLFToEndOfContent(padding: String) {
+        let manager = SourceManager()
+        let source = "a😀\r\né"
+        let bytes = Data((padding + source).utf8).dropFirst(padding.utf8.count)
+        let file = manager.addFile(path: "crlf-position.kt", contents: bytes)
+        #expect(manager.lspPosition(of: SourceLocation(file: file, offset: 1)) == (0, 1))
+        #expect(manager.lspPosition(of: SourceLocation(file: file, offset: 5)) == (0, 3))
+        #expect(manager.lspPosition(of: SourceLocation(file: file, offset: 6)) == (0, 3))
+        #expect(manager.lspPosition(of: SourceLocation(file: file, offset: 7)) == (1, 0))
+        #expect(manager.lspPosition(of: SourceLocation(file: file, offset: 9)) == (1, 1))
+        #expect(manager.offset(ofLine: 0, utf16Character: 3, in: file) == 5)
+        #expect(manager.offset(ofLine: 0, utf16Character: Int.max, in: file) == 5)
+        #expect(manager.lineColumn(of: SourceLocation(file: file, offset: 6)) == LineColumn(line: 1, column: 4))
+        #expect(manager.contents(of: file) == bytes)
+
+        let lf = manager.addFile(path: "lf.kt", contents: Data("a\nb".utf8))
+        #expect(manager.lspPosition(of: SourceLocation(file: lf, offset: 1)) == (0, 1))
+        #expect(manager.lspPosition(of: SourceLocation(file: lf, offset: 2)) == (1, 0))
+        let cr = manager.addFile(path: "cr.kt", contents: Data("a\rb".utf8))
+        #expect(manager.lspPosition(of: SourceLocation(file: cr, offset: 1)) == (0, 1))
+        let afterCR = SourceLocation(file: cr, offset: 2)
+        let scalar = manager.lineColumn(of: afterCR)
+        #expect(manager.lspPosition(of: afterCR) == (scalar.line - 1, scalar.column - 1))
+    }
+
     @Test
     func unknownFilesPreserveFallbacks() {
         let manager = SourceManager()
