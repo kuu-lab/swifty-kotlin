@@ -71,8 +71,7 @@ extension NativeEmitter.FunctionEmissionContext {
             )
 
             bindings.positionBuilder(builder, at: thrownBlock)
-            storeOutThrownIfNonNull(thrownValue, suffix: "\(namePrefix)throw_\(instructionIndex)")
-            emitGCFrameExit(handoff: thrownValue, thrown: thrownValue, returnValue: zeroReturnValue)
+            emitThrowingReturn(thrownValue, suffix: "\(namePrefix)throw_\(instructionIndex)")
 
             currentBlock = continueBlock
             bindings.positionBuilder(builder, at: continueBlock)
@@ -174,8 +173,7 @@ extension NativeEmitter.FunctionEmissionContext {
         )
 
         bindings.positionBuilder(builder, at: throwBlock)
-        storeOutThrownIfNonNull(errorHandle, suffix: "soe")
-        emitGCFrameExit(handoff: errorHandle, thrown: errorHandle, returnValue: zeroReturnValue)
+        emitThrowingReturn(errorHandle, suffix: "soe")
 
         currentBlock = okBlock
         bindings.positionBuilder(builder, at: okBlock)

@@ -691,8 +691,7 @@ extension NativeEmitter.FunctionEmissionContext {
                                 elseBlock: continueBlock
                             )
                             bindings.positionBuilder(builder, at: thrownBlock)
-                            storeOutThrownIfNonNull(thrownValue, suffix: "notnull_throw_\(instructionIndex)")
-                            emitGCFrameExit(handoff: thrownValue, thrown: thrownValue, returnValue: zeroReturnValue)
+                            emitThrowingReturn(thrownValue, suffix: "notnull_throw_\(instructionIndex)")
                             currentBlock = continueBlock
                             bindings.positionBuilder(builder, at: continueBlock)
                         }
@@ -894,8 +893,7 @@ extension NativeEmitter.FunctionEmissionContext {
 
             case let .rethrow(value):
                 let resolved = resolveValue(value)
-                storeOutThrownIfNonNull(resolved, suffix: "rethrow_\(instructionIndex)")
-                emitGCFrameExit(handoff: resolved, thrown: resolved, returnValue: zeroReturnValue)
+                emitThrowingReturn(resolved, suffix: "rethrow_\(instructionIndex)")
 
             case let .returnIfEqual(lhs, rhs):
                 guard let trueBlock = bindings.appendBasicBlock(
@@ -917,7 +915,7 @@ extension NativeEmitter.FunctionEmissionContext {
                 _ = bindings.buildCondBr(builder, condition: condition, thenBlock: trueBlock, elseBlock: falseBlock)
 
                 bindings.positionBuilder(builder, at: trueBlock)
-                emitGCFrameExit(handoff: lhsValue, result: lhsValue, returnValue: lhsValue)
+                emitGCFrameExit(result: lhsValue, returnValue: lhsValue)
 
                 currentBlock = falseBlock
                 bindings.positionBuilder(builder, at: falseBlock)
@@ -926,7 +924,7 @@ extension NativeEmitter.FunctionEmissionContext {
                 }
 
             case .returnUnit:
-                emitGCFrameExit(handoff: nil, returnValue: zeroReturnValue)
+                emitGCFrameExit(returnValue: zeroReturnValue)
 
             case let .returnValue(value):
                 let resolvedReturnValue = resolveValue(value)
@@ -943,7 +941,7 @@ extension NativeEmitter.FunctionEmissionContext {
                         suffix: "return_\(instructionIndex)"
                     )
                 }
-                emitGCFrameExit(handoff: returnValue, result: returnValue, returnValue: returnValue)
+                emitGCFrameExit(result: returnValue, returnValue: returnValue)
 
             case .resumeNonLocalReturn:
                 assertionFailure("resumeNonLocalReturn reached codegen -- InlineLoweringPass should have converted it")
@@ -966,9 +964,9 @@ extension NativeEmitter.FunctionEmissionContext {
                             suffix: "nonlocal_return_\(instructionIndex)"
                         )
                     }
-                    emitGCFrameExit(handoff: returnValue, result: returnValue, returnValue: returnValue)
+                    emitGCFrameExit(result: returnValue, returnValue: returnValue)
                 } else {
-                    emitGCFrameExit(handoff: nil, returnValue: zeroReturnValue)
+                    emitGCFrameExit(returnValue: zeroReturnValue)
                 }
             }
             if instructionIndex < liveness.deadAfterInstruction.count {
@@ -977,7 +975,7 @@ extension NativeEmitter.FunctionEmissionContext {
         }
 
         if !bindings.hasTerminator(currentBlock) {
-            emitGCFrameExit(handoff: nil, returnValue: zeroReturnValue)
+            emitGCFrameExit(returnValue: zeroReturnValue)
         }
     }
 

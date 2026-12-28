@@ -237,12 +237,11 @@ extension NativeEmitter.FunctionEmissionContext {
     }
 
     func emitGCFrameExit(
-        handoff: LLVMCAPIBindings.LLVMValueRef?,
         result: LLVMCAPIBindings.LLVMValueRef? = nil,
         thrown: LLVMCAPIBindings.LLVMValueRef? = nil,
         returnValue: LLVMCAPIBindings.LLVMValueRef
     ) {
-        let hasHandoff = handoff.map { !bindings.isAggregateStructValue($0) } ?? false
+        let hasHandoff = (thrown ?? result).map { !bindings.isAggregateStructValue($0) } ?? false
         let plan = requireLeanResult(LeanGCFrameExitPlanner.plan(
             rootFrameInstalled: gcRootFrameActive,
             handoffReturn: hasHandoff,
@@ -257,6 +256,11 @@ extension NativeEmitter.FunctionEmissionContext {
                 _ = bindings.buildRet(builder, value: returnValue)
             }
         }
+    }
+
+    func emitThrowingReturn(_ thrown: LLVMCAPIBindings.LLVMValueRef, suffix: String) {
+        storeOutThrownIfNonNull(thrown, suffix: suffix)
+        emitGCFrameExit(thrown: thrown, returnValue: zeroReturnValue)
     }
 
     private func isGCRootReferenceType(_ type: TypeID?) -> Bool {

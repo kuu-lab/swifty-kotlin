@@ -335,6 +335,14 @@ struct GCShadowFrameCodegenTests {
         if optimization == 0 {
             #expect(ir.components(separatedBy: "call i64 @kk_gc_frame_exit(").count - 1 == 4)
             #expect(ir.components(separatedBy: "call i64 @kk_gc_frame_exit(i64 0, i64 %soe_handle)").count - 1 == 2)
+            let valueExits = ir.split(separator: "\n").filter {
+                $0.contains("call i64 @kk_gc_frame_exit(i64 %") && $0.contains(", i64 0)")
+            }
+            let thrownExits = ir.split(separator: "\n").filter {
+                $0.contains("call i64 @kk_gc_frame_exit(i64 0, i64 %") && !$0.contains("%soe_handle")
+            }
+            #expect(valueExits.count == 1)
+            #expect(thrownExits.count == 1)
         } else {
             #expect(ir.components(separatedBy: "call i64 @kk_gc_frame_exit(").count - 1 >= 2)
         }
@@ -436,6 +444,7 @@ struct GCShadowFrameCodegenTests {
         try backend.emitLLVMIR(module: module, outputIRPath: irPath, interner: interner, typeSystem: types)
         let lines = try String(contentsOfFile: irPath, encoding: .utf8).split(separator: "\n")
         #expect(lines.contains { $0.contains("call i64 @kk_gc_frame_enter_traced(ptr null, i64 0, i64 ") || $0.contains("call i64 @kk_gc_frame_enter_traced(i8* null, i64 0, i64 ") })
+        #expect(lines.contains { $0.contains("call i64 @kk_gc_frame_exit(i64 0, i64 0)") })
         guard let frameExit = lines.firstIndex(where: { $0.contains("call i64 @kk_gc_frame_exit(") }),
               lines[frameExit...].contains(where: { $0.trimmingCharacters(in: .whitespaces).hasPrefix("ret ") })
         else {
