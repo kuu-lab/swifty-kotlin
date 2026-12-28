@@ -153,22 +153,36 @@ struct OverrideVisibilityComparisonTests {
     /// supertype, matching kotlinc's message shape.
     @Test func testMemberVisibilityDiagnosticsMatchKotlincMessages() throws {
         let weaken = try diagnose("""
-        open class B { open fun f() = 0 }
-        class C : B() { internal override fun f() = 1 }
+        open class B { open fun f() = 0; open var w: Int = 0 }
+        class C : B() {
+            internal override fun f() = 1
+            override var w: Int = 1
+                private set
+        }
         """)
         #expect(weaken.contains {
             $0.code == Self.weakenCode
                 && $0.message == "cannot weaken access privilege internal for 'f' in 'B'."
         }, "expected weaken diagnostic in \(weaken)")
+        #expect(weaken.filter { $0.code == Self.weakenCode }.count == 2)
+        #expect(weaken.contains { $0.code == Self.weakenCode
+            && $0.message == "cannot weaken access privilege private for 'accessor' in 'B'." })
 
         let change = try diagnose("""
-        open class B { internal open fun f() = 0 }
-        class C : B() { protected override fun f() = 1 }
+        open class B { internal open fun f() = 0; protected open var w: Int = 0 }
+        class C : B() {
+            protected override fun f() = 1
+            override var w: Int = 1
+                internal set
+        }
         """)
         #expect(change.contains {
             $0.code == Self.changeCode
                 && $0.message == "cannot change access privilege protected for 'f' in 'B'."
         }, "expected change diagnostic in \(change)")
+        #expect(change.filter { $0.code == Self.changeCode }.count == 2)
+        #expect(change.contains { $0.code == Self.changeCode
+            && $0.message == "cannot change access privilege internal for 'accessor' in 'B'." })
     }
 
     @Test(arguments: acceptCases)
