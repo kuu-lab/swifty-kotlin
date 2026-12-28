@@ -19,8 +19,12 @@ extension CallTypeChecker {
         let isNominalSet = hasSingleElement && nominalReceiver?.symbol.fqName == names.kotlinCollectionsSetFQName
         let isNominalSequenceForEach = name == names.forEach && hasSingleElement
             && nominalReceiver?.symbol.fqName == names.kotlinSequenceFQName
+        let isNominalCollectionForEach = name == names.forEach && hasSingleElement
+            && (nominalReceiver?.symbol.fqName == names.kotlinCollectionsCollectionFQName
+                || nominalReceiver?.symbol.fqName == names.kotlinCollectionsMutableCollectionFQName)
+        let isNominalMutableSet = hasSingleElement && nominalReceiver?.symbol.fqName == names.kotlinCollectionsMutableSetFQName
         guard ReceiverClassifier(sema: sema, interner: interner).isConcreteListLikeType(receiverType)
-            || isNominalSet || isNominalSequenceForEach
+            || isNominalSet || isNominalSequenceForEach || isNominalCollectionForEach || isNominalMutableSet
         else { return false }
         if name == names.count, args.isEmpty { return false }
         if args.count == 1,
@@ -28,13 +32,23 @@ extension CallTypeChecker {
         {
             return false
         }
-        if isNominalSequenceForEach {
-            return sema.symbols.lookupAll(fqName: Array(names.kotlinSequenceFQName.dropLast()) + [name]).contains { candidate in
+        // Collection<T> and MutableCollection<T> inherit Iterable.forEach; MutableSet<T> inherits
+        // Set callback declarations. Let actual declarations decide non-contextual
+        // callbacks and unusual arities, as for Sequence.
+        if isNominalSequenceForEach || isNominalCollectionForEach || isNominalMutableSet {
+            let declaredOwner = if isNominalSequenceForEach {
+                names.kotlinSequenceFQName
+            } else if isNominalMutableSet {
+                names.kotlinCollectionsSetFQName
+            } else {
+                names.kotlinCollectionsIterableFQName
+            }
+            return sema.symbols.lookupAll(fqName: Array(declaredOwner.dropLast()) + [name]).contains { candidate in
                 guard sema.symbols.isSourceBackedSymbol(candidate),
                       !sema.symbols.isSyntheticStubSymbol(candidate),
                       let signature = sema.symbols.functionSignature(for: candidate),
                       let receiver = signature.receiverType,
-                      resolveClassTypeSymbol(receiver, sema: sema)?.symbol.fqName == names.kotlinSequenceFQName,
+                      resolveClassTypeSymbol(receiver, sema: sema)?.symbol.fqName == declaredOwner,
                       signature.parameterTypes.count == 1,
                       case .functionType = sema.types.kind(of: signature.parameterTypes[0])
                 else { return false }
