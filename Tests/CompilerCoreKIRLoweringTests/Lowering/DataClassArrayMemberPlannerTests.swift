@@ -297,5 +297,68 @@ extension LoweringPassRegressionTests {
             ).isEmpty)
         }
     }
+
+    @Test
+    func constructorPropertyInventoriesPreserveTiesAndFirstStoredMembers() throws {
+        let fixture = makeKIRDirectLoweringFixture()
+        let symbols = fixture.symbols
+        let interner = fixture.interner
+        let ownerName = interner.intern("Inventory")
+        let ownerSite = makeRange(start: 20, end: 21)
+        let owner = symbols.define(
+            kind: .class, name: ownerName, fqName: [ownerName],
+            declSite: ownerSite, visibility: .public
+        )
+        let constructorName = interner.intern("<init>")
+        func constructor(site: SourceRange?, tag: String, params: [String]) -> SymbolID {
+            let id = symbols.define(
+                kind: .constructor, name: constructorName, fqName: [ownerName, constructorName],
+                declSite: site, visibility: .public
+            )
+            symbols.setParentSymbol(owner, for: id)
+            let valueParams = params.map { name -> SymbolID in
+                if name == "missingSymbol" { return .invalid }
+                return defineSemanticSymbol(in: fixture, kind: .valueParameter, fqName: ["Inventory", tag, name])
+            }
+            symbols.setFunctionSignature(FunctionSignature(
+                parameterTypes: Array(repeating: fixture.types.intType, count: params.count),
+                returnType: fixture.types.unitType, valueParameterSymbols: valueParams
+            ), for: id)
+            return id
+        }
+        let parameterNames = ["same", "extensionFirst", "missingProperty", "missingSymbol"]
+        _ = constructor(site: nil, tag: "nil", params: [])
+        _ = constructor(site: makeRange(start: 30, end: 31), tag: "late", params: [])
+        let earliest = constructor(site: makeRange(start: 10, end: 11), tag: "firstTie", params: parameterNames)
+        let laterTie = constructor(site: makeRange(start: 10, end: 11), tag: "secondTie", params: [])
+        let exact = constructor(site: ownerSite, tag: "exact", params: parameterNames)
+        let exactLater = constructor(site: ownerSite, tag: "exactLater", params: [])
+        try #require(earliest != laterTie && exact != exactLater)
+
+        func property(_ name: String, flags: SymbolFlags = [], isExtension: Bool = false) -> SymbolID {
+            let nameID = interner.intern(name)
+            let id = symbols.define(
+                kind: .property, name: nameID, fqName: [ownerName, nameID],
+                declSite: nil, visibility: .public, flags: flags, isExtensionProperty: isExtension
+            )
+            symbols.setParentSymbol(owner, for: id)
+            if isExtension {
+                symbols.setExtensionPropertyReceiverType(fixture.types.intType, for: id)
+            }
+            return id
+        }
+        let synthetic = property("same", flags: [.synthetic, .static])
+        let ordinary = property("same")
+        let syntheticLater = property("same", flags: [.synthetic, .static])
+        let extensionMember = property("extensionFirst", isExtension: true)
+        let stored = property("extensionFirst")
+        try #require(Set([synthetic, ordinary, syntheticLater, extensionMember, stored]).count == 5)
+        let ownerInfo = try #require(symbols.symbol(owner))
+        let pass = DataEnumSealedSynthesisPass()
+        #expect(pass.primaryConstructorSymbol(owner: ownerInfo, symbols: symbols)?.id == earliest)
+        #expect(pass.dataClassPropertySymbols(owner: ownerInfo, symbols: symbols).map(\.id) == [ordinary, stored])
+        #expect(pass.primaryConstructorPropertySymbols(owner: ownerInfo, sema: fixture.sema).map { $0?.id }
+            == [synthetic, stored, nil, nil])
+    }
 }
 #endif
