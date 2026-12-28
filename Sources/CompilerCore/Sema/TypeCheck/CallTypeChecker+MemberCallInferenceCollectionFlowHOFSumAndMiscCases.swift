@@ -354,7 +354,12 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             && receiverSymbol.fqName == knownNames.kotlinCollectionsSetFQName
         let isNominalCollection = allowInheritedIterableReceiver
             && receiverSymbol.fqName == knownNames.kotlinCollectionsCollectionFQName
-        guard isNominalList || isNominalSequence || isNominalSet || isNominalCollection else { return false }
+        let isNominalMutableCollectionFamily = allowInheritedIterableReceiver
+            && (receiverSymbol.fqName == knownNames.kotlinCollectionsMutableListFQName
+                || receiverSymbol.fqName == knownNames.kotlinCollectionsMutableSetFQName
+                || receiverSymbol.fqName == knownNames.kotlinCollectionsMutableCollectionFQName)
+        guard isNominalList || isNominalSequence || isNominalSet || isNominalCollection || isNominalMutableCollectionFamily
+        else { return false }
         let package = isNominalSequence ? sequencePackage : interner.intern("collections")
         return sema.symbols.lookupAll(fqName: [kotlin, package, calleeName]).contains { candidate in
             guard sema.symbols.isSourceBackedSymbol(candidate),
@@ -365,7 +370,9 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                   case let .functionType(transform) = sema.types.kind(of: signature.parameterTypes[0])
             else { return false }
             guard transform.params.count == 2 else { return false }
-            if isNominalCollection || (allowInheritedIterableReceiver && isNominalSet && !allowNominalSet) {
+            if isNominalCollection || isNominalMutableCollectionFamily
+                || (allowInheritedIterableReceiver && isNominalSet && !allowNominalSet)
+            {
                 // New inherited receiver paths require the actual Iterable declaration.
                 guard let declaredReceiver = signature.receiverType,
                       resolveClassTypeSymbol(declaredReceiver, sema: sema)?.symbol.fqName == knownNames.kotlinCollectionsIterableFQName

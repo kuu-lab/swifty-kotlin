@@ -107,6 +107,18 @@ struct CollectionIndexedHOFResolutionTests {
                 xs.zipWithNext<Int,String>(::combine)
             fun setReference(xs: Set<Int>): List<String> =
                 xs.zipWithNext<Int,String>(::combine)
+            fun mutableListValue(xs: MutableList<Int>, f: (Int,Int)->String): List<String> = xs.zipWithNext<Int,String>(f)
+            fun mutableListLambda(xs: MutableList<Int>): List<String> = xs.zipWithNext<Int,String> { a, b -> combine(a, b) }
+            fun mutableListReference(xs: MutableList<Int>): List<String> = xs.zipWithNext<Int,String>(::combine)
+            fun badMutableList(badValues: MutableList<Int>, f: (Int,Int)->String) = badValues.zipWithNext<Int,String,Int>(f)
+            fun mutableSetValue(xs: MutableSet<Int>, f: (Int,Int)->String): List<String> = xs.zipWithNext<Int,String>(f)
+            fun mutableSetLambda(xs: MutableSet<Int>): List<String> = xs.zipWithNext<Int,String> { a, b -> combine(a, b) }
+            fun mutableSetReference(xs: MutableSet<Int>): List<String> = xs.zipWithNext<Int,String>(::combine)
+            fun badMutableSet(badValues: MutableSet<Int>, f: (Int,Int)->String) = badValues.zipWithNext<Int,String,Int>(f)
+            fun mutableCollectionValue(xs: MutableCollection<Int>, f: (Int,Int)->String): List<String> = xs.zipWithNext<Int,String>(f)
+            fun mutableCollectionLambda(xs: MutableCollection<Int>): List<String> = xs.zipWithNext<Int,String> { a, b -> combine(a, b) }
+            fun mutableCollectionReference(xs: MutableCollection<Int>): List<String> = xs.zipWithNext<Int,String>(::combine)
+            fun badMutableCollection(badValues: MutableCollection<Int>, f: (Int,Int)->String) = badValues.zipWithNext<Int,String,Int>(f)
             fun badCollection(badValues: Collection<Int>, f: (Int,Int)->String) =
                 badValues.zipWithNext<Int,String,Int>(f)
             fun badSet(badValues: Set<Int>, f: (Int,Int)->String) =
@@ -143,12 +155,15 @@ struct CollectionIndexedHOFResolutionTests {
             #expect(binding.parameterMapping == [0: 0])
             names.append(callee.fqName.map(ctx.interner.resolve).joined(separator: "."))
         }
-        #expect(invalidRanges.count == 4)
+        #expect(invalidRanges.count == 7)
         #expect(ctx.errorDiagnostics.allSatisfy { error in
             guard let range = error.primaryRange else { return false }
             return invalidRanges.contains { $0.contains(range.start.offset) }
         })
         #expect(names.sorted() == [
+            "kotlin.collections.zipWithNext", "kotlin.collections.zipWithNext", "kotlin.collections.zipWithNext",
+            "kotlin.collections.zipWithNext", "kotlin.collections.zipWithNext", "kotlin.collections.zipWithNext",
+            "kotlin.collections.zipWithNext", "kotlin.collections.zipWithNext", "kotlin.collections.zipWithNext",
             "kotlin.collections.zipWithNext", "kotlin.collections.zipWithNext", "kotlin.collections.zipWithNext",
             "kotlin.collections.zipWithNext", "kotlin.collections.zipWithNext", "kotlin.collections.zipWithNext",
             "kotlin.collections.zipWithNext", "kotlin.collections.zipWithNext", "kotlin.collections.zipWithNext",
