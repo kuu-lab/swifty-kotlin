@@ -48,9 +48,23 @@ public class Duration private constructor(
 
     public fun toMinutes(): Long = seconds / 60L
 
-    public fun toMillis(): Long = seconds * 1_000L + nano / 1_000_000
+    public fun toMillis(): Long {
+        val adjustedSeconds = if (seconds < 0L) seconds + 1L else seconds
+        val adjustedNanos = if (seconds < 0L) nano.toLong() - javaTimeNanosPerSecond else nano.toLong()
+        return java.lang.Math.addExact(
+            java.lang.Math.multiplyExact(adjustedSeconds, 1_000L),
+            adjustedNanos / 1_000_000L
+        )
+    }
 
-    public fun toNanos(): Long = seconds * javaTimeNanosPerSecond + nano
+    public fun toNanos(): Long {
+        val adjustedSeconds = if (seconds < 0L) seconds + 1L else seconds
+        val adjustedNanos = if (seconds < 0L) nano.toLong() - javaTimeNanosPerSecond else nano.toLong()
+        return java.lang.Math.addExact(
+            java.lang.Math.multiplyExact(adjustedSeconds, javaTimeNanosPerSecond),
+            adjustedNanos
+        )
+    }
 
     public fun toSeconds(): Long = seconds
 
