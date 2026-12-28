@@ -124,7 +124,7 @@ package enum CommandRunner {
             guard directoryPath.hasPrefix("/") else { continue }
             guard TrustedFileSystem.isTrustedDirectory(directoryPath, fileManager: fileManager) else { continue }
             let candidate = directoryPath + "/" + name
-            if isTrustedExecutable(candidate, fileManager: fileManager) {
+            if inspectedExecutablePath(candidate, fileManager: fileManager) != nil {
                 return candidate
             }
         }
@@ -138,23 +138,34 @@ package enum CommandRunner {
     /// launch. Only the immediate parent is verified; deeper ancestors are not
     /// required to be trusted because shared tool-install roots (e.g. the
     /// runner toolcache) are commonly owned by a different provisioning user.
-    private static func isTrustedExecutable(_ path: String, fileManager: FileManager) -> Bool {
-        guard fileManager.isExecutableFile(atPath: path) else { return false }
+    private static func inspectedExecutablePath(_ path: String, fileManager: FileManager) -> String? {
+        guard fileManager.isExecutableFile(atPath: path) else { return nil }
 
         let resolvedPath = URL(fileURLWithPath: path).resolvingSymlinksInPath().standardizedFileURL.path
         let parentPath = URL(fileURLWithPath: resolvedPath).deletingLastPathComponent().path
-        guard TrustedFileSystem.isTrustedDirectory(parentPath, fileManager: fileManager) else { return false }
+        guard TrustedFileSystem.isTrustedDirectory(parentPath, fileManager: fileManager) else { return nil }
 
-        let descriptor = open(resolvedPath, O_RDONLY | O_CLOEXEC)
-        guard descriptor >= 0 else { return false }
+        // Do not block opening a non-regular candidate (e.g. a FIFO); fstat rejects it below.
+        let descriptor = open(resolvedPath, O_RDONLY | O_CLOEXEC | O_NONBLOCK)
+        guard descriptor >= 0 else { return nil }
         defer { _ = close(descriptor) }
 
         var status = stat()
-        guard fstat(descriptor, &status) == 0 else { return false }
-        guard status.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG) else { return false }
-        guard status.st_mode & mode_t(0o111) != 0 else { return false }
-        guard status.st_mode & mode_t(0o022) == 0 else { return false }
-        return status.st_uid == 0 || status.st_uid == getuid()
+        guard fstat(descriptor, &status) == 0 else { return nil }
+        guard status.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG) else { return nil }
+        guard status.st_mode & mode_t(0o111) != 0 else { return nil }
+        guard status.st_mode & mode_t(0o022) == 0 else { return nil }
+        guard status.st_uid == 0 || status.st_uid == getuid() else { return nil }
+        return resolvedPath
+    }
+
+    /// Resolve an explicitly selected executable to the exact inspected target.
+    /// Match the PATH resolver's source-directory and final-target trust checks.
+    package static func trustedExecutablePath(_ path: String, fileManager: FileManager = .default) -> String? {
+        guard path.hasPrefix("/") else { return nil }
+        let directory = (path as NSString).deletingLastPathComponent
+        guard TrustedFileSystem.isTrustedDirectory(directory, fileManager: fileManager) else { return nil }
+        return inspectedExecutablePath(path, fileManager: fileManager)
     }
 
     package static func run(

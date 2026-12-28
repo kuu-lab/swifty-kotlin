@@ -399,18 +399,98 @@ extension JvmCompilerPluginBridgeTests {
 
     @Test
     func explicitHostRequiresAnAbsoluteRegularFile() throws {
-        let directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent(UUID().uuidString, isDirectory: true)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let directory = try makeTrustedPluginFixture()
         defer { try? FileManager.default.removeItem(at: directory) }
         let host = directory.appendingPathComponent("JvmPluginHost.java")
         try Data("final class JvmPluginHost {}".utf8).write(to: host)
 
         let client = JvmPluginHostClient.shared
-        #expect(client.findJvmPluginHostSource(overridePath: host.path) == host.path)
+        #expect(client.findJvmPluginHostSource(overridePath: host.path) == host.resolvingSymlinksInPath().standardized.path)
         #expect(client.findJvmPluginHostSource(overridePath: directory.path) == nil)
         #expect(client.findJvmPluginHostSource(overridePath: "JvmPluginHost.java") == nil)
         #expect(client.findJvmPluginHostSource(overridePath: directory.appendingPathComponent("missing.java").path) == nil)
     }
+    @Test
+    func javaDiscoveryRejectsUntrustedCandidatesAndReturnsCanonicalTarget() throws {
+        let root = try makeTrustedPluginFixture()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let fm = FileManager.default
+        let good = root.appendingPathComponent("good", isDirectory: true)
+        let bad = root.appendingPathComponent("bad", isDirectory: true)
+        let group = root.appendingPathComponent("group", isDirectory: true)
+        let home = root.appendingPathComponent("jdk", isDirectory: true)
+        let bin = home.appendingPathComponent("bin", isDirectory: true)
+        for directory in [good, bad, group, bin] {
+            try fm.createDirectory(at: directory, withIntermediateDirectories: true)
+            try fm.setAttributes([.posixPermissions: NSNumber(value: 0o755)], ofItemAtPath: directory.path)
+        }
+        let goodTarget = good.appendingPathComponent("real-java")
+        let badJava = bad.appendingPathComponent("java")
+        let groupJava = group.appendingPathComponent("java")
+        for file in [goodTarget, badJava, groupJava] {
+            // Discovery only: never execute the fixture.
+            try Data("fixture".utf8).write(to: file)
+            try fm.setAttributes([.posixPermissions: NSNumber(value: 0o755)], ofItemAtPath: file.path)
+        }
+        let goodJava = good.appendingPathComponent("java")
+        try fm.createSymbolicLink(atPath: goodJava.path, withDestinationPath: goodTarget.path)
+        try fm.createSymbolicLink(atPath: bin.appendingPathComponent("java").path, withDestinationPath: goodTarget.path)
+        try fm.setAttributes([.posixPermissions: NSNumber(value: 0o777)], ofItemAtPath: bad.path)
+        try fm.setAttributes([.posixPermissions: NSNumber(value: 0o775)], ofItemAtPath: group.path)
+
+        let client = JvmPluginHostClient.shared
+        let canonical = goodTarget.resolvingSymlinksInPath().standardized.path
+        #expect(client.findJavaExecutable(javaHome: home.path, pathEnvironment: bad.path, commonPaths: []) == canonical)
+        #expect(client.findJavaExecutable(javaHome: "relative", pathEnvironment: ":.:relative:\(bad.path):\(good.path)", commonPaths: []) == canonical)
+        #expect(client.findJavaExecutable(javaHome: nil, pathEnvironment: bad.path, commonPaths: []) == nil)
+        #expect(client.findJavaExecutable(javaHome: nil, pathEnvironment: "", commonPaths: [badJava.path, goodJava.path]) == canonical)
+
+        // Existing trust policy permits administrative group-writable directories
+        // (standard Homebrew). Assert group-directory rejection only for a
+        // non-administrative group.
+        let groupName = (try fm.attributesOfItem(atPath: group.path))[.groupOwnerAccountName] as? String
+        if let groupName, !["admin", "wheel", "root", "sudo"].contains(groupName) {
+            #expect(client.findJavaExecutable(javaHome: nil, pathEnvironment: group.path, commonPaths: []) == nil)
+        }
+        try fm.setAttributes([.posixPermissions: NSNumber(value: 0o775)], ofItemAtPath: goodTarget.path)
+        #expect(client.findJavaExecutable(javaHome: home.path, pathEnvironment: good.path, commonPaths: [goodJava.path]) == nil)
+    }
+
+    @Test
+    func hostOverrideAcceptsTrustedSymlinkAndRejectsUntrustedTarget() throws {
+        let root = try makeTrustedPluginFixture()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let fm = FileManager.default
+        let trusted = root.appendingPathComponent("JvmPluginHost.java")
+        try Data("final class JvmPluginHost {}".utf8).write(to: trusted)
+        try fm.setAttributes([.posixPermissions: NSNumber(value: 0o644)], ofItemAtPath: trusted.path)
+        let link = root.appendingPathComponent("trusted.java")
+        try fm.createSymbolicLink(atPath: link.path, withDestinationPath: trusted.path)
+        let client = JvmPluginHostClient.shared
+        #expect(client.findJvmPluginHostSource(overridePath: link.path) == trusted.resolvingSymlinksInPath().standardized.path)
+
+        let unsafe = root.appendingPathComponent("unsafe", isDirectory: true)
+        try fm.createDirectory(at: unsafe, withIntermediateDirectories: true)
+        let unsafeFile = unsafe.appendingPathComponent("JvmPluginHost.java")
+        try Data("fixture".utf8).write(to: unsafeFile)
+        try fm.setAttributes([.posixPermissions: NSNumber(value: 0o777)], ofItemAtPath: unsafe.path)
+        let unsafeLink = root.appendingPathComponent("unsafe.java")
+        try fm.createSymbolicLink(atPath: unsafeLink.path, withDestinationPath: unsafeFile.path)
+        #expect(client.findJvmPluginHostSource(overridePath: unsafeLink.path) == nil)
+        try fm.setAttributes([.posixPermissions: NSNumber(value: 0o666)], ofItemAtPath: trusted.path)
+        #expect(client.findJvmPluginHostSource(overridePath: link.path) == nil)
+    }
+
+    private func makeTrustedPluginFixture() throws -> URL {
+        // Match TrustedFileSystemTests: temporaryDirectory commonly has an
+        // untrusted world-writable ancestor (/tmp).
+        let fm = FileManager.default
+        let directory = fm.homeDirectoryForCurrentUser
+            .appendingPathComponent(".kswiftk-plugin-host-\(UUID().uuidString)", isDirectory: true)
+        try fm.createDirectory(at: directory, withIntermediateDirectories: true)
+        try fm.setAttributes([.posixPermissions: NSNumber(value: 0o755)], ofItemAtPath: directory.path)
+        return directory
+    }
+
 }
 #endif
