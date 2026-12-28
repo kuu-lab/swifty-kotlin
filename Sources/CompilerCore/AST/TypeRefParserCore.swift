@@ -369,14 +369,6 @@ enum TypeRefParserCore {
               opening == .opened
         else { return nil }
 
-        guard recursionDepth <= maxRecursionDepth else {
-            reportTypeRecursionDepthExceeded(
-                diagnostics: diagnostics,
-                range: start < tokens.count ? tokens[start].range : nil
-            )
-            return nil
-        }
-
         var args: [TypeArgRef] = []
         var next = start + 1
         var phase = LeanParser.TypeRefArgumentPhase.firstArgument
@@ -466,14 +458,6 @@ enum TypeRefParserCore {
         diagnostics: DiagnosticEngine?,
         recursionDepth: Int
     ) -> (ref: TypeRefID, next: Int)? {
-        guard recursionDepth <= maxRecursionDepth else {
-            reportTypeRecursionDepthExceeded(
-                diagnostics: diagnostics,
-                range: start < tokens.count ? tokens[start].range : nil
-            )
-            return nil
-        }
-
         guard let prefix = LeanParser.functionTypePrefix(
             in: tokens.array,
             from: start,
@@ -842,14 +826,6 @@ enum TypeRefParserCore {
             return nil
         }
 
-        guard recursionDepth <= maxRecursionDepth else {
-            reportTypeRecursionDepthExceeded(
-                diagnostics: diagnostics,
-                range: start < tokens.count ? tokens[start].range : nil
-            )
-            return nil
-        }
-
         return leanScanContextParams(
             tokens, from: start, interner: interner, astArena: astArena,
             options: options, diagnostics: diagnostics, recursionDepth: recursionDepth
@@ -865,14 +841,6 @@ enum TypeRefParserCore {
         diagnostics: DiagnosticEngine?,
         recursionDepth: Int
     ) -> [TypeRefID]? {
-        guard recursionDepth <= maxRecursionDepth else {
-            reportTypeRecursionDepthExceeded(
-                diagnostics: diagnostics,
-                range: range.lowerBound < tokens.count ? tokens[range.lowerBound].range : nil
-            )
-            return nil
-        }
-
         guard !range.isEmpty else {
             return []
         }
@@ -1095,14 +1063,6 @@ enum TypeRefParserCore {
             return nil
         }
         let parenStart = delimiter.parenStart
-
-        guard recursionDepth <= maxRecursionDepth else {
-            reportTypeRecursionDepthExceeded(
-                diagnostics: diagnostics,
-                range: parenStart < tokens.count ? tokens[parenStart].range : nil
-            )
-            return nil
-        }
 
         guard let params = parseFunctionParamRefs(
             in: tokens,
