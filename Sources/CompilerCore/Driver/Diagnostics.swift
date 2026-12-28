@@ -372,15 +372,15 @@ public final class DiagnosticEngine: @unchecked Sendable {
         }
 
         let contents = sourceManager.contents(of: location.file)
-        let offset = max(0, min(location.offset, contents.count))
+        let offset = contents.startIndex + max(0, min(location.offset, contents.count))
 
         var lineStart = offset
-        while lineStart > 0, contents[lineStart - 1] != 0x0A {
+        while lineStart > contents.startIndex, contents[lineStart - 1] != 0x0A {
             lineStart -= 1
         }
 
         var lineEnd = offset
-        while lineEnd < contents.count, contents[lineEnd] != 0x0A {
+        while lineEnd < contents.endIndex, contents[lineEnd] != 0x0A {
             lineEnd += 1
         }
 

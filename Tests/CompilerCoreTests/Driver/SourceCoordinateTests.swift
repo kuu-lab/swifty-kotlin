@@ -153,5 +153,35 @@ struct SourcePositionConversionTests {
             "end": ["line": 2, "character": 10],
         ])
     }
+
+    @Test
+    func diagnosticSnippetsUseRelativeOffsetsForDataSlices() {
+        let source = "first\r\n\t😀x\r\n"
+        let position = "first\r\n\t😀".utf8.count
+        let normal = Data(source.utf8)
+        let sliced = Data(("padding" + source + "suffix").utf8).dropFirst(7).dropLast(6)
+        #expect(sliced.startIndex != 0)
+
+        func render(_ bytes: Data, at offset: Int) -> String {
+            let manager = SourceManager()
+            let file = manager.addFile(path: "snippet.kt", contents: bytes)
+            #expect(manager.contents(of: file).startIndex == bytes.startIndex)
+            func point(_ offset: Int) -> SourceRange {
+                let loc = SourceLocation(file: file, offset: offset)
+                return SourceRange(start: loc, end: loc)
+            }
+            let diagnostics = DiagnosticEngine()
+            diagnostics.emit(Diagnostic(severity: .error, code: "E-SLICE", message: "snippet",
+                primaryRange: point(offset), secondaryRanges: [point(0), point(bytes.count)]))
+            return diagnostics.render(manager)
+        }
+        for offset in [Int.min, 0, position, normal.count - 1, normal.count, Int.max] {
+            #expect(render(sliced, at: offset) == render(normal, at: offset))
+        }
+        #expect(render(sliced, at: position) ==
+            "snippet.kt:2:3: error E-SLICE: snippet\n\t😀x\n\t  ^\n"
+            + "snippet.kt:1:1: note: related location\nfirst\n^\n"
+            + "snippet.kt:3:1: note: related location\n\n^")
+    }
 }
 #endif
