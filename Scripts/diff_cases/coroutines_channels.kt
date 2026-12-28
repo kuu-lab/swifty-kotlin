@@ -155,6 +155,31 @@ private fun caseInterfaceDefaultMethodAssignsThroughCapturedReceiverFromSuspendL
     println(object : GenericHolder<String> { override var result = "Fail" }.test("OK"))
 }
 
+fun caseKuu1343ChannelSendChannelSubtype() {
+    val channel = Channel<Int>()
+    val sink: SendChannel<Int> = channel
+    println(sink.isClosedForSend)
+    channel.close()
+    println(sink.isClosedForSend)
+
+    runBlocking {
+        val buffered = Channel<Int>(2)
+        val sender: SendChannel<Int> = buffered
+        sender.send(7)
+        println(sender.trySend(9).isSuccess)
+        println(buffered.receive())
+        println(buffered.receive())
+        println(sender.close())
+        println(sender.trySend(11).isClosed)
+
+        val broad = Channel<Any>(1)
+        val narrow: SendChannel<String> = broad
+        println(narrow.trySend("value").isSuccess)
+        println(broad.receive())
+        println(narrow.close(null))
+    }
+}
+
 private fun caseDeepRecursiveTrampolineKeepsStoredCapturedEntry() {
     val step = 3
     val body: suspend DeepRecursiveScope<Int, Int>.(Int) -> Int = { n ->
@@ -988,6 +1013,8 @@ fun main() {
     caseStoredSuspendReceiverTimeout()
     println("[interface_default_method_assigns_through_captured_receiver_from_suspend_lambda]")
     caseInterfaceDefaultMethodAssignsThroughCapturedReceiverFromSuspendLambda()
+    println("[kuu1343_channel_send_channel_subtype]")
+    caseKuu1343ChannelSendChannelSubtype()
     println("[deep_recursive_trampoline_keeps_stored_captured_entry]")
     caseDeepRecursiveTrampolineKeepsStoredCapturedEntry()
     println("[stored_receiver_value_retains_captures_through_suspend_parameter]")
