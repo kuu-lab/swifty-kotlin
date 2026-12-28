@@ -74,6 +74,49 @@ struct CollectionChunkedBindingTests {
         #expect(fixture.driver.ctx.callableValueInfo(for: callable)?.captureArguments == [capture])
     }
 
+    @Test(arguments: [false, true])
+    func recoveredBindingKeepsExistingMappingAndSelectedDeclarationMetadata(callableTarget: Bool) throws {
+        let f = makeKIRDirectLoweringFixture()
+        let owner = defineSemanticSymbol(in: f, kind: .class, fqName: ["pkg", "Box"])
+        let type = f.types.make(.classType(ClassType(classSymbol: owner)))
+        let member = defineSemanticSymbol(in: f, kind: .function, fqName: ["pkg", "Box", "probe"])
+        f.symbols.setParentSymbol(owner, for: member)
+        f.symbols.setFunctionSignature(FunctionSignature(receiverType: type,
+            parameterTypes: [f.types.intType, f.types.intType], returnType: f.types.intType), for: member)
+        let range = makeRange()
+        let receiver = appendTypedExpr(.intLiteral(0, range), type: type, fixture: f)
+        let arguments = [1, 2].map { appendTypedExpr(.intLiteral(Int64($0), range), type: f.types.intType, fixture: f) }
+        let callee = f.interner.intern("probe")
+        let mappings: [[Int: Int]?] = [nil, [:], [0: 1, 1: 0], [-1: 9]]
+        for mapping in mappings {
+            let call = appendTypedExpr(.memberCall(receiver: receiver, callee: callee, typeArgs: [],
+                args: arguments.map { CallArgument(expr: $0) }, range: range), type: f.types.intType, fixture: f)
+            if let mapping {
+                f.bindings.bindCall(call, binding: CallBinding(chosenCallee: .invalid,
+                    substitutedTypeArguments: [type], parameterMapping: mapping, defaultArgumentOwner: owner))
+            }
+            if callableTarget { f.bindings.bindCallableTarget(call, target: .symbol(member)) }
+            let lowerer = f.driver.callLowerer
+            let selectedRoute = lowerer.recoverSelectedMemberCallBinding(exprID: call, argumentCount: arguments.count, sema: f.sema)
+            #expect(selectedRoute?.chosenCallee == (callableTarget ? member : nil))
+            let recovered = try #require(lowerer.recoverMemberCallBinding(exprID: call, receiverExpr: receiver,
+                calleeName: callee, argumentExprs: arguments, sema: f.sema, interner: f.interner))
+            #expect(recovered.chosenCallee == member)
+            let expectedMapping = mapping.flatMap { $0.isEmpty ? nil : $0 } ?? [0: 0, 1: 1]
+            #expect(recovered.parameterMapping == expectedMapping)
+            #expect(recovered.substitutedTypeArguments.isEmpty)
+            #expect(recovered.defaultArgumentOwner == nil)
+            let selected = CallBinding(chosenCallee: member, substitutedTypeArguments: [type],
+                parameterMapping: [:], defaultArgumentOwner: owner, dispatchReceiverSymbol: owner)
+            f.bindings.bindCall(call, binding: selected)
+            let existing = try #require(lowerer.recoverMemberCallBinding(exprID: call, receiverExpr: receiver,
+                calleeName: callee, argumentExprs: arguments, sema: f.sema, interner: f.interner))
+            #expect(existing.chosenCallee == member && existing.parameterMapping.isEmpty)
+            #expect(existing.substitutedTypeArguments == [type] && existing.defaultArgumentOwner == owner)
+            #expect(existing.dispatchReceiverSymbol == owner)
+        }
+    }
+
     @Test
     func selectedChunkedTransformUsesTheKotlinDeclaration() throws {
         let ctx = try kirContext(
