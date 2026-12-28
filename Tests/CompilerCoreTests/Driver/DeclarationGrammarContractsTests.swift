@@ -304,6 +304,28 @@ import Testing
     }
 }
 
+@Suite struct JVMNamedContextParameterGrammarTests {
+    @Test(arguments: [
+        ("context(a: String) fun f(): String = a", true),
+        ("context(a: String,) fun f(): String = a", true),
+        ("context(a: String, b: Int,) fun f() {}", true),
+        ("val f = context(a: String,) fun(): String = a", true),
+        ("fun demo() { val f = context(a: String,) fun(y: String): String = a + y }", true),
+        ("context(,a: String) fun f() {}", false),
+        ("context(a: String,, b: Int) fun f() {}", false),
+        ("context(a: String,,) fun f() {}", false),
+        ("context(a, ) fun f() {}", false),
+        ("context(a: String, fun f() {}", false),
+        ("val f = context(a: String,,) fun(): String = a", false),
+    ])
+    func acceptsSingleTrailingNamedContextParameterComma(source: String, valid: Bool) throws {
+        let context = makeContextFromSource(source, emit: .jvmJar, includeStdlib: false)
+        try LexPhase().run(context)
+        try JVMSourceValidationPhase().run(context)
+        #expect(context.diagnostics.diagnostics.map(\.code) == (valid ? [] : ["KSWIFTK-JVM-0001"]))
+    }
+}
+
 /// Regression tests for an empty type annotation after `:` (e.g. `val x: = 1`).
 /// kotlinc rejects these; previously the empty token list silently collapsed to
 /// "no explicit type" and the malformed source was accepted.
