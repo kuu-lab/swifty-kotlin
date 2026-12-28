@@ -7714,6 +7714,60 @@ private fun caseDeclaredIterableSetOperations() {
 private fun case_set_hof_flat_map() {
     val s = setOf(1, 2)
     println(s.flatMap { listOf(it, it * 10) })
+
+    fun observedInner(value: String?, trace: MutableList<String>, failure: String): Iterable<Long?> {
+        return object : Iterable<Long?> {
+            private var acquired = false
+            override fun iterator(): Iterator<Long?> {
+                if (acquired) error("second nested iterator")
+                acquired = true
+                val name = "I$value"
+                trace.add(name)
+                if (failure == name) error(name)
+                var index = 0
+                return object : Iterator<Long?> {
+                    override fun hasNext(): Boolean {
+                        val event = "H$value:$index"
+                        trace.add(event)
+                        if (failure == event) error(event)
+                        return index < (if (value == null) 0 else 2)
+                    }
+                    override fun next(): Long? {
+                        val event = "N$value:$index"
+                        trace.add(event)
+                        if (failure == event) error(event)
+                        return if (index++ == 0) Long.MIN_VALUE else null
+                    }
+                }
+            }
+        }
+    }
+    val source: Set<String?> = linkedSetOf("first", null, "tail")
+    fun escape(trace: MutableList<String>): String {
+        source.flatMap { value ->
+            trace.add("T$value")
+            if (value == null) return "set-flatMap-nonlocal"
+            observedInner(value, trace, "")
+        }
+        return "missed"
+    }
+    val escapingTrace = mutableListOf<String>()
+    println(escape(escapingTrace))
+    println(escapingTrace)
+    for (failure in listOf("", "Tnull", "Ifirst", "Hfirst:1", "Nfirst:1")) {
+        val trace = mutableListOf<String>()
+        val transform: (String?) -> Iterable<Long?> = { value ->
+            val event = "T$value"
+            trace.add(event)
+            if (failure == event) error(event)
+            observedInner(value, trace, failure)
+        }
+        try { println(source.flatMap(transform)) }
+        catch (e: IllegalStateException) { println(e.message) }
+        println(trace)
+    }
+    val emptyTransform: (String?) -> Iterable<Long?> = { error("empty transform") }
+    println(emptySet<String?>().flatMap(emptyTransform))
 }
 
 private fun case_set_hof_all() {
