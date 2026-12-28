@@ -4170,6 +4170,8 @@ fun main() {
     caseGenerateSequenceChar()
     println("[SequenceFlatMapLazy]")
     caseSequenceFlatMapLazy()
+    println("[flatmap_indexed_coroutine_states]")
+    caseFlatMapIndexedCoroutineStates()
     println("[generate_sequence_double]")
     caseGenerateSequenceDouble()
     println("[generate_sequence_int]")
@@ -4872,6 +4874,90 @@ private fun caseSequenceNaturalSortLocalExtensions() {
     fun Sequence<Int>.sortedDescending(): String = "local-desc"
     println(sequenceOf(1, 2, 3).sorted())
     println(sequenceOf(1, 2, 3).sortedDescending())
+}
+
+
+private fun flatMapIndexedProbeInner(
+    value: Int, record: (String) -> Unit
+): Iterator<String?> {
+    record("inner-init:" + value)
+    return object : Iterator<String?> {
+        var position = 0
+        override fun hasNext(): Boolean {
+            record("inner-h:" + value + ":" + position)
+            return position < 2
+        }
+
+        override fun next(): String? {
+            val current = position++
+            record("inner-n:" + value + ":" + current)
+            return if (current == 0) null else value.toString() + ":" + current
+        }
+    }
+}
+
+private fun caseFlatMapIndexedCoroutineStates() {
+    for (sequenceResult in listOf(false, true)) {
+        for (failAt in listOf("none", "outer-init", "transform:0:0", "inner-init:0",
+            "inner-h:0:0", "inner-n:0:0", "inner-h:0:1")) {
+            val trace = mutableListOf<String>()
+            var failed = false
+            val record: (String) -> Unit = { event ->
+                trace.add(event)
+                if (!failed && event == failAt) {
+                    failed = true
+                    throw IllegalStateException(event)
+                }
+            }
+            val source = object : Sequence<Int> {
+                override fun iterator(): Iterator<Int> {
+                    record("outer-init")
+                    return object : Iterator<Int> {
+                        var index = 0
+                        override fun hasNext(): Boolean {
+                            record("outer-h:" + index)
+                            return index < 2
+                        }
+                        override fun next(): Int {
+                            val current = index++
+                            record("outer-n:" + current)
+                            return current
+                        }
+                    }
+                }
+            }
+            val toSequence: (Int, Int) -> Sequence<String?> = { index, value ->
+                record("transform:" + index + ":" + value)
+                object : Sequence<String?> {
+                    override fun iterator(): Iterator<String?> = flatMapIndexedProbeInner(value, record)
+                }
+            }
+            val toIterable: (Int, Int) -> Iterable<String?> = { index, value ->
+                record("transform:" + index + ":" + value)
+                object : Iterable<String?> {
+                    override fun iterator(): Iterator<String?> = flatMapIndexedProbeInner(value, record)
+                }
+            }
+            try {
+                val selected = if (sequenceResult) source.flatMapIndexed(toSequence) else source.flatMapIndexed(toIterable)
+                val cursor = selected.iterator()
+                trace.add("created")
+                for (op in "hhnhnnhhhnhnnhnh") {
+                    try {
+                        if (op == 'h') trace.add("has:" + cursor.hasNext())
+                        else trace.add("next:" + cursor.next())
+                    } catch (e: IllegalStateException) {
+                        trace.add("failure:" + e.message)
+                    } catch (e: NoSuchElementException) {
+                        trace.add("end")
+                    }
+                }
+            } catch (e: IllegalStateException) {
+                trace.add("creation failure:" + e.message)
+            }
+            println(trace.joinToString())
+        }
+    }
 }
 
 private fun caseSequencePredicateIndexTraversal() {
