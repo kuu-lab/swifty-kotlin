@@ -1057,13 +1057,6 @@ struct LeanDelegatedMemberTraversalPlan {
 }
 
 enum LeanAbstractMemberDelegationTraversal {
-    private struct NodeRow {
-        let id: UInt64
-        let kind: UInt64
-        let supertypes: [UInt64]
-        let delegatedInterfaces: [UInt64]
-    }
-
     static func plan(
         for classSymbol: SymbolID,
         directDelegatedInterfaces: [SymbolID],
@@ -1072,8 +1065,7 @@ enum LeanAbstractMemberDelegationTraversal {
     ) -> LeanDelegatedMemberTraversalPlan? {
         let nominalIDs = reachableNominals.sorted { $0.rawValue < $1.rawValue }
 
-        var rows: [NodeRow] = []
-        rows.reserveCapacity(nominalIDs.count)
+        var values: [UInt64] = [0]
         for id in nominalIDs {
             guard let symbol = symbols.symbol(id),
                   let rawID = encode(id)
@@ -1093,22 +1085,14 @@ enum LeanAbstractMemberDelegationTraversal {
                 continue
             }
             let supertypes = symbols.directSupertypes(for: id).map(encodeRaw)
-            rows.append(NodeRow(
-                id: rawID,
-                kind: kind,
-                supertypes: supertypes,
-                delegatedInterfaces: delegatedInterfaces.map(encodeRaw)
-            ))
-        }
-
-        var values: [UInt64] = [UInt64(rows.count)]
-        for row in rows {
-            values.append(row.id)
-            values.append(row.kind)
-            values.append(UInt64(row.supertypes.count))
-            values.append(contentsOf: row.supertypes)
-            values.append(UInt64(row.delegatedInterfaces.count))
-            values.append(contentsOf: row.delegatedInterfaces)
+            let encodedDelegates = delegatedInterfaces.map(encodeRaw)
+            values[0] += 1
+            values.append(rawID)
+            values.append(kind)
+            values.append(UInt64(supertypes.count))
+            values.append(contentsOf: supertypes)
+            values.append(UInt64(encodedDelegates.count))
+            values.append(contentsOf: encodedDelegates)
         }
         guard let symbolCount = UInt64(exactly: symbols.count) else { return nil }
         return plan(
