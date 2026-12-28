@@ -12,7 +12,7 @@ public enum CodeActionFeature {
             return []
         }
         let sourceManager = analysis.context.sourceManager
-        guard let requestRange = validatedRange(
+        guard isValidRange(
             params.range,
             fileID: fileID,
             sourceManager: sourceManager
@@ -35,13 +35,13 @@ public enum CodeActionFeature {
         }
 
         let selectedDiagnostics = LeanLSPCodeActionFilter.matchingDiagnostics(
-            request: filterRange(requestRange),
+            request: filterRange(params.range),
             candidates: currentDiagnostics.map { filterDiagnostic($0.1) },
             context: params.context.diagnostics.map(filterDiagnostic)
         )
         let candidates = selectedDiagnostics.flatMap { index -> [(action: DiagnosticCodeAction, diagnostic: LSPDiagnostic)] in
             let (diagnostic, lspDiagnostic) = currentDiagnostics[index]
-            let actions = sourceBackedActions(for: diagnostic, analysis: analysis) ?? []
+            let actions = sourceBackedActions(for: diagnostic, analysis: analysis)
             return actions.map { ($0, lspDiagnostic) }
         }
         let selectedActions = LeanLSPCodeActionFilter.matchingKinds(
@@ -81,7 +81,7 @@ public enum CodeActionFeature {
     private static func sourceBackedActions(
         for diagnostic: Diagnostic,
         analysis: Analyzer.Analysis
-    ) -> [DiagnosticCodeAction]? {
+    ) -> [DiagnosticCodeAction] {
         let explicit = diagnostic.codeActions.filter { !$0.edits.isEmpty }
         switch LeanLSPCodeActionSourceRoute.select(code: diagnostic.code, hasExplicitEdits: !explicit.isEmpty) {
         case .explicitEdits:
@@ -91,7 +91,7 @@ public enum CodeActionFeature {
                 for: diagnostic,
                 analysis: analysis
             ) else {
-                return nil
+                return []
             }
             return [DiagnosticCodeAction(
                 title: "Add 'override' keyword",
@@ -103,7 +103,7 @@ public enum CodeActionFeature {
                 for: diagnostic,
                 analysis: analysis
             ) else {
-                return nil
+                return []
             }
             return [DiagnosticCodeAction(
                 title: "Remove 'const' modifier",
@@ -111,7 +111,7 @@ public enum CodeActionFeature {
             )]
 
         case .none:
-            return nil
+            return []
         }
     }
 
@@ -261,11 +261,11 @@ public enum CodeActionFeature {
         analysis.context.tokensByFile.first(where: { $0.0 == fileID })?.1
     }
 
-    private static func validatedRange(
+    private static func isValidRange(
         _ range: LSPRange,
         fileID: FileID,
         sourceManager: SourceManager
-    ) -> LSPRange? {
+    ) -> Bool {
         let documentLength = sourceManager.contents(of: fileID).count
         let documentEnd = sourceManager.lspPosition(of: SourceLocation(file: fileID, offset: documentLength))
         guard LeanLSPCodeActionFilter.acceptsRequestRange(filterRange(range), documentEnd: documentEnd),
@@ -278,12 +278,11 @@ public enum CodeActionFeature {
                   ofLine: range.end.line,
                   utf16Character: range.end.character,
                   in: fileID
-              ),
-              startOffset <= endOffset
+              )
         else {
-            return nil
+            return false
         }
-        return range
+        return startOffset <= endOffset
     }
 
     private static func isHorizontalWhitespace(_ scalar: Unicode.Scalar) -> Bool {

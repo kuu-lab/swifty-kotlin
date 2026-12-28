@@ -405,6 +405,58 @@ struct CodeActionFilteringTests {
         }
     }
 
+    @Test
+    func emptySourceActionsAndInvalidRangesDoNotSuppressValidExplicitEdits() throws {
+        let fixture = Fixture()
+        let original = try #require(fixture.analysis.diagnostics.first)
+        let range = try #require(original.primaryRange)
+        let explicit = DiagnosticCodeAction(
+            title: "Keep explicit edit", kind: "quickfix",
+            edits: [DiagnosticTextEdit(range: range, newText: "replacement")]
+        )
+        let empty = DiagnosticCodeAction(title: "No edits", kind: "quickfix", edits: [])
+        func diagnostic(_ code: String, _ actions: [DiagnosticCodeAction]) -> Diagnostic {
+            Diagnostic(
+                severity: .warning, code: code, message: code,
+                primaryRange: range, secondaryRanges: [], codeActions: actions
+            )
+        }
+        // The synthetic context has no tokens. Both source-backed edit routes
+        // must produce no action, but valid explicit edits take precedence.
+        let analysis = Analyzer.Analysis(
+            uri: fixture.analysis.uri, path: fixture.analysis.path,
+            result: FrontendResult(context: fixture.analysis.context, diagnostics: [
+                diagnostic("Unknown", []),
+                diagnostic("Unknown-empty", [empty]),
+                diagnostic("KSWIFTK-SEMA-OVERRIDE", []),
+                diagnostic("KSWIFTK-SEMA-0080", []),
+                diagnostic("KSWIFTK-SEMA-OVERRIDE", [empty, explicit]),
+            ]),
+            fileID: fixture.analysis.fileID
+        )
+        let reported = try #require(DiagnosticsFeature.lspDiagnostics(for: analysis).first)
+        func actions(_ request: LSPRange) -> [LSPCodeAction] {
+            CodeActionFeature.codeActions(
+                for: analysis,
+                params: CodeActionParams(
+                    textDocument: TextDocumentIdentifier(uri: analysis.uri), range: request,
+                    context: CodeActionContext(diagnostics: [], only: ["quickfix"])
+                )
+            )
+        }
+
+        let point = LSPRange(start: reported.range.start, end: reported.range.start)
+        let valid = actions(point)
+        #expect(valid.map(\.title) == ["Keep explicit edit"])
+        #expect(valid.first?.edit?.changes?[analysis.uri]?.first?.newText == "replacement")
+        #expect(actions(LSPRange(
+            start: LSPPosition(line: -1, character: 0), end: reported.range.end
+        )).isEmpty)
+        #expect(actions(LSPRange(
+            start: reported.range.end, end: reported.range.start
+        )).isEmpty)
+    }
+
     private struct Fixture {
         let analysis: Analyzer.Analysis
 
