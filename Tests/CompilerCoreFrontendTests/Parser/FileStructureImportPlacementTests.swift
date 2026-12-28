@@ -43,6 +43,8 @@ extension ParserFileStructureTests {
     @Test(arguments: [
         ("", [Int]()),
         ("// comment\n", []),
+        (" \t\r\n", []),
+        ("// 日本語😀\n", []),
         ("import p.A", [1]),
         ("import p.A\nimport p.B", [2]),
         ("import p.A\npackage p", [1]),
@@ -63,6 +65,14 @@ extension ParserFileStructureTests {
             #expect(parser.stream.index == lexed.tokens.count - 1)
             #expect(parser.stream.peek().kind == .eof)
             #expect(!parsed.arena.tokens.contains { $0.kind == .eof })
+            if groupSizes.isEmpty {
+                #expect(lexed.tokens.count == 1)
+                let location = SourceLocation(
+                    file: tokens.isEmpty ? .invalid : FileID(rawValue: 0),
+                    offset: tokens.isEmpty ? 0 : source.utf8.count
+                )
+                #expect(parsed.arena.node(parsed.root).range == SourceRange(start: location, end: location))
+            }
             #expect(diagnostics.diagnostics.isEmpty)
         }
     }
