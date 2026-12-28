@@ -80,7 +80,7 @@ final class KotlinLexer {
                 trivia.append(.lineComment(text(from: start ..< offset)))
             case .blockComment:
                 // The nested block scanner owns the body, cursor, and unterminated diagnostic.
-                guard case let .consumed(piece) = consumeBlockCommentTrivia() else { return trivia }
+                guard let piece = consumeBlockCommentTrivia() else { return trivia }
                 trivia.append(piece)
             }
         }
@@ -99,12 +99,7 @@ final class KotlinLexer {
         return Token(kind: .eof, range: makeRange(start: offset, end: offset), leadingTrivia: leadingTrivia)
     }
 
-    private enum BlockCommentTriviaResult {
-        case consumed(TriviaPiece)
-        case unterminated
-    }
-
-    private func consumeBlockCommentTrivia() -> BlockCommentTriviaResult? {
+    private func consumeBlockCommentTrivia() -> TriviaPiece? {
         guard starts(with: "/*") else {
             return nil
         }
@@ -116,12 +111,12 @@ final class KotlinLexer {
         // the linear Swift scan.
         let terminated: Bool
         if byteCount() - offset <= 1_048_576 {
-            var input: [UInt64] = [UInt64(byteCount() - offset)]
-            input.reserveCapacity(1 + (byteCount() - offset))
+            var bodyBytes: [UInt8] = []
+            bodyBytes.reserveCapacity(byteCount() - offset)
             for index in offset ..< byteCount() {
-                input.append(UInt64(byte(at: index)))
+                bodyBytes.append(byte(at: index))
             }
-            guard let outcome = LeanParser.blockCommentScan(input) else {
+            guard let outcome = LeanParser.blockCommentScan(bytes: bodyBytes) else {
                 stopForUnavailableScanner(at: start)
                 return nil
             }
@@ -157,10 +152,10 @@ final class KotlinLexer {
                     end: SourceLocation(file: file, offset: byteCount())
                 )
             )
-            return .unterminated
+            return nil
         }
 
-        return .consumed(.blockComment(text(from: start ..< offset)))
+        return .blockComment(text(from: start ..< offset))
     }
 
     func scanNextTokens(leadingTrivia: [TriviaPiece]) -> [Token] {

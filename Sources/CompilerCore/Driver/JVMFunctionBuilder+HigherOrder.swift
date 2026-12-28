@@ -1,21 +1,27 @@
 extension JVMFunctionBuilder {
     func higherOrderReceiver(_ id: ExprID) -> Bool {
         if (try? program.expressionType(id).referenceName?.hasPrefix("[")) == true { return true }
-        func iterable(_ type: TypeID, visited: Set<SymbolID>) -> Bool {
-            switch program.sema.types.kind(of: type) {
-            case let .typeParam(t):
-                guard !visited.contains(t.symbol) else { return false }
-                return program.sema.symbols.typeParameterUpperBounds(for: t.symbol).contains { iterable($0, visited: visited.union([t.symbol])) }
-            case let .classType(t):
-                guard !visited.contains(t.classSymbol) else { return false }
-                if let name = try? program.className(t.classSymbol), ["kotlin/collections/Iterable", "java/lang/Iterable"].contains(name) { return true }
-                return program.sema.symbols.directSupertypes(for: t.classSymbol).contains {
-                    iterable(program.sema.types.make(.classType(ClassType(classSymbol: $0))), visited: visited.union([t.classSymbol]))
-                }
-            default: return false
+        return program.sema.bindings.exprType(for: id).map {
+            hasNominalAncestor($0) { ["kotlin/collections/Iterable", "java/lang/Iterable"].contains($0) }
+        } ?? false
+    }
+
+    /// Walk the same branch-local ancestry for coroutine and iterable receivers.
+    func hasNominalAncestor(_ type: TypeID, visited: Set<SymbolID> = [], matchingName: (String) -> Bool) -> Bool {
+        switch program.sema.types.kind(of: type) {
+        case let .typeParam(t):
+            guard !visited.contains(t.symbol) else { return false }
+            return program.sema.symbols.typeParameterUpperBounds(for: t.symbol).contains {
+                hasNominalAncestor($0, visited: visited.union([t.symbol]), matchingName: matchingName)
             }
+        case let .classType(t):
+            guard !visited.contains(t.classSymbol) else { return false }
+            if let name = try? program.className(t.classSymbol), matchingName(name) { return true }
+            return program.sema.symbols.directSupertypes(for: t.classSymbol).contains {
+                hasNominalAncestor(program.sema.types.make(.classType(ClassType(classSymbol: $0))), visited: visited.union([t.classSymbol]), matchingName: matchingName)
+            }
+        default: return false
         }
-        return program.sema.bindings.exprType(for: id).map { iterable($0, visited: []) } ?? false
     }
     private func isDirectInlineArrayInitializer(_ id: ExprID) -> Bool {
         guard case let .nameRef(name, _) = arena.expr(id) else { return false }
@@ -116,7 +122,7 @@ extension JVMFunctionBuilder {
         }
         guard let callbackEntry = supplied[operation == "fold" ? 1 : 0], let signature = functionType(callbackEntry.0) else { throw fail("Missing JVM higher-order callback.", id) }
         let array = receiver.type.referenceName?.hasPrefix("[") == true
-        let iterator = array ? nil : try jdkCall("java/lang/Iterable", "iterator", [], .reference("java/util/Iterator", nullable: false), receiver: receiver, interface: true)
+        let iterator = array ? nil : try jdkIterableIterator(receiver)
         let index = array ? try value(.int) : nil, size = array ? try value(.int) : nil
         if let index, let size { instructions.append(.constant(.int(0), index)); instructions.append(.arrayLength(receiver, size)) }
         let accumulator: JVMValue?
@@ -131,7 +137,7 @@ extension JVMFunctionBuilder {
                 hasFirst = try value(.boolean)
                 instructions.append(.binary(.lessThan, index, size, hasFirst))
             } else {
-                hasFirst = try jdkCall("java/util/Iterator", "hasNext", [], .boolean, receiver: iterator, interface: true)!
+                hasFirst = try jdkIteratorHasNext(iterator)!
             }
             instructions.append(.jumpIfFalse(hasFirst, empty))
             let first: JVMValue
@@ -140,7 +146,7 @@ extension JVMFunctionBuilder {
                 instructions.append(.arrayGet(receiver, index, first))
                 instructions.append(.constant(.int(1), index))
             } else {
-                first = try jdkCall("java/util/Iterator", "next", [], .reference("java/lang/Object", nullable: true), receiver: iterator, interface: true)!
+                first = try jdkIteratorNext(iterator)!
             }
             instructions.append(.copy(try convert(first, to: stored.type), stored))
             jump(ready)
@@ -161,11 +167,11 @@ extension JVMFunctionBuilder {
         let object: JVMValueType = .reference("java/lang/Object", nullable: true)
         let check: JVMValue
         if let index, let size { check = try value(.boolean); instructions.append(.binary(.lessThan, index, size, check)) }
-        else { check = try jdkCall("java/util/Iterator", "hasNext", [], .boolean, receiver: iterator, interface: true)! }
+        else { check = try jdkIteratorHasNext(iterator)! }
         instructions.append(.jumpIfFalse(check, end))
         let item: JVMValue
         if let index { item = try value(object); instructions.append(.arrayGet(receiver, index, item)) }
-        else { item = try jdkCall("java/util/Iterator", "next", [], object, receiver: iterator, interface: true)! }
+        else { item = try jdkIteratorNext(iterator)! }
         switch operation {
         case "forEach": _ = try invoke(callback, signature: signature, arguments: [item], resultType: .unit)
         case "map":

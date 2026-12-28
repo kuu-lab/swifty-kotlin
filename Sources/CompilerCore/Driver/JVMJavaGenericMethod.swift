@@ -1,4 +1,12 @@
 extension JVMClasspathIndex {
+    private static let covariantCollectionArgumentPositions: [String: Int] = [
+        "kotlin.collections.List": 0,
+        "kotlin.collections.Set": 0,
+        "kotlin.collections.Map": 1,
+        "kotlin.collections.Iterable": 0,
+        "kotlin.collections.Collection": 0,
+    ]
+
     func javaGenericSupertype(_ name: String, of child: JVMClassInfo) -> (source: String, referencedClasses: Set<String>)? {
         guard child.isKotlinFileFacade == nil, classes[name]?.isKotlinFileFacade == nil,
               let signature = child.genericSupertypeSignatures[name], let base = kotlinSupertypeName(name)
@@ -235,18 +243,10 @@ extension JVMClasspathIndex {
                         // are mutable anyway and the lower bound survives.
                         // Map's key is invariant — `Map<in K, V>` is valid
                         // there, so only covariant positions swap to Mutable.
-                        let covariantArguments: [String: Set<Int>] = [
-                            "kotlin.collections.List": [0],
-                            "kotlin.collections.Set": [0],
-                            "kotlin.collections.Map": [1],
-                            "kotlin.collections.Iterable": [0],
-                            "kotlin.collections.Collection": [0],
-                        ]
-                        for (readonly, positions) in covariantArguments
-                        where positions.contains(argumentIndex)
-                            && (source.hasPrefix(readonly + "<") || source == readonly) {
+                        // source was stripped of any type arguments above;
+                        // this loop only replaces its collection prefix.
+                        if Self.covariantCollectionArgumentPositions[source] == argumentIndex {
                             source = "kotlin.collections.Mutable" + source.dropFirst("kotlin.collections.".count)
-                            break
                         }
                     } else {
                         variance = ""

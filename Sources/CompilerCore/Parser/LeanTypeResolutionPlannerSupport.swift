@@ -498,7 +498,7 @@ enum LeanTextReferenceTargetPlanner {
     }
 
     struct Query {
-        var sourcePath: String?
+        var isTextOperationEligible: Bool
         var receiverReferenceName: String?
         var receiverIsNullable: Bool
         var functionName: String
@@ -559,7 +559,7 @@ enum LeanTextReferenceTargetPlanner {
         } else {
             appendU64(&bytes, 0)
         }
-        appendOptionalString(&bytes, query.sourcePath)
+        appendFlag(&bytes, query.isTextOperationEligible)
         appendOptionalString(&bytes, query.receiverReferenceName)
         appendFlag(&bytes, query.receiverIsNullable)
         appendString(&bytes, query.functionName)

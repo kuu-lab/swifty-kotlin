@@ -51,6 +51,36 @@ struct ParserStarConsumeCodegenTests {
 
 @Suite(.serialized)
 struct PropertyReferenceGetDelegateExecutionTests {
+    @Test func delegatePlannerPreservesGeneratedEnumTagsAndInvalidInputs() {
+        typealias Planner = LeanPropertyReferenceGetDelegatePlanner
+        let receivers: [Planner.ReceiverSource] = [.none, .parameter, .capture]
+        let delegates: [Planner.DelegateSource] = [.null, .memberField, .enumAccessor, .globalStorage]
+        for raw in UInt8.min ... UInt8.max {
+            let index = Int(raw)
+            #expect(Planner.ReceiverSource(rawValue: raw) == (receivers.indices.contains(index) ? receivers[index] : nil))
+            #expect(Planner.DelegateSource(rawValue: raw) == (delegates.indices.contains(index) ? delegates[index] : nil))
+        }
+
+        func decision(
+            _ arity: Int, _ parameter: Bool, _ capture: Bool,
+            _ storage: Bool, _ owner: Planner.OwnerKind, _ offset: Bool, _ name: Bool
+        ) -> Planner.Decision? {
+            Planner.decision(
+                receiverArity: arity, hasParameterReceiver: parameter, hasCapturedReceiver: capture,
+                hasDelegateStorage: storage, ownerKind: owner,
+                hasMemberStorageOffset: offset, hasStorageName: name
+            )
+        }
+        #expect(decision(0, false, false, false, .other, false, false) == Planner.Decision(receiverSource: .none, delegateSource: .null))
+        #expect(decision(1, true, true, true, .classOwner, true, true) == Planner.Decision(receiverSource: .parameter, delegateSource: .memberField))
+        #expect(decision(0, false, true, true, .interface, true, false) == Planner.Decision(receiverSource: .capture, delegateSource: .memberField))
+        #expect(decision(2, true, false, true, .enumClass, false, true) == Planner.Decision(receiverSource: .parameter, delegateSource: .enumAccessor))
+        #expect(decision(0, false, false, true, .classOwner, true, true) == Planner.Decision(receiverSource: .none, delegateSource: .globalStorage))
+        for arity in [-1, 3, 255, 256, Int.max] {
+            #expect(decision(arity, true, true, true, .enumClass, true, true) == nil)
+        }
+    }
+
     @Test func forwardTopLevelBoundUnboundAndNonDelegateReferences() throws {
         let source = """
         import kotlin.reflect.KProperty

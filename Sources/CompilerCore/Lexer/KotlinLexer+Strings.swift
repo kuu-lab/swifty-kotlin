@@ -140,7 +140,7 @@ extension KotlinLexer {
             if ch == 0x24,
                offset + 1 < byteCount(),
                byte(at: offset + 1) == 0x60
-                   || templateIdentifierScalarByteLength(at: offset + 1, isStart: true) != nil
+                   || isTemplateIdentifierStart(at: offset + 1)
             {
                 appendSegment(to: &tokens, from: segmentStart, to: offset, leadingTrivia: [])
                 tokens.append(
@@ -227,7 +227,7 @@ extension KotlinLexer {
             }
             if ch == 0x24,
                byte(at: offset + 1) == 0x60
-                   || templateIdentifierScalarByteLength(at: offset + 1, isStart: true) != nil
+                   || isTemplateIdentifierStart(at: offset + 1)
             {
                 appendSegment(to: &tokens, from: segmentStart, to: offset, leadingTrivia: [])
                 tokens.append(
@@ -276,12 +276,14 @@ extension KotlinLexer {
         while true {
             if stoppedForUnavailableScanner { return nil }
             guard byteCount() - scanPos <= scanCap else { return nil }
-            var input: [UInt64] = [UInt64(byteCount() - scanPos), UInt64(scanPos), UInt64(depth)]
-            input.reserveCapacity(3 + (byteCount() - scanPos))
+            let position = UInt64(scanPos)
+            let scanDepth = UInt64(depth)
+            var bodyBytes: [UInt8] = []
+            bodyBytes.reserveCapacity(byteCount() - scanPos)
             for index in scanPos ..< byteCount() {
-                input.append(UInt64(byte(at: index)))
+                bodyBytes.append(byte(at: index))
             }
-            guard let outcome = LeanParser.templateScan(input) else { return nil }
+            guard let outcome = LeanParser.templateScan(bytes: bodyBytes, pos: position, depth: scanDepth) else { return nil }
             guard !outcome.events.isEmpty else { return nil }
 
             var completed: (tokens: [Token], closeRange: SourceRange)?
@@ -606,7 +608,7 @@ extension KotlinLexer {
             followingByteKind = .braced
         } else if byte(at: afterDollars) == 0x60 {
             followingByteKind = .backticked
-        } else if templateIdentifierScalarByteLength(at: afterDollars, isStart: true) != nil {
+        } else if isTemplateIdentifierStart(at: afterDollars) {
             followingByteKind = .identifierStart
         } else {
             followingByteKind = .other
@@ -671,7 +673,6 @@ extension KotlinLexer {
         }
     }
 
-    @discardableResult
     private func scanStringEscape(segmentStart: inout Int) -> Bool {
         if offset + 1 >= byteCount() {
             diagnostics.error(
@@ -694,25 +695,18 @@ extension KotlinLexer {
                     "Invalid unicode escape sequence in string literal.",
                     range: makeRange(start: offset, end: missingEnd)
                 )
-                if offset + 6 <= byteCount() {
-                    offset += 6
-                } else {
-                    offset += 2
-                }
-                segmentStart = offset
-                return true
             case .unavailable:
                 reportUnavailableLeanLexer(at: makeRange(start: offset, end: min(offset + 6, byteCount())))
-                if offset + 6 <= byteCount() {
-                    offset += 6
-                } else {
-                    offset += 2
-                }
-                segmentStart = offset
-                return true
             }
+            if offset + 6 <= byteCount() {
+                offset += 6
+            } else {
+                offset += 2
+            }
+            segmentStart = offset
+            return true
         }
-        if scalarValue(forEscape: escaped) == nil {
+        if !"ntr\"'\\$b".utf8.contains(escaped) {
             diagnostics.error(
                 "KSWIFTK-LEX-0003",
                 "Invalid escape sequence in string literal.",

@@ -72,6 +72,31 @@ import TestStdlibCache
 
 @Suite
 struct SequenceFlatMapLoweringRoutingTests {
+    @Test
+    func scalarFlatMapPlanPreservesEveryCallbackAndReceiverCombination() throws {
+        typealias Planner = LeanSequenceFlatMapPlanner
+        let operations: [Planner.Operation] = [.flatMap, .flatMapIndexed]
+        let callbacks: [Planner.CallbackForm] = [.packedFunctionValue, .expandedCalleeEnvironment]
+        for operation in operations {
+            for callback in callbacks {
+                for flags in 0 ..< 8 {
+                    let sequence = flags & 1 != 0
+                    let array = flags & 2 != 0
+                    let stdlib = flags & 4 != 0
+                    let plan = try #require(Planner.plan(
+                        operation: operation, callbackForm: callback,
+                        receiverIsSequence: sequence, receiverIsArray: array, isSequenceStdlibFunction: stdlib
+                    ))
+                    let rewrite = sequence && !array && stdlib
+                    let action: Planner.Action = !rewrite ? .preserve
+                        : (callback == .packedFunctionValue ? .unpackPackedFunctionValue : .useExpandedCalleeEnvironment)
+                    #expect(plan.action == action)
+                    #expect(plan.resultIsSequence == rewrite)
+                }
+            }
+        }
+    }
+
     private func lowerSource(_ source: String, moduleName: String) throws -> (CompilationContext, KIRModule) {
         TestStdlibCache.shared.prepare()
         let stdlibLibraryPath = try #require(CompilerOptions.defaultStdlibLibraryPath)

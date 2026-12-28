@@ -38,6 +38,13 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 interner: interner,
                 ctx: ctx)
             let mutableSourceArguments: [TypeID] = [elementType]
+            func bindMutableSource(matchingParameterType: TypeID? = nil) -> Bool {
+                bindBundledListSourceFunction(
+                    typeArguments: mutableSourceArguments,
+                    matchingParameterType: matchingParameterType,
+                    requireMutableListReceiver: true
+                )
+            }
             let bound: Bool
             let resultType: TypeID
 
@@ -57,17 +64,11 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                     locals: &locals,
                     expectedType: sema.types.intType
                 )
-                bound = bindBundledListSourceFunction(
-                    typeArguments: mutableSourceArguments,
-                    requireMutableListReceiver: true
-                )
+                bound = bindMutableSource()
                 resultType = elementType
             case knownNames.removeFirst where args.isEmpty,
                  knownNames.removeLast where args.isEmpty:
-                bound = bindBundledListSourceFunction(
-                    typeArguments: mutableSourceArguments,
-                    requireMutableListReceiver: true
-                )
+                bound = bindMutableSource()
                 resultType = elementType
             case knownNames.removeFirstOrNull where args.isEmpty,
                  knownNames.removeLastOrNull where args.isEmpty:
@@ -77,10 +78,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                     didReturnNil = true
                     return nil
                 }
-                bound = bindBundledListSourceFunction(
-                    typeArguments: mutableSourceArguments,
-                    requireMutableListReceiver: true
-                )
+                bound = bindMutableSource()
                 resultType = sema.types.makeNullable(elementType)
             case knownNames.removeAll where args.count == 1,
                  knownNames.retainAll where args.count == 1:
@@ -97,11 +95,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                     locals: &locals,
                     expectedType: predicateType
                 )
-                bound = bindBundledListSourceFunction(
-                    typeArguments: mutableSourceArguments,
-                    matchingParameterType: predicateType,
-                    requireMutableListReceiver: true
-                )
+                bound = bindMutableSource(matchingParameterType: predicateType)
                 if bound, let argExpr = ast.arena.expr(args[0].expr), argExpr.isLambdaOrCallableRef {
                     sema.bindings.unmarkCollectionHOFLambdaExpr(args[0].expr)
                 }
@@ -113,10 +107,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                     didReturnNil = true
                     return nil
                 }
-                bound = bindBundledListSourceFunction(
-                    typeArguments: mutableSourceArguments,
-                    requireMutableListReceiver: true
-                )
+                bound = bindMutableSource()
                 resultType = sema.types.unitType
             default:
                 didReturnNil = true

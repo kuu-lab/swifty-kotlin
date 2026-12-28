@@ -383,6 +383,38 @@ struct LibraryMetadataLayoutValidationTests {
             #expect(emptyLayout.vtableSize == 1_000_000)
             #expect(emptyLayout.itableSize == 1_000_000)
             #expect(diagnostics.diagnostics.isEmpty)
+
+            // Exercise the imported-layout path itself at the maximum field
+            // count, without constructing a million metadata entries.
+            let headerRecord = DataFlowSemaPhase.ImportedLibrarySymbolRecord(
+                kind: .class, fqName: populatedRecord.fqName,
+                declaredFieldCount: 1_000_000, fieldOffsets: populatedRecord.fieldOffsets
+            )
+            DataFlowSemaPhase().applyImportedNominalLayout(
+                record: headerRecord, symbol: populatedClass, symbols: symbols, types: types,
+                diagnostics: diagnostics, metadataPath: path, interner: interner
+            )
+            let headerLayout = try #require(symbols.nominalLayout(for: populatedClass))
+            #expect(headerLayout.instanceFieldCount == 1_000_000)
+            #expect(headerLayout.instanceSizeWords == 1_000_002)
+            #expect(headerLayout.vtableSize == 0)
+            #expect(headerLayout.itableSize == 0)
+            #expect(diagnostics.diagnostics.isEmpty)
+
+            let outOfRange = DataFlowSemaPhase.ImportedLibrarySymbolRecord(
+                kind: .class, fqName: populatedRecord.fqName,
+                declaredFieldCount: 1_000_001, fieldOffsets: populatedRecord.fieldOffsets
+            )
+            DataFlowSemaPhase().applyImportedNominalLayout(
+                record: outOfRange, symbol: populatedClass, symbols: symbols, types: types,
+                diagnostics: diagnostics, metadataPath: path, interner: interner
+            )
+            let invalid = try #require(diagnostics.diagnostics.first)
+            #expect(diagnostics.diagnostics.count == 1)
+            #expect(invalid.code == "KSWIFTK-LIB-0003")
+            #expect(invalid.severity == .warning)
+            #expect(symbols.nominalLayout(for: populatedClass)?.instanceFieldCount == 1_000_000)
+            #expect(symbols.nominalLayout(for: populatedClass)?.instanceSizeWords == 1_000_002)
         }
     }
 }

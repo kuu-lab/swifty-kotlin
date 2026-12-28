@@ -55,14 +55,14 @@ extension CallTypeChecker {
                         ? LeanParser.absentLateinitID : LeanParser.lateinitPackageOwner
                 }
                 guard let kind = sema.symbols.symbol(owner)?.kind else { return LeanParser.absentLateinitID }
-                return kind == .package ? LeanParser.lateinitPackageOwner : LeanParser.lateinitID(owner.rawValue)
+                return kind == .package ? LeanParser.lateinitPackageOwner : LeanParser.idWord(owner.rawValue)
             case .declaringFile:
                 guard let propertyInfo else { return LeanParser.absentLateinitID }
                 let file = propertyInfo.declSite?.start.file ?? sema.symbols.sourceFileID(for: propertyInfo.id)
-                return LeanParser.lateinitID(file?.rawValue)
+                return LeanParser.idWord(file?.rawValue)
             case .parent:
                 let symbol = SymbolID(rawValue: Int32(bitPattern: UInt32(rawID)))
-                return LeanParser.lateinitID(sema.symbols.parentSymbol(for: symbol)?.rawValue)
+                return LeanParser.idWord(sema.symbols.parentSymbol(for: symbol)?.rawValue)
             }
         }
 

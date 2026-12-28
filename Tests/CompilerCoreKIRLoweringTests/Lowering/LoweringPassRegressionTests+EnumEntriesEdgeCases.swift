@@ -330,6 +330,8 @@ extension LoweringPassRegressionTests {
         enum class Color { RED, GREEN }
 
         fun useEntries() = enumEntries<Color>()
+        fun lookupDirect() = enumValueOf<Color>("RED")
+        fun lookupQualified() = kotlin.enumValueOf<Color>("GREEN")
         """
         let ctx = try kirContext(from: source, emit: .kirDump, includeStdlib: true)
 
@@ -342,6 +344,19 @@ extension LoweringPassRegressionTests {
 
         #expect(!callees.contains(RuntimeCall.enumMakeValuesArray.name),
                 "enumEntries<Color>() must not call kk_enum_make_values_array; callees: \(callees)")
+
+        let sema = try #require(ctx.sema)
+        for name in ["lookupDirect", "lookupQualified"] {
+            let lookup = try findKIRFunctionBody(named: name, in: module, interner: ctx.interner)
+            let valueOf = try #require(kirCalls(in: lookup).first { call in
+                call.symbol.flatMap { sema.symbols.name(of: $0) } == ctx.interner.intern("valueOf")
+            })
+            try #require(valueOf.arguments.count == 2)
+            let result = try #require(valueOf.result)
+            let type = try #require(module.arena.exprType(result))
+            let (_, symbol) = try #require(resolveClassTypeSymbol(type, sema: sema))
+            #expect(ctx.interner.resolve(symbol.name) == "Color")
+        }
     }
 
     @Test

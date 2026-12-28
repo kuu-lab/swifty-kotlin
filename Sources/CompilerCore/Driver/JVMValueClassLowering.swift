@@ -197,7 +197,6 @@ extension JVMProgramBuilder {
             if ref.name == "<clinit>" || ref.name.hasPrefix("$lambda") || ref.name.hasPrefix("$access") || ref.name.hasPrefix("$default") { return [original] }
             if values[owner] != nil && original.isConstructor { return [hidden(original)] }
             let isStatic = (original.access ?? 8) & 8 != 0
-            let isDefault = ref.name.hasSuffix("$default")
             let affected = original.jvmName != nil || ownValue != nil && !original.isConstructor || (ref.parameters + [ref.result]).contains {
                 $0.unsignedName != nil || $0.referenceName.flatMap { values[$0] } != nil || importedCarrier($0) != nil
             }
@@ -241,7 +240,7 @@ extension JVMProgramBuilder {
                         let params = ref.parameters + [marker]
                         guard params.reduce(1, { $0 + $1.width }) <= 255 else { throw JVMFrontendError(message: "JVM unsigned constructor parameter slot limit exceeded.") }
                         let ctor = try builder(owner, "<init>", params, .unit, staticBody: false)
-                        let target = JVMForeignMethod(owner: owner, name: "<init>", descriptor: ref.descriptor, parameters: ref.parameters, result: .reference(owner, nullable: false), isStatic: false, isInterface: false, isAbstract: false)
+                        let target = JVMForeignMethod.constructor(of: owner, parameters: ref.parameters)
                         ctor.instructions = [.foreignCall(target, receiver: ctor.thisValue, arguments: Array(ctor.locals.dropFirst().prefix(ref.parameters.count)), result: nil), .returnValue(nil)]
                         var adapter = ctor.finish(constructor: true); adapter.isSynthetic = true; adapter.access = 0x1001
                         exported.metadataDescriptor = "(" + params.map(\.descriptor).joined() + ")V"
@@ -314,40 +313,33 @@ extension JVMProgramBuilder {
             var additions = [hidden(original), adapter]
             if let ownValue, !isStatic, !original.isConstructor,
                classes.values.first(where: { $0.name == owner })?.methods.contains(where: { $0.1.name == ref.name && $0.1.descriptor == ref.descriptor && $0.0.modifiers.contains(.override) }) == true {
-                let forward = try builder(owner, name, parameters, result, staticBody: false)
-                let unboxed = try convert(forward.thisValue!, to: ownValue.underlying, b: forward)
-                let returned = result == .unit ? nil : try forward.value(result)
-                forward.instructions += [.call(physicalRef, [unboxed] + Array(forward.locals.dropFirst().prefix(parameters.count)), returned), .returnValue(returned)]
-                var dispatch = forward.finish(); dispatch.isSuspend = original.isSuspend; dispatch.suspendValueResult = adapter.suspendValueResult; dispatch.access = 0x1011; dispatch.isSynthetic = true; additions.append(dispatch)
+                func appendForward(_ forwardName: String) throws {
+                    let forward = try builder(owner, forwardName, parameters, result, staticBody: false)
+                    let unboxed = try convert(forward.thisValue!, to: ownValue.underlying, b: forward)
+                    let returned = result == .unit ? nil : try forward.value(result)
+                    forward.instructions += [.call(physicalRef, [unboxed] + Array(forward.locals.dropFirst().prefix(parameters.count)), returned), .returnValue(returned)]
+                    var dispatch = forward.finish(); dispatch.isSuspend = original.isSuspend; dispatch.suspendValueResult = adapter.suspendValueResult; dispatch.access = 0x1011; dispatch.isSynthetic = true; additions.append(dispatch)
+                }
+                try appendForward(name)
                 if owner == "kotlin/time/Duration", visibleName == "compareTo", parameters == [.long], result == .int {
-                    let legacy = try builder(owner, visibleName, parameters, result, staticBody: false)
-                    let legacyReceiver = try convert(legacy.thisValue!, to: ownValue.underlying, b: legacy)
-                    let legacyResult = try legacy.value(result)
-                    legacy.instructions += [.call(physicalRef, [legacyReceiver] + Array(legacy.locals.dropFirst().prefix(parameters.count)), legacyResult), .returnValue(legacyResult)]
-                    var compatibility = legacy.finish()
-                    compatibility.isSuspend = original.isSuspend
-                    compatibility.suspendValueResult = adapter.suspendValueResult
-                    compatibility.access = 0x1011
-                    compatibility.isSynthetic = true
-                    additions.append(compatibility)
+                    try appendForward(visibleName)
                 }
             }
             if original.isConstructor {
                 // Kotlin adds the marker for value-class constructor parameters,
                 // even when every source argument is explicit.
-                adapter.access = 2; adapter.metadataDescriptor = "(" + (physicalParameters + [.reference("kotlin/jvm/internal/DefaultConstructorMarker", nullable: true)]).map(\.descriptor).joined() + ")V"; additions[1] = adapter
                 let marker: JVMValueType = .reference("kotlin/jvm/internal/DefaultConstructorMarker", nullable: true)
+                adapter.access = 2; adapter.metadataDescriptor = "(" + (physicalParameters + [marker]).map(\.descriptor).joined() + ")V"; additions[1] = adapter
                 if physicalParameters.last?.referenceName != marker.referenceName {
                     physicalParameters.append(marker)
                     let c = try builder(owner, "<init>", physicalParameters, .unit, staticBody: false)
-                    let method = JVMForeignMethod(owner: owner, name: "<init>", descriptor: physicalRef.descriptor, parameters: parameters, result: .reference(owner, nullable: false), isStatic: false, isInterface: false, isAbstract: false)
+                    let method = JVMForeignMethod.constructor(of: owner, parameters: parameters)
                     c.instructions += [.foreignCall(method, receiver: c.thisValue, arguments: Array(c.locals.dropFirst().prefix(parameters.count)), result: nil), .returnValue(nil)]
                     var exposed = c.finish(constructor: true); exposed.access = 0x1001; exposed.isSynthetic = true
                     exposed.annotations = original.annotations; exposed.parameterAnnotations = original.parameterAnnotations + [[]]
                     additions.append(exposed)
                 } else { additions[1].access = 0x1001; additions[1].isSynthetic = true }
             }
-            _ = isDefault
             return additions
         }
         func transform(_ functions: [JVMFunction], owner: String, properties: inout [JVMProperty]) throws -> [JVMFunction] {
@@ -364,8 +356,6 @@ extension JVMProgramBuilder {
                 if let exposed = functions.last(where: { !$0.isSynthetic }) {
                     defaultNames[f.reference.name + f.reference.descriptor] = exposed.reference.name
                     callableSignatures[owner + "." + f.reference.name + f.reference.descriptor] = exposed.reference.name + (exposed.metadataDescriptor ?? (exposed.isSuspend ? exposed.reference.suspendABI.descriptor : exposed.reference.descriptor))
-                }
-                if let exposed = functions.last(where: { !$0.isSynthetic }) {
                     for i in properties.indices {
                         func reference(_ original: JVMForeignMethod) -> JVMForeignMethod {
                             JVMForeignMethod(owner: owner, name: exposed.reference.name, descriptor: exposed.reference.descriptor, parameters: exposed.reference.parameters, result: exposed.reference.result, isStatic: (exposed.access ?? 0) & 8 != 0, isInterface: original.isInterface, isAbstract: exposed.isAbstract)
@@ -457,7 +447,7 @@ extension JVMProgramBuilder {
             output.classes[i].functions.append(storageFunction)
             let box = try builder(info.name, "box-impl", [info.underlying], .reference(info.name, nullable: false), staticBody: true)
             let boxed = try box.value(box.reference.result)
-            let real = JVMForeignMethod(owner: info.name, name: "<init>", descriptor: "(" + info.underlying.descriptor + ")V", parameters: [info.underlying], result: boxed.type, isStatic: false, isInterface: false, isAbstract: false)
+            let real = JVMForeignMethod.constructor(of: info.name, parameters: [info.underlying])
             box.instructions += [.allocate(info.name, boxed), .foreignCall(real, receiver: boxed, arguments: [box.locals[0]], result: nil), .returnValue(boxed)]
             var boxFunction = box.finish(); boxFunction.access = 0x1019; boxFunction.checksParameters = false
             output.classes[i].functions.append(boxFunction)
@@ -477,7 +467,7 @@ extension JVMProgramBuilder {
                     let create = try builder(info.name, name, params, info.underlying, staticBody: true)
                     let args = try zip(create.locals, variant.reference.parameters).map { try convert($0.0, to: $0.1, b: create) }
                     let object = try create.value(.reference(info.name, nullable: false))
-                    let target = JVMForeignMethod(owner: info.name, name: "<init>", descriptor: variant.reference.descriptor, parameters: variant.reference.parameters, result: object.type, isStatic: false, isInterface: false, isAbstract: false)
+                    let target = JVMForeignMethod.constructor(of: info.name, parameters: variant.reference.parameters)
                     create.instructions += [.allocate(info.name, object), .foreignCall(target, receiver: object, arguments: args, result: nil)]
                     let returned = try convert(object, to: info.underlying, b: create)
                     create.instructions.append(.returnValue(returned))

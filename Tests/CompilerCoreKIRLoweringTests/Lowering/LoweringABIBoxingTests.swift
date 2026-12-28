@@ -92,6 +92,40 @@ extension LoweringABIAndPropertyRegressionTests {
     }
 
     @Test
+    func testABILoweringPreservesRawEnumCopyAndPrimitiveReturn() throws {
+        let interner = StringInterner()
+        let arena = KIRArena()
+        let types = TypeSystem()
+        let symbols = SymbolTable()
+        let name = interner.intern("OrdinalOwner")
+        let owner = symbols.define(kind: .enumClass, name: name, fqName: [name],
+                                   declSite: nil, visibility: .public, flags: [])
+        let enumType = types.make(.classType(ClassType(classSymbol: owner, args: [], nullability: .nonNull)))
+        let paramSymbol = SymbolID(rawValue: 3750)
+        let source = arena.appendExpr(.symbolRef(paramSymbol), type: enumType)
+        let target = arena.appendTemporary(type: enumType)
+        let returned = arena.appendExpr(.intLiteral(7), type: types.intType)
+        let original: [KIRInstruction] = [
+            .copy(from: source, to: target),
+            .returnValue(returned),
+        ]
+        let function = KIRFunction(
+            symbol: SymbolID(rawValue: 3751), name: interner.intern("keepRaw"),
+            params: [KIRParameter(symbol: paramSymbol, type: enumType)],
+            returnType: types.intType, body: original,
+            isSuspend: false, isInline: false
+        )
+        let decl = arena.appendDecl(.function(function))
+        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: [decl])], arena: arena)
+        let sema = makeSemaModule(symbols: symbols, types: types).ctx
+
+        try ABILoweringPass().run(module: module, ctx: makeKIRContext(interner: interner, sema: sema))
+
+        let body = try findKIRFunctionBody(named: "keepRaw", in: module, interner: interner)
+        #expect(body == original)
+    }
+
+    @Test
     func testABILoweringBoxesCopyFromNonNullIntToNullableIntSlot() throws {
         let interner = StringInterner()
         let arena = KIRArena()

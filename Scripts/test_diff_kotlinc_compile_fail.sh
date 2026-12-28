@@ -16,6 +16,7 @@ set -eu
 echo stock >> "$DIFF_TEST_CALLS"
 case "${DIFF_TEST_STOCK_EXIT:-1}" in
     signal) kill -TERM "$$" ;;
+    ignore) trap '' TERM; sleep 5; printf 'TERM-ignoring compiler completed\n' >&2; exit 1 ;;
     *) printf 'error: invalid source\n' >&2; exit "$DIFF_TEST_STOCK_EXIT" ;;
 esac
 TOOL
@@ -25,6 +26,7 @@ set -eu
 echo candidate >> "$DIFF_TEST_CALLS"
 case "${DIFF_TEST_CANDIDATE_EXIT:-1}" in
     signal) kill -TERM "$$" ;;
+    ignore) trap '' TERM; sleep 5; printf 'TERM-ignoring compiler completed\n' >&2; exit 1 ;;
     *) printf 'error: invalid source\n' >&2; exit "$DIFF_TEST_CANDIDATE_EXIT" ;;
 esac
 TOOL
@@ -74,4 +76,30 @@ done
 reject 0 0 0 0
 reject 2 2 2 2
 reject 137 137 137 137
+# A finite TERM-ignoring witness catches regression to timeout without
+# escalation without depending on precise elapsed time or hanging old tools.
+if command -v timeout >/dev/null 2>&1 || command -v gtimeout >/dev/null 2>&1; then
+    export DIFF_COMPILE_TIMEOUT=1
+    for leg in candidate stock; do
+        stock=1; candidate=1
+        expected_stock=1; expected_candidate=1
+        if [[ "$leg" == candidate ]]; then
+            candidate=ignore; expected_candidate=137
+        else
+            stock=ignore; expected_stock=137
+        fi
+        if output="$(run "$stock" "$candidate" 2>&1)"; then
+            echo "FAIL TERM-ignoring $leg compiler accepted as rejection" >&2
+            exit 1
+        fi
+        assert_both_compilers
+        if grep -Fq 'TERM-ignoring compiler completed' <<< "$output"; then
+            echo "FAIL timeout allowed TERM-ignoring $leg compiler to complete" >&2
+            exit 1
+        fi
+        grep -Fq "compile acceptance: kotlinc=$expected_stock kswiftc=$expected_candidate" <<< "$output"
+        grep -Fq 'Summary: total=1 failed=1 passed=0' <<< "$output"
+    done
+    echo 'PASS timeout escalation for both negative compiler legs'
+fi
 echo 'PASS: negative source fixtures accept only both compiler error statuses'

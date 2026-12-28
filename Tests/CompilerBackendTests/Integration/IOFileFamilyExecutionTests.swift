@@ -191,6 +191,31 @@ struct IOFileFamilyExecutionTests {
     }
 
     @Test
+    func nativeFileBlockScratchAllocationIsBounded() throws {
+        let stdlib = try artifact()
+        defer { stdlib.expectUnchanged() }
+        let sourceManifest = BundledStdlib.manifestHash()
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try fm.createDirectory(at: root, withIntermediateDirectories: true)
+        let fixture = repository.appendingPathComponent("Tests/CompilerBackendTests/Fixtures/IOFileFamily/block-scratch-cap")
+        let input = root.appendingPathComponent("Blocks.kt")
+        try fm.copyItem(at: fixture.appendingPathComponent("fixture.kt"), to: input)
+        let expected = try Data(contentsOf: fixture.appendingPathComponent("expected.stdout"))
+        let dataFile = root.appendingPathComponent("data.bin")
+        let emptyFile = root.appendingPathComponent("empty.bin")
+        try Data(repeating: 0x41, count: 1030).write(to: dataFile)
+        try Data().write(to: emptyFile)
+        let binary = root.appendingPathComponent("candidate")
+        let inputs = [input.path]
+        let hashes = try io1761InputHashes(inputs + [dataFile.path, emptyFile.path])
+        try compile(inputs: inputs, output: binary.path, stdlib: stdlib, optimization: 0)
+        try executeAndKeepProof(root: root, binary: binary, expected: expected, inputs: inputs,
+                                inputHashes: hashes, sourceManifest: sourceManifest, stdlib: stdlib,
+                                lane: "native-file-block-scratch-O0", timeout: 30)
+    }
+
+    @Test
     func defaultsVarargsAndFileSystemValueCrossProducerConsumer() throws {
         let stdlib = try artifact()
         defer { stdlib.expectUnchanged() }
