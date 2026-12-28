@@ -119,12 +119,95 @@ fun caseUserComparableSorting(): String = listOf(
     Version(1, 5), Version(1, 2), Version(0, 9),
 ).sorted().joinToString(",") { "${it.major}.${it.minor}" }
 
+private class ObservedBackwardSearchList<T>(
+    private val values: MutableList<T>,
+    private val trace: MutableList<String>,
+    private val mode: Int = 0
+) : AbstractList<T>() {
+    override val size: Int get() {
+        trace.add("size")
+        return values.size
+    }
+    override fun get(index: Int): T {
+        trace.add("get:$index")
+        return values[index]
+    }
+    override fun listIterator(index: Int): ListIterator<T> {
+        trace.add("listIterator:$index")
+        val inner = values.listIterator(index)
+        return object : ListIterator<T> {
+            override fun hasPrevious(): Boolean {
+                trace.add("hasPrevious")
+                return inner.hasPrevious()
+            }
+            override fun previous(): T {
+                trace.add("previous")
+                if (mode == 1) error("previous-stop")
+                return inner.previous()
+            }
+            override fun nextIndex(): Int {
+                trace.add("nextIndex")
+                if (mode == 2) error("nextIndex-stop")
+                return inner.nextIndex()
+            }
+            override fun previousIndex(): Int = inner.previousIndex()
+            override fun hasNext(): Boolean = inner.hasNext()
+            override fun next(): T = inner.next()
+        }
+    }
+}
+
 // KSP-424: List access functions are provided by bundled Kotlin source
 // (ListAccessHOF.kt / ListSearchHOF.kt), not by kk_list_* runtime bridges.
 private fun caseCodegenListFirstAndLastPredicateUseSourceImplementation() {
     val nums = listOf(2, 4, 3, 4, 5)
     println(nums.first { it > 3 })
     println(nums.last { it < 4 })
+
+    val trace = mutableListOf<String>()
+    val values = mutableListOf(1, 2, 3, 4)
+    val observed: List<Int> = ObservedBackwardSearchList(values, trace)
+    val predicate: (Int) -> Boolean = {
+        trace.add("predicate:$it")
+        it == 2
+    }
+    println(observed.last(predicate))
+    println(trace)
+    trace.clear()
+    println(observed.lastOrNull(predicate))
+    println(trace)
+    trace.clear()
+    println(observed.findLast(predicate))
+    println(trace)
+    trace.clear()
+    println(observed.indexOfLast(predicate))
+    println(trace)
+    trace.clear()
+    println(observed.indexOfLast {
+        trace.add("predicate:$it")
+        if (it == 4) values[1] = 9
+        it == 9
+    })
+    println(trace)
+    trace.clear()
+    val nullable: List<Int?> = ObservedBackwardSearchList(mutableListOf<Int?>(1, null, 2), trace)
+    println(nullable.lastOrNull { trace.add("nullable:$it"); it == null })
+    println(trace)
+    trace.clear()
+    val empty: List<Int> = ObservedBackwardSearchList(mutableListOf<Int>(), trace)
+    try { empty.last(predicate) }
+    catch (e: NoSuchElementException) { println(e.message) }
+    println(trace)
+    trace.clear()
+    val failingPrevious: List<Int> = ObservedBackwardSearchList(values, trace, 1)
+    try { failingPrevious.findLast(predicate) }
+    catch (e: IllegalStateException) { println(e.message) }
+    println(trace)
+    trace.clear()
+    val failingIndex: List<Int> = ObservedBackwardSearchList(values, trace, 2)
+    try { failingIndex.indexOfLast { it == 9 } }
+    catch (e: IllegalStateException) { println(e.message) }
+    println(trace)
 }
 
 private fun describeCollectionFirstFamily(values: Iterable<Int>): String {
