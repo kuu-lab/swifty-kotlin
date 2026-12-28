@@ -1105,6 +1105,17 @@ private fun runGenericStringOrderingDomain() {
 
 fun main() {
     runExistingNumericABIDomain()
+    val duplicatePairs = arrayOf(1 to 10, 2 to 20, 1 to 30)
+    val readOnlyMap = mapOf(*duplicatePairs)
+    println(readOnlyMap.size)
+    println(readOnlyMap[1])
+    println(readOnlyMap[2])
+    val linkedMap = linkedMapOf(*duplicatePairs)
+    println(linkedMap.size)
+    println(linkedMap[1])
+    val hashedMap = hashMapOf(*duplicatePairs)
+    println(hashedMap.size)
+    println(hashedMap[1])
     runPublicTextUTF16Domain()
     runStringCompareUTF16Domain()
     runGenericStringOrderingDomain()
