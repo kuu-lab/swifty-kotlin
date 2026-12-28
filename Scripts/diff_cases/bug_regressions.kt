@@ -2876,6 +2876,8 @@ fun main() {
     caseMigratedComparableCharLocalEscapeAnalysis()
     println("[kuu_999_closed_floating_point_range_members]")
     case_kuu_999_closed_floating_point_range_members()
+    println("[kuu_2918_contains_any_abstract_set]")
+    caseKuu2918ContainsAnyAbstractSet()
     println("[kuu_range_progression_step1_equality]")
     case_kuu_range_progression_step1_equality()
     println("[kuu_range_until_empty_step]")
@@ -2929,4 +2931,27 @@ private fun caseBufferedOutputStreamBoundaries() {
     b.write(9)
     b.close()
     println(sink.toByteArray().joinToString(","))
+}
+
+// KUU-2918: Collection.contains bridges return false for an incompatible erased value.
+class MySet<K, V, E : Map.Entry<K, V>> : AbstractSet<E>() {
+    override fun contains(element: E): Boolean = element.key !== null
+    override val size: Int get() = 0
+    override fun isEmpty(): Boolean = false
+    override fun containsAll(elements: Collection<E>) = false
+    override fun iterator(): Iterator<E> = TODO()
+}
+
+private class TestEntry<K, V>(
+    override val key: K,
+    override val value: V
+) : Map.Entry<K, V>
+
+private fun caseKuu2918ContainsAnyAbstractSet() {
+    val set = MySet<Int, Int, Map.Entry<Int, Int>>()
+    println(set.contains(object {} as Any?))
+
+    val erased: Collection<Any?> = set
+    println(erased.contains(object {} as Any?))
+    println(erased.contains(TestEntry(1, 2)))
 }
