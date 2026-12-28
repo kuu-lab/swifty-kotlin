@@ -798,13 +798,13 @@ enum LeanSequenceFlatMapPlanner {
         receiverIsArray: Bool,
         isSequenceStdlibFunction: Bool
     ) -> Plan? {
-        guard let encoded = LeanParser.sequenceFlatMapPlan(
+        guard let encoded = LeanParser.sequenceFlatMapPlan(.init(
             operation: operation.rawValue,
             callbackForm: callbackForm.rawValue,
             receiverIsSequence: receiverIsSequence,
             receiverIsArray: receiverIsArray,
             isSequenceStdlibFunction: isSequenceStdlibFunction
-        ) else {
+        )) else {
             return nil
         }
         return Plan(action: encoded.action, resultIsSequence: encoded.resultIsSequence)
