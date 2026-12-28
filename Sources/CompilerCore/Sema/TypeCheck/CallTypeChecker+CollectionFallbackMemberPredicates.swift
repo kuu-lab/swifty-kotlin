@@ -21,8 +21,9 @@ extension CallTypeChecker {
             && nominalReceiver?.symbol.fqName == names.kotlinSequenceFQName
         let isNominalCollectionForEach = name == names.forEach && hasSingleElement
             && nominalReceiver?.symbol.fqName == names.kotlinCollectionsCollectionFQName
+        let isNominalMutableSet = hasSingleElement && nominalReceiver?.symbol.fqName == names.kotlinCollectionsMutableSetFQName
         guard ReceiverClassifier(sema: sema, interner: interner).isConcreteListLikeType(receiverType)
-            || isNominalSet || isNominalSequenceForEach || isNominalCollectionForEach
+            || isNominalSet || isNominalSequenceForEach || isNominalCollectionForEach || isNominalMutableSet
         else { return false }
         if name == names.count, args.isEmpty { return false }
         if args.count == 1,
@@ -30,10 +31,17 @@ extension CallTypeChecker {
         {
             return false
         }
-        // Collection<T> inherits Iterable.forEach. As for Sequence, let the
-        // declaration decide non-contextual callbacks and unusual arities.
-        if isNominalSequenceForEach || isNominalCollectionForEach {
-            let declaredOwner = isNominalSequenceForEach ? names.kotlinSequenceFQName : names.kotlinCollectionsIterableFQName
+        // Collection<T> inherits Iterable.forEach, and MutableSet<T> inherits
+        // Set callback declarations. Let actual declarations decide non-contextual
+        // callbacks and unusual arities, as for Sequence.
+        if isNominalSequenceForEach || isNominalCollectionForEach || isNominalMutableSet {
+            let declaredOwner = if isNominalSequenceForEach {
+                names.kotlinSequenceFQName
+            } else if isNominalMutableSet {
+                names.kotlinCollectionsSetFQName
+            } else {
+                names.kotlinCollectionsIterableFQName
+            }
             return sema.symbols.lookupAll(fqName: Array(declaredOwner.dropLast()) + [name]).contains { candidate in
                 guard sema.symbols.isSourceBackedSymbol(candidate),
                       !sema.symbols.isSyntheticStubSymbol(candidate),

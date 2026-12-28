@@ -87,6 +87,26 @@ struct CollectionCallbackArgumentShapeTests {
             fun ownScalar(scalarValues: Collection<Int>): String = scalarValues.forEach(7)
             fun badFunction(badValues: Collection<Int>, action: (Int, Int) -> Unit) = badValues.forEach(action)
             fun badScalar(badValues: Collection<Int>) = badValues.forEach(true)
+            fun MutableSet<Int>.count(marker: Int): String = marker.toString()
+            fun standardSet(standardSetValues: MutableSet<Int>, predicate: (Int) -> Boolean, action: (Int) -> Unit): Int {
+                standardSetValues.forEach(action)
+                return standardSetValues.count(predicate)
+            }
+            fun zeroSet(zeroSetValues: MutableSet<Int>): Int = zeroSetValues.count()
+            fun contextualSet(contextualSetValues: MutableSet<Int>): Int {
+                contextualSetValues.forEach { println(it) }
+                return contextualSetValues.count { it > 0 }
+            }
+            fun lexicalSetCount(lexicalSetValues: MutableSet<Int>): String = lexicalSetValues.count(1) { it.toString() }
+            fun lexicalSetEach(lexicalSetValues: MutableSet<Int>): String = lexicalSetValues.forEach(1) { it.toString() }
+            fun lexicalSetScalar(lexicalSetValues: MutableSet<Int>): String = lexicalSetValues.count(7)
+            fun lexicalSetTyped(lexicalSetValues: MutableSet<Int>, action: (String) -> Unit): String = lexicalSetValues.forEach(action)
+            fun badSet(badSetValues: MutableSet<Int>, predicate: (Int) -> String, action: (Int, Int) -> Unit) {
+                badSetValues.count(predicate)
+                badSetValues.forEach(action)
+                badSetValues.count(1, 2, 3)
+                badSetValues.forEach()
+            }
             fun bad(badValues: Collection<Int>) {
                 badValues.count(1, 2, 3)
                 badValues.forEach()
@@ -111,6 +131,9 @@ struct CollectionCallbackArgumentShapeTests {
         var invalidRanges: [SourceRange] = []
         var zeroArgumentCountCalls = 0
         var singleArgumentTargets: [String] = []
+        var setSourceTargets: [String] = []
+        var setLexicalTargets: [String] = []
+        var setPreservedCalls = 0
         for index in ast.arena.exprs.indices {
             let id = ExprID(rawValue: Int32(index))
             guard case let .memberCall(receiver, name, _, arguments, range) = ast.arena.expr(id),
@@ -119,12 +142,31 @@ struct CollectionCallbackArgumentShapeTests {
                   case let .nameRef(receiverName, _) = ast.arena.expr(receiver)
             else { continue }
             switch ctx.interner.resolve(receiverName) {
-            case "badValues":
+            case "badValues", "badSetValues":
                 invalidRanges.append(range)
                 #expect(ctx.errorDiagnostics.contains { error in
                     ["KSWIFTK-SEMA-0002", "KSWIFTK-SEMA-0024", "KSWIFTK-SEMA-0480"].contains(error.code)
                         && error.primaryRange.map { range.contains($0.start.offset) } == true
                 })
+            case "standardSetValues", "lexicalSetValues":
+                let binding = try #require(sema.bindings.callBinding(for: id))
+                let symbol = try #require(sema.symbols.symbol(binding.chosenCallee))
+                let target = symbol.fqName.map(ctx.interner.resolve).joined(separator: ".")
+                #expect(binding.parameterMapping == Dictionary(uniqueKeysWithValues: arguments.indices.map { ($0, $0) }))
+                if ctx.interner.resolve(receiverName) == "standardSetValues" {
+                    setSourceTargets.append(target)
+                    #expect(sema.symbols.isSourceBackedSymbol(binding.chosenCallee))
+                    #expect(!sema.symbols.isSyntheticStubSymbol(binding.chosenCallee))
+                    let expected = ctx.interner.resolve(name) == "count" ? sema.types.intType : sema.types.unitType
+                    #expect(sema.bindings.exprType(for: id) == expected)
+                } else {
+                    setLexicalTargets.append(target)
+                    #expect(sema.bindings.exprType(for: id) == sema.types.stringType)
+                }
+            case "zeroSetValues", "contextualSetValues":
+                let expected = ctx.interner.resolve(name) == "count" ? sema.types.intType : sema.types.unitType
+                #expect(sema.bindings.exprType(for: id) == expected)
+                setPreservedCalls += 1
             case "standardValues", "typedValues", "scalarValues":
                 let binding = try #require(sema.bindings.callBinding(for: id))
                 let symbol = try #require(sema.symbols.symbol(binding.chosenCallee))
@@ -151,7 +193,10 @@ struct CollectionCallbackArgumentShapeTests {
         #expect(lexicalTargets.sorted() == ["probe.count", "probe.forEach"])
         #expect(zeroArgumentCountCalls == 1)
         #expect(singleArgumentTargets.sorted() == ["kotlin.collections.forEach", "probe.forEach", "probe.forEach"])
-        #expect(invalidRanges.count == 5)
+        #expect(setSourceTargets.sorted() == ["kotlin.collections.count", "kotlin.collections.forEach"])
+        #expect(setLexicalTargets.sorted() == ["probe.count", "probe.count", "probe.forEach", "probe.forEach"])
+        #expect(setPreservedCalls == 3)
+        #expect(invalidRanges.count == 9)
         #expect(ctx.errorDiagnostics.allSatisfy { error in
             guard let range = error.primaryRange else { return false }
             return invalidRanges.contains { $0.contains(range.start.offset) }
