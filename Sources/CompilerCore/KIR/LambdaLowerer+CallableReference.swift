@@ -326,19 +326,13 @@ extension LambdaLowerer {
             )
         }
 
-        var body: [KIRInstruction] = [.beginBlock]
-        var captureRefExprs: [KIRExprID] = []
-        for param in captureParams {
-            let paramExpr = arena.appendExpr(.symbolRef(param.symbol), type: param.type)
-            body.append(.constValue(result: paramExpr, value: .symbolRef(param.symbol)))
-            captureRefExprs.append(paramExpr)
-        }
-        var valueRefExprs: [KIRExprID] = []
-        for param in valueParams {
-            let paramExpr = arena.appendExpr(.symbolRef(param.symbol), type: param.type)
-            body.append(.constValue(result: paramExpr, value: .symbolRef(param.symbol)))
-            valueRefExprs.append(paramExpr)
-        }
+        var thunk = CallableRefThunkBuilder(
+            symbol: thunkSymbol, name: thunkName, closureParam: nil,
+            captureParams: captureParams, valueParams: valueParams,
+            returnType: returnType, isSuspend: samFunctionType.isSuspend, arena: arena
+        )
+        let captureRefExprs = thunk.loadParameters(captureParams)
+        let valueRefExprs = thunk.loadParameters(valueParams)
         // Reorder the invocation-order value refs into callee order
         // (receivers first, then context receivers, then value params).
         // Positions map across the target's own invocation-order layout —
@@ -373,50 +367,32 @@ extension LambdaLowerer {
         callArguments.append(contentsOf: valueArguments)
         let callResult = arena.appendTemporary(type: returnType)
         let callee = targetName ?? callableTargetName(for: targetSymbol, sema: sema, interner: interner)
-        if !isReifiedThunk, sema.bindings.implicitReceiverMemberNames[exprID] != nil,
-           let receiver = callArguments.first,
-           let receiverType = captureParams.first?.type,
-           let dispatch = driver.callLowerer.resolveVirtualDispatch(
-               callee: targetSymbol,
-               receiverTypeID: receiverType,
-               sema: sema,
-               interner: interner
-           )
-        {
-            body.append(.virtualCall(
-                symbol: targetSymbol,
-                callee: callee,
-                receiver: receiver,
-                arguments: Array(callArguments.dropFirst()),
-                result: callResult,
-                canThrow: isReifiedThunk,
-                dispatch: dispatch
-            ))
-        } else {
-            body.append(.call(symbol: targetSymbol, callee: callee, arguments: callArguments, result: callResult, canThrow: isReifiedThunk))
+        thunk.emit { body in
+            if !isReifiedThunk, sema.bindings.implicitReceiverMemberNames[exprID] != nil,
+               let receiver = callArguments.first,
+               let receiverType = captureParams.first?.type,
+               let dispatch = driver.callLowerer.resolveVirtualDispatch(
+                   callee: targetSymbol,
+                   receiverTypeID: receiverType,
+                   sema: sema,
+                   interner: interner
+               )
+            {
+                body.append(.virtualCall(
+                    symbol: targetSymbol,
+                    callee: callee,
+                    receiver: receiver,
+                    arguments: Array(callArguments.dropFirst()),
+                    result: callResult,
+                    canThrow: isReifiedThunk,
+                    dispatch: dispatch
+                ))
+            } else {
+                body.append(.call(symbol: targetSymbol, callee: callee, arguments: callArguments, result: callResult, canThrow: isReifiedThunk))
+            }
         }
-        switch sema.types.kind(of: returnType) {
-        case .unit, .nothing(.nonNull):
-            body.append(.returnUnit)
-        default:
-            body.append(.returnValue(callResult))
-        }
-        body.append(.endBlock)
-
-        let thunkDecl = arena.appendDecl(
-            .function(
-                KIRFunction(
-                    symbol: thunkSymbol,
-                    name: thunkName,
-                    params: captureParams + valueParams,
-                    returnType: returnType,
-                    body: body,
-                    isSuspend: samFunctionType.isSuspend,
-                    isInline: false
-                )
-            )
-        )
-        driver.ctx.appendGeneratedCallableDecl(thunkDecl)
+        thunk.returnResult(callResult, types: sema.types)
+        thunk.finish(in: driver.ctx)
 
         let captureBindings = zip(captureParams, captureArguments).map { param, valueExpr in
             (capturedSymbol: param.symbol, param: param, valueExpr: valueExpr, declaredType: param.type)
