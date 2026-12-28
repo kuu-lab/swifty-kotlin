@@ -50,14 +50,12 @@ extension KIRLoweringDriver {
         var finalDirectMembers = directMembers
         let forwardingDeclIDs = synthesizeClassDelegationForwardingMethods(
             classSymbol: symbol,
-            shared: shared,
-            compilationCtx: compilationCtx
+            shared: shared
         )
         finalDirectMembers.append(contentsOf: forwardingDeclIDs)
         let forwardingPropertyDeclIDs = synthesizeClassDelegationForwardingPropertyAccessors(
             classSymbol: symbol,
-            shared: shared,
-            compilationCtx: compilationCtx
+            shared: shared
         )
         finalDirectMembers.append(contentsOf: forwardingPropertyDeclIDs)
         let parcelizeDecls = synthesizeParcelizeMembers(
@@ -174,8 +172,7 @@ extension KIRLoweringDriver {
 
     func synthesizeClassDelegationForwardingMethods(
         classSymbol: SymbolID,
-        shared: KIRLoweringSharedContext,
-        compilationCtx _: CompilationContext?
+        shared: KIRLoweringSharedContext
     ) -> [KIRDeclID] {
         let sema = shared.sema
         let arena = shared.arena
@@ -387,8 +384,7 @@ extension KIRLoweringDriver {
 
     func synthesizeClassDelegationForwardingPropertyAccessors(
         classSymbol: SymbolID,
-        shared: KIRLoweringSharedContext,
-        compilationCtx: CompilationContext?
+        shared: KIRLoweringSharedContext
     ) -> [KIRDeclID] {
         let sema = shared.sema
         var declIDs: [KIRDeclID] = []
@@ -405,8 +401,7 @@ extension KIRLoweringDriver {
                 classSymbol: classSymbol,
                 forwardingSymbol: forwardingSymbol,
                 info: info,
-                shared: shared,
-                compilationCtx: compilationCtx
+                shared: shared
             ))
 
             if forwardingInfo.flags.contains(.mutable) {
@@ -415,8 +410,7 @@ extension KIRLoweringDriver {
                     classSymbol: classSymbol,
                     forwardingSymbol: forwardingSymbol,
                     info: info,
-                    shared: shared,
-                    compilationCtx: compilationCtx
+                    shared: shared
                 ))
             }
         }
@@ -429,8 +423,7 @@ extension KIRLoweringDriver {
         classSymbol: SymbolID,
         forwardingSymbol: SymbolID,
         info: (interfaceSymbol: SymbolID, interfacePropertySymbol: SymbolID, fieldSymbol: SymbolID),
-        shared: KIRLoweringSharedContext,
-        compilationCtx _: CompilationContext?
+        shared: KIRLoweringSharedContext
     ) -> [KIRDeclID] {
         let sema = shared.sema
         let arena = shared.arena

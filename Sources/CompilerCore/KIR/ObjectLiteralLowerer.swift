@@ -137,9 +137,9 @@ final class ObjectLiteralLowerer {
                 shared: shared
             )
             let forwardingDecls = driver.synthesizeClassDelegationForwardingMethods(
-                classSymbol: ownerSymbol, shared: shared, compilationCtx: nil
+                classSymbol: ownerSymbol, shared: shared
             ) + driver.synthesizeClassDelegationForwardingPropertyAccessors(
-                classSymbol: ownerSymbol, shared: shared, compilationCtx: nil
+                classSymbol: ownerSymbol, shared: shared
             )
             for forwardingDeclID in forwardingDecls {
                 driver.ctx.appendGeneratedCallableDecl(forwardingDeclID)
@@ -193,9 +193,9 @@ final class ObjectLiteralLowerer {
                 shared: shared
             )
             let forwardingDecls = driver.synthesizeClassDelegationForwardingMethods(
-                classSymbol: objectSymbol, shared: shared, compilationCtx: nil
+                classSymbol: objectSymbol, shared: shared
             ) + driver.synthesizeClassDelegationForwardingPropertyAccessors(
-                classSymbol: objectSymbol, shared: shared, compilationCtx: nil
+                classSymbol: objectSymbol, shared: shared
             )
             for declID in forwardingDecls {
                 driver.ctx.appendGeneratedCallableDecl(declID)

@@ -534,9 +534,9 @@ extension KIRLoweringDriver {
             compilationCtx: compilationCtx
         )
         let forwardingDecls = synthesizeClassDelegationForwardingMethods(
-            classSymbol: symbol, shared: shared, compilationCtx: compilationCtx
+            classSymbol: symbol, shared: shared
         ) + synthesizeClassDelegationForwardingPropertyAccessors(
-            classSymbol: symbol, shared: shared, compilationCtx: compilationCtx
+            classSymbol: symbol, shared: shared
         )
         let kirID = arena.appendDecl(.nominalType(KIRNominalType(
             symbol: symbol, memberDecls: directMembers + forwardingDecls
