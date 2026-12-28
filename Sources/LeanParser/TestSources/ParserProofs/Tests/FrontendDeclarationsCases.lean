@@ -304,3 +304,18 @@ example : srScan [other, semi, other, other + nl, other] = [(0, 1), (2, 3), (3, 
 end ParserProofs.Tests
 
 end
+
+section
+namespace ParserProofs.Tests.DeclarationIdentifierSpans
+
+#guard ParserProofs.DeclarationIdentifiers.scan "".toUTF8 == #[]
+#guard ParserProofs.DeclarationIdentifiers.scan "tail".toUTF8 == #[(0, 4)]
+#guard ParserProofs.DeclarationIdentifiers.scan "alpha_2 Beta9".toUTF8 == #[(0, 7), (8, 13)]
+#guard ParserProofs.DeclarationIdentifiers.scan "42abc".toUTF8 == #[(2, 5)]
+#guard ParserProofs.DeclarationIdentifiers.scan "a.b".toUTF8 == #[(0, 1), (2, 3)]
+#guard ParserProofs.DeclarationIdentifiers.scan "`two words` x".toUTF8 == #[(1, 10), (12, 13)]
+#guard ParserProofs.DeclarationIdentifiers.scan "`x`y".toUTF8 == #[(1, 2), (3, 4)]
+#guard ParserProofs.DeclarationIdentifiers.scan "é_9 名".toUTF8 == #[(0, 4), (5, 8)]
+
+end ParserProofs.Tests.DeclarationIdentifierSpans
+end
