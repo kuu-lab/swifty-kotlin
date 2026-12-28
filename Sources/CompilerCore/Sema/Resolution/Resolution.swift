@@ -1240,7 +1240,8 @@ extension OverloadResolver {
                     else { continue }
 
                     let upperBounds = inferenceUpperBounds(in: signature, at: typeParameterIndex, symbols: ctx.symbols)
-                    var integerPrimitiveBounds: [TypeID] = []
+                    var firstIntegerBound: TypeID? = nil
+                    var hasDistinctIntegerBound = false
                     for upperBound in upperBounds {
                         let substitutedBound = ctx.types.makeNonNullable(ctx.types.substituteTypeParameters(
                             in: upperBound,
@@ -1252,14 +1253,18 @@ extension OverloadResolver {
                         }
                         switch primitive {
                         case .byte, .short, .int, .long, .ubyte, .ushort, .uint, .ulong:
-                            if !integerPrimitiveBounds.contains(substitutedBound) {
-                                integerPrimitiveBounds.append(substitutedBound)
+                            if let firstIntegerBound {
+                                if firstIntegerBound != substitutedBound {
+                                    hasDistinctIntegerBound = true
+                                }
+                            } else {
+                                firstIntegerBound = substitutedBound
                             }
                         default:
                             continue
                         }
                     }
-                    if integerPrimitiveBounds.count == 1, let bound = integerPrimitiveBounds.first {
+                    if !hasDistinctIntegerBound, let bound = firstIntegerBound {
                         literalTypeSubstitution[variable] = bound
                     }
                 }
