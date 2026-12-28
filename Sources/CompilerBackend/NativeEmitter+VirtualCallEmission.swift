@@ -1,8 +1,11 @@
 import CompilerCore
 
+private func virtualCallOwnerProperty(for accessor: SymbolID, symbols: SymbolTable?) -> SymbolID? {
+    symbols?.propertySymbol(forAccessor: accessor) ?? symbols?.accessorOwnerProperty(for: accessor)
+}
+
 private func virtualCallNominalOwner(for member: SymbolID, symbols: SymbolTable) -> SymbolID? {
-    let property = symbols.propertySymbol(forAccessor: member)
-        ?? symbols.accessorOwnerProperty(for: member)
+    let property = virtualCallOwnerProperty(for: member, symbols: symbols)
     var current = symbols.parentSymbol(for: property ?? member)
     var visited: Set<SymbolID> = []
     while let currentSymbol = current, visited.insert(currentSymbol).inserted {
@@ -100,8 +103,7 @@ extension NativeEmitter.FunctionEmissionContext {
                         hasRecoverableABI: false
                     )
                 }
-                let candidateProperty = symbols.propertySymbol(forAccessor: candidate)
-                    ?? symbols.accessorOwnerProperty(for: candidate)
+                let candidateProperty = virtualCallOwnerProperty(for: candidate, symbols: symbols)
                     ?? (symbols.symbol(candidate)?.kind == .property ? candidate : nil)
                 // A runtime-builtin root such as `kotlin.Any.toString` has
                 // no emitted Kotlin ABI to recover, so anchoring on it would
@@ -137,8 +139,7 @@ extension NativeEmitter.FunctionEmissionContext {
         let declaredPropertyAggregateResult: Bool? = {
             guard getterArityOne,
                   let signatureSymbol,
-                  let property = symbols?.propertySymbol(forAccessor: signatureSymbol)
-                      ?? symbols?.accessorOwnerProperty(for: signatureSymbol)
+                  let property = virtualCallOwnerProperty(for: signatureSymbol, symbols: symbols)
             else {
                 return nil
             }
@@ -167,8 +168,7 @@ extension NativeEmitter.FunctionEmissionContext {
             guard let slot = vtableSlot,
                   let symbol,
                   let symbols,
-                  let property = symbols.propertySymbol(forAccessor: symbol)
-                      ?? symbols.accessorOwnerProperty(for: symbol),
+                  let property = virtualCallOwnerProperty(for: symbol, symbols: symbols),
                   symbols.symbol(property)?.name == interner.intern("message"),
                   let owner = symbols.parentSymbol(for: property)
             else {
@@ -298,8 +298,7 @@ extension NativeEmitter.FunctionEmissionContext {
             guard !isDynamicITableCall, let effectiveABISymbol else {
                 return nil
             }
-            let accessorProperty = symbols?.propertySymbol(forAccessor: effectiveABISymbol)
-                ?? symbols?.accessorOwnerProperty(for: effectiveABISymbol)
+            let accessorProperty = virtualCallOwnerProperty(for: effectiveABISymbol, symbols: symbols)
             let isAbstractDeclaration = symbols?.symbol(effectiveABISymbol)?.flags.contains(.abstractType) == true
                 || accessorProperty.flatMap { symbols?.symbol($0)?.flags.contains(.abstractType) } == true
             guard !isAbstractDeclaration else {
@@ -329,15 +328,9 @@ extension NativeEmitter.FunctionEmissionContext {
             let linkName = symbols.externalLinkName(for: effectiveABISymbol)
             let isExternalKotlinFunction = linkName?.hasPrefix("kk_fn_") == true
             let isSameModuleInterfaceMethod: Bool = {
-                let targetSymbol = symbols.propertySymbol(forAccessor: effectiveABISymbol)
-                    ?? symbols.accessorOwnerProperty(for: effectiveABISymbol)
+                let targetSymbol = virtualCallOwnerProperty(for: effectiveABISymbol, symbols: symbols)
                     ?? effectiveABISymbol
-                let isVirtualUnlinkedCall: Bool = switch dispatch {
-                case .itableDynamic, .itable, .vtable:
-                    true
-                }
-                guard isVirtualUnlinkedCall,
-                      linkName == nil || linkName?.isEmpty == true,
+                guard linkName == nil || linkName?.isEmpty == true,
                       let symInfo = symbols.symbol(targetSymbol),
                       !symInfo.flags.contains(.importedLibrary),
                       !symInfo.flags.contains(.synthetic)
@@ -534,7 +527,7 @@ extension NativeEmitter.FunctionEmissionContext {
             return
         }
         var thrownSlotPointer: LLVMCAPIBindings.LLVMValueRef?
-        if usesThrownChannel, shouldAppendThrownChannel {
+        if usesThrownChannel {
             thrownSlotPointer = stringAggregateBridge.buildEntrySlot(name: "vthrown_slot_\(instructionIndex)")
             if let thrownSlotPointer {
                 _ = bindings.buildStore(builder, value: zeroValue, pointer: thrownSlotPointer)
