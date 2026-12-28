@@ -10046,6 +10046,55 @@ private fun caseDeclaredMapFlatMap() {
     println(seen)
     val absent: Map<out Number, String?>? = null
     println(absent?.flatMap { listOf(it.value) })
+
+    for (failure in listOf("", "T2", "I7", "H7:1", "N7:1")) {
+        val trace = mutableListOf<String>()
+        fun event(label: String) {
+            trace.add(label)
+            if (failure == label) error(label)
+        }
+        val transform: (Map.Entry<Number, String?>) -> Sequence<Long?> = { entry ->
+            val key = entry.key
+            event("T$key")
+            var acquired = false
+            object : Sequence<Long?> {
+                override fun iterator(): Iterator<Long?> {
+                    if (acquired) error("second nested iterator")
+                    acquired = true
+                    event("I$key")
+                    var index = 0
+                    return object : Iterator<Long?> {
+                        override fun hasNext(): Boolean {
+                            event("H$key:$index")
+                            return index < if (entry.value == null) 0 else 2
+                        }
+                        override fun next(): Long? {
+                            event("N$key:$index")
+                            return if (index++ == 0) Long.MIN_VALUE else null
+                        }
+                    }
+                }
+            }
+        }
+        try {
+            val result: List<Long?> = source.flatMap(transform)
+            println(result)
+        } catch (e: IllegalStateException) {
+            println(e.message)
+        }
+        println(trace)
+    }
+    val noTransform: (Map.Entry<Int, String?>) -> Sequence<Long?> = { error("empty transform") }
+    println(emptyMap<Int, String?>().flatMap(noTransform))
+    fun mapSequenceNonlocal(): String {
+        val input: Map<Int, String?> = linkedMapOf(1 to "first", 2 to null, 3 to "tail")
+        input.flatMap { entry ->
+            if (entry.value == null) return "flatMap-sequence-nonlocal"
+            sequenceOf<Long?>(Long.MIN_VALUE, null)
+        }
+        return "missed"
+    }
+    println(mapSequenceNonlocal())
 }
 
 private class RejectingTypedDestination : MutableCollection<Any?> {
