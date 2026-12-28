@@ -35,50 +35,6 @@ struct NativeStackTraceLocationCache {
     }
 }
 
-extension NativeEmitter {
-
-    func emitFunctionBody(
-        function: KIRFunction,
-        llvmFunction: NativeEmitter.LLVMFunction,
-        llvmModule: LLVMCAPIBindings.LLVMModuleRef,
-        context: LLVMCAPIBindings.LLVMContextRef,
-        int64Type: LLVMCAPIBindings.LLVMTypeRef,
-        typeLowering: LLVMTypeLowering?,
-        outThrownPointerType: LLVMCAPIBindings.LLVMTypeRef,
-        internalFunctions: NativeEmitter.InternalFunctionAccess,
-        internalSignatures: [SymbolID: (parameters: [TypeID], returnType: TypeID)],
-        internalFunctionsByLookupKey: [NativeEmitter.FunctionLookupKey: [KIRFunction]],
-        globalVariables: [SymbolID: LLVMCAPIBindings.LLVMValueRef] = [:],
-        runtimeCallbackRawReturnSymbols: Set<SymbolID> = [],
-        usesRuntimeCallbackRawABI: Bool = false,
-        returnsRawStringRuntimeCallback: Bool = false,
-        nameCounter: GeneratedNameCounter,
-        diContext: DebugInfoContext? = nil
-    ) throws {
-        let emission = FunctionEmissionContext(
-            emitter: self,
-            function: function,
-            llvmFunction: llvmFunction,
-            llvmModule: llvmModule,
-            context: context,
-            int64Type: int64Type,
-            typeLowering: typeLowering,
-            outThrownPointerType: outThrownPointerType,
-            internalFunctions: internalFunctions,
-            internalSignatures: internalSignatures,
-            internalFunctionsByLookupKey: internalFunctionsByLookupKey,
-            globalVariables: globalVariables,
-            runtimeCallbackRawReturnSymbols: runtimeCallbackRawReturnSymbols,
-            usesRuntimeCallbackRawABI: usesRuntimeCallbackRawABI,
-            returnsRawStringRuntimeCallback: returnsRawStringRuntimeCallback,
-            nameCounter: nameCounter,
-            diContext: diContext
-        )
-        try emission.emitBody()
-    }
-
-}
-
 extension NativeEmitter.FunctionEmissionContext {
 
     func prepareRuntimeStackTraceEntry() {
