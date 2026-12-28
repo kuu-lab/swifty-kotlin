@@ -1223,6 +1223,8 @@ public func kk_unregister_global_root(_ slot: UnsafeMutablePointer<UnsafeMutable
     }
 }
 
+/// Compiler globals have static lifetime. Other callers must unregister the
+/// word slot before its storage expires; a zero store does not unregister it.
 @_cdecl("kk_gc_store_global")
 @discardableResult
 public func kk_gc_store_global(_ slot: UnsafeMutablePointer<Int>?, _ value: Int) -> Int {
@@ -1232,6 +1234,16 @@ public func kk_gc_store_global(_ slot: UnsafeMutablePointer<Int>?, _ value: Int)
         slot.pointee = value
     }
     return 0
+}
+
+/// Swift-side counterpart to kk_unregister_global_root, not a compiler ABI
+/// entry point. Remove the word registration without changing the slot value
+/// or a separate pointer-root registration of the same address.
+public func kk_unregister_global_word_root(_ slot: UnsafeMutablePointer<Int>?) {
+    guard let slot else { return }
+    runtimeStorage.withGCLock { state in
+        state.globalWordRootSlots.remove(UInt(bitPattern: slot))
+    }
 }
 
 private final class GCThreadLocalGlobalOwner {

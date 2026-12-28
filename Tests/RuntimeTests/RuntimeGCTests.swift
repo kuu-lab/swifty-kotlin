@@ -2146,9 +2146,7 @@ struct RuntimeGCTests {
             let slot = UnsafeMutablePointer<Int>.allocate(capacity: 1)
             slot.initialize(to: 0)
             defer {
-                runtimeStorage.withGCLock { state in
-                    _ = state.globalWordRootSlots.remove(UInt(bitPattern: slot))
-                }
+                kk_unregister_global_word_root(slot)
                 slot.deinitialize(count: 1)
                 slot.deallocate()
             }
@@ -2156,6 +2154,34 @@ struct RuntimeGCTests {
             kk_gc_collect()
             #expect(kk_weak_ref_get(weak) != runtimeNullSentinelInt)
             kk_gc_store_global(slot, 0)
+            kk_gc_collect()
+            #expect(kk_weak_ref_get(weak) == runtimeNullSentinelInt)
+        }
+    }
+
+    @Test func unregisterCompilerGlobalWordRootDoesNotClearSlotAndStopsRooting() {
+        withDummyTypeInfo { typeInfo in
+            let object = kk_alloc(16, typeInfo)
+            let raw = Int(bitPattern: object)
+            let weak = kk_weak_ref_create(raw)
+            defer { _ = kk_object_release(weak) }
+            let slot = UnsafeMutablePointer<Int>.allocate(capacity: 1)
+            slot.initialize(to: 0)
+            defer {
+                kk_unregister_global_word_root(slot)
+                slot.deinitialize(count: 1)
+                slot.deallocate()
+            }
+            kk_gc_store_global(slot, raw)
+            kk_unregister_global_word_root(nil)
+            kk_gc_collect()
+            #expect(kk_weak_ref_get(weak) == raw)
+            #expect(runtimeStorage.withGCLock { $0.globalWordRootSlots.contains(UInt(bitPattern: slot)) })
+
+            kk_unregister_global_word_root(slot)
+            kk_unregister_global_word_root(slot)
+            #expect(slot.pointee == raw)
+            #expect(!runtimeStorage.withGCLock { $0.globalWordRootSlots.contains(UInt(bitPattern: slot)) })
             kk_gc_collect()
             #expect(kk_weak_ref_get(weak) == runtimeNullSentinelInt)
         }
@@ -2174,14 +2200,18 @@ struct RuntimeGCTests {
             let pointerSlot = UnsafeMutableRawPointer(slot).assumingMemoryBound(to: UnsafeMutableRawPointer?.self)
             defer {
                 kk_unregister_global_root(pointerSlot)
-                runtimeStorage.withGCLock { state in
-                    _ = state.globalWordRootSlots.remove(UInt(bitPattern: slot))
-                }
+                kk_unregister_global_word_root(slot)
                 slot.deinitialize(count: 1)
                 slot.deallocate()
             }
             _ = kk_register_global_root(pointerSlot)
             _ = kk_gc_store_global(slot, Int(bitPattern: object))
+            kk_gc_collect()
+            #expect(lastGCInfoSnapshot()?.rootSet.globalReferences == baseline.rootSet.globalReferences + 1)
+
+            kk_unregister_global_word_root(slot)
+            #expect(slot.pointee == Int(bitPattern: object))
+            #expect(runtimeStorage.withGCLock { $0.globalRootSlots.contains(UInt(bitPattern: pointerSlot)) })
             kk_gc_collect()
             #expect(lastGCInfoSnapshot()?.rootSet.globalReferences == baseline.rootSet.globalReferences + 1)
         }
@@ -2195,9 +2225,7 @@ struct RuntimeGCTests {
             let slot = UnsafeMutablePointer<Int>.allocate(capacity: 1)
             slot.initialize(to: 0)
             defer {
-                runtimeStorage.withGCLock { state in
-                    _ = state.globalWordRootSlots.remove(UInt(bitPattern: slot))
-                }
+                kk_unregister_global_word_root(slot)
                 slot.deinitialize(count: 1)
                 slot.deallocate()
             }
