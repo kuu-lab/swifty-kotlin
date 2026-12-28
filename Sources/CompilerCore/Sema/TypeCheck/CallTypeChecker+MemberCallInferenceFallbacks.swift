@@ -318,19 +318,7 @@ extension CallTypeChecker {
         sema: SemaModule,
         interner: StringInterner,
         ctx: TypeInferenceContext) -> TypeID {
-        let directElementType = getCollectionElementType(receiverType, sema: sema, interner: interner)
-        if directElementType != sema.types.anyType {
-            return directElementType
-        }
-        guard let receiverExpr = ctx.ast.arena.expr(receiverID) else {
-            return directElementType
-        }
-        switch receiverExpr {
-        case .call:
-            return directElementType
-        default:
-            return directElementType
-        }
+        getCollectionElementType(receiverType, sema: sema, interner: interner)
     }
 
     func mutableCollectionDestinationExpectedType(
