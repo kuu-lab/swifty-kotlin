@@ -3271,6 +3271,60 @@ private fun case_sequence_withindex() {
     println(empty)
 }
 
+
+private fun caseDistinctFailedHasNext() {
+    for (selected in listOf(false, true)) {
+        for (failAt in listOf("none", "source-h:0", "source-n:0", "source-h:2", "source-n:2", "selector:1")) {
+            val trace = mutableListOf<String>()
+            var failed = false
+            val record: (String) -> Unit = { event ->
+                trace.add(event)
+                if (!failed && event == failAt) {
+                    failed = true
+                    throw IllegalStateException(event)
+                }
+            }
+            val source = object : Sequence<Int?> {
+                override fun iterator(): Iterator<Int?> {
+                    record("source")
+                    return object : Iterator<Int?> {
+                        var index = 0
+                        override fun hasNext(): Boolean {
+                            record("source-h:" + index)
+                            return index < 5
+                        }
+
+                        override fun next(): Int? {
+                            val current = index++
+                            record("source-n:" + current)
+                            if (current >= 5) throw NoSuchElementException()
+                            return if (current % 2 == 0) null else current % 2
+                        }
+                    }
+                }
+            }
+            val sequence = if (selected) source.distinctBy { item ->
+                record("selector:" + item)
+                item
+            } else source.distinct()
+            val cursor = sequence.iterator()
+            for (op in "hhnhhnnhnnh") {
+                try {
+                    if (op == 'h') trace.add("result-h:" + cursor.hasNext())
+                    else trace.add("result-n:" + cursor.next())
+                } catch (e: IllegalArgumentException) {
+                    trace.add("failed-h:" + e.message)
+                } catch (e: IllegalStateException) {
+                    trace.add("first:" + e.message)
+                } catch (e: NoSuchElementException) {
+                    trace.add("end")
+                }
+            }
+            println(trace.joinToString())
+        }
+    }
+}
+
 private fun caseSequenceTakeLastRuntime() {
     println(sequenceOf(1, 2, 3, 4).toList().takeLast(2))
     println(sequenceOf(1, 2).toList().takeLast(5))
@@ -3482,6 +3536,8 @@ private fun caseSequenceNaturalSortedFailure() {
 
 
 fun main() {
+    println("[distinct_failed_hasnext]")
+    caseDistinctFailedHasNext()
     println("[shared_sequence_reified_filter]")
     caseSharedSequenceReifiedFilter()
     println("[checked_sequence_materializers]")
