@@ -216,10 +216,7 @@ extension JVMProgramBuilder {
                         owner = "java/util/Arrays"
                     }
                     if path.contains("m20-"), source == "toMap" { owner = "kotlin/collections/MapsKt" }
-                    if path.contains("m20-factories") {
-                        owner = source.lowercased().contains("map") ? "kotlin/collections/MapsKt" : source.lowercased().contains("set") ? "kotlin/collections/SetsKt" : "kotlin/collections/CollectionsKt"
-                    }
-                    let adaptation = path.contains("m20-factories") ? "collectionFactory" : source == "toRegex" ? "toRegex" : path.hasSuffix("m19-regex.kt") && source != "get" ? "regexExtension" : nil
+                    let adaptation = source == "toRegex" ? "toRegex" : path.hasSuffix("m19-regex.kt") && source != "get" ? "regexExtension" : nil
                     try method(symbol, owner: owner, name: arrayContentToString ? "toString" : source, declarations: f.valueParams, extensionReceiver: receiverType, adaptation: adaptation, staticMember: true)
                 case let .classDecl(c):
                     guard let symbol = sema.bindings.declSymbol(for: id) else { continue }
@@ -246,6 +243,32 @@ extension JVMProgramBuilder {
                 default: break
                 }
             }
+        }
+        func registerCollectionFactory(_ id: DeclID) throws {
+            guard case let .funDecl(declaration) = ast.arena.decl(id),
+                  let symbol = sema.bindings.declSymbol(for: id),
+                  let signature = sema.symbols.functionSignature(for: symbol),
+                  signature.receiverType == nil,
+                  sema.symbols.symbol(symbol)?.fqName == [
+                      context.interner.intern("kotlin"),
+                      context.interner.intern("collections"),
+                      declaration.name,
+                  ]
+            else { return }
+            let name = context.interner.resolve(declaration.name)
+            let owner: String
+            switch name {
+            case "arrayListOf", "listOf", "listOfNotNull", "mutableListOf", "emptyList":
+                owner = "kotlin/collections/CollectionsKt"
+            case "setOf", "setOfNotNull", "mutableSetOf", "hashSetOf", "linkedSetOf", "emptySet":
+                owner = "kotlin/collections/SetsKt"
+            case "mapOf", "mutableMapOf", "emptyMap":
+                owner = "kotlin/collections/MapsKt"
+            default:
+                return
+            }
+            try method(symbol, owner: owner, name: name, declarations: declaration.valueParams,
+                       adaptation: "collectionFactory", staticMember: true)
         }
         func registerMapEntryComponent(_ id: DeclID) throws {
             guard case let .funDecl(declaration) = ast.arena.decl(id),
@@ -519,8 +542,9 @@ extension JVMProgramBuilder {
                         inlineDeclarations[symbol] = declaration
                     }
                 }
-                let factories: Set<String> = ["arrayListOf", "listOf", "listOfNotNull", "setOf", "setOfNotNull", "mapOf", "mutableListOf", "mutableSetOf", "hashSetOf", "linkedSetOf", "mutableMapOf", "emptyList", "emptySet", "emptyMap"]
-                try visit(file.topLevelDecls.filter { id in if case let .funDecl(f) = ast.arena.decl(id) { return factories.contains(context.interner.resolve(f.name)) }; return false }, path: "<kswiftk-jvm>/m20-factories-runtime.kt")
+                for id in file.topLevelDecls {
+                    try registerCollectionFactory(id)
+                }
             }
             if path == "<kswiftk-jvm>/rangeFunctions.kt" {
                 try visit(file.topLevelDecls.filter { id in
