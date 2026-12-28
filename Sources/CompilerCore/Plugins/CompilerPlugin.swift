@@ -131,13 +131,8 @@ private struct DynamicJvmPluginJarIdentity: Hashable {
         var status = stat()
         guard fstat(descriptor, &status) == 0,
               status.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG) else { return nil }
-        let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: false)
-        do {
-            let data = try handle.readToEnd() ?? Data()
-            return Self(flag: flag, resolvedPath: resolved, sha256: FileFingerprint.sha256Hex(data))
-        } catch {
-            return nil
-        }
+        guard let digest = FileFingerprint.sha256Hex(fileDescriptor: descriptor) else { return nil }
+        return Self(flag: flag, resolvedPath: resolved, sha256: digest)
     }
 }
 
