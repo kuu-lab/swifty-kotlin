@@ -151,6 +151,29 @@ struct RuntimeArrayComponentPlanTests {
 struct ComparableCharCompareToPlannerTests {
     private typealias Planner = LeanComparableCharCompareToPlanner
 
+    @Test
+    func scalarInputPreservesAllReceiverShapesAndControlFlags() throws {
+        let shapes: [Planner.ReceiverShape] = [.other, .directName, .nullAssertedName]
+        for shape in shapes {
+            for flags in 0 ..< 64 {
+                let input = Planner.Input(
+                    singleArgument: flags & 1 != 0, compareToName: flags & 2 != 0,
+                    knownComparableCallee: flags & 4 != 0, receiverShape: shape,
+                    receiverNonEscaping: flags & 8 != 0, safeCall: flags & 16 != 0,
+                    receiverNullable: flags & 32 != 0
+                )
+                let eligible = input.singleArgument && input.compareToName && input.knownComparableCallee
+                    && shape != .other && input.receiverNonEscaping
+                let nullable = eligible && input.safeCall
+                let decision = try #require(Planner.decision(input))
+                #expect(decision.route == (eligible ? (nullable ? .nullMergedPrimitiveCompare : .directPrimitiveCompare) : .fallback))
+                #expect(decision.unwrapsReceiver == (nullable && input.receiverNullable))
+                #expect(decision.usesNullableResult == nullable)
+                #expect(decision.defersArgumentEvaluation == nullable)
+            }
+        }
+    }
+
     @Test("Each route and control bit decodes from the Lean decision")
     func routesAndControlsDecode() {
         var input = Planner.Input(
