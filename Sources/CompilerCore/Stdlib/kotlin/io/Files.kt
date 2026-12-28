@@ -24,7 +24,7 @@ private fun fileAbsolutePath(path: String): String {
         val workingDirectory = java.lang.System.getProperty("user.dir", ".")
         if (workingDirectory.endsWith("/")) "$workingDirectory$path" else "$workingDirectory/$path"
     }
-    val components = candidate.split("/").filter { it.isNotEmpty() }
+    val components = filePathComponents(candidate)
     return "/${components.joinToString("/")}"
 }
 
@@ -137,8 +137,7 @@ private fun filePathRootAndSegments(path: String): Pair<String, List<String>> {
     if (path.isEmpty()) return Pair("", emptyList())
     val isAbsolute = path.startsWith("/")
     val root = if (isAbsolute) "/" else ""
-    val trimmed = if (isAbsolute) path.substring(1) else path
-    val segments = trimmed.split("/").filter { it.isNotEmpty() }
+    val segments = filePathComponents(path)
     return Pair(root, segments)
 }
 
@@ -176,7 +175,7 @@ public fun File.toRelativeString(base: File): String {
 
 private fun fileNormalizePath(path: String): String {
     val isAbsolute = path.startsWith("/")
-    val parts = path.split("/").filter { it.isNotEmpty() }
+    val parts = filePathComponents(path)
     val stack = mutableListOf<String>()
     for (part in parts) {
         when (part) {
