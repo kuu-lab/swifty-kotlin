@@ -54,8 +54,16 @@ private struct JVMSourceGrammar {
     mutating func type(nullable: Bool = true, receiverSuffix: Bool = true) throws {
         while kind == .symbol(.at) { try annotation(typeContext: true) }
         let isSuspend = take(.keyword(.suspend))
+        let hasPostSuspendAnnotations = isSuspend && kind == .symbol(.at)
+        if hasPostSuspendAnnotations {
+            while kind == .symbol(.at) { try annotation(typeContext: true) }
+        }
         if kind == .softKeyword(.context), tokens[min(index + 1, tokens.count - 1)].kind == .symbol(.lParen) {
             try contextualFunctionType(isSuspend: isSuspend)
+            return
+        }
+        if hasPostSuspendAnnotations {
+            try functionTypeWithOptionalReceiver()
             return
         }
         if kind == .symbol(.lParen) {
@@ -144,6 +152,9 @@ private struct JVMSourceGrammar {
         } while take(.symbol(.comma))
         try require(.symbol(.rParen))
         if !isSuspend { _ = take(.keyword(.suspend)) }
+        try functionTypeWithOptionalReceiver()
+    }
+    mutating func functionTypeWithOptionalReceiver() throws {
         if kind == .symbol(.lParen), !currentParenthesizedTypeIsReceiver() {
             try functionTypeTail()
             return
