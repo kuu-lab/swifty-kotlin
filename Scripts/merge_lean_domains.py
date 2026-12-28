@@ -723,14 +723,23 @@ def check_plan(sources: list[Source], bins: list[Bin], module_map: dict[str, str
 
     before_desc = []
     after_desc = []
+    source_describes = {}
     for source in sources:
         if source.layer == "runtime":
-            before_desc.extend(describe_names(source.text, source.stem))
+            names = describe_names(source.text, source.stem)
+            source_describes[source] = names
+            before_desc.extend(names)
     for bin in bins:
         if bin.layer != "runtime":
             continue
-        text = rendered[bin.rel] if bin.merged else bin.files[0].text
-        after_desc.extend(describe_names(text, bin.name))
+        # An unchanged singleton has exactly the same text and implicit
+        # directive stem. Rendered or renamed output needs a fresh scan.
+        if not bin.merged and bin.name == bin.files[0].stem and bin.files[0] in source_describes:
+            names = source_describes[bin.files[0]]
+        else:
+            text = rendered[bin.rel] if bin.merged else bin.files[0].text
+            names = describe_names(text, bin.name)
+        after_desc.extend(names)
     if sorted(before_desc) != sorted(after_desc):
         lost = sorted(set(before_desc) - set(after_desc))[:12]
         gained = sorted(set(after_desc) - set(before_desc))[:12]
