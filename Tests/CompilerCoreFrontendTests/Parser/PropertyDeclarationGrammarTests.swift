@@ -369,6 +369,31 @@ extension ParserPropertyDeclarationTests {
         }
     }
 
+    @Test(arguments: [
+        ("var value = 1\nget", true),
+        ("class Probe { var value = 1\nget\n}", true),
+        ("interface Probe { val value: Int\nget }", true),
+        ("annotation class Inject\nclass Probe { var value = 1\n@Inject get\n}", true),
+        ("annotation class `get`\nclass Probe { var value = 1\n@`get` get\n}", true),
+        ("class Probe { var value = 1\nget\nset\n}", true),
+        ("class Probe { var value = 1\nget; fun next() = 2\n}", true),
+        ("class Probe { var value = 1\nget\nfun next() = 2\n}", true),
+        ("class Probe { var value = 1\nget() = 1\n}", true),
+        ("class Probe { var value = 1\nget(): Int { return 1 }\n}", true),
+        ("class Probe { var value = 1\nset\n}", true),
+        ("class Probe { var value = 1\nget = 2\n}", false),
+        ("class Probe { var value = 1\nget: Int\n}", false),
+        ("class Probe { var value = 1\nget { return 1 }\n}", false),
+        ("class Probe { var value = 1\nget(\n}", false),
+        ("class Probe { var value = 1\nget next\n}", false),
+    ])
+    func validatesJVMBodylessPropertyGetters(source: String, accepted: Bool) throws {
+        let ctx = makeContextFromSource(source, emit: .jvmJar, includeStdlib: false)
+        try LexPhase().run(ctx)
+        try JVMSourceValidationPhase().run(ctx)
+        #expect(ctx.diagnostics.hasError == !accepted, "\(ctx.diagnostics.diagnostics)")
+    }
+
     private func propertyTailChildren(
         _ parser: KotlinParser, tokens: [Token], interleave: Bool
     ) -> [SyntaxChild] {
