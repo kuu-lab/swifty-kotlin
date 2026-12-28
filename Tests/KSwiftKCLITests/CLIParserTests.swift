@@ -10,6 +10,21 @@ import Testing
 // suite's tests concurrently races on that global.
 @Suite("CLI.Parser", .serialized)
 struct CLIParserTests {
+    @Test(arguments: [
+        "", "../escape", "a/b", "a\\b", ".hidden", "a..b", "a\u{0000}b", "a\nb", "a\u{007F}b",
+        "a/\u{0301}b", "a\\\u{0301}b", ".\u{0301}hidden", "a..\u{0301}b",
+    ])
+    func rejectsUnsafeModuleNames(name: String) {
+        #expect(throws: CLIParseError.invalidModuleName) {
+            try CLIParser.parse(args: ["--emit", "library", "-m", name, "hello.kt"])
+        }
+    }
+
+    @Test(arguments: ["Main", "module_1", "my-module", "a.b", "日本語"])
+    func acceptsValidModuleNames(name: String) throws {
+        #expect(try CLIParser.parse(args: ["--emit", "library", "-m", name, "hello.kt"]).moduleName == name)
+    }
+
     @Test(arguments: ["class", "jar"])
     func parsesM22JVMStdlibBuild(mode: String) throws {
         for args in [["--stdlib-only", "--emit", mode], ["--emit", mode, "--no-stdlib", "--stdlib-only"]] {
@@ -202,6 +217,7 @@ struct CLIParserTests {
         #expect(options.android.dependencies == ["androidx.core:core:1.13.1", "androidx.activity:activity:1.9.3"])
         #expect(options.android.libraries == ["libs/local.aar"])
         #expect(options.android.mavenRepositories == ["file:///repo"])
+        #expect(!options.android.allowLocalMavenRepositories)
         #expect(options.android.mavenCachePath == "cache")
         #expect(options.android.offline)
         #expect(options.android.namespace == "org.example")
@@ -605,8 +621,16 @@ struct CLIParserTests {
 
     @Test
     func parsesXpluginFlagVariants() throws {
-        let single = try CLIParser.parse(args: ["-Xplugin=/tmp/allopen.jar", "main.kt"])
+        let single = try CLIParser.parse(args: ["-Xplugin=/tmp/allopen.jar", "main.kt"], environment: [:])
         #expect(single.frontendFlags.contains("-Xplugin=/tmp/allopen.jar"))
+        #expect(!single.allowDynamicJVMPlugins)
+        let trusted = try CLIParser.parse(args: ["-Xplugin=/tmp/allopen.jar", "main.kt"],
+                                          environment: ["KSWIFTK_ALLOW_DYNAMIC_JVM_PLUGINS": "1"])
+        #expect(trusted.allowDynamicJVMPlugins)
+        let daemon = try CLIParser.parse(args: ["-Xplugin=/tmp/allopen.jar", "main.kt"],
+                                         environment: ["KSWIFTK_ALLOW_DYNAMIC_JVM_PLUGINS": "1"],
+                                         allowOperatorPluginOptIn: false)
+        #expect(!daemon.allowDynamicJVMPlugins)
 
         let multi = try CLIParser.parse(args: ["-Xplugin=/tmp/a.jar,/tmp/b.jar", "main.kt"])
         #expect(multi.frontendFlags.contains("-Xplugin=/tmp/a.jar"))

@@ -277,6 +277,79 @@ private fun case_char_is_identifier_ignorable_matches_expected_output() {
     for (ch in characters) println(ch.isIdentifierIgnorable())
 }
 
+private class CommonEdgeSlice(
+    private val value: String,
+    private val trace: StringBuilder,
+    private val failRender: Boolean
+) : CharSequence {
+    override val length: Int get() = value.length
+    override fun get(index: Int): Char = value[index]
+    override fun subSequence(startIndex: Int, endIndex: Int): CharSequence =
+        value.substring(startIndex, endIndex)
+    override fun toString(): String {
+        trace.append("render;")
+        if (failRender) throw IllegalStateException("render")
+        return value
+    }
+}
+
+private class CommonEdgeTrace(
+    private val value: String,
+    private val label: String,
+    private val trace: StringBuilder,
+    private val failure: Int
+) : CharSequence {
+    private var lengthCalls = 0
+    override val length: Int get() {
+        trace.append("$label:L;")
+        lengthCalls += 1
+        if (failure == 1 && lengthCalls == 2) throw IllegalStateException("length")
+        return value.length
+    }
+    override fun get(index: Int): Char {
+        trace.append("$label:G$index;")
+        return value[index]
+    }
+    override fun subSequence(startIndex: Int, endIndex: Int): CharSequence {
+        trace.append("$label:S$startIndex,$endIndex;")
+        if (failure == 2) throw IllegalStateException("slice")
+        return CommonEdgeSlice(value.substring(startIndex, endIndex), trace, failure == 3)
+    }
+}
+
+private fun caseCommonEdgeSubSequenceDispatch() {
+    val inputs = listOf(
+        Pair("", "abc"), Pair("abc", "xyz"), Pair("abc", "aBc"),
+        Pair("x😀", "x😁"), Pair("a😀x", "b😁x"),
+        Pair("\uD800\uDC00", "\uD800A"), Pair("ABC", "ABC")
+    )
+    for (pair in inputs) {
+        for (suffix in listOf(false, true)) {
+            for (ignoreCase in listOf(false, true)) {
+                for (failure in 0..3) {
+                    val trace = StringBuilder()
+                    val left: CharSequence = CommonEdgeTrace(pair.first, "a", trace, failure)
+                    val right: CharSequence = CommonEdgeTrace(pair.second, "b", trace, 0)
+                    try {
+                        val result = if (suffix) left.commonSuffixWith(right, ignoreCase)
+                            else left.commonPrefixWith(right, ignoreCase)
+                        val units = mutableListOf<Int>()
+                        var i = 0
+                        while (i < result.length) {
+                            units.add(result[i].code)
+                            i += 1
+                        }
+                        println(units)
+                    } catch (e: IllegalStateException) {
+                        println(e.message)
+                    }
+                    println(trace.toString())
+                }
+            }
+        }
+    }
+}
+
 private class SharedSurrogatePairTrace(private val value: String) : CharSequence {
     val trace = StringBuilder()
     override val length: Int get() { trace.append("L;"); return value.length }
@@ -727,6 +800,52 @@ private fun case_string_char_to_hashset() {
     println(chars.toHashSet())
 
     println("aba".toHashSet())
+}
+
+private fun caseCharSequenceToHashSetLiveLength() {
+    for (mode in listOf("empty", "duplicate", "utf16", "grow-get", "shrink-get", "first-negative", "later-negative", "throw-length", "throw-get", "advertised-large")) {
+        val trace = mutableListOf<String>()
+        val receiver: CharSequence = object : CharSequence {
+            var text = when (mode) {
+                "empty" -> ""
+                "duplicate" -> "aba"
+                "utf16" -> "a\uD83D\uDE00a"
+                else -> "ab"
+            }
+            var lengths = 0
+            override val length: Int
+                get() {
+                    trace.add("length")
+                    lengths++
+                    if (mode == "throw-length" && lengths == 2) error("length failed")
+                    if (mode == "first-negative" && lengths == 1) return -1
+                    if (mode == "later-negative" && lengths == 2) return -1
+                    if (mode == "advertised-large" && lengths == 1) return Int.MAX_VALUE
+                    return text.length
+                }
+            override fun get(index: Int): Char {
+                trace.add("get:$index")
+                if (mode == "throw-get" && index == 1) error("get failed")
+                val value = text[index]
+                if (mode == "grow-get" && index == 0) text = "abca"
+                if (mode == "shrink-get" && index == 0) text = "a"
+                return value
+            }
+            override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = error("unexpected slice")
+            override fun toString(): String = error("unexpected render")
+        }
+        try {
+            val result: HashSet<Char> = receiver.toHashSet()
+            println(result.map { it.code }.sorted())
+            println(result.add('!'))
+            println(result.contains('!'))
+        } catch (_: IllegalArgumentException) {
+            println("illegal capacity")
+        } catch (failure: IllegalStateException) {
+            println(failure.message)
+        }
+        println(trace)
+    }
 }
 
 @Suppress("KSWIFTK-SEMA-DEPRECATED")
@@ -1204,6 +1323,39 @@ private fun case_string_collection_conversions() {
     println(text.withIndex().toList().size)
 
     println("".toMutableList().size)
+
+    class RetryText(var value: String) : CharSequence {
+        var failures = 1
+        val events = mutableListOf<String>()
+        override val length: Int
+            get() { events.add("length:${value.length}"); return value.length }
+        override fun get(index: Int): Char {
+            events.add("get:$index")
+            if (failures > 0) { failures--; error("iterator-read-failure") }
+            return value[index]
+        }
+        override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = error("unused")
+    }
+    val retryText: CharSequence = RetryText("\u0000ab")
+    val retryTrace = retryText as RetryText
+    val retryIterator = retryText.iterator()
+    val independentIterator = retryText.iterator()
+    try { retryIterator.nextChar() }
+    catch (error: IllegalStateException) { println(error.message) }
+    println(retryIterator.hasNext())
+    println(retryIterator.nextChar().code)
+    println(independentIterator.nextChar().code)
+    retryTrace.failures = 1
+    try { retryIterator.next() }
+    catch (error: IllegalStateException) { println(error.message) }
+    println(retryIterator.hasNext())
+    try { retryIterator.nextChar() }
+    catch (_: IndexOutOfBoundsException) { println("iterator-exhausted") }
+    retryTrace.value = "\u0000abcd"
+    println(retryIterator.hasNext())
+    println(retryIterator.nextChar().code)
+    println(independentIterator.nextChar().code)
+    println(retryTrace.events)
 }
 
 private fun case_string_decode_to_string() {
@@ -1551,6 +1703,29 @@ private fun case_string_get_or_null() {
     println(s.getOrNull(-1))  // null
 }
 
+private class StringNeedleContainsText(
+    private val text: String,
+    private val trace: StringBuilder,
+    private val mode: Int = 0
+) : CharSequence {
+    private var reads = 0
+    override val length: Int get() {
+        reads++
+        trace.append("length$reads;")
+        if (mode == 1 && reads == 2) return 0
+        if (mode == 2 && reads == 2) error("length-stop")
+        return text.length
+    }
+    override fun get(index: Int): Char {
+        trace.append("get$index;")
+        if (mode == 3) error("get-stop")
+        return text[index]
+    }
+    override fun subSequence(startIndex: Int, endIndex: Int): CharSequence =
+        text.subSequence(startIndex, endIndex)
+    override fun toString(): String = error("render-stop")
+}
+
 private fun case_string_ignore_case_final_sigma() {
     println("ς".startsWith("σ", ignoreCase = true))
     println("ς".endsWith("σ", ignoreCase = true))
@@ -1559,6 +1734,33 @@ private fun case_string_ignore_case_final_sigma() {
     println("ς".contentEquals("σ", ignoreCase = true))
     println("ς".equals("σ", ignoreCase = true))
     println("ς".compareTo("σ", ignoreCase = true))
+
+    val trace = StringBuilder()
+    val source: CharSequence = StringNeedleContainsText("aBc", trace)
+    val needle: CharSequence = "bc"
+    println(source.contains(needle, ignoreCase = true))
+    println(trace.toString())
+    trace.clear()
+    val empty: CharSequence = ""
+    println(empty in source)
+    println(trace.toString())
+    trace.clear()
+    println(source.contains("abcd"))
+    println(trace.toString())
+    trace.clear()
+    val drift: CharSequence = StringNeedleContainsText("abc", trace, 1)
+    println(drift.contains("c"))
+    println(trace.toString())
+    trace.clear()
+    val failingLength: CharSequence = StringNeedleContainsText("abc", trace, 2)
+    try { println(failingLength.contains("c")) }
+    catch (e: IllegalStateException) { println(e.message) }
+    println(trace.toString())
+    trace.clear()
+    val failingGet: CharSequence = StringNeedleContainsText("abc", trace, 3)
+    try { println(failingGet.contains("a")) }
+    catch (e: IllegalStateException) { println(e.message) }
+    println(trace.toString())
 }
 
 private fun case_string_indexofany() {
@@ -2216,6 +2418,42 @@ private fun case_string_withindex() {
     for (iv in "".withIndex()) {
         println(iv)
     }
+    class IndexedRetryText(var value: String) : CharSequence {
+        var failures = 1
+        val events = mutableListOf<String>()
+        override val length: Int
+            get() { events.add("length:${value.length}"); return value.length }
+        override fun get(index: Int): Char {
+            events.add("get:$index")
+            if (failures > 0) { failures--; error("indexed-read-failure") }
+            return value[index]
+        }
+        override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = error("unused")
+    }
+    val source: CharSequence = IndexedRetryText("\u0000ab")
+    val trace = source as IndexedRetryText
+    val indexed = source.withIndex()
+    println(trace.events)
+    val first = indexed.iterator()
+    val independent = indexed.iterator()
+    try { first.next() }
+    catch (error: IllegalStateException) { println(error.message) }
+    println(first.hasNext())
+    println(first.hasNext())
+    val afterFailure = first.next()
+    println("${afterFailure.index}:${afterFailure.value.code}")
+    val other = independent.next()
+    println("${other.index}:${other.value.code}")
+    val last = first.next()
+    println("${last.index}:${last.value.code}")
+    println(first.hasNext())
+    try { first.next() }
+    catch (_: IndexOutOfBoundsException) { println("indexed-exhausted") }
+    trace.value = "\u0000abcd"
+    println(first.hasNext())
+    val afterGrowth = first.next()
+    println("${afterGrowth.index}:${afterGrowth.value.code}")
+    println(trace.events)
     println("done")
 }
 
@@ -4134,6 +4372,92 @@ private fun caseEdgeKotlinTextReplaceRangeEdgeCases() {
     println(utf16.replaceRange(3..2, "!").toString())
 }
 
+private fun caseCharSequenceReplaceRangeAppendTrace() {
+    for (mode in listOf("plain", "grow", "shrink", "throw-length", "throw-get", "invalid-start", "invalid-end", "utf16")) {
+        val trace = mutableListOf<String>()
+        fun observed(role: String, initial: String): CharSequence = object : CharSequence {
+            var text = initial
+            var reads = 0
+            override val length: Int
+                get() {
+                    trace.add("$role:length")
+                    reads++
+                    if (role == "replacement" && mode == "throw-length" && reads == 2) error("length failed")
+                    return text.length
+                }
+            override fun get(index: Int): Char {
+                trace.add("$role:get:$index")
+                if (role == "replacement" && mode == "throw-get" && index == 1) error("get failed")
+                val value = text[index]
+                if (role == "source" && index == 0 && mode == "grow") text += "z"
+                if (role == "source" && index == 0 && mode == "shrink") text = text.substring(0, 1)
+                return value
+            }
+            override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = error("unexpected slice")
+            override fun toString(): String = error("unexpected render")
+        }
+        val source = observed("source", if (mode == "utf16") "A\uD83D\uDE00B" else "abcd")
+        val replacement = observed("replacement", if (mode == "utf16") "\uD83D\uDE00" else "XY")
+        val start = if (mode == "invalid-start") -1 else 1
+        val end = if (mode == "invalid-end") 7 else if (mode == "utf16") 3 else 2
+        try {
+            val result = source.replaceRange(start, end, replacement)
+            println(result.toString())
+            println(result is StringBuilder)
+        } catch (failure: IndexOutOfBoundsException) {
+            println(failure.message)
+        } catch (failure: IllegalStateException) {
+            println(failure.message)
+        }
+        println(trace)
+    }
+}
+
+private fun caseStringReplaceRangeCustomReplacementTrace() {
+    for (mode in listOf("display-only", "render-throws", "throw-length", "throw-get", "invalid-start", "invalid-end", "reversed", "utf16", "range")) {
+        val trace = mutableListOf<String>()
+        val replacement: CharSequence = object : CharSequence {
+            val text = if (mode == "utf16") "\uD83D\uDE00" else "XY"
+            var reads = 0
+            override val length: Int
+                get() {
+                    trace.add("length")
+                    reads++
+                    if (mode == "throw-length" && reads == 2) error("length failed")
+                    return text.length
+                }
+            override fun get(index: Int): Char {
+                trace.add("get:$index")
+                if (mode == "throw-get" && index == 1) error("get failed")
+                return text[index]
+            }
+            override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = error("unexpected slice")
+            override fun toString(): String {
+                trace.add("render")
+                if (mode == "display-only") return "display"
+                error("render failed")
+            }
+        }
+        val source: String = if (mode == "utf16") "A\uD83D\uDE00B" else "abcd"
+        val start = if (mode == "invalid-start") -1 else 1
+        val end = when (mode) {
+            "invalid-end" -> 7
+            "reversed" -> 0
+            "utf16" -> 3
+            else -> 2
+        }
+        try {
+            val result: String = if (mode == "range") source.replaceRange(1..2, replacement) else source.replaceRange(start, end, replacement)
+            println(result)
+        } catch (failure: IndexOutOfBoundsException) {
+            println(failure.message)
+        } catch (failure: IllegalStateException) {
+            println(failure.message)
+        }
+        println(trace)
+    }
+}
+
 fun marker(value: String) {
     println(value.replace("\n", "/"))
 }
@@ -4428,6 +4752,57 @@ private fun caseEdgeKotlinTextIndexOfEdgeCases() {
 
     // indexOf with startIndex at end
     println("abc".indexOf("c", 3))
+
+    class StringNeedleText(var value: String, private val firstLength: Int?, private val replacement: String?, private val failLengthAt: Int) : CharSequence {
+        val trace = mutableListOf<String>()
+        private var lengths = 0
+        private var reads = 0
+        override val length: Int
+            get() {
+                lengths++
+                val size = if (lengths == 1 && firstLength != null) firstLength else value.length
+                trace.add("length:$size")
+                if (lengths == failLengthAt) error("string-search-length-failure")
+                return size
+            }
+        override fun get(index: Int): Char {
+            trace.add("get:$index")
+            val ch = value[index]
+            reads++
+            if (reads == 1 && replacement != null) value = replacement
+            return ch
+        }
+        override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = error("unused")
+        override fun toString(): String = error("string-search-rendered")
+    }
+    for (start in listOf(-1, 0, 2, 99)) {
+        for (needle in listOf("", "B", "a\u0000", "\uD800")) {
+            val receiver: CharSequence = StringNeedleText("a\u0000b\uD800", null, null, 0)
+            val trace = receiver as StringNeedleText
+            println(receiver.indexOf(needle, start, true))
+            println(trace.trace)
+        }
+    }
+    for (first in listOf(0, 1, 7)) {
+        val receiver: CharSequence = StringNeedleText("abc", first, null, 0)
+        val trace = receiver as StringNeedleText
+        println(receiver.indexOf("b", 0, false))
+        println(trace.trace)
+    }
+    for (replacement in listOf("abzc", "", "a")) {
+        for (needle in listOf("ab", "zz")) {
+            val receiver: CharSequence = StringNeedleText("ab", null, replacement, 0)
+            val trace = receiver as StringNeedleText
+            try { println(receiver.indexOf(needle, 0, false)) }
+            catch (_: IndexOutOfBoundsException) { println("string-search:index-error") }
+            println(trace.trace)
+        }
+    }
+    val failing: CharSequence = StringNeedleText("abc", null, null, 3)
+    val failureTrace = failing as StringNeedleText
+    try { println(failing.indexOf("", 0, false)) }
+    catch (error: IllegalStateException) { println(error.message) }
+    println(failureTrace.trace)
 
     // lastIndexOf: found
     println("abcabc".lastIndexOf("a"))
@@ -6250,7 +6625,57 @@ private fun caseBuildStringImplicitReceiverMethods() {
     println(buildString { append("hello"); append(toString().length) })
 }
 
+private fun caseCharSequenceListMaterialization() {
+    class LiveListText(initial: String, val afterFirst: String?, val reportedLength: Int?) : CharSequence {
+        var text = initial
+        val trace = mutableListOf<String>()
+        override val length: Int
+            get() {
+                trace.add("length")
+                return reportedLength ?: text.length
+            }
+        override fun get(index: Int): Char {
+            trace.add("get:$index")
+            val value = text[index]
+            if (index == 0 && afterFirst != null) text = afterFirst
+            return value
+        }
+        override fun subSequence(startIndex: Int, endIndex: Int): CharSequence =
+            error("unexpected slice")
+        override fun toString(): String {
+            trace.add("render")
+            return "display-only"
+        }
+    }
+    for (mutable in listOf(false, true)) {
+        for ((initial, afterFirst) in listOf("" to null, "a" to null,
+                "a\uD83D\uDE00" to null, "ab" to "abcd", "abcd" to "a", "a" to "abc")) {
+            val receiver = LiveListText(initial, afterFirst, null)
+            if (mutable) {
+                val result = receiver.toMutableList()
+                println(result.map { it.code })
+                result.add('z')
+                println(result.map { it.code })
+            } else {
+                println(receiver.toList().map { it.code })
+            }
+            println(receiver.trace)
+            println(receiver.text.length)
+        }
+        val negative = LiveListText("abc", null, -1)
+        try {
+            if (mutable) println(negative.toMutableList())
+            else println(negative.toList())
+        } catch (_: IllegalArgumentException) {
+            println("negative capacity")
+        }
+        println(negative.trace)
+    }
+}
+
 fun main() {
+    println("[char_sequence_list_materialization]")
+    caseCharSequenceListMaterialization()
     println("[build_string_implicit_receiver_methods]")
     caseBuildStringImplicitReceiverMethods()
     println("[migrated_char_sequence_if_empty_only_reads_length]")
@@ -6358,6 +6783,10 @@ fun main() {
     caseEdgeKotlinTextCharSequenceZipEdgeCases()
     println("[edge_kotlin_text_replace_range_edge_cases]")
     caseEdgeKotlinTextReplaceRangeEdgeCases()
+    println("[char_sequence_replace_range_append_trace]")
+    caseCharSequenceReplaceRangeAppendTrace()
+    println("[string_replace_range_custom_replacement_trace]")
+    caseStringReplaceRangeCustomReplacementTrace()
     println("[edge_kotlin_text_replace_indent_by_margin_edge_cases]")
     caseEdgeKotlinTextReplaceIndentByMarginEdgeCases()
     println("[edge_kotlin_text_remove_prefix_suffix_char_sequence_edge_cases]")
@@ -6543,6 +6972,8 @@ fun main() {
     case_string_builder_ksp311()
     println("[string_char_to_hashset]")
     case_string_char_to_hashset()
+    println("[char_sequence_to_hash_set_live_length]")
+    caseCharSequenceToHashSetLiveLength()
     println("[KotlinTextSubSequenceEdgeCases]")
     caseKotlinTextSubSequenceEdgeCases()
     println("[KotlinTextChunkedSequenceEdgeCases]")
@@ -6640,6 +7071,8 @@ fun main() {
     case_string_withindex()
     println("[char_sequence_get_and_index_across_receivers]")
     caseCharSequenceGetAndIndexAcrossReceivers()
+    println("[char_sequence_to_collection_live_destination]")
+    caseCharSequenceToCollectionLiveDestination()
     println("[string_zipwithnext_transform]")
     case_string_zipwithnext_transform()
     println("[compiles_char_compare_to]")
@@ -6719,6 +7152,8 @@ fun main() {
     case_string_slice_empty_range()
     println("[string_literal_preserves_isolated_surrogate_escapes_as_utf16_code_units]")
     case_string_literal_preserves_isolated_surrogate_escapes_as_utf16_code_units()
+    println("[common_edge_subsequence_dispatch]")
+    caseCommonEdgeSubSequenceDispatch()
     println("[negative_zero_double_member_render]")
     case_negative_zero_double_member_render()
     println("[negative_zero_float_member_render]")
@@ -6824,6 +7259,48 @@ fun appendVia(a: Appendable) {
     a.append("x")
     a.append('y')
     a.append("abcdef", 1, 3)
+}
+
+private fun caseCharSequenceToCollectionLiveDestination() {
+    for (mode in listOf("grow-get", "shrink-get", "grow-add", "shrink-add", "reject-add", "throw-second", "utf16")) {
+        val trace = mutableListOf<String>()
+        val receiver = object : CharSequence {
+            var text = if (mode == "utf16") "a\uD83D\uDE00" else if (mode.startsWith("shrink")) "abcd" else "ab"
+            override val length: Int
+                get() { trace.add("length"); return text.length }
+            override fun get(index: Int): Char {
+                trace.add("get:$index")
+                val value = text[index]
+                if (index == 0 && mode == "grow-get") text = "abcd"
+                if (index == 0 && mode == "shrink-get") text = "a"
+                return value
+            }
+            override fun subSequence(startIndex: Int, endIndex: Int): CharSequence =
+                error("unexpected slice")
+            override fun toString(): String = error("unexpected render")
+        }
+        val backing = mutableListOf('!')
+        var addCount = 0
+        val destination: MutableCollection<Char> = object : MutableCollection<Char> by backing {
+            override fun add(element: Char): Boolean {
+                trace.add("add:${element.code}")
+                addCount++
+                if (addCount == 1 && mode == "grow-add") receiver.text = "abcd"
+                if (addCount == 1 && mode == "shrink-add") receiver.text = "a"
+                if (addCount == 2 && mode == "throw-second") error("destination failed")
+                if (mode == "reject-add") return false
+                return backing.add(element)
+            }
+        }
+        try {
+            val result = receiver.toCollection(destination)
+            println(result === destination)
+        } catch (failure: IllegalStateException) {
+            println(failure.message)
+        }
+        println(backing.map { it.code })
+        println(trace)
+    }
 }
 
 private fun caseCharSequenceGetAndIndexAcrossReceivers() {

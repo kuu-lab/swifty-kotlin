@@ -651,53 +651,27 @@ extension NativeEmitter.FunctionEmissionContext {
                     named: "kk_op_notnull",
                     argumentCount: 1,
                     appendThrownChannel: true
-                ) {
-                    let thrownSlot = stringAggregateBridge.buildEntrySlot(name: "notnull_thrown_\(instructionIndex)")
-                    if let thrownSlot {
-                        _ = bindings.buildStore(builder, value: zeroValue, pointer: thrownSlot)
-                        let callValue = bindings.buildCall(
-                            builder,
-                            functionType: notNullFunc.type,
-                            callee: notNullFunc.value,
-                            arguments: [operandValue, thrownSlot],
-                            name: "notnull_\(instructionIndex)"
+                ),
+                   let thrownSlot = allocateI64Slot(name: "notnull_thrown_\(instructionIndex)")
+                {
+                    let callValue = bindings.buildCall(
+                        builder,
+                        functionType: notNullFunc.type,
+                        callee: notNullFunc.value,
+                        arguments: [operandValue, thrownSlot],
+                        name: "notnull_\(instructionIndex)"
+                    )
+                    storeResult(result, callValue)
+                    if let thrownValue = bindings.buildLoad(
+                        builder,
+                        type: int64Type,
+                        pointer: thrownSlot,
+                        name: "notnull_thrown_val_\(instructionIndex)"
+                    ) {
+                        emitThrownSlotBranch(
+                            from: thrownValue, instructionIndex: instructionIndex,
+                            namePrefix: "notnull_", continuationName: "notnull_cont_\(instructionIndex)"
                         )
-                        storeResult(result, callValue)
-                        if let thrownValue = bindings.buildLoad(
-                            builder,
-                            type: int64Type,
-                            pointer: thrownSlot,
-                            name: "notnull_thrown_val_\(instructionIndex)"
-                        ),
-                            let hasThrown = buildThrownSlotCondition(
-                                from: thrownValue,
-                                name: "notnull_has_thrown_\(instructionIndex)"
-                            ),
-                            let thrownBlock = bindings.appendBasicBlock(
-                                context: context,
-                                function: llvmFunction.value,
-                                name: "notnull_thrown_\(instructionIndex)"
-                            ),
-                            let continueBlock = bindings.appendBasicBlock(
-                                context: context,
-                                function: llvmFunction.value,
-                                name: "notnull_cont_\(instructionIndex)"
-                            )
-                        {
-                            _ = bindings.buildCondBr(
-                                builder,
-                                condition: hasThrown,
-                                thenBlock: thrownBlock,
-                                elseBlock: continueBlock
-                            )
-                            bindings.positionBuilder(builder, at: thrownBlock)
-                            storeOutThrownIfNonNull(thrownValue, suffix: "notnull_throw_\(instructionIndex)")
-                            emitGCFrameExit(handoff: thrownValue, thrown: thrownValue, returnValue: zeroReturnValue)
-                            currentBlock = continueBlock
-                            bindings.positionBuilder(builder, at: continueBlock)
-                        }
-                    } else {
-                        storeResult(result, operandValue)
                     }
                 } else {
                     storeResult(result, operandValue)
@@ -894,8 +868,7 @@ extension NativeEmitter.FunctionEmissionContext {
 
             case let .rethrow(value):
                 let resolved = resolveValue(value)
-                storeOutThrownIfNonNull(resolved, suffix: "rethrow_\(instructionIndex)")
-                emitGCFrameExit(handoff: resolved, thrown: resolved, returnValue: zeroReturnValue)
+                emitThrowingReturn(resolved, suffix: "rethrow_\(instructionIndex)")
 
             case let .returnIfEqual(lhs, rhs):
                 guard let trueBlock = bindings.appendBasicBlock(
@@ -917,7 +890,7 @@ extension NativeEmitter.FunctionEmissionContext {
                 _ = bindings.buildCondBr(builder, condition: condition, thenBlock: trueBlock, elseBlock: falseBlock)
 
                 bindings.positionBuilder(builder, at: trueBlock)
-                emitGCFrameExit(handoff: lhsValue, result: lhsValue, returnValue: lhsValue)
+                emitGCFrameExit(result: lhsValue, returnValue: lhsValue)
 
                 currentBlock = falseBlock
                 bindings.positionBuilder(builder, at: falseBlock)
@@ -926,7 +899,7 @@ extension NativeEmitter.FunctionEmissionContext {
                 }
 
             case .returnUnit:
-                emitGCFrameExit(handoff: nil, returnValue: zeroReturnValue)
+                emitGCFrameExit(returnValue: zeroReturnValue)
 
             case let .returnValue(value):
                 let resolvedReturnValue = resolveValue(value)
@@ -943,7 +916,7 @@ extension NativeEmitter.FunctionEmissionContext {
                         suffix: "return_\(instructionIndex)"
                     )
                 }
-                emitGCFrameExit(handoff: returnValue, result: returnValue, returnValue: returnValue)
+                emitGCFrameExit(result: returnValue, returnValue: returnValue)
 
             case .resumeNonLocalReturn:
                 assertionFailure("resumeNonLocalReturn reached codegen -- InlineLoweringPass should have converted it")
@@ -966,9 +939,9 @@ extension NativeEmitter.FunctionEmissionContext {
                             suffix: "nonlocal_return_\(instructionIndex)"
                         )
                     }
-                    emitGCFrameExit(handoff: returnValue, result: returnValue, returnValue: returnValue)
+                    emitGCFrameExit(result: returnValue, returnValue: returnValue)
                 } else {
-                    emitGCFrameExit(handoff: nil, returnValue: zeroReturnValue)
+                    emitGCFrameExit(returnValue: zeroReturnValue)
                 }
             }
             if instructionIndex < liveness.deadAfterInstruction.count {
@@ -977,7 +950,7 @@ extension NativeEmitter.FunctionEmissionContext {
         }
 
         if !bindings.hasTerminator(currentBlock) {
-            emitGCFrameExit(handoff: nil, returnValue: zeroReturnValue)
+            emitGCFrameExit(returnValue: zeroReturnValue)
         }
     }
 

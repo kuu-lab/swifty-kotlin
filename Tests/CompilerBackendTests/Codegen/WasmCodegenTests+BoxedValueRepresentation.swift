@@ -5,6 +5,91 @@ import Testing
 
 extension WasmCodegenTests {
     @Test
+    func arrayAndObjectWordCountsAreCheckedBeforeMultiplication() throws {
+        let context = WasmModuleContext(
+            kir: KIRModule(files: [], arena: KIRArena()), interner: interner,
+            symbols: nil, types: nil, isWASI: false, target: .wasmJS
+        )
+        context.heapGlobal = context.module.addGlobal(initialValue: 0, name: "heap")
+        context.dataEndGlobal = context.module.addGlobal(initialValue: 32, name: "dataEnd")
+        context.thrownGlobal = context.module.addGlobal(initialValue: 0, name: "thrown")
+        for (helper, name, arity) in [
+            ("kk_array_new", "array", 1), ("kk_array_new_checked", "checkedArray", 1),
+            ("kk_object_new", "object", 2), ("kk_array_of_nulls", "nullableArray", 1),
+        ] {
+            let index = context.emittedHelperIndex(for: helper, argumentCount: arity)
+            context.module.addExport(name: name, kind: .function, index: index)
+        }
+        #expect(context.unresolvedCallees.isEmpty)
+        context.module.addExport(name: "heap", kind: .global, index: context.heapGlobal)
+        context.module.addExport(name: "thrown", kind: .global, index: context.thrownGlobal)
+        context.module.exportMemoryName = "memory"
+        context.module.memoryMinPages = 1
+        context.module.addDataSegment(offset: 0, bytes: [17, 34, 51, 68])
+
+        let script = """
+        import fs from "node:fs";
+        const bytes = fs.readFileSync(process.argv[2]);
+        // Cap the test memory to one page; an unguarded regression cannot
+        // reserve multi-GiB memory while checking the word-count boundary.
+        function cappedMemory(bytes) {
+          let at = 8;
+          while (at < bytes.length) {
+            const start = at, id = bytes[at++];
+            let length = 0, shift = 0, octet;
+            do {
+              octet = bytes[at++];
+              length += (octet & 127) * 2 ** shift;
+              shift += 7;
+            } while (octet & 128);
+            const end = at + length;
+            if (id === 5) return Uint8Array.from([...bytes.subarray(0, start), 5, 4, 1, 1, 1, 1, ...bytes.subarray(end)]);
+            at = end;
+          }
+          throw new Error("missing memory section");
+        }
+        const module = new WebAssembly.Module(cappedMemory(bytes));
+        function fresh() { return new WebAssembly.Instance(module).exports; }
+        function check(ok, message) { if (!ok) throw new Error(message); }
+        function read(e, ptr, offset) { return new DataView(e.memory.buffer).getBigInt64(Number(ptr) + offset, true); }
+        function snapshot(e) { return new Uint8Array(e.memory.buffer).join(","); }
+        const bad = [-1n, -0x8000000000000000n, ((1n << 32n) - 16n) / 8n + 1n, 1n << 61n];
+        for (const name of ["array", "checkedArray", "object", "nullableArray"]) {
+          for (const count of bad) {
+            const e = fresh(), before = snapshot(e);
+            if (name === "nullableArray") {
+              check(e[name](count) === 0n && e.thrown.value === 1n, "managed failure changed");
+            } else {
+              let trapped = false;
+              try { e[name](count, 123n); } catch (error) {
+                if (!(error instanceof WebAssembly.RuntimeError)) throw error;
+                trapped = true;
+              }
+              check(trapped, name + " returned a pointer for an invalid count");
+            }
+            check(e.heap.value === 0n, "invalid count advanced heap");
+            check(snapshot(e) === before, "invalid count changed memory/header");
+          }
+          for (const count of [0n, 1n, 3n]) {
+            const e = fresh(), ptr = e[name](count, 123n);
+            check(ptr === 48n && e.heap.value === 48n + count * 8n, "valid allocation changed");
+            check(read(e, ptr, -8) === count, "header count changed");
+            check(read(e, ptr, -16) === (name === "object" ? 123n : -9001n), "header type changed");
+            check(e.thrown.value === 0n, "valid allocation reported failure");
+            if (name === "nullableArray" && count !== 0n) {
+              check(read(e, ptr, 0) === -0x8000000000000000n, "nullable fill changed");
+            }
+          }
+        }
+        console.log("ok");
+        """
+        if let run = try runUnderNode(context.module.encode(), script: script) {
+            #expect(run.status == 0, "\(run.stderr)")
+            #expect(run.stdout == "ok\n")
+        }
+    }
+
+    @Test
     func arrayIsEmptyHelperProducesI64Result() throws {
         guard nodePath() != nil else { return }
         let arena = KIRArena()

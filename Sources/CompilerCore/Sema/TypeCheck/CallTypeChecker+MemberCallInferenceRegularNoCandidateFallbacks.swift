@@ -577,7 +577,10 @@ extension CallTypeChecker {
            owner.kind == .object
         {
             let nestedOwnerFQName = owner.fqName + [request.calleeName]
-            var nestedOwnerSymbols = request.sema.symbols.lookupAll(fqName: nestedOwnerFQName).filter { candidate in
+            let nestedOwnerSymbols = lookupQualifiedOrUniqueNestedClassifierCandidates(
+                qualifiedName: nestedOwnerFQName, shortName: request.calleeName,
+                symbols: request.sema.symbols
+            ) { candidate in
                 guard request.sema.symbols.parentSymbol(for: candidate) == ownerSymbol,
                       let symbol = request.sema.symbols.symbol(candidate)
                 else {
@@ -588,24 +591,6 @@ extension CallTypeChecker {
                     return true
                 default:
                     return false
-                }
-            }
-            if nestedOwnerSymbols.isEmpty {
-                let shortNameNestedOwners = request.sema.symbols.lookupByShortName(request.calleeName).filter { candidate in
-                    guard request.sema.symbols.parentSymbol(for: candidate) == ownerSymbol,
-                          let symbol = request.sema.symbols.symbol(candidate)
-                    else {
-                        return false
-                    }
-                    switch symbol.kind {
-                    case .enumClass, .object, .annotationClass:
-                        return true
-                    default:
-                        return false
-                    }
-                }
-                if shortNameNestedOwners.count == 1 {
-                    nestedOwnerSymbols = shortNameNestedOwners
                 }
             }
             if let nestedOwner = nestedOwnerSymbols.first,

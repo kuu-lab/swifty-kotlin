@@ -38,31 +38,28 @@ public inline fun <T> List<T>.find(predicate: (T) -> Boolean): T? {
 }
 
 public inline fun <T> List<T>.last(predicate: (T) -> Boolean): T {
-    var i = size - 1
-    while (i >= 0) {
-        val element = this[i]
+    val elements = listIterator(size)
+    while (elements.hasPrevious()) {
+        val element = elements.previous()
         if (predicate(element)) return element
-        i--
     }
     throw NoSuchElementException("List contains no element matching the predicate.")
 }
 
-public fun <T> List<T>.lastOrNull(predicate: (T) -> Boolean): T? {
-    var i = size - 1
-    while (i >= 0) {
-        val element = this[i]
+public inline fun <T> List<T>.lastOrNull(predicate: (T) -> Boolean): T? {
+    val elements = listIterator(size)
+    while (elements.hasPrevious()) {
+        val element = elements.previous()
         if (predicate(element)) return element
-        i--
     }
     return null
 }
 
-public fun <T> List<T>.findLast(predicate: (T) -> Boolean): T? {
-    var i = size - 1
-    while (i >= 0) {
-        val element = this[i]
+public inline fun <T> List<T>.findLast(predicate: (T) -> Boolean): T? {
+    val elements = listIterator(size)
+    while (elements.hasPrevious()) {
+        val element = elements.previous()
         if (predicate(element)) return element
-        i--
     }
     return null
 }
@@ -97,11 +94,10 @@ public inline fun <T> List<T>.indexOfFirst(predicate: (T) -> Boolean): Int {
     return -1
 }
 
-public fun <T> List<T>.indexOfLast(predicate: (T) -> Boolean): Int {
-    var i = size - 1
-    while (i >= 0) {
-        if (predicate(this[i])) return i
-        i--
+public inline fun <T> List<T>.indexOfLast(predicate: (T) -> Boolean): Int {
+    val elements = listIterator(size)
+    while (elements.hasPrevious()) {
+        if (predicate(elements.previous())) return elements.nextIndex()
     }
     return -1
 }

@@ -24,6 +24,41 @@ extension DeflateDecoderContractTests {
         try Self.checkInflate(compressed, expected: history + history.prefix(258))
     }
 
+    @Test
+    func repeatedBackReferencesExpandOneMiB() throws {
+        // Raw DEFLATE of 524288 repetitions of "AB", independently checked
+        // against zlib. Keep the compressed fixture small and deterministic.
+        let prefix: [UInt8] = [
+            0xED, 0xC2, 0x31, 0x0D, 0, 0, 0, 0x02, 0xA0,
+            0x6C, 0xDA, 0x3F, 0x94, 0x21, 0x7C, 0x19, 0xA4, 0x01,
+        ]
+        let compressed = prefix + Array(repeating: UInt8(0), count: 1015) + [0xB8, 0x0C]
+        let expected = Array(String(repeating: "AB", count: 524_288).utf8)
+        try Self.checkInflate(compressed, expected: expected)
+    }
+
+    @Test
+    func overlapCopyBoundsWithOmittedHistory() {
+        let history = (0 ..< 32_768).map { UInt8(truncatingIfNeeded: ($0 * 23) ^ ($0 >> 3)) }
+        let output = [UInt8](repeating: 0xEE, count: 128) + history
+        let limit = output.count + 258
+        #expect(LeanParser.klibOverlapCopy(length: 258, distance: 32_768, outputLimit: limit, output: output)
+            == .success(Array(history.prefix(258))))
+        #expect(LeanParser.klibOverlapCopy(length: 5, distance: 2, outputLimit: output.count + 5, output: output)
+            == .success([history[history.count - 2], history[history.count - 1],
+                         history[history.count - 2], history[history.count - 1], history[history.count - 2]]))
+        #expect(LeanParser.klibOverlapCopy(length: 258, distance: 32_768, outputLimit: limit - 1, output: output)
+            == .outputLimitExceeded)
+        #expect(LeanParser.klibOverlapCopy(length: 1, distance: output.count + 1, outputLimit: 0, output: output)
+            == .distanceExceedsOutput)
+        #expect(LeanParser.klibOverlapCopy(length: 1, distance: 0, outputLimit: 0, output: output)
+            == .distanceExceedsOutput)
+        #expect(LeanParser.klibOverlapCopy(length: 1, distance: 32_769, outputLimit: limit, output: output)
+            == .distanceExceedsOutput)
+        #expect(LeanParser.klibOverlapCopy(length: 1, distance: 2, outputLimit: 0, output: output)
+            == .outputLimitExceeded)
+    }
+
     @Test(arguments: [
         ([0x1B, 0x03] as [UInt8], 0, KlibFormatError.corruptDeflateStream("invalid length symbol 286")),
         ([0x1B, 0x07], 0, .corruptDeflateStream("invalid length symbol 287")),

@@ -101,14 +101,20 @@ declare -a CASES=()
 if [[ -f "$TARGET" ]]; then
   CASES=("$TARGET")
 else
-  # Reject partial directory listings; process substitution hides producer
-  # failures even when the discovered prefix contains runnable cases.
-  if ! case_list="$(find "$TARGET" -type f -name '*.kt' | LC_ALL=C sort)"; then
+  # Preserve literal path records, including embedded newlines. The empty
+  # NUL record is emitted only after the complete pipe succeeds; no path can
+  # be empty. A partial find/sort result or interrupted read must not run.
+  discovery_complete=0
+  while IFS= read -r -d '' file; do
+    if [[ -z "$file" ]]; then
+      discovery_complete=1
+      break
+    fi
+    CASES+=("$file")
+  done < <(find "$TARGET" -type f -name '*.kt' -print0 | LC_ALL=C sort -z && printf '\0')
+  if [[ $discovery_complete -ne 1 ]]; then
     echo "Failed to discover .kt cases: $TARGET" >&2
     exit 1
-  fi
-  if [[ -n "$case_list" ]]; then
-    while IFS= read -r file; do CASES+=("$file"); done <<< "$case_list"
   fi
 fi
 if [[ ${#CASES[@]} -eq 0 ]]; then echo "No .kt files found: $TARGET" >&2; exit 1; fi
@@ -368,13 +374,61 @@ esac
 TEMP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/kswiftk-diff.XXXXXX")"
 trap 'rm -rf "$TEMP_DIR"' EXIT
 
+# OpenJDK selects source-file mode for an existing case-insensitive .java path once it
+# has reached a non-option class argument. Do not execute that path
+# instead of the class in the selected archive.
+main_class_selects_source_file() {
+  [[ "$1" != -* && "$1" != @* && "$1" == *.[jJ][aA][vV][aA] && -e "$1" ]]
+}
+
+manifest_member_unique() {
+  local matches
+  # Java can recognize differently cased manifest members as the same
+  # identity. The fixed ASCII bracket pattern matches only that path.
+  if ! matches="$(UNZIP= UNZIPOPT= ZIPINFO= ZIPINFOOPT= unzip -Z1 "$1" \
+      '[Mm][Ee][Tt][Aa]-[Ii][Nn][Ff]/[Mm][Aa][Nn][Ii][Ff][Ee][Ss][Tt].[Mm][Ff]' 2>/dev/null)"; then
+    return 1
+  fi
+  [[ "$matches" == META-INF/MANIFEST.MF ]]
+}
+
 main_class() {
+  # Only the main manifest section names the application launcher. Keep
+  # consuming later sections so CRC/read errors still reach pipefail.
   unzip -p "$1" META-INF/MANIFEST.MF 2>/dev/null | tr -d '\r' | awk '
-    /^Main-Class: / { value = substr($0, 13); reading = 1; next }
+    past_main { next }
+    /^$/ { reading = 0; past_main = 1; next }
+    /^[Mm][Aa][Ii][Nn]-[Cc][Ll][Aa][Ss][Ss]: / { main_count++ }
+    /^Main-Class: / { value = substr($0, 13); reading = 1; found = 1; next }
     reading && /^ / { value = value substr($0, 2); next }
-    reading { print value; reading = 0 }
-    END { if (reading) print value }
-  ' | head -n 1
+    reading { reading = 0 }
+    END {
+      # Attribute names are case-insensitive and must be unique in the
+      # main section. Defer output until the complete stream is consumed.
+      if (main_count > 1) exit 1
+      if (found) print value
+    }
+  '
+}
+
+# Each ordinary produced JAR must contain its own declared launcher.
+# The Java classpath would otherwise find a matching name in the runtime,
+# or return a startup status that can look like the expected guest exit.
+jar_main_entry() {
+  local entry="${2//.//}.class" matches
+  # Info-ZIP matches archive member patterns, not just literal names.
+  # Escape every wildcard and a leading dash before passing it to unzip.
+  entry="${entry//\\/\\\\}"
+  entry="${entry//\[/\\[}"
+  entry="${entry//\*/\\*}"
+  entry="${entry//\?/\\?}"
+  [[ "$entry" != -* ]] || entry="\\$entry"
+  if ! matches="$(UNZIP= UNZIPOPT= ZIPINFO= ZIPINFOOPT= unzip -Z1 "$1" "$entry" 2>/dev/null)"; then
+    return 1
+  fi
+  # The producer emits a unique member; reject a missing or ambiguous one.
+  [[ -n "$matches" && "$matches" != *$'\n'* ]] &&
+    UNZIP= UNZIPOPT= ZIPINFO= ZIPINFOOPT= unzip -tqq "$1" "$entry" >/dev/null 2>&1
 }
 
 official_jvm_runtime() {
@@ -404,6 +458,11 @@ only_jvm_launcher_notes() {
     return 1
   fi
   stderr="${stderr%.}"
+  # Shell command substitution cannot preserve NUL bytes. Do not classify
+  # a lossy capture as empty or only launcher notes.
+  if ! cmp -s "$1" <(printf '%s' "$stderr"); then
+    return 1
+  fi
   for name in JDK_JAVA_OPTIONS JAVA_TOOL_OPTIONS _JAVA_OPTIONS JDK_AOT_VM_OPTIONS; do
     if [[ ${!name+x} ]]; then
       prefix=""
@@ -479,6 +538,12 @@ run_jvm_official_runtime_parity() {
     return 1
   fi
   official="$(official_jvm_runtime "$file")" || return 1
+  # Each official JAR path shares the same home; a second delimiter
+  # therefore means a literal path would be split into other classpath entries.
+  if [[ "$official" == *:*:* ]]; then
+    echo "FAIL $file (ambiguous official JVM runtime classpath)"
+    return 1
+  fi
   # Historical stdlib-only probes deliberately omit kotlin-reflect at both
   # compilation and execution and use stock kotlinc without context flags.
   if [[ "$profile" == official-class-with-stdlib || "$profile" == official-class-stdlib-runtime ]]; then
@@ -710,9 +775,27 @@ run_jvm_runtime_parity() {
   local official candidate reference pairing artifact runtime tag
   case "$mode" in class|jar) ;; *) echo "FAIL $file (invalid JVM runtime parity emit mode: $mode)"; return 1 ;; esac
   official="$(official_jvm_runtime "$file" libexec)" || return 1
+  # Each official JAR path shares the same home; a second delimiter
+  # therefore means a literal path would be split into other classpath entries.
+  if [[ "$official" == *:*:* ]]; then
+    echo "FAIL $file (ambiguous official JVM runtime classpath)"
+    return 1
+  fi
   reference="$dir/reference.jar"
+  # The four-way contract requires an independent own runtime, not another
+  # path name for either selected official runtime file.
+  if [[ "$JVM_STDLIB" -ef "${official%%:*}" || "$JVM_STDLIB" -ef "${official#*:}" ]]; then
+    echo "FAIL $file (JVM four-way parity requires distinct own and official runtimes)"
+    return 1
+  fi
   # The opt-in suites are single default-package sources with a single main,
   # exactly the source layout of the Swift parity harness.
+  # Java would split a literal colon in the named own runtime into
+  # unrelated classpath entries, regardless of the actual file contents.
+  if [[ "$JVM_STDLIB" == *:* ]]; then
+    echo "FAIL $file (ambiguous JVM four-way own runtime classpath)"
+    return 1
+  fi
   cp "$file" "$dir/hello.kt" || return 1
   run_with_timeout "$COMPILE_TIMEOUT" "$KOTLINC" "$dir/hello.kt" -cp "$official" -d "$reference" \
       >"$dir/reference-compile.out" 2>"$dir/reference-compile.err" || {
@@ -836,6 +919,14 @@ run_case() {
     fi
     return $?
   fi
+  # Ordinary cases always execute the Java reference JAR via -cp, even
+  # when the candidate is Native or Wasm. A literal colon splits that
+  # generated path into unrelated classpath entries. Compile-fail cases
+  # never launch either program.
+  if [[ "$file" != */compile_fail/*.kt && "$dir" == *:* ]]; then
+    echo "FAIL $file (ordinary JVM classpath output path contains a colon)"
+    return 1
+  fi
   [[ -z "$KOTLINC_CLASSPATH" ]] || classpath_args=(-classpath "$KOTLINC_CLASSPATH")
 
   local reference_cached=0 oracle_key=""
@@ -897,11 +988,24 @@ run_case() {
 
   if [[ $reference_cached -eq 0 && $ref_compile -eq 0 ]]; then
     local ref_main
-    if ! ref_main="$(main_class "$ref_jar")"; then
+    if ! manifest_member_unique "$ref_jar" || ! ref_main="$(main_class "$ref_jar")"; then
       echo "FAIL $file (could not read kotlinc jar manifest)"
       return 1
     fi
+    if main_class_selects_source_file "$ref_main"; then
+      echo "FAIL $file (kotlinc jar Main-Class selects an existing Java source-file path)"
+      return 1
+    fi
     if [[ -z "$ref_main" ]]; then echo "FAIL $file (kotlinc jar has no Main-Class)"; return 1; fi
+    # A Java launcher option or @argument-file is not a class invocation.
+    if [[ "$ref_main" == -* || "$ref_main" == @* ]]; then
+      echo "FAIL $file (kotlinc jar Main-Class is a Java launcher option or argument file)"
+      return 1
+    fi
+    if ! jar_main_entry "$ref_jar" "$ref_main"; then
+      echo "FAIL $file (kotlinc jar lacks one readable Main-Class entry)"
+      return 1
+    fi
     if {
       run_with_timeout "$RUN_TIMEOUT" "$JAVA_BIN" -cp "$ref_jar${KOTLINC_CLASSPATH:+:$KOTLINC_CLASSPATH}" "$ref_main" || ref_run=$?
     } >"$dir/reference.stdout" 2>"$dir/reference.err"; then
@@ -944,12 +1048,23 @@ run_case() {
         >"$dir/candidate-compile.out" 2>"$dir/candidate-compile.err" || candidate_compile=$?
       if [[ $candidate_compile -eq 0 ]]; then
         local candidate_main
-        if ! candidate_main="$(main_class "$candidate_out")"; then
+        if ! manifest_member_unique "$candidate_out" || ! candidate_main="$(main_class "$candidate_out")"; then
           echo "FAIL $file (could not read candidate JVM jar manifest)"
           return 1
         fi
+        if [[ "$candidate_main" == -* || "$candidate_main" == @* ]]; then
+          echo "FAIL $file (candidate JVM jar Main-Class is a Java launcher option or argument file)"
+          return 1
+        fi
         if [[ -z "$candidate_main" ]]; then candidate_compile=1; echo "Candidate JVM jar has no Main-Class" >"$dir/candidate.err"
+        elif ! jar_main_entry "$candidate_out" "$candidate_main"; then
+          echo "FAIL $file (candidate JVM jar lacks one readable Main-Class entry)"
+          return 1
         else
+          if main_class_selects_source_file "$candidate_main"; then
+            echo "FAIL $file (candidate JVM jar Main-Class selects an existing Java source-file path)"
+            return 1
+          fi
           if { run_with_timeout "$RUN_TIMEOUT" "$JAVA_BIN" -Xverify:all -cp "$candidate_out:$JVM_STDLIB" "$candidate_main" || candidate_run=$?; } \
             >"$dir/candidate.stdout" 2>"$dir/candidate.err"; then
             :

@@ -285,6 +285,8 @@ extension WasmCodegenTests {
         check("isEmpty", receiver: list, helper: "__kk_list_is_empty")
         check("indexOf", receiver: array, argumentCount: 2, result: types.intType, helper: nil)
         check("indexOf", receiver: list, argumentCount: 2, result: types.intType, helper: "__kk_list_index_of")
+        check("sum", receiver: receiver(["kotlin", "ULongArray"]), result: types.ulongType,
+              helper: "__kk_wasm_prim_array_sum_long")
         check("lastIndexOf", receiver: array, argumentCount: 2, result: types.intType, helper: nil)
         check("lastIndexOf", receiver: list, argumentCount: 2, result: types.intType, helper: "__kk_list_last_index_of")
         check("contains", receiver: array, argumentCount: 2, helper: nil)

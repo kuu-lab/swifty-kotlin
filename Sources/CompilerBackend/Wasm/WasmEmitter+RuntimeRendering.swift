@@ -18,22 +18,8 @@ extension WasmRuntimeHelpers {
         _ code: inout WasmCode,
         ctx: WasmModuleContext
     ) {
-        let closedGlobal = ctx.module.addGlobal(
-            initialValue: 0, name: consoleClosedGlobalName(fd: 1)
-        )
-        code.globalGet(closedGlobal)
-        code.i64Truthy()
-        code.openIf()
-        code.i64Const(0)
-        code.op(WasmOpcode.return)
-        code.end()
-        code.i32Const(Int32(L.iovecAddress))
-        code.i32Const(Int32(L.newlineAddress))
-        code.i32Store()
-        code.i32Const(Int32(L.iovecAddress + 4))
-        code.i32Const(1)
-        code.i32Store()
-        emitFDWrite(&code, ctx: ctx)
+        emitConsoleClosedGuard(&code, ctx: ctx, fd: 1)
+        emitNewlineWrite(&code, ctx: ctx, fd: 1)
         code.i64Const(0)
     }
 
@@ -187,18 +173,42 @@ extension WasmRuntimeHelpers {
         ))
         code.localSet(e)
         if isMap {
+            code.globalGet(ctx.thrownGlobal)
+            code.i64Truthy()
+            code.openIf()
+            code.i64Const(0)
+            code.op(WasmOpcode.return)
+            code.end()
             code.localGet(res)
             code.localGet(e)
             emitHelperCall(&code, ctx: ctx, "__kk_pair_first", 1)
             code.i64Const(1)
             emitHelperCall(&code, ctx: ctx, "kk_any_to_string", 2)
+            code.globalGet(ctx.thrownGlobal)
+            code.i64Truthy()
+            code.openIf()
+            code.i64Const(0)
+            code.op(WasmOpcode.return)
+            code.end()
             emitHelperCall(&code, ctx: ctx, "__kk_string_concat_flat", 2)
             emitLiteralString(&code, ctx: ctx, "=")
             emitHelperCall(&code, ctx: ctx, "__kk_string_concat_flat", 2)
             code.localGet(e)
             emitHelperCall(&code, ctx: ctx, "__kk_pair_second", 1)
+            code.globalGet(ctx.thrownGlobal)
+            code.i64Truthy()
+            code.openIf()
+            code.i64Const(0)
+            code.op(WasmOpcode.return)
+            code.end()
             code.i64Const(1)
             emitHelperCall(&code, ctx: ctx, "kk_any_to_string", 2)
+            code.globalGet(ctx.thrownGlobal)
+            code.i64Truthy()
+            code.openIf()
+            code.i64Const(0)
+            code.op(WasmOpcode.return)
+            code.end()
             emitHelperCall(&code, ctx: ctx, "__kk_string_concat_flat", 2)
             code.localSet(res)
         } else {
@@ -351,13 +361,7 @@ extension WasmRuntimeHelpers {
         code.i64Const(L.nullSentinel)
         code.op(WasmOpcode.i64Eq)
         code.openIf()
-        code.localGet(2)
-        code.i64Const(4)
-        code.op(WasmOpcode.i64Eq)
-        code.localGet(2)
-        code.i64Const(5)
-        code.op(WasmOpcode.i64Eq)
-        code.op(WasmOpcode.i32Or)
+        code.equalsAny(2, [4, 5])
         code.openIf(result: .i64)
         code.localGet(1)
         code.i64Const(L.nullSentinel)
@@ -370,13 +374,7 @@ extension WasmRuntimeHelpers {
         code.op(WasmOpcode.return)
         code.end()
 
-        code.localGet(2)
-        code.i64Const(4)
-        code.op(WasmOpcode.i64Eq)
-        code.localGet(2)
-        code.i64Const(5)
-        code.op(WasmOpcode.i64Eq)
-        code.op(WasmOpcode.i32Or)
+        code.equalsAny(2, [4, 5])
         code.localGet(1)
         code.i64Const(L.nullSentinel)
         code.op(WasmOpcode.i64Eq)
@@ -391,13 +389,7 @@ extension WasmRuntimeHelpers {
             emitRejectNonFloatingBox(&code, ctx: ctx, valueLocal: local, negate: negate)
         }
 
-        code.localGet(2)
-        code.i64Const(2)
-        code.op(WasmOpcode.i64Eq)
-        code.localGet(2)
-        code.i64Const(4)
-        code.op(WasmOpcode.i64Eq)
-        code.op(WasmOpcode.i32Or)
+        code.equalsAny(2, [2, 4])
         code.openIf()
         emitFloatingBoxBitPattern(&code, ctx: ctx, valueLocal: 0)
         code.op(WasmOpcode.f64ReinterpretI64)
@@ -502,24 +494,49 @@ extension WasmRuntimeHelpers {
         code.i64ExtendFromComparison()
     }
 
-    static func emitPairToStringBody(
+    private static func emitPairLikeToStringBody(
         _ code: inout WasmCode,
-        ctx: WasmModuleContext) {
-        emitLiteralString(&code, ctx: ctx, "(")
+        ctx: WasmModuleContext,
+        opening: String,
+        separator: String,
+        firstTag: Int64,
+        checkFirst: Bool
+    ) {
+        emitLiteralString(&code, ctx: ctx, opening)
         code.localGet(0)
         emitHelperCall(&code, ctx: ctx, "__kk_pair_first", 1)
-        code.i64Const(1)
+        code.i64Const(firstTag)
         emitHelperCall(&code, ctx: ctx, "kk_any_to_string", 2)
+        if checkFirst {
+            code.globalGet(ctx.thrownGlobal)
+            code.i64Truthy()
+            code.openIf()
+            code.i64Const(0)
+            code.op(WasmOpcode.return)
+            code.end()
+        }
         emitHelperCall(&code, ctx: ctx, "__kk_string_concat_flat", 2)
-        emitLiteralString(&code, ctx: ctx, ", ")
+        emitLiteralString(&code, ctx: ctx, separator)
         emitHelperCall(&code, ctx: ctx, "__kk_string_concat_flat", 2)
         code.localGet(0)
         emitHelperCall(&code, ctx: ctx, "__kk_pair_second", 1)
         code.i64Const(1)
         emitHelperCall(&code, ctx: ctx, "kk_any_to_string", 2)
+        code.globalGet(ctx.thrownGlobal)
+        code.i64Truthy()
+        code.openIf()
+        code.i64Const(0)
+        code.op(WasmOpcode.return)
+        code.end()
         emitHelperCall(&code, ctx: ctx, "__kk_string_concat_flat", 2)
         emitLiteralString(&code, ctx: ctx, ")")
         emitHelperCall(&code, ctx: ctx, "__kk_string_concat_flat", 2)
+    }
+
+    static func emitPairToStringBody(
+        _ code: inout WasmCode,
+        ctx: WasmModuleContext) {
+        emitPairLikeToStringBody(&code, ctx: ctx, opening: "(", separator: ", ", firstTag: 1, checkFirst: true)
     }
 
     static func emitEntryToStringBody(
@@ -619,21 +636,7 @@ extension WasmRuntimeHelpers {
     static func emitIndexedValueToStringBody(
         _ code: inout WasmCode,
         ctx: WasmModuleContext) {
-        emitLiteralString(&code, ctx: ctx, "IndexedValue(index=")
-        code.localGet(0)
-        emitHelperCall(&code, ctx: ctx, "__kk_pair_first", 1)
-        code.i64Const(1)
-        emitHelperCall(&code, ctx: ctx, "kk_any_to_string", 2)
-        emitHelperCall(&code, ctx: ctx, "__kk_string_concat_flat", 2)
-        emitLiteralString(&code, ctx: ctx, ", value=")
-        emitHelperCall(&code, ctx: ctx, "__kk_string_concat_flat", 2)
-        code.localGet(0)
-        emitHelperCall(&code, ctx: ctx, "__kk_pair_second", 1)
-        code.i64Const(1)
-        emitHelperCall(&code, ctx: ctx, "kk_any_to_string", 2)
-        emitHelperCall(&code, ctx: ctx, "__kk_string_concat_flat", 2)
-        emitLiteralString(&code, ctx: ctx, ")")
-        emitHelperCall(&code, ctx: ctx, "__kk_string_concat_flat", 2)
+        emitPairLikeToStringBody(&code, ctx: ctx, opening: "IndexedValue(index=", separator: ", value=", firstTag: 14, checkFirst: false)
     }
 
     static func emitArrayIdentityToStringBody(

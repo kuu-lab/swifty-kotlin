@@ -37,9 +37,17 @@ extension JVMFunctionBuilder {
         return try jdkCall(enumOwner, name, [], name == "name" ? .string : .int, receiver: receiver)
     }
 
+    func loadStatic(_ field: JVMField) throws -> JVMValue {
+        let result = try value(field.type)
+        instructions.append(.getStatic(field, result))
+        return result
+    }
+    func loadUnit() throws -> JVMValue {
+        try loadStatic(JVMField(owner: "kotlin/Unit", name: "INSTANCE",
+                                type: .reference("kotlin/Unit", nullable: false), access: 0x19))
+    }
     func singleton(_ plan: JVMClassPlan) throws -> JVMValue {
-        let field = program.singletonField(plan), value = try value(field.type)
-        instructions.append(.getStatic(field, value)); return value
+        try loadStatic(program.singletonField(plan))
     }
     func primitiveCompanionValue(for ownerSymbol: SymbolID) throws -> JVMValue? {
         guard let owner = program.sema.symbols.symbol(ownerSymbol) else { return nil }
@@ -49,9 +57,8 @@ extension JVMFunctionBuilder {
         case ["kotlin", "Double"]: objectOwner = "kotlin/jvm/internal/DoubleCompanionObject"
         default: return nil
         }
-        let type = JVMValueType.reference(objectOwner, nullable: false), result = try value(type)
-        instructions.append(.getStatic(JVMField(owner: objectOwner, name: "INSTANCE", type: type, access: 0x19), result))
-        return result
+        let type = JVMValueType.reference(objectOwner, nullable: false)
+        return try loadStatic(JVMField(owner: objectOwner, name: "INSTANCE", type: type, access: 0x19))
     }
 
     func importedCompanionValue(for ownerSymbol: SymbolID) throws -> JVMValue? {
@@ -62,9 +69,8 @@ extension JVMFunctionBuilder {
         let owner = try program.className(ownerSymbol), companionName = try program.className(companion)
         guard let imported = context.jvmImports?.classes[owner],
               let field = imported.fields.first(where: { $0.name == fieldName && $0.isPublic && $0.isStatic && $0.descriptor == "L\(companionName);" }) else { return nil }
-        let type = JVMValueType.reference(companionName, nullable: false), result = try value(type)
-        instructions.append(.getStatic(JVMField(owner: owner, name: field.name, type: type, access: field.access), result))
-        return result
+        let type = JVMValueType.reference(companionName, nullable: false)
+        return try loadStatic(JVMField(owner: owner, name: field.name, type: type, access: field.access))
     }
     func importedSingleton(_ name: String) throws -> JVMValue? {
         guard let imports = context.jvmImports, let info = imports.classes[name] else { return nil }
@@ -80,18 +86,15 @@ extension JVMFunctionBuilder {
             fieldName = "INSTANCE"
         }
         guard let field = fieldOwner.fields.first(where: { $0.name == fieldName && $0.isPublic && $0.isStatic && $0.descriptor == descriptor }) else { return nil }
-        let type = JVMValueType.reference(name, nullable: false), result = try value(type)
-        instructions.append(.getStatic(JVMField(owner: fieldOwner.name, name: field.name, type: type, access: field.access), result))
-        return result
+        let type = JVMValueType.reference(name, nullable: false)
+        return try loadStatic(JVMField(owner: fieldOwner.name, name: field.name, type: type, access: field.access))
     }
     func nominalValue(_ id: ExprID) throws -> JVMValue? {
         if let scalar = try scalarConstant(id) { return scalar }
         guard let symbol = program.sema.bindings.identifierSymbol(for: id) else { return nil }
         if let unitClassSymbol = program.sema.types.unitClassSymbol, symbol == unitClassSymbol {
             program.functionArities.insert(0)
-            let type: JVMValueType = .reference("kotlin/Unit", nullable: false), result = try value(type)
-            instructions.append(.getStatic(JVMField(owner: "kotlin/Unit", name: "INSTANCE", type: type, access: 0x19), result))
-            return result
+            return try loadUnit()
         }
         if let entry = program.sema.symbols.symbol(symbol) {
             let fqName = entry.fqName
@@ -120,15 +123,15 @@ extension JVMFunctionBuilder {
             } else if entry.kind == .field && fqName.count == 4 && fqName.starts(with: knownNames.kotlinTimeDurationUnitFQName) {
                 field = JVMField(owner: "kotlin/time/DurationUnit", name: context.interner.resolve(fqName[3]), type: .reference("kotlin/time/DurationUnit", nullable: false), access: 0x4019)
             } else { field = nil }
-            if let field { let result = try value(field.type); instructions.append(.getStatic(field, result)); return result }
+            if let field { return try loadStatic(field) }
         }
         if program.sema.symbols.symbol(symbol)?.fqName == KnownCompilerNames(interner: context.interner).kotlinPropertiesDelegatesFQName {
             let field = JVMField(owner: "kotlin/properties/Delegates", name: "INSTANCE", type: .reference("kotlin/properties/Delegates", nullable: false), access: 0x19)
-            let result = try value(field.type); instructions.append(.getStatic(field, result)); return result
+            return try loadStatic(field)
         }
         if let entry = program.sema.symbols.symbol(symbol), entry.kind == .field, let parent = program.sema.symbols.parentSymbol(for: symbol), (try? program.className(parent)) == "kotlin/LazyThreadSafetyMode" {
             let field = JVMField(owner: "kotlin/LazyThreadSafetyMode", name: context.interner.resolve(entry.name), type: .reference("kotlin/LazyThreadSafetyMode", nullable: false), access: 0x4019)
-            let result = try value(field.type); instructions.append(.getStatic(field, result)); return result
+            return try loadStatic(field)
         }
         if let plan = program.classes[symbol], plan.isObject { return try singleton(plan) }
         if let companion = program.sema.symbols.companionObjectSymbol(for: symbol), let plan = program.classes[companion], plan.isObject { return try singleton(plan) }
@@ -141,15 +144,13 @@ extension JVMFunctionBuilder {
            let singleton = imported.fields.first(where: {
                $0.name == "INSTANCE" && $0.isPublic && $0.isStatic && $0.descriptor == "L\(owner);"
            }) {
-            let type = JVMValueType.reference(owner, nullable: false), result = try value(type)
-            instructions.append(.getStatic(JVMField(owner: owner, name: singleton.name, type: type, access: singleton.access), result))
-            return result
+            let type = JVMValueType.reference(owner, nullable: false)
+            return try loadStatic(JVMField(owner: owner, name: singleton.name, type: type, access: singleton.access))
         }
         if let entry = program.sema.symbols.symbol(symbol), entry.kind == .field,
            let parent = program.sema.symbols.parentSymbol(for: symbol), let plan = program.classes[parent], plan.isEnum,
            plan.declaration!.enumEntries.contains(where: { $0.name == entry.name }) {
-            let field = program.enumField(plan, name: context.interner.resolve(entry.name)), result = try value(field.type)
-            instructions.append(.getStatic(field, result)); return result
+            return try loadStatic(program.enumField(plan, name: context.interner.resolve(entry.name)))
         }
         if let entry = program.sema.symbols.symbol(symbol), entry.kind == .field,
            let parent = program.sema.symbols.parentSymbol(for: symbol),
@@ -157,7 +158,7 @@ extension JVMFunctionBuilder {
            let owner = try? program.className(parent),
            let imported = context.jvmImports?.classes[owner], imported.flags & 0x4000 != 0 {
             let field = JVMField(owner: owner, name: context.interner.resolve(entry.name), type: .reference(owner, nullable: false), access: 0x4019)
-            let result = try value(field.type); instructions.append(.getStatic(field, result)); return result
+            return try loadStatic(field)
         }
         return nil
     }

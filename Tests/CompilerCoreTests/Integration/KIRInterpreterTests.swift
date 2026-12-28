@@ -19,6 +19,7 @@ struct KIRInterpreterTests {
 
 
     private func analyzeGraphInstructions(
+        includeEntry: Bool = true,
         entryBody: (StringInterner) -> [KIRInstruction],
         otherFunctions: (StringInterner) -> [(name: String, body: [KIRInstruction])]
     ) -> String? {
@@ -43,7 +44,7 @@ struct KIRInterpreterTests {
             )
         }
         let entry = makeFunction(symbol: 1, name: "main", body: entryBody(interner))
-        _ = arena.appendDecl(.function(entry))
+        if includeEntry { _ = arena.appendDecl(.function(entry)) }
         for (offset, item) in otherFunctions(interner).enumerated() {
             let function = makeFunction(symbol: Int32(offset + 2), name: item.name, body: item.body)
             _ = arena.appendDecl(.function(function))
@@ -177,6 +178,41 @@ struct KIRInterpreterTests {
             }
         )
         #expect(reason == nil)
+    }
+
+    @Test
+    func graphAnalysisReturnsExactFailureReason() {
+        let reason = analyzeGraphInstructions(
+            entryBody: { interner in
+                [.call(
+                    callee: interner.intern("unsupported_external"),
+                    arguments: [],
+                    result: nil,
+                    canThrow: false
+                ), .returnUnit]
+            },
+            otherFunctions: { _ in [] }
+        )
+        #expect(reason == "call to unsupported_external in main")
+    }
+
+    @Test
+    func graphAnalysisReturnsExactUnavailableReasonWithoutEntry() {
+        let reason = analyzeGraphInstructions(
+            includeEntry: false,
+            entryBody: { _ in [.returnUnit] },
+            otherFunctions: { _ in [] }
+        )
+        #expect(reason == "Lean interpreter graph analysis unavailable: entry function is missing from graph")
+    }
+
+    @Test
+    func graphAnalysisReturnsExactUnavailableReasonAtInstructionLimit() {
+        let reason = analyzeGraphInstructions(
+            entryBody: { _ in Array(repeating: .nop, count: 65535) },
+            otherFunctions: { _ in [] }
+        )
+        #expect(reason == "Lean interpreter graph analysis unavailable: function exceeds graph instruction limit")
     }
 
     @Test

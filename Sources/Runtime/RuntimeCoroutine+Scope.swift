@@ -321,19 +321,9 @@ final class RuntimeCoroutineScope: @unchecked Sendable {
 }
 
 private func runtimeCoroutineIsThrowableResult(_ result: Int) -> Bool {
-    guard let pointer = UnsafeMutableRawPointer(bitPattern: result) else {
-        return false
-    }
-    // Only attempt the dynamic cast if the pointer is a known runtime object.
-    // Raw integer results (e.g. 3 from `async { 1 + 2 }`) are not valid
-    // object pointers and would crash swift_retain inside tryCast.
-    let isRegistered = runtimeStorage.withGCLock { state in
-        state.objectPointers.contains(UInt(bitPattern: pointer))
-    }
-    guard isRegistered else {
-        return false
-    }
-    return tryCast(pointer, to: RuntimeThrowableBox.self) != nil
+    // A raw integer result (e.g. 3 from async { 1 + 2 }) is not an
+    // object pointer. Resolve and retain only a registered object.
+    return resolveRuntimeHandle(result, as: RuntimeThrowableBox.self) != nil
 }
 
 func runtimeCoroutineIsCancellationResult(_ result: Int) -> Bool {

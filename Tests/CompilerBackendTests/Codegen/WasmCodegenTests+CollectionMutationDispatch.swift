@@ -288,6 +288,13 @@ extension WasmCodegenTests {
         let throwingClear = SymbolID(rawValue: 14)
         let addAt = SymbolID(rawValue: 15)
         let throwingAddAt = SymbolID(rawValue: 16)
+        let throwingEquals = SymbolID(rawValue: 17)
+        let laterEquals = SymbolID(rawValue: 18)
+        let distinctIterator = SymbolID(rawValue: 19)
+        let distinctHasNext = SymbolID(rawValue: 20)
+        let distinctNext = SymbolID(rawValue: 21)
+        let distinctIndex = SymbolID(rawValue: 30)
+        let distinctFirst = SymbolID(rawValue: 31)
         let printlnRaw = interner.intern("__kk_println_raw")
 
         func constant(_ kind: KIRExprKind, into body: inout [KIRInstruction]) -> KIRExprID {
@@ -330,6 +337,58 @@ extension WasmCodegenTests {
                 symbol: symbol, name: "customMutation\(symbol.rawValue)", params: parameters, body: body
             )))
         }
+
+        let eqParameters = [
+            KIRParameter(symbol: SymbolID(rawValue: 10), type: TypeID(rawValue: 0)),
+            KIRParameter(symbol: SymbolID(rawValue: 11), type: TypeID(rawValue: 0)),
+        ]
+        var firstEqualsBody: [KIRInstruction] = []
+        let eqReceiver = constant(.symbolRef(eqParameters[0].symbol), into: &firstEqualsBody)
+        let firstMessage = constant(.stringLiteral(interner.intern("set first equals")), into: &firstEqualsBody)
+        firstEqualsBody.append(println(printlnRaw, firstMessage))
+        firstEqualsBody.append(.rethrow(value: eqReceiver))
+        var laterEqualsBody: [KIRInstruction] = []
+        let eqArgument = constant(.symbolRef(eqParameters[1].symbol), into: &laterEqualsBody)
+        let laterMessage = constant(.stringLiteral(interner.intern("set later equals")), into: &laterEqualsBody)
+        laterEqualsBody.append(println(printlnRaw, laterMessage))
+        let laterMatch = call("kk_op_eq", [
+            eqArgument, constant(.intLiteral(77), into: &laterEqualsBody),
+        ], into: &laterEqualsBody)
+        laterEqualsBody.append(.returnValue(laterMatch))
+
+        let iteratorParameters = [eqParameters[0]]
+        var iteratorBody: [KIRInstruction] = []
+        let iteratorReceiver = constant(.symbolRef(iteratorParameters[0].symbol), into: &iteratorBody)
+        iteratorBody.append(.returnValue(iteratorReceiver))
+
+        var hasNextBody: [KIRInstruction] = []
+        let hasIndex = arena.appendExpr(.unit)
+        hasNextBody.append(.loadGlobal(result: hasIndex, symbol: distinctIndex))
+        let twoNext = constant(.intLiteral(2), into: &hasNextBody)
+        hasNextBody.append(.jumpIfEqual(lhs: hasIndex, rhs: twoNext, target: 200))
+        let yes = constant(.intLiteral(1), into: &hasNextBody)
+        hasNextBody.append(.returnValue(yes))
+        hasNextBody.append(.label(200))
+        let poisonText = constant(.stringLiteral(interner.intern("distinct poison hasNext")), into: &hasNextBody)
+        hasNextBody.append(println(printlnRaw, poisonText))
+        let poison = call("__kk_illegal_state_exception_new", [], into: &hasNextBody)
+        hasNextBody.append(.rethrow(value: poison))
+
+        var nextBody: [KIRInstruction] = []
+        let nextIndex = arena.appendExpr(.unit)
+        nextBody.append(.loadGlobal(result: nextIndex, symbol: distinctIndex))
+        let noNext = constant(.intLiteral(0), into: &nextBody)
+        nextBody.append(.jumpIfEqual(lhs: nextIndex, rhs: noNext, target: 201))
+        let secondNext = constant(.intLiteral(2), into: &nextBody)
+        nextBody.append(.storeGlobal(value: secondNext, symbol: distinctIndex))
+        let secondValue = constant(.intLiteral(77), into: &nextBody)
+        nextBody.append(.returnValue(secondValue))
+        nextBody.append(.label(201))
+        let firstNext = constant(.intLiteral(1), into: &nextBody)
+        nextBody.append(.storeGlobal(value: firstNext, symbol: distinctIndex))
+        let firstValue = arena.appendExpr(.unit)
+        nextBody.append(.loadGlobal(result: firstValue, symbol: distinctFirst))
+        nextBody.append(.returnValue(firstValue))
 
         var body: [KIRInstruction] = []
         func install(_ interface: String, slot: Int64, implementation: SymbolID) -> KIRExprID {
@@ -375,6 +434,62 @@ extension WasmCodegenTests {
         body.append(println(printlnRaw, oldView))
         let replacementInParent = call("__kk_list_get", [list, zero], into: &body)
         body.append(println(printlnRaw, replacementInParent))
+
+        let firstEqualsObject = call("__kk_illegal_state_exception_new", [], into: &body)
+        let laterEqualsObject = call("kk_object_new", [
+            two, constant(.intLiteral(4242), into: &body),
+        ], into: &body)
+        let setElements = call("kk_array_new", [two], into: &body)
+        _ = call("kk_array_set", [setElements, zero, firstEqualsObject], into: &body)
+        _ = call("kk_array_set", [setElements, one, laterEqualsObject], into: &body)
+        let mutableSet = call("__kk_hash_set_of", [setElements, two], into: &body)
+        let setVersion = call("__kk_wasm_list_modcount", [mutableSet], into: &body)
+        // Register after construction so initial set deduplication cannot call these overrides.
+        _ = call("kk_object_register_equals_override", [
+            firstEqualsObject, constant(.symbolRef(throwingEquals), into: &body),
+        ], into: &body)
+        _ = call("kk_object_register_equals_override", [
+            laterEqualsObject, constant(.symbolRef(laterEquals), into: &body),
+        ], into: &body)
+        for (name, target) in [("__kk_mutable_set_add", Int64(88)), ("__kk_mutable_set_remove", Int64(77))] {
+            let exception = arena.appendExpr(.unit)
+            let result = call(name, [mutableSet, constant(.intLiteral(target), into: &body)],
+                              thrownResult: exception, into: &body)
+            emitInteger(call("kk_op_eq", [exception, firstEqualsObject], into: &body))
+            emitInteger(call("kk_op_eq", [result, zero], into: &body))
+            emitInteger(call("__kk_set_size", [mutableSet], into: &body))
+            emitInteger(call("kk_op_eq", [
+                call("__kk_wasm_list_modcount", [mutableSet], into: &body), setVersion,
+            ], into: &body))
+        }
+        // The distinct helper must not even probe the source iterator after its addition throws.
+        let distinctType = constant(.intLiteral(WasmRuntimeHelpers.stableNominalTypeID("test.DistinctIterable")), into: &body)
+        // Reserve both object body words used by interface-map and vtable pointers.
+        let distinctSource = call("kk_object_new", [two, distinctType], into: &body)
+        let iterableType = constant(.intLiteral(WasmRuntimeHelpers.stableNominalTypeID("kotlin.collections.Iterable")), into: &body)
+        _ = call("kk_object_register_itable_iface", [distinctSource, iterableType, zero], into: &body)
+        _ = call("kk_object_register_itable_method", [
+            distinctSource, zero, zero, constant(.symbolRef(distinctIterator), into: &body),
+        ], into: &body)
+        let iteratorType = constant(.intLiteral(WasmRuntimeHelpers.stableNominalTypeID("kotlin.collections.Iterator")), into: &body)
+        _ = call("kk_object_register_itable_iface", [distinctSource, iteratorType, one], into: &body)
+        for (slot, method) in [(Int64(0), distinctHasNext), (Int64(1), distinctNext)] {
+            _ = call("kk_object_register_itable_method", [
+                distinctSource, one, constant(.intLiteral(slot), into: &body),
+                constant(.symbolRef(method), into: &body),
+            ], into: &body)
+        }
+        body.append(.storeGlobal(value: zero, symbol: distinctIndex))
+        body.append(.storeGlobal(value: firstEqualsObject, symbol: distinctFirst))
+        let distinctThrown = arena.appendExpr(.unit)
+        let distinctResult = call("__kk_wasm_iterable_distinct", [distinctSource],
+                                  thrownResult: distinctThrown, into: &body)
+        emitInteger(call("kk_op_eq", [distinctThrown, firstEqualsObject], into: &body))
+        emitInteger(call("kk_op_eq", [distinctResult, zero], into: &body))
+        let observedIndex = arena.appendExpr(.unit)
+        body.append(.loadGlobal(result: observedIndex, symbol: distinctIndex))
+        emitInteger(observedIndex)
+
         let ordinaryMap = install("kotlin.collections.MutableMap", slot: 0, implementation: put)
         let ordinaryList = install("kotlin.collections.MutableList", slot: 2, implementation: add)
         let failingMap = install("kotlin.collections.MutableMap", slot: 0, implementation: throwingPut)
@@ -424,6 +539,25 @@ extension WasmCodegenTests {
 
         let unchangedElement = call("__kk_list_get", [readOnly, zero], into: &body)
         body.append(println(printlnRaw, unchangedElement))
+        // Storage ABI: a singleton map is frozen. Both direct storage
+        // mutations must return zero, set the raw thrown word to one, and
+        // preserve the original entry. Inspect the words, not a rendered exception.
+        let mapKeys = call("kk_array_new", [one], into: &body)
+        let mapValues = call("kk_array_new", [one], into: &body)
+        _ = call("kk_array_set", [mapKeys, zero, key], into: &body)
+        _ = call("kk_array_set", [mapValues, zero, value], into: &body)
+        let readOnlyMap = call("__kk_map_of", [mapKeys, mapValues, one], into: &body)
+        for (helper, arguments) in [
+            ("__kk_wasm_mutable_map_put_storage", [readOnlyMap, key, key]),
+            ("__kk_mutable_map_remove", [readOnlyMap, key]),
+        ] {
+            let exception = arena.appendExpr(.unit)
+            let result = call(helper, arguments, thrownResult: exception, into: &body)
+            emitInteger(result)
+            emitInteger(exception)
+            emitInteger(call("__kk_map_size", [readOnlyMap], into: &body))
+            body.append(println(printlnRaw, call("__kk_map_get", [readOnlyMap, key], into: &body)))
+        }
         body.append(.returnUnit)
 
         let declarations = [
@@ -440,6 +574,16 @@ extension WasmCodegenTests {
             implementation(throwingClear, arity: 1, result: "clear", throwsError: true),
             implementation(addAt, arity: 3, result: "custom indexed add", throwsError: false),
             implementation(throwingAddAt, arity: 3, result: "addAt", throwsError: true),
+            arena.appendDecl(.function(makeFunction(symbol: throwingEquals, name: "throwingSetEquals",
+                                                   params: eqParameters, body: firstEqualsBody))),
+            arena.appendDecl(.function(makeFunction(symbol: laterEquals, name: "laterSetEquals",
+                                                   params: eqParameters, body: laterEqualsBody))),
+            arena.appendDecl(.function(makeFunction(symbol: distinctIterator, name: "distinctIterator",
+                                                   params: iteratorParameters, body: iteratorBody))),
+            arena.appendDecl(.function(makeFunction(symbol: distinctHasNext, name: "distinctHasNext",
+                                                   params: iteratorParameters, body: hasNextBody))),
+            arena.appendDecl(.function(makeFunction(symbol: distinctNext, name: "distinctNext",
+                                                   params: iteratorParameters, body: nextBody))),
         ]
         let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: declarations)], arena: arena)
         let wasm = try emit(module, entry: main)
@@ -454,9 +598,13 @@ extension WasmCodegenTests {
         #expect(result.status == 0, "\(result.stderr)")
         #expect(result.stdout == [
             "value", "1", "value", "1", "value", "key", "key", "value",
+            "set first equals", "1", "1", "2", "1",
+            "set first equals", "1", "1", "2", "1",
+            "set first equals", "1", "1", "2",
             "custom put", "custom add", "custom old value", "custom removed value", "custom clear", "custom indexed add", "caught put", "caught add",
             "caught source set", "caught source removeAt", "caught source clear", "caught source addAt",
-            "caught out-of-bounds set", "caught read-only set", "value", "",
+            "caught out-of-bounds set", "caught read-only set", "value",
+            "0", "1", "1", "value", "0", "1", "1", "value", "",
         ].joined(separator: "\n"))
     }
 
@@ -465,6 +613,7 @@ extension WasmCodegenTests {
         guard nodePath() != nil else { return }
         let arena = KIRArena()
         let main = SymbolID(rawValue: 1)
+        let throwingEquals = SymbolID(rawValue: 2)
         let printlnRaw = interner.intern("__kk_println_raw")
         var body: [KIRInstruction] = []
         func integer(_ value: Int64) -> KIRExprID { arena.appendExpr(.intLiteral(value)) }
@@ -506,13 +655,43 @@ extension WasmCodegenTests {
         printInt(call("__kk_array_list_is_read_only", [array])) // unrelated storage
         let untouched = call("__kk_builder_list_freeze", [array])
         printInt(call("kk_op_eq", [untouched, array]))
+        let firstKey = call("__kk_illegal_state_exception_new", [])
+        let two = integer(2), three = integer(3)
+        let keys = call("kk_array_new", [three])
+        let values = call("kk_array_new", [three])
+        for (index, key, value) in [(zero, firstKey, integer(11)), (one, two, integer(22)), (two, three, integer(33))] {
+            _ = call("kk_array_set", [keys, index, key])
+            _ = call("kk_array_set", [values, index, value])
+        }
+        let map = call("__kk_hash_map_of", [keys, values, three])
+        _ = call("kk_object_register_equals_override", [firstKey, arena.appendExpr(.symbolRef(throwingEquals))])
+        for (name, arguments) in [
+            ("__kk_wasm_map_entry", [map, two]),
+            ("__kk_map_entries", [map]),
+            ("__kk_map_entries_checked", [map]),
+        ] {
+            let thrown = arena.appendExpr(.unit)
+            let result = call(name, arguments, thrown: thrown)
+            printInt(call("kk_op_eq", [thrown, firstKey]))
+            printInt(call("kk_op_eq", [result, zero]))
+            printInt(call("__kk_map_size", [map]))
+        }
         body.append(.returnUnit)
 
         let entry = arena.appendDecl(.function(makeFunction(symbol: main, name: "main", params: [], body: body)))
-        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: [entry])], arena: arena)
+        let receiver = KIRParameter(symbol: SymbolID(rawValue: 10), type: TypeID(rawValue: 0))
+        let argument = KIRParameter(symbol: SymbolID(rawValue: 11), type: TypeID(rawValue: 0))
+        let throwingDecl = arena.appendDecl(.function(makeFunction(
+            symbol: throwingEquals, name: "throwingMapEntryKeyEquals", params: [receiver, argument],
+            body: [
+                println(printlnRaw, arena.appendExpr(.stringLiteral(interner.intern("map entry key equals")))),
+                .rethrow(value: arena.appendExpr(.symbolRef(receiver.symbol))),
+            ]
+        )))
+        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: [entry, throwingDecl])], arena: arena)
         let result = try #require(runUnderNode(try emit(module, entry: main)))
         #expect(result.status == 0, Comment(rawValue: result.stderr))
-        #expect(result.stdout == "0\n10\n1\n1\n0\n1\n1\n1\n1\n20\n0\n1\n")
+        #expect(result.stdout == "0\n10\n1\n1\n0\n1\n1\n1\n1\n20\n0\n1\nmap entry key equals\n1\n1\n3\nmap entry key equals\n1\n1\n3\nmap entry key equals\n1\n1\n3\n")
     }
 
 
@@ -568,6 +747,46 @@ extension WasmCodegenTests {
         printInt(call("__kk_list_size", [root]))
         printInt(call("__kk_list_get", [root, zero]))
         printInt(call("__kk_list_get", [root, one]))
+        let two = integer(2), three = integer(3)
+        let pairInput = call("kk_array_new", [three])
+        for (index, first, second) in [(zero, one, 10), (one, two, 20), (two, one, 30)] {
+            let pair = call("__kk_pair_new", [first, integer(Int64(second))])
+            _ = call("kk_array_set", [pairInput, index, pair])
+        }
+        for name in ["__kk_map_of_pairs", "__kk_hash_map_of_pairs", "__kk_linked_hash_map_of_pairs"] {
+            let normalized = call(name, [pairInput, three])
+            printInt(call("__kk_map_size", [normalized]))
+            printInt(call("__kk_map_get", [normalized, one]))
+            printInt(call("__kk_map_get", [normalized, two]))
+            let iterator = call("__kk_map_iterator", [normalized])
+            printInt(call("__kk_map_iterator_next", [iterator]))
+            printInt(call("__kk_map_iterator_next", [iterator]))
+        }
+        let inputKeys = call("kk_array_new", [three])
+        let inputValues = call("kk_array_new", [three])
+        for (index, key, value) in [(zero, one, 10), (one, two, 20), (two, one, 30)] {
+            _ = call("kk_array_set", [inputKeys, index, key])
+            _ = call("kk_array_set", [inputValues, index, integer(Int64(value))])
+        }
+        let directMap = call("__kk_linked_hash_map_of", [inputKeys, inputValues, three])
+        printInt(call("__kk_map_size", [directMap]))
+        printInt(call("__kk_map_get", [directMap, one]))
+        printInt(call("kk_array_get_inbounds", [inputKeys, two]))
+        printInt(call("kk_array_get_inbounds", [inputValues, two]))
+        _ = call("kk_array_set", [inputKeys, zero, integer(8)])
+        _ = call("kk_array_set", [inputValues, zero, integer(999)])
+        printInt(call("__kk_map_get", [directMap, one]))
+        _ = call("__kk_mutable_map_put", [directMap, one, integer(44)])
+        printInt(call("__kk_map_get", [directMap, one]))
+        printInt(call("kk_array_get_inbounds", [inputKeys, zero]))
+        printInt(call("kk_array_get_inbounds", [inputValues, zero]))
+        printInt(call("kk_array_get_inbounds", [inputValues, two]))
+        let shorter = call("kk_array_new", [one])
+        _ = call("kk_array_set", [shorter, zero, integer(77)])
+        let bounded = call("__kk_hash_map_of", [inputKeys, shorter, three])
+        printInt(call("__kk_map_size", [bounded]))
+        printInt(call("__kk_map_get", [bounded, integer(8)]))
+        printInt(call("__kk_map_size", [call("__kk_map_of", [zero, shorter, three])]))
         body.append(.returnUnit)
 
         let entry = arena.appendDecl(.function(makeFunction(symbol: main, name: "main", params: [], body: body)))
@@ -581,7 +800,9 @@ extension WasmCodegenTests {
         #expect(result.status == 0, Comment(rawValue: result.stderr))
         #expect(result.stdout == [
             "1", "1", "1", "1", "0", "1", "0", "1",
-            "0", "1", "0", "1", "0", "1", "1", "2", "17", "42", "",
+            "0", "1", "0", "1", "0", "1", "1", "2", "17", "42",
+            "2", "30", "20", "1", "2", "2", "30", "20", "1", "2", "2", "30", "20", "1", "2",
+            "2", "30", "1", "30", "30", "44", "8", "999", "30", "1", "77", "0", "",
         ].joined(separator: "\n"))
     }
 
@@ -697,6 +918,8 @@ extension WasmCodegenTests {
         guard nodePath() != nil else { return }
         let arena = KIRArena()
         let main = SymbolID(rawValue: 1)
+        let throwingMapEquals = SymbolID(rawValue: 2)
+        let laterMapEquals = SymbolID(rawValue: 3)
         let printlnRaw = interner.intern("__kk_println_raw")
         var body: [KIRInstruction] = []
         func integer(_ value: Int64) -> KIRExprID { arena.appendExpr(.intLiteral(value)) }
@@ -759,10 +982,63 @@ extension WasmCodegenTests {
         _ = call("__kk_mutable_list_add", [nullable, reference])
         printInt(call("kk_op_eq", [call("__kk_mutable_list_removeAt", [nullable, zero]), nilElement]))
         body.append(println(printlnRaw, call("__kk_list_get", [nullable, zero])))
+
+        let firstMapKey = call("__kk_illegal_state_exception_new", [])
+        let laterMapKey = call("kk_object_new", [two, integer(4243)])
+        let checkedKeys = call("kk_array_new", [two])
+        let checkedValues = call("kk_array_new", [two])
+        _ = call("kk_array_set", [checkedKeys, zero, firstMapKey])
+        _ = call("kk_array_set", [checkedKeys, one, laterMapKey])
+        _ = call("kk_array_set", [checkedValues, zero, integer(111)])
+        _ = call("kk_array_set", [checkedValues, one, integer(222)])
+        let checkedMap = call("__kk_hash_map_of", [checkedKeys, checkedValues, two])
+        _ = call("kk_object_register_equals_override", [
+            firstMapKey, arena.appendExpr(.symbolRef(throwingMapEquals)),
+        ])
+        _ = call("kk_object_register_equals_override", [
+            laterMapKey, arena.appendExpr(.symbolRef(laterMapEquals)),
+        ])
+        let hitTarget = integer(77), missTarget = integer(88), insertedValue = integer(999)
+        for (name, arguments, expected) in [
+            ("__kk_map_get", [checkedMap, hitTarget], nilElement),
+            ("__kk_map_contains_key", [checkedMap, hitTarget], zero),
+            ("__kk_wasm_mutable_map_put_storage", [checkedMap, missTarget, insertedValue], zero),
+            ("__kk_mutable_map_remove", [checkedMap, hitTarget], zero),
+        ] {
+            let exception = arena.appendExpr(.unit)
+            let result = call(name, arguments, thrown: exception)
+            printInt(call("kk_op_eq", [exception, firstMapKey]))
+            printInt(call("kk_op_eq", [result, expected]))
+            printInt(call("__kk_map_size", [checkedMap]))
+            let values = call("__kk_map_values", [checkedMap])
+            printInt(call("__kk_list_get", [values, zero]))
+            printInt(call("__kk_list_get", [values, one]))
+        }
         body.append(.returnUnit)
 
         let entry = arena.appendDecl(.function(makeFunction(symbol: main, name: "main", params: [], body: body)))
-        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: [entry])], arena: arena)
+        let mapEqParameters = [
+            KIRParameter(symbol: SymbolID(rawValue: 10), type: TypeID(rawValue: 0)),
+            KIRParameter(symbol: SymbolID(rawValue: 11), type: TypeID(rawValue: 0)),
+        ]
+        let mapEqReceiver = arena.appendExpr(.symbolRef(mapEqParameters[0].symbol))
+        let mapEqArgument = arena.appendExpr(.symbolRef(mapEqParameters[1].symbol))
+        let firstMapMessage = arena.appendExpr(.stringLiteral(interner.intern("map first equals")))
+        let laterMapMessage = arena.appendExpr(.stringLiteral(interner.intern("map later equals")))
+        let mapLaterMatch = arena.appendExpr(.unit)
+        let firstEquals = arena.appendDecl(.function(makeFunction(
+            symbol: throwingMapEquals, name: "throwingMapEquals", params: mapEqParameters,
+            body: [println(printlnRaw, firstMapMessage), .rethrow(value: mapEqReceiver)]
+        )))
+        let laterEquals = arena.appendDecl(.function(makeFunction(
+            symbol: laterMapEquals, name: "laterMapEquals", params: mapEqParameters, body: [
+                println(printlnRaw, laterMapMessage),
+                .call(callee: interner.intern("kk_op_eq"), arguments: [mapEqArgument, integer(77)],
+                      result: mapLaterMatch, canThrow: false),
+                .returnValue(mapLaterMatch),
+            ]
+        )))
+        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: [entry, firstEquals, laterEquals])], arena: arena)
         let wasm = try emit(module, entry: main)
         let names = String(decoding: wasm, as: UTF8.self)
         #expect(!names.contains("$stub___kk_mutable_list_removeAt"))
@@ -772,7 +1048,11 @@ extension WasmCodegenTests {
         #expect(result.status == 0, Comment(rawValue: result.stderr))
         #expect(result.stdout == [
             "1", "1", "1", "22", "1", "3", "33", "1", "1", "44", "11", "33", "0",
-            "1", "1", "1", "1", "1", "55", "1", "pass", "",
+            "1", "1", "1", "1", "1", "55", "1", "pass",
+            "map first equals", "1", "1", "2", "111", "222",
+            "map first equals", "1", "1", "2", "111", "222",
+            "map first equals", "1", "1", "2", "111", "222",
+            "map first equals", "1", "1", "2", "111", "222", "",
         ].joined(separator: "\n"))
     }
 
@@ -1168,6 +1448,31 @@ extension WasmCodegenTests {
         printInt(call("__kk_list_size", [beforeException]))
         printInt(call("__kk_list_get", [beforeException, int(0)]))
         printInt(call("kk_op_eq", [unchanged, call("__kk_wasm_list_modcount", [beforeException])]))
+
+        // Both direct storage and the public dispatcher must propagate a
+        // nominal exception, not the scalar pending-throw marker.
+        let keys = call("kk_array_new", [one])
+        let values = call("kk_array_new", [one])
+        _ = call("kk_array_set", [keys, int(0), int(7)])
+        _ = call("kk_array_set", [values, int(0), int(42)])
+        let frozenMap = call("__kk_hash_map_of", [keys, values, one])
+        _ = call("__kk_map_freeze", [frozenMap])
+        let mapIterator = call("__kk_mutable_map_iterator", [frozenMap])
+        for (name, args) in [
+            ("__kk_wasm_mutable_map_put_storage", [frozenMap, int(7), int(9)]),
+            ("__kk_mutable_map_put", [frozenMap, int(8), int(9)]),
+            ("__kk_mutable_map_remove", [frozenMap, int(7)]),
+            ("__kk_mutable_map_remove", [frozenMap, int(8)]),
+        ] {
+            let thrown = arena.appendExpr(.unit)
+            _ = call(name, args, thrown: thrown)
+            isError(thrown, "UnsupportedOperationException")
+        }
+        printInt(call("__kk_map_size", [frozenMap]))
+        printInt(call("__kk_map_get", [frozenMap, int(7)]))
+        let iteratorError = arena.appendExpr(.unit)
+        _ = call("__kk_mutable_map_iterator_next", [mapIterator], thrown: iteratorError)
+        printInt(call("kk_op_eq", [iteratorError, int(0)]))
         body.append(.returnUnit)
 
         func function(_ symbol: SymbolID, _ name: String, _ arity: Int, _ body: [KIRInstruction]) -> KIRDeclID {
@@ -1208,7 +1513,7 @@ extension WasmCodegenTests {
         let run = try runUnderNode(wasm.bytes)
         let output = try #require(run)
         #expect(output.status == 0, Comment(rawValue: output.stderr))
-        #expect(output.stdout == ["1", "1", "1", "1", "14", "1", "3", "0", "1", "1", "1", "14", "1", "1", "1", "50", "1", ""]
+        #expect(output.stdout == ["1", "1", "1", "1", "14", "1", "3", "0", "1", "1", "1", "14", "1", "1", "1", "50", "1", "1", "1", "1", "1", "1", "42", "1", ""]
             .joined(separator: "\n"))
     }
 

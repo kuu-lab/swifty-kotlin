@@ -471,6 +471,11 @@ open ParserProofs.Runtime.LinkerArgumentTokenize
 #guard (run ⟨"'unfinished".toUTF8⟩).words == #[1, 0]
 #guard (run ⟨ByteArray.mk #[92]⟩).words == #[1, 0]
 
+#guard (ParserProofs.Runtime.LinkerForceLoadPlan.run ⟨#[0]⟩).output == #[1, 0, 0]
+#guard (ParserProofs.Runtime.LinkerForceLoadPlan.run ⟨#[2, 0, 1, 255]⟩).output == #[1, 0, 2, 0, 1, 255]
+#guard ([#[], #[18446744073709551615], #[1, 18446744073709551615], #[1, 1, 256], #[0, 0]] : List (Array UInt64)).all fun words => (ParserProofs.Runtime.LinkerForceLoadPlan.run ⟨words⟩).valid == 0
+#guard (ParserProofs.Runtime.LinkerArgumentShape.run ⟨#[0, 47, 5, 5, 99, 108, 97, 110, 103, 1, 109, 2, 45, 109, 2, 45, 111, 1, 109]⟩).accepted == 1
+#guard ([#[], #[0, 47, 18446744073709551615], #[0, 47, 3, 0, 0], #[0, 47, 3, 0, 0, 1, 256], #[0, 47, 3, 0, 0, 0, 0]] : List (Array UInt64)).all fun words => (ParserProofs.Runtime.LinkerArgumentShape.run ⟨words⟩).valid == 0
 end ParserProofs.Tests.LinkerArgumentTokenizeWire
 
 end
@@ -483,7 +488,8 @@ open ParserProofs.Runtime.NativeNameMangling
   let expected := ParserProofs.NativeNameMangling.nmMangle {
     moduleName := [77], fqComponents := [⟨[195, 169], 1⟩, ⟨[], 0⟩],
     symbolKind := 0, declKind := 0, signature := [128, 0] }
-  result.valid == 1 && result.bytes == (expected.map UInt8.toUInt64).toArray
+  result.valid == 1 && result.bytes == (expected.map UInt8.toUInt64).toArray &&
+    result.bytes == #[95,75,75,95,77,95,95,49,195,169,95,48,95,95,78,95,95,128,0,95,95,102,101,52,52,52,52,49,48]
 #guard
   ([#[], #[18446744073709551615], #[0, 18446744073709551615], #[1, 256],
     #[0, 1, 0], #[0, 0, 0, 0, 1], #[0, 0, 0, 0, 0, 1],

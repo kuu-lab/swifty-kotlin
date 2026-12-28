@@ -199,12 +199,10 @@ extension WasmRuntimeHelpers {
             default:
                 platformEdges = []
             }
-            for (child, parent) in throwableHierarchyEdges + ioEdges + codingEdges + platformEdges {
-                code.i64Const(stableNominalTypeID(child))
-                code.i64Const(stableNominalTypeID(parent))
-                code.call(edgeHelper)
-                code.op(WasmOpcode.drop)
-            }
+            emitTypeEdges(
+                &code, edgeHelper: edgeHelper,
+                edges: throwableHierarchyEdges + ioEdges + codingEdges + platformEdges
+            )
             code.i64Const(6) // slots: iface, vtable, message, cause, fqName, suppressed
             code.i64Const(stableNominalTypeID(fqName))
             emitHelperCall(&code, ctx: ctx, "kk_object_new", 2)

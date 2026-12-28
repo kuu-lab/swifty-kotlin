@@ -743,6 +743,28 @@ final class WasmModuleContext {
                         else { return nil }
                         return interner.resolve(last)
                     }
+                    func signedArrayNullableEndpoint(
+                        _ sig: FunctionSignature?, intHelper: String, longHelper: String
+                    ) -> String? {
+                        guard argumentCount == 1,
+                              let sig, let receiver = sig.receiverType, let types,
+                              case let .classType(ct) = types.kind(of: receiver),
+                              ct.nullability == .nonNull,
+                              let receiverSymbol = symbols?.symbol(ct.classSymbol)
+                        else { return nil }
+                        let receiverName = receiverSymbol.fqName.map { interner.resolve($0) }
+                        if case .primitive(.int, .nullable) = types.kind(of: sig.returnType),
+                           receiverName == ["kotlin", "IntArray"]
+                        {
+                            return intHelper
+                        }
+                        if case .primitive(.long, .nullable) = types.kind(of: sig.returnType),
+                           receiverName == ["kotlin", "LongArray"]
+                        {
+                            return longHelper
+                        }
+                        return nil
+                    }
                     let arrayToListHelpers: [String: String] = [
                         "IntArray": "__kk_intArray_toList",
                         "LongArray": "__kk_longArray_toList",
@@ -784,16 +806,34 @@ final class WasmModuleContext {
                     case "first":
                         return argumentCount == 1 ? "__kk_wasm_iterable_first" : nil
                     case "firstOrNull":
+                        if let helper = signedArrayNullableEndpoint(
+                            sig, intHelper: "__kk_wasm_int_array_first_or_null",
+                            longHelper: "__kk_wasm_long_array_first_or_null"
+                        ) {
+                            return helper
+                        }
                         return argumentCount == 1
                             ? "__kk_wasm_iterable_first_or_null" : nil
                     case "last":
                         return argumentCount == 1 ? "__kk_wasm_iterable_last" : nil
                     case "lastOrNull":
+                        if let helper = signedArrayNullableEndpoint(
+                            sig, intHelper: "__kk_wasm_int_array_last_or_null",
+                            longHelper: "__kk_wasm_long_array_last_or_null"
+                        ) {
+                            return helper
+                        }
                         return argumentCount == 1
                             ? "__kk_wasm_iterable_last_or_null" : nil
                     case "single":
                         return argumentCount == 1 ? "__kk_wasm_iterable_single" : nil
                     case "singleOrNull":
+                        if let helper = signedArrayNullableEndpoint(
+                            sig, intHelper: "__kk_wasm_int_array_single_or_null",
+                            longHelper: "__kk_wasm_long_array_single_or_null"
+                        ) {
+                            return helper
+                        }
                         return argumentCount == 1
                             ? "__kk_wasm_iterable_single_or_null" : nil
                     case "elementAt":
@@ -807,12 +847,29 @@ final class WasmModuleContext {
                         return argumentCount == 1 ? "__kk_wasm_iterable_min" : nil
                     case "max":
                         return argumentCount == 1 ? "__kk_wasm_iterable_max" : nil
-                    case "minOrNull":
-                        return argumentCount == 1
-                            ? "__kk_wasm_iterable_min_or_null" : nil
-                    case "maxOrNull":
-                        return argumentCount == 1
-                            ? "__kk_wasm_iterable_max_or_null" : nil
+                    case "minOrNull", "maxOrNull":
+                        guard argumentCount == 1 else { return nil }
+                        if let sig, let receiver = sig.receiverType, let types,
+                           case let .classType(ct) = types.kind(of: receiver),
+                           ct.nullability == .nonNull,
+                           let receiverSymbol = symbols?.symbol(ct.classSymbol)
+                        {
+                            let receiverName = receiverSymbol.fqName.map { interner.resolve($0) }
+                            if case .primitive(.int, .nullable) = types.kind(of: sig.returnType),
+                               receiverName == ["kotlin", "IntArray"]
+                            {
+                                return member == "minOrNull"
+                                    ? "__kk_wasm_int_array_min_or_null" : "__kk_wasm_int_array_max_or_null"
+                            }
+                            if case .primitive(.long, .nullable) = types.kind(of: sig.returnType),
+                               receiverName == ["kotlin", "LongArray"]
+                            {
+                                return member == "minOrNull"
+                                    ? "__kk_wasm_long_array_min_or_null" : "__kk_wasm_long_array_max_or_null"
+                            }
+                        }
+                        return member == "minOrNull"
+                            ? "__kk_wasm_iterable_min_or_null" : "__kk_wasm_iterable_max_or_null"
                     case "joinToString":
                         return argumentCount >= 7
                             ? "__kk_wasm_join_to_string_full"
@@ -894,9 +951,12 @@ final class WasmModuleContext {
                             return "__kk_wasm_prim_array_sum_fp"
                         }
                         if receiverIsPrimArray(sig, names: [
-                            "IntArray", "LongArray", "ShortArray", "ByteArray",
+                            "IntArray", "ShortArray", "ByteArray",
                         ]) {
                             return "__kk_wasm_prim_array_sum_int"
+                        }
+                        if receiverIsPrimArray(sig, names: ["LongArray", "ULongArray"]) {
+                            return "__kk_wasm_prim_array_sum_long"
                         }
                         return elementIsFp(sig)
                             ? "__kk_wasm_iterable_sum_fp"

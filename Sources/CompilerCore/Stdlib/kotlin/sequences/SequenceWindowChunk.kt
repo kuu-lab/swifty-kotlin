@@ -161,47 +161,141 @@ internal fun checkWindowSizeStep(size: Int, step: Int) {
     }
 }
 
-public fun <T> Sequence<T>.chunked(size: Int): Sequence<List<T>> {
-    checkWindowSizeStep(size, size)
+private fun <T> Sequence<T>.nonOverlappingWindowSequence(
+    size: Int, step: Int, partialWindows: Boolean
+): Sequence<List<T>> {
     val source = this
     return object : Sequence<List<T>> {
-        override fun iterator(): Iterator<List<T>> = object : Iterator<List<T>> {
+        override fun iterator(): Iterator<List<T>> {
             val sourceIterator = source.iterator()
+            // windowedIterator probes once before constructing the lazy window cursor.
+            if (!sourceIterator.hasNext()) return emptySequence<List<T>>().iterator()
+            return object : Iterator<List<T>> {
+                var nextState = -2
+                var nextChunk: List<T>? = null
+                var exhausted = false
+                var skip = 0
 
-            override fun hasNext(): Boolean = sourceIterator.hasNext()
-
-            override fun next(): List<T> {
-                if (!sourceIterator.hasNext()) throw NoSuchElementException()
-                val chunk = mutableListOf<T>()
-                var i = 0
-                while (i < size && sourceIterator.hasNext()) {
-                    chunk.add(sourceIterator.next())
-                    i = i + 1
+                fun compute() {
+                    if (nextState == -3) throw IllegalStateException("Iterator has failed.")
+                    if (nextState == 0 || nextState == -1) return
+                    if (exhausted) {
+                        nextState = -1
+                        return
+                    }
+                    nextState = -3
+                    val chunk = mutableListOf<T>()
+                    while (sourceIterator.hasNext()) {
+                        val item = sourceIterator.next()
+                        if (skip > 0) {
+                            skip--
+                            continue
+                        }
+                        chunk.add(item)
+                        if (chunk.size == size) {
+                            nextChunk = chunk
+                            skip = step - size
+                            nextState = 0
+                            return
+                        }
+                    }
+                    exhausted = true
+                    if (partialWindows && chunk.isNotEmpty()) {
+                        nextChunk = chunk
+                        nextState = 0
+                    } else {
+                        nextState = -1
+                    }
                 }
-                return chunk
+
+                override fun hasNext(): Boolean {
+                    compute()
+                    return nextState == 0
+                }
+
+                override fun next(): List<T> {
+                    compute()
+                    if (nextState != 0) throw NoSuchElementException()
+                    nextState = -2
+                    val result = nextChunk!!
+                    nextChunk = null
+                    return result
+                }
             }
         }
     }
 }
 
+public fun <T> Sequence<T>.chunked(size: Int): Sequence<List<T>> {
+    checkWindowSizeStep(size, size)
+    return nonOverlappingWindowSequence(size, size, true)
+}
+
 public fun <T, R> Sequence<T>.chunked(size: Int, transform: (List<T>) -> R): Sequence<R> {
     checkWindowSizeStep(size, size)
+    return nonOverlappingTransformedWindowSequence(size, size, true, transform)
+}
+
+private fun <T, R> Sequence<T>.nonOverlappingTransformedWindowSequence(
+    size: Int, step: Int, partialWindows: Boolean, transform: (List<T>) -> R
+): Sequence<R> {
     val source = this
     return object : Sequence<R> {
-        override fun iterator(): Iterator<R> = object : Iterator<R> {
+        override fun iterator(): Iterator<R> {
             val sourceIterator = source.iterator()
-
-            override fun hasNext(): Boolean = sourceIterator.hasNext()
-
-            override fun next(): R {
-                if (!sourceIterator.hasNext()) throw NoSuchElementException()
+            if (!sourceIterator.hasNext()) return emptySequence<R>().iterator()
+            return object : Iterator<R> {
                 val chunk = mutableListOf<T>()
-                var i = 0
-                while (i < size && sourceIterator.hasNext()) {
-                    chunk.add(sourceIterator.next())
-                    i = i + 1
+                var nextState = -2
+                var exhausted = false
+                var resumeFullChunk = false
+                var skip = 0
+
+                fun compute() {
+                    if (nextState == -3) throw IllegalStateException("Iterator has failed.")
+                    if (nextState == 0 || nextState == -1) return
+                    if (exhausted) {
+                        nextState = -1
+                        return
+                    }
+                    nextState = -3
+                    // The transform sees the yielded buffer; clear only when the
+                    // underlying window iterator resumes after a full chunk.
+                    if (resumeFullChunk) {
+                        chunk.clear()
+                        resumeFullChunk = false
+                        skip = step - size
+                    }
+                    while (sourceIterator.hasNext()) {
+                        val item = sourceIterator.next()
+                        if (skip > 0) {
+                            skip--
+                            continue
+                        }
+                        chunk.add(item)
+                        if (chunk.size == size) {
+                            resumeFullChunk = true
+                            nextState = 0
+                            return
+                        }
+                    }
+                    exhausted = true
+                    nextState = if (partialWindows && chunk.isNotEmpty()) 0 else -1
                 }
-                return transform(chunk)
+
+                override fun hasNext(): Boolean {
+                    compute()
+                    return nextState == 0
+                }
+
+                override fun next(): R {
+                    compute()
+                    if (nextState != 0) throw NoSuchElementException()
+                    // Mapping happens after consuming the window, outside its
+                    // failure state, so a failed transform does not poison it.
+                    nextState = -2
+                    return transform(chunk)
+                }
             }
         }
     }
@@ -213,6 +307,7 @@ public fun <T> Sequence<T>.windowed(
     partialWindows: Boolean = false
 ): Sequence<List<T>> {
     checkWindowSizeStep(size, step)
+    if (step >= size) return nonOverlappingWindowSequence(size, step, partialWindows)
     val source = this
     return object : Sequence<List<T>> {
         override fun iterator(): Iterator<List<T>> = object : Iterator<List<T>> {
@@ -294,6 +389,7 @@ public fun <T, R> Sequence<T>.windowed(
     transform: (List<T>) -> R
 ): Sequence<R> {
     checkWindowSizeStep(size, step)
+    if (step >= size) return nonOverlappingTransformedWindowSequence(size, step, partialWindows, transform)
     val source = this
     return object : Sequence<R> {
         override fun iterator(): Iterator<R> = object : Iterator<R> {
@@ -369,23 +465,14 @@ public fun <T, R> Sequence<T>.windowed(
 }
 
 public fun <T, R> Sequence<T>.zip(other: Sequence<R>): Sequence<Pair<T, R>> {
-    val source = this
-    return object : Sequence<Pair<T, R>> {
-        override fun iterator(): Iterator<Pair<T, R>> = object : Iterator<Pair<T, R>> {
-            val left = source.iterator()
-            val right = other.iterator()
-
-            override fun hasNext(): Boolean = left.hasNext() && right.hasNext()
-
-            override fun next(): Pair<T, R> {
-                if (!hasNext()) throw NoSuchElementException()
-                return Pair(left.next(), right.next())
-            }
-        }
-    }
+    return zipSequenceWithTransform<T, R, Pair<T, R>>(other) { a, b -> Pair(a, b) }
 }
 
 public fun <T, R, V> Sequence<T>.zip(other: Sequence<R>, transform: (T, R) -> V): Sequence<V> {
+    return zipSequenceWithTransform(other, transform)
+}
+
+private fun <T, R, V> Sequence<T>.zipSequenceWithTransform(other: Sequence<R>, transform: (T, R) -> V): Sequence<V> {
     val source = this
     return object : Sequence<V> {
         override fun iterator(): Iterator<V> = object : Iterator<V> {
@@ -395,7 +482,6 @@ public fun <T, R, V> Sequence<T>.zip(other: Sequence<R>, transform: (T, R) -> V)
             override fun hasNext(): Boolean = left.hasNext() && right.hasNext()
 
             override fun next(): V {
-                if (!hasNext()) throw NoSuchElementException()
                 return transform(left.next(), right.next())
             }
         }
@@ -503,47 +589,14 @@ public fun <T, R> Sequence<T>.zipWithNext(transform: (T, T) -> R): Sequence<R> {
 }
 
 public fun <T> Sequence<T>.distinct(): Sequence<T> {
-    val source = this
-    return object : Sequence<T> {
-        override fun iterator(): Iterator<T> = object : Iterator<T> {
-            val sourceIterator = source.iterator()
-            val seen = mutableSetOf<Any?>()
-            var nextState = -2
-            var nextItem: T? = null
-
-            fun compute() {
-                if (nextState == 0 || nextState == -1) return
-                while (sourceIterator.hasNext()) {
-                    val item = sourceIterator.next()
-                    val key = item as Any?
-                    if (seen.add(key)) {
-                        nextItem = item
-                        nextState = 0
-                        return
-                    }
-                }
-                nextState = -1
-            }
-
-            override fun hasNext(): Boolean {
-                compute()
-                return nextState == 0
-            }
-
-            override fun next(): T {
-                compute()
-                if (nextState != 0) throw NoSuchElementException()
-                nextState = -2
-                @Suppress("UNCHECKED_CAST")
-                val result = nextItem as T
-                nextItem = null
-                return result
-            }
-        }
-    }
+    return distinctByKey<T, T> { item -> item }
 }
 
 public fun <T, K> Sequence<T>.distinctBy(selector: (T) -> K): Sequence<T> {
+    return distinctByKey(selector)
+}
+
+private fun <T, K> Sequence<T>.distinctByKey(selector: (T) -> K): Sequence<T> {
     val source = this
     return object : Sequence<T> {
         override fun iterator(): Iterator<T> = object : Iterator<T> {
@@ -554,6 +607,7 @@ public fun <T, K> Sequence<T>.distinctBy(selector: (T) -> K): Sequence<T> {
 
             fun compute() {
                 if (nextState == 0 || nextState == -1) return
+                nextState = -3
                 while (sourceIterator.hasNext()) {
                     val item = sourceIterator.next()
                     val key = selector(item) as Any?
@@ -567,6 +621,7 @@ public fun <T, K> Sequence<T>.distinctBy(selector: (T) -> K): Sequence<T> {
             }
 
             override fun hasNext(): Boolean {
+                if (nextState == -3) throw IllegalArgumentException("hasNext called when the iterator is in the FAILED state.")
                 compute()
                 return nextState == 0
             }

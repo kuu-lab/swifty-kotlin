@@ -25,8 +25,15 @@ final class JVMClasspathIndex {
     var composeStaticContracts: [FileID: (method: JVMForeignMethod, composable: JVMCompose.ImportedCall?)] = [:]
     var importedComposeCalls: [SymbolID: JVMCompose.ImportedCall] = [:]
     var importedComposableSymbols: Set<SymbolID> = []
-    var glanceActivityFile: FileID?
-    var oneTimeWorkRequestBuilderFile: FileID?
+    private var pluginFileState: [JVMPluginFileStateKey: FileID] = [:]
+
+    func pluginFile(for key: JVMPluginFileStateKey) -> FileID? {
+        pluginFileState[key]
+    }
+
+    func setPluginFile(_ file: FileID, for key: JVMPluginFileStateKey) {
+        pluginFileState[key] = file
+    }
     var contextServiceFile: FileID?
     var hiltViewModelFile: FileID?
     var activityViewModelFile: FileID?
@@ -756,7 +763,7 @@ final class JVMClasspathIndex {
            JVMAndroidXActivityViewModel.isEntry(owner: method.owner, name: method.name, descriptor: method.descriptor) {
             return false
         }
-        if isReifiedGlanceAction(method) || isReifiedWorkBuilder(method) { return false }
+        if isExcludedByFrameworkClasspathRules(method) { return false }
         // Reified ContextService and Hilt entry shapes are reserved only
         // for Kotlin-origin classfiles, as in the classfile access planner.
         if classes[method.owner]?.hasKotlinMetadata == true {
@@ -1331,13 +1338,8 @@ final class JVMClasspathIndex {
     }
 
     private func superclassReference(_ name: String, child: JVMClassInfo) -> String? {
-        let workBuilder = "androidx/work/OneTimeWorkRequest$Builder"
-        let workParent = "androidx/work/WorkRequest$Builder"
-        let workRequest = "androidx/work/OneTimeWorkRequest"
-        if name == workParent, child.name == workBuilder,
-           child.genericSignature?.contains("L\(workParent)<L\(workBuilder);L\(workRequest);>;") == true {
-            return Self.dottedTypeName(workParent) + "<" + Self.dottedTypeName(workBuilder)
-                + ", " + Self.dottedTypeName(workRequest) + ">()"
+        if let rewritten = frameworkSuperclassReference(name, child: child) {
+            return rewritten
         }
         // Covered Kotlin superclasses keep their Kotlin constructor instead of
         // the placeholder no-argument constructor used by ordinary JVM stubs.
@@ -1719,8 +1721,9 @@ final class JVMClasspathIndex {
         activeCoveredNames = covered
         defer { overrideSignaturesByOwner.removeAll() }
         injectComposeUIContracts(into: ctx)
-        injectGlanceActivityAction(into: ctx)
-        injectOneTimeWorkRequestBuilder(into: ctx)
+        JVMFrameworkClasspathExposureRules.injectSyntheticDeclarations(
+            JVMPluginSyntheticDeclarationContext(classpath: self, sourceManager: ctx.sourceManager)
+        )
         injectContextService(into: ctx)
         injectActivityViewModel(into: ctx)
         injectHiltViewModel(into: ctx)

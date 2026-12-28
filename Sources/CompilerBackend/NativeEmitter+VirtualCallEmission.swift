@@ -1152,8 +1152,7 @@ extension NativeEmitter.FunctionEmissionContext {
             _ = bindings.buildBr(builder, destination: mergeBlock)
             return
         }
-        storeOutThrownIfNonNull(thrownValue, suffix: suffix)
-        emitGCFrameExit(handoff: thrownValue, thrown: thrownValue, returnValue: zeroReturnValue)
+        emitThrowingReturn(thrownValue, suffix: suffix)
     }
 
     private func sourceDefaultImplementationFunction(

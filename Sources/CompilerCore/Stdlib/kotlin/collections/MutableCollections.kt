@@ -11,7 +11,7 @@ public fun <T> MutableList<T>.addLast(element: T) {
 @SinceKotlin("1.4")
 @IgnorableReturnValue
 public fun <T> MutableList<T>.removeFirst(): T {
-    if (isEmpty()) throw NoSuchElementException()
+    if (isEmpty()) throw NoSuchElementException("List is empty.")
     return removeAt(0)
 }
 
@@ -25,7 +25,7 @@ public fun <T> MutableList<T>.removeFirstOrNull(): T? {
 @SinceKotlin("1.4")
 @IgnorableReturnValue
 public fun <T> MutableList<T>.removeLast(): T {
-    if (isEmpty()) throw NoSuchElementException()
+    if (isEmpty()) throw NoSuchElementException("List is empty.")
     return removeAt(size - 1)
 }
 

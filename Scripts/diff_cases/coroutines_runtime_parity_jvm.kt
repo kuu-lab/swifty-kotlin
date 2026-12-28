@@ -255,6 +255,12 @@ class OwnedSAMUnitSink : Continuation<Unit> {
     override fun resumeWith(result: Result<Unit>) { result.getOrThrow(); println("complete") }
 }
 private fun caseOwnedSuspendSAMAndSynchronousSafeContinuation() {
+    val empty: CoroutineContext = EmptyCoroutineContext
+    println(empty === EmptyCoroutineContext)
+    println(OwnedSAMUnitSink().context === empty)
+    val earlyReturn: () -> Unit = done@ { return@done }
+    val returned: Any = earlyReturn()
+    println(returned === Unit)
     val operation = AsyncOp { ownedSAMImmediate(it * 2) }
     val callback: (Int) -> Int = { it * 2 }
     val adapted = AsyncOp(callback)

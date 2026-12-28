@@ -38,14 +38,40 @@ internal fun <T> Iterable<T>.collectionSizeOrDefault(default: Int): Int =
     if (this is Collection<*>) (this as Collection<*>).size else default
 
 public fun <T> Iterable<T>.toList(): List<T> {
-    val result = mutableListOf<T>()
-    for (element in this) result.add(element)
+    if (this is Collection<*>) {
+        val count = this.size
+        if (count == 0) return emptyList<T>()
+        if (count == 1) {
+            val element = if (this is List<*>) this[0] as T else this.iterator().next()
+            return listOf(element)
+        }
+        return this.toMutableList()
+    }
+    val result = this.toMutableList()
+    if (result.size == 0) return emptyList<T>()
+    if (result.size == 1) return listOf(result[0])
     return result
 }
 
 public fun <T> Iterable<T>.drop(n: Int): List<T> {
     require(n >= 0) { "Requested element count $n is less than zero." }
     if (n == 0) return toList()
+    if (this is Collection<*>) {
+        val resultSize = size - n
+        if (resultSize <= 0) return emptyList()
+        if (resultSize == 1) return listOf(last())
+        if (this is List<*>) {
+            val list = this as List<T>
+            val result = ArrayList<T>(resultSize)
+            if (list is RandomAccess) {
+                for (index in n until list.size) result.add(list[index])
+            } else {
+                val cursor = list.listIterator(n)
+                while (cursor.hasNext()) result.add(cursor.next())
+            }
+            return result
+        }
+    }
 
     val result = mutableListOf<T>()
     var count = 0

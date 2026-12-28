@@ -55,6 +55,34 @@ private fun stringCollectionMatchIndexAt(
     return -1
 }
 
+private fun indexOfStringIndexed(
+    source: CharSequence,
+    needle: String,
+    startIndex: Int,
+    ignoreCase: Boolean
+): Int {
+    val endIndex = source.length
+    val lastPosition = endIndex.coerceAtMost(source.length)
+    var position = startIndex.coerceAtLeast(0)
+    if (position > lastPosition) return -1
+
+    // Keep the immutable String needle on the existing UTF-16 normalization path.
+    val needleChars = needle.toList()
+    val needleLength = needleChars.size
+    while (true) {
+        if (position <= source.length - needleLength) {
+            var offset = 0
+            while (offset < needleLength) {
+                if (!__kkCharsEqual(needleChars[offset], source[position + offset], ignoreCase)) break
+                offset++
+            }
+            if (offset == needleLength) return position
+        }
+        if (position == lastPosition) return -1
+        position++
+    }
+}
+
 private fun forwardSearchStart(startIndex: Int, ignoreCase: Boolean, size: Int): Int {
     val lowerClamped = if (startIndex < 0) 0 else startIndex
     if (ignoreCase) return lowerClamped
@@ -137,7 +165,8 @@ private fun charSequenceContains(
 }
 
 public fun CharSequence.contains(other: CharSequence, ignoreCase: Boolean): Boolean =
-    charSequenceContains(this, other, ignoreCase)
+    if (this !is String && other is String) indexOf(other, 0, ignoreCase) >= 0
+    else charSequenceContains(this, other, ignoreCase)
 
 public operator fun CharSequence.contains(char: Char): Boolean =
     contains(char, ignoreCase = false)
@@ -156,6 +185,7 @@ public fun CharSequence.contains(char: Char, ignoreCase: Boolean): Boolean {
 }
 
 public fun CharSequence.indexOf(string: String, startIndex: Int = 0, ignoreCase: Boolean = false): Int {
+    if (this !is String) return indexOfStringIndexed(this, string, startIndex, ignoreCase)
     val selfChars = this.toString().toList()
     val needleChars = string.toList()
     var pos = forwardSearchStart(startIndex, ignoreCase, selfChars.size)

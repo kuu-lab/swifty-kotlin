@@ -532,6 +532,7 @@ enum WasmRuntimeHelpers {
         "__kk_system_exitProcess": 1,
         "__kk_string_codePointCount_from": 2,
         "__kk_string_codePointCount_range": 3,
+        "__kk_wasm_prim_array_sum_long": 1,
         "__kk_string_writer_new_default": 0,
         "__kk_string_writer_new": 1,
         "__kk_string_writer_to_string": 1,
@@ -539,6 +540,10 @@ enum WasmRuntimeHelpers {
         "__kk_buffered_writer_flush": 1,
         "__kk_buffered_writer_close_throwing": 1,
         "__kk_string_toIntOrNull": 1,
+        "__kk_wasm_int_array_min_or_null": 1,
+        "__kk_wasm_int_array_max_or_null": 1,
+        "__kk_wasm_long_array_min_or_null": 1,
+        "__kk_wasm_long_array_max_or_null": 1,
         "__kk_thread_local_new": 0,
         "__kk_thread_local_has_value": 1,
         "__kk_thread_local_value": 1,
@@ -694,6 +699,12 @@ enum WasmRuntimeHelpers {
         "__kk_debugging_is_thread_state_runnable": 0,
         "__kk_debugging_force_checked_shutdown_get": 0,
         "__kk_debugging_force_checked_shutdown_set": 1,
+        "__kk_wasm_int_array_first_or_null": 1,
+        "__kk_wasm_int_array_last_or_null": 1,
+        "__kk_wasm_int_array_single_or_null": 1,
+        "__kk_wasm_long_array_first_or_null": 1,
+        "__kk_wasm_long_array_last_or_null": 1,
+        "__kk_wasm_long_array_single_or_null": 1,
         "__kk_singleton_list_of": 1,
         "__kk_assertions_enabled": 0,
         "kk_assertions_set_enabled": 1,
@@ -850,12 +861,10 @@ enum WasmRuntimeHelpers {
                 code.i64Const(0)
                 code.op(WasmOpcode.return)
             }
-            // The common bump allocator does not report allocation failure.
-            // Verify this array's full range before it writes a header, and
-            // before the fill can wrap an element address in wasm32.
-            code.localGet(0)
-            code.i64Const((addressLimit - 16) / 8)
-            code.op(WasmOpcode.i64GtU) // Rejects negative lengths as well.
+            // Keep the full range/growth preflight: this helper must report
+            // failures through thrownGlobal instead of a raw allocation trap.
+            // Share the count bound with the raw array and object constructors.
+            emitAllocationWordCountOutOfBounds(&code)
             code.openIf()
             rejectAllocation()
             code.end()
@@ -1012,6 +1021,22 @@ enum WasmRuntimeHelpers {
         case "kk_native_byteArray_setCharAt":
             extraLocals = 0
             emitNativeByteArrayIntegralBody(&code, byteCount: 2, signed: false, store: true)
+        case "__kk_wasm_int_array_first_or_null", "__kk_wasm_int_array_last_or_null",
+             "__kk_wasm_int_array_single_or_null":
+            extraLocals = 1
+            emitSignedArrayNullableEndpointBody(
+                &code, ctx: ctx, argumentCount: argumentCount, wide: false,
+                last: name == "__kk_wasm_int_array_last_or_null",
+                single: name == "__kk_wasm_int_array_single_or_null"
+            )
+        case "__kk_wasm_long_array_first_or_null", "__kk_wasm_long_array_last_or_null",
+             "__kk_wasm_long_array_single_or_null":
+            extraLocals = 1
+            emitSignedArrayNullableEndpointBody(
+                &code, ctx: ctx, argumentCount: argumentCount, wide: true,
+                last: name == "__kk_wasm_long_array_last_or_null",
+                single: name == "__kk_wasm_long_array_single_or_null"
+            )
         case "kk_array_get_inbounds":
             extraLocals = 0
             emitArrayGetInboundsBody(&code)
@@ -1735,7 +1760,7 @@ enum WasmRuntimeHelpers {
             code.i64Const(0)
         case "__kk_map_of", "__kk_hash_map_of", "__kk_linked_hash_map_of",
              "__kk_emptyMap":
-            extraLocals = 5
+            extraLocals = argumentCount >= 3 ? 11 : 5
             emitMapOfBody(&code, ctx: ctx, name: name, argumentCount: argumentCount)
         case "__kk_map_of_pairs", "__kk_hash_map_of_pairs",
              "__kk_linked_hash_map_of_pairs":
@@ -3236,12 +3261,20 @@ enum WasmRuntimeHelpers {
         case "__kk_char_unicode_category", "__kk_char_is_uppercase", "__kk_char_is_lowercase":
             extraLocals = 0
             emitUnicodeCharPropertyBody(&code, ctx: ctx, name: name)
-        case "__kk_wasm_char_upper", "__kk_char_uppercase_code", "__kk_char_titlecase_code":
-            extraLocals = 0
-            emitCharCaseBody(&code, upper: true)
-        case "__kk_wasm_char_lower", "__kk_char_lowercase_code":
-            extraLocals = 0
-            emitCharCaseBody(&code, upper: false)
+        case "__kk_char_uppercase_code":
+            extraLocals = 5
+            emitCharSimpleCaseBody(&code, ctx: ctx, kind: .upper)
+        case "__kk_char_lowercase_code":
+            extraLocals = 5
+            emitCharSimpleCaseBody(&code, ctx: ctx, kind: .lower)
+        case "__kk_char_titlecase_code":
+            extraLocals = 5
+            emitCharSimpleCaseBody(&code, ctx: ctx, kind: .title)
+        case "__kk_wasm_char_upper", "__kk_wasm_char_lower":
+            extraLocals = 1
+            emitCharSimpleCaseAliasBody(
+                &code, ctx: ctx, argumentCount: argumentCount, upper: name == "__kk_wasm_char_upper"
+            )
         case "__kk_wasm_char_upper_str", "__kk_char_uppercase_string", "__kk_char_titlecase_string":
             extraLocals = 5
             emitCharToStringCaseBody(&code, ctx: ctx, argumentCount: argumentCount, upper: true)
@@ -3300,6 +3333,18 @@ enum WasmRuntimeHelpers {
             extraLocals = 9
             emitStableSortBody(&code, ctx: ctx, mode: .comparison,
                                argumentCount: argumentCount)
+        case "__kk_wasm_int_array_min_or_null", "__kk_wasm_int_array_max_or_null":
+            extraLocals = 4
+            emitSignedArrayExtremumOrNullBody(
+                &code, ctx: ctx, maximum: name == "__kk_wasm_int_array_max_or_null",
+                wide: false, argumentCount: argumentCount
+            )
+        case "__kk_wasm_long_array_min_or_null", "__kk_wasm_long_array_max_or_null":
+            extraLocals = 4
+            emitSignedArrayExtremumOrNullBody(
+                &code, ctx: ctx, maximum: name == "__kk_wasm_long_array_max_or_null",
+                wide: true, argumentCount: argumentCount
+            )
         case "__kk_wasm_prim_array_sort", "stableSortImpl":
             extraLocals = 5
             emitPrimArraySortBody(&code, argumentCount: argumentCount)
@@ -3457,7 +3502,7 @@ enum WasmRuntimeHelpers {
         case "__kk_wasm_prim_array_sum_int":
             extraLocals = 4
             emitPrimArrayScanBody(&code, ctx: ctx, mode: .sumInt,
-                                  argumentCount: argumentCount)
+                                  argumentCount: argumentCount, narrowIntResult: true)
         case "__kk_wasm_prim_array_sum_fp":
             extraLocals = 4
             emitPrimArrayScanBody(&code, ctx: ctx, mode: .sumFp,
@@ -3469,6 +3514,10 @@ enum WasmRuntimeHelpers {
         case "__kk_wasm_int_array_sorted_desc":
             extraLocals = 5
             emitPrimArrayScanBody(&code, ctx: ctx, mode: .sortedCopyDesc,
+                                  argumentCount: argumentCount)
+        case "__kk_wasm_prim_array_sum_long":
+            extraLocals = 4
+            emitPrimArrayScanBody(&code, ctx: ctx, mode: .sumInt,
                                   argumentCount: argumentCount)
         case "__kk_println_any", "__kk_print_any", "__kk_wasm_println_int", "__kk_wasm_print_int":
             guard ctx.isWASI else {
@@ -3558,7 +3607,9 @@ enum WasmRuntimeHelpers {
         case "__kk_string_toIntOrNull", "__kk_wasm_string_to_int_or_null", "__kk_string_toIntOrNull_flat":
             extraLocals = 6
             if argumentCount == 1 {
-                emitStringParseIntOrNull32Body(&code, ctx: ctx)
+                emitStringParseNullableSignedBody(&code, ctx: ctx)
+            } else if argumentCount == 2, name == "__kk_wasm_string_to_int_or_null" {
+                emitStringParseNullableSignedBody(&code, ctx: ctx, argumentCount: argumentCount)
             } else {
                 guard name != "__kk_string_toIntOrNull" else {
                     failureReason = .invalidArity
@@ -3569,9 +3620,14 @@ enum WasmRuntimeHelpers {
             }
         case "__kk_wasm_string_to_long_or_null",
              "__kk_string_toLongOrNull_flat":
-            extraLocals = 6
-            emitStringParseIntBody(&code, ctx: ctx, wide: true, orNull: true,
-                                   argumentCount: argumentCount)
+            if argumentCount == 2, name == "__kk_wasm_string_to_long_or_null" {
+                extraLocals = 7
+                emitStringParseNullableSignedBody(&code, ctx: ctx, argumentCount: argumentCount, wide: true)
+            } else {
+                extraLocals = 6
+                emitStringParseIntBody(&code, ctx: ctx, wide: true, orNull: true,
+                                       argumentCount: argumentCount)
+            }
         case "__kk_wasm_string_to_boolean":
             extraLocals = 2
             emitStringToBooleanBody(&code, argumentCount: argumentCount)

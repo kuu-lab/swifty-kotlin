@@ -191,7 +191,7 @@ struct JVMClassReader {
     }
 
     private mutating func methodAttributes(
-        _ layout: LeanParser.JVMRawMethodLayout, parseAnnotations: Bool, parseParameters: Bool
+        _ layout: LeanJVMRawClassfile.JVMRawMethodLayout, parseAnnotations: Bool, parseParameters: Bool
     ) throws -> MethodAttributes {
         var attributes = MethodAttributes()
         for attribute in layout.attributes {
@@ -548,13 +548,13 @@ struct JVMClassReader {
             name == "Code" ? index : nil
         })
         for _ in 0..<methodCount {
-            guard let layout = LeanParser.scanJVMRawMethod(bytes, at: offset, codeNameIndices: codeNameIndices) else {
+            guard let layout = LeanJVMRawClassfile.scanJVMRawMethod(bytes, at: offset, codeNameIndices: codeNameIndices) else {
                 throw Invalid()
             }
             let access = layout.access
             let methodName = try text(layout.nameIndex), descriptor = try text(layout.descriptorIndex)
-            guard let accessDecision = LeanParser.jvmClassfileAccessDecision(
-                access: Int(access),
+            guard let accessDecision = LeanJVMClassfileAccess.plan(
+                access: access,
                 hasKotlinMetadata: hasKotlinMetadata,
                 hasMetroAnnotation: hasMetroAnnotation,
                 owner: name,
@@ -563,20 +563,17 @@ struct JVMClassReader {
             ) else {
                 preconditionFailure("Lean JVM classfile access planner is unavailable")
             }
-            func accessBit(_ position: Int) -> Bool {
-                LeanParser.jvmClassfileAccessBit(accessDecision, position)
-            }
-            let isDefaultArgumentMethod = accessBit(0)
-            let isSyntheticConstructor = accessBit(1)
-            let isKotlinMetadataSynthetic = accessBit(8)
+            let isDefaultArgumentMethod = accessDecision.isDefaultArgumentMethod
+            let isSyntheticConstructor = accessDecision.isSyntheticConstructor
+            let isKotlinMetadataSynthetic = accessDecision.isKotlinMetadataSynthetic
             let methodInfo = try methodAttributes(
                 layout, parseAnnotations: parseAnnotations || hasComposableAnnotation || hasJvmOverloads || isKotlinMetadataSynthetic,
                 parseParameters: hasMetroAnnotation
             )
             let hasProvidesAnnotation = methodInfo.annotations.contains { $0.descriptor == JVMMetro.provides }
-            let isMetroAccessor = accessBit(hasProvidesAnnotation ? 10 : 9)
-            let isPackagePrivate = accessBit(12)
-            if accessBit(hasProvidesAnnotation ? 14 : 13), methodName != "<clinit>",
+            let isMetroAccessor = accessDecision.isMetroAccessor(hasProvidesAnnotation: hasProvidesAnnotation)
+            let isPackagePrivate = accessDecision.isPackagePrivate
+            if accessDecision.includes(hasProvidesAnnotation: hasProvidesAnnotation), methodName != "<clinit>",
                let signature = try? (descriptorCache?.parse(descriptor) ?? JVMDescriptor.parse(descriptor)),
                signature.0.reduce(0, { $0 + $1.width }) <= (access & 8 != 0 ? 255 : 254) {
                 var method = JVMForeignMethod(owner: name, name: methodName, descriptor: descriptor,

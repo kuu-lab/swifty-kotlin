@@ -359,7 +359,7 @@ struct WasmCodegenTests {
             .call(symbol: symbol, callee: name, arguments: [argument], result: nil,
                   canThrow: false, thrownResult: nil)
         }
-        let body: [KIRInstruction] = [
+        var body: [KIRInstruction] = [
             .constValue(result: value, value: .intLiteral(872_415_232)),
             write(typed, value),
             .constValue(result: value, value: .intLiteral(-2_147_483_648)),
@@ -369,8 +369,63 @@ struct WasmCodegenTests {
             write(erased, boxed),
             .constValue(result: text, value: .stringLiteral(interner.intern("kotlin.Metadata"))),
             write(erased, text),
-            .returnUnit,
         ]
+        func hashInt(_ value: Int64) -> KIRExprID {
+            arena.appendExpr(.intLiteral(value))
+        }
+        func hashCall(_ name: String, _ args: [KIRExprID]) -> KIRExprID {
+            let result = arena.appendExpr(.unit)
+            body.append(.call(callee: interner.intern(name), arguments: args,
+                              result: result, canThrow: false))
+            return result
+        }
+        func array(_ values: [Int64]) -> KIRExprID {
+            let storage = hashCall("kk_array_new", [hashInt(Int64(values.count))])
+            for (index, value) in values.enumerated() {
+                _ = hashCall("kk_array_set", [storage, hashInt(Int64(index)), hashInt(value)])
+            }
+            return storage
+        }
+        let max = Int64(Int32.max)
+        let list = hashCall("__kk_list_of", [array([max]), hashInt(1)])
+        let set = hashCall("__kk_set_of", [array([max, max - 1]), hashInt(2)])
+        let map = hashCall("__kk_hash_map_of", [array([1, 2]), array([max, max]), hashInt(2)])
+        for (collection, expected) in [(list, Int64(-2_147_483_618)), (set, -3), (map, -5)] {
+            let hash = hashCall("kk_any_member_hashCode", [collection])
+            // Compare the raw result before println can normalize its width.
+            body.append(write(typed, hashCall("kk_structural_eq", [hash, hashInt(expected)])))
+        }
+
+        let root = hashCall("__kk_array_list_of", [array([1, 7, 8, 9]), hashInt(4)])
+        let view = hashCall("kk_list_subList", [root, hashInt(1), hashInt(3)])
+        let direct = hashCall("__kk_list_of", [array([7, 8]), hashInt(2)])
+        let nested = hashCall("kk_list_subList", [view, hashInt(1), hashInt(2)])
+        body.append(write(typed, hashCall("kk_structural_eq", [view, direct])))
+        body.append(write(typed, hashCall("kk_structural_eq", [direct, view])))
+        body.append(write(typed, hashCall("kk_structural_eq", [
+            hashCall("kk_any_member_hashCode", [view]), hashInt(1186),
+        ])))
+        body.append(write(typed, hashCall("kk_structural_eq", [
+            hashCall("kk_any_member_hashCode", [nested]), hashInt(39),
+        ])))
+        _ = hashCall("__kk_mutable_list_set", [root, hashInt(2), hashInt(9)])
+        body.append(write(typed, hashCall("kk_structural_eq", [view, direct])))
+        body.append(write(typed, hashCall("kk_structural_eq", [
+            hashCall("kk_any_member_hashCode", [view]), hashInt(1187),
+        ])))
+        _ = hashCall("__kk_mutable_list_add", [root, hashInt(10)])
+        let staleType = WasmRuntimeHelpers.stableNominalTypeID("kotlin.ConcurrentModificationException")
+        let staleToken = hashInt(Int64(bitPattern: UInt64(staleType) << 9 | 6))
+        for (name, args) in [
+            ("kk_any_member_hashCode", [view]),
+            ("kk_any_member_equals", [direct, view]),
+        ] {
+            let thrown = arena.appendExpr(.unit)
+            body.append(.call(callee: interner.intern(name), arguments: args,
+                              result: nil, canThrow: true, thrownResult: thrown))
+            body.append(write(typed, hashCall("kk_op_is", [thrown, staleToken])))
+        }
+        body.append(.returnUnit)
         let decl = arena.appendDecl(.function(makeFunction(symbol: main, name: "main", params: [], body: body)))
         let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: [decl])], arena: arena)
         let diagnostics = DiagnosticEngine()
@@ -381,7 +436,7 @@ struct WasmCodegenTests {
         #expect(emission.stubbedCallees.isEmpty)
         if let run = try runUnderNode(emission.bytes) {
             #expect(run.status == 0, "\(run.stderr)")
-            #expect(run.stdout == "872415232\n-2147483648\n42\nkotlin.Metadata\n")
+            #expect(run.stdout == "872415232\n-2147483648\n42\nkotlin.Metadata\n1\n1\n1\n1\n1\n1\n1\n0\n1\n1\n1\n")
         }
     }
 
@@ -1017,7 +1072,7 @@ struct WasmCodegenTests {
             return result
         }
         func printInt(_ value: KIRExprID) {
-            let tag = arena.appendExpr(.intLiteral(1))
+            let tag = arena.appendExpr(.intLiteral(14))
             body.append(println(interner.intern("__kk_println_raw"), call("kk_any_to_string", [value, tag])))
         }
         for codeUnit: UInt32 in [0x30, 0x39, 0x41, 0x7A, 0x663, 0x96F, 0xFF19, 0xFF3A, 0xFF41, 0xD800, 0xDFFF] {
@@ -1026,6 +1081,15 @@ struct WasmCodegenTests {
         }
         for scalar: Int64 in [-1, 0xB2, 0x2163, 0x1D7D7, 0x1D7D8, 0x110000] {
             printInt(call("__kk_char_digit_value", [arena.appendExpr(.intLiteral(scalar))]))
+        }
+        // Raw bridge sentinels differ from public Char identity fallback;
+        // retain explicit coverage of supplementary and invalid raw inputs.
+        for scalar: Int64 in [0x61, 0xC9, 0xE9, 0x130, 0xDF, 0x1C6, 0x1F80, 0xD800, 0x10428, 0x110000, -1] {
+            let code = arena.appendExpr(.intLiteral(scalar))
+            for helper in ["__kk_char_uppercase_code", "__kk_char_lowercase_code", "__kk_char_titlecase_code",
+                           "__kk_wasm_char_upper", "__kk_wasm_char_lower"] {
+                printInt(call(helper, [code]))
+            }
         }
         body.append(.returnUnit)
         let declaration = arena.appendDecl(.function(makeFunction(symbol: main, name: "main", params: [], body: body)))
@@ -1037,7 +1101,21 @@ struct WasmCodegenTests {
         let output = try runUnderNode(wasm)
         let result = try #require(output)
         #expect(result.status == 0, Comment(rawValue: result.stderr))
-        #expect(result.stdout == "0\n9\n10\n35\n3\n9\n9\n35\n10\n-1\n-1\n-1\n-1\n-1\n9\n0\n-1\n")
+        let expected = [
+            "0\n9\n10\n35\n3\n9\n9\n35\n10\n-1\n-1\n-1\n-1\n-1\n9\n0\n-1\n",
+            "65\n97\n65\n65\n97\n",
+            "201\n233\n201\n201\n233\n",
+            "201\n233\n201\n201\n233\n",
+            "304\n105\n304\n304\n105\n",
+            "-1\n223\n-1\n223\n223\n",
+            "452\n454\n453\n452\n454\n",
+            "8072\n8064\n8072\n8072\n8064\n",
+            "-1\n-1\n-1\n55296\n55296\n",
+            "66560\n66600\n66560\n66600\n66600\n",
+            "-1\n-1\n-1\n1114112\n1114112\n",
+            "-1\n-1\n-1\n-1\n-1\n"
+        ].joined()
+        #expect(result.stdout == expected)
     }
 
     func emit(_ module: KIRModule, entry: SymbolID) throws -> [UInt8] {
@@ -2263,6 +2341,8 @@ struct WasmCodegenTests {
         const module = await WebAssembly.compile(fs.readFileSync(process.argv[2]));
         // Official Kotlin 2.4.20 LongProgression sum and toList observations.
         const cases = [["1","3","1","6",["1","2","3"]],["3","1","-1","6",["3","2","1"]],["1","5","2","9",["1","3","5"]],["2","5","2","6",["2","4"]],["2","1","1","0",[]],["1","2","-1","0",[]],["9223372036854775807","9223372036854775807","1","9223372036854775807",["9223372036854775807"]],["9223372036854775805","9223372036854775807","1","9223372036854775802",["9223372036854775805","9223372036854775806","9223372036854775807"]],["9223372036854775803","9223372036854775807","2","9223372036854775799",["9223372036854775803","9223372036854775805","9223372036854775807"]],["9223372036854775804","9223372036854775807","2","-6",["9223372036854775804","9223372036854775806"]],["-9223372036854775808","-9223372036854775808","-1","-9223372036854775808",["-9223372036854775808"]],["-9223372036854775806","-9223372036854775808","-1","-9223372036854775805",["-9223372036854775806","-9223372036854775807","-9223372036854775808"]],["-9223372036854775804","-9223372036854775808","-2","-9223372036854775802",["-9223372036854775804","-9223372036854775806","-9223372036854775808"]],["-9223372036854775805","-9223372036854775808","-2","4",["-9223372036854775805","-9223372036854775807"]],["-9223372036854775808","-9223372036854775808","1","-9223372036854775808",["-9223372036854775808"]],["9223372036854775807","9223372036854775807","-1","9223372036854775807",["9223372036854775807"]],["9223372036854775806","9223372036854775806","9223372036854775807","9223372036854775806",["9223372036854775806"]],["-9223372036854775807","-9223372036854775807","-9223372036854775807","-9223372036854775807",["-9223372036854775807"]]];
+        // Wide-distance normalized ABI controls: the mathematical count is three in each direction.
+        cases.push(["-9223372036854775808","9223372036854775806","9223372036854775807","-3",["-9223372036854775808","-1","9223372036854775806"]],["9223372036854775807","-9223372036854775807","-9223372036854775807","0",["9223372036854775807","0","-9223372036854775807"]]);
         for (const [f,l,s,expectedSum,expectedItems] of cases) {
             const e = (await WebAssembly.instantiate(module)).exports;
             assert.equal(e.sum(BigInt(f),BigInt(l),BigInt(s)),BigInt(expectedSum));
@@ -2275,7 +2355,82 @@ struct WasmCodegenTests {
         """)
         let output = try #require(run)
         #expect(output.status == 0, Comment(rawValue: output.stderr))
-        #expect(output.stdout == "36 signed range cases\n")
+        #expect(output.stdout == "40 signed range cases\n")
+    }
+
+    @Test
+    func rangeMaterializationRejectsImpossibleCardinalityBeforeAllocation() throws {
+        let context = WasmModuleContext(
+            kir: KIRModule(files: [], arena: KIRArena()), interner: interner,
+            symbols: nil, types: nil, isWASI: false, target: .wasmJS
+        )
+        // Test-only allocator probe. It fails immediately even if an old
+        // unguarded emitter tries to materialize a huge range; no allocation
+        // or traversal can follow this import.
+        let probe = context.module.addImportFunction(
+            module: "probe", name: "array",
+            type: WasmFuncType(params: [.i64], results: [.i64])
+        )
+        context.helperIndexByName["kk_array_new/1"] = probe
+        context.thrownGlobal = context.module.addGlobal(initialValue: 0, name: "thrown")
+        context.assertionsEnabledGlobal = context.module.addGlobal(initialValue: 0, name: "assertions")
+        context.heapGlobal = context.module.addGlobal(initialValue: 0, name: "heap")
+        context.edgeHeadGlobal = context.module.addGlobal(initialValue: 0, name: "edges")
+        context.typeEdgeEpochGlobal = context.module.addGlobal(initialValue: 0, name: "edgeEpoch")
+        context.dataEndGlobal = context.module.addGlobal(initialValue: 32, name: "dataEnd")
+        context.forceCheckedShutdownGlobal = context.module.addGlobal(initialValue: 0, name: "shutdown")
+        let index = context.emittedHelperIndex(for: "__kk_range_to_list", argumentCount: 1)
+        context.module.addExport(name: "list", kind: .function, index: index)
+        context.module.exportMemoryName = "memory"
+        context.module.memoryMinPages = 1
+        #expect(context.unresolvedCallees.isEmpty)
+        try #require(context.dataCursor <= 65536)
+        let script = """
+        import assert from "node:assert/strict";
+        import fs from "node:fs";
+        const module = await WebAssembly.compile(fs.readFileSync(process.argv[2]));
+        const min = -(1n << 63n), max = (1n << 63n) - 1n;
+        const limit = ((1n << 32n) - 16n) / 8n;
+        const stop = new Error("test allocator probe");
+        const invalid = [[min,max,1n],[max,min,-1n],[0n,limit,1n],[limit,0n,-1n]];
+        const valid = [
+            [0n,limit-1n,1n,limit],[limit-1n,0n,-1n,limit],
+            [min,max-1n,max,3n],[max,min+1n,-max,3n],
+            [1n,3n,1n,3n],[3n,1n,-1n,3n],
+            [2n,1n,1n,0n],[1n,2n,-1n,0n],[0n,0n,0n,0n]
+        ];
+        function fresh(f,l,s) {
+            const calls = [];
+            const e = new WebAssembly.Instance(module, {probe:{array(count) {
+                calls.push(count);
+                throw stop;
+            }}}).exports;
+            const p = e.memory.buffer.byteLength - 64;
+            const view = new DataView(e.memory.buffer);
+            view.setBigInt64(p+16,f,true);
+            view.setBigInt64(p+24,l,true);
+            view.setBigInt64(p+32,s,true);
+            const before = new Uint8Array(e.memory.buffer).slice();
+            return {e, p:BigInt(p), calls, before};
+        }
+        for (const [f,l,s] of invalid) {
+            const {e,p,calls,before} = fresh(f,l,s);
+            assert.throws(() => e.list(p), WebAssembly.RuntimeError);
+            assert.deepEqual(calls, []);
+            assert.deepEqual(new Uint8Array(e.memory.buffer), before);
+        }
+        for (const [f,l,s,count] of valid) {
+            const {e,p,calls,before} = fresh(f,l,s);
+            assert.throws(() => e.list(p), error => error === stop);
+            assert.deepEqual(calls, [count]);
+            assert.deepEqual(new Uint8Array(e.memory.buffer), before);
+        }
+        console.log("range cardinality preflight");
+        """
+        if let run = try runUnderNode(context.module.encode(), script: script) {
+            #expect(run.status == 0, Comment(rawValue: run.stderr))
+            #expect(run.stdout == "range cardinality preflight\n")
+        }
     }
 
     @Test
@@ -3364,6 +3519,18 @@ struct WasmCodegenTests {
         func function(_ id: Int32, _ name: String, _ params: [KIRParameter], _ body: [KIRInstruction]) {
             declarations.append(arena.appendDecl(.function(makeFunction(symbol: SymbolID(rawValue: id), name: name, params: params, body: body))))
         }
+        let ulongParam = KIRParameter(symbol: SymbolID(rawValue: 100), type: type)
+        let ulongRaw = arena.appendExpr(.symbolRef(ulongParam.symbol))
+        var ulongArrayBody: [KIRInstruction] = [.constValue(result: ulongRaw, value: .symbolRef(ulongParam.symbol))]
+        let ulongArray = call("kk_array_new", [ulongRaw], &ulongArrayBody)
+        let ulongTag = arena.appendExpr(.intLiteral(WasmRuntimeHelpers.stableNominalTypeID("kotlin.ULongArray")))
+        let ulongTagged = call("kk_array_tag_type", [ulongArray, ulongTag], &ulongArrayBody)
+        ulongArrayBody.append(.returnValue(ulongTagged))
+        function(9, "newULongArray", [ulongParam], ulongArrayBody)
+        var ulongSumBody: [KIRInstruction] = [.constValue(result: ulongRaw, value: .symbolRef(ulongParam.symbol))]
+        let ulongSum = call("__kk_wasm_prim_array_sum_long", [ulongRaw], &ulongSumBody)
+        ulongSumBody.append(.returnValue(ulongSum))
+        function(10, "sumULongArray", [ulongParam], ulongSumBody)
         let names=["__kk_op_rangeTo","__kk_int_progression_fromClosedRange","__kk_long_rangeTo","__kk_long_progression_fromClosedRange","__kk_char_rangeTo","__kk_char_progression_fromClosedRange"]
         for (idx,name) in names.enumerated() {
             let params=(0..<(idx%2==0 ? 2:3)).map{KIRParameter(symbol:SymbolID(rawValue:Int32(100+$0)),type:type)}
@@ -3385,6 +3552,18 @@ struct WasmCodegenTests {
         import fs from 'node:fs';
         const cases = [[0, "1", "4", "1", "10"], [0, "4", "1", "1", "0"], [0, "2147483645", "2147483647", "1", "2147483642"], [0, "-2147483648", "-2147483646", "1", "-2147483645"], [0, "2147483646", "2147483647", "1", "-3"], [0, "-2147483648", "-2147483647", "1", "1"], [0, "-3", "3", "1", "0"], [0, "1073741824", "1073741825", "1", "-2147483647"], [1, "2147483643", "2147483647", "2", "2147483639"], [1, "2147483647", "2147483643", "-2", "2147483639"], [1, "-2147483648", "-2147483644", "2", "-2147483642"], [1, "-2147483644", "-2147483648", "-2", "-2147483642"], [1, "5", "1", "2", "0"], [1, "1", "5", "-2", "0"], [1, "1", "9", "2", "25"], [1, "-9", "-1", "2", "-25"], [1, "2147483647", "2147483647", "1", "2147483647"], [1, "-2147483648", "-2147483648", "-1", "-2147483648"], [2, "1", "4", "1", "10"], [2, "4", "1", "1", "0"], [2, "2147483645", "2147483647", "1", "6442450938"], [2, "-2147483648", "-2147483646", "1", "-6442450941"], [2, "9223372036854775802", "9223372036854775804", "1", "9223372036854775793"], [2, "-9223372036854775804", "-9223372036854775802", "1", "-9223372036854775793"], [3, "2147483643", "2147483647", "2", "6442450935"], [3, "2147483647", "2147483643", "-2", "6442450935"], [3, "1", "9", "2", "25"], [3, "-9", "-1", "2", "-25"], [3, "9223372036854775800", "9223372036854775804", "2", "9223372036854775790"], [3, "-9223372036854775802", "-9223372036854775804", "-2", "10"], [4, "0", "3", "1", "6"], [4, "65533", "65535", "1", "196602"], [4, "4", "1", "1", "0"], [5, "65531", "65535", "2", "196599"], [5, "65535", "65531", "-2", "196599"], [5, "1", "9", "2", "25"], [5, "4", "1", "2", "0"]];
         const module=await WebAssembly.compile(fs.readFileSync(process.argv[2]));
+        const hi = 1n << 63n, max = (1n << 64n) - 1n;
+        for (const values of [[], [0n], [1n, 2n], [hi - 1n, 1n], [hi],
+                              [max], [max, 1n], [max, max], [0n, hi, hi]]) {
+            const e = (await WebAssembly.instantiate(module)).exports;
+            const array = e.newULongArray(BigInt(values.length));
+            const at = Number(array), view = new DataView(e.memory.buffer);
+            values.forEach((value, index) => view.setBigUint64(at + 8 * index, value, true));
+            const expected = BigInt.asIntN(64, values.reduce((sum, value) => sum + value, 0n));
+            const before = Array.from(new Uint8Array(e.memory.buffer, at - 16, 16 + 8 * values.length));
+            assert.equal(e.sumULongArray(array), expected);
+            assert.deepEqual(Array.from(new Uint8Array(e.memory.buffer, at - 16, 16 + 8 * values.length)), before);
+        }
         let failures=0, controls=0;
         for(const [kind,f,l,s,expected] of cases) {
             const e=(await WebAssembly.instantiate(module)).exports;

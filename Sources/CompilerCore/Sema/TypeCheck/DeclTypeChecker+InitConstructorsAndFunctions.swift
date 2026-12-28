@@ -1,4 +1,32 @@
 extension DeclTypeChecker {
+    private func delegationConstructorCandidates(
+        qualifiedName: [InternedString], owner: SymbolID?,
+        excluding current: SymbolID?, sema: SemaModule
+    ) -> [SymbolID] {
+        sema.symbols.lookupAll(fqName: qualifiedName).filter { candidate in
+            guard let symbol = sema.symbols.symbol(candidate) else { return false }
+            return symbol.kind == .constructor
+                && sema.symbols.parentSymbol(for: candidate) == owner
+                && candidate != current
+        }
+    }
+
+    private func bindResolvedConstructorDelegation(
+        _ constructor: SymbolID, chosenCallee: SymbolID,
+        resolved: ResolvedCall, sema: SemaModule
+    ) {
+        sema.bindings.bindConstructorDelegationCall(
+            constructor,
+            binding: CallBinding(
+                chosenCallee: chosenCallee,
+                substitutedTypeArguments: resolved.substitutedTypeArguments
+                    .sorted(by: { $0.key.rawValue < $1.key.rawValue })
+                    .map(\.value),
+                parameterMapping: resolved.parameterMapping
+            )
+        )
+    }
+
     func localTypeForParameter(
         at index: Int,
         signature: FunctionSignature,
@@ -206,14 +234,10 @@ extension DeclTypeChecker {
         delegationCtx = delegation.ctx
         locals = delegation.locals
 
-        let candidates = sema.symbols
-            .lookupAll(fqName: superclassInfo.fqName + [ctx.interner.intern("<init>")])
-            .filter { candidate in
-                guard let candidateInfo = sema.symbols.symbol(candidate) else { return false }
-                return candidateInfo.kind == .constructor
-                    && sema.symbols.parentSymbol(for: candidate) == superclassSymbol
-                    && candidate != primaryCtorSymbol.id
-            }
+        let candidates = delegationConstructorCandidates(
+            qualifiedName: superclassInfo.fqName + [ctx.interner.intern("<init>")],
+            owner: superclassSymbol, excluding: primaryCtorSymbol.id, sema: sema
+        )
         guard !candidates.isEmpty else { return }
 
         let resolved = inferConstructorDelegationArguments(
@@ -227,15 +251,8 @@ extension DeclTypeChecker {
             locals: &locals
         )
         if let chosenCallee = resolved.chosenCallee {
-            sema.bindings.bindConstructorDelegationCall(
-                primaryCtorSymbol.id,
-                binding: CallBinding(
-                    chosenCallee: chosenCallee,
-                    substitutedTypeArguments: resolved.substitutedTypeArguments
-                        .sorted(by: { $0.key.rawValue < $1.key.rawValue })
-                        .map(\.value),
-                    parameterMapping: resolved.parameterMapping
-                )
+            bindResolvedConstructorDelegation(
+                primaryCtorSymbol.id, chosenCallee: chosenCallee, resolved: resolved, sema: sema
             )
         }
     }
@@ -645,13 +662,10 @@ extension DeclTypeChecker {
         )
 
         if !delegationTargetFQName.isEmpty {
-            let candidates = sema.symbols.lookupAll(fqName: delegationTargetFQName)
-                .filter { candidate in
-                    guard let symbol = sema.symbols.symbol(candidate) else { return false }
-                    return symbol.kind == .constructor
-                        && sema.symbols.parentSymbol(for: candidate) == targetOwner
-                        && candidate != currentCtorSymbolID
-                }
+            let candidates = delegationConstructorCandidates(
+                qualifiedName: delegationTargetFQName, owner: targetOwner,
+                excluding: currentCtorSymbolID, sema: sema
+            )
 
             if candidates.isEmpty {
                 emitUnresolvedDelegation(delegation: delegation, sema: sema)
@@ -696,15 +710,8 @@ extension DeclTypeChecker {
                     locals: &delegationLocals
                 )
                 if let chosenCallee = resolved.chosenCallee, let currentCtorSymbolID {
-                    sema.bindings.bindConstructorDelegationCall(
-                        currentCtorSymbolID,
-                        binding: CallBinding(
-                            chosenCallee: chosenCallee,
-                            substitutedTypeArguments: resolved.substitutedTypeArguments
-                                .sorted(by: { $0.key.rawValue < $1.key.rawValue })
-                                .map(\.value),
-                            parameterMapping: resolved.parameterMapping
-                        )
+                    bindResolvedConstructorDelegation(
+                        currentCtorSymbolID, chosenCallee: chosenCallee, resolved: resolved, sema: sema
                     )
                 }
             }
@@ -1186,40 +1193,7 @@ extension DeclTypeChecker {
         // falls back to the generic contains path that treats `0.0..-0.0` as
         // empty).
         if case let .expr(bodyExprID, _) = function.body {
-            if sema.bindings.isRangeExpr(bodyExprID) {
-                sema.bindings.markRangeSymbol(symbol)
-                if sema.bindings.isCharRangeExpr(bodyExprID) {
-                    sema.bindings.markCharRangeSymbol(symbol)
-                }
-                if sema.bindings.isUIntRangeExpr(bodyExprID) {
-                    sema.bindings.markUIntRangeSymbol(symbol)
-                }
-                if sema.bindings.isULongRangeExpr(bodyExprID) {
-                    sema.bindings.markULongRangeSymbol(symbol)
-                }
-                if sema.bindings.isFloatingPointRangeExpr(bodyExprID) {
-                    sema.bindings.markFloatingPointRangeSymbol(symbol)
-                    if let elementType = sema.bindings.floatingPointRangeElementType(forExpr: bodyExprID) {
-                        sema.bindings.bindFloatingPointRangeElementType(
-                            elementType,
-                            forSymbol: symbol,
-                            endExclusive: sema.bindings.isOpenFloatingPointRangeExpr(bodyExprID)
-                        )
-                    }
-                }
-            }
-            if sema.bindings.isCollectionExpr(bodyExprID) {
-                sema.bindings.markCollectionSymbol(symbol)
-            }
-            if sema.bindings.isFlowExpr(bodyExprID) {
-                sema.bindings.markFlowSymbol(symbol)
-                if let flowElementType = sema.bindings.flowElementType(forExpr: bodyExprID) {
-                    sema.bindings.bindFlowElementType(flowElementType, forSymbol: symbol)
-                }
-            }
-            if let deferredElementType = sema.bindings.deferredElementType(forExpr: bodyExprID) {
-                sema.bindings.bindDeferredElementType(deferredElementType, forSymbol: symbol)
-            }
+            sema.bindings.propagateValueMarks(from: bodyExprID, to: symbol)
         }
         // Expression bodies that are range expressions infer as the scalar element
         // type (the isRangeExpr duck-typing convention), so `fun f(): IntRange = a..b`

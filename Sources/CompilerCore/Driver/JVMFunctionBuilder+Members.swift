@@ -31,24 +31,31 @@ extension JVMFunctionBuilder {
             return try convert(receiver, to: receiverType)
         }
         let bindings = program.sema.bindings
+        func availableContextualReceiver(_ symbol: SymbolID) -> JVMValue? {
+            guard let receiver = contextualReceivers[symbol],
+                  !beforeDelegation || receiver.slot != thisValue?.slot else { return nil }
+            return receiver
+        }
         if let property {
             let propertyOwner = property.getter.owner
+            func outerPropertyReceiver() -> JVMValue? {
+                guard let symbol = bindings.implicitReceiverOuterReceiver(for: id),
+                      let receiver = contextualReceivers[symbol], isMemberReceiver(receiver, owner: propertyOwner),
+                      !beforeDelegation || receiver.slot != thisValue?.slot else { return nil }
+                return receiver
+            }
             let compoundAssignment: Bool
             if case .compoundAssign = arena.expr(id) {
                 compoundAssignment = true
             } else {
                 compoundAssignment = false
             }
-            if !compoundAssignment, let symbol = bindings.implicitReceiverOuterReceiver(for: id),
-               let receiver = contextualReceivers[symbol], isMemberReceiver(receiver, owner: propertyOwner),
-               !beforeDelegation || receiver.slot != thisValue?.slot { return receiver }
+            if !compoundAssignment, let receiver = outerPropertyReceiver() { return receiver }
             if let extensionValue, isMemberReceiver(extensionValue, owner: propertyOwner) { return extensionValue }
             if let thisValue, !beforeDelegation, isMemberReceiver(thisValue, owner: propertyOwner) { return thisValue }
-            if compoundAssignment, let symbol = bindings.implicitReceiverOuterReceiver(for: id),
-               let receiver = contextualReceivers[symbol], isMemberReceiver(receiver, owner: propertyOwner),
-               !beforeDelegation || receiver.slot != thisValue?.slot { return receiver }
+            if compoundAssignment, let receiver = outerPropertyReceiver() { return receiver }
             if let lexical = program.classes.values.first(where: { $0.name == propertyOwner }),
-               let receiver = contextualReceivers[lexical.symbol], !beforeDelegation || receiver.slot != thisValue?.slot { return receiver }
+               let receiver = availableContextualReceiver(lexical.symbol) { return receiver }
         }
         // An object-member import binds its singleton independently of the
         // active extension receiver, even when their nominal types match.
@@ -56,8 +63,7 @@ extension JVMFunctionBuilder {
            let object = program.classes[symbol], object.isObject {
             // During singleton initialization its contextual this is already
             // available before the static singleton field is assigned.
-            if let receiver = contextualReceivers[symbol],
-               !beforeDelegation || receiver.slot != thisValue?.slot { return receiver }
+            if let receiver = availableContextualReceiver(symbol) { return receiver }
             return try singleton(object)
         }
         if property == nil {
@@ -67,7 +73,7 @@ extension JVMFunctionBuilder {
             } else {
                 dispatchReceiver = bindings.implicitReceiverOuterReceiver(for: id) ?? bindings.callBinding(for: id)?.dispatchReceiverSymbol
             }
-            if let symbol = dispatchReceiver, let receiver = contextualReceivers[symbol], !beforeDelegation || receiver.slot != thisValue?.slot { return receiver }
+            if let symbol = dispatchReceiver, let receiver = availableContextualReceiver(symbol) { return receiver }
         }
         let objectName = memberOwner
         // For an unqualified ordinary member, the extension receiver precedes
@@ -76,10 +82,8 @@ extension JVMFunctionBuilder {
         // its explicit extension argument is supplied separately by sourceCall.
         if let extensionValue, let objectName,
            isMemberReceiver(extensionValue, owner: objectName) { return extensionValue }
-        if let thisValue, let owner, !beforeDelegation {
-            if objectName == owner.name { return thisValue }
-        }
-        if let name = objectName, let lexical = program.classes.values.first(where: { $0.name == name }), let receiver = contextualReceivers[lexical.symbol], !beforeDelegation || receiver.slot != thisValue?.slot { return receiver }
+        if let thisValue, let owner, !beforeDelegation, objectName == owner.name { return thisValue }
+        if let name = objectName, let lexical = program.classes.values.first(where: { $0.name == name }), let receiver = availableContextualReceiver(lexical.symbol) { return receiver }
         if let name = objectName, let object = program.classes.values.first(where: { $0.name == name && $0.isObject }) { return try singleton(object) }
         if let name = objectName, let object = try importedSingleton(name) { return object }
         if let selected = bindings.identifierSymbol(for: id) ?? bindings.callBinding(for: id)?.chosenCallee {

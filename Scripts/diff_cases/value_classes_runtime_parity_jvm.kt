@@ -94,7 +94,17 @@ class Holder {
 var count = 0
 fun fail(): Int { throw IllegalStateException("default") }
 @JvmInline value class Checked(val value: Int = fail()) { init { count++ } }
+private class UnsignedConstructorOnly(val value: UInt)
+private class ValueConstructorCarrier(val amount: Wide, val unsigned: UInt, val text: String = "default")
+
 private fun caseOwnedM13WideGenericAndMultipleMaskConstructors() {
+    println(UnsignedConstructorOnly(42u).value)
+    val carrier = ValueConstructorCarrier(Wide(4294967297L), 7u)
+    println(carrier.amount.value)
+    println(carrier.unsigned)
+    println(carrier.text)
+    val boxed: Any = Wide(4, c = 20L)
+    println(boxed)
     println(Many(1L, p31 = 100)); println(Wide()); println(Wide(4)); println(Wide(4, c = 20L))
     println(Generic<String>(listOf("hi")).value); println(Holder.Nested(true))
     try { Checked() } catch (e: IllegalStateException) { println(e.message) }

@@ -159,6 +159,8 @@ public struct AndroidOptions: Equatable, Sendable {
     /// Repositories searched for `dependencies` (`--maven-repository`).
     /// Empty means Google's Maven repository, then Maven Central.
     public var mavenRepositories: [String] = []
+    /// Internal opt-in for local Maven repository fixtures; not exposed by the CLI.
+    package var allowLocalMavenRepositories: Bool = false
     /// Download cache (`--maven-cache`); defaults to `~/.kswiftk/maven`.
     public var mavenCachePath: String?
     /// Resolve only from the cache (`--offline`).
@@ -256,6 +258,19 @@ public enum DiagnosticsFormat: String, Equatable {
 
 public struct CompilerOptions: Equatable {
     public var moduleName: String
+
+    package static let invalidModuleNameMessage = "Module name must be nonempty and contain no path separators, '..', leading dot or control characters."
+
+    package static func isValidModuleName(_ name: String) -> Bool {
+        // Check path delimiters as UTF-8 bytes, not grapheme clusters: a
+        // combining mark after a delimiter must not hide it from validation.
+        let bytes = name.utf8
+        return !bytes.isEmpty && bytes.first != 0x2E
+            && !bytes.contains(0x2F) && !bytes.contains(0x5C)
+            && !zip(bytes, bytes.dropFirst()).contains { $0.0 == 0x2E && $0.1 == 0x2E }
+            && !name.unicodeScalars.contains { CharacterSet.controlCharacters.contains($0) }
+    }
+
     public var inputs: [String]
     public var outputPath: String
     public var emit: EmitMode
@@ -266,6 +281,12 @@ public struct CompilerOptions: Equatable {
     public var optLevel: OptimizationLevel
     public var debugInfo: Bool
     public var frontendFlags: [String]
+    /// Trusted embedding host/operator opt-in; never inferred from frontend flags.
+    public var allowDynamicJVMPlugins: Bool
+
+    public var requestsDynamicJVMPlugins: Bool {
+        frontendFlags.contains { $0.hasPrefix("-Xplugin=") }
+    }
     public var irFlags: [String]
     public var runtimeFlags: [String]
     public var diagnosticsFormat: DiagnosticsFormat
@@ -314,6 +335,11 @@ public struct CompilerOptions: Equatable {
     /// workspace. When enabled and an authenticated cache is available, exact
     /// no-op builds restore the previous output artifact.
     public var incrementalCachePath: String?
+
+    // An internal, per-driver-run snapshot, never a user-supplied option.
+    // Equatable includes the stored SHA-256 fingerprint parts, so cache hash
+    // memoization cannot equate different accepted input byte sequences.
+    var lombokConfigSnapshot: LombokConfigSnapshot? = nil
 
     /// When true, compile only the bundled/residual stdlib into a .kklib.
     public var stdlibOnly: Bool
@@ -424,7 +450,8 @@ public struct CompilerOptions: Equatable {
         javaParameters: Bool = false,
         includeJVMRuntime: Bool = false,
         stdlibProfile: StdlibProfile = .full,
-        android: AndroidOptions = AndroidOptions()
+        android: AndroidOptions = AndroidOptions(),
+        allowDynamicJVMPlugins: Bool = false
     ) {
         self.moduleName = moduleName
         self.inputs = inputs
@@ -437,6 +464,7 @@ public struct CompilerOptions: Equatable {
         self.optLevel = optLevel
         self.debugInfo = debugInfo
         self.frontendFlags = frontendFlags
+        self.allowDynamicJVMPlugins = allowDynamicJVMPlugins
         self.irFlags = irFlags
         self.runtimeFlags = runtimeFlags
         self.stdlibSearchPaths = stdlibSearchPaths

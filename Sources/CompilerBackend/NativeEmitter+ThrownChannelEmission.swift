@@ -46,40 +46,49 @@ extension NativeEmitter.FunctionEmissionContext {
             emitGCShadowSet(thrownResult, value: thrownValue)
             storeGCRoot(for: thrownResult, value: thrownValue)
         case (.branchOnNonzero, nil, _):
-            guard let hasThrown = buildThrownSlotCondition(
-                from: thrownValue,
-                name: "\(namePrefix)has_thrown_\(instructionIndex)"
-            ),
-                  let thrownBlock = bindings.appendBasicBlock(
-                      context: context,
-                      function: llvmFunction.value,
-                      name: "\(namePrefix)thrown_\(instructionIndex)"
-                  ),
-                  let continueBlock = bindings.appendBasicBlock(
-                      context: context,
-                      function: llvmFunction.value,
-                      name: "\(namePrefix)call_cont_\(instructionIndex)"
-                  )
-            else {
-                return true
-            }
-            _ = bindings.buildCondBr(
-                builder,
-                condition: hasThrown,
-                thenBlock: thrownBlock,
-                elseBlock: continueBlock
+            emitThrownSlotBranch(
+                from: thrownValue, instructionIndex: instructionIndex,
+                namePrefix: namePrefix, continuationName: "\(namePrefix)call_cont_\(instructionIndex)"
             )
-
-            bindings.positionBuilder(builder, at: thrownBlock)
-            storeOutThrownIfNonNull(thrownValue, suffix: "\(namePrefix)throw_\(instructionIndex)")
-            emitGCFrameExit(handoff: thrownValue, thrown: thrownValue, returnValue: zeroReturnValue)
-
-            currentBlock = continueBlock
-            bindings.positionBuilder(builder, at: continueBlock)
         default:
             preconditionFailure("Lean throw channel plan does not match the result destination")
         }
         return true
+    }
+
+    func emitThrownSlotBranch(
+        from thrownValue: LLVMCAPIBindings.LLVMValueRef,
+        instructionIndex: Int,
+        namePrefix: String,
+        continuationName: String
+    ) {
+        guard let hasThrown = buildThrownSlotCondition(
+            from: thrownValue,
+            name: "\(namePrefix)has_thrown_\(instructionIndex)"
+        ),
+              let thrownBlock = bindings.appendBasicBlock(
+                  context: context,
+                  function: llvmFunction.value,
+                  name: "\(namePrefix)thrown_\(instructionIndex)"
+              ),
+              let continueBlock = bindings.appendBasicBlock(
+                  context: context,
+                  function: llvmFunction.value,
+                  name: continuationName
+              )
+        else {
+            return
+        }
+        _ = bindings.buildCondBr(
+            builder,
+            condition: hasThrown,
+            thenBlock: thrownBlock,
+            elseBlock: continueBlock
+        )
+        bindings.positionBuilder(builder, at: thrownBlock)
+        emitThrowingReturn(thrownValue, suffix: "\(namePrefix)throw_\(instructionIndex)")
+        currentBlock = continueBlock
+        bindings.positionBuilder(builder, at: continueBlock)
     }
 
     /// Does NOT call kk_unbox_bool;
@@ -174,8 +183,7 @@ extension NativeEmitter.FunctionEmissionContext {
         )
 
         bindings.positionBuilder(builder, at: throwBlock)
-        storeOutThrownIfNonNull(errorHandle, suffix: "soe")
-        emitGCFrameExit(handoff: errorHandle, thrown: errorHandle, returnValue: zeroReturnValue)
+        emitThrowingReturn(errorHandle, suffix: "soe")
 
         currentBlock = okBlock
         bindings.positionBuilder(builder, at: okBlock)

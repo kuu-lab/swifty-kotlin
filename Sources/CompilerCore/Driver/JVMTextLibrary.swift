@@ -22,6 +22,14 @@ enum JVMRangeGetterABI {
 }
 
 extension JVMProgramBuilder {
+    func catalogNominalMatches(_ id: DeclID, fileID: FileID, names: [[String]]) -> Bool {
+        guard context.jvmStdlibDeclarationFiles.contains(fileID),
+              let symbol = sema.bindings.declSymbol(for: id),
+              let declaration = sema.symbols.symbol(symbol)
+        else { return false }
+        return names.contains(declaration.fqName.map(context.interner.resolve))
+    }
+
     /// Duration's value-class identity must be read before conversion to the
     /// legacy JVM long carrier. The same logical encoding names companion
     /// results, properties, the operator catalog, and direct plus calls.
@@ -47,6 +55,11 @@ extension JVMProgramBuilder {
     }
 
     func prepareTextLibrary() throws {
+        // Preserve the legacy inline-only route from explicit catalog ownership.
+        // Mapped facade registration and other inline functions are unchanged.
+        let legacyInlineBodyOnlyPaths = Set(try JVMStdlibCatalog.manifest().declarations
+            .filter { $0.excludeFromStdlibBuild && $0.legacyInlineBodyOnly == true }
+            .map(\.virtualPath))
         func externalJvmName(for symbol: SymbolID) -> String? {
             guard let raw = sema.symbols.annotations(for: symbol)
                 .first(where: { $0.annotationFQName == KnownCompilerAnnotation.jvmName.qualifiedName })?.arguments.first,
@@ -57,6 +70,12 @@ extension JVMProgramBuilder {
             else { return nil }
             return name
         }
+
+        // These facades select only the legacy function binding. In particular,
+        // they do not register declaration-only inline stubs as inline bodies.
+        let legacyFunctionFacades = Dictionary(uniqueKeysWithValues: try JVMStdlibCatalog.manifest().declarations.compactMap { declaration in
+            declaration.legacyFunctionFacade.map { (declaration.virtualPath, $0) }
+        })
 
         func method(_ symbol: SymbolID, owner: String, name: String, declarations: [ValueParamDecl], interface: Bool = false, extensionReceiver: JVMValueType? = nil, adaptation: String? = nil, staticMember: Bool = false, physicalResult: JVMValueType? = nil) throws {
             guard let signature = sema.symbols.functionSignature(for: symbol) else { return }
@@ -179,14 +198,14 @@ extension JVMProgramBuilder {
                 switch ast.arena.decl(id) {
                 case let .funDecl(f):
                     guard let symbol = sema.bindings.declSymbol(for: id) else { continue }
-                    if path.hasSuffix("-inline.kt") { inlineDeclarations[symbol] = f; continue }
+                    if f.isInline, legacyInlineBodyOnlyPaths.contains(path) { inlineDeclarations[symbol] = f; continue }
                     guard let signature = sema.symbols.functionSignature(for: symbol) else { continue }
                     let source = context.interner.resolve(f.name)
                     var receiverType = try signature.receiverType.map(type)
-                    var owner = path.hasSuffix("m19-sequence.kt") ? "kotlin/sequences/SequencesKt" : source == "get" ? "kotlin/text/jdk8/RegexExtensionsJDK8Kt" : "kotlin/text/StringsKt"
+                    let legacyFacade = legacyFunctionFacades[path]
+                    var owner = legacyFacade ?? (source == "get" ? "kotlin/text/jdk8/RegexExtensionsJDK8Kt" : "kotlin/text/StringsKt")
                     if path.contains("m20-") {
-                        if path.contains("sequence-") { owner = "kotlin/sequences/SequencesKt" }
-                        else if path.contains("text-") { owner = "kotlin/text/StringsKt" }
+                        if let legacyFacade { owner = legacyFacade }
                         else if path.contains("arrays-") { owner = "kotlin/collections/ArraysKt" }
                         else { owner = "kotlin/collections/CollectionsKt" }
                         if case .unsignedArray? = receiverType, !path.contains("arrays-utility-"), !path.contains("unsigned-array-operations") {
@@ -201,12 +220,8 @@ extension JVMProgramBuilder {
                     if arrayContentToString {
                         owner = "java/util/Arrays"
                     }
-                    if path.contains("m21-") { owner = "kotlin/sequences/SequencesKt" }
                     if path.contains("m20-"), source == "toMap" { owner = "kotlin/collections/MapsKt" }
-                    if path.contains("m20-factories") {
-                        owner = source.lowercased().contains("map") ? "kotlin/collections/MapsKt" : source.lowercased().contains("set") ? "kotlin/collections/SetsKt" : "kotlin/collections/CollectionsKt"
-                    }
-                    let adaptation = path.contains("m20-factories") ? "collectionFactory" : source == "toRegex" ? "toRegex" : path.hasSuffix("m19-regex.kt") && source != "get" ? "regexExtension" : nil
+                    let adaptation = source == "toRegex" ? "toRegex" : path.hasSuffix("m19-regex.kt") && source != "get" ? "regexExtension" : nil
                     try method(symbol, owner: owner, name: arrayContentToString ? "toString" : source, declarations: f.valueParams, extensionReceiver: receiverType, adaptation: adaptation, staticMember: true)
                 case let .classDecl(c):
                     guard let symbol = sema.bindings.declSymbol(for: id) else { continue }
@@ -234,6 +249,32 @@ extension JVMProgramBuilder {
                 }
             }
         }
+        func registerCollectionFactory(_ id: DeclID) throws {
+            guard case let .funDecl(declaration) = ast.arena.decl(id),
+                  let symbol = sema.bindings.declSymbol(for: id),
+                  let signature = sema.symbols.functionSignature(for: symbol),
+                  signature.receiverType == nil,
+                  sema.symbols.symbol(symbol)?.fqName == [
+                      context.interner.intern("kotlin"),
+                      context.interner.intern("collections"),
+                      declaration.name,
+                  ]
+            else { return }
+            let name = context.interner.resolve(declaration.name)
+            let owner: String
+            switch name {
+            case "arrayListOf", "listOf", "listOfNotNull", "mutableListOf", "emptyList":
+                owner = "kotlin/collections/CollectionsKt"
+            case "setOf", "setOfNotNull", "mutableSetOf", "hashSetOf", "linkedSetOf", "emptySet":
+                owner = "kotlin/collections/SetsKt"
+            case "mapOf", "mutableMapOf", "emptyMap":
+                owner = "kotlin/collections/MapsKt"
+            default:
+                return
+            }
+            try method(symbol, owner: owner, name: name, declarations: declaration.valueParams,
+                       adaptation: "collectionFactory", staticMember: true)
+        }
         func registerMapEntryComponent(_ id: DeclID) throws {
             guard case let .funDecl(declaration) = ast.arena.decl(id),
                   let symbol = sema.bindings.declSymbol(for: id),
@@ -252,9 +293,14 @@ extension JVMProgramBuilder {
         let runtimeFacades = Dictionary(uniqueKeysWithValues: try JVMStdlibCatalog.manifest().declarations.compactMap { declaration in declaration.runtimeFacade.map { (declaration.virtualPath, $0) } })
         for file in ast.files {
             let path = context.sourceManager.path(of: file.fileID)
-            if path == "<kswiftk-jvm>/safe-continuation.kt" {
-                try visit(file.topLevelDecls, path: path)
-                for id in file.topLevelDecls {
+            let catalogDeclarations = context.jvmStdlibDeclarationFiles.contains(file.fileID) ? file.topLevelDecls : []
+            let safeContinuationDecls = catalogDeclarations.filter { id in
+                guard case .classDecl = ast.arena.decl(id) else { return false }
+                return catalogNominalMatches(id, fileID: file.fileID, names: [["kotlin", "coroutines", "SafeContinuation"]])
+            }
+            if !safeContinuationDecls.isEmpty {
+                try visit(safeContinuationDecls, path: path)
+                for id in safeContinuationDecls {
                     guard case .classDecl = ast.arena.decl(id),
                           let symbol = sema.bindings.declSymbol(for: id),
                           let declaration = sema.symbols.symbol(symbol) else { continue }
@@ -264,34 +310,6 @@ extension JVMProgramBuilder {
                         if let method = textLibraryMethods[constructor]?.method {
                             methods[constructor] = method
                         }
-                    }
-                }
-            }
-            if path == "<kswiftk-jvm>/kotlin-time-duration.kt" {
-                for id in file.topLevelDecls {
-                    guard case let .classDecl(duration) = ast.arena.decl(id),
-                          context.interner.resolve(duration.name) == "Duration" else { continue }
-                    let owner = "kotlin/time/Duration"
-                    for member in duration.memberFunctions {
-                        guard case let .funDecl(function) = ast.arena.decl(member),
-                              context.interner.resolve(function.name) == "isNegative",
-                              let symbol = sema.bindings.declSymbol(for: member) else { continue }
-                        try method(symbol, owner: owner, name: "isNegative-impl", declarations: function.valueParams, extensionReceiver: .long, staticMember: true)
-                    }
-                    for member in duration.memberProperties {
-                        guard case let .propertyDecl(property) = ast.arena.decl(member),
-                              let symbol = sema.bindings.declSymbol(for: member) else { continue }
-                        let getter = "get" + context.interner.resolve(property.name).prefix(1).uppercased() + context.interner.resolve(property.name).dropFirst() + "-impl"
-                        textLibraryProperties[symbol] = JVMForeignMethod(
-                            owner: owner,
-                            name: getter,
-                            descriptor: "(J)J",
-                            parameters: [.long],
-                            result: .long,
-                            isStatic: true,
-                            isInterface: false,
-                            isAbstract: false
-                        )
                     }
                 }
             }
@@ -384,16 +402,21 @@ extension JVMProgramBuilder {
                     }
                 }
             }
-            if ["<kswiftk-jvm>/instant.kt", "<kswiftk-jvm>/random.kt"].contains(path) {
-                try visit(file.topLevelDecls.filter { id in
-                    if case .classDecl = ast.arena.decl(id) { return true }
-                    return false
-                }, path: path)
+            if context.jvmStdlibDeclarationFiles.contains(file.fileID) {
+                let timeAndRandomDecls = file.topLevelDecls.filter { id in
+                    guard case .classDecl = ast.arena.decl(id) else { return false }
+                    return catalogNominalMatches(id, fileID: file.fileID, names: [
+                        ["kotlin", "time", "Instant"], ["kotlin", "random", "Random"],
+                    ])
+                }
+                if !timeAndRandomDecls.isEmpty {
+                    try visit(timeAndRandomDecls, path: path)
+                }
             }
-            if path == "<kswiftk-jvm>/result.kt" {
+            if context.jvmStdlibDeclarationFiles.contains(file.fileID) {
                 for id in file.topLevelDecls {
                     guard case let .classDecl(declaration) = ast.arena.decl(id),
-                          context.interner.resolve(declaration.name) == "Result"
+                          catalogNominalMatches(id, fileID: file.fileID, names: [["kotlin", "Result"]])
                     else { continue }
                     for memberID in declaration.memberFunctions {
                         guard case let .funDecl(function) = ast.arena.decl(memberID),
@@ -404,34 +427,67 @@ extension JVMProgramBuilder {
                     }
                 }
             }
-            if [
-                "<kswiftk-jvm>/javaCollections.kt",
-                "<kswiftk-jvm>/indexed-value.kt",
-                "<kswiftk-jvm>/coroutine-context.kt",
-            ].contains(path) {
-                try visit(file.topLevelDecls, path: path)
+            let collectionAndContextDecls = catalogDeclarations.filter { id in
+                switch ast.arena.decl(id) {
+                case .classDecl:
+                    return catalogNominalMatches(id, fileID: file.fileID, names: [
+                        ["java", "util", "AbstractList"],
+                        ["java", "util", "AbstractSet"],
+                        ["java", "util", "AbstractMap"],
+                        ["java", "util", "AbstractCollection"],
+                        ["kotlin", "collections", "IndexedValue"],
+                        ["kotlin", "coroutines", "AbstractCoroutineContextElement"],
+                        ["kotlin", "coroutines", "AbstractCoroutineContextKey"],
+                    ])
+                case .interfaceDecl:
+                    return catalogNominalMatches(id, fileID: file.fileID, names: [
+                        ["java", "util", "ListIterator"],
+                        ["java", "util", "RandomAccess"],
+                        ["java", "util", "MapEntry"],
+                        ["kotlin", "coroutines", "CoroutineContext"],
+                        ["kotlin", "coroutines", "ContinuationInterceptor"],
+                    ])
+                case .objectDecl:
+                    return catalogNominalMatches(id, fileID: file.fileID, names: [
+                        ["kotlin", "coroutines", "EmptyCoroutineContext"],
+                    ])
+                default:
+                    return false
+                }
             }
-            if path == "<kswiftk-jvm>/grouping.kt" {
+            if !collectionAndContextDecls.isEmpty {
+                try visit(collectionAndContextDecls, path: path)
+            }
+            if context.jvmStdlibDeclarationFiles.contains(file.fileID) {
                 // Inline Grouping helpers (e.g. foldTo) call sourceIterator/keyOf
                 // on kotlin.collections.Grouping, so bind its interface members.
-                try visit(file.topLevelDecls.filter { id in
-                    if case .interfaceDecl = ast.arena.decl(id) { return true }
-                    return false
-                }, path: path)
+                let groupingDecls = file.topLevelDecls.filter { id in
+                    guard case .interfaceDecl = ast.arena.decl(id) else { return false }
+                    return catalogNominalMatches(id, fileID: file.fileID, names: [["kotlin", "collections", "Grouping"]])
+                }
+                if !groupingDecls.isEmpty {
+                    try visit(groupingDecls, path: path)
+                }
             }
-            if path == "<kswiftk-jvm>/string-constructors.kt" {
-                for id in file.topLevelDecls {
+            // The inline UTF-8 overloads share kotlin.String's function name
+            // but belong to an explicit Kotlin facade, not Java constructors.
+            if runtimeFacades[path] == nil {
+                for id in catalogDeclarations {
                     guard case let .funDecl(declaration) = ast.arena.decl(id),
-                          context.interner.resolve(declaration.name) == "String",
-                          let symbol = sema.bindings.declSymbol(for: id)
+                          !declaration.isInline,
+                          let symbol = sema.bindings.declSymbol(for: id),
+                          sema.symbols.symbol(symbol)?.fqName.map(context.interner.resolve) == ["kotlin", "String"],
+                          let signature = sema.symbols.functionSignature(for: symbol),
+                          signature.receiverType == nil,
+                          signature.returnType == sema.types.stringType
                     else { continue }
                     try method(symbol, owner: "java/lang/String", name: "<init>", declarations: declaration.valueParams)
                 }
             }
-            if path == "<kswiftk-jvm>/charsets.kt" {
+            if context.jvmStdlibDeclarationFiles.contains(file.fileID) {
                 for id in file.topLevelDecls {
                     guard case let .objectDecl(declaration) = ast.arena.decl(id),
-                          context.interner.resolve(declaration.name) == "Charsets" else { continue }
+                          catalogNominalMatches(id, fileID: file.fileID, names: [["kotlin", "text", "Charsets"]]) else { continue }
                     for member in declaration.memberProperties {
                         guard case let .propertyDecl(property) = ast.arena.decl(member),
                               let symbol = sema.bindings.declSymbol(for: member),
@@ -463,8 +519,9 @@ extension JVMProgramBuilder {
                         inlineDeclarations[symbol] = declaration
                     }
                 }
-                let factories: Set<String> = ["arrayListOf", "listOf", "listOfNotNull", "setOf", "setOfNotNull", "mapOf", "mutableListOf", "mutableSetOf", "hashSetOf", "linkedSetOf", "mutableMapOf", "emptyList", "emptySet", "emptyMap"]
-                try visit(file.topLevelDecls.filter { id in if case let .funDecl(f) = ast.arena.decl(id) { return factories.contains(context.interner.resolve(f.name)) }; return false }, path: "<kswiftk-jvm>/m20-factories-runtime.kt")
+                for id in file.topLevelDecls {
+                    try registerCollectionFactory(id)
+                }
             }
             if path == "<kswiftk-jvm>/rangeFunctions.kt" {
                 try visit(file.topLevelDecls.filter { id in
@@ -472,15 +529,34 @@ extension JVMProgramBuilder {
                     return ["ClosedRange", "OpenEndRange"].contains(context.interner.resolve(declaration.name))
                 }, path: path)
             } else if path.hasPrefix("<kswiftk-jvm>/m19-") || path.hasPrefix("<kswiftk-jvm>/m20-") || path.hasPrefix("<kswiftk-jvm>/m21-") {
-                try visit(file.topLevelDecls, path: path)
-            }
-            if path == "<kswiftk-jvm>/delegates.kt" {
-                try visit(file.topLevelDecls.filter { id in
-                    switch ast.arena.decl(id) {
-                    case .classDecl, .interfaceDecl, .objectDecl: return true
-                    default: return false
+                if runtimeFacades[path] == nil {
+                    try visit(file.topLevelDecls, path: path)
+                } else {
+                    // The manifest already registered top-level functions and properties.
+                    // Only visit nominal declarations that still need member bindings.
+                    let nominalDecls = file.topLevelDecls.filter { id in
+                        switch ast.arena.decl(id) {
+                        case .classDecl, .interfaceDecl, .objectDecl: return true
+                        default: return false
+                        }
                     }
-                }, path: path)
+                    if !nominalDecls.isEmpty {
+                        try visit(nominalDecls, path: path)
+                    }
+                }
+            }
+            let lazyNominals = catalogDeclarations.filter { id in
+                switch ast.arena.decl(id) {
+                case .interfaceDecl:
+                    return catalogNominalMatches(id, fileID: file.fileID, names: [["kotlin", "Lazy"]])
+                case .classDecl:
+                    return catalogNominalMatches(id, fileID: file.fileID, names: [["kotlin", "LazyThreadSafetyMode"]])
+                default:
+                    return false
+                }
+            }
+            if !lazyNominals.isEmpty {
+                try visit(lazyNominals, path: path)
             }
         }
 
@@ -653,6 +729,16 @@ extension JVMFunctionBuilder {
         return CallBinding(chosenCallee: accessor, substitutedTypeArguments: [], parameterMapping: [:])
     }
 
+    private func isCatalogTextLengthReceiver(_ type: TypeID) -> Bool {
+        let sema = program.sema
+        if type == sema.types.stringType { return true }
+        guard case let .classType(receiver) = sema.types.kind(of: type),
+              receiver.args.isEmpty, receiver.nullability == .nonNull,
+              let symbol = sema.symbols.symbol(receiver.classSymbol) else { return false }
+        let name = symbol.fqName.map(context.interner.resolve)
+        return name == ["kotlin", "String"] || name == ["kotlin", "CharSequence"]
+    }
+
     func textLibraryProperty(_ id: ExprID, receiver: ExprID? = nil) throws -> JVMValue? {
         let bindings = program.sema.bindings
         let call = bindings.callBinding(for: id)?.chosenCallee
@@ -725,8 +811,11 @@ extension JVMFunctionBuilder {
         }
         if program.textLibraryProperties[symbol] == nil,
            let property = program.sema.symbols.symbol(symbol),
-           let site = property.declSite, context.sourceManager.path(of: site.start.file).hasPrefix("<kswiftk-jvm>/text"),
-           context.interner.resolve(property.name) == "length" {
+           let site = property.declSite,
+           context.jvmStdlibDeclarationFiles.contains(site.start.file),
+           property.fqName.map(context.interner.resolve) == ["kotlin", "text", "length"],
+           let declaredReceiver = program.sema.symbols.extensionPropertyReceiverType(for: symbol),
+           isCatalogTextLengthReceiver(declaredReceiver) {
             let object = try receiver.map(requireValue) ?? instance(id)
             return try textLength(object)
         }
@@ -849,9 +938,11 @@ extension JVMFunctionBuilder {
         let values = ordered.values
         if method.owner == "kotlin/text/StringsKt", method.name == "format",
            entry.extensionReceiver == .string,
-           let site = program.sema.symbols.symbol(binding.chosenCallee)?.declSite,
+           let declaration = program.sema.symbols.symbol(binding.chosenCallee),
+           let site = declaration.declSite,
            context.sourceManager.origin(of: site.start.file)?.isBundledStdlib == true,
-           context.sourceManager.path(of: site.start.file) == "<kswiftk-jvm>/string-formatting-case-functions.kt" {
+           context.jvmStdlibDeclarationFiles.contains(site.start.file),
+           declaration.fqName.map(context.interner.resolve) == ["kotlin", "text", "format"] {
             guard let object, method.result == .string, entry.declarations.last?.isVararg == true else {
                 throw fail("Invalid JVM String format signature.", id)
             }

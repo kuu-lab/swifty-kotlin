@@ -180,8 +180,7 @@ extension JVMFunctionBuilder {
             if let call = try inlineCall(args, receiver: lhs, id: id, expectedResult: .int)
                 ?? sourceCall(args, receiver: lhs, id: id, expectedResult: .int)
                 ?? nominalCall(id, receiver: lhs, name: "compareTo", args: args), let compared = call.value {
-                let result = try value(.boolean)
-                instructions.append(.binary(op, compared, try constant(.int(0), .int), result)); return result
+                return try compareToZero(op, compared)
             }
         }
         let left = try requireValue(lhs)
@@ -234,20 +233,18 @@ extension JVMFunctionBuilder {
         }
         if ordering, left.type.isText, right.type.isText {
             let compared = try jdkCall("java/lang/String", "compareTo", [.string], .int, receiver: convert(left, to: .string), arguments: [right])!
-            let result = try value(.boolean); instructions.append(.binary(op, compared, try constant(.int(0), .int), result)); return result
+            return try compareToZero(op, compared)
         }
         if ordering, left.type.numericCarrier == nil, right.type.numericCarrier == nil,
            let binding = program.sema.bindings.callBinding(for: id),
            let method = program.textLibraryMethods[binding.chosenCallee]?.method,
            method.owner == "java/lang/Comparable", method.name == "compareTo" {
             let compared = try jdkCall(method.owner, method.name, method.parameters, .int, receiver: left, arguments: [right], interface: true)!
-            let result = try value(.boolean)
-            instructions.append(.binary(op, compared, try constant(.int(0), .int), result)); return result
+            return try compareToZero(op, compared)
         }
         if ordering, left.type == .boolean, right.type == .boolean {
             let compared = try jdkCall("java/lang/Boolean", "compare", [.boolean, .boolean], .int, arguments: [left, right])!
-            let result = try value(.boolean)
-            instructions.append(.binary(op, compared, try constant(.int(0), .int), result)); return result
+            return try compareToZero(op, compared)
         }
         if op == .identityEqual || op == .notIdentityEqual {
             var operands = [left, right]
@@ -262,8 +259,6 @@ extension JVMFunctionBuilder {
                     guard let boxName = operands[index].type.boxName else { throw fail("JVM identity comparison requires reference operands.", id) }
                     operands[index] = try convert(operands[index], to: .reference(boxName, nullable: false))
                 }
-                let result = try value(.boolean)
-                instructions.append(.referenceCompare(op == .identityEqual ? .equal : .notEqual, operands[0], operands[1], result)); return result
             case 2:
                 // Two non-null primitives are value equality — Sema rejects
                 // mixed primitive types, and Float/Double keep the IEEE
@@ -272,9 +267,10 @@ extension JVMFunctionBuilder {
                 let result = try value(.boolean)
                 instructions.append(.binary(op == .identityEqual ? .equal : .notEqual, left, right, result)); return result
             default:
-                let result = try value(.boolean)
-                instructions.append(.referenceCompare(op == .identityEqual ? .equal : .notEqual, left, right, result)); return result
+                break
             }
+            let result = try value(.boolean)
+            instructions.append(.referenceCompare(op == .identityEqual ? .equal : .notEqual, operands[0], operands[1], result)); return result
         }
         if op == .equal || op == .notEqual {
             guard let equalityPlan = LeanJVMNullableFloatingEquality.plan(op: op, left: left.type, right: right.type) else {
@@ -293,14 +289,12 @@ extension JVMFunctionBuilder {
         }
         if [.equal, .notEqual].contains(op), left.type.referenceName != nil, right.type.referenceName != nil {
             // Equality against a null literal never dispatches to equals.
-            if case .nullLiteral = arena.expr(lhs) {
-                let result = try value(.boolean); instructions.append(.referenceCompare(op, left, right, result)); return result
-            }
-            if case .nullLiteral = arena.expr(rhs) {
-                let result = try value(.boolean); instructions.append(.referenceCompare(op, left, right, result)); return result
-            }
+            let nullComparison = if case .nullLiteral = arena.expr(lhs) { true }
+                else if case .nullLiteral = arena.expr(rhs) { true } else { false }
             let result = try value(.boolean)
-            instructions.append(.binary(op, left, right, result)); return result
+            if nullComparison { instructions.append(.referenceCompare(op, left, right, result)) }
+            else { instructions.append(.binary(op, left, right, result)) }
+            return result
         }
         if [.equal, .notEqual].contains(op), left.type.referenceName != nil || right.type.referenceName != nil {
             let any: JVMValueType = .reference("java/lang/Object", nullable: true)
@@ -318,6 +312,12 @@ extension JVMFunctionBuilder {
         let result = try value(comparison ? .boolean : type)
         instructions.append(.binary(op, a, b, result))
         return try comparison ? result : convert(result, to: program.expressionType(id))
+    }
+
+    private func compareToZero(_ op: BinaryOp, _ compared: JVMValue) throws -> JVMValue {
+        let result = try value(.boolean)
+        instructions.append(.binary(op, compared, try constant(.int(0), .int), result))
+        return result
     }
 
     func conditional(_ id: ExprID, _ condition: ExprID, _ thenExpr: ExprID, _ elseExpr: ExprID?, discarded: Bool = false) throws -> JVMValue? {
@@ -416,10 +416,7 @@ extension JVMFunctionBuilder {
         destructuringNames: [InternedString?]?,
         label loopLabel: InternedString?
     ) throws {
-        let entriesType = JVMValueType.reference("java/util/Set", nullable: false)
-        let entries = try jdkCall("java/util/Map", "entrySet", [], entriesType, receiver: source, interface: true)!
-        let iteratorType = JVMValueType.reference("java/util/Iterator", nullable: false)
-        let iterator = try jdkCall("java/lang/Iterable", "iterator", [], iteratorType, receiver: entries, interface: true)!
+        let iterator = try jdkMapEntryIterator(source)
         let entryType = JVMValueType.reference("java/util/Map$Entry", nullable: false)
         let entry = try value(entryType)
         let test = label(), advance = label(), exit = label()
@@ -429,17 +426,9 @@ extension JVMFunctionBuilder {
         defer { scopes.removeLast() }
 
         mark(test)
-        let hasNext = try jdkCall("java/util/Iterator", "hasNext", [], .boolean, receiver: iterator, interface: true)!
+        let hasNext = try jdkIteratorHasNext(iterator)!
         instructions.append(.jumpIfFalse(hasNext, exit))
-        let next = try jdkCall(
-            "java/util/Iterator",
-            "next",
-            [],
-            .reference("java/lang/Object", nullable: true),
-            receiver: iterator,
-            interface: true,
-            resolved: entryType
-        )!
+        let next = try jdkIteratorNext(iterator, resolved: entryType)!
         instructions.append(.copy(next, entry))
         if let destructuringNames {
             try destructuring(id, names: destructuringNames, mutable: false, object: entry, receiverType: nil)

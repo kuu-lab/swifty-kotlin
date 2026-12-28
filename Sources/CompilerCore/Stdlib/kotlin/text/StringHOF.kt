@@ -35,9 +35,9 @@ public operator fun CharSequence.iterator(): CharIterator = object : CharIterato
     override fun hasNext(): Boolean = index < length
 
     override fun nextChar(): Char {
-        val result = get(index)
+        val current = index
         index++
-        return result
+        return get(current)
     }
 }
 
@@ -95,18 +95,10 @@ public fun CharSequence.replaceRange(
     if (endIndex < startIndex) {
         throw IndexOutOfBoundsException("End index ($endIndex) is less than start index ($startIndex).")
     }
-    val length = this.length
-    if (startIndex < 0 || startIndex > length) {
-        throw IndexOutOfBoundsException("Range [0, $startIndex) out of bounds for length $length")
-    }
-    if (endIndex > length) {
-        throw IndexOutOfBoundsException("Range [$endIndex, $length) out of bounds for length $length")
-    }
-
     val result = StringBuilder()
-    result.append(charSequenceRegexInputForReplace(this.subSequence(0, startIndex)))
-    result.append(charSequenceRegexInputForReplace(replacement))
-    result.append(charSequenceRegexInputForReplace(this.subSequence(endIndex, length)))
+    result.appendRange(this, 0, startIndex)
+    result.append(replacement)
+    result.appendRange(this, endIndex, length)
     return result
 }
 

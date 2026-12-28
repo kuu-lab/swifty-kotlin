@@ -159,6 +159,39 @@ private final class CountingThrowableBox: RuntimeThrowableBox {
 
 @Suite(.runtimeIsolation(.gcOnly))
 struct RuntimeNativeStackTraceAddressesTests {
+    @Test func stackTraceOperationsRejectReleasedAndWrongTypeHandles() throws {
+        let wrong = registerRuntimeObject(RuntimeStringBox("not a throwable"))
+        defer { _ = runtimeReleaseObject(wrong) }
+        let object = RuntimeObjectBox(length: 0, classID: 123)
+        let raw = registerRuntimeObject(object)
+        object.throwableStackTraceAddresses = [11, 22]
+        let liveRaw = kk_native_getStackTraceAddresses(raw)
+        defer { _ = runtimeReleaseObject(liveRaw) }
+        let liveList = try #require(resolveRuntimeHandle(liveRaw, as: RuntimeListBox.self))
+        #expect(liveList.elements == [11, 22])
+
+        object.throwableWritableStackTrace = false
+        #expect(__kk_throwable_captureStackTrace(raw) == raw)
+        #expect(object.throwableStackTraceAddresses == [])
+        object.throwableStackTraceAddresses = [33]
+        #expect(runtimeReleaseObject(raw))
+        withExtendedLifetime(object) {
+            #expect(__kk_throwable_captureStackTrace(raw) == raw)
+            #expect(__kk_throwable_captureStackTrace(wrong) == wrong)
+            #expect(object.throwableStackTraceAddresses == [33])
+        }
+        object.throwableWritableStackTrace = true
+        // The original object is deliberately still alive, so its address
+        // cannot be reused by the result-list allocations below.
+        for invalidRaw in [raw, wrong, 0, runtimeNullSentinelInt] {
+            let listRaw = kk_native_getStackTraceAddresses(invalidRaw)
+            defer { _ = runtimeReleaseObject(listRaw) }
+            let list = try #require(resolveRuntimeHandle(listRaw, as: RuntimeListBox.self))
+            #expect(list.elements.isEmpty)
+        }
+        withExtendedLifetime(object) {}
+    }
+
     @Test func getStackTraceAddressesReturnsRuntimeList() throws {
         let throwableRaw = runtimeAllocateThrowable(message: "captured")
         let raw = kk_native_getStackTraceAddresses(throwableRaw)

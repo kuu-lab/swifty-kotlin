@@ -3447,6 +3447,22 @@ private fun caseIterableSortedSelectors() {
     }
     val values = listOf(-1, 4, 8)
     println("${escapeIterableSortedBy(values)}:${escapeIterableSortedByDescending(values)}")
+    for (descending in listOf(false, true)) {
+        val trace = mutableListOf<String>()
+        val source = sortedSelectorTrace(arrayOf<String?>("aa", "b", "ccc"), trace)
+        val selector: (String?) -> IterableSortedSelectorBase? = { x ->
+            trace.add("select:$x")
+            object : IterableSortedSelectorBase(x?.length ?: 0) {
+                override fun compareTo(other: IterableSortedSelectorBase): Int {
+                    trace.add("compare:$score:${other.score}")
+                    error("compare")
+                }
+            }
+        }
+        try {
+            if (descending) source.isSortedByDescending(selector) else source.isSortedBy(selector)
+        } catch (e: IllegalStateException) { println("${e.message}:$trace") }
+    }
 }
 
 private fun case_iterable_sorted_with_comparator() {
@@ -6066,6 +6082,40 @@ private fun caseIterableMinusOverloads() {
     println(trace)
 }
 
+private fun caseIterableMinusElementCapacity() {
+    val backing = listOf("b", null, "b", "a")
+    for (reportedSize in listOf(0, 4, -2, -3)) {
+        val trace = mutableListOf<String>()
+        val observed: Iterable<String?> = object : Collection<String?> by backing {
+            override val size: Int
+                get() {
+                    trace.add("size")
+                    if (reportedSize == -3) error("size failed")
+                    return reportedSize
+                }
+            override fun iterator(): Iterator<String?> {
+                trace.add("iterator")
+                return backing.iterator()
+            }
+        }
+        try {
+            println(observed.minus(element = "b"))
+        } catch (e: IllegalArgumentException) {
+            println(e.message)
+        } catch (e: IllegalStateException) {
+            println(e.message)
+        }
+        println(trace)
+    }
+    val trace = mutableListOf<String>()
+    val iteratorOnly: Iterable<String?> = Iterable {
+        trace.add("iterator")
+        backing.iterator()
+    }
+    println(iteratorOnly.minus(element = "b"))
+    println(trace)
+}
+
 private fun caseIterablePlusOverloads() {
     val source: Collection<String?> = linkedSetOf("b", null, "a")
     val iteratorOnly: Iterable<String?> = SearchInput(source.toList())
@@ -6946,6 +6996,8 @@ fun main() {
     caseMutableCollectionBulkFiltering()
     println("[iterable_minus_overloads]")
     caseIterableMinusOverloads()
+    println("[iterable_minus_element_capacity]")
+    caseIterableMinusElementCapacity()
     println("[iterable_sorted_set_overloads]")
     caseIterableSortedSetOverloads()
     println("[sequence_comparator_sorted_set]")

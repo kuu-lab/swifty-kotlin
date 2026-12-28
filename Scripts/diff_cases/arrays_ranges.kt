@@ -24,6 +24,58 @@ private fun caseSharedArrayFilterIsInstance() {
     println(emptyArray<Any>().filterIsInstance<String>())
 }
 
+private class ArrayBulkDestination(
+    private val source: Array<Int?>,
+    private val reject: Boolean,
+    private val failAfterFirst: Boolean
+) : AbstractMutableCollection<Int?>() {
+    val observed = mutableListOf<Int?>()
+    private val stored = mutableListOf<Int?>()
+    var bulkCalls = 0
+    override val size: Int get() = stored.size
+    override fun iterator(): MutableIterator<Int?> = stored.iterator()
+    override fun add(element: Int?): Boolean {
+        observed.add(element)
+        if (reject) return false
+        stored.add(element)
+        return true
+    }
+    override fun addAll(elements: Collection<Int?>): Boolean {
+        bulkCalls += 1
+        if (source.isNotEmpty()) source[0] = 91
+        var changed = false
+        var index = 0
+        for (element in elements) {
+            if (add(element)) changed = true
+            if (index == 0 && source.size > 1) source[source.size - 1] = null
+            if (index == 0 && failAfterFirst) throw IllegalStateException("bulk failure")
+            index += 1
+        }
+        return changed
+    }
+}
+
+private fun caseArrayAddAllLiveBulkView() {
+    for (length in listOf(0, 1, 3, 4)) {
+        for (reject in listOf(false, true)) {
+            for (failAfterFirst in listOf(false, true)) {
+                val source = Array<Int?>(length) { if (it % 2 == 0) 7 else null }
+                val destination = ArrayBulkDestination(source, reject, failAfterFirst)
+                val receiver: MutableCollection<Int?> = destination
+                try {
+                    println(receiver.addAll(source))
+                } catch (e: IllegalStateException) {
+                    println(e.message)
+                }
+                println(destination.bulkCalls)
+                println(destination.observed)
+                println(destination.toList())
+                println(source.contentToString())
+            }
+        }
+    }
+}
+
 private fun caseArrayRequireNoNulls() {
     val nullable: Array<Int?> = arrayOf(1, 2)
     val nonNull: Array<Int> = nullable.requireNoNulls()
@@ -1119,6 +1171,42 @@ private fun caseArrayIterableExtensions() {
     println(a.partition { it % 2 == 0 })
     println(a.groupBy { it % 2 })
     println(a.groupBy({ it % 2 }, { it * 10 }))
+
+    class ResultGroupKey(val id: Int, val trace: MutableList<String>) {
+        override fun hashCode(): Int {
+            trace.add("H$id")
+            return id
+        }
+        override fun equals(other: Any?): Boolean = other is ResultGroupKey && id == other.id
+    }
+    for (failValue in listOf(false, true)) {
+        for (useDestination in listOf(false, true)) {
+            val trace = mutableListOf<String>()
+            val source: Array<Int?> = arrayOf(1, null, 3)
+            val key: (Int?) -> ResultGroupKey? = { value ->
+                trace.add("K$value")
+                if (value == null) null else ResultGroupKey(value % 2, trace)
+            }
+            val transform: (Int?) -> Int? = { value ->
+                trace.add("V$value")
+                if (failValue && value == 1) error("group-value-stop")
+                value
+            }
+            try {
+                val grouped: Map<ResultGroupKey?, List<Int?>> =
+                    if (useDestination) source.groupByTo(mutableMapOf<ResultGroupKey?, MutableList<Int?>>(), key, transform)
+                    else source.groupBy(key, transform)
+                println(grouped.entries.map { "${it.key?.id}:${it.value}" })
+            } catch (e: IllegalStateException) {
+                println(e.message)
+            }
+            // Do not require a particular count of hashCode calls across map implementations.
+            val firstValue = trace.indexOf("V1")
+            println("array-group-result:$failValue:$useDestination:${firstValue >= 0 && trace.subList(0, firstValue).contains("H1")}")
+        }
+    }
+    val plainGrouped: Map<Int?, List<String?>> = arrayOf<String?>("a", null, "b").groupBy { it?.length }
+    println(plainGrouped)
     a.forEachIndexed { index, value -> println("$index:$value") }
     println(arrayOf(7).single())
     println(a.singleOrNull())
@@ -1412,6 +1500,67 @@ private fun caseSharedArraySortedBy() {
         println("fixed")
     }
     println(original.toList())
+}
+
+private class ArrayFilteringDestination(
+    private val source: Array<Int?>,
+    private val failAfterFirst: Boolean
+) : AbstractMutableCollection<Int?>() {
+    private val stored = mutableListOf<Int?>(91, 7, null, 7)
+    val observed = mutableListOf<Boolean>()
+    var bulkCalls = 0
+    var clearCalls = 0
+    override val size: Int get() = stored.size
+    override fun iterator(): MutableIterator<Int?> = stored.iterator()
+    override fun add(element: Int?): Boolean = stored.add(element)
+    override fun clear() {
+        clearCalls += 1
+        stored.clear()
+    }
+    private fun filterBulk(elements: Collection<Int?>, retain: Boolean): Boolean {
+        bulkCalls += 1
+        if (source.isNotEmpty()) source[0] = 91
+        val iterator = stored.iterator()
+        var changed = false
+        var index = 0
+        while (iterator.hasNext()) {
+            val item = iterator.next()
+            val present = elements.contains(item)
+            observed.add(present)
+            if (present != retain) {
+                iterator.remove()
+                changed = true
+            }
+            if (index == 0 && source.size > 1) source[source.size - 1] = null
+            if (index == 0 && failAfterFirst) throw IllegalStateException("filter bulk failure")
+            index += 1
+        }
+        return changed
+    }
+    override fun removeAll(elements: Collection<Int?>): Boolean = filterBulk(elements, false)
+    override fun retainAll(elements: Collection<Int?>): Boolean = filterBulk(elements, true)
+}
+
+private fun caseArrayFilteringLiveBulkView() {
+    for (length in listOf(0, 1, 3, 4)) {
+        for (retain in listOf(false, true)) {
+            for (failAfterFirst in listOf(false, true)) {
+                val source = Array<Int?>(length) { if (it % 2 == 0) 7 else null }
+                val destination = ArrayFilteringDestination(source, failAfterFirst)
+                val receiver: MutableCollection<Int?> = destination
+                try {
+                    println(if (retain) receiver.retainAll(source) else receiver.removeAll(source))
+                } catch (e: IllegalStateException) {
+                    println(e.message)
+                }
+                println(destination.bulkCalls)
+                println(destination.clearCalls)
+                println(destination.observed)
+                println(destination.toList())
+                println(source.contentToString())
+            }
+        }
+    }
 }
 
 private fun caseFixedSizeObjectArrayView() {
@@ -1833,6 +1982,103 @@ private fun printFailure(operation: () -> Unit) {
     } catch (e: IllegalStateException) {
         println(e.message)
     }
+}
+
+fun printEmpty(label: String, progression: LongProgression) {
+    try {
+        progression.first()
+        println("$label:first-returned")
+    } catch (error: NoSuchElementException) {
+        println("$label:first=${error.message}")
+    }
+    try {
+        progression.last()
+        println("$label:last-returned")
+    } catch (error: NoSuchElementException) {
+        println("$label:last=${error.message}")
+    }
+    println("$label:orNull=${progression.firstOrNull()},${progression.lastOrNull()}")
+}
+
+private fun caseKsp1286LongProgressionEndpoints() {
+    val positive = LongProgression.fromClosedRange(2L, 11L, 3)
+    val negative = 10L downTo -10L step 3
+    val emptyPositive = LongProgression.fromClosedRange(5L, 1L, 1)
+    val emptyNegative = LongProgression.fromClosedRange(1L, 5L, -1)
+    val minValue = LongProgression.fromClosedRange(Long.MIN_VALUE, Long.MIN_VALUE, 1)
+    val maxValue = LongProgression.fromClosedRange(Long.MAX_VALUE, Long.MAX_VALUE, 1)
+
+    println("properties=${positive.first},${positive.last}")
+    println("positive=${positive.first().toString()},${positive.firstOrNull()},${positive.last().toString()},${positive.lastOrNull()}")
+    println("negative=${negative.first().toString()},${negative.firstOrNull()},${negative.last().toString()},${negative.lastOrNull()}")
+    println("min=${minValue.first().toString()},${minValue.firstOrNull()},${minValue.last().toString()},${minValue.lastOrNull()}")
+    println("max=${maxValue.first().toString()},${maxValue.firstOrNull()},${maxValue.last().toString()},${maxValue.lastOrNull()}")
+    printEmpty("positive", emptyPositive)
+    printEmpty("negative", emptyNegative)
+}
+
+fun printEmpty(label: String, progression: UIntProgression) {
+    try {
+        progression.first()
+        println("$label:first-returned")
+    } catch (error: NoSuchElementException) {
+        println("$label:first=${error.message}")
+    }
+    try {
+        progression.last()
+        println("$label:last-returned")
+    } catch (error: NoSuchElementException) {
+        println("$label:last=${error.message}")
+    }
+    println("$label:orNull=${progression.firstOrNull()},${progression.lastOrNull()}")
+}
+
+private fun caseKsp1289UIntProgressionEndpoints() {
+    val positive = UIntProgression.fromClosedRange(2u, 11u, 3)
+    val negative = 10u downTo 1u step 3
+    val emptyPositive = UIntProgression.fromClosedRange(10u, 1u, 3)
+    val emptyNegative = UIntProgression.fromClosedRange(1u, 10u, -3)
+    val minValue = UIntProgression.fromClosedRange(UInt.MIN_VALUE, UInt.MIN_VALUE, 1)
+    val maxValue = UIntProgression.fromClosedRange(UInt.MAX_VALUE, UInt.MAX_VALUE, 1)
+
+    println("properties=${positive.first},${positive.last}")
+    println("positive=${positive.first().toString()},${positive.firstOrNull()},${positive.last().toString()},${positive.lastOrNull()}")
+    println("negative=${negative.first().toString()},${negative.firstOrNull()},${negative.last().toString()},${negative.lastOrNull()}")
+    println("min=${minValue.first().toString()},${minValue.firstOrNull()},${minValue.last().toString()},${minValue.lastOrNull()}")
+    println("max=${maxValue.first().toString()},${maxValue.firstOrNull()},${maxValue.last().toString()},${maxValue.lastOrNull()}")
+    printEmpty("positive", emptyPositive)
+    printEmpty("negative", emptyNegative)
+}
+
+fun probe(label: String, progression: ULongProgression) {
+    try {
+        println("$label:first=${progression.first().toString()}")
+    } catch (error: NoSuchElementException) {
+        println("$label:first=${error.message}")
+    }
+    try {
+        println("$label:last=${progression.last().toString()}")
+    } catch (error: NoSuchElementException) {
+        println("$label:last=${error.message}")
+    }
+    println("$label:orNull=${progression.firstOrNull()},${progression.lastOrNull()}")
+}
+
+private fun caseKsp1291ULongProgressionEndpoints() {
+    val positive = ULongProgression.fromClosedRange(2uL, 11uL, 3)
+    val negative = 10uL downTo 0uL step 3
+    val emptyPositive = ULongProgression.fromClosedRange(5uL, 1uL, 1)
+    val emptyNegative = ULongProgression.fromClosedRange(1uL, 5uL, -1)
+    val minValue = ULongProgression.fromClosedRange(ULong.MIN_VALUE, ULong.MIN_VALUE, 1)
+    val maxValue = ULongProgression.fromClosedRange(ULong.MAX_VALUE, ULong.MAX_VALUE, 1)
+
+    println("properties=${positive.first},${positive.last}")
+    println("positive=${positive.first().toString()},${positive.firstOrNull()},${positive.last().toString()},${positive.lastOrNull()}")
+    println("negative=${negative.first().toString()},${negative.firstOrNull()},${negative.last().toString()},${negative.lastOrNull()}")
+    println("min=${minValue.first().toString()},${minValue.firstOrNull()},${minValue.last().toString()},${minValue.lastOrNull()}")
+    println("max=${maxValue.first().toString()},${maxValue.firstOrNull()},${maxValue.last().toString()},${maxValue.lastOrNull()}")
+    probe("emptyPositive", emptyPositive)
+    probe("emptyNegative", emptyNegative)
 }
 
 private fun caseMigratedRangePropertyReadsAndExplicitExtremaHaveDistinctSemantics() {
@@ -6403,6 +6649,57 @@ private fun caseArrayGroupByTo() {
     println(xs.groupByTo(destination = mutableMapOf<Any?, MutableList<Int?>>(), keySelector = key) { it?.length })
     val absent: Array<out String?>? = null
     println(absent?.groupByTo(mutableMapOf(), key))
+    val source: Array<out Int?> = arrayOf(1, null, 2)
+    val partial = mutableMapOf<Int, MutableList<Int?>>()
+    try {
+        source.groupByTo(partial, { 0 }, { value ->
+            if (value == 1) error("array group value stop")
+            value
+        })
+    } catch (e: IllegalStateException) { println(e.message) }
+    println(partial)
+    class ObjectArrayGroupingTraceMap(
+        val trace: MutableList<String>, val failure: String?, seeded: Boolean
+    ) : AbstractMutableMap<Int, MutableList<Int?>>() {
+        private val backing = mutableMapOf<Int, MutableList<Int?>>()
+        init { if (seeded) backing.put(0, mutableListOf<Int?>(9)) }
+        override val entries: MutableSet<MutableMap.MutableEntry<Int, MutableList<Int?>>> get() = backing.entries
+        override fun get(key: Int): MutableList<Int?>? {
+            trace.add("G$key")
+            if (failure == "get") error("array group get stop")
+            return backing[key]
+        }
+        override fun put(key: Int, value: MutableList<Int?>): MutableList<Int?>? {
+            trace.add("P$key:${value.size}")
+            if (failure == "put") error("array group put stop")
+            return backing.put(key, value)
+        }
+    }
+    for (transformed in listOf(false, true)) {
+        for (seeded in listOf(false, true)) {
+            for (failure in listOf(null, "key", "get", "put", "value")) {
+                val trace = mutableListOf<String>()
+                val dest = ObjectArrayGroupingTraceMap(trace, failure, seeded)
+                fun groupKey(value: Int?): Int {
+                    trace.add("K$value")
+                    if (failure == "key") error("array group key stop")
+                    return 0
+                }
+                fun valueTransform(value: Int?): Int? {
+                    trace.add("V$value")
+                    if (failure == "value") error("array group value stop")
+                    return value?.times(2)
+                }
+                try {
+                    val returned = if (transformed) source.groupByTo(dest, { groupKey(it) }, { valueTransform(it) })
+                        else source.groupByTo(dest) { groupKey(it) }
+                    println(returned === dest)
+                } catch (e: IllegalStateException) { println(e.message) }
+                println(dest.entries.map { "${it.key}:${it.value}" })
+                println(trace)
+            }
+        }
+    }
 }
 
 private class SignedRangeCountingRandom: Random() {
@@ -6468,6 +6765,8 @@ fun main() {
     caseArrayRequireNoNulls()
     println("[shared_array_filter_is_instance]")
     caseSharedArrayFilterIsInstance()
+    println("[array_add_all_live_bulk_view]")
+    caseArrayAddAllLiveBulkView()
     println("[array_group_by_to]")
     caseArrayGroupByTo()
     println("[stdlib_ksp848_floatarray_constructor]")
@@ -6529,6 +6828,12 @@ fun main() {
     caseMigratedULongRangeIteratorStepAndWindowingExecution()
     println("[migrated_ulong_range_step_near_max_value_does_not_wrap]")
     caseMigratedULongRangeStepNearMaxValueDoesNotWrap()
+    println("[ksp1286_long_progression_endpoints]")
+    caseKsp1286LongProgressionEndpoints()
+    println("[ksp1289_uint_progression_endpoints]")
+    caseKsp1289UIntProgressionEndpoints()
+    println("[ksp1291_ulong_progression_endpoints]")
+    caseKsp1291ULongProgressionEndpoints()
     println("[migrated_range_property_reads_and_explicit_extrema_have_distinct_semantics]")
     caseMigratedRangePropertyReadsAndExplicitExtremaHaveDistinctSemantics()
     println("[migrated_empty_range_first_last_throw_no_such_element_exception]")
@@ -6781,6 +7086,8 @@ fun main() {
     caseAsListViewsStorageWhileToMutableListCopiesIt()
     println("[fixed_size_object_array_view]")
     caseFixedSizeObjectArrayView()
+    println("[array_filtering_live_bulk_view]")
+    caseArrayFilteringLiveBulkView()
     println("[shared_array_sorted_by]")
     caseSharedArraySortedBy()
     println("[portable_array_flat_map]")

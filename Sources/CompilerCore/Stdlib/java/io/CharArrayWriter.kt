@@ -17,9 +17,7 @@ public class CharArrayWriter : Writer {
 
     public fun write(value: CharArray, offset: Int, length: Int): Unit {
         checkOpen()
-        if (offset < 0 || length < 0 || offset > value.size - length) {
-            throw IndexOutOfBoundsException()
-        }
+        checkReaderWriterRange(offset, length, value)
         var i = 0
         while (i < length) {
             buffer.append(value[offset + i])
@@ -34,9 +32,7 @@ public class CharArrayWriter : Writer {
 
     public fun write(value: String, offset: Int, length: Int): Unit {
         checkOpen()
-        if (offset < 0 || length < 0 || offset > value.length - length) {
-            throw IndexOutOfBoundsException()
-        }
+        checkReaderWriterRange(offset, length, value)
         buffer.append(value, offset, offset + length)
     }
 
@@ -83,5 +79,17 @@ public class CharArrayWriter : Writer {
 
     private fun checkOpen(): Unit {
         if (closed) throw IOException()
+    }
+}
+
+internal fun checkReaderWriterRange(offset: Int, length: Int, value: CharArray) {
+    if (offset < 0 || length < 0 || offset > value.size - length) {
+        throw IndexOutOfBoundsException()
+    }
+}
+
+internal fun checkReaderWriterRange(offset: Int, length: Int, value: String) {
+    if (offset < 0 || length < 0 || offset > value.length - length) {
+        throw IndexOutOfBoundsException()
     }
 }

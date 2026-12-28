@@ -80,6 +80,25 @@ struct ReceiverClassifier {
         }
     }
 
+    func primitiveArrayElementType(className: InternedString) -> TypeID? {
+        let knownNames = KnownCompilerNames(interner: interner)
+        return switch className {
+        // Byte/Short use the wider fallback element type, not their storage type.
+        case knownNames.intArray, knownNames.shortArray, knownNames.byteArray:
+            sema.types.intType
+        case knownNames.longArray: sema.types.longType
+        case knownNames.ubyteArray: sema.types.ubyteType
+        case knownNames.ushortArray: sema.types.ushortType
+        case knownNames.uintArray: sema.types.uintType
+        case knownNames.ulongArray: sema.types.ulongType
+        case knownNames.doubleArray: sema.types.doubleType
+        case knownNames.floatArray: sema.types.floatType
+        case knownNames.booleanArray: sema.types.booleanType
+        case knownNames.charArray: sema.types.charType
+        default: nil
+        }
+    }
+
     func isConcreteArrayLikeType(_ type: TypeID) -> Bool {
         isArrayLikeType(type)
     }
@@ -428,6 +447,14 @@ struct ReceiverClassifier {
 extension CallTypeChecker {
     func receiverClassifier(sema: SemaModule, interner: StringInterner) -> ReceiverClassifier {
         ReceiverClassifier(sema: sema, interner: interner)
+    }
+
+    func primitiveArrayElementType(
+        className: InternedString,
+        sema: SemaModule,
+        interner: StringInterner
+    ) -> TypeID? {
+        receiverClassifier(sema: sema, interner: interner).primitiveArrayElementType(className: className)
     }
 
     func isArrayLikeReceiver(

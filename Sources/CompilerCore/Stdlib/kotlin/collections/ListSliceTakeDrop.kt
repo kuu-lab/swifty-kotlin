@@ -8,6 +8,7 @@ public fun <T> List<T>.take(n: Int): List<T> {
     require(n >= 0) { "Requested element count $n is less than zero." }
     if (n == 0) return emptyList()
     if (n >= size) return toList()
+    if (n == 1) return listOf(first())
     val result = mutableListOf<T>()
     var i = 0
     while (i < n) {
@@ -21,6 +22,7 @@ public fun <T> List<T>.takeLast(n: Int): List<T> {
     require(n >= 0) { "Requested element count $n is less than zero." }
     if (n == 0) return emptyList()
     if (n >= size) return toList()
+    if (n == 1) return listOf(last())
     val result = mutableListOf<T>()
     var i = size - n
     while (i < size) {
@@ -67,13 +69,14 @@ public inline fun <T> List<T>.dropWhile(predicate: (T) -> Boolean): List<T> {
     return emptyList()
 }
 
-public fun <T> List<T>.dropLastWhile(predicate: (T) -> Boolean): List<T> {
-    var i = size - 1
-    while (i >= 0) {
-        if (!predicate(this[i])) {
-            return subList(0, i + 1)
+public inline fun <T> List<T>.dropLastWhile(predicate: (T) -> Boolean): List<T> {
+    if (!isEmpty()) {
+        val iterator = listIterator(size)
+        while (iterator.hasPrevious()) {
+            if (!predicate(iterator.previous())) {
+                return take(iterator.nextIndex() + 1)
+            }
         }
-        i--
     }
     return emptyList()
 }

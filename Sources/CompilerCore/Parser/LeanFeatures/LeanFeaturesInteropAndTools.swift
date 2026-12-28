@@ -303,21 +303,31 @@ extension LeanParser {
 }
 
 extension LeanParser {
+    // A JVM method descriptor permits at most 255 parameter slots. This
+    // value-parameter bound is necessary, not a replacement for slot checks.
+    static let maxJvmOverloadsParameterCount = 255
+
     /// Decodes the generated Lean `@JvmOverloads` plan. The word stream is
     /// `[planCount]`, followed by `[keptCount, omittedCount] + kept + omitted`
     /// for each wrapper in production order.
     static func jvmOverloadsPlans(defaults: [Bool]) -> [(kept: [Int], omitted: [Int])]? {
-        var bytes = defaults.map { $0 ? UInt8(1) : UInt8(0) }
-        let parameterCount = bytes.count
-        // Quadratic wrapper streams are deliberately larger than the logical
-        // boolean input. The input format carries ignored zero padding after
-        // `parameterCount` bytes so the generated scan transport allocates
-        // enough output words while Lean still reads only the logical prefix.
-        let paddedCount = max(parameterCount, 8 * parameterCount * (parameterCount + 2))
-        if paddedCount > bytes.count {
-            bytes.append(contentsOf: repeatElement(0, count: paddedCount - bytes.count))
+        let parameterCount = defaults.count
+        guard parameterCount <= maxJvmOverloadsParameterCount else { return nil }
+
+        // Lean emits one wrapper per default parameter, with two count
+        // words and exactly parameterCount positions in each wrapper.
+        let defaultCount = defaults.reduce(into: 0) { count, hasDefault in
+            if hasDefault { count += 1 }
         }
-        guard let result = runScan(JvmOverloadsPlanInput(bytes: bytes, parameterCount: UInt64(parameterCount))),
+        let (wordsPerPlan, sizeOverflow) = parameterCount.addingReportingOverflow(2)
+        let (planWords, productOverflow) = defaultCount.multipliedReportingOverflow(by: wordsPerPlan)
+        let (capacityBoost, totalOverflow) = planWords.addingReportingOverflow(1)
+        guard !sizeOverflow, !productOverflow, !totalOverflow else { return nil }
+        let bytes = defaults.map { $0 ? UInt8(1) : UInt8(0) }
+        guard let result = runScan(
+            JvmOverloadsPlanInput(bytes: bytes, parameterCount: UInt64(parameterCount)),
+            capacityBoost: capacityBoost
+        ),
               let planCountWord = result.words.first,
               planCountWord <= UInt64(Int.max)
         else { return nil }

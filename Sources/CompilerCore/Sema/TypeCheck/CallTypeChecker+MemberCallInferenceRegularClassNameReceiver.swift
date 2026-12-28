@@ -1,6 +1,18 @@
 // swiftlint:disable file_length function_body_length cyclomatic_complexity
 
 extension CallTypeChecker {
+    /// Prefer the qualified nested candidates; only a unique filtered short
+    /// name match may replace an empty qualified result.
+    func lookupQualifiedOrUniqueNestedClassifierCandidates(
+        qualifiedName: [InternedString], shortName: InternedString,
+        symbols: SymbolTable, matching isNested: (SymbolID) -> Bool
+    ) -> [SymbolID] {
+        let qualified = symbols.lookupAll(fqName: qualifiedName).filter(isNested)
+        guard qualified.isEmpty else { return qualified }
+        let byShortName = symbols.lookupByShortName(shortName).filter(isNested)
+        return byShortName.count == 1 ? byShortName : []
+    }
+
     func tryInferRegularMemberCallClassNameReceiver(
         _ request: MemberCallInferenceRequest,
         isClassNameReceiver: Bool,
@@ -386,7 +398,10 @@ extension CallTypeChecker {
            let owner = request.sema.symbols.symbol(ownerSymbol)
         {
             let nestedOwnerFQName = owner.fqName + [request.calleeName]
-            var nestedOwnerSymbols = request.sema.symbols.lookupAll(fqName: nestedOwnerFQName).filter { candidate in
+            let nestedOwnerSymbols = lookupQualifiedOrUniqueNestedClassifierCandidates(
+                qualifiedName: nestedOwnerFQName, shortName: request.calleeName,
+                symbols: request.sema.symbols
+            ) { candidate in
                 guard let symbol = request.sema.symbols.symbol(candidate) else {
                     return false
                 }
@@ -398,25 +413,6 @@ extension CallTypeChecker {
                     return true
                 default:
                     return false
-                }
-            }
-            if nestedOwnerSymbols.isEmpty {
-                let shortNameNestedOwners = request.sema.symbols.lookupByShortName(request.calleeName).filter { candidate in
-                    guard let symbol = request.sema.symbols.symbol(candidate) else {
-                        return false
-                    }
-                    guard request.sema.symbols.parentSymbol(for: candidate) == ownerSymbol else {
-                        return false
-                    }
-                    switch symbol.kind {
-                    case .class, .interface, .enumClass, .object, .annotationClass, .typeAlias:
-                        return true
-                    default:
-                        return false
-                    }
-                }
-                if shortNameNestedOwners.count == 1 {
-                    nestedOwnerSymbols = shortNameNestedOwners
                 }
             }
             var nestedAliasContext: TypeAliasConstructorContext?
