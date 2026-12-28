@@ -151,6 +151,90 @@ struct CodeActionTests {
         #expect(unknown.isEmpty)
     }
 
+    @Test
+    func sourceBackedTokenPackingPreservesConstGapsAndOverrideSelection() throws {
+        let uri = "file:///tmp/LSPPackedEdits.kt"
+        let path = Analyzer.path(forURI: uri)
+        func actions(
+            source: String, tokens tokenSpecs: [(TokenKind, Range<Int>)],
+            code: String, diagnosticOffsets: Range<Int>
+        ) -> [LSPCodeAction] {
+            let sourceManager = SourceManager()
+            let fileID = sourceManager.addFile(path: path, contents: Data(source.utf8))
+            func range(_ offsets: Range<Int>) -> SourceRange {
+                SourceRange(
+                    start: SourceLocation(file: fileID, offset: offsets.lowerBound),
+                    end: SourceLocation(file: fileID, offset: offsets.upperBound)
+                )
+            }
+            let context = CompilationContext(
+                options: CompilerOptions(
+                    moduleName: "PackedEdits", inputs: [path], outputPath: "/dev/null",
+                    emit: .object, target: .hostDefault(), includeStdlib: false
+                ),
+                sourceManager: sourceManager, diagnostics: DiagnosticEngine(), interner: StringInterner()
+            )
+            let tokens = tokenSpecs.map { kind, offsets in
+                Token(kind: kind, range: range(offsets), leadingTrivia: [], trailingTrivia: [])
+            }
+            context.storeLexResults(allTokens: tokens, tokensByFile: [(fileID, tokens)])
+            let diagnostic = Diagnostic(
+                severity: .error, code: code, message: code,
+                primaryRange: range(diagnosticOffsets), secondaryRanges: [], codeActions: []
+            )
+            let analysis = Analyzer.Analysis(
+                uri: uri, path: path,
+                result: FrontendResult(context: context, diagnostics: [diagnostic]), fileID: fileID
+            )
+            let reported = DiagnosticsFeature.lspDiagnostics(for: analysis)[0]
+            return CodeActionFeature.codeActions(
+                for: analysis,
+                params: CodeActionParams(
+                    textDocument: TextDocumentIdentifier(uri: uri), range: reported.range,
+                    context: CodeActionContext(diagnostics: [reported], only: ["quickfix"])
+                )
+            )
+        }
+
+        for gap in ["", " ", "\t  ", "\n", "/* gap */", "\u{00A0}"] {
+            let start = 5 + gap.utf8.count
+            let source = "const\(gap)var x\n"
+            let result = actions(
+                source: source, tokens: [(.keyword(.const), 0 ..< 5), (.keyword(.var), start ..< (start + 3))],
+                code: "KSWIFTK-SEMA-0080", diagnosticOffsets: 0 ..< source.utf8.count
+            )
+            let edit = try #require(result.first?.edit?.changes?[uri]?.first)
+            #expect(result.count == 1)
+            #expect(edit.newText.isEmpty)
+            #expect(edit.range.start == LSPPosition(line: 0, character: 0))
+            let horizontal = gap.unicodeScalars.allSatisfy { $0 == " " || $0 == "\t" }
+            #expect(edit.range.end == LSPPosition(line: 0, character: horizontal ? 5 + gap.utf16.count : 5))
+        }
+
+        // An unmatched in-range const is not skipped in search of another.
+        #expect(actions(
+            source: "const fun const var",
+            tokens: [(.keyword(.const), 0 ..< 5), (.keyword(.fun), 6 ..< 9),
+                     (.keyword(.const), 10 ..< 15), (.keyword(.var), 16 ..< 19)],
+            code: "KSWIFTK-SEMA-0080", diagnosticOffsets: 0 ..< 19
+        ).isEmpty)
+        #expect(actions(
+            source: "const", tokens: [(.keyword(.const), 0 ..< 5)],
+            code: "KSWIFTK-SEMA-0080", diagnosticOffsets: 0 ..< 5
+        ).isEmpty)
+
+        let override = actions(
+            source: "val /* 😀 */ fun var",
+            tokens: [(.keyword(.val), 0 ..< 3), (.keyword(.fun), 15 ..< 18), (.keyword(.var), 19 ..< 22)],
+            code: "KSWIFTK-SEMA-OVERRIDE", diagnosticOffsets: 15 ..< 22
+        )
+        let insertion = try #require(override.first?.edit?.changes?[uri]?.first)
+        #expect(override.count == 1)
+        #expect(insertion.newText == "override ")
+        #expect(insertion.range.start == LSPPosition(line: 0, character: 13))
+        #expect(insertion.range.start == insertion.range.end)
+    }
+
     private func makeServer(
         uri: String,
         source: String
