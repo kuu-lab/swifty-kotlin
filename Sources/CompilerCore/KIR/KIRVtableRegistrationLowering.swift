@@ -241,8 +241,7 @@ private func appendFunctionPointerRegistration<C: RangeReplaceableCollection>(
     arena: KIRArena,
     instructions: inout C
 ) where C.Element == KIRInstruction {
-    let functionExpr = arena.appendExpr(.symbolRef(function), type: intType)
-    instructions.append(.constValue(result: functionExpr, value: .symbolRef(function)))
+    let functionExpr = emitConstant(.symbolRef(function), type: intType, arena: arena, into: &instructions)
     let result = arena.appendTemporary(type: intType)
     let registrationCallee = callee()
     let arguments: [KIRExprID] = switch leading {
@@ -316,8 +315,7 @@ func appendObjectVtableMethodRegistrations<C: RangeReplaceableCollection>(
                     interner: interner
                 )
             }
-            let slotExpr = arena.appendExpr(.intLiteral(Int64(implementation.slot)), type: intType)
-            instructions.append(.constValue(result: slotExpr, value: .intLiteral(Int64(implementation.slot))))
+            let slotExpr = emitConstant(.intLiteral(Int64(implementation.slot)), type: intType, arena: arena, into: &instructions)
             appendFunctionPointerRegistration(
                 callee: registerCallee, leading: .two(objectValue, slotExpr), function: registeredSymbol,
                 intType: intType, arena: arena, instructions: &instructions
@@ -695,8 +693,7 @@ func appendValueClassAnyToStringRegistration<C: RangeReplaceableCollection>(
     }
 
     let intType = sema.types.intType
-    let classIDExpr = arena.appendExpr(.intLiteral(classID), type: intType)
-    instructions.append(.constValue(result: classIDExpr, value: .intLiteral(classID)))
+    let classIDExpr = emitConstant(.intLiteral(classID), type: intType, arena: arena, into: &instructions)
     appendFunctionPointerRegistration(
         callee: interner.intern("kk_value_class_register_any_to_string"), leading: .one(classIDExpr), function: bridge,
         intType: intType, arena: arena, instructions: &instructions
@@ -863,8 +860,7 @@ func appendObjectVtablePropertyAccessorRegistrations<C: RangeReplaceableCollecti
                 interner: interner
             )
         }
-        let slotExpr = arena.appendExpr(.intLiteral(Int64(implementation.slot)), type: intType)
-        instructions.append(.constValue(result: slotExpr, value: .intLiteral(Int64(implementation.slot))))
+        let slotExpr = emitConstant(.intLiteral(Int64(implementation.slot)), type: intType, arena: arena, into: &instructions)
         appendFunctionPointerRegistration(
             callee: registerCallee, leading: .two(objectValue, slotExpr), function: accessorFn,
             intType: intType, arena: arena, instructions: &instructions
@@ -1299,8 +1295,7 @@ func itableBridgeSymbolForMethod(
     var body: [KIRInstruction] = [.beginBlock]
     var bridgeParamExprs: [KIRExprID] = []
     for param in bridgeParams {
-        let expr = arena.appendExpr(.symbolRef(param.symbol), type: param.type)
-        body.append(.constValue(result: expr, value: .symbolRef(param.symbol)))
+        let expr = emitConstant(.symbolRef(param.symbol), type: param.type, arena: arena, into: &body)
         bridgeParamExprs.append(expr)
     }
     let unboxingTable = BoxingCalleeTable(interner: interner)
@@ -1318,8 +1313,7 @@ func itableBridgeSymbolForMethod(
         for (index, checkType) in barrierCheckTypes.enumerated() {
             guard let checkType else { continue }
             let token = RuntimeTypeCheckToken.encode(type: checkType, sema: sema, interner: interner)
-            let tokenExpr = arena.appendExpr(.intLiteral(token), type: sema.types.intType)
-            body.append(.constValue(result: tokenExpr, value: .intLiteral(token)))
+            let tokenExpr = emitConstant(.intLiteral(token), type: sema.types.intType, arena: arena, into: &body)
             let isResult = arena.appendTemporary(type: sema.types.booleanType)
             body.append(.call(
                 callee: interner.intern("kk_op_is"),
@@ -1327,8 +1321,7 @@ func itableBridgeSymbolForMethod(
                 result: isResult,
                 canThrow: false
             ))
-            let zeroExpr = arena.appendExpr(.intLiteral(0), type: sema.types.intType)
-            body.append(.constValue(result: zeroExpr, value: .intLiteral(0)))
+            let zeroExpr = emitConstant(.intLiteral(0), type: sema.types.intType, arena: arena, into: &body)
             body.append(.jumpIfEqual(lhs: isResult, rhs: zeroExpr, target: barrierFailLabel))
         }
     }
@@ -1340,8 +1333,7 @@ func itableBridgeSymbolForMethod(
             ? sema.types.withNullability(.nonNull, for: target)
             : target
         let token = RuntimeTypeCheckToken.encode(type: checkTarget, sema: sema, interner: interner)
-        let tokenExpr = arena.appendExpr(.intLiteral(token), type: sema.types.intType)
-        body.append(.constValue(result: tokenExpr, value: .intLiteral(token)))
+        let tokenExpr = emitConstant(.intLiteral(token), type: sema.types.intType, arena: arena, into: &body)
         if containsElementMismatch {
             let boolType = sema.types.make(.primitive(.boolean, .nonNull))
             let typeMatches = arena.appendTemporary(type: boolType)
@@ -1351,8 +1343,7 @@ func itableBridgeSymbolForMethod(
                 result: typeMatches,
                 canThrow: false
             ))
-            let falseValue = arena.appendExpr(.boolLiteral(false), type: boolType)
-            body.append(.constValue(result: falseValue, value: .boolLiteral(false)))
+            let falseValue = emitConstant(.boolLiteral(false), type: boolType, arena: arena, into: &body)
             body.append(.returnIfEqual(lhs: typeMatches, rhs: falseValue))
             continue
         }
@@ -1575,8 +1566,7 @@ func appendFactoryObjectVtableMethodRegistrations<C: RangeReplaceableCollection>
             sema: sema,
             interner: interner
         )
-        let slotExpr = arena.appendExpr(.intLiteral(Int64(slot)), type: intType)
-        instructions.append(.constValue(result: slotExpr, value: .intLiteral(Int64(slot))))
+        let slotExpr = emitConstant(.intLiteral(Int64(slot)), type: intType, arena: arena, into: &instructions)
         appendFunctionPointerRegistration(
             callee: registerCallee, leading: .two(objectValue, slotExpr), function: bridgeSymbol,
             intType: intType, arena: arena, instructions: &instructions
@@ -1613,8 +1603,7 @@ func appendNominalSupertypeEdgeRegistrations<C: RangeReplaceableCollection>(
             interner: interner
         )
         guard currentTypeID != 0 else { continue }
-        let currentExpr = arena.appendExpr(.intLiteral(currentTypeID), type: intType)
-        instructions.append(.constValue(result: currentExpr, value: .intLiteral(currentTypeID)))
+        let currentExpr = emitConstant(.intLiteral(currentTypeID), type: intType, arena: arena, into: &instructions)
 
         var registeredParents: Set<SymbolID> = []
         for parent in parents {
@@ -1625,8 +1614,7 @@ func appendNominalSupertypeEdgeRegistrations<C: RangeReplaceableCollection>(
                 interner: interner
             )
             guard parentTypeID != 0 else { continue }
-            let parentExpr = arena.appendExpr(.intLiteral(parentTypeID), type: intType)
-            instructions.append(.constValue(result: parentExpr, value: .intLiteral(parentTypeID)))
+            let parentExpr = emitConstant(.intLiteral(parentTypeID), type: intType, arena: arena, into: &instructions)
             let registerResult = arena.appendTemporary(type: intType)
             let superKind = sema.symbols.symbol(parent)?.kind
             let registerCallee: InternedString = if superKind == .interface {
@@ -1672,12 +1660,10 @@ func appendObjectItableMethodRegistrations<C: RangeReplaceableCollection>(
             sema: sema,
             interner: interner
         )
-        let interfaceTypeExpr = arena.appendExpr(.intLiteral(interfaceTypeID), type: intType)
-        instructions.append(.constValue(result: interfaceTypeExpr, value: .intLiteral(interfaceTypeID)))
+        let interfaceTypeExpr = emitConstant(.intLiteral(interfaceTypeID), type: intType, arena: arena, into: &instructions)
 
         let ifaceSlot = Int64(objectLayout.itableSlots[interfaceSymbol] ?? 0)
-        let ifaceSlotExpr = arena.appendExpr(.intLiteral(ifaceSlot), type: intType)
-        instructions.append(.constValue(result: ifaceSlotExpr, value: .intLiteral(ifaceSlot)))
+        let ifaceSlotExpr = emitConstant(.intLiteral(ifaceSlot), type: intType, arena: arena, into: &instructions)
 
         let registerIfaceResult = arena.appendTemporary(type: intType)
         instructions.append(.call(
@@ -1739,8 +1725,7 @@ func appendObjectItableMethodRegistrations<C: RangeReplaceableCollection>(
                 interner: interner
             )
             let methodSlot = Int64(methodSlotInt)
-            let methodSlotExpr = arena.appendExpr(.intLiteral(methodSlot), type: intType)
-            instructions.append(.constValue(result: methodSlotExpr, value: .intLiteral(methodSlot)))
+            let methodSlotExpr = emitConstant(.intLiteral(methodSlot), type: intType, arena: arena, into: &instructions)
 
             appendFunctionPointerRegistration(
                 callee: interner.intern("kk_object_register_itable_method"), leading: .three(objectValue, ifaceSlotExpr, methodSlotExpr), function: bridgeSymbol,
