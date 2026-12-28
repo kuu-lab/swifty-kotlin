@@ -55,7 +55,7 @@ public fun CharSequence.commonPrefixWith(other: CharSequence, ignoreCase: Boolea
     if (__kkHasSurrogatePairAt(this, i - 1) || __kkHasSurrogatePairAt(other, i - 1)) {
         i--
     }
-    return __kkCharSequenceRange(this, 0, i)
+    return subSequence(0, i).toString()
 }
 
 public fun CharSequence.commonSuffixWith(other: CharSequence, ignoreCase: Boolean = false): String {
@@ -73,25 +73,12 @@ public fun CharSequence.commonSuffixWith(other: CharSequence, ignoreCase: Boolea
     ) {
         i--
     }
-    return __kkCharSequenceRange(this, thisLength - i, thisLength)
+    return subSequence(thisLength - i, thisLength).toString()
 }
 
 private fun __kkHasSurrogatePairAt(value: CharSequence, index: Int): Boolean =
     index >= 0 && index < value.length - 1 &&
         value[index].isHighSurrogate() && value[index + 1].isLowSurrogate()
-
-private fun __kkCharSequenceRange(value: CharSequence, startIndex: Int, endIndex: Int): String {
-    // Build through CharArray so UTF-16 surrogate units survive for arbitrary CharSequence receivers.
-    val chars = CharArray(endIndex - startIndex)
-    var index = startIndex
-    while (index < endIndex) {
-        chars[index - startIndex] = value[index]
-        index++
-    }
-    val result = StringBuilder()
-    result.append(chars)
-    return result.toString()
-}
 
 // String indexing and comparison use UTF-16 code units, matching Kotlin/JVM.
 //

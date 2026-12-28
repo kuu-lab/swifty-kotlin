@@ -277,6 +277,79 @@ private fun case_char_is_identifier_ignorable_matches_expected_output() {
     for (ch in characters) println(ch.isIdentifierIgnorable())
 }
 
+private class CommonEdgeSlice(
+    private val value: String,
+    private val trace: StringBuilder,
+    private val failRender: Boolean
+) : CharSequence {
+    override val length: Int get() = value.length
+    override fun get(index: Int): Char = value[index]
+    override fun subSequence(startIndex: Int, endIndex: Int): CharSequence =
+        value.substring(startIndex, endIndex)
+    override fun toString(): String {
+        trace.append("render;")
+        if (failRender) throw IllegalStateException("render")
+        return value
+    }
+}
+
+private class CommonEdgeTrace(
+    private val value: String,
+    private val label: String,
+    private val trace: StringBuilder,
+    private val failure: Int
+) : CharSequence {
+    private var lengthCalls = 0
+    override val length: Int get() {
+        trace.append("$label:L;")
+        lengthCalls += 1
+        if (failure == 1 && lengthCalls == 2) throw IllegalStateException("length")
+        return value.length
+    }
+    override fun get(index: Int): Char {
+        trace.append("$label:G$index;")
+        return value[index]
+    }
+    override fun subSequence(startIndex: Int, endIndex: Int): CharSequence {
+        trace.append("$label:S$startIndex,$endIndex;")
+        if (failure == 2) throw IllegalStateException("slice")
+        return CommonEdgeSlice(value.substring(startIndex, endIndex), trace, failure == 3)
+    }
+}
+
+private fun caseCommonEdgeSubSequenceDispatch() {
+    val inputs = listOf(
+        Pair("", "abc"), Pair("abc", "xyz"), Pair("abc", "aBc"),
+        Pair("x😀", "x😁"), Pair("a😀x", "b😁x"),
+        Pair("\uD800\uDC00", "\uD800A"), Pair("ABC", "ABC")
+    )
+    for (pair in inputs) {
+        for (suffix in listOf(false, true)) {
+            for (ignoreCase in listOf(false, true)) {
+                for (failure in 0..3) {
+                    val trace = StringBuilder()
+                    val left: CharSequence = CommonEdgeTrace(pair.first, "a", trace, failure)
+                    val right: CharSequence = CommonEdgeTrace(pair.second, "b", trace, 0)
+                    try {
+                        val result = if (suffix) left.commonSuffixWith(right, ignoreCase)
+                            else left.commonPrefixWith(right, ignoreCase)
+                        val units = mutableListOf<Int>()
+                        var i = 0
+                        while (i < result.length) {
+                            units.add(result[i].code)
+                            i += 1
+                        }
+                        println(units)
+                    } catch (e: IllegalStateException) {
+                        println(e.message)
+                    }
+                    println(trace.toString())
+                }
+            }
+        }
+    }
+}
+
 private class SharedSurrogatePairTrace(private val value: String) : CharSequence {
     val trace = StringBuilder()
     override val length: Int get() { trace.append("L;"); return value.length }
@@ -7079,6 +7152,8 @@ fun main() {
     case_string_slice_empty_range()
     println("[string_literal_preserves_isolated_surrogate_escapes_as_utf16_code_units]")
     case_string_literal_preserves_isolated_surrogate_escapes_as_utf16_code_units()
+    println("[common_edge_subsequence_dispatch]")
+    caseCommonEdgeSubSequenceDispatch()
     println("[negative_zero_double_member_render]")
     case_negative_zero_double_member_render()
     println("[negative_zero_float_member_render]")
