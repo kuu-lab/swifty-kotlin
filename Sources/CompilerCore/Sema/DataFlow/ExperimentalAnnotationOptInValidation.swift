@@ -22,25 +22,13 @@ extension DataFlowSemaPhase {
         }
 
         let annotationMetadata = symbols.annotations(for: annotationSymbol)
-        guard !annotationMetadata.contains(where: {
-            KnownCompilerAnnotation.requiresOptIn.matches($0.annotationFQName)
-        }) else {
+        guard !containsOptInMarkerAnnotation(annotationMetadata) else {
             return
         }
 
         var requiredMarkers: [SymbolID] = []
-        for metadata in annotationMetadata {
-            guard let marker = resolveAnnotationSymbol(
-                named: metadata.annotationFQName,
-                in: file,
-                symbols: symbols,
-                interner: interner
-            ), symbols.annotations(for: marker).contains(where: {
-                KnownCompilerAnnotation.requiresOptIn.matches($0.annotationFQName)
-            }) else {
-                continue
-            }
-            requiredMarkers.append(marker)
+        forEachOptInMarker(in: annotationMetadata, file: file, symbols: symbols, interner: interner) {
+            requiredMarkers.append($0)
         }
         guard !requiredMarkers.isEmpty else {
             return
@@ -203,24 +191,36 @@ extension DataFlowSemaPhase {
             ) else {
                 continue
             }
-            if symbols.annotations(for: annotationSymbol).contains(where: {
-                KnownCompilerAnnotation.requiresOptIn.matches($0.annotationFQName)
-            }) {
+            if containsOptInMarkerAnnotation(symbols.annotations(for: annotationSymbol)) {
                 markers.insert(annotationSymbol)
             }
-            for metaAnnotation in symbols.annotations(for: annotationSymbol) {
-                guard let marker = resolveAnnotationSymbol(
-                    named: metaAnnotation.annotationFQName,
-                    in: file,
-                    symbols: symbols,
-                    interner: interner
-                ), symbols.annotations(for: marker).contains(where: {
-                    KnownCompilerAnnotation.requiresOptIn.matches($0.annotationFQName)
-                }) else {
-                    continue
-                }
-                markers.insert(marker)
+            forEachOptInMarker(in: symbols.annotations(for: annotationSymbol), file: file, symbols: symbols, interner: interner) {
+                markers.insert($0)
             }
+        }
+    }
+
+    private func containsOptInMarkerAnnotation(_ annotations: [MetadataAnnotationRecord]) -> Bool {
+        annotations.contains { KnownCompilerAnnotation.requiresOptIn.matches($0.annotationFQName) }
+    }
+
+    private func forEachOptInMarker(
+        in annotations: [MetadataAnnotationRecord],
+        file: ASTFile,
+        symbols: SymbolTable,
+        interner: StringInterner,
+        _ body: (SymbolID) -> Void
+    ) {
+        for metadata in annotations {
+            guard let marker = resolveAnnotationSymbol(
+                named: metadata.annotationFQName,
+                in: file,
+                symbols: symbols,
+                interner: interner
+            ), containsOptInMarkerAnnotation(symbols.annotations(for: marker)) else {
+                continue
+            }
+            body(marker)
         }
     }
 
