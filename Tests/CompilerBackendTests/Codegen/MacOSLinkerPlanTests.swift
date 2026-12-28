@@ -71,6 +71,11 @@ struct MacOSLinkerPlanTests {
         #expect(MacOSLinkerPlan.tokenize("") == [])
         #expect(MacOSLinkerPlan.tokenize("'unfinished") == nil)
         #expect(MacOSLinkerPlan.tokenize("unfinished\\") == nil)
+        let unicode = MacOSLinkerPlan.tokenize(" \t'路径 with space' e\u{301} '' 👨‍👩‍👦\r\n")
+        #expect(unicode?.map { Array($0.utf8) } == ["路径 with space", "e\u{301}", "", "👨‍👩‍👦"].map { Array($0.utf8) })
+        #expect(MacOSLinkerPlan.tokenize("a\u{00A0}b c") == ["a\u{00A0}b", "c"])
+        #expect(MacOSLinkerPlan.tokenize("'a\\b'") == ["a\\b"])
+        #expect(MacOSLinkerPlan.tokenize("\"unfinished") == nil)
     }
 
     @Test
