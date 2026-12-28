@@ -179,6 +179,177 @@ extension CoroutineLoweringPass {
             return true
         }
 
+        // Preserve the direct-call declaration lookup at each original matching
+        // name/arity guard. Member callers already performed that lookup.
+        func rewriteFlowOperators(
+            callee: InternedString,
+            handleExpr: KIRExprID,
+            operands: ArraySlice<KIRExprID>,
+            hasRealDeclaration: () -> Bool,
+            result: KIRExprID?,
+            isSuperCall: Bool = false
+        ) -> Bool {
+            if callee == names.map, operands.count == 1, !hasRealDeclaration(),
+               flowExprIDs.contains(handleExpr.rawValue)
+            {
+                emitFlowTransformCall(
+                    handleExpr: handleExpr, lambdaExpr: operands[operands.startIndex],
+                    tag: .map, result: result, isSuperCall: isSuperCall
+                )
+                return true
+            }
+
+            if callee == names.filter, operands.count == 1, !hasRealDeclaration(),
+               flowExprIDs.contains(handleExpr.rawValue)
+            {
+                emitFlowTransformCall(
+                    handleExpr: handleExpr, lambdaExpr: operands[operands.startIndex],
+                    tag: .filter, result: result, isSuperCall: isSuperCall
+                )
+                return true
+            }
+
+            if callee == names.take, operands.count == 1, !hasRealDeclaration(),
+               flowExprIDs.contains(handleExpr.rawValue)
+            {
+                emitFlowTransformCall(
+                    handleExpr: handleExpr, lambdaExpr: operands[operands.startIndex],
+                    tag: .take, result: result, isSuperCall: isSuperCall
+                )
+                return true
+            }
+
+            if callee == names.transform, operands.count == 1, !hasRealDeclaration(),
+               flowExprIDs.contains(handleExpr.rawValue)
+            {
+                emitFlowTransformCall(handleExpr: handleExpr, lambdaExpr: operands[operands.startIndex], tag: .transform, result: result, isSuperCall: isSuperCall)
+                return true
+            }
+
+            if callee == names.takeWhile, operands.count == 1, !hasRealDeclaration(),
+               flowExprIDs.contains(handleExpr.rawValue)
+            {
+                emitFlowTransformCall(handleExpr: handleExpr, lambdaExpr: operands[operands.startIndex], tag: .takeWhile, result: result, isSuperCall: isSuperCall)
+                return true
+            }
+
+            if callee == names.dropWhile, operands.count == 1, !hasRealDeclaration(),
+               flowExprIDs.contains(handleExpr.rawValue)
+            {
+                emitFlowTransformCall(handleExpr: handleExpr, lambdaExpr: operands[operands.startIndex], tag: .dropWhile, result: result, isSuperCall: isSuperCall)
+                return true
+            }
+
+            if callee == names.buffer, operands.count == 1, !hasRealDeclaration(),
+               flowExprIDs.contains(handleExpr.rawValue)
+            {
+                emitFlowTransformCall(handleExpr: handleExpr, lambdaExpr: operands[operands.startIndex], tag: .buffer, result: result, isSuperCall: isSuperCall)
+                return true
+            }
+
+            if callee == names.flowOn, operands.count == 1, !hasRealDeclaration(),
+               flowExprIDs.contains(handleExpr.rawValue)
+            {
+                emitFlowTransformCall(handleExpr: handleExpr, lambdaExpr: operands[operands.startIndex], tag: .flowOn, result: result, isSuperCall: isSuperCall)
+                return true
+            }
+
+            if callee == names.debounce, operands.count == 1, !hasRealDeclaration(),
+               flowExprIDs.contains(handleExpr.rawValue)
+            {
+                emitFlowTransformCall(handleExpr: handleExpr, lambdaExpr: operands[operands.startIndex], tag: .debounce, result: result, isSuperCall: isSuperCall)
+                return true
+            }
+
+            if callee == names.sample, operands.count == 1, !hasRealDeclaration(),
+               flowExprIDs.contains(handleExpr.rawValue)
+            {
+                emitFlowTransformCall(handleExpr: handleExpr, lambdaExpr: operands[operands.startIndex], tag: .sample, result: result, isSuperCall: isSuperCall)
+                return true
+            }
+
+            if callee == names.conflate, operands.isEmpty, !hasRealDeclaration(),
+               flowExprIDs.contains(handleExpr.rawValue)
+            {
+                emitFlowTransformCall(handleExpr: handleExpr, lambdaExpr: appendIntConstantInBody(0), tag: .conflate, result: result, isSuperCall: isSuperCall)
+                return true
+            }
+
+            if callee == names.flatMapConcat, operands.count == 1, !hasRealDeclaration(),
+               flowExprIDs.contains(handleExpr.rawValue)
+            {
+                emitFlowRuntimeCall(callee: names.kkFlowFlatMapConcat, handleExpr: handleExpr, extraArguments: [operands[operands.startIndex]], result: result)
+                return true
+            }
+
+            if callee == names.flatMapMerge, operands.count == 1, !hasRealDeclaration(),
+               flowExprIDs.contains(handleExpr.rawValue)
+            {
+                emitFlowRuntimeCall(callee: names.kkFlowFlatMapMerge, handleExpr: handleExpr, extraArguments: [operands[operands.startIndex]], result: result)
+                return true
+            }
+
+            if callee == names.flatMapLatest, operands.count == 1, !hasRealDeclaration(),
+               flowExprIDs.contains(handleExpr.rawValue)
+            {
+                emitFlowRuntimeCall(callee: names.kkFlowFlatMapLatest, handleExpr: handleExpr, extraArguments: [operands[operands.startIndex]], result: result)
+                return true
+            }
+
+            if callee == names.zip, operands.count == 2, !hasRealDeclaration(),
+               flowExprIDs.contains(handleExpr.rawValue)
+            {
+                emitFlowRuntimeCall(callee: names.kkFlowZip, handleExpr: handleExpr, extraArguments: [operands[operands.startIndex], operands[operands.startIndex + 1]], result: result)
+                return true
+            }
+
+            if callee == names.combine, operands.count == 2, !hasRealDeclaration(),
+               flowExprIDs.contains(handleExpr.rawValue)
+            {
+                emitFlowRuntimeCall(callee: names.kkFlowCombine, handleExpr: handleExpr, extraArguments: [operands[operands.startIndex], operands[operands.startIndex + 1]], result: result)
+                return true
+            }
+
+            if callee == names.merge, operands.count == 1, !hasRealDeclaration(),
+               flowExprIDs.contains(handleExpr.rawValue)
+            {
+                emitFlowRuntimeCall(callee: names.kkFlowMerge, handleExpr: handleExpr, extraArguments: [operands[operands.startIndex]], result: result)
+                return true
+            }
+
+            if callee == names.catchHandler, operands.count == 1, !hasRealDeclaration(),
+               flowExprIDs.contains(handleExpr.rawValue)
+            {
+                emitFlowTransformCall(
+                    handleExpr: handleExpr, lambdaExpr: operands[operands.startIndex],
+                    tag: .catchHandler, result: result, isSuperCall: isSuperCall
+                )
+                return true
+            }
+
+            if callee == names.retry, operands.count == 1, !hasRealDeclaration(),
+               flowExprIDs.contains(handleExpr.rawValue)
+            {
+                emitFlowTransformCall(
+                    handleExpr: handleExpr, lambdaExpr: operands[operands.startIndex],
+                    tag: .retry, result: result, isSuperCall: isSuperCall
+                )
+                return true
+            }
+
+            if callee == names.retryWhen, operands.count == 1, !hasRealDeclaration(),
+               flowExprIDs.contains(handleExpr.rawValue)
+            {
+                emitFlowTransformCall(
+                    handleExpr: handleExpr, lambdaExpr: operands[operands.startIndex],
+                    tag: .retryWhen, result: result, isSuperCall: isSuperCall
+                )
+                return true
+            }
+
+            return false
+        }
+
         for (index, instruction) in originalBody.enumerated() {
             liveAfterCurrentInstruction = liveOutByInstruction[index] ?? []
             loweredBody.currentSourceRange = index < originalLocations.count
@@ -237,161 +408,13 @@ extension CoroutineLoweringPass {
                     continue
                 }
 
-                if callee == names.map, arguments.count == 2, !hasRealDeclaration(symbol, in: ctx),
-                   flowExprIDs.contains(arguments[0].rawValue)
+                if let handleExpr = arguments.first,
+                   rewriteFlowOperators(
+                       callee: callee, handleExpr: handleExpr, operands: arguments.dropFirst(),
+                       hasRealDeclaration: { hasRealDeclaration(symbol, in: ctx) },
+                       result: result, isSuperCall: isSuperCall
+                   )
                 {
-                    emitFlowTransformCall(
-                        handleExpr: arguments[0], lambdaExpr: arguments[1],
-                        tag: .map, result: result, isSuperCall: isSuperCall
-                    )
-                    continue
-                }
-
-                if callee == names.filter, arguments.count == 2, !hasRealDeclaration(symbol, in: ctx),
-                   flowExprIDs.contains(arguments[0].rawValue)
-                {
-                    emitFlowTransformCall(
-                        handleExpr: arguments[0], lambdaExpr: arguments[1],
-                        tag: .filter, result: result, isSuperCall: isSuperCall
-                    )
-                    continue
-                }
-
-                if callee == names.take, arguments.count == 2, !hasRealDeclaration(symbol, in: ctx),
-                   flowExprIDs.contains(arguments[0].rawValue)
-                {
-                    emitFlowTransformCall(
-                        handleExpr: arguments[0], lambdaExpr: arguments[1],
-                        tag: .take, result: result, isSuperCall: isSuperCall
-                    )
-                    continue
-                }
-
-                if callee == names.transform, arguments.count == 2, !hasRealDeclaration(symbol, in: ctx),
-                   flowExprIDs.contains(arguments[0].rawValue)
-                {
-                    emitFlowTransformCall(handleExpr: arguments[0], lambdaExpr: arguments[1], tag: .transform, result: result, isSuperCall: isSuperCall)
-                    continue
-                }
-
-                if callee == names.takeWhile, arguments.count == 2, !hasRealDeclaration(symbol, in: ctx),
-                   flowExprIDs.contains(arguments[0].rawValue)
-                {
-                    emitFlowTransformCall(handleExpr: arguments[0], lambdaExpr: arguments[1], tag: .takeWhile, result: result, isSuperCall: isSuperCall)
-                    continue
-                }
-
-                if callee == names.dropWhile, arguments.count == 2, !hasRealDeclaration(symbol, in: ctx),
-                   flowExprIDs.contains(arguments[0].rawValue)
-                {
-                    emitFlowTransformCall(handleExpr: arguments[0], lambdaExpr: arguments[1], tag: .dropWhile, result: result, isSuperCall: isSuperCall)
-                    continue
-                }
-
-                if callee == names.buffer, arguments.count == 2, !hasRealDeclaration(symbol, in: ctx),
-                   flowExprIDs.contains(arguments[0].rawValue)
-                {
-                    emitFlowTransformCall(handleExpr: arguments[0], lambdaExpr: arguments[1], tag: .buffer, result: result, isSuperCall: isSuperCall)
-                    continue
-                }
-
-                if callee == names.flowOn, arguments.count == 2, !hasRealDeclaration(symbol, in: ctx),
-                   flowExprIDs.contains(arguments[0].rawValue)
-                {
-                    emitFlowTransformCall(handleExpr: arguments[0], lambdaExpr: arguments[1], tag: .flowOn, result: result, isSuperCall: isSuperCall)
-                    continue
-                }
-
-                if callee == names.debounce, arguments.count == 2, !hasRealDeclaration(symbol, in: ctx),
-                   flowExprIDs.contains(arguments[0].rawValue)
-                {
-                    emitFlowTransformCall(handleExpr: arguments[0], lambdaExpr: arguments[1], tag: .debounce, result: result, isSuperCall: isSuperCall)
-                    continue
-                }
-
-                if callee == names.sample, arguments.count == 2, !hasRealDeclaration(symbol, in: ctx),
-                   flowExprIDs.contains(arguments[0].rawValue)
-                {
-                    emitFlowTransformCall(handleExpr: arguments[0], lambdaExpr: arguments[1], tag: .sample, result: result, isSuperCall: isSuperCall)
-                    continue
-                }
-
-                if callee == names.conflate, arguments.count == 1, !hasRealDeclaration(symbol, in: ctx),
-                   flowExprIDs.contains(arguments[0].rawValue)
-                {
-                    emitFlowTransformCall(handleExpr: arguments[0], lambdaExpr: appendIntConstantInBody(0), tag: .conflate, result: result, isSuperCall: isSuperCall)
-                    continue
-                }
-
-                if callee == names.flatMapConcat, arguments.count == 2, !hasRealDeclaration(symbol, in: ctx),
-                   flowExprIDs.contains(arguments[0].rawValue)
-                {
-                    emitFlowRuntimeCall(callee: names.kkFlowFlatMapConcat, handleExpr: arguments[0], extraArguments: [arguments[1]], result: result)
-                    continue
-                }
-
-                if callee == names.flatMapMerge, arguments.count == 2, !hasRealDeclaration(symbol, in: ctx),
-                   flowExprIDs.contains(arguments[0].rawValue)
-                {
-                    emitFlowRuntimeCall(callee: names.kkFlowFlatMapMerge, handleExpr: arguments[0], extraArguments: [arguments[1]], result: result)
-                    continue
-                }
-
-                if callee == names.flatMapLatest, arguments.count == 2, !hasRealDeclaration(symbol, in: ctx),
-                   flowExprIDs.contains(arguments[0].rawValue)
-                {
-                    emitFlowRuntimeCall(callee: names.kkFlowFlatMapLatest, handleExpr: arguments[0], extraArguments: [arguments[1]], result: result)
-                    continue
-                }
-
-                if callee == names.zip, arguments.count == 3, !hasRealDeclaration(symbol, in: ctx),
-                   flowExprIDs.contains(arguments[0].rawValue)
-                {
-                    emitFlowRuntimeCall(callee: names.kkFlowZip, handleExpr: arguments[0], extraArguments: [arguments[1], arguments[2]], result: result)
-                    continue
-                }
-
-                if callee == names.combine, arguments.count == 3, !hasRealDeclaration(symbol, in: ctx),
-                   flowExprIDs.contains(arguments[0].rawValue)
-                {
-                    emitFlowRuntimeCall(callee: names.kkFlowCombine, handleExpr: arguments[0], extraArguments: [arguments[1], arguments[2]], result: result)
-                    continue
-                }
-
-                if callee == names.merge, arguments.count == 2, !hasRealDeclaration(symbol, in: ctx),
-                   flowExprIDs.contains(arguments[0].rawValue)
-                {
-                    emitFlowRuntimeCall(callee: names.kkFlowMerge, handleExpr: arguments[0], extraArguments: [arguments[1]], result: result)
-                    continue
-                }
-
-                if callee == names.catchHandler, arguments.count == 2, !hasRealDeclaration(symbol, in: ctx),
-                   flowExprIDs.contains(arguments[0].rawValue)
-                {
-                    emitFlowTransformCall(
-                        handleExpr: arguments[0], lambdaExpr: arguments[1],
-                        tag: .catchHandler, result: result, isSuperCall: isSuperCall
-                    )
-                    continue
-                }
-
-                if callee == names.retry, arguments.count == 2, !hasRealDeclaration(symbol, in: ctx),
-                   flowExprIDs.contains(arguments[0].rawValue)
-                {
-                    emitFlowTransformCall(
-                        handleExpr: arguments[0], lambdaExpr: arguments[1],
-                        tag: .retry, result: result, isSuperCall: isSuperCall
-                    )
-                    continue
-                }
-
-                if callee == names.retryWhen, arguments.count == 2, !hasRealDeclaration(symbol, in: ctx),
-                   flowExprIDs.contains(arguments[0].rawValue)
-                {
-                    emitFlowTransformCall(
-                        handleExpr: arguments[0], lambdaExpr: arguments[1],
-                        tag: .retryWhen, result: result, isSuperCall: isSuperCall
-                    )
                     continue
                 }
 
@@ -510,161 +533,10 @@ extension CoroutineLoweringPass {
                     continue
                 }
 
-                if callee == names.map, arguments.count == 1,
-                   flowExprIDs.contains(receiver.rawValue)
-                {
-                    emitFlowTransformCall(
-                        handleExpr: receiver, lambdaExpr: arguments[0],
-                        tag: .map, result: result
-                    )
-                    continue
-                }
-
-                if callee == names.filter, arguments.count == 1,
-                   flowExprIDs.contains(receiver.rawValue)
-                {
-                    emitFlowTransformCall(
-                        handleExpr: receiver, lambdaExpr: arguments[0],
-                        tag: .filter, result: result
-                    )
-                    continue
-                }
-
-                if callee == names.take, arguments.count == 1,
-                   flowExprIDs.contains(receiver.rawValue)
-                {
-                    emitFlowTransformCall(
-                        handleExpr: receiver, lambdaExpr: arguments[0],
-                        tag: .take, result: result
-                    )
-                    continue
-                }
-
-                if callee == names.transform, arguments.count == 1,
-                   flowExprIDs.contains(receiver.rawValue)
-                {
-                    emitFlowTransformCall(handleExpr: receiver, lambdaExpr: arguments[0], tag: .transform, result: result)
-                    continue
-                }
-
-                if callee == names.takeWhile, arguments.count == 1,
-                   flowExprIDs.contains(receiver.rawValue)
-                {
-                    emitFlowTransformCall(handleExpr: receiver, lambdaExpr: arguments[0], tag: .takeWhile, result: result)
-                    continue
-                }
-
-                if callee == names.dropWhile, arguments.count == 1,
-                   flowExprIDs.contains(receiver.rawValue)
-                {
-                    emitFlowTransformCall(handleExpr: receiver, lambdaExpr: arguments[0], tag: .dropWhile, result: result)
-                    continue
-                }
-
-                if callee == names.buffer, arguments.count == 1,
-                   flowExprIDs.contains(receiver.rawValue)
-                {
-                    emitFlowTransformCall(handleExpr: receiver, lambdaExpr: arguments[0], tag: .buffer, result: result)
-                    continue
-                }
-
-                if callee == names.flowOn, arguments.count == 1,
-                   flowExprIDs.contains(receiver.rawValue)
-                {
-                    emitFlowTransformCall(handleExpr: receiver, lambdaExpr: arguments[0], tag: .flowOn, result: result)
-                    continue
-                }
-
-                if callee == names.debounce, arguments.count == 1,
-                   flowExprIDs.contains(receiver.rawValue)
-                {
-                    emitFlowTransformCall(handleExpr: receiver, lambdaExpr: arguments[0], tag: .debounce, result: result)
-                    continue
-                }
-
-                if callee == names.sample, arguments.count == 1,
-                   flowExprIDs.contains(receiver.rawValue)
-                {
-                    emitFlowTransformCall(handleExpr: receiver, lambdaExpr: arguments[0], tag: .sample, result: result)
-                    continue
-                }
-
-                if callee == names.conflate, arguments.isEmpty,
-                   flowExprIDs.contains(receiver.rawValue)
-                {
-                    emitFlowTransformCall(handleExpr: receiver, lambdaExpr: appendIntConstantInBody(0), tag: .conflate, result: result)
-                    continue
-                }
-
-                if callee == names.flatMapConcat, arguments.count == 1,
-                   flowExprIDs.contains(receiver.rawValue)
-                {
-                    emitFlowRuntimeCall(callee: names.kkFlowFlatMapConcat, handleExpr: receiver, extraArguments: [arguments[0]], result: result)
-                    continue
-                }
-
-                if callee == names.flatMapMerge, arguments.count == 1,
-                   flowExprIDs.contains(receiver.rawValue)
-                {
-                    emitFlowRuntimeCall(callee: names.kkFlowFlatMapMerge, handleExpr: receiver, extraArguments: [arguments[0]], result: result)
-                    continue
-                }
-
-                if callee == names.flatMapLatest, arguments.count == 1,
-                   flowExprIDs.contains(receiver.rawValue)
-                {
-                    emitFlowRuntimeCall(callee: names.kkFlowFlatMapLatest, handleExpr: receiver, extraArguments: [arguments[0]], result: result)
-                    continue
-                }
-
-                if callee == names.zip, arguments.count == 2,
-                   flowExprIDs.contains(receiver.rawValue)
-                {
-                    emitFlowRuntimeCall(callee: names.kkFlowZip, handleExpr: receiver, extraArguments: [arguments[0], arguments[1]], result: result)
-                    continue
-                }
-
-                if callee == names.combine, arguments.count == 2,
-                   flowExprIDs.contains(receiver.rawValue)
-                {
-                    emitFlowRuntimeCall(callee: names.kkFlowCombine, handleExpr: receiver, extraArguments: [arguments[0], arguments[1]], result: result)
-                    continue
-                }
-
-                if callee == names.merge, arguments.count == 1,
-                   flowExprIDs.contains(receiver.rawValue)
-                {
-                    emitFlowRuntimeCall(callee: names.kkFlowMerge, handleExpr: receiver, extraArguments: [arguments[0]], result: result)
-                    continue
-                }
-
-                if callee == names.catchHandler, arguments.count == 1,
-                   flowExprIDs.contains(receiver.rawValue)
-                {
-                    emitFlowTransformCall(
-                        handleExpr: receiver, lambdaExpr: arguments[0],
-                        tag: .catchHandler, result: result
-                    )
-                    continue
-                }
-
-                if callee == names.retry, arguments.count == 1,
-                   flowExprIDs.contains(receiver.rawValue)
-                {
-                    emitFlowTransformCall(
-                        handleExpr: receiver, lambdaExpr: arguments[0],
-                        tag: .retry, result: result
-                    )
-                    continue
-                }
-
-                if callee == names.retryWhen, arguments.count == 1,
-                   flowExprIDs.contains(receiver.rawValue)
-                {
-                    emitFlowTransformCall(
-                        handleExpr: receiver, lambdaExpr: arguments[0],
-                        tag: .retryWhen, result: result
-                    )
+                if rewriteFlowOperators(
+                    callee: callee, handleExpr: receiver, operands: arguments[...],
+                    hasRealDeclaration: { false }, result: result
+                ) {
                     continue
                 }
 
