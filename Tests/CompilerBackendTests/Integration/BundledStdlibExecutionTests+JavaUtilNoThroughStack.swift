@@ -16,6 +16,10 @@ extension BundledStdlibExecutionTests {
             d
             empty
             fb
+            property-names:[base, child, number, shadow]
+            property-names-now:[base, child, later, localLater, number, shadow]
+            string-property-names:[base, child, later, localLater, shadow]
+            property-names-bad-key
 
             """,
             allowDefaultStdlibLibrary: false
