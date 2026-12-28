@@ -230,6 +230,81 @@ struct TypeAliasExpansionLeanTests {
         #expect(diagnostics.count == 3)
     }
 
+    @Test
+    func headerAliasSubstitutionKeepsInputAndProjectedArgumentShapes() {
+        let fixture = makeHelpersFixture()
+        let types = fixture.types
+        let alias = define("Alias", kind: .typeAlias, in: fixture)
+        let parameter = define("T", kind: .typeParameter, in: fixture)
+        let box = define("Box", kind: .class, in: fixture)
+        fixture.symbols.setTypeAliasTypeParameters([parameter], for: alias)
+        let t = types.make(.typeParam(TypeParamType(symbol: parameter, nullability: .nonNull)))
+        let nullableT = types.make(.typeParam(TypeParamType(symbol: parameter, nullability: .nullable)))
+        let projected = types.make(.classType(ClassType(
+            classSymbol: box, args: [.invariant(nullableT), .out(t), .in(t)], enclosingTypeArgs: [.invariant(t)]
+        )))
+        let function = types.make(.functionType(FunctionType(
+            contextReceivers: [t], receiver: t, params: [t, projected], returnType: t, isSuspend: true
+        )))
+        let phase = DataFlowSemaPhase()
+        func substitute(_ argument: TypeArg) -> TypeID {
+            phase.substituteTypeAliasParams(function, aliasSymbol: alias, typeArgs: [argument],
+                                            symbols: fixture.symbols, types: types)
+        }
+        let starBox = types.make(.classType(ClassType(
+            classSymbol: box, args: [.star, .star, .star], enclosingTypeArgs: [.star]
+        )))
+        let starFunction = types.make(.functionType(FunctionType(
+            contextReceivers: [types.nothingType], receiver: types.nothingType,
+            params: [types.nothingType, starBox], returnType: types.nullableAnyType, isSuspend: true
+        )))
+        #expect(substitute(.star) == starFunction)
+
+        let nullableInt = types.makeNullable(types.intType)
+        let outBox = types.make(.classType(ClassType(
+            classSymbol: box, args: [.out(nullableInt), .out(types.intType), .in(types.intType)],
+            enclosingTypeArgs: [.out(types.intType)]
+        )))
+        let outFunction = types.make(.functionType(FunctionType(
+            contextReceivers: [types.intType], receiver: types.intType,
+            params: [types.intType, outBox], returnType: types.intType, isSuspend: true
+        )))
+        #expect(substitute(.out(types.intType)) == outFunction)
+    }
+
+    @Test
+    func headerKClassTypeKeepsDedicatedAndProjectedRepresentations() {
+        let fixture = makeHelpersFixture()
+        let types = fixture.types
+        let path = ["kotlin", "reflect", "KClass"].map(fixture.interner.intern)
+        let kClass = fixture.symbols.define(kind: .interface, name: path[path.count - 1], fqName: path,
+                                            declSite: nil, visibility: .public)
+        let parameter = define("T", kind: .typeParameter, in: fixture)
+        types.kClassInterfaceSymbol = kClass
+        types.setNominalTypeParameterSymbols([parameter], for: kClass)
+        types.setNominalTypeParameterVariances([.invariant], for: kClass)
+        let intRef = fixture.astArena.appendTypeRef(.named(
+            path: [fixture.interner.intern("Int")], args: [], nullable: false
+        ))
+        let phase = DataFlowSemaPhase()
+        func resolve(_ args: [TypeArgRef]) -> TypeID? {
+            let ref = fixture.astArena.appendTypeRef(.named(path: path, args: args, nullable: true))
+            return phase.resolveTypeRef(ref, ast: fixture.ast, symbols: fixture.symbols, types: types,
+                                        interner: fixture.interner)
+        }
+
+        #expect(resolve([]) == types.makeKClassType(argument: types.anyType, nullability: .nullable))
+        #expect(resolve([.invariant(intRef)]) == types.makeKClassType(argument: types.intType, nullability: .nullable))
+        let projections: [(TypeArgRef, TypeArg)] = [
+            (.star, .star), (.out(intRef), .out(types.intType)), (.in(intRef), .in(types.intType)),
+        ]
+        for (ref, argument) in projections {
+            #expect(resolve([ref]) == types.make(.classType(ClassType(
+                classSymbol: kClass, args: [argument], nullability: .nullable
+            ))))
+        }
+    }
+
     private func define(
         _ name: String, kind: SymbolKind, flags: SymbolFlags = [],
         range: SourceRange? = nil, in fixture: HelpersFixture
