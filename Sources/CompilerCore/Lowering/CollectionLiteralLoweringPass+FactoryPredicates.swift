@@ -294,6 +294,12 @@ extension CollectionLiteralConstructionLoweringPass {
         case sortedMap
     }
 
+    private enum SortedConstructorArgumentKind {
+        case sorted
+        case comparator
+        case collection
+    }
+
     private func sortedConstructorArgumentKind(
         symbol: SymbolID?,
         argument: KIRExprID,
@@ -301,29 +307,32 @@ extension CollectionLiteralConstructionLoweringPass {
         collectionSimpleNames: Set<String>,
         module: KIRModule,
         ctx: KIRContext
-    ) -> String? {
+    ) -> SortedConstructorArgumentKind? {
         guard let sema = ctx.sema else { return nil }
-        var candidates: [SemanticSymbol?] = []
+        // Always retain both candidate positions, even for unresolved
+        // constructors or signatures without a declared parameter.
+        let declaredCandidate: SemanticSymbol?
         if let symbol,
            let paramType = sema.symbols.functionSignature(for: symbol)?.parameterTypes.first
         {
-            candidates.append(resolveClassTypeSymbol(paramType, sema: sema)?.symbol)
+            declaredCandidate = resolveClassTypeSymbol(paramType, sema: sema)?.symbol
+        } else {
+            declaredCandidate = nil
         }
-        candidates.append(nil)
-        if let argumentType = module.arena.exprType(argument) {
-            candidates[1] = resolveClassTypeSymbol(argumentType, sema: sema)?.symbol
+        let actualCandidate = module.arena.exprType(argument).flatMap {
+            resolveClassTypeSymbol($0, sema: sema)?.symbol
         }
-        for candidate in candidates {
+        for candidate in [declaredCandidate, actualCandidate] {
             guard let candidate else { continue }
             let simpleName = ctx.interner.resolve(candidate.fqName.last ?? candidate.name)
             if sortedSimpleNames.contains(simpleName) {
-                return "sorted"
+                return .sorted
             }
             if simpleName == "Comparator" {
-                return "comparator"
+                return .comparator
             }
             if collectionSimpleNames.contains(simpleName) {
-                return "collection"
+                return .collection
             }
         }
         return nil
@@ -356,11 +365,11 @@ extension CollectionLiteralConstructionLoweringPass {
             ctx: ctx
         )
         switch kind {
-        case "sorted":
+        case .some(.sorted):
             return .sortedSet
-        case "collection":
+        case .some(.collection):
             return .collection
-        case "comparator":
+        case .some(.comparator):
             return .emptyOrComparator
         default:
             if state.setExprIDs.contains(argument.rawValue)
@@ -395,11 +404,11 @@ extension CollectionLiteralConstructionLoweringPass {
             ctx: ctx
         )
         switch kind {
-        case "sorted":
+        case .some(.sorted):
             return .sortedMap
-        case "collection":
+        case .some(.collection):
             return .map
-        case "comparator":
+        case .some(.comparator):
             return .emptyOrComparator
         default:
             if state.mapExprIDs.contains(argument.rawValue) {
