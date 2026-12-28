@@ -44,6 +44,9 @@ struct EnumSetFacadeTests {
         true
         true
         true
+        clone-distinct:true:true
+        clone-detached:ONE,TWO,THREE:THREE
+        clone-empty:true:TWO
         wrong enum
         null element
         false

@@ -45,6 +45,17 @@ fun main() {
     println(erased is MutableSet<*>)
     println(first == setOf(Kind.TWO))
 
+    val cloneSource = EnumSet.of(Kind.ONE, Kind.THREE)
+    val cloneCopy: EnumSet<Kind> = cloneSource.clone()
+    println("clone-distinct:${cloneSource !== cloneCopy}:${cloneSource == cloneCopy}")
+    cloneCopy.remove(Kind.ONE)
+    cloneSource.add(Kind.TWO)
+    println("clone-detached:${cloneSource.joinToString(",")}:${cloneCopy.joinToString(",")}")
+    val cloneEmptySource = EnumSet.noneOf(type)
+    val cloneEmptyCopy: EnumSet<Kind> = cloneEmptySource.clone()
+    cloneEmptyCopy.add(Kind.TWO)
+    println("clone-empty:${cloneEmptySource.isEmpty()}:${cloneEmptyCopy.joinToString(",")}")
+
     @Suppress("UNCHECKED_CAST")
     val unsafe = first as MutableSet<Any?>
     try {

@@ -52,6 +52,8 @@ public class EnumSet<E : Enum<E>> private constructor(
 
     override fun iterator(): MutableIterator<E> = EnumSetIterator(elements, ArrayList<E>(elements))
 
+    public fun clone(): EnumSet<E> = EnumSet.copyOf<E>(this)
+
     public companion object {
         public fun <E : Enum<E>> noneOf(elementType: Class<E>?): EnumSet<E> {
             if (elementType == null) throw NullPointerException()
