@@ -463,6 +463,13 @@ struct ForwardObjectLazyInitKIRTests {
     func nestedObjectAccessDoesNotEmitEnclosingObjectLazyInit() throws {
         let source = """
         object O {
+            class C {
+                object Q { val value = 3 }
+                companion object { val value = 5 }
+            }
+            interface I {
+                companion object { val value = 7 }
+            }
             object P { val value = 42 }
             init {}
         }
@@ -481,6 +488,18 @@ struct ForwardObjectLazyInitKIRTests {
         let pSymbol = try #require(ctx.sema?.symbols.lookup(fqName: ["O", "P"].map(ctx.interner.intern)))
         let oInitName = "__object_lazy_init_\(oSymbol.rawValue)"
         let pInitName = "__object_lazy_init_\(pSymbol.rawValue)"
+        let nestedNames = [
+            (["O", "C", "Q"], "__object_lazy_init_"),
+            (["O", "C", "Companion"], "__companion_lazy_init_"),
+            (["O", "I", "Companion"], "__companion_lazy_init_"),
+            (["O", "P"], "__object_lazy_init_"),
+        ]
+        let functions = findAllKIRFunctions(in: module)
+        for (fqName, prefix) in nestedNames {
+            let symbol = try #require(ctx.sema?.symbols.lookup(fqName: fqName.map(ctx.interner.intern)))
+            let expected = prefix + String(symbol.rawValue)
+            #expect(functions.filter { ctx.interner.resolve($0.name) == expected }.count == 1)
+        }
         var sawPGuard = false
         for function in findAllKIRFunctions(in: module) {
             for call in kirCalls(in: function.body) {
