@@ -393,17 +393,12 @@ extension DataFlowSemaPhase {
             checkNamedTypeVariance(typeRefID: typeRefID, path: namedType.path, typeArgs: namedType.args, position: position,
                                    varianceMap: varianceMap, env: env, memberRange: memberRange)
         case let .functionType(contextReceiverTypeRefs, receiverTypeRef, paramTypeRefs, returnTypeRef, _, _):
-            for contextReceiverTypeRef in contextReceiverTypeRefs {
-                checkTypeRefVariance(contextReceiverTypeRef, position: position.flipped,
+            visitFunctionInputs(contextReceivers: contextReceiverTypeRefs, receiver: receiverTypeRef, params: paramTypeRefs) { input in
+                checkTypeRefVariance(input, position: position.flipped,
                                      varianceMap: varianceMap, env: env, memberRange: memberRange)
             }
-            if let receiverTypeRef {
-                checkTypeRefVariance(receiverTypeRef, position: position.flipped,
-                                     varianceMap: varianceMap, env: env, memberRange: memberRange)
-            }
-            checkFunctionTypeVariance(params: paramTypeRefs, ret: returnTypeRef,
-                                      position: position, varianceMap: varianceMap,
-                                      env: env, memberRange: memberRange)
+            checkTypeRefVariance(returnTypeRef, position: position,
+                                 varianceMap: varianceMap, env: env, memberRange: memberRange)
         case let .intersection(parts):
             for partRef in parts {
                 checkTypeRefVariance(partRef, position: position,
@@ -503,16 +498,8 @@ extension DataFlowSemaPhase {
                 }
             }
         case let .functionType(function):
-            for contextReceiver in function.contextReceivers {
-                checkTypeIDVariance(contextReceiver, position: position.flipped,
-                                    varianceSymbolMap: varianceSymbolMap, env: env, memberRange: memberRange, depth: depth + 1)
-            }
-            if let receiver = function.receiver {
-                checkTypeIDVariance(receiver, position: position.flipped,
-                                    varianceSymbolMap: varianceSymbolMap, env: env, memberRange: memberRange, depth: depth + 1)
-            }
-            for param in function.params {
-                checkTypeIDVariance(param, position: position.flipped,
+            visitFunctionInputs(contextReceivers: function.contextReceivers, receiver: function.receiver, params: function.params) { input in
+                checkTypeIDVariance(input, position: position.flipped,
                                     varianceSymbolMap: varianceSymbolMap, env: env, memberRange: memberRange, depth: depth + 1)
             }
             checkTypeIDVariance(function.returnType, position: position,
@@ -541,20 +528,18 @@ extension DataFlowSemaPhase {
         }
     }
 
-    private func checkFunctionTypeVariance(
-        params: [TypeRefID],
-        ret: TypeRefID,
-        position: VariancePosition,
-        varianceMap: [InternedString: TypeVariance],
-        env: VarianceCheckEnv,
-        memberRange: SourceRange
+    private func visitFunctionInputs<Input>(
+        contextReceivers: [Input], receiver: Input?, params: [Input], visit: (Input) -> Void
     ) {
-        for paramRef in params {
-            checkTypeRefVariance(paramRef, position: position.flipped,
-                                 varianceMap: varianceMap, env: env, memberRange: memberRange)
+        for contextReceiver in contextReceivers {
+            visit(contextReceiver)
         }
-        checkTypeRefVariance(ret, position: position,
-                             varianceMap: varianceMap, env: env, memberRange: memberRange)
+        if let receiver {
+            visit(receiver)
+        }
+        for param in params {
+            visit(param)
+        }
     }
 
     private func emitVarianceViolation(
