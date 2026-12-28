@@ -618,10 +618,9 @@ public class BigInteger : Number(), Comparable<BigInteger> {
         if (leftSign == 0) {
             return 0
         }
-        val order = compareMagnitudes(
-            magnitudeOf(decimalValue),
-            magnitudeOf(other.decimalValue)
-        )
+        // Equal nonzero signs imply identical leading sign prefixes.
+        // Length and lexicographic digit order are unchanged by that prefix.
+        val order = compareMagnitudes(decimalValue, other.decimalValue)
         return if (leftSign > 0) order else -order
     }
 
