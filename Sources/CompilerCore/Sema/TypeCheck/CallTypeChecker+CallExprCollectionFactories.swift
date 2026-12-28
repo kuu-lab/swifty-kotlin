@@ -16,24 +16,36 @@ extension CallTypeChecker {
         let interner = ctx.interner
         let knownNames = KnownCompilerNames(interner: interner)
 
+        func typeArgs(from type: TypeID) -> [TypeID] {
+            guard case let .classType(classType) = sema.types.kind(of: type) else {
+                return []
+            }
+            return classType.args.map { arg in
+                switch arg {
+                case let .invariant(type), let .in(type), let .out(type):
+                    type
+                case .star:
+                    sema.types.anyType
+                }
+            }
+        }
+
+        func resolverArguments(useReboundTypes: Bool = false) -> [CallArg] {
+            zip(args, argTypes).map { argument, type in
+                let literal = integerLiteralValues(argument.expr, ast: ctx.ast)
+                return CallArg(
+                    label: argument.label, isSpread: argument.isSpread,
+                    type: useReboundTypes ? (sema.bindings.exprType(for: argument.expr) ?? type) : type,
+                    signedIntegerLiteral: literal.signed, unsignedIntegerLiteral: literal.unsigned,
+                    isTrailingLambda: argument.isTrailingLambda
+                )
+            }
+        }
+
         func sourceBackedCollectionFactoryType(
             name: InternedString,
             arity: Int
         ) -> (type: TypeID, typeArgs: [TypeID])? {
-            func typeArgs(from type: TypeID) -> [TypeID] {
-                guard case let .classType(classType) = sema.types.kind(of: type) else {
-                    return []
-                }
-                return classType.args.map { arg in
-                    switch arg {
-                    case let .invariant(type), let .in(type), let .out(type):
-                        type
-                    case .star:
-                        sema.types.anyType
-                    }
-                }
-            }
-
             func expectedCollectionType(withArity arity: Int) -> TypeID? {
                 guard let expectedType,
                       expectedType != sema.types.errorType,
@@ -465,14 +477,7 @@ extension CallTypeChecker {
                 // incompatible inputs must go through ordinary diagnostics and
                 // allow the enclosing speculative hint to be discarded.
                 if ctx.validatesLiftedHintCollectionArguments, expectedType != nil, !args.isEmpty {
-                    let callArgs = zip(args, argTypes).map { argument, type in
-                        let literal = integerLiteralValues(argument.expr, ast: ctx.ast)
-                        return CallArg(
-                            label: argument.label, isSpread: argument.isSpread, type: type,
-                            signedIntegerLiteral: literal.signed, unsignedIntegerLiteral: literal.unsigned,
-                            isTrailingLambda: argument.isTrailingLambda
-                        )
-                    }
+                    let callArgs = resolverArguments()
                     guard let range = ctx.ast.arena.exprRange(id),
                           !ctx.resolver.probeCall(
                               candidates: [chosen],
@@ -490,9 +495,7 @@ extension CallTypeChecker {
                 // the literal against that element type it stays Int, the
                 // lowering boxes it with kk_box_int, and a later Long unbox
                 // reads the wrong box.
-                if [knownNames.emptyListFn, knownNames.listOf, knownNames.listOfNotNull, knownNames.mutableListOf, knownNames.arrayListOf,
-                    knownNames.emptySet, knownNames.setOf, knownNames.setOfNotNull, knownNames.mutableSetOf, knownNames.hashSetOf, knownNames.linkedSetOf]
-                    .contains(calleeName),
+                if factoryTypeArity == 1,
                    let elementType = sourceBackedFactory.typeArgs.first
                 {
                     var contextualizedLocals = locals
@@ -518,15 +521,7 @@ extension CallTypeChecker {
                 if let expectedType, !args.isEmpty,
                    sourceBackedFactory.type == sema.types.makeNonNullable(expectedType)
                 {
-                    let callArgs = zip(args, argTypes).map { argument, type in
-                        let literal = integerLiteralValues(argument.expr, ast: ctx.ast)
-                        return CallArg(
-                            label: argument.label, isSpread: argument.isSpread,
-                            type: sema.bindings.exprType(for: argument.expr) ?? type,
-                            signedIntegerLiteral: literal.signed, unsignedIntegerLiteral: literal.unsigned,
-                            isTrailingLambda: argument.isTrailingLambda
-                        )
-                    }
+                    let callArgs = resolverArguments(useReboundTypes: true)
                     let factoryCandidates = candidates.filter { candidate in
                         guard let symbol = ctx.cachedSymbol(candidate) else { return false }
                         return isKotlinCollectionsFactorySymbol(symbol, named: calleeName)
@@ -594,14 +589,7 @@ extension CallTypeChecker {
             // stayed unresolved, which the synthetic typing below supplies
             // itself (e.g. `ArrayList()` inside a generic bound).
             if let callRange = ctx.ast.arena.exprRange(id) {
-                let callArgs = zip(args, argTypes).map { argument, type in
-                    let literal = integerLiteralValues(argument.expr, ast: ctx.ast)
-                    return CallArg(
-                        label: argument.label, isSpread: argument.isSpread, type: type,
-                        signedIntegerLiteral: literal.signed, unsignedIntegerLiteral: literal.unsigned,
-                        isTrailingLambda: argument.isTrailingLambda
-                    )
-                }
+                let callArgs = resolverArguments()
                 // Viability here means "some constructor accepts these
                 // arguments" — the assignment-context expected type must not
                 // participate, or calls like `LinkedHashMap()` inside a
@@ -622,15 +610,9 @@ extension CallTypeChecker {
                 }
             }
             let expectedCollectionArgs: [TypeID] = if let expectedType,
-                                                       expectedType != sema.types.errorType,
-                                                       case let .classType(expectedClassType) = sema.types.kind(of: expectedType)
+                                                       expectedType != sema.types.errorType
             {
-                expectedClassType.args.map { arg in
-                    switch arg {
-                    case let .invariant(type), let .in(type), let .out(type): type
-                    case .star: sema.types.anyType
-                    }
-                }
+                typeArgs(from: expectedType)
             } else {
                 []
             }
