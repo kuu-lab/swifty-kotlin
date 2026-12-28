@@ -182,6 +182,13 @@ struct OptInDiagnosticPrecedenceTests {
 
         @OptIn(WarningMarker::class)
         fun warningConsented() { restricted() }
+
+        @WarningMarker
+        @OptIn(ErrorMarker::class)
+        fun directlyConsented() { restricted() }
+
+        @OptIn(WarningMarker::class, WarningMarker::class, ErrorMarker::class)
+        fun repeatedConsented() { restricted() }
         """
         let ctx = makeNoStdlibContext(source)
         try runSema(ctx)

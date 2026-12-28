@@ -6,6 +6,44 @@ import Testing
 
 extension JVMBackendTests {
     @Test
+    func collectionAggregatePlannerRetainsEveryValidatedResultField() throws {
+        var facts = JVMCollectionAggregateFacts(
+            operation: .sum, expressionOwner: .iterable, projection: .invariant,
+            elementType: .int, elementNullability: .nonNull, primitiveNullability: .nonNull
+        )
+        let sum = try #require(LeanJVMCollectionAggregatePlanner.plan(facts))
+        #expect(sum == JVMCollectionAggregatePlan(
+            selection: .numericAggregate, elementType: .int, accumulatorType: .int,
+            usesCounter: false, emptyAverageIsNaN: false, rejection: .none, callbackRejected: false
+        ))
+
+        facts.operation = .average
+        facts.elementType = .long
+        let average = try #require(LeanJVMCollectionAggregatePlanner.plan(facts))
+        #expect(average == JVMCollectionAggregatePlan(
+            selection: .numericAggregate, elementType: .long, accumulatorType: .double,
+            usesCounter: true, emptyAverageIsNaN: true, rejection: .none, callbackRejected: false
+        ))
+
+        facts.projection = .input
+        let rejected = try #require(LeanJVMCollectionAggregatePlanner.plan(facts))
+        #expect(rejected == JVMCollectionAggregatePlan(
+            selection: .none, elementType: nil, accumulatorType: nil,
+            usesCounter: false, emptyAverageIsNaN: false, rejection: .rejectedProjection, callbackRejected: false
+        ))
+
+        let reduce = try #require(LeanJVMCollectionAggregatePlanner.plan(
+            JVMCollectionAggregateFacts(
+                operation: .runningReduce, typeOwner: .iterable, argumentCount: 1, callbackShape: .otherArity
+            )
+        ))
+        #expect(reduce == JVMCollectionAggregatePlan(
+            selection: .runningReduce, elementType: nil, accumulatorType: nil,
+            usesCounter: false, emptyAverageIsNaN: false, rejection: .none, callbackRejected: true
+        ))
+    }
+
+    @Test
     func sequenceAggregatesUseLeanPlansAndMatchKotlin() throws {
         let mode: EmitMode = .jvmClass
         let runtime = try m11Runtime()

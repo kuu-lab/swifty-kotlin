@@ -38,20 +38,18 @@ enum LeanMemberCallBindingPlanner {
             case 2:
                 guard let owner = decodeSymbolID(left),
                       let index = Int(exactly: right),
-                      supertypes(of: owner).indices.contains(index),
-                      let value = encodeSymbolID(supertypes(of: owner)[index])
+                      supertypes(of: owner).indices.contains(index)
                 else { return UInt64.max }
-                return value
+                return encodeSymbolID(supertypes(of: owner)[index])
             case 3:
                 guard let owner = decodeSymbolID(left) else { return UInt64.max }
                 return UInt64(members(of: owner).count)
             case 4:
                 guard let owner = decodeSymbolID(left),
                       let index = Int(exactly: right),
-                      members(of: owner).indices.contains(index),
-                      let value = encodeSymbolID(members(of: owner)[index])
+                      members(of: owner).indices.contains(index)
                 else { return UInt64.max }
-                return value
+                return encodeSymbolID(members(of: owner)[index])
             case 5:
                 guard let symbol = decodeSymbolID(left),
                       let declaration = sema.symbols.symbol(symbol)
@@ -61,10 +59,9 @@ enum LeanMemberCallBindingPlanner {
                 return UInt64(extensionCandidates.count)
             case 7:
                 guard let index = Int(exactly: left),
-                      extensionCandidates.indices.contains(index),
-                      let value = encodeSymbolID(extensionCandidates[index].symbol)
+                      extensionCandidates.indices.contains(index)
                 else { return UInt64.max }
-                return value
+                return encodeSymbolID(extensionCandidates[index].symbol)
             case 8:
                 guard let index = Int(exactly: left), extensionCandidates.indices.contains(index) else {
                     return UInt64.max
@@ -123,8 +120,8 @@ enum LeanMemberCallBindingPlanner {
         interner: StringInterner,
         ownerTypeArguments: [TypeArg]
     ) -> SymbolID? {
-        guard let root = encodeSymbolID(rootOwner),
-              let ownerLimit = UInt64(exactly: sema.symbols.count),
+        let root = encodeSymbolID(rootOwner)
+        guard let ownerLimit = UInt64(exactly: sema.symbols.count),
               let argumentCount = UInt64(exactly: argumentTypes.count)
         else {
             return nil
@@ -209,16 +206,14 @@ enum LeanMemberCallBindingPlanner {
         }
     }
 
-    private static func encodeSymbolID(_ symbol: SymbolID) -> UInt64? {
+    private static func encodeSymbolID(_ symbol: SymbolID) -> UInt64 {
         UInt64(Int64(symbol.rawValue) - Int64(Int32.min))
     }
 
     private static func decodeSymbolID(_ rawValue: UInt64) -> SymbolID? {
-        guard rawValue <= UInt64(UInt32.max),
-              let value = Int32(exactly: Int64(rawValue) + Int64(Int32.min))
-        else {
+        guard rawValue <= UInt64(UInt32.max) else {
             return nil
         }
-        return SymbolID(rawValue: value)
+        return SymbolID(rawValue: Int32(Int64(rawValue) + Int64(Int32.min)))
     }
 }

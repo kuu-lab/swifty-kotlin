@@ -1,4 +1,5 @@
 import ParserProofs.KlibIr
+import ParserProofs.Runtime.WordReader
 
 set_option warningAsError true
 
@@ -267,88 +268,61 @@ structure Result where
   valid : UInt64
   captures : Array UInt64
 
-private def readEdges (vals : Array UInt64) (cursor count nodeCount inputCount : Nat) :
-    Option (List CaptureEdge × Nat) :=
-  let wordAt := fun index => (vals.getD index 0).toNat
-  if cursor > inputCount || count * 2 > inputCount - cursor then none
-  else
-    let rec go (next : Nat) (remaining : Nat) (edges : List CaptureEdge) : Option (List CaptureEdge × Nat) :=
-      match remaining with
-      | 0 => some (edges.reverse, next)
-      | n + 1 =>
-        let source := wordAt next
-        let target := wordAt (next + 1)
-        if source + 1 >= nodeCount || target + 1 >= nodeCount then none
-        else
-          let edge : CaptureEdge := { source := source, target := target }
-          if edges.any fun existing => existing == edge then none
-          else go (next + 2) n (edge :: edges)
-    termination_by remaining
-    go cursor count []
+open ParserProofs.Runtime.WordReader (Reader nat times decodeAll)
 
-private def readReferences (vals : Array UInt64) (cursor count nodeCount inputCount : Nat) :
-    Option (List CaptureReference × Nat) :=
-  let wordAt := fun index => (vals.getD index 0).toNat
-  if cursor > inputCount || count * 2 > inputCount - cursor then none
-  else
-    let rec go (next : Nat) (remaining : Nat) (refs : List CaptureReference) : Option (List CaptureReference × Nat) :=
-      match remaining with
-      | 0 => some (refs.reverse, next)
-      | n + 1 =>
-        let body := wordAt next
-        let signature := wordAt (next + 1)
-        if body + 1 >= nodeCount then none
-        else go (next + 2) n (({ body := body, signature := signature } : CaptureReference) :: refs)
-    termination_by remaining
-    go cursor count []
+private def readEdges (count nodeCount : Nat) : Reader (List CaptureEdge) := do
+  guard (count * 2 ≤ (← read).size - (← get))
+  let mut edges : List CaptureEdge := []
+  for _ in [:count] do
+    let source ← nat
+    let target ← nat
+    if source + 1 >= nodeCount || target + 1 >= nodeCount then failure
+    let edge : CaptureEdge := { source := source, target := target }
+    if edges.any fun existing => existing == edge then failure
+    edges := edge :: edges
+  return edges.reverse
 
-private def readAvailable (vals : Array UInt64) (cursor count inputCount : Nat) :
-    Option (List Nat × Nat) :=
-  let wordAt := fun index => (vals.getD index 0).toNat
-  if cursor > inputCount || count > inputCount - cursor then none
-  else
-    let rec go (next : Nat) (remaining : Nat) (previous : Option Nat) (available : List Nat) : Option (List Nat × Nat) :=
-      match remaining with
-      | 0 => some (available.reverse, next)
-      | n + 1 =>
-        let signature := wordAt next
-        match previous with
-        | some earlier =>
-          if earlier < signature then go (next + 1) n (some signature) (signature :: available)
-          else none
-        | none => go (next + 1) n (some signature) (signature :: available)
-    termination_by remaining
-    go cursor count none []
+private def readReferences (count nodeCount : Nat) : Reader (List CaptureReference) := do
+  guard (count * 2 ≤ (← read).size - (← get))
+  times count do
+    let body ← nat
+    let signature ← nat
+    if body + 1 >= nodeCount then failure
+    return { body := body, signature := signature }
+
+private def readAvailable (count : Nat) : Reader (List Nat) := do
+  guard (count ≤ (← read).size - (← get))
+  let mut previous : Option Nat := none
+  let mut available : List Nat := []
+  for _ in [:count] do
+    let signature ← nat
+    if let some earlier := previous then
+      if earlier >= signature then failure
+    previous := some signature
+    available := signature :: available
+  return available.reverse
+
+private def readFrame : Reader (Nat × Nat × Nat × List CaptureEdge × List CaptureReference × List Nat) := do
+  let hasRoot ← nat
+  let root ← nat
+  let nodeCount ← nat
+  let edgeCount ← nat
+  let referenceCount ← nat
+  let availableCount ← nat
+  if hasRoot > 1 || nodeCount == 0 then failure
+  if hasRoot == 1 && !(root + 1 < nodeCount) then failure
+  let edges ← readEdges edgeCount nodeCount
+  let refs ← readReferences referenceCount nodeCount
+  let available ← readAvailable availableCount
+  return (hasRoot, root, nodeCount, edges, refs, available)
 
 -- @describe word ParserProofs.Runtime.KlibLambdaCaptures.run
 def run (input : Input) : Result :=
-  let vals := input.words
-  let count := vals.size
-  if count < 6 then ⟨0, #[]⟩
-  else
-    let wordAt := fun index => (vals.getD index 0).toNat
-    let hasRoot := wordAt 0
-    let root := wordAt 1
-    let nodeCount := wordAt 2
-    let edgeCount := wordAt 3
-    let referenceCount := wordAt 4
-    let availableCount := wordAt 5
-    if hasRoot > 1 || nodeCount == 0 then ⟨0, #[]⟩
-    else if hasRoot == 1 && !(root + 1 < nodeCount) then ⟨0, #[]⟩
-    else
-      match readEdges vals 6 edgeCount nodeCount count with
-      | none => ⟨0, #[]⟩
-      | some (edges, afterEdges) =>
-        match readReferences vals afterEdges referenceCount nodeCount count with
-        | none => ⟨0, #[]⟩
-        | some (refs, afterRefs) =>
-          match readAvailable vals afterRefs availableCount count with
-          | none => ⟨0, #[]⟩
-          | some (available, afterAvailable) =>
-            if afterAvailable != count then ⟨0, #[]⟩
-            else if hasRoot == 0 then ⟨1, #[]⟩
-            else
-              ⟨1, ((captureSignatures nodeCount root edges refs available).map Nat.toUInt64).toArray⟩
+  match decodeAll readFrame input.words with
+  | none => ⟨0, #[]⟩
+  | some (hasRoot, root, nodeCount, edges, refs, available) =>
+    if hasRoot == 0 then ⟨1, #[]⟩
+    else ⟨1, ((captureSignatures nodeCount root edges refs available).map Nat.toUInt64).toArray⟩
 
 end ParserProofs.Runtime.KlibLambdaCaptures
 

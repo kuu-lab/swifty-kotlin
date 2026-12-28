@@ -29,11 +29,10 @@ extension ExprLowerer {
         if usesGetter {
             let getter = sema.symbols.extensionPropertyGetterAccessor(for: propertySymbol)
                 ?? SyntheticSymbolScheme.propertyGetterAccessorSymbol(for: propertySymbol)
-            let arguments = driver.callLowerer.propertyAccessorArguments(
-                for: getter, arguments: [receiver], callExprID: callExprID,
+            driver.callLowerer.appendPropertyGetterCall(
+                getterSymbol: getter, receiver: receiver, callExprID: callExprID, result: value,
                 sema: sema, arena: arena, interner: interner, instructions: &instructions
             )
-            instructions.append(.call(symbol: getter, callee: interner.intern("get"), arguments: arguments, result: value, canThrow: false))
         } else {
             guard let offset else { return nil }
             let slot = arena.appendExpr(.intLiteral(Int64(offset)), type: sema.types.intType)

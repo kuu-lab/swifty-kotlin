@@ -9,8 +9,11 @@ import argparse
 from bisect import bisect_left
 import hashlib
 import json
+import os
 import re
+import stat
 import subprocess
+import tempfile
 from pathlib import PurePosixPath
 
 MARKER_NAMES = ("assertKotlinOutput", "assertKotlinExecutableOutput", "diffCaseSource",
@@ -28,6 +31,7 @@ SUFFIX = re.compile(rf'\s*,\s*moduleName:\s*"(?P<module>[\w.-]+)",\s*expected:\s
 EXCLUDED_DIRS = {"Fixtures", "GoldenCases", "SharedFixtures"}
 MASK_OPENER = re.compile(r'//|/\*|[#"]')
 BRACES = re.compile(r"[{}]")
+MASK_ASCII = bytes(10 if i == 10 else 32 for i in range(256))
 
 
 def sha(data):
@@ -35,7 +39,8 @@ def sha(data):
 
 
 def git(repo, *args):
-    return subprocess.check_output(["git", "-C", repo, *args])
+    # Inventory labels exact object identities, not Git replacement views.
+    return subprocess.check_output(["git", "--no-replace-objects", "-C", repo, *args])
 
 
 def tree(repo, commit):
@@ -51,29 +56,75 @@ def tree(repo, commit):
     return files
 
 
-def read_blobs(repo, oids):
-    """Read exact blobs in one Git subprocess, never the mutable checkout."""
+def read_blobs(repo, oids, *, retain=None):
+    """Read and validate exact blobs; optionally retain only needed decoded text."""
     distinct = sorted(set(oids))
     if not distinct:
         return {}
-    raw = subprocess.check_output(
-        ["git", "-C", repo, "cat-file", "--batch"],
-        input=("".join(oid + "\n" for oid in distinct)).encode("ascii"),
-    )
-    pos, result = 0, {}
+    command = ["git", "--no-replace-objects", "-C", repo, "cat-file", "--batch"]
+    # A small private request file lets Git read requests while we consume
+    # stdout, without a writer thread or two full pipes that can deadlock.
+    # No output is spooled to disk.
+    with tempfile.TemporaryFile() as request:
+        for oid in distinct:
+            request.write((oid + "\n").encode("ascii"))
+        request.seek(0)
+        with subprocess.Popen(command, stdin=request, stdout=subprocess.PIPE) as process:
+            try:
+                result = read_blob_stream(process.stdout, distinct, retain=retain)
+            except (ValueError, OverflowError):
+                # Keep Git's nonzero exit precedence over malformed output,
+                # draining in bounded chunks without retaining the remainder.
+                while process.stdout.read(1024 * 1024):
+                    pass
+                code = process.wait()
+                if code:
+                    raise subprocess.CalledProcessError(code, command) from None
+                raise
+            code = process.wait()
+            if code:
+                raise subprocess.CalledProcessError(code, command)
+            return result
+
+
+def read_blob_stream(stream, distinct, *, retain=None):
+    result = {}
     for oid in distinct:
-        end = raw.index(b"\n", pos)
-        reported, kind, count = raw[pos:end].decode("ascii").split()
+        # A full SHA-1/SHA-256, object kind, and decimal size fit comfortably
+        # here; do not accumulate a malformed newline-free header.
+        header = stream.readline(256)
+        end = header.index(b"\n")
+        reported, kind, count = header[:end].decode("ascii").split()
         if (reported, kind) != (oid, "blob"):
             raise ValueError("unexpected Git blob response")
-        pos = end + 1
         size = int(count)
-        result[oid] = raw[pos:pos + size].decode("utf-8")
-        pos += size
-        if raw[pos:pos + 1] != b"\n":
+        if size < 0:
             raise ValueError("malformed Git blob response")
-        pos += 1
-    if pos != len(raw):
+        # Read only bytes actually supplied, even for a malformed huge size.
+        payload = bytearray()
+        while len(payload) < size:
+            chunk = stream.read(min(size - len(payload), 1024 * 1024))
+            if not chunk:
+                break
+            payload.extend(chunk)
+        text = payload.decode("utf-8")
+        if len(payload) != size or stream.read(1) != b"\n":
+            raise ValueError("malformed Git blob response")
+        # Git can report the requested OID for a corrupt loose object.
+        # Check the exact Git object header and bytes, including blobs we
+        # will discard. Full SHA-1/SHA-256 OIDs identify the object format.
+        algorithm = {40: "sha1", 64: "sha256"}.get(len(oid))
+        if algorithm is None:
+            raise ValueError("unsupported Git blob object ID length")
+        digest = hashlib.new(algorithm)
+        digest.update(f"blob {size}\0".encode("ascii"))
+        digest.update(payload)
+        if digest.hexdigest() != oid:
+            raise ValueError("Git blob content does not match requested OID")
+        # Retention is decided only after the complete blob was validated.
+        if retain is None or retain(oid, text):
+            result[oid] = text
+    if stream.read(1):
         raise ValueError("trailing Git blob response")
     return result
 
@@ -84,13 +135,22 @@ def swift_mask(source):
     Unsupported lexical shapes can only create retained/unclassified records.
     The separate full-method matcher, not this approximation, gates candidates.
     """
-    out = list(source)
     n, i = len(source), 0
+    # ASCII byte offsets equal character offsets. Keep the original
+    # character-buffer path for Unicode and str subclasses.
+    ascii_source = type(source) is str and source.isascii()
+    if ascii_source:
+        out = bytearray(source, "ascii")
 
-    def blank(start, end):
-        for j in range(start, end):
-            if out[j] != "\n":
-                out[j] = " "
+        def blank(start, end):
+            out[start:end] = out[start:end].translate(MASK_ASCII)
+    else:
+        out = list(source)
+
+        def blank(start, end):
+            for j in range(start, end):
+                if out[j] != "\n":
+                    out[j] = " "
 
     while i < n:
         opener = MASK_OPENER.search(source, i)
@@ -137,7 +197,7 @@ def swift_mask(source):
                 else:
                     i += 1
             blank(start, min(i, n))
-    return "".join(out)
+    return out.decode("ascii") if ascii_source else "".join(out)
 
 
 def methods(masked):
@@ -297,11 +357,15 @@ def record(commit, path, source, name, start, end, markers, lookup, source_file_
     return row
 
 
-def audit_file(commit, path, source, lookup):
+def has_raw_marker(source):
     # Masking only preserves characters or replaces them with spaces; it
     # cannot create a contiguous marker name. Check substrings, not word
     # boundaries, which can change during masking.
-    if not any(marker in source for marker in MARKER_NAMES):
+    return any(marker in source for marker in MARKER_NAMES)
+
+
+def audit_file(commit, path, source, lookup):
+    if not has_raw_marker(source):
         return []
     masked = swift_mask(source)
     uses = [(m.start(), m.group()) for m in MARKERS.finditer(masked)]
@@ -362,6 +426,10 @@ def valid_receipt(row, receipt, lookup):
             or (target not in {"x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu"}
                 and not re.fullmatch(r"[\w.]+-[\w.]+-[\w.]+", target))):
         return False
+    # TargetTriple.isWasm classifies the architecture by its case-sensitive prefix.
+    # A consistent Wasm triple still contradicts this Native-only receipt lane.
+    if target.split("-", 1)[0].startswith("wasm"):
+        return False
     if (not isinstance(case, str) or not re.fullmatch(r"[A-Za-z_]\w*", case)
             or not re.search(r"\bfun\s+" + re.escape(case) + r"\s*\(", body)):
         return False
@@ -412,14 +480,21 @@ def inventory(repo, ref, receipts):
     files = tree(repo, commit)
     swift = sorted(p for p in files if p.startswith("Tests/") and p.endswith(".swift")
                    and not EXCLUDED_DIRS.intersection(PurePosixPath(p).parts[:-1]))
-    read_paths = set(swift)
-    read_paths.update(p for p in files if p.endswith(".kt") and (
-        p.startswith("Tests/SharedFixtures/Kotlin/") or p.startswith("Scripts/diff_cases/")))
-    blobs = read_blobs(repo, [files[p] for p in read_paths])
+    kotlin = {p for p in files if p.endswith(".kt") and (
+        p.startswith("Tests/SharedFixtures/Kotlin/") or p.startswith("Scripts/diff_cases/"))}
+    read_paths = set(swift) | kotlin
+    kotlin_oids = {files[p] for p in kotlin}
+    # Still request and validate every exact blob. Keep all Kotlin identities,
+    # including any shared with marker-free Swift, for later receipt/fixture
+    # lookup. Marker-free Swift cannot yield inventory records.
+    blobs = read_blobs(repo, [files[p] for p in read_paths],
+                       retain=lambda oid, text: oid in kotlin_oids or has_raw_marker(text))
     lookup = lambda p: blobs.get(files.get(p))
     rows = []
     for path in swift:
-        rows.extend(audit_file(commit, path, lookup(path), lookup))
+        source = lookup(path)
+        if source is not None:
+            rows.extend(audit_file(commit, path, source, lookup))
     rows.sort(key=lambda row: (row["path"], row["line"], row["method"] or "", row["id"]))
     indexed = {}
     for receipt in receipts:
@@ -442,6 +517,19 @@ def inventory(repo, ref, receipts):
             "records": rows}
 
 
+class DuplicateReceiptKey(ValueError):
+    pass
+
+
+def unique_receipt_object(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise DuplicateReceiptKey(f"duplicate receipt key: {key}")
+        result[key] = value
+    return result
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repo", default=".")
@@ -450,8 +538,16 @@ def main():
     args = parser.parse_args()
     receipts = []
     if args.receipts:
+        mode = os.stat(args.receipts).st_mode
+        # The documented input is a JSON file. Keep the existing directory
+        # open diagnostic, but do not open a FIFO/device or other special file.
+        if not (stat.S_ISREG(mode) or stat.S_ISDIR(mode)):
+            parser.error("receipts must be a regular file")
         with open(args.receipts, encoding="utf-8") as stream:
-            receipts = json.load(stream)
+            try:
+                receipts = json.load(stream, object_pairs_hook=unique_receipt_object)
+            except DuplicateReceiptKey as error:
+                parser.error(str(error))
         if not isinstance(receipts, list):
             parser.error("receipts must be a JSON array")
     print(json.dumps(inventory(args.repo, args.ref, receipts), sort_keys=True, ensure_ascii=False, indent=2))

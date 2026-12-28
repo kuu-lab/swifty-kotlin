@@ -193,10 +193,15 @@ extension BuildKIRRegressionTests {
         let ctx = try kirContext(from: """
         open class Base {
             open val Int.score: Int get() = this + 10
+            open val count: Int get() = 11
+            val exact: Int get() = 13
             fun use(): Int = 2.score
+            fun readCount(): Int = count
+            fun readExact(): Int = exact
         }
         class Derived : Base() {
             override val Int.score: Int get() = this + 20
+            override val count: Int get() = 21
         }
         """, includeStdlib: true)
         let module = try #require(ctx.kir)
@@ -215,6 +220,26 @@ extension BuildKIRRegressionTests {
             #expect(arguments.count == 1)
             #expect(sema.types.kind(of: try #require(module.arena.exprType(arguments[0]))) == .primitive(.int, .nonNull))
         }
+        let base = try #require(ctx.symbol("Base"))
+        let count = try #require(ctx.symbol("Base.count"))
+        let exact = try #require(ctx.symbol("Base.exact"))
+        let virtualGetter = sema.symbols.extensionPropertyGetterAccessor(for: count)
+            ?? SyntheticSymbolScheme.propertyGetterAccessorSymbol(for: count)
+        let directGetter = sema.symbols.extensionPropertyGetterAccessor(for: exact)
+            ?? SyntheticSymbolScheme.propertyGetterAccessorSymbol(for: exact)
+        let countBody = try findKIRFunctionBody(named: "readCount", in: module, interner: ctx.interner)
+        let exactBody = try findKIRFunctionBody(named: "readExact", in: module, interner: ctx.interner)
+        #expect(countBody.contains { instruction in
+            guard case let .virtualCall(symbol, _, receiver, args, _, canThrow, _, dispatch) = instruction,
+                  case .vtable = dispatch,
+                  let receiverType = module.arena.exprType(receiver)
+            else { return false }
+            return symbol == virtualGetter && args.isEmpty && !canThrow
+                && sema.types.kind(of: receiverType) == .classType(ClassType(classSymbol: base, args: [], nullability: .nonNull))
+        })
+        #expect(kirCalls(in: exactBody).contains { call in
+            call.symbol == directGetter && call.arguments.count == 1 && !call.canThrow
+        })
     }
 
 }
@@ -262,13 +287,13 @@ extension BuildKIRRegressionTests {
         let stub = try #require(findAllKIRFunctions(in: module).first {
             $0.symbol == SyntheticSymbolScheme.defaultStubSymbol(for: original.symbol)
         })
-        #expect(stub.params.count == 4)
-        #expect(stub.body.contains { instruction in
-            if case let .call(symbol, _, arguments, _, _, _, _, _) = instruction {
-                return symbol == original.symbol && arguments.count == 3
-            }
-            return false
-        })
+        try #require(stub.params.count == 4)
+        let forwarding = try #require(kirCalls(in: stub.body).first { $0.symbol == original.symbol })
+        try #require(forwarding.arguments.count == 3)
+        let receivers = zip(forwarding.arguments.prefix(2), stub.params.prefix(2))
+        let prologue = receivers.map { KIRInstruction.constValue(result: $0.0, value: .symbolRef($0.1.symbol)) }
+        #expect(Array(stub.body.prefix(3)) == [.beginBlock] + prologue && prologue.allSatisfy { entry in stub.body.filter { $0 == entry }.count == 1 })
+        #expect(receivers.allSatisfy { module.arena.expr($0.0) == .symbolRef($0.1.symbol) && module.arena.exprType($0.0) == $0.1.type })
     }
 
     @Test

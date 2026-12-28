@@ -36,6 +36,21 @@ package enum NativeLibraryPartitionConfiguration {
     }
 }
 
+/// Validate generated artifact paths at their write boundary, including existing symlinks.
+enum NativeArtifactOutputPath {
+    static func checked(moduleName: String, relativePath: String, under outputDir: String) throws -> String {
+        guard CompilerOptions.isValidModuleName(moduleName) else {
+            throw LLVMBackendError.nativeEmissionFailed(CompilerOptions.invalidModuleNameMessage)
+        }
+        let root = URL(fileURLWithPath: outputDir, isDirectory: true)
+        guard CompilerFileSystem.containedURL(relativePath: relativePath, under: root) != nil else {
+            throw LLVMBackendError.nativeEmissionFailed("Generated artifact path is outside its output directory.")
+        }
+        // Keep existing relative/absolute output spelling; the canonical URL is only a boundary check.
+        return outputDir + "/" + relativePath
+    }
+}
+
 final class LLVMBackend {
     let target: TargetTriple
     private let moduleName: String
@@ -192,6 +207,9 @@ final class LLVMBackend {
         reportPartitionPlan: Bool = false,
         bitcodeOutputPath: String? = nil
     ) throws -> [String] {
+        guard CompilerOptions.isValidModuleName(moduleName) else {
+            throw LLVMBackendError.nativeEmissionFailed(CompilerOptions.invalidModuleNameMessage)
+        }
         return try emitNative(
             context: "library objects",
             nativeEmit: { bindings in
@@ -228,7 +246,9 @@ final class LLVMBackend {
                             reason: bitcodeOutputPath == nil ? "worker-count" : "bitcode"
                         ))
                     }
-                    let objectPath = outputObjectsDir + "/\(moduleName)_0.o"
+                    let objectPath = try NativeArtifactOutputPath.checked(
+                        moduleName: moduleName, relativePath: "\(moduleName)_0.o", under: outputObjectsDir
+                    )
                     try emitter.emitObject(outputPath: objectPath, bitcodeOutputPath: bitcodeOutputPath)
                     return ["objects/\(moduleName)_0.o"]
                 }

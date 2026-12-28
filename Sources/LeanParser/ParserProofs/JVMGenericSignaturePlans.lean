@@ -69,9 +69,8 @@ private def argumentValue (bytes : Bytes) : Bytes :=
 
 private def substitutionMap (bindings : List (Bytes × Bytes)) : Std.HashMap Bytes Bytes := Id.run do
   let mut result : Std.HashMap Bytes Bytes := {}
-  for binding in bindings do
-    if !result.contains binding.1 then
-      result := result.insert binding.1 binding.2
+  for (name, arg) in bindings do
+    result := result.insertIfNew (tB :: name ++ [semiB]) (argumentValue arg)
   return result
 
 private def writeBytes (bytes : Bytes) (output : Array UInt8) : Array UInt8 := Id.run do
@@ -126,8 +125,7 @@ private def adaptType (source : Bytes) (logical : LogicalType) (physical : Bytes
   let some carrier := logical.carrier.filter usable | return physical
   let template := if isInput then carrier.input else carrier.underlying
   let args ← arguments source
-  let bindings := (carrier.parameters.zip args).reverse.map fun (name, arg) =>
-    (tB :: name ++ [semiB], argumentValue arg)
+  let bindings := (carrier.parameters.zip args).reverse
   let adapted ← if bindings.isEmpty then some template else substitute bindings template (template.length + 1)
   suppressFinalCovariance adapted
 

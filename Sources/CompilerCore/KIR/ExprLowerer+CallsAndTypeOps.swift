@@ -189,7 +189,7 @@ extension ExprLowerer {
         return tokenExpr
     }
 
-    private func lowerReifiedTypeCheckTokenExpr(
+    func lowerReifiedTypeCheckTokenExpr(
         tokenSymbol: SymbolID,
         nullable: Bool,
         sema: SemaModule,

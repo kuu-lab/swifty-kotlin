@@ -415,6 +415,12 @@ struct MutableLocalAssignmentFlowRefinementTests {
                 array[1] = temp
             }
         }
+
+        fun <T : Comparable<T>> firstValAssignment(array: Array<T>) {
+            val temp: Comparable<T>
+            temp = array[0]
+            array[1] = temp
+        }
         """)
         try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "got: \(ctx.diagnostics.diagnostics)")

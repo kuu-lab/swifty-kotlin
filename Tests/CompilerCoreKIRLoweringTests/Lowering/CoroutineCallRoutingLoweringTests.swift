@@ -114,6 +114,44 @@ struct AsyncStartModeLoweringTests {
 struct CoroutineReachabilityTests {
 
     @Test
+    func transitionsKeepTheOriginalCallAndExcludeOnlyItsOwnResultFromSpills() throws {
+        let interner = StringInterner()
+        let callee = interner.intern("suspendFixture")
+        let arena = KIRArena()
+        let firstResult = arena.appendTemporary()
+        let thrown = arena.appendTemporary()
+        let receiver = arena.appendTemporary()
+        let direct = KIRInstruction.call(
+            callee: callee, arguments: [], result: firstResult, canThrow: true, thrownResult: thrown
+        )
+        let virtual = KIRInstruction.virtualCall(
+            callee: callee, receiver: receiver, arguments: [], result: nil,
+            canThrow: false, dispatch: .vtable(slot: 0)
+        )
+        let body: [KIRInstruction] = [direct, virtual, .returnValue(firstResult)]
+        let module = KIRModule(files: [], arena: arena)
+        let plan = CoroutineLoweringPass().analyzeSuspendLoweringPlan(
+            originalBody: body, module: module, suspendFunctionSymbols: [],
+            suspendFunctionNames: [callee], runtimeSuspendCallNames: []
+        )
+        let transitions = plan.transitionsByResumeLabel.values.sorted {
+            $0.sourceInstructionIndex < $1.sourceInstructionIndex
+        }
+        #expect(transitions.map(\.sourceInstructionIndex) == [0, 1])
+        #expect(transitions.map { $0.suspendingInstructionCallInfo.originalInstruction } == [direct, virtual])
+        let first = try #require(transitions.first?.suspendingInstructionCallInfo)
+        let last = try #require(transitions.last?.suspendingInstructionCallInfo)
+        #expect(first.result == firstResult)
+        #expect(first.thrownResult == thrown)
+        #expect(!first.isVirtual && last.isVirtual)
+        #expect(last.result == nil && last.thrownResult == nil)
+        let firstSpills = try #require(plan.spillPlan.exprsByTransitionSource[0])
+        let lastSpills = try #require(plan.spillPlan.exprsByTransitionSource[1])
+        #expect(!firstSpills.contains(firstResult))
+        #expect(lastSpills.contains(firstResult))
+    }
+
+    @Test
     func resumeLabelsFollowSourceOrderAndSkipUnreachableBlocks() {
         let callee = StringInterner().intern("suspendPoint")
         let suspendPoint = KIRInstruction.call(callee: callee, arguments: [], result: nil, canThrow: false)
@@ -148,6 +186,60 @@ struct CoroutineReachabilityTests {
 
 @Suite
 struct CoroutineScopeAsyncLoweringTests {
+    @Test(arguments: ["coroutine_scope_async", "coroutine_scope_launch_context"], [false, true])
+    func builderHandleConversionPreservesDefaultsAndCaptures(operation: String, hasHandle: Bool) throws {
+        let fixture = makeKIRDirectLoweringFixture()
+        let interner = fixture.interner
+        let builder = defineSemanticSymbol(in: fixture, kind: .function, fqName: ["fixture", "builder"])
+        let link = try loweringRuntimeABI(operation).name
+        fixture.symbols.setExternalLinkName(link, for: builder)
+        let handle = hasHandle ? defineSemanticSymbol(
+            in: fixture, kind: .function, fqName: ["kotlinx", "coroutines", "__kkScopeHandle"]
+        ) : nil
+        let receiver = appendTypedExpr(.intLiteral(0, makeRange()), type: fixture.types.anyType, fixture: fixture)
+        let receiverID = fixture.kirArena.appendTemporary(type: fixture.types.anyType)
+        let context = fixture.kirArena.appendTemporary(type: fixture.types.anyType)
+        let start = fixture.kirArena.appendTemporary(type: fixture.types.intType)
+        let block = fixture.kirArena.appendTemporary(type: fixture.types.anyType)
+        let capture = fixture.kirArena.appendTemporary(type: fixture.types.intType)
+        let lambda = defineSemanticSymbol(in: fixture, kind: .function, fqName: ["fixture", "lambda"])
+        fixture.driver.ctx.registerCallableValue(
+            block, symbol: lambda, callee: interner.intern("lambda"),
+            captureArguments: [capture], hasClosureParam: false
+        )
+        let result = fixture.kirArena.appendTemporary(type: fixture.types.anyType)
+        let arguments = [receiverID, context, start, block]
+        var instructions: [KIRInstruction] = []
+        fixture.driver.callLowerer.emitMemberCallInstruction(
+            normalized: NormalizedCallResult(arguments: arguments, defaultMask: 3),
+            callBinding: nil, chosenCallee: builder, calleeName: interner.intern("builder"),
+            receiver: MemberCallReceiver(expr: receiver, loweredID: receiverID), result: result,
+            isSuperCall: false, qualifiedSuperType: nil,
+            sema: fixture.sema, arena: fixture.kirArena, interner: interner,
+            instructions: &instructions, arguments: arguments
+        )
+        let calls = kirCalls(in: instructions)
+        let builderCall = try #require(calls.last)
+        #expect(builderCall.symbol == builder)
+        #expect(builderCall.callee == interner.intern(link))
+        try #require(builderCall.arguments.count == 5)
+        #expect(Array(builderCall.arguments.suffix(2)) == [block, capture])
+        for index in 1...2 {
+            #expect(fixture.kirArena.expr(builderCall.arguments[index]) == .intLiteral(0))
+        }
+        if let handle {
+            try #require(calls.count == 2)
+            #expect(calls[0].symbol == handle)
+            #expect(calls[0].arguments == [receiverID])
+            #expect(calls[0].canThrow)
+            #expect(calls[0].result == builderCall.arguments[0])
+            #expect(calls[0].index == 2) // Both default zero stores are emitted first.
+        } else {
+            #expect(calls.count == 1)
+            #expect(builderCall.arguments[0] == receiverID)
+        }
+    }
+
     @Test(arguments: ["DEFAULT", "LAZY", "ATOMIC", "UNDISPATCHED"])
     func sourceBuilderUsesReceiverContinuationAndTypedAwait(start: String) throws {
         let source = """
@@ -323,7 +415,9 @@ struct SafeCoroutineOrdinaryFallbackTests {
             )
             #expect(fixture.interner.resolve(ordinary) == expectedLink)
             var emit = KIRLoweringEmitContext()
-            _ = fixture.driver.callLowerer.lowerSafeMemberCallExpr(
+            let sourceRange = makeRange()
+            emit.currentSourceRange = sourceRange
+            let result = fixture.driver.callLowerer.lowerSafeMemberCallExpr(
                 expr, receiverExpr: receiver, calleeName: callee, args: args,
                 shared: fixture.makeShared(), emit: &emit, precomputedReceiverID: receiverID
             )
@@ -343,6 +437,20 @@ struct SafeCoroutineOrdinaryFallbackTests {
                 return false
             })
             #expect(nullGuard < callIndex)
+            let arm = Array(emit.instructions.dropFirst(nullGuard).prefix(5))
+            try #require(arm.count == 5)
+            guard case let .jumpIfNotNull(_, callLabel) = arm[0],
+                  case let .constValue(nullValue, .null) = arm[1],
+                  case let .jump(endLabel) = arm[3]
+            else { Issue.record("Expected complete safe null arm"); continue }
+            #expect(arm == [
+                .jumpIfNotNull(value: receiverID, target: callLabel), .constValue(result: nullValue, value: .null),
+                .copy(from: nullValue, to: result), .jump(endLabel), .label(callLabel),
+            ])
+            #expect(endLabel == callLabel + 1)
+            #expect(fixture.kirArena.expr(nullValue) == .null)
+            try #require(emit.instructionLocations.count >= nullGuard + 5)
+            #expect(emit.instructionLocations[nullGuard..<(nullGuard + 5)].allSatisfy { $0 == sourceRange })
             if let argument = loweredArgs.dropFirst().first {
                 let argumentEvaluation = try #require(emit.instructions.firstIndex {
                     if case let .constValue(result, _) = $0 { return result == argument }

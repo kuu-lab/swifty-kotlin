@@ -7,9 +7,7 @@ extension NativeEmitter.FunctionEmissionContext {
         value: LLVMCAPIBindings.LLVMValueRef
     ) {
         let isThreadLocal = emitter.threadLocalGCGlobalSymbols.contains(symbol)
-            || symbols?.annotations(for: symbol).contains(where: {
-                KnownCompilerAnnotation.nativeThreadLocal.matches($0.annotationFQName)
-            }) == true
+            || emitter.hasNativeThreadLocalAnnotation(symbol)
         let calleeName = isThreadLocal ? "kk_gc_store_thread_local_global" : "kk_gc_store_global"
         guard let callee = declareExternalFunction(
             named: calleeName, argumentCount: 2, appendThrownChannel: false

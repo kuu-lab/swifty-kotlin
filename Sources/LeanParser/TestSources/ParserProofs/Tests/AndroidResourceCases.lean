@@ -132,6 +132,19 @@ private def scan (xs : List UInt8) : ScanResult := run ⟨xs.toByteArray⟩
 #guard (List.range validInput.length).all (fun length => (scan (validInput.take length)).wellFormed == 0)
 #guard (scan (word 1 ++ word 0 ++ word 0 ++ word 0 ++ frame [] ++ word 18446744073709551615)).wellFormed == 0
 
+open ParserProofs.HiltViewModel (hiltFacadeOwner hiltViewModelName legacyReifiedDescriptor keyedReifiedDescriptor)
+private def methodFrame (owner name descriptor : String) : List UInt8 :=
+  word 1 ++ frame owner.toUTF8.toList ++ frame name.toUTF8.toList ++ frame descriptor.toUTF8.toList
+private def identity (xs : List UInt8) : UInt8 × UInt64 :=
+  let result := ParserProofs.Runtime.HiltViewModelMethodIdentity.run ⟨xs.toByteArray⟩
+  (result.wellFormed, result.version)
+#guard identity (methodFrame hiltFacadeOwner hiltViewModelName legacyReifiedDescriptor) == (1, 1)
+#guard identity (methodFrame hiltFacadeOwner hiltViewModelName keyedReifiedDescriptor) == (1, 2)
+#guard identity (methodFrame "資料" "" "🙂") == (1, 0)
+#guard ParserProofs.Runtime.HiltViewModelMethodIdentity.parseInput (methodFrame "資料" "" "🙂") == some ("資料", "", "🙂")
+#guard ([word 2, word 1 ++ word 0xffffffffffffffff, word 1 ++ frame [255] ++ frame [] ++ frame [], methodFrame "" "" "" ++ [0]] :
+  List (List UInt8)).all fun xs => identity xs == (0, 0) && (ParserProofs.Runtime.HiltViewModelMethodIdentity.parseInput xs).isNone
+#guard (List.range (methodFrame "" "" "").length).all fun n => identity ((methodFrame "" "" "").take n) == (0, 0)
 end ParserProofs.Tests.HiltClasspathWire
 
 end
@@ -446,6 +459,23 @@ private def escaped := run ⟨one (start "a" [("k", "&")] "日本語")⟩
 #guard (run ⟨one (start "x" [] "") ++ ByteArray.mk #[0]⟩).words == #[0]
 #guard (run ⟨ByteArray.empty⟩).words == #[0]
 #guard (run ⟨one (pushU64LE ByteArray.empty 1)⟩).words == #[0]
+
+private def rawEnd := pushU64LE (pushU64LE (pushU64LE ByteArray.empty 0) 2) 1 ++ ByteArray.mk #[255]
+private def rawAttribute := pushU64LE ByteArray.empty 1 ++ ByteArray.mk #[255] ++
+  pushU64LE ByteArray.empty 1 ++ ByteArray.mk #[0]
+#guard readAttributes 1 (rawAttribute.toList ++ [42]) [([1], [2]), ([3], [4])] ==
+  some ([([3], [4]), ([1], [2]), ([255], [0])], [42])
+#guard readAttributes 0 [42] [([1], [2]), ([3], [4])] == some ([([3], [4]), ([1], [2])], [42])
+#guard readEvents 1 (rawEnd.toList ++ [42]) [.end 1 [8], .end 0 [9]] ==
+  some ([.end 0 [9], .end 1 [8], .end 2 [255]], [42])
+#guard readEvents 0 [42] [.end 1 [8], .end 0 [9]] == some ([.end 0 [9], .end 1 [8]], [42])
+#guard (run ⟨one rawEnd⟩).words ==
+  ParserProofs.Runtime.DescriptionTransport.packByteArray
+    (ParserProofs.AndroidXMLSerialization.serializeEvents [.end 2 [255]]).toByteArray
+#guard (run ⟨pushU64LE ByteArray.empty 18446744073709551615⟩).words == #[0]
+#guard (run ⟨one (pushU64LE (pushU64LE (pushU64LE ByteArray.empty 0) 0) 18446744073709551615)⟩).words == #[0]
+#guard (run ⟨one (pushU64LE (pushU64LE (pushU64LE ByteArray.empty 2) 0) 0)⟩).words == #[0]
+#guard (run ⟨one (pushU64LE (pushStringFrame (pushU64LE (pushU64LE ByteArray.empty 1) 0) "x") 18446744073709551615)⟩).words == #[0]
 
 end ParserProofs.Tests.AndroidXMLSerializationWire
 

@@ -1,4 +1,50 @@
 extension CallLowerer {
+    /// Tries the common special-call suffix after each caller's enumValues/enumEntries policy.
+    func lowerStdlibSpecialCallSuffix(
+        _ exprID: ExprID, args: [CallArgument],
+        ast: ASTModule, sema: SemaModule, arena: KIRArena, interner: StringInterner,
+        propertyConstantInitializers: [SymbolID: KIRExprKind],
+        instructions: inout [KIRInstruction]
+    ) -> KIRExprID? {
+        if let enumValue = lowerEnumValueOfCallExpr(
+            exprID,
+            args: args,
+            ast: ast,
+            sema: sema,
+            arena: arena,
+            interner: interner,
+            propertyConstantInitializers: propertyConstantInitializers,
+            instructions: &instructions
+        ) {
+            return enumValue
+        }
+
+        if let typeOfResult = lowerTypeOfCallExpr(
+            exprID,
+            sema: sema,
+            arena: arena,
+            interner: interner,
+            instructions: &instructions
+        ) {
+            return typeOfResult
+        }
+
+        // The source-backed overloads exist only for Sema overload resolution —
+        // CallLowerer never emits them as real symbols — so falling through to
+        // lowerResolvedCallBody leaves an undefined `minOf`/`maxOf` reference at
+        // link time.
+        return lowerComparisonSpecialCallExpr(
+            exprID,
+            args: args,
+            ast: ast,
+            sema: sema,
+            arena: arena,
+            interner: interner,
+            propertyConstantInitializers: propertyConstantInitializers,
+            instructions: &instructions
+        )
+    }
+
     private func isStdlibContextOfCall(
         _ exprID: ExprID,
         sema: SemaModule,
@@ -23,6 +69,52 @@ extension CallLowerer {
             return false
         }
         return resolved.fqName == KnownCompilerNames(interner: interner).kotlinAssertFQName
+    }
+
+    func lowerResolvedArgumentOperands(
+        _ args: [CallArgument],
+        callBinding: CallBinding?, chosen: SymbolID?, freezesMutableOperands: Bool,
+        ast: ASTModule, sema: SemaModule, arena: KIRArena, interner: StringInterner,
+        propertyConstantInitializers: [SymbolID: KIRExprKind],
+        instructions: inout [KIRInstruction]
+    ) -> [KIRExprID] {
+        return args.enumerated().map { argumentIndex, argument in
+            let previousAllowance = driver.ctx.pendingLambdaNonLocalReturnAllowance
+            driver.ctx.pendingLambdaNonLocalReturnAllowance = allowsNonLocalReturn(
+                argumentExpr: argument.expr,
+                argumentIndex: argumentIndex,
+                ast: ast,
+                sema: sema,
+                callBinding: callBinding,
+                chosen: chosen
+            )
+            defer {
+                driver.ctx.pendingLambdaNonLocalReturnAllowance = previousAllowance
+            }
+            let rawArgID = driver.lowerExpr(
+                argument.expr,
+                ast: ast,
+                sema: sema,
+                arena: arena,
+                interner: interner,
+                propertyConstantInitializers: propertyConstantInitializers,
+                instructions: &instructions
+            )
+            // Freeze each bare mutable-local argument immediately after
+            // lowering it (e.g. `x` in `f(x, x++)`) so it observes its
+            // value at the point it was evaluated, not any mutation a later
+            // argument performs on the same variable. Anything else (a
+            // literal, a lambda, a nested call, ...) is left untouched —
+            // see needsEvaluationOrderFreeze's doc comment for why an
+            // unconditional freeze here is unsafe for trailing-lambda
+            // arguments to inline functions. Only worth it when a later
+            // argument could actually mutate something (expressionMayMutateState).
+            return freezesMutableOperands
+                && needsEvaluationOrderFreeze(argument.expr, ast: ast, sema: sema)
+                && anyExpressionMayMutateState(args[(argumentIndex + 1)...].map(\.expr), ast: ast)
+                ? freezeEvaluationOrderOperand(rawArgID, arena: arena, instructions: &instructions)
+                : rawArgID
+        }
     }
 
     // swiftlint:disable:next cyclomatic_complexity
@@ -293,40 +385,11 @@ extension CallLowerer {
             return loweredEnumEntries
         }
 
-        if let loweredEnumValueOf = lowerEnumValueOfCallExpr(
-            exprID,
-            args: args,
-            ast: ast,
-            sema: sema,
-            arena: arena,
-            interner: interner,
-            propertyConstantInitializers: propertyConstantInitializers,
-            instructions: &instructions
+        if let specialResult = lowerStdlibSpecialCallSuffix(
+            exprID, args: args, ast: ast, sema: sema, arena: arena, interner: interner,
+            propertyConstantInitializers: propertyConstantInitializers, instructions: &instructions
         ) {
-            return loweredEnumValueOf
-        }
-
-        if let loweredTypeOf = lowerTypeOfCallExpr(
-            exprID,
-            sema: sema,
-            arena: arena,
-            interner: interner,
-            instructions: &instructions
-        ) {
-            return loweredTypeOf
-        }
-
-        if let loweredComparison = lowerComparisonSpecialCallExpr(
-            exprID,
-            args: args,
-            ast: ast,
-            sema: sema,
-            arena: arena,
-            interner: interner,
-            propertyConstantInitializers: propertyConstantInitializers,
-            instructions: &instructions
-        ) {
-            return loweredComparison
+            return specialResult
         }
 
         if args.isEmpty,
@@ -461,42 +524,11 @@ extension CallLowerer {
         } else {
             interner.intern("<unknown>")
         }
-        let loweredArgIDs = args.enumerated().map { argumentIndex, argument in
-            let previousAllowance = driver.ctx.pendingLambdaNonLocalReturnAllowance
-            driver.ctx.pendingLambdaNonLocalReturnAllowance = allowsNonLocalReturn(
-                argumentExpr: argument.expr,
-                argumentIndex: argumentIndex,
-                ast: ast,
-                sema: sema,
-                callBinding: callBinding,
-                chosen: chosen
-            )
-            defer {
-                driver.ctx.pendingLambdaNonLocalReturnAllowance = previousAllowance
-            }
-            let rawArgID = driver.lowerExpr(
-                argument.expr,
-                ast: ast,
-                sema: sema,
-                arena: arena,
-                interner: interner,
-                propertyConstantInitializers: propertyConstantInitializers,
-                instructions: &instructions
-            )
-            // Freeze each bare mutable-local argument immediately after
-            // lowering it (e.g. `x` in `f(x, x++)`) so it observes its
-            // value at the point it was evaluated, not any mutation a later
-            // argument performs on the same variable. Anything else (a
-            // literal, a lambda, a nested call, ...) is left untouched —
-            // see needsEvaluationOrderFreeze's doc comment for why an
-            // unconditional freeze here is unsafe for trailing-lambda
-            // arguments to inline functions. Only worth it when a later
-            // argument could actually mutate something (expressionMayMutateState).
-            return needsEvaluationOrderFreeze(argument.expr, ast: ast, sema: sema)
-                && anyExpressionMayMutateState(args[(argumentIndex + 1)...].map(\.expr), ast: ast)
-                ? freezeEvaluationOrderOperand(rawArgID, arena: arena, instructions: &instructions)
-                : rawArgID
-        }
+        let loweredArgIDs = lowerResolvedArgumentOperands(
+            args, callBinding: callBinding, chosen: chosen, freezesMutableOperands: true,
+            ast: ast, sema: sema, arena: arena, interner: interner,
+            propertyConstantInitializers: propertyConstantInitializers, instructions: &instructions
+        )
         if let companionGuard, companionGuard.afterArguments {
             driver.emitObjectLazyInitGuardIfNeeded(
                 objectSymbol: companionGuard.companion,
