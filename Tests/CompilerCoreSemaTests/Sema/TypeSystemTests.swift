@@ -411,6 +411,46 @@ struct TypeSystemTests {
     // MARK: - LUB / GLB
 
     @Test
+    func testLubRetainsCommonDeclaredAndCapturedUpperBounds() {
+        let types = TypeSystem()
+        let symbols = SymbolTable()
+        let interner = StringInterner()
+        types.symbolTable = symbols
+        func parameter(_ text: String) -> SymbolID {
+            let name = interner.intern(text)
+            return symbols.define(kind: .typeParameter, name: name, fqName: [name],
+                                  declSite: nil, visibility: .public)
+        }
+
+        let a = parameter("A"), b = parameter("B")
+        symbols.setTypeParameterUpperBounds([types.anyType, types.stringType], for: a)
+        symbols.setTypeParameterUpperBounds([types.stringType, types.anyType], for: b)
+        let aType = types.make(.typeParam(TypeParamType(symbol: a)))
+        let bType = types.make(.typeParam(TypeParamType(symbol: b)))
+        let declared = [aType, bType, aType]
+        #expect(types.lub(declared) == types.stringType)
+        #expect(types.inferenceLubRetainingSharedSupertypes(declared) == types.stringType)
+        #expect(!types.canHoldNull(aType))
+        #expect(!types.canHoldNull(bType))
+
+        let c = parameter("C"), d = parameter("D")
+        // A capture contributes its own upper bound, not the declared Any?.
+        symbols.setTypeParameterUpperBounds([types.nullableAnyType], for: c)
+        symbols.setTypeParameterUpperBounds([types.nullableAnyType], for: d)
+        let cType = types.make(.typeParam(TypeParamType(
+            symbol: c, capture: CapturedTypeBounds(identity: 0, lower: types.nothingType, upper: types.stringType)
+        )))
+        let dType = types.make(.typeParam(TypeParamType(
+            symbol: d, capture: CapturedTypeBounds(identity: 1, lower: types.nothingType, upper: types.stringType)
+        )))
+        let captured = [cType, dType, cType]
+        #expect(types.lub(captured) == types.stringType)
+        #expect(types.inferenceLubRetainingSharedSupertypes(captured) == types.stringType)
+        #expect(!types.canHoldNull(cType))
+        #expect(!types.canHoldNull(dType))
+    }
+
+    @Test
     func testLubOfEmptyReturnsError() {
         let ts = TypeSystem()
         #expect(ts.lub([]) == ts.errorType)
