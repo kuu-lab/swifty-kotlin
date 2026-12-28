@@ -747,38 +747,32 @@ final class DataEnumSealedSynthesisPass: LoweringPass {
             let resultExpr = module.arena.appendTemporary(type: returnType
             )
 
+            let fieldOffset: Int?
             if let layout = layout,
                propertyIndex < propertySymbols.count,
                let propertySymbol = propertySymbols[propertyIndex]
             {
                 let backingField = sema.symbols.backingFieldSymbol(for: propertySymbol.id) ?? propertySymbol.id
-                if let fieldOffset = layout.fieldOffsets[backingField] ?? layout.fieldOffsets[propertySymbol.id] {
-                    let offsetExpr = module.arena.appendExpr(
-                        .intLiteral(Int64(fieldOffset)),
-                        type: sema.types.make(.primitive(.int, .nonNull))
-                    )
-                    body.append(.constValue(result: offsetExpr, value: .intLiteral(Int64(fieldOffset))))
-                    body.append(.call(
-                        callee: interner.intern("kk_array_get_inbounds"),
-                        arguments: [selfRef, offsetExpr],
-                        result: resultExpr,
-                        canThrow: false
-                    ))
-                    body.append(.returnValue(resultExpr))
-                    appendSyntheticFunctionWithSymbol(
-                        functionSymbol: functionSymbol,
-                        name: componentName,
-                        module: module,
-                        sema: sema,
-                        signature: signature,
-                        params: [selfParam],
-                        body: body
-                    )
-                    continue
-                }
+                fieldOffset = layout.fieldOffsets[backingField] ?? layout.fieldOffsets[propertySymbol.id]
+            } else {
+                fieldOffset = nil
             }
 
-            body.append(.call(callee: interner.intern("kk_abort_unreachable"), arguments: [], result: resultExpr, canThrow: false))
+            if let fieldOffset {
+                let offsetExpr = module.arena.appendExpr(
+                    .intLiteral(Int64(fieldOffset)),
+                    type: sema.types.make(.primitive(.int, .nonNull))
+                )
+                body.append(.constValue(result: offsetExpr, value: .intLiteral(Int64(fieldOffset))))
+                body.append(.call(
+                    callee: interner.intern("kk_array_get_inbounds"),
+                    arguments: [selfRef, offsetExpr],
+                    result: resultExpr,
+                    canThrow: false
+                ))
+            } else {
+                body.append(.call(callee: interner.intern("kk_abort_unreachable"), arguments: [], result: resultExpr, canThrow: false))
+            }
             body.append(.returnValue(resultExpr))
 
             appendSyntheticFunctionWithSymbol(
