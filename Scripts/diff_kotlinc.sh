@@ -390,10 +390,10 @@ main_class() {
   ' | head -n 1
 }
 
-# The ordinary JVM candidate's generated launcher must be in its own JAR.
+# Each ordinary produced JAR must contain its own declared launcher.
 # The Java classpath would otherwise find a matching name in the runtime,
 # or return a startup status that can look like the expected guest exit.
-candidate_main_entry() {
+jar_main_entry() {
   local entry="${2//.//}.class" matches
   # Info-ZIP matches archive member patterns, not just literal names.
   # Escape every wildcard and a leading dash before passing it to unzip.
@@ -967,6 +967,10 @@ run_case() {
       echo "FAIL $file (kotlinc jar Main-Class is a Java launcher option or argument file)"
       return 1
     fi
+    if ! jar_main_entry "$ref_jar" "$ref_main"; then
+      echo "FAIL $file (kotlinc jar lacks one readable Main-Class entry)"
+      return 1
+    fi
     if {
       run_with_timeout "$RUN_TIMEOUT" "$JAVA_BIN" -cp "$ref_jar${KOTLINC_CLASSPATH:+:$KOTLINC_CLASSPATH}" "$ref_main" || ref_run=$?
     } >"$dir/reference.stdout" 2>"$dir/reference.err"; then
@@ -1018,7 +1022,7 @@ run_case() {
           return 1
         fi
         if [[ -z "$candidate_main" ]]; then candidate_compile=1; echo "Candidate JVM jar has no Main-Class" >"$dir/candidate.err"
-        elif ! candidate_main_entry "$candidate_out" "$candidate_main"; then
+        elif ! jar_main_entry "$candidate_out" "$candidate_main"; then
           echo "FAIL $file (candidate JVM jar lacks one readable Main-Class entry)"
           return 1
         else

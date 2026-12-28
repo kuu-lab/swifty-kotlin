@@ -162,6 +162,33 @@ check missing 1
 check missing 1 external-runtime
 check duplicate 1
 check crc 1
+# Stock reference entry must also be present in that reference JAR, not
+# resolved from an external dependency or a matching startup error status.
+reject_reference_entry() {
+    local reference="$1" rc=0
+    export REFERENCE_JAR="$repo/$reference.jar" CANDIDATE_JAR="$repo/good.jar"
+    export DIFF_JVM_STDLIB_JAR="$repo/empty-runtime.jar"
+    : > "$TRACE"
+    bash "$repo/Scripts/diff_kotlinc.sh" "$repo/probe.kt" >"$repo/out" 2>"$repo/err" || rc=$?
+    [[ "$rc" == 1 ]] || { cat "$repo/out" "$repo/err"; return 1; }
+    [[ "$(cat "$TRACE")" == stock ]]
+    grep -F 'kotlinc jar lacks one readable Main-Class entry' "$repo/out"
+}
+reject_reference_entry missing
+export KOTLINC_CLASSPATH="$repo/external-runtime.jar"
+reject_reference_entry missing
+# A real owned reference class remains valid with the same dependency present.
+export REFERENCE_JAR="$repo/reference.jar"
+check good 0
+unset KOTLINC_CLASSPATH
+reject_reference_entry duplicate
+reject_reference_entry crc
+export REFERENCE_JAR="$repo/package.jar"
+check good 0
+export REFERENCE_JAR="$repo/unicode.jar"
+check good 0
+export REFERENCE_JAR="$repo/reference.jar"
+echo 'PASS ordinary stock reference own Main-Class entry required before Java'
 # Use the unmarked ordinary exit-zero contract. Java -version (including
 # an @argument-file containing it) previously returned zero with no stdout.
 export REFERENCE_JAR="$repo/zero.jar" MOCK_JAVA_EXIT=0
@@ -194,9 +221,9 @@ export MOCK_JAVA=1 UNZIP=-C ZIPINFO=-C
 # A leading dash is no longer a launchable manifest argument. Retain
 # the independent literal Info-ZIP selection control without invoking Java.
 (
-    source <(sed -n '/^candidate_main_entry() {$/,/^}$/p' "$scripts/diff_kotlinc.sh")
-    candidate_main_entry "$repo/dash-exact.jar" -main
-    ! candidate_main_entry "$repo/dash-neighbor.jar" -main
+    source <(sed -n '/^jar_main_entry() {$/,/^}$/p' "$scripts/diff_kotlinc.sh")
+    jar_main_entry "$repo/dash-exact.jar" -main
+    ! jar_main_entry "$repo/dash-neighbor.jar" -main
 )
 for name in star question bracket backslash case combined; do
     check "$name-exact" 0
