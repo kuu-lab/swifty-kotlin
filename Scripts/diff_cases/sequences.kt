@@ -4156,6 +4156,8 @@ fun main() {
     caseRequireNoNullsDescription()
     println("[SequenceAnyShortCircuit]")
     caseSequenceAnyShortCircuit()
+    println("[flatmap_observed_inner_cache]")
+    caseFlatMapObservedInnerCache()
     println("[SequenceAllShortCircuit]")
     caseSequenceAllShortCircuit()
     println("[flatten_observed_child_cache]")
@@ -4556,6 +4558,78 @@ fun main() {
     caseChunkedTransformObservedCursor()
     println("[SequenceMapTakeLazy]")
     caseSequenceMapTakeLazy()
+}
+
+
+private fun observedFlatMapInner(outer: Int, trace: MutableList<String>): Iterator<String?> {
+    trace.add("inner-init:" + outer)
+    return object : Iterator<String?> {
+        var probes = 0
+        var pulls = 0
+        override fun hasNext(): Boolean {
+            probes++
+            trace.add("inner-h:" + outer)
+            if (outer == 0 && probes == 1) throw IllegalStateException("first inner probe")
+            return outer != 2 && pulls < 2
+        }
+
+        override fun next(): String? {
+            pulls++
+            trace.add("inner-n:" + outer)
+            if (outer == 1 && pulls == 1) throw IllegalStateException("inner next")
+            if (pulls > 2) throw NoSuchElementException()
+            return null
+        }
+    }
+}
+
+private fun caseFlatMapObservedInnerCache() {
+    for (sequenceResult in listOf(false, true)) {
+        val trace = mutableListOf<String>()
+        val source = object : Sequence<Int> {
+            override fun iterator(): Iterator<Int> {
+                trace.add("outer-init")
+                return object : Iterator<Int> {
+                    var index = 0
+                    override fun hasNext(): Boolean {
+                        trace.add("outer-h:" + index)
+                        return index < 3
+                    }
+
+                    override fun next(): Int {
+                        trace.add("outer-n:" + index)
+                        return index++
+                    }
+                }
+            }
+        }
+        val asSequence: (Int) -> Sequence<String?> = { outer ->
+            trace.add("transform:" + outer)
+            object : Sequence<String?> {
+                override fun iterator(): Iterator<String?> = observedFlatMapInner(outer, trace)
+            }
+        }
+        val asIterable: (Int) -> Iterable<String?> = { outer ->
+            trace.add("transform:" + outer)
+            object : Iterable<String?> {
+                override fun iterator(): Iterator<String?> = observedFlatMapInner(outer, trace)
+            }
+        }
+        val iterator = (if (sequenceResult) source.flatMap(asSequence) else source.flatMap(asIterable)).iterator()
+        try { println(iterator.hasNext()) }
+        catch (e: IllegalStateException) { println(e.message) }
+        println(iterator.hasNext())
+        println(iterator.hasNext())
+        try { println(iterator.next()) }
+        catch (e: IllegalStateException) { println(e.message) }
+        println(iterator.hasNext())
+        println(iterator.next())
+        println(iterator.hasNext())
+        println(iterator.hasNext())
+        try { println(iterator.next()) }
+        catch (e: NoSuchElementException) { println("end") }
+        println(trace.joinToString())
+    }
 }
 
 private fun case_sequence_flatmap_callbacks() {
