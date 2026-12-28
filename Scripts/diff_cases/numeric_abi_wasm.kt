@@ -86,8 +86,37 @@ private fun caseCharCodeABI() {
     }
 }
 
+private data class WasmDoubleEqualityValue(val value: Double)
+private data class WasmFloatEqualityValue(val value: Float)
+private data class WasmNullableDoubleEqualityValue(val value: Double?)
+private data class WasmNullableFloatEqualityValue(val value: Float?)
+
+private fun caseStructuralFloatingEqualityABI() {
+    val doubleNaN = Double.fromBits(0x7ff8000000000001L)
+    val otherDoubleNaN = Double.fromBits(0x7ff8000000000002L)
+    val floatNaN = Float.fromBits(0x7fc00001)
+    val otherFloatNaN = Float.fromBits(0x7fc00002)
+    println(WasmDoubleEqualityValue(doubleNaN) == WasmDoubleEqualityValue(otherDoubleNaN))
+    println(WasmDoubleEqualityValue(-0.0) == WasmDoubleEqualityValue(0.0))
+    println(WasmFloatEqualityValue(floatNaN) == WasmFloatEqualityValue(otherFloatNaN))
+    println(WasmFloatEqualityValue(-0.0f) == WasmFloatEqualityValue(0.0f))
+    println(WasmNullableDoubleEqualityValue(doubleNaN) == WasmNullableDoubleEqualityValue(otherDoubleNaN))
+    println(WasmNullableDoubleEqualityValue(-0.0) == WasmNullableDoubleEqualityValue(0.0))
+    println(WasmNullableFloatEqualityValue(floatNaN) == WasmNullableFloatEqualityValue(otherFloatNaN))
+    println(WasmNullableFloatEqualityValue(-0.0f) == WasmNullableFloatEqualityValue(0.0f))
+    println(WasmNullableDoubleEqualityValue(null) == WasmNullableDoubleEqualityValue(null))
+    println(WasmNullableDoubleEqualityValue(null) == WasmNullableDoubleEqualityValue(-0.0))
+    println(WasmNullableFloatEqualityValue(null) == WasmNullableFloatEqualityValue(null))
+    println(WasmNullableFloatEqualityValue(null) == WasmNullableFloatEqualityValue(-0.0f))
+    println(doubleNaN == otherDoubleNaN)
+    println(-0.0 == 0.0)
+    println(floatNaN == otherFloatNaN)
+    println(-0.0f == 0.0f)
+}
+
 private fun caseFloatBitABI() {
     caseCharCodeABI()
+    caseStructuralFloatingEqualityABI()
     println("[float_bit_abi]")
     printBits(Int.MIN_VALUE)
     printBits(combine(Int.MIN_VALUE, 1))
