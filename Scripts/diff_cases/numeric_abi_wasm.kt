@@ -920,6 +920,21 @@ private fun runExistingNumericABIDomain() {
     caseLongShiftABI()
     caseCharArrayBulkCopyABI()
     caseIEEEremainder()
+    caseCollectionHashIntWidth()
+}
+
+private fun caseCollectionHashIntWidth() {
+    println("[wasm_collection_hash_int_width]")
+    val longFold: Any = listOf(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12)
+    val singleton: Any = listOf(Int.MAX_VALUE)
+    val largeSet: Any = setOf(Int.MAX_VALUE, Int.MAX_VALUE - 1)
+    val reversedSet: Any = setOf(Int.MAX_VALUE - 1, Int.MAX_VALUE)
+    val largeMap: Any = mapOf(1 to Int.MAX_VALUE, 2 to Int.MAX_VALUE)
+    println(longFold.hashCode().toLong())
+    println(singleton.hashCode().toLong())
+    println(largeSet.hashCode().toLong())
+    println(reversedSet.hashCode().toLong())
+    println(largeMap.hashCode().toLong())
 }
 
 private fun printDoubleRounding(value: Double) {
