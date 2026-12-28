@@ -362,6 +362,10 @@ struct InnerClassOuterInstanceTests {
                 fun bump() { doubled = 30 }
             }
         }
+        abstract class GenericSetter<T> { abstract var value: T }
+        class IntSetter : GenericSetter<Int>() { override var value: Int = 0 }
+        fun writeDirect(target: Outer) { target.doubled = 12; target.doubled += 4 }
+        fun writeVirtual(target: GenericSetter<Int>) { target.value = 1; target.value += 2 }
         fun main() {
             val i = Outer().Inner()
             i.bump()
@@ -381,6 +385,38 @@ struct InnerClassOuterInstanceTests {
             hopResults.contains(setCall.arguments[0]),
             "the setter must receive the $outer-hopped receiver, not the inner `this`"
         )
+
+        let sema = try #require(ctx.sema)
+        let property = try #require(ctx.symbol("Outer.doubled"))
+        let setter = sema.symbols.extensionPropertySetterAccessor(for: property)
+            ?? SyntheticSymbolScheme.propertySetterAccessorSymbol(for: property)
+        let directBody = try findKIRFunctionBody(named: "writeDirect", in: module, interner: ctx.interner)
+        let directCalls = kirCalls(in: directBody).filter { $0.symbol == setter }
+        #expect(directCalls.count == 2)
+        for call in directCalls {
+            try #require(call.arguments.count == 2)
+            #expect(module.arena.exprType(call.arguments[1]) == sema.types.intType)
+            #expect(call.result.flatMap(module.arena.exprType) == sema.types.unitType)
+            #expect(!call.canThrow && call.thrownResult == nil)
+        }
+
+        let virtualBody = try findKIRFunctionBody(named: "writeVirtual", in: module, interner: ctx.interner)
+        let virtualSetters = virtualBody.filter {
+            guard case let .virtualCall(_, callee, _, _, _, _, _, _) = $0 else { return false }
+            return callee == ctx.interner.intern("set")
+        }
+        #expect(virtualSetters.count == 2)
+        for instruction in virtualSetters {
+            guard case let .virtualCall(_, _, _, arguments, result, canThrow, thrown, .vtable) = instruction else {
+                Issue.record("expected a vtable setter")
+                continue
+            }
+            let value = try #require(arguments.first)
+            #expect(arguments.count == 1)
+            #expect(module.arena.exprType(value) == sema.types.anyType)
+            #expect(result.flatMap(module.arena.exprType) == sema.types.unitType)
+            #expect(!canThrow && thrown == nil)
+        }
     }
 }
 #endif
