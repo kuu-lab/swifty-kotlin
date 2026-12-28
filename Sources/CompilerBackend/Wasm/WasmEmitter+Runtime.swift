@@ -752,6 +752,51 @@ enum WasmRuntimeHelpers {
         code.op(WasmOpcode.unreachable)
     }
 
+    private static let iterCollectModes: [String: IterCollectMode] = [
+        "__kk_wasm_iterable_to_mutable_list": .toMutableList,
+        "toMutableList": .toMutableList,
+        "__kk_wasm_iterable_to_mutable_set": .toMutableSet,
+        "__kk_wasm_iterable_to_hash_set": .toHashSet,
+        "__kk_wasm_iterable_to_set": .toSet,
+        "__kk_wasm_iterable_take": .take,
+        "__kk_wasm_iterable_drop": .drop,
+        "__kk_wasm_iterable_reversed": .reversed,
+        "__kk_wasm_iterable_distinct": .distinct,
+        "__kk_wasm_iterable_flatten": .flatten,
+        "__kk_wasm_iterable_filter_not_null": .filterNotNull,
+        "__kk_wasm_iterable_zip_with_next": .zipWithNext,
+        "__kk_list_zipWithNext": .zipWithNext,
+        "__kk_wasm_iterable_with_index": .withIndex,
+        "__kk_wasm_iterable_unzip": .unzip,
+        "__kk_wasm_iterable_chunked": .chunked,
+        "__kk_list_chunked": .chunked,
+        "__kk_wasm_iterable_zip": .zip,
+        "__kk_list_zip": .zip,
+        "__kk_wasm_iterable_sorted": .sorted,
+        "__kk_wasm_iterable_sorted_desc": .sortedDesc,
+        "__kk_wasm_iterable_sorted_with": .sortedWith,
+        "__kk_wasm_iterable_sorted_by": .sortedBy,
+        "__kk_wasm_iterable_sorted_by_desc": .sortedByDesc,
+    ]
+
+    private static let iterScalarModes: [String: IterScalarMode] = [
+        "__kk_wasm_iterable_sum_int": .sumInt,
+        "__kk_wasm_iterable_sum_fp": .sumFp,
+        "__kk_wasm_iterable_min": .min,
+        "__kk_wasm_iterable_max": .max,
+        "__kk_wasm_iterable_min_or_null": .minOrNull,
+        "__kk_wasm_iterable_max_or_null": .maxOrNull,
+        "__kk_wasm_iterable_count": .count,
+        "__kk_wasm_iterable_first": .first,
+        "__kk_wasm_iterable_first_or_null": .firstOrNull,
+        "__kk_wasm_iterable_last": .last,
+        "__kk_wasm_iterable_last_or_null": .lastOrNull,
+        "__kk_wasm_iterable_single": .single,
+        "__kk_wasm_iterable_single_or_null": .singleOrNull,
+        "__kk_wasm_iterable_element_at": .elementAt,
+        "__kk_wasm_iterable_element_at_or_null": .elementAtOrNull,
+    ]
+
     static func emittedBody(
         for name: String,
         argumentCount: Int,
@@ -3359,146 +3404,6 @@ enum WasmRuntimeHelpers {
         case "__kk_wasm_indexed_value_new":
             extraLocals = 1
             emitIndexedValueNewBody(&code, ctx: ctx, argumentCount: argumentCount)
-        case "__kk_wasm_iterable_to_mutable_list", "toMutableList":
-            extraLocals = 8
-            emitIterCollectBody(&code, ctx: ctx, mode: .toMutableList,
-                                argumentCount: argumentCount)
-        case "__kk_wasm_iterable_to_mutable_set":
-            extraLocals = 8
-            emitIterCollectBody(&code, ctx: ctx, mode: .toMutableSet,
-                                argumentCount: argumentCount)
-        case "__kk_wasm_iterable_to_hash_set":
-            extraLocals = 8
-            emitIterCollectBody(&code, ctx: ctx, mode: .toHashSet,
-                                argumentCount: argumentCount)
-        case "__kk_wasm_iterable_to_set":
-            extraLocals = 8
-            emitIterCollectBody(&code, ctx: ctx, mode: .toSet,
-                                argumentCount: argumentCount)
-        case "__kk_wasm_iterable_take":
-            extraLocals = 8
-            emitIterCollectBody(&code, ctx: ctx, mode: .take,
-                                argumentCount: argumentCount)
-        case "__kk_wasm_iterable_drop":
-            extraLocals = 8
-            emitIterCollectBody(&code, ctx: ctx, mode: .drop,
-                                argumentCount: argumentCount)
-        case "__kk_wasm_iterable_reversed":
-            extraLocals = 8
-            emitIterCollectBody(&code, ctx: ctx, mode: .reversed,
-                                argumentCount: argumentCount)
-        case "__kk_wasm_iterable_distinct":
-            extraLocals = 8
-            emitIterCollectBody(&code, ctx: ctx, mode: .distinct,
-                                argumentCount: argumentCount)
-        case "__kk_wasm_iterable_flatten":
-            extraLocals = 8
-            emitIterCollectBody(&code, ctx: ctx, mode: .flatten,
-                                argumentCount: argumentCount)
-        case "__kk_wasm_iterable_filter_not_null":
-            extraLocals = 8
-            emitIterCollectBody(&code, ctx: ctx, mode: .filterNotNull,
-                                argumentCount: argumentCount)
-        case "__kk_wasm_iterable_zip_with_next", "__kk_list_zipWithNext":
-            extraLocals = 8
-            emitIterCollectBody(&code, ctx: ctx, mode: .zipWithNext,
-                                argumentCount: argumentCount)
-        case "__kk_wasm_iterable_with_index":
-            extraLocals = 8
-            emitIterCollectBody(&code, ctx: ctx, mode: .withIndex,
-                                argumentCount: argumentCount)
-        case "__kk_wasm_iterable_unzip":
-            extraLocals = 8
-            emitIterCollectBody(&code, ctx: ctx, mode: .unzip,
-                                argumentCount: argumentCount)
-        case "__kk_wasm_iterable_chunked", "__kk_list_chunked":
-            extraLocals = 8
-            emitIterCollectBody(&code, ctx: ctx, mode: .chunked,
-                                argumentCount: argumentCount)
-        case "__kk_wasm_iterable_zip", "__kk_list_zip":
-            extraLocals = 8
-            emitIterCollectBody(&code, ctx: ctx, mode: .zip,
-                                argumentCount: argumentCount)
-        case "__kk_wasm_iterable_sorted":
-            extraLocals = 8
-            emitIterCollectBody(&code, ctx: ctx, mode: .sorted,
-                                argumentCount: argumentCount)
-        case "__kk_wasm_iterable_sorted_desc":
-            extraLocals = 8
-            emitIterCollectBody(&code, ctx: ctx, mode: .sortedDesc,
-                                argumentCount: argumentCount)
-        case "__kk_wasm_iterable_sorted_with":
-            extraLocals = 8
-            emitIterCollectBody(&code, ctx: ctx, mode: .sortedWith,
-                                argumentCount: argumentCount)
-        case "__kk_wasm_iterable_sorted_by":
-            extraLocals = 8
-            emitIterCollectBody(&code, ctx: ctx, mode: .sortedBy,
-                                argumentCount: argumentCount)
-        case "__kk_wasm_iterable_sorted_by_desc":
-            extraLocals = 8
-            emitIterCollectBody(&code, ctx: ctx, mode: .sortedByDesc,
-                                argumentCount: argumentCount)
-        case "__kk_wasm_iterable_sum_int":
-            extraLocals = 4
-            emitIterScalarBody(&code, ctx: ctx, mode: .sumInt,
-                               argumentCount: argumentCount)
-        case "__kk_wasm_iterable_sum_fp":
-            extraLocals = 4
-            emitIterScalarBody(&code, ctx: ctx, mode: .sumFp,
-                               argumentCount: argumentCount)
-        case "__kk_wasm_iterable_min":
-            extraLocals = 4
-            emitIterScalarBody(&code, ctx: ctx, mode: .min,
-                               argumentCount: argumentCount)
-        case "__kk_wasm_iterable_max":
-            extraLocals = 4
-            emitIterScalarBody(&code, ctx: ctx, mode: .max,
-                               argumentCount: argumentCount)
-        case "__kk_wasm_iterable_min_or_null":
-            extraLocals = 4
-            emitIterScalarBody(&code, ctx: ctx, mode: .minOrNull,
-                               argumentCount: argumentCount)
-        case "__kk_wasm_iterable_max_or_null":
-            extraLocals = 4
-            emitIterScalarBody(&code, ctx: ctx, mode: .maxOrNull,
-                               argumentCount: argumentCount)
-        case "__kk_wasm_iterable_count":
-            extraLocals = 4
-            emitIterScalarBody(&code, ctx: ctx, mode: .count,
-                               argumentCount: argumentCount)
-        case "__kk_wasm_iterable_first":
-            extraLocals = 4
-            emitIterScalarBody(&code, ctx: ctx, mode: .first,
-                               argumentCount: argumentCount)
-        case "__kk_wasm_iterable_first_or_null":
-            extraLocals = 4
-            emitIterScalarBody(&code, ctx: ctx, mode: .firstOrNull,
-                               argumentCount: argumentCount)
-        case "__kk_wasm_iterable_last":
-            extraLocals = 4
-            emitIterScalarBody(&code, ctx: ctx, mode: .last,
-                               argumentCount: argumentCount)
-        case "__kk_wasm_iterable_last_or_null":
-            extraLocals = 4
-            emitIterScalarBody(&code, ctx: ctx, mode: .lastOrNull,
-                               argumentCount: argumentCount)
-        case "__kk_wasm_iterable_single":
-            extraLocals = 4
-            emitIterScalarBody(&code, ctx: ctx, mode: .single,
-                               argumentCount: argumentCount)
-        case "__kk_wasm_iterable_single_or_null":
-            extraLocals = 4
-            emitIterScalarBody(&code, ctx: ctx, mode: .singleOrNull,
-                               argumentCount: argumentCount)
-        case "__kk_wasm_iterable_element_at":
-            extraLocals = 4
-            emitIterScalarBody(&code, ctx: ctx, mode: .elementAt,
-                               argumentCount: argumentCount)
-        case "__kk_wasm_iterable_element_at_or_null":
-            extraLocals = 4
-            emitIterScalarBody(&code, ctx: ctx, mode: .elementAtOrNull,
-                               argumentCount: argumentCount)
         case "__kk_wasm_prim_array_sum_int":
             extraLocals = 4
             emitPrimArrayScanBody(&code, ctx: ctx, mode: .sumInt,
@@ -3694,7 +3599,15 @@ enum WasmRuntimeHelpers {
             emitErrorTodoBody(&code, ctx: ctx, todo: name == "__kk_wasm_todo",
                               argumentCount: argumentCount)
         default:
-            return emittedThrowableBody(for: name, argumentCount: argumentCount, context: ctx)
+            if let mode = iterCollectModes[name] {
+                extraLocals = 8
+                emitIterCollectBody(&code, ctx: ctx, mode: mode, argumentCount: argumentCount)
+            } else if let mode = iterScalarModes[name] {
+                extraLocals = 4
+                emitIterScalarBody(&code, ctx: ctx, mode: mode, argumentCount: argumentCount)
+            } else {
+                return emittedThrowableBody(for: name, argumentCount: argumentCount, context: ctx)
+            }
         }
         return finish(code: &code, extraLocals: extraLocals)
     }

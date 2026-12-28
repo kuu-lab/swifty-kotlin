@@ -2003,7 +2003,8 @@ struct WasmCodegenTests {
         let list = e(), addOk = e(), size = e(), s1 = e(), idx = e(), elem = e(), s2 = e()
         let iter = e(), hasNext = e(), falseE = e(), next = e(), s3 = e()
         let loop: Int32 = 60, done: Int32 = 61
-        let body: [KIRInstruction] = [
+        let taken = e(), dropped = e(), copied = e(), aliasCopy = e()
+        var body: [KIRInstruction] = [
             .constValue(result: two, value: .intLiteral(2)),
             .call(symbol: nil, callee: interner.intern("kk_array_new"),
                   arguments: [two], result: packed,
@@ -2056,14 +2057,44 @@ struct WasmCodegenTests {
             println(interner.intern("__kk_println_raw"), s3),
             .jump(loop),
             .label(done),
-            .returnUnit,
         ]
+        // Exercise both runtime mode families and the existing source alias
+        // through the same KIR/Node invocation, preserving their result ABI.
+        for (name, arguments, result) in [
+            ("__kk_wasm_iterable_take", [list, two], taken),
+            ("__kk_wasm_iterable_drop", [list, one], dropped),
+            ("__kk_wasm_iterable_to_mutable_list", [list], copied),
+            ("toMutableList", [list], aliasCopy),
+        ] {
+            body.append(.call(symbol: nil, callee: interner.intern(name),
+                              arguments: arguments, result: result,
+                              canThrow: false, thrownResult: nil))
+        }
+        for (name, arguments) in [
+            ("__kk_list_size", [taken]),
+            ("__kk_list_get", [taken, zero]),
+            ("__kk_list_size", [dropped]),
+            ("__kk_list_get", [dropped, zero]),
+            ("__kk_wasm_iterable_first", [list]),
+            ("__kk_wasm_iterable_last", [list]),
+            ("__kk_list_size", [aliasCopy]),
+            ("kk_structural_eq", [copied, aliasCopy]),
+        ] {
+            body.append(.call(symbol: nil, callee: interner.intern(name),
+                              arguments: arguments, result: elem,
+                              canThrow: false, thrownResult: nil))
+            body.append(.call(symbol: nil, callee: interner.intern("kk_any_to_string"),
+                              arguments: [elem, one], result: s2,
+                              canThrow: false, thrownResult: nil))
+            body.append(println(interner.intern("__kk_println_raw"), s2))
+        }
+        body.append(.returnUnit)
         let main = makeFunction(symbol: mainSymbol, name: "main", params: [], body: body)
         let declID = arena.appendDecl(.function(main))
         let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: [declID])], arena: arena)
         let run = try runUnderNode(try emit(module, entry: mainSymbol))
         #expect(run?.status == 0)
-        #expect(run?.stdout == "3\n2\n1\n2\n3\n")
+        #expect(run?.stdout == "3\n2\n1\n2\n3\n2\n1\n2\n2\n1\n3\n3\n1\n")
     }
 
     @Test
