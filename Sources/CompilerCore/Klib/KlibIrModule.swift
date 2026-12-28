@@ -137,7 +137,10 @@ package struct KlibIrModule {
     }
 
     package func fqName(_ segments: [Int32], fileIndex: Int) throws -> String {
-        try segments.map { try string($0, fileIndex: fileIndex) }.joined(separator: ".")
+        guard !segments.isEmpty else { return "" }
+        guard let strings else { throw KlibFormatError.corruptChunk("no strings table") }
+        let row = try strings.resolvedRow(fileIndex)
+        return try segments.map { try KlibStringEncoding.text(row.element(Int($0))) }.joined(separator: ".")
     }
 
     package func signatureDescription(_ signature: KlibIdSignature, fileIndex: Int) throws -> String {
