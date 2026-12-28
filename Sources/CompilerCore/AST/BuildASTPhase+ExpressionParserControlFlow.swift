@@ -277,34 +277,13 @@ extension BuildASTPhase.ExpressionParser {
            let token = current()
         {
             if token.kind == .keyword(.is) {
-                _ = consume()
-                guard let typeRef = parseTypeReference(token.range, allowFunctionType: true) else {
-                    diagnostics?.error(
-                        "KSWIFTK-PARSE-0005",
-                        "Expected type after 'is'.",
-                        range: current()?.range ?? token.range
-                    )
-                    return nil
-                }
-                let conditionRange = mergeRanges(astArena.exprRange(subject), nil, fallback: token.range)
-                return astArena.appendExpr(.isCheck(expr: subject, type: typeRef, negated: false, range: conditionRange))
+                return parseIsCheck(lhs: subject, token: token, negated: false)
             }
             if token.kind == .symbol(.bang),
                let isToken = peek(1),
                isToken.kind == .keyword(.is)
             {
-                _ = consume()
-                _ = consume()
-                guard let typeRef = parseTypeReference(token.range, allowFunctionType: true) else {
-                    diagnostics?.error(
-                        "KSWIFTK-PARSE-0005",
-                        "Expected type after 'is'.",
-                        range: current()?.range ?? token.range
-                    )
-                    return nil
-                }
-                let conditionRange = mergeRanges(astArena.exprRange(subject), nil, fallback: token.range)
-                return astArena.appendExpr(.isCheck(expr: subject, type: typeRef, negated: true, range: conditionRange))
+                return parseIsCheck(lhs: subject, token: token, negated: true)
             }
             let negatedIn: Bool? = if token.kind == .keyword(.in) {
                 false
@@ -314,24 +293,7 @@ extension BuildASTPhase.ExpressionParser {
                 nil
             }
             if let negatedIn {
-                _ = consume()
-                if negatedIn { _ = consume() }
-                guard let rangeExpr = parseExpression(minPrecedence: 0) else {
-                    diagnostics?.error(
-                        "KSWIFTK-PARSE-0001",
-                        "Expected expression after 'in'.",
-                        range: current()?.range ?? token.range
-                    )
-                    return nil
-                }
-                let conditionRange = mergeRanges(
-                    astArena.exprRange(subject), astArena.exprRange(rangeExpr), fallback: token.range
-                )
-                return astArena.appendExpr(
-                    negatedIn
-                        ? .notInExpr(lhs: subject, rhs: rangeExpr, range: conditionRange)
-                        : .inExpr(lhs: subject, rhs: rangeExpr, range: conditionRange)
-                )
+                return parseInCheck(lhs: subject, token: token, negated: negatedIn, rhsPrecedence: 0)
             }
         }
         return parseExpression(minPrecedence: 0)
