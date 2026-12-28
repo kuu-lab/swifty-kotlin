@@ -1685,7 +1685,7 @@ struct WasmCodegenTests {
         func e(_ kind: KIRExprKind = .unit) -> KIRExprID { arena.appendExpr(kind) }
         let count = e(), arr = e(), idx = e(), value = e(), packed = e()
         let elem = e(), s1 = e(), size = e(), s2 = e()
-        let body: [KIRInstruction] = [
+        var body: [KIRInstruction] = [
             .constValue(result: count, value: .intLiteral(3)),
             .call(symbol: nil, callee: interner.intern("kk_array_new"),
                   arguments: [count], result: arr,
@@ -1712,15 +1712,40 @@ struct WasmCodegenTests {
                   arguments: [size], result: s2,
                   canThrow: false, thrownResult: nil),
             println(interner.intern("__kk_println_raw"), s2),
-            .returnUnit,
         ]
+        // Direct array/list helper ABI: raw asList must observe backing
+        // storage writes while toList retains its earlier element.
+        func call(_ name: String, _ args: [KIRExprID]) -> KIRExprID {
+            let result = e()
+            body.append(.call(symbol: nil, callee: interner.intern(name),
+                              arguments: args, result: result,
+                              canThrow: false, thrownResult: nil))
+            return result
+        }
+        let snapshot = call("__kk_intArray_toList", [packed])
+        let view = call("__kk_intArray_asList", [packed])
+        let nine = e(), negativeOne = e()
+        body.append(.constValue(result: nine, value: .intLiteral(9)))
+        _ = call("kk_array_set", [packed, idx, nine])
+        func printElement(_ list: KIRExprID) {
+            let word = call("__kk_list_get", [list, idx])
+            let text = call("kk_any_to_string", [word])
+            body.append(println(interner.intern("__kk_println_raw"), text))
+        }
+        printElement(snapshot)
+        printElement(view)
+        // Converted aliases must both apply the existing unsigned mask.
+        body.append(.constValue(result: negativeOne, value: .intLiteral(-1)))
+        _ = call("kk_array_set", [packed, idx, negativeOne])
+        printElement(call("__kk_uByteArray_toList", [packed]))
+        printElement(call("__kk_uByteArray_asList", [packed]))
+        body.append(.returnUnit)
         let main = makeFunction(symbol: mainSymbol, name: "main", params: [], body: body)
         let declID = arena.appendDecl(.function(main))
         let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: [declID])], arena: arena)
         let run = try runUnderNode(try emit(module, entry: mainSymbol))
         #expect(run?.status == 0)
-        #expect(run?.stdout.contains("8") == true)
-        #expect(run?.stdout.contains("3") == true)
+        #expect(run?.stdout == "8\n3\n8\n9\n255\n255\n")
     }
 
     @Test

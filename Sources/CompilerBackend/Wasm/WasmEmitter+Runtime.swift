@@ -25,6 +25,45 @@ enum WasmRuntimeHelpers {
         "kk_instant_nano_of_second": L.instantNanoOfSecondOffset,
     ]
 
+    private static let mutableListDispatch: [String: (slot: Int64, storage: String, missingThrowable: String?)] = [
+        "__kk_mutable_list_set": (1, "__kk_wasm_mutable_list_set_storage", "__kk_throwable_new"),
+        "__kk_mutable_list_add": (2, "__kk_wasm_mutable_list_add_storage", nil),
+        "__kk_mutable_list_add_at": (3, "__kk_wasm_mutable_list_add_at_storage", "__kk_throwable_new"),
+        "__kk_mutable_list_addAll_checked": (4, "__kk_wasm_mutable_list_add_all_storage", nil),
+        "__kk_mutable_list_addAll_at": (5, "__kk_wasm_mutable_list_add_all_at_storage", "__kk_throwable_new"),
+        "__kk_mutable_list_removeAt": (6, "__kk_wasm_mutable_list_remove_at_storage", "__kk_throwable_new"),
+        "__kk_mutable_list_clear_checked": (8, "__kk_wasm_mutable_list_clear_storage", nil),
+    ]
+
+    private static let primArrayListDispatch: [String: (conversion: PrimArrayElemConv, view: Bool)] = [
+        "__kk_intArray_toList": (.raw, false),
+        "__kk_longArray_toList": (.raw, false),
+        "__kk_shortArray_toList": (.raw, false),
+        "__kk_byteArray_toList": (.raw, false),
+        "__kk_charArray_toList": (.raw, false),
+        "__kk_booleanArray_toList": (.raw, false),
+        "__kk_uLongArray_toList": (.raw, false),
+        "__kk_array_toList": (.raw, false),
+        "__kk_uIntArray_toList": (.mask(0xFFFF_FFFF), false),
+        "__kk_uIntArray_asList": (.mask(0xFFFF_FFFF), false),
+        "__kk_uByteArray_toList": (.mask(0xFF), false),
+        "__kk_uByteArray_asList": (.mask(0xFF), false),
+        "__kk_uShortArray_toList": (.mask(0xFFFF), false),
+        "__kk_uShortArray_asList": (.mask(0xFFFF), false),
+        "__kk_doubleArray_toList": (.boxDouble, false),
+        "__kk_doubleArray_asList": (.boxDouble, false),
+        "__kk_floatArray_toList": (.boxFloat, false),
+        "__kk_floatArray_asList": (.boxFloat, false),
+        "__kk_intArray_asList": (.raw, true),
+        "__kk_longArray_asList": (.raw, true),
+        "__kk_shortArray_asList": (.raw, true),
+        "__kk_byteArray_asList": (.raw, true),
+        "__kk_charArray_asList": (.raw, true),
+        "__kk_booleanArray_asList": (.raw, true),
+        "__kk_uLongArray_asList": (.raw, true),
+        "__kk_array_asList": (.raw, true),
+    ]
+
     static let functionCalleeNames: Set<String> = [
         "$__kk_wasm_monotonic_now",
         "$__kk_wasm_clock_timestamp",
@@ -826,6 +865,22 @@ enum WasmRuntimeHelpers {
             emitKFunctionModifierFlagBody(&code, ctx: ctx, mask: mask)
             return finish(code: &code, extraLocals: 1)
         }
+        if let entry = mutableListDispatch[name] {
+            emitMutableContainerDispatch(
+                &code, ctx: ctx, argumentCount: argumentCount,
+                interface: "kotlin.collections.MutableList", methodSlot: entry.slot,
+                storageHelper: entry.storage, missingResult: 0,
+                unregisteredStorageTypes: [L.listTypeID, L.arrayListTypeID, L.listViewTypeID],
+                missingThrowable: entry.missingThrowable
+            )
+            return finish(code: &code, extraLocals: 1)
+        }
+        if let entry = primArrayListDispatch[name] {
+            emitPrimArrayToListBody(&code, ctx: ctx, conv: entry.conversion,
+                                    mutable: false, view: entry.view,
+                                    argumentCount: argumentCount)
+            return finish(code: &code, extraLocals: 7)
+        }
         switch name {
         case "$__kk_wasm_alloc":
             extraLocals = 5
@@ -1453,84 +1508,24 @@ enum WasmRuntimeHelpers {
             // EnumEntries shares the read-only list representation, and this
             // entry point returns its existing boxed value without conversion.
             emitListGetBody(&code, ctx: ctx, argumentCount: argumentCount, throwsIndexError: true)
-        case "__kk_mutable_list_set":
-            extraLocals = 1
-            emitMutableContainerDispatch(
-                &code, ctx: ctx, argumentCount: argumentCount,
-                interface: "kotlin.collections.MutableList", methodSlot: 1,
-                storageHelper: "__kk_wasm_mutable_list_set_storage", missingResult: 0,
-                unregisteredStorageTypes: [L.listTypeID, L.arrayListTypeID, L.listViewTypeID],
-                missingThrowable: "__kk_throwable_new"
-            )
         case "__kk_wasm_mutable_list_set_storage":
             extraLocals = 1
             emitMutableListSetBody(&code, ctx: ctx, argumentCount: argumentCount)
-        case "__kk_mutable_list_add":
-            extraLocals = 1
-            emitMutableContainerDispatch(
-                &code, ctx: ctx, argumentCount: argumentCount,
-                interface: "kotlin.collections.MutableList", methodSlot: 2,
-                storageHelper: "__kk_wasm_mutable_list_add_storage", missingResult: 0,
-                unregisteredStorageTypes: [L.listTypeID, L.arrayListTypeID, L.listViewTypeID]
-            )
         case "__kk_wasm_mutable_list_add_storage":
             extraLocals = 5
             emitMutableListAddBody(&code, ctx: ctx, argumentCount: argumentCount)
-        case "__kk_mutable_list_add_at":
-            extraLocals = 1
-            emitMutableContainerDispatch(
-                &code, ctx: ctx, argumentCount: argumentCount,
-                interface: "kotlin.collections.MutableList", methodSlot: 3,
-                storageHelper: "__kk_wasm_mutable_list_add_at_storage", missingResult: 0,
-                unregisteredStorageTypes: [L.listTypeID, L.arrayListTypeID, L.listViewTypeID],
-                missingThrowable: "__kk_throwable_new"
-            )
         case "__kk_wasm_mutable_list_add_at_storage":
             extraLocals = 5
             emitMutableListAddBody(&code, ctx: ctx, argumentCount: argumentCount, indexed: true)
-        case "__kk_mutable_list_addAll_checked":
-            extraLocals = 1
-            emitMutableContainerDispatch(
-                &code, ctx: ctx, argumentCount: argumentCount,
-                interface: "kotlin.collections.MutableList", methodSlot: 4,
-                storageHelper: "__kk_wasm_mutable_list_add_all_storage", missingResult: 0,
-                unregisteredStorageTypes: [L.listTypeID, L.arrayListTypeID, L.listViewTypeID]
-            )
-        case "__kk_mutable_list_addAll_at":
-            extraLocals = 1
-            emitMutableContainerDispatch(
-                &code, ctx: ctx, argumentCount: argumentCount,
-                interface: "kotlin.collections.MutableList", methodSlot: 5,
-                storageHelper: "__kk_wasm_mutable_list_add_all_at_storage", missingResult: 0,
-                unregisteredStorageTypes: [L.listTypeID, L.arrayListTypeID, L.listViewTypeID],
-                missingThrowable: "__kk_throwable_new"
-            )
         case "__kk_wasm_mutable_list_add_all_storage", "__kk_wasm_mutable_list_add_all_at_storage":
             extraLocals = 8
             emitMutableListAddAllBody(
                 &code, ctx: ctx, argumentCount: argumentCount,
                 indexed: name == "__kk_wasm_mutable_list_add_all_at_storage"
             )
-        case "__kk_mutable_list_removeAt":
-            extraLocals = 1
-            emitMutableContainerDispatch(
-                &code, ctx: ctx, argumentCount: argumentCount,
-                interface: "kotlin.collections.MutableList", methodSlot: 6,
-                storageHelper: "__kk_wasm_mutable_list_remove_at_storage", missingResult: 0,
-                unregisteredStorageTypes: [L.listTypeID, L.arrayListTypeID, L.listViewTypeID],
-                missingThrowable: "__kk_throwable_new"
-            )
         case "__kk_wasm_mutable_list_remove_at_storage":
             extraLocals = 4
             emitMutableListRemoveAtBody(&code, ctx: ctx, argumentCount: argumentCount)
-        case "__kk_mutable_list_clear_checked":
-            extraLocals = 1
-            emitMutableContainerDispatch(
-                &code, ctx: ctx, argumentCount: argumentCount,
-                interface: "kotlin.collections.MutableList", methodSlot: 8,
-                storageHelper: "__kk_wasm_mutable_list_clear_storage", missingResult: 0,
-                unregisteredStorageTypes: [L.listTypeID, L.arrayListTypeID, L.listViewTypeID]
-            )
         case "__kk_wasm_mutable_list_clear_storage":
             extraLocals = 1
             emitMutableListClearBody(&code, ctx: ctx, argumentCount: argumentCount)
@@ -1538,51 +1533,10 @@ enum WasmRuntimeHelpers {
             extraLocals = 5
             emitViewStaleCheck(&code, ctx: ctx, thrownReturn: 0)
             emitListToListBody(&code, ctx: ctx, argumentCount: argumentCount)
-        case "__kk_intArray_toList", "__kk_longArray_toList",
-             "__kk_shortArray_toList", "__kk_byteArray_toList",
-             "__kk_charArray_toList", "__kk_booleanArray_toList",
-             "__kk_uLongArray_toList", "__kk_array_toList":
-            extraLocals = 7
-            emitPrimArrayToListBody(&code, ctx: ctx, conv: .raw,
-                                    mutable: false, view: false,
-                                    argumentCount: argumentCount)
-        case "__kk_uIntArray_toList", "__kk_uIntArray_asList":
-            extraLocals = 7
-            emitPrimArrayToListBody(&code, ctx: ctx, conv: .mask(0xFFFF_FFFF),
-                                    mutable: false, view: false,
-                                    argumentCount: argumentCount)
-        case "__kk_uByteArray_toList", "__kk_uByteArray_asList":
-            extraLocals = 7
-            emitPrimArrayToListBody(&code, ctx: ctx, conv: .mask(0xFF),
-                                    mutable: false, view: false,
-                                    argumentCount: argumentCount)
-        case "__kk_uShortArray_toList", "__kk_uShortArray_asList":
-            extraLocals = 7
-            emitPrimArrayToListBody(&code, ctx: ctx, conv: .mask(0xFFFF),
-                                    mutable: false, view: false,
-                                    argumentCount: argumentCount)
-        case "__kk_doubleArray_toList", "__kk_doubleArray_asList":
-            extraLocals = 7
-            emitPrimArrayToListBody(&code, ctx: ctx, conv: .boxDouble,
-                                    mutable: false, view: false,
-                                    argumentCount: argumentCount)
-        case "__kk_floatArray_toList", "__kk_floatArray_asList":
-            extraLocals = 7
-            emitPrimArrayToListBody(&code, ctx: ctx, conv: .boxFloat,
-                                    mutable: false, view: false,
-                                    argumentCount: argumentCount)
         case "kk_array_toMutableList":
             extraLocals = 7
             emitPrimArrayToListBody(&code, ctx: ctx, conv: .raw,
                                     mutable: true, view: false,
-                                    argumentCount: argumentCount)
-        case "__kk_intArray_asList", "__kk_longArray_asList",
-             "__kk_shortArray_asList", "__kk_byteArray_asList",
-             "__kk_charArray_asList", "__kk_booleanArray_asList",
-             "__kk_uLongArray_asList", "__kk_array_asList":
-            extraLocals = 7
-            emitPrimArrayToListBody(&code, ctx: ctx, conv: .raw,
-                                    mutable: false, view: true,
                                     argumentCount: argumentCount)
         case "__kk_wasm_prim_array_to_mutable_list":
             extraLocals = 7
