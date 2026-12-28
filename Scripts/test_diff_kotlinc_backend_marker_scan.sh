@@ -9,7 +9,8 @@ mkdir -p "$repo/Scripts" "$repo/bin" "$repo/cases" "$repo/jar/META-INF" "$repo/s
 cp "$scripts/diff_kotlinc.sh" "$repo/Scripts/"
 printf '{}\n' > "$repo/stdlib.kklib/manifest.json"
 printf 'Manifest-Version: 1.0\nMain-Class: HelloKt\n\n' > "$repo/jar/META-INF/MANIFEST.MF"
-(cd "$repo/jar" && zip -q "$repo/mock.jar" META-INF/MANIFEST.MF)
+printf mock > "$repo/jar/HelloKt.class" # mocked Java only; entry must exist
+(cd "$repo/jar" && zip -q "$repo/mock.jar" META-INF/MANIFEST.MF HelloKt.class)
 printf '// DIFF_JVM\n// DIFF_SKIP_NATIVE\nfun main() {}\n' > "$repo/cases/a.kt"
 printf '// DIFF_JVM\nfun main() {}\n' > "$repo/cases/b.kt"
 export REAL_GREP="$(command -v grep)" PATH="$repo/bin:$PATH" TRACE="$repo/calls" MOCK_JAR="$repo/mock.jar" SCAN_COUNT="$repo/scan-count"

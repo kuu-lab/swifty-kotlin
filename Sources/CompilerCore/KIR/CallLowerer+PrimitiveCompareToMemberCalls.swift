@@ -67,6 +67,21 @@ extension CallLowerer {
             instructions.append(.copy(from: lhsID, to: unboxedReceiver))
             lhsID = unboxedReceiver
         }
+        // Direct primitive member calls must retain the evaluated receiver,
+        // even when the RHS writes its local slot before numeric widening.
+        if precomputedReceiver == nil,
+           !sema.symbols.isRecordingOverloadReads,
+           arena.exprType(lhsID) == receiverType,
+           case .primitive(_, .nonNull) = sema.types.kind(of: receiverType),
+           needsEvaluationOrderFreeze(receiverExpr, ast: ast, sema: sema),
+           expressionMayMutateState(args[0].expr, ast: ast),
+           driver.ctx.callableValueInfo(for: lhsID) == nil,
+           arena.callableValueInfo(for: lhsID) == nil,
+           arena.platformNullAssertMessages[lhsID] == nil,
+           !driver.ctx.runtimeCoroutineScopeReceiverExprIDs.contains(lhsID)
+        {
+            lhsID = freezeEvaluationOrderOperand(lhsID, arena: arena, instructions: &instructions)
+        }
         var rhsID = driver.lowerExpr(
             args[0].expr,
             ast: ast,

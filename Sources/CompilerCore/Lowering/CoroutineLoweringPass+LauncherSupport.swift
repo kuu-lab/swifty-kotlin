@@ -564,6 +564,21 @@ extension CoroutineLoweringPass {
         )
     }
 
+    private func appendLauncherArguments(
+        _ arguments: [KIRExprID], firstSlot: Int = 0, continuation: KIRExprID,
+        using rewrite: SuspendRewriteContext, into instructions: inout [KIRInstruction]
+    ) {
+        for (index, argExpr) in arguments.enumerated() {
+            let slotExpr = rewrite.module.arena.appendExpr(
+                .intLiteral(Int64(index + firstSlot)),
+                type: rewrite.intType
+            )
+            instructions.append(
+                .call(callee: rewrite.launcherArgSetCallee, arguments: [continuation, slotExpr, argExpr], result: nil, canThrow: false)
+            )
+        }
+    }
+
     func rewriteArgBearingDispatcherLauncherCall(
         dispatcherExpr: KIRExprID,
         loweredTarget: LoweredSuspendFunction,
@@ -589,15 +604,10 @@ extension CoroutineLoweringPass {
             ),
         ]
 
-        for (index, argExpr) in extraArgs.enumerated() {
-            let slotExpr = rewrite.module.arena.appendExpr(
-                .intLiteral(Int64(index)),
-                type: rewrite.intType
-            )
-            rewritten.append(
-                .call(callee: rewrite.launcherArgSetCallee, arguments: [continuationExpr, slotExpr, argExpr], result: nil, canThrow: false)
-            )
-        }
+        appendLauncherArguments(
+            extraArgs, continuation: continuationExpr,
+            using: rewrite, into: &rewritten
+        )
 
         let thunkRefExpr = rewrite.module.arena.appendTemporary(type: rewrite.intType
         )
@@ -813,15 +823,10 @@ extension CoroutineLoweringPass {
             ),
         ]
 
-        for (index, argExpr) in extraArgs.enumerated() {
-            let slotExpr = rewrite.module.arena.appendExpr(
-                .intLiteral(Int64(index)),
-                type: rewrite.intType
-            )
-            rewritten.append(
-                .call(callee: rewrite.launcherArgSetCallee, arguments: [continuationExpr, slotExpr, argExpr], result: nil, canThrow: false)
-            )
-        }
+        appendLauncherArguments(
+            extraArgs, continuation: continuationExpr,
+            using: rewrite, into: &rewritten
+        )
 
         let thunkRefExpr = rewrite.module.arena.appendTemporary(type: rewrite.intType
         )
@@ -895,15 +900,10 @@ extension CoroutineLoweringPass {
             ),
         ]
 
-        for (index, argExpr) in extraArgs.enumerated() {
-            let slotExpr = rewrite.module.arena.appendExpr(
-                .intLiteral(Int64(index)),
-                type: rewrite.intType
-            )
-            rewritten.append(
-                .call(callee: rewrite.launcherArgSetCallee, arguments: [continuationExpr, slotExpr, argExpr], result: nil, canThrow: false)
-            )
-        }
+        appendLauncherArguments(
+            extraArgs, continuation: continuationExpr,
+            using: rewrite, into: &rewritten
+        )
 
         let thunkRefExpr = rewrite.module.arena.appendTemporary(type: rewrite.intType
         )
@@ -945,15 +945,10 @@ extension CoroutineLoweringPass {
         ]
 
         // Slot 0 is reserved for the produced channel receiver.
-        for (index, argExpr) in extraArgs.enumerated() {
-            let slotExpr = rewrite.module.arena.appendExpr(
-                .intLiteral(Int64(index + 1)),
-                type: rewrite.intType
-            )
-            rewritten.append(
-                .call(callee: rewrite.launcherArgSetCallee, arguments: [continuationExpr, slotExpr, argExpr], result: nil, canThrow: false)
-            )
-        }
+        appendLauncherArguments(
+            extraArgs, firstSlot: 1, continuation: continuationExpr,
+            using: rewrite, into: &rewritten
+        )
 
         let thunkRefExpr = rewrite.module.arena.appendTemporary(type: rewrite.intType
         )
@@ -1069,15 +1064,10 @@ extension CoroutineLoweringPass {
         let launcherArguments = callableInfo?.hasClosureParam == true
             ? captures + [channelExpr]
             : [channelExpr] + captures
-        for (index, argExpr) in launcherArguments.enumerated() {
-            let slotExpr = rewrite.module.arena.appendExpr(
-                .intLiteral(Int64(index)),
-                type: rewrite.intType
-            )
-            rewritten.append(
-                .call(callee: rewrite.launcherArgSetCallee, arguments: [continuationExpr, slotExpr, argExpr], result: nil, canThrow: false)
-            )
-        }
+        appendLauncherArguments(
+            launcherArguments, continuation: continuationExpr,
+            using: rewrite, into: &rewritten
+        )
 
         let thunkRefExpr = rewrite.module.arena.appendTemporary(type: rewrite.intType
         )

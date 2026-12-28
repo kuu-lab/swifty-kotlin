@@ -73,7 +73,7 @@ extension KIRLoweringDriver {
                 shared: shared
             )
             let selfRef = arena.appendExpr(.symbolRef(selfParamSym), type: receiverType)
-            let ctorFunc = KIRFunction(
+            let declID = appendPluginFunction(
                 symbol: ctorSym,
                 name: interner.intern("<init>"),
                 params: [KIRParameter(symbol: selfParamSym, type: receiverType)],
@@ -82,10 +82,8 @@ extension KIRLoweringDriver {
                     .constValue(result: selfRef, value: .symbolRef(selfParamSym)),
                     .returnValue(selfRef),
                 ],
-                isSuspend: false,
-                isInline: false
+                arena: arena
             )
-            let declID = arena.appendDecl(.function(ctorFunc))
             extraDecls.append(declID)
         }
 
@@ -229,7 +227,7 @@ extension KIRLoweringDriver {
         propertySymbol: SymbolID,
         signature: FunctionSignature,
         shared: KIRLoweringSharedContext
-    ) -> KIRDeclID? {
+    ) -> KIRDeclID {
         let sema = shared.sema
         let arena = shared.arena
         let interner = shared.interner
@@ -241,15 +239,10 @@ extension KIRLoweringDriver {
         ]
 
         if let offset = resolvePluginPropertyOffset(ownerClass: ownerClass, propertySymbol: propertySymbol, sema: sema) {
-            let offsetExpr = arena.appendExpr(.intLiteral(Int64(offset)), type: sema.types.intType)
-            body.append(.constValue(result: offsetExpr, value: .intLiteral(Int64(offset))))
-            let resultExpr = arena.appendTemporary(type: signature.returnType)
-            body.append(.call(
-                callee: interner.intern("kk_array_get_inbounds"),
-                arguments: [selfRef, offsetExpr],
-                result: resultExpr,
-                canThrow: false
-            ))
+            let resultExpr = emitPluginFieldLoad(
+                from: selfRef, offset: offset, offsetType: sema.types.intType, type: signature.returnType,
+                arena: arena, interner: interner, instructions: &body
+            )
             body.append(.returnValue(resultExpr))
         } else {
             let zeroExpr = arena.appendExpr(.intLiteral(0), type: signature.returnType)
@@ -257,16 +250,14 @@ extension KIRLoweringDriver {
             body.append(.returnValue(zeroExpr))
         }
 
-        let kirFunc = KIRFunction(
+        return appendPluginFunction(
             symbol: methodSymbol,
             name: name,
             params: [KIRParameter(symbol: selfParam, type: receiverType)],
             returnType: signature.returnType,
             body: body,
-            isSuspend: false,
-            isInline: false
+            arena: arena
         )
-        return arena.appendDecl(.function(kirFunc))
     }
 
     private func emitLombokSetter(
@@ -277,7 +268,7 @@ extension KIRLoweringDriver {
         returnsSelf: Bool,
         signature: FunctionSignature,
         shared: KIRLoweringSharedContext
-    ) -> KIRDeclID? {
+    ) -> KIRDeclID {
         let sema = shared.sema
         let arena = shared.arena
         let interner = shared.interner
@@ -286,12 +277,7 @@ extension KIRLoweringDriver {
         let selfRef = arena.appendExpr(.symbolRef(selfParam), type: receiverType)
 
         var params = [KIRParameter(symbol: selfParam, type: receiverType)]
-        for (idx, paramType) in signature.parameterTypes.enumerated() {
-            let pSym = signature.valueParameterSymbols.indices.contains(idx)
-                ? signature.valueParameterSymbols[idx]
-                : methodSymbol
-            params.append(KIRParameter(symbol: pSym, type: paramType))
-        }
+        appendPluginValueParameters(of: signature, fallback: methodSymbol, to: &params)
 
         var body: [KIRInstruction] = [
             .constValue(result: selfRef, value: .symbolRef(selfParam)),
@@ -302,15 +288,10 @@ extension KIRLoweringDriver {
             let valueParam = params[1]
             let valueRef = arena.appendExpr(.symbolRef(valueParam.symbol), type: valueParam.type)
             body.append(.constValue(result: valueRef, value: .symbolRef(valueParam.symbol)))
-            let offsetExpr = arena.appendExpr(.intLiteral(Int64(offset)), type: sema.types.intType)
-            body.append(.constValue(result: offsetExpr, value: .intLiteral(Int64(offset))))
-            let unusedResult = arena.appendTemporary(type: sema.types.anyType)
-            body.append(.call(
-                callee: interner.intern("kk_array_set"),
-                arguments: [selfRef, offsetExpr, valueRef],
-                result: unusedResult,
-                canThrow: false
-            ))
+            emitPluginFieldStore(
+                to: selfRef, offset: offset, offsetType: sema.types.intType, value: valueRef,
+                resultType: sema.types.anyType, arena: arena, interner: interner, instructions: &body
+            )
         }
         if returnsSelf {
             body.append(.returnValue(selfRef))
@@ -318,16 +299,14 @@ extension KIRLoweringDriver {
             body.append(.returnUnit)
         }
 
-        let kirFunc = KIRFunction(
+        return appendPluginFunction(
             symbol: methodSymbol,
             name: name,
             params: params,
             returnType: signature.returnType,
             body: body,
-            isSuspend: false,
-            isInline: false
+            arena: arena
         )
-        return arena.appendDecl(.function(kirFunc))
     }
 
     private func emitLombokWith(
@@ -337,7 +316,7 @@ extension KIRLoweringDriver {
         propertySymbol: SymbolID,
         signature: FunctionSignature,
         shared: KIRLoweringSharedContext
-    ) -> KIRDeclID? {
+    ) -> KIRDeclID {
         let sema = shared.sema
         let arena = shared.arena
         let interner = shared.interner
@@ -345,12 +324,7 @@ extension KIRLoweringDriver {
         let selfParam = makePluginSyntheticParam(ownerFQName: sema.symbols.symbol(methodSymbol)?.fqName ?? [], shared: shared)
         let selfRef = arena.appendExpr(.symbolRef(selfParam), type: receiverType)
         var params = [KIRParameter(symbol: selfParam, type: receiverType)]
-        for (idx, paramType) in signature.parameterTypes.enumerated() {
-            let pSym = signature.valueParameterSymbols.indices.contains(idx)
-                ? signature.valueParameterSymbols[idx]
-                : methodSymbol
-            params.append(KIRParameter(symbol: pSym, type: paramType))
-        }
+        appendPluginValueParameters(of: signature, fallback: methodSymbol, to: &params)
 
         var body: [KIRInstruction] = [
             .constValue(result: selfRef, value: .symbolRef(selfParam)),
@@ -397,16 +371,14 @@ extension KIRLoweringDriver {
         }
         body.append(.returnValue(newObj))
 
-        let kirFunc = KIRFunction(
+        return appendPluginFunction(
             symbol: methodSymbol,
             name: name,
             params: params,
             returnType: signature.returnType,
             body: body,
-            isSuspend: false,
-            isInline: false
+            arena: arena
         )
-        return arena.appendDecl(.function(kirFunc))
     }
 
     private func emitLombokToString(
@@ -417,7 +389,7 @@ extension KIRLoweringDriver {
         includeFieldNames: Bool,
         signature: FunctionSignature,
         shared: KIRLoweringSharedContext
-    ) -> KIRDeclID? {
+    ) -> KIRDeclID {
         let sema = shared.sema
         let arena = shared.arena
         let interner = shared.interner
@@ -507,16 +479,14 @@ extension KIRLoweringDriver {
         ))
         body.append(.returnValue(resultExpr))
 
-        let kirFunc = KIRFunction(
+        return appendPluginFunction(
             symbol: methodSymbol,
             name: name,
             params: [KIRParameter(symbol: selfParam, type: receiverType)],
             returnType: stringType,
             body: body,
-            isSuspend: false,
-            isInline: false
+            arena: arena
         )
-        return arena.appendDecl(.function(kirFunc))
     }
 
     private func emitLombokEquals(
@@ -526,7 +496,7 @@ extension KIRLoweringDriver {
         properties: [SymbolID],
         signature: FunctionSignature,
         shared: KIRLoweringSharedContext
-    ) -> KIRDeclID? {
+    ) -> KIRDeclID {
         let sema = shared.sema
         let arena = shared.arena
         let interner = shared.interner
@@ -632,7 +602,7 @@ extension KIRLoweringDriver {
         body.append(.label(falseLabel))
         body.append(.returnValue(falseExpr))
 
-        let kirFunc = KIRFunction(
+        return appendPluginFunction(
             symbol: methodSymbol,
             name: name,
             params: [
@@ -641,10 +611,8 @@ extension KIRLoweringDriver {
             ],
             returnType: boolType,
             body: body,
-            isSuspend: false,
-            isInline: false
+            arena: arena
         )
-        return arena.appendDecl(.function(kirFunc))
     }
 
     private func emitLombokHashCode(
@@ -654,7 +622,7 @@ extension KIRLoweringDriver {
         properties: [SymbolID],
         signature: FunctionSignature,
         shared: KIRLoweringSharedContext
-    ) -> KIRDeclID? {
+    ) -> KIRDeclID {
         let sema = shared.sema
         let arena = shared.arena
         let interner = shared.interner
@@ -673,15 +641,10 @@ extension KIRLoweringDriver {
                 continue
             }
             let propType = sema.symbols.propertyType(for: propID) ?? sema.types.anyType
-            let offsetExpr = arena.appendExpr(.intLiteral(Int64(offset)), type: intType)
-            body.append(.constValue(result: offsetExpr, value: .intLiteral(Int64(offset))))
-            let propVal = arena.appendTemporary(type: propType)
-            body.append(.call(
-                callee: interner.intern("kk_array_get_inbounds"),
-                arguments: [selfRef, offsetExpr],
-                result: propVal,
-                canThrow: false
-            ))
+            let propVal = emitPluginFieldLoad(
+                from: selfRef, offset: offset, offsetType: intType, type: propType,
+                arena: arena, interner: interner, instructions: &body
+            )
             let boxedProp = boxSentinelProneValueForAnyDispatch(
                 propVal,
                 sourceType: propType,
@@ -730,16 +693,14 @@ extension KIRLoweringDriver {
             body.append(.returnValue(zeroExpr))
         }
 
-        let kirFunc = KIRFunction(
+        return appendPluginFunction(
             symbol: methodSymbol,
             name: name,
             params: [KIRParameter(symbol: selfParam, type: receiverType)],
             returnType: intType,
             body: body,
-            isSuspend: false,
-            isInline: false
+            arena: arena
         )
-        return arena.appendDecl(.function(kirFunc))
     }
 
     private func emitLombokFactoryCall(
@@ -749,19 +710,14 @@ extension KIRLoweringDriver {
         constructorSymbol: SymbolID,
         signature: FunctionSignature,
         shared: KIRLoweringSharedContext
-    ) -> KIRDeclID? {
+    ) -> KIRDeclID {
         let sema = shared.sema
         let arena = shared.arena
         let interner = shared.interner
         let receiverType = signature.receiverType ?? sema.types.anyType
         let selfParam = makePluginSyntheticParam(ownerFQName: sema.symbols.symbol(methodSymbol)?.fqName ?? [], shared: shared)
         var params = [KIRParameter(symbol: selfParam, type: receiverType)]
-        for (idx, paramType) in signature.parameterTypes.enumerated() {
-            let pSym = signature.valueParameterSymbols.indices.contains(idx)
-                ? signature.valueParameterSymbols[idx]
-                : methodSymbol
-            params.append(KIRParameter(symbol: pSym, type: paramType))
-        }
+        appendPluginValueParameters(of: signature, fallback: methodSymbol, to: &params)
 
         var body: [KIRInstruction] = []
         let allocatedObj = emitAllocatePluginNominalInstance(
@@ -779,26 +735,20 @@ extension KIRLoweringDriver {
             body.append(.constValue(result: argRef, value: .symbolRef(param.symbol)))
             ctorArgs.append(argRef)
         }
-        let ctorResult = arena.appendTemporary(type: signature.returnType)
-        body.append(.call(
-            symbol: constructorSymbol,
-            callee: interner.intern("<init>"),
-            arguments: ctorArgs,
-            result: ctorResult,
-            canThrow: false
-        ))
+        _ = emitPluginDirectCall(
+            symbol: constructorSymbol, name: "<init>", arguments: ctorArgs,
+            resultType: signature.returnType, arena: arena, interner: interner, instructions: &body
+        )
         body.append(.returnValue(allocatedObj))
 
-        let kirFunc = KIRFunction(
+        return appendPluginFunction(
             symbol: methodSymbol,
             name: name,
             params: params,
             returnType: signature.returnType,
             body: body,
-            isSuspend: false,
-            isInline: false
+            arena: arena
         )
-        return arena.appendDecl(.function(kirFunc))
     }
 
     private func emitLombokBuilderBuild(
@@ -809,7 +759,7 @@ extension KIRLoweringDriver {
         fieldPairs: [(builderProp: SymbolID, targetProp: SymbolID)],
         signature: FunctionSignature,
         shared: KIRLoweringSharedContext
-    ) -> KIRDeclID? {
+    ) -> KIRDeclID {
         let sema = shared.sema
         let arena = shared.arena
         let interner = shared.interner
@@ -834,37 +784,25 @@ extension KIRLoweringDriver {
                   let targetOffset = resolvePluginPropertyOffset(ownerClass: targetClass, propertySymbol: pair.targetProp, sema: sema)
             else { continue }
             let propType = sema.symbols.propertyType(for: pair.targetProp) ?? sema.types.anyType
-            let bOffsetExpr = arena.appendExpr(.intLiteral(Int64(builderOffset)), type: sema.types.intType)
-            body.append(.constValue(result: bOffsetExpr, value: .intLiteral(Int64(builderOffset))))
-            let loaded = arena.appendTemporary(type: propType)
-            body.append(.call(
-                callee: interner.intern("kk_array_get_inbounds"),
-                arguments: [selfRef, bOffsetExpr],
-                result: loaded,
-                canThrow: false
-            ))
-            let tOffsetExpr = arena.appendExpr(.intLiteral(Int64(targetOffset)), type: sema.types.intType)
-            body.append(.constValue(result: tOffsetExpr, value: .intLiteral(Int64(targetOffset))))
-            let setRes = arena.appendTemporary(type: sema.types.anyType)
-            body.append(.call(
-                callee: interner.intern("kk_array_set"),
-                arguments: [targetObj, tOffsetExpr, loaded],
-                result: setRes,
-                canThrow: false
-            ))
+            let loaded = emitPluginFieldLoad(
+                from: selfRef, offset: builderOffset, offsetType: sema.types.intType, type: propType,
+                arena: arena, interner: interner, instructions: &body
+            )
+            emitPluginFieldStore(
+                to: targetObj, offset: targetOffset, offsetType: sema.types.intType, value: loaded,
+                resultType: sema.types.anyType, arena: arena, interner: interner, instructions: &body
+            )
         }
 
         body.append(.returnValue(targetObj))
 
-        let kirFunc = KIRFunction(
+        return appendPluginFunction(
             symbol: methodSymbol,
             name: name,
             params: [KIRParameter(symbol: selfParam, type: receiverType)],
             returnType: signature.returnType,
             body: body,
-            isSuspend: false,
-            isInline: false
+            arena: arena
         )
-        return arena.appendDecl(.function(kirFunc))
     }
 }

@@ -77,20 +77,6 @@ extension KotlinLexer {
         return String(decoding: bytes[range.lowerBound ..< range.upperBound], as: UTF8.self)
     }
 
-    func scalarValue(forEscape escape: UInt8) -> UInt32? {
-        switch escape {
-        case 0x6E: 10
-        case 0x74: 9
-        case 0x72: 13
-        case 0x22: 34
-        case 0x27: 39
-        case 0x5C: 92
-        case 0x24: 36
-        case 0x62: 8
-        default: nil
-        }
-    }
-
     func scanUnicodeEscape(escapeStart: Int) -> LeanByteScanResult<(scalar: UInt32, length: Int)> {
         LeanParser.scanUnicodeEscape(smallByteSlice(at: escapeStart, maximumCount: 5))
     }
@@ -104,12 +90,9 @@ extension KotlinLexer {
     }
 
     func countConsecutiveDollars(at position: Int) -> Int {
-        var count = 0
-        var cursor = position
-        while cursor < byteCount(), byte(at: cursor) == 0x24 {
-            count += 1
-            cursor += 1
+        bytes.withUnsafeBytes { (buffer: UnsafeRawBufferPointer) in
+            guard position >= 0, position < buffer.count else { return 0 }
+            return buffer[position...].prefix { $0 == 0x24 }.count
         }
-        return count
     }
 }

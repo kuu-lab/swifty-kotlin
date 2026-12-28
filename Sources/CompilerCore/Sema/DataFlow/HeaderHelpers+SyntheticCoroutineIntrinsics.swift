@@ -118,31 +118,35 @@ extension DataFlowSemaPhase {
         let throwableSymbol = context.throwableSymbol!
 
         if !cancellationIsSourceBacked {
-            registerSyntheticPlatformExceptionConstructors(
-                ownerSymbol: cancellationSymbol,
-                ownerType: cancellationType,
-                symbols: symbols,
-                types: types,
-                interner: interner,
-                includeMessageOverload: true,
-                throwableSymbol: throwableSymbol,
-                noArgLinkName: "__kk_cancellation_exception_new",
-                messageLinkName: "__kk_cancellation_exception_new_message",
-                messageCauseLinkName: "__kk_cancellation_exception_new_message_cause"
+            func register(_ parameters: [(name: String, type: TypeID)], link: String) {
+                registerSyntheticConstructor(
+                    ownerSymbol: cancellationSymbol,
+                    ownerType: cancellationType,
+                    parameters: parameters,
+                    externalLinkName: link,
+                    symbols: symbols,
+                    interner: interner
+                )
+            }
+            register([], link: "__kk_cancellation_exception_new")
+            register([("message", types.stringType)], link: "__kk_cancellation_exception_new_message")
+
+            let messageCauseType = types.make(.classType(ClassType(
+                classSymbol: throwableSymbol,
+                args: [],
+                nullability: .nullable
+            )))
+            register(
+                [("message", types.stringType), ("cause", messageCauseType)],
+                link: "__kk_cancellation_exception_new_message_cause"
             )
+
             let nullableThrowableType = types.make(.classType(ClassType(
                 classSymbol: throwableSymbol,
                 args: [],
                 nullability: .nullable
             )))
-            registerSyntheticConstructor(
-                ownerSymbol: cancellationSymbol,
-                ownerType: cancellationType,
-                parameters: [("cause", nullableThrowableType)],
-                externalLinkName: "__kk_cancellation_exception_new_cause",
-                symbols: symbols,
-                interner: interner
-            )
+            register([("cause", nullableThrowableType)], link: "__kk_cancellation_exception_new_cause")
         }
     }
 

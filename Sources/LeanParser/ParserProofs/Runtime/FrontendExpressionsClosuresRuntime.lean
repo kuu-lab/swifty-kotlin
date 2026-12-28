@@ -1,4 +1,5 @@
 import ParserProofs.FrontendExpressionsClosures
+import ParserProofs.Runtime.WordReader
 import ParserProofs.Runtime.FrontendOperatorsRuntime
 import ParserProofs.Runtime.TokenInput
 
@@ -398,38 +399,19 @@ structure Result where
   valid : UInt8
   functions : Array UInt64
 
-private abbrev Reader := ReaderT (Array UInt64) (StateT Nat Option)
-
-private def word : Reader Nat := do
-  let words ← read
-  let cursor ← get
-  let value ← words[cursor]?
-  set (cursor + 1)
-  return value.toNat
-
-private def index (limit : Nat) : Reader Nat := do
-  let value ← word
-  guard (value < limit)
-  return value
+open ParserProofs.Runtime.WordReader (Reader nat index counted)
 
 private def count : Reader Nat := do
-  let length ← word
+  let length ← nat
   let words ← read
   let cursor ← get
   guard (length ≤ words.size - cursor)
   return length
 
-private def indices (limit : Nat) : Reader (List Nat) := do
-  let count ← count
-  let mut values := []
-  for _ in [:count] do
-    values := (← index limit) :: values
-  return values.reverse
-
 -- Each function has a local value count followed by a length-prefixed stream of
 -- facts. Call-result facts carry the callee index only for inferred ownership.
 private def readFunction (functionCount : Nat) : Reader Function := do
-  let valueCount ← word
+  let valueCount ← nat
   let length ← count
   guard (valueCount ≤ length)
   let stop := (← get) + length
@@ -437,7 +419,7 @@ private def readFunction (functionCount : Nat) : Reader Function := do
   let mut function : Function := { copies := #[] }
   for _ in [:length] do
     if (← get) ≥ stop then break
-    match ← word with
+    match ← nat with
     | 0 => function := { function with roots := (← index valueCount) :: function.roots }
     | 1 =>
       let value ← index valueCount
@@ -461,11 +443,11 @@ private def readFunction (functionCount : Nat) : Reader Function := do
 -- function record per symbol. Each index list is prefixed by its length.
 private def readModule : Reader (List Nat) := do
   let functionCount ← count
-  let declarationOrder ← indices functionCount
+  let declarationOrder ← counted (index functionCount)
   let mut callers := Array.mkEmpty functionCount
   let mut functions := Array.mkEmpty functionCount
   for _ in [:functionCount] do
-    callers := callers.push (← indices functionCount)
+    callers := callers.push (← counted (index functionCount))
     functions := functions.push (← readFunction functionCount)
   guard ((← get) = (← read).size)
   return infer functions callers declarationOrder

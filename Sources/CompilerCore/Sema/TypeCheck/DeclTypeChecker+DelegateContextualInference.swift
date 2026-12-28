@@ -231,6 +231,13 @@ extension DeclTypeChecker {
         )
     }
 
+    private func delegateParameterIsOmittable(_ index: Int, signature: FunctionSignature) -> Bool {
+        (signature.valueParameterHasDefaultValues.indices.contains(index)
+            && signature.valueParameterHasDefaultValues[index])
+            || (signature.valueParameterIsVararg.indices.contains(index)
+                && signature.valueParameterIsVararg[index])
+    }
+
     private func inferredDelegateFactoryType(
         factory: DelegateFactoryContextCandidate,
         provideDelegate: DelegateConventionContextCandidate?,
@@ -243,10 +250,8 @@ extension DeclTypeChecker {
         ctx: TypeInferenceContext
     ) -> TypeID? {
         let sema = ctx.sema
-        let signatures = [factory.signature]
-            + [provideDelegate?.signature]
+        let signatures = [factory.signature, provideDelegate?.signature, getValue.signature, setValue?.signature]
             .compactMap { $0 }
-            + [getValue.signature] + [setValue?.signature].compactMap { $0 }
         let typeParameterSymbols = Array(Set(signatures.flatMap(\.typeParameterSymbols)))
             .sorted { $0.rawValue < $1.rawValue }
         let typeVarBySymbol = Dictionary(uniqueKeysWithValues: typeParameterSymbols.enumerated().map {
@@ -291,11 +296,7 @@ extension DeclTypeChecker {
                 ))
             }
             for index in argumentTypes.count ..< signature.parameterTypes.count {
-                let hasDefault = signature.valueParameterHasDefaultValues.indices.contains(index)
-                    && signature.valueParameterHasDefaultValues[index]
-                let isVararg = signature.valueParameterIsVararg.indices.contains(index)
-                    && signature.valueParameterIsVararg[index]
-                guard hasDefault || isVararg else { return false }
+                guard delegateParameterIsOmittable(index, signature: signature) else { return false }
             }
             return true
         }
@@ -322,11 +323,7 @@ extension DeclTypeChecker {
             }
         }
         for index in factoryArguments.count ..< factory.signature.parameterTypes.count {
-            let hasDefault = factory.signature.valueParameterHasDefaultValues.indices.contains(index)
-                && factory.signature.valueParameterHasDefaultValues[index]
-            let isVararg = factory.signature.valueParameterIsVararg.indices.contains(index)
-                && factory.signature.valueParameterIsVararg[index]
-            guard hasDefault || isVararg else { return nil }
+            guard delegateParameterIsOmittable(index, signature: factory.signature) else { return nil }
         }
 
         if let provideDelegate {
@@ -595,10 +592,7 @@ extension DeclTypeChecker {
                       argumentCount <= signature.parameterTypes.count
                 else { return false }
                 return (argumentCount ..< signature.parameterTypes.count).allSatisfy { index in
-                    (signature.valueParameterHasDefaultValues.indices.contains(index)
-                        && signature.valueParameterHasDefaultValues[index])
-                        || (signature.valueParameterIsVararg.indices.contains(index)
-                            && signature.valueParameterIsVararg[index])
+                    delegateParameterIsOmittable(index, signature: signature)
                 }
             })
             let factories = symbols.compactMap { symbol -> DelegateFactoryContextCandidate? in

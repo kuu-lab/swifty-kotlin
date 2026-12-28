@@ -409,6 +409,12 @@ private def path (value : String) : Array UInt64 :=
 #guard !(run ⟨#[0, 0, 0]⟩).valid
 #guard !(run ⟨#[1, 1, 1, 256, 0, 0, 0, 0, 0]⟩).valid
 
+#guard !(run ⟨#[18446744073709551615]⟩).valid
+#guard !(run ⟨#[1, 18446744073709551615]⟩).valid
+#guard !(run ⟨#[1, 1, 18446744073709551615]⟩).valid
+#guard !(run ⟨#[0, 1, 18446744073709551615]⟩).valid
+#guard !(run ⟨#[1, 0, 0, 0, 0, 18446744073709551615]⟩).valid
+#guard !(run ⟨#[1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 18446744073709551615]⟩).valid
 end ParserProofs.Tests.RuntimeObjectDiscoveryWordPlan
 
 end

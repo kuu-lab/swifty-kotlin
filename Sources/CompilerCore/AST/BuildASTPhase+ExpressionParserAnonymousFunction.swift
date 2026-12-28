@@ -42,9 +42,7 @@ extension BuildASTPhase.ExpressionParser {
             words.append(anonymousFunctionTokenWord(tokens[cursor]))
             cursor = tokens.index(after: cursor)
         }
-        var input = [UInt64(UInt64(words.count))]
-        input.append(contentsOf: words)
-        return requireLeanResult(LeanParser.anonymousFunctionStart(input))
+        return requireLeanResult(LeanParser.anonymousFunctionStart(words: words))
     }
 
     func contextParameterAnonymousFunctionOffset() -> Int? {
@@ -118,7 +116,7 @@ extension BuildASTPhase.ExpressionParser {
                 range: tokens[functionStartIndex + 1].range
             )
         }
-        skipBalancedParenthesisIfNeeded()
+        skipBalanced(open: .lParen, close: .rParen)
 
         if matches(.symbol(.colon)) {
             _ = consume()
@@ -169,7 +167,7 @@ extension BuildASTPhase.ExpressionParser {
             }
             expressionBody = body
         } else if matches(.symbol(.lBrace)) {
-            skipBalancedBraceIfNeeded()
+            skipBalanced(open: .lBrace, close: .rBrace)
             expressionBody = nil
         } else {
             expressionBody = nil
@@ -220,22 +218,4 @@ extension BuildASTPhase.ExpressionParser {
         }
     }
 
-    private func skipBalancedBraceIfNeeded() {
-        guard matches(.symbol(.lBrace)) else {
-            return
-        }
-        _ = consume()
-        var depth = 1
-        while let token = current(), depth > 0 {
-            _ = consume()
-            switch token.kind {
-            case .symbol(.lBrace):
-                depth += 1
-            case .symbol(.rBrace):
-                depth -= 1
-            default:
-                continue
-            }
-        }
-    }
 }

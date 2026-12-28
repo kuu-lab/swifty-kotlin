@@ -6,16 +6,9 @@ extension CallTypeChecker {
             return false
         }
 
-        var pendingOwners = ctx.sema.symbols.directSupertypes(for: enclosingClass)
-        var visited: Set<SymbolID> = []
-        while let owner = pendingOwners.popLast() {
-            guard visited.insert(owner).inserted else { continue }
-            if owner == declaringOwner {
-                return true
-            }
-            pendingOwners.append(contentsOf: ctx.sema.symbols.directSupertypes(for: owner))
-        }
-        return false
+        return hasInheritedClassifierOwner(
+            declaringOwner, from: enclosingClass, initiallyVisited: [], symbols: ctx.sema.symbols
+        )
     }
 
     func outerScopeClassifiers(
@@ -226,12 +219,23 @@ extension CallTypeChecker {
               let enclosingClass = ctx.enclosingClassSymbol
         else { return false }
 
+        return hasInheritedClassifierOwner(
+            owner, from: enclosingClass, initiallyVisited: [enclosingClass], symbols: symbols
+        )
+    }
+
+    private func hasInheritedClassifierOwner(
+        _ declaringOwner: SymbolID,
+        from enclosingClass: SymbolID,
+        initiallyVisited: Set<SymbolID>,
+        symbols: SymbolTable
+    ) -> Bool {
         var pendingOwners = symbols.directSupertypes(for: enclosingClass)
-        var visited: Set<SymbolID> = [enclosingClass]
-        while let current = pendingOwners.popLast() {
-            guard visited.insert(current).inserted else { continue }
-            if current == owner { return true }
-            pendingOwners.append(contentsOf: symbols.directSupertypes(for: current))
+        var visited = initiallyVisited
+        while let owner = pendingOwners.popLast() {
+            guard visited.insert(owner).inserted else { continue }
+            if owner == declaringOwner { return true }
+            pendingOwners.append(contentsOf: symbols.directSupertypes(for: owner))
         }
         return false
     }

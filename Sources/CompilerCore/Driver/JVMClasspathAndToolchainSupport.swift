@@ -248,6 +248,7 @@ extension JVMClasspathIndex {
                 path: "<kswiftk-jvm>/platform/" + name + ".kt",
                 contents: Data(source.utf8), origin: .residualStdlib
             )
+            context.jvmJDKPlatformDeclarationFiles.insert(file)
             classes[name] = info
             sourceClasses[file] = info
         }
@@ -431,35 +432,21 @@ extension JVMClasspathIndex {
         // Kotlin-origin classfile metadata identifies the reified ABI contract,
         // consistently with the classfile access planner.
         classes[method.owner]?.hasKotlinMetadata == true
-            && method.owner == "androidx/work/OneTimeWorkRequestKt"
-            && method.isStatic && method.name == "OneTimeWorkRequestBuilder"
-            && method.descriptor == "()Landroidx/work/OneTimeWorkRequest$Builder;"
+            && Self.matchesClasspathCapabilityMethod(method, probe: WorkManagerJVMCapabilities.reifiedMethod)
     }
 
     var oneTimeWorkRequestConstructor: JVMForeignMethod? {
-        guard classes["androidx/work/OneTimeWorkRequestKt"]?.methods.contains(where: isReifiedWorkBuilder) == true,
-              let builder = classes["androidx/work/OneTimeWorkRequest$Builder"] else { return nil }
+        guard WorkManagerJVMCapabilities.reifiedBuilder.isAvailable(using: matchesClasspathCapabilityProbe),
+              let builder = classes[WorkManagerJVMCapabilities.builderName] else { return nil }
         return builder.methods.first {
             $0.isConstructor && !$0.isProtected && $0.descriptor == "(Ljava/lang/Class;)V"
         }
-    }
-
-    func injectOneTimeWorkRequestBuilder(into ctx: CompilationContext) {
-        guard oneTimeWorkRequestConstructor != nil else { return }
-        let source = """
-        package androidx.work
-        inline fun <reified W : androidx.work.ListenableWorker> OneTimeWorkRequestBuilder(): androidx.work.OneTimeWorkRequest.Builder = null!!
-        """
-        oneTimeWorkRequestBuilderFile = ctx.sourceManager.addFile(
-            path: "<kswiftk-jvm-import>/workmanager-builder.kt",
-            contents: Data(source.utf8), origin: .residualStdlib
-        )
     }
 }
 
 extension JVMFunctionBuilder {
     func importedOneTimeWorkRequestBuilder(_ binding: CallBinding, id: ExprID) throws -> JVMIntrinsicResult? {
-        guard let imports = context.jvmImports, let file = imports.oneTimeWorkRequestBuilderFile,
+        guard let imports = context.jvmImports, let file = imports.pluginFile(for: WorkManagerPlugin.syntheticFileKey),
               program.sema.symbols.symbol(binding.chosenCallee)?.declSite?.start.file == file,
               let constructor = imports.oneTimeWorkRequestConstructor else { return nil }
         guard let type = binding.substitutedTypeArguments.first.map({ program.specialized($0) }),

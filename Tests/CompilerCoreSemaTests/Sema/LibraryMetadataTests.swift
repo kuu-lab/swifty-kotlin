@@ -7,6 +7,63 @@ import Testing
 @Suite
 struct LibraryMetadataSignatureParsingTests {
 
+    @Test func importedNestedCallableParametersAndCallsInPlaceMasks() throws {
+        let cases: [([InvocationKind?], [(Int, InvocationKind)])] = [
+            ([.exactlyOnce, nil, .atLeastOnce], [(0, .exactlyOnce)]),
+            ([nil, .atMostOnce], [(1, .atMostOnce)]),
+            ([.unknown], [(0, .unknown)]),
+            ([], []),
+        ]
+        for (mask, expected) in cases {
+            let interner = StringInterner()
+            let symbols = SymbolTable()
+            let types = TypeSystem()
+            types.symbolTable = symbols
+            let diagnostics = DiagnosticEngine()
+            let name = interner.intern("probe")
+            let fqName = [interner.intern("fixture"), name]
+            let owner = symbols.define(
+                kind: .function, name: name, fqName: fqName,
+                declSite: nil, visibility: .public
+            )
+            let record = DataFlowSemaPhase.ImportedLibrarySymbolRecord(
+                kind: .function, fqName: fqName, arity: 2,
+                valueParameterCallsInPlaceKinds: mask,
+                typeSignature: "F2<C1<T3>,RT1,F1<C1<T4>,RT1,T2,T0>,F0<T3>,T5>"
+            )
+            let signature = DataFlowSemaPhase().importedFunctionSignature(
+                record: record, ownerSymbol: owner, symbols: symbols, types: types,
+                diagnostics: diagnostics, interner: interner, metadataPath: "fixture"
+            )
+            #expect(diagnostics.diagnostics.isEmpty)
+            #expect(signature.contextReceiverTypes.count == 1)
+            #expect(signature.receiverType != nil)
+            #expect(signature.parameterTypes.count == 2)
+            let first = try #require(signature.parameterTypes.first)
+            guard case let .functionType(nested) = types.kind(of: first),
+                  case let .typeParam(t0) = types.kind(of: nested.returnType) else {
+                Issue.record("Expected nested function with T0 return type")
+                return
+            }
+            #expect(nested.contextReceivers.count == 1)
+            #expect(nested.receiver != nil)
+            #expect(signature.typeParameterSymbols.map(\.rawValue) == (0 ..< 6).map {
+                t0.symbol.rawValue - Int32($0)
+            })
+            #expect(signature.valueParameterSymbols.count == 2)
+            let effects = symbols.contractCallsInPlaceEffects(for: owner)
+            #expect(effects.count == expected.count)
+            for (effect, row) in zip(effects, expected) {
+                guard signature.valueParameterSymbols.indices.contains(row.0) else {
+                    Issue.record("Missing imported value parameter at index \(row.0)")
+                    continue
+                }
+                #expect(effect.parameterSymbol == signature.valueParameterSymbols[row.0])
+                #expect(effect.kind == row.1)
+            }
+        }
+    }
+
     @Test func memberExtensionImportPreservesOwnerAndDefaultStubReceivers() throws {
         let fm = FileManager.default
         let libDir = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".kklib")
@@ -106,6 +163,51 @@ struct LibraryMetadataSignatureParsingTests {
             #expect(symbols.functionSignature(for: symbol)?.valueParameterAllowsNonLocalReturn == expectedPermissions)
             #expect(symbols.functionSignature(for: symbol)?.hasExplicitInlineParameterMetadata == explicit)
             #expect(!diagnostics.hasError)
+        }
+    }
+
+    @Test func testTypeParameterSignatureRejectsUnrepresentableIndices() throws {
+        let phase = DataFlowSemaPhase()
+        let symbols = SymbolTable()
+        let types = TypeSystem()
+        let interner = StringInterner()
+        let owner = ["metadata", "Owner"].map(interner.intern)
+
+        let valid: [(String, Int32)] = [
+            ("T0", -1_000_000),
+            ("T1", -1_000_001),
+            ("T2146483647", Int32.min + 1),
+            ("T2146483648", Int32.min),
+        ]
+        for (token, expected) in valid {
+            let diagnostics = DiagnosticEngine()
+            let parsed = try #require(phase.decodeImportedTypeSignature(
+                token: token, symbols: symbols, types: types, interner: interner,
+                diagnostics: diagnostics, metadataPath: "type-parameters.meta", ownerFQName: owner
+            ))
+            if case let .typeParam(parameter) = types.kind(of: parsed) {
+                #expect(parameter.symbol.rawValue == expected)
+                #expect(parameter.nullability == .nonNull)
+            } else {
+                Issue.record("Expected type parameter for \(token)")
+            }
+            #expect(diagnostics.diagnostics.isEmpty)
+        }
+
+        for token in ["T2146483649", "T2147483647", "T2147483648", "T4294967296", "T9223372036854775808"] {
+            let diagnostics = DiagnosticEngine()
+            let typeCount = types.internedTypeCount
+            let parsed = phase.decodeImportedTypeSignature(
+                token: token, symbols: symbols, types: types, interner: interner,
+                diagnostics: diagnostics, metadataPath: "type-parameters.meta", ownerFQName: owner
+            )
+            #expect(parsed == nil)
+            #expect(types.internedTypeCount == typeCount)
+            #expect(diagnostics.diagnostics.count == 1)
+            let warning = try #require(diagnostics.diagnostics.first)
+            #expect(warning.code == "KSWIFTK-LIB-0003")
+            #expect(warning.severity == .warning)
+            #expect(warning.message == "Malformed type signature in metadata at type-parameters.meta: \(token) (metadata.Owner)")
         }
     }
 
@@ -265,6 +367,64 @@ struct LibraryMetadataSignatureParsingTests {
                 .compactMap { symbols.symbol($0) }
                 .first { symbol in symbol.kind == .property }
             #expect(xSymbol != nil, "Property 'x' should be imported")
+        }
+    }
+
+    @Test func testMetadataPrefixProbesPreservePartialAndCompleteTokens() throws {
+        let phase = DataFlowSemaPhase()
+        let symbols = SymbolTable()
+        let types = TypeSystem()
+        let interner = StringInterner()
+        let owner = ["prefix", "Owner"].map(interner.intern)
+
+        let primitives: [(String, TypeID)] = [
+            ("F", types.floatType), ("S", types.shortType), ("U", types.unitType),
+            ("UB", types.ubyteType), ("US", types.ushortType),
+            ("UI", types.uintType), ("UJ", types.ulongType),
+            ("Q<UI>", types.makeNullable(types.uintType)),
+            ("P<S>", types.withNullability(.platformType, for: types.shortType)),
+        ]
+        for (token, expected) in primitives {
+            let diagnostics = DiagnosticEngine()
+            let parsed = phase.decodeImportedTypeSignature(
+                token: token, symbols: symbols, types: types, interner: interner,
+                diagnostics: diagnostics, metadataPath: "prefix.meta", ownerFQName: owner
+            )
+            #expect(parsed == expected)
+            #expect(diagnostics.diagnostics.isEmpty)
+        }
+
+        for (prefix, suspend, reference) in [
+            ("F", false, false), ("SF", true, false),
+            ("KF", false, true), ("KSF", true, true),
+        ] {
+            let diagnostics = DiagnosticEngine()
+            let parsed = try #require(phase.decodeImportedTypeSignature(
+                token: "\(prefix)0<UI>", symbols: symbols, types: types, interner: interner,
+                diagnostics: diagnostics, metadataPath: "prefix.meta", ownerFQName: owner
+            ))
+            if case let .functionType(function) = types.kind(of: parsed) {
+                #expect(function.isSuspend == suspend)
+                #expect(function.isCallableReference == reference)
+                #expect(function.params.isEmpty)
+                #expect(function.returnType == types.uintType)
+            } else {
+                Issue.record("Expected function type for \(prefix)")
+            }
+            #expect(diagnostics.diagnostics.isEmpty)
+        }
+
+        for token in [
+            "Q", "Q<", "P", "P<", "K", "KS", "KSF", "KF", "SF", "KC", "KC<",
+            "X", "X<", "UX", "KSF0<UI", "U\u{301}B",
+        ] {
+            let diagnostics = DiagnosticEngine()
+            let parsed = phase.decodeImportedTypeSignature(
+                token: token, symbols: symbols, types: types, interner: interner,
+                diagnostics: diagnostics, metadataPath: "prefix.meta", ownerFQName: owner
+            )
+            #expect(parsed == nil)
+            #expect(diagnostics.diagnostics.map(\.code) == ["KSWIFTK-LIB-0003"])
         }
     }
 

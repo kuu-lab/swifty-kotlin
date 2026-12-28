@@ -1,4 +1,5 @@
 import Foundation
+import CompilerProcessSupport
 
 public struct JvmPluginOption: Codable, Sendable {
     public let name: String
@@ -192,29 +193,26 @@ public final class JvmPluginHostClient: @unchecked Sendable {
     private init() {}
 
     public func findJavaExecutable() -> String? {
-        if let javaHome = ProcessInfo.processInfo.environment["JAVA_HOME"] {
+        let environment = ProcessInfo.processInfo.environment
+        return findJavaExecutable(
+            javaHome: environment["JAVA_HOME"], pathEnvironment: environment["PATH"] ?? "",
+            commonPaths: ["/opt/homebrew/bin/java", "/usr/bin/java", "/usr/local/bin/java"]
+        )
+    }
+
+    func findJavaExecutable(javaHome: String?, pathEnvironment: String, commonPaths: [String]) -> String? {
+        if let javaHome, javaHome.hasPrefix("/") {
             let candidate = (javaHome as NSString).appendingPathComponent("bin/java")
-            if FileManager.default.isExecutableFile(atPath: candidate) {
-                return candidate
-            }
+            if let trusted = CommandRunner.trustedExecutablePath(candidate) { return trusted }
         }
-        let commonPaths = [
-            "/opt/homebrew/bin/java",
-            "/usr/bin/java",
-            "/usr/local/bin/java",
-        ]
-        for p in commonPaths {
-            if FileManager.default.isExecutableFile(atPath: p) {
-                return p
-            }
+        for candidate in commonPaths {
+            if let trusted = CommandRunner.trustedExecutablePath(candidate) { return trusted }
         }
-        if let pathEnv = ProcessInfo.processInfo.environment["PATH"] {
-            for dir in pathEnv.split(separator: ":") {
-                let candidate = (String(dir) as NSString).appendingPathComponent("java")
-                if FileManager.default.isExecutableFile(atPath: candidate) {
-                    return candidate
-                }
-            }
+        for directory in pathEnvironment.split(separator: ":", omittingEmptySubsequences: false) {
+            let path = String(directory)
+            guard path.hasPrefix("/") else { continue }
+            let candidate = (path as NSString).appendingPathComponent("java")
+            if let trusted = CommandRunner.trustedExecutablePath(candidate) { return trusted }
         }
         return nil
     }
@@ -244,12 +242,10 @@ public final class JvmPluginHostClient: @unchecked Sendable {
 
     func findJvmPluginHostSource(overridePath: String?) -> String? {
         if let overridePath, !overridePath.isEmpty {
-            guard overridePath.hasPrefix("/") else { return nil }
-            let resolved = URL(fileURLWithPath: overridePath).resolvingSymlinksInPath()
-            guard (try? resolved.resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true else {
-                return nil
-            }
-            return overridePath
+            guard let resolved = TrustedFileSystem.trustedLoadableFile(overridePath),
+                  (try? URL(fileURLWithPath: resolved).resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true
+            else { return nil }
+            return resolved
         }
 
         return Bundle.module.url(forResource: "JvmPluginHost", withExtension: "java")?.path
@@ -264,32 +260,10 @@ public final class JvmPluginHostClient: @unchecked Sendable {
         }
         let compilerJar = findKotlinCompilerJar() ?? "-"
 
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: javaBin)
-        process.arguments = [
-            hostSource,
-            "inspect",
-            pluginJarPath,
-            compilerJar,
-        ]
-
-        let stdoutPipe = Pipe()
-        let stderrPipe = Pipe()
-        process.standardOutput = stdoutPipe
-        process.standardError = stderrPipe
-
-        try process.run()
-        process.waitUntilExit()
-
-        let data = stdoutPipe.fileHandleForReading.readDataToEndOfFile()
-        guard process.terminationStatus == 0 else {
-            let errData = stderrPipe.fileHandleForReading.readDataToEndOfFile()
-            let errMsg = String(data: errData, encoding: .utf8) ?? "unknown error"
-            throw JvmPluginError.executionFailed(exitCode: process.terminationStatus, message: errMsg)
-        }
-
-        let decoder = JSONDecoder()
-        return try decoder.decode(JvmPluginInspectionResult.self, from: data)
+        let data = try runPluginHost(
+            javaBin: javaBin, arguments: [hostSource, "inspect", pluginJarPath, compilerJar]
+        )
+        return try JSONDecoder().decode(JvmPluginInspectionResult.self, from: data)
     }
 
     public func transformSema(
@@ -312,33 +286,32 @@ public final class JvmPluginHostClient: @unchecked Sendable {
             throw JvmPluginError.executionFailed(exitCode: 1, message: "Failed to encode request payload")
         }
 
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: javaBin)
-        process.arguments = [
-            hostSource,
-            "transformSema",
-            pluginJarPath,
-            compilerJar,
-            payloadJson,
-        ]
+        let data = try runPluginHost(
+            javaBin: javaBin, arguments: [hostSource, "transformSema", pluginJarPath, compilerJar, payloadJson]
+        )
+        return try JSONDecoder().decode(JvmSemaTransformPlan.self, from: data)
+    }
 
-        let stdoutPipe = Pipe()
-        let stderrPipe = Pipe()
-        process.standardOutput = stdoutPipe
-        process.standardError = stderrPipe
-
-        try process.run()
-        process.waitUntilExit()
-
-        let data = stdoutPipe.fileHandleForReading.readDataToEndOfFile()
-        guard process.terminationStatus == 0 else {
-            let errData = stderrPipe.fileHandleForReading.readDataToEndOfFile()
-            let errMsg = String(data: errData, encoding: .utf8) ?? "unknown error"
-            throw JvmPluginError.executionFailed(exitCode: process.terminationStatus, message: errMsg)
+    private func runPluginHost(javaBin: String, arguments: [String]) throws -> Data {
+        do {
+            let result = try CommandRunner.run(
+                executable: javaBin, arguments: arguments, timeout: 120,
+                maximumOutputBytesPerStream: 16 * 1024 * 1024
+            )
+            guard let data = result.stdoutBytes else {
+                throw JvmPluginError.executionFailed(exitCode: -1, message: "Missing JVM plugin host output")
+            }
+            return data
+        } catch let CommandRunnerError.nonZeroExit(result) {
+            let message = result.stderrBytes.flatMap { String(data: $0, encoding: .utf8) } ?? "unknown error"
+            throw JvmPluginError.executionFailed(exitCode: result.exitCode, message: message)
+        } catch CommandRunnerError.timedOut {
+            throw JvmPluginError.executionFailed(exitCode: -1, message: "JVM plugin host timed out")
+        } catch CommandRunnerBoundedOutputError.limitExceeded {
+            throw JvmPluginError.executionFailed(exitCode: -1, message: "JVM plugin host output exceeds 16 MiB per stream")
+        } catch is CommandRunnerBoundedOutputError {
+            throw JvmPluginError.executionFailed(exitCode: -1, message: "Cannot capture JVM plugin host output")
         }
-
-        let decoder = JSONDecoder()
-        return try decoder.decode(JvmSemaTransformPlan.self, from: data)
     }
 }
 
@@ -352,11 +325,19 @@ final class JvmCompilerPlugin: CompilerPlugin, @unchecked Sendable {
     let jarPath: String
     let descriptor: JvmPluginInspectionResult
     let planBox = JvmPluginPlanBox()
+    typealias Transform = @Sendable (String, [String: [String]], [JvmSemaClassPayload]) throws -> JvmSemaTransformPlan
+    private let transform: Transform
 
-    init(jarPath: String, descriptor: JvmPluginInspectionResult) {
+    init(
+        jarPath: String, descriptor: JvmPluginInspectionResult, fallbackIDPath: String? = nil,
+        transform: @escaping Transform = {
+            try JvmPluginHostClient.shared.transformSema(pluginJarPath: $0, options: $1, classes: $2)
+        }
+    ) {
         self.jarPath = jarPath
         self.descriptor = descriptor
-        self.id = descriptor.pluginId.isEmpty ? (jarPath as NSString).lastPathComponent : descriptor.pluginId
+        self.transform = transform
+        self.id = descriptor.pluginId.isEmpty ? ((fallbackIDPath ?? jarPath) as NSString).lastPathComponent : descriptor.pluginId
     }
 
     func applySemaTransform(_ context: CompilerPluginSemaContext) {
@@ -450,11 +431,7 @@ final class JvmCompilerPlugin: CompilerPlugin, @unchecked Sendable {
         }
 
         let optionsMap = context.pluginConfig.values[id] ?? [:]
-        let plan = (try? JvmPluginHostClient.shared.transformSema(
-            pluginJarPath: jarPath,
-            options: optionsMap,
-            classes: classPayloads
-        )) ?? JvmSemaTransformPlan()
+        let plan = (try? transform(jarPath, optionsMap, classPayloads)) ?? JvmSemaTransformPlan()
 
         planBox.plan = plan
         return plan

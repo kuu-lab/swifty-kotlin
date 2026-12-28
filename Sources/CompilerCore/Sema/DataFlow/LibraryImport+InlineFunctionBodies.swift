@@ -75,10 +75,10 @@ extension DataFlowSemaPhase {
             return
         }
 
-        guard let inlinePath = resolvedImportedInlineKIRPath(
+        guard let inlinePath = resolvedImportedInlineKIRLocation(
             binding,
             diagnostics: diagnostics
-        ) else {
+        )?.path else {
             return
         }
         importedInlineFunctions.register(
@@ -102,25 +102,9 @@ extension DataFlowSemaPhase {
         resolver: ImportedSymbolResolver
     ) -> KIRFunction? {
         let record = binding.record
-        guard let inlineDir = binding.inlineKIRDir else { return nil }
-
-        let fileName = MetadataEncoder.inlineKIRFileName(for: record.mangledName)
-        let inlineDirURL = URL(fileURLWithPath: inlineDir).resolvingSymlinksInPath().standardizedFileURL
-        let inlinePathURL = inlineDirURL
-            .appendingPathComponent(fileName)
-            .resolvingSymlinksInPath()
-            .standardizedFileURL
-        let inlinePath = inlinePathURL.path
-        let inlineDirResolved = inlineDirURL.path
-        guard inlinePath.hasPrefix(inlineDirResolved.hasSuffix("/") ? inlineDirResolved : inlineDirResolved + "/") else {
-            diagnostics.error(
-                "KSWIFTK-LIB-0019",
-                "Inline KIR path for '\(record.mangledName)' escapes inline directory",
-                range: nil
-            )
-            return nil
-        }
-        guard CompilerFileSystem.isRegularFile(at: inlinePathURL) else {
+        guard let inlineLocation = resolvedImportedInlineKIRLocation(binding, diagnostics: diagnostics) else { return nil }
+        let inlinePath = inlineLocation.path
+        guard CompilerFileSystem.isRegularFile(at: inlineLocation.url) else {
             diagnostics.error(
                 "KSWIFTK-LIB-0019",
                 "Inline KIR path for '\(record.mangledName)' is missing or is not a regular file",
@@ -557,7 +541,7 @@ extension DataFlowSemaPhase {
         let record = binding.record
         guard record.isInline,
               !record.mangledName.isEmpty,
-              let inlinePath = resolvedImportedInlineKIRPath(binding, diagnostics: diagnostics)
+              let inlinePath = resolvedImportedInlineKIRLocation(binding, diagnostics: diagnostics)?.path
         else {
             return nil
         }
@@ -593,10 +577,10 @@ extension DataFlowSemaPhase {
         )
     }
 
-    private func resolvedImportedInlineKIRPath(
+    private func resolvedImportedInlineKIRLocation(
         _ binding: ImportedLibraryBinding,
         diagnostics: DiagnosticEngine
-    ) -> String? {
+    ) -> (url: URL, path: String)? {
         let record = binding.record
         guard let inlineDir = binding.inlineKIRDir else { return nil }
         let fileName = MetadataEncoder.inlineKIRFileName(for: record.mangledName)
@@ -615,6 +599,6 @@ extension DataFlowSemaPhase {
             )
             return nil
         }
-        return inlinePath
+        return (inlinePathURL, inlinePath)
     }
 }

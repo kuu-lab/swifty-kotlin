@@ -1,5 +1,8 @@
 import Dispatch
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 @testable import Runtime
 import Testing
 
@@ -390,6 +393,65 @@ with ThreadedTCPServer(("127.0.0.1", 0), Handler) as httpd:
         #expect(stringValue(kk_http_response_body(defaultResponseRaw)) == "GET:")
     }
 
+    @Test func redirectDelegateRejectsDowngradesAndNonHTTPSchemes() throws {
+        let session = URLSession(configuration: .ephemeral)
+        defer { session.invalidateAndCancel() }
+
+        // Invoke the delegate directly with synthetic HTTP responses. No task
+        // is resumed, so even HTTPS and non-HTTP destinations need no network.
+        let cases: [(original: String, response: String, target: String, follow: Bool, trusted: Bool, allowed: Bool)] = [
+            ("https", "https", "http", true, false, false),
+            ("https", "https", "http", true, true, false),
+            ("http", "https", "http", true, false, false),
+            ("https", "https", "https", true, false, true),
+            ("https", "https", "HTTPS", true, true, true),
+            ("http", "http", "http", true, false, true),
+            ("http", "http", "https", true, false, true),
+            ("http", "http", "file", true, false, false),
+            ("https", "https", "ftp", true, true, false),
+            ("https", "https", "https", false, false, false),
+        ]
+        for status in [301, 302] {
+            for entry in cases {
+                let original = try #require(URL(string: "\(entry.original)://origin.example/start"))
+                let responseURL = try #require(URL(string: "\(entry.response)://origin.example/hop"))
+                let target = try #require(URL(string: "\(entry.target)://target.example/next"))
+                let delegate = RuntimeHTTPSessionDelegate(
+                    followRedirects: entry.follow,
+                    trustedRedirectOrigins: entry.trusted ? [
+                        "\(entry.target.lowercased())://target.example:\(entry.target.lowercased() == "https" ? 443 : 80)",
+                    ] : [],
+                    maxResponseBodyBytes: 1024,
+                    captureBytes: true
+                )
+                let task = session.dataTask(with: original)
+                let response = try #require(HTTPURLResponse(
+                    url: responseURL, statusCode: status, httpVersion: "HTTP/1.1",
+                    headerFields: ["Location": target.absoluteString]
+                ))
+                var request = URLRequest(url: target)
+                request.setValue("text/plain", forHTTPHeaderField: "Accept")
+                request.setValue("secret", forHTTPHeaderField: "Authorization")
+                var calls = 0
+                var redirected: URLRequest?
+                delegate.urlSession(
+                    session, task: task, willPerformHTTPRedirection: response, newRequest: request
+                ) {
+                    calls += 1
+                    redirected = $0
+                }
+                #expect(calls == 1)
+                #expect((redirected != nil) == entry.allowed)
+                if let redirected {
+                    #expect(redirected.url == target)
+                    #expect(redirected.value(forHTTPHeaderField: "Accept") == "text/plain")
+                    #expect(redirected.value(forHTTPHeaderField: "Authorization") == (entry.trusted ? "secret" : nil))
+                }
+                task.cancel()
+            }
+        }
+    }
+
     @Test func crossOriginRedirectDropsCallerSuppliedHeaders() throws {
         let redirectServer = try HTTPTestServer()
         defer { redirectServer.stop() }
@@ -499,6 +561,56 @@ with ThreadedTCPServer(("127.0.0.1", 0), Handler) as httpd:
         let requestRaw = kk_http_request_builder_build(builderRaw, &thrown)
         #expect(requestRaw == 0)
         #expect(thrown != 0)
+    }
+
+    @Test func httpRequestBuildRejectsInvalidHeaders() {
+        var thrown = 0
+        let uri = runtimeNetworkURI(from: runtimeString("http://127.0.0.1:1/"), &thrown)
+        #expect(thrown == 0)
+
+        let invalid: [(String, String)] = [
+            ("", "value"), ("Bad Name", "value"), ("Bad:Name", "value"),
+            ("Bad\rName", "value"), ("Bad\nName", "value"), ("Bad\0Name", "value"),
+            ("Bad\tName", "value"), ("名前", "value"),
+            ("X-Test", "bad\rvalue"), ("X-Test", "bad\nvalue"), ("X-Test", "bad\0value"),
+            ("X-Test", "bad\u{01}value"), ("X-Test", "bad\u{7F}value"),
+        ]
+        for (name, value) in invalid {
+            let builder = kk_http_request_newBuilder_uri(uri)
+            #expect(kk_http_request_builder_header(builder, runtimeString(name), runtimeString(value)) == builder)
+            #expect(kk_http_request_builder_build(builder, &thrown) == 0)
+            #expect(runtimeThrowableBox(from: thrown)?.exceptionFQName == "kotlin.IllegalArgumentException")
+        }
+
+        let builder = kk_http_request_newBuilder_uri(uri)
+        for (name, value) in [("X-Test", ""), ("!#$%&'*+-.^_`|~", "a\tb"), ("X-Text", "日本語")] {
+            _ = kk_http_request_builder_header(builder, runtimeString(name), runtimeString(value))
+        }
+        #expect(kk_http_request_builder_build(builder, &thrown) != 0)
+        #expect(thrown == 0)
+    }
+
+    @Test func httpClientRejectsInvalidBearerAndAcceptsReplacement() throws {
+        let server = try HTTPTestServer()
+        defer { server.stop() }
+        var thrown = 0
+        let uri = runtimeNetworkURI(from: runtimeString("http://127.0.0.1:\(server.port)/headers"), &thrown)
+        #expect(thrown == 0)
+        let request = kk_http_request_builder_build(kk_http_request_newBuilder_uri(uri), &thrown)
+        #expect(thrown == 0)
+        let client = kk_http_client_newHttpClient()
+        let handler = kk_http_body_handlers_ofString(0)
+
+        for token in ["bad\rvalue", "bad\nvalue", "bad\0value", "bad\u{7F}value"] {
+            #expect(kk_http_client_setBearerToken(client, runtimeString(token)) == 0)
+            #expect(kk_http_client_send(client, request, handler, &thrown) == 0)
+            #expect(runtimeThrowableBox(from: thrown)?.exceptionFQName == "kotlin.IllegalArgumentException")
+        }
+        _ = kk_http_client_setBearerToken(client, runtimeString("replacement-token"))
+        let response = kk_http_client_send(client, request, handler, &thrown)
+        #expect(thrown == 0)
+        try #require(response != 0)
+        #expect(echoedHeader(stringValue(kk_http_response_body(response)), name: "authorization") == "Bearer replacement-token")
     }
 
     @Test func httpClientAcceptsExactLimitResponse() throws {

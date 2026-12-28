@@ -4,6 +4,25 @@ import Testing
 
 @Suite
 struct BlockCommentScanLeanTests {
+    @Test
+    func typedBlockCommentScanRetainsBytePayloadAndConsumedLength() throws {
+        let cases: [(String, Bool, Int)] = [
+            ("x*/rest", true, 3), ("a/*b*/c*/tail", true, 9),
+            ("/*/x*/", false, 6), ("*/*/more", true, 2),
+            ("never closed", false, 12), ("", false, 0),
+            ("/*/*/*a*/*/*/z*/end", true, 16), ("*//**/", true, 2),
+            ("a*b/c*/", true, 7),
+        ]
+        for (source, terminated, consumed) in cases {
+            let outcome = try #require(LeanParser.blockCommentScan(bytes: Array(source.utf8)))
+            #expect(outcome.terminated == terminated)
+            #expect(outcome.consumed == consumed)
+        }
+        let highBytes = try #require(LeanParser.blockCommentScan(bytes: [0xff, 0, 42, 47]))
+        #expect(highBytes.terminated)
+        #expect(highBytes.consumed == 4)
+    }
+
     private let file = FileID(rawValue: 16)
     private let interner = StringInterner()
 
@@ -42,6 +61,29 @@ struct BlockCommentScanLeanTests {
         let (tokens, diagnostics) = lex("x /* never closed")
         #expect(diagnostics.diagnostics.contains { $0.code == "KSWIFTK-LEX-0002" })
         #expect(tokens.contains { $0.kind == .identifier(interner.intern("x")) })
+    }
+
+    @Test
+    func unfinishedCommentKeepsPreviouslyConsumedTriviaAndCursor() {
+        let complete = KotlinLexer(
+            file: file, source: Data("  /* ok */\tx".utf8),
+            interner: interner, diagnostics: DiagnosticEngine()
+        )
+        let preceding: [TriviaPiece] = [.spaces(2), .blockComment("/* ok */"), .tabs(1)]
+        #expect(complete.consumeTrivia() == preceding)
+        #expect(complete.offset == 11)
+        #expect(complete.diagnostics.diagnostics.isEmpty)
+
+        let source = "  /* ok */\t/* never"
+        let incomplete = KotlinLexer(
+            file: file, source: Data(source.utf8),
+            interner: interner, diagnostics: DiagnosticEngine()
+        )
+        #expect(incomplete.consumeTrivia() == preceding)
+        #expect(incomplete.offset == source.utf8.count)
+        #expect(!incomplete.stoppedForUnavailableScanner)
+        #expect(incomplete.diagnostics.diagnostics.map(\.code) == ["KSWIFTK-LEX-0002"])
+        #expect(incomplete.diagnostics.diagnostics.map(\.primaryRange) == [range(11, source.utf8.count)])
     }
 
     @Test

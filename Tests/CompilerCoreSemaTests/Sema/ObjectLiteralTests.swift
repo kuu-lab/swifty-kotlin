@@ -56,6 +56,7 @@ import Testing
         }
         fun f4(b: B1, x: Int, y: Int, z: Int): Int {
             val o = object : A by b {
+                val first = x
                 fun bar() = x + y + z
             }
             return o.foo()
@@ -63,6 +64,36 @@ import Testing
         """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
         assertNoDiagnostic("KSWIFTK-SEMA-ABSTRACT", in: ctx)
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let declID = try #require(ast.arena.exprs.compactMap { expr -> DeclID? in
+            guard case let .objectLiteral(_, declID, _) = expr,
+                  case let .objectDecl(decl)? = ast.arena.decl(declID),
+                  !decl.memberProperties.isEmpty
+            else { return nil }
+            return declID
+        }.first)
+        guard case let .objectDecl(decl)? = ast.arena.decl(declID) else {
+            Issue.record("Expected a capturing anonymous object")
+            return
+        }
+        let owner = try #require(sema.bindings.declSymbols[declID])
+        let propertyDecl = try #require(decl.memberProperties.first)
+        let property = try #require(sema.bindings.declSymbols[propertyDecl])
+        let storage = sema.symbols.backingFieldSymbol(for: property) ?? property
+        let interface = try #require(sema.symbols.delegatedInterfaces(forClass: owner).first)
+        let delegation = try #require(sema.symbols.classDelegationField(forClass: owner, interface: interface))
+        let layout = try #require(sema.symbols.nominalLayout(for: owner))
+        let storageOffset = try #require(layout.fieldOffsets[storage])
+        let delegationOffset = try #require(layout.fieldOffsets[delegation])
+        #expect(storageOffset == layout.objectHeaderWords)
+        #expect(delegationOffset == storageOffset + 1)
+        let captures = sema.bindings.objectLiteralCaptureSymbols(for: owner)
+        #expect(captures.count >= 3)
+        for captured in captures {
+            let offset = try #require(layout.fieldOffsets[captured])
+            #expect(offset > delegationOffset)
+        }
     }
 
     @Test func inheritedGenericMembersAndExplicitOverridesAreBound() throws {

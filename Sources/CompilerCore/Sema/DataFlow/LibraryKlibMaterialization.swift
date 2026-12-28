@@ -277,16 +277,14 @@ private struct KlibRecordMaterializer {
         fileIndex: Int
     ) {
         let base = constructor.base
-        guard let ownerClass else {
-            skippedDeclarationCount += 1
-            return
-        }
-        guard let fqName = fqNameSegments(
-            of: base.base.symbol,
-            nameIndex: nil,
-            containerFqName: containerFqName + ["<init>"],
-            fileIndex: fileIndex
-        ) else {
+        guard let ownerClass,
+              let fqName = fqNameSegments(
+                  of: base.base.symbol,
+                  nameIndex: nil,
+                  containerFqName: containerFqName + ["<init>"],
+                  fileIndex: fileIndex
+              )
+        else {
             skippedDeclarationCount += 1
             return
         }
@@ -426,16 +424,14 @@ private struct KlibRecordMaterializer {
         fileIndex: Int
     ) {
         guard let fqName = fqNameSegments(
-            of: field.base.symbol,
-            nameIndex: field.nameType.nameIndex,
-            nameOverride: nameOverride,
-            containerFqName: containerFqName,
-            fileIndex: fileIndex
-        ) else {
-            skippedDeclarationCount += 1
-            return
-        }
-        guard let signature = encodeType(field.nameType.typeIndex, fileIndex: fileIndex) else {
+                  of: field.base.symbol,
+                  nameIndex: field.nameType.nameIndex,
+                  nameOverride: nameOverride,
+                  containerFqName: containerFqName,
+                  fileIndex: fileIndex
+              ),
+              let signature = encodeType(field.nameType.typeIndex, fileIndex: fileIndex)
+        else {
             skippedDeclarationCount += 1
             return
         }
@@ -485,15 +481,13 @@ private struct KlibRecordMaterializer {
         fileIndex: Int
     ) {
         guard let fqName = fqNameSegments(
-            of: alias.base.symbol,
-            nameIndex: alias.nameType.nameIndex,
-            containerFqName: containerFqName,
-            fileIndex: fileIndex
-        ) else {
-            skippedDeclarationCount += 1
-            return
-        }
-        guard let signature = encodeType(alias.nameType.typeIndex, fileIndex: fileIndex) else {
+                  of: alias.base.symbol,
+                  nameIndex: alias.nameType.nameIndex,
+                  containerFqName: containerFqName,
+                  fileIndex: fileIndex
+              ),
+              let signature = encodeType(alias.nameType.typeIndex, fileIndex: fileIndex)
+        else {
             skippedDeclarationCount += 1
             return
         }
@@ -573,17 +567,12 @@ private struct KlibRecordMaterializer {
 
     private mutating func encodeType(_ typeIndex: Int32, fileIndex: Int) -> String? {
         guard let type = try? module.type(typeIndex, fileIndex: fileIndex) else { return nil }
+        let shape: (classifier: KlibSymbolRef, arguments: [KlibTypeArgument], isNullable: Bool)
         switch type {
         case .simple(let classifier, let nullability, let arguments, _):
-            guard var encoded = encodeClassifier(classifier, arguments: arguments, fileIndex: fileIndex)
-            else { return nil }
-            if nullability == .markedNullable { encoded = "Q<\(encoded)>" }
-            return encoded
+            shape = (classifier, arguments, nullability == .markedNullable)
         case .legacySimple(let classifier, let hasQuestionMark, let arguments, _):
-            guard var encoded = encodeClassifier(classifier, arguments: arguments, fileIndex: fileIndex)
-            else { return nil }
-            if hasQuestionMark { encoded = "Q<\(encoded)>" }
-            return encoded
+            shape = (classifier, arguments, hasQuestionMark)
         case .dynamic, .error:
             return "E"
         case .definitelyNotNull(let types):
@@ -591,6 +580,8 @@ private struct KlibRecordMaterializer {
             guard !parts.isEmpty else { return nil }
             return "X<\(parts.joined(separator: "&"))>"
         }
+        return encodeClassifier(shape.classifier, arguments: shape.arguments, fileIndex: fileIndex)
+            .map { shape.isNullable ? "Q<\($0)>" : $0 }
     }
 
     private mutating func encodeClassifier(

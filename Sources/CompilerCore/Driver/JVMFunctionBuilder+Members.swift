@@ -31,24 +31,31 @@ extension JVMFunctionBuilder {
             return try convert(receiver, to: receiverType)
         }
         let bindings = program.sema.bindings
+        func availableContextualReceiver(_ symbol: SymbolID) -> JVMValue? {
+            guard let receiver = contextualReceivers[symbol],
+                  !beforeDelegation || receiver.slot != thisValue?.slot else { return nil }
+            return receiver
+        }
         if let property {
             let propertyOwner = property.getter.owner
+            func outerPropertyReceiver() -> JVMValue? {
+                guard let symbol = bindings.implicitReceiverOuterReceiver(for: id),
+                      let receiver = contextualReceivers[symbol], isMemberReceiver(receiver, owner: propertyOwner),
+                      !beforeDelegation || receiver.slot != thisValue?.slot else { return nil }
+                return receiver
+            }
             let compoundAssignment: Bool
             if case .compoundAssign = arena.expr(id) {
                 compoundAssignment = true
             } else {
                 compoundAssignment = false
             }
-            if !compoundAssignment, let symbol = bindings.implicitReceiverOuterReceiver(for: id),
-               let receiver = contextualReceivers[symbol], isMemberReceiver(receiver, owner: propertyOwner),
-               !beforeDelegation || receiver.slot != thisValue?.slot { return receiver }
+            if !compoundAssignment, let receiver = outerPropertyReceiver() { return receiver }
             if let extensionValue, isMemberReceiver(extensionValue, owner: propertyOwner) { return extensionValue }
             if let thisValue, !beforeDelegation, isMemberReceiver(thisValue, owner: propertyOwner) { return thisValue }
-            if compoundAssignment, let symbol = bindings.implicitReceiverOuterReceiver(for: id),
-               let receiver = contextualReceivers[symbol], isMemberReceiver(receiver, owner: propertyOwner),
-               !beforeDelegation || receiver.slot != thisValue?.slot { return receiver }
+            if compoundAssignment, let receiver = outerPropertyReceiver() { return receiver }
             if let lexical = program.classes.values.first(where: { $0.name == propertyOwner }),
-               let receiver = contextualReceivers[lexical.symbol], !beforeDelegation || receiver.slot != thisValue?.slot { return receiver }
+               let receiver = availableContextualReceiver(lexical.symbol) { return receiver }
         }
         // An object-member import binds its singleton independently of the
         // active extension receiver, even when their nominal types match.
@@ -56,8 +63,7 @@ extension JVMFunctionBuilder {
            let object = program.classes[symbol], object.isObject {
             // During singleton initialization its contextual this is already
             // available before the static singleton field is assigned.
-            if let receiver = contextualReceivers[symbol],
-               !beforeDelegation || receiver.slot != thisValue?.slot { return receiver }
+            if let receiver = availableContextualReceiver(symbol) { return receiver }
             return try singleton(object)
         }
         if property == nil {
@@ -67,7 +73,7 @@ extension JVMFunctionBuilder {
             } else {
                 dispatchReceiver = bindings.implicitReceiverOuterReceiver(for: id) ?? bindings.callBinding(for: id)?.dispatchReceiverSymbol
             }
-            if let symbol = dispatchReceiver, let receiver = contextualReceivers[symbol], !beforeDelegation || receiver.slot != thisValue?.slot { return receiver }
+            if let symbol = dispatchReceiver, let receiver = availableContextualReceiver(symbol) { return receiver }
         }
         let objectName = memberOwner
         // For an unqualified ordinary member, the extension receiver precedes
@@ -76,10 +82,8 @@ extension JVMFunctionBuilder {
         // its explicit extension argument is supplied separately by sourceCall.
         if let extensionValue, let objectName,
            isMemberReceiver(extensionValue, owner: objectName) { return extensionValue }
-        if let thisValue, let owner, !beforeDelegation {
-            if objectName == owner.name { return thisValue }
-        }
-        if let name = objectName, let lexical = program.classes.values.first(where: { $0.name == name }), let receiver = contextualReceivers[lexical.symbol], !beforeDelegation || receiver.slot != thisValue?.slot { return receiver }
+        if let thisValue, let owner, !beforeDelegation, objectName == owner.name { return thisValue }
+        if let name = objectName, let lexical = program.classes.values.first(where: { $0.name == name }), let receiver = availableContextualReceiver(lexical.symbol) { return receiver }
         if let name = objectName, let object = program.classes.values.first(where: { $0.name == name && $0.isObject }) { return try singleton(object) }
         if let name = objectName, let object = try importedSingleton(name) { return object }
         if let selected = bindings.identifierSymbol(for: id) ?? bindings.callBinding(for: id)?.chosenCallee {
@@ -509,16 +513,8 @@ extension JVMFunctionBuilder {
             let result = try value(property.type)
             instructions.append(.getStatic(field, result)); return result
         }
-        if property.isImportedField, let field = property.field {
-            let result = try value(field.type)
-            if field.access & 8 != 0 {
-                instructions.append(.getStatic(field, result))
-            } else {
-                instructions.append(.getField(field, receiver, result))
-            }
-            return result
-        }
-        if property.accessesForeignField || property.usesPrivateBackingField, let field = property.field {
+        if property.isImportedField || property.accessesForeignField || property.usesPrivateBackingField,
+           let field = property.field {
             let result = try value(field.type)
             instructions.append(field.access & 8 != 0 ? .getStatic(field, result) : .getField(field, receiver, result))
             return result
@@ -629,16 +625,8 @@ extension JVMFunctionBuilder {
         let right = try compoundOperand(rhs, target: left.type)
         if terminated { return nil }
         guard try permitsCompound(left.type, right.type) else { throw fail("Unsupported JVM property compound conversion.", id) }
-        let converted = right, result = try value(left.type)
-        let binary: BinaryOp
-        switch op {
-        case .plusAssign: binary = .add
-        case .minusAssign: binary = .subtract
-        case .timesAssign: binary = .multiply
-        case .divAssign: binary = .divide
-        case .modAssign: binary = .modulo
-        }
-        try compoundInstruction(binary, left, converted, result)
+        let result = try value(left.type)
+        try compoundInstruction(TypeCheckHelpers().compoundAssignToBinaryOp(op), left, right, result)
         try writeProperty(property, receiver: receiver, value: result, at: id, special: special, superReceiver: superReceiver)
         return arena.incrementDecrementReturnsValue(id) ? result : nil
     }
@@ -774,6 +762,9 @@ extension JVMProgramBuilder {
         }
         return decorated
     }
+    func constructorDelegationMethod(_ symbol: SymbolID) -> JVMForeignMethod? {
+        methods[symbol] ?? context.jvmImports?.method(for: symbol) ?? builtinMethod(symbol)
+    }
     func emitConstructor(_ plan: JVMClassPlan, _ symbol: SymbolID, _ declaration: ConstructorDecl, primary: Bool) throws -> JVMFunction {
         let method = methods[symbol]!
         let hidden = plan.captures.map { ValueParamDecl(name: context.interner.intern($0.field.name), type: nil) }
@@ -800,11 +791,11 @@ extension JVMProgramBuilder {
         let delegate: JVMForeignMethod
         if initializesEnumBase {
             delegate = JVMForeignMethod(owner: "java/lang/Enum", name: "<init>", descriptor: "(Ljava/lang/String;I)V", parameters: [.string, .int], result: .reference("java/lang/Enum", nullable: false), isStatic: false, isInterface: false, isAbstract: false)
-        } else if plan.isJvmRecord, let target, let method = methods[target] ?? context.jvmImports?.method(for: target) ?? builtinMethod(target), method.owner == plan.name {
+        } else if plan.isJvmRecord, let target, let method = constructorDelegationMethod(target), method.owner == plan.name {
             delegate = method
         } else if plan.isJvmRecord {
             delegate = JVMForeignMethod(owner: "java/lang/Record", name: "<init>", descriptor: "()V", parameters: [], result: .reference("java/lang/Record", nullable: false), isStatic: false, isInterface: false, isAbstract: false)
-        } else if let target, let method = methods[target] ?? context.jvmImports?.method(for: target) ?? builtinMethod(target) { delegate = method }
+        } else if let target, let method = constructorDelegationMethod(target) { delegate = method }
         else if arguments.isEmpty, let target, sema.symbols.symbol(target)?.flags.contains(.synthetic) == true,
                 let parent = sema.symbols.parentSymbol(for: target), let base = classes[parent], base.name == plan.superclass,
                 let emitted = base.constructors.compactMap({ methods[$0.0] }).first(where: { $0.parameters.isEmpty }) {
@@ -812,7 +803,7 @@ extension JVMProgramBuilder {
         }
         else {
             guard arguments.isEmpty, plan.superclass == "java/lang/Object" else { throw JVMFrontendError(message: "Missing JVM superclass constructor binding.", range: declaration.range) }
-            delegate = JVMForeignMethod(owner: "java/lang/Object", name: "<init>", descriptor: "()V", parameters: [], result: .reference("java/lang/Object", nullable: false), isStatic: false, isInterface: false, isAbstract: false)
+            delegate = objectConstructor()
         }
         guard delegate.isConstructor else { throw JVMFrontendError(message: "Invalid JVM constructor delegation.") }
         var selected = delegate

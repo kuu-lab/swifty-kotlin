@@ -7,6 +7,7 @@ trap 'rm -rf "$scratch"' EXIT
 python3 - "$script_dir/compare_native_codegen_benchmarks.py" "$scratch" <<'PY'
 import copy
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -90,6 +91,254 @@ assert report["process"]["peak_rss_bytes"]["change_percent"] == 50
 assert report["top_level_phase_seconds"]["Codegen"]["serial"] == 9
 assert "nested overlap" not in report["top_level_phase_seconds"]
 assert report["top_level_phase_seconds"]["TOTAL"]["capped"] == 7.8
+
+# Distinct receipts/caches must also have distinct phase log identities.
+# Copied equal bytes are still legitimate separate files; the pair is not
+# intended to prove that independently recorded content is authentic.
+serial_log = before.parent / "stderr.log"
+capped_log = after.parent / "stderr.log"
+saved_log = capped_log.read_bytes()
+for kind in ("symlink", "hardlink"):
+    capped_log.unlink()
+    if kind == "symlink":
+        capped_log.symlink_to(serial_log)
+    else:
+        os.link(serial_log, capped_log)
+    rejected = run()
+    assert rejected.returncode != 0 and not rejected.stdout, (kind, rejected)
+    assert "reused phase log" in rejected.stderr, rejected.stderr
+    # Existing earlier validation retains its diagnostic priority.
+    before.write_text(json.dumps(dict(baseline, receipt_stage="started")))
+    earlier = run()
+    assert earlier.returncode != 0 and "incomplete or changed-input producer receipt" in earlier.stderr, earlier
+    before.write_text(json.dumps(baseline))
+capped_log.unlink()
+capped_log.write_bytes(serial_log.read_bytes())
+assert not serial_log.samefile(capped_log)
+copied = run()
+assert copied.returncode == 0, copied.stderr
+assert json.loads(copied.stdout)["top_level_phase_seconds"]["TOTAL"]["change_percent"] == 0
+capped_log.write_bytes(saved_log)
+accepted = run()
+assert accepted.returncode == 0 and json.loads(accepted.stdout) == report, accepted.stderr
+
+# Single-pair fresh cache identity must match the aggregate check.
+# Distinct archived (absent) paths were already accepted above.
+serial_cache = before.parent / "runtime-cache"
+capped_cache = after.parent / "runtime-cache"
+serial_cache.mkdir()
+capped_cache.symlink_to(serial_cache, target_is_directory=True)
+rejected = run()
+assert rejected.returncode != 0 and not rejected.stdout, rejected.stdout
+assert "distinct fresh caches required (aliased paths)" in rejected.stderr, rejected.stderr
+# Earlier diagnostic order is unchanged even when paths alias.
+write(before, dict(baseline, receipt_stage="started"), summary(9000))
+rejected = run()
+assert rejected.returncode != 0 and "incomplete or changed-input producer receipt" in rejected.stderr
+write(before, baseline, summary(9000))
+capped_cache.unlink()
+serial_cache.rmdir()
+# Two archived lexical spellings of the same cache are still aliases,
+# even with no underlying filesystem entry.
+changed = copy.deepcopy(candidate)
+alias_output = before.parent / "not-present" / ".." / "KSwiftKStdlib.kklib"
+changed["argv"][-1] = str(alias_output)
+changed["artifact_identity"]["path"] = str(alias_output / "manifest.json")
+changed["runtime_cache"]["path"] = str(alias_output.parent / "runtime-cache")
+write(after, changed, summary(7000))
+rejected = run()
+assert rejected.returncode != 0 and not rejected.stdout
+assert "distinct fresh caches required (aliased paths)" in rejected.stderr, rejected.stderr
+write(after, candidate, summary(7000))
+# The existing literal duplicate guard retains its original wording.
+changed = copy.deepcopy(candidate)
+changed["argv"][-1] = baseline["argv"][-1]
+changed["artifact_identity"]["path"] = baseline["artifact_identity"]["path"]
+changed["runtime_cache"]["path"] = baseline["runtime_cache"]["path"]
+write(after, changed, summary(7000))
+rejected = run()
+assert rejected.returncode != 0 and rejected.stderr.rstrip().endswith("distinct fresh caches required"), rejected.stderr
+write(after, candidate, summary(7000))
+# A shared inode can have distinct resolved names. Use hardlinked
+# placeholder files to exercise this identity branch portably; no claim
+# that these placeholders are valid runtime cache directories.
+serial_cache.write_text("identity fixture")
+os.link(serial_cache, capped_cache)
+rejected = run()
+assert rejected.returncode != 0 and not rejected.stdout
+assert "distinct fresh caches required (aliased paths)" in rejected.stderr, rejected.stderr
+serial_cache.unlink()
+capped_cache.unlink()
+# Existing separate live or archived cache paths remain valid.
+serial_cache.mkdir()
+capped_cache.mkdir()
+accepted = run()
+assert accepted.returncode == 0 and json.loads(accepted.stdout) == report
+serial_cache.rmdir()
+capped_cache.rmdir()
+accepted = run()
+assert accepted.returncode == 0 and json.loads(accepted.stdout) == report
+print("PASS distinct fresh cache path identities for single-pair comparisons")
+
+# Duplicate decoded object names make even a last-value-valid receipt ambiguous.
+for path in (before, after):
+    raw = path.read_text()
+    for duplicate in (
+        '"success": false, ',
+        r'"\u0073uccess": false, ',
+    ):
+        path.write_text("{" + duplicate + raw[1:])
+        rejected = run()
+        assert rejected.returncode != 0 and not rejected.stdout, rejected.stdout
+        assert "duplicate Native producer receipt key" in rejected.stderr, rejected.stderr
+    path.write_text(raw.replace('"provenance": {', '"provenance": {"package_dirty": true, ', 1))
+    rejected = run()
+    assert rejected.returncode != 0 and not rejected.stdout, rejected.stdout
+    assert "duplicate Native producer receipt key" in rejected.stderr, rejected.stderr
+    path.write_text(raw)
+accepted = run()
+assert accepted.returncode == 0 and json.loads(accepted.stdout) == report, accepted.stderr
+
+# The single-pair comparator must enforce the finalized/unchanged-input
+# contract already enforced by the aggregate consumer. Existing legacy
+# receipts omit these fields; valid explicit values are equivalent.
+for side in ("serial", "capped"):
+    for key, value in (("receipt_stage", "started"), ("receipt_stage", None),
+                       ("input_identity_unchanged", False), ("input_identity_unchanged", None),
+                       ("input_identity_unchanged", 1)):
+        first, second = copy.deepcopy(baseline), copy.deepcopy(candidate)
+        (first if side == "serial" else second)[key] = value
+        write(before, first, summary(9000))
+        write(after, second, summary(7000))
+        rejected = run()
+        assert rejected.returncode != 0 and rejected.stdout == "", (side, key, value, rejected.stdout)
+        assert "incomplete or changed-input producer receipt" in rejected.stderr, rejected.stderr
+
+for first, second in (
+    (dict(baseline, receipt_stage="finalized", input_identity_unchanged=True), candidate),
+    (baseline, dict(candidate, receipt_stage="finalized", input_identity_unchanged=True)),
+    (dict(baseline, receipt_stage="finalized", input_identity_unchanged=True),
+     dict(candidate, receipt_stage="finalized", input_identity_unchanged=True)),
+):
+    write(before, first, summary(9000))
+    write(after, second, summary(7000))
+    accepted = run()
+    assert accepted.returncode == 0 and json.loads(accepted.stdout) == report, accepted.stderr
+
+# Producer argparse emits only O0...O3 and the boolean store_true value.
+# Even a self-consistent argv cannot turn impossible controls into a
+# matched producer observation.
+def with_controls(receipt, opt, sema):
+    value = copy.deepcopy(receipt)
+    value["opt"] = opt
+    value["sema_serial"] = sema
+    value["argv"][2] = "-" + opt
+    if sema:
+        value["argv"][7:7] = ["-Xfrontend", "sema-serial"]
+    return value
+
+for opt, sema, message in (
+    ("O999", False, "invalid producer optimization level"),
+    ("", False, "invalid producer optimization level"),
+    ("O0", 0, "invalid producer sema_serial"),
+    ("O0", 1, "invalid producer sema_serial"),
+    ("O0", "false", "invalid producer sema_serial"),
+    ("O0", None, "invalid producer sema_serial"),
+):
+    write(before, with_controls(baseline, opt, sema), summary(9000))
+    write(after, with_controls(candidate, opt, sema), summary(7000))
+    rejected = run()
+    assert rejected.returncode != 0 and not rejected.stdout and message in rejected.stderr, (opt, sema, rejected.stdout, rejected.stderr)
+# Python equality must not treat a boolean and a JSON integer as identical.
+write(before, with_controls(baseline, "O0", False), summary(9000))
+write(after, with_controls(candidate, "O0", 0), summary(7000))
+rejected = run()
+assert rejected.returncode != 0 and "invalid producer sema_serial" in rejected.stderr
+# The now-merged cache-alias diagnostic also takes precedence.
+serial_cache.mkdir()
+capped_cache.symlink_to(serial_cache, target_is_directory=True)
+write(before, with_controls(baseline, "O999", False), summary(9000))
+write(after, with_controls(candidate, "O999", False), summary(7000))
+rejected = run()
+assert rejected.returncode != 0 and "distinct fresh caches required (aliased paths)" in rejected.stderr
+capped_cache.unlink()
+serial_cache.rmdir()
+# Existing finalization and report controls take precedence.
+write(before, dict(with_controls(baseline, "O999", False), receipt_stage="started"), summary(9000))
+write(after, with_controls(candidate, "O999", False), summary(7000))
+rejected = run()
+assert rejected.returncode != 0 and "incomplete or changed-input producer receipt" in rejected.stderr
+for opt in ("O0", "O1", "O2", "O3"):
+    for sema in (False, True):
+        write(before, with_controls(baseline, opt, sema), summary(9000))
+        write(after, with_controls(candidate, opt, sema), summary(7000))
+        accepted = run()
+        assert accepted.returncode == 0 and json.loads(accepted.stdout) == report, (opt, sema, accepted.stderr)
+write(before, baseline, summary(9000))
+write(after, candidate, summary(7000))
+print("PASS producer optimization/boolean control contract")
+
+# The Native recorder refuses non-Native targets before invoking the producer.
+# Even if every supplied target and argv field agrees, the pair cannot be valid.
+def with_target(receipt, target):
+    value = copy.deepcopy(receipt)
+    value["target"] = target
+    index = value["argv"].index("--stdlib-only")
+    value["argv"][index:index] = ["--target", target]
+    return value
+
+for target in ("wasm32-unknown-wasi", "wasm32-unknown-js", "WASM64-unknown-WASI", "jvm", 7):
+    write(before, with_target(baseline, target), summary(9000))
+    write(after, with_target(candidate, target), summary(7000))
+    rejected = run()
+    assert rejected.returncode == 1 and not rejected.stdout, (target, rejected)
+    assert "invalid producer Native target" in rejected.stderr, (target, rejected.stderr)
+    assert "Traceback" not in rejected.stderr
+# Retain the earlier physical log identity and receipt finalization diagnostics.
+write(before, with_target(baseline, "jvm"), summary(9000))
+write(after, with_target(candidate, "jvm"), summary(7000))
+capped_log.unlink()
+os.link(serial_log, capped_log)
+rejected = run()
+assert rejected.returncode != 0 and "reused phase log file/directory identity" in rejected.stderr
+capped_log.unlink()
+write(after, with_target(candidate, "jvm"), summary(7000))
+write(before, dict(with_target(baseline, "jvm"), receipt_stage="started"), summary(9000))
+rejected = run()
+assert rejected.returncode != 0 and "incomplete or changed-input producer receipt" in rejected.stderr
+for target in ("x86_64-unknown-linux-gnu", "arm64-apple-macosx"):
+    write(before, with_target(baseline, target), summary(9000))
+    write(after, with_target(candidate, target), summary(7000))
+    accepted = run()
+    assert accepted.returncode == 0 and json.loads(accepted.stdout) == report, accepted.stderr
+write(before, baseline, summary(9000))
+write(after, candidate, summary(7000))
+accepted = run()
+assert accepted.returncode == 0 and json.loads(accepted.stdout) == report, accepted.stderr
+print("PASS producer Native target contract and earlier diagnostic precedence")
+
+# If a contradictory receipt also violates an existing checker, retain
+# that earlier diagnostic rather than moving the new guard ahead of it.
+first = dict(baseline, wall_seconds=1e-300, receipt_stage="started")
+second = dict(candidate, wall_seconds=1e300, input_identity_unchanged=False)
+write(before, first, summary(9000))
+write(after, second, summary(7000))
+rejected = run()
+assert rejected.returncode != 0 and rejected.stdout == ""
+assert "non-finite benchmark change percentage: wall_seconds" in rejected.stderr, rejected.stderr
+write(before, dict(baseline, receipt_stage="started"), summary(9000) + summary(9000))
+write(after, candidate, summary(7000))
+rejected = run()
+assert rejected.returncode != 0 and rejected.stdout == ""
+assert "expected exactly one phase summary" in rejected.stderr, rejected.stderr
+write(before, baseline, summary(9000))
+write(after, dict(candidate, input_identity_unchanged=False, opt="O2"), summary(7000))
+rejected = run()
+assert rejected.returncode != 0 and rejected.stdout == ""
+assert "argv, artifact, or fresh cache disagree" in rejected.stderr, rejected.stderr
+write(before, baseline, summary(9000))
+write(after, candidate, summary(7000))
+print("PASS explicit finalization and unchanged-input controls, legacy defaults and error priority")
 
 # Finite operands can overflow either division or percentage multiplication.
 for first, second in [(1e-300, 1e300), (1.0, 1e307)]:
@@ -252,8 +501,10 @@ class ObservedLog(str):
         return super().splitlines(*args, **kwargs)
 
 log = ObservedLog(("warning: payload\n" * 10000) + summary(7000) + "tail\n")
+fake_path = scratch / "fake"
+fake_path.touch()
 with patch.object(Path, "read_text", return_value=log):
-    assert read_phases(scratch / "fake")["TOTAL"] == 7.8
+    assert read_phases(fake_path)["TOTAL"] == 7.8
 assert log.split_calls == 0, log.split_calls
 
 phase_log = scratch / "phase.log"

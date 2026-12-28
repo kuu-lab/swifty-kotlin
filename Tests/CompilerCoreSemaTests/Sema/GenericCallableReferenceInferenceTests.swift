@@ -74,9 +74,11 @@ struct GenericCallableReferenceInferenceTests {
         import kotlin.reflect.KFunction
         fun <T> collect(vararg values: T): Array<out T> = values
         fun <T : CharSequence> collectBounded(vararg values: T): Array<out T> = values
+        fun <A, B> referenceArgumentOrder(a: A, b: B): B = b
         fun main() {
             val generic: KFunction<Array<out String>> = ::collect
             val bounded: KFunction<Array<out String>> = ::collectBounded
+            val ordered: (Int, String) -> String = ::referenceArgumentOrder
         }
         """, includeStdlib: true)
         let errors = ctx.errorDiagnostics
@@ -85,21 +87,26 @@ struct GenericCallableReferenceInferenceTests {
         let ast = try #require(ctx.ast)
         // The bundled stdlib is compiled alongside the input, so its own
         // callable references also populate the binding table. Scope the
-        // assertions to this file's two references.
+        // assertions to this file's three references.
         let references = ast.arena.exprs.indices.compactMap { index -> ExprID? in
             let exprID = ExprID(rawValue: Int32(index))
             guard case let .callableRef(_, member, _) = ast.arena.expr(exprID),
-                  ["collect", "collectBounded"].contains(ctx.interner.resolve(member))
+                  ["collect", "collectBounded", "referenceArgumentOrder"].contains(ctx.interner.resolve(member))
             else {
                 return nil
             }
             return exprID
         }
-        try #require(references.count == 2)
+        try #require(references.count == 3)
         for reference in references {
             let binding = try #require(sema.bindings.callableReferenceBindings[reference])
             let type = try #require(sema.bindings.exprType(for: reference))
             #expect(!sema.types.typeContainsAnyTypeParam(type))
+            if ctx.interner.resolve(sema.symbols.symbol(binding.chosenCallee)?.name ?? .invalid) == "referenceArgumentOrder" {
+                #expect(binding.substitutedTypeArguments == [sema.types.intType, sema.types.stringType])
+                continue
+            }
+            #expect(binding.substitutedTypeArguments.count == 1)
             let argument = try #require(binding.substitutedTypeArguments.first)
             #expect(
                 sema.types.isSubtype(argument, sema.types.stringType),

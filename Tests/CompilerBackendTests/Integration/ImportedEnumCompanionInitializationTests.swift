@@ -110,9 +110,10 @@ struct ImportedEnumCompanionInitializationTests {
             val entry = Imported.Alpha.value
             val order = observedOrder()
             val generatedCount = Imported.values().size
+            val generatedOrdinal = Imported.Alpha.ordinal
             val custom = Imported.values(7)
             val explicit = Imported.Companion.values(7)
-            val divisor = if (marker == 2 && entry == 1 && order == 12 && generatedCount == 1 && custom == 9 && explicit == 9) 1 else 0
+            val divisor = if (marker == 2 && entry == 1 && order == 12 && generatedCount == 1 && generatedOrdinal == 0 && custom == 9 && explicit == 9) 1 else 0
             validated = 1 / divisor
         }
         """.write(to: consumer, atomically: true, encoding: .utf8)
