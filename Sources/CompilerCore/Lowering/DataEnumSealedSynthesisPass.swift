@@ -29,17 +29,17 @@ final class DataEnumSealedSynthesisPass: LoweringPass {
         )
 
         let intType = sema.types.make(.primitive(.int, .nonNull))
-        let existingFunctionSymbols = Set(module.arena.declarations.compactMap { decl -> SymbolID? in
-            guard case let .function(function) = decl else {
-                return nil
+        var existingFunctionSymbols: Set<SymbolID> = []
+        var nominalSymbols: [SymbolID] = []
+        for decl in module.arena.declarations {
+            switch decl {
+            case let .function(function):
+                existingFunctionSymbols.insert(function.symbol)
+            case let .nominalType(nominal):
+                nominalSymbols.append(nominal.symbol)
+            default:
+                break
             }
-            return function.symbol
-        })
-        let nominalSymbols = module.arena.declarations.compactMap { decl -> SymbolID? in
-            guard case let .nominalType(nominal) = decl else {
-                return nil
-            }
-            return nominal.symbol
         }
 
         var enumStaticInitCallees: [(name: InternedString, symbol: SymbolID, owner: SymbolID)] = []
