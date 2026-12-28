@@ -450,7 +450,7 @@ struct FunctionBodySemaSnapshotTests {
         "capturedLocalTypesBySymbol", "castTargetTypes", "catchClauseBindings", "charRangeExprIDs",
         "charRangeSymbolIDs", "classRefTargetTypes", "collectionExprIDs", "collectionHOFLambdaExprIDs",
         "collectionSymbolIDs", "compoundAssignReceiverTypes", "constExprValues",
-        "constructorDelegationCallBindings", "constructorDelegationTargets",
+        "constructorDelegationCallBindings",
         "contractCallsInPlaceInitializedSymbolsByExpr",
         "coroutineLauncherLambdaExprIDs", "coroutineScopeImplicitReceiverCallExprs",
         "coroutineScopeLambdaReceiverTypes", "declSymbols", "deferredElementTypesByExpr",
