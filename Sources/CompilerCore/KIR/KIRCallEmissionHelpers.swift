@@ -984,11 +984,10 @@ private func appendEnumBoxItableMethodRegistrations<C: RangeReplaceableCollectio
     func entryDispatchHelper(for baseSymbol: SymbolID) -> SymbolID? {
         guard let baseInfo = sema.symbols.symbol(baseSymbol) else { return nil }
         let helperName = NameMangler.enumEntryDispatchHelperName(for: baseInfo, interner: interner)
-        return sema.symbols.lookupAll(fqName: classInfo.fqName + [helperName]).first { candidate in
-            sema.symbols.symbol(candidate)?.kind == .function
-                && sema.symbols.parentSymbol(for: candidate) == classSymbol
-                && sema.symbols.enumEntryDispatchBaseSymbol(for: candidate) == baseSymbol
-        }
+        return kirLookupEnumEntryDispatchHelper(
+            for: baseSymbol, in: classSymbol, ownerFQName: classInfo.fqName,
+            helperName: helperName, symbols: sema.symbols
+        )
     }
 
     let intType = sema.types.intType

@@ -47,6 +47,27 @@ struct EnumStringConversionSelectionTests {
         let classDispatch = addDispatchHelper(for: try #require(symbols.symbol(directOverride)))
         #expect(select() == classDispatch)
     }
+
+    @Test(arguments: [0, 1, 2, 3], [false, true])
+    func enumEntryDispatchRequiresMatchingOwnerBaseAndFunction(bits: Int, isFunction: Bool) throws {
+        let fixture = makeKIRDirectLoweringFixture()
+        let symbols = fixture.symbols
+        let owner = defineSemanticSymbol(in: fixture, kind: .enumClass, fqName: ["EnumDispatchOwner"])
+        let other = defineSemanticSymbol(in: fixture, kind: .class, fqName: ["OtherDispatchOwner"])
+        let base = SymbolID(rawValue: -123)
+        #expect(symbols.symbol(base) == nil)
+        let info = try #require(symbols.symbol(owner))
+        let name = NameMangler.enumEntryDispatchHelperName(for: base, interner: fixture.interner)
+        let candidate = symbols.define(
+            kind: isFunction ? .function : .property, name: name, fqName: info.fqName + [name],
+            declSite: nil, visibility: .public
+        )
+        symbols.setParentSymbol((bits & 1) == 0 ? owner : other, for: candidate)
+        symbols.setEnumEntryDispatchBaseSymbol((bits & 2) == 0 ? base : SymbolID(rawValue: -124), for: candidate)
+        let selected = kirEnumEntryDispatchHelper(for: base, in: owner, sema: fixture.sema, interner: fixture.interner)
+        #expect(selected == (bits == 0 && isFunction ? candidate : nil))
+        #expect(kirEnumEntryDispatchHelper(for: base, in: other, sema: fixture.sema, interner: fixture.interner) == nil)
+    }
 }
 
 @Suite("Enum entry constructor initialization lowering")
