@@ -40,6 +40,8 @@ import kotlinx.coroutines.withTimeoutOrNull
 import java.lang.Runnable
 import java.util.concurrent.Executor
 import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.AbstractCoroutineContextElement
+import kotlin.coroutines.CoroutineContext as Context
 import kotlin.coroutines.ContinuationInterceptor
 import kotlin.coroutines.intrinsics.COROUTINE_SUSPENDED
 import kotlin.coroutines.intrinsics.createCoroutineUnintercepted
@@ -308,6 +310,25 @@ private suspend fun caseCapturedLaunches(): String = coroutineScope {
     val second = 4
     scope.launch { doWork { first += second } }.join()
     "$bare|$dispatched|$scoped|$first"
+}
+
+private class Element : AbstractCoroutineContextElement(Key) {
+    companion object Key : CoroutineContext.Key<Element> {}
+}
+
+private class Alternate : AbstractCoroutineContextElement(Element.Key) {
+    companion object Key : Context.Key<Alternate> {}
+    override val key: CoroutineContext.Key<*> get() = Alternate.Key
+}
+
+fun caseKuu690AbstractContextElementKey() {
+    val concrete = Element()
+    val base: AbstractCoroutineContextElement = concrete
+    println(concrete.key === Element.Key)
+    println(base.key === Element.Key)
+    val alternate: AbstractCoroutineContextElement = Alternate()
+    println(alternate.key === Alternate.Key)
+    println(alternate.key === Element.Key)
 }
 
 class MyKey(val v: String) : AbstractCoroutineContextElement(Key) {
@@ -766,6 +787,8 @@ fun main() {
     println("[stored_receiver_value_retains_captures_through_suspend_parameter]")
     caseStoredReceiverValueRetainsCapturesThroughSuspendParameter()
     caseNonpositiveDurationTimeout()
+    println("[kuu690_abstract_context_element_key]")
+    caseKuu690AbstractContextElementKey()
     caseCoroutineContextEmptyIdentity()
     runChannelCases()
     println("[migrated_mutex_unlock_on_unlocked_mutex_is_catchable_illegal_state_exception]")
