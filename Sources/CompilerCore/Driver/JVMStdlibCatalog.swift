@@ -36,6 +36,8 @@ package enum JVMStdlibCatalog {
         let legacyFunctionFacade: String?
         let commonSource: Bool?
         let runtimeFacade: String?
+        /// This declaration may use the legacy text operation table when no facade applies.
+        let textOperationFallback: Bool?
         /// The producer supplies ordinary public facade methods for the
         /// inline declarations in this file, not just inline bodies.
         let publicInlineFacadeReferences: Bool?
@@ -170,6 +172,9 @@ package enum JVMStdlibCatalog {
             }
             guard !ctx.sourceManager.containsFile(path: declaration.virtualPath) else { throw JVMFrontendError(message: "Duplicate JVM stdlib declaration injection.") }
             let file = ctx.sourceManager.addFile(path: declaration.virtualPath, contents: source, origin: .residualStdlib)
+            if declaration.textOperationFallback == true {
+                ctx.jvmTextOperationFallbackFiles.insert(file)
+            }
             ctx.jvmStdlibDeclarationFiles.insert(file)
             if declaration.runtimeFacade != nil {
                 ctx.externalJVMFacadeFiles.insert(file)

@@ -678,6 +678,56 @@ struct JVMStdlibCatalogTests {
         #expect(try JVMProgramBuilder.fileIdentity(for: ast(sourceFile, annotations: [packageOverride]), context: context).0 == "kotlin/collections/unsigned/UArraysKt")
     }
 
+    @Test(arguments: [false, true])
+    func textOperationFallbackTracksOnlyCatalogOwnership(stdlibOnly: Bool) throws {
+        let manifest = try JVMStdlibCatalog.manifest()
+        let expectedPaths: Set<String> = [
+            "declarations/Text.kt",
+            "kotlin/text/StringsReversal.kt",
+            "declarations/TextRuntimeFunctions.kt",
+            "kotlin/text/TextFolds.kt",
+            "kotlin/text/TextMapping.kt",
+            "kotlin/text/TextFiltering.kt",
+            "kotlin/text/TextPredicateSlices.kt",
+            "kotlin/text/TextWindows.kt",
+            "kotlin/text/CollectionTextFunctions.kt",
+            "kotlin/text/TextQuantifiers.kt",
+            "kotlin/text/TextListMaterialization.kt",
+            "kotlin/text/TextSetMaterialization.kt",
+            "kotlin/text/TextVisiting.kt",
+            "kotlin/text/TextPredicateSearch.kt",
+            "kotlin/text/TextLastIndex.kt",
+            "declarations/TextIndexing.kt",
+            "declarations/TextPlatform.kt",
+        ]
+        let marked = manifest.declarations.filter { $0.textOperationFallback == true }
+        #expect(Set(marked.map(\.path)) == expectedPaths)
+        #expect(marked.count == expectedPaths.count)
+
+        let sources = SourceManager()
+        let userFile = sources.addFile(
+            path: "<kswiftk-jvm>/text-unowned.kt",
+            contents: Data("fun probe(): Int = 1".utf8), origin: .user
+        )
+        let options = CompilerOptions(
+            moduleName: "TextOperationProvenance", inputs: ["main.kt"], outputPath: "probe.jar",
+            emit: .jvmJar, target: .hostDefault(), includeStdlib: false, stdlibOnly: stdlibOnly
+        )
+        let context = CompilationContext(
+            options: options, sourceManager: sources,
+            diagnostics: DiagnosticEngine(), interner: StringInterner()
+        )
+        #expect(context.jvmTextOperationFallbackFiles.isEmpty)
+        try JVMStdlibCatalog.injectDeclarations(into: context)
+        let markedVirtualPaths = Set(marked.map(\.virtualPath))
+        let expected = Set(context.jvmStdlibDeclarationFiles.filter {
+            markedVirtualPaths.contains(sources.path(of: $0))
+        })
+        #expect(context.jvmTextOperationFallbackFiles == expected)
+        #expect(!context.jvmTextOperationFallbackFiles.contains(userFile))
+        #expect(expected.count == (stdlibOnly ? 1 : 16))
+    }
+
     @Test
     func strictBooleanParsersUseTheirPackagedStringsFacade() throws {
         let manifest = try JVMStdlibCatalog.manifest()

@@ -586,6 +586,7 @@
     {
       "path": "declarations/Text.kt",
       "virtualPath": "<kswiftk-jvm>/text.kt",
+      "textOperationFallback": true,
       "excludeFromStdlibBuild": true
     },
     {
@@ -621,6 +622,7 @@
     {
       "path": "kotlin/text/StringsReversal.kt",
       "virtualPath": "<kswiftk-jvm>/text-reversal.kt",
+      "textOperationFallback": true,
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/text/StringsKt"
     },
@@ -679,6 +681,7 @@
     {
       "path": "declarations/TextRuntimeFunctions.kt",
       "virtualPath": "<kswiftk-jvm>/text-runtime-functions.kt",
+      "textOperationFallback": true,
       "excludeFromStdlibBuild": true
     },
     {
@@ -773,6 +776,7 @@
     {
       "path": "kotlin/text/TextFolds.kt",
       "virtualPath": "<kswiftk-jvm>/text-folds.kt",
+      "textOperationFallback": true,
       "publicInlineFacadeReferences": true,
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/text/StringsKt"
@@ -780,6 +784,7 @@
     {
       "path": "kotlin/text/TextMapping.kt",
       "virtualPath": "<kswiftk-jvm>/text-mapping.kt",
+      "textOperationFallback": true,
       "publicInlineFacadeReferences": true,
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/text/StringsKt"
@@ -792,6 +797,7 @@
     {
       "path": "kotlin/text/TextFiltering.kt",
       "virtualPath": "<kswiftk-jvm>/text-filtering.kt",
+      "textOperationFallback": true,
       "publicInlineFacadeReferences": true,
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/text/StringsKt"
@@ -799,6 +805,7 @@
     {
       "path": "kotlin/text/TextPredicateSlices.kt",
       "virtualPath": "<kswiftk-jvm>/text-predicate-slices.kt",
+      "textOperationFallback": true,
       "publicInlineFacadeReferences": true,
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/text/StringsKt"
@@ -811,6 +818,7 @@
     {
       "path": "kotlin/text/TextWindows.kt",
       "virtualPath": "<kswiftk-jvm>/text-windows.kt",
+      "textOperationFallback": true,
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/text/StringsKt"
     },
@@ -1209,6 +1217,7 @@
     {
       "path": "kotlin/text/CollectionTextFunctions.kt",
       "virtualPath": "<kswiftk-jvm>/text-collection-functions.kt",
+      "textOperationFallback": true,
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/text/StringsKt"
     },
@@ -1877,6 +1886,7 @@
     {
       "path": "kotlin/text/TextQuantifiers.kt",
       "virtualPath": "<kswiftk-jvm>/text-quantifiers.kt",
+      "textOperationFallback": true,
       "publicInlineFacadeReferences": true,
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/text/StringsKt"
@@ -1891,6 +1901,7 @@
     {
       "path": "kotlin/text/TextListMaterialization.kt",
       "virtualPath": "<kswiftk-jvm>/text-list-materialization.kt",
+      "textOperationFallback": true,
       "publicInlineFacadeReferences": true,
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/text/StringsKt"
@@ -1898,6 +1909,7 @@
     {
       "path": "kotlin/text/TextSetMaterialization.kt",
       "virtualPath": "<kswiftk-jvm>/text-set-materialization.kt",
+      "textOperationFallback": true,
       "publicInlineFacadeReferences": true,
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/text/StringsKt"
@@ -1911,6 +1923,7 @@
     {
       "path": "kotlin/text/TextVisiting.kt",
       "virtualPath": "<kswiftk-jvm>/text-visiting.kt",
+      "textOperationFallback": true,
       "publicInlineFacadeReferences": true,
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/text/StringsKt"
@@ -2047,6 +2060,7 @@
     {
       "path": "kotlin/text/TextPredicateSearch.kt",
       "virtualPath": "<kswiftk-jvm>/text-predicate-search.kt",
+      "textOperationFallback": true,
       "publicInlineFacadeReferences": true,
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/text/StringsKt"
@@ -2213,6 +2227,7 @@
     {
       "path": "kotlin/text/TextLastIndex.kt",
       "virtualPath": "<kswiftk-jvm>/text-last-index.kt",
+      "textOperationFallback": true,
       "excludeFromStdlibBuild": true,
       "commonSource": true,
       "runtimeFacade": "kotlin/text/StringsKt"
@@ -2242,6 +2257,7 @@
     {
       "path": "declarations/TextIndexing.kt",
       "virtualPath": "<kswiftk-jvm>/text-indexing.kt",
+      "textOperationFallback": true,
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/text/StringsKt"
     },
@@ -2386,6 +2402,7 @@
     {
       "path": "declarations/TextPlatform.kt",
       "virtualPath": "<kswiftk-jvm>/text-platform.kt",
+      "textOperationFallback": true,
       "excludeFromStdlibBuild": false,
       "onlyForStdlibBuild": true
     },
