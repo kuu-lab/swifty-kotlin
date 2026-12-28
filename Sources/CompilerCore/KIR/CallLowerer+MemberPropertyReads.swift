@@ -1,6 +1,7 @@
 extension CallLowerer {
     func appendPropertyGetterCall(
         getterSymbol: SymbolID,
+        dispatch: KIRDispatchKind? = nil,
         receiver: KIRExprID,
         callExprID: ExprID?,
         bindingOverride: CallBinding? = nil,
@@ -20,7 +21,19 @@ extension CallLowerer {
             interner: interner,
             instructions: &instructions
         )
-        instructions.append(.call(symbol: getterSymbol, callee: interner.intern("get"), arguments: getterArguments, result: result, canThrow: false))
+        if let dispatch {
+            instructions.append(.virtualCall(
+                symbol: getterSymbol,
+                callee: interner.intern("get"),
+                receiver: getterArguments[0],
+                arguments: Array(getterArguments.dropFirst()),
+                result: result,
+                canThrow: false,
+                dispatch: dispatch
+            ))
+        } else {
+            instructions.append(.call(symbol: getterSymbol, callee: interner.intern("get"), arguments: getterArguments, result: result, canThrow: false))
+        }
     }
 
     func appendVirtualPropertyGetterCall(
@@ -35,25 +48,12 @@ extension CallLowerer {
         interner: StringInterner,
         instructions: inout [KIRInstruction]
     ) {
-        let getterArguments = propertyAccessorArguments(
-            for: getterSymbol,
-            arguments: [receiver],
-            callExprID: callExprID,
-            bindingOverride: bindingOverride,
-            sema: sema,
-            arena: arena,
-            interner: interner,
-            instructions: &instructions
+        appendPropertyGetterCall(
+            getterSymbol: getterSymbol, dispatch: .vtable(slot: getterSlot),
+            receiver: receiver, callExprID: callExprID,
+            bindingOverride: bindingOverride, result: result,
+            sema: sema, arena: arena, interner: interner, instructions: &instructions
         )
-        instructions.append(.virtualCall(
-            symbol: getterSymbol,
-            callee: interner.intern("get"),
-            receiver: getterArguments[0],
-            arguments: Array(getterArguments.dropFirst()),
-            result: result,
-            canThrow: false,
-            dispatch: .vtable(slot: getterSlot)
-        ))
     }
 
     func tryLowerCoroutineElementKeyRead(
@@ -659,16 +659,13 @@ extension CallLowerer {
                let (accessor, dispatch) = resolvePropertyAccessorVirtualDispatch(
                    propertySymbol: propertySymbol, accessorKind: .getter, sema: sema
                ) {
-                let arguments = propertyAccessorArguments(
-                    for: accessor, arguments: [loweredReceiverID], callExprID: callExprID,
+                appendPropertyGetterCall(
+                    getterSymbol: accessor, dispatch: dispatch,
+                    receiver: loweredReceiverID, callExprID: callExprID,
                     bindingOverride: callBindingOverride,
-                    sema: sema, arena: arena, interner: interner, instructions: &instructions
+                    result: result, sema: sema, arena: arena,
+                    interner: interner, instructions: &instructions
                 )
-                instructions.append(.virtualCall(
-                    symbol: accessor, callee: interner.intern("get"), receiver: arguments[0],
-                    arguments: Array(arguments.dropFirst()), result: result, canThrow: false,
-                    dispatch: dispatch
-                ))
             } else {
                 appendPropertyGetterCall(
                     getterSymbol: getter, receiver: loweredReceiverID, callExprID: callExprID,
@@ -893,20 +890,13 @@ extension CallLowerer {
                 interner: interner
             ) {
                 let result = arena.appendTemporary(type: propertyCallResultType)
-                let virtualAccessorArguments = propertyAccessorArguments(
-                    for: accessorSymbol, arguments: [loweredReceiverID], callExprID: callExprID,
+                appendPropertyGetterCall(
+                    getterSymbol: accessorSymbol, dispatch: dispatch,
+                    receiver: loweredReceiverID, callExprID: callExprID,
                     bindingOverride: callBindingOverride,
-                    sema: sema, arena: arena, interner: interner, instructions: &instructions
+                    result: result, sema: sema, arena: arena,
+                    interner: interner, instructions: &instructions
                 )
-                instructions.append(.virtualCall(
-                    symbol: accessorSymbol,
-                    callee: interner.intern("get"),
-                    receiver: virtualAccessorArguments[0],
-                    arguments: Array(virtualAccessorArguments.dropFirst()),
-                    result: result,
-                    canThrow: false,
-                    dispatch: dispatch
-                ))
                 return result
             }
             let getterSymbol = sema.symbols.extensionPropertyGetterAccessor(for: propertySymbol)
@@ -974,20 +964,13 @@ extension CallLowerer {
             interner: interner
         ) {
             let result = arena.appendTemporary(type: propertyCallResultType)
-            let virtualAccessorArguments = propertyAccessorArguments(
-                for: accessorSymbol, arguments: [loweredReceiverID], callExprID: callExprID,
+            appendPropertyGetterCall(
+                getterSymbol: accessorSymbol, dispatch: dispatch,
+                receiver: loweredReceiverID, callExprID: callExprID,
                 bindingOverride: callBindingOverride,
-                sema: sema, arena: arena, interner: interner, instructions: &instructions
+                result: result, sema: sema, arena: arena,
+                interner: interner, instructions: &instructions
             )
-            instructions.append(.virtualCall(
-                symbol: accessorSymbol,
-                callee: interner.intern("get"),
-                receiver: virtualAccessorArguments[0],
-                arguments: Array(virtualAccessorArguments.dropFirst()),
-                result: result,
-                canThrow: false,
-                dispatch: dispatch
-            ))
             return result
         }
 
@@ -1481,19 +1464,12 @@ extension CallLowerer {
             sema: sema,
             interner: interner
         ) {
-            let virtualAccessorArguments = propertyAccessorArguments(
-                for: accessorSymbol, arguments: [loweredReceiverID], callExprID: exprID,
-                sema: sema, arena: arena, interner: interner, instructions: &instructions
+            appendPropertyGetterCall(
+                getterSymbol: accessorSymbol, dispatch: dispatch,
+                receiver: loweredReceiverID, callExprID: exprID,
+                result: result, sema: sema, arena: arena,
+                interner: interner, instructions: &instructions
             )
-            instructions.append(.virtualCall(
-                symbol: accessorSymbol,
-                callee: interner.intern("get"),
-                receiver: virtualAccessorArguments[0],
-                arguments: Array(virtualAccessorArguments.dropFirst()),
-                result: result,
-                canThrow: false,
-                dispatch: dispatch
-            ))
             return result
         }
 

@@ -795,19 +795,12 @@ extension CallLowerer {
             currentValue = itableValue
         } else if let virtualGetterDispatch {
             let result = arena.appendTemporary(type: propType)
-            let virtualAccessorArguments = propertyAccessorArguments(
-                for: virtualGetterDispatch.accessorSymbol, arguments: [receiverID], callExprID: exprID,
-                sema: sema, arena: arena, interner: interner, instructions: &instructions
+            appendPropertyGetterCall(
+                getterSymbol: virtualGetterDispatch.accessorSymbol, dispatch: virtualGetterDispatch.dispatch,
+                receiver: receiverID, callExprID: exprID,
+                result: result, sema: sema, arena: arena,
+                interner: interner, instructions: &instructions
             )
-            instructions.append(.virtualCall(
-                symbol: virtualGetterDispatch.accessorSymbol,
-                callee: interner.intern("get"),
-                receiver: virtualAccessorArguments[0],
-                arguments: Array(virtualAccessorArguments.dropFirst()),
-                result: result,
-                canThrow: false,
-                dispatch: virtualGetterDispatch.dispatch
-            ))
             currentValue = result
         } else if let enumHelperCallees {
             let result = arena.appendTemporary(type: propType)
@@ -1386,19 +1379,12 @@ extension CallLowerer {
             targetExprID = itableValue
         } else if let virtualGetterDispatch {
             let result = arena.appendTemporary(type: propType)
-            let virtualAccessorArguments = propertyAccessorArguments(
-                for: virtualGetterDispatch.accessorSymbol, arguments: [receiverID], callExprID: exprID,
-                sema: sema, arena: arena, interner: interner, instructions: &instructions
+            appendPropertyGetterCall(
+                getterSymbol: virtualGetterDispatch.accessorSymbol, dispatch: virtualGetterDispatch.dispatch,
+                receiver: receiverID, callExprID: exprID,
+                result: result, sema: sema, arena: arena,
+                interner: interner, instructions: &instructions
             )
-            instructions.append(.virtualCall(
-                symbol: virtualGetterDispatch.accessorSymbol,
-                callee: interner.intern("get"),
-                receiver: virtualAccessorArguments[0],
-                arguments: Array(virtualAccessorArguments.dropFirst()),
-                result: result,
-                canThrow: false,
-                dispatch: virtualGetterDispatch.dispatch
-            ))
             targetExprID = result
         } else if usesGetterAccessor, let propertySymbol {
             let getterSymbol = sema.symbols.extensionPropertyGetterAccessor(for: propertySymbol)

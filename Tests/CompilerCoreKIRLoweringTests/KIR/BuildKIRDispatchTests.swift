@@ -451,6 +451,7 @@ extension BuildKIRRegressionTests {
         open class Base { open val tag: String get() = "base" }
         class Derived : Base() { override val tag: String get() = "derived" }
         fun tags(items: List<Base>): List<String> = items.map(Base::tag)
+        fun readTag(item: Base): String = item.tag
         """
         let ctx = try loweringContext(from: source, includeStdlib: true)
 
@@ -463,6 +464,18 @@ extension BuildKIRRegressionTests {
             },
             "Base::tag must dispatch its getter through the vtable, got: \(getterDispatches)"
         )
+        let readBody = try findKIRFunctionBody(named: "readTag", in: module, interner: ctx.interner)
+        let property = try #require(ctx.symbol("Base.tag"))
+        let getter = SyntheticSymbolScheme.propertyGetterAccessorSymbol(for: property)
+        let sema = try #require(ctx.sema)
+        let slot = try #require(sema.symbols.nominalLayout(for: try #require(ctx.symbol("Base")))?.vtableSlots[getter])
+        #expect(readBody.contains { instruction in
+            guard case let .virtualCall(symbol, callee, _, arguments, result, canThrow, thrownResult, .vtable(actualSlot)) = instruction
+            else { return false }
+            return symbol == getter && callee == ctx.interner.intern("get")
+                && arguments.isEmpty && result != nil && !canThrow && thrownResult == nil
+                && actualSlot == slot
+        })
     }
 }
 #endif
