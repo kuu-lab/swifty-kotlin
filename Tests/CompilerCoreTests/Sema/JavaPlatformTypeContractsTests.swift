@@ -44,6 +44,14 @@ struct JavaCollectionsPlatformTests {
         #expect(fixture.resolver.javaCollectionsCall(
             call, fqName: method, signature: fixture.signature(excluded), ctx: fixture.sema
         ).explicitTypeArgs == [nullable])
+        for argument in excluded {
+            #expect(fixture.resolver.javaCollectionsCall(
+                call, fqName: method, signature: fixture.signature([argument]), ctx: fixture.sema
+            ).explicitTypeArgs == [nullable])
+        }
+        #expect(fixture.resolver.javaCollectionsCall(
+            call, fqName: method, signature: fixture.signature([.star, .in(parameter), .invariant(parameter)]), ctx: fixture.sema
+        ).explicitTypeArgs == [platform])
         for name in [fixture.name("synchronizedList"), Array(method.dropFirst()), method + [method[3]]] {
             #expect(fixture.resolver.javaCollectionsCall(
                 call, fqName: name, signature: matching, ctx: fixture.sema
@@ -115,6 +123,7 @@ struct JavaCollectionsPlatformTests {
             if row.warns {
                 #expect(diagnostics.first?.severity == .warning)
                 #expect(diagnostics.first?.primaryRange == call.range)
+                #expect(diagnostics.first?.message == "Java type mismatch: a nullable type argument is used where a non-null collection element is expected.")
             }
         }
     }
