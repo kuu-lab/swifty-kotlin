@@ -387,8 +387,7 @@ extension JVMProgramBuilder {
     ) throws -> JVMValue {
         let objectType = JVMValueType.reference(element.kind.serializerClass, nullable: false)
         let field = JVMField(owner: element.kind.serializerClass, name: "INSTANCE", type: objectType, access: 0x19)
-        let loaded = try b.value(objectType)
-        b.instructions.append(.getStatic(field, loaded))
+        let loaded = try b.loadStatic(field)
         return try b.convert(loaded, to: type)
     }
 
@@ -403,8 +402,7 @@ extension JVMProgramBuilder {
     private func serializeMethod(_ helper: JVMClassPlan, _ plan: JVMClassPlan, descriptor: JVMField, classType: JVMValueType) throws -> JVMFunction {
         let b = try nominalBuilder(helper, name: "serialize", parameters: [Self.encoderType, classType], result: .unit)
         let encoder = b.locals[1], value = b.locals[2]
-        let desc = try b.value(Self.serialDescriptorType)
-        b.instructions.append(.getStatic(descriptor, desc))
+        let desc = try b.loadStatic(descriptor)
         let composite = try b.jdkCall("kotlinx/serialization/encoding/Encoder", "beginStructure", [Self.serialDescriptorType], Self.compositeEncoderType, receiver: encoder, arguments: [desc], interface: true)!
         _ = try b.jdkCall(plan.name, "write$Self", [classType, Self.compositeEncoderType, Self.serialDescriptorType], .unit, arguments: [value, composite, desc])
         _ = try b.jdkCall("kotlinx/serialization/encoding/CompositeEncoder", "endStructure", [Self.serialDescriptorType], .unit, receiver: composite, arguments: [desc], interface: true)
@@ -428,8 +426,8 @@ extension JVMProgramBuilder {
 
     private func descriptorGetter(_ helper: JVMClassPlan, descriptor: JVMField) throws -> JVMFunction {
         let b = try nominalBuilder(helper, name: "getDescriptor", result: Self.serialDescriptorType)
-        let value = try b.value(Self.serialDescriptorType)
-        b.instructions += [.getStatic(descriptor, value), .returnValue(value)]
+        let value = try b.loadStatic(descriptor)
+        b.instructions.append(.returnValue(value))
         return serialFinish(b, access: 0x11)
     }
 
@@ -613,8 +611,7 @@ extension JVMProgramBuilder {
         }
         let b = try nominalBuilder(helper, name: "deserialize", parameters: [Self.decoderType], result: classType)
         let decoder = b.locals[1]
-        let desc = try b.value(Self.serialDescriptorType)
-        b.instructions.append(.getStatic(descriptor, desc))
+        let desc = try b.loadStatic(descriptor)
         let seen = try intConstant(b, 0)
         var variables: [JVMValue] = []
         for element in serialization.elements { variables.append(try b.zero(element.storageType)) }
@@ -696,8 +693,7 @@ extension JVMProgramBuilder {
         let b = try nominalBuilder(companion, name: "serializer", result: Self.kSerializerType)
         let instanceType = JVMValueType.reference(serializerClassName(owner), nullable: false)
         let field = JVMField(owner: serializerClassName(owner), name: "INSTANCE", type: instanceType, access: 0x19)
-        let loaded = try b.value(instanceType)
-        b.instructions.append(.getStatic(field, loaded))
+        let loaded = try b.loadStatic(field)
         let converted = try b.convert(loaded, to: Self.kSerializerType)
         b.instructions.append(.returnValue(converted))
         var function = serialFinish(b, access: 0x11)
