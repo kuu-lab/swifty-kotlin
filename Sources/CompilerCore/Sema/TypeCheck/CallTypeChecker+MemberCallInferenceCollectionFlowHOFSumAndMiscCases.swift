@@ -5,9 +5,22 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
         let nominalReceiver = resolveClassTypeSymbol(receiverType, sema: sema)
         let isNominalSet = nominalReceiver?.classType.args.count == 1
             && nominalReceiver?.symbol.fqName == knownNames.kotlinCollectionsSetFQName
-        if calleeName == knownNames.sumOf, args.count != 1, isSequenceReceiver,
+        let requiresDeclaredSequenceSumOf: Bool = if calleeName == knownNames.sumOf, isSequenceReceiver,
            nominalReceiver?.classType.args.count == 1,
-           nominalReceiver?.symbol.fqName == knownNames.kotlinSequenceFQName,
+           nominalReceiver?.symbol.fqName == knownNames.kotlinSequenceFQName
+        {
+            if args.count != 1 {
+                true
+            } else {
+                switch ast.arena.expr(args[0].expr) {
+                case .intLiteral, .boolLiteral: true
+                default: false
+                }
+            }
+        } else {
+            false
+        }
+        if requiresDeclaredSequenceSumOf,
            sema.symbols.lookupAll(
                fqName: Array(knownNames.kotlinSequenceFQName.dropLast()) + [calleeName]
            ).contains(where: { candidate in
@@ -16,6 +29,10 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                      signature.parameterTypes.count == 1,
                      let declaredReceiver = signature.receiverType
                else { return false }
+               if args.count == 1 {
+                   guard case .functionType = sema.types.kind(of: signature.parameterTypes[0])
+                   else { return false }
+               }
                return resolveClassTypeSymbol(declaredReceiver, sema: sema)?.symbol.fqName
                    == knownNames.kotlinSequenceFQName
            })
