@@ -139,6 +139,7 @@
     "kotlin/collections/ArrayReverse.kt",
     "kotlin/time/InstantParsing.kt",
     "kotlin/time/TimedValue.kt",
+    "kotlin/collections/IterableSortedOrder.kt",
     "kotlin/collections/IterableSortedNatural.kt",
     "kotlin/collections/ArrayToHashSet.kt",
     "kotlin/sequences/SequenceToHashSet.kt",
@@ -2456,6 +2457,13 @@
       "virtualPath": "<kswiftk-jvm>/set-operators.kt",
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/collections/SetsKt"
+    },
+    {
+      "path": "kotlin/collections/IterableSortedOrder.kt",
+      "virtualPath": "<kswiftk-jvm>/iterable-sorted-order-common.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
+      "runtimeFacade": "kotlin/collections/CollectionsKt"
     },
     {
       "path": "kotlin/collections/IterableSortedNatural.kt",
