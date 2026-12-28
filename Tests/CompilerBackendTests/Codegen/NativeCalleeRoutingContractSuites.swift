@@ -11,10 +11,12 @@ struct NativeDirectCallSymbolSelectionTests {
     func functionValueInvokeExecutesThroughRuntimeTarget() throws {
         let source = """
         fun apply(value: Int, transform: (Int) -> Int): Int = transform(value)
+        fun kk_channel_receive(value: Int): Int = value + 1
 
         fun main() {
             val transform: (Int) -> Int = { it + 2 }
             printResult(if (apply(10, transform) == 12) "invoke" else "wrong")
+            printResult(if (kk_channel_receive(41) == 42) "ordinary" else "wrong")
         }
         """
         try withTemporaryFile(contents: source) { inputPath in
@@ -38,12 +40,18 @@ struct NativeDirectCallSymbolSelectionTests {
             ), sourceManager: sourceManager, diagnostics: DiagnosticEngine(), interner: StringInterner())
             try runToLowering(ctx)
             try assertNoDiagnosticErrors(ctx)
+            let sema = try #require(ctx.sema)
+            let selected = try #require(sema.symbols.lookup(fqName: [ctx.interner.intern("kk_channel_receive")]))
+            let body = try findKIRFunctionBody(named: "main", in: try #require(ctx.kir), interner: ctx.interner)
+            let ordinary = kirCalls(in: body).filter { $0.symbol == selected }
+            #expect(ordinary.count == 1)
+            #expect(ordinary.first?.arguments.count == 1)
             try CodegenPhase().run(ctx)
             try assertNoDiagnosticErrors(ctx)
             try LinkPhase().run(ctx)
             let result = try CommandRunner.run(executable: outputPath, arguments: [])
             #expect(result.exitCode == 0, "\(result.stderr)")
-            #expect(result.stdout == "invoke\n")
+            #expect(result.stdout == "invoke\nordinary\n")
         }
     }
 }

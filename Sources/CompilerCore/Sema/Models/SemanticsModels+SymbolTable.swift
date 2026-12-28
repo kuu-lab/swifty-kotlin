@@ -2806,6 +2806,24 @@ public final class SymbolTable {
         return symbol.declSite != nil
     }
 
+    /// A runtime-spelled call can still name an ordinary Kotlin declaration.
+    /// Do not treat imported, synthetic, suspend, or linked declarations as
+    /// this narrow source-call case.
+    package func isUnlinkedOrdinaryTopLevelSourceFunction(_ symbolID: SymbolID, named name: InternedString) -> Bool {
+        guard let declaration = symbol(symbolID), declaration.kind == .function,
+              declaration.name == name, declaration.declSite != nil,
+              declaration.flags.intersection([.synthetic, .importedLibrary, .localFunction, .suspendFunction, .expectDeclaration, .abstractType]).isEmpty,
+              let signature = functionSignature(for: symbolID), !signature.isSuspend,
+              signature.receiverType == nil, signature.contextReceiverTypes.isEmpty,
+              signature.contextParameterTypes.isEmpty, signature.typeParameterSymbols.isEmpty,
+              externalLinkName(for: symbolID)?.isEmpty ?? true
+        else { return false }
+        if let parent = parentSymbol(for: symbolID) {
+            return symbol(parent)?.kind == .package
+        }
+        return true
+    }
+
     /// Returns true for a compiler-registered synthetic stub with no compiled
     /// body. A precomputed stdlib artifact serializes these stubs instead of
     /// letting the consumer register them again (KUU-2815), and every imported
