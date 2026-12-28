@@ -135,6 +135,28 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                     didReturnNil = true
                     return nil
                 }
+                if (calleeName == knownNames.sum || calleeName == knownNames.average),
+                   isSequenceReceiver,
+                   let (receiver, owner) = resolveClassTypeSymbol(
+                       sema.types.makeNonNullable(receiverType), sema: sema
+                   ),
+                   owner.fqName == knownNames.kotlinSequenceFQName,
+                   receiver.args.count == 1,
+                   sema.symbols.lookupAll(
+                       fqName: Array(knownNames.kotlinSequenceFQName.dropLast()) + [calleeName]
+                   ).contains(where: {
+                       guard sema.symbols.isSourceBackedSymbol($0), !sema.symbols.isSyntheticStubSymbol($0),
+                             let signature = sema.symbols.functionSignature(for: $0),
+                             signature.parameterTypes.isEmpty,
+                             let declaredReceiver = signature.receiverType
+                       else { return false }
+                       return resolveClassTypeSymbol(declaredReceiver, sema: sema)?.symbol.fqName
+                           == knownNames.kotlinSequenceFQName
+                   })
+                {
+                    didReturnNil = true
+                    return nil
+                }
                 let lambdaReturnType: TypeID = switch calleeName {
                 case knownNames.filter: sema.types.booleanType
                 case knownNames.forEach: sema.types.unitType

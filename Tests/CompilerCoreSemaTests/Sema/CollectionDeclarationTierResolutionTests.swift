@@ -217,23 +217,52 @@ struct CollectionDeclarationPrecedenceTests {
         fun ownLambda(): String = listOf(1,2).sum { it*2 }
         fun standardSum(): Int = listOf(1,2).sum()
         fun standardAverage(): Double = listOf(1,2).average()
-        """, includeStdlib: true)
+        fun Sequence<Int>.sum(f: (Int)->Int): String = "sum:" + f(2)
+        fun Sequence<Int>.average(f: (Int)->Int): String = "avg:" + f(2)
+        fun ownSequenceSum(values: Sequence<Int>): String = values.sum { it*2 }
+        fun ownSequenceAverage(values: Sequence<Int>): String = values.average { it*2 }
+        fun standardSequenceSum(values: Sequence<Int>): Int = values.sum()
+        fun standardSequenceAverage(values: Sequence<Int>): Double = values.average()
+        fun badSequenceSum(badValues: Sequence<Int>) = badValues.sum(1)
+        fun badSequenceAverage(badValues: Sequence<Int>) = badValues.average(1)
+        """, expecting: [.error(atLeast: true)], includeStdlib: true)
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
         var targets: [String] = []
+        var invalidRanges: [SourceRange] = []
         for index in ast.arena.exprs.indices {
             let id = ExprID(rawValue: Int32(index))
-            guard case let .memberCall(_, name, _, _, range) = ast.arena.expr(id),
+            guard case let .memberCall(receiver, name, _, arguments, range) = ast.arena.expr(id),
                   ctx.sourceManager.origin(of: range.start.file) == .user,
                   ["sum", "average"].contains(ctx.interner.resolve(name))
             else { continue }
+            if case let .nameRef(receiverName, _) = ast.arena.expr(receiver),
+               ctx.interner.resolve(receiverName) == "badValues" {
+                invalidRanges.append(range)
+                #expect(ctx.errorDiagnostics.contains { error in
+                    ["KSWIFTK-SEMA-0002", "KSWIFTK-SEMA-0024", "KSWIFTK-SEMA-0480"].contains(error.code)
+                        && error.primaryRange.map { range.contains($0.start.offset) } == true
+                })
+                continue
+            }
             let binding = try #require(sema.bindings.callBinding(for: id))
             let symbol = try #require(sema.symbols.symbol(binding.chosenCallee))
             targets.append(symbol.fqName.map(ctx.interner.resolve).joined(separator: "."))
+            if case let .nameRef(receiverName, _) = ast.arena.expr(receiver),
+               ctx.interner.resolve(receiverName) == "values", !arguments.isEmpty {
+                #expect(binding.parameterMapping == [0: 0])
+                #expect(sema.bindings.exprType(for: id) == sema.types.stringType)
+            }
         }
+        #expect(invalidRanges.count == 2)
+        #expect(ctx.errorDiagnostics.allSatisfy { error in
+            guard let range = error.primaryRange else { return false }
+            return invalidRanges.contains { $0.contains(range.start.offset) }
+        })
         #expect(targets.sorted() == [
             "kotlin.collections.average", "kotlin.collections.sum",
-            "probe.average", "probe.sum", "probe.sum",
+            "kotlin.sequences.average", "kotlin.sequences.sum",
+            "probe.average", "probe.average", "probe.sum", "probe.sum", "probe.sum",
         ])
     }
 }
