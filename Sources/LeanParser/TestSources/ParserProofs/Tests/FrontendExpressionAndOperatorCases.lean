@@ -1,4 +1,5 @@
 import ParserProofs.FrontendExpressionsClosures
+import ParserProofs.Runtime.FrontendExpressionsClosuresRuntime
 import ParserProofs.FrontendOperators
 import ParserProofs.Runtime.FrontendOperatorsRuntime
 
@@ -218,4 +219,36 @@ open ParserProofs.Runtime.CompoundAssignmentFFI
 
 end ParserProofs.Tests.CompoundAssignmentBinding
 end
+end
+
+section
+namespace ParserProofs.Tests.FreshFlowOwnershipWire
+
+open ParserProofs.Runtime.FreshFlowOwnership
+
+private def wire (words : Array UInt64) : UInt8 × Array UInt64 :=
+  let result := run ⟨words⟩
+  (result.valid, result.functions)
+
+private def freshFrame : Array UInt64 := #[1, 1, 0, 0, 1, 4, 0, 0, 4, 0]
+
+#guard wire #[0, 0] == (1, #[])
+#guard wire freshFrame == (1, #[0])
+#guard wire #[1, 2, 0, 0, 0, 1, 4, 0, 0, 4, 0] == (1, #[0])
+#guard wire #[1, 1, 0, 0, 2, 7, 0, 0, 3, 0, 1, 4, 1] == (1, #[0])
+#guard wire #[1, 1, 0, 0, 1, 6, 0, 0, 2, 0, 4, 0] == (1, #[])
+#guard wire #[1, 1, 0, 0, 1, 6, 0, 0, 6, 0, 4, 0] == (1, #[])
+#guard wire #[1, 1, 0, 0, 1, 5, 0, 0, 4, 0, 5] == (1, #[])
+#guard wire #[2, 2, 0, 1, 1, 1, 1, 4, 0, 0, 4, 0, 0, 1, 5, 1, 0, 0, 4, 0] == (1, #[0, 1])
+#guard (List.range freshFrame.size).all fun n => wire (freshFrame.extract 0 n) == (0, #[])
+#guard
+  ([#[], #[0, 0, 0], freshFrame.push 0, #[0xffffffffffffffff], #[1, 0xffffffffffffffff],
+    #[1, 0, 0xffffffffffffffff], #[1, 1, 0, 0, 0xffffffffffffffff, 0],
+    #[1, 1, 0, 0, 0, 0xffffffffffffffff], #[1, 1, 1, 0, 0, 0],
+    #[1, 1, 0, 1, 1, 0, 0], #[1, 1, 0, 0, 1, 1, 7], #[1, 1, 0, 0, 1, 2, 0, 1],
+    #[1, 1, 0, 0, 1, 3, 1, 0, 1], #[1, 1, 0, 0, 1, 3, 3, 0, 1],
+    #[1, 1, 0, 0, 1, 1, 0, 0]] : List (Array UInt64)).all
+    fun words => wire words == (0, #[])
+
+end ParserProofs.Tests.FreshFlowOwnershipWire
 end
