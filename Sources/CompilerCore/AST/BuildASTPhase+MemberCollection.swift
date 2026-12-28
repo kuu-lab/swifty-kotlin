@@ -553,21 +553,11 @@ extension BuildASTPhase {
                         let blockMemberKind = arena.node(blockMemberID).kind
                         if blockMemberKind == .statement {
                             let blockMemberTokens = collectTokens(from: blockMemberID, in: arena)
-                            let parsedContextReceivers = parseContextReceivers(
-                                from: blockMemberTokens, interner: interner, astArena: astArena
+                            updatePendingMemberPrefix(
+                                from: blockMemberTokens, nodeID: blockMemberID, in: arena,
+                                interner: interner, astArena: astArena,
+                                pendingAnnotations: &blockAnnotations, pendingReceivers: &blockContextReceivers
                             )
-                            if !parsedContextReceivers.isEmpty {
-                                blockContextReceivers = parsedContextReceivers
-                            } else if blockMemberTokens.first?.kind != .symbol(.at) {
-                                blockContextReceivers = []
-                            }
-                            if let annotations = declarationPrefixAnnotations(
-                                from: blockMemberID, in: arena, interner: interner
-                            ) {
-                                blockAnnotations = annotations
-                            } else if parsedContextReceivers.isEmpty, blockMemberTokens.first?.kind != .symbol(.at) {
-                                blockAnnotations = []
-                            }
                             continue
                         }
 
@@ -594,21 +584,10 @@ extension BuildASTPhase {
                     pendingMemberContextReceivers = []
                     continue
                 }
-                let parsedContextReceivers = parseContextReceivers(
-                    from: tokens, interner: interner, astArena: astArena
+                updatePendingMemberPrefix(
+                    from: tokens, nodeID: childID, in: arena, interner: interner, astArena: astArena,
+                    pendingAnnotations: &pendingMemberAnnotations, pendingReceivers: &pendingMemberContextReceivers
                 )
-                if !parsedContextReceivers.isEmpty {
-                    pendingMemberContextReceivers = parsedContextReceivers
-                } else if tokens.first?.kind != .symbol(.at) {
-                    pendingMemberContextReceivers = []
-                }
-                if let annotations = declarationPrefixAnnotations(
-                    from: childID, in: arena, interner: interner
-                ) {
-                    pendingMemberAnnotations = annotations
-                } else if parsedContextReceivers.isEmpty, tokens.first?.kind != .symbol(.at) {
-                    pendingMemberAnnotations = []
-                }
                 continue
             }
             let prefixedAnnotations = pendingMemberAnnotations
@@ -645,6 +624,32 @@ extension BuildASTPhase {
         }
 
         return (functions, properties, nestedClasses, nestedObjects, companionObject, companionBlockObject)
+    }
+
+    private func updatePendingMemberPrefix(
+        from tokens: [Token],
+        nodeID: NodeID,
+        in arena: SyntaxArena,
+        interner: StringInterner,
+        astArena: ASTArena,
+        pendingAnnotations: inout [AnnotationNode],
+        pendingReceivers: inout [ContextReceiverDecl]
+    ) {
+        let parsedContextReceivers = parseContextReceivers(
+            from: tokens, interner: interner, astArena: astArena
+        )
+        if !parsedContextReceivers.isEmpty {
+            pendingReceivers = parsedContextReceivers
+        } else if tokens.first?.kind != .symbol(.at) {
+            pendingReceivers = []
+        }
+        if let annotations = declarationPrefixAnnotations(
+            from: nodeID, in: arena, interner: interner
+        ) {
+            pendingAnnotations = annotations
+        } else if parsedContextReceivers.isEmpty, tokens.first?.kind != .symbol(.at) {
+            pendingAnnotations = []
+        }
     }
 
     private func declarationPrefixAnnotations(
