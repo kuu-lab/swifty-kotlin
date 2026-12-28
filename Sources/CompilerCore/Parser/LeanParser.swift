@@ -49,10 +49,6 @@ enum LeanParser {
         UnsafePointer<UInt8>?, Int, UnsafeMutablePointer<UInt16>?, Int
     ) -> UInt64
     typealias ComputeTailrecPlan = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
-    typealias ComputeConstructorDelegation = @convention(c) (
-        UnsafePointer<UInt8>?, Int, UInt8, UInt8, UnsafeMutablePointer<UInt8>?
-    ) -> Int32
-
 
     typealias ConstraintBoundSubtype = @convention(c) (UnsafeMutableRawPointer, UInt32, UInt32) -> UInt8
     typealias ConstraintBoundOutput = @convention(c) (UnsafeMutableRawPointer, UInt8, Int, UInt32, UInt64) -> Void

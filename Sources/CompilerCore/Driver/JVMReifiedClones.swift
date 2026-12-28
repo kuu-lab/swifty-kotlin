@@ -144,8 +144,6 @@ extension JVMFunctionBuilder {
         }
     }
 
-    private typealias ReifiedPatchAction = LeanBindings.ReifiedPatchPlan.PatchAction
-
     private struct ReifiedPatchFacts {
         let operation: UInt8
         let placeholderOpcode: UInt8
