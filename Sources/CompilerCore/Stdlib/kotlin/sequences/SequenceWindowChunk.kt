@@ -165,20 +165,54 @@ public fun <T> Sequence<T>.chunked(size: Int): Sequence<List<T>> {
     checkWindowSizeStep(size, size)
     val source = this
     return object : Sequence<List<T>> {
-        override fun iterator(): Iterator<List<T>> = object : Iterator<List<T>> {
+        override fun iterator(): Iterator<List<T>> {
             val sourceIterator = source.iterator()
+            // windowedIterator probes once before constructing the lazy chunk cursor.
+            if (!sourceIterator.hasNext()) return emptySequence<List<T>>().iterator()
+            return object : Iterator<List<T>> {
+                var nextState = -2
+                var nextChunk: List<T>? = null
+                var exhausted = false
 
-            override fun hasNext(): Boolean = sourceIterator.hasNext()
-
-            override fun next(): List<T> {
-                if (!sourceIterator.hasNext()) throw NoSuchElementException()
-                val chunk = mutableListOf<T>()
-                var i = 0
-                while (i < size && sourceIterator.hasNext()) {
-                    chunk.add(sourceIterator.next())
-                    i = i + 1
+                fun compute() {
+                    if (nextState == -3) throw IllegalStateException("Iterator has failed.")
+                    if (nextState == 0 || nextState == -1) return
+                    if (exhausted) {
+                        nextState = -1
+                        return
+                    }
+                    nextState = -3
+                    val chunk = mutableListOf<T>()
+                    while (sourceIterator.hasNext()) {
+                        chunk.add(sourceIterator.next())
+                        if (chunk.size == size) {
+                            nextChunk = chunk
+                            nextState = 0
+                            return
+                        }
+                    }
+                    exhausted = true
+                    if (chunk.isNotEmpty()) {
+                        nextChunk = chunk
+                        nextState = 0
+                    } else {
+                        nextState = -1
+                    }
                 }
-                return chunk
+
+                override fun hasNext(): Boolean {
+                    compute()
+                    return nextState == 0
+                }
+
+                override fun next(): List<T> {
+                    compute()
+                    if (nextState != 0) throw NoSuchElementException()
+                    nextState = -2
+                    val result = nextChunk!!
+                    nextChunk = null
+                    return result
+                }
             }
         }
     }
