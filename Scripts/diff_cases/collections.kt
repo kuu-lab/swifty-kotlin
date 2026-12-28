@@ -621,13 +621,55 @@ private fun case_migrated_list_element_at_or_null_uses_runtime_helper() {
     println(list.elementAtOrNull(5) ?: -1)
 }
 
+private class AverageObservedList<T>(private val values: List<T>, private val failure: Int) : AbstractList<T>() {
+    var calls = ""
+    override val size: Int get() {
+        calls += "S"
+        if (failure == 1) throw IllegalStateException("average size")
+        return values.size
+    }
+    override fun get(index: Int): T {
+        calls += "G"
+        return values[index]
+    }
+    override fun iterator(): Iterator<T> {
+        calls += "I"
+        if (failure == 2) throw IllegalStateException("average iterator")
+        return values.iterator()
+    }
+}
+
 private fun case_migrated_list_average_uses_runtime_helper() {
     val list = listOf(2, 4, 6)
     println(list.average())
+    for (failure in 0..2) {
+        for (count in listOf(0, 2)) {
+            val probe = AverageObservedList(if (count == 0) emptyList<Int>() else listOf(Int.MAX_VALUE, Int.MIN_VALUE), failure)
+            val values: List<Int> = probe
+            try {
+                println(values.average())
+            } catch (e: IllegalStateException) {
+                println(e.message)
+            }
+            println(probe.calls)
+        }
+    }
 }
 
 private fun case_migrated_list_average_supports_double_elements() {
     println(listOf(1.0, 2.5, 3.5).average())
+    for (failure in 0..2) {
+        for (count in listOf(0, 2)) {
+            val probe = AverageObservedList(if (count == 0) emptyList<Double>() else listOf(-0.0, 2.5), failure)
+            val values: List<Double> = probe
+            try {
+                println(values.average())
+            } catch (e: IllegalStateException) {
+                println(e.message)
+            }
+            println(probe.calls)
+        }
+    }
 }
 
 private fun case_migrated_list_min_or_null_smallest_or_empty() {
