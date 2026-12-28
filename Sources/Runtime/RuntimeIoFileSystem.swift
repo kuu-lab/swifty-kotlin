@@ -219,7 +219,7 @@ public func __kk_io_fs_open_read(_ pathRaw: Int, _ outThrown: UnsafeMutablePoint
     runtimeThrowingBridge(outThrown, defaultOnFailure: -1) {
         let path = ioFileSystemPath(pathRaw)
         let gcBlocking = runtimeGCSafepoints.beginBlockingIfEnrolled()
-        let descriptor = open(path, O_RDONLY)
+        let descriptor = open(path, O_RDONLY | O_CLOEXEC)
         let openError = errno
         if gcBlocking { runtimeGCSafepoints.endBlocking() }
         if descriptor < 0 {
@@ -246,7 +246,7 @@ public func __kk_io_fs_open_write(
         let path = ioFileSystemPath(pathRaw)
         let flags = O_WRONLY | O_CREAT | (append != 0 ? O_APPEND : O_TRUNC)
         let gcBlocking = runtimeGCSafepoints.beginBlockingIfEnrolled()
-        let descriptor = open(path, flags, 0o666)
+        let descriptor = open(path, flags | O_CLOEXEC, 0o644)
         let openError = errno
         if gcBlocking { runtimeGCSafepoints.endBlocking() }
         if descriptor < 0 {
