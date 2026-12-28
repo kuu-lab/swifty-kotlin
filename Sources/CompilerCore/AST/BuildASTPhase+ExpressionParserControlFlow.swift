@@ -1195,14 +1195,20 @@ extension BuildASTPhase.ExpressionParser {
         return astArena.appendExpr(.tryExpr(body: bodyExpr, catchClauses: catchClauses, finallyExpr: finallyExpr, range: range))
     }
 
+    private func catchParameterName(_ kind: TokenKind?) -> InternedString? {
+        switch kind {
+        case let .identifier(name), let .backtickedIdentifier(name): return name
+        default: return nil
+        }
+    }
+
     private func classifyCatchParamToken(_ kind: TokenKind) -> UInt64 {
         switch kind {
         case .symbol(.lParen): return 1
         case .symbol(.rParen): return 2
         case .symbol(.at): return 3
         case .symbol(.colon): return 4
-        case .identifier: return 5
-        default: return 0
+        default: return catchParameterName(kind) == nil ? 0 : 5
         }
     }
 
@@ -1262,7 +1268,7 @@ extension BuildASTPhase.ExpressionParser {
         var typeWidth = 0
         var nameConsumed = false
         var colonConsumed = false
-        if case let .identifier(name) = current()?.kind {
+        if let name = catchParameterName(current()?.kind) {
             paramName = name
             _ = consume()
             nameConsumed = true

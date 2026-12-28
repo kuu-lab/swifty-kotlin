@@ -362,6 +362,7 @@ struct CatchParameterParsingTests {
         "try { } catch { }",
         "try { } catch () { }",
         "try { } catch (e) { }",
+        "try { } catch (`when`) { }",
         "try { } catch (e, f) { }",
         "try { } catch (e: Exception, f: Exception) { }",
         "try { } catch (e: Exception { }",
@@ -401,6 +402,24 @@ struct CatchParameterParsingTests {
 
         #expect(parser.parse() != nil)
         #expect(lexed.diagnostics.diagnostics.isEmpty)
+    }
+
+    @Test(arguments: [("e", "e"), ("`when`", "when"), ("`two words`", "two words")])
+    func preservesEscapedCatchParameterName(spelling: String, name: String) throws {
+        let lexed = lex("try { } catch (\(spelling): Exception) { }")
+        let arena = ASTArena()
+        let parser = BuildASTPhase.ExpressionParser(tokens: lexed.tokens.dropLast(), interner: lexed.interner,
+                                                     astArena: arena, diagnostics: lexed.diagnostics)
+        let id = try #require(parser.parse())
+        guard case let .tryExpr(_, clauses, _, _) = arena.expr(id) else {
+            Issue.record("Expected try expression")
+            return
+        }
+        #expect(lexed.diagnostics.diagnostics.isEmpty)
+        #expect(clauses.count == 1)
+        let clause = try #require(clauses.first)
+        #expect(clause.paramName.map { lexed.interner.resolve($0) } == name)
+        #expect(clause.paramType != nil)
     }
 }
 
