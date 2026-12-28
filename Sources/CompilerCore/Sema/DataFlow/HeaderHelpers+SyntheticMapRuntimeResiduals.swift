@@ -9,17 +9,17 @@ extension DataFlowSemaPhase {
         let mapFQName = kotlinCollectionsPkg + [interner.intern("Map")]
         guard let mapSymbol = symbols.lookup(fqName: mapFQName) else { return }
 
-        let mapKeySymbol = ensureSyntheticMapEntryTypeParameter(
+        let mapKeySymbol = ensureSyntheticTypeParameterSymbol(
+            named: "K",
+            in: mapFQName,
             symbols: symbols,
-            interner: interner,
-            ownerFQName: mapFQName,
-            name: "K"
+            interner: interner
         )
-        let mapValueSymbol = ensureSyntheticMapEntryTypeParameter(
+        let mapValueSymbol = ensureSyntheticTypeParameterSymbol(
+            named: "V",
+            in: mapFQName,
             symbols: symbols,
-            interner: interner,
-            ownerFQName: mapFQName,
-            name: "V"
+            interner: interner
         )
         types.setNominalTypeParameterSymbols([mapKeySymbol, mapValueSymbol], for: mapSymbol)
         types.setNominalTypeParameterVariances([.invariant, .out], for: mapSymbol)
@@ -112,17 +112,17 @@ extension DataFlowSemaPhase {
 
         let mutableMapFQName = kotlinCollectionsPkg + [interner.intern("MutableMap")]
         guard let mutableMapSymbol = symbols.lookup(fqName: mutableMapFQName) else { return }
-        let mutableKeySymbol = ensureSyntheticMapEntryTypeParameter(
+        let mutableKeySymbol = ensureSyntheticTypeParameterSymbol(
+            named: "K",
+            in: mutableMapFQName,
             symbols: symbols,
-            interner: interner,
-            ownerFQName: mutableMapFQName,
-            name: "K"
+            interner: interner
         )
-        let mutableValueSymbol = ensureSyntheticMapEntryTypeParameter(
+        let mutableValueSymbol = ensureSyntheticTypeParameterSymbol(
+            named: "V",
+            in: mutableMapFQName,
             symbols: symbols,
-            interner: interner,
-            ownerFQName: mutableMapFQName,
-            name: "V"
+            interner: interner
         )
         types.setNominalTypeParameterSymbols([mutableKeySymbol, mutableValueSymbol], for: mutableMapSymbol)
         types.setNominalTypeParameterVariances([.invariant, .invariant], for: mutableMapSymbol)
