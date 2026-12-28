@@ -5556,6 +5556,37 @@ private fun caseCollectionZipWithNextOverloads() {
     println(values.zipWithNext())
     println(values.zipWithNext { left, right -> right - left })
     println(listOf(1).zipWithNext())
+    for (count in 0..3) {
+        for (failure in listOf("", "has:1", "next:1")) {
+            val trace = mutableListOf<String>()
+            val backing = listOf<Long?>(null, Long.MIN_VALUE, 7L)
+            val source = object : Iterable<Long?> {
+                override fun iterator(): Iterator<Long?> {
+                    trace.add("iterator")
+                    return object : Iterator<Long?> {
+                        var index = 0
+                        override fun hasNext(): Boolean {
+                            val event = "has:$index"
+                            trace.add(event)
+                            if (failure == event) error(event)
+                            return index < count
+                        }
+                        override fun next(): Long? {
+                            val event = "next:$index"
+                            trace.add(event)
+                            if (failure == event) error(event)
+                            return backing[index++]
+                        }
+                    }
+                }
+            }
+            try {
+                val pairs: List<Pair<Long?, Long?>> = source.zipWithNext()
+                println(pairs)
+            } catch (e: IllegalStateException) { println(e.message) }
+            println(trace)
+        }
+    }
 }
 
 private fun caseCollectionZipWithNextRangeReceiver() {

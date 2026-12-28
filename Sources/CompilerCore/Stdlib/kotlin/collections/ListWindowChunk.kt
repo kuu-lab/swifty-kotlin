@@ -95,18 +95,8 @@ public fun <T, R> Iterable<T>.windowed(
     return __kk_list_windowed_transform(this, size, step, partialWindows, transform)
 }
 
-public fun <T> Iterable<T>.zipWithNext(): List<Pair<T, T>> {
-    val source = iterator()
-    if (!source.hasNext()) return emptyList()
-    val pairs = mutableListOf<Pair<T, T>>()
-    var previous = source.next()
-    while (source.hasNext()) {
-        val current = source.next()
-        pairs.add(Pair(previous, current))
-        previous = current
-    }
-    return pairs
-}
+public fun <T> Iterable<T>.zipWithNext(): List<Pair<T, T>> =
+    zipWithNext<T, Pair<T, T>> { previous, current -> Pair(previous, current) }
 
 public inline fun <T, R> Iterable<T>.zipWithNext(transform: (T, T) -> R): List<R> {
     val iterator = iterator()
