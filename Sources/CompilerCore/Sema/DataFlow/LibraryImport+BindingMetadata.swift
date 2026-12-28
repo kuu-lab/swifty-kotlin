@@ -330,6 +330,30 @@ extension DataFlowSemaPhase {
         )
         symbols.setPropertyType(propertyType, for: symbol)
 
+        func importAccessorSymbol(
+            _ name: String,
+            visibility: Visibility,
+            isExtension: Bool,
+            existing: () -> SymbolID?
+        ) -> SymbolID {
+            let shortName = interner.intern(name)
+            let fqName = record.fqName + [interner.intern("$" + name)]
+            let accessor = existing() ?? symbols.define(
+                kind: .function,
+                name: shortName,
+                fqName: fqName,
+                declSite: nil,
+                visibility: visibility,
+                flags: [.synthetic, .importedLibrary]
+            )
+            if isExtension, binding.isKlib, accessor.rawValue < 0 {
+                symbols.registerKlibExtensionAccessor(accessor, name: shortName, fqName: fqName)
+            }
+            symbols.setParentSymbol(symbol, for: accessor)
+            symbols.setAccessorOwnerProperty(symbol, for: accessor)
+            return accessor
+        }
+
         // `const val` values are inlined at every use site, so carry the literal
         // across the library boundary instead of reading the (never initialized)
         // global slot of a precompiled library.
@@ -373,21 +397,9 @@ extension DataFlowSemaPhase {
 
             // Match the source-path convention: the accessor's short name is
             // `get` while its FQ name is `<property>.$get` (HeaderCollection).
-            let getName = interner.intern("get")
-            let getterFQName = record.fqName + [interner.intern("$get")]
-            let getterSymbol = symbols.extensionPropertyGetterAccessor(for: symbol) ?? symbols.define(
-                kind: .function,
-                name: getName,
-                fqName: getterFQName,
-                declSite: nil,
-                visibility: .public,
-                flags: [.synthetic, .importedLibrary]
-            )
-            if binding.isKlib, getterSymbol.rawValue < 0 {
-                symbols.registerKlibExtensionAccessor(getterSymbol, name: getName, fqName: getterFQName)
-            }
-            symbols.setParentSymbol(symbol, for: getterSymbol)
-            symbols.setAccessorOwnerProperty(symbol, for: getterSymbol)
+            let getterSymbol = importAccessorSymbol(
+                "get", visibility: .public, isExtension: true
+            ) { symbols.extensionPropertyGetterAccessor(for: symbol) }
             symbols.setFunctionSignature(
                 FunctionSignature(
                     receiverType: receiverType,
@@ -411,21 +423,9 @@ extension DataFlowSemaPhase {
             }
 
             if record.isMutable {
-                let setName = interner.intern("set")
-                let setterFQName = record.fqName + [interner.intern("$set")]
-                let setterSymbol = symbols.extensionPropertySetterAccessor(for: symbol) ?? symbols.define(
-                    kind: .function,
-                    name: setName,
-                    fqName: setterFQName,
-                    declSite: nil,
-                    visibility: .public,
-                    flags: [.synthetic, .importedLibrary]
-                )
-                if binding.isKlib, setterSymbol.rawValue < 0 {
-                    symbols.registerKlibExtensionAccessor(setterSymbol, name: setName, fqName: setterFQName)
-                }
-                symbols.setParentSymbol(symbol, for: setterSymbol)
-                symbols.setAccessorOwnerProperty(symbol, for: setterSymbol)
+                let setterSymbol = importAccessorSymbol(
+                    "set", visibility: .public, isExtension: true
+                ) { symbols.extensionPropertySetterAccessor(for: symbol) }
                 symbols.setFunctionSignature(
                     FunctionSignature(
                         receiverType: receiverType,
@@ -465,18 +465,9 @@ extension DataFlowSemaPhase {
                     ? nil
                     : types.make(.classType(ClassType(classSymbol: ownerInfo.id, args: [], nullability: .nonNull)))
             }
-            let getName = interner.intern("get")
-            let getterFQName = record.fqName + [interner.intern("$get")]
-            let getterSymbol = symbols.extensionPropertyGetterAccessor(for: symbol) ?? symbols.define(
-                kind: .function,
-                name: getName,
-                fqName: getterFQName,
-                declSite: nil,
-                visibility: record.visibility,
-                flags: [.synthetic, .importedLibrary]
-            )
-            symbols.setParentSymbol(symbol, for: getterSymbol)
-            symbols.setAccessorOwnerProperty(symbol, for: getterSymbol)
+            let getterSymbol = importAccessorSymbol(
+                "get", visibility: record.visibility, isExtension: false
+            ) { symbols.extensionPropertyGetterAccessor(for: symbol) }
             symbols.setFunctionSignature(
                 FunctionSignature(
                     receiverType: ownerType,
@@ -513,18 +504,9 @@ extension DataFlowSemaPhase {
                     ? nil
                     : types.make(.classType(ClassType(classSymbol: ownerInfo.id, args: [], nullability: .nonNull)))
             }
-            let setName = interner.intern("set")
-            let setterFQName = record.fqName + [interner.intern("$set")]
-            let setterSymbol = symbols.extensionPropertySetterAccessor(for: symbol) ?? symbols.define(
-                kind: .function,
-                name: setName,
-                fqName: setterFQName,
-                declSite: nil,
-                visibility: .public,
-                flags: [.synthetic, .importedLibrary]
-            )
-            symbols.setParentSymbol(symbol, for: setterSymbol)
-            symbols.setAccessorOwnerProperty(symbol, for: setterSymbol)
+            let setterSymbol = importAccessorSymbol(
+                "set", visibility: .public, isExtension: false
+            ) { symbols.extensionPropertySetterAccessor(for: symbol) }
             symbols.setFunctionSignature(
                 FunctionSignature(
                     receiverType: ownerType,
