@@ -108,6 +108,27 @@ example :
       (ByteInput.ofArray "Content-Length\u2003:\u00a02\u3000".toUTF8) 24 = .value 2 := by
   decide
 
+private def wsWidth (bytes : ByteArray) (index : Nat) : Nat :=
+  ParserProofs.JSONRPCFrame.unicodeWhitespaceWidthAt
+    (ParserProofs.JSONRPCFrame.ByteInput.ofArray bytes) index
+
+-- Check every third byte against the original explicit accepted set.
+#guard (List.range 256).all (fun n =>
+  wsWidth (ByteArray.mk #[0xE2, 0x80, UInt8.ofNat n]) 0 ==
+    (if [128, 129, 130, 131, 132, 133, 134, 135, 136, 137, 138, 175].contains n then 3 else 0))
+#guard wsWidth (ByteArray.mk #[0xE2]) 0 == 0
+#guard wsWidth (ByteArray.mk #[0xE2, 0x80]) 0 == 0
+#guard wsWidth (ByteArray.mk #[0xE2, 0x80, 0xAF]) 3 == 0
+#guard wsWidth (ByteArray.mk #[0, 0xE2, 0x80, 0x8A, 255]) 1 == 3
+#guard wsWidth (ByteArray.mk #[0, 0xE2, 0x80]) 1 == 0
+#guard wsWidth (ByteArray.mk #[0xE2, 0x81, 0x9F]) 0 == 3
+#guard wsWidth (ByteArray.mk #[0xE3, 0x80, 0x80]) 0 == 3
+#guard wsWidth (ByteArray.mk #[0xE1, 0x9A, 0x80]) 0 == 3
+#guard wsWidth (ByteArray.mk #[0xC2, 0xA0]) 0 == 2
+#guard wsWidth (ByteArray.mk #[9]) 0 == 1
+#guard wsWidth (ByteArray.mk #[10]) 0 == 0
+#guard wsWidth (ByteArray.mk #[0xE2, 0x80, 0xA8]) 0 == 0
+
 private def wire (bytes : ByteArray) (maxBody maxHeader : UInt64) : UInt64 × UInt64 × UInt64 × UInt64 :=
   let result := ParserProofs.Runtime.JSONRPCFrame.run ⟨bytes, maxBody, maxHeader⟩
   (result.action, result.first, result.second, result.third)
