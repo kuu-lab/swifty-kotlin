@@ -241,7 +241,7 @@ extension JVMProgramBuilder {
                         let params = ref.parameters + [marker]
                         guard params.reduce(1, { $0 + $1.width }) <= 255 else { throw JVMFrontendError(message: "JVM unsigned constructor parameter slot limit exceeded.") }
                         let ctor = try builder(owner, "<init>", params, .unit, staticBody: false)
-                        let target = JVMForeignMethod(owner: owner, name: "<init>", descriptor: ref.descriptor, parameters: ref.parameters, result: .reference(owner, nullable: false), isStatic: false, isInterface: false, isAbstract: false)
+                        let target = JVMForeignMethod.constructor(of: owner, parameters: ref.parameters)
                         ctor.instructions = [.foreignCall(target, receiver: ctor.thisValue, arguments: Array(ctor.locals.dropFirst().prefix(ref.parameters.count)), result: nil), .returnValue(nil)]
                         var adapter = ctor.finish(constructor: true); adapter.isSynthetic = true; adapter.access = 0x1001
                         exported.metadataDescriptor = "(" + params.map(\.descriptor).joined() + ")V"
@@ -340,7 +340,7 @@ extension JVMProgramBuilder {
                 if physicalParameters.last?.referenceName != marker.referenceName {
                     physicalParameters.append(marker)
                     let c = try builder(owner, "<init>", physicalParameters, .unit, staticBody: false)
-                    let method = JVMForeignMethod(owner: owner, name: "<init>", descriptor: physicalRef.descriptor, parameters: parameters, result: .reference(owner, nullable: false), isStatic: false, isInterface: false, isAbstract: false)
+                    let method = JVMForeignMethod.constructor(of: owner, parameters: parameters)
                     c.instructions += [.foreignCall(method, receiver: c.thisValue, arguments: Array(c.locals.dropFirst().prefix(parameters.count)), result: nil), .returnValue(nil)]
                     var exposed = c.finish(constructor: true); exposed.access = 0x1001; exposed.isSynthetic = true
                     exposed.annotations = original.annotations; exposed.parameterAnnotations = original.parameterAnnotations + [[]]
@@ -457,7 +457,7 @@ extension JVMProgramBuilder {
             output.classes[i].functions.append(storageFunction)
             let box = try builder(info.name, "box-impl", [info.underlying], .reference(info.name, nullable: false), staticBody: true)
             let boxed = try box.value(box.reference.result)
-            let real = JVMForeignMethod(owner: info.name, name: "<init>", descriptor: "(" + info.underlying.descriptor + ")V", parameters: [info.underlying], result: boxed.type, isStatic: false, isInterface: false, isAbstract: false)
+            let real = JVMForeignMethod.constructor(of: info.name, parameters: [info.underlying])
             box.instructions += [.allocate(info.name, boxed), .foreignCall(real, receiver: boxed, arguments: [box.locals[0]], result: nil), .returnValue(boxed)]
             var boxFunction = box.finish(); boxFunction.access = 0x1019; boxFunction.checksParameters = false
             output.classes[i].functions.append(boxFunction)
@@ -477,7 +477,7 @@ extension JVMProgramBuilder {
                     let create = try builder(info.name, name, params, info.underlying, staticBody: true)
                     let args = try zip(create.locals, variant.reference.parameters).map { try convert($0.0, to: $0.1, b: create) }
                     let object = try create.value(.reference(info.name, nullable: false))
-                    let target = JVMForeignMethod(owner: info.name, name: "<init>", descriptor: variant.reference.descriptor, parameters: variant.reference.parameters, result: object.type, isStatic: false, isInterface: false, isAbstract: false)
+                    let target = JVMForeignMethod.constructor(of: info.name, parameters: variant.reference.parameters)
                     create.instructions += [.allocate(info.name, object), .foreignCall(target, receiver: object, arguments: args, result: nil)]
                     let returned = try convert(object, to: info.underlying, b: create)
                     create.instructions.append(.returnValue(returned))
