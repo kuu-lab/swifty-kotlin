@@ -324,6 +324,44 @@ final class ABILoweringPass: LoweringPass {
             }
             for key in mutableIntConstants { intLiteralConstants.removeValue(forKey: key) }
 
+            func boxEnumOperand(
+                _ operand: KIRExprID, classSymbol: SymbolID,
+                types: TypeSystem, symbols: SymbolTable, into body: inout KIRLoweringEmitContext
+            ) -> KIRExprID {
+                let boxedTemp = module.arena.appendTemporary(type: types.anyType)
+                emitEnumOrdinalBoxCall(
+                    ordinal: operand, classSymbol: classSymbol, result: boxedTemp,
+                    types: types, symbols: symbols, interner: ctx.interner,
+                    arena: module.arena, sema: ctx.sema, cache: ctx.nominalDispatchCache,
+                    into: &body
+                )
+                return boxedTemp
+            }
+
+            func boxValueClassOperandIfNeeded(
+                _ operand: KIRExprID, classType: ClassType, argType: TypeID,
+                callee: InternedString, types: TypeSystem, symbols: SymbolTable,
+                into body: inout KIRLoweringEmitContext
+            ) -> KIRExprID? {
+                guard classType.nullability == .nonNull,
+                      symbols.symbol(classType.classSymbol)?.flags.contains(.valueType) == true,
+                      let boxCallee = boxingCallee(
+                          argType: argType, paramType: types.anyType, callee: callee,
+                          types: types, interner: ctx.interner, boxingCalleeTable: boxingCalleeTable,
+                          symbols: symbols, preferStaticPrimitive: true
+                      )
+                else { return nil }
+                let boxedValueClass = module.arena.appendTemporary(type: types.anyType)
+                emitBoxCallWithValueClassTag(
+                    boxCallee: boxCallee, value: operand, rawSourceKind: types.kind(of: argType),
+                    result: boxedValueClass, resultType: types.anyType,
+                    types: types, symbols: symbols, interner: ctx.interner,
+                    arena: module.arena, sema: ctx.sema, cache: ctx.nominalDispatchCache,
+                    into: &body
+                )
+                return boxedValueClass
+            }
+
             let functionReturnKind: TypeKind? = types.map { $0.kind(of: function.returnType) }
 
             func appendCallWithResultConversion(
@@ -1007,20 +1045,10 @@ final class ABILoweringPass: LoweringPass {
                                let enumSymbol = symbols.symbol(enumClass),
                                enumBoxingHasOrdinalNameHelper(enumSymbol, symbols: symbols, interner: ctx.interner)
                             {
-                                let boxedTemp = module.arena.appendTemporary(type: types.anyType)
-                                emitEnumOrdinalBoxCall(
-                                    ordinal: boxedArguments[i],
-                                    classSymbol: enumClass,
-                                    result: boxedTemp,
-                                    types: types,
-                                    symbols: symbols,
-                                    interner: ctx.interner,
-                                    arena: module.arena,
-                                    sema: ctx.sema,
-                                    cache: ctx.nominalDispatchCache,
-                                    into: &newBody
+                                boxedArguments[i] = boxEnumOperand(
+                                    boxedArguments[i], classSymbol: enumClass,
+                                    types: types, symbols: symbols, into: &newBody
                                 )
-                                boxedArguments[i] = boxedTemp
                                 continue
                             }
                             // A value class is its raw underlying payload
@@ -1034,34 +1062,11 @@ final class ABILoweringPass: LoweringPass {
                             // tag before any payload unwrapping (KUU-3616).
                             guard let symbols,
                                   case let .classType(classType) = types.kind(of: argType),
-                                  classType.nullability == .nonNull,
-                                  symbols.symbol(classType.classSymbol)?.flags.contains(.valueType) == true,
-                                  let boxCallee = boxingCallee(
-                                      argType: argType,
-                                      paramType: types.anyType,
-                                      callee: effectiveCallee,
-                                      types: types,
-                                      interner: ctx.interner,
-                                      boxingCalleeTable: boxingCalleeTable,
-                                      symbols: symbols,
-                                      preferStaticPrimitive: true
+                                  let boxedValueClass = boxValueClassOperandIfNeeded(
+                                      boxedArguments[i], classType: classType, argType: argType,
+                                      callee: effectiveCallee, types: types, symbols: symbols, into: &newBody
                                   )
                             else { continue }
-                            let boxedValueClass = module.arena.appendTemporary(type: types.anyType)
-                            emitBoxCallWithValueClassTag(
-                                boxCallee: boxCallee,
-                                value: boxedArguments[i],
-                                rawSourceKind: types.kind(of: argType),
-                                result: boxedValueClass,
-                                resultType: types.anyType,
-                                types: types,
-                                symbols: symbols,
-                                interner: ctx.interner,
-                                arena: module.arena,
-                                sema: ctx.sema,
-                                cache: ctx.nominalDispatchCache,
-                                into: &newBody
-                            )
                             boxedArguments[i] = boxedValueClass
                         default:
                             continue
@@ -1103,51 +1108,18 @@ final class ABILoweringPass: LoweringPass {
                                    enumSymbol, symbols: symbols, interner: ctx.interner
                                )
                             {
-                                let boxedTemp = module.arena.appendTemporary(type: types.anyType)
-                                emitEnumOrdinalBoxCall(
-                                    ordinal: boxedArguments[i],
-                                    classSymbol: classType.classSymbol,
-                                    result: boxedTemp,
-                                    types: types,
-                                    symbols: symbols,
-                                    interner: ctx.interner,
-                                    arena: module.arena,
-                                    sema: ctx.sema,
-                                    cache: ctx.nominalDispatchCache,
-                                    into: &newBody
+                                boxedArguments[i] = boxEnumOperand(
+                                    boxedArguments[i], classSymbol: classType.classSymbol,
+                                    types: types, symbols: symbols, into: &newBody
                                 )
-                                boxedArguments[i] = boxedTemp
                                 continue
                             }
                             guard let symbols,
-                                  classType.nullability == .nonNull,
-                                  symbols.symbol(classType.classSymbol)?.flags.contains(.valueType) == true,
-                                  let boxCallee = boxingCallee(
-                                      argType: argType,
-                                      paramType: types.anyType,
-                                      callee: effectiveCallee,
-                                      types: types,
-                                      interner: ctx.interner,
-                                      boxingCalleeTable: boxingCalleeTable,
-                                      symbols: symbols,
-                                      preferStaticPrimitive: true
+                                  let boxedValueClass = boxValueClassOperandIfNeeded(
+                                      boxedArguments[i], classType: classType, argType: argType,
+                                      callee: effectiveCallee, types: types, symbols: symbols, into: &newBody
                                   )
                             else { continue }
-                            let boxedValueClass = module.arena.appendTemporary(type: types.anyType)
-                            emitBoxCallWithValueClassTag(
-                                boxCallee: boxCallee,
-                                value: boxedArguments[i],
-                                rawSourceKind: types.kind(of: argType),
-                                result: boxedValueClass,
-                                resultType: types.anyType,
-                                types: types,
-                                symbols: symbols,
-                                interner: ctx.interner,
-                                arena: module.arena,
-                                sema: ctx.sema,
-                                cache: ctx.nominalDispatchCache,
-                                into: &newBody
-                            )
                             boxedArguments[i] = boxedValueClass
                         case .primitive(let primitive, .nonNull)
                             where primitive != .double && primitive != .float && !containerIsRange:
