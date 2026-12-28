@@ -5,6 +5,7 @@
 package java.util
 
 //@ body
+import java.lang.Runnable
 import java.util.function.{{T}}Consumer
 import java.util.function.{{T}}Supplier
 import java.util.stream.{{T}}Stream
@@ -23,6 +24,10 @@ public class Optional{{T}} private constructor(private val present: Boolean, pri
 
     public fun ifPresent(action: {{T}}Consumer) {
         if (present) action.accept(value)
+    }
+
+    public fun ifPresentOrElse(action: {{T}}Consumer, emptyAction: Runnable) {
+        if (present) action.accept(value) else emptyAction.run()
     }
 
     public fun stream(): {{T}}Stream = if (present) {{T}}Stream.of(value) else {{T}}Stream.empty()
