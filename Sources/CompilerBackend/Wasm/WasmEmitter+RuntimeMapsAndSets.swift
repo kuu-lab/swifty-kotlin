@@ -567,6 +567,19 @@ extension WasmRuntimeHelpers {
         code.localGet(boxL)
     }
 
+    static func emitRejectReadOnlySet(_ code: inout WasmCode, ctx: WasmModuleContext) {
+        emitLoadAt(&code, baseLocal: 0, byteOffset: L.listFlagsOffset)
+        code.i64Const(1)
+        code.op(WasmOpcode.i64And)
+        code.i64Truthy()
+        code.openIf()
+        emitHelperCall(&code, ctx: ctx, "__kk_unsupported_operation_exception_new", 0)
+        code.globalSet(ctx.thrownGlobal)
+        code.i64Const(0)
+        code.op(WasmOpcode.return)
+        code.end()
+    }
+
     static func emitSetContainsBody(
         _ code: inout WasmCode,
         ctx: WasmModuleContext,
@@ -633,6 +646,7 @@ extension WasmRuntimeHelpers {
     ) {
         let countL = argumentCount, arrL = argumentCount + 1, capL = argumentCount + 2
         let iL = argumentCount + 3, dupL = argumentCount + 4, newArrL = argumentCount + 5
+        emitRejectReadOnlySet(&code, ctx: ctx)
         emitLoadAt(&code, baseLocal: 0, byteOffset: L.listCountOffset)
         code.localSet(countL)
         emitLoadAt(&code, baseLocal: 0, byteOffset: L.listArrayOffset)
@@ -728,6 +742,7 @@ extension WasmRuntimeHelpers {
     ) {
         let countL = argumentCount, arrL = argumentCount + 1
         let iL = argumentCount + 2, jL = argumentCount + 3, hitL = argumentCount + 4
+        emitRejectReadOnlySet(&code, ctx: ctx)
         emitLoadAt(&code, baseLocal: 0, byteOffset: L.listCountOffset)
         code.localSet(countL)
         emitLoadAt(&code, baseLocal: 0, byteOffset: L.listArrayOffset)
