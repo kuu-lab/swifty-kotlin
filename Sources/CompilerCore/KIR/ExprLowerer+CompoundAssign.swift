@@ -188,20 +188,10 @@ extension ExprLowerer {
                     )
                 }
                 if sema.symbols.symbol(callBinding.chosenCallee)?.flags.contains(.localFunction) == true {
-                    var captureArguments: [KIRExprID] = []
-                    for capturedSymbol in sema.bindings.localFunctionCaptureSymbols(for: callBinding.chosenCallee) {
-                        guard let captureValue = driver.lambdaLowerer.captureValueExpr(
-                            for: capturedSymbol,
-                            sema: sema,
-                            arena: arena,
-                            interner: interner,
-                            instructions: &instructions
-                        ) else {
-                            assertionFailure("BuildKIRPhase: missing local operator capture '\(capturedSymbol)'")
-                            continue
-                        }
-                        captureArguments.append(captureValue)
-                    }
+                    let captureArguments = driver.lambdaLowerer.localFunctionCaptureValues(
+                        for: callBinding.chosenCallee, missingCaptureKind: "local operator", sema: sema,
+                        arena: arena, interner: interner, instructions: &instructions
+                    )
                     finalArguments.insert(contentsOf: captureArguments, at: 0)
                 }
                 let resolvedMemberName = sema.symbols.symbol(callBinding.chosenCallee)
