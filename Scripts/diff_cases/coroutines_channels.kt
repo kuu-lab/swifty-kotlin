@@ -1,3 +1,5 @@
+import kotlin.coroutines.ExperimentalStdlibCoroutineSupportApi
+import kotlin.coroutines.debug.StackTraceRecoverable
 import kotlin.time.DurationUnit
 import kotlin.time.toDuration
 import kotlinx.coroutines.*
@@ -730,7 +732,32 @@ private fun caseInterceptedSourceBodyIdentity() {
     pending.intercepted().resume(Unit)
 }
 
+@OptIn(ExperimentalStdlibCoroutineSupportApi::class)
+private class CodedException(val code: Int) : Exception(), StackTraceRecoverable<CodedException> {
+    override fun copyForStackTraceRecovery(): CodedException = CodedException(code)
+}
+
+@OptIn(ExperimentalStdlibCoroutineSupportApi::class)
+private class UncopyableException : Exception(), StackTraceRecoverable<UncopyableException> {
+    override fun copyForStackTraceRecovery(): UncopyableException? = null
+}
+
+@OptIn(ExperimentalStdlibCoroutineSupportApi::class)
+private fun <T> copy(exception: StackTraceRecoverable<T>): T?
+    where T : Throwable, T : StackTraceRecoverable<T> =
+    exception.copyForStackTraceRecovery()
+
+@OptIn(ExperimentalStdlibCoroutineSupportApi::class)
+private fun caseCoroutineStackTraceRecoverable() {
+    val copied: CodedException? = copy(CodedException(42))
+    val declined: UncopyableException? = copy(UncopyableException())
+    println(copied?.code)
+    println(declined)
+}
+
 fun main() {
+    println("[coroutine_stack_trace_recoverable]")
+    caseCoroutineStackTraceRecoverable()
     println("[intercepted_source_body_identity]")
     caseInterceptedSourceBodyIdentity()
     println("[generated_coroutine_interception]")
