@@ -442,4 +442,38 @@ struct StatementKindLeanTests {
         """, includeStdlib: false)
         _ = ast
     }
+
+    @Test(arguments: ["while (true)", "for (i in xs)", "do"])
+    func missingLoopBodyPreservesEnclosingBraceAndHeaderRange(header: String) throws {
+        let lexed = lex("{ \(header) }")
+        let parser = KotlinParser(tokens: lexed.tokens, interner: lexed.interner, diagnostics: lexed.diagnostics)
+        let block = parser.parseBlock()
+        let loopIndex = try #require(parser.arena.nodes.firstIndex { $0.kind == .loopStmt })
+        let loop = parser.arena.node(NodeID(rawValue: Int32(loopIndex)))
+        let closing = try #require(lexed.tokens.first { $0.kind == .symbol(.rBrace) })
+        #expect(loop.range.end.offset == "{ \(header)".utf8.count)
+        #expect(loop.range.end.file == closing.range.start.file)
+        #expect(parser.arena.node(block).range.end == closing.range.end)
+        #expect(parser.stream.atEOF())
+        #expect(!lexed.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-PARSE-0026" })
+        let last = try #require(parser.arena.children(of: NodeID(rawValue: Int32(loopIndex))).last)
+        guard case .node(let emptyBody) = last else { Issue.record("Expected retained empty loop body"); return }
+        #expect(parser.arena.node(emptyBody).childCount == 0)
+
+        let endLexed = lex(header + "  ")
+        let endParser = KotlinParser(tokens: endLexed.tokens, interner: endLexed.interner, diagnostics: endLexed.diagnostics)
+        let endLoop = endParser.parseLoopStatement(inBlock: true)
+        #expect(endParser.arena.node(endLoop).range.end.offset == header.utf8.count)
+        #expect(endParser.stream.atEOF())
+    }
+
+    @Test(arguments: ["while (true) {}", "for (i in xs) {}", "do {} while (true)", "while (true);", "for (i in xs);"])
+    func completeLoopBodiesKeepTheirWholeRange(source: String) {
+        let lexed = lex(source)
+        let parser = KotlinParser(tokens: lexed.tokens, interner: lexed.interner, diagnostics: lexed.diagnostics)
+        let loop = parser.parseLoopStatement(inBlock: true)
+        #expect(parser.arena.node(loop).range.end.offset == source.utf8.count)
+        #expect(parser.stream.atEOF())
+        #expect(lexed.diagnostics.diagnostics.isEmpty)
+    }
 }

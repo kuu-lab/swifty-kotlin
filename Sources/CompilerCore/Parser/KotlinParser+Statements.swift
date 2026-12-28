@@ -840,6 +840,10 @@ extension KotlinParser {
         let before = stream.index
         let body = parseStatement(inBlock: true)
         children.append(.node(body))
+        if stream.index == before, stream.atEOF() || stream.peek().kind == .symbol(.rBrace) {
+            // The empty statement consumed nothing; keep the enclosing delimiter and loop header range.
+            return
+        }
         range.append(arena.node(body).range)
         if stream.index == before, !stream.atEOF() {
             _ = consumeToken(into: &children, range: &range)
@@ -868,6 +872,9 @@ extension KotlinParser {
             let before = stream.index
             let body = parseStatement(inBlock: true)
             children.append(.node(body))
+            if stream.index == before, stream.atEOF() || stream.peek().kind == .symbol(.rBrace) {
+                return
+            }
             range.append(arena.node(body).range)
             if stream.index == before, !stream.atEOF() {
                 _ = consumeToken(into: &children, range: &range)
