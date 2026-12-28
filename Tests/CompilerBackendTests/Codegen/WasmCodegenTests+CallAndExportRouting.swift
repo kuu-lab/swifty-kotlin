@@ -281,6 +281,24 @@ extension WasmCodegenTests {
             kir: KIRModule(files: [], arena: KIRArena()),
             interner: interner, symbols: symbols, types: types, isWASI: true
         )
+        let longArray = defineThunkSymbol(["kotlin", "LongArray"], kind: .class, in: symbols)
+        let longArrayType = types.make(.classType(ClassType(classSymbol: longArray)))
+        let longSum = defineThunkSymbol(["kotlin", "collections", "sum"], in: symbols)
+        symbols.setFunctionSignature(
+            FunctionSignature(receiverType: longArrayType, parameterTypes: [], returnType: types.longType),
+            for: longSum
+        )
+        #expect(WasmRuntimeHelpers.isEmittedHelperName("__kk_wasm_prim_array_sum_long", argumentCount: 1))
+        #expect(!WasmRuntimeHelpers.isEmittedHelperName("__kk_wasm_prim_array_sum_long", argumentCount: 2))
+        context.helperIndexByName["__kk_wasm_prim_array_sum_long/1"] = 46
+        if case let .emittedHelper(index) = context.resolveCallee(
+            name: "sum", symbol: longSum, argumentCount: 1, argumentTypes: [longArrayType]
+        ) {
+            #expect(index == 46)
+        } else {
+            Issue.record("Expected the wide LongArray sum helper")
+        }
+
         let name = interner.intern("Result")
         let owner = symbols.define(
             kind: .class, name: name, fqName: [interner.intern("kotlin"), name],

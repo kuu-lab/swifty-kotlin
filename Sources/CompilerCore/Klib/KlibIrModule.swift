@@ -137,6 +137,26 @@ package struct KlibIrModule {
     }
 
     package func signatureDescription(_ signature: KlibIdSignature, fileIndex: Int) throws -> String {
+        var visiting: Set<Int> = []
+        return try describeSignature(signature, fileIndex: fileIndex, depth: 0, visiting: &visiting)
+    }
+
+    private func describeSignatureReference(
+        _ index: Int, fileIndex: Int, depth: Int, visiting: inout Set<Int>
+    ) throws -> String {
+        // A reference stays on the active path only while its description
+        // is being rendered. Sibling branches may legitimately share a node.
+        guard depth < 64, visiting.insert(index).inserted else {
+            throw KlibFormatError.corruptProto("recursive IR signature")
+        }
+        defer { visiting.remove(index) }
+        let value = try signature(index, fileIndex: fileIndex)
+        return try describeSignature(value, fileIndex: fileIndex, depth: depth, visiting: &visiting)
+    }
+
+    private func describeSignature(
+        _ signature: KlibIdSignature, fileIndex: Int, depth: Int, visiting: inout Set<Int>
+    ) throws -> String {
         switch signature {
         case .common(let packageFqName, let declarationFqName, let memberId, _, let debugInfo):
             let package = try fqName(packageFqName, fileIndex: fileIndex)
@@ -149,18 +169,25 @@ package struct KlibIrModule {
             }
             return text
         case .accessor(let propertySignature, let name, let hashId, _, _):
-            let property = try self.signature(Int(propertySignature), fileIndex: fileIndex)
-            let propertyName = try signatureDescription(property, fileIndex: fileIndex)
+            let propertyName = try describeSignatureReference(
+                Int(propertySignature), fileIndex: fileIndex, depth: depth + 1, visiting: &visiting
+            )
             return "\(propertyName).<accessor \(try string(name, fileIndex: fileIndex)):\(hashId)>"
         case .fileLocal(let container, let localId):
-            let inner = try self.signature(Int(container), fileIndex: fileIndex)
-            return "\(try signatureDescription(inner, fileIndex: fileIndex))!<local:\(localId)>"
+            let inner = try describeSignatureReference(
+                Int(container), fileIndex: fileIndex, depth: depth + 1, visiting: &visiting
+            )
+            return "\(inner)!<local:\(localId)>"
         case .scopedLocal(let index):
             return "<scoped-local:\(index)>"
         case .composite(let container, let inner):
-            let outer = try self.signature(Int(container), fileIndex: fileIndex)
-            let innerSig = try self.signature(Int(inner), fileIndex: fileIndex)
-            return "\(try signatureDescription(outer, fileIndex: fileIndex))+\(try signatureDescription(innerSig, fileIndex: fileIndex))"
+            let outer = try describeSignatureReference(
+                Int(container), fileIndex: fileIndex, depth: depth + 1, visiting: &visiting
+            )
+            let innerDescription = try describeSignatureReference(
+                Int(inner), fileIndex: fileIndex, depth: depth + 1, visiting: &visiting
+            )
+            return "\(outer)+\(innerDescription)"
         case .local(let fqNameSegments, let hash):
             var text = "<local \(try fqName(fqNameSegments, fileIndex: fileIndex))>"
             if let hash { text += "#\(hash)" }
@@ -171,8 +198,11 @@ package struct KlibIrModule {
     }
 
     package func symbolDescription(_ symbol: KlibSymbolRef, fileIndex: Int) throws -> String {
-        let signature = try signature(symbol.signatureIndex, fileIndex: fileIndex)
-        return "\(symbol.kind):\(try signatureDescription(signature, fileIndex: fileIndex))"
+        var visiting: Set<Int> = []
+        let description = try describeSignatureReference(
+            symbol.signatureIndex, fileIndex: fileIndex, depth: 0, visiting: &visiting
+        )
+        return "\(symbol.kind):\(description)"
     }
 
     package func nameAndTypeDescription(_ nameType: KlibNameAndType, fileIndex: Int) throws -> String {

@@ -28,6 +28,7 @@ struct PhysicalTypeLoweringPlannerTests {
         let arena = KIRArena()
         let literal = interner.intern("physical")
         let literalExpr = arena.appendExpr(.stringLiteral(literal), type: types.stringType)
+        let copy = arena.appendTemporary(type: types.stringType)
         let main = KIRFunction(
             symbol: SymbolID(rawValue: 7301),
             name: interner.intern("main"),
@@ -35,7 +36,8 @@ struct PhysicalTypeLoweringPlannerTests {
             returnType: types.stringType,
             body: [
                 .constValue(result: literalExpr, value: .stringLiteral(literal)),
-                .returnValue(literalExpr),
+                .copy(from: literalExpr, to: copy),
+                .returnValue(copy),
             ],
             isSuspend: false, isInline: false
         )
@@ -52,6 +54,18 @@ struct PhysicalTypeLoweringPlannerTests {
         let ir = try String(contentsOfFile: irPath, encoding: .utf8)
 
         #expect(ir.contains("{ ptr, i64, i64, i64 }") || ir.contains("{ i8*, i64, i64, i64 }"))
+        let copySlots = ir.split(separator: "\n").filter { $0.contains("%copy_slot_") }
+        #expect(copySlots.contains {
+            $0.contains("alloca { ptr, i64, i64, i64 }")
+                || $0.contains("alloca { i8*, i64, i64, i64 }")
+        })
+        #expect(copySlots.contains {
+            $0.contains("store {") && (
+                $0.contains("zeroinitializer")
+                    || $0.contains("{ ptr null, i64 0, i64 0, i64 0 }")
+                    || $0.contains("{ i8* null, i64 0, i64 0, i64 0 }")
+            )
+        })
     }
 
     @Test
@@ -152,6 +166,7 @@ struct PhysicalTypeLoweringPlannerTests {
         let types = TypeSystem()
         let arena = KIRArena()
         let intExpr = arena.appendExpr(.intLiteral(42), type: types.intType)
+        let copy = arena.appendTemporary(type: types.intType)
         let main = KIRFunction(
             symbol: SymbolID(rawValue: 7302),
             name: interner.intern("main"),
@@ -159,7 +174,8 @@ struct PhysicalTypeLoweringPlannerTests {
             returnType: types.intType,
             body: [
                 .constValue(result: intExpr, value: .intLiteral(42)),
-                .returnValue(intExpr),
+                .copy(from: intExpr, to: copy),
+                .returnValue(copy),
             ],
             isSuspend: false, isInline: false
         )
@@ -176,6 +192,9 @@ struct PhysicalTypeLoweringPlannerTests {
         let ir = try String(contentsOfFile: irPath, encoding: .utf8)
 
         #expect(ir.contains("ret i64 42") || ir.contains("i64 42"))
+        let copySlots = ir.split(separator: "\n").filter { $0.contains("%copy_slot_") }
+        #expect(copySlots.contains { $0.contains("alloca i64") })
+        #expect(copySlots.contains { $0.contains("store i64 0,") })
     }
     @Test("Missing generated binding disables only this feature")
     func missingSymbolResolution() {

@@ -860,18 +860,17 @@ extension DeclTypeChecker {
             func insertMembers(
                 of owners: [SymbolID],
                 into scope: BaseScope,
-                inherited: Bool,
-                functionsOnly: Bool
+                inherited: Bool
             ) {
                 for owner in owners {
                     guard sema.symbols.symbol(owner) != nil else { continue }
                     for memberSymbol in sema.symbols.declaredChildren(of: owner) {
                         guard let member = sema.symbols.symbol(memberSymbol),
                               member.kind == .function
-                                || !functionsOnly && (member.kind == .property || member.kind == .field
-                                    || member.kind == .class || member.kind == .interface
-                                    || member.kind == .object || member.kind == .enumClass
-                                    || member.kind == .annotationClass || member.kind == .typeAlias),
+                                || member.kind == .property || member.kind == .field
+                                || member.kind == .class || member.kind == .interface
+                                || member.kind == .object || member.kind == .enumClass
+                                || member.kind == .annotationClass || member.kind == .typeAlias,
                               !inherited || member.visibility != .private
                         else {
                             continue
@@ -884,12 +883,12 @@ extension DeclTypeChecker {
             var memberScopeParent = parent
             for owners in inheritedOwnersByDepth.reversed() {
                 let inheritedScope = BaseScope(parent: memberScopeParent, symbols: sema.symbols)
-                insertMembers(of: owners, into: inheritedScope, inherited: true, functionsOnly: false)
+                insertMembers(of: owners, into: inheritedScope, inherited: true)
                 memberScopeParent = inheritedScope
             }
 
             let ownScope = BaseScope(parent: memberScopeParent, symbols: sema.symbols)
-            insertMembers(of: [companionSymbol], into: ownScope, inherited: false, functionsOnly: false)
+            insertMembers(of: [companionSymbol], into: ownScope, inherited: false)
             return ownScope
         }
 

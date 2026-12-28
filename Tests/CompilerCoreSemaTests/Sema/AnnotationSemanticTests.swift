@@ -82,7 +82,7 @@ struct AnnotationSemanticTests {
             package sample6
                     @Deprecated(
                         message = "Use replacement",
-                        replaceWith = ReplaceWith(expression = "newApi()")
+                        replaceWith = ReplaceWith(expression = "newApi(\\\"a,b=c\\\", [1, 2])")
                     )
                     fun oldApi(): Int = 1
 
@@ -468,8 +468,8 @@ struct AnnotationSemanticTests {
             let diagnostics = sampleDiags.filter { $0.code == "KSWIFTK-SEMA-DEPRECATED" }
 
             #expect(diagnostics.count == 1, "Expected one deprecated diagnostic, got: \(sampleDiags)")
-            #expect(diagnostics[0].message.contains("Replace with: newApi()"), "Expected replaceWith message, got: \(diagnostics[0].message)")
-            #expect(diagnostics[0].codeActions.map(\.title) == ["Replace with 'newApi()'"])
+            #expect(diagnostics[0].message.contains("Replace with: newApi(\"a,b=c\", [1, 2])"), "Expected replaceWith message, got: \(diagnostics[0].message)")
+            #expect(diagnostics[0].codeActions.map(\.title) == ["Replace with 'newApi(\"a,b=c\", [1, 2])'"])
         }
         do {
             let samplePath = ctx.inputPath(7)
@@ -1377,20 +1377,23 @@ struct AnnotationSemanticTests {
         @Deprecated(DEP_MSG, replaceWith = ReplaceWith(expression = RW_EXPR))
         fun withReplaceWith(): Int = 3
 
+        @Deprecated(message = "Nested replacement", replaceWith = ReplaceWith("newApi(1, 2 == 2)", "test.newApi"))
+        fun nestedReplace(): Int = 6
+
         @Deprecated(Holder.QUALIFIED_MSG)
         fun qualifiedApi(): Int = 4
 
         @Deprecated(NOT_A_CONST)
         fun nonConstApi(): Int = 5
 
-        fun caller(): Int = oldApi() + namedArgApi() + withReplaceWith() + qualifiedApi() + nonConstApi()
+        fun caller(): Int = oldApi() + namedArgApi() + withReplaceWith() + qualifiedApi() + nonConstApi() + nestedReplace()
         """
 
         let ctx = runSemaCollectingDiagnostics(source)
         let diagnostics = diagnostics(withCode: "KSWIFTK-SEMA-DEPRECATED", in: ctx)
 
         #expect(
-            diagnostics.count == 5,
+            diagnostics.count == 6,
             "Expected one deprecated diagnostic per call, got: \(ctx.diagnostics.diagnostics)"
         )
         #expect(
@@ -1419,6 +1422,9 @@ struct AnnotationSemanticTests {
             withReplaceWith?.message.contains("Replace with: newApi()") == true,
             "const val replaceWith expression should render its value, got: \(String(describing: withReplaceWith))"
         )
+
+        let nestedReplace = diagnostics.first { $0.message.contains("'test.nestedReplace'") }
+        #expect(nestedReplace?.message.contains("Replace with: newApi(1, 2 == 2)") == true)
 
         let qualifiedApi = diagnostics.first { $0.message.contains("'test.qualifiedApi'") }
         #expect(

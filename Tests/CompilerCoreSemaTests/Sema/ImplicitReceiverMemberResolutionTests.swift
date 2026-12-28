@@ -113,6 +113,7 @@ import Testing
         interface S { fun pick(value: Any): Int }
         fun pick(value: String): String = value
         fun S.read(): Int = pick("ok")
+        fun S.readName(value: String): Int = pick(value)
 
         class Inner
         class Outer {
@@ -128,10 +129,17 @@ import Testing
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
-        let call = try #require(nameRefCallExprID(named: "pick", in: ast, interner: ctx.interner))
-        let chosen = try #require(sema.bindings.callBinding(for: call)?.chosenCallee)
-        #expect(sema.symbols.symbol(chosen)?.fqName.map { ctx.interner.resolve($0) } == ["S", "pick"])
-        #expect(sema.bindings.implicitReceiverMemberNames[call] != nil)
+        let calls = allExprIDs(in: ast, path: ctx.inputPath(), ctx: ctx) { _, expression in
+            guard case let .call(target, _, _, _) = expression,
+                  case let .nameRef(name, _) = ast.arena.expr(target) else { return false }
+            return ctx.interner.resolve(name) == "pick"
+        }
+        #expect(calls.count == 2)
+        for call in calls {
+            let chosen = try #require(sema.bindings.callBinding(for: call)?.chosenCallee)
+            #expect(sema.symbols.symbol(chosen)?.fqName.map { ctx.interner.resolve($0) } == ["S", "pick"])
+            #expect(sema.bindings.implicitReceiverMemberNames[call] != nil)
+        }
         for name in ["regular", "extensionMember"] {
             let ref = try #require(nameRefCallExprID(named: name, in: ast, interner: ctx.interner))
             let callee = try #require(sema.bindings.callBinding(for: ref)?.chosenCallee)
@@ -174,6 +182,10 @@ import Testing
         #expect(sema.symbols.symbol(chosen)?.fqName.map { ctx.interner.resolve($0) } == ["S", "pick"])
         let length = try lambdaLengthExpr(in: ast)
         #expect(sema.bindings.implicitReceiverOuterReceiver(for: length) == nil)
+        let property = try #require(sema.bindings.identifierSymbol(for: length))
+        #expect(sema.symbols.symbol(property)?.fqName.map { ctx.interner.resolve($0) } == ["Text", "length"])
+        #expect(sema.bindings.implicitReceiverMemberNames[length] == ctx.interner.intern("length"))
+        #expect(sema.bindings.exprType(for: length) == sema.types.intType)
     }
 
     private func lambdaLengthExpr(in ast: ASTModule) throws -> ExprID {
@@ -260,7 +272,7 @@ import Testing
         fun S.read() { pick(null, null) }
         """)
         try runSema(ctx)
-        #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0003" })
+        #expect(ctx.errorDiagnostics.map(\.code) == ["KSWIFTK-SEMA-0003"], "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test func incompatibleExpectedReturnTypeDoesNotSelectTopLevelFunction() throws {

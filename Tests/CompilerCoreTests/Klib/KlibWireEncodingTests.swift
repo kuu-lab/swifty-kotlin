@@ -4,6 +4,24 @@ import RuntimeABI
 import Foundation
 
 struct KlibBinaryEncodingTests {
+    @Test
+    func sharedUInt64LittleEndianWriterPreservesEveryByteAndPrefix() {
+        let cases: [(UInt64, [UInt8])] = [
+            (0, [0, 0, 0, 0, 0, 0, 0, 0]),
+            (1, [1, 0, 0, 0, 0, 0, 0, 0]),
+            (0x0123_4567_89AB_CDEF, [0xEF, 0xCD, 0xAB, 0x89, 0x67, 0x45, 0x23, 0x01]),
+            (0x8000_0000_0000_0000, [0, 0, 0, 0, 0, 0, 0, 0x80]),
+            (UInt64.max, [0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF]),
+        ]
+        var actual: [UInt8] = [0xA5]
+        var expected = actual
+        for (word, bytes) in cases {
+            LeanParser.appendUInt64LE(&actual, word)
+            expected.append(contentsOf: bytes)
+            #expect(actual == expected)
+        }
+    }
+
     private static func bits(_ value: Int32) -> UInt32 { UInt32(bitPattern: value) }
 
     @Test
@@ -36,6 +54,26 @@ struct KlibBinaryEncodingTests {
     }
 
     @Test
+    func packedByteDecoderRequiresExactWordCountAndSliceBounds() {
+        let word: UInt64 = 0x0807_0605_0403_0201
+        let tail: UInt64 = 0xFFFF_FFFF_FFFF_FF09
+        let cases: [([UInt64], Int, [UInt8]?)] = [
+            ([], 0, []), ([], -1, nil), ([], 1, nil),
+            ([word], 0, nil), ([word], 1, [1]),
+            ([word], 7, [1, 2, 3, 4, 5, 6, 7]),
+            ([word], 8, [1, 2, 3, 4, 5, 6, 7, 8]),
+            ([word], 9, nil), ([word, tail], 8, nil),
+            ([word, tail], 9, [1, 2, 3, 4, 5, 6, 7, 8, 9]),
+            ([word], Int.max, nil), ([], Int.min, nil),
+        ]
+        for (words, count, expected) in cases {
+            #expect(LeanParser.unpackBytes(words[...], count: count) == expected)
+            let slice = ([UInt64.max] + words + [UInt64.max]).dropFirst().dropLast()
+            #expect(LeanParser.unpackBytes(slice, count: count) == expected)
+        }
+    }
+
+    @Test
     func typeProjectionMatchesKnownVectors() {
         #expect(KlibBinaryEncoding.decodeTypeProjection(0) == .star)
     }
@@ -58,6 +96,28 @@ struct KlibBinaryEncodingTests {
 
 @Suite
 struct KlibStringEncodingTests {
+    @Test
+    func manifestStringWordFramesPreserveOptionalAndUTF16Boundaries() {
+        let cases: [(String?, [UInt64])] = [
+            (nil, [0, 0]),
+            ("", [1, 0]),
+            ("A", [1, 1, 0x41]),
+            ("A\0B", [1, 3, 0x41, 0, 0x42]),
+            ("\u{00E9}", [1, 1, 0xE9]),
+            ("e\u{0301}", [1, 2, 0x65, 0x301]),
+            ("\u{1F600}", [1, 2, 0xD83D, 0xDE00]),
+            ("\u{10FFFF}", [1, 2, 0xDBFF, 0xDFFF]),
+            ("\u{E800}\u{E000}", [1, 2, 0xE800, 0xE000]),
+        ]
+        var actual: [UInt64] = [99]
+        var expected: [UInt64] = [99]
+        for (value, words) in cases {
+            LeanParser.appendManifestString(value, to: &actual)
+            expected.append(contentsOf: words)
+            #expect(actual == expected)
+        }
+    }
+
     @Test
     func preservesSurrogatesSupplementaryScalarsAndRuntimeMarkers() throws {
         let cases: [([UInt8], [UInt16])] = [
@@ -85,9 +145,51 @@ struct KlibStringEncodingTests {
     }
 
     @Test
+    func framedByteWordsPreserveRawUTF8AndNormalizedInputs() {
+        let cases: [(String, [UInt64])] = [
+            ("", [0]),
+            ("A\u{0}B", [3, 65, 0, 66]),
+            ("é", [2, 0xC3, 0xA9]),
+            ("e\u{301}", [3, 0x65, 0xCC, 0x81]),
+            ("😀", [4, 0xF0, 0x9F, 0x98, 0x80]),
+        ]
+        var words: [UInt64] = [42]
+        for (text, expected) in cases {
+            var row: [UInt64] = []
+            LeanParser.appendByteWords(text.utf8, to: &row)
+            #expect(row == expected)
+            LeanParser.appendByteWords(text.utf8, to: &words)
+        }
+        #expect(words == [42] + cases.flatMap { $0.1 })
+        var normalized: [UInt64] = []
+        LeanParser.appendByteWords("e\u{301}".precomposedStringWithCanonicalMapping.utf8, to: &normalized)
+        #expect(normalized == [2, 0xC3, 0xA9])
+    }
+
+    @Test
     func rejectsMalformedWobblyTF8() {
         let bytes: [UInt8] = [0x80]
         #expect(throws: KlibFormatError.self) { _ = try KlibStringEncoding.literal(bytes[...]) }
+    }
+    @Test
+    func countedUTF8ReaderPreservesCursorOnSuccessAndPayloadFailure() {
+        let cases: [([UInt64], Int, String?, Int)] = [
+            ([], 0, nil, 0),
+            ([99], 1, nil, 1),
+            ([UInt64.max], 0, nil, 0),
+            ([UInt64(Int.max)], 0, nil, 1),
+            ([3, 65, 66], 0, nil, 1),
+            ([2, 65, 256], 0, nil, 1),
+            ([0], 0, "", 1),
+            ([99, 3, 65, 0, 66, 42], 1, "A\u{0}B", 5),
+            ([2, 0xC3, 0xA9], 0, "é", 3),
+            ([1, 0xFF], 0, "\u{FFFD}", 2),
+        ]
+        for (words, start, expected, end) in cases {
+            var offset = start
+            #expect(LeanParser.readCountedUTF8(words, at: &offset) == expected)
+            #expect(offset == end)
+        }
     }
 }
 
@@ -226,6 +328,38 @@ struct ProtoReaderTests {
         #expect(proto.string(2) == "hi")
         let nested = try proto.message(4)
         #expect(nested?.int32(1) == 7)
+    }
+
+    @Test
+    func lastByteFieldAccessPreservesSliceTypeAndNestedErrors() throws {
+        let storage: [UInt8] = [
+            0xFF, // outside the nonzero-start slice
+            0x0A, 0x01, 0x41, 0x0A, 0x01, 0x42, // field 1: "A", then "B"
+            0x12, 0x02, 0x08, 0x07, 0x12, 0x02, 0x08, 0x09, // field 2: two nested messages
+            0x1A, 0x02, 0x08, 0x05, 0x18, 0x01, // field 3: later scalar
+            0x20, 0x07, 0x22, 0x00, // field 4: later empty bytes
+            0x2A, 0x02, 0x08, 0x80, // field 5: truncated nested varint
+            0x3A, 0x01, 0xFF, // field 7: invalid UTF-8
+            0x42, 0x02, 0x08, 0x80, 0x42, 0x02, 0x08, 0x0B, // field 8: earlier malformed nested message
+            0xFF, // outside the end of the slice
+        ]
+        let proto = try ProtoFields(storage.dropFirst().dropLast())
+        #expect(proto.string(1) == "B")
+        #expect(try proto.message(2)?.int32(1) == 9)
+        #expect(try proto.messages(2).compactMap { $0.int32(1) } == [7, 9])
+        #expect(proto.string(3) == nil)
+        #expect(try proto.message(3) == nil)
+        #expect(try proto.messages(3).compactMap { $0.int32(1) } == [5])
+        #expect(proto.string(4) == "")
+        let empty = try #require(try proto.message(4))
+        #expect(!empty.has(1))
+        #expect(throws: KlibFormatError.corruptProto("truncated varint")) {
+            try proto.message(5)
+        }
+        #expect(proto.string(6) == nil)
+        #expect(try proto.message(6) == nil)
+        #expect(proto.string(7) == "\u{FFFD}")
+        #expect(try proto.message(8)?.int32(1) == 11)
     }
 
     @Test

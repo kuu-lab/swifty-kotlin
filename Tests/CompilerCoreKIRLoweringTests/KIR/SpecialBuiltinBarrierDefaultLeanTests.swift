@@ -61,6 +61,80 @@ struct SpecialBuiltinBarrierDefaultLeanTests {
         #expect(kirSpecialBuiltinBarrierDefault(for: method, sema: sema, interner: interner) == .booleanFalse)
     }
 
+    @Test
+    func bridgeBarrierReturnsKeepLiteralTypeAndEnumReceiverUnboxing() throws {
+        let cases: [(owner: String, member: String, expected: KIRExprKind)] = [
+            ("Collection", "contains", .boolLiteral(false)),
+            ("List", "indexOf", .intLiteral(-1)),
+            ("Map", "get", .null),
+        ]
+        for entry in cases {
+            let fixture = makeKIRDirectLoweringFixture()
+            let sema = fixture.sema
+            let types = fixture.types
+            let interner = fixture.interner
+            let interface = defineSemanticSymbol(
+                in: fixture, kind: .interface, fqName: ["kotlin", "collections", entry.owner]
+            )
+            let nominal = defineSemanticSymbol(in: fixture, kind: .enumClass, fqName: ["probe", "Entry"])
+            let interfaceMethod = defineSemanticSymbol(
+                in: fixture, kind: .function, fqName: ["kotlin", "collections", entry.owner, entry.member]
+            )
+            let implementation = defineSemanticSymbol(
+                in: fixture, kind: .function, fqName: ["probe", "Entry", entry.member]
+            )
+            fixture.symbols.setParentSymbol(interface, for: interfaceMethod)
+            fixture.symbols.setParentSymbol(nominal, for: implementation)
+            let interfaceType = types.make(.classType(ClassType(classSymbol: interface, args: [], nullability: .nonNull)))
+            let nominalType = types.make(.classType(ClassType(classSymbol: nominal, args: [], nullability: .nonNull)))
+            let returnType: TypeID = switch entry.expected {
+            case .boolLiteral: types.booleanType
+            case .intLiteral: types.intType
+            default: types.nullableAnyType
+            }
+            let interfaceSig = FunctionSignature(
+                receiverType: interfaceType, parameterTypes: [types.nullableAnyType], returnType: returnType
+            )
+            let implementationSig = FunctionSignature(
+                receiverType: nominalType, parameterTypes: [types.intType],
+                returnType: returnType == types.nullableAnyType ? types.intType : types.nullableAnyType
+            )
+            fixture.symbols.setFunctionSignature(interfaceSig, for: interfaceMethod)
+            fixture.symbols.setFunctionSignature(implementationSig, for: implementation)
+            let bridge = itableBridgeSymbolForMethod(
+                interfaceMethod: interfaceMethod, implementation: implementation, nominalSymbol: nominal,
+                implementationSignature: implementationSig,
+                arena: fixture.kirArena, sema: sema, interner: interner
+            )
+            #expect(bridge != implementation)
+            let fn = try #require(fixture.kirArena.function(for: bridge))
+            try #require(fn.body.count >= 4)
+            guard case let .constValue(defaultValue, literal) = fn.body[fn.body.count - 3],
+                  case let .returnValue(returnedValue) = fn.body[fn.body.count - 2]
+            else {
+                Issue.record("Missing typed barrier default return")
+                continue
+            }
+            #expect(literal == entry.expected)
+            #expect(defaultValue == returnedValue)
+            #expect(fixture.kirArena.exprType(defaultValue) == returnType)
+
+            let receiverParam = try #require(fn.params.first)
+            let receiverExpr = try #require(fn.body.compactMap { instruction -> KIRExprID? in
+                guard case let .constValue(result, .symbolRef(symbol)) = instruction,
+                      symbol == receiverParam.symbol else { return nil }
+                return result
+            }.first)
+            let receiverUnbox = try #require(kirCalls(in: fn.body).first { call in
+                call.arguments == [receiverExpr]
+                    && call.result.flatMap { fixture.kirArena.exprType($0) } == nominalType
+            })
+            #expect(!receiverUnbox.canThrow)
+            let forwarded = try #require(kirCalls(in: fn.body).first { $0.symbol == implementation })
+            #expect(forwarded.arguments.first == receiverUnbox.result)
+        }
+    }
+
     private func defineSymbol(
         _ path: [String],
         kind: SymbolKind = .function,

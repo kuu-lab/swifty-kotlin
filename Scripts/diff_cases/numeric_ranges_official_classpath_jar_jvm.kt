@@ -71,6 +71,12 @@ private fun caseRangeAverageOfficialStdlib() {
         "[1, 2, 3]", "[8, 9, 10]", "3.0", "3.0", "NaN",
         "[1, 2, 3, 4, 5]"
     )
+    println((1..3).first)
+    println((4L..2L).isEmpty())
+    println(('b'..'d').last)
+    println((1.0..2.0).contains(1.5))
+    println((2.0f..1.0f).isEmpty())
+    println((1.0f..2.0f).contains(3.0f))
 }
 
 fun intMaybe(values: IntArray?): Boolean? = values?.isEmpty()

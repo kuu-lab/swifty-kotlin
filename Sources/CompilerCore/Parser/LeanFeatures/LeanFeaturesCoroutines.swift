@@ -219,9 +219,7 @@ extension LeanParser {
 // MARK: - ChannelReceiveCallPlan
 
 extension LeanParser {
-    private static let channelReceiveCallPlanScalarBinding: ChannelReceiveCallPlanScalar? = {
-        ChannelReceiveCallPlanScalar(resolve: resolveFeatureSymbol)
-    }()
+    private static let channelReceiveCallPlanScalarBinding: ChannelReceiveCallPlanScalar? = ChannelReceiveCallPlanScalar(resolve: resolveFeatureSymbol)
 
     static func channelReceiveCallPlan(argumentCount: Int, usesThrownChannel: Bool) -> ChannelReceiveCallPlanResult? {
         channelReceiveCallPlanScalarBinding?.call(ChannelReceiveCallPlanInput(

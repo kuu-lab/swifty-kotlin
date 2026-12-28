@@ -191,7 +191,7 @@ struct JVMClassReader {
     }
 
     private mutating func methodAttributes(
-        _ layout: LeanParser.JVMRawMethodLayout, parseAnnotations: Bool, parseParameters: Bool
+        _ layout: LeanJVMRawClassfile.JVMRawMethodLayout, parseAnnotations: Bool, parseParameters: Bool
     ) throws -> MethodAttributes {
         var attributes = MethodAttributes()
         for attribute in layout.attributes {
@@ -548,13 +548,13 @@ struct JVMClassReader {
             name == "Code" ? index : nil
         })
         for _ in 0..<methodCount {
-            guard let layout = LeanParser.scanJVMRawMethod(bytes, at: offset, codeNameIndices: codeNameIndices) else {
+            guard let layout = LeanJVMRawClassfile.scanJVMRawMethod(bytes, at: offset, codeNameIndices: codeNameIndices) else {
                 throw Invalid()
             }
             let access = layout.access
             let methodName = try text(layout.nameIndex), descriptor = try text(layout.descriptorIndex)
-            guard let accessDecision = LeanParser.jvmClassfileAccessDecision(
-                access: Int(access),
+            guard let accessDecision = LeanJVMClassfileAccess.plan(
+                access: access,
                 hasKotlinMetadata: hasKotlinMetadata,
                 hasMetroAnnotation: hasMetroAnnotation,
                 owner: name,
@@ -563,20 +563,17 @@ struct JVMClassReader {
             ) else {
                 preconditionFailure("Lean JVM classfile access planner is unavailable")
             }
-            func accessBit(_ position: Int) -> Bool {
-                LeanParser.jvmClassfileAccessBit(accessDecision, position)
-            }
-            let isDefaultArgumentMethod = accessBit(0)
-            let isSyntheticConstructor = accessBit(1)
-            let isKotlinMetadataSynthetic = accessBit(8)
+            let isDefaultArgumentMethod = accessDecision.isDefaultArgumentMethod
+            let isSyntheticConstructor = accessDecision.isSyntheticConstructor
+            let isKotlinMetadataSynthetic = accessDecision.isKotlinMetadataSynthetic
             let methodInfo = try methodAttributes(
                 layout, parseAnnotations: parseAnnotations || hasComposableAnnotation || hasJvmOverloads || isKotlinMetadataSynthetic,
                 parseParameters: hasMetroAnnotation
             )
             let hasProvidesAnnotation = methodInfo.annotations.contains { $0.descriptor == JVMMetro.provides }
-            let isMetroAccessor = accessBit(hasProvidesAnnotation ? 10 : 9)
-            let isPackagePrivate = accessBit(12)
-            if accessBit(hasProvidesAnnotation ? 14 : 13), methodName != "<clinit>",
+            let isMetroAccessor = accessDecision.isMetroAccessor(hasProvidesAnnotation: hasProvidesAnnotation)
+            let isPackagePrivate = accessDecision.isPackagePrivate
+            if accessDecision.includes(hasProvidesAnnotation: hasProvidesAnnotation), methodName != "<clinit>",
                let signature = try? (descriptorCache?.parse(descriptor) ?? JVMDescriptor.parse(descriptor)),
                signature.0.reduce(0, { $0 + $1.width }) <= (access & 8 != 0 ? 255 : 254) {
                 var method = JVMForeignMethod(owner: name, name: methodName, descriptor: descriptor,
@@ -669,20 +666,13 @@ struct JVMClassReader {
                 let isSuspend = method.kotlinSuspendFunction != nil
                 guard ((metadata.isFileFacade == true || hasValueAdapters) && method.isStatic) || Self.hasFunctionTypeDescriptor(method) || !method.isStatic,
                       let function = functions.first(where: { candidate in
-                          if let parameters = candidate.valueOperatorParameterDescriptors {
-                              return candidate.isSuspend == isSuspend && (candidate.jvmName ?? candidate.name) == method.name
-                                  && candidate.descriptor == method.descriptor && method.isStatic
-                                  && method.parameters.count == parameters.count + 1
-                                  && method.parameters.first?.descriptor == valueCarrier?.descriptor
-                          }
-                          if let parameters = candidate.valueMemberParameterDescriptors {
+                          if let parameters = candidate.valueOperatorParameterDescriptors ?? candidate.valueMemberParameterDescriptors {
                               return candidate.isSuspend == isSuspend && (candidate.jvmName ?? candidate.name) == method.name
                                   && candidate.descriptor == method.descriptor && method.isStatic
                                   && method.parameters.count == parameters.count + 1
                                   && method.parameters.first?.descriptor == valueCarrier?.descriptor
                           }
                           return candidate.isSuspend == isSuspend
-                              && candidate.valueOperatorParameterDescriptors == nil && candidate.valueMemberParameterDescriptors == nil
                               && (metadata.isFileFacade == true && method.isStatic || Self.hasFunctionTypeDescriptor(method)
                                   || method.composeABI(for: candidate) != nil
                                   || typedFlowMemberNames.contains(method.name) && candidate.descriptor == method.descriptor
@@ -711,14 +701,15 @@ struct JVMClassReader {
                 }
             }
         }
+        func parameterKey(_ method: JVMForeignMethod) -> String {
+            method.name + method.descriptor.prefix(through: method.descriptor.firstIndex(of: ")")!)
+        }
         if classAttributes.kotlinMetadata != nil, hasJvmOverloads {
-            let methodsByParameters = Dictionary(grouping: methods) { method in
-                method.name + method.descriptor.prefix(through: method.descriptor.firstIndex(of: ")")!)
-            }
+            let methodsByParameters = Dictionary(grouping: methods, by: parameterKey)
             methods.removeAll { method in
                 guard !method.isConstructor,
                       method.annotations.contains(where: { $0.descriptor == "Lkotlin/jvm/JvmOverloads;" }) else { return false }
-                let key = method.name + method.descriptor.prefix(through: method.descriptor.firstIndex(of: ")")!)
+                let key = parameterKey(method)
                 return methodsByParameters[key]?.contains { other in
                     other.descriptor != method.descriptor
                         && !other.annotations.contains { $0.descriptor == "Lkotlin/jvm/JvmOverloads;" }
@@ -726,9 +717,8 @@ struct JVMClassReader {
             }
         }
         if let metadata = classAttributes.kotlinMetadata, metadata.isFileFacade == false {
-            let duplicateGroups = Dictionary(grouping: methods.filter { !$0.isConstructor && !$0.isStatic }) {
-                $0.name + $0.descriptor.prefix(through: $0.descriptor.firstIndex(of: ")")!)
-            }.values.filter { $0.count > 1 }
+            let duplicateGroups = Dictionary(grouping: methods.filter { !$0.isConstructor && !$0.isStatic }, by: parameterKey)
+                .values.filter { $0.count > 1 }
             if !duplicateGroups.isEmpty,
                let sourceNames = try? metadata.collidingMemberSourceNames(byteLimit: bytes.count) {
                 var ignored: Set<String> = []
@@ -842,11 +832,14 @@ struct JVMClassReader {
         if isKotlinObject, let metadata = classAttributes.kotlinMetadata {
             info.isKotlinObject = (try? metadata.isObject(byteLimit: bytes.count)) == true
         }
+        func hasInheritableField() -> Bool {
+            fields.contains {
+                ($0.isPublic || $0.isProtected) && !$0.isStatic && $0.access & 0x1000 == 0
+            }
+        }
         if let metadata = classAttributes.kotlinMetadata,
            hasReadOnlyMapSupertype || isKotlinObject || flags & 0x0200 != 0 || name.hasSuffix("$Companion")
-               || fields.contains(where: {
-                   ($0.isPublic || $0.isProtected) && !$0.isStatic && $0.access & 0x1000 == 0
-               })
+               || hasInheritableField()
                || methods.contains(where: {
                    $0.isProtected && $0.parameters.isEmpty && $0.result != .unit
                })
@@ -944,9 +937,7 @@ struct JVMClassReader {
             }
         }
         if let metadata = classAttributes.kotlinMetadata,
-           fields.contains(where: {
-               ($0.isPublic || $0.isProtected) && !$0.isStatic && $0.access & 0x1000 == 0
-           }),
+           hasInheritableField(),
            let properties = try? metadata.classFieldPropertyCandidates(byteLimit: bytes.count) {
             for property in properties where property.isSourceVisible && !info.kotlinHiddenProperties.contains(property.name) {
                 let isAccessorlessMemberProperty = info.kotlinMemberProperties[property.name]?.getter.isAccessorlessField == true

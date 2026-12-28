@@ -417,25 +417,9 @@ extension ExprTypeChecker {
                 enclosingClassSymbol: classSymbol
             )
 
-        var lexicalEnclosingFQNames: [[InternedString]] = []
-        var lexicalScope: Scope? = ctx.scope
-        while let scope = lexicalScope as? BaseScope {
-            if let memberScope = scope as? ClassMemberScope,
-               let owner = sema.symbols.symbol(memberScope.owner) {
-                lexicalEnclosingFQNames.append(owner.fqName)
-            }
-            lexicalScope = scope.parent
-        }
+        let lexicalEnclosingFQNames = localNominalLexicalEnclosingFQNames(ctx: ctx)
 
-        var lexicalReceiverSymbols = Set(ctx.outerReceiverTypes.compactMap(\.symbol))
-        lexicalReceiverSymbols.formUnion(ctx.implicitReceiverStack.map(\.symbol))
-        if let implicitReceiverType = ctx.implicitReceiverType,
-           let receiverSymbol = driver.helpers.nominalSymbol(
-               of: sema.types.makeNonNullable(implicitReceiverType),
-               types: sema.types
-           ) {
-            lexicalReceiverSymbols.insert(receiverSymbol)
-        }
+        let lexicalReceiverSymbols = localNominalLexicalReceiverSymbols(ctx: ctx)
 
         let declIsBundledStdlib = driver.sourceManager?
             .origin(of: ctx.currentFileID)?.isBundledStdlib == true
@@ -1078,32 +1062,9 @@ extension ExprTypeChecker {
             sema: sema
         )
 
-        var pendingNestedNominalDecls = classDecl.nestedClasses + classDecl.nestedObjects
-        var nestedNominalSymbols: [SymbolID] = []
-        while let nestedDeclID = pendingNestedNominalDecls.popLast() {
-            guard let nestedSymbol = sema.bindings.declSymbols[nestedDeclID],
-                  let nestedDecl = ast.arena.decl(nestedDeclID)
-            else {
-                continue
-            }
-            nestedNominalSymbols.append(nestedSymbol)
-            switch nestedDecl {
-            case let .classDecl(nestedClass):
-                pendingNestedNominalDecls.append(contentsOf: nestedClass.nestedClasses + nestedClass.nestedObjects)
-                if let companionObject = nestedClass.companionObject {
-                    pendingNestedNominalDecls.append(companionObject)
-                }
-            case let .interfaceDecl(nestedInterface):
-                pendingNestedNominalDecls.append(contentsOf: nestedInterface.nestedClasses + nestedInterface.nestedObjects)
-                if let companionObject = nestedInterface.companionObject {
-                    pendingNestedNominalDecls.append(companionObject)
-                }
-            case let .objectDecl(nestedObject):
-                pendingNestedNominalDecls.append(contentsOf: nestedObject.nestedClasses + nestedObject.nestedObjects)
-            default:
-                break
-            }
-        }
+        let nestedNominalSymbols = localNominalNestedSymbols(
+            classDecl.nestedClasses + classDecl.nestedObjects, ast: ast, sema: sema
+        )
         for nestedSymbol in nestedNominalSymbols {
             guard let nestedInfo = sema.symbols.symbol(nestedSymbol),
                   nestedInfo.kind == .class || nestedInfo.kind == .object

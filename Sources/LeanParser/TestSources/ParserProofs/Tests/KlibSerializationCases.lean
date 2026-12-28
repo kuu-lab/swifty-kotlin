@@ -4,6 +4,29 @@ import ParserProofs.BinaryWireEncoding
 import ParserProofs.KlibBinary
 import Batteries.Tactic.OpenPrivate
 import ParserProofs.KlibIr
+import ParserProofs.Runtime.KlibIrPlanToRuntime
+import ParserProofs.Runtime.KlibLinkageAndManifestRuntime
+
+namespace ParserProofs.Tests.KlibCompatibility
+
+#guard ParserProofs.KlibCompatibility.versionLE ⟨2^130, 0, 9⟩ ⟨2^130, 0, 9⟩
+#guard !(ParserProofs.KlibCompatibility.versionLE ⟨2^130, 0, 10⟩ ⟨2^130, 0, 9⟩)
+#guard ParserProofs.KlibCompatibility.versionLE ⟨1, 2^130, 2^130⟩ ⟨2, 0, 0⟩
+#guard ParserProofs.KlibCompatibility.versionLE ⟨2, 1, 2^130⟩ ⟨2, 2, 0⟩
+#guard !(ParserProofs.KlibCompatibility.versionLE ⟨2, 2, 0⟩ ⟨2, 1, 2^130⟩)
+
+private def compatibilityWire (words : Array UInt64) : UInt64 × UInt64 :=
+  let result := ParserProofs.Runtime.KlibCompatibility.run ⟨words⟩
+  (result.status, result.reason)
+
+#guard compatibilityWire #[1, 5, 50, 46, 51, 46, 48, 0, 0] == (0, 0)
+#guard compatibilityWire #[1, 5, 50, 46, 52, 46, 48, 0, 0] == (0, 0)
+#guard compatibilityWire #[1, 5, 50, 46, 50, 46, 57, 0, 0] == (1, 3)
+#guard compatibilityWire #[1, 5, 50, 46, 52, 46, 49, 0, 0] == (1, 3)
+#guard compatibilityWire #[1, 5, 50, 46, 52, 46, 48, 1, 1, 51] == (1, 4)
+#guard compatibilityWire #[1, 5, 50, 46, 52, 46, 49, 1, 1, 51] == (1, 3)
+
+end ParserProofs.Tests.KlibCompatibility
 
 /- Original module: KlibChunkInt32. -/
 
@@ -251,6 +274,29 @@ example :
     ParserProofs.CoroutineReachability.initial, ParserProofs.CoroutineReachability.visit,
     ParserProofs.CoroutineReachability.successors]
 
+private def wire (words : Array UInt64) : UInt64 × Array UInt64 :=
+  let result := ParserProofs.Runtime.KlibLambdaCaptures.run ⟨words⟩
+  (result.valid, result.captures)
+
+private def cycleWire : Array UInt64 :=
+  #[1, 0, 4, 2, 3, 4, 0, 1, 1, 0, 1, 7, 1, 3, 0, 5, 3, 5, 7, 9]
+
+#guard wire cycleWire == (1, #[3, 5, 7])
+#guard wire #[1, 0, 2, 0, 0, 0] == (1, #[])
+#guard wire #[1, 0, 2, 0, 2, 1, 0, 0xffffffffffffffff, 0, 0xffffffffffffffff, 0xffffffffffffffff] ==
+  (1, #[0xffffffffffffffff])
+#guard wire #[0, 0xffffffffffffffff, 0xffffffffffffffff, 0, 0, 0] == (1, #[])
+#guard wire ((cycleWire.setIfInBounds 0 0).setIfInBounds 1 0xffffffffffffffff) == (1, #[])
+#guard
+  ([#[], #[1, 0, 1, 0, 0, 0], cycleWire.push 0, cycleWire.extract 0 19,
+    cycleWire.setIfInBounds 0 2, cycleWire.setIfInBounds 1 3, cycleWire.setIfInBounds 2 0,
+    cycleWire.setIfInBounds 3 0xffffffffffffffff, cycleWire.setIfInBounds 4 0xffffffffffffffff,
+    cycleWire.setIfInBounds 5 0xffffffffffffffff, cycleWire.setIfInBounds 6 3,
+    cycleWire.setIfInBounds 7 3, (cycleWire.setIfInBounds 8 0).setIfInBounds 9 1,
+    cycleWire.setIfInBounds 10 3, cycleWire.setIfInBounds 17 3, cycleWire.setIfInBounds 17 2,
+    (cycleWire.setIfInBounds 0 0).setIfInBounds 17 3, (cycleWire.setIfInBounds 0 0).push 0] :
+    List (Array UInt64)).all fun words => wire words == (0, #[])
+
 end ParserProofs.Tests.KlibLambdaCaptures
 
 namespace ParserProofs.Tests.KlibCallableSignature
@@ -262,20 +308,40 @@ example : render true (some "Lfixtures.Owner<T0>;") #["C", "F0<U>"] #["Q<I>"] "U
 
 end ParserProofs.Tests.KlibCallableSignature
 
+
+namespace ParserProofs.Tests.KlibFunctionTypeShape
+
+#guard ParserProofs.KlibFunctionTypeShape.findArity [5, 300, 300, 7] [51, 48, 48] == some 300
+#guard ParserProofs.KlibFunctionTypeShape.findArity [255, 1, 0] [48, 49] == none
+#guard ParserProofs.KlibFunctionTypeShape.findArity [] [48] == none
+
+private def shapeWire (units : Array UInt64) : UInt64 × UInt64 × UInt64 :=
+  let result := ParserProofs.Runtime.KlibFunctionTypeShape.run ⟨units⟩
+  (result.status, result.arity, result.isSuspend)
+
+private def shapeUnits (name : String) : Array UInt64 :=
+  name.toUTF8.data.map UInt8.toUInt64
+
+#guard shapeWire (shapeUnits "kotlin.Function0") == (1, 0, 0)
+#guard shapeWire (shapeUnits "kotlin.Function255") == (1, 255, 0)
+#guard shapeWire (shapeUnits "kotlin.coroutines.SuspendFunction255") == (1, 255, 1)
+#guard shapeWire (shapeUnits "kotlin.Function256") == (0, 0, 0)
+#guard shapeWire (shapeUnits "kotlin.Function01") == (0, 0, 0)
+#guard shapeWire (shapeUnits "kotlin.Function") == (0, 0, 0)
+#guard shapeWire ((shapeUnits "kotlin.Function").push 0xffffffffffffffff) == (0, 0, 0)
+#guard shapeWire #[] == (0, 0, 0)
+
+end ParserProofs.Tests.KlibFunctionTypeShape
+
 /- Original module: KlibIrFlags. -/
 
 namespace ParserProofs.KlibIrFlags
 
 private theorem mask7_fin : ∀ j : Fin 64, (7#64)[j.val] = decide (j.val < 3) := by decide
-private theorem mask3_fin : ∀ j : Fin 64, (3#64)[j.val] = decide (j.val < 2) := by decide
 
 private theorem mask7_getElem (i : Nat) (hi : i < 64) :
     (7#64)[i] = decide (i < 3) :=
   mask7_fin ⟨i, hi⟩
-
-private theorem mask3_getElem (i : Nat) (hi : i < 64) :
-    (3#64)[i] = decide (i < 2) :=
-  mask3_fin ⟨i, hi⟩
 
 /-- A three-bit field starting at bit 1 exactly recovers values encoded by
     shifting them into that field. -/
@@ -299,7 +365,7 @@ theorem modality_field_roundtrip (x : UInt64) :
   ext i hi
   have hi' := congrArg (fun v : UInt64 => v.toBitVec[i]) h
   simp only [UInt64.toBitVec_and, UInt64.toBitVec_ofNat, BitVec.getElem_and,
-    mask3_getElem, Bool.and_eq_left_iff_imp, decide_eq_true_eq, UInt64.toBitVec_shiftRight,
+    _root_.ParserProofs.KlibBinaryEncoding.mask3_getElem, Bool.and_eq_left_iff_imp, decide_eq_true_eq, UInt64.toBitVec_shiftRight,
     UInt64.toBitVec_shiftLeft, BitVec.ofNat_eq_ofNat, BitVec.ushiftRight_eq',
     BitVec.getElem_ushiftRight] at hi' ⊢
   grind
@@ -325,7 +391,7 @@ theorem member_kind_field_roundtrip (x : UInt64) :
   ext i hi
   have hi' := congrArg (fun v : UInt64 => v.toBitVec[i]) h
   simp only [UInt64.toBitVec_and, UInt64.toBitVec_ofNat, BitVec.getElem_and,
-    mask3_getElem, Bool.and_eq_left_iff_imp, decide_eq_true_eq, UInt64.toBitVec_shiftRight,
+    _root_.ParserProofs.KlibBinaryEncoding.mask3_getElem, Bool.and_eq_left_iff_imp, decide_eq_true_eq, UInt64.toBitVec_shiftRight,
     UInt64.toBitVec_shiftLeft, BitVec.ofNat_eq_ofNat, BitVec.ushiftRight_eq',
     BitVec.getElem_ushiftRight] at hi' ⊢
   grind
@@ -338,7 +404,7 @@ theorem variance_field_roundtrip (x : UInt64) :
   ext i hi
   have hi' := congrArg (fun v : UInt64 => v.toBitVec[i]) h
   simp only [UInt64.toBitVec_and, UInt64.toBitVec_ofNat, BitVec.getElem_and,
-    mask3_getElem, Bool.and_eq_left_iff_imp, decide_eq_true_eq, UInt64.toBitVec_shiftRight,
+    _root_.ParserProofs.KlibBinaryEncoding.mask3_getElem, Bool.and_eq_left_iff_imp, decide_eq_true_eq, UInt64.toBitVec_shiftRight,
     UInt64.toBitVec_shiftLeft, BitVec.ofNat_eq_ofNat, BitVec.ushiftRight_eq',
     BitVec.getElem_ushiftRight] at hi' ⊢
   grind

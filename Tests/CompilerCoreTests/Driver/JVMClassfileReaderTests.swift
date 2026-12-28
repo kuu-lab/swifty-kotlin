@@ -60,6 +60,49 @@ struct JVMRawMethodCodeTests {
         }
     }
 
+    @Test(arguments: [false, true])
+    func rawCodeScannerMatchesAttributeNamesLazily(matchLast: Bool) throws {
+        let payload = codePayload([0xB1], attributes: [
+            attribute(2, [0, 1, 64, 5]),
+            attribute(0xFFFF, [0, 3, 0xFF]),
+            attribute(3, [0, 0]),
+            attribute(1, []),
+        ])
+        let bytes: [UInt8] = [0xFF, 0xFF] + payload + [0xFF, 0xFF]
+        var seen: [Int] = []
+        let layout = try #require(LeanJVMRawClassfile.scanJVMRawCode(
+            bytes, at: 2, size: payload.count,
+            matchesStackMapName: { index in
+                seen.append(index)
+                return matchLast && (index == 3 || index == 2)
+            }
+        ))
+        #expect(Array(bytes[layout.code]) == [0xB1])
+        if matchLast {
+            #expect(seen == [1, 3])
+            let stackMap = try #require(layout.stackMap)
+            #expect(Array(bytes[stackMap]) == [0, 0])
+        } else {
+            #expect(seen == [1, 3, 0xFFFF, 2])
+            #expect(layout.stackMap == nil)
+        }
+    }
+
+    @Test func invalidRawCodeRangesDoNotConsultNameMatcher() {
+        let bytes = codePayload([0xB1], attributes: [attribute(1, [])])
+        var seen: [Int] = []
+        for (start, size) in [(Int.min, 1), (bytes.count + 1, 0), (0, -1), (0, Int.max)] {
+            #expect(LeanJVMRawClassfile.scanJVMRawCode(
+                bytes, at: start, size: size,
+                matchesStackMapName: { index in
+                    seen.append(index)
+                    return true
+                }
+            ) == nil)
+        }
+        #expect(seen.isEmpty)
+    }
+
     @Test func distinguishesAbsentAndEmptyStackMapForLargeCode() throws {
         let pool = try JVMRawConstantPool.parse(u2(2) + utf8("StackMapTable"), at: 0).pool
         let code = Array(repeating: UInt8(0x00), count: 65_536) + [0xB1]

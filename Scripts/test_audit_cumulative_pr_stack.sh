@@ -63,6 +63,35 @@ run_audit() {
     fi
 }
 make_manifest "$master"
+# Repeated exact commit pins need only one successful type check per
+# validation; a separate invocation must not inherit any cached result.
+python3 -B - "$scripts" "$repo" "$scratch/manifest.json" <<'PYMEMO'
+import json
+from pathlib import Path
+import sys
+sys.path.insert(0, sys.argv[1])
+import audit_cumulative_pr_stack as audit
+
+class CountGit(audit.Git):
+    def __init__(self, *args):
+        self.checked = []
+        super().__init__(*args)
+    def run(self, *args, **kwargs):
+        if args[:2] == ("cat-file", "-t"):
+            self.checked.append(args[2])
+        return super().run(*args, **kwargs)
+
+manifest = json.loads(Path(sys.argv[3]).read_text())
+git = CountGit(Path(sys.argv[2]), 60)
+pins = {manifest["master"], *(item[field] for item in manifest["nodes"]
+                              for field in ("parent_head", "head", "merge_base"))}
+first = audit.validate(git, manifest)
+assert set(git.checked) == pins and len(git.checked) == len(pins), git.checked
+git.checked.clear()
+assert audit.validate(git, manifest) == first
+assert set(git.checked) == pins and len(git.checked) == len(pins), git.checked
+print("PASS one successful type check per exact commit pin and validation")
+PYMEMO
 snapshot_files() {
     python3 - "$repo" <<'PY_SNAPSHOT'
 import hashlib, pathlib, sys
@@ -187,3 +216,76 @@ printf '{"master": "one", "master": "two"}' > "$scratch/manifest.json"
 run_audit 2 "$scratch/duplicate-key.json"
 grep -q 'duplicate manifest key' "$scratch/duplicate-key.json"
 echo 'PASS malformed manifest, unknown object, wrong base, duplicate and cyclic graph fail closed'
+
+
+# A real Git merge-tree can launch a configured local merge driver. Its
+# finite child must not continue performing work after the audit times out.
+python3 - "$audit" "$scratch" <<'PYDRIVER'
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import time
+
+if os.name != "posix":
+    sys.exit(0)
+audit, scratch = map(Path, sys.argv[1:])
+repo = scratch / "driver-repo"
+repo.mkdir()
+def git(*args):
+    return subprocess.check_output(["git", "-C", str(repo), *args], text=True).strip()
+git("init", "-q")
+git("config", "user.name", "Stack audit driver test")
+git("config", "user.email", "stack-audit@example.invalid")
+git("config", "commit.gpgSign", "false")
+driver = scratch / "merge-driver"
+started = scratch / "driver-started"
+survived = scratch / "driver-survived"
+# The driver is intentionally finite even on the old implementation.
+import shlex
+driver.write_text("#!/bin/sh\n"
+                  + "printf started > " + shlex.quote(str(started)) + "\n"
+                  + "sleep 3\n"
+                  + "printf survived > " + shlex.quote(str(survived)) + "\n"
+                  + "exit 1\n")
+driver.chmod(0o755)
+git("config", "merge.fixture.driver", shlex.quote(str(driver)))
+(repo / ".gitattributes").write_text("file merge=fixture\n")
+(repo / "file").write_text("base\n")
+git("add", ".")
+git("commit", "-qm", "base")
+base = git("rev-parse", "HEAD")
+(repo / "file").write_text("left\n")
+git("commit", "-qam", "left")
+left = git("rev-parse", "HEAD")
+git("checkout", "-q", "--detach", base)
+(repo / "file").write_text("right\n")
+git("commit", "-qam", "right")
+right = git("rev-parse", "HEAD")
+manifest = scratch / "driver-manifest.json"
+manifest.write_text(json.dumps({"master": left, "nodes": [
+    {"id": 1, "parent": None, "parent_head": left, "head": right, "merge_base": base}
+]}))
+refs = git("show-ref")
+status = git("status", "--porcelain", "--untracked-files=no")
+tracked = {name: (repo / name).read_bytes() for name in
+           (".git/index", ".gitattributes", "file")}
+result = subprocess.run([sys.executable, str(audit), "--repo", str(repo),
+                         "--manifest", str(manifest), "--git-timeout", "2"],
+                        capture_output=True, text=True, timeout=15)
+assert result.returncode == 2, result
+report = json.loads(result.stdout)
+assert report["status"] == "error" and "git merge-tree" in report["error"] and "timed out" in report["error"], report
+assert started.exists(), "actual configured driver did not start"
+# Allow the original finite driver enough time to write its marker. The
+# timeout path must have terminated its own session, not merely Git.
+time.sleep(4)
+assert not survived.exists(), "merge driver continued after audit timeout"
+# Both old and new timeout paths can leave Git's own untracked
+# .merge_file_* scratch files. Do not delete or claim to eliminate them.
+assert git("show-ref") == refs and git("status", "--porcelain", "--untracked-files=no") == status
+assert all((repo / name).read_bytes() == data for name, data in tracked.items())
+assert all(line.startswith("?? .merge_file_") for line in git("status", "--porcelain").splitlines())
+print("PASS timed-out real merge-tree stops its owned local merge driver")
+PYDRIVER

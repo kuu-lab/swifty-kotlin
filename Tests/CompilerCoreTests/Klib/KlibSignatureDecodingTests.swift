@@ -216,6 +216,68 @@ struct KlibPublicSignatureTests {
     }
 
     @Test
+    func descriptionsRejectCyclicReferencesAndKeepSharedSubtrees() throws {
+        let module = try module(
+            signatures: [
+                accessor(property: 0, name: 0),                   // self accessor
+                message(2, scalar(1, 2) + scalar(2, 1)),          // 1 -> 2
+                composite(container: 1, inner: 3),                // 2 -> 1
+                message(7, []),                                   // shared file
+                message(2, scalar(1, 4) + scalar(2, 2)),          // self fileLocal
+                composite(container: 5, inner: 3),                // self composite container
+                composite(container: 3, inner: 6),                // self composite inner
+                composite(container: 3, inner: 3),                // shared DAG child
+                accessor(property: 3, name: 0),
+                message(2, scalar(1, 8) + scalar(2, 42)),
+                composite(container: 9, inner: 7),
+            ],
+            strings: ["getter"]
+        )
+        for index in [0, 1, 2, 4, 5, 6] {
+            let signature = try module.signature(index, fileIndex: 0)
+            let symbol = try #require(KlibSymbolRef(Int64(index) << 8))
+            #expect(throws: KlibFormatError.corruptProto("recursive IR signature")) {
+                try module.signatureDescription(signature, fileIndex: 0)
+            }
+            #expect(throws: KlibFormatError.corruptProto("recursive IR signature")) {
+                try module.symbolDescription(symbol, fileIndex: 0)
+            }
+        }
+
+        // A path-local visited set must not reject a valid shared node, and
+        // an earlier failed traversal must not poison later descriptions.
+        let shared = try module.signature(7, fileIndex: 0)
+        #expect(try module.signatureDescription(shared, fileIndex: 0) == "<file>+<file>")
+        let nested = try module.signature(10, fileIndex: 0)
+        let expected = "<file>.<accessor getter:-7>!<local:42>+<file>+<file>"
+        #expect(try module.signatureDescription(nested, fileIndex: 0) == expected)
+        let symbol = try #require(KlibSymbolRef(Int64(10) << 8))
+        #expect(try module.symbolDescription(symbol, fileIndex: 0) == "function:" + expected)
+    }
+
+    @Test
+    func descriptionsBoundDepthBeforeDecodingAnotherReference() throws {
+        let chain = (1 ... 63).map { message(2, scalar(1, $0) + scalar(2, 1)) }
+        let valid = try module(signatures: chain + [message(7, [])])
+        let root = try valid.signature(0, fileIndex: 0)
+        let expected = "<file>" + String(repeating: "!<local:1>", count: 63)
+        #expect(try valid.signatureDescription(root, fileIndex: 0) == expected)
+        let symbol = try #require(KlibSymbolRef(0))
+        #expect(try valid.symbolDescription(symbol, fileIndex: 0) == "function:" + expected)
+
+        for terminal in [message(7, []), []] {
+            let invalid = try module(signatures: chain + [message(2, scalar(1, 64) + scalar(2, 1)), terminal])
+            let invalidRoot = try invalid.signature(0, fileIndex: 0)
+            #expect(throws: KlibFormatError.corruptProto("recursive IR signature")) {
+                try invalid.signatureDescription(invalidRoot, fileIndex: 0)
+            }
+            #expect(throws: KlibFormatError.corruptProto("recursive IR signature")) {
+                try invalid.symbolDescription(symbol, fileIndex: 0)
+            }
+        }
+    }
+
+    @Test
     func readsPublicAndNonPublicSignaturesFromKotlinNativeKlib() throws {
         let fixture = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
             .appendingPathComponent("Fixtures/Kotlin2_4_21/basics.klib")

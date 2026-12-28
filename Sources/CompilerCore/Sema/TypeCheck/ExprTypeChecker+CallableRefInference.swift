@@ -38,6 +38,26 @@ extension ExprTypeChecker {
         return ctx.filterByVisibility(ctorSymbols).0
     }
 
+    private func visibleInnerConstructorCandidates(
+        named member: InternedString, receiverType: TypeID, ctx: TypeInferenceContext
+    ) -> [SymbolID] {
+        let sema = ctx.sema
+        let innerConstructors = driver.helpers.collectInnerClassConstructorCandidates(
+            named: member, receiverType: receiverType, sema: sema, interner: ctx.interner
+        )
+        return ctx.filterByVisibility(innerConstructors).0.filter { constructor in
+            guard let innerClassID = sema.symbols.parentSymbol(for: constructor),
+                  let innerClass = ctx.cachedSymbol(innerClassID),
+                  innerClass.kind == .class,
+                  innerClass.flags.contains(.innerClass),
+                  !innerClass.flags.contains(.abstractType)
+            else {
+                return false
+            }
+            return !ctx.filterByVisibility([innerClassID]).0.isEmpty
+        }
+    }
+
     private func bindCallableReferenceBinding(
         _ expression: ExprID, target: SymbolID, specialization: ContextualCallableReferenceBinding,
         range: SourceRange, ctx: TypeInferenceContext, requiresFunctionConversion: Bool = false,
@@ -655,12 +675,9 @@ extension ExprTypeChecker {
                 id,
                 propertySymbol: property,
                 ownerType: nil,
-                isUnbound: false,
                 expectedType: expectedType,
                 range: range,
                 ctx: ctx,
-                sema: sema,
-                interner: interner,
                 resolvedPropertyType: implicitPropertyType
             )
         }
@@ -679,7 +696,7 @@ extension ExprTypeChecker {
         var isImplicitlyBoundMember = false
         var hasExplicitMemberCandidates = false
         var companionCallableReferenceReceiverType: TypeID?
-        var propertyReferenceCandidate: (symbol: SymbolID, ownerType: TypeID?, isUnbound: Bool, type: TypeID)?
+        var propertyReferenceCandidate: (symbol: SymbolID, ownerType: TypeID?, type: TypeID)?
         if let effectiveReceiverType {
             let nonNullReceiver = sema.types.makeNonNullable(effectiveReceiverType)
             let memberLookupReceiver: TypeID
@@ -918,14 +935,12 @@ extension ExprTypeChecker {
                     propertyReferenceCandidate = (
                         memberProperty.symbol,
                         nonNullReceiver,
-                        true,
                         memberProperty.type
                     )
                 } else if let companionMemberProperty {
                     propertyReferenceCandidate = (
                         companionMemberProperty.symbol,
                         nil,
-                        false,
                         companionMemberProperty.type
                     )
                 }
@@ -977,7 +992,6 @@ extension ExprTypeChecker {
                         propertyReferenceCandidate = (
                             property.symbol,
                             nil,
-                            false,
                             property.type
                         )
                     }
@@ -993,35 +1007,21 @@ extension ExprTypeChecker {
                        ),
                        sema.types.isSubtype(companionType, unboundClassType)
                     {
-                        let isMutable = isPropertySetterAccessible(property.symbol, ctx: ctx)
-                        let unboundShape = kPropertyReferenceType(
+                        if prefersBoundPropertyReferenceShape(
+                            propertySymbol: property.symbol,
                             ownerType: nonNullReceiver,
-                            valueType: property.type,
-                            isMutable: isMutable,
-                            sema: sema,
-                            interner: interner
-                        )
-                        let boundShape = kPropertyReferenceType(
-                            ownerType: nil,
-                            valueType: property.type,
-                            isMutable: isMutable,
-                            sema: sema,
-                            interner: interner
-                        )
-                        if let boundShape,
-                           sema.types.isSubtype(boundShape, expectedType),
-                           unboundShape.map({ !sema.types.isSubtype($0, expectedType) }) ?? true
-                        {
+                            unboundValueType: property.type,
+                            boundValueType: property.type,
+                            expectedType: expectedType,
+                            ctx: ctx
+                        ) {
                             return bindPropertyCallableRef(
                                 id,
                                 propertySymbol: property.symbol,
                                 ownerType: nil,
-                                isUnbound: false,
                                 expectedType: expectedType,
                                 range: range,
                                 ctx: ctx,
-                                sema: sema,
-                                interner: interner,
                                 resolvedPropertyType: property.type
                             )
                         }
@@ -1030,12 +1030,9 @@ extension ExprTypeChecker {
                         id,
                         propertySymbol: property.symbol,
                         ownerType: unboundClassType != nil ? nonNullReceiver : nil,
-                        isUnbound: unboundClassType != nil,
                         expectedType: expectedType,
                         range: range,
                         ctx: ctx,
-                        sema: sema,
-                        interner: interner,
                         resolvedPropertyType: property.type
                     )
                 }
@@ -1044,12 +1041,9 @@ extension ExprTypeChecker {
                         id,
                         propertySymbol: property.symbol,
                         ownerType: nil,
-                        isUnbound: false,
                         expectedType: expectedType,
                         range: range,
                         ctx: ctx,
-                        sema: sema,
-                        interner: interner,
                         resolvedPropertyType: property.type
                     )
                 }
@@ -1066,9 +1060,9 @@ extension ExprTypeChecker {
                 // symbols for one whose recorded extension receiver type
                 // accepts the actual receiver type, including nullability.
                 if candidates.isEmpty, unboundClassType != nil {
-                    let companionExtensions = companionExtensionCallableReferenceCandidates(
+                    let companionExtensions = driver.callChecker.companionExtensionFunctionCandidates(
                         named: member,
-                        receiverType: nonNullReceiver,
+                        ownerReceiverType: nonNullReceiver,
                         ctx: ctx
                     )
                     if !companionExtensions.isEmpty {
@@ -1081,7 +1075,7 @@ extension ExprTypeChecker {
                         guard let symbol = ctx.cachedSymbol(symbolID),
                               symbol.kind == .property,
                               let declaredReceiver = sema.symbols.extensionPropertyReceiverType(for: symbolID),
-                              !isCompanionExtension(symbolID, ctx: ctx)
+                              !driver.callChecker.isCompanionExtension(symbolID, ctx: ctx)
                         else {
                             return false
                         }
@@ -1094,7 +1088,7 @@ extension ExprTypeChecker {
                     let companionExtensionProperty = unboundClassType == nil ? nil : ctx.cachedScopeLookup(member).first { symbolID in
                         guard let symbol = ctx.cachedSymbol(symbolID),
                               symbol.kind == .property,
-                              isCompanionExtension(symbolID, ctx: ctx),
+                              driver.callChecker.isCompanionExtension(symbolID, ctx: ctx),
                               let declaredReceiver = sema.symbols.extensionPropertyReceiverType(for: symbolID)
                         else {
                             return false
@@ -1119,22 +1113,15 @@ extension ExprTypeChecker {
                             id,
                             propertySymbol: companionExtensionProperty,
                             ownerType: nil,
-                            isUnbound: false,
                             expectedType: expectedType,
                             range: range,
                             ctx: ctx,
-                            sema: sema,
-                            interner: interner,
                             resolvedPropertyType: resolution.valueType
                         )
-                        if let specialization = resolution.specialization,
-                           let getter = sema.symbols.extensionPropertyGetterAccessor(for: companionExtensionProperty)
-                        {
-                            bindCallableReferenceBinding(
-                                id, target: getter, specialization: specialization,
-                                range: range, ctx: ctx
-                            )
-                        }
+                        bindExtensionPropertyGetterSpecialization(
+                            id, propertySymbol: companionExtensionProperty,
+                            specialization: resolution.specialization, range: range, ctx: ctx
+                        )
                         return resultType
                     }
                     var extensionPropertyReference: (
@@ -1195,48 +1182,27 @@ extension ExprTypeChecker {
                                 interner: interner
                             )
                             let boundValueType = boundResolution?.valueType ?? propertyType
-                            let isMutable = isPropertySetterAccessible(
-                                extensionPropertyReference.symbol, ctx: ctx
-                            )
-                            let unboundShape = kPropertyReferenceType(
+                            if prefersBoundPropertyReferenceShape(
+                                propertySymbol: extensionPropertyReference.symbol,
                                 ownerType: effectiveReceiverType,
-                                valueType: extensionPropertyReference.valueType,
-                                isMutable: isMutable,
-                                sema: sema,
-                                interner: interner
-                            )
-                            let boundShape = kPropertyReferenceType(
-                                ownerType: nil,
-                                valueType: boundValueType,
-                                isMutable: isMutable,
-                                sema: sema,
-                                interner: interner
-                            )
-                            if let boundShape,
-                               sema.types.isSubtype(boundShape, expectedType),
-                               unboundShape.map({ !sema.types.isSubtype($0, expectedType) }) ?? true
-                            {
+                                unboundValueType: extensionPropertyReference.valueType,
+                                boundValueType: boundValueType,
+                                expectedType: expectedType,
+                                ctx: ctx
+                            ) {
                                 let resultType = bindPropertyCallableRef(
                                     id,
                                     propertySymbol: extensionPropertyReference.symbol,
                                     ownerType: nil,
-                                    isUnbound: false,
                                     expectedType: expectedType,
                                     range: range,
                                     ctx: ctx,
-                                    sema: sema,
-                                    interner: interner,
                                     resolvedPropertyType: boundValueType
                                 )
-                                if let specialization = boundResolution?.specialization,
-                                   let getter = sema.symbols.extensionPropertyGetterAccessor(
-                                       for: extensionPropertyReference.symbol
-                                   ) {
-                                    bindCallableReferenceBinding(
-                                        id, target: getter, specialization: specialization,
-                                        range: range, ctx: ctx
-                                    )
-                                }
+                                bindExtensionPropertyGetterSpecialization(
+                                    id, propertySymbol: extensionPropertyReference.symbol,
+                                    specialization: boundResolution?.specialization, range: range, ctx: ctx
+                                )
                                 return resultType
                             }
                         }
@@ -1244,23 +1210,15 @@ extension ExprTypeChecker {
                             id,
                             propertySymbol: extensionPropertyReference.symbol,
                             ownerType: unboundClassType != nil ? effectiveReceiverType : nil,
-                            isUnbound: unboundClassType != nil,
                             expectedType: expectedType,
                             range: range,
                             ctx: ctx,
-                            sema: sema,
-                            interner: interner,
                             resolvedPropertyType: extensionPropertyReference.valueType
                         )
-                        if let specialization = extensionPropertyReference.specialization,
-                           let getter = sema.symbols.extensionPropertyGetterAccessor(
-                               for: extensionPropertyReference.symbol
-                           ) {
-                            bindCallableReferenceBinding(
-                                id, target: getter, specialization: specialization,
-                                range: range, ctx: ctx
-                            )
-                        }
+                        bindExtensionPropertyGetterSpecialization(
+                            id, propertySymbol: extensionPropertyReference.symbol,
+                            specialization: extensionPropertyReference.specialization, range: range, ctx: ctx
+                        )
                         return resultType
                     }
                     if let unboundClassType,
@@ -1274,7 +1232,7 @@ extension ExprTypeChecker {
                                   let declaredReceiver = sema.symbols.extensionPropertyReceiverType(
                                       for: symbolID
                                   ),
-                                  !isCompanionExtension(symbolID, ctx: ctx)
+                                  !driver.callChecker.isCompanionExtension(symbolID, ctx: ctx)
                             else {
                                 return false
                             }
@@ -1313,23 +1271,15 @@ extension ExprTypeChecker {
                                 id,
                                 propertySymbol: boundProperty,
                                 ownerType: nil,
-                                isUnbound: false,
                                 expectedType: expectedType,
                                 range: range,
                                 ctx: ctx,
-                                sema: sema,
-                                interner: interner,
                                 resolvedPropertyType: boundValueType
                             )
-                            if let specialization = boundResolution?.specialization,
-                               let getter = sema.symbols.extensionPropertyGetterAccessor(
-                                   for: boundProperty
-                               ) {
-                                bindCallableReferenceBinding(
-                                    id, target: getter, specialization: specialization,
-                                    range: range, ctx: ctx
-                                )
-                            }
+                            bindExtensionPropertyGetterSpecialization(
+                                id, propertySymbol: boundProperty,
+                                specialization: boundResolution?.specialization, range: range, ctx: ctx
+                            )
                             return resultType
                         }
                     }
@@ -1363,23 +1313,9 @@ extension ExprTypeChecker {
                     }
                 }
                 if candidates.isEmpty, unboundClassType == nil {
-                    let innerConstructors = driver.helpers.collectInnerClassConstructorCandidates(
-                        named: member,
-                        receiverType: nonNullReceiver,
-                        sema: sema,
-                        interner: interner
+                    let visibleInnerConstructors = visibleInnerConstructorCandidates(
+                        named: member, receiverType: nonNullReceiver, ctx: ctx
                     )
-                    let visibleInnerConstructors = ctx.filterByVisibility(innerConstructors).0.filter { constructor in
-                        guard let innerClassID = sema.symbols.parentSymbol(for: constructor),
-                              let innerClass = ctx.cachedSymbol(innerClassID),
-                              innerClass.kind == .class,
-                              innerClass.flags.contains(.innerClass),
-                              !innerClass.flags.contains(.abstractType)
-                        else {
-                            return false
-                        }
-                        return !ctx.filterByVisibility([innerClassID]).0.isEmpty
-                    }
                     if !visibleInnerConstructors.isEmpty {
                         candidates = visibleInnerConstructors
                         isConstructorReference = true
@@ -1515,23 +1451,9 @@ extension ExprTypeChecker {
                     implicitReceivers[index].symbol = symbol
                 }
                 for implicitReceiver in implicitReceivers.reversed() {
-                    let innerConstructors = driver.helpers.collectInnerClassConstructorCandidates(
-                        named: member,
-                        receiverType: implicitReceiver.type,
-                        sema: sema,
-                        interner: interner
+                    let visibleConstructors = visibleInnerConstructorCandidates(
+                        named: member, receiverType: implicitReceiver.type, ctx: ctx
                     )
-                    let visibleConstructors = ctx.filterByVisibility(innerConstructors).0.filter { constructor in
-                        guard let innerClassID = sema.symbols.parentSymbol(for: constructor),
-                              let innerClass = ctx.cachedSymbol(innerClassID),
-                              innerClass.kind == .class,
-                              innerClass.flags.contains(.innerClass),
-                              !innerClass.flags.contains(.abstractType)
-                        else {
-                            return false
-                        }
-                        return !ctx.filterByVisibility([innerClassID]).0.isEmpty
-                    }
                     guard !visibleConstructors.isEmpty else { continue }
                     candidates = visibleConstructors
                     isConstructorReference = true
@@ -1647,44 +1569,37 @@ extension ExprTypeChecker {
            let (_, owner) = resolveClassTypeSymbol(unboundClassType, sema: sema)
         {
             let nestedClasses = sema.symbols.lookupAll(fqName: owner.fqName + [member])
-            for nestedID in nestedClasses {
-                let (visibleNested, _) = ctx.filterByVisibility([nestedID])
-                guard let nested = ctx.cachedSymbol(nestedID),
-                      (nested.kind == .class || nested.kind == .enumClass),
-                      !nested.flags.contains(.abstractType),
-                      !nested.flags.contains(.innerClass),
-                      !visibleNested.isEmpty
-                else { continue }
-                let constructors = sema.symbols.lookupAll(
-                    fqName: nested.fqName + [interner.intern("<init>")]
-                )
-                let (visible, _) = ctx.filterByVisibility(constructors)
-                if !visible.isEmpty {
-                    candidates = visible
-                    isConstructorReference = true
-                    break
-                }
-            }
-            if candidates.isEmpty {
+            func nestedConstructors(wantsInner: Bool) -> [SymbolID]? {
                 for nestedID in nestedClasses {
                     let (visibleNested, _) = ctx.filterByVisibility([nestedID])
-                    guard let nested = ctx.cachedSymbol(nestedID),
-                          nested.kind == .class,
-                          nested.flags.contains(.innerClass),
-                          !nested.flags.contains(.abstractType),
-                          !visibleNested.isEmpty
-                    else { continue }
+                    guard let nested = ctx.cachedSymbol(nestedID) else { continue }
+                    if wantsInner {
+                        guard nested.kind == .class,
+                              nested.flags.contains(.innerClass),
+                              !nested.flags.contains(.abstractType)
+                        else { continue }
+                    } else {
+                        guard (nested.kind == .class || nested.kind == .enumClass),
+                              !nested.flags.contains(.abstractType),
+                              !nested.flags.contains(.innerClass)
+                        else { continue }
+                    }
+                    guard !visibleNested.isEmpty else { continue }
                     let constructors = sema.symbols.lookupAll(
                         fqName: nested.fqName + [interner.intern("<init>")]
                     )
                     let (visible, _) = ctx.filterByVisibility(constructors)
-                    if !visible.isEmpty {
-                        candidates = visible
-                        isConstructorReference = true
-                        unboundInnerConstructorReceiverType = unboundClassType
-                        break
-                    }
+                    if !visible.isEmpty { return visible }
                 }
+                return nil
+            }
+            if let visible = nestedConstructors(wantsInner: false) {
+                candidates = visible
+                isConstructorReference = true
+            } else if let visible = nestedConstructors(wantsInner: true) {
+                candidates = visible
+                isConstructorReference = true
+                unboundInnerConstructorReceiverType = unboundClassType
             }
             if candidates.isEmpty,
                let aliasedInner = driver.helpers.collectInnerClassTypeAliasConstructorCandidates(
@@ -1774,12 +1689,9 @@ extension ExprTypeChecker {
                 id,
                 propertySymbol: candidate.symbol,
                 ownerType: candidate.ownerType,
-                isUnbound: candidate.isUnbound,
                 expectedType: expectedType,
                 range: range,
                 ctx: ctx,
-                sema: sema,
-                interner: interner,
                 resolvedPropertyType: candidate.type
             )
         }
@@ -1806,12 +1718,9 @@ extension ExprTypeChecker {
                     id,
                     propertySymbol: candidate.symbol,
                     ownerType: candidate.ownerType,
-                    isUnbound: candidate.isUnbound,
                     expectedType: expectedType,
                     range: range,
                     ctx: ctx,
-                    sema: sema,
-                    interner: interner,
                     resolvedPropertyType: candidate.type
                 )
             }
@@ -1993,12 +1902,9 @@ extension ExprTypeChecker {
                 id,
                 propertySymbol: candidate.symbol,
                 ownerType: candidate.ownerType,
-                isUnbound: candidate.isUnbound,
                 expectedType: expectedType,
                 range: range,
                 ctx: ctx,
-                sema: sema,
-                interner: interner,
                 resolvedPropertyType: candidate.type
             )
         }
@@ -2071,9 +1977,9 @@ extension ExprTypeChecker {
                 for: unboundClassType,
                 ctx: ctx
             )
-            let boundCompanionExtensions = companionExtensionCallableReferenceCandidates(
+            let boundCompanionExtensions = driver.callChecker.companionExtensionFunctionCandidates(
                 named: member,
-                receiverType: sema.types.makeNonNullable(unboundClassType),
+                ownerReceiverType: sema.types.makeNonNullable(unboundClassType),
                 ctx: ctx
             )
             if companionType != nil || !boundCompanionExtensions.isEmpty {
@@ -2140,9 +2046,7 @@ extension ExprTypeChecker {
                         sema: sema
                     ) != nil
                 }
-                let boundChosen = boundMembers.filter(boundMatch)
-                    + boundExtensions.filter(boundMatch)
-                    + boundCompanionExtensions.filter(boundMatch)
+                let boundChosen = boundPool.filter(boundMatch)
                 let mostSpecificBound = driver.callChecker.preferMostSpecificMemberReceiverCandidates(
                     boundChosen,
                     receiverType: companionType ?? sema.types.makeNonNullable(unboundClassType),
@@ -2601,55 +2505,6 @@ extension ExprTypeChecker {
         return fallbackType
     }
 
-    private func companionExtensionCallableReferenceCandidates(
-        named name: InternedString,
-        receiverType: TypeID,
-        ctx: TypeInferenceContext
-    ) -> [SymbolID] {
-        let sema = ctx.sema
-        var candidates = ctx.cachedScopeLookup(name)
-        for symbol in driver.companionExtensionFunctionDeclsByName[name] ?? []
-        where !candidates.contains(symbol) {
-            candidates.append(symbol)
-        }
-        return candidates.filter { candidate in
-            guard let symbol = sema.symbols.symbol(candidate),
-                  symbol.kind == .function,
-                  sema.symbols.isFilePrivateTopLevelVisible(symbol, fileID: ctx.currentFileID),
-                  isCompanionExtension(candidate, ctx: ctx),
-                  let declaredReceiver = sema.symbols.functionSignature(for: candidate)?.receiverType
-            else {
-                return false
-            }
-            return driver.callChecker.extensionSyntheticFallbackReceiverMatches(
-                callSiteReceiver: receiverType,
-                declaredReceiver: declaredReceiver,
-                sema: sema
-            )
-        }
-    }
-
-    private func isCompanionExtension(_ symbolID: SymbolID, ctx: TypeInferenceContext) -> Bool {
-        guard let symbol = ctx.sema.symbols.symbol(symbolID),
-              let sourceFileID = symbol.declSite?.start.file,
-              let file = ctx.ast.file(for: sourceFileID)
-        else {
-            return false
-        }
-        for declID in file.topLevelDecls {
-            guard let decl = ctx.ast.arena.decl(declID) else { continue }
-            switch decl {
-            case let .funDecl(function) where function.range == symbol.declSite:
-                return function.modifiers.contains(.companion) && function.receiverType != nil
-            case let .propertyDecl(property) where property.range == symbol.declSite:
-                return property.modifiers.contains(.companion) && property.receiverType != nil
-            default:
-                continue
-            }
-        }
-        return false
-    }
-
     private func primitiveCallableRefReceiverName(
         _ receiver: ExprID,
         ctx: TypeInferenceContext,
@@ -2824,6 +2679,23 @@ extension ExprTypeChecker {
         return resultType
     }
 
+    private func bindExtensionPropertyGetterSpecialization(
+        _ id: ExprID,
+        propertySymbol: SymbolID,
+        specialization: ContextualCallableReferenceBinding?,
+        range: SourceRange,
+        ctx: TypeInferenceContext
+    ) {
+        if let specialization,
+           let getter = ctx.sema.symbols.extensionPropertyGetterAccessor(for: propertySymbol)
+        {
+            bindCallableReferenceBinding(
+                id, target: getter, specialization: specialization,
+                range: range, ctx: ctx
+            )
+        }
+    }
+
     private func resolveExtensionPropertyReferenceType(
         _ propertySymbol: SymbolID,
         receiverType: TypeID,
@@ -2857,14 +2729,13 @@ extension ExprTypeChecker {
         _ id: ExprID,
         propertySymbol: SymbolID,
         ownerType: TypeID?,
-        isUnbound: Bool,
         expectedType: TypeID?,
         range: SourceRange,
         ctx: TypeInferenceContext,
-        sema: SemaModule,
-        interner: StringInterner,
         resolvedPropertyType: TypeID? = nil
     ) -> TypeID {
+        let sema = ctx.sema
+        let interner = ctx.interner
         let getterAccessor = sema.symbols.extensionPropertyGetterAccessor(for: propertySymbol)
             ?? SyntheticSymbolScheme.propertyGetterAccessorSymbol(for: propertySymbol)
         if sema.symbols.functionSignature(for: getterAccessor)?.contextReceiverTypes.isEmpty == false {
@@ -2907,7 +2778,7 @@ extension ExprTypeChecker {
         sema.bindings.bindIdentifier(id, symbol: propertySymbol)
         sema.bindings.bindCallableTarget(id, target: .symbol(propertySymbol))
         sema.bindings.bindCallableRefKind(id, kind: .propertyRef)
-        if isUnbound {
+        if ownerType != nil {
             sema.bindings.markUnboundCallableRef(id)
         } else {
             sema.bindings.unmarkUnboundCallableRef(id)
@@ -2920,6 +2791,35 @@ extension ExprTypeChecker {
         )
         sema.bindings.bindExprType(id, type: resultType)
         return resultType
+    }
+
+    private func prefersBoundPropertyReferenceShape(
+        propertySymbol: SymbolID,
+        ownerType: TypeID,
+        unboundValueType: TypeID,
+        boundValueType: TypeID,
+        expectedType: TypeID,
+        ctx: TypeInferenceContext
+    ) -> Bool {
+        let sema = ctx.sema
+        let interner = ctx.interner
+        let isMutable = isPropertySetterAccessible(propertySymbol, ctx: ctx)
+        let unboundShape = kPropertyReferenceType(
+            ownerType: ownerType,
+            valueType: unboundValueType,
+            isMutable: isMutable,
+            sema: sema,
+            interner: interner
+        )
+        let boundShape = kPropertyReferenceType(
+            ownerType: nil,
+            valueType: boundValueType,
+            isMutable: isMutable,
+            sema: sema,
+            interner: interner
+        )
+        guard let boundShape, sema.types.isSubtype(boundShape, expectedType) else { return false }
+        return unboundShape.map { !sema.types.isSubtype($0, expectedType) } ?? true
     }
 
     private func kPropertyReferenceType(

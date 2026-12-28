@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """Advisory review checks for narrowly recognizable Swift test growth."""
 import argparse
+from bisect import bisect_left
+import codecs
+import os
 import re
 import subprocess
 
@@ -49,17 +52,46 @@ INLINE_WRAPPERS = (
 )
 
 
+DIFF_LINE_BREAK = re.compile(r"\r\n|[\n\r\v\f\x1c-\x1e\x85\u2028\u2029]")
+
+
+def diff_lines(diff):
+    """Yield the same splitlines result without retaining a full line list."""
+    if type(diff) is not str:
+        yield from diff.splitlines()
+        return
+    start = 0
+    while start < len(diff):
+        # Extend the target chunk through the next Python line separator.
+        # Cutting after LF stays correct even when the search starts on the
+        # LF of CRLF; splitlines sees the preceding CR in the same chunk.
+        # A single long line is never truncated.
+        boundary = DIFF_LINE_BREAK.search(diff, start + 65536)
+        end = boundary.end() if boundary else len(diff)
+        yield from diff[start:end].splitlines()
+        start = end
+
+
+def diff_header_path(raw, prefix):
+    # Git's patch headers C-quote unusual names, including octal bytes
+    # for non-ASCII paths. Decode the path before classifying or reading it.
+    raw = raw.removesuffix("\t")
+    if raw.startswith('"') and raw.endswith('"'):
+        raw = os.fsdecode(codecs.escape_decode(raw[1:-1].encode("utf-8"))[0])
+    return raw[len(prefix):] if raw.startswith(prefix) else ""
+
+
 def changed_lines(diff):
     old_path = new_path = ""
     old_number = new_number = None
-    for line in diff.splitlines():
+    for line in diff_lines(diff):
         if line.startswith("diff --git "):
             old_path = new_path = ""
             old_number = new_number = None
-        elif line.startswith("--- a/") and old_number is None:
-            old_path = line[6:].removesuffix("\t")
-        elif line.startswith("+++ b/") and new_number is None:
-            new_path = line[6:].removesuffix("\t")
+        elif line.startswith("--- ") and old_number is None:
+            old_path = diff_header_path(line[4:], "a/")
+        elif line.startswith("+++ ") and new_number is None:
+            new_path = diff_header_path(line[4:], "b/")
         elif line.startswith("@@ "):
             match = re.search(r" -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@", line)
             old_number, new_number = map(int, match.groups()) if match else (None, None)
@@ -92,6 +124,22 @@ def stdlib_opt_in_count(text):
     return len(STDLIB_OPT_IN.findall(code))
 
 
+def covers_added_lines(lines, start, end):
+    """Check a sorted, possibly duplicate list for contiguous coverage."""
+    index = bisect_left(lines, start)
+    expected = start
+    while index < len(lines):
+        line = lines[index]
+        if line == expected:
+            expected += 1
+            if expected > end:
+                return True
+        elif line > expected:
+            return False
+        index += 1
+    return False
+
+
 def advisories(diff, read_file):
     additions = {}
     fixture_paths = {}
@@ -114,15 +162,27 @@ def advisories(diff, read_file):
                 first_stdlib_addition = path, line
         if sign == "-":
             continue
-        # Only the existing wrapper-eligible paths need added-line sets.
-        # Remember ineligible paths too, without allocating a set per path
-        # (or the temporary default set per added line).
+        # Only existing wrapper-eligible paths need added-line lists.
+        # Remember ineligible paths without allocating a line collection.
         if path not in additions:
-            additions[path] = (set() if path.startswith("Tests/CompilerBackendTests/")
+            additions[path] = ((list(), None) if path.startswith("Tests/CompilerBackendTests/")
                                and "ABI" not in path and not is_fixture_path(path) else None)
         wrapper_lines = additions[path]
         if wrapper_lines is not None:
-            wrapper_lines.add(line)
+            ordered, unordered = wrapper_lines
+            if unordered is not None:
+                unordered.add(line)
+            elif not ordered or line > ordered[-1]:
+                ordered.append(line)
+            elif line < ordered[-1]:
+                # Ordinary Git hunks are monotone. Fall back to the original
+                # set representation for decreasing input, so repeated and
+                # out-of-order hunks cannot retain unbounded duplicates.
+                unordered = set(ordered)
+                ordered.clear()
+                unordered.add(line)
+                additions[path] = (None, unordered)
+            # Adjacent equal line numbers need no extra storage.
         if path == FFI_SMOKE and count:
             yield path, line, "Keep FFI smoke tests stdlib-independent; put stdlib integration coverage in its domain suite."
         if (path.startswith(RUNTIME_PIN_TARGETS) and "ABI" not in path
@@ -132,13 +192,17 @@ def advisories(diff, read_file):
     if stdlib_delta > 0 and first_stdlib_addition is not None:
         path, line = first_stdlib_addition
         yield path, line, f"Net stdlib opt-in growth: +{stdlib_delta}; use stdlib-free fixtures where possible."
-    for path, lines in additions.items():
-        if lines is None:
+    for path, retained in additions.items():
+        if retained is None:
             continue
         source = read_file(path)
         # All three wrapper expressions require this literal in raw source.
         if "assertKotlinOutput" not in source:
             continue
+        ordered, unordered = retained
+        # Only the nonmonotone fallback needs sorting, and only if the
+        # source can actually contain a wrapper.
+        lines = ordered if unordered is None else sorted(unordered)
         for pattern in (SIMPLE_WRAPPER, *INLINE_WRAPPERS):
             for match in pattern.finditer(source):
                 if pattern is not SIMPLE_WRAPPER and (
@@ -147,19 +211,19 @@ def advisories(diff, read_file):
                     continue
                 start = source.count("\n", 0, match.start()) + 1
                 end = start + match[0].count("\n")
-                if start in lines and set(range(start, end + 1)) <= lines:
+                if covers_added_lines(lines, start, end):
                     yield path, start, "New simple stdout-only fixture wrapper: prefer a Kotlin diff_cases domain suite when equivalent."
 
 
 def new_diff_case_paths(diff):
     new_file = False
-    for line in diff.splitlines():
+    for line in diff_lines(diff):
         if line.startswith("diff --git "):
             new_file = False
         elif line.startswith("new file mode "):
             new_file = True
-        elif new_file and line.startswith("+++ b/"):
-            path = line[6:].removesuffix("\t")
+        elif new_file and line.startswith("+++ "):
+            path = diff_header_path(line[4:], "b/")
             if re.fullmatch(r"Scripts/diff_cases/[^/]+\.kt", path):
                 yield path
             new_file = False
@@ -187,11 +251,16 @@ def main():
     parser.add_argument("head", nargs="?", default="HEAD")
     args = parser.parse_args()
     base, head = (git("rev-parse", "--verify", "--end-of-options", ref + "^{commit}").strip() for ref in (args.base, args.head))
-    diff = git("diff", "--unified=0", "--no-color", "--no-ext-diff", "--find-renames", base, head, "--", "Tests", "Scripts/diff_cases")
+    # Keep high bytes escaped even if the repository disables quotePath.
+    # In particular, Unicode line separators in names must not split a header.
+    diff = git("-c", "core.quotePath=true", "diff", "--unified=0", "--no-color", "--no-ext-diff", "--find-renames", base, head, "--", "Tests", "Scripts/diff_cases")
     read_file = lambda path: git("show", f"{head}:{path}")
     for path, line, message in (*advisories(diff, read_file), *diff_case_advisories(diff, read_file)):
         # Plain log messages avoid treating untrusted Git paths as Actions commands.
-        print(f"{path}:{line}: warning: {message}")
+        # In particular, a decoded newline must not create another log line.
+        visible_path = (path if path.isprintable() else
+                        "".join(ch if ch.isprintable() else ascii(ch)[1:-1] for ch in path))
+        print(f"{visible_path}:{line}: warning: {message}")
 
 
 if __name__ == "__main__":
