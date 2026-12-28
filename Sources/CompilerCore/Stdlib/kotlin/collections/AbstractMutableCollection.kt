@@ -175,7 +175,7 @@ internal fun <T> addAllArray(
     destination: MutableCollection<in T>,
     elements: Array<out T>
 ): Boolean {
-    return addAllCollection(destination, arrayToList(elements))
+    return addAllCollection(destination, elements.asList())
 }
 
 private fun <T> addAllCollection(

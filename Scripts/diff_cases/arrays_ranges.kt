@@ -24,6 +24,58 @@ private fun caseSharedArrayFilterIsInstance() {
     println(emptyArray<Any>().filterIsInstance<String>())
 }
 
+private class ArrayBulkDestination(
+    private val source: Array<Int?>,
+    private val reject: Boolean,
+    private val failAfterFirst: Boolean
+) : AbstractMutableCollection<Int?>() {
+    val observed = mutableListOf<Int?>()
+    private val stored = mutableListOf<Int?>()
+    var bulkCalls = 0
+    override val size: Int get() = stored.size
+    override fun iterator(): MutableIterator<Int?> = stored.iterator()
+    override fun add(element: Int?): Boolean {
+        observed.add(element)
+        if (reject) return false
+        stored.add(element)
+        return true
+    }
+    override fun addAll(elements: Collection<Int?>): Boolean {
+        bulkCalls += 1
+        if (source.isNotEmpty()) source[0] = 91
+        var changed = false
+        var index = 0
+        for (element in elements) {
+            if (add(element)) changed = true
+            if (index == 0 && source.size > 1) source[source.size - 1] = null
+            if (index == 0 && failAfterFirst) throw IllegalStateException("bulk failure")
+            index += 1
+        }
+        return changed
+    }
+}
+
+private fun caseArrayAddAllLiveBulkView() {
+    for (length in listOf(0, 1, 3, 4)) {
+        for (reject in listOf(false, true)) {
+            for (failAfterFirst in listOf(false, true)) {
+                val source = Array<Int?>(length) { if (it % 2 == 0) 7 else null }
+                val destination = ArrayBulkDestination(source, reject, failAfterFirst)
+                val receiver: MutableCollection<Int?> = destination
+                try {
+                    println(receiver.addAll(source))
+                } catch (e: IllegalStateException) {
+                    println(e.message)
+                }
+                println(destination.bulkCalls)
+                println(destination.observed)
+                println(destination.toList())
+                println(source.contentToString())
+            }
+        }
+    }
+}
+
 private fun caseArrayRequireNoNulls() {
     val nullable: Array<Int?> = arrayOf(1, 2)
     val nonNull: Array<Int> = nullable.requireNoNulls()
@@ -6652,6 +6704,8 @@ fun main() {
     caseArrayRequireNoNulls()
     println("[shared_array_filter_is_instance]")
     caseSharedArrayFilterIsInstance()
+    println("[array_add_all_live_bulk_view]")
+    caseArrayAddAllLiveBulkView()
     println("[array_group_by_to]")
     caseArrayGroupByTo()
     println("[stdlib_ksp848_floatarray_constructor]")
