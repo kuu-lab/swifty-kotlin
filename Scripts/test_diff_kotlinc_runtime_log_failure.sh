@@ -9,7 +9,8 @@ mkdir -p "$repo/Scripts" "$repo/bin" "$repo/jar/META-INF" "$repo/stdlib.kklib" "
 cp "$scripts/diff_kotlinc.sh" "$repo/Scripts/"
 printf '{}\n' > "$repo/stdlib.kklib/manifest.json"
 printf 'Manifest-Version: 1.0\nMain-Class: HelloKt\n\n' > "$repo/jar/META-INF/MANIFEST.MF"
-(cd "$repo/jar" && zip -q "$repo/mock.jar" META-INF/MANIFEST.MF)
+printf mock > "$repo/jar/HelloKt.class" # mocked Java only; entry must exist
+(cd "$repo/jar" && zip -q "$repo/mock.jar" META-INF/MANIFEST.MF HelloKt.class)
 cp "$repo/mock.jar" "$repo/stdlib.jar"
 cat > "$repo/wasm.kklib/manifest.json" <<'JSON'
 {"formatVersion":2,"moduleName":"KSwiftKStdlib","libraryKind":"stdlib","kotlinLanguageVersion":"2.4.20","compilerVersion":"0.1.0","target":"wasm32-unknown-wasi","objects":[],"metadata":"metadata.bin","inlineKIRDir":"inline-kir","stdlibManifestHash":"mock-source-hash","bundledMemberIndex":"bundled-members.bin","precomputedSyntheticStubs":true}

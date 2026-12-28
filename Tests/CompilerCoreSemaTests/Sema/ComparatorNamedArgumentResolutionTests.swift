@@ -42,6 +42,10 @@ struct ComparatorNamedArgumentResolutionTests {
             fun b(c: Comparator<Int>?) = c?.thenByDescending(selector = { x -> x })
             fun c(c: Comparator<Int>, k: Comparator<Int>) = c.thenBy(selector = { x -> x }, comparator = k)
             fun d(c: Comparator<Int>?, k: Comparator<Int>) = c?.thenByDescending(selector = { x -> x }, comparator = k)
+            fun e(c: Comparator<Int>) = c.thenBy({ x -> x })
+            fun f(c: Comparator<Int>?) = c?.thenByDescending({ x -> x })
+            fun g(c: Comparator<Int>, k: Comparator<Int>) = c.thenBy(k, { x -> x })
+            fun h(c: Comparator<Int>?, k: Comparator<Int>) = c?.thenByDescending(k, { x -> x })
             """
         if aliased {
             source = """
@@ -71,10 +75,19 @@ struct ComparatorNamedArgumentResolutionTests {
             let binding = try #require(sema.bindings.callBinding(for: call))
             let callee = try #require(sema.symbols.symbol(binding.chosenCallee))
             #expect(Array(callee.fqName.dropLast()).map(ctx.interner.resolve) == ["kotlin", "comparisons"])
-            #expect(binding.parameterMapping == (args.count == 1 ? [0: 0] : [0: 1, 1: 0]))
+            let positional = args.allSatisfy { $0.label == nil }
+            #expect(binding.parameterMapping == (args.count == 1 ? [0: 0] : positional ? [0: 0, 1: 1] : [0: 1, 1: 0]))
+            let signature = try #require(sema.symbols.functionSignature(for: binding.chosenCallee))
+            #expect(signature.parameterTypes.count == args.count)
+            let result = try #require(sema.bindings.exprType(for: call))
+            if case .safeMemberCall = expression {
+                #expect(sema.types.nullability(of: result) == .nullable)
+            } else {
+                #expect(sema.types.nullability(of: result) == .nonNull)
+            }
             count += 1
         }
-        #expect(count == 4)
+        #expect(count == 8)
     }
 
     @Test func comparisonCallbacksRejectUnknownNamedArguments() throws {

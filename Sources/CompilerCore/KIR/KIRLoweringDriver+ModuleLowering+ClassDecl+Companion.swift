@@ -45,8 +45,7 @@ extension KIRLoweringDriver {
                     sema: sema,
                     interner: interner
                 )
-                let parentExpr = arena.appendExpr(.intLiteral(parentTypeID), type: sema.types.intType)
-                body.append(.constValue(result: parentExpr, value: .intLiteral(parentTypeID)))
+                let parentExpr = emitConstant(.intLiteral(parentTypeID), type: sema.types.intType, arena: arena, into: &body)
                 let registerResult = arena.appendTemporary(type: sema.types.intType)
                 let superKind = sema.symbols.symbol(superSymbol)?.kind
                 let registerCallee: InternedString = if superKind == .interface {
@@ -167,15 +166,11 @@ extension KIRLoweringDriver {
         ctx.beginCallableLoweringScope()
 
         var body: KIRLoweringEmitContext = [.beginBlock]
-        let companionObjectValue: KIRExprID
+        let companionObjectValue = arena.appendExpr(.symbolRef(companionSymbol), type: companionType)
         if needsDispatchObject {
-            let handleExpr = arena.appendExpr(.symbolRef(companionSymbol), type: companionType)
-            body.append(.loadGlobal(result: handleExpr, symbol: companionSymbol))
-            companionObjectValue = handleExpr
+            body.append(.loadGlobal(result: companionObjectValue, symbol: companionSymbol))
         } else {
-            let receiverExpr = arena.appendExpr(.symbolRef(companionSymbol), type: companionType)
-            body.append(.constValue(result: receiverExpr, value: .symbolRef(companionSymbol)))
-            companionObjectValue = receiverExpr
+            body.append(.constValue(result: companionObjectValue, value: .symbolRef(companionSymbol)))
         }
         ctx.setImplicitReceiver(symbol: companionSymbol, exprID: companionObjectValue)
 

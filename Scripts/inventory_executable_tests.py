@@ -9,7 +9,9 @@ import argparse
 from bisect import bisect_left
 import hashlib
 import json
+import os
 import re
+import stat
 import subprocess
 import tempfile
 from pathlib import PurePosixPath
@@ -37,7 +39,8 @@ def sha(data):
 
 
 def git(repo, *args):
-    return subprocess.check_output(["git", "-C", repo, *args])
+    # Inventory labels exact object identities, not Git replacement views.
+    return subprocess.check_output(["git", "--no-replace-objects", "-C", repo, *args])
 
 
 def tree(repo, commit):
@@ -58,7 +61,7 @@ def read_blobs(repo, oids, *, retain=None):
     distinct = sorted(set(oids))
     if not distinct:
         return {}
-    command = ["git", "-C", repo, "cat-file", "--batch"]
+    command = ["git", "--no-replace-objects", "-C", repo, "cat-file", "--batch"]
     # A small private request file lets Git read requests while we consume
     # stdout, without a writer thread or two full pipes that can deadlock.
     # No output is spooled to disk.
@@ -107,6 +110,17 @@ def read_blob_stream(stream, distinct, *, retain=None):
         text = payload.decode("utf-8")
         if len(payload) != size or stream.read(1) != b"\n":
             raise ValueError("malformed Git blob response")
+        # Git can report the requested OID for a corrupt loose object.
+        # Check the exact Git object header and bytes, including blobs we
+        # will discard. Full SHA-1/SHA-256 OIDs identify the object format.
+        algorithm = {40: "sha1", 64: "sha256"}.get(len(oid))
+        if algorithm is None:
+            raise ValueError("unsupported Git blob object ID length")
+        digest = hashlib.new(algorithm)
+        digest.update(f"blob {size}\0".encode("ascii"))
+        digest.update(payload)
+        if digest.hexdigest() != oid:
+            raise ValueError("Git blob content does not match requested OID")
         # Retention is decided only after the complete blob was validated.
         if retain is None or retain(oid, text):
             result[oid] = text
@@ -412,6 +426,10 @@ def valid_receipt(row, receipt, lookup):
             or (target not in {"x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu"}
                 and not re.fullmatch(r"[\w.]+-[\w.]+-[\w.]+", target))):
         return False
+    # TargetTriple.isWasm classifies the architecture by its case-sensitive prefix.
+    # A consistent Wasm triple still contradicts this Native-only receipt lane.
+    if target.split("-", 1)[0].startswith("wasm"):
+        return False
     if (not isinstance(case, str) or not re.fullmatch(r"[A-Za-z_]\w*", case)
             or not re.search(r"\bfun\s+" + re.escape(case) + r"\s*\(", body)):
         return False
@@ -520,6 +538,11 @@ def main():
     args = parser.parse_args()
     receipts = []
     if args.receipts:
+        mode = os.stat(args.receipts).st_mode
+        # The documented input is a JSON file. Keep the existing directory
+        # open diagnostic, but do not open a FIFO/device or other special file.
+        if not (stat.S_ISREG(mode) or stat.S_ISDIR(mode)):
+            parser.error("receipts must be a regular file")
         with open(args.receipts, encoding="utf-8") as stream:
             try:
                 receipts = json.load(stream, object_pairs_hook=unique_receipt_object)

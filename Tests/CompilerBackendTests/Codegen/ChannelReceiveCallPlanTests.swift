@@ -85,6 +85,17 @@ struct ChannelReceiveCallPlanTests {
             #expect(arguments[2].contains("ptr") || arguments[2].contains("*"))
             #expect(arguments[3].contains("thrown_slot_"))
             #expect(arguments[3].contains("ptr") || arguments[3].contains("*"))
+            let receiveCallRange = try #require(llvm.range(of: receiveCallLine))
+            let precedingIR = llvm[..<receiveCallRange.lowerBound]
+            let functionStart = try #require(precedingIR.range(of: "\ndefine ", options: .backwards))
+            let beforeReceive = precedingIR[functionStart.lowerBound...].split(separator: "\n")
+            for slotArgument in [arguments[2], arguments[3]] {
+                let slot = try #require(slotArgument.split(separator: " ").last)
+                #expect(beforeReceive.filter {
+                    $0.contains("store i64 0,")
+                        && ($0.contains("\(slot),") || $0.hasSuffix(slot))
+                }.count == 1)
+            }
             #expect(llvm.split(separator: "\n").contains {
                 $0.contains("= load i64")
                     && $0.contains("channel_out_value_")

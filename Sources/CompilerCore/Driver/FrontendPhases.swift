@@ -369,7 +369,6 @@ public final class BuildASTPhase: CompilerPhase {
         let scriptBody: [ExprID]
         let annotations: [AnnotationNode]
         let range: SourceRange?
-        let allDecls: [DeclID]
         let deferredJVMInlineBodies: [DeclID: JVMInlineBodySyntax]
     }
 
@@ -474,7 +473,6 @@ public final class BuildASTPhase: CompilerPhase {
                 scriptBody: file.scriptBody.map { remapper.remap($0) },
                 annotations: file.annotations.map { remapper.remap($0) },
                 range: file.range,
-                allDecls: file.allDecls.map { remapper.remap($0) },
                 deferredJVMInlineBodies: Dictionary(uniqueKeysWithValues: file.deferredJVMInlineBodies.map {
                     (remapper.remap($0.key), $0.value)
                 })
@@ -487,14 +485,13 @@ public final class BuildASTPhase: CompilerPhase {
         finalizeAST(
             ctx: ctx,
             arena: arena,
-            declarations: merged.declarations,
+            declarationCount: merged.declarationCount,
             packageByFile: merged.packageByFile,
             importsByFile: merged.importsByFile,
             declarationsByFile: merged.declarationsByFile,
             scriptExprsByFile: merged.scriptExprsByFile,
             annotationsByFile: merged.annotationsByFile,
-            fileRangesByFile: merged.fileRangesByFile,
-            allDeclsByFile: merged.allDeclsByFile
+            fileRangesByFile: merged.fileRangesByFile
         )
     }
 
@@ -516,7 +513,6 @@ public final class BuildASTPhase: CompilerPhase {
     ) -> PerFileASTResult {
         let isScript = cst.node(root).kind == .script
         let fileRawID = fileID.rawValue
-        var declarations: [DeclID] = []
         var packageFQName: [InternedString] = []
         var imports: [ImportDecl] = []
         var topLevelDecls: [DeclID] = []
@@ -557,16 +553,16 @@ public final class BuildASTPhase: CompilerPhase {
 
             case .classDecl:
                 let decl = Decl.classDecl(makeClassDecl(from: nodeID, in: cst, interner: interner, astArena: arena))
-                appendDecl(decl, to: arena, declarations: &declarations, fileDecls: &topLevelDecls)
+                topLevelDecls.append(arena.appendDecl(decl))
                 materializedDeclNodeIDs.insert(nodeID)
 
             case .interfaceDecl:
                 let decl = Decl.interfaceDecl(makeInterfaceDecl(from: nodeID, in: cst, interner: interner, astArena: arena))
-                appendDecl(decl, to: arena, declarations: &declarations, fileDecls: &topLevelDecls)
+                topLevelDecls.append(arena.appendDecl(decl))
 
             case .objectDecl:
                 let decl = Decl.objectDecl(makeObjectDecl(from: nodeID, in: cst, interner: interner, astArena: arena))
-                appendDecl(decl, to: arena, declarations: &declarations, fileDecls: &topLevelDecls)
+                topLevelDecls.append(arena.appendDecl(decl))
                 materializedDeclNodeIDs.insert(nodeID)
 
             case .funDecl:
@@ -578,7 +574,6 @@ public final class BuildASTPhase: CompilerPhase {
                     } : nil
                 )
                 let declID = arena.appendDecl(.funDecl(function.declaration))
-                declarations.append(declID)
                 topLevelDecls.append(declID)
                 deferredJVMInlineBodies[declID] = function.deferredBody
                 materializedDeclNodeIDs.insert(nodeID)
@@ -588,11 +583,11 @@ public final class BuildASTPhase: CompilerPhase {
                     from: nodeID, in: cst, interner: interner, astArena: arena,
                     prefixedContextReceivers: prefixedContextReceivers
                 ))
-                appendDecl(decl, to: arena, declarations: &declarations, fileDecls: &topLevelDecls)
+                topLevelDecls.append(arena.appendDecl(decl))
 
             case .typeAliasDecl:
                 let decl = Decl.typeAliasDecl(makeTypeAliasDecl(from: nodeID, in: cst, interner: interner, astArena: arena))
-                appendDecl(decl, to: arena, declarations: &declarations, fileDecls: &topLevelDecls)
+                topLevelDecls.append(arena.appendDecl(decl))
 
             case .enumEntry:
                 let entryChildKinds = cst.children(of: nodeID).compactMap { child -> SyntaxKind? in
@@ -609,7 +604,7 @@ public final class BuildASTPhase: CompilerPhase {
                     hasConstructorCallSyntax: entryChildKinds.contains(.statement),
                     hasBody: entryChildKinds.contains(.block)
                 ))
-                appendDecl(decl, to: arena, declarations: &declarations, fileDecls: &topLevelDecls)
+                topLevelDecls.append(arena.appendDecl(decl))
 
             default:
                 if node.kind == .statement {
@@ -646,7 +641,6 @@ public final class BuildASTPhase: CompilerPhase {
                 isScriptEntryPoint: true
             )
             let declID = arena.appendDecl(.funDecl(mainDecl))
-            declarations.append(declID)
             topLevelDecls.append(declID)
         }
 
@@ -658,20 +652,8 @@ public final class BuildASTPhase: CompilerPhase {
             scriptBody: scriptBody,
             annotations: fileAnnotations,
             range: rootNode.range,
-            allDecls: declarations,
             deferredJVMInlineBodies: deferredJVMInlineBodies
         )
-    }
-
-    private func appendDecl(
-        _ decl: Decl,
-        to arena: ASTArena,
-        declarations: inout [DeclID],
-        fileDecls: inout [DeclID]
-    ) {
-        let declID = arena.appendDecl(decl)
-        declarations.append(declID)
-        fileDecls.append(declID)
     }
 
     private func makeImportDecl(from nodeID: NodeID, in cst: SyntaxArena, interner: StringInterner) -> ImportDecl {
@@ -682,46 +664,42 @@ public final class BuildASTPhase: CompilerPhase {
     }
 
     private func mergePerFileASTResults(_ results: [PerFileASTResult]) -> (
-        declarations: [DeclID],
+        declarationCount: Int,
         packageByFile: [Int32: [InternedString]],
         importsByFile: [Int32: [ImportDecl]],
         declarationsByFile: [Int32: [DeclID]],
         scriptExprsByFile: [Int32: [ExprID]],
         annotationsByFile: [Int32: [AnnotationNode]],
-        fileRangesByFile: [Int32: SourceRange?],
-        allDeclsByFile: [Int32: [DeclID]]
+        fileRangesByFile: [Int32: SourceRange?]
     ) {
-        var declarations: [DeclID] = []
         var packageByFile: [Int32: [InternedString]] = [:]
         var importsByFile: [Int32: [ImportDecl]] = [:]
         var declarationsByFile: [Int32: [DeclID]] = [:]
         var scriptExprsByFile: [Int32: [ExprID]] = [:]
         var annotationsByFile: [Int32: [AnnotationNode]] = [:]
         var fileRangesByFile: [Int32: SourceRange?] = [:]
-        var allDeclsByFile: [Int32: [DeclID]] = [:]
+        var declarationCount = 0
 
         for result in results.sorted(by: { $0.fileRawID < $1.fileRawID }) {
-            declarations.append(contentsOf: result.allDecls)
+            declarationCount += result.topLevelDecls.count
             packageByFile[result.fileRawID] = result.packageFQName
             importsByFile[result.fileRawID] = result.imports
             declarationsByFile[result.fileRawID] = result.topLevelDecls
             annotationsByFile[result.fileRawID] = result.annotations
             fileRangesByFile[result.fileRawID] = result.range
-            allDeclsByFile[result.fileRawID] = result.allDecls
             if !result.scriptBody.isEmpty {
                 scriptExprsByFile[result.fileRawID] = result.scriptBody
             }
         }
 
         return (
-            declarations: declarations,
+            declarationCount: declarationCount,
             packageByFile: packageByFile,
             importsByFile: importsByFile,
             declarationsByFile: declarationsByFile,
             scriptExprsByFile: scriptExprsByFile,
             annotationsByFile: annotationsByFile,
-            fileRangesByFile: fileRangesByFile,
-            allDeclsByFile: allDeclsByFile
+            fileRangesByFile: fileRangesByFile
         )
     }
 
@@ -729,14 +707,13 @@ public final class BuildASTPhase: CompilerPhase {
     private func finalizeAST(
         ctx: CompilationContext,
         arena: ASTArena,
-        declarations: [DeclID],
+        declarationCount: Int,
         packageByFile: [Int32: [InternedString]],
         importsByFile: [Int32: [ImportDecl]],
         declarationsByFile: [Int32: [DeclID]],
         scriptExprsByFile: [Int32: [ExprID]],
         annotationsByFile: [Int32: [AnnotationNode]],
-        fileRangesByFile: [Int32: SourceRange?],
-        allDeclsByFile: [Int32: [DeclID]]
+        fileRangesByFile: [Int32: SourceRange?]
     ) {
         if let state = ctx.stdlibSemaSnapshot?.frontendState ?? ctx.incrementalFrontendState {
             finalizeIncrementalAST(
@@ -748,8 +725,7 @@ public final class BuildASTPhase: CompilerPhase {
                 declarationsByFile: declarationsByFile,
                 scriptExprsByFile: scriptExprsByFile,
                 annotationsByFile: annotationsByFile,
-                fileRangesByFile: fileRangesByFile,
-                allDeclsByFile: allDeclsByFile
+                fileRangesByFile: fileRangesByFile
             )
             return
         }
@@ -777,9 +753,9 @@ public final class BuildASTPhase: CompilerPhase {
         ctx.storeAST(ASTModule(
             files: files,
             arena: arena,
-            declarationCount: declarations.count,
+            declarationCount: declarationCount,
             tokenCount: totalTokenCount,
-            activeDeclsByFileRawID: allDeclsByFile
+            activeDeclsByFileRawID: declarationsByFile
         ))
     }
 
@@ -792,8 +768,7 @@ public final class BuildASTPhase: CompilerPhase {
         declarationsByFile: [Int32: [DeclID]],
         scriptExprsByFile: [Int32: [ExprID]],
         annotationsByFile: [Int32: [AnnotationNode]],
-        fileRangesByFile: [Int32: SourceRange?],
-        allDeclsByFile: [Int32: [DeclID]]
+        fileRangesByFile: [Int32: SourceRange?]
     ) {
         let changedRawIDs = Set(ctx.syntaxTrees.map(\.0.rawValue))
         var activeDeclsByFile = state.activeDeclsByFileRawID
@@ -801,7 +776,7 @@ public final class BuildASTPhase: CompilerPhase {
 
         let tokenCountByFileID = Dictionary(uniqueKeysWithValues: ctx.tokensByFile.map { ($0.0, $0.1.count) })
         let changedFiles: [ASTFile] = changedRawIDs.sorted().map { rawID in
-            activeDeclsByFile[rawID] = allDeclsByFile[rawID] ?? []
+            activeDeclsByFile[rawID] = declarationsByFile[rawID] ?? []
             let fileID = FileID(rawValue: rawID)
             if let tokenCount = tokenCountByFileID[fileID] {
                 tokenCountsByFile[rawID] = tokenCount

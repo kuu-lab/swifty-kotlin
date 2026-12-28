@@ -39,6 +39,37 @@ private fun caseSystemTiming() {
 }
 
 
+private fun caseNominalPairErasedOperations() {
+    println("[wasm_nominal_pair_erased_operations]")
+    val first: Any = Pair(7, 11)
+    val equal: Any = Pair(7, 11)
+    val different: Any = Pair(7, 12)
+    val nested: Any = Pair(Pair(7, 11), 13)
+    val nestedEqual: Any = Pair(Pair(7, 11), 13)
+    println(first == equal)
+    println(first == different)
+    println(first.hashCode())
+    println(equal.hashCode())
+    println(nested == nestedEqual)
+    println(nested.hashCode())
+    println(listOf(first) == listOf(equal))
+
+    println("[wasm_nominal_triple_erased_operations]")
+    val triple: Any = Triple(1, 2, 3)
+    val equalTriple: Any = Triple(1, 2, 3)
+    val differentTriple: Any = Triple(1, 2, 4)
+    val tripleOfPair: Any = Triple(Pair(7, 11), 13, 17)
+    val equalTripleOfPair: Any = Triple(Pair(7, 11), 13, 17)
+    println(triple == equalTriple)
+    println(triple == differentTriple)
+    println(triple == first)
+    println(first == triple)
+    println(triple.hashCode())
+    println(tripleOfPair == equalTripleOfPair)
+    println(tripleOfPair.hashCode())
+    println(listOf(triple) == listOf(equalTriple))
+}
+
 private fun caseCurrentKotlinVersionABI() {
     println("[kotlin_version_current_abi]")
     val current = KotlinVersion.CURRENT
@@ -58,11 +89,13 @@ private fun caseIEEEremainder() {
     for (a in doubleArrayOf(0.0, -0.0, 1.0, -1.0, 3.0, -3.0, 5.0, -5.0, 7.0, Double.MIN_VALUE, -Double.MIN_VALUE, Double.MAX_VALUE, -Double.MAX_VALUE, Double.POSITIVE_INFINITY, Double.NaN)) {
         for (b in doubleArrayOf(0.0, -0.0, 2.0, -2.0, 3.0, 0.1, Double.MIN_VALUE, Double.MAX_VALUE, Double.POSITIVE_INFINITY, Double.NaN)) {
             println(a.IEEErem(b).toBits())
+            println((a % b).toBits())
         }
     }
     for (a in floatArrayOf(0.0f, -0.0f, 3.0f, -3.0f, 5.0f, 7.0f, Float.MIN_VALUE, Float.MAX_VALUE, Float.POSITIVE_INFINITY, Float.NaN)) {
         for (b in floatArrayOf(0.0f, 2.0f, -2.0f, 0.1f, Float.MIN_VALUE, Float.MAX_VALUE, Float.POSITIVE_INFINITY, Float.NaN)) {
             println(a.IEEErem(b).toBits())
+            println((a % b).toBits())
         }
     }
 }
@@ -91,8 +124,37 @@ private fun caseCharCodeABI() {
     }
 }
 
+private data class WasmDoubleEqualityValue(val value: Double)
+private data class WasmFloatEqualityValue(val value: Float)
+private data class WasmNullableDoubleEqualityValue(val value: Double?)
+private data class WasmNullableFloatEqualityValue(val value: Float?)
+
+private fun caseStructuralFloatingEqualityABI() {
+    val doubleNaN = Double.fromBits(0x7ff8000000000001L)
+    val otherDoubleNaN = Double.fromBits(0x7ff8000000000002L)
+    val floatNaN = Float.fromBits(0x7fc00001)
+    val otherFloatNaN = Float.fromBits(0x7fc00002)
+    println(WasmDoubleEqualityValue(doubleNaN) == WasmDoubleEqualityValue(otherDoubleNaN))
+    println(WasmDoubleEqualityValue(-0.0) == WasmDoubleEqualityValue(0.0))
+    println(WasmFloatEqualityValue(floatNaN) == WasmFloatEqualityValue(otherFloatNaN))
+    println(WasmFloatEqualityValue(-0.0f) == WasmFloatEqualityValue(0.0f))
+    println(WasmNullableDoubleEqualityValue(doubleNaN) == WasmNullableDoubleEqualityValue(otherDoubleNaN))
+    println(WasmNullableDoubleEqualityValue(-0.0) == WasmNullableDoubleEqualityValue(0.0))
+    println(WasmNullableFloatEqualityValue(floatNaN) == WasmNullableFloatEqualityValue(otherFloatNaN))
+    println(WasmNullableFloatEqualityValue(-0.0f) == WasmNullableFloatEqualityValue(0.0f))
+    println(WasmNullableDoubleEqualityValue(null) == WasmNullableDoubleEqualityValue(null))
+    println(WasmNullableDoubleEqualityValue(null) == WasmNullableDoubleEqualityValue(-0.0))
+    println(WasmNullableFloatEqualityValue(null) == WasmNullableFloatEqualityValue(null))
+    println(WasmNullableFloatEqualityValue(null) == WasmNullableFloatEqualityValue(-0.0f))
+    println(doubleNaN == otherDoubleNaN)
+    println(-0.0 == 0.0)
+    println(floatNaN == otherFloatNaN)
+    println(-0.0f == 0.0f)
+}
+
 private fun caseFloatBitABI() {
     caseCharCodeABI()
+    caseStructuralFloatingEqualityABI()
     println("[float_bit_abi]")
     printBits(Int.MIN_VALUE)
     printBits(combine(Int.MIN_VALUE, 1))
@@ -110,6 +172,37 @@ private fun optionalBox(value: NullableScalarBox?): NullableScalarBox? = value
 private fun optionalString(value: String?): String? = value
 
 private fun caseNullableScalarLiteralEquality() {
+    println("[wasm_int_array_nullable_endpoints]")
+    println(intArrayOf().firstOrNull() == null)
+    println(intArrayOf().lastOrNull() == null)
+    println(intArrayOf().singleOrNull() == null)
+    println(intArrayOf(0).firstOrNull() == 0)
+    println(intArrayOf(0).lastOrNull() == 0)
+    println(intArrayOf(0).singleOrNull() == 0)
+    println(intArrayOf(Int.MIN_VALUE).singleOrNull() == Int.MIN_VALUE)
+    println(intArrayOf(0, Int.MAX_VALUE).firstOrNull() == 0)
+    println(intArrayOf(0, Int.MAX_VALUE).lastOrNull() == Int.MAX_VALUE)
+    println(intArrayOf(0, Int.MAX_VALUE).singleOrNull() == null)
+    println(intArrayOf(0, Int.MIN_VALUE).lastOrNull() == Int.MIN_VALUE)
+
+    println("[wasm_long_array_nullable_endpoints]")
+    println(longArrayOf().firstOrNull() == null)
+    println(longArrayOf().lastOrNull() == null)
+    println(longArrayOf().singleOrNull() == null)
+    println(longArrayOf(0L).firstOrNull() == 0L)
+    println(longArrayOf(0L).lastOrNull() == 0L)
+    println(longArrayOf(0L).singleOrNull() == 0L)
+    val endpointMin = longArrayOf(Long.MIN_VALUE).singleOrNull()
+    println(endpointMin != null && endpointMin == Long.MIN_VALUE)
+    val firstMin = longArrayOf(Long.MIN_VALUE, 0L).firstOrNull()
+    println(firstMin != null && firstMin == Long.MIN_VALUE)
+    val lastMin = longArrayOf(0L, Long.MIN_VALUE).lastOrNull()
+    println(lastMin != null && lastMin == Long.MIN_VALUE)
+    println(longArrayOf(0L, Long.MAX_VALUE).lastOrNull() == Long.MAX_VALUE)
+    println(longArrayOf(0L, Long.MAX_VALUE).singleOrNull() == null)
+    println(longArrayOf(4294967296L, -4294967296L).firstOrNull() == 4294967296L)
+    println(longArrayOf(4294967296L, -4294967296L).lastOrNull() == -4294967296L)
+
     println("[nullable_scalar_literal_equality]")
     println((optionalBoolean(false) == null).toString())
     println((null == optionalBoolean(null)).toString())
@@ -124,6 +217,48 @@ private fun caseNullableScalarLiteralEquality() {
     println((optionalBox(null) == null).toString())
     println((optionalString("text") != null).toString())
     println((optionalString(null) == null).toString())
+
+    println("[wasm_nullable_int_radix]")
+    println("10".toIntOrNull(2) == 2)
+    println("FF".toIntOrNull(16) == 255)
+    println("z".toIntOrNull(36) == 35)
+    println("Ａｆ".toIntOrNull(16) == 175)
+    println("١٢".toIntOrNull(8) == 10)
+    println("0".toIntOrNull(2) == 0)
+    println("-80000000".toIntOrNull(16) == Int.MIN_VALUE)
+    println("7fffffff".toIntOrNull(16) == Int.MAX_VALUE)
+    println("80000000".toIntOrNull(16) == null)
+    println("-80000001".toIntOrNull(16) == null)
+    println("2".toIntOrNull(2) == null)
+    println("+".toIntOrNull(16) == null)
+    println("𝟙".toIntOrNull(16) == null)
+    println("١٢".toIntOrNull() == 12)
+    for (radix in intArrayOf(-1, 1, 37)) {
+        try { println("".toIntOrNull(radix)) }
+        catch (e: IllegalArgumentException) { println(e.message) }
+    }
+
+    println("[wasm_nullable_long_radix]")
+    println("10".toLongOrNull(2) == 2L)
+    println("FF".toLongOrNull(16) == 255L)
+    println("z".toLongOrNull(36) == 35L)
+    println("Ａｆ".toLongOrNull(16) == 175L)
+    println("١٢".toLongOrNull(8) == 10L)
+    println("0".toLongOrNull(2) == 0L)
+    val radixMinimum = "-8000000000000000".toLongOrNull(16)
+    println(radixMinimum == null)
+    println(radixMinimum == Long.MIN_VALUE)
+    println((radixMinimum ?: 42L) == Long.MIN_VALUE)
+    println("7fffffffffffffff".toLongOrNull(16) == Long.MAX_VALUE)
+    println("8000000000000000".toLongOrNull(16) == null)
+    println("-8000000000000001".toLongOrNull(16) == null)
+    println("2".toLongOrNull(2) == null)
+    println("+".toLongOrNull(16) == null)
+    println("𝟙".toLongOrNull(16) == null)
+    for (radix in intArrayOf(-1, 1, 37)) {
+        try { println("".toLongOrNull(radix)) }
+        catch (e: IllegalArgumentException) { println(e.message) }
+    }
 }
 
 private fun caseNullableScalarZeroABI() {
@@ -149,6 +284,31 @@ private fun caseNullableScalarZeroABI() {
     println(optionalBox(NullableScalarBox(0))?.value ?: -1)
     println(optionalString(null)?.length ?: -1)
     println(optionalString("")?.length ?: -1)
+
+    println("[wasm_int_array_nullable_extrema]")
+    println(intArrayOf().minOrNull() == null)
+    println(intArrayOf().maxOrNull() == null)
+    println(intArrayOf(0).minOrNull() == 0)
+    println(intArrayOf(0).maxOrNull() == 0)
+    println(intArrayOf(0, Int.MIN_VALUE, Int.MAX_VALUE).minOrNull() == Int.MIN_VALUE)
+    println(intArrayOf(0, Int.MIN_VALUE, Int.MAX_VALUE).maxOrNull() == Int.MAX_VALUE)
+    println(intArrayOf(-3, -1, -7, -1).minOrNull() == -7)
+    println(intArrayOf(-3, -1, -7, -1).maxOrNull() == -1)
+    println(intArrayOf(0, 5, 5, 2).minOrNull() == 0)
+    println(intArrayOf(0, 5, 5, 2).maxOrNull() == 5)
+
+    println("[wasm_long_array_nullable_extrema]")
+    println(longArrayOf().minOrNull() == null)
+    println(longArrayOf().maxOrNull() == null)
+    println(longArrayOf(0L).minOrNull() == 0L)
+    println(longArrayOf(0L).maxOrNull() == 0L)
+    val smallest = longArrayOf(0L, Long.MIN_VALUE, Long.MAX_VALUE).minOrNull()
+    println(smallest != null && smallest == Long.MIN_VALUE)
+    println(longArrayOf(0L, Long.MIN_VALUE, Long.MAX_VALUE).maxOrNull() == Long.MAX_VALUE)
+    val onlySmallest = longArrayOf(Long.MIN_VALUE).maxOrNull()
+    println(onlySmallest != null && onlySmallest == Long.MIN_VALUE)
+    println(longArrayOf(0L, 4294967296L, -4294967296L).minOrNull() == -4294967296L)
+    println(longArrayOf(0L, 4294967296L, -4294967296L).maxOrNull() == 4294967296L)
 }
 
 private fun caseHypot() {
@@ -232,6 +392,12 @@ private fun caseLongProgressionStepABI() {
     println(((12L downTo 4L) step 3L).step)
     println(((0L..9000000000L) step 3000000000L).step)
     println(((9000000000L downTo 0L) step 3000000000L).step)
+    val ascending = ((Long.MIN_VALUE..Long.MAX_VALUE) step Long.MAX_VALUE).toList()
+    println(ascending.size)
+    for (value in ascending) println(value)
+    val descending = ((Long.MAX_VALUE downTo Long.MIN_VALUE) step Long.MAX_VALUE).toList()
+    println(descending.size)
+    for (value in descending) println(value)
 }
 
 private fun caseLongShiftABI() {
@@ -267,8 +433,18 @@ private fun catchFloorZero(zero: Int) {
     }
 }
 
+private fun printLongDivRemPair(left: Long, right: Long) {
+    println(left / right)
+    println(left % right)
+}
+
 private fun caseSignedFloorDivModABI() {
     println("[signed_floor_divmod_abi]")
+    printLongDivRemPair(Long.MIN_VALUE, -1L)
+    printLongDivRemPair(Long.MIN_VALUE, 1L)
+    printLongDivRemPair(Long.MIN_VALUE + 1L, -1L)
+    printLongDivRemPair(-7L, 3L)
+    printLongDivRemPair(7L, -3L)
     printIntFloorPair(-7, 3)
     printIntFloorPair(7, -3)
     printIntFloorPair(-7, -3)
@@ -279,6 +455,30 @@ private fun caseSignedFloorDivModABI() {
     printLongFloorPair(-4294967297L, -2L)
     printLongFloorPair(-9223372036854775807L - 1L, -1L)
     catchFloorZero(0)
+    catchSignedDivRemZero(0)
+}
+
+private fun catchSignedDivRemZero(zero: Int) {
+    try {
+        println((-7L) / zero.toLong())
+    } catch (e: ArithmeticException) {
+        println(e.message ?: "missing")
+    }
+    try {
+        println((-7L) % zero.toLong())
+    } catch (e: ArithmeticException) {
+        println(e.message ?: "missing")
+    }
+    try {
+        println((-7) / zero)
+    } catch (e: ArithmeticException) {
+        println(e.message ?: "missing")
+    }
+    try {
+        println((-7) % zero)
+    } catch (e: ArithmeticException) {
+        println(e.message ?: "missing")
+    }
 }
 
 private fun printNeighbors(bits: Int) {
@@ -335,6 +535,13 @@ private fun caseBitwiseXorABI() {
     println(xorUInt(4294967295u, 4294967295u))
     println(xorULongHigh(9223372036854775808UL, 1UL))
     println(xorULongHigh(9223372036854775808UL, 9223372036854775808UL))
+    val highULongSum = ulongArrayOf(Long.MAX_VALUE.toULong(), 1uL).sum()
+    println(highULongSum == 9223372036854775808uL)
+    println(highULongSum.toLong() == Long.MIN_VALUE)
+    println(ulongArrayOf(ULong.MAX_VALUE, 1uL).sum() == 0uL)
+    println(ulongArrayOf(ULong.MAX_VALUE, ULong.MAX_VALUE).sum().toLong() == -2L)
+    println(ulongArrayOf().sum() == 0uL)
+    println(ulongArrayOf(0uL, 1uL, 2uL).sum() == 3uL)
     println(xorBoolean(false, false))
     println(xorBoolean(false, true))
     println(xorBoolean(true, false))
@@ -882,8 +1089,20 @@ private fun runExistingNumericABIDomain() {
     caseFloatingUlp()
     caseFloatAdjacentValues()
     caseBitwiseXorABI()
+    val wrappedIntSum = intArrayOf(Int.MAX_VALUE, 1).sum()
+    println(wrappedIntSum == Int.MIN_VALUE)
+    println(wrappedIntSum < 0)
+    val wrappedNegativeIntSum = intArrayOf(Int.MIN_VALUE, -1).sum()
+    println(wrappedNegativeIntSum == Int.MAX_VALUE)
+    println(wrappedNegativeIntSum > 0)
+    println(intArrayOf().sum() == 0)
+    println(shortArrayOf(32767, -32768, 1).sum() == 0)
+    println(byteArrayOf(-128, 127, 1).sum() == 0)
+    println(longArrayOf(Int.MAX_VALUE.toLong(), 1L).sum() == 2147483648L)
+    println(longArrayOf(Long.MAX_VALUE, 1L).sum() == Long.MIN_VALUE)
     caseFloatSignalingNaNPayload()
     caseCurrentKotlinVersionABI()
+    caseNominalPairErasedOperations()
     caseDoubleAdjacentValues()
     caseFloatingRoundingABI()
     caseDoubleSignalingNaNPayload()
@@ -896,6 +1115,34 @@ private fun runExistingNumericABIDomain() {
     caseLongShiftABI()
     caseCharArrayBulkCopyABI()
     caseIEEEremainder()
+    caseCollectionHashIntWidth()
+}
+
+private fun caseCollectionHashIntWidth() {
+    println("[wasm_collection_hash_int_width]")
+    val longFold: Any = listOf(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12)
+    val singleton: Any = listOf(Int.MAX_VALUE)
+    val largeSet: Any = setOf(Int.MAX_VALUE, Int.MAX_VALUE - 1)
+    val reversedSet: Any = setOf(Int.MAX_VALUE - 1, Int.MAX_VALUE)
+    val largeMap: Any = mapOf(1 to Int.MAX_VALUE, 2 to Int.MAX_VALUE)
+    println(longFold.hashCode().toLong())
+    println(singleton.hashCode().toLong())
+    println(largeSet.hashCode().toLong())
+    println(reversedSet.hashCode().toLong())
+    println(largeMap.hashCode().toLong())
+
+    println("[wasm_live_list_view_structural_operations]")
+    val root = mutableListOf(1, 7, 8, 9)
+    val view: Any = root.subList(1, 3)
+    val direct: Any = listOf(7, 8)
+    val nested: Any = root.subList(1, 3).subList(1, 2)
+    println(view == direct)
+    println(direct == view)
+    println(view.hashCode())
+    println(nested.hashCode())
+    root[2] = 9
+    println(view == direct)
+    println(view.hashCode())
 }
 
 private fun printDoubleRounding(value: Double) {
@@ -948,6 +1195,17 @@ private fun runPublicTextUTF16Domain() {
     println("β\uDC00\uD800γ".reversed())
     println(original.startsWith("\uDE00", 3))
     println(original.substringAfter('\uD83D')[0].code)
+    println("xéÉ".indexOf('É', ignoreCase = true))
+    println("xéÉ".indexOf('É', startIndex = 2, ignoreCase = true))
+    println("xΣς".lastIndexOf('σ', ignoreCase = true))
+    println("xΣς".lastIndexOf('σ', startIndex = 1, ignoreCase = true))
+    println("ı".contains('I', ignoreCase = true))
+    println("é".startsWith('É', ignoreCase = true))
+    println("Σς".endsWith('σ', ignoreCase = true))
+    println("xéÉ".indexOf('É', ignoreCase = false))
+    println("é".contains('E', ignoreCase = true))
+    println(original.indexOf('\uDE00', ignoreCase = true))
+    println(original.contains('\uD800', ignoreCase = true))
     println(" x😀x ".trim())
 
     println("[wasm_utf16_public_chararray]")
@@ -1047,6 +1305,27 @@ private fun runGenericStringOrderingDomain() {
 
 fun main() {
     runExistingNumericABIDomain()
+    val duplicatePairs = arrayOf(1 to 10, 2 to 20, 1 to 30)
+    val readOnlyMap = mapOf(*duplicatePairs)
+    println(readOnlyMap.size)
+    println(readOnlyMap[1])
+    println(readOnlyMap[2])
+    val linkedMap = linkedMapOf(*duplicatePairs)
+    println(linkedMap.size)
+    println(linkedMap[1])
+    val hashedMap = hashMapOf(*duplicatePairs)
+    println(hashedMap.size)
+    println(hashedMap[1])
+    val directMap = mapOf(1 to 10, 2 to 20, 1 to 30)
+    println(directMap.size)
+    println(directMap[1])
+    println(directMap[2])
+    val directLinked = linkedMapOf(1 to 10, 2 to 20, 1 to 30)
+    println(directLinked.size)
+    println(directLinked[1])
+    val directHashed = hashMapOf(1 to 10, 2 to 20, 1 to 30)
+    println(directHashed.size)
+    println(directHashed[1])
     runPublicTextUTF16Domain()
     runStringCompareUTF16Domain()
     runGenericStringOrderingDomain()

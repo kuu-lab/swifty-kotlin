@@ -239,6 +239,12 @@ struct ContextualLambdaInputTests {
         fun <T> transform(f: (T) -> T): T = "value" as T
         fun <T> consume(value: T): T = value
         fun read(): String = consume<String>(transform { it })
+        fun <T> combine(first: (T) -> T, second: (Int) -> String, seed: T): T = first(seed)
+        fun mixed(): String = combine(
+            second = { val copy: Int = it; "text" },
+            seed = "seed",
+            first = { val copy: String = it; copy }
+        )
         """, includeStdlib: false)
         try runSema(context)
         #expect(!context.diagnostics.hasError, "Unexpected diagnostics: \(context.diagnostics.diagnostics)")
@@ -247,6 +253,26 @@ struct ContextualLambdaInputTests {
         let nested = try #require(nameRefCallExprID(named: "transform", in: ast, interner: context.interner))
         #expect(sema.bindings.exprType(for: nested) == sema.types.stringType)
         #expect(sema.bindings.callBinding(for: nested)?.substitutedTypeArguments == [sema.types.stringType])
+        let mixed = try #require(nameRefCallExprID(named: "combine", in: ast, interner: context.interner))
+        let binding = try #require(sema.bindings.callBinding(for: mixed))
+        #expect(binding.substitutedTypeArguments == [sema.types.stringType])
+        #expect(binding.parameterMapping == [0: 1, 1: 2, 2: 0])
+        guard case let .call(_, _, arguments, _) = ast.arena.expr(mixed) else {
+            Issue.record("Expected combine call")
+            return
+        }
+        try #require(arguments.count == 3)
+        let firstType = try #require(sema.bindings.exprType(for: arguments[2].expr))
+        let secondType = try #require(sema.bindings.exprType(for: arguments[0].expr))
+        guard case let .functionType(first) = sema.types.kind(of: firstType),
+              case let .functionType(second) = sema.types.kind(of: secondType) else {
+            Issue.record("Expected two inferred lambda types")
+            return
+        }
+        #expect(first.params == [sema.types.stringType])
+        #expect(first.returnType == sema.types.stringType)
+        #expect(second.params == [sema.types.intType])
+        #expect(second.returnType == sema.types.stringType)
     }
 }
 #endif

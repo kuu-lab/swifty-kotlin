@@ -743,6 +743,28 @@ final class WasmModuleContext {
                         else { return nil }
                         return interner.resolve(last)
                     }
+                    func signedArrayNullableEndpoint(
+                        _ sig: FunctionSignature?, intHelper: String, longHelper: String
+                    ) -> String? {
+                        guard argumentCount == 1,
+                              let sig, let receiver = sig.receiverType, let types,
+                              case let .classType(ct) = types.kind(of: receiver),
+                              ct.nullability == .nonNull,
+                              let receiverSymbol = symbols?.symbol(ct.classSymbol)
+                        else { return nil }
+                        let receiverName = receiverSymbol.fqName.map { interner.resolve($0) }
+                        if case .primitive(.int, .nullable) = types.kind(of: sig.returnType),
+                           receiverName == ["kotlin", "IntArray"]
+                        {
+                            return intHelper
+                        }
+                        if case .primitive(.long, .nullable) = types.kind(of: sig.returnType),
+                           receiverName == ["kotlin", "LongArray"]
+                        {
+                            return longHelper
+                        }
+                        return nil
+                    }
                     let arrayToListHelpers: [String: String] = [
                         "IntArray": "__kk_intArray_toList",
                         "LongArray": "__kk_longArray_toList",
@@ -784,16 +806,34 @@ final class WasmModuleContext {
                     case "first":
                         return argumentCount == 1 ? "__kk_wasm_iterable_first" : nil
                     case "firstOrNull":
+                        if let helper = signedArrayNullableEndpoint(
+                            sig, intHelper: "__kk_wasm_int_array_first_or_null",
+                            longHelper: "__kk_wasm_long_array_first_or_null"
+                        ) {
+                            return helper
+                        }
                         return argumentCount == 1
                             ? "__kk_wasm_iterable_first_or_null" : nil
                     case "last":
                         return argumentCount == 1 ? "__kk_wasm_iterable_last" : nil
                     case "lastOrNull":
+                        if let helper = signedArrayNullableEndpoint(
+                            sig, intHelper: "__kk_wasm_int_array_last_or_null",
+                            longHelper: "__kk_wasm_long_array_last_or_null"
+                        ) {
+                            return helper
+                        }
                         return argumentCount == 1
                             ? "__kk_wasm_iterable_last_or_null" : nil
                     case "single":
                         return argumentCount == 1 ? "__kk_wasm_iterable_single" : nil
                     case "singleOrNull":
+                        if let helper = signedArrayNullableEndpoint(
+                            sig, intHelper: "__kk_wasm_int_array_single_or_null",
+                            longHelper: "__kk_wasm_long_array_single_or_null"
+                        ) {
+                            return helper
+                        }
                         return argumentCount == 1
                             ? "__kk_wasm_iterable_single_or_null" : nil
                     case "elementAt":
@@ -807,12 +847,29 @@ final class WasmModuleContext {
                         return argumentCount == 1 ? "__kk_wasm_iterable_min" : nil
                     case "max":
                         return argumentCount == 1 ? "__kk_wasm_iterable_max" : nil
-                    case "minOrNull":
-                        return argumentCount == 1
-                            ? "__kk_wasm_iterable_min_or_null" : nil
-                    case "maxOrNull":
-                        return argumentCount == 1
-                            ? "__kk_wasm_iterable_max_or_null" : nil
+                    case "minOrNull", "maxOrNull":
+                        guard argumentCount == 1 else { return nil }
+                        if let sig, let receiver = sig.receiverType, let types,
+                           case let .classType(ct) = types.kind(of: receiver),
+                           ct.nullability == .nonNull,
+                           let receiverSymbol = symbols?.symbol(ct.classSymbol)
+                        {
+                            let receiverName = receiverSymbol.fqName.map { interner.resolve($0) }
+                            if case .primitive(.int, .nullable) = types.kind(of: sig.returnType),
+                               receiverName == ["kotlin", "IntArray"]
+                            {
+                                return member == "minOrNull"
+                                    ? "__kk_wasm_int_array_min_or_null" : "__kk_wasm_int_array_max_or_null"
+                            }
+                            if case .primitive(.long, .nullable) = types.kind(of: sig.returnType),
+                               receiverName == ["kotlin", "LongArray"]
+                            {
+                                return member == "minOrNull"
+                                    ? "__kk_wasm_long_array_min_or_null" : "__kk_wasm_long_array_max_or_null"
+                            }
+                        }
+                        return member == "minOrNull"
+                            ? "__kk_wasm_iterable_min_or_null" : "__kk_wasm_iterable_max_or_null"
                     case "joinToString":
                         return argumentCount >= 7
                             ? "__kk_wasm_join_to_string_full"
@@ -894,9 +951,12 @@ final class WasmModuleContext {
                             return "__kk_wasm_prim_array_sum_fp"
                         }
                         if receiverIsPrimArray(sig, names: [
-                            "IntArray", "LongArray", "ShortArray", "ByteArray",
+                            "IntArray", "ShortArray", "ByteArray",
                         ]) {
                             return "__kk_wasm_prim_array_sum_int"
+                        }
+                        if receiverIsPrimArray(sig, names: ["LongArray", "ULongArray"]) {
+                            return "__kk_wasm_prim_array_sum_long"
                         }
                         return elementIsFp(sig)
                             ? "__kk_wasm_iterable_sum_fp"
@@ -1141,24 +1201,26 @@ final class WasmModuleContext {
         case stub(String)
     }
 
+    private func addWASIImport(
+        _ name: String, params: [WasmValType], results: [WasmValType] = [.i32]
+    ) -> Int {
+        module.addImportFunction(
+            module: "wasi_snapshot_preview1",
+            name: name,
+            type: WasmFuncType(params: params, results: results)
+        )
+    }
+
     func wasmImportFDWrite() -> Int {
         if fdWriteImport < 0 {
-            fdWriteImport = module.addImportFunction(
-                module: "wasi_snapshot_preview1",
-                name: "fd_write",
-                type: WasmFuncType(params: [.i32, .i32, .i32, .i32], results: [.i32])
-            )
+            fdWriteImport = addWASIImport("fd_write", params: [.i32, .i32, .i32, .i32])
         }
         return fdWriteImport
     }
 
     func wasmImportProcExit() -> Int {
         if procExitImport < 0 {
-            procExitImport = module.addImportFunction(
-                module: "wasi_snapshot_preview1",
-                name: "proc_exit",
-                type: WasmFuncType(params: [.i32], results: [])
-            )
+            procExitImport = addWASIImport("proc_exit", params: [.i32], results: [])
         }
         return procExitImport
     }
@@ -1199,32 +1261,16 @@ final class WasmModuleContext {
         let readName = WasmRuntimeHelpers.wasiReadBridge
         let used = usedRuntimeBridges(in: clockNames.union([randomName, closeName, readName]))
         if !used.isDisjoint(with: clockNames) {
-            clockTimeGetImport = module.addImportFunction(
-                module: "wasi_snapshot_preview1",
-                name: "clock_time_get",
-                type: WasmFuncType(params: [.i32, .i64, .i32], results: [.i32])
-            )
+            clockTimeGetImport = addWASIImport("clock_time_get", params: [.i32, .i64, .i32])
         }
         if used.contains(randomName) {
-            randomGetImport = module.addImportFunction(
-                module: "wasi_snapshot_preview1",
-                name: "random_get",
-                type: WasmFuncType(params: [.i32, .i32], results: [.i32])
-            )
+            randomGetImport = addWASIImport("random_get", params: [.i32, .i32])
         }
         if used.contains(closeName) {
-            fdCloseImport = module.addImportFunction(
-                module: "wasi_snapshot_preview1",
-                name: "fd_close",
-                type: WasmFuncType(params: [.i32], results: [.i32])
-            )
+            fdCloseImport = addWASIImport("fd_close", params: [.i32])
         }
         if used.contains(readName) {
-            fdReadImport = module.addImportFunction(
-                module: "wasi_snapshot_preview1",
-                name: "fd_read",
-                type: WasmFuncType(params: [.i32, .i32, .i32, .i32], results: [.i32])
-            )
+            fdReadImport = addWASIImport("fd_read", params: [.i32, .i32, .i32, .i32])
         }
     }
 
@@ -1263,52 +1309,35 @@ final class WasmModuleContext {
         isWASI ? .hostImportUnavailable : .targetUnavailable
     }
 
+    private func hostBridgeFailureReason(for name: String, argumentCount: Int) -> WasmStubReason? {
+        let requirement: (arity: Int, available: Bool)
+        if let arity = WasmRuntimeHelpers.wasiClockBridgeArities[name] {
+            requirement = (arity, clockTimeGetImport != nil)
+        } else if WasmRuntimeHelpers.instantAccessorOffsets[name] != nil {
+            requirement = (1, true)
+        } else {
+            switch name {
+            case WasmRuntimeHelpers.wasiRandomSeedBridge:
+                requirement = (0, randomGetImport != nil)
+            case WasmRuntimeHelpers.wasiCloseBridge:
+                requirement = (1, fdCloseImport != nil)
+            case WasmRuntimeHelpers.wasiReadBridge:
+                requirement = (4, fdReadImport != nil)
+            case WasmRuntimeHelpers.wasiWriteBridge:
+                requirement = (4, isWASI)
+            default:
+                return nil
+            }
+        }
+        if argumentCount != requirement.arity { return .invalidArity }
+        return requirement.available ? nil : unavailableHostReason
+    }
+
     func emittedHelperIndex(for name: String, argumentCount: Int) -> Int {
         let key = "\(name)/\(argumentCount)"
         if let existing = helperIndexByName[key] { return existing }
-        if let arity = WasmRuntimeHelpers.wasiClockBridgeArities[name],
-           clockTimeGetImport == nil || arity != argumentCount
-        {
-            return stubIndex(
-                for: name, argumentCount: argumentCount,
-                reason: argumentCount != arity ? .invalidArity : unavailableHostReason
-            )
-        }
-        if WasmRuntimeHelpers.instantAccessorOffsets[name] != nil, argumentCount != 1 {
-            return stubIndex(
-                for: name, argumentCount: argumentCount,
-                reason: .invalidArity
-            )
-        }
-        if name == WasmRuntimeHelpers.wasiRandomSeedBridge,
-           randomGetImport == nil || argumentCount != 0
-        {
-            return stubIndex(
-                for: name, argumentCount: argumentCount,
-                reason: argumentCount != 0 ? .invalidArity : unavailableHostReason
-            )
-        }
-        if name == WasmRuntimeHelpers.wasiCloseBridge,
-           fdCloseImport == nil || argumentCount != 1
-        {
-            return stubIndex(
-                for: name, argumentCount: argumentCount,
-                reason: argumentCount != 1 ? .invalidArity : unavailableHostReason
-            )
-        }
-        if name == WasmRuntimeHelpers.wasiReadBridge,
-           fdReadImport == nil || argumentCount != 4
-        {
-            return stubIndex(
-                for: name, argumentCount: argumentCount,
-                reason: argumentCount != 4 ? .invalidArity : unavailableHostReason
-            )
-        }
-        if name == WasmRuntimeHelpers.wasiWriteBridge, !isWASI || argumentCount != 4 {
-            return stubIndex(
-                for: name, argumentCount: argumentCount,
-                reason: argumentCount != 4 ? .invalidArity : .targetUnavailable
-            )
+        if let reason = hostBridgeFailureReason(for: name, argumentCount: argumentCount) {
+            return stubIndex(for: name, argumentCount: argumentCount, reason: reason)
         }
         guard WasmRuntimeHelpers.isEmittedHelperName(name, argumentCount: argumentCount) else {
             return stubIndex(
@@ -1340,11 +1369,9 @@ final class WasmModuleContext {
             // example, WASI console output in a non-WASI module). Report the
             // same zero-return fallback as an unrecognized runtime callee.
             recordStub(name, argumentCount: argumentCount, reason: failureReason)
-            var body = WasmCode()
-            body.u(0)
-            body.i64Const(0)
-            body.op(WasmOpcode.end)
-            module.setBody(body.bytes, forFunctionIndex: index)
+            var code = WasmCode()
+            code.i64Const(0)
+            module.setBody(WasmRuntimeHelpers.finish(code: &code, extraLocals: 0), forFunctionIndex: index)
         }
         return index
     }
@@ -1365,11 +1392,7 @@ final class WasmModuleContext {
         recordStub(name, argumentCount: argumentCount, reason: reason)
         var code = WasmCode()
         code.i64Const(0)
-        var body = WasmCode()
-        body.u(0)
-        body.bytes.append(contentsOf: code.bytes)
-        body.op(WasmOpcode.end)
-        module.setBody(body.bytes, forFunctionIndex: index)
+        module.setBody(WasmRuntimeHelpers.finish(code: &code, extraLocals: 0), forFunctionIndex: index)
         return index
     }
 }
@@ -1419,7 +1442,6 @@ public struct WasmEmitter {
         _ = ctx.module.tableSlot(forFunction: dispatchErrorIndex)
 
         var ambiguous: Set<String> = []
-        var aritySeen: Set<String> = []
         for function in functions {
             let index = ctx.module.addFunction(
                 type: .i64Signature(function.params.count),
@@ -1435,10 +1457,9 @@ public struct WasmEmitter {
                 lookupKeys.append("\(linkName)/\(function.params.count)")
             }
             for key in lookupKeys {
-                if aritySeen.contains(key) {
+                if ctx.functionIndexByNameArity[key] != nil {
                     ambiguous.insert(key)
                 } else {
-                    aritySeen.insert(key)
                     ctx.functionIndexByNameArity[key] = index
                 }
             }
@@ -1594,17 +1615,12 @@ public struct WasmEmitter {
         }
         code.op(WasmOpcode.unreachable)
         code.end()
-        var body = WasmCode()
-        body.u(1)
-        body.u(1)
-        body.op(WasmValType.i64.rawValue)
-        body.bytes.append(contentsOf: code.bytes)
-        body.op(WasmOpcode.end)
+        let body = WasmRuntimeHelpers.finish(code: &code, extraLocals: 1)
         let index = ctx.module.addFunction(
             type: WasmFuncType(params: [], results: []),
             name: "$__kk_wasm_start"
         )
-        ctx.module.setBody(body.bytes, forFunctionIndex: index)
+        ctx.module.setBody(body, forFunctionIndex: index)
         ctx.module.addExport(name: exportName, kind: .function, index: index)
     }
 }

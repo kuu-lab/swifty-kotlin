@@ -1,15 +1,10 @@
 extension KotlinLexer {
-    func templateIdentifierScalarByteLength(at position: Int, isStart: Bool) -> Int? {
-        let mode: LeanParser.TemplateIdentifierScan = isStart ? .startScalar : .continuationScalar
-        if let width = LeanParser.templateIdentifierWidth(in: bytes, at: position, mode: mode) {
-            return width > 0 ? width : nil
+    func isTemplateIdentifierStart(at position: Int) -> Bool {
+        if let width = LeanParser.templateIdentifierWidth(in: bytes, at: position, mode: .startScalar) {
+            return width > 0
         }
         reportUnavailableLeanLexer(at: makeRange(start: position, end: min(position + 1, byteCount())))
-        return nil
-    }
-
-    func scanIdentifier(leadingTrivia: [TriviaPiece], start: Int) -> Token {
-        scanIdentifierCore(start: start, leadingTrivia: leadingTrivia)
+        return false
     }
 
     func scanTemplateName(leadingTrivia: [TriviaPiece], start: Int) -> Token? {
@@ -33,22 +28,19 @@ extension KotlinLexer {
         return Token(kind: .identifier(interner.intern(name)), range: makeRange(start: start, end: cursor), leadingTrivia: leadingTrivia)
     }
 
-    private func scanIdentifierCore(start: Int, leadingTrivia: [TriviaPiece]) -> Token {
+    func scanIdentifier(leadingTrivia: [TriviaPiece], start: Int) -> Token {
         let encoded = bytes.withUnsafeBytes { (buffer: UnsafeRawBufferPointer) in
             let source = buffer.bindMemory(to: UInt8.self)
             return identifierRecognizer(UnsafeBufferPointer(rebasing: source[start...]))
         }
-        let kind: TokenKind
         // The low byte carries the kind code. The upper bits carry the consumed byte count.
-        if let encoded, let width = Int(exactly: encoded >> 8),
-           width > 0, width <= byteCount() - start,
-           let recognized = identifierKind(code: Int(encoded & 0xFF), range: start ..< (start + width))
-        {
-            offset = start + width
-            kind = recognized
-        } else {
+        guard let encoded, let width = Int(exactly: encoded >> 8),
+              width > 0, width <= byteCount() - start,
+              let kind = identifierKind(code: Int(encoded & 0xFF), range: start ..< (start + width))
+        else {
             return unavailableToken(start: start, leadingTrivia: leadingTrivia)
         }
+        offset = start + width
         return Token(kind: kind, range: makeRange(start: start, end: offset), leadingTrivia: leadingTrivia)
     }
 

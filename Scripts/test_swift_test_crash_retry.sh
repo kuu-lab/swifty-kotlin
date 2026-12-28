@@ -51,6 +51,31 @@ export FIRST_OUTPUT=$'Program crashed: test process\n✘ Test Suite.method'
 check 1 first 'Suite.method'
 export FIRST_OUTPUT=$'Program crashed: test process\n✗ Suite.other'
 check 1 first 'Suite.other'
+# swift-corelibs-xctest Linux failure lines must prevent a false-green retry.
+export FIRST_OUTPUT=$'Test Case \'MyTests.test_regression\' failed (0.001 seconds)\nProgram crashed: test process\n'
+check 1 first 'MyTests.test_regression'
+export FIRST_OUTPUT=$'Program crashed: test process\nTest Case \'Module.MyTests.test_zero\' failed (0.0 seconds)'
+check 1 first 'Module.MyTests.test_zero'
+export FIRST_OUTPUT=$'Program crashed: test process\nTest Case \'MyTests.test_crlf\' failed (1.2e-03 seconds)\r\n'
+check 1 first 'MyTests.test_crlf'
+export FIRST_OUTPUT=$'Test Case \'MyTests.test_ordinary\' failed (0.0 seconds)\n'
+check 1 first 'MyTests.test_ordinary'
+export FIRST_OUTPUT=$'Program crashed: test process\nTest Case \'MyTests.test_repeat\' failed (0.0 seconds)\nTest Case \'MyTests.test_repeat\' failed (1.0 seconds)'
+check 1 first 'MyTests.test_repeat'
+[[ "$(grep -Fc '::error title=Test Failure::MyTests.test_repeat' "$tmp/out")" == 1 ]]
+# A complete official failed record is required; near-matches stay crash-only.
+for line in "Test Case 'MyTests.test_case' passed (0.0 seconds)" \
+            "Test Case 'MyTests.test_case' skipped (0.0 seconds)" \
+            "Test Case 'MyTests.test_case' failed" \
+            "Test Case 'MyTests.test_case' failed (oops seconds)" \
+            "Test Case 'MyTests.test_case' failed (0.0 ms)" \
+            "Test Case 'MyTests.test_case' failed (0.0 seconds) extra" \
+            "prefix Test Case 'MyTests.test_case' failed (0.0 seconds)" \
+            "Test Case 'MyTests' failed (0.0 seconds)"; do
+    export FIRST_OUTPUT=$'Program crashed: test process\n'"$line"
+    check 0 $'first\nretry' ''
+done
+echo "PASS complete Linux XCTest failures prevent crash retry, near-matches stay eligible"
 # An already parsed identical record stays deduplicated at EOF.
 export FIRST_OUTPUT=$'Program crashed: test process\nFAILED: Suite/test\nFAILED: Suite/test'
 check 1 first 'Suite/test'

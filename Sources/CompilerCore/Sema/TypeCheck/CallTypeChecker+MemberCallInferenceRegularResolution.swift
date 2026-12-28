@@ -159,20 +159,18 @@ extension CallTypeChecker {
                     expectedType: request.sema.types.ulongType
                 )
             }
-            let inferredType: TypeID
-            if request.ctx.builderInference != nil || {
+            func isNameReference() -> Bool {
                 if case .nameRef = request.ast.arena.expr(arg.expr) { return true }
                 return false
-            }() {
-                inferredType = driver.inferExpr(arg.expr, ctx: memberArgumentCtx, locals: &locals)
-            } else if let boundType = request.sema.bindings.exprType(for: arg.expr) {
-                if typeContainsErrorType(boundType, sema: request.sema),
-                   isInferableNestedCallExpr(arg.expr, ast: request.ast)
-                {
-                    inferredType = driver.inferExpr(arg.expr, ctx: memberArgumentCtx, locals: &locals)
-                } else {
-                    inferredType = boundType
-                }
+            }
+            let inferredType: TypeID
+            if request.ctx.builderInference == nil,
+               !isNameReference(),
+               let boundType = request.sema.bindings.exprType(for: arg.expr),
+               !(typeContainsErrorType(boundType, sema: request.sema)
+                 && isInferableNestedCallExpr(arg.expr, ast: request.ast))
+            {
+                inferredType = boundType
             } else {
                 inferredType = driver.inferExpr(arg.expr, ctx: memberArgumentCtx, locals: &locals)
             }

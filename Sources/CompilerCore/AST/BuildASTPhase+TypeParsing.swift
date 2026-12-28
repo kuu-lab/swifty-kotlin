@@ -55,18 +55,13 @@ extension BuildASTPhase {
             return nil
         }
 
-        var nameIndex: Int?
-        for index in stride(from: paramsOpenIndex - 1, through: 0, by: -1)
-            where TypeRefParserCore.isDeclarationNameToken(tokens[index].kind) {
-            nameIndex = index
-            break
-        }
-        guard let nameIndex else {
+        guard let nameIndex = tokens[..<paramsOpenIndex].lastIndex(where: {
+            TypeRefParserCore.isDeclarationNameToken($0.kind)
+        }) else {
             return nil
         }
 
         var receiverSeparatorIndex: Int?
-        var receiverSeparatorToken: Token?
         var depth = BracketDepth()
         for index in 0 ..< nameIndex {
             let token = tokens[index]
@@ -75,7 +70,6 @@ extension BuildASTPhase {
                token.kind == .symbol(.dot) || token.kind == .symbol(.questionDot)
             {
                 receiverSeparatorIndex = index
-                receiverSeparatorToken = token
             }
         }
         guard let receiverSeparatorIndex else {
@@ -109,10 +103,9 @@ extension BuildASTPhase {
         }
 
         var receiverTokens = Array(tokens[receiverTypeStart ..< receiverSeparatorIndex])
-        if receiverSeparatorToken?.kind == .symbol(.questionDot),
-           let separatorRange = receiverSeparatorToken?.range
-        {
-            receiverTokens.append(Token(kind: .symbol(.question), range: separatorRange))
+        let separatorToken = tokens[receiverSeparatorIndex]
+        if separatorToken.kind == .symbol(.questionDot) {
+            receiverTokens.append(Token(kind: .symbol(.question), range: separatorToken.range))
         }
         return parseTypeRef(from: receiverTokens, interner: interner, astArena: astArena)
     }
@@ -218,13 +211,7 @@ extension BuildASTPhase {
             guard let item = parseContextReceiverItem(from: current, interner: interner, astArena: astArena) else {
                 return
             }
-            items.append(ContextReceiverDecl(
-                name: item.name,
-                type: item.ref,
-                isContextParameter: item.isContextParameter,
-                isCrossinline: item.isCrossinline,
-                isNoinline: item.isNoinline
-            ))
+            items.append(item)
         }
         while index < tokens.count, depth > 0 {
             let token = tokens[index]
@@ -270,13 +257,7 @@ extension BuildASTPhase {
         from tokens: [Token],
         interner: StringInterner,
         astArena: ASTArena
-    ) -> (
-        name: InternedString?,
-        ref: TypeRefID,
-        isContextParameter: Bool,
-        isCrossinline: Bool,
-        isNoinline: Bool
-    )? {
+    ) -> ContextReceiverDecl? {
         var name: InternedString?
         var typeTokens = tokens
         var isContextParameter = false
@@ -358,7 +339,13 @@ extension BuildASTPhase {
                 range: typeTokens.first?.range ?? tokens.first?.range
             )
         }
-        return (name, ref, isContextParameter, isCrossinline, isNoinline)
+        return ContextReceiverDecl(
+            name: name,
+            type: ref,
+            isContextParameter: isContextParameter,
+            isCrossinline: isCrossinline,
+            isNoinline: isNoinline
+        )
     }
 
     func declarationReturnType(
@@ -728,25 +715,9 @@ extension BuildASTPhase {
                     break
                 }
             }
-            var cursor = start
-            var valid = true
-            while cursor < tokens.count {
-                let kind = tokens[cursor].kind
-                if kind == .symbol(.at),
-                   let parsed = AnnotationParsingSupport.parseAnnotation(
-                       from: tokens, start: cursor, interner: interner,
-                       allowUseSiteTarget: true
-                   )
-                {
-                    cursor = parsed.nextIndex
-                } else if isAccessorModifierKeyword(kind) {
-                    cursor += 1
-                } else {
-                    valid = false
-                    break
-                }
+            guard scanAccessorModifierSuffix(in: tokens, from: start, interner: interner, onAnnotation: { _ in }) != nil else {
+                continue
             }
-            guard valid else { continue }
             var segmentHasRealToken = false
             var segmentIndex = boundaryIndex + 1
             while segmentIndex < start {
@@ -767,6 +738,30 @@ extension BuildASTPhase {
             }
         }
         return nil
+    }
+
+    func scanAccessorModifierSuffix(
+        in tokens: [Token],
+        from start: Int,
+        interner: StringInterner,
+        onAnnotation: (AnnotationNode) -> Void
+    ) -> Int? {
+        var index = start
+        while index < tokens.count {
+            if tokens[index].kind == .symbol(.at),
+               let parsed = AnnotationParsingSupport.parseAnnotation(
+                   from: tokens, start: index, interner: interner, allowUseSiteTarget: true
+               )
+            {
+                onAnnotation(parsed.annotation)
+                index = parsed.nextIndex
+            } else if isAccessorModifierKeyword(tokens[index].kind) {
+                index += 1
+            } else {
+                return nil
+            }
+        }
+        return index
     }
 
     func isAccessorModifierKeyword(_ kind: TokenKind) -> Bool {

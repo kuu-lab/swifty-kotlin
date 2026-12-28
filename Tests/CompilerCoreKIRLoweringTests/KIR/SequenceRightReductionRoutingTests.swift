@@ -61,6 +61,57 @@ struct SequenceRightReductionRoutingTests {
     }
 
     @Test
+    func unresolvedCollectionFallbackPreservesReceiverFamilyBoundaries() throws {
+        let fixture = makeKIRDirectLoweringFixture()
+        let interner = fixture.interner
+        let lowerer = fixture.driver.callLowerer
+        let list = defineSemanticSymbol(in: fixture, kind: .interface, fqName: ["kotlin", "collections", "List"])
+        let inheritedList = defineSemanticSymbol(in: fixture, kind: .class, fqName: ["user", "InheritedList"])
+        fixture.symbols.setDirectSupertypes([list], for: inheritedList)
+        let set = defineSemanticSymbol(in: fixture, kind: .interface, fqName: ["kotlin", "collections", "Set"])
+        let collection = defineSemanticSymbol(in: fixture, kind: .interface, fqName: ["kotlin", "collections", "Collection"])
+        let array = defineSemanticSymbol(in: fixture, kind: .class, fqName: ["kotlin", "Array"])
+        let map = defineSemanticSymbol(in: fixture, kind: .interface, fqName: ["kotlin", "collections", "Map"])
+        let sequence = defineSemanticSymbol(in: fixture, kind: .interface, fqName: ["kotlin", "sequences", "Sequence"])
+        let namesake = defineSemanticSymbol(in: fixture, kind: .class, fqName: ["user", "List"])
+        for symbol in [list, inheritedList, set, collection, array, map, sequence, namesake] {
+            let type = fixture.types.make(.classType(ClassType(
+                classSymbol: symbol, args: [], nullability: .nonNull
+            )))
+            func route(_ member: String) -> InternedString? {
+                lowerer.unresolvedCollectionMemberCallee(
+                    memberName: interner.intern(member), receiverType: type,
+                    sema: fixture.sema, interner: interner
+                )
+            }
+            let collectionFamily = [list, inheritedList, set, collection].contains(symbol)
+            let arrayOrCollection = collectionFamily || symbol == array
+            for (names, supported) in [
+                (["iterator", "requireNoNulls"], collectionFamily),
+                (["firstNotNullOf", "firstNotNullOfOrNull"], arrayOrCollection),
+            ] {
+                let links = names.compactMap(route)
+                if supported {
+                    #expect(links.count == 2)
+                    #expect(Set(links).count == 2)
+                    #expect(links.allSatisfy { RuntimeABISpec.byName[interner.resolve($0)] != nil })
+                } else {
+                    #expect(links.isEmpty)
+                }
+            }
+            for member in ["count", "size"] {
+                for arity in [-1, 0, 1] {
+                    let link = lowerer.unresolvedMapMemberCallee(
+                        memberName: interner.intern(member), receiverType: type, argumentCount: arity,
+                        sema: fixture.sema, interner: interner
+                    )
+                    #expect((link != nil) == (symbol == map && member == "count" && arity == 0))
+                }
+            }
+        }
+    }
+
+    @Test
     func visibleRightReductionExtensionRetainsSelectedSymbol() throws {
         let ctx = try kirContext(from: """
         fun Sequence<Int>.reduceRight(operation: (Int, Int) -> Int): Int = operation(7, 3)

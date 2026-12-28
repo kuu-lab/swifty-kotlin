@@ -73,6 +73,18 @@ extension TypeCheckHelpers {
     ) -> TypeID {
         var params = signature.parameterTypes
         var returnType = signature.returnType
+        func specialize(receiverType: TypeID, ownerSymbol: SymbolID) {
+            func resolve(_ type: TypeID) -> TypeID {
+                resolveMemberPropertyType(
+                    type,
+                    receiverType: receiverType,
+                    ownerSymbol: ownerSymbol,
+                    sema: sema
+                )
+            }
+            params = params.map(resolve)
+            returnType = resolve(returnType)
+        }
         if specializeGenericReceiver,
            let boundReceiver, let declaredReceiver = signature.receiverType,
            !signature.typeParameterSymbols.isEmpty
@@ -106,16 +118,7 @@ extension TypeCheckHelpers {
            let owner = sema.symbols.parentSymbol(for: boundReceiver.symbol),
            sema.symbols.symbol(owner)?.kind == .class || sema.symbols.symbol(owner)?.kind == .interface
         {
-            func specialize(_ type: TypeID) -> TypeID {
-                resolveMemberPropertyType(
-                    type,
-                    receiverType: boundReceiver.receiverType,
-                    ownerSymbol: owner,
-                    sema: sema
-                )
-            }
-            params = params.map(specialize)
-            returnType = specialize(returnType)
+            specialize(receiverType: boundReceiver.receiverType, ownerSymbol: owner)
         }
         if !bindReceiver,
            let unboundReceiverType,
@@ -129,16 +132,7 @@ extension TypeCheckHelpers {
             // arguments. Without this substitution a stored reference keeps
             // the declaration's `T` and cannot adapt to `Comparator<Ranked>`
             // after generic inference resolves the call site.
-            func specialize(_ type: TypeID) -> TypeID {
-                resolveMemberPropertyType(
-                    type,
-                    receiverType: unboundReceiverType,
-                    ownerSymbol: owner,
-                    sema: sema
-                )
-            }
-            params = params.map(specialize)
-            returnType = specialize(returnType)
+            specialize(receiverType: unboundReceiverType, ownerSymbol: owner)
         }
         if !bindReceiver,
            let unboundReceiverType,
@@ -149,16 +143,7 @@ extension TypeCheckHelpers {
            let outerOwner = sema.symbols.parentSymbol(for: innerClass),
            !sema.types.enclosingTypeParameterSymbols(for: innerClass).isEmpty
         {
-            func specializeCapturedOuterParameters(_ type: TypeID) -> TypeID {
-                resolveMemberPropertyType(
-                    type,
-                    receiverType: unboundReceiverType,
-                    ownerSymbol: outerOwner,
-                    sema: sema
-                )
-            }
-            params = params.map(specializeCapturedOuterParameters)
-            returnType = specializeCapturedOuterParameters(returnType)
+            specialize(receiverType: unboundReceiverType, ownerSymbol: outerOwner)
         }
         if packVarargs, let interner {
             for index in params.indices where signature.valueParameterIsVararg.indices.contains(index)
@@ -797,37 +782,30 @@ extension TypeCheckHelpers {
                     nullability: base.nullability,
                     throws: base.throws
                 )))
+                let isSignatureAdapted = scalarVarargCount != nil || sourceParameterCount != parameterCount
+                    || !contextArgumentTypes.isEmpty
                 return CallableReferenceFunctionShape(
                     functionType: functionType,
                     parameterMapping: mapping,
-                    requiresAdapter: scalarVarargCount != nil || sourceParameterCount != parameterCount
-                        || !contextArgumentTypes.isEmpty || requiresErasedPrimitiveInputAdapter,
-                    isSignatureAdapted: scalarVarargCount != nil || sourceParameterCount != parameterCount
-                        || !contextArgumentTypes.isEmpty,
+                    requiresAdapter: isSignatureAdapted || requiresErasedPrimitiveInputAdapter,
+                    isSignatureAdapted: isSignatureAdapted,
                     isScalarVarargAdaptation: scalarVarargCount != nil,
                     contextArgumentTypes: contextArgumentTypes,
                     boundContextParameterTypes: contextArgumentTypes.isEmpty ? [] : base.contextReceivers
                 )
             }
 
-            guard let varargIndex = isVararg.firstIndex(of: true) else {
-                guard expectedValueArity <= parameterCount,
-                      canOmitTrailingParameters(from: expectedValueArity)
-                else { return [] }
-                return contextBindingChoices.map {
-                    makeShape(sourceParameterCount: expectedValueArity, contextArgumentTypes: $0)
-                }
-            }
-
+            let varargIndex = isVararg.firstIndex(of: true)
             var shapes: [CallableReferenceFunctionShape] = []
             if expectedValueArity <= parameterCount,
                canOmitTrailingParameters(from: expectedValueArity)
             {
-                shapes.append(contentsOf: contextBindingChoices.map {
+                shapes = contextBindingChoices.map {
                     makeShape(sourceParameterCount: expectedValueArity, contextArgumentTypes: $0)
-                })
+                }
             }
-            guard allowScalarVarargAdaptation,
+            guard let varargIndex,
+                  allowScalarVarargAdaptation,
                   expectedValueArity > varargIndex,
                   (varargIndex + 1 ..< parameterCount).allSatisfy({ hasDefaults[$0] })
             else { return shapes }
@@ -1112,6 +1090,7 @@ extension TypeCheckHelpers {
                 if !added { break }
             }
             guard solution.isSuccess else { return nil }
+            var arguments: [TypeID] = []
             for (index, symbol) in signature.typeParameterSymbols.enumerated() {
                 guard let variable = typeVars[symbol],
                       let argument = solution.substitution[variable],
@@ -1125,6 +1104,7 @@ extension TypeCheckHelpers {
                     )
                     guard types.isSubtype(argument, substitutedBound) else { return nil }
                 }
+                arguments.append(argument)
             }
             if let nullableReceiverConstraint {
                 let specializedReceiver = types.substituteTypeParameters(
@@ -1173,11 +1153,6 @@ extension TypeCheckHelpers {
                 deferScalarVarargInputTypeParameters: shape.isScalarVarargAdaptation,
                 sema: sema
             ) else { return nil }
-            var arguments: [TypeID] = []
-            for symbol in signature.typeParameterSymbols {
-                guard let variable = typeVars[symbol], let argument = solution.substitution[variable] else { return nil }
-                arguments.append(argument)
-            }
             return ContextualCallableReferenceBinding(
                 functionType: expressionType,
                 typeArguments: arguments,
@@ -1193,8 +1168,7 @@ extension TypeCheckHelpers {
         ) -> ContextualCallableReferenceBinding? {
             guard defersToEnclosingInference,
                   nullableReceiverConstraint == nil,
-                  !signature.typeParameterSymbols.isEmpty,
-                  expectedFunctionType != nil
+                  !signature.typeParameterSymbols.isEmpty
             else { return nil }
             let types = sema.types
             let callableType = shape.functionType

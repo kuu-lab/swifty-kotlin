@@ -37,6 +37,26 @@ private def flags := pushStringFrame (pushU64LE ByteArray.empty 1) "plugin:a:b=c
 #guard (ParserProofs.Runtime.PluginOptions.run ⟨flags ++ ByteArray.mk #[0]⟩).words == #[0]
 #guard (ParserProofs.Runtime.PluginOptions.run ⟨pushU64LE (pushU64LE ByteArray.empty 1) 0xFFFFFFFFFFFFFFFF⟩).words == #[0]
 
+private def selectionEntities : List ParserProofs.AllOpenSelection.Entity := [
+  ⟨0, 0, false, 0, ["Ann"]⟩,
+  ⟨1, 1, false, 0, []⟩,
+  ⟨0, 1, false, 0, ["Ann"]⟩,
+  ⟨2, 3, true, 0, []⟩,
+  ⟨2, 3, false, 1, []⟩,
+  ⟨0, 0, false, 2, ["Ann"]⟩,
+  ⟨0, 0, false, 4, ["Ann"]⟩,
+  ⟨0, 0, false, 8, ["Ann"]⟩,
+  ⟨2, 3, false, 0, []⟩,
+  ⟨3, 1, false, 0, []⟩]
+
+#guard ParserProofs.AllOpenSelection.classIndexes ["Ann"] selectionEntities == [0,2]
+#guard ParserProofs.AllOpenSelection.memberIndexes [0,2] selectionEntities == [1,2,8]
+#guard ParserProofs.AllOpenSelection.selectOpen ["Ann"] selectionEntities == [0,2,1,2,8]
+#guard ParserProofs.AllOpenSelection.classIndexes ["Ann","Ann"] selectionEntities == [0,2]
+#guard ParserProofs.AllOpenSelection.memberIndexes [2,0,2] selectionEntities == [1,2,8]
+#guard ParserProofs.AllOpenSelection.selectOpen [] selectionEntities == []
+#guard ParserProofs.AllOpenSelection.selectOpen ["Ann"] [] == []
+
 end ParserProofs.Tests.PluginTransport
 
 end
@@ -222,6 +242,28 @@ example : spScan [⟨false, 1, []⟩, ⟨false, 2, []⟩] = [] := by decide
 example : spScan [⟨true, 5, []⟩, ⟨true, 6, [[34, 97, 34]]⟩, ⟨true, 7, []⟩] =
     [⟨5, none⟩, ⟨6, some [97]⟩, ⟨7, none⟩] := by decide
 
+-- Quoted empty is present; a failed first argument does not fall through.
+example : ParserProofs.spSelectName 7 [[34,34], [34,121,34]] = Sum.inl [] := by decide
+example : ParserProofs.spScan [⟨true, 7, [[34,34], [34,121,34]]⟩,
+    ⟨true, 8, [[32], [34,121,34]]⟩] = [⟨7, some []⟩, ⟨8, none⟩] := by decide
+
+-- ASCII trim is not a Unicode/vertical-tab whitespace expansion.
+#guard ParserProofs.spTrim [32,9,11,160,32,13] == [11,160]
+#guard ParserProofs.spTrim [32,9,10,13] == []
+
+#guard (ParserProofs.Runtime.SerializerProperties.run ⟨#[0]⟩).words == #[0]
+#guard (ParserProofs.Runtime.SerializerProperties.run ⟨#[1,1,7,0]⟩).words == #[1,7,0,0]
+#guard (ParserProofs.Runtime.SerializerProperties.run ⟨#[1,1,7,2,2,34,34,3,34,121,34]⟩).words ==
+  #[1,7,1,0]
+#guard (ParserProofs.Runtime.SerializerProperties.run ⟨#[1,1,7,2,1,32,3,34,121,34]⟩).words ==
+  #[1,7,0,0]
+#guard (ParserProofs.Runtime.SerializerProperties.run ⟨#[1,1,7,1,6,118,97,108,117,101,61]⟩).words ==
+  #[1,7,0,0]
+#guard (ParserProofs.Runtime.SerializerProperties.run ⟨#[3,1,5,0,0,6,1,1,120,1,7,1,3,34,97,34]⟩).words ==
+  #[2,5,0,0,7,1,1,97]
+#guard (ParserProofs.Runtime.SerializerProperties.run ⟨#[1,2,7,1,6,32,9,11,160,10,13]⟩).words ==
+  #[1,7,1,2,11,160]
+
 end ParserProofs.Tests
 end
 
@@ -255,4 +297,47 @@ private def validGraph : ByteArray :=
 
 end ParserProofs.Tests.ParcelizeEligibilityWire
 
+end
+
+section
+namespace ParserProofs.Tests.PowerAssertCaptureWire
+
+#guard ParserProofs.PowerAssertCaptures.sliceWords #[8, 9, 10] 1 2 == #[9, 10]
+#guard ParserProofs.PowerAssertCaptures.sliceWords #[8, 9, 10] 2 4 == #[10, 0, 0, 0]
+#guard ParserProofs.PowerAssertCaptures.sliceWords #[8, 9, 10] (2^130) 2 == #[0, 0]
+#guard ParserProofs.PowerAssertCaptures.sliceWords #[8, 9, 10] (2^130) 0 == #[]
+
+private def captureWire (words : Array UInt64) : UInt8 × Array UInt64 :=
+  let result := ParserProofs.Runtime.PowerAssertCaptures.run ⟨words, 0, 0⟩
+  (result.valid, result.captures)
+
+#guard captureWire #[1, 3, 42, 0, 1, 0, 0, 0, 1, 1, 1, 1, 1, 97] == (1, #[42, 0])
+#guard captureWire #[1, 3, 43, 1, 2, 0, 0, 0, 1, 2, 2, 2, 1, 3, 195, 169, 97] == (1, #[43, 1])
+#guard captureWire #[1, 3, 42, 0, 1, 0, 0, 0, 1, 0, 0, 0] == (1, #[])
+#guard captureWire #[1, 3, 42, 0, 1, 0, 0, 0, 1, 1, 1, 2, 1, 97] == (0, #[])
+#guard captureWire #[1, 3, 42, 0, 1, 0, 0, 0, 1, 1, 0, 0] == (0, #[])
+#guard captureWire #[1, 3, 42, 0, 1, 0, 0, 0, 1, 1, 1, 1, 1, 256] == (0, #[])
+#guard captureWire #[1, 3, 42, 0, 1, 0, 0, 0, 1, 1, 1, 1, 1, 97, 0] == (0, #[])
+#guard captureWire #[1, 3, 42, 0, 1, 0, 0, 0, 1, 1, 1, 1, 1] == (0, #[])
+
+end ParserProofs.Tests.PowerAssertCaptureWire
+end
+
+section
+namespace ParserProofs.Tests.PluginOptionFirstByte
+
+#guard ParserProofs.PluginOptions.findByte [] 0 0 == none
+#guard ParserProofs.PluginOptions.findByte [1, 2, 1, 0] 0 1 == some 0
+#guard ParserProofs.PluginOptions.findByte [1, 2, 1, 0] 1 1 == some 2
+#guard ParserProofs.PluginOptions.findByte [1, 2, 1, 0] 2 0 == some 3
+#guard ParserProofs.PluginOptions.findByte [1, 2, 1, 0] 4 0 == none
+#guard ParserProofs.PluginOptions.findByte [1, 2, 1, 0] 100 0 == none
+#guard ParserProofs.PluginOptions.findByte [1, 2, 1, 0] 1 3 == none
+#guard ParserProofs.PluginOptions.findByte [255, 0, 255] 1 255 == some 2
+
+-- The independent public fuel-bounded helper preserves its zero-default behavior.
+#guard ParserProofs.PluginOptions.findByteLoop [] 5 6 0 1 == some 5
+#guard ParserProofs.PluginOptions.findByteLoop [1, 2, 1] 1 3 1 1 == none
+
+end ParserProofs.Tests.PluginOptionFirstByte
 end

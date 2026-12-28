@@ -18,14 +18,14 @@ enum LeanArrayListConstructorPlanner {
     ) -> Decision {
         guard let argumentCount = UInt64(exactly: argumentCount),
               let signatureParameterCount = UInt64(exactly: signatureParameterCount),
-              let result = LeanParser.arrayListConstructorPlanDecision(
+              let result = LeanParser.arrayListConstructorPlanDecision(.init(
                   argumentCount: argumentCount,
                   signatureParameterCount: signatureParameterCount,
                   hasResolvedConstructor: hasResolvedConstructor,
                   signatureParameterIsCollection: signatureParameterIsCollection,
                   firstArgumentIsCollection: firstArgumentIsCollection,
                   secondArgumentIsCollection: secondArgumentIsCollection
-              )
+              ))
         else {
             preconditionFailure("LeanArrayListConstructorPlanner did not return a valid decision")
         }
@@ -254,12 +254,12 @@ public enum LeanSequencePlusMinusRewritePlanner {
         case .set: .set
         case .map: .map
         }
-        guard let result = LeanParser.sequencePlusMinusRewriteDecision(
+        guard let result = LeanParser.sequencePlusMinusRewriteDecision(.init(
             operation: leanOp,
             receiverIsTracked: receiverIsTracked,
             argument: leanArg,
             hasResult: hasResult
-        ) else {
+        )) else {
             preconditionFailure("LeanSequencePlusMinusRewritePlanner did not return a valid result")
         }
         let action: Action = switch result.action {

@@ -151,6 +151,29 @@ struct RuntimeArrayComponentPlanTests {
 struct ComparableCharCompareToPlannerTests {
     private typealias Planner = LeanComparableCharCompareToPlanner
 
+    @Test
+    func scalarInputPreservesAllReceiverShapesAndControlFlags() throws {
+        let shapes: [Planner.ReceiverShape] = [.other, .directName, .nullAssertedName]
+        for shape in shapes {
+            for flags in 0 ..< 64 {
+                let input = Planner.Input(
+                    singleArgument: flags & 1 != 0, compareToName: flags & 2 != 0,
+                    knownComparableCallee: flags & 4 != 0, receiverShape: shape,
+                    receiverNonEscaping: flags & 8 != 0, safeCall: flags & 16 != 0,
+                    receiverNullable: flags & 32 != 0
+                )
+                let eligible = input.singleArgument && input.compareToName && input.knownComparableCallee
+                    && shape != .other && input.receiverNonEscaping
+                let nullable = eligible && input.safeCall
+                let decision = try #require(Planner.decision(input))
+                #expect(decision.route == (eligible ? (nullable ? .nullMergedPrimitiveCompare : .directPrimitiveCompare) : .fallback))
+                #expect(decision.unwrapsReceiver == (nullable && input.receiverNullable))
+                #expect(decision.usesNullableResult == nullable)
+                #expect(decision.defersArgumentEvaluation == nullable)
+            }
+        }
+    }
+
     @Test("Each route and control bit decodes from the Lean decision")
     func routesAndControlsDecode() {
         var input = Planner.Input(
@@ -189,6 +212,31 @@ struct ComparableCharCompareToPlannerTests {
 @Suite("Sequence plus/minus rewrite planner")
 struct SequencePlusMinusPlannerTests {
     private typealias Planner = LeanSequencePlusMinusRewritePlanner
+
+    @Test
+    func scalarInputPreservesEveryOperationArgumentAndTrackingCombination() {
+        let expected: [(Planner.Operation, [Planner.Action])] = [
+            (.plus, [.plusSingleElement, .plusCollection, .plusCollection, .plusCollection, .preserveSourceCall, .plusSingleElement]),
+            (.plusElement, Array(repeating: .plusElement, count: 6)),
+            (.minus, [.minusElement, .preserveSourceCall, .preserveSourceCall, .preserveSourceCall, .preserveSourceCall, .minusElement]),
+            (.minusElement, Array(repeating: .minusElement, count: 6)),
+        ]
+        let arguments: [Planner.Argument] = [.element, .sequence, .list, .array, .set, .map]
+        for (operation, actions) in expected {
+            for (argument, trackedAction) in zip(arguments, actions) {
+                for tracked in [false, true] {
+                    for hasResult in [false, true] {
+                        let plan = Planner.decide(
+                            operation: operation, receiverIsTracked: tracked, argument: argument, hasResult: hasResult
+                        )
+                        let action = tracked ? trackedAction : .notApplicable
+                        #expect(plan.action == action)
+                        #expect(plan.tracksSequenceResult == (hasResult && action != .notApplicable && action != .preserveSourceCall))
+                    }
+                }
+            }
+        }
+    }
 
     @Test("Untracked receivers are not rewritten and never track results")
     func untrackedReceiverIsNotApplicable() {

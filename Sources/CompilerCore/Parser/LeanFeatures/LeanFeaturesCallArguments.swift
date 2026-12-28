@@ -31,24 +31,21 @@ extension LeanParser {
         let count = output.count
         let status = Int(output[0])
         let missingPlusOne = Int(output[1])
-        let ctxCount = Int(output[2])
-        var index = 3
-        var ctxMapping: [(arg: Int, param: Int)] = []
-        for _ in 0 ..< ctxCount {
-            guard index + 1 < Int(count) else { return nil }
-            ctxMapping.append((Int(output[index]), Int(output[index + 1])))
-            index += 2
+        var index = 2
+        func readPairs() -> [(arg: Int, param: Int)]? {
+            guard index < Int(count) else { return nil }
+            let pairCount = Int(output[index])
+            index += 1
+            var mapping: [(arg: Int, param: Int)] = []
+            for _ in 0 ..< pairCount {
+                guard index + 1 < Int(count) else { return nil }
+                mapping.append((Int(output[index]), Int(output[index + 1])))
+                index += 2
+            }
+            return mapping
         }
-        guard index < Int(count) else { return nil }
-        let valueCount = Int(output[index])
-        index += 1
-        var valueMapping: [(arg: Int, param: Int)] = []
-        for _ in 0 ..< valueCount {
-            guard index + 1 < Int(count) else { return nil }
-            valueMapping.append((Int(output[index]), Int(output[index + 1])))
-            index += 2
-        }
-        guard index == Int(count) else { return nil }
+        guard let ctxMapping = readPairs(), let valueMapping = readPairs(),
+              index == Int(count) else { return nil }
         return ArgumentMappingOutcome(status: status, missingPlusOne: missingPlusOne, contextMapping: ctxMapping, valueMapping: valueMapping)
     }
 
@@ -73,23 +70,9 @@ extension LeanParser {
     }()
 
     static func arrayListConstructorPlanDecision(
-        argumentCount: UInt64,
-        signatureParameterCount: UInt64,
-        hasResolvedConstructor: Bool,
-        signatureParameterIsCollection: Bool,
-        firstArgumentIsCollection: Bool,
-        secondArgumentIsCollection: Bool
+        _ input: ArrayListConstructorPlanInput
     ) -> ArrayListConstructorPlanResult? {
-        arrayListConstructorPlanScalarBinding?.call(
-            ArrayListConstructorPlanInput(
-                argumentCount: argumentCount,
-                signatureParameterCount: signatureParameterCount,
-                hasResolvedConstructor: hasResolvedConstructor,
-                signatureParameterIsCollection: signatureParameterIsCollection,
-                firstArgumentIsCollection: firstArgumentIsCollection,
-                secondArgumentIsCollection: secondArgumentIsCollection
-            )
-        )
+        arrayListConstructorPlanScalarBinding?.call(input)
     }
 }
 
@@ -134,12 +117,6 @@ extension LeanParser {
 
     private static let compoundAssignmentPlanEntry = CompoundAssignmentFFIScalar(resolve: resolveFeatureSymbol)
 
-    private static let readCompoundAssignmentToken: ReadToken = { state, offset in
-        let tokens = state.assumingMemoryBound(to: UnsafeBufferPointer<Token>.self).pointee
-        guard tokens.indices.contains(offset) else { return TokenCode.eof.rawValue }
-        return tokenCode(tokens[offset].kind).rawValue
-    }
-
     static func scanCompoundAssignment(
         _ tokens: ArraySlice<Token>,
         diagnostics: DiagnosticEngine?
@@ -150,7 +127,7 @@ extension LeanParser {
         }
         let encoded = tokens.withUnsafeBufferPointer { buffer in
             withUnsafePointer(to: buffer) { state in
-                scan(UnsafeMutableRawPointer(mutating: state), readCompoundAssignmentToken, buffer.count)
+                scan(UnsafeMutableRawPointer(mutating: state), readBalancedDelimiterToken, buffer.count)
             }
         }
         guard encoded != 0 else { return nil }
@@ -288,15 +265,9 @@ extension LeanParser {
     }()
 
     static func coroutineResumeDecision(
-        isFirstBlock: Bool, hasTransition: Bool, hasThrownResultSlot: Bool,
-        isMutexAcquisition: Bool, hasOverrideSlot: Bool, hasPlanSlot: Bool
+        _ input: CoroutineResumePlanInput
     ) -> CoroutineResumePlanResult? {
-        coroutineResumePlanScalarBinding?.call(
-            CoroutineResumePlanInput(
-                isFirstBlock: isFirstBlock, hasTransition: hasTransition, hasThrownResultSlot: hasThrownResultSlot,
-                isMutexAcquisition: isMutexAcquisition, hasOverrideSlot: hasOverrideSlot, hasPlanSlot: hasPlanSlot
-            )
-        )
+        coroutineResumePlanScalarBinding?.call(input)
     }
 }
 
@@ -389,27 +360,9 @@ extension LeanParser {
     }()
 
     static func flowRewriteCandidateDecision(
-        hasSymbol: UInt8,
-        symbolIsSynthetic: UInt8,
-        symbolIsSourceBacked: UInt8,
-        linkNameIsSourceBacked: UInt8,
-        calleeTag: UInt8,
-        argumentCount: UInt8,
-        hasIntegerRuntimeTag: UInt8,
-        runtimeTag: UInt8
+        _ input: FlowRewriteCandidateInput
     ) -> FlowRewriteCandidateResult? {
-        flowRewriteCandidateScalarBinding?.call(
-            FlowRewriteCandidateInput(
-                hasSymbol: hasSymbol,
-                symbolIsSynthetic: symbolIsSynthetic,
-                symbolIsSourceBacked: symbolIsSourceBacked,
-                linkNameIsSourceBacked: linkNameIsSourceBacked,
-                calleeTag: calleeTag,
-                argumentCount: argumentCount,
-                hasIntegerRuntimeTag: hasIntegerRuntimeTag,
-                runtimeTag: runtimeTag
-            )
-        )
+        flowRewriteCandidateScalarBinding?.call(input)
     }
 }
 
@@ -615,14 +568,6 @@ extension LeanParser {
         UnsafeMutableRawPointer, ReadToken, Int, Int
     ) -> UInt64
 
-    private static let readConstructorArgumentToken: ReadToken = { state, index in
-        let reader = state.assumingMemoryBound(to: UnsafeBufferPointer<Token>.self).pointee
-        guard index >= 0, index < reader.count else {
-            return TokenCode.eof.rawValue
-        }
-        return tokenCode(reader[index].kind).rawValue
-    }
-
     /// Splits constructor-argument tokens at top-level commas, keeping commas
     /// nested inside groups, angle brackets, and object literal headers.
     /// Returns empty ranges for empty arguments so the caller can diagnose
@@ -641,7 +586,7 @@ extension LeanParser {
                 var offset = 0
                 while offset < buffer.count {
                     let result = endCall(
-                        UnsafeMutableRawPointer(mutating: state), readConstructorArgumentToken,
+                        UnsafeMutableRawPointer(mutating: state), readBalancedDelimiterToken,
                         buffer.count, offset
                     )
                     guard result > 0, let end = Int(exactly: result - 1),

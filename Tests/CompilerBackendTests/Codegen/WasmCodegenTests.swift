@@ -359,7 +359,7 @@ struct WasmCodegenTests {
             .call(symbol: symbol, callee: name, arguments: [argument], result: nil,
                   canThrow: false, thrownResult: nil)
         }
-        let body: [KIRInstruction] = [
+        var body: [KIRInstruction] = [
             .constValue(result: value, value: .intLiteral(872_415_232)),
             write(typed, value),
             .constValue(result: value, value: .intLiteral(-2_147_483_648)),
@@ -369,8 +369,63 @@ struct WasmCodegenTests {
             write(erased, boxed),
             .constValue(result: text, value: .stringLiteral(interner.intern("kotlin.Metadata"))),
             write(erased, text),
-            .returnUnit,
         ]
+        func hashInt(_ value: Int64) -> KIRExprID {
+            arena.appendExpr(.intLiteral(value))
+        }
+        func hashCall(_ name: String, _ args: [KIRExprID]) -> KIRExprID {
+            let result = arena.appendExpr(.unit)
+            body.append(.call(callee: interner.intern(name), arguments: args,
+                              result: result, canThrow: false))
+            return result
+        }
+        func array(_ values: [Int64]) -> KIRExprID {
+            let storage = hashCall("kk_array_new", [hashInt(Int64(values.count))])
+            for (index, value) in values.enumerated() {
+                _ = hashCall("kk_array_set", [storage, hashInt(Int64(index)), hashInt(value)])
+            }
+            return storage
+        }
+        let max = Int64(Int32.max)
+        let list = hashCall("__kk_list_of", [array([max]), hashInt(1)])
+        let set = hashCall("__kk_set_of", [array([max, max - 1]), hashInt(2)])
+        let map = hashCall("__kk_hash_map_of", [array([1, 2]), array([max, max]), hashInt(2)])
+        for (collection, expected) in [(list, Int64(-2_147_483_618)), (set, -3), (map, -5)] {
+            let hash = hashCall("kk_any_member_hashCode", [collection])
+            // Compare the raw result before println can normalize its width.
+            body.append(write(typed, hashCall("kk_structural_eq", [hash, hashInt(expected)])))
+        }
+
+        let root = hashCall("__kk_array_list_of", [array([1, 7, 8, 9]), hashInt(4)])
+        let view = hashCall("kk_list_subList", [root, hashInt(1), hashInt(3)])
+        let direct = hashCall("__kk_list_of", [array([7, 8]), hashInt(2)])
+        let nested = hashCall("kk_list_subList", [view, hashInt(1), hashInt(2)])
+        body.append(write(typed, hashCall("kk_structural_eq", [view, direct])))
+        body.append(write(typed, hashCall("kk_structural_eq", [direct, view])))
+        body.append(write(typed, hashCall("kk_structural_eq", [
+            hashCall("kk_any_member_hashCode", [view]), hashInt(1186),
+        ])))
+        body.append(write(typed, hashCall("kk_structural_eq", [
+            hashCall("kk_any_member_hashCode", [nested]), hashInt(39),
+        ])))
+        _ = hashCall("__kk_mutable_list_set", [root, hashInt(2), hashInt(9)])
+        body.append(write(typed, hashCall("kk_structural_eq", [view, direct])))
+        body.append(write(typed, hashCall("kk_structural_eq", [
+            hashCall("kk_any_member_hashCode", [view]), hashInt(1187),
+        ])))
+        _ = hashCall("__kk_mutable_list_add", [root, hashInt(10)])
+        let staleType = WasmRuntimeHelpers.stableNominalTypeID("kotlin.ConcurrentModificationException")
+        let staleToken = hashInt(Int64(bitPattern: UInt64(staleType) << 9 | 6))
+        for (name, args) in [
+            ("kk_any_member_hashCode", [view]),
+            ("kk_any_member_equals", [direct, view]),
+        ] {
+            let thrown = arena.appendExpr(.unit)
+            body.append(.call(callee: interner.intern(name), arguments: args,
+                              result: nil, canThrow: true, thrownResult: thrown))
+            body.append(write(typed, hashCall("kk_op_is", [thrown, staleToken])))
+        }
+        body.append(.returnUnit)
         let decl = arena.appendDecl(.function(makeFunction(symbol: main, name: "main", params: [], body: body)))
         let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: [decl])], arena: arena)
         let diagnostics = DiagnosticEngine()
@@ -381,7 +436,7 @@ struct WasmCodegenTests {
         #expect(emission.stubbedCallees.isEmpty)
         if let run = try runUnderNode(emission.bytes) {
             #expect(run.status == 0, "\(run.stderr)")
-            #expect(run.stdout == "872415232\n-2147483648\n42\nkotlin.Metadata\n")
+            #expect(run.stdout == "872415232\n-2147483648\n42\nkotlin.Metadata\n1\n1\n1\n1\n1\n1\n1\n0\n1\n1\n1\n")
         }
     }
 
@@ -1630,7 +1685,7 @@ struct WasmCodegenTests {
         func e(_ kind: KIRExprKind = .unit) -> KIRExprID { arena.appendExpr(kind) }
         let count = e(), arr = e(), idx = e(), value = e(), packed = e()
         let elem = e(), s1 = e(), size = e(), s2 = e()
-        let body: [KIRInstruction] = [
+        var body: [KIRInstruction] = [
             .constValue(result: count, value: .intLiteral(3)),
             .call(symbol: nil, callee: interner.intern("kk_array_new"),
                   arguments: [count], result: arr,
@@ -1657,15 +1712,40 @@ struct WasmCodegenTests {
                   arguments: [size], result: s2,
                   canThrow: false, thrownResult: nil),
             println(interner.intern("__kk_println_raw"), s2),
-            .returnUnit,
         ]
+        // Direct array/list helper ABI: raw asList must observe backing
+        // storage writes while toList retains its earlier element.
+        func call(_ name: String, _ args: [KIRExprID]) -> KIRExprID {
+            let result = e()
+            body.append(.call(symbol: nil, callee: interner.intern(name),
+                              arguments: args, result: result,
+                              canThrow: false, thrownResult: nil))
+            return result
+        }
+        let snapshot = call("__kk_intArray_toList", [packed])
+        let view = call("__kk_intArray_asList", [packed])
+        let nine = e(), negativeOne = e()
+        body.append(.constValue(result: nine, value: .intLiteral(9)))
+        _ = call("kk_array_set", [packed, idx, nine])
+        func printElement(_ list: KIRExprID) {
+            let word = call("__kk_list_get", [list, idx])
+            let text = call("kk_any_to_string", [word])
+            body.append(println(interner.intern("__kk_println_raw"), text))
+        }
+        printElement(snapshot)
+        printElement(view)
+        // Converted aliases must both apply the existing unsigned mask.
+        body.append(.constValue(result: negativeOne, value: .intLiteral(-1)))
+        _ = call("kk_array_set", [packed, idx, negativeOne])
+        printElement(call("__kk_uByteArray_toList", [packed]))
+        printElement(call("__kk_uByteArray_asList", [packed]))
+        body.append(.returnUnit)
         let main = makeFunction(symbol: mainSymbol, name: "main", params: [], body: body)
         let declID = arena.appendDecl(.function(main))
         let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: [declID])], arena: arena)
         let run = try runUnderNode(try emit(module, entry: mainSymbol))
         #expect(run?.status == 0)
-        #expect(run?.stdout.contains("8") == true)
-        #expect(run?.stdout.contains("3") == true)
+        #expect(run?.stdout == "8\n3\n8\n9\n255\n255\n")
     }
 
     @Test
@@ -1948,7 +2028,8 @@ struct WasmCodegenTests {
         let list = e(), addOk = e(), size = e(), s1 = e(), idx = e(), elem = e(), s2 = e()
         let iter = e(), hasNext = e(), falseE = e(), next = e(), s3 = e()
         let loop: Int32 = 60, done: Int32 = 61
-        let body: [KIRInstruction] = [
+        let taken = e(), dropped = e(), copied = e(), aliasCopy = e()
+        var body: [KIRInstruction] = [
             .constValue(result: two, value: .intLiteral(2)),
             .call(symbol: nil, callee: interner.intern("kk_array_new"),
                   arguments: [two], result: packed,
@@ -2001,14 +2082,44 @@ struct WasmCodegenTests {
             println(interner.intern("__kk_println_raw"), s3),
             .jump(loop),
             .label(done),
-            .returnUnit,
         ]
+        // Exercise both runtime mode families and the existing source alias
+        // through the same KIR/Node invocation, preserving their result ABI.
+        for (name, arguments, result) in [
+            ("__kk_wasm_iterable_take", [list, two], taken),
+            ("__kk_wasm_iterable_drop", [list, one], dropped),
+            ("__kk_wasm_iterable_to_mutable_list", [list], copied),
+            ("toMutableList", [list], aliasCopy),
+        ] {
+            body.append(.call(symbol: nil, callee: interner.intern(name),
+                              arguments: arguments, result: result,
+                              canThrow: false, thrownResult: nil))
+        }
+        for (name, arguments) in [
+            ("__kk_list_size", [taken]),
+            ("__kk_list_get", [taken, zero]),
+            ("__kk_list_size", [dropped]),
+            ("__kk_list_get", [dropped, zero]),
+            ("__kk_wasm_iterable_first", [list]),
+            ("__kk_wasm_iterable_last", [list]),
+            ("__kk_list_size", [aliasCopy]),
+            ("kk_structural_eq", [copied, aliasCopy]),
+        ] {
+            body.append(.call(symbol: nil, callee: interner.intern(name),
+                              arguments: arguments, result: elem,
+                              canThrow: false, thrownResult: nil))
+            body.append(.call(symbol: nil, callee: interner.intern("kk_any_to_string"),
+                              arguments: [elem, one], result: s2,
+                              canThrow: false, thrownResult: nil))
+            body.append(println(interner.intern("__kk_println_raw"), s2))
+        }
+        body.append(.returnUnit)
         let main = makeFunction(symbol: mainSymbol, name: "main", params: [], body: body)
         let declID = arena.appendDecl(.function(main))
         let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: [declID])], arena: arena)
         let run = try runUnderNode(try emit(module, entry: mainSymbol))
         #expect(run?.status == 0)
-        #expect(run?.stdout == "3\n2\n1\n2\n3\n")
+        #expect(run?.stdout == "3\n2\n1\n2\n3\n2\n1\n2\n2\n1\n3\n3\n1\n")
     }
 
     @Test
@@ -2286,6 +2397,8 @@ struct WasmCodegenTests {
         const module = await WebAssembly.compile(fs.readFileSync(process.argv[2]));
         // Official Kotlin 2.4.20 LongProgression sum and toList observations.
         const cases = [["1","3","1","6",["1","2","3"]],["3","1","-1","6",["3","2","1"]],["1","5","2","9",["1","3","5"]],["2","5","2","6",["2","4"]],["2","1","1","0",[]],["1","2","-1","0",[]],["9223372036854775807","9223372036854775807","1","9223372036854775807",["9223372036854775807"]],["9223372036854775805","9223372036854775807","1","9223372036854775802",["9223372036854775805","9223372036854775806","9223372036854775807"]],["9223372036854775803","9223372036854775807","2","9223372036854775799",["9223372036854775803","9223372036854775805","9223372036854775807"]],["9223372036854775804","9223372036854775807","2","-6",["9223372036854775804","9223372036854775806"]],["-9223372036854775808","-9223372036854775808","-1","-9223372036854775808",["-9223372036854775808"]],["-9223372036854775806","-9223372036854775808","-1","-9223372036854775805",["-9223372036854775806","-9223372036854775807","-9223372036854775808"]],["-9223372036854775804","-9223372036854775808","-2","-9223372036854775802",["-9223372036854775804","-9223372036854775806","-9223372036854775808"]],["-9223372036854775805","-9223372036854775808","-2","4",["-9223372036854775805","-9223372036854775807"]],["-9223372036854775808","-9223372036854775808","1","-9223372036854775808",["-9223372036854775808"]],["9223372036854775807","9223372036854775807","-1","9223372036854775807",["9223372036854775807"]],["9223372036854775806","9223372036854775806","9223372036854775807","9223372036854775806",["9223372036854775806"]],["-9223372036854775807","-9223372036854775807","-9223372036854775807","-9223372036854775807",["-9223372036854775807"]]];
+        // Wide-distance normalized ABI controls: the mathematical count is three in each direction.
+        cases.push(["-9223372036854775808","9223372036854775806","9223372036854775807","-3",["-9223372036854775808","-1","9223372036854775806"]],["9223372036854775807","-9223372036854775807","-9223372036854775807","0",["9223372036854775807","0","-9223372036854775807"]]);
         for (const [f,l,s,expectedSum,expectedItems] of cases) {
             const e = (await WebAssembly.instantiate(module)).exports;
             assert.equal(e.sum(BigInt(f),BigInt(l),BigInt(s)),BigInt(expectedSum));
@@ -2298,7 +2411,82 @@ struct WasmCodegenTests {
         """)
         let output = try #require(run)
         #expect(output.status == 0, Comment(rawValue: output.stderr))
-        #expect(output.stdout == "36 signed range cases\n")
+        #expect(output.stdout == "40 signed range cases\n")
+    }
+
+    @Test
+    func rangeMaterializationRejectsImpossibleCardinalityBeforeAllocation() throws {
+        let context = WasmModuleContext(
+            kir: KIRModule(files: [], arena: KIRArena()), interner: interner,
+            symbols: nil, types: nil, isWASI: false, target: .wasmJS
+        )
+        // Test-only allocator probe. It fails immediately even if an old
+        // unguarded emitter tries to materialize a huge range; no allocation
+        // or traversal can follow this import.
+        let probe = context.module.addImportFunction(
+            module: "probe", name: "array",
+            type: WasmFuncType(params: [.i64], results: [.i64])
+        )
+        context.helperIndexByName["kk_array_new/1"] = probe
+        context.thrownGlobal = context.module.addGlobal(initialValue: 0, name: "thrown")
+        context.assertionsEnabledGlobal = context.module.addGlobal(initialValue: 0, name: "assertions")
+        context.heapGlobal = context.module.addGlobal(initialValue: 0, name: "heap")
+        context.edgeHeadGlobal = context.module.addGlobal(initialValue: 0, name: "edges")
+        context.typeEdgeEpochGlobal = context.module.addGlobal(initialValue: 0, name: "edgeEpoch")
+        context.dataEndGlobal = context.module.addGlobal(initialValue: 32, name: "dataEnd")
+        context.forceCheckedShutdownGlobal = context.module.addGlobal(initialValue: 0, name: "shutdown")
+        let index = context.emittedHelperIndex(for: "__kk_range_to_list", argumentCount: 1)
+        context.module.addExport(name: "list", kind: .function, index: index)
+        context.module.exportMemoryName = "memory"
+        context.module.memoryMinPages = 1
+        #expect(context.unresolvedCallees.isEmpty)
+        try #require(context.dataCursor <= 65536)
+        let script = """
+        import assert from "node:assert/strict";
+        import fs from "node:fs";
+        const module = await WebAssembly.compile(fs.readFileSync(process.argv[2]));
+        const min = -(1n << 63n), max = (1n << 63n) - 1n;
+        const limit = ((1n << 32n) - 16n) / 8n;
+        const stop = new Error("test allocator probe");
+        const invalid = [[min,max,1n],[max,min,-1n],[0n,limit,1n],[limit,0n,-1n]];
+        const valid = [
+            [0n,limit-1n,1n,limit],[limit-1n,0n,-1n,limit],
+            [min,max-1n,max,3n],[max,min+1n,-max,3n],
+            [1n,3n,1n,3n],[3n,1n,-1n,3n],
+            [2n,1n,1n,0n],[1n,2n,-1n,0n],[0n,0n,0n,0n]
+        ];
+        function fresh(f,l,s) {
+            const calls = [];
+            const e = new WebAssembly.Instance(module, {probe:{array(count) {
+                calls.push(count);
+                throw stop;
+            }}}).exports;
+            const p = e.memory.buffer.byteLength - 64;
+            const view = new DataView(e.memory.buffer);
+            view.setBigInt64(p+16,f,true);
+            view.setBigInt64(p+24,l,true);
+            view.setBigInt64(p+32,s,true);
+            const before = new Uint8Array(e.memory.buffer).slice();
+            return {e, p:BigInt(p), calls, before};
+        }
+        for (const [f,l,s] of invalid) {
+            const {e,p,calls,before} = fresh(f,l,s);
+            assert.throws(() => e.list(p), WebAssembly.RuntimeError);
+            assert.deepEqual(calls, []);
+            assert.deepEqual(new Uint8Array(e.memory.buffer), before);
+        }
+        for (const [f,l,s,count] of valid) {
+            const {e,p,calls,before} = fresh(f,l,s);
+            assert.throws(() => e.list(p), error => error === stop);
+            assert.deepEqual(calls, [count]);
+            assert.deepEqual(new Uint8Array(e.memory.buffer), before);
+        }
+        console.log("range cardinality preflight");
+        """
+        if let run = try runUnderNode(context.module.encode(), script: script) {
+            #expect(run.status == 0, Comment(rawValue: run.stderr))
+            #expect(run.stdout == "range cardinality preflight\n")
+        }
     }
 
     @Test
@@ -2488,13 +2676,14 @@ struct WasmCodegenTests {
         guard nodePath() != nil else { return }
         let arena = KIRArena()
         let mainSymbol = SymbolID(rawValue: 1)
+        let throwingEquals = SymbolID(rawValue: 2)
         func e(_ kind: KIRExprKind = .unit) -> KIRExprID { arena.appendExpr(kind) }
         let zero = e(), one = e(), two = e(), three = e(), seven = e(), eight = e()
         let arr = e(), list = e(), idx = e(), s = e()
         let sep = e(), prefix = e(), postfix = e(), mask = e(), joined = e()
         let strA = e(), strB = e(), strHi = e(), tag1 = e()
         let setArr = e(), set = e()
-        let body: [KIRInstruction] = [
+        var body: [KIRInstruction] = [
             .constValue(result: three, value: .intLiteral(3)),
             .call(symbol: nil, callee: interner.intern("kk_array_new"),
                   arguments: [three], result: arr,
@@ -2581,14 +2770,48 @@ struct WasmCodegenTests {
                   arguments: [strHi, tag1], result: s,
                   canThrow: false, thrownResult: nil),
             println(interner.intern("__kk_println_raw"), s),
-            .returnUnit,
         ]
+        func call(_ name: String, _ arguments: [KIRExprID], thrown: KIRExprID? = nil) -> KIRExprID {
+            let result = e()
+            body.append(.call(callee: interner.intern(name), arguments: arguments, result: result,
+                              canThrow: thrown != nil, thrownResult: thrown))
+            return result
+        }
+        let first = call("__kk_illegal_state_exception_new", [])
+        let last = call("__kk_illegal_state_exception_new", [])
+        let throwingElements = call("kk_array_new", [three])
+        _ = call("kk_array_set", [throwingElements, zero, first])
+        _ = call("kk_array_set", [throwingElements, one, seven])
+        _ = call("kk_array_set", [throwingElements, two, last])
+        let throwingList = call("__kk_list_of", [throwingElements, three])
+        for element in [first, last] {
+            _ = call("kk_object_register_equals_override", [element, e(.symbolRef(throwingEquals))])
+        }
+        for (name, expectedException) in [
+            ("__kk_list_index_of", first), ("__kk_list_last_index_of", last),
+        ] {
+            let thrown = e()
+            let result = call(name, [throwingList, seven], thrown: thrown)
+            let identity = call("kk_op_eq", [thrown, expectedException])
+            body.append(println(interner.intern("__kk_println_raw"), call("kk_any_to_string", [identity, one])))
+            body.append(println(interner.intern("__kk_println_raw"), call("kk_any_to_string", [result, one])))
+        }
+        body.append(.returnUnit)
         let main = makeFunction(symbol: mainSymbol, name: "main", params: [], body: body)
         let declID = arena.appendDecl(.function(main))
-        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: [declID])], arena: arena)
+        let receiver = KIRParameter(symbol: SymbolID(rawValue: 10), type: TypeID(rawValue: 0))
+        let argument = KIRParameter(symbol: SymbolID(rawValue: 11), type: TypeID(rawValue: 0))
+        let throwingDecl = arena.appendDecl(.function(makeFunction(
+            symbol: throwingEquals, name: "throwingListElementEquals", params: [receiver, argument],
+            body: [
+                println(interner.intern("__kk_println_raw"), e(.stringLiteral(interner.intern("list element equals")))),
+                .rethrow(value: e(.symbolRef(receiver.symbol))),
+            ]
+        )))
+        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: [declID, throwingDecl])], arena: arena)
         let run = try runUnderNode(try emit(module, entry: mainSymbol))
         #expect(run?.status == 0)
-        #expect(run?.stdout == "1\n2\n1\n[7-8-8]\n7, 8, 8\na+b\nhi\n")
+        #expect(run?.stdout == "1\n2\n1\n[7-8-8]\n7, 8, 8\na+b\nhi\nlist element equals\n1\n-1\nlist element equals\n1\n-1\n")
     }
 
     @Test
@@ -3105,6 +3328,7 @@ struct WasmCodegenTests {
         guard nodePath() != nil else { return }
         let arena = KIRArena()
         let mainSymbol = SymbolID(rawValue: 1)
+        let throwingEquals = SymbolID(rawValue: 2)
         func e(_ kind: KIRExprKind = .unit) -> KIRExprID { arena.appendExpr(kind) }
         var body: [KIRInstruction] = []
         func lit(_ s: String) -> KIRExprID { e(.stringLiteral(interner.intern(s))) }
@@ -3229,13 +3453,34 @@ struct WasmCodegenTests {
                           canThrow: false, thrownResult: nil))
         body.append(println(interner.intern("__kk_println_raw"), caught2))
         body.append(.label(done2Label))
+        let throwingElement = call("__kk_illegal_state_exception_new", [])
+        let leftSet = setOf([throwingElement, int(2)])
+        let rightSet = setOf([int(3), int(2)])
+        _ = call("kk_object_register_equals_override", [
+            throwingElement, e(.symbolRef(throwingEquals)),
+        ])
+        let setResult = e(), setThrown = e()
+        body.append(.call(callee: interner.intern("kk_structural_eq"),
+                          arguments: [leftSet, rightSet], result: setResult,
+                          canThrow: true, thrownResult: setThrown))
+        printInt(call("kk_op_eq", [setThrown, throwingElement]))
+        printInt(setResult)
         body.append(.returnUnit)
         let main = makeFunction(symbol: mainSymbol, name: "main", params: [], body: body)
         let declID = arena.appendDecl(.function(main))
-        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: [declID])], arena: arena)
+        let receiver = KIRParameter(symbol: SymbolID(rawValue: 10), type: TypeID(rawValue: 0))
+        let argument = KIRParameter(symbol: SymbolID(rawValue: 11), type: TypeID(rawValue: 0))
+        let throwingDecl = arena.appendDecl(.function(makeFunction(
+            symbol: throwingEquals, name: "throwingSetElementEquals", params: [receiver, argument],
+            body: [
+                println(interner.intern("__kk_println_raw"), lit("set element equals")),
+                .rethrow(value: e(.symbolRef(receiver.symbol))),
+            ]
+        )))
+        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: [declID, throwingDecl])], arena: arena)
         let run = try runUnderNode(try emit(module, entry: mainSymbol))
         #expect(run?.status == 0)
-        #expect(run?.stdout == "1\n1\n0\n0\n0\n1\n1\n0\n1\n0\n0\n1\n1\n[2, 1]\n3\n1\n3.5\n1\n42\n1\nb=c\na=b\n3\nkotlin.NotImplementedError: An operation is not implemented: later\nkotlin.IllegalStateException: boom\n")
+        #expect(run?.stdout == "1\n1\n0\n0\n0\n1\n1\n0\n1\n0\n0\n1\n1\n[2, 1]\n3\n1\n3.5\n1\n42\n1\nb=c\na=b\n3\nkotlin.NotImplementedError: An operation is not implemented: later\nkotlin.IllegalStateException: boom\nset element equals\n1\n0\n")
     }
 
     @Test
@@ -3387,6 +3632,18 @@ struct WasmCodegenTests {
         func function(_ id: Int32, _ name: String, _ params: [KIRParameter], _ body: [KIRInstruction]) {
             declarations.append(arena.appendDecl(.function(makeFunction(symbol: SymbolID(rawValue: id), name: name, params: params, body: body))))
         }
+        let ulongParam = KIRParameter(symbol: SymbolID(rawValue: 100), type: type)
+        let ulongRaw = arena.appendExpr(.symbolRef(ulongParam.symbol))
+        var ulongArrayBody: [KIRInstruction] = [.constValue(result: ulongRaw, value: .symbolRef(ulongParam.symbol))]
+        let ulongArray = call("kk_array_new", [ulongRaw], &ulongArrayBody)
+        let ulongTag = arena.appendExpr(.intLiteral(WasmRuntimeHelpers.stableNominalTypeID("kotlin.ULongArray")))
+        let ulongTagged = call("kk_array_tag_type", [ulongArray, ulongTag], &ulongArrayBody)
+        ulongArrayBody.append(.returnValue(ulongTagged))
+        function(9, "newULongArray", [ulongParam], ulongArrayBody)
+        var ulongSumBody: [KIRInstruction] = [.constValue(result: ulongRaw, value: .symbolRef(ulongParam.symbol))]
+        let ulongSum = call("__kk_wasm_prim_array_sum_long", [ulongRaw], &ulongSumBody)
+        ulongSumBody.append(.returnValue(ulongSum))
+        function(10, "sumULongArray", [ulongParam], ulongSumBody)
         let names=["__kk_op_rangeTo","__kk_int_progression_fromClosedRange","__kk_long_rangeTo","__kk_long_progression_fromClosedRange","__kk_char_rangeTo","__kk_char_progression_fromClosedRange"]
         for (idx,name) in names.enumerated() {
             let params=(0..<(idx%2==0 ? 2:3)).map{KIRParameter(symbol:SymbolID(rawValue:Int32(100+$0)),type:type)}
@@ -3408,6 +3665,18 @@ struct WasmCodegenTests {
         import fs from 'node:fs';
         const cases = [[0, "1", "4", "1", "10"], [0, "4", "1", "1", "0"], [0, "2147483645", "2147483647", "1", "2147483642"], [0, "-2147483648", "-2147483646", "1", "-2147483645"], [0, "2147483646", "2147483647", "1", "-3"], [0, "-2147483648", "-2147483647", "1", "1"], [0, "-3", "3", "1", "0"], [0, "1073741824", "1073741825", "1", "-2147483647"], [1, "2147483643", "2147483647", "2", "2147483639"], [1, "2147483647", "2147483643", "-2", "2147483639"], [1, "-2147483648", "-2147483644", "2", "-2147483642"], [1, "-2147483644", "-2147483648", "-2", "-2147483642"], [1, "5", "1", "2", "0"], [1, "1", "5", "-2", "0"], [1, "1", "9", "2", "25"], [1, "-9", "-1", "2", "-25"], [1, "2147483647", "2147483647", "1", "2147483647"], [1, "-2147483648", "-2147483648", "-1", "-2147483648"], [2, "1", "4", "1", "10"], [2, "4", "1", "1", "0"], [2, "2147483645", "2147483647", "1", "6442450938"], [2, "-2147483648", "-2147483646", "1", "-6442450941"], [2, "9223372036854775802", "9223372036854775804", "1", "9223372036854775793"], [2, "-9223372036854775804", "-9223372036854775802", "1", "-9223372036854775793"], [3, "2147483643", "2147483647", "2", "6442450935"], [3, "2147483647", "2147483643", "-2", "6442450935"], [3, "1", "9", "2", "25"], [3, "-9", "-1", "2", "-25"], [3, "9223372036854775800", "9223372036854775804", "2", "9223372036854775790"], [3, "-9223372036854775802", "-9223372036854775804", "-2", "10"], [4, "0", "3", "1", "6"], [4, "65533", "65535", "1", "196602"], [4, "4", "1", "1", "0"], [5, "65531", "65535", "2", "196599"], [5, "65535", "65531", "-2", "196599"], [5, "1", "9", "2", "25"], [5, "4", "1", "2", "0"]];
         const module=await WebAssembly.compile(fs.readFileSync(process.argv[2]));
+        const hi = 1n << 63n, max = (1n << 64n) - 1n;
+        for (const values of [[], [0n], [1n, 2n], [hi - 1n, 1n], [hi],
+                              [max], [max, 1n], [max, max], [0n, hi, hi]]) {
+            const e = (await WebAssembly.instantiate(module)).exports;
+            const array = e.newULongArray(BigInt(values.length));
+            const at = Number(array), view = new DataView(e.memory.buffer);
+            values.forEach((value, index) => view.setBigUint64(at + 8 * index, value, true));
+            const expected = BigInt.asIntN(64, values.reduce((sum, value) => sum + value, 0n));
+            const before = Array.from(new Uint8Array(e.memory.buffer, at - 16, 16 + 8 * values.length));
+            assert.equal(e.sumULongArray(array), expected);
+            assert.deepEqual(Array.from(new Uint8Array(e.memory.buffer, at - 16, 16 + 8 * values.length)), before);
+        }
         let failures=0, controls=0;
         for(const [kind,f,l,s,expected] of cases) {
             const e=(await WebAssembly.instantiate(module)).exports;
@@ -3711,6 +3980,8 @@ struct WasmCodegenTests {
         let mainSymbol = SymbolID(rawValue: 1)
         let toStrSymbol = SymbolID(rawValue: 2)
         let eqSymbol = SymbolID(rawValue: 3)
+        let throwingHashSymbol = SymbolID(rawValue: 4)
+        let laterHashSymbol = SymbolID(rawValue: 5)
         func e(_ kind: KIRExprKind = .unit) -> KIRExprID { arena.appendExpr(kind) }
         var toStrBody: [KIRInstruction] = []
         let s = e()
@@ -3720,16 +3991,33 @@ struct WasmCodegenTests {
         let one = e()
         eqBody.append(.constValue(result: one, value: .intLiteral(1)))
         eqBody.append(.returnValue(one))
+        let hashReceiver = KIRParameter(symbol: SymbolID(rawValue: 13), type: TypeID(rawValue: 0))
+        let receiver = e(.symbolRef(hashReceiver.symbol))
+        let firstMessage = e()
+        let firstHashBody: [KIRInstruction] = [
+            .constValue(result: firstMessage, value: .stringLiteral(interner.intern("hash first"))),
+            .call(callee: interner.intern("__kk_println_raw"), arguments: [firstMessage],
+                  result: nil, canThrow: false),
+            .rethrow(value: receiver),
+        ]
+        let laterMessage = e(), laterResult = e()
+        let laterHashBody: [KIRInstruction] = [
+            .constValue(result: laterMessage, value: .stringLiteral(interner.intern("hash later"))),
+            .call(callee: interner.intern("__kk_println_raw"), arguments: [laterMessage],
+                  result: nil, canThrow: false),
+            .constValue(result: laterResult, value: .intLiteral(11)),
+            .returnValue(laterResult),
+        ]
         var body: [KIRInstruction] = []
         func const(_ v: Int64) -> KIRExprID {
             let id = e()
             body.append(.constValue(result: id, value: .intLiteral(v)))
             return id
         }
-        func call(_ name: String, _ args: [KIRExprID], result: KIRExprID? = nil) {
+        func call(_ name: String, _ args: [KIRExprID], result: KIRExprID? = nil, thrown: KIRExprID? = nil) {
             body.append(.call(symbol: nil, callee: interner.intern(name),
                               arguments: args, result: result,
-                              canThrow: false, thrownResult: nil))
+                              canThrow: thrown != nil, thrownResult: thrown))
         }
         let obj = e(), str = e(), eqRes = e()
         let toStrRef = e(), eqRef = e()
@@ -3743,6 +4031,40 @@ struct WasmCodegenTests {
         call("kk_any_member_equals", [obj, const(7)], result: eqRes)
         call("kk_any_to_string", [eqRes], result: str)
         call("__kk_println_raw", [str])
+
+        let first = e(), later = e()
+        call("__kk_illegal_state_exception_new", [], result: first)
+        call("kk_object_new", [const(4), const(4242)], result: later)
+        call("kk_object_register_hashcode_override", [first, e(.symbolRef(throwingHashSymbol))])
+        call("kk_object_register_hashcode_override", [later, e(.symbolRef(laterHashSymbol))])
+        func array(_ elements: [KIRExprID]) -> KIRExprID {
+            let result = e()
+            call("kk_array_new", [const(Int64(elements.count))], result: result)
+            for (index, element) in elements.enumerated() {
+                call("kk_array_set", [result, const(Int64(index)), element])
+            }
+            return result
+        }
+        func checkHash(_ collection: KIRExprID) {
+            let result = e(), thrown = e(), same = e(), text = e()
+            call("__kk_wasm_collection_hash", [collection], result: result, thrown: thrown)
+            call("kk_op_eq", [thrown, first], result: same)
+            call("kk_any_to_string", [same], result: text)
+            call("__kk_println_raw", [text])
+            call("kk_op_eq", [result, const(0)], result: same)
+            call("kk_any_to_string", [same], result: text)
+            call("__kk_println_raw", [text])
+        }
+        for factory in ["__kk_list_of", "__kk_set_of"] {
+            let collection = e()
+            call(factory, [array([first, later]), const(2)], result: collection)
+            checkHash(collection)
+        }
+        for (key, value) in [(first, later), (later, first)] {
+            let map = e()
+            call("__kk_map_of", [array([key]), array([value]), const(1)], result: map)
+            checkHash(map)
+        }
         body.append(.returnUnit)
         let decls = [
             arena.appendDecl(.function(
@@ -3765,6 +4087,12 @@ struct WasmCodegenTests {
                     body: eqBody
                 )
             )),
+            arena.appendDecl(.function(makeFunction(
+                symbol: throwingHashSymbol, name: "hashFirst", params: [hashReceiver], body: firstHashBody
+            ))),
+            arena.appendDecl(.function(makeFunction(
+                symbol: laterHashSymbol, name: "hashLater", params: [hashReceiver], body: laterHashBody
+            ))),
         ]
         let module = KIRModule(
             files: [KIRFile(fileID: FileID(rawValue: 0), decls: decls)],
@@ -3772,7 +4100,8 @@ struct WasmCodegenTests {
         )
         let run = try runUnderNode(try emit(module, entry: mainSymbol))
         #expect(run?.status == 0)
-        #expect(run?.stdout == "OVR\n1\n")
+        #expect(run?.stdout == "OVR\n1\n" + String(repeating: "hash first\n1\n1\n", count: 3) +
+                "hash later\nhash first\n1\n1\n")
     }
 
     @Test
@@ -3783,6 +4112,7 @@ struct WasmCodegenTests {
         let successful = SymbolID(rawValue: 2)
         let throwing = SymbolID(rawValue: 3)
         let nullable = SymbolID(rawValue: 4)
+        let throwingSelf = SymbolID(rawValue: 5)
         let printlnRaw = interner.intern("__kk_println_raw")
         func int(_ value: Int64) -> KIRExprID { arena.appendExpr(.intLiteral(value)) }
         func str(_ value: String) -> KIRExprID { arena.appendExpr(.stringLiteral(interner.intern(value))) }
@@ -3808,6 +4138,10 @@ struct WasmCodegenTests {
         failure.append(.rethrow(value: throwable))
         let rejecting = override(throwing, body: failure)
         let returnsNull = override(nullable, body: [.returnValue(null)])
+        let selfRejecting = override(throwingSelf, body: [
+            println(printlnRaw, str("join render throws")),
+            .rethrow(value: arena.appendExpr(.symbolRef(SymbolID(rawValue: 10)))),
+        ])
 
         var body: [KIRInstruction] = []
         func receiver(_ method: SymbolID) -> KIRExprID {
@@ -3839,11 +4173,25 @@ struct WasmCodegenTests {
         let boxed = call("kk_box_double_nonnull", [arena.appendExpr(.doubleLiteral(3.5))], into: &body)
         _ = render(boxed)
         printInt(call("kk_op_eq", [render(str("after catch")), int(0)], into: &body))
+        let first = call("__kk_illegal_argument_exception_new_message", [str("join")], into: &body)
+        let later = receiver(successful)
+        let elements = call("kk_array_new", [int(2)], into: &body)
+        _ = call("kk_array_set", [elements, int(0), first], into: &body)
+        _ = call("kk_array_set", [elements, int(1), later], into: &body)
+        let list = call("__kk_list_of", [elements, int(2)], into: &body)
+        _ = call("kk_object_register_any_to_string", [
+            first, arena.appendExpr(.symbolRef(throwingSelf)),
+        ], into: &body)
+        let joinThrown = arena.appendExpr(.unit)
+        let joined = call("__kk_string_joinToString", [list, str("|"), str("["), str("]")],
+                          thrown: joinThrown, into: &body)
+        printInt(call("kk_op_eq", [joinThrown, first], into: &body))
+        printInt(call("kk_op_eq", [joined, int(0)], into: &body))
         body.append(.returnUnit)
 
         let entry = arena.appendDecl(.function(makeFunction(symbol: main, name: "main", params: [], body: body)))
         let module = KIRModule(
-            files: [KIRFile(fileID: FileID(rawValue: 0), decls: [entry, overriding, rejecting, returnsNull])], arena: arena
+            files: [KIRFile(fileID: FileID(rawValue: 0), decls: [entry, overriding, rejecting, returnsNull, selfRejecting])], arena: arena
         )
         let wasm = try emit(module, entry: main)
         #expect(!String(decoding: wasm, as: UTF8.self).contains("$stub___kk_any_to_string_throwing"))
@@ -3852,7 +4200,8 @@ struct WasmCodegenTests {
         #expect(result.status == 0, Comment(rawValue: result.stderr))
         #expect(result.stdout == [
             "called once", "shown", "1", "throw called once", "", "1",
-            "null", "null", "plain", "-42", "true", "3.5", "after catch", "1", "",
+            "null", "null", "plain", "-42", "true", "3.5", "after catch", "1",
+            "join render throws", "1", "1", "",
         ].joined(separator: "\n"))
     }
 

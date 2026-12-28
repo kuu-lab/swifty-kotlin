@@ -172,6 +172,12 @@ public struct JVMForeignMethod: Sendable {
     /// directly and needs a per-call-site clone with the markers resolved.
     public var reifiedBody: JVMReifiedBody?
     public var isConstructor: Bool { name == "<init>" }
+
+    static func constructor(of owner: String, parameters: [JVMValueType] = []) -> JVMForeignMethod {
+        JVMForeignMethod(owner: owner, name: "<init>", descriptor: "(" + parameters.map(\.descriptor).joined() + ")V",
+                         parameters: parameters, result: .reference(owner, nullable: false), isStatic: false,
+                         isInterface: false, isAbstract: false)
+    }
     var isHiddenByDeprecation: Bool {
         annotations.contains { annotation in
             guard annotation.descriptor == "Lkotlin/Deprecated;" else { return false }

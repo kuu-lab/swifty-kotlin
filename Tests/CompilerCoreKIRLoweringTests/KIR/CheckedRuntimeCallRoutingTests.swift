@@ -98,10 +98,20 @@ struct CheckedCollectionConversionsTests {
         #expect(returned == result)
         #expect(canThrow)
         let thrown = try #require(thrownResult)
-        #expect(instructions.contains { instruction in
-            guard case let .rethrow(value) = instruction else { return false }
-            return value == thrown
-        })
+        try #require(instructions.count == 6)
+        guard case let .jumpIfNotNull(_, rethrowLabel) = instructions[1],
+              case let .jump(continueLabel) = instructions[2]
+        else {
+            Issue.record("Expected checked conversion continuation and rethrow labels")
+            return
+        }
+        #expect(Array(instructions.dropFirst()) == [
+            .jumpIfNotNull(value: thrown, target: rethrowLabel),
+            .jump(continueLabel), .label(rethrowLabel),
+            .rethrow(value: thrown), .label(continueLabel),
+        ])
+        #expect(rethrowLabel == continueLabel + 1)
+        #expect(fixture.driver.ctx.makeLoopLabel() == rethrowLabel + 1)
     }
 }
 

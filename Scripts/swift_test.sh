@@ -255,12 +255,16 @@ fi
 parse_failed_tests() {
     local -n __out="$1"
     local line match
+    # swift-corelibs-xctest emits Class.method and a numeric duration.
+    local linux_xctest_failure="^Test Case '([[:alnum:]_]+([.][[:alnum:]_]+)+)' failed [(]-?[0-9]+([.][0-9]+)?([eE][+-]?[0-9]+)? seconds[)]"$'\r?''$'
     local -A seen=()
     # A crash can leave a complete failure record without a final newline.
     # Include that record so a genuine failure cannot be retried as a crash.
     while IFS= read -r line || [[ -n "$line" ]]; do
         match=""
         if [[ "$line" == *"Test Case '-["* ]] && [[ "$line" =~ "Test Case '-["([^]]+)"]' failed" ]]; then
+            match="${BASH_REMATCH[1]}"
+        elif [[ "$line" == "Test Case '"* ]] && [[ "$line" =~ $linux_xctest_failure ]]; then
             match="${BASH_REMATCH[1]}"
         elif [[ "$line" == *FAILED:* ]] && [[ "$line" =~ ^[[:space:]]*FAILED:[[:space:]]*(.+)$ ]]; then
             match="${BASH_REMATCH[1]}"

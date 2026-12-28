@@ -22,29 +22,44 @@ private fun __kkCharSequenceRegionMatches(
 }
 
 public fun CharSequence.startsWith(prefix: CharSequence, ignoreCase: Boolean = false): Boolean {
+    if (this !is String && prefix !is String) {
+        return this.regionMatches(0, prefix, 0, prefix.length, ignoreCase)
+    }
     val selfChars = this.toString().toList()
     val prefixChars = prefix.toString().toList()
     return __kkRegionMatches(selfChars, 0, prefixChars, 0, prefixChars.size, ignoreCase)
 }
 
 public fun CharSequence.startsWith(prefix: CharSequence, startIndex: Int, ignoreCase: Boolean = false): Boolean {
+    if (this !is String && prefix !is String) {
+        return this.regionMatches(startIndex, prefix, 0, prefix.length, ignoreCase)
+    }
     val selfChars = this.toString().toList()
     val prefixChars = prefix.toString().toList()
     return __kkRegionMatches(selfChars, startIndex, prefixChars, 0, prefixChars.size, ignoreCase)
 }
 
 public fun CharSequence.startsWith(char: Char, ignoreCase: Boolean = false): Boolean {
+    if (this !is String) {
+        return length > 0 && __kkCharsEqual(this[0], char, ignoreCase)
+    }
     val selfChars = this.toString().toList()
     return selfChars.size > 0 && __kkCharsEqual(selfChars[0], char, ignoreCase)
 }
 
 public fun CharSequence.endsWith(suffix: CharSequence, ignoreCase: Boolean = false): Boolean {
+    if (this !is String && suffix !is String) {
+        return this.regionMatches(length - suffix.length, suffix, 0, suffix.length, ignoreCase)
+    }
     val selfChars = this.toString().toList()
     val suffixChars = suffix.toString().toList()
     return __kkRegionMatches(selfChars, selfChars.size - suffixChars.size, suffixChars, 0, suffixChars.size, ignoreCase)
 }
 
 public fun CharSequence.endsWith(char: Char, ignoreCase: Boolean = false): Boolean {
+    if (this !is String) {
+        return length > 0 && __kkCharsEqual(this[length - 1], char, ignoreCase)
+    }
     val selfChars = this.toString().toList()
     return selfChars.size > 0 && __kkCharsEqual(selfChars[selfChars.size - 1], char, ignoreCase)
 }

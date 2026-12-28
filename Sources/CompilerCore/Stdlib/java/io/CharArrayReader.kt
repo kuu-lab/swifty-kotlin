@@ -17,12 +17,12 @@ public class CharArrayReader : Reader {
     }
 
     public constructor(buffer: CharArray, offset: Int, length: Int) {
-        if (offset < 0 || length < 0 || offset > buffer.size - length) {
-            throw IndexOutOfBoundsException()
+        if (offset < 0 || offset > buffer.size || length < 0 || offset > Int.MAX_VALUE - length) {
+            throw IllegalArgumentException()
         }
         this.buffer = buffer
         this.start = offset
-        this.length = length
+        this.length = minOf(length, buffer.size - offset)
         this.pos = offset
         this.markPos = offset
     }
@@ -35,9 +35,7 @@ public class CharArrayReader : Reader {
 
     public override fun read(buffer: CharArray, offset: Int, length: Int): Int {
         checkOpen()
-        if (offset < 0 || length < 0 || offset > buffer.size - length) {
-            throw IndexOutOfBoundsException()
-        }
+        checkReaderWriterRange(offset, length, buffer)
         if (length == 0) return 0
         val remaining = start + this.length - pos
         if (remaining <= 0) return -1

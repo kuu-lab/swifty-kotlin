@@ -73,8 +73,6 @@ extension CallLowerer {
         let boundType: TypeID? = switch op {
         case .equal, .notEqual, .identityEqual, .notIdentityEqual, .lessThan, .lessOrEqual, .greaterThan, .greaterOrEqual:
             boolType
-        case .logicalAnd, .logicalOr:
-            boolType
         default:
             sema.bindings.exprTypes[exprID]
         }
@@ -624,33 +622,6 @@ extension CallLowerer {
                 } else {
                     result
                 }
-                if isCompareToDesugaring {
-                    let lhsTypeForCompare = sema.bindings.exprTypes[lhs]
-                    let rhsTypeForCompare = sema.bindings.exprTypes[rhs]
-                    let nullableString = sema.types.makeNullable(stringType)
-                    let lhsIsString = lhsTypeForCompare == stringType || lhsTypeForCompare == nullableString
-                    let rhsIsString = rhsTypeForCompare == stringType || rhsTypeForCompare == nullableString
-                    if lhsIsString, rhsIsString {
-                        instructions.append(.call(
-                            callee: interner.intern("kk_string_compareTo_flat"),
-                            arguments: [lhsID, rhsID],
-                            result: callResult,
-                            canThrow: false
-                        ))
-                        let zeroExpr = arena.appendExpr(.intLiteral(0), type: intType)
-                        instructions.append(.constValue(result: zeroExpr, value: .intLiteral(0)))
-                        let cmpOp: KIRBinaryOp
-                        switch op {
-                        case .lessThan: cmpOp = .lessThan
-                        case .lessOrEqual: cmpOp = .lessOrEqual
-                        case .greaterThan: cmpOp = .greaterThan
-                        case .greaterOrEqual: cmpOp = .greaterOrEqual
-                        default: fatalError("Unreachable: compareTo desugaring only applies to comparison operators")
-                        }
-                        instructions.append(.binary(op: cmpOp, lhs: callResult, rhs: zeroExpr, result: result))
-                        return result
-                    }
-                }
                 let normalizedResult = driver.callSupportLowerer.normalizedCallArguments(
                     providedArguments: [rhsID],
                     callBinding: callBinding,
@@ -822,34 +793,20 @@ extension CallLowerer {
             }
         }
         if case .add = op, sema.bindings.exprTypes[exprID] == stringType {
-            let rhsExprType = sema.bindings.exprTypes[rhs]
-            let effectiveRHS: KIRExprID
-            if rhsExprType == stringType {
-                effectiveRHS = rhsID
-            } else {
-                effectiveRHS = emitAnyToStringWithNullGuard(
-                    valueID: rhsID,
-                    valueType: rhsExprType ?? sema.types.anyType,
+            func concatOperand(_ value: KIRExprID, expr: ExprID, into instructions: inout [KIRInstruction]) -> KIRExprID {
+                let type = sema.bindings.exprTypes[expr]
+                if type == stringType { return value }
+                return emitAnyToStringWithNullGuard(
+                    valueID: value,
+                    valueType: type ?? sema.types.anyType,
                     sema: sema,
                     arena: arena,
                     interner: interner,
                     instructions: &instructions
                 )
             }
-            let lhsExprType = sema.bindings.exprTypes[lhs]
-            let effectiveLHS: KIRExprID
-            if lhsExprType == stringType {
-                effectiveLHS = lhsID
-            } else {
-                effectiveLHS = emitAnyToStringWithNullGuard(
-                    valueID: lhsID,
-                    valueType: lhsExprType ?? sema.types.anyType,
-                    sema: sema,
-                    arena: arena,
-                    interner: interner,
-                    instructions: &instructions
-                )
-            }
+            let effectiveRHS = concatOperand(rhsID, expr: rhs, into: &instructions)
+            let effectiveLHS = concatOperand(lhsID, expr: lhs, into: &instructions)
             instructions.append(
                 .call(callee: interner.intern("__kk_string_concat_flat"), arguments: [effectiveLHS, effectiveRHS], result: result, canThrow: false)
             )
@@ -1062,81 +1019,68 @@ extension CallLowerer {
             kirOp = .notEqual
         case .identityEqual, .notIdentityEqual:
             preconditionFailure("=== / !== must be lowered before reaching the raw KIRBinaryOp path")
-        case .lessThan:
-            kirOp = .lessThan
-        case .lessOrEqual:
-            kirOp = .lessOrEqual
-        case .greaterThan:
-            kirOp = .greaterThan
-        case .greaterOrEqual:
-            kirOp = .greaterOrEqual
-        case .logicalAnd:
-            kirOp = .logicalAnd
-        case .logicalOr:
-            kirOp = .logicalOr
+        case .lessThan, .lessOrEqual, .greaterThan, .greaterOrEqual:
+            preconditionFailure("Relational operators must use their selected comparison or runtime lowering")
+        case .logicalAnd, .logicalOr:
+            preconditionFailure("&& / || must be lowered through lowerShortCircuitLogicalExpr")
         case .elvis:
             preconditionFailure("?: must be lowered through lowerShortCircuitElvisExpr")
-        case .rangeTo:
-            // Range expressions are duck-typed to their scalar element type,
-            // but the runtime needs the exact nominal range class for equality
-            // and hashCode semantics.
-            let rangeToCallee: InternedString
-            let lhsType = sema.bindings.exprTypes[lhs] ?? sema.types.anyType
-            let rhsType = sema.bindings.exprTypes[rhs] ?? sema.types.anyType
-            if sema.bindings.isCharRangeExpr(exprID)
-                || lhsType == sema.types.charType
-                || rhsType == sema.types.charType
-            {
-                rangeToCallee = interner.intern(KIRRuntimeRangeFactory.charClosed.rawValue)
-            } else if lhsType == sema.types.longType || rhsType == sema.types.longType {
-                rangeToCallee = interner.intern(KIRRuntimeRangeFactory.longClosed.rawValue)
-            } else if sema.bindings.isFloatingPointRangeExpr(exprID) {
-                if lhsType == sema.types.floatType || rhsType == sema.types.floatType {
-                    rangeToCallee = interner.intern(KIRRuntimeRangeFactory.floatClosed.rawValue)
+        case .rangeTo, .rangeUntil:
+            let rangeCallee: InternedString
+            if op == .rangeTo {
+                // Range expressions are duck-typed to their scalar element type,
+                // but the runtime needs the exact nominal range class for equality
+                // and hashCode semantics.
+                let lhsType = sema.bindings.exprTypes[lhs] ?? sema.types.anyType
+                let rhsType = sema.bindings.exprTypes[rhs] ?? sema.types.anyType
+                if sema.bindings.isCharRangeExpr(exprID)
+                    || lhsType == sema.types.charType
+                    || rhsType == sema.types.charType
+                {
+                    rangeCallee = interner.intern(KIRRuntimeRangeFactory.charClosed.rawValue)
+                } else if lhsType == sema.types.longType || rhsType == sema.types.longType {
+                    rangeCallee = interner.intern(KIRRuntimeRangeFactory.longClosed.rawValue)
+                } else if sema.bindings.isFloatingPointRangeExpr(exprID) {
+                    if lhsType == sema.types.floatType || rhsType == sema.types.floatType {
+                        rangeCallee = interner.intern(KIRRuntimeRangeFactory.floatClosed.rawValue)
+                    } else {
+                        rangeCallee = interner.intern(KIRRuntimeRangeFactory.doubleClosed.rawValue)
+                    }
+                } else if sema.bindings.isULongRangeExpr(exprID) {
+                    rangeCallee = interner.intern(KIRRuntimeRangeFactory.ulongClosed.rawValue)
+                } else if sema.bindings.isUIntRangeExpr(exprID) {
+                    rangeCallee = interner.intern(KIRRuntimeRangeFactory.uintClosed.rawValue)
                 } else {
-                    rangeToCallee = interner.intern(KIRRuntimeRangeFactory.doubleClosed.rawValue)
+                    rangeCallee = interner.intern(KIRRuntimeRangeFactory.intClosed.rawValue)
                 }
-            } else if sema.bindings.isULongRangeExpr(exprID) {
-                rangeToCallee = interner.intern(KIRRuntimeRangeFactory.ulongClosed.rawValue)
-            } else if sema.bindings.isUIntRangeExpr(exprID) {
-                rangeToCallee = interner.intern(KIRRuntimeRangeFactory.uintClosed.rawValue)
             } else {
-                rangeToCallee = interner.intern(KIRRuntimeRangeFactory.intClosed.rawValue)
-            }
-            instructions.append(.call(callee: rangeToCallee, arguments: [lhsID, rhsID], result: result, canThrow: false))
-            appendRuntimeRangeItableRegistrations(
-                objectValue: result, factoryName: rangeToCallee,
-                sema: sema, arena: arena, interner: interner, instructions: &instructions
-            )
-            return result
-        case .rangeUntil:
-            let lhsType = sema.bindings.exprTypes[lhs] ?? sema.types.anyType
-            let rhsType = sema.bindings.exprTypes[rhs] ?? sema.types.anyType
-            let rangeUntilCallee: InternedString
-            if sema.bindings.isFloatingPointRangeExpr(exprID) {
-                let elementType = sema.bindings.floatingPointRangeElementType(forExpr: exprID)
-                if elementType == sema.types.floatType {
-                    rangeUntilCallee = interner.intern(KIRRuntimeRangeFactory.floatOpen.rawValue)
+                let lhsType = sema.bindings.exprTypes[lhs] ?? sema.types.anyType
+                let rhsType = sema.bindings.exprTypes[rhs] ?? sema.types.anyType
+                if sema.bindings.isFloatingPointRangeExpr(exprID) {
+                    let elementType = sema.bindings.floatingPointRangeElementType(forExpr: exprID)
+                    if elementType == sema.types.floatType {
+                        rangeCallee = interner.intern(KIRRuntimeRangeFactory.floatOpen.rawValue)
+                    } else {
+                        rangeCallee = interner.intern(KIRRuntimeRangeFactory.doubleOpen.rawValue)
+                    }
+                } else if sema.bindings.isCharRangeExpr(exprID)
+                    || lhsType == sema.types.charType
+                    || rhsType == sema.types.charType
+                {
+                    rangeCallee = interner.intern(KIRRuntimeRangeFactory.charOpen.rawValue)
+                } else if lhsType == sema.types.longType || rhsType == sema.types.longType {
+                    rangeCallee = interner.intern(KIRRuntimeRangeFactory.longOpen.rawValue)
+                } else if sema.bindings.isULongRangeExpr(exprID) {
+                    rangeCallee = interner.intern(KIRRuntimeRangeFactory.ulongOpen.rawValue)
+                } else if sema.bindings.isUIntRangeExpr(exprID) {
+                    rangeCallee = interner.intern(KIRRuntimeRangeFactory.uintOpen.rawValue)
                 } else {
-                    rangeUntilCallee = interner.intern(KIRRuntimeRangeFactory.doubleOpen.rawValue)
+                    rangeCallee = interner.intern(KIRRuntimeRangeFactory.intOpen.rawValue)
                 }
-            } else if sema.bindings.isCharRangeExpr(exprID)
-                || lhsType == sema.types.charType
-                || rhsType == sema.types.charType
-            {
-                rangeUntilCallee = interner.intern(KIRRuntimeRangeFactory.charOpen.rawValue)
-            } else if lhsType == sema.types.longType || rhsType == sema.types.longType {
-                rangeUntilCallee = interner.intern(KIRRuntimeRangeFactory.longOpen.rawValue)
-            } else if sema.bindings.isULongRangeExpr(exprID) {
-                rangeUntilCallee = interner.intern(KIRRuntimeRangeFactory.ulongOpen.rawValue)
-            } else if sema.bindings.isUIntRangeExpr(exprID) {
-                rangeUntilCallee = interner.intern(KIRRuntimeRangeFactory.uintOpen.rawValue)
-            } else {
-                rangeUntilCallee = interner.intern(KIRRuntimeRangeFactory.intOpen.rawValue)
             }
-            instructions.append(.call(callee: rangeUntilCallee, arguments: [lhsID, rhsID], result: result, canThrow: false))
+            instructions.append(.call(callee: rangeCallee, arguments: [lhsID, rhsID], result: result, canThrow: false))
             appendRuntimeRangeItableRegistrations(
-                objectValue: result, factoryName: rangeUntilCallee,
+                objectValue: result, factoryName: rangeCallee,
                 sema: sema, arena: arena, interner: interner, instructions: &instructions
             )
             return result

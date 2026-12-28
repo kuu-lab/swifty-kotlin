@@ -451,12 +451,10 @@ def groupIndices (ids : List Nat) (target : Nat) : List Nat := indexLoop ids tar
 /-- Plan the emission for annotation descriptor ids `ids`. `containerOf` maps
     a descriptor id to its container id, or 0 when no container exists. -/
 def plan (ids : List Nat) (containerOf : Nat → Nat) : PlanResult := Id.run do
-  let mut seen : Std.HashSet Nat := {}
   let mut orderReversed : List Nat := []
   let mut membersByDescriptor : Std.HashMap Nat (List Nat) := {}
   for (id, index) in ids.zipIdx do
-    if !seen.contains id then
-      seen := seen.insert id
+    if !membersByDescriptor.contains id then
       orderReversed := id :: orderReversed
     membersByDescriptor := membersByDescriptor.insert id (index :: membersByDescriptor.getD id [])
   let mut itemsReversed : List Item := []
@@ -470,7 +468,7 @@ def plan (ids : List Nat) (containerOf : Nat → Nat) : PlanResult := Id.run do
       let container := containerOf descriptor
       if container == 0 then
         return .failure (.missingContainer descriptor)
-      else if seen.contains container then
+      else if membersByDescriptor.contains container then
         return .failure (.explicitContainerMixed descriptor)
       else
         itemsReversed := .container members :: itemsReversed

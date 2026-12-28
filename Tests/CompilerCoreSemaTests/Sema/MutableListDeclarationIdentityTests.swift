@@ -18,10 +18,15 @@ struct MutableListDeclarationIdentityTests {
             x.removeAll { it > 1 }
         fun canonicalRetain(x: kotlin.collections.ArrayList<Int>): Boolean =
             x.retainAll { it > 1 }
+        fun safeRemove(x: kotlin.collections.MutableList<Int>?): Boolean? =
+            x?.removeAll { it > 1 }
+        fun safeRetain(x: kotlin.collections.ArrayList<Int>?): Boolean? =
+            x?.retainAll { it > 1 }
         """, includeStdlib: true)
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
         var owners: Set<String> = []
+        var matchingCalls = 0
         for index in ast.arena.exprs.indices {
             let id = ExprID(rawValue: Int32(index))
             guard case let .memberCall(_, name, _, _, range) = ast.arena.expr(id),
@@ -31,7 +36,9 @@ struct MutableListDeclarationIdentityTests {
             let binding = try #require(sema.bindings.callBinding(for: id))
             let symbol = try #require(sema.symbols.symbol(binding.chosenCallee))
             owners.insert(symbol.fqName.map(ctx.interner.resolve).joined(separator: "."))
+            matchingCalls += 1
         }
+        #expect(matchingCalls == 6)
         #expect(owners == ["shadows.removeAll", "shadows.retainAll",
                            "kotlin.collections.removeAll", "kotlin.collections.retainAll"])
     }
