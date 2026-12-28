@@ -917,6 +917,45 @@ struct RuntimeSortedCollectionTests {
     }
 
     @Test
+    func mapEntryRoutesKeepFreshSnapshotsAndFailureSlots() {
+        let wrong = kk_tree_set_new(0)
+        for checked in [false, true] {
+            for first in [false, true] {
+                let get = first ? kk_sorted_map_first_entry : kk_sorted_map_last_entry
+                let poll = first ? kk_sorted_map_poll_first_entry : kk_sorted_map_poll_last_entry
+                var thrown = 0
+                func invoke(_ call: (Int, UnsafeMutablePointer<Int>?) -> Int, _ raw: Int) -> Int {
+                    if checked { return call(raw, &thrown) }
+                    return call(raw, nil)
+                }
+                for raw in [0, runtimeNullSentinelInt, wrong, kk_tree_map_new(0)] {
+                    thrown = 123
+                    #expect(invoke(get, raw) == runtimeNullSentinelInt)
+                    #expect(thrown == (checked ? 0 : 123))
+                    thrown = 123
+                    #expect(invoke(poll, raw) == runtimeNullSentinelInt)
+                    #expect(thrown == (checked ? 0 : 123))
+                }
+                let root = makeTreeMap([(1, 10), (2, 20)])
+                let descending = kk_sorted_map_descending(root)
+                let key = first ? 2 : 1
+                let entry = invoke(get, descending)
+                let other = invoke(get, descending)
+                #expect(entry != other)
+                #expect(kk_pair_first(entry) == key)
+                #expect(kk_pair_second(entry) == key * 10)
+                #expect(mapKeys(root) == [1, 2])
+                let removed = invoke(poll, descending)
+                #expect(removed != entry)
+                #expect(kk_pair_first(removed) == key)
+                #expect(kk_pair_second(removed) == key * 10)
+                #expect(mapKeys(root) == [first ? 1 : 2])
+                #expect(kk_pair_second(entry) == key * 10)
+            }
+        }
+    }
+
+    @Test
     func descendingMapAndKeySetAreLiveViews() {
         let map = makeTreeMap([(1, 10), (2, 20), (3, 30)])
         let descending = kk_sorted_map_descending(map)
