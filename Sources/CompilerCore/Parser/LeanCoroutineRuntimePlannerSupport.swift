@@ -71,11 +71,11 @@ public enum LeanCoroutineResumePlanner {
     }
 
     public static func decision(_ input: Input) -> Decision? {
-        guard let encoded = LeanParser.coroutineResumeDecision(
+        guard let encoded = LeanParser.coroutineResumeDecision(.init(
             isFirstBlock: input.isFirstBlock, hasTransition: input.hasTransition,
             hasThrownResultSlot: input.hasThrownResultSlot, isMutexAcquisition: input.isMutexAcquisition,
             hasOverrideSlot: input.hasOverrideSlot, hasPlanSlot: input.hasPlanSlot
-        ) else { return nil }
+        )) else { return nil }
         let route: ExceptionRoute = switch encoded.exceptionRoute {
         case .copyIntoThrownSlot: .copyIntoThrownSlot
         case .exitContinuationAndRethrow: .exitContinuationAndRethrow
