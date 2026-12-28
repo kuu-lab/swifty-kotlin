@@ -146,7 +146,9 @@ package enum JVMStdlibCatalog {
         let package = try NSRegularExpression(pattern: #"(?m)^\s*package\s+([A-Za-z_][A-Za-z0-9_.]*)"#)
         let nominal = try NSRegularExpression(pattern: #"(?m)^\s*(?:(?:public|private|internal|protected|open|abstract|sealed|data|enum|annotation|value|fun)\s+)*(?:class|interface|object|typealias)\s+([A-Za-z_][A-Za-z0-9_]*)"#)
         var names: Set<String> = []
-        for file in ctx.sourceManager.fileIDs() where ctx.sourceManager.path(of: file).hasPrefix("<kswiftk-jvm>/") || ctx.options.stdlibOnly && ctx.sourceManager.origin(of: file) == .user {
+        for file in ctx.sourceManager.fileIDs()
+        where ctx.jvmStdlibDeclarationFiles.contains(file) || ctx.jvmJDKPlatformDeclarationFiles.contains(file)
+            || ctx.options.stdlibOnly && ctx.sourceManager.origin(of: file) == .user {
             let source = String(decoding: ctx.sourceManager.contents(of: file), as: UTF8.self) as NSString
             let range = NSRange(location: 0, length: source.length)
             guard let match = package.firstMatch(in: source as String, range: range) else { continue }

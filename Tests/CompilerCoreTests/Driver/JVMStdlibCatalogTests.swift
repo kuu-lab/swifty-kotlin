@@ -640,6 +640,64 @@ struct JVMStdlibCatalogTests {
         #expect(context.sourceManager.containsFile(path: declarationPath) == expected)
     }
 
+    @Test(arguments: [false, true])
+    func nominalNamesUsesExplicitOwnershipInsteadOfVirtualPaths(stdlib: Bool) throws {
+        let sources = SourceManager()
+        let options = CompilerOptions(moduleName: "CatalogOwnership", inputs: [], outputPath: "probe.jar",
+            emit: .jvmJar, target: .hostDefault(), stdlibOnly: stdlib)
+        let context = CompilationContext(options: options, sourceManager: sources,
+            diagnostics: DiagnosticEngine(), interner: StringInterner())
+        let catalog = Data("package catalog\nclass Real {}\ntypealias Alias = Real".utf8)
+        let original = sources.addFile(path: "<kswiftk-jvm>/owned.kt", contents: catalog, origin: .residualStdlib)
+        let renamed = sources.addFile(path: "RenamedCatalog.kt", contents: catalog, origin: .residualStdlib)
+        let platformSource = Data("package java.example\ninterface Actual {}".utf8)
+        let platformOriginal = sources.addFile(path: "<kswiftk-jvm>/platform/java/example/Actual.kt",
+            contents: platformSource, origin: .residualStdlib)
+        let platformRenamed = sources.addFile(path: "RenamedPlatform.kt",
+            contents: platformSource, origin: .residualStdlib)
+        _ = sources.addFile(path: "<kswiftk-jvm>/spoof.kt",
+            contents: Data("package spoof\nclass UserPrefix {}".utf8), origin: .user)
+        _ = sources.addFile(path: "<kswiftk-jvm>/unowned.kt",
+            contents: Data("package spoof\nclass ResidualPrefix {}".utf8), origin: .residualStdlib)
+        _ = sources.addFile(path: "<kswiftk-jvm-import>/Imported.kt",
+            contents: Data("package imported\nclass ClasspathStub {}".utf8), origin: .residualStdlib)
+        _ = sources.addFile(path: "Producer.kt",
+            contents: Data("package authored\nclass Producer {}".utf8), origin: .user)
+        context.jvmStdlibDeclarationFiles.insert(original)
+        context.jvmJDKPlatformDeclarationFiles.insert(platformOriginal)
+        let before = try JVMStdlibCatalog.nominalNames(in: context)
+        context.jvmStdlibDeclarationFiles.remove(original)
+        context.jvmStdlibDeclarationFiles.insert(renamed)
+        context.jvmJDKPlatformDeclarationFiles.remove(platformOriginal)
+        context.jvmJDKPlatformDeclarationFiles.insert(platformRenamed)
+        let after = try JVMStdlibCatalog.nominalNames(in: context)
+        var expected: Set<String> = ["catalog/Real", "catalog/Alias", "java/example/Actual"]
+        if stdlib { expected.formUnion(["spoof/UserPrefix", "authored/Producer"]) }
+        #expect(before == expected)
+        #expect(after == expected)
+    }
+
+    @Test
+    func jdkPlatformInjectionRecordsEveryOwnedSourceFile() throws {
+        let options = CompilerOptions(moduleName: "PlatformOwnership", inputs: [], outputPath: "probe.jar",
+            emit: .jvmJar, target: .hostDefault(), stdlibOnly: true)
+        let context = CompilationContext(options: options, sourceManager: SourceManager(),
+            diagnostics: DiagnosticEngine(), interner: StringInterner())
+        let imports = JVMClasspathIndex()
+        try imports.injectJDKPathPlatformDeclarations(into: context)
+        try imports.injectJDKPlatformDeclarations(into: context)
+        try imports.injectJDKStreamPlatformDeclarations(into: context)
+        let actualFiles = Set(context.sourceManager.fileIDs())
+        try #require(!actualFiles.isEmpty)
+        #expect(context.jvmJDKPlatformDeclarationFiles == actualFiles)
+        #expect(Set(imports.sourceClasses.keys) == actualFiles)
+        #expect(context.jvmStdlibDeclarationFiles.isEmpty)
+        let names = try JVMStdlibCatalog.nominalNames(in: context)
+        #expect(names.contains("java/nio/file/Path"))
+        #expect(names.contains("java/io/PrintStream"))
+        #expect(names.contains("java/util/stream/Stream"))
+    }
+
     @Test
     func nominalNamesIncludeTypeAliases() throws {
         let options = CompilerOptions(moduleName: "Catalog", inputs: ["main.kt"], outputPath: "/private/tmp/catalog.jar", emit: .jvmJar, target: .hostDefault(), stdlibOnly: false)

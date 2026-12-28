@@ -36,6 +36,9 @@ public final class CompilationContext: @unchecked Sendable {
     var jvmConsumerEmittedStdlibFiles: Set<FileID> = []
     var deferredJVMInlineBodies: [DeclID: JVMInlineBodySyntax] = [:]
     var jvmRuntimeClassAliases: [String: String] = [:]
+    /// Synthetic JDK platform declarations registered before classpath import.
+    /// Kept separate from catalog ownership and ordinary imported stubs.
+    var jvmJDKPlatformDeclarationFiles: Set<FileID> = []
     package var androidResourceLink: AndroidResourceLink?
     package var androidBuildInputs: AndroidBuildInputs?
     /// `R` classes to dex: the app's (unless a classpath entry provides
