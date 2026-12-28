@@ -516,6 +516,19 @@ private fun caseDigestSha1() {
 
 private fun digestContractHexSha256(bytes: ByteArray): String = bytes.joinToString("") { (it.toInt() and 0xFF).toString(16).padStart(2, '0') }
 
+private fun caseMessageFormatNumberDigitRendering() {
+    for (locale in listOf(java.util.Locale("en", "US"), java.util.Locale("de", "DE"))) {
+        for (style in listOf("#,##0.00", "0000.00", "¤0.00")) {
+            val format = java.text.MessageFormat("{0,number," + style + "}", locale)
+            println(format.format(arrayOf<Any?>(1234.5)))
+            println(format.format(arrayOf<Any?>(-12.5)))
+        }
+        val scientific = java.text.MessageFormat("{0,number,0.00E0}", locale)
+        println(scientific.format(arrayOf<Any?>(1234.5)))
+        println(scientific.format(arrayOf<Any?>(0.125)))
+    }
+}
+
 private fun caseDigestSha256() {
     val md = MessageDigest.getInstance("SHA-256")
     println(md.algorithm)
@@ -824,6 +837,8 @@ fun main() {
     caseDigestSha1()
     println("[sha256_message_digest_contract]")
     caseDigestSha256()
+    println("[message_format_number_digit_rendering]")
+    caseMessageFormatNumberDigitRendering()
     println("[sha2_family_message_digest_contract]")
     caseDigestMessageDigestSha2()
     println("[java_duration_normalization_overflow]")
