@@ -1,3 +1,5 @@
+import kotlin.collections.removeFirst as removeFirstKotlinExtension
+import kotlin.collections.removeLast as removeLastKotlinExtension
 
 // KUU-1893: preserve a private nested Set element through both predicate lambdas.
 class MigratedFoldSolver {
@@ -6531,6 +6533,42 @@ private fun case_stdlib_kotlin_collections_n_HashMap() {
 // KSP-936: source-backed kotlin.collections.HashSet keeps its nominal class
 // identity while reusing the shared mutable-set storage and operation bridges.
 
+// Call the Kotlin extension explicitly via aliases, not the Java 21
+// SequencedCollection member with a different empty exception message.
+private fun caseMutableListEndpointExtensionContract() {
+    for (last in listOf(false, true)) {
+        for (empty in listOf(false, true)) {
+            val backing = if (empty) mutableListOf<String?>() else mutableListOf<String?>(null, "center", null)
+            val trace = mutableListOf<String>()
+            val observed: MutableList<String?> = object : MutableList<String?> by backing {
+                override val size: Int
+                    get() { trace.add("size"); return backing.size }
+                override fun isEmpty(): Boolean {
+                    trace.add("empty")
+                    return backing.isEmpty()
+                }
+                override fun removeAt(index: Int): String? {
+                    trace.add("remove:$index")
+                    return backing.removeAt(index)
+                }
+            }
+            try {
+                println(if (last) observed.removeLastKotlinExtension() else observed.removeFirstKotlinExtension())
+            } catch (failure: NoSuchElementException) {
+                println(failure.message)
+            }
+            println(trace)
+            println(backing)
+        }
+        val nullable: MutableList<String?> = mutableListOf(null, "middle", null)
+        println(if (last) nullable.removeLastOrNull() else nullable.removeFirstOrNull())
+        println(nullable)
+        val emptyList: MutableList<String?> = mutableListOf()
+        println(if (last) emptyList.removeLastOrNull() else emptyList.removeFirstOrNull())
+        println(emptyList)
+    }
+}
+
 private fun caseCodegenCollectionRemoveFirstMutatesMutableList() {
     val values = mutableListOf(10, 20, 30)
     println(values.removeFirst())
@@ -9040,6 +9078,8 @@ fun main() {
     case_stdlib_kotlin_collections_n_HashMap()
     println("[codegen_collection_remove_first_mutates_mutable_list]")
     caseCodegenCollectionRemoveFirstMutatesMutableList()
+    println("[mutable_list_endpoint_extension_contract]")
+    caseMutableListEndpointExtensionContract()
     println("[codegen_collection_remove_first_or_null_mutates_mutable_list]")
     caseCodegenCollectionRemoveFirstOrNullMutatesMutableList()
     println("[codegen_collection_remove_last_mutates_mutable_list]")
