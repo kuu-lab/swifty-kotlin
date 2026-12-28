@@ -22,6 +22,38 @@ private fun caseSharedArrayFilterIsInstance() {
     println(mixed.filterIsInstance<String?>())
     println(mixed.filterIsInstance<Number>())
     println(emptyArray<Any>().filterIsInstance<String>())
+
+    val observed = mutableListOf<String?>()
+    println(objectArrayFilterNonlocal(observed))
+    println(observed)
+    val live: Array<String?> = arrayOf("first", null, "tail")
+    val selected: List<String?> = live.filter { value ->
+        if (value == "first") live[2] = "changed"
+        value != null
+    }
+    println(selected)
+    val throwSeen = mutableListOf<String?>()
+    try {
+        arrayOf<String?>("before", null, "after").filter { value ->
+            throwSeen.add(value)
+            if (value == null) throw IllegalStateException("filter-stop")
+            true
+        }
+    } catch (e: IllegalStateException) {
+        println(e.message)
+    }
+    println(throwSeen)
+    println(emptyArray<String?>().filter { error("empty callback") })
+}
+
+private fun objectArrayFilterNonlocal(seen: MutableList<String?>): String {
+    val source: Array<String?> = arrayOf("accepted", null, "unreachable")
+    source.filter { value ->
+        seen.add(value)
+        if (value == null) return "array-filter-nonlocal"
+        true
+    }
+    return "missed"
 }
 
 private class ArrayBulkDestination(
