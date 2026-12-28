@@ -3,6 +3,32 @@ import Testing
 
 @Suite(.serialized, .runtimeIsolation(.all))
 struct RuntimeJvmClassMappingTests {
+    @Test func nominalTokenEncodingPreservesBitsAndLegacyWordTruncation() {
+        let payloadMask = (UInt64(1) << 55) - 1
+        let ids: [Int64] = [
+            0, 1, -1, Int64.min, Int64.max,
+            (1 << 54) - 1, 1 << 54, (1 << 55) - 1, 1 << 55, (1 << 55) + 1,
+            runtimeStableNominalTypeID(fqName: "kotlin.CharSequence"),
+        ]
+        for id in ids {
+            // Independent unsigned form formerly used by Throwable.
+            let oldBits = ((UInt64(bitPattern: id) & payloadMask) << 9) | 6
+            let newBits = runtimeNominalTypeTokenBits(id)
+            #expect(UInt64(bitPattern: newBits) == oldBits)
+            #expect(runtimeNominalTypeToken(id) == Int(truncatingIfNeeded: oldBits))
+            #expect(Int32(truncatingIfNeeded: newBits) == Int32(truncatingIfNeeded: oldBits))
+        }
+
+        // The signed Int64 consumers must preserve the top payload bit before
+        // any native-word truncation performed at the Int ABI boundary.
+        #expect(runtimeNominalTypeTokenBits(1 << 54) == Int64.min + 6)
+        #expect(runtimeNominalTypeTokenBits((1 << 55) - 1) == -506)
+        #expect(runtimeNominalTypeTokenBits(1 << 55) == 6)
+
+        let charSequenceID = runtimeStableNominalTypeID(fqName: "kotlin.CharSequence")
+        #expect(runtimeNominalTypeTokenBits(charSequenceID) == ((charSequenceID << 9) | 6))
+    }
+
     @Test func primitiveRoundTripAndIdentity() {
         for token in [3, 4, 11, 12, 13, 14, 16, 17] {
             let kclass = __kk_kclass_create(token, 0)

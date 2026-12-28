@@ -103,7 +103,7 @@ private func ensureBuiltinStringMembers(_ kclassRaw: Int) {
     add("equals", result: "kotlin.Boolean", resultToken: RuntimeTypeTokenEncoding.booleanBase, arguments: [("other", "kotlin.Any?", anyNullable)], member: 4, flags: 4)
     add("hashCode", result: "kotlin.Int", resultToken: RuntimeTypeTokenEncoding.intBase, arguments: [], member: 5)
     add("plus", result: "kotlin.String", resultToken: RuntimeTypeTokenEncoding.stringBase, arguments: [("other", "kotlin.Any?", anyNullable)], member: 6, flags: 4)
-    let charSequenceToken = (runtimeStableNominalTypeID(fqName: "kotlin.CharSequence") << RuntimeTypeTokenEncoding.payloadShift) | RuntimeTypeTokenEncoding.nominalBase
+    let charSequenceToken = runtimeNominalTypeTokenBits(runtimeStableNominalTypeID(fqName: "kotlin.CharSequence"))
     add("subSequence", result: "kotlin.CharSequence", resultToken: charSequenceToken, arguments: [("startIndex", "kotlin.Int", RuntimeTypeTokenEncoding.intBase), ("endIndex", "kotlin.Int", RuntimeTypeTokenEncoding.intBase)], member: 7)
     runtimeKMemberRegistry.markBuiltinMembersInitialized(for: kclassRaw)
 }
@@ -202,10 +202,7 @@ private func runtimeInheritedKClassRaws(for kclassRaw: Int) -> [Int] {
         if typeID == anyNominalID {
             return __kk_kclass_create(Int(RuntimeTypeTokenEncoding.anyBase), 0)
         }
-        let ancestorToken = (typeID & RuntimeTypeTokenEncoding.payloadMask)
-            << RuntimeTypeTokenEncoding.payloadShift
-            | RuntimeTypeTokenEncoding.nominalBase
-        return __kk_kclass_create(Int(truncatingIfNeeded: ancestorToken), 0)
+        return __kk_kclass_create(runtimeNominalTypeToken(typeID), 0)
     }
 }
 
