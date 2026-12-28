@@ -186,7 +186,7 @@ extension WasmCodegenTests {
         let last = arena.appendExpr(.unit)
         let primitiveFlag = arena.appendExpr(.unit)
         let text = arena.appendExpr(.unit)
-        let decl = arena.appendDecl(.function(makeFunction(symbol: main, name: "main", params: [], body: [
+        var body: [KIRInstruction] = [
             .constValue(result: start, value: .ulongLiteral(10)),
             .constValue(result: end, value: .ulongLiteral(13)),
             .call(symbol: rangeUntil, callee: member, arguments: [start, end], result: range, canThrow: false, thrownResult: nil),
@@ -194,8 +194,37 @@ extension WasmCodegenTests {
             .constValue(result: primitiveFlag, value: .intLiteral(1)),
             .call(callee: interner.intern("kk_any_to_string"), arguments: [last, primitiveFlag], result: text, canThrow: false),
             println(interner.intern("__kk_println_raw"), text),
-            .returnUnit,
-        ])))
+        ]
+
+        func literal(_ value: Int64) -> KIRExprID {
+            let result = arena.appendExpr(.unit)
+            body.append(.constValue(result: result, value: .intLiteral(value)))
+            return result
+        }
+        func call(_ name: String, _ arguments: [KIRExprID]) -> KIRExprID {
+            let result = arena.appendExpr(.unit)
+            body.append(.call(callee: interner.intern(name), arguments: arguments, result: result, canThrow: false))
+            return result
+        }
+        let zero = literal(0), max = literal(-1)
+        let below = literal(Int64.max - 1), above = literal(Int64.min + 2)
+        let inside = literal(Int64.min), odd = literal(Int64.min + 1)
+        let rangeCrossing = call("__kk_ulong_rangeTo", [below, above])
+        let emptyRange = call("__kk_ulong_rangeTo", [max, zero])
+        let up = call("__kk_ulong_progression_fromClosedRange", [zero, below, above, literal(2)])
+        let down = call("__kk_ulong_progression_fromClosedRange", [zero, above, below, literal(-2)])
+        let signed = call("__kk_long_rangeTo", [literal(-2), literal(2)])
+        for (carrier, value) in [
+            (rangeCrossing, inside), (rangeCrossing, max), (emptyRange, zero),
+            (up, inside), (up, odd), (down, inside), (down, odd),
+            (signed, literal(-1)), (signed, literal(3)),
+        ] {
+            let contains = call("__kk_range_contains", [carrier, value])
+            let rendered = call("kk_any_to_string", [contains, primitiveFlag])
+            body.append(println(interner.intern("__kk_println_raw"), rendered))
+        }
+        body.append(.returnUnit)
+        let decl = arena.appendDecl(.function(makeFunction(symbol: main, name: "main", params: [], body: body)))
         let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: [decl])], arena: arena)
         let diagnostics = DiagnosticEngine()
         let result = try WasmEmitter().emitModule(
@@ -206,7 +235,7 @@ extension WasmCodegenTests {
         #expect(result.bytes.starts(with: [0x00, 0x61, 0x73, 0x6D]))
         if let run = try runUnderNode(result.bytes) {
             #expect(run.status == 0)
-            #expect(run.stdout == "12\n")
+            #expect(run.stdout == "12\n1\n0\n0\n1\n0\n1\n0\n1\n0\n")
         }
     }
 }

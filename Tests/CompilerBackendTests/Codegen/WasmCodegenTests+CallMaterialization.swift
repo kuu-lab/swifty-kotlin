@@ -255,17 +255,18 @@ extension WasmCodegenTests {
         let list = receiver(["kotlin", "collections", "List"])
         let set = receiver(["kotlin", "collections", "Set"])
         let unrelated = receiver(["sample", "List"])
-        func check(_ name: String, receiver: TypeID, argumentCount: Int = 1, result: TypeID? = nil, helper: String?) {
+        func check(_ name: String, receiver: TypeID, argumentCount: Int = 1, result: TypeID? = nil,
+                   helper: String?, owner: [String] = ["kotlin", "collections"], parameterType: TypeID? = nil) {
             let shortName = interner.intern(name)
             let symbol = symbols.define(
-                kind: .function, name: shortName, fqName: ["kotlin", "collections"].map(interner.intern) + [shortName],
+                kind: .function, name: shortName, fqName: owner.map(interner.intern) + [shortName],
                 declSite: nil, visibility: .public, flags: [.importedLibrary]
             )
             let link = "kk_fn_\(name)_\(symbol.rawValue)__sample"
             symbols.setExternalLinkName(link, for: symbol)
             symbols.setFunctionSignature(FunctionSignature(
                 receiverType: receiver,
-                parameterTypes: Array(repeating: types.intType, count: argumentCount - 1),
+                parameterTypes: Array(repeating: parameterType ?? types.intType, count: argumentCount - 1),
                 returnType: result ?? types.booleanType
             ), for: symbol)
             context.functionIndexBySymbol[symbol] = 42
@@ -295,6 +296,12 @@ extension WasmCodegenTests {
         check("contains", receiver: set, argumentCount: 2, helper: "__kk_set_contains")
         check("toList", receiver: array, result: list, helper: "__kk_byteArray_toList")
         check("toList", receiver: list, result: list, helper: "__kk_list_to_list")
+        // Imported public ULong contains bodies are routed through the range
+        // helper by the Wasm materialized-library shim.
+        check("contains", receiver: receiver(["kotlin", "ranges", "ULongRange"]), argumentCount: 2,
+              helper: "__kk_range_contains", owner: ["kotlin", "ranges", "ULongRange"], parameterType: types.ulongType)
+        check("contains", receiver: receiver(["kotlin", "ranges", "ULongProgression"]), argumentCount: 2,
+              helper: "__kk_range_contains", owner: ["kotlin", "ranges"], parameterType: types.ulongType)
     }
 
 }
