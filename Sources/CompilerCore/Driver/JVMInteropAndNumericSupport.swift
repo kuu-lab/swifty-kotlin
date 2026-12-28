@@ -126,7 +126,7 @@ extension JVMMetroBindingEmitter {
         let entries = try program.metroGraphMethods(child.name, range: range).map { method in
             try emitter.entry(method, key: program.metroBindingKey(method.metroTypes.result, annotations: method.annotations))
         }
-        let constructor = program.metroConstructor(name, fields: [parentField] + fields)
+        let constructor = program.fieldInitializingConstructor(name, fields: [parentField] + fields)
         let output = program.rawClass(name, interfaces: [child.name] + emitter.extensionInterfaces, access: 0x0030,
                                       functions: [constructor] + entries + emitter.methods,
                                       fields: [parentField] + fields + emitter.fields)

@@ -181,7 +181,7 @@ final class JVMMetroBindingEmitter {
             }
             name = implementation + "$Module" + String(modules.count)
             modules[owner] = name
-            var functions = [program.metroConstructor(name, fields: [])]
+            var functions = [program.fieldInitializingConstructor(name, fields: [])]
             // `-jvm-default=disable` puts interface method bodies on
             // `<owner>$DefaultImpls` as statics taking the instance first.
             // Without these delegating members, a provider body calling a

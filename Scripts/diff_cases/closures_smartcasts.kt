@@ -2458,6 +2458,16 @@ private fun caseNullableErasedUpperBound() {
     println(arrayOf(3, 1).maxOrNull())
 }
 
+private fun caseMixedWidthCaptureConstructor() {
+    fun capture(wide: Long, fraction: Double, tag: String, narrow: Int): (Int) -> String =
+        { input -> "$wide|$fraction|$tag|$narrow|$input" }
+    val first = capture(4294967297L, -2.5, "first", 7)
+    val second = capture(-4294967298L, 1.25, "second", -3)
+    println(first(11))
+    println(second(13))
+    println(first(17))
+}
+
 fun main() {
     println("[nullable_erased_upper_bound]")
     caseNullableErasedUpperBound()
@@ -2649,6 +2659,8 @@ fun main() {
     println("[captured_outer_let_lambda_value]")
     caseCapturedOuterLetLambdaValue()
     println("[mutable_capture] ${caseMutableClosureCapture()}")
+    println("[mixed_width_capture_constructor]")
+    caseMixedWidthCaptureConstructor()
     println("[uninitialized_local_first_assignment_copies_source]")
     caseUninitializedLocalFirstAssignmentCopiesSource()
     caseRequireLambdaSingleCaptureMember()

@@ -81,8 +81,7 @@ extension JVMProgramBuilder {
         let callableType: JVMValueType = .reference("kotlin/jvm/functions/Function" + String(arity), nullable: false)
         functionArities.insert(arity)
         let field = JVMField(owner: name, name: "function", type: callableType, access: 0x12)
-        let callback = JVMValue(slot: 1, type: callableType)
-        let ctor = rawFunction(name, name: "<init>", parameters: [callableType], result: .unit, access: 1, locals: [selfValue, callback], instructions: [.foreignCall(objectConstructor(), receiver: selfValue, arguments: [], result: nil), .putField(field, selfValue, callback), .returnValue(nil)], constructor: true)
+        let ctor = fieldInitializingConstructor(name, fields: [field], access: 1)
         var locals = [selfValue], slot = 1
         for type in method.parameters { locals.append(JVMValue(slot: slot, type: type)); slot += type.width }
         let parameters = Array(locals.dropFirst())
