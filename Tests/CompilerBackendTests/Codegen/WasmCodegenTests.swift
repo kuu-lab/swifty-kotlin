@@ -2874,6 +2874,23 @@ struct WasmCodegenTests {
                 if(actual!==expected){++failures;console.log(kind,f,l,s,route,actual,expected);}
             }
         }
+        // Range endpoints and Int/Char steps use raw Int words even
+        // when the numeric value equals an aligned flat String handle.
+        const e=(await WebAssembly.instantiate(module)).exports;
+        const collision=e.render0(e.create0(1n,2n));
+        assert(collision>5n && collision<=2147483647n && (collision&7n)===0n);
+        const colliding=[
+          [e.create0(collision,collision),`${collision}..${collision}`],
+          [e.create1(collision,collision,1n),`${collision}..${collision} step 1`],
+          [e.create1(collision,collision,-1n),`${collision} downTo ${collision} step 1`],
+          [e.create1(1n,1n,collision),`1..1 step ${collision}`],
+          [e.create1(1n,1n,-collision),`1 downTo 1 step ${collision}`],
+          [e.create5(65n,65n,collision),`A..A step ${collision}`],
+          [e.create5(65n,65n,-collision),`A downTo A step ${collision}`],
+          [e.create0(-2147483648n,2147483647n),"-2147483648..2147483647"],
+        ];
+        for(const [object,expected] of colliding) for(let route=0;route<2;++route)
+            assert.equal(read(e,e["render"+route](object)),expected);
         console.log(cases.length*2+" cases, "+failures+" mismatches");
         assert.equal(failures,0);
         """)
