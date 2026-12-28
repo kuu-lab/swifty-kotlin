@@ -132,7 +132,29 @@ private fun caseOwnedM14InlineValueClassesAndNonLocalReturns() {
     println(ownedInlineWide(OwnedInlineTypes.Wide(20L)) { OwnedInlineTypes.Wide(it.value + 2L) }); println(early())
 }
 
+@JvmInline private value class PolicyFloat(val value: Float)
+@JvmInline private value class PolicyDouble(val value: Double)
+
+private fun caseValueSemanticsPolicyCarriers() {
+    val f1: Any = PolicyFloat(Float.NaN)
+    val f2: Any = PolicyFloat(Float.NaN)
+    println(f1 == f2)
+    println(f1.hashCode() == f2.hashCode())
+    println(PolicyFloat(-0.0f) == PolicyFloat(0.0f))
+    println(PolicyFloat(1.25f).hashCode())
+    println(PolicyFloat(1.25f))
+    val d1: Any = PolicyDouble(Double.NaN)
+    val d2: Any = PolicyDouble(Double.NaN)
+    println(d1 == d2)
+    println(d1.hashCode() == d2.hashCode())
+    println(PolicyDouble(-0.0) == PolicyDouble(0.0))
+    println(PolicyDouble(-2.5).hashCode())
+    println(PolicyDouble(-2.5))
+}
+
 fun main() {
+    println("[value_semantics_policy_carriers]")
+    caseValueSemanticsPolicyCarriers()
     println("[owned_m12_generic_value_classes_and_bounds]")
     caseOwnedM12GenericValueClassesAndBounds()
     println("[owned_m13_nested_value_classes]")
