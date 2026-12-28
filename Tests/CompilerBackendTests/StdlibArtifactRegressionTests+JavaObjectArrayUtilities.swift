@@ -15,7 +15,7 @@ extension StdlibArtifactRegressionTests {
                 try assertKotlinExecutableOutput(
                     inputPath: path,
                     moduleName: "JavaObjectsCoreHelpers",
-                    expected: expected,
+                    expected: expected + "compare-same:0:0\ncompare-distinct:37:1\ncompare-null:0:1\ncompare-null-comparator:0:0\ncompare-distinct-null\ncompare-same-throw:0\ncompare-throw:compare-called\n",
                     expectEmptyStderr: true,
                     optLevel: level,
                     stdlibLibraryPath: artifactPath,

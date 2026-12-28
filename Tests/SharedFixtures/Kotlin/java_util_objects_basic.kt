@@ -48,4 +48,26 @@ fun main() {
     println(Objects.hashCode(null))
     println(Objects.hashCode(1))
     println(Objects.hashCode(Value(2)))
+
+    val same = Value(2)
+    val distinct = Value(2)
+    var compareCalls = 0
+    val compareProbe = Comparator<Value?> { _, _ ->
+        compareCalls++
+        37
+    }
+    println("compare-same:${Objects.compare<Value?>(same, same, compareProbe)}:$compareCalls")
+    println("compare-distinct:${Objects.compare<Value?>(same, distinct, compareProbe)}:$compareCalls")
+    println("compare-null:${Objects.compare<Value?>(null, null, compareProbe)}:$compareCalls")
+    println("compare-null-comparator:${Objects.compare<Value?>(same, same, null)}:${Objects.compare<Value?>(null, null, null)}")
+    try {
+        Objects.compare<Value?>(same, distinct, null)
+        println("compare-distinct-null:missing")
+    } catch (_: NullPointerException) { println("compare-distinct-null") }
+    val throwProbe = Comparator<Value?> { _, _ -> throw IllegalArgumentException("compare-called") }
+    println("compare-same-throw:${Objects.compare<Value?>(same, same, throwProbe)}")
+    try {
+        Objects.compare<Value?>(same, distinct, throwProbe)
+        println("compare-throw:missing")
+    } catch (e: IllegalArgumentException) { println("compare-throw:${e.message}") }
 }

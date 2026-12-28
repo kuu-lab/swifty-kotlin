@@ -8,6 +8,7 @@ private external fun objectsEquals(a: Any, b: Any?): Boolean
 
 public object Objects {
     public fun <T> compare(a: T, b: T, comparator: Comparator<in T>?): Int {
+        if (a === b) return 0
         return (comparator ?: throw NullPointerException()).compare(a, b)
     }
 
