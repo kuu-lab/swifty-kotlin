@@ -53,6 +53,17 @@ extension WasmCodegenTests {
             call("__kk_string_toDoubleOrNull", [lit("not-a-number")]),
             int(Int64.min),
         ]))
+        // The successful nullable Double -0.0 result must be a non-null
+        // nominal Double box, while its unboxed payload remains sign bit 1.
+        let doubleType = Int64(bitPattern: StableFNV1a64.digest("kotlin.Double")) & ((Int64(1) << 55) - 1)
+        for spelling in ["-0.0", "-0", "-1e-400"] {
+            let parsed = call("__kk_string_toDoubleOrNull_flat", [lit(spelling)])
+            printInt(call("kk_op_eq", [parsed, int(Int64.min)]))
+            printInt(call("kk_op_eq", [call("kk_object_type_id", [parsed]), int(doubleType == 0 ? 1 : doubleType)]))
+            printInt(call("kk_op_eq", [call("__kk_wasm_unbox_double", [parsed]), int(Int64.min)]))
+        }
+        printInt(call("kk_op_eq", [call("__kk_string_toDoubleOrNull_flat", [lit("0.0")]), int(0)]))
+        printInt(call("kk_op_eq", [call("__kk_string_toDouble", [lit("-0.0")]), int(Int64.min)]))
         body.append(.returnUnit)
         let main = makeFunction(symbol: mainSymbol, name: "main", params: [], body: body)
         let declID = arena.appendDecl(.function(main))
@@ -73,6 +84,17 @@ extension WasmCodegenTests {
         -2147483648
         9221120237041090560
         2143289344
+        1
+        0
+        1
+        1
+        0
+        1
+        1
+        0
+        1
+        1
+        1
         1
 
         """)

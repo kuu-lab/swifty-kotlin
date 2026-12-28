@@ -323,6 +323,19 @@ extension WasmRuntimeHelpers {
         code.openIf()
         emitParseFail(&code, ctx: ctx, orNull: orNull)
         code.end()
+        if wide && orNull {
+            // Successful -0.0 has the raw nullable sentinel bits. The
+            // scratch has already been released; preserve the value in
+            // the existing non-null Double box rather than returning null.
+            code.localGet(bits)
+            code.i64Const(L.nullSentinel)
+            code.op(WasmOpcode.i64Eq)
+            code.openIf()
+            code.localGet(bits)
+            emitHelperCall(&code, ctx: ctx, "__kk_wasm_box_double", 1)
+            code.op(WasmOpcode.return)
+            code.end()
+        }
         code.localGet(bits)
     }
 

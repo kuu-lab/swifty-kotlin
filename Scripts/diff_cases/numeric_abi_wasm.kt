@@ -1097,6 +1097,16 @@ private fun runExistingNumericABIDomain() {
     caseStaticPrimitiveCompare()
     caseMathScalb()
     caseFloatingUlp()
+    println("[wasm_nullable_double_negative_zero]")
+    for (text in listOf("-0.0", "-0", "-1e-400")) {
+        val parsedZero = text.toDoubleOrNull()
+        println(parsedZero == null)
+        println(parsedZero?.toRawBits() == Long.MIN_VALUE)
+        println((parsedZero ?: 1.0).toRawBits() == Long.MIN_VALUE)
+    }
+    println("0.0".toDoubleOrNull()?.toRawBits() == 0L)
+    println("invalid".toDoubleOrNull() == null)
+    println("-0.0".toDouble().toRawBits() == Long.MIN_VALUE)
     caseFloatAdjacentValues()
     caseBitwiseXorABI()
     val wrappedIntSum = intArrayOf(Int.MAX_VALUE, 1).sum()
