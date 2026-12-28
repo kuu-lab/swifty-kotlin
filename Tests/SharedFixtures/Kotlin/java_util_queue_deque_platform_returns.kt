@@ -11,11 +11,19 @@ import java.util.Queue
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentMap
+import java.util.concurrent.LinkedBlockingQueue
 import java.util.TreeMap
 import java.util.TreeSet
 import java.util.Properties
 
 fun takeInt(value: Int) { println("take:$value") }
+
+private class LinkedQueueText(var fail: Boolean) {
+    override fun toString(): String {
+        if (fail) throw IllegalStateException("queue text")
+        return "text"
+    }
+}
 
 fun main() {
     // KUU-3869 minimal reproducer (Graph.kt pattern)
@@ -131,6 +139,31 @@ fun main() {
     val cm: ConcurrentMap<Int, String> = chm
     println("cm:${cm.putIfAbsent(1, "w")}:${cm.putIfAbsent(3, "c") == null}:${cm.replace(3, "d") == null}")
     println("chm-compute:${chm.computeIfAbsent(4) { k -> "v$k" }}:${chm.computeIfAbsent(4) { "w" }}")
+
+    // LinkedBlockingQueue guarded reads and full/empty controls.
+    val bounded = LinkedBlockingQueue<String>(2)
+    check(bounded.isEmpty() && bounded.size == 0 && bounded.remainingCapacity() == 2)
+    check(bounded.peek() == null)
+    try { bounded.element(); error("empty element accepted") } catch (_: NoSuchElementException) {}
+    check(bounded.offer("a") && bounded.offer("b") && !bounded.offer("c"))
+    check(bounded.size == 2 && bounded.remainingCapacity() == 0 && !bounded.isEmpty())
+    check(bounded.element() == "a" && bounded.peek() == "a")
+    check(bounded.contains("b") && !bounded.contains("c"))
+    check(bounded.containsAll(listOf("a", "b")) && !bounded.containsAll(listOf("a", "c")))
+    val boundedIterator = bounded.iterator()
+    check(boundedIterator.next() == "a" && boundedIterator.next() == "b" && !boundedIterator.hasNext())
+    val boundedArray = bounded.toArray()
+    check(boundedArray.size == 2 && boundedArray[0] == "a" && boundedArray[1] == "b")
+    check(bounded.toString() == "[a, b]")
+    check(bounded.poll() == "a" && bounded.poll() == "b" && bounded.isEmpty())
+    val textQueue = LinkedBlockingQueue<LinkedQueueText>()
+    val textValue = LinkedQueueText(true)
+    textQueue.add(textValue)
+    try { textQueue.toString(); error("callback failure lost") } catch (e: IllegalStateException) {
+        check(e.message == "queue text")
+    }
+    textValue.fail = false
+    check(textQueue.toString() == "[text]" && textQueue.peek() === textValue)
 
     // Properties.getProperty is a platform String on the JVM signature.
     val props = Properties()
