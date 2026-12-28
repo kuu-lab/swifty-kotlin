@@ -133,6 +133,55 @@ struct CallableInvokeABILeanTests {
 }
 
 #if canImport(Testing)
+extension CallableReflectionTypeDisplayTests {
+    @Test
+    func reflectedFunctionMemberScopePreservesLiftedTypeArgumentIdentity() throws {
+        let fixture = makeKIRDirectLoweringFixture()
+        let types = fixture.types, symbols = fixture.symbols
+        let owner = defineSemanticSymbol(in: fixture, kind: .class, fqName: ["Base"])
+        let parameters = ["A", "B", "C"].map { defineSemanticSymbol(in: fixture, kind: .typeParameter, fqName: ["Base", $0]) }
+        types.setNominalTypeParameterSymbols(parameters, for: owner)
+        let target = defineSemanticSymbol(in: fixture, kind: .function, fqName: ["Base", "member"])
+        symbols.setParentSymbol(owner, for: target)
+        let child = defineSemanticSymbol(in: fixture, kind: .class, fqName: ["Child"])
+        let childParameter = defineSemanticSymbol(in: fixture, kind: .typeParameter, fqName: ["Child", "X"])
+        types.setNominalTypeParameterSymbols([childParameter], for: child)
+        types.setNominalDirectSupertypes([owner], for: child)
+        let childType = types.make(.typeParam(TypeParamType(symbol: childParameter, nullability: .nonNull)))
+        types.setNominalSupertypeTypeArgs([.out(childType), .in(types.intType), .star, .invariant(types.stringType)], for: child, supertype: owner)
+        let short = defineSemanticSymbol(in: fixture, kind: .class, fqName: ["Short"])
+        types.setNominalDirectSupertypes([owner], for: short)
+        types.setNominalSupertypeTypeArgs([.invariant(types.stringType)], for: short, supertype: owner)
+        let star = defineSemanticSymbol(in: fixture, kind: .class, fqName: ["Star"])
+        types.setNominalDirectSupertypes([owner], for: star)
+        types.setNominalSupertypeTypeArgs([.star], for: star, supertype: owner)
+        let unrelated = defineSemanticSymbol(in: fixture, kind: .class, fqName: ["Other"])
+        let noParameters = defineSemanticSymbol(in: fixture, kind: .function, fqName: ["Other", "member"])
+        symbols.setParentSymbol(unrelated, for: noParameters)
+        let nonmember = defineSemanticSymbol(in: fixture, kind: .function, fqName: ["top"])
+        let lowerer = fixture.driver.lambdaLowerer
+        let scope = try #require(lowerer.functionReferenceMemberScope(targetSymbol: target, receiverClassSymbol: child, sema: fixture.sema))
+        let a = try #require(scope.typeVarBySymbol[parameters[0]])
+        let b = try #require(scope.typeVarBySymbol[parameters[1]])
+        let c = try #require(scope.typeVarBySymbol[parameters[2]])
+        #expect(scope.substitution == [a: childType, b: types.intType])
+        #expect(scope.substitution[c] == nil)
+        let shortScope = try #require(lowerer.functionReferenceMemberScope(targetSymbol: target, receiverClassSymbol: short, sema: fixture.sema))
+        #expect(shortScope.substitution == [a: types.stringType])
+        #expect(lowerer.functionReferenceMemberScope(targetSymbol: target, receiverClassSymbol: star, sema: fixture.sema) == nil)
+        #expect(lowerer.functionReferenceMemberScope(targetSymbol: target, receiverClassSymbol: unrelated, sema: fixture.sema) == nil)
+        #expect(lowerer.functionReferenceMemberScope(targetSymbol: noParameters, receiverClassSymbol: unrelated, sema: fixture.sema) == nil)
+        #expect(lowerer.functionReferenceMemberScope(targetSymbol: nonmember, receiverClassSymbol: child, sema: fixture.sema) == nil)
+        #expect(lowerer.functionReferenceMemberScope(targetSymbol: nil, receiverClassSymbol: child, sema: fixture.sema) == nil)
+        #expect(lowerer.functionReferenceMemberScope(targetSymbol: target, receiverClassSymbol: nil, sema: fixture.sema) == nil)
+
+        let variable = TypeVarID(rawValue: Int32.min)
+        let finalType = TypeID(rawValue: -1)
+        #expect(LeanParser.liftedTypeArgumentSubstitution(variables: [variable, nil, variable, TypeVarID(rawValue: 9)],
+            arguments: [.invariant(types.intType), .out(types.stringType), .in(finalType)]) == [variable: finalType])
+    }
+}
+
 @Suite
 struct CallableValueArgumentOrderTests {
     private static let source = """
