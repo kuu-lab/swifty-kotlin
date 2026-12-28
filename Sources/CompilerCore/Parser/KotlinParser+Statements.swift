@@ -668,7 +668,7 @@ extension KotlinParser {
             break
         }
 
-        return arena.appendNode(kind: .whenConditionList, range: range.value ?? invalidRange, children)
+        return arena.appendNode(kind: .whenConditionList, range: range.value ?? zeroWidthRange(at: stream.peek()), children)
     }
 
     private func consumedTokensEndWithContextClause(_ children: [SyntaxChild]) -> Bool {

@@ -399,6 +399,32 @@ struct StatementKindLeanTests {
     }
 
     @Test
+    func emptyWhenConditionListKeepsActualArrowLocation() throws {
+        let source = "when { -> {}; true, -> {}; else -> {} }"
+        let lexed = lex(source)
+        let parser = KotlinParser(tokens: lexed.tokens, interner: lexed.interner, diagnostics: lexed.diagnostics)
+        let root = parser.parseWhenStatement(inBlock: false)
+        let arrow = try #require(lexed.tokens.first { $0.kind == .symbol(.arrow) })
+        let firstClose = try #require(lexed.tokens.first { $0.kind == .symbol(.rBrace) })
+        let comma = try #require(lexed.tokens.first { $0.kind == .symbol(.comma) })
+        let lists = parser.arena.nodes.filter { $0.kind == .whenConditionList }
+        let entries = parser.arena.nodes.filter { $0.kind == .whenEntry }
+        try #require(lists.count == 2)
+        try #require(entries.count == 3)
+        #expect(arrow.range.start.offset > 0)
+        #expect(lists[0].childCount == 0)
+        #expect(lists[0].range == SourceRange(start: arrow.range.start, end: arrow.range.start))
+        #expect(entries[0].range == SourceRange(start: arrow.range.start, end: firstClose.range.end))
+        // The ordinary condition list keeps the trailing comma and else creates no list.
+        #expect(lists[1].childCount == 2)
+        #expect(lists[1].range.start.offset == "when { -> {}; ".utf8.count)
+        #expect(lists[1].range.end == comma.range.end)
+        #expect(parser.arena.node(root).kind == .whenExpr)
+        #expect(parser.stream.atEOF())
+        #expect(lexed.diagnostics.diagnostics.isEmpty) // AST layer owns missing-condition diagnostic.
+    }
+
+    @Test
     func ifWhenTryStatementsParseAsBefore() throws {
         let (ast, _) = try buildASTModule(from: """
         fun demo() {
