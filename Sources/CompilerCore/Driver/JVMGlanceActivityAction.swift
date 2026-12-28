@@ -40,10 +40,7 @@ extension JVMFunctionBuilder {
             isConcreteClass: isConcreteClass,
             hasParametersArgument: args.first != nil
         ))
-        if plan.requiresDiagnostic {
-            throw fail("Glance actionStartActivity requires a concrete Activity class.", id)
-        }
-        guard let type else {
+        guard !plan.requiresDiagnostic, let type else {
             throw fail("Glance actionStartActivity requires a concrete Activity class.", id)
         }
         let activity = try javaClass(program.classTokenType(type))
@@ -66,33 +63,26 @@ extension JVMFunctionBuilder {
             }
         }
 
+        func lower(target: JVMForeignMethod, abi: String) throws -> JVMIntrinsicResult {
+            var arguments: [JVMValue] = []
+            arguments.reserveCapacity(plan.arguments.count)
+            for slot in plan.arguments {
+                arguments.append(try slotValue(slot))
+            }
+            guard arguments.count == target.parameters.count else {
+                throw fail("Invalid Glance actionStartActivity \(abi) ABI plan.", id)
+            }
+            return JVMIntrinsicResult(value: try jdkCall(
+                target.owner, target.name, target.parameters, target.result,
+                arguments: arguments
+            ))
+        }
+
         switch plan.route {
         case .ordinary:
-            var arguments: [JVMValue] = []
-            arguments.reserveCapacity(plan.arguments.count)
-            for slot in plan.arguments {
-                arguments.append(try slotValue(slot))
-            }
-            guard arguments.count == action.ordinary.parameters.count else {
-                throw fail("Invalid Glance actionStartActivity ordinary ABI plan.", id)
-            }
-            return JVMIntrinsicResult(value: try jdkCall(
-                action.ordinary.owner, action.ordinary.name, action.ordinary.parameters, action.ordinary.result,
-                arguments: arguments
-            ))
+            return try lower(target: action.ordinary, abi: "ordinary")
         case .default:
-            var arguments: [JVMValue] = []
-            arguments.reserveCapacity(plan.arguments.count)
-            for slot in plan.arguments {
-                arguments.append(try slotValue(slot))
-            }
-            guard arguments.count == action.defaults.parameters.count else {
-                throw fail("Invalid Glance actionStartActivity default ABI plan.", id)
-            }
-            return JVMIntrinsicResult(value: try jdkCall(
-                action.defaults.owner, action.defaults.name, action.defaults.parameters, action.defaults.result,
-                arguments: arguments
-            ))
+            return try lower(target: action.defaults, abi: "default")
         case .none:
             throw fail("Invalid Glance actionStartActivity argument plan.", id)
         }
