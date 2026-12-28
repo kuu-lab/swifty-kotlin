@@ -846,7 +846,29 @@ private fun caseSequenceAveragePublicFacade() {
     println("$mean:$reads")
 }
 
+private fun caseNumericAggregateAccumulatorInitialization() {
+    val bytes: Iterable<UByte> = listOf(255.toUByte(), 1.toUByte())
+    val shorts: Iterable<UShort> = listOf(65535.toUShort(), 1.toUShort())
+    val uints: Iterable<UInt> = listOf(UInt.MAX_VALUE, 1u)
+    val ulongs: Iterable<ULong> = listOf(ULong.MAX_VALUE, 1uL)
+    println(bytes.sum())
+    println(shorts.sum())
+    println(uints.sum())
+    println(ulongs.sum())
+    println(emptyList<UByte>().sum())
+    println(emptyList<UShort>().sum())
+    println(emptyList<UInt>().sum())
+    println(emptyList<ULong>().sum())
+    println(1.0 / emptyList<Double>().sum())
+    println(1.0 / listOf(-0.0).sum())
+    println(1.0f / emptyList<Float>().sum())
+    println(1.0f / listOf(-0.0f).sum())
+    println(emptyList<Float>().average())
+}
+
 fun main() {
+    println("[numeric_aggregate_accumulator_initialization]")
+    caseNumericAggregateAccumulatorInitialization()
     println("[sequence_average_public_facade]")
     caseSequenceAveragePublicFacade()
     println("[PrecompiledMapSequenceJoin]")
