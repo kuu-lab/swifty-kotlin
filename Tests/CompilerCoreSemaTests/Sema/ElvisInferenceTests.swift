@@ -107,9 +107,10 @@ struct ElvisLhsCallExpectedTypeInferenceTests {
             let nodeType = sema.types.make(.classType(ClassType(
                 classSymbol: nodeSymbol, args: [], nullability: .nonNull
             )))
-            let contextualCall = try #require(childCalls.first)
-            let binding = try #require(sema.bindings.callBinding(for: contextualCall))
-            #expect(binding.substitutedTypeArguments == [nodeType])
+            for childCall in childCalls {
+                let binding = try #require(sema.bindings.callBinding(for: childCall))
+                #expect(binding.substitutedTypeArguments == [nodeType])
+            }
         }
     }
 

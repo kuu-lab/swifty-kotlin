@@ -1513,17 +1513,35 @@ extension OverloadResolver {
             }
         }
 
+        func addReturnTypeHint(_ returnType: TypeID, _ expected: TypeID) -> Bool {
+            let returnDecomposed = decomposeSubtypeConstraint(
+                subtype: returnType,
+                supertype: expected,
+                typeVarBySymbol: typeVarBySymbol,
+                typeSystem: ctx.types,
+                blameRange: call.range,
+                rigidSupertypeTypeParameters: expectedRigidTypeParameters
+            )
+            constraints.append(contentsOf: returnDecomposed)
+            inputConstraints.append(contentsOf: returnDecomposed)
+            return !returnDecomposed.isEmpty
+        }
+
+        func methodTypeVariableMap() -> [SymbolID: TypeVarID] {
+            let methodTypeParameters = signature.typeParameterSymbols.dropFirst(
+                signature.classTypeParameterCount
+            )
+            return typeVarBySymbol.filter { symbol, _ in
+                methodTypeParameters.contains(symbol)
+            }
+        }
+
         let constraintsBeforeExpectedTypeHint = constraints
         let inputsBeforeExpectedTypeHint = inputConstraints
         var hasElvisLhsHintConstraints = false
         if let expectedType, expectedType != ctx.types.unitType {
             if call.elvisLhsExpectedTypeHint {
-                let methodTypeParameters = signature.typeParameterSymbols.dropFirst(
-                    signature.classTypeParameterCount
-                )
-                let methodTypeVarBySymbol = typeVarBySymbol.filter { symbol, _ in
-                    methodTypeParameters.contains(symbol)
-                }
+                let methodTypeVarBySymbol = methodTypeVariableMap()
                 if containsTypeVariable(
                     signature.returnType,
                     typeVarBySymbol: methodTypeVarBySymbol,
@@ -1541,17 +1559,7 @@ extension OverloadResolver {
                         ctx.types.definitelyNonNullForm(of: signature.returnType)
                     }
                     let expectedTypeHint = ctx.types.makeNonNullable(expectedType)
-                    let returnDecomposed = decomposeSubtypeConstraint(
-                        subtype: returnTypeHint,
-                        supertype: expectedTypeHint,
-                        typeVarBySymbol: typeVarBySymbol,
-                        typeSystem: ctx.types,
-                        blameRange: call.range,
-                        rigidSupertypeTypeParameters: expectedRigidTypeParameters
-                    )
-                    constraints.append(contentsOf: returnDecomposed)
-                    inputConstraints.append(contentsOf: returnDecomposed)
-                    hasElvisLhsHintConstraints = !returnDecomposed.isEmpty
+                    hasElvisLhsHintConstraints = addReturnTypeHint(returnTypeHint, expectedTypeHint)
                 }
             } else if hasInferredNonNullBoundedReturnParameter() {
                 // A non-null upper bound lets a call infer from the non-null
@@ -1559,31 +1567,13 @@ extension OverloadResolver {
                 // declared upper-bound check after inference.
                 let returnTypeHint = ctx.types.makeNonNullable(signature.returnType)
                 let expectedTypeHint = ctx.types.makeNonNullable(expectedType)
-                let returnDecomposed = decomposeSubtypeConstraint(
-                    subtype: returnTypeHint,
-                    supertype: expectedTypeHint,
-                    typeVarBySymbol: typeVarBySymbol,
-                    typeSystem: ctx.types,
-                    blameRange: call.range,
-                    rigidSupertypeTypeParameters: expectedRigidTypeParameters
-                )
-                constraints.append(contentsOf: returnDecomposed)
-                inputConstraints.append(contentsOf: returnDecomposed)
+                _ = addReturnTypeHint(returnTypeHint, expectedTypeHint)
             } else if containsTypeVariable(
                 signature.returnType,
                 typeVarBySymbol: typeVarBySymbol,
                 typeSystem: ctx.types
             ) {
-                let returnDecomposed = decomposeSubtypeConstraint(
-                    subtype: signature.returnType,
-                    supertype: expectedType,
-                    typeVarBySymbol: typeVarBySymbol,
-                    typeSystem: ctx.types,
-                    blameRange: call.range,
-                    rigidSupertypeTypeParameters: expectedRigidTypeParameters
-                )
-                constraints.append(contentsOf: returnDecomposed)
-                inputConstraints.append(contentsOf: returnDecomposed)
+                _ = addReturnTypeHint(signature.returnType, expectedType)
             }
             // kotlinc only feeds the expected type into a call's inference
             // variables; when the return type is already fully concrete the
@@ -1597,12 +1587,7 @@ extension OverloadResolver {
         let constraintsBeforeElvisRhsHint = constraints
         var elvisRhsHintConstraints: [VariableConstraint] = []
         if let expectedTypeHint = call.elvisRhsCallResultTypeHint {
-            let methodTypeParameters = signature.typeParameterSymbols.dropFirst(
-                signature.classTypeParameterCount
-            )
-            let methodTypeVarBySymbol = typeVarBySymbol.filter { symbol, _ in
-                methodTypeParameters.contains(symbol)
-            }
+            let methodTypeVarBySymbol = methodTypeVariableMap()
             if containsTypeVariable(
                 signature.returnType,
                 typeVarBySymbol: methodTypeVarBySymbol,
@@ -1660,6 +1645,12 @@ extension OverloadResolver {
             solver: solver,
             typeSystem: ctx.types
         )
+        func retryWithoutExpectedTypeHint() -> ConstraintSolveResult {
+            constraints = constraintsBeforeExpectedTypeHint
+            inputConstraints = inputsBeforeExpectedTypeHint
+            return solveConstraints(constraints, solver: solver, typeSystem: ctx.types)
+        }
+
         if !elvisRhsHintConstraints.isEmpty {
             switch solveResult {
             case .success:
@@ -1685,13 +1676,7 @@ extension OverloadResolver {
                 // cannot invalidate a type argument already determined by the
                 // call's nullable inputs; the enclosing expression is checked
                 // against its expected type separately.
-                constraints = constraintsBeforeExpectedTypeHint
-                inputConstraints = inputsBeforeExpectedTypeHint
-                solveResult = solveConstraints(
-                    constraints,
-                    solver: solver,
-                    typeSystem: ctx.types
-                )
+                solveResult = retryWithoutExpectedTypeHint()
             }
         }
         switch solveResult {
@@ -1712,13 +1697,7 @@ extension OverloadResolver {
                 // keeps `fun f(): Int = q.peekLast()` on the SEMA-0469
                 // return-mismatch path instead of surfacing a generic
                 // TYPE-0001 constraint failure at the call (KUU-4478).
-                constraints = constraintsBeforeExpectedTypeHint
-                inputConstraints = inputsBeforeExpectedTypeHint
-                solveResult = solveConstraints(
-                    constraints,
-                    solver: solver,
-                    typeSystem: ctx.types
-                )
+                solveResult = retryWithoutExpectedTypeHint()
             }
         case .rejected:
             break
