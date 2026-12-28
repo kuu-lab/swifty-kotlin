@@ -136,6 +136,47 @@ struct OptInGetterAnnotationTests {
 
 @Suite
 struct OptInDiagnosticPrecedenceTests {
+
+    @Test
+    func repeatedAnnotationMarkersKeepFirstOrderAfterPartialConsent() {
+        let (sema, symbols, _, interner) = makeSemaModule()
+        let packageName = interner.intern("example")
+        let file = ASTFile(fileID: FileID(rawValue: 0), packageFQName: [packageName],
+                           imports: [], topLevelDecls: [], scriptBody: [])
+        let range = makeRange(file: file.fileID, start: 1, end: 2)
+
+        func annotation(_ name: String, metadata: [MetadataAnnotationRecord]) {
+            let interned = interner.intern(name)
+            let symbol = symbols.define(kind: .annotationClass, name: interned,
+                                        fqName: [packageName, interned], declSite: nil, visibility: .public)
+            symbols.setAnnotations(metadata, for: symbol)
+        }
+        for marker in ["First", "Second", "Third"] {
+            annotation(marker, metadata: [
+                MetadataAnnotationRecord(annotationFQName: "kotlin.RequiresOptIn"),
+            ])
+        }
+        annotation("Gated", metadata: ["Second", "First", "Second", "Third", "First", "Third"].map {
+            MetadataAnnotationRecord(annotationFQName: $0)
+        })
+
+        func diagnostics(optedIn: [String]) -> [Diagnostic] {
+            let engine = DiagnosticEngine()
+            DataFlowSemaPhase().validateExperimentalAnnotationOptIn(
+                for: AnnotationNode(name: "Gated"), in: file, scopeSymbol: nil, range: range,
+                symbols: symbols, bindings: sema.bindings, diagnostics: engine, interner: interner,
+                globalOptInMarkerNames: optedIn
+            )
+            return engine.diagnostics
+        }
+
+        let remaining = diagnostics(optedIn: ["Second", "Second"])
+        #expect(remaining.count == 2)
+        #expect(remaining.first?.message.contains("example.First") == true)
+        #expect(remaining.last?.message.contains("example.Third") == true)
+        #expect(remaining.allSatisfy { $0.code == "KSWIFTK-SEMA-OPT-IN" && $0.primaryRange == range })
+        #expect(diagnostics(optedIn: ["First", "Second", "Third"]).isEmpty)
+    }
     @Test
     func duplicateMarkerPathsReportOnlyFirstDiagnostic() throws {
         let source = """
