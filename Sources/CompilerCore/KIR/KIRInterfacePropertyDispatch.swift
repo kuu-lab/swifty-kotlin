@@ -493,9 +493,7 @@ private func synthesizeEnumBasePropertyGetterIfNeeded(
     let result = arena.appendTemporary(type: propertyType)
     let nameHelperCallee = NameMangler.enumOrdinalToNameHelperName(for: ownerSym, interner: interner)
     let nameHelperSymbol = isName
-        ? sema.symbols.lookupAll(fqName: ownerSym.fqName + [nameHelperCallee]).first { id in
-            sema.symbols.symbol(id).map { $0.kind == .function } ?? false
-        }
+        ? enumOrdinalNameHelperSymbol(for: ownerSym, name: nameHelperCallee, symbols: sema.symbols)
         : nil
     let valueCall: KIRInstruction = if isOrdinal {
         .call(

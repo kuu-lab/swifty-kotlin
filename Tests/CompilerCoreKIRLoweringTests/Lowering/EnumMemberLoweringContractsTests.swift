@@ -4,6 +4,52 @@ import Testing
 import Foundation
 
 struct EnumStringConversionSelectionTests {
+    @Test(arguments: [false, true])
+    func enumOrdinalBoxingPreservesMissingAndPresentHelperSelection(synthetic: Bool) throws {
+        let symbols = SymbolTable()
+        let interner = StringInterner()
+        let types = TypeSystem()
+        let name = interner.intern("OrdinalHelperFixture")
+        let owner = symbols.define(
+            kind: .enumClass, name: name, fqName: [name], declSite: nil, visibility: .public,
+            flags: synthetic ? [.synthetic] : []
+        )
+        let info = try #require(symbols.symbol(owner))
+        let helperName = NameMangler.enumOrdinalToNameHelperName(for: info, interner: interner)
+        #expect(enumBoxingHasOrdinalNameHelper(info, symbols: symbols, interner: interner) == !synthetic)
+        if !synthetic {
+            _ = symbols.define(
+                kind: .property, name: helperName, fqName: [name, helperName],
+                declSite: nil, visibility: .public
+            )
+        }
+        let helper: SymbolID? = synthetic ? symbols.define(
+            kind: .function, name: helperName, fqName: [name, helperName],
+            declSite: nil, visibility: .public
+        ) : nil
+        #expect(enumBoxingHasOrdinalNameHelper(info, symbols: symbols, interner: interner))
+
+        let arena = KIRArena()
+        let ordinal = arena.appendExpr(.intLiteral(1), type: types.intType)
+        let result = arena.appendTemporary(type: types.anyType)
+        var body: [KIRInstruction] = []
+        emitEnumOrdinalBoxCall(
+            ordinal: ordinal, classSymbol: owner, result: result, types: types,
+            symbols: symbols, interner: interner, arena: arena, into: &body
+        )
+        let call = try #require(body.first { instruction in
+            guard case let .call(_, callee, _, _, _, _, _, _) = instruction else { return false }
+            return callee == helperName
+        })
+        guard case let .call(chosen, _, arguments, nameResult, canThrow, _, _, _) = call
+        else { Issue.record("Expected enum ordinal-to-name call"); return }
+        #expect(chosen == helper)
+        #expect(arguments.count == 1)
+        #expect(!canThrow)
+        let nameValue = try #require(nameResult)
+        #expect(arena.exprType(nameValue) == types.stringType)
+    }
+
     @Test
     func producerFallbackPreservesLatestWritesAndTypePriority() throws {
         let (sema, symbols, types, interner) = makeSemaModule()
