@@ -48,6 +48,27 @@ enum LeanBatchCall {
     }
 }
 
+extension LeanParser {
+    /// Read a length-prefixed UTF-8 string from a nonnegative cursor.
+    /// Once a valid header is consumed, payload failure leaves the cursor after that header.
+    static func readCountedUTF8(_ words: [UInt64], at offset: inout Int) -> String? {
+        let count = words.count
+        guard offset < count, words[offset] <= UInt64(Int.max) else { return nil }
+        let byteCount = Int(words[offset])
+        offset += 1
+        guard byteCount <= count - offset else { return nil }
+        var bytes: [UInt8] = []
+        bytes.reserveCapacity(byteCount)
+        for index in offset ..< offset + byteCount {
+            let word = words[index]
+            guard word <= 255 else { return nil }
+            bytes.append(UInt8(word))
+        }
+        offset += byteCount
+        return String(decoding: bytes, as: UTF8.self)
+    }
+}
+
 package enum LeanCLIArguments {
     static func encode(_ arguments: [String]) -> [UInt8] {
         var bytes: [UInt8] = []
