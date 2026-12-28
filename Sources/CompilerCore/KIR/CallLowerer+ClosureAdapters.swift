@@ -290,7 +290,6 @@ extension CallLowerer {
     func makeCollectionHOFExpandedArguments(
         loweredArgID: KIRExprID,
         argExprID: ExprID,
-        adaptOnlyWhenCapturing: Bool = false,
         sema: SemaModule,
         arena: KIRArena,
         interner: StringInterner,
@@ -300,7 +299,6 @@ extension CallLowerer {
         let callableInfo = driver.ctx.callableValueInfo(for: loweredArgID)
         if let originalCallableInfo = callableInfo,
            !originalCallableInfo.hasClosureParam,
-           !adaptOnlyWhenCapturing || !originalCallableInfo.captureArguments.isEmpty,
            let adapted = makeCollectionHOFCallableAdapter(
                 callableInfo: originalCallableInfo,
                 loweredArgID: loweredArgID,

@@ -80,6 +80,48 @@ struct CallableInvokeABILeanTests {
         #expect(definitions[invocation.call.arguments[3]] == .intLiteral(4))
     }
 
+    @Test(arguments: [false, true])
+    func collectionAdapterRetainsOpaqueAndNonCapturingCallablePaths(known: Bool) throws {
+        let fixture = makeKIRDirectLoweringFixture()
+        let interner = fixture.interner
+        let functionType = fixture.types.make(.functionType(FunctionType(
+            params: [], returnType: fixture.types.unitType, isSuspend: false, nullability: .nonNull
+        )))
+        let source = appendTypedExpr(.nameRef(interner.intern("raw"), makeRange()), type: functionType, fixture: fixture)
+        let callable = fixture.kirArena.appendTemporary(type: functionType)
+        let target = defineSemanticSymbol(in: fixture, kind: .function, fqName: ["probe", "raw"])
+        if known {
+            fixture.driver.ctx.registerCallableValue(
+                callable, symbol: target, callee: interner.intern("raw"), captureArguments: [], hasClosureParam: false
+            )
+        }
+        var instructions: [KIRInstruction] = []
+        let expanded = fixture.driver.callLowerer.makeCollectionHOFExpandedArguments(
+            loweredArgID: callable, argExprID: source, sema: fixture.sema, arena: fixture.kirArena,
+            interner: interner, instructions: &instructions
+        )
+        try #require(expanded.count == 2)
+        if known {
+            guard case let .symbolRef(adapter)? = fixture.kirArena.expr(expanded[0]) else {
+                Issue.record("Expected a closure ABI adapter")
+                return
+            }
+            #expect(adapter != target)
+            #expect(fixture.kirArena.expr(expanded[1]) == .intLiteral(0))
+            let function = try #require(fixture.kirArena.function(for: adapter))
+            #expect(function.params.count == 1)
+            #expect(kirCalls(in: function.body).contains { $0.symbol == target && $0.arguments.isEmpty })
+        } else {
+            let calls = kirCalls(in: instructions)
+            try #require(calls.count == 2)
+            #expect(calls.map(\.arguments) == [[callable], [callable]])
+            #expect(calls[0].result == expanded[0])
+            #expect(calls[1].result == expanded[1])
+            #expect(calls[0].callee != calls[1].callee)
+            #expect(calls.allSatisfy { !$0.canThrow && $0.thrownResult == nil })
+        }
+    }
+
     @Test("Bound callable invocation uses arity without the bound receiver")
     func boundCallableReferenceOrdering() throws {
         let ctx = makeContextFromSource("""
