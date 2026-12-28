@@ -193,6 +193,25 @@ for mode in class jar; do
   rejects 'official producer compilation; exit=19' DIFF_TEST_REFERENCE_EXIT=19
   if grep -q '^candidate ' "$DIFF_TEST_ARGS"; then exit 1; fi
 done
+# A literal colon in the separate own-runtime filename would be a Java
+# classpath delimiter. A colon-free symlink to the real file remains valid.
+colon_own="$repo/own:runtime.jar"
+cp "$repo/own.jar" "$colon_own"
+ln -sf "$colon_own" "$repo/own-colon-free-link.jar"
+for mode in class jar; do
+  write_case "$mode"
+  rejects 'ambiguous JVM four-way own runtime classpath' DIFF_JVM_STDLIB_JAR="$colon_own"
+  test ! -s "$DIFF_TEST_ARGS"
+  write_case "$mode"
+  rejects 'JVM stdlib jar not found' DIFF_JVM_STDLIB_JAR="$repo/missing:runtime.jar"
+  test ! -s "$DIFF_TEST_ARGS"
+  write_case "$mode"
+  DIFF_JVM_STDLIB_JAR="$repo/own-colon-free-link.jar" run
+  test "$(grep -c '^candidate ' "$DIFF_TEST_ARGS")" -eq 2
+  test "$(grep -c '^java ' "$DIFF_TEST_ARGS")" -eq 4
+  grep '^candidate ' "$DIFF_TEST_ARGS" | grep -Fq -- "--classpath $repo/own-colon-free-link.jar"
+  test "$(grep '^java ' "$DIFF_TEST_ARGS" | grep -Fc -- ":$repo/own-colon-free-link.jar HelloKt")" -eq 2
+done
 if command -v timeout >/dev/null 2>&1 || command -v gtimeout >/dev/null 2>&1; then
   write_case class
   rejects 'kswiftc producer, official runtime compilation; exit=124; timeout status (limit=1s)' DIFF_COMPILE_TIMEOUT=1 DIFF_TEST_COMPILER_SLEEP=2

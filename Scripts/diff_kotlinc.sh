@@ -769,6 +769,12 @@ run_jvm_runtime_parity() {
   fi
   # The opt-in suites are single default-package sources with a single main,
   # exactly the source layout of the Swift parity harness.
+  # Java would split a literal colon in the named own runtime into
+  # unrelated classpath entries, regardless of the actual file contents.
+  if [[ "$JVM_STDLIB" == *:* ]]; then
+    echo "FAIL $file (ambiguous JVM four-way own runtime classpath)"
+    return 1
+  fi
   cp "$file" "$dir/hello.kt" || return 1
   run_with_timeout "$COMPILE_TIMEOUT" "$KOTLINC" "$dir/hello.kt" -cp "$official" -d "$reference" \
       >"$dir/reference-compile.out" 2>"$dir/reference-compile.err" || {
