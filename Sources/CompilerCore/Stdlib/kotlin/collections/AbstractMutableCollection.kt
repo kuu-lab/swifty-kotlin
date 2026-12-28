@@ -234,8 +234,7 @@ internal fun <T> removeAllArray(
     destination: MutableCollection<in T>,
     elements: Array<out T>
 ): Boolean {
-    val list = arrayToList(elements)
-    return list.size > 0 && removeAllCollection(destination, list)
+    return elements.size > 0 && removeAllCollection(destination, elements.asList())
 }
 
 private fun <T> removeAllCollection(
@@ -268,8 +267,7 @@ private fun <T> retainAllArray(
     destination: MutableCollection<in T>,
     elements: Array<out T>
 ): Boolean {
-    val list = arrayToList(elements)
-    return if (list.size > 0) retainAllCollection(destination, list) else retainNothing(destination)
+    return if (elements.size > 0) retainAllCollection(destination, elements.asList()) else retainNothing(destination)
 }
 
 @IgnorableReturnValue

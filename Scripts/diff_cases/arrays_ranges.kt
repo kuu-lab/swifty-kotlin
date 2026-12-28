@@ -1502,6 +1502,67 @@ private fun caseSharedArraySortedBy() {
     println(original.toList())
 }
 
+private class ArrayFilteringDestination(
+    private val source: Array<Int?>,
+    private val failAfterFirst: Boolean
+) : AbstractMutableCollection<Int?>() {
+    private val stored = mutableListOf<Int?>(91, 7, null, 7)
+    val observed = mutableListOf<Boolean>()
+    var bulkCalls = 0
+    var clearCalls = 0
+    override val size: Int get() = stored.size
+    override fun iterator(): MutableIterator<Int?> = stored.iterator()
+    override fun add(element: Int?): Boolean = stored.add(element)
+    override fun clear() {
+        clearCalls += 1
+        stored.clear()
+    }
+    private fun filterBulk(elements: Collection<Int?>, retain: Boolean): Boolean {
+        bulkCalls += 1
+        if (source.isNotEmpty()) source[0] = 91
+        val iterator = stored.iterator()
+        var changed = false
+        var index = 0
+        while (iterator.hasNext()) {
+            val item = iterator.next()
+            val present = elements.contains(item)
+            observed.add(present)
+            if (present != retain) {
+                iterator.remove()
+                changed = true
+            }
+            if (index == 0 && source.size > 1) source[source.size - 1] = null
+            if (index == 0 && failAfterFirst) throw IllegalStateException("filter bulk failure")
+            index += 1
+        }
+        return changed
+    }
+    override fun removeAll(elements: Collection<Int?>): Boolean = filterBulk(elements, false)
+    override fun retainAll(elements: Collection<Int?>): Boolean = filterBulk(elements, true)
+}
+
+private fun caseArrayFilteringLiveBulkView() {
+    for (length in listOf(0, 1, 3, 4)) {
+        for (retain in listOf(false, true)) {
+            for (failAfterFirst in listOf(false, true)) {
+                val source = Array<Int?>(length) { if (it % 2 == 0) 7 else null }
+                val destination = ArrayFilteringDestination(source, failAfterFirst)
+                val receiver: MutableCollection<Int?> = destination
+                try {
+                    println(if (retain) receiver.retainAll(source) else receiver.removeAll(source))
+                } catch (e: IllegalStateException) {
+                    println(e.message)
+                }
+                println(destination.bulkCalls)
+                println(destination.clearCalls)
+                println(destination.observed)
+                println(destination.toList())
+                println(source.contentToString())
+            }
+        }
+    }
+}
+
 private fun caseFixedSizeObjectArrayView() {
     val backing = arrayOf("x", "y")
     val list = backing.asList() as MutableList<String>
@@ -7025,6 +7086,8 @@ fun main() {
     caseAsListViewsStorageWhileToMutableListCopiesIt()
     println("[fixed_size_object_array_view]")
     caseFixedSizeObjectArrayView()
+    println("[array_filtering_live_bulk_view]")
+    caseArrayFilteringLiveBulkView()
     println("[shared_array_sorted_by]")
     caseSharedArraySortedBy()
     println("[portable_array_flat_map]")
