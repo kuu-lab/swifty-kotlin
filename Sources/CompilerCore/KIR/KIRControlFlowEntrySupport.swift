@@ -16,7 +16,11 @@ public final class BuildKIRPhase: CompilerPhase {
             try work.run()
         }
 
-        if module.functionCount == 0, !ctx.diagnostics.hasError {
+        let hasFunction = module.arena.declarations.contains { declaration in
+            if case .function = declaration { return true }
+            return false
+        }
+        if !hasFunction, !ctx.diagnostics.hasError {
             ctx.diagnostics.warning(
                 "KSWIFTK-KIR-0001",
                 "No function declarations found.",
