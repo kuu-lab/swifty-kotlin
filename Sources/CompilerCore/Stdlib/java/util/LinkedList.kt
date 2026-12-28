@@ -146,16 +146,10 @@ public class LinkedList<E> private constructor(
     override fun hashCode(): Int = storage.hashCode()
 
     public val first: E
-        get() {
-            if (isEmpty()) throw NoSuchElementException()
-            return storage.first()
-        }
+        get() = getFirst()
 
     public val last: E
-        get() {
-            if (isEmpty()) throw NoSuchElementException()
-            return storage.last()
-        }
+        get() = getLast()
 
     private class DescendingIterator<T>(private val owner: LinkedList<T>) : MutableIterator<T> {
         private var cursor = owner.storage.size
