@@ -715,8 +715,10 @@ def check_plan(sources: list[Source], bins: list[Bin], module_map: dict[str, str
 
     live = {bin.module for bin in bins}
     for bin in bins:
-        text = rendered[bin.rel] if bin.merged else bin.files[0].text
-        for mod in import_mods(text):
+        # Singleton sources already parsed these exact imports at inventory time.
+        # Merged output must still be scanned because its imports were rewritten.
+        imports = import_mods(rendered[bin.rel]) if bin.merged else bin.files[0].imports
+        for mod in imports:
             mapped = module_map.get(mod, mod)
             if mapped.startswith("ParserProofs") and mapped not in live and not generated_module(mapped):
                 raise SystemExit(f"{bin.rel} imports missing module {mapped}")
