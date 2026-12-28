@@ -100,7 +100,6 @@ extension DataFlowSemaPhase {
         parameters: [(name: String, type: TypeID)],
         ownerSymbol: SymbolID,
         ownerType: TypeID,
-        isOperator: Bool = false,
         symbols: SymbolTable,
         interner: StringInterner
     ) {
@@ -117,7 +116,6 @@ extension DataFlowSemaPhase {
                 parameters: parameters,
                 ownerSymbol: ownerSymbol,
                 ownerType: ownerType,
-                isOperator: isOperator,
                 symbols: symbols,
                 interner: interner
             )
@@ -133,14 +131,13 @@ extension DataFlowSemaPhase {
         }) == nil else {
             return
         }
-        let memberFlags: SymbolFlags = isOperator ? [.synthetic, .operatorFunction] : [.synthetic]
         let memberSymbol = symbols.define(
             kind: .function,
             name: memberName,
             fqName: memberFQName,
             declSite: nil,
             visibility: .public,
-            flags: memberFlags
+            flags: [.synthetic]
         )
         symbols.setParentSymbol(ownerSymbol, for: memberSymbol)
         symbols.setExternalLinkName(externalLinkName, for: memberSymbol)

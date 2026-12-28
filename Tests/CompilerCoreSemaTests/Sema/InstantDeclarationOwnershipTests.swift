@@ -129,8 +129,16 @@ struct InstantDurationBridgeSourceTests {
         let kir = try #require(ctx.kir)
         let synthetic = try #require(ctx.symbol("kotlin.time.Instant.\(bridge.sourceName)"))
         #expect(sema.symbols.isSyntheticStubSymbol(synthetic))
+        let syntheticInfo = try #require(sema.symbols.symbol(synthetic))
+        #expect(syntheticInfo.flags.contains(.synthetic))
+        #expect(!syntheticInfo.flags.contains(.operatorFunction))
+        #expect(syntheticInfo.visibility == .public)
         let signature = try #require(sema.symbols.functionSignature(for: synthetic))
         #expect(signature.returnType == bridge.resultType(sema))
+        let receiver = try #require(signature.receiverType)
+        #expect(signature.parameterTypes == [receiver])
+        #expect(signature.valueParameterHasDefaultValues == [false])
+        #expect(signature.valueParameterIsVararg == [false])
         var calls = 0
         for declaration in kir.arena.declarations {
             guard case let .function(function) = declaration else { continue }
