@@ -313,6 +313,12 @@ def main():
             return False
         return any(contains(parent, name, descriptor, field, seen, inherited=True) for parent in info.parents)
 
+    # Cache only complete top-level lookups. Recursive calls share a traversal
+    # seen set, so caching those partial results would change resolution.
+    @lru_cache(maxsize=4096)
+    def contains_reference(owner, name, descriptor, field):
+        return contains(owner, name, descriptor, field)
+
     failures = set()
     references = 0
     for info in classes.values():
@@ -328,7 +334,7 @@ def main():
             elif tag in (10, 11) and classes[owner].is_interface != (tag == 11):
                 expected = "interface" if tag == 11 else "class"
                 failures.add(f"{info.name}: method reference expects {expected} {owner}.{name}{descriptor}")
-            elif not contains(owner, name, descriptor, tag == 9):
+            elif not contains_reference(owner, name, descriptor, tag == 9):
                 failures.add(f"{info.name}: missing {'field' if tag == 9 else 'method'} {owner}.{name}{descriptor}")
     for failure in sorted(failures):
         print(failure, file=sys.stderr)

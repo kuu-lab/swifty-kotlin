@@ -13,6 +13,110 @@ import zipfile
 AUDIT = pathlib.Path(__file__).resolve().parents[1] / "validate_jvm_stdlib.py"
 
 
+class CompletedMemberLookupCacheTests(unittest.TestCase):
+    # Generate only the class-file structures the static audit reads. The
+    # fixture uses a local Object stand-in, not a JDK or executable product.
+    def class_bytes(self, name, parent, refs=(), methods=(), fields=()):
+        import struct
+
+        pool = []
+
+        def add(data):
+            pool.append(data)
+            return len(pool)
+
+        def utf(value):
+            raw = value.encode("ascii")
+            return add(struct.pack(">BH", 1, len(raw)) + raw)
+
+        def klass(value):
+            return add(struct.pack(">BH", 7, utf(value)))
+
+        def pair(name, descriptor):
+            return add(struct.pack(">BHH", 12, utf(name), utf(descriptor)))
+
+        this = klass(name)
+        superclass = klass(parent) if parent else 0
+        for tag, owner, name, descriptor in refs:
+            add(struct.pack(">BHH", tag, klass(owner), pair(name, descriptor)))
+
+        def declarations(items):
+            return struct.pack(">H", len(items)) + b"".join(
+                struct.pack(">HHHH", flag, utf(name), utf(descriptor), 0)
+                for flag, name, descriptor in items
+            )
+
+        field_data, method_data = declarations(fields), declarations(methods)
+        return (struct.pack(">IHHH", 0xCAFEBABE, 0, 52, len(pool) + 1)
+                + b"".join(pool) + struct.pack(">HHHH", 0x0021, this, superclass, 0)
+                + field_data + method_data + struct.pack(">H", 0))
+
+    def make_jar(self, path, count, present):
+        root, child, middle, leaf = ("kotlin/probe/" + name for name in ("Root", "Child", "Middle", "Leaf"))
+        with zipfile.ZipFile(path, "w") as artifact:
+            def add(name, parent, **kwargs):
+                artifact.writestr(name + ".class", self.class_bytes(name, parent, **kwargs))
+
+            add("java/lang/Object", None)
+            add(root, "java/lang/Object",
+                methods=[(0x109, "answer", "()I")] if present else [],
+                fields=[(0x9, "value", "I")] if present else [])
+            add(child, root)
+            add(middle, child)
+            add(leaf, middle)
+            for i in range(count):
+                add(f"kotlin/probe/C{i}", "java/lang/Object",
+                    refs=[(10, leaf, "answer", "()I"), (9, leaf, "value", "I")])
+
+    def observe(self, path):
+        import contextlib
+        import io
+        from unittest.mock import patch
+
+        sys.path.insert(0, str(AUDIT.parent))
+        try:
+            import validate_jvm_stdlib as audit
+        finally:
+            sys.path.pop(0)
+
+        calls = 0
+        def trace(frame, event, arg):
+            nonlocal calls
+            if event == "call" and frame.f_code.co_name == "contains" and frame.f_code.co_filename == str(AUDIT):
+                calls += 1
+
+        with patch.object(sys, "argv", [str(AUDIT), str(path)]), contextlib.redirect_stdout(io.StringIO()) as out, contextlib.redirect_stderr(io.StringIO()) as err:
+            previous = sys.getprofile()
+            sys.setprofile(trace)
+            try:
+                failed = audit.main()
+            finally:
+                sys.setprofile(previous)
+        return failed, out.getvalue(), err.getvalue(), calls
+
+    def test_completed_hits_and_misses_reused_only_within_one_audit(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = pathlib.Path(d) / "fixture.jar"
+            count = 256
+            self.make_jar(path, count, present=True)
+            failed, out, err, calls = self.observe(path)
+            self.assertFalse(failed, err)
+            self.assertEqual(out, "Checked 261 classes and 512 member references; 0 unresolved references.\n")
+            self.assertEqual(calls, 8)
+
+            # Same path/owner identities but different class bytes: a second
+            # audit must not reuse completed results from the first.
+            count = 12
+            self.make_jar(path, count, present=False)
+            failed, out, err, calls = self.observe(path)
+            self.assertTrue(failed)
+            self.assertEqual(out, "Checked 17 classes and 24 member references; 24 unresolved references.\n")
+            self.assertEqual(calls, 10)
+            expected = sorted(f"kotlin/probe/C{i}: missing {suffix}" for i in range(count)
+                              for suffix in ("method kotlin/probe/Leaf.answer()I", "field kotlin/probe/Leaf.valueI"))
+            self.assertEqual(err.splitlines(), expected)
+
+
 class RuntimeLinkageAuditTests(unittest.TestCase):
     def test_method_reference_owner_kind(self):
         target = self.root / "Shape.java"
