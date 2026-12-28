@@ -589,7 +589,7 @@ def decodeWireExpr (words : Array Nat) (nodeCount : Nat) : Nat → Nat → Optio
       | _ => none
 
 def sliceWords (words : Array Nat) (start count : Nat) : Array Nat :=
-  (List.range count).foldl (fun values index => values.push (wordAt words (start + index))) #[]
+  Array.ofFn (fun index : Fin count => wordAt words (start + index.val))
 
 def natSum (values : Array Nat) : Nat :=
   values.toList.foldl (· + ·) 0
