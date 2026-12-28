@@ -953,6 +953,19 @@ extension LeanParser {
 
 // MARK: - LombokSupport
 
+struct LombokConfigFile {
+    let accessorsFluent: Bool
+    let accessorsChain: Bool
+    let accessorsPrefix: [String]
+    let getterNoIsPrefix: Bool
+    let toStringIncludeFieldNames: Bool
+    let toStringOnlyExplicitlyIncluded: Bool
+    let equalsOnlyExplicitlyIncluded: Bool
+    let builderClassName: String
+    let logFieldName: String
+    let logFieldIsStatic: Bool
+}
+
 extension LeanParser {
     private static func appendLombokAccessorU64(_ bytes: inout [UInt8], _ value: UInt64) {
         for shift in stride(from: 0, through: 56, by: 8) {
@@ -1040,18 +1053,7 @@ extension LeanParser {
 
     /// Evaluates already-loaded lombok.config lines in file order through Lean.
     /// The packed output is `[valid] + seven booleans + prefix list + builder/log strings`.
-    static func lombokConfig(files: [[String]]) -> (
-        accessorsFluent: Bool,
-        accessorsChain: Bool,
-        accessorsPrefix: [String],
-        getterNoIsPrefix: Bool,
-        toStringIncludeFieldNames: Bool,
-        toStringOnlyExplicitlyIncluded: Bool,
-        equalsOnlyExplicitlyIncluded: Bool,
-        builderClassName: String,
-        logFieldName: String,
-        logFieldIsStatic: Bool
-    )? {
+    static func lombokConfig(files: [[String]]) -> LombokConfigFile? {
         var input: [UInt8] = []
         appendLombokConfigU64(&input, UInt64(files.count))
         for lines in files {
@@ -1090,7 +1092,7 @@ extension LeanParser {
               let logField = readLombokFrameString(bytes, at: builder.1),
               logField.1 == bytes.count
         else { return nil }
-        return (
+        return LombokConfigFile(
             accessorsFluent: boolAt(1),
             accessorsChain: boolAt(2),
             accessorsPrefix: prefixes,
