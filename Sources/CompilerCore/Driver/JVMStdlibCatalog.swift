@@ -44,14 +44,17 @@ package enum JVMStdlibCatalog {
         let consumerIdentifiers: Set<String>?
     }
     static func resourceRoot() throws -> URL {
-        guard let resources = Bundle.module.resourcePath else { throw JVMFrontendError(message: "Missing JVM stdlib resources.") }
-        return URL(fileURLWithPath: resources).appendingPathComponent("Stdlib")
+        do {
+            return try BundledStdlib.stdlibResourceRoot()
+        } catch {
+            throw JVMFrontendError(message: "Missing JVM stdlib resources.")
+        }
     }
     static func manifest() throws -> Manifest {
         try bundledManifest.get()
     }
 
-    // Bundle.module is fixed for the process. Use the same decoded catalog for
+    // The CompilerCore resource root is fixed for the process. Use the same decoded catalog for
     // declaration injection and code emission, including callable references.
     private static let bundledManifest: Result<Manifest, Error> = Result {
         let root = try resourceRoot().appendingPathComponent("jvm")
