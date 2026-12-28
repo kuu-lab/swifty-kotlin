@@ -379,71 +379,10 @@ extension CallTypeChecker {
         locals: inout LocalBindings,
         calleeName: InternedString?
     ) -> TypeID? {
-        let ast = ctx.ast
-        let sema = ctx.sema
-        let interner = ctx.interner
-        let knownNames = KnownCompilerNames(interner: interner)
-
-        if let calleeName,
-           (args.count == 1 || args.count == 2),
-           calleeName == knownNames.atomicIntArray,
-           !hasSourceBackedAtomicArrayFactory(
-               calleeName,
-               className: "AtomicIntArray",
-               argumentCount: args.count,
-               ctx: ctx
-           ),
-           !isShadowedByNonSyntheticSymbol(
-               calleeName,
-               locals: locals,
-               ctx: ctx,
-               argumentCount: args.count
-           ),
-           let arraySymbol = syntheticAtomicArrayClassSymbol(
-               calleeName,
-               className: "AtomicIntArray",
-               ctx: ctx
-           )
-        {
-            let intType = sema.types.intType
-            let countType = driver.inferExpr(
-                args[0].expr,
-                ctx: ctx,
-                locals: &locals,
-                expectedType: intType
-            )
-            driver.emitSubtypeConstraint(
-                left: countType,
-                right: intType,
-                range: ast.arena.exprRange(args[0].expr) ?? range,
-                solver: ConstraintSolver(),
-                sema: sema,
-                diagnostics: ctx.sema.diagnostics,
-                diagnosticCode: "KSWIFTK-SEMA-0473",
-                failureMessage: "Argument type mismatch."
-            )
-            if args.count == 2 {
-                let initExpectedType = sema.types.make(.functionType(FunctionType(
-                    params: [intType],
-                    returnType: intType
-                )))
-                _ = driver.inferExpr(
-                    args[1].expr,
-                    ctx: ctx,
-                    locals: &locals,
-                    expectedType: initExpectedType
-                )
-            }
-            let resultType = sema.types.make(.classType(ClassType(
-                classSymbol: arraySymbol,
-                args: [],
-                nullability: .nonNull
-            )))
-            sema.bindings.markStdlibSpecialCallExpr(id, kind: .atomicIntArrayFactory)
-            sema.bindings.bindExprType(id, type: resultType)
-            return resultType
-        }
-        return nil
+        inferAtomicNumericArrayCall(
+            id, args: args, range: range, ctx: ctx, locals: &locals,
+            calleeName: calleeName, isLong: false
+        )
     }
 
     func inferAtomicLongArrayCall(
@@ -454,6 +393,21 @@ extension CallTypeChecker {
         locals: inout LocalBindings,
         calleeName: InternedString?
     ) -> TypeID? {
+        inferAtomicNumericArrayCall(
+            id, args: args, range: range, ctx: ctx, locals: &locals,
+            calleeName: calleeName, isLong: true
+        )
+    }
+
+    private func inferAtomicNumericArrayCall(
+        _ id: ExprID,
+        args: [CallArgument],
+        range: SourceRange,
+        ctx: TypeInferenceContext,
+        locals: inout LocalBindings,
+        calleeName: InternedString?,
+        isLong: Bool
+    ) -> TypeID? {
         let ast = ctx.ast
         let sema = ctx.sema
         let interner = ctx.interner
@@ -461,10 +415,10 @@ extension CallTypeChecker {
 
         if let calleeName,
            (args.count == 1 || args.count == 2),
-           calleeName == knownNames.atomicLongArray,
+           calleeName == (isLong ? knownNames.atomicLongArray : knownNames.atomicIntArray),
            !hasSourceBackedAtomicArrayFactory(
                calleeName,
-               className: "AtomicLongArray",
+               className: isLong ? "AtomicLongArray" : "AtomicIntArray",
                argumentCount: args.count,
                ctx: ctx
            ),
@@ -476,12 +430,12 @@ extension CallTypeChecker {
            ),
            let arraySymbol = syntheticAtomicArrayClassSymbol(
                calleeName,
-               className: "AtomicLongArray",
+               className: isLong ? "AtomicLongArray" : "AtomicIntArray",
                ctx: ctx
            )
         {
             let intType = sema.types.intType
-            let longType = sema.types.longType
+            let elementType = isLong ? sema.types.longType : intType
             let countType = driver.inferExpr(
                 args[0].expr,
                 ctx: ctx,
@@ -501,7 +455,7 @@ extension CallTypeChecker {
             if args.count == 2 {
                 let initExpectedType = sema.types.make(.functionType(FunctionType(
                     params: [intType],
-                    returnType: longType
+                    returnType: elementType
                 )))
                 _ = driver.inferExpr(
                     args[1].expr,
@@ -515,10 +469,11 @@ extension CallTypeChecker {
                 args: [],
                 nullability: .nonNull
             )))
-            sema.bindings.markStdlibSpecialCallExpr(id, kind: .atomicLongArrayFactory)
+            sema.bindings.markStdlibSpecialCallExpr(id, kind: isLong ? .atomicLongArrayFactory : .atomicIntArrayFactory)
             sema.bindings.bindExprType(id, type: resultType)
             return resultType
         }
         return nil
     }
+
 }
