@@ -488,7 +488,8 @@ open ParserProofs.Runtime.NativeNameMangling
   let expected := ParserProofs.NativeNameMangling.nmMangle {
     moduleName := [77], fqComponents := [⟨[195, 169], 1⟩, ⟨[], 0⟩],
     symbolKind := 0, declKind := 0, signature := [128, 0] }
-  result.valid == 1 && result.bytes == (expected.map UInt8.toUInt64).toArray
+  result.valid == 1 && result.bytes == (expected.map UInt8.toUInt64).toArray &&
+    result.bytes == #[95,75,75,95,77,95,95,49,195,169,95,48,95,95,78,95,95,128,0,95,95,102,101,52,52,52,52,49,48]
 #guard
   ([#[], #[18446744073709551615], #[0, 18446744073709551615], #[1, 256],
     #[0, 1, 0], #[0, 0, 0, 0, 1], #[0, 0, 0, 0, 0, 1],
