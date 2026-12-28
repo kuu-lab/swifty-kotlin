@@ -1252,6 +1252,8 @@ class Operator {
     operator fun invoke(value: Int): Int = value + 20
 }
 
+private class StoredCallableArgumentSnapshot(val action: (Int, Int) -> Int)
+
 private fun caseMigratedExplicitCallableReference() {
     val reference = ::add
     println(reference.invoke(3, 4))
@@ -1312,6 +1314,11 @@ private fun caseMigratedExplicitCallableReference() {
     println(forwarded.invoke { it + 2 })
     val boundHigher = Counter(10)::applyMapped
     println(boundHigher.invoke { it + 3 })
+    val stored = StoredCallableArgumentSnapshot { a, b -> a * 100 + b }
+    var operand = 10
+    println(stored.action(operand, if (operand == 10) { operand = 20; 15 } else 0))
+    println(operand)
+    println(stored.action(operand, 1))
     val explicitlyInline = ::explicitInline
     println(explicitlyInline.invoke { it + 1 })
     val receiverReference: Int.(() -> Int) -> Int = ::applyAt
