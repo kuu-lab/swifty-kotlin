@@ -349,12 +349,8 @@ extension WasmRuntimeHelpers {
         code.localGet(rhs)
         code.op(WasmOpcode.i64Eqz)
         code.openIf(result: .i64)
-        if opcode == WasmOpcode.i64DivU || opcode == WasmOpcode.i64RemU {
-            emitLiteralString(&code, ctx: ctx, "/ by zero")
-            emitHelperCall(&code, ctx: ctx, "__kk_arithmetic_exception_new_message", 1)
-        } else {
-            code.i64Const(1)
-        }
+        emitLiteralString(&code, ctx: ctx, "/ by zero")
+        emitHelperCall(&code, ctx: ctx, "__kk_arithmetic_exception_new_message", 1)
         code.globalSet(ctx.thrownGlobal)
         code.i64Const(0)
         code.elseBranch()
