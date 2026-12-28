@@ -1326,12 +1326,17 @@ extension BuildASTPhase.ExpressionParser {
     ) -> CatchParameterOutcome? {
         let remaining = tokens.endIndex - startIndex
         guard remaining >= 0 else { return nil }
-        var input: [UInt64] = [UInt64(remaining), UInt64(annotationWidth), UInt64(typeWidth), typeSuccess ? 1 : 0]
-        input.reserveCapacity(3 + remaining)
+        let annotationWords = UInt64(annotationWidth)
+        let typeWords = UInt64(typeWidth)
+        let typeSuccessWord: UInt64 = typeSuccess ? 1 : 0
+        var words: [UInt64] = []
+        words.reserveCapacity(remaining)
         for i in startIndex ..< tokens.endIndex {
-            input.append(classifyCatchParamToken(tokens[i].kind))
+            words.append(classifyCatchParamToken(tokens[i].kind))
         }
-        return LeanParser.catchParameterScan(input)
+        return LeanParser.catchParameterScan(
+            tokens: words, annotationWidth: annotationWords, typeWidth: typeWords, typeSuccess: typeSuccessWord
+        )
     }
 
 }

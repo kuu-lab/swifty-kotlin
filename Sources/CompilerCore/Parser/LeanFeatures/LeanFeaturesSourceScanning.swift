@@ -676,16 +676,14 @@ struct CatchParameterOutcome {
 extension LeanParser {
 
     /// Runs the Lean catch parameter scan.
-    /// Input words: `[count, annotationWidth, typeWidth, tokenClass...]`.
-    static func catchParameterScan(_ input: [UInt64]) -> CatchParameterOutcome? {
-        guard input.count >= 4 else { return nil }
-        let count = Int(input[0])
-        guard input.count >= 4 + count else { return nil }
+    static func catchParameterScan(
+        tokens: [UInt64], annotationWidth: UInt64, typeWidth: UInt64, typeSuccess: UInt64
+    ) -> CatchParameterOutcome? {
         guard let result = runScan(CatchParameterInput(
-            tokens: Array(input[4 ..< 4 + count]),
-            annotationWidth: input[1],
-            typeWidth: input[2],
-            typeSuccess: input[3]
+            tokens: tokens,
+            annotationWidth: annotationWidth,
+            typeWidth: typeWidth,
+            typeSuccess: typeSuccess
         )) else { return nil }
         return CatchParameterOutcome(
             hasOpenParen: result.hasOpenParen,

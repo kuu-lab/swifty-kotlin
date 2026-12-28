@@ -336,6 +336,28 @@ struct LoopElseParsingTests {
 #if canImport(Testing)
 @Suite
 struct CatchParameterParsingTests {
+    @Test
+    func typedCatchParameterScanRetainsDiagnosticsAndConsumedWidth() throws {
+        let cases: [([UInt64], UInt64, UInt64, UInt64, [Bool], Int)] = [
+            ([1, 5, 4, 0, 2], 0, 1, 1, [true, true, true, false, false, false, false], 5),
+            ([5], 0, 0, 0, [false, false, false, true, false, false, false], 0),
+            ([1, 2], 0, 0, 0, [true, false, false, true, false, false, false], 2),
+            ([1, 5, 2], 0, 0, 0, [true, true, false, false, true, false, false], 3),
+            ([1, 5, 4, 2], 0, 0, 0, [true, true, true, false, false, true, false], 4),
+            ([1, 5, 4, 0, 1, 2, 2], 0, 1, 1, [true, true, true, false, false, false, true], 7),
+            ([1, 3, 0, 5, 4, 0, 2], 2, 1, 1, [true, true, true, false, false, false, false], 7),
+        ]
+        for (tokens, annotationWidth, typeWidth, typeSuccess, flags, consumed) in cases {
+            let outcome = try #require(LeanParser.catchParameterScan(
+                tokens: tokens, annotationWidth: annotationWidth, typeWidth: typeWidth, typeSuccess: typeSuccess
+            ))
+            #expect([outcome.hasOpenParen, outcome.namePresent, outcome.colonPresent,
+                     outcome.diagDeclare, outcome.diagExpectColon, outcome.diagExpectType,
+                     outcome.diagExpectClose] == flags)
+            #expect(outcome.consumed == consumed)
+        }
+    }
+
     @Test(arguments: [
         "try { } catch { }",
         "try { } catch () { }",
