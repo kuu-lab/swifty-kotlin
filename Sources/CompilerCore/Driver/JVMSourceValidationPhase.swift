@@ -295,7 +295,14 @@ private struct JVMSourceGrammar {
         let start = index
         do {
             try type()
-            guard let receiverSeparator = (start..<index).last(where: { tokens[$0].kind == .symbol(.dot) }) else {
+            let finalSeparator = index - 2
+            let nullableReceiverSeparator: Int? = start <= finalSeparator
+                && tokens[finalSeparator].kind == .symbol(.questionDot)
+                && tokens[finalSeparator + 1].kind.isLabelName
+                && !(start..<finalSeparator).contains(where: { tokens[$0].kind == .symbol(.questionDot) })
+                ? finalSeparator : nil
+            guard let receiverSeparator = nullableReceiverSeparator
+                ?? (start..<index).last(where: { tokens[$0].kind == .symbol(.dot) }) else {
                 index = start
                 try name()
                 return

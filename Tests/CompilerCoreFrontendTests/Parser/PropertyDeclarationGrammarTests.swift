@@ -10,6 +10,7 @@ struct GenericExtensionPropertyDeclarationTests {
             from: "class A\nvar A?.bar: Int",
             includeStdlib: false
         )
+        try JVMSourceValidationPhase().run(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let property = try #require(ast.files.flatMap(\.topLevelDecls).compactMap { id -> PropertyDecl? in
             guard case let .propertyDecl(value) = ast.arena.decl(id) else { return nil }
@@ -95,6 +96,27 @@ struct GenericExtensionPropertyDeclarationTests {
         #expect(property.allAccessorsAreInline)
         #expect(property.type != nil)
         #expect(property.initializer == nil)
+    }
+
+    @Test(arguments: [
+        ("var A?.bar: Int", true),
+        ("val pkg.A?.bar: Int get() = 1", true),
+        ("val Box<A, B>?.bar: Int get() = 1", true),
+        ("val A?.`when`: Int get() = 1", true),
+        ("val A? .bar: Int get() = 1", true),
+        ("val A.bar: Int get() = 1", true),
+        ("val x: Int = a?.b", true),
+        ("val A?.: Int get() = 1", false),
+        ("val A?.bar?.baz: Int get() = 1", false),
+        ("val A?.bar<T>: Int get() = 1", false),
+        ("val A?.bar?: Int get() = 1", false),
+        ("val A?.bar.: Int get() = 1", false),
+    ])
+    func validatesJVMNullableExtensionPropertyNames(source: String, accepted: Bool) throws {
+        let ctx = makeContextFromSource(source, emit: .jvmJar, includeStdlib: false)
+        try LexPhase().run(ctx)
+        try JVMSourceValidationPhase().run(ctx)
+        #expect(ctx.diagnostics.hasError == !accepted, "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test(arguments: ["inline", "p.inline", "() -> inline"])
