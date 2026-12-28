@@ -166,10 +166,7 @@ extension KotlinParser {
             insertMissingToken(expected: .identifier(.invalid), into: &children, range: &range, code: "KSWIFTK-PARSE-0002", message: "Expected declaration name.", severity: .error)
         }
         if supportsTypeParameters, canStartTypeArgumentsInternal(hasAnchorToken: lastConsumedToken != nil) {
-            children.append(.node(parseTypeArguments()))
-            if let last = children.last {
-                range.append(childRange(last))
-            }
+            appendRangedNode(parseTypeArguments(), to: &children, range: &range)
         }
         if kind != .classDecl, case .symbol(.lParen) = stream.peek().kind {
             diagnostics.error(
@@ -180,8 +177,7 @@ extension KotlinParser {
             let parameters = parseBalancedGroup(
                 opening: .lParen, closing: .rParen, allowsValueParameters: true
             )
-            children.append(.node(parameters))
-            range.append(childRange(.node(parameters)))
+            appendRangedNode(parameters, to: &children, range: &range)
         }
         // A primary-constructor annotation may start on the next line. Prove
         // that the prefix ends in `constructor (` before consuming it, so a
@@ -192,13 +188,11 @@ extension KotlinParser {
             let parameters = parseBalancedGroup(
                 opening: .lParen, closing: .rParen, allowsValueParameters: true
             )
-            children.append(.node(parameters))
-            range.append(childRange(.node(parameters)))
+            appendRangedNode(parameters, to: &children, range: &range)
         }
         parsePostDeclarationTail(
             into: &children,
             range: &range,
-            includeBlock: kind == .classDecl || kind == .interfaceDecl || kind == .objectDecl,
             allowsClassHeaderColon: kind == .classDecl,
             allowsClassDelegation: kind == .classDecl || kind == .objectDecl,
             allowsWhereClauseContinuation: supportsTypeParameters
@@ -229,8 +223,7 @@ extension KotlinParser {
         consumeLeadingPrefix(.receiver, into: &children, range: &range)
         if offsetAfterParenthesizedReceiver(from: 0) != nil {
             let receiverGroup = parseBalancedGroup(opening: .lParen, closing: .rParen)
-            children.append(.node(receiverGroup))
-            range.append(childRange(.node(receiverGroup)))
+            appendRangedNode(receiverGroup, to: &children, range: &range)
             if case .symbol(.question) = stream.peek().kind {
                 _ = consumeToken(into: &children, range: &range)
             }
@@ -244,8 +237,7 @@ extension KotlinParser {
 
         if case .symbol(.lParen) = stream.peek().kind {
             let params = parseBalancedGroup(opening: .lParen, closing: .rParen, allowsValueParameters: true)
-            children.append(.node(params))
-            range.append(childRange(.node(params)))
+            appendRangedNode(params, to: &children, range: &range)
         } else if isIdentifierLike(stream.peek().kind) || stream.peek().kind == .keyword(.fun),
                   !hasLeadingNewline(stream.peek())
         {
@@ -262,8 +254,7 @@ extension KotlinParser {
 
         if case .symbol(.lBrace) = stream.peek().kind {
             let body = parseBlock()
-            children.append(.node(body))
-            range.append(childRange(.node(body)))
+            appendRangedNode(body, to: &children, range: &range)
         } else {
             parseTail(
                 inBlock: false,
@@ -283,8 +274,7 @@ extension KotlinParser {
                })
             {
                 let body = parseBlock()
-                children.append(.node(body))
-                range.append(childRange(.node(body)))
+                appendRangedNode(body, to: &children, range: &range)
             }
         }
 
@@ -309,8 +299,7 @@ extension KotlinParser {
         _ = consumeToken(into: &children, range: &range)
         if canStartTypeArgumentsInternal(hasAnchorToken: lastConsumedToken != nil) {
             let parameters = parseTypeArguments()
-            children.append(.node(parameters))
-            range.append(childRange(.node(parameters)))
+            appendRangedNode(parameters, to: &children, range: &range)
         }
         if isIdentifierLike(stream.peek().kind) {
             _ = consumeToken(into: &children, range: &range)
@@ -339,8 +328,7 @@ extension KotlinParser {
 
         if case .symbol(.lBrace) = stream.peek().kind {
             let body = parseBlock()
-            children.append(.node(body))
-            range.append(childRange(.node(body)))
+            appendRangedNode(body, to: &children, range: &range)
         } else {
             parseTail(
                 inBlock: false,
@@ -446,10 +434,7 @@ extension KotlinParser {
             insertMissingToken(expected: .identifier(.invalid), into: &children, range: &range, code: "KSWIFTK-PARSE-0002", message: "Expected typealias name.", severity: .error)
         }
         if canStartTypeArgumentsInternal(hasAnchorToken: lastConsumedToken != nil) {
-            children.append(.node(parseTypeArguments()))
-            if let last = children.last {
-                range.append(childRange(last))
-            }
+            appendRangedNode(parseTypeArguments(), to: &children, range: &range)
         }
         parseTail(inBlock: false, into: &children, range: &range)
 
@@ -477,22 +462,17 @@ extension KotlinParser {
         }
 
         if canStartTypeArgumentsInternal(hasAnchorToken: lastConsumedToken != nil) {
-            children.append(.node(parseTypeArguments()))
-            if let last = children.last {
-                range.append(childRange(last))
-            }
+            appendRangedNode(parseTypeArguments(), to: &children, range: &range)
         }
         if case .symbol(.lParen) = stream.peek().kind {
             let params = parseBalancedGroup(
                 opening: .lParen, closing: .rParen, allowsValueParameters: true
             )
-            children.append(.node(params))
-            range.append(childRange(.node(params)))
+            appendRangedNode(params, to: &children, range: &range)
         }
         if case .symbol(.lBrace) = stream.peek().kind {
             let body = parseEnumBody()
-            children.append(.node(body))
-            range.append(childRange(.node(body)))
+            appendRangedNode(body, to: &children, range: &range)
         } else if !parseEnumHeaderTail(into: &children, range: &range) {
             parseTail(inBlock: false, into: &children, range: &range)
         }
@@ -555,13 +535,11 @@ extension KotlinParser {
         }
         if case .symbol(.lParen) = stream.peek().kind {
             let args = parseBalancedGroup(opening: .lParen, closing: .rParen)
-            children.append(.node(args))
-            range.append(childRange(.node(args)))
+            appendRangedNode(args, to: &children, range: &range)
         }
         if case .symbol(.lBrace) = stream.peek().kind {
             let body = parseBlock()
-            children.append(.node(body))
-            range.append(childRange(.node(body)))
+            appendRangedNode(body, to: &children, range: &range)
         }
 
         return arena.appendNode(
@@ -630,8 +608,7 @@ extension KotlinParser {
         }
         if outcome.bodyFound {
             let body = parseEnumBody()
-            children.append(.node(body))
-            range.append(childRange(.node(body)))
+            appendRangedNode(body, to: &children, range: &range)
             return true
         }
         return false
@@ -647,12 +624,10 @@ extension KotlinParser {
         _ = consumeToken(into: &children, range: &range)
 
         if case .symbol(.lParen) = stream.peek().kind {
-            children.append(.node(parseBalancedGroup(
+            let group = parseBalancedGroup(
                 opening: .lParen, closing: .rParen, allowsValueParameters: true
-            )))
-            if let last = children.last {
-                range.append(childRange(last))
-            }
+            )
+            appendRangedNode(group, to: &children, range: &range)
         }
 
         for _ in 0..<LeanParser.constructorTailCount(self) {
@@ -660,34 +635,31 @@ extension KotlinParser {
         }
 
         if case .symbol(.lBrace) = stream.peek().kind {
-            children.append(.node(parseBlock()))
-            if let last = children.last {
-                range.append(childRange(last))
-            }
+            appendRangedNode(parseBlock(), to: &children, range: &range)
         }
 
         return arena.appendNode(kind: .constructorDecl, range: range.value ?? invalidRange, children)
     }
 
+    private func appendRangedNode(_ node: NodeID, to children: inout [SyntaxChild], range: inout RangeAccumulator) {
+        children.append(.node(node))
+        range.append(arena.node(node).range)
+    }
+
     func parsePostDeclarationTail(
         into children: inout [SyntaxChild], range: inout RangeAccumulator,
-        includeBlock: Bool, allowsClassHeaderColon: Bool = false,
+        allowsClassHeaderColon: Bool = false,
         allowsClassDelegation: Bool = false,
         allowsWhereClauseContinuation: Bool = false
     ) {
         if case .symbol(.lBrace) = stream.peek().kind {
-            if includeBlock {
-                let body = parseBlock(isClassBody: true)
-                children.append(.node(body))
-                range.append(childRange(.node(body)))
-            } else {
-                _ = consumeToken(into: &children, range: &range)
-            }
+            let body = parseBlock(isClassBody: true)
+            appendRangedNode(body, to: &children, range: &range)
             return
         }
         if LeanParser.stopsDeclarationHeaderAtNewline(
             self,
-            includeBlock: includeBlock,
+            includeBlock: true,
             allowsClassHeaderColon: allowsClassHeaderColon,
             allowsClassDelegation: allowsClassDelegation
         ) {
@@ -698,9 +670,9 @@ extension KotlinParser {
             allowsClassHeaderColon: allowsClassHeaderColon,
             allowsClassDelegation: allowsClassDelegation,
             allowsWhereClauseContinuation: allowsWhereClauseContinuation,
-            isClassBody: includeBlock
+            isClassBody: true
         )
-        if includeBlock, stream.peek().kind == .symbol(.lBrace),
+        if stream.peek().kind == .symbol(.lBrace),
            lastConsumedToken?.kind != .symbol(.semicolon),
            !children.contains(where: { child in
                guard case let .node(id) = child else { return false }
@@ -708,8 +680,7 @@ extension KotlinParser {
            })
         {
             let body = parseBlock(isClassBody: true)
-            children.append(.node(body))
-            range.append(childRange(.node(body)))
+            appendRangedNode(body, to: &children, range: &range)
         }
     }
 }
