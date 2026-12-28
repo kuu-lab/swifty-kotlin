@@ -275,14 +275,19 @@ struct ConstantCollector {
             else {
                 return nil
             }
-            let utf16 = Array(interner.resolve(value).utf16)
-            guard index >= 0, index < Int64(utf16.count) else { return nil }
-            return .charLiteral(UInt32(utf16[Int(index)]))
+            return charLiteral(at: index, in: interner.resolve(value))
         case let .stringTemplate(parts, _):
             return literalConstantStringTemplate(parts)
         default:
             return nil
         }
+    }
+
+    private func charLiteral(at index: Int64, in text: String) -> KIRExprKind? {
+        let utf16 = text.utf16
+        guard index >= 0, index < Int64(utf16.count) else { return nil }
+        let position = utf16.index(utf16.startIndex, offsetBy: Int(index))
+        return .charLiteral(UInt32(utf16[position]))
     }
 
     private func literalConstantBinaryExpr(
@@ -527,9 +532,7 @@ struct ConstantCollector {
                case let .stringLiteral(value) = receiverConst,
                case let .intLiteral(index) = argument
             {
-                let utf16 = Array(interner.resolve(value).utf16)
-                guard index >= 0, index < Int64(utf16.count) else { return nil }
-                return .charLiteral(UInt32(utf16[Int(index)]))
+                return charLiteral(at: index, in: interner.resolve(value))
             }
         }
         guard args.isEmpty else { return nil }
