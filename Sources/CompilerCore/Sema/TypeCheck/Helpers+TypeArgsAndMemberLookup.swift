@@ -1028,12 +1028,23 @@ extension TypeCheckHelpers {
         return inheritedInterface.map { ($0.symbol, $0.type) }
     }
 
-    private func appendEnclosingAncestors(in ctx: TypeInferenceContext, to owners: inout [SymbolID]) {
+    private func visitEnclosingAncestors(
+        in ctx: TypeInferenceContext,
+        until shouldStop: (SymbolID) -> Bool
+    ) -> Bool {
         var ancestor = ctx.enclosingClassSymbol
         var seenAncestors: Set<SymbolID> = []
         while let current = ancestor, seenAncestors.insert(current).inserted {
-            owners.append(current)
+            if shouldStop(current) { return true }
             ancestor = ctx.sema.symbols.parentSymbol(for: current)
+        }
+        return false
+    }
+
+    private func appendEnclosingAncestors(in ctx: TypeInferenceContext, to owners: inout [SymbolID]) {
+        _ = visitEnclosingAncestors(in: ctx) { current in
+            owners.append(current)
+            return false
         }
     }
 
@@ -1356,17 +1367,12 @@ extension TypeCheckHelpers {
         guard let receiverNominal = nominalSymbol(of: receiverType, types: sema.types) else {
             return nil
         }
-        var ancestor = ctx.enclosingClassSymbol
-        var seenAncestors: Set<SymbolID> = []
-        while let current = ancestor, seenAncestors.insert(current).inserted {
-            if current == receiverNominal {
-                return lookupStaticPropertyFromClassifierScope(
-                    named: name, startingAt: receiverNominal, sema: sema
-                )
-            }
-            ancestor = sema.symbols.parentSymbol(for: current)
+        guard visitEnclosingAncestors(in: ctx, until: { $0 == receiverNominal }) else {
+            return nil
         }
-        return nil
+        return lookupStaticPropertyFromClassifierScope(
+            named: name, startingAt: receiverNominal, sema: sema
+        )
     }
 
     func lookupStaticPropertyInEnclosingClassScope(

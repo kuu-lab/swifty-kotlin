@@ -4,6 +4,41 @@ import Testing
 
 extension TypeCheckHelpersCoverageTests {
     @Test
+    func testStaticPropertyLookupUsesOnlyMatchingEnclosingAncestors() {
+        let fixture = makeTypeCheckFixture()
+        let helpers = TypeCheckHelpers()
+        let outerName = fixture.interner.intern("Outer")
+        let innerName = fixture.interner.intern("Inner")
+        let otherName = fixture.interner.intern("Other")
+        let name = fixture.interner.intern("value")
+        let outer = fixture.symbols.define(kind: .class, name: outerName, fqName: [outerName], declSite: nil, visibility: .public)
+        let inner = fixture.symbols.define(kind: .class, name: innerName, fqName: [outerName, innerName], declSite: nil, visibility: .public)
+        let other = fixture.symbols.define(kind: .class, name: otherName, fqName: [otherName], declSite: nil, visibility: .public)
+        fixture.symbols.setParentSymbol(outer, for: inner)
+        let outerProperty = fixture.symbols.define(kind: .property, name: name, fqName: [outerName, name], declSite: nil, visibility: .public, flags: [.static])
+        let innerProperty = fixture.symbols.define(kind: .property, name: name, fqName: [outerName, innerName, name], declSite: nil, visibility: .public, flags: [.static])
+        fixture.symbols.setParentSymbol(outer, for: outerProperty)
+        fixture.symbols.setParentSymbol(inner, for: innerProperty)
+        fixture.symbols.setPropertyType(fixture.types.intType, for: outerProperty)
+        fixture.symbols.setPropertyType(fixture.types.stringType, for: innerProperty)
+        func type(_ owner: SymbolID) -> TypeID {
+            fixture.types.make(.classType(ClassType(classSymbol: owner, args: [], nullability: .nonNull)))
+        }
+        var ctx = fixture.makeInferenceContext()
+        ctx.enclosingClassSymbol = inner
+        let onOuter = helpers.lookupStaticPropertyInClassScope(named: name, receiverType: type(outer), ctx: ctx)
+        let onInner = helpers.lookupStaticPropertyInClassScope(named: name, receiverType: type(inner), ctx: ctx)
+        #expect(onOuter?.symbol == outerProperty)
+        #expect(onOuter?.type == fixture.types.intType)
+        #expect(onInner?.symbol == innerProperty)
+        #expect(onInner?.type == fixture.types.stringType)
+        #expect(helpers.lookupStaticPropertyInClassScope(named: name, receiverType: type(other), ctx: ctx) == nil)
+        #expect(helpers.lookupStaticPropertyInClassScope(named: fixture.interner.intern("missing"), receiverType: type(outer), ctx: ctx) == nil)
+        ctx.enclosingClassSymbol = nil
+        #expect(helpers.lookupStaticPropertyInClassScope(named: name, receiverType: type(outer), ctx: ctx) == nil)
+    }
+
+    @Test
     func testTypeAliasExpansionAndSubstitutionPaths() {
         let fixture = makeHelpersFixture()
         let helpers = TypeCheckHelpers()
