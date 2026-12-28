@@ -287,13 +287,13 @@ extension BuildKIRRegressionTests {
         let stub = try #require(findAllKIRFunctions(in: module).first {
             $0.symbol == SyntheticSymbolScheme.defaultStubSymbol(for: original.symbol)
         })
-        #expect(stub.params.count == 4)
-        #expect(stub.body.contains { instruction in
-            if case let .call(symbol, _, arguments, _, _, _, _, _) = instruction {
-                return symbol == original.symbol && arguments.count == 3
-            }
-            return false
-        })
+        try #require(stub.params.count == 4)
+        let forwarding = try #require(kirCalls(in: stub.body).first { $0.symbol == original.symbol })
+        try #require(forwarding.arguments.count == 3)
+        let receivers = zip(forwarding.arguments.prefix(2), stub.params.prefix(2))
+        let prologue = receivers.map { KIRInstruction.constValue(result: $0.0, value: .symbolRef($0.1.symbol)) }
+        #expect(Array(stub.body.prefix(3)) == [.beginBlock] + prologue && prologue.allSatisfy { entry in stub.body.filter { $0 == entry }.count == 1 })
+        #expect(receivers.allSatisfy { module.arena.expr($0.0) == .symbolRef($0.1.symbol) && module.arena.exprType($0.0) == $0.1.type })
     }
 
     @Test
