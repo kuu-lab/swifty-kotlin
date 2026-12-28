@@ -193,12 +193,8 @@ extension CallLowerer {
         interner: StringInterner
     ) -> KIRInstruction? {
         guard !isSuperCall, let chosenCallee else { return nil }
-        let receiverTypeForDispatch: TypeID? = {
-            if let receiverExpr {
-                return sema.bindings.exprTypes[receiverExpr] ?? arena.exprType(loweredReceiverID)
-            }
-            return arena.exprType(loweredReceiverID)
-        }()
+        let receiverTypeForDispatch = receiverExpr.flatMap { sema.bindings.exprTypes[$0] }
+            ?? arena.exprType(loweredReceiverID)
         let isRuntimeRangeReceiver: Bool = {
             guard let receiverExpr, let receiverTypeForDispatch else { return false }
             return MemberRuntimeDispatch.rangeReceiverKind(
@@ -397,12 +393,14 @@ extension CallLowerer {
             )
         }
 
+        func isSelectedSourceDeclaration(_ symbol: SymbolID) -> Bool {
+            sema.symbols.isSourceBackedSymbol(symbol) && !sema.symbols.isSyntheticStubSymbol(symbol)
+        }
+
         if let rangeDispatchKey,
            fallback == knownNames.step,
            callArgumentCount == 1,
-           chosenCallee.map({
-               !sema.symbols.isSourceBackedSymbol($0) || sema.symbols.isSyntheticStubSymbol($0)
-           }) ?? true,
+           chosenCallee.map({ !isSelectedSourceDeclaration($0) }) ?? true,
            let runtimeLinkName = MemberRuntimeDispatch.rangeRuntimeLinkName(for: rangeDispatchKey)
         {
             return interner.intern(runtimeLinkName)
@@ -410,8 +408,7 @@ extension CallLowerer {
 
         let hasSelectedSourceRangeExtremum: Bool
         if let chosenCallee, fallbackName == "firstOrNull" || fallbackName == "lastOrNull" {
-            hasSelectedSourceRangeExtremum = sema.symbols.isSourceBackedSymbol(chosenCallee)
-                && !sema.symbols.isSyntheticStubSymbol(chosenCallee)
+            hasSelectedSourceRangeExtremum = isSelectedSourceDeclaration(chosenCallee)
         } else {
             hasSelectedSourceRangeExtremum = false
         }

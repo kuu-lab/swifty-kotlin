@@ -685,6 +685,31 @@ struct KIRInterfacePropertyDispatchTests {
         #expect(extractVirtualCallees(from: emit.instructions, interner: fixture.interner).isEmpty)
     }
 
+    @Test(arguments: [0, 1, 2, 3])
+    func contextCancelOnlyLowersExactlyOneCause(arity: Int) throws {
+        let fixture = makeKIRDirectLoweringFixture()
+        let owner = defineSemanticSymbol(in: fixture, kind: .interface, fqName: ["kotlin", "coroutines", "CoroutineContext"])
+        let type = fixture.types.make(.classType(ClassType(classSymbol: owner, nullability: .nonNull)))
+        let receiver = appendTypedExpr(.nullLiteral(makeRange()), type: type, fixture: fixture)
+        let args = (0..<arity).map { _ in
+            CallArgument(expr: appendTypedExpr(.nullLiteral(makeRange()), type: fixture.types.nullableAnyType, fixture: fixture))
+        }
+        let callee = fixture.interner.intern("cancel")
+        let expr = appendTypedExpr(.memberCall(receiver: receiver, callee: callee, typeArgs: [], args: args, range: makeRange()),
+                                   type: fixture.types.unitType, fixture: fixture)
+        var emit = KIRLoweringEmitContext()
+        let result = fixture.driver.callLowerer.lowerMemberCallExpr(
+            expr, receiverExpr: receiver, calleeName: callee, args: args, shared: fixture.makeShared(), emit: &emit)
+        let arguments = try #require(emit.instructions.compactMap { instruction -> [KIRExprID]? in
+            if case let .call(_, _, arguments, callResult, false, _, _, _) = instruction, callResult == result { return arguments }
+            return nil
+        }.last)
+        #expect(arguments.count == (arity == 1 ? 2 : 1))
+        #expect(emit.instructions.filter {
+            if case .constValue(_, .null) = $0 { true } else { false }
+        }.count == arguments.count)
+    }
+
     @Test func nominalCallsKeepVtableAndInterfaceCallsKeepDynamicItable() throws {
         let ctx = try kirContext(from: """
         open class Base {
