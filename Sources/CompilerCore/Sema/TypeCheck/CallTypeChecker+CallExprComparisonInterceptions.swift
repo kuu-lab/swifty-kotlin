@@ -753,6 +753,13 @@ extension CallTypeChecker {
         {
             let firstType = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals)
             let secondType = driver.inferExpr(args[1].expr, ctx: ctx, locals: &locals)
+            func comparedValuesElementType() -> TypeID {
+                let elementCandidates = [firstType, secondType].filter { $0 != sema.types.errorType }.map {
+                    sema.types.makeNonNullable($0)
+                }
+                return resolvedExplicitTypeArgument(at: 0, in: explicitTypeArgs)
+                    ?? (elementCandidates.isEmpty ? sema.types.anyType : sema.types.lub(elementCandidates))
+            }
             let comparatorArgType: TypeID? = if args.count == 4,
                                                !isLambdaOrCallableRefArg(args[2].expr, ast: ast)
             {
@@ -778,24 +785,16 @@ extension CallTypeChecker {
                 }
 
                 if let inferredKeyType {
-                    let elementCandidates = [firstType, secondType].filter { $0 != sema.types.errorType }.map {
-                        sema.types.makeNonNullable($0)
-                    }
-                    let elementType = resolvedExplicitTypeArgument(at: 0, in: explicitTypeArgs)
-                        ?? (elementCandidates.isEmpty ? sema.types.anyType : sema.types.lub(elementCandidates))
+                    let elementType = comparedValuesElementType()
                     let keyType = resolvedExplicitTypeArgument(at: 1, in: explicitTypeArgs) ?? inferredKeyType
-                    let comparatorType = sema.types.make(.classType(ClassType(
-                        classSymbol: comparatorSymbol,
-                        args: [.invariant(keyType)],
-                        nullability: .nonNull
-                    )))
+                    let comparatorExpectedType = comparatorType(for: keyType, symbol: comparatorSymbol, sema: sema)
                     let selectorExpectedType = sema.types.make(.functionType(FunctionType(
                         params: [elementType],
                         returnType: keyType,
                         isSuspend: false,
                         nullability: .nonNull
                     )))
-                    _ = driver.inferExpr(args[2].expr, ctx: ctx, locals: &locals, expectedType: comparatorType)
+                    _ = driver.inferExpr(args[2].expr, ctx: ctx, locals: &locals, expectedType: comparatorExpectedType)
                     sema.bindings.markCollectionHOFLambdaExpr(args[3].expr)
                     _ = driver.inferExpr(args[3].expr, ctx: ctx, locals: &locals, expectedType: selectorExpectedType)
 
@@ -819,53 +818,47 @@ extension CallTypeChecker {
                     return sema.types.intType
                 }
             }
-            if args.count >= 3 {
-                let elementCandidates = [firstType, secondType].filter { $0 != sema.types.errorType }.map {
-                    sema.types.makeNonNullable($0)
+            let elementType = comparedValuesElementType()
+            let selectorExpectedType = sema.types.make(.functionType(FunctionType(
+                params: [elementType],
+                returnType: comparisonSelectorReturnType(sema: sema, interner: interner),
+                isSuspend: false,
+                nullability: .nonNull
+            )))
+            for index in 2..<args.count {
+                if case .lambdaLiteral = ast.arena.expr(args[index].expr) {
+                    sema.bindings.bindFunctionValueExpectedType(args[index].expr, type: selectorExpectedType)
                 }
-                let elementType = resolvedExplicitTypeArgument(at: 0, in: explicitTypeArgs)
-                    ?? (elementCandidates.isEmpty ? sema.types.anyType : sema.types.lub(elementCandidates))
-                let selectorExpectedType = sema.types.make(.functionType(FunctionType(
-                    params: [elementType],
-                    returnType: comparisonSelectorReturnType(sema: sema, interner: interner),
-                    isSuspend: false,
-                    nullability: .nonNull
-                )))
-                for index in 2..<args.count {
-                    if case .lambdaLiteral = ast.arena.expr(args[index].expr) {
-                        sema.bindings.bindFunctionValueExpectedType(args[index].expr, type: selectorExpectedType)
-                    }
-                    _ = driver.inferExpr(args[index].expr, ctx: ctx, locals: &locals, expectedType: selectorExpectedType)
-                }
-
-                let usesVararg = args.count > 5
-                if let chosen = candidates.first(where: { candidate in
-                    guard let sig = sema.symbols.functionSignature(for: candidate),
-                          sema.symbols.isSourceBackedSymbol(candidate)
-                    else { return false }
-                    return usesVararg
-                        ? sig.valueParameterIsVararg == [false, false, true]
-                        : (sig.parameterTypes.count == args.count
-                            && sig.typeParameterSymbols.count == 1
-                            && !sig.valueParameterIsVararg.contains(true))
-                }) {
-                    var mapping: [Int: Int] = [0: 0, 1: 1]
-                    for index in 2..<args.count {
-                        mapping[index] = usesVararg ? 2 : index
-                    }
-                    sema.bindings.bindCall(
-                        id,
-                        binding: CallBinding(
-                            chosenCallee: chosen,
-                            substitutedTypeArguments: [elementType],
-                            parameterMapping: mapping
-                        )
-                    )
-                    sema.bindings.bindCallableTarget(id, target: .symbol(chosen))
-                }
-                sema.bindings.bindExprType(id, type: sema.types.intType)
-                return sema.types.intType
+                _ = driver.inferExpr(args[index].expr, ctx: ctx, locals: &locals, expectedType: selectorExpectedType)
             }
+
+            let usesVararg = args.count > 5
+            if let chosen = candidates.first(where: { candidate in
+                guard let sig = sema.symbols.functionSignature(for: candidate),
+                      sema.symbols.isSourceBackedSymbol(candidate)
+                else { return false }
+                return usesVararg
+                    ? sig.valueParameterIsVararg == [false, false, true]
+                    : (sig.parameterTypes.count == args.count
+                        && sig.typeParameterSymbols.count == 1
+                        && !sig.valueParameterIsVararg.contains(true))
+            }) {
+                var mapping: [Int: Int] = [0: 0, 1: 1]
+                for index in 2..<args.count {
+                    mapping[index] = usesVararg ? 2 : index
+                }
+                sema.bindings.bindCall(
+                    id,
+                    binding: CallBinding(
+                        chosenCallee: chosen,
+                        substitutedTypeArguments: [elementType],
+                        parameterMapping: mapping
+                    )
+                )
+                sema.bindings.bindCallableTarget(id, target: .symbol(chosen))
+            }
+            sema.bindings.bindExprType(id, type: sema.types.intType)
+            return sema.types.intType
         }
         return nil
     }
