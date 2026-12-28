@@ -194,6 +194,28 @@ import Testing
         accepts(source)
     }
 
+    @Test(arguments: [
+        ("fun f() = { (a, b) -> 0 }", true),
+        ("fun f() = { (a, b,) -> 0 }", true),
+        ("fun f() = { (a,) -> 0 }", true),
+        ("fun f() = { (_, b,) -> 0 }", true),
+        ("fun f() = { (a, b,): Pair<Int, Int> -> 0 }", true),
+        ("fun f() = { (a, b,), c -> 0 }", true),
+        ("fun f(x: Any) = when (x) { else -> { (a, b,) -> 0 } }", true),
+        ("fun f() = { () -> 0 }", false),
+        ("fun f() = { (,) -> 0 }", false),
+        ("fun f() = { (, a) -> 0 }", false),
+        ("fun f() = { (a,, b) -> 0 }", false),
+        ("fun f() = { (a,,) -> 0 }", false),
+        ("fun f() = { (a, b) }", false),
+    ])
+    func validatesTrailingCommaInLambdaDestructuringGroup(source: String, accepted: Bool) throws {
+        let context = makeContextFromSource(source, emit: .jvmJar, includeStdlib: false)
+        try LexPhase().run(context)
+        try JVMSourceValidationPhase().run(context)
+        #expect(context.diagnostics.hasError == !accepted, "\(context.diagnostics.diagnostics)")
+    }
+
     // Brace bodies without a lambda signature stay blocks.
     @Test(arguments: [
         "fun f(x: Any) = when (x) { 1 -> { foo() } else -> { val y = 1 } }",
