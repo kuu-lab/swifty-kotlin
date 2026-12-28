@@ -39,41 +39,8 @@ public fun <T, R> Sequence<T>.mapIndexed(transform: (Int, T) -> R): Sequence<R> 
     }
 }
 
-public fun <T, R : Any> Sequence<T>.mapNotNull(transform: (T) -> R?): Sequence<R> {
-    val source = this
-    return object : Sequence<R> {
-        override fun iterator(): Iterator<R> = object : Iterator<R> {
-            val sourceIterator = source.iterator()
-            var nextState = -2
-            var nextItem: R? = null
-
-            override fun hasNext(): Boolean {
-                if (nextState == -1) return false
-                if (nextState == 0) return true
-                while (sourceIterator.hasNext()) {
-                    val item = sourceIterator.next()
-                    val transformed = transform(item)
-                    if (transformed != null) {
-                        nextItem = transformed
-                        nextState = 0
-                        return true
-                    }
-                }
-                nextState = -1
-                return false
-            }
-
-            override fun next(): R {
-                if (!hasNext()) throw NoSuchElementException()
-                nextState = -2
-                @Suppress("UNCHECKED_CAST")
-                val result = nextItem as R
-                nextItem = null
-                return result
-            }
-        }
-    }
-}
+public fun <T, R : Any> Sequence<T>.mapNotNull(transform: (T) -> R?): Sequence<R> =
+    TransformingSequence<T, R?>(this, transform).nonNullFilteringSequence<R>()
 
 public fun <T> Sequence<T>.filter(predicate: (T) -> Boolean): Sequence<T> {
     return filterWithSendWhen(true, predicate)
@@ -441,7 +408,9 @@ public fun <T> Sequence<Iterable<T>>.flatten(): Sequence<T> {
     }
 }
 
-public fun <T : Any> Sequence<T?>.filterNotNull(): Sequence<T> {
+public fun <T : Any> Sequence<T?>.filterNotNull(): Sequence<T> = nonNullFilteringSequence<T>()
+
+private fun <T : Any> Sequence<T?>.nonNullFilteringSequence(): Sequence<T> {
     @Suppress("UNCHECKED_CAST")
     return filterWithSendWhen<T?>(false) { item -> item == null } as Sequence<T>
 }
