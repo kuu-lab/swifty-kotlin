@@ -31,6 +31,63 @@ private fun case_stdlib_kotlin_collections_Sequence_n() {
     println(emptyDestination)
 }
 
+
+private fun caseSequenceToMapEmptyFactory() {
+    for (values in listOf(
+        emptyList<Pair<Int, String?>>(),
+        listOf<Pair<Int, String?>>(1 to null),
+        listOf<Pair<Int, String?>>(1 to "first", 1 to "last"),
+        listOf<Pair<Int, String?>>(1 to null, 2 to "second", 1 to "last")
+    )) {
+        val trace = mutableListOf<String>()
+        val source = object : Sequence<Pair<Int, String?>> {
+            override fun iterator(): Iterator<Pair<Int, String?>> {
+                trace.add("iterator")
+                val cursor = values.iterator()
+                return object : Iterator<Pair<Int, String?>> {
+                    var index = 0
+                    override fun hasNext(): Boolean {
+                        trace.add("has:" + index)
+                        return cursor.hasNext()
+                    }
+
+                    override fun next(): Pair<Int, String?> {
+                        trace.add("next:" + index)
+                        index++
+                        return cursor.next()
+                    }
+                }
+            }
+        }
+        val result = source.toMap()
+        println(trace.joinToString())
+        println(result.entries.map { Pair(it.key, it.value) })
+        if (values.isEmpty()) {
+            println(result === emptyMap<Int, String?>())
+            try {
+                (result as MutableMap<Int, String?>)[9] = "unexpected"
+                println("mutated")
+            } catch (e: ClassCastException) {
+                println("ClassCastException")
+            } catch (e: UnsupportedOperationException) {
+                println("UnsupportedOperationException")
+            }
+            println(result)
+        }
+        println(values)
+    }
+    val trace = mutableListOf<String>()
+    val broken = object : Sequence<Pair<Int, String?>> {
+        override fun iterator(): Iterator<Pair<Int, String?>> {
+            trace.add("iterator")
+            throw IllegalStateException("source")
+        }
+    }
+    try { println(broken.toMap()) }
+    catch (e: IllegalStateException) { println(e.message) }
+    println(trace.joinToString())
+}
+
 private fun caseInfiniteGenerateSequenceTake() {
     val naturals = generateSequence(1) { it + 1 }
     val first5 = naturals.take(5).toList()
@@ -4315,6 +4372,8 @@ fun main() {
     caseSequenceBuilderPrimitives()
     println("[for_in_generic_object_expression_sequence_execution]")
     caseForInGenericObjectExpressionSequenceExecution()
+    println("[sequence_to_map_empty_factory]")
+    caseSequenceToMapEmptyFactory()
     println("[stdlib_kotlin_collections_Sequence_n]")
     case_stdlib_kotlin_collections_Sequence_n()
     println("[SequenceDistinct]")
