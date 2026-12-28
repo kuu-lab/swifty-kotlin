@@ -17,9 +17,7 @@ public class CharArrayReader : Reader {
     }
 
     public constructor(buffer: CharArray, offset: Int, length: Int) {
-        if (offset < 0 || length < 0 || offset > buffer.size - length) {
-            throw IndexOutOfBoundsException()
-        }
+        checkReaderWriterRange(offset, length, buffer)
         this.buffer = buffer
         this.start = offset
         this.length = length
@@ -35,9 +33,7 @@ public class CharArrayReader : Reader {
 
     public override fun read(buffer: CharArray, offset: Int, length: Int): Int {
         checkOpen()
-        if (offset < 0 || length < 0 || offset > buffer.size - length) {
-            throw IndexOutOfBoundsException()
-        }
+        checkReaderWriterRange(offset, length, buffer)
         if (length == 0) return 0
         val remaining = start + this.length - pos
         if (remaining <= 0) return -1
