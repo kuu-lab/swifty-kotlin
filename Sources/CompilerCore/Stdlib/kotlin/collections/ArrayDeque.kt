@@ -250,8 +250,8 @@ public class ArrayDeque<E> : AbstractMutableList<E> {
     @Suppress("UNCHECKED_CAST")
     public override fun <T> toArray(array: Array<T>): Array<T> {
         val currentSize = __kkArrayDequeSize(this)
-        val resultSize = if (array.size >= currentSize) array.size else currentSize
-        val result = if (array.size >= currentSize) {
+        val destinationSize = array.size
+        val result = if (destinationSize >= currentSize) {
             array
         } else {
             array.copyOf(currentSize) as Array<T>
@@ -262,7 +262,7 @@ public class ArrayDeque<E> : AbstractMutableList<E> {
             writable[index] = this[index]
             index += 1
         }
-        if (resultSize > currentSize) {
+        if (destinationSize > currentSize) {
             writable[currentSize] = null
         }
         return result
