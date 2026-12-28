@@ -206,43 +206,21 @@ extension WasmRuntimeHelpers {
         ctx: WasmModuleContext,
         objectLocal: Int
     ) {
-        let regIface = ctx.emittedHelperIndex(
-            for: "kk_object_register_itable_iface", argumentCount: 3
-        )
-        let regMethod = ctx.emittedHelperIndex(
-            for: "kk_object_register_itable_method", argumentCount: 4
-        )
-        func reg(_ fqName: String, slot: Int64) {
-            code.localGet(objectLocal)
-            code.i64Const(stableNominalTypeID(fqName))
-            code.i64Const(slot)
-            code.call(regIface)
-            code.op(WasmOpcode.drop)
-        }
-        func method(_ slot: Int64, _ methodSlot: Int64, _ helper: String, arity: Int) {
-            code.localGet(objectLocal)
-            code.i64Const(slot)
-            code.i64Const(methodSlot)
-            code.i64Const(Int64(ctx.module.tableSlot(
-                forFunction: ctx.emittedHelperIndex(for: helper, argumentCount: arity)
-            )))
-            code.call(regMethod)
-            code.op(WasmOpcode.drop)
-        }
-        reg("kotlin.collections.List", slot: 3)
-        method(3, 0, "__kk_list_get", arity: 2)
-        method(3, 3, "kk_list_iterator", arity: 1)
-        method(3, 4, "__kk_list_is_empty", arity: 1)
-        method(3, 5, "kk_list_iterator", arity: 1)
-        method(3, 6, "__kk_list_index_of", arity: 2)
-        method(3, 7, "__kk_list_last_index_of", arity: 2)
-        method(3, 9, "__kk_list_size", arity: 1)
-        reg("kotlin.collections.MutableList", slot: 4)
-        method(4, 1, "__kk_wasm_mutable_list_set_storage", arity: 3)
-        method(4, 2, "__kk_wasm_mutable_list_add_storage", arity: 2)
-        method(4, 3, "__kk_wasm_mutable_list_add_at_storage", arity: 3)
-        method(4, 6, "__kk_wasm_mutable_list_remove_at_storage", arity: 2)
-        method(4, 8, "__kk_wasm_mutable_list_clear_storage", arity: 1)
+        let registrar = WasmItableRegistrar(ctx: ctx, objectLocal: objectLocal)
+        registrar.registerInterface(&code, "kotlin.collections.List", slot: 3)
+        registrar.registerMethod(&code, 3, 0, "__kk_list_get", arity: 2)
+        registrar.registerMethod(&code, 3, 3, "kk_list_iterator", arity: 1)
+        registrar.registerMethod(&code, 3, 4, "__kk_list_is_empty", arity: 1)
+        registrar.registerMethod(&code, 3, 5, "kk_list_iterator", arity: 1)
+        registrar.registerMethod(&code, 3, 6, "__kk_list_index_of", arity: 2)
+        registrar.registerMethod(&code, 3, 7, "__kk_list_last_index_of", arity: 2)
+        registrar.registerMethod(&code, 3, 9, "__kk_list_size", arity: 1)
+        registrar.registerInterface(&code, "kotlin.collections.MutableList", slot: 4)
+        registrar.registerMethod(&code, 4, 1, "__kk_wasm_mutable_list_set_storage", arity: 3)
+        registrar.registerMethod(&code, 4, 2, "__kk_wasm_mutable_list_add_storage", arity: 2)
+        registrar.registerMethod(&code, 4, 3, "__kk_wasm_mutable_list_add_at_storage", arity: 3)
+        registrar.registerMethod(&code, 4, 6, "__kk_wasm_mutable_list_remove_at_storage", arity: 2)
+        registrar.registerMethod(&code, 4, 8, "__kk_wasm_mutable_list_clear_storage", arity: 1)
     }
 
     static func emitIterableItableRegistration(
