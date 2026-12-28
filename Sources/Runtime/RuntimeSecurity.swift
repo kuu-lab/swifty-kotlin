@@ -938,7 +938,6 @@ private func securitySignatureAlgorithm(_ raw: Int) -> SecKeyAlgorithm? {
     let normalized = name.uppercased().replacingOccurrences(of: "-", with: "")
         .replacingOccurrences(of: "_", with: "").replacingOccurrences(of: " ", with: "")
     switch normalized {
-    case "SHA1WITHRSA": return .rsaSignatureMessagePKCS1v15SHA1
     case "SHA256WITHRSA": return .rsaSignatureMessagePKCS1v15SHA256
     case "SHA384WITHRSA": return .rsaSignatureMessagePKCS1v15SHA384
     case "SHA512WITHRSA": return .rsaSignatureMessagePKCS1v15SHA512
@@ -967,7 +966,7 @@ public func __kk_security_rsa_generate_key_pair(
     _ publicOutputRaw: Int
 ) -> Int {
     #if canImport(Security)
-    guard keySize >= 512, keySize <= 16384, keySize % 64 == 0 else { return -1 }
+    guard keySize >= 2048, keySize <= 16384, keySize % 64 == 0 else { return -1 }
     let attributes: [String: Any] = [
         kSecAttrKeyType as String: kSecAttrKeyTypeRSA,
         kSecAttrKeySizeInBits as String: keySize,
