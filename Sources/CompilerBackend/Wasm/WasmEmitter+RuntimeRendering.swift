@@ -475,12 +475,13 @@ extension WasmRuntimeHelpers {
         ctx: WasmModuleContext,
         opening: String,
         separator: String,
+        firstTag: Int64,
         checkFirst: Bool
     ) {
         emitLiteralString(&code, ctx: ctx, opening)
         code.localGet(0)
         emitHelperCall(&code, ctx: ctx, "__kk_pair_first", 1)
-        code.i64Const(1)
+        code.i64Const(firstTag)
         emitHelperCall(&code, ctx: ctx, "kk_any_to_string", 2)
         if checkFirst {
             code.globalGet(ctx.thrownGlobal)
@@ -511,7 +512,7 @@ extension WasmRuntimeHelpers {
     static func emitPairToStringBody(
         _ code: inout WasmCode,
         ctx: WasmModuleContext) {
-        emitPairLikeToStringBody(&code, ctx: ctx, opening: "(", separator: ", ", checkFirst: true)
+        emitPairLikeToStringBody(&code, ctx: ctx, opening: "(", separator: ", ", firstTag: 1, checkFirst: true)
     }
 
     static func emitEntryToStringBody(
@@ -611,7 +612,7 @@ extension WasmRuntimeHelpers {
     static func emitIndexedValueToStringBody(
         _ code: inout WasmCode,
         ctx: WasmModuleContext) {
-        emitPairLikeToStringBody(&code, ctx: ctx, opening: "IndexedValue(index=", separator: ", value=", checkFirst: false)
+        emitPairLikeToStringBody(&code, ctx: ctx, opening: "IndexedValue(index=", separator: ", value=", firstTag: 14, checkFirst: false)
     }
 
     static func emitArrayIdentityToStringBody(

@@ -70,6 +70,25 @@ extension WasmCodegenTests {
             let has = call("kk_op_lt", [value, count], &body)
             body.append(.returnValue(has))
         }
+        let collisionParams = [KIRParameter(symbol: SymbolID(rawValue: 106), type: type),
+                               KIRParameter(symbol: SymbolID(rawValue: 107), type: type)]
+        let collisionCases: [(Int32, String, String, Bool)] = [
+            (28, "renderIndexed", "__kk_wasm_indexed_value_new", false),
+            (29, "renderPair", "__kk_pair_new", false),
+            (30, "renderIndexedDirect", "__kk_wasm_indexed_value_new", true),
+        ]
+        for (id, name, constructor, direct) in collisionCases {
+            let args = collisionParams.map { arena.appendExpr(.symbolRef($0.symbol)) }
+            var tupleBody: [KIRInstruction] = zip(args, collisionParams).map {
+                .constValue(result: $0.0, value: .symbolRef($0.1.symbol))
+            }
+            let tuple = call(constructor, args, &tupleBody)
+            let rendered = direct
+                ? call("__kk_wasm_indexed_value_to_string", [tuple], &tupleBody)
+                : call("kk_any_to_string", [tuple, int(1)], &tupleBody)
+            tupleBody.append(.returnValue(rendered))
+            function(id, name, collisionParams, tupleBody)
+        }
         callback(2, "next") { body in
             let currentStage = arena.appendExpr(.unit)
             let value = arena.appendExpr(.unit)
@@ -194,6 +213,24 @@ extension WasmCodegenTests {
         import fs from "node:fs";
         const module = await WebAssembly.compile(fs.readFileSync(process.argv[2]));
         const cases = [];
+        {
+            const e=(await WebAssembly.instantiate(module)).exports;
+            function readText(p) {
+                const view=new DataView(e.memory.buffer);
+                const data=Number(view.getBigInt64(Number(p),true));
+                const length=Number(view.getBigInt64(Number(p)+16,true));
+                return new TextDecoder().decode(new Uint8Array(e.memory.buffer,data,length));
+            }
+            const collision=e.renderPair(7n,8n);
+            assert.equal(readText(collision),"(7, 8)");
+            assert(collision>8n && collision<=2147483647n && (collision&7n)===0n);
+            for(const index of [collision,-2147483648n,-1n,0n,2147483647n]) {
+                const expected=`IndexedValue(index=${index}, value=(7, 8))`;
+                assert.equal(readText(e.renderIndexed(index,collision)),expected);
+                assert.equal(readText(e.renderIndexedDirect(index,collision)),expected);
+            }
+            assert.equal(readText(e.renderPair(collision,collision)),"((7, 8), (7, 8))");
+        }
         for (const size of [0, 3])
             for (const limit of [-2, -1, 0, 1, 2, 3, 4]) cases.push([0, limit, size, 0]);
         cases.push([6, 2, 3, 0], [0, 0, 3, 8]);
