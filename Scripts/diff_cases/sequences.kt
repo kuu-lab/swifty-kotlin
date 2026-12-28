@@ -2912,6 +2912,63 @@ private fun caseSequenceFilterNotRuntime() {
     println(values.filterNot { value -> value % 2 == 0 }.toList())
 }
 
+private fun caseZipSharedCursorContract() {
+    for (transformed in listOf(false, true)) {
+        val trace = mutableListOf<String>()
+        val left = ZipDirectProbe("L", 2, trace)
+        val right = ZipDirectProbe("R", 2, trace)
+        val selected = if (transformed) {
+            left.zip(right) { a, b -> trace.add("T"); Pair(a, b) }
+        } else left.zip(right)
+        println(trace.joinToString())
+        val first = selected.iterator()
+        val second = selected.iterator()
+        println(first.next())
+        println(first.hasNext())
+        println(second.next())
+        println(first.next())
+        println(second.next())
+        println(first.hasNext())
+        println(second.hasNext())
+        println(trace.joinToString())
+    }
+
+    val nullableLeft = sequenceOf<Int?>(null, 4)
+    val nullableRight = sequenceOf<Pair<Int, Int>?>(Pair(1, 2), null)
+    val nested = nullableLeft.zip(nullableRight).iterator()
+    println(nested.next())
+    println(nested.next())
+    val mapped = nullableLeft.zip(nullableRight) { a, b ->
+        if (a == null) null else Pair(a, b)
+    }.iterator()
+    println(mapped.next())
+    println(mapped.next())
+
+    for (transformed in listOf(false, true)) {
+        for (leftFails in listOf(false, true)) {
+            val trace = mutableListOf<String>()
+            val left = object : Sequence<Int> {
+                override fun iterator(): Iterator<Int> {
+                    trace.add("LI")
+                    if (leftFails) throw IllegalStateException("left acquire")
+                    return listOf(1).iterator()
+                }
+            }
+            val right = object : Sequence<Int> {
+                override fun iterator(): Iterator<Int> {
+                    trace.add("RI")
+                    throw IllegalStateException("right acquire")
+                }
+            }
+            val selected = if (transformed) left.zip(right) { a, b -> Pair(a, b) } else left.zip(right)
+            println(trace.joinToString())
+            try { selected.iterator() }
+            catch (e: IllegalStateException) { println(e.message) }
+            println(trace.joinToString())
+        }
+    }
+}
+
 private fun caseSequenceFilterIsInstanceToRuntime() {
     val values: Sequence<Any> = sequenceOf(1, "two", 3)
     val destination = mutableListOf<Int>(0)
@@ -3376,6 +3433,8 @@ fun main() {
     caseSequenceFilterNotRuntime()
     println("[SequenceFilterIsInstanceToRuntime]")
     caseSequenceFilterIsInstanceToRuntime()
+    println("[zip_shared_cursor_contract]")
+    caseZipSharedCursorContract()
     println("[SequenceFilterToRuntime]")
     caseSequenceFilterToRuntime()
     println("[SequenceFilterNotToRuntime]")

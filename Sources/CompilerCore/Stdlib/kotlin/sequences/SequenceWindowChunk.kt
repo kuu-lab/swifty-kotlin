@@ -369,22 +369,14 @@ public fun <T, R> Sequence<T>.windowed(
 }
 
 public fun <T, R> Sequence<T>.zip(other: Sequence<R>): Sequence<Pair<T, R>> {
-    val source = this
-    return object : Sequence<Pair<T, R>> {
-        override fun iterator(): Iterator<Pair<T, R>> = object : Iterator<Pair<T, R>> {
-            val left = source.iterator()
-            val right = other.iterator()
-
-            override fun hasNext(): Boolean = left.hasNext() && right.hasNext()
-
-            override fun next(): Pair<T, R> {
-                return Pair(left.next(), right.next())
-            }
-        }
-    }
+    return zipSequenceWithTransform<T, R, Pair<T, R>>(other) { a, b -> Pair(a, b) }
 }
 
 public fun <T, R, V> Sequence<T>.zip(other: Sequence<R>, transform: (T, R) -> V): Sequence<V> {
+    return zipSequenceWithTransform(other, transform)
+}
+
+private fun <T, R, V> Sequence<T>.zipSequenceWithTransform(other: Sequence<R>, transform: (T, R) -> V): Sequence<V> {
     val source = this
     return object : Sequence<V> {
         override fun iterator(): Iterator<V> = object : Iterator<V> {
