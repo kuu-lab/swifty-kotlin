@@ -955,6 +955,24 @@ extension ExprTypeChecker {
         sema: SemaModule
     ) -> Set<SymbolID> {
         var capturedSymbols: Set<SymbolID> = []
+        func captureBody(_ body: FunctionBody) {
+            capturedSymbols.formUnion(driver.captureAnalyzer.collectCapturedOuterSymbols(
+                inBody: body,
+                ast: ast,
+                sema: sema,
+                outerSymbols: captureOuterSymbols,
+                skipNestedClosures: false
+            ))
+        }
+        func captureExpr(_ expr: ExprID) {
+            capturedSymbols.formUnion(driver.captureAnalyzer.collectCapturedOuterSymbols(
+                in: expr,
+                ast: ast,
+                sema: sema,
+                outerSymbols: captureOuterSymbols,
+                skipNestedClosures: false
+            ))
+        }
         for propertyDeclID in memberProperties {
             guard let decl = ast.arena.decl(propertyDeclID),
                   case let .propertyDecl(propertyDecl) = decl
@@ -965,13 +983,7 @@ extension ExprTypeChecker {
                 guard let accessorBody, accessorBody != .unit else {
                     continue
                 }
-                capturedSymbols.formUnion(driver.captureAnalyzer.collectCapturedOuterSymbols(
-                    inBody: accessorBody,
-                    ast: ast,
-                    sema: sema,
-                    outerSymbols: captureOuterSymbols,
-                    skipNestedClosures: false
-                ))
+                captureBody(accessorBody)
             }
             if includePropertyInitializers {
                 let initializerRoots = [
@@ -979,37 +991,19 @@ extension ExprTypeChecker {
                     propertyDecl.delegateExpression,
                 ].compactMap { $0 }
                 for initializer in initializerRoots {
-                    capturedSymbols.formUnion(driver.captureAnalyzer.collectCapturedOuterSymbols(
-                        in: initializer,
-                        ast: ast,
-                        sema: sema,
-                        outerSymbols: captureOuterSymbols,
-                        // These roots lower inside `<init>`, so an outer local
-                        // referenced only from a nested lambda/init-block body
-                        // still needs a capture field for the lambda to load
-                        // (KUU-2944: `{ x + y }` on `val x by Delegate()`).
-                        skipNestedClosures: false
-                    ))
+                    // These roots lower inside `<init>`, so an outer local
+                    // referenced only from a nested lambda/init-block body
+                    // still needs a capture field for the lambda to load
+                    // (KUU-2944: `{ x + y }` on `val x by Delegate()`).
+                    captureExpr(initializer)
                 }
             }
         }
         for body in extraBodies {
-            capturedSymbols.formUnion(driver.captureAnalyzer.collectCapturedOuterSymbols(
-                inBody: body,
-                ast: ast,
-                sema: sema,
-                outerSymbols: captureOuterSymbols,
-                skipNestedClosures: false
-            ))
+            captureBody(body)
         }
         for exprID in extraExprRoots {
-            capturedSymbols.formUnion(driver.captureAnalyzer.collectCapturedOuterSymbols(
-                in: exprID,
-                ast: ast,
-                sema: sema,
-                outerSymbols: captureOuterSymbols,
-                skipNestedClosures: false
-            ))
+            captureExpr(exprID)
         }
         return capturedSymbols
     }
@@ -1106,6 +1100,11 @@ extension ExprTypeChecker {
         var fieldOffsets = inheritedLayout?.fieldOffsets ?? [:]
         let objectHeaderWords = inheritedLayout?.objectHeaderWords ?? 2
         var nextFieldOffset = (fieldOffsets.values.max() ?? (objectHeaderWords - 1)) + 1
+        func assignFieldOffsetIfAbsent(_ symbol: SymbolID) {
+            guard fieldOffsets[symbol] == nil else { return }
+            fieldOffsets[symbol] = nextFieldOffset
+            nextFieldOffset += 1
+        }
         for propertyDeclID in memberPropertyDecls {
             guard let propertySymbol = propertySymbolsByDecl[propertyDeclID] else {
                 continue
@@ -1113,25 +1112,16 @@ extension ExprTypeChecker {
             let storageSymbol = sema.symbols.delegateStorageSymbol(for: propertySymbol)
                 ?? sema.symbols.backingFieldSymbol(for: propertySymbol)
                 ?? propertySymbol
-            guard fieldOffsets[storageSymbol] == nil else {
-                continue
-            }
-            fieldOffsets[storageSymbol] = nextFieldOffset
-            nextFieldOffset += 1
+            assignFieldOffsetIfAbsent(storageSymbol)
         }
         let delegationFields = sema.symbols.delegatedInterfaces(forClass: ownerSymbol).compactMap {
             sema.symbols.classDelegationField(forClass: ownerSymbol, interface: $0)
         }
-        for fieldSymbol in delegationFields where fieldOffsets[fieldSymbol] == nil {
-            fieldOffsets[fieldSymbol] = nextFieldOffset
-            nextFieldOffset += 1
+        for fieldSymbol in delegationFields {
+            assignFieldOffsetIfAbsent(fieldSymbol)
         }
         for capturedSymbol in capturedSymbols.sorted(by: { $0.rawValue < $1.rawValue }) {
-            guard fieldOffsets[capturedSymbol] == nil else {
-                continue
-            }
-            fieldOffsets[capturedSymbol] = nextFieldOffset
-            nextFieldOffset += 1
+            assignFieldOffsetIfAbsent(capturedSymbol)
         }
 
         let inheritedFieldCount = inheritedLayout?.instanceFieldCount ?? 0
