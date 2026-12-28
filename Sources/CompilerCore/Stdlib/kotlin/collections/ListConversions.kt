@@ -1,9 +1,6 @@
 package kotlin.collections
 
-public fun <T> List<T>?.orEmpty(): List<T> {
-    if (this == null) return emptyList<T>()
-    return this!!
-}
+public fun <T> List<T>?.orEmpty(): List<T> = this ?: emptyList<T>()
 
 public fun <T> List<T>.toSet(): Set<T> {
     val count = size
