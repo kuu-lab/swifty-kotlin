@@ -749,62 +749,38 @@ extension KIRLoweringDriver {
         return nullList
     }
 
+    private func serialPrimitiveName(for type: TypeID, sema: SemaModule) -> String? {
+        let nonNull = sema.types.makeNonNullable(type)
+        if nonNull == sema.types.stringType { return "String" }
+        switch sema.types.kind(of: nonNull) {
+        case .primitive(.boolean, _): return "Boolean"
+        case .primitive(.byte, _): return "Byte"
+        case .primitive(.char, _): return "Char"
+        case .primitive(.short, _): return "Short"
+        case .primitive(.int, _): return "Int"
+        case .primitive(.long, _): return "Long"
+        case .primitive(.float, _): return "Float"
+        case .primitive(.double, _): return "Double"
+        default: return nil
+        }
+    }
+
     private func resolvePrimitiveKindObject(
         for type: TypeID,
         sema: SemaModule,
         interner: StringInterner
     ) -> SymbolID? {
-        let nonNull = sema.types.makeNonNullable(type)
-        let kindName: String
-        if nonNull == sema.types.stringType {
-            kindName = "STRING"
-        } else {
-            switch sema.types.kind(of: nonNull) {
-            case .primitive(.boolean, _): kindName = "BOOLEAN"
-            case .primitive(.byte, _): kindName = "BYTE"
-            case .primitive(.char, _): kindName = "CHAR"
-            case .primitive(.short, _): kindName = "SHORT"
-            case .primitive(.int, _): kindName = "INT"
-            case .primitive(.long, _): kindName = "LONG"
-            case .primitive(.float, _): kindName = "FLOAT"
-            case .primitive(.double, _): kindName = "DOUBLE"
-            default: kindName = "STRING"
-            }
-        }
+        let kindName = (serialPrimitiveName(for: type, sema: sema) ?? "String").uppercased()
         return sema.symbols.lookup(
             fqName: ["kotlinx", "serialization", "descriptors", "PrimitiveKind", kindName].map { interner.intern($0) }
         )
     }
 
     private func compositeEncodeMethodName(for type: TypeID, sema: SemaModule) -> String? {
-        let nonNull = sema.types.makeNonNullable(type)
-        if nonNull == sema.types.stringType { return "encodeStringElement" }
-        switch sema.types.kind(of: nonNull) {
-        case .primitive(.boolean, _): return "encodeBooleanElement"
-        case .primitive(.byte, _): return "encodeByteElement"
-        case .primitive(.char, _): return "encodeCharElement"
-        case .primitive(.short, _): return "encodeShortElement"
-        case .primitive(.int, _): return "encodeIntElement"
-        case .primitive(.long, _): return "encodeLongElement"
-        case .primitive(.float, _): return "encodeFloatElement"
-        case .primitive(.double, _): return "encodeDoubleElement"
-        default: return nil
-        }
+        serialPrimitiveName(for: type, sema: sema).map { "encode\($0)Element" }
     }
 
     private func compositeDecodeMethodName(for type: TypeID, sema: SemaModule) -> String? {
-        let nonNull = sema.types.makeNonNullable(type)
-        if nonNull == sema.types.stringType { return "decodeStringElement" }
-        switch sema.types.kind(of: nonNull) {
-        case .primitive(.boolean, _): return "decodeBooleanElement"
-        case .primitive(.byte, _): return "decodeByteElement"
-        case .primitive(.char, _): return "decodeCharElement"
-        case .primitive(.short, _): return "decodeShortElement"
-        case .primitive(.int, _): return "decodeIntElement"
-        case .primitive(.long, _): return "decodeLongElement"
-        case .primitive(.float, _): return "decodeFloatElement"
-        case .primitive(.double, _): return "decodeDoubleElement"
-        default: return nil
-        }
+        serialPrimitiveName(for: type, sema: sema).map { "decode\($0)Element" }
     }
 }
