@@ -6322,6 +6322,45 @@ private fun case_set_hof_empty_edge_cases() {
             }
         }
     }
+
+    fun escapeQuantifier(source: Set<String?>, mode: Int, seen: MutableList<String?>): String {
+        when (mode) {
+            0 -> source.any { value ->
+                seen.add(value)
+                if (value == null) return "set-any-nonlocal"
+                false
+            }
+            1 -> source.all { value ->
+                seen.add(value)
+                if (value == null) return "set-all-nonlocal"
+                true
+            }
+            2 -> source.none { value ->
+                seen.add(value)
+                if (value == null) return "set-none-nonlocal"
+                false
+            }
+            else -> source.count { value ->
+                seen.add(value)
+                if (value == null) return "set-count-nonlocal"
+                true
+            }
+        }
+        return "completed"
+    }
+    val nonemptyInlineSet: Set<String?> = linkedSetOf("first", null, "tail")
+    val emptyInlineSet: Set<String?> = object : Set<String?> by emptySet<String?>() {
+        override fun isEmpty(): Boolean = true
+        override fun iterator(): Iterator<String?> = error("empty inline iterator")
+    }
+    for (mode in 0..3) {
+        val seen = mutableListOf<String?>()
+        println(escapeQuantifier(nonemptyInlineSet, mode, seen))
+        println(seen)
+        seen.clear()
+        println(escapeQuantifier(emptyInlineSet, mode, seen))
+        println(seen)
+    }
 }
 
 private fun case_set_hof_single_edge_cases() {
