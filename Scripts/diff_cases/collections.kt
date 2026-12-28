@@ -6326,6 +6326,60 @@ private fun caseDeclaredMapPlus() {
     println(absent?.plus(pair = 7 to null))
     println(lexicalMapPlusControl(raw))
     println(listOf(2, 7) + 11)
+
+    for (count in listOf(0, 1)) {
+        for (failure in listOf("", "S2", "E", "I", "H", "N")) {
+            val backing = linkedMapOf<Int, String?>()
+            if (count == 1) backing[7] = null
+            val trace = mutableListOf<String>()
+            var reads = 0
+            val input: Map<out Number, String?> = object : Map<Int, String?> by backing {
+                override val size: Int
+                    get() {
+                        reads++
+                        trace.add("S$reads")
+                        if (failure == "S2" && reads == 2) error("S2")
+                        return backing.size
+                    }
+                override val entries: Set<Map.Entry<Int, String?>>
+                    get() {
+                        trace.add("E")
+                        if (failure == "E") error("E")
+                        return object : Set<Map.Entry<Int, String?>> by backing.entries {
+                            override fun iterator(): Iterator<Map.Entry<Int, String?>> {
+                                trace.add("I")
+                                if (failure == "I") error("I")
+                                val iterator = backing.entries.iterator()
+                                return object : Iterator<Map.Entry<Int, String?>> {
+                                    override fun hasNext(): Boolean {
+                                        trace.add("H")
+                                        if (failure == "H") error("H")
+                                        return iterator.hasNext()
+                                    }
+                                    override fun next(): Map.Entry<Int, String?> {
+                                        trace.add("N")
+                                        if (failure == "N") error("N")
+                                        return iterator.next()
+                                    }
+                                }
+                            }
+                        }
+                    }
+            }
+            try {
+                val copy: Map<Number, String?> = input.toMap()
+                backing[7] = "changed"
+                println(copy)
+            } catch (e: IllegalStateException) {
+                println(e.message)
+            }
+            println("map-tomap:$count:$failure:$trace")
+        }
+    }
+    val large = linkedMapOf<Int, String?>(7 to null, 2 to "two")
+    val largeCopy = large.toMap()
+    large[7] = "changed"
+    println(largeCopy)
 }
 
 private fun lexicalMapToListControl(source: Map<Int, String?>): String {
