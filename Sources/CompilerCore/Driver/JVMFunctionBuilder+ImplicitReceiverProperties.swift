@@ -80,18 +80,14 @@ extension JVMFunctionBuilder {
                 ?? bindings.implicitExtensionReceiver(for: id).flatMap { sema.symbols.propertyType(for: $0) }
             let mapSymbol = sema.symbols.lookup(fqName: ["kotlin", "collections", "Map"].map(context.interner.intern))
             let collectionSymbol = sema.symbols.lookup(fqName: ["kotlin", "collections", "Collection"].map(context.interner.intern))
-            isMap = receiver.type.referenceName == "java/util/Map" || (receiverType.flatMap { type in
-                mapSymbol.map { target in
-                    sema.types.isSubtype(type, sema.types.make(.classType(ClassType(classSymbol: target))))
-                }
-            } ?? false)
+            func conforms(to target: SymbolID?) -> Bool {
+                guard let receiverType, let target else { return false }
+                return sema.types.isSubtype(receiverType, sema.types.make(.classType(ClassType(classSymbol: target))))
+            }
+            isMap = receiver.type.referenceName == "java/util/Map" || conforms(to: mapSymbol)
             isCollection = receiver.type.referenceName.map {
                 JVMClasspathIndex.collectionNames.values.contains($0) && $0 != "java/util/Map"
-            } == true || (receiverType.flatMap { type in
-                collectionSymbol.map { target in
-                    sema.types.isSubtype(type, sema.types.make(.classType(ClassType(classSymbol: target))))
-                }
-            } ?? false)
+            } == true || conforms(to: collectionSymbol)
         }
 
         let action = LeanJVMImplicitReceiverProperty.action(
@@ -112,16 +108,10 @@ extension JVMFunctionBuilder {
             return try textLength(receiver)
         case .characterCode:
             return try convert(receiver, to: .int)
-        case .mapSize:
+        case .mapSize, .collectionSize:
+            let owner = if case .mapSize = action { "java/util/Map" } else { "java/util/Collection" }
             return try jdkCall(
-                "java/util/Map", "size", [], .int,
-                receiver: receiver,
-                interface: true,
-                resolved: program.expressionType(id)
-            )
-        case .collectionSize:
-            return try jdkCall(
-                "java/util/Collection", "size", [], .int,
+                owner, "size", [], .int,
                 receiver: receiver,
                 interface: true,
                 resolved: program.expressionType(id)
