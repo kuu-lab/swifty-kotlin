@@ -416,13 +416,7 @@ extension CallTypeChecker {
                     ctx: ctx.sema
                 )
                 if resolvedOuter.chosenCallee == nil {
-                    var seenExtensionReceivers = Set<TypeID>()
-                    for receiverType in outerMemberExtensionCandidates.map(\.receiverType)
-                    where seenExtensionReceivers.insert(receiverType).inserted
-                    {
-                        let receiverCandidates = outerMemberExtensionCandidates
-                            .filter { $0.receiverType == receiverType }
-                            .map(\.symbol)
+                    for (receiverType, receiverCandidates) in Self.groupOuterExtensionCandidates(outerMemberExtensionCandidates) {
                         let resolvedExtension = ctx.resolver.resolveCall(
                             candidates: receiverCandidates,
                             call: CallExpr(
@@ -521,6 +515,24 @@ extension CallTypeChecker {
             ) { return fallbackType }
         }
         return nil
+    }
+
+    /// Group immutable candidate rows in first-receiver encounter order.
+    /// Retain every symbol occurrence, including duplicates within a group.
+    static func groupOuterExtensionCandidates(
+        _ candidates: [(symbol: SymbolID, receiverType: TypeID)]
+    ) -> [(receiverType: TypeID, symbols: [SymbolID])] {
+        var indices: [TypeID: Int] = [:]
+        var groups: [(receiverType: TypeID, symbols: [SymbolID])] = []
+        for candidate in candidates {
+            if let index = indices[candidate.receiverType] {
+                groups[index].symbols.append(candidate.symbol)
+            } else {
+                indices[candidate.receiverType] = groups.count
+                groups.append((candidate.receiverType, [candidate.symbol]))
+            }
+        }
+        return groups
     }
 
     private func implicitReceiverFallbackResolutionIsInapplicable(
