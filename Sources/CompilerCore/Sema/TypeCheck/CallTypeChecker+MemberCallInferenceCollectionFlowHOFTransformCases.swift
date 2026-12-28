@@ -24,6 +24,26 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 didReturnNil = true
                 return nil
             }
+            // Collection<T> inherits the zero-argument Iterable numeric aggregates.
+            // Nonempty calls need ordinary applicability, including lexical overloads.
+            if (calleeName == knownNames.sum || calleeName == knownNames.average),
+               !args.isEmpty, isCollectionReceiver, !isListReceiver, !isSetReceiver,
+               !isSequenceReceiver, !isMapReceiver, !isArrayReceiver, !isRangeReceiver,
+               let (receiver, owner) = resolveClassTypeSymbol(receiverType, sema: sema),
+               receiver.args.count == 1, owner.fqName == knownNames.kotlinCollectionsCollectionFQName,
+               sema.symbols.lookupAll(fqName: knownNames.kotlinCollectionsPackage + [calleeName]).contains(where: { candidate in
+                   guard sema.symbols.isSourceBackedSymbol(candidate),
+                         !sema.symbols.isSyntheticStubSymbol(candidate),
+                         let signature = sema.symbols.functionSignature(for: candidate),
+                         signature.parameterTypes.isEmpty,
+                         let declaredReceiver = signature.receiverType
+                   else { return false }
+                   return resolveClassTypeSymbol(declaredReceiver, sema: sema)?.symbol.fqName == knownNames.kotlinCollectionsIterableFQName
+               })
+            {
+                didReturnNil = true
+                return nil
+            }
             if args.isEmpty {
                 // A known nonnumeric List element type cannot use the legacy
                 // numeric result assumption. Let actual declarations reject
