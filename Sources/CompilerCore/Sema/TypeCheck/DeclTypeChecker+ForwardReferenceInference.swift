@@ -2384,9 +2384,9 @@ extension DeclTypeChecker {
             if lhsType == types.stringType {
                 return isSafePrecheckValueType(rhsType, in: ctx) ? types.stringType : nil
             }
-            return safePrecheckNumericBinaryType(op, lhs: lhsType, rhs: rhsType, in: ctx)
+            return safePrecheckNumericBinaryType(lhs: lhsType, rhs: rhsType, in: ctx)
         case .subtract, .multiply, .divide, .modulo:
-            return safePrecheckNumericBinaryType(op, lhs: lhsType, rhs: rhsType, in: ctx)
+            return safePrecheckNumericBinaryType(lhs: lhsType, rhs: rhsType, in: ctx)
         case .elvis:
             let result = types.lub([
                 types.definitelyNonNullForm(of: lhsType),
@@ -2493,7 +2493,6 @@ extension DeclTypeChecker {
     }
 
     private func safePrecheckNumericBinaryType(
-        _ op: BinaryOp,
         lhs: TypeID,
         rhs: TypeID,
         in ctx: TypeInferenceContext
@@ -2508,26 +2507,21 @@ extension DeclTypeChecker {
             return nil
         }
 
-        switch op {
-        case .add, .subtract, .multiply, .divide, .modulo:
-            if lhs == types.doubleType || rhs == types.doubleType {
-                return types.doubleType
-            }
-            if lhs == types.floatType || rhs == types.floatType {
-                return types.floatType
-            }
-            if lhs == types.longType || rhs == types.longType {
-                return types.longType
-            }
-            if lhs == types.ulongType || rhs == types.ulongType {
-                return types.ulongType
-            }
-            if unsignedTypes.contains(lhs) || unsignedTypes.contains(rhs) {
-                return types.uintType
-            }
-            return types.intType
-        default:
-            return nil
+        if lhs == types.doubleType || rhs == types.doubleType {
+            return types.doubleType
         }
+        if lhs == types.floatType || rhs == types.floatType {
+            return types.floatType
+        }
+        if lhs == types.longType || rhs == types.longType {
+            return types.longType
+        }
+        if lhs == types.ulongType || rhs == types.ulongType {
+            return types.ulongType
+        }
+        if unsignedTypes.contains(lhs) || unsignedTypes.contains(rhs) {
+            return types.uintType
+        }
+        return types.intType
     }
 }
