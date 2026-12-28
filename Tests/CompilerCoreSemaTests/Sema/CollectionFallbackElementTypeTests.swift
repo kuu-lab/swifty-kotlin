@@ -136,6 +136,42 @@ struct CollectionFallbackElementTypeTests {
         #expect(fixture.element(progression) == types.intType)
     }
 
+    @Test
+    func sequenceChunkedTransformFallbackRetainsBoundResultAndUnknownResult() {
+        let fixture = makeTypeCheckFixture()
+        let ctx = fixture.makeInferenceContext()
+        let types = fixture.types
+        let fqName = ["kotlin", "sequences", "Sequence"].map(fixture.interner.intern)
+        let sequence = fixture.symbols.define(
+            kind: .interface, name: fqName[2], fqName: fqName,
+            declSite: nil, visibility: .public
+        )
+        let range = makeRange()
+        let size = fixture.astArena.appendExpr(.intLiteral(2, range))
+        let transform = fixture.astArena.appendExpr(.nameRef(fixture.interner.intern("transform"), range))
+        let args = [CallArgument(expr: size), CallArgument(expr: transform)]
+        func result() -> TypeID {
+            fixture.driver.callChecker.collectionFallbackResultType(
+                memberName: fixture.interner.intern("chunked"),
+                receiverElementType: types.intType,
+                isMapReceiver: false, isListReceiver: false, isSetReceiver: false,
+                isSequenceReceiver: true, args: args, ctx: ctx,
+                sema: fixture.sema, interner: fixture.interner
+            )
+        }
+        func sequenceOf(_ element: TypeID) -> TypeID {
+            types.make(.classType(ClassType(classSymbol: sequence, args: [.out(element)])))
+        }
+
+        #expect(result() == sequenceOf(types.anyType))
+        fixture.bindings.bindExprType(transform, type: types.make(.functionType(FunctionType(
+            params: [types.anyType], returnType: types.stringType
+        ))))
+        #expect(result() == sequenceOf(types.stringType))
+        fixture.bindings.bindExprType(transform, type: types.intType)
+        #expect(result() == sequenceOf(types.anyType))
+    }
+
     private struct Fixture {
         let sema: SemaModule
         let interner: StringInterner

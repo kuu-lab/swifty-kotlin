@@ -412,26 +412,6 @@ extension CallTypeChecker {
             )
         }
 
-        if isSequenceReceiver,
-           memberName == knownNames.chunked,
-           args.count == 2
-        {
-            let transformExpr = args[1].expr
-            let transformType = sema.bindings.exprTypes[transformExpr] ?? sema.types.anyType
-            let transformedElementType: TypeID
-            if case let .functionType(fnType) = sema.types.kind(of: sema.types.makeNonNullable(transformType)) {
-                transformedElementType = fnType.returnType
-            } else {
-                transformedElementType = sema.types.anyType
-            }
-            return makeSyntheticSequenceType(
-                symbols: sema.symbols,
-                types: sema.types,
-                interner: interner,
-                elementType: transformedElementType
-            )
-        }
-
         if memberName == knownNames.asSequence {
             return makeSyntheticSequenceType(
                 symbols: sema.symbols,
