@@ -949,16 +949,8 @@ public fun CharSequence.maxWithOrNull(comparator: Comparator<in Char>): Char? {
 @SinceKotlin("1.7")
 @kotlin.jvm.JvmName("minOrThrow")
 @Suppress("CONFLICTING_OVERLOADS")
-public fun CharSequence.min(): Char {
-    if (this.length == 0) throw NoSuchElementException()
-    var min = this[0]
-    val lastIndex = this.length - 1
-    for (i in 1..lastIndex) {
-        val value = this[i]
-        if (min > value) min = value
-    }
-    return min
-}
+public fun CharSequence.min(): Char =
+    minOrNull() ?: throw NoSuchElementException()
 
 @SinceKotlin("1.7")
 @kotlin.jvm.JvmName("minByOrThrow")
@@ -1147,16 +1139,8 @@ public fun CharSequence.minOrNull(): Char? {
 @SinceKotlin("1.7")
 @kotlin.jvm.JvmName("minWithOrThrow")
 @Suppress("CONFLICTING_OVERLOADS")
-public fun CharSequence.minWith(comparator: Comparator<in Char>): Char {
-    if (this.length == 0) throw NoSuchElementException()
-    var min = this[0]
-    val lastIndex = this.length - 1
-    for (i in 1..lastIndex) {
-        val value = this[i]
-        if (comparator.compare(min, value) > 0) min = value
-    }
-    return min
-}
+public fun CharSequence.minWith(comparator: Comparator<in Char>): Char =
+    minWithOrNull(comparator) ?: throw NoSuchElementException()
 
 @SinceKotlin("1.4")
 public fun CharSequence.minWithOrNull(comparator: Comparator<in Char>): Char? {
