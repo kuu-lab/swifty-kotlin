@@ -377,8 +377,7 @@ extension KIRLoweringDriver {
             into: &body.instructions
         )
         for ordinal in 0 ..< entryCount {
-            let ordinalExpr = arena.appendExpr(.intLiteral(Int64(ordinal)), type: intType)
-            body.append(.constValue(result: ordinalExpr, value: .intLiteral(Int64(ordinal))))
+            let ordinalExpr = emitConstant(.intLiteral(Int64(ordinal)), type: intType, arena: arena, into: &body)
             let matchLabel = ctx.makeLoopLabel()
             let nextLabel = ctx.makeLoopLabel()
             body.append(.jumpIfEqual(lhs: unboxedOrdinal, rhs: ordinalExpr, target: matchLabel))
@@ -503,8 +502,7 @@ extension KIRLoweringDriver {
                     return lowerExpr(defaultExpr, shared: shared, emit: &body)
                 }
                 let defaultValue = delegationDefaultValue(for: property.type, sema: sema)
-                let valueExpr = arena.appendExpr(defaultValue, type: property.type)
-                body.append(.constValue(result: valueExpr, value: defaultValue))
+                let valueExpr = emitConstant(defaultValue, type: property.type, arena: arena, into: &body)
                 return valueExpr
             }
         }
@@ -598,8 +596,7 @@ extension KIRLoweringDriver {
             )))
             for (ordinal, entry) in classDecl.enumEntries.enumerated() {
                 let entrySymbol = entrySymbols[ordinal]
-                let thisExpr = arena.appendExpr(.symbolRef(entrySymbol), type: enumType)
-                body.append(.constValue(result: thisExpr, value: .symbolRef(entrySymbol)))
+                let thisExpr = emitConstant(.symbolRef(entrySymbol), type: enumType, arena: arena, into: &body)
                 ctx.setImplicitReceiver(symbol: entrySymbol, exprID: thisExpr)
 
                 ctx.enumEntryStorageSlots = Dictionary(
@@ -814,8 +811,7 @@ extension KIRLoweringDriver {
                     let enumType = sema.types.make(.classType(ClassType(
                         classSymbol: ownerSymbol, args: [], nullability: .nonNull
                     )))
-                    let entryValue = arena.appendExpr(.symbolRef(entrySymbols[ordinal]), type: enumType)
-                    body.append(.constValue(result: entryValue, value: .symbolRef(entrySymbols[ordinal])))
+                    let entryValue = emitConstant(.symbolRef(entrySymbols[ordinal]), type: enumType, arena: arena, into: &body)
                     let result = arena.appendTemporary(type: property.type)
                     body.append(.call(symbol: getterSymbol, callee: getterName, arguments: [entryValue], result: result, canThrow: true))
                     return result
@@ -942,8 +938,7 @@ extension KIRLoweringDriver {
                 at: index, signature: signature, sema: sema, interner: interner
             )
             let value = delegationDefaultValue(for: type, sema: sema)
-            let valueExpr = arena.appendExpr(value, type: type)
-            body.append(.constValue(result: valueExpr, value: value))
+            let valueExpr = emitConstant(value, type: type, arena: arena, into: &body)
             argumentValues.append(valueExpr)
         }
 

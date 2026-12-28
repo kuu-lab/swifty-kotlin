@@ -385,37 +385,36 @@ extension CallLowerer {
                 name: calleeName
             )
         }()
-        if isFlowReceiver, !hasBundledFlowDeclaration {
-            if callee == "transform", args.count == 1,
-               !(sema.bindings.callBindings[exprID].map { binding in
-                   sema.symbols.isSourceBackedSymbol(binding.chosenCallee)
-                       && !sema.symbols.isSyntheticStubSymbol(binding.chosenCallee)
-               } ?? false)
-            {
-                let boundType = sema.bindings.exprTypes[exprID] ?? sema.types.anyType
-                let result = arena.appendTemporary(type: boundType
-                )
-                let loweredReceiver = driver.lowerExpr(
-                    receiverExpr,
-                    shared: shared,
-                    emit: &instructions
-                )
-                let loweredLambda = driver.lowerExpr(
-                    args[0].expr,
-                    shared: shared,
-                    emit: &instructions
-                )
-                let transformTag: Int64 = 11
-                let tagExpr = arena.appendExpr(.intLiteral(transformTag), type: sema.types.intType)
-                instructions.append(.constValue(result: tagExpr, value: .intLiteral(transformTag)))
-                instructions.append(.call(
-                    callee: interner.intern("kk_flow_emit"),
-                    arguments: [loweredReceiver, loweredLambda, tagExpr],
-                    result: result,
-                    canThrow: false
-                ))
-                return result
-            }
+        if isFlowReceiver, !hasBundledFlowDeclaration,
+           callee == "transform", args.count == 1,
+           !(sema.bindings.callBindings[exprID].map { binding in
+               sema.symbols.isSourceBackedSymbol(binding.chosenCallee)
+                   && !sema.symbols.isSyntheticStubSymbol(binding.chosenCallee)
+           } ?? false)
+        {
+            let boundType = sema.bindings.exprTypes[exprID] ?? sema.types.anyType
+            let result = arena.appendTemporary(type: boundType
+            )
+            let loweredReceiver = driver.lowerExpr(
+                receiverExpr,
+                shared: shared,
+                emit: &instructions
+            )
+            let loweredLambda = driver.lowerExpr(
+                args[0].expr,
+                shared: shared,
+                emit: &instructions
+            )
+            let transformTag: Int64 = 11
+            let tagExpr = arena.appendExpr(.intLiteral(transformTag), type: sema.types.intType)
+            instructions.append(.constValue(result: tagExpr, value: .intLiteral(transformTag)))
+            instructions.append(.call(
+                callee: interner.intern("kk_flow_emit"),
+                arguments: [loweredReceiver, loweredLambda, tagExpr],
+                result: result,
+                canThrow: false
+            ))
+            return result
         }
 
         if callee == "cancel",
@@ -430,21 +429,9 @@ extension CallLowerer {
             let resultType = sema.bindings.exprTypes[exprID] ?? sema.types.unitType
             let result = arena.appendTemporary(type: resultType
             )
-            let loweredArgs: [KIRExprID]
-            switch args.count {
-            case 0:
-                loweredArgs = []
-            case 1:
-                loweredArgs = [
-                    driver.lowerExpr(
-                        args[0].expr,
-                        shared: shared,
-                        emit: &instructions
-                    ),
-                ]
-            default:
-                loweredArgs = []
-            }
+            let loweredArgs: [KIRExprID] = args.count == 1
+                ? [driver.lowerExpr(args[0].expr, shared: shared, emit: &instructions)]
+                : []
             let runtimeCallee = interner.intern(args.isEmpty ? "kk_context_cancel_no_cause" : "kk_context_cancel")
             instructions.append(.call(callee: runtimeCallee, arguments: [receiverID] + loweredArgs, result: result, canThrow: false))
             return result

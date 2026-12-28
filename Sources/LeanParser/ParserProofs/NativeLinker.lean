@@ -710,19 +710,20 @@ private def asciiBytes (s : String) : NMBytes :=
 private def decimalBytes (n : Nat) : NMBytes :=
   asciiBytes (Nat.repr n)
 
-private def nmJoinGo (separator : UInt8) (parts : List NMBytes) (out : Array UInt8) : Array UInt8 :=
+private def nmAppendComponent (component : NMComponent) (out : Array UInt8) : Array UInt8 :=
+  let out := (decimalBytes component.characterCount).foldl Array.push out
+  component.bytes.foldl Array.push out
+
+private def nmJoinGo (separator : UInt8) (parts : List NMComponent) (out : Array UInt8) : Array UInt8 :=
   match parts with
   | [] => out
-  | [part] => part.foldl Array.push out
+  | [part] => nmAppendComponent part out
   | part :: rest =>
-    let out := part.foldl Array.push out
+    let out := nmAppendComponent part out
     nmJoinGo separator rest (out.push separator)
 
-private def nmJoin (separator : UInt8) (parts : List NMBytes) : NMBytes :=
+private def nmJoin (separator : UInt8) (parts : List NMComponent) : NMBytes :=
   (nmJoinGo separator parts #[]).toList
-
-private def nmEncodeComponent (component : NMComponent) : NMBytes :=
-  decimalBytes component.characterCount ++ component.bytes
 
 private def nmKindBytes (symbolKind declKind : Nat) : NMBytes :=
   let declCode := nativeNameManglingDeclCode declKind
@@ -731,7 +732,7 @@ private def nmKindBytes (symbolKind declKind : Nat) : NMBytes :=
 
 def nmBase (input : NMInput) : NMBytes :=
   asciiBytes "_KK_" ++ input.moduleName ++ asciiBytes "__" ++
-    nmJoin (ascii '_') (input.fqComponents.map nmEncodeComponent) ++
+    nmJoin (ascii '_') input.fqComponents ++
     asciiBytes "__" ++ nmKindBytes input.symbolKind input.declKind ++
     asciiBytes "__" ++ input.signature
 

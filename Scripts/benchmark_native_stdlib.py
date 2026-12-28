@@ -16,11 +16,14 @@ import time
 sys.dont_write_bytecode = True
 from compare_native_codegen_benchmarks import read_phases
 
+# Bound temporary read buffers used by complete file identity SHA-256 scans.
+FILE_HASH_CHUNK_BYTES = 256 * 1024
+
 
 def file_identity(path):
     digest = hashlib.sha256()
     with path.open("rb") as stream:
-        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+        for chunk in iter(lambda: stream.read(FILE_HASH_CHUNK_BYTES), b""):
             digest.update(chunk)
     return {"path": str(path), "sha256": digest.hexdigest()}
 
@@ -38,16 +41,33 @@ def artifact_tree_identity(root):
     def fail(error):
         raise error
 
+    def stamp(info):
+        # Reading may change atime; it is not part of the content snapshot.
+        return (info.st_dev, info.st_ino, info.st_mode, info.st_size,
+                info.st_mtime_ns, info.st_ctime_ns)
+
+    root_stamp = stamp(root.lstat())
+    membership = {}
     entries = []
     for directory, dirs, files in os.walk(root, onerror=fail, followlinks=False):
-        entries.extend(Path(directory) / name for name in dirs + files)
+        names = dirs + files
+        membership[directory] = set(names)
+        entries.extend(os.fsencode((Path(directory) / name).relative_to(root))
+                       for name in names)
     digest = hashlib.sha256()
     file_count = 0
     directory_count = 0
     manifest_sha256 = None
-    for path in sorted(entries, key=lambda entry: os.fsencode(entry.relative_to(root))):
-        relative = os.fsencode(path.relative_to(root).as_posix())
+    # Retain the exact sort keys, not every absolute Path. On POSIX the
+    # encoded relative path is also the framed path; keep other path
+    # separators normalized as before.
+    ordered_entries = sorted(entries)
+    observed = []
+    for encoded_path in ordered_entries:
+        path = root / os.fsdecode(encoded_path)
+        relative = encoded_path if os.sep == "/" else os.fsencode(path.relative_to(root).as_posix())
         before = path.lstat()
+        observed.append(stamp(before))
         if stat.S_ISLNK(before.st_mode):
             raise ValueError(f"stdlib artifact contains a symlink: {path}")
         if stat.S_ISDIR(before.st_mode):
@@ -73,6 +93,21 @@ def artifact_tree_identity(root):
                 manifest_sha256 = sha256
     if manifest_sha256 is None:
         raise ValueError("stdlib artifact manifest.json missing from tree")
+    # Recheck membership without reconverting or sorting relative paths.
+    # Also revisit already-hashed files and directories, not just the file
+    # currently being read. This detects observed changes, not an atomic
+    # snapshot or a synchronized producer lease.
+    for directory, dirs, files in os.walk(root, onerror=fail, followlinks=False):
+        if membership.pop(directory, None) != set(dirs + files):
+            raise ValueError(f"stdlib artifact membership changed while hashing: {root}")
+    if membership:
+        raise ValueError(f"stdlib artifact membership changed while hashing: {root}")
+    for encoded_path, expected in zip(ordered_entries, observed):
+        path = root / os.fsdecode(encoded_path)
+        if stamp(path.lstat()) != expected:
+            raise ValueError(f"stdlib artifact changed while hashing: {path}")
+    if stamp(root.lstat()) != root_stamp:
+        raise ValueError(f"stdlib artifact changed while hashing: {root}")
     return {"path": str(root), "algorithm": "sha256-framed-type-path-content-v1",
             "sha256": digest.hexdigest(), "files": file_count,
             "directories": directory_count, "manifest_sha256": manifest_sha256}
@@ -81,12 +116,36 @@ def artifact_tree_identity(root):
 def tree_identity(root):
     digest = hashlib.sha256()
     count = 0
-    for path in sorted(root.rglob("*")):
+
+    def fail(error):
+        raise error
+
+    def directory_entries():
+        # Keep the previous empty-tree result for missing/non-directory roots,
+        # but never silently omit a directory that cannot be enumerated.
+        if root.is_dir():
+            for directory, dirs, files in os.walk(root, onerror=fail, followlinks=False):
+                yield Path(directory), dirs + files
+
+    def ordered_paths():
+        if os.sep != "/":
+            # Preserve Path ordering and framing on other path flavors.
+            for path in sorted(directory / name for directory, names in directory_entries() for name in names):
+                yield path, None
+            return
+        # POSIX Path ordering compares components, not the joined path.
+        # Retain only the sorted relative components, not every Path.
+        prefix = len(root.parts)
+        for parts in sorted(directory.parts[prefix:] + (name,)
+                            for directory, names in directory_entries() for name in names):
+            yield root.joinpath(*parts), parts
+
+    for path, parts in ordered_paths():
         if path.is_symlink():
             raise ValueError(f"resource tree contains a symlink: {path}")
         if not path.is_file():
             continue
-        relative = path.relative_to(root).as_posix().encode("utf-8")
+        relative = (path.relative_to(root).as_posix() if parts is None else "/".join(parts)).encode("utf-8")
         digest.update(len(relative).to_bytes(8, "big"))
         digest.update(relative)
         digest.update(bytes.fromhex(file_identity(path)["sha256"]))
@@ -144,10 +203,31 @@ def runtime_cache_identity(root):
         raise error
 
     def entries():
-        paths = [Path(directory) / name
-                 for directory, dirs, files in os.walk(root, onerror=fail, followlinks=False)
-                 for name in dirs + files]
-        return sorted(paths, key=lambda path: os.fsencode(path.relative_to(root).as_posix()))
+        if os.sep != "/":
+            paths = [Path(directory) / name
+                     for directory, dirs, files in os.walk(root, onerror=fail, followlinks=False)
+                     for name in dirs + files]
+            return sorted(paths, key=lambda path: os.fsencode(path.relative_to(root).as_posix()))
+        # os.walk joins names to the same lexical root. Encode each directory
+        # prefix once and retain the exact relative byte sort keys, not Paths.
+        root_name = os.fspath(root)
+        root_prefix = root_name if root_name.endswith(os.sep) else root_name + os.sep
+        paths = []
+        for directory, dirs, files in os.walk(root, onerror=fail, followlinks=False):
+            if directory == root_name:
+                prefix = b""
+            elif directory.startswith(root_prefix):
+                prefix = os.fsencode(directory[len(root_prefix):]) + b"/"
+            else:
+                # Keep the original lexical relative-path check if a walker
+                # supplies an unexpected directory spelling.
+                relative = Path(directory).relative_to(root)
+                prefix = os.fsencode(relative.as_posix()) + b"/" if relative.parts else b""
+            paths.extend(prefix + os.fsencode(name) for name in dirs + files)
+        return sorted(paths)
+
+    def entry_path(entry):
+        return root / os.fsdecode(entry) if os.sep == "/" else entry
 
     def stamp(info):
         # Reading can change access time; it is not cache content.
@@ -159,10 +239,11 @@ def runtime_cache_identity(root):
     observed = {}
     digest = hashlib.sha256()
     counts = {"files": 0, "directories": 0, "symlinks": 0}
-    for path in paths:
+    for entry in paths:
+        path = entry_path(entry)
         info = path.lstat()
-        observed[path] = stamp(info)
-        relative = os.fsencode(path.relative_to(root).as_posix())
+        observed[entry] = stamp(info)
+        relative = entry if os.sep == "/" else os.fsencode(path.relative_to(root).as_posix())
         if stat.S_ISLNK(info.st_mode):
             kind = b"L"
             counts["symlinks"] += 1
@@ -186,7 +267,7 @@ def runtime_cache_identity(root):
             # this regular file between the directory scan and open.
             fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
             with os.fdopen(fd, "rb") as stream:
-                if stamp(os.fstat(stream.fileno())) != observed[path]:
+                if stamp(os.fstat(stream.fileno())) != observed[entry]:
                     raise ValueError(f"runtime cache changed while opening: {path}")
                 for chunk in iter(lambda: stream.read(1024 * 1024), b""):
                     content.update(chunk)
@@ -200,7 +281,7 @@ def runtime_cache_identity(root):
     # Recheck membership and metadata to catch observed concurrent changes.
     # This remains a snapshot, not a synchronized cache lease.
     if (entries() != paths or stamp(root.lstat()) != root_stamp
-            or any(stamp(path.lstat()) != observed[path] for path in paths)):
+            or any(stamp(entry_path(entry).lstat()) != observed[entry] for entry in paths)):
         raise ValueError("runtime cache changed while hashing")
     return {"algorithm": "sha256-framed-type-path-content-link-v1",
             "sha256": digest.hexdigest(), **counts,
@@ -469,8 +550,11 @@ def run(args):
                 receipt["timing_valid"] = False
                 receipt["timing_validation_error"] = str(error)
         output_file = artifact if args.fixture else artifact / "manifest.json"
-        receipt["artifact_present"] = output_file.is_file()
+        fixture_symlink = args.fixture is not None and output_file.is_symlink()
+        receipt["artifact_present"] = not fixture_symlink and output_file.is_file()
         receipt["artifact_nonempty"] = receipt["artifact_present"] and output_file.stat().st_size > 0
+        if returncode == 0 and fixture_symlink:
+            receipt["artifact_identity_error"] = "fixture output must not be a symlink"
         if not args.fixture:
             receipt["product_validation"] = "not-run"
         if returncode == 0 and receipt["artifact_nonempty"]:

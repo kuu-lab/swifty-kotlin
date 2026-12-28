@@ -247,16 +247,7 @@ func registerReflectionRuntimeTypeMetadata() {
 }
 
 func runtimeReflectionObject<T: AnyObject>(from raw: Int, as type: T.Type) -> T? {
-    guard let ptr = UnsafeMutableRawPointer(bitPattern: raw) else {
-        return nil
-    }
-    let isObjectPointer = runtimeStorage.withGCLock { state in
-        state.objectPointers.contains(UInt(bitPattern: ptr))
-    }
-    guard isObjectPointer else {
-        return nil
-    }
-    return tryCast(ptr, to: type)
+    resolveRuntimeHandle(raw, as: type)
 }
 
 @_cdecl("__kk_kcallable_get_name")

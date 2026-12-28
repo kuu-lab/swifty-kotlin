@@ -217,6 +217,35 @@ struct AnnotationTypeArgumentResolutionTests {
     }
 
     @Test
+    func plannerPreservesOptionalArgumentRanges() throws {
+        let file = FileID(rawValue: 7)
+        func range(_ start: Int, _ end: Int, endFile: FileID? = nil) -> SourceRange {
+            SourceRange(
+                start: SourceLocation(file: file, offset: start),
+                end: SourceLocation(file: endFile ?? file, offset: end)
+            )
+        }
+        let empty = range(0, 0)
+        let ordinary = range(11, 18)
+        let far = range(Int.max - 1, Int.max)
+        let arguments: [(variance: UInt8, bodyState: UInt8, isSingleStar: Bool, range: SourceRange?)] = [
+            (0, 2, false, ordinary), (1, 0, true, empty), (2, 0, false, nil), (0, 2, false, far),
+        ]
+        let plan = try #require(LeanParser.annotationTypeArgumentPlan(
+            isTypeAlias: false, aliasParameterCount: 0, nominalParameterCount: 4,
+            lessThanRange: range(3, 4), arguments: arguments
+        ))
+        #expect(plan.arguments.map(\.range) == [ordinary, empty, nil, far])
+        #expect(plan.expectedCount == 4)
+        #expect(!plan.hasArityMismatch)
+        #expect(LeanParser.annotationTypeArgumentPlan(
+            isTypeAlias: false, aliasParameterCount: 0, nominalParameterCount: 1,
+            lessThanRange: range(3, 4),
+            arguments: [(0, 2, false, range(11, 18, endFile: .invalid))]
+        ) == nil)
+    }
+
+    @Test
     func nominalAliasVarianceAndStarArgumentsArePlanned() throws {
         let source = """
         annotation class Marker<T>

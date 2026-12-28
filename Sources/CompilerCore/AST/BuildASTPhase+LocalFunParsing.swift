@@ -74,23 +74,11 @@ extension BuildASTPhase {
                 startIndex = closingIndex + 1
             }
         }
-        var isSuspend = false
-        var isTailrec = false
-        var isInfix = false
-        var hasOperator = false
-        var hasExternal = false
         var leadingModifiers: [(name: String, range: SourceRange)] = []
         while startIndex < statementTokens.count,
               case let .keyword(keyword) = statementTokens[startIndex].kind,
               Self.isLocalStatementModifierKeyword(keyword)
         {
-            if keyword == .suspend {
-                isSuspend = true
-            }
-            if keyword == .tailrec { isTailrec = true }
-            if keyword == .infix { isInfix = true }
-            if keyword == .operator { hasOperator = true }
-            if keyword == .external { hasExternal = true }
             leadingModifiers.append((keyword.rawValue, statementTokens[startIndex].range))
             startIndex += 1
         }
@@ -164,6 +152,12 @@ extension BuildASTPhase {
             }
         }
 
+        let isSuspend = seenModifiers.contains("suspend")
+        let isTailrec = seenModifiers.contains("tailrec")
+        let isInfix = seenModifiers.contains("infix")
+        let hasOperator = seenModifiers.contains("operator")
+        let hasExternal = seenModifiers.contains("external")
+
         let funTokens = Array(statementTokens[startIndex...])
         var typeParams: [TypeParamDecl]
         if let funIndex = funTokens.firstIndex(where: { $0.kind == .keyword(.fun) }),
@@ -219,7 +213,7 @@ extension BuildASTPhase {
 
         var valueParams: [ValueParamDecl] = []
         let parameterSite: ValueParameterSite = .function(
-            inline: leadingModifiers.contains { $0.name == "inline" }
+            inline: seenModifiers.contains("inline")
         )
         var parameterStart = lParenIndex + 1
         while parameterStart < parameterEnd {
@@ -339,9 +333,9 @@ extension BuildASTPhase {
 
         let isSyntheticAnonymous = isAnonymousFunction
         let bodilessExempt = hasExternal
-            || leadingModifiers.contains(where: { $0.name == "abstract" })
+            || seenModifiers.contains("abstract")
         if body == .unit, !bodilessExempt,
-           !leadingModifiers.contains(where: { $0.name == "expect" }) {
+           !seenModifiers.contains("expect") {
             diagnostics?.error(
                 "KSWIFTK-SEMA-0426",
                 isSyntheticAnonymous
@@ -386,13 +380,13 @@ extension BuildASTPhase {
         if bodilessExempt {
             astArena.markLocalBodilessExemptFunction(declaration)
         }
-        if leadingModifiers.contains(where: { $0.name == "abstract" }) {
+        if seenModifiers.contains("abstract") {
             astArena.markLocalAbstractFunction(declaration)
         }
-        if leadingModifiers.contains(where: { $0.name == "tailrec" }) {
+        if isTailrec {
             astArena.markLocalTailrecFunction(declaration)
         }
-        if leadingModifiers.contains(where: { $0.name == "inline" }) {
+        if seenModifiers.contains("inline") {
             astArena.markLocalInlineFunction(declaration)
         }
         if !declarationAnnotations.isEmpty {
@@ -475,14 +469,14 @@ extension BuildASTPhase {
             } else {
                 let bodyRange = SourceRange(
                     start: statementTokens[braceStart].range.start,
-                    end: statementTokens[min(index, statementTokens.count - 1)].range.end
+                    end: statementTokens[index - 1].range.end
                 )
                 return .block([], bodyRange)
             }
         } else {
             let bodyRange = SourceRange(
                 start: statementTokens[braceStart].range.start,
-                end: statementTokens[min(index, statementTokens.count - 1)].range.end
+                end: statementTokens[index - 1].range.end
             )
             return .block([], bodyRange)
         }

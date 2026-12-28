@@ -39,9 +39,11 @@ struct MapContainsValueOverloadResolutionTests {
     @Test
     func preservesTheDeclaredValueTypeOnProjectedAndNullableReceivers() throws {
         let ctx = try semaContext(from: [Self.declaration, """
-        fun checked(input: Map<Int, out Number?>, optional: Map<Int, Number?>?) {
+        fun checked(input: Map<Int, out Number?>, optional: Map<Int, Number?>?, bytes: Map<Int, Byte>) {
             val present: Boolean = input.containsValue(value = 7)
             val absent: Boolean? = optional?.containsValue(value = null)
+            val namedByte: Boolean = bytes.containsValue(value = 8)
+            val positionalByte: Boolean = bytes.containsValue(9)
         }
         """])
         let sema = try #require(ctx.sema)
@@ -50,7 +52,18 @@ struct MapContainsValueOverloadResolutionTests {
         ))
         #expect(sema.bindings.callBindings.values.count {
             $0.chosenCallee == member && $0.parameterMapping == [0: 0]
-        } == 2)
+        } == 4)
+        let ast = try #require(ctx.ast)
+        var byteArguments = 0
+        for expr in ast.arena.exprs {
+            guard case let .memberCall(_, name, _, args, _) = expr,
+                  ctx.interner.resolve(name) == "containsValue",
+                  let argument = args.first?.expr,
+                  sema.bindings.exprType(for: argument) == sema.types.make(.primitive(.byte, .nonNull))
+            else { continue }
+            byteArguments += 1
+        }
+        #expect(byteArguments == 2)
     }
 }
 

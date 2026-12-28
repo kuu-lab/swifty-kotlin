@@ -90,52 +90,6 @@ package func renderNativeCFunctionSymbolWithLean(
     ))
 }
 
-extension LeanParser {
-    static func nativeNameMangling(
-        moduleName: String,
-        fqComponents: [String],
-        symbolKind: SymbolKind,
-        declKind: MangledDeclKind,
-        signature: String
-    ) -> String? {
-        func appendString(_ string: String, to input: inout [UInt64]) {
-            let bytes = Array(string.utf8)
-            input.append(UInt64(bytes.count))
-            input.append(contentsOf: bytes.map(UInt64.init))
-        }
-
-        var input: [UInt64] = []
-        appendString(moduleName, to: &input)
-        input.append(UInt64(fqComponents.count))
-        var encodedComponentByteCount = 0
-        for component in fqComponents {
-            let bytes = Array(component.utf8)
-            let characterCount = component.count
-            encodedComponentByteCount += String(characterCount).utf8.count + bytes.count
-            input.append(UInt64(characterCount))
-            input.append(UInt64(bytes.count))
-            input.append(contentsOf: bytes.map(UInt64.init))
-        }
-        input.append(UInt64(symbolKind.transportOrdinal))
-        input.append(UInt64(declKind.transportOrdinal))
-        appendString(signature, to: &input)
-
-        let componentSeparators = max(0, fqComponents.count - 1)
-        let outputByteCount = 4 + moduleName.utf8.count + 2
-            + encodedComponentByteCount + componentSeparators
-            + 2 + symbolKind.nativeNameManglingCodeByteCount + 2 + signature.utf8.count
-            + 2 + 8
-        let outputCapacity = outputByteCount + 1
-        guard let result = runScan(
-            NativeNameManglingInput(words: input),
-            capacityBoost: outputCapacity + 4
-        ), result.valid != 0 else { return nil }
-        guard result.bytes.count == outputByteCount else { return nil }
-        let bytes = result.bytes.map { UInt8($0) }
-        return String(decoding: bytes, as: UTF8.self)
-    }
-}
-
 package func mangleNativeNameWithLean(
     moduleName: String,
     fqComponents: [String],
@@ -143,19 +97,45 @@ package func mangleNativeNameWithLean(
     declKind: MangledDeclKind,
     signature: String
 ) -> String? {
-    LeanParser.nativeNameMangling(
-        moduleName: moduleName,
-        fqComponents: fqComponents,
-        symbolKind: symbolKind,
-        declKind: declKind,
-        signature: signature
-    )
+    func appendString(_ string: String, to input: inout [UInt64]) {
+        let bytes = Array(string.utf8)
+        input.append(UInt64(bytes.count))
+        input.append(contentsOf: bytes.map(UInt64.init))
+    }
+
+    var input: [UInt64] = []
+    appendString(moduleName, to: &input)
+    input.append(UInt64(fqComponents.count))
+    var encodedComponentByteCount = 0
+    for component in fqComponents {
+        let bytes = Array(component.utf8)
+        let characterCount = component.count
+        encodedComponentByteCount += String(characterCount).utf8.count + bytes.count
+        input.append(UInt64(characterCount))
+        input.append(UInt64(bytes.count))
+        input.append(contentsOf: bytes.map(UInt64.init))
+    }
+    input.append(UInt64(symbolKind.transportOrdinal))
+    input.append(UInt64(declKind.transportOrdinal))
+    appendString(signature, to: &input)
+
+    let componentSeparators = max(0, fqComponents.count - 1)
+    let outputByteCount = 4 + moduleName.utf8.count + 2
+        + encodedComponentByteCount + componentSeparators
+        + 2 + symbolKind.nativeNameManglingCodeByteCount + 2 + signature.utf8.count
+        + 2 + 8
+    let outputCapacity = outputByteCount + 1
+    guard let result = LeanParser.runScan(
+        NativeNameManglingInput(words: input),
+        capacityBoost: outputCapacity + 4
+    ), result.valid != 0 else { return nil }
+    guard result.bytes.count == outputByteCount else { return nil }
+    let bytes = result.bytes.map { UInt8($0) }
+    return String(decoding: bytes, as: UTF8.self)
 }
 
 extension LeanParser {
-    private static let nativeSymbolRefResolutionScalarBinding: NativeSymbolRefResolutionScalar? = {
-        NativeSymbolRefResolutionScalar(resolve: resolveFeatureSymbol)
-    }()
+    private static let nativeSymbolRefResolutionScalarBinding: NativeSymbolRefResolutionScalar? = NativeSymbolRefResolutionScalar(resolve: resolveFeatureSymbol)
 
     static func nativeSymbolRefResolution(
         hasParameter: Bool,
@@ -188,18 +168,6 @@ package struct NativeVTableRootABICandidate: Sendable {
 
 package enum NativeVTableRootABIPlanner {
     package static func selectionIndex(slot: Int, candidates: [NativeVTableRootABICandidate]) -> Int? {
-        guard let result = LeanParser.nativeVTableRootABISelection(slot: slot, candidates: candidates) else {
-            return nil
-        }
-        return result
-    }
-}
-
-extension LeanParser {
-    static func nativeVTableRootABISelection(
-        slot: Int,
-        candidates: [NativeVTableRootABICandidate]
-    ) -> Int? {
         guard let encodedSlot = UInt64(exactly: slot),
               let encodedCandidateCount = UInt64(exactly: candidates.count)
         else { return nil }
@@ -229,7 +197,7 @@ extension LeanParser {
             input.append(candidate.hasRecoverableABI ? 1 : 0)
         }
 
-        guard let result = runScan(NativeVTableRootABIFFIInput(words: input)),
+        guard let result = LeanParser.runScan(NativeVTableRootABIFFIInput(words: input)),
               result.valid, result.selection > 0, result.selection <= encodedCandidateCount else { return nil }
         return Int(exactly: result.selection - 1)
     }
@@ -274,18 +242,18 @@ package enum LeanLinkPhaseObjectPathPlanner {
         input.append(prelinkedObjectIsUsable ? 1 : 0)
         appendManifestInteger(manifestFormatVersion, to: &input)
         appendManifestInteger(prelinkedFormatVersion, to: &input)
-        appendManifestString(libraryKind, to: &input)
-        appendManifestString(stdlibManifestHash, to: &input)
-        appendManifestString(expectedStdlibManifestHash, to: &input)
-        appendManifestString(compilerVersion, to: &input)
-        appendManifestString(expectedCompilerVersion, to: &input)
-        appendManifestString(prelinkedCompilerVersion, to: &input)
-        appendManifestString(prelinkedRuntimeFingerprint, to: &input)
-        appendManifestString(expectedRuntimeFingerprint, to: &input)
-        appendManifestString(prelinkedLinkPlanKey, to: &input)
-        appendManifestString(expectedLinkPlanKey, to: &input)
-        appendManifestString(manifestTarget, to: &input)
-        appendManifestString(expectedTarget, to: &input)
+        LeanParser.appendManifestString(libraryKind, to: &input)
+        LeanParser.appendManifestString(stdlibManifestHash, to: &input)
+        LeanParser.appendManifestString(expectedStdlibManifestHash, to: &input)
+        LeanParser.appendManifestString(compilerVersion, to: &input)
+        LeanParser.appendManifestString(expectedCompilerVersion, to: &input)
+        LeanParser.appendManifestString(prelinkedCompilerVersion, to: &input)
+        LeanParser.appendManifestString(prelinkedRuntimeFingerprint, to: &input)
+        LeanParser.appendManifestString(expectedRuntimeFingerprint, to: &input)
+        LeanParser.appendManifestString(prelinkedLinkPlanKey, to: &input)
+        LeanParser.appendManifestString(expectedLinkPlanKey, to: &input)
+        LeanParser.appendManifestString(manifestTarget, to: &input)
+        LeanParser.appendManifestString(expectedTarget, to: &input)
         input.append(UInt64(manifestObjectCount))
         input.append(UInt64(directoryObjectCount))
 
@@ -314,18 +282,6 @@ package enum LeanLinkPhaseObjectPathPlanner {
         input.append(1)
         input.append(value >= 0 ? UInt64(value) : UInt64.max)
     }
-
-    private static func appendManifestString(_ string: String?, to input: inout [UInt64]) {
-        guard let string else {
-            input.append(0)
-            input.append(0)
-            return
-        }
-        let units = string.utf16.map(UInt64.init)
-        input.append(1)
-        input.append(UInt64(units.count))
-        input.append(contentsOf: units)
-    }
 }
 
 package enum LeanLinkerArgumentTokenizeResult {
@@ -333,56 +289,50 @@ package enum LeanLinkerArgumentTokenizeResult {
     case failure
 }
 
+/// Decodes the status byte and length-prefixed token blob returned by the
+/// generated Lean word binding. Tokenization state transitions are in Lean;
+/// this adapter only performs word/byte transport.
 package func tokenizeMacOSLinkerArgumentsWithLean(_ line: String) -> LeanLinkerArgumentTokenizeResult? {
-    LeanParser.linkerArgumentTokenize(line)
-}
+    let inputBytes = Array(line.utf8)
+    let byteUpperBound = 8 + inputBytes.count * 3
+    guard let result = LeanParser.runScan(
+        LinkerArgumentTokenizeInput(bytes: inputBytes),
+        capacityBoost: byteUpperBound / 8 + 64
+    ), let byteCountWord = result.words.first,
+          byteCountWord > 0,
+          byteCountWord <= UInt64(Int.max)
+    else { return nil }
 
-extension LeanParser {
-    /// Decodes the status byte and length-prefixed token blob returned by the
-    /// generated Lean word binding. Tokenization state transitions are in Lean;
-    /// this adapter only performs word/byte transport.
-    static func linkerArgumentTokenize(_ line: String) -> LeanLinkerArgumentTokenizeResult? {
-        let inputBytes = Array(line.utf8)
-        let byteUpperBound = 8 + inputBytes.count * 3
-        guard let result = runScan(
-            LinkerArgumentTokenizeInput(bytes: inputBytes),
-            capacityBoost: byteUpperBound / 8 + 64
-        ), let byteCountWord = result.words.first,
-              byteCountWord > 0,
-              byteCountWord <= UInt64(Int.max)
-        else { return nil }
-
-        let byteCount = Int(byteCountWord)
-        let packed = Array(result.words.dropFirst())
-        guard packed.count >= (byteCount + 7) / 8 else { return nil }
-        var blob: [UInt8] = []
-        blob.reserveCapacity(byteCount)
-        for index in 0 ..< byteCount {
-            let word = packed[index / 8]
-            let shift = UInt64((index % 8) * 8)
-            blob.append(UInt8((word >> shift) & 0xff))
-        }
-        guard blob.first == 1 else { return .failure }
-
-        func u32(at offset: Int) -> Int? {
-            guard offset + 4 <= blob.count else { return nil }
-            return Int(blob[offset]) + Int(blob[offset + 1]) * 256
-                + Int(blob[offset + 2]) * 65536 + Int(blob[offset + 3]) * 16777216
-        }
-
-        guard let tokenCount = u32(at: 1) else { return nil }
-        var offset = 5
-        var tokens: [String] = []
-        tokens.reserveCapacity(tokenCount)
-        for _ in 0 ..< tokenCount {
-            guard let length = u32(at: offset), offset + 4 + length <= blob.count else { return nil }
-            offset += 4
-            tokens.append(String(decoding: blob[offset ..< offset + length], as: UTF8.self))
-            offset += length
-        }
-        guard offset == blob.count else { return nil }
-        return .success(tokens)
+    let byteCount = Int(byteCountWord)
+    let packed = Array(result.words.dropFirst())
+    guard packed.count >= (byteCount + 7) / 8 else { return nil }
+    var blob: [UInt8] = []
+    blob.reserveCapacity(byteCount)
+    for index in 0 ..< byteCount {
+        let word = packed[index / 8]
+        let shift = UInt64((index % 8) * 8)
+        blob.append(UInt8((word >> shift) & 0xff))
     }
+    guard blob.first == 1 else { return .failure }
+
+    func u32(at offset: Int) -> Int? {
+        guard offset + 4 <= blob.count else { return nil }
+        return Int(blob[offset]) + Int(blob[offset + 1]) * 256
+            + Int(blob[offset + 2]) * 65536 + Int(blob[offset + 3]) * 16777216
+    }
+
+    guard let tokenCount = u32(at: 1) else { return nil }
+    var offset = 5
+    var tokens: [String] = []
+    tokens.reserveCapacity(tokenCount)
+    for _ in 0 ..< tokenCount {
+        guard let length = u32(at: offset), offset + 4 + length <= blob.count else { return nil }
+        offset += 4
+        tokens.append(String(decoding: blob[offset ..< offset + length], as: UTF8.self))
+        offset += length
+    }
+    guard offset == blob.count else { return nil }
+    return .success(tokens)
 }
 
 package struct LeanLinkerForceLoadPlan: Equatable {
@@ -392,97 +342,81 @@ package struct LeanLinkerForceLoadPlan: Equatable {
 }
 
 package func planMacOSLinkerForceLoadsWithLean(_ arguments: [String]) -> LeanLinkerForceLoadPlan? {
-    LeanParser.linkerForceLoadPlan(arguments)
+    let input = linkerArgumentWords(arguments)
+
+    // No argument appears in both output arrays: a valid extracted path is
+    // removed from the kept arguments, so the serialized output is bounded
+    // by the input stream plus the three output header words.
+    guard let result = LeanParser.runScan(
+        LinkerForceLoadPlanInput(words: input),
+        capacityBoost: 16
+    ), result.valid != 0, result.output.count >= 3 else { return nil }
+    let output = result.output
+    let count = output.count
+    guard output[0] <= 1, output[1] <= UInt64(Int.max), output[2] <= UInt64(Int.max) else { return nil }
+
+    func decodeString(at offset: inout Int) -> String? {
+        guard offset < count else { return nil }
+        let byteCountWord = output[offset]
+        guard byteCountWord <= UInt64(Int.max) else { return nil }
+        let byteCount = Int(byteCountWord)
+        offset += 1
+        guard byteCount <= count - offset else { return nil }
+        var bytes: [UInt8] = []
+        bytes.reserveCapacity(byteCount)
+        for index in offset ..< offset + byteCount {
+            guard output[index] <= 255 else { return nil }
+            bytes.append(UInt8(output[index]))
+        }
+        offset += byteCount
+        return String(decoding: bytes, as: UTF8.self)
+    }
+    func decodeStrings(_ expectedCount: Int, at offset: inout Int) -> [String]? {
+        var strings: [String] = []
+        strings.reserveCapacity(expectedCount)
+        for _ in 0 ..< expectedCount {
+            guard let string = decodeString(at: &offset) else { return nil }
+            strings.append(string)
+        }
+        return strings
+    }
+
+    var offset = 3
+    guard let paths = decodeStrings(Int(output[1]), at: &offset),
+          let kept = decodeStrings(Int(output[2]), at: &offset),
+          offset == count
+    else { return nil }
+    return LeanLinkerForceLoadPlan(valid: output[0] == 1, forceLoadedPaths: paths, keptArguments: kept)
 }
 
 package func acceptsMacOSLinkerArgumentsWithLean(
     executable: String, arguments: [String], outputMarker: String, fromDriver: Bool
 ) -> Bool? {
-    LeanParser.linkerArgumentShape(
-        executable: executable, arguments: arguments, outputMarker: outputMarker, fromDriver: fromDriver
-    )
+    let pathComponent = URL(fileURLWithPath: executable).lastPathComponent
+    let argumentInitials = String(decoding: arguments.map { $0.first?.asciiValue ?? 0 }, as: UTF8.self)
+    var input: [UInt64] = [fromDriver ? 1 : 0, UInt64(executable.first?.asciiValue ?? 0)]
+    input.append(contentsOf: linkerArgumentWords([pathComponent, outputMarker, argumentInitials] + arguments))
+    guard let result = LeanParser.runScan(
+        LinkerArgumentShapeInput(words: input),
+        capacityBoost: 4
+    ), result.valid != 0, result.accepted <= 1 else { return nil }
+    return result.accepted == 1
 }
 
-extension LeanParser {
-    private static func linkerArgumentWords(_ arguments: [String]) -> [UInt64] {
-        var words: [UInt64] = [UInt64(arguments.count)]
-        for argument in arguments {
-            let bytes = argument.utf8
-            words.append(UInt64(bytes.count))
-            words.append(contentsOf: bytes.lazy.map(UInt64.init))
-        }
-        return words
+private func linkerArgumentWords(_ arguments: [String]) -> [UInt64] {
+    var words: [UInt64] = [UInt64(arguments.count)]
+    for argument in arguments {
+        let bytes = argument.utf8
+        words.append(UInt64(bytes.count))
+        words.append(contentsOf: bytes.lazy.map(UInt64.init))
     }
-
-    static func linkerArgumentShape(
-        executable: String, arguments: [String], outputMarker: String, fromDriver: Bool
-    ) -> Bool? {
-        let pathComponent = URL(fileURLWithPath: executable).lastPathComponent
-        let argumentInitials = String(decoding: arguments.map { $0.first?.asciiValue ?? 0 }, as: UTF8.self)
-        var input: [UInt64] = [fromDriver ? 1 : 0, UInt64(executable.first?.asciiValue ?? 0)]
-        input.append(contentsOf: linkerArgumentWords([pathComponent, outputMarker, argumentInitials] + arguments))
-        guard let result = runScan(
-            LinkerArgumentShapeInput(words: input),
-            capacityBoost: 4
-        ), result.valid != 0, result.accepted <= 1 else { return nil }
-        return result.accepted == 1
-    }
-
-    static func linkerForceLoadPlan(_ arguments: [String]) -> LeanLinkerForceLoadPlan? {
-        let input = linkerArgumentWords(arguments)
-
-        // No argument appears in both output arrays: a valid extracted path is
-        // removed from the kept arguments, so the serialized output is bounded
-        // by the input stream plus the three output header words.
-        guard let result = runScan(
-            LinkerForceLoadPlanInput(words: input),
-            capacityBoost: 16
-        ), result.valid != 0, result.output.count >= 3 else { return nil }
-        let output = result.output
-        let count = output.count
-        guard output[0] <= 1, output[1] <= UInt64(Int.max), output[2] <= UInt64(Int.max) else { return nil }
-
-        func decodeString(at offset: inout Int) -> String? {
-            guard offset < count else { return nil }
-            let byteCountWord = output[offset]
-            guard byteCountWord <= UInt64(Int.max) else { return nil }
-            let byteCount = Int(byteCountWord)
-            offset += 1
-            guard byteCount <= count - offset else { return nil }
-            var bytes: [UInt8] = []
-            bytes.reserveCapacity(byteCount)
-            for index in offset ..< offset + byteCount {
-                guard output[index] <= 255 else { return nil }
-                bytes.append(UInt8(output[index]))
-            }
-            offset += byteCount
-            return String(decoding: bytes, as: UTF8.self)
-        }
-        func decodeStrings(_ expectedCount: Int, at offset: inout Int) -> [String]? {
-            var strings: [String] = []
-            strings.reserveCapacity(expectedCount)
-            for _ in 0 ..< expectedCount {
-                guard let string = decodeString(at: &offset) else { return nil }
-                strings.append(string)
-            }
-            return strings
-        }
-
-        var offset = 3
-        guard let paths = decodeStrings(Int(output[1]), at: &offset),
-              let kept = decodeStrings(Int(output[2]), at: &offset),
-              offset == count
-        else { return nil }
-        return LeanLinkerForceLoadPlan(valid: output[0] == 1, forceLoadedPaths: paths, keptArguments: kept)
-    }
+    return words
 }
 
 // MARK: - NativeDirectCallSymbolSelection
 
 extension LeanParser {
-    private static let nativeDirectCallSymbolSelectionScalarBinding: NativeDirectCallSymbolSelectionScalar? = {
-        NativeDirectCallSymbolSelectionScalar(resolve: resolveFeatureSymbol)
-    }()
+    private static let nativeDirectCallSymbolSelectionScalarBinding: NativeDirectCallSymbolSelectionScalar? = NativeDirectCallSymbolSelectionScalar(resolve: resolveFeatureSymbol)
 
     static func nativeDirectCallSymbolSelection(
         _ input: NativeDirectCallSymbolSelectionInput

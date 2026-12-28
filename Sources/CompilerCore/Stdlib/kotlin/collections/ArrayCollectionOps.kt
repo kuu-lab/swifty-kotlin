@@ -40,18 +40,7 @@ public inline fun <T> Array<out T>.partition(predicate: (T) -> Boolean): Pair<Li
 @Suppress("UNCHECKED_CAST")
 public inline fun <T, K> Array<out T>.groupBy(keySelector: (T) -> K): Map<K, List<T>> {
     val result = mutableMapOf<K, MutableList<T>>()
-    for (element in this) {
-        val key = keySelector(element)
-        val existing = result[key]
-        if (existing == null) {
-            val bucket = mutableListOf<T>()
-            bucket.add(element)
-            result[key] = bucket
-        } else {
-            existing.add(element)
-        }
-    }
-    return result as Map<K, List<T>>
+    return groupByTo(result, keySelector) as Map<K, List<T>>
 }
 
 @Suppress("UNCHECKED_CAST")
@@ -60,18 +49,7 @@ public inline fun <T, K, V> Array<out T>.groupBy(
     valueTransform: (T) -> V
 ): Map<K, List<V>> {
     val result = mutableMapOf<K, MutableList<V>>()
-    for (element in this) {
-        val key = keySelector(element)
-        val existing = result[key]
-        if (existing == null) {
-            val bucket = mutableListOf<V>()
-            bucket.add(valueTransform(element))
-            result[key] = bucket
-        } else {
-            existing.add(valueTransform(element))
-        }
-    }
-    return result as Map<K, List<V>>
+    return groupByTo(result, keySelector, valueTransform) as Map<K, List<V>>
 }
 
 

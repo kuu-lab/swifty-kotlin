@@ -145,3 +145,57 @@ private def component (s : String) : Array UInt64 :=
 end ParserProofs.Tests.WasmTypedWordPlans
 
 end
+
+section
+namespace ParserProofs.Tests.WasmTableSlots
+
+#guard ParserProofs.WasmTableSlots.wtSlotOf? (2^130) [3, 2^130, 2^130] == some 1
+#guard ParserProofs.WasmTableSlots.wtSlotOf? 9 [4, 2, 4] == none
+#guard ParserProofs.WasmTableSlots.wtSlotOf? 9 [] == none
+#guard ParserProofs.WasmTableSlots.wtPlan [2^130, 4, 2^130, 5, 4] == [2^130, 4, 5]
+
+private def tableWire (words : Array UInt64) : UInt64 × UInt64 × UInt64 × Array UInt64 :=
+  let result := ParserProofs.Runtime.WasmTableSlots.run ⟨words⟩
+  (result.valid, result.slot, result.tableCount, result.table)
+
+#guard tableWire #[0, 9] == (1, 0, 1, #[9])
+#guard tableWire #[3, 4, 2, 4, 4] == (1, 0, 3, #[4, 2, 4])
+#guard tableWire #[3, 4, 2, 4, 2] == (1, 1, 3, #[4, 2, 4])
+#guard tableWire #[3, 4, 2, 4, 9] == (1, 3, 4, #[4, 2, 4, 9])
+#guard tableWire #[1, 0xffffffffffffffff, 0xffffffffffffffff] ==
+  (1, 0, 1, #[0xffffffffffffffff])
+#guard tableWire #[] == (0, 0, 0, #[])
+#guard tableWire #[0] == (0, 0, 0, #[])
+#guard tableWire #[0xffffffffffffffff, 0] == (0, 0, 0, #[])
+#guard tableWire #[1, 2, 3, 4] == (0, 0, 0, #[])
+
+end ParserProofs.Tests.WasmTableSlots
+end
+
+section
+namespace ParserProofs.Tests.WasmBoxUnboxPrefix
+
+#guard ParserProofs.WasmBoxUnbox.wbuHasPrefix [] []
+#guard ParserProofs.WasmBoxUnbox.wbuHasPrefix [] [0, 255]
+#guard ParserProofs.WasmBoxUnbox.wbuHasPrefix [0, 255] [0, 255]
+#guard ParserProofs.WasmBoxUnbox.wbuHasPrefix [0, 255] [0, 255, 1]
+#guard !ParserProofs.WasmBoxUnbox.wbuHasPrefix [0, 255] [0]
+#guard !ParserProofs.WasmBoxUnbox.wbuHasPrefix [0, 255] [255, 0]
+#guard !ParserProofs.WasmBoxUnbox.wbuHasPrefix [0] []
+
+#guard ParserProofs.WasmBoxUnbox.wbuFamily "kk_box_".toUTF8.data.toList == .box
+#guard ParserProofs.WasmBoxUnbox.wbuFamily "kk_unbox_".toUTF8.data.toList == .unbox
+#guard ParserProofs.WasmBoxUnbox.wbuFamily "xkk_box_".toUTF8.data.toList == .none
+
+#guard
+  let r := ParserProofs.Runtime.WasmBoxUnboxFFI.run ⟨#[7,107,107,95,98,111,120,95]⟩
+  r.valid && r.words == #[1,0]
+#guard
+  let r := ParserProofs.Runtime.WasmBoxUnboxFFI.run ⟨#[9,107,107,95,117,110,98,111,120,95]⟩
+  r.valid && r.words == #[2,0]
+#guard
+  let r := ParserProofs.Runtime.WasmBoxUnboxFFI.run ⟨#[8,120,107,107,95,98,111,120,95]⟩
+  r.valid && r.words == #[0,0]
+
+end ParserProofs.Tests.WasmBoxUnboxPrefix
+end

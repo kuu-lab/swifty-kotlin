@@ -31,6 +31,12 @@ private fun caseUnitObjectResultContracts() {
     discarded()
     wide()
     println(wide())
+    val unitObject: Any = Unit
+    println(unitObject === Unit)
+    val floatCompanion: Any = Float
+    val doubleCompanion: Any = Double
+    println(floatCompanion === Float.Companion)
+    println(doubleCompanion === Double.Companion)
     try { report { println("throw"); throw IllegalStateException("stop") } }
     catch (e: IllegalStateException) { println(e.message) }
 }
@@ -115,6 +121,11 @@ private fun caseOwnedEnumsEntriesValuesAndConstantBodies() {
     try { Mode.valueOf("missing") } catch (error: IllegalArgumentException) { println("missing") }
     println(Flag.ON.value)
     println(Empty.values().size)
+    val ownEnum: Any = Mode.FIRST
+    println(ownEnum === Mode.FIRST)
+    println(kotlin.text.RegexOption.IGNORE_CASE.name)
+    println(kotlin.LazyThreadSafetyMode.PUBLICATION.name)
+    println(kotlin.time.DurationUnit.SECONDS.name)
 }
 
 sealed class Shape {

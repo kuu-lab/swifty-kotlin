@@ -346,6 +346,36 @@ struct FoldUninferredAccumulatorInferenceTests {
             try runSema(ctx)
             assertNoDiagnostic("KSWIFTK-TYPE-0001", in: ctx)
             #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
+            let ast = try #require(ctx.ast)
+            let sema = try #require(ctx.sema)
+            var foldCount = 0
+            var indexedCount = 0
+            for index in ast.arena.exprs.indices {
+                let id = ExprID(rawValue: Int32(index))
+                guard case let .memberCall(_, name, _, _, range) = ast.arena.expr(id),
+                      ctx.sourceManager.origin(of: range.start.file) == .user,
+                      ["fold", "foldIndexed"].contains(ctx.interner.resolve(name))
+                else { continue }
+                let binding = try #require(sema.bindings.callBinding(for: id))
+                let selected = try #require(sema.symbols.symbol(binding.chosenCallee))
+                #expect(selected.fqName == ["kotlin", "collections", ctx.interner.resolve(name)].map(ctx.interner.intern))
+                #expect(sema.symbols.isSourceBackedSymbol(binding.chosenCallee))
+                #expect(binding.parameterMapping == [0: 0, 1: 1])
+                let resultType = try #require(sema.bindings.exprType(for: id))
+                guard case let .classType(result) = sema.types.kind(of: resultType) else {
+                    Issue.record("Expected the inferred fold result to be a List")
+                    continue
+                }
+                #expect(sema.symbols.symbol(result.classSymbol)?.fqName == ["kotlin", "collections", "List"].map(ctx.interner.intern))
+                #expect(result.args.first?.projectionComponents.type == sema.types.intType)
+                if ctx.interner.resolve(name) == "foldIndexed" {
+                    indexedCount += 1
+                } else {
+                    foldCount += 1
+                }
+            }
+            #expect(foldCount == 2)
+            #expect(indexedCount == 1)
         }
     }
 

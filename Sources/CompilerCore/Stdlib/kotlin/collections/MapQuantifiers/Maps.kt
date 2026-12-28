@@ -8,6 +8,7 @@ public fun <K, V> Map<out K, V>.any(): Boolean = !isEmpty()
 public fun <K, V> Map<out K, V>.none(): Boolean = isEmpty()
 
 public inline fun <K, V> Map<out K, V>.any(predicate: (Map.Entry<@JvmWildcard K, @JvmWildcard V>) -> @JvmSuppressWildcards Boolean): Boolean {
+    if (isEmpty()) return false
     for (entry in this.entries) {
         if (predicate(entry)) return true
     }
@@ -15,6 +16,7 @@ public inline fun <K, V> Map<out K, V>.any(predicate: (Map.Entry<@JvmWildcard K,
 }
 
 public inline fun <K, V> Map<out K, V>.all(predicate: (Map.Entry<@JvmWildcard K, @JvmWildcard V>) -> @JvmSuppressWildcards Boolean): Boolean {
+    if (isEmpty()) return true
     for (entry in this.entries) {
         if (!predicate(entry)) return false
     }
@@ -22,6 +24,7 @@ public inline fun <K, V> Map<out K, V>.all(predicate: (Map.Entry<@JvmWildcard K,
 }
 
 public inline fun <K, V> Map<out K, V>.none(predicate: (Map.Entry<@JvmWildcard K, @JvmWildcard V>) -> @JvmSuppressWildcards Boolean): Boolean {
+    if (isEmpty()) return true
     for (entry in this.entries) {
         if (predicate(entry)) return false
     }

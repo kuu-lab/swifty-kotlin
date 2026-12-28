@@ -309,11 +309,8 @@ extension LeanParser {
 
     private static func metadataConstText(byteCount: UInt64, packedBytes: [UInt64]) -> String? {
         guard let count = Int(exactly: byteCount), count <= Int.max - 7,
-              packedBytes.count == (count + 7) / 8
+              let bytes = unpackBytes(packedBytes[...], count: count)
         else { return nil }
-        let bytes = (0 ..< count).map { index in
-            UInt8(truncatingIfNeeded: packedBytes[index / 8] >> (8 * (index % 8)))
-        }
         return String(decoding: bytes, as: UTF8.self)
     }
 
@@ -369,12 +366,8 @@ extension LeanParser {
         guard !input.isEmpty else { return [] }
         let result = requireLeanResult(runScan(OptInMarkerNamesInput(bytes: input)))
         guard result.valid, let count = Int(exactly: result.byteCount), count <= input.count,
-              count <= Int.max - 7, result.packedBytes.count == (count + 7) / 8
+              count <= Int.max - 7, let output = unpackBytes(result.packedBytes[...], count: count)
         else { preconditionFailure("Lean OptIn marker name scanning failed") }
-
-        let output = (0 ..< count).map { index in
-            UInt8(truncatingIfNeeded: result.packedBytes[index / 8] >> (8 * (index % 8)))
-        }
         return output.split(separator: UInt8(ascii: "\n")).map { String(decoding: $0, as: UTF8.self) }
     }
 }

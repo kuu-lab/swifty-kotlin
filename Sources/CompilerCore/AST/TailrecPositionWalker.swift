@@ -56,34 +56,22 @@ enum TailrecPositionWalker {
                 return fun.body
             }
         }
+        func visitNested(_ body: FunctionBody) {
+            for exprID in bodyExprs(body) { child(exprID, role: .nestedBody) }
+        }
         switch node {
         case let .returnExpr(value, label, _):
             if let value {
                 child(value, role: label == nil ? .returnValue : .labeledReturnValue)
             }
-        case let .call(callee, _, args, _):
+        case let .call(operand, _, args, _),
+             let .memberCall(operand, _, _, args, _), let .safeMemberCall(operand, _, _, args, _):
             if isValuePosition {
                 onCandidate(id)
             } else {
                 onSelfCall?(id, inTryRegion)
             }
-            child(callee)
-            for argument in args {
-                if inlineLambdaArguments.contains(argument.expr),
-                   case let .lambdaLiteral(_, body, _, _)? = arena.expr(argument.expr)
-                {
-                    child(body)
-                } else {
-                    child(argument.expr)
-                }
-            }
-        case let .memberCall(receiver, _, _, args, _), let .safeMemberCall(receiver, _, _, args, _):
-            if isValuePosition {
-                onCandidate(id)
-            } else {
-                onSelfCall?(id, inTryRegion)
-            }
-            child(receiver)
+            child(operand)
             for argument in args {
                 if inlineLambdaArguments.contains(argument.expr),
                    case let .lambdaLiteral(_, body, _, _)? = arena.expr(argument.expr)
@@ -149,15 +137,11 @@ enum TailrecPositionWalker {
         case let .lambdaLiteral(_, body, _, _):
             child(body, role: .nestedBody)
         case let .localFunDecl(_, _, _, _, body, _, _, _, _):
-            for exprID in bodyExprs(body) { child(exprID, role: .nestedBody) }
+            visitNested(body)
         case let .localNominalDecl(declID, _):
-            for body in memberFunBodies(declID) {
-                for exprID in bodyExprs(body) { child(exprID, role: .nestedBody) }
-            }
+            for body in memberFunBodies(declID) { visitNested(body) }
         case let .objectLiteral(_, declID, _):
-            for body in memberFunBodies(declID) {
-                for exprID in bodyExprs(body) { child(exprID, role: .nestedBody) }
-            }
+            for body in memberFunBodies(declID) { visitNested(body) }
         case let .tryExpr(body, catchClauses, finallyExpr, _):
             child(body, role: .tryBody)
             for clause in catchClauses { child(clause.body, role: .tryBody) }
