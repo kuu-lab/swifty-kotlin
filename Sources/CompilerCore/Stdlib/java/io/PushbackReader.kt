@@ -17,9 +17,7 @@ public class PushbackReader(`in`: Reader) : FilterReader(`in`) {
 
     public fun unread(value: CharArray, offset: Int, length: Int): Unit {
         checkOpen()
-        if (offset < 0 || length < 0 || offset > value.size - length) {
-            throw IndexOutOfBoundsException()
-        }
+        checkReaderWriterRange(offset, length, value)
         var i = length - 1
         while (i >= 0) {
             pushback.add(0, value[offset + i])
@@ -31,9 +29,7 @@ public class PushbackReader(`in`: Reader) : FilterReader(`in`) {
 
     public fun unread(value: String, offset: Int, length: Int): Unit {
         checkOpen()
-        if (offset < 0 || length < 0 || offset > value.length - length) {
-            throw IndexOutOfBoundsException()
-        }
+        checkReaderWriterRange(offset, length, value)
         var i = length - 1
         while (i >= 0) {
             pushback.add(0, value[offset + i])
@@ -43,9 +39,7 @@ public class PushbackReader(`in`: Reader) : FilterReader(`in`) {
 
     public override fun read(buffer: CharArray, offset: Int, length: Int): Int {
         checkOpen()
-        if (offset < 0 || length < 0 || offset > buffer.size - length) {
-            throw IndexOutOfBoundsException()
-        }
+        checkReaderWriterRange(offset, length, buffer)
         if (length == 0) return 0
         var copied = 0
         while (copied < length && pushback.isNotEmpty()) {

@@ -42,17 +42,14 @@ func emitRuntimeAnnotationRegistration(
 
     for annotation in annotations {
         let nameInterned = interner.intern(annotation.annotationFQName)
-        let nameExpr = arena.appendExpr(.stringLiteral(nameInterned), type: stringType)
-        instructions.append(.constValue(result: nameExpr, value: .stringLiteral(nameInterned)))
+        let nameExpr = emitConstant(.stringLiteral(nameInterned), type: stringType, arena: arena, into: &instructions)
 
         let argsEncoded = annotation.arguments.joined(separator: "|")
         let argsInterned = interner.intern(argsEncoded)
-        let argsExpr = arena.appendExpr(.stringLiteral(argsInterned), type: stringType)
-        instructions.append(.constValue(result: argsExpr, value: .stringLiteral(argsInterned)))
+        let argsExpr = emitConstant(.stringLiteral(argsInterned), type: stringType, arena: arena, into: &instructions)
 
         let argCount = Int64(annotation.arguments.count)
-        let argCountExpr = arena.appendExpr(.intLiteral(argCount), type: intType)
-        instructions.append(.constValue(result: argCountExpr, value: .intLiteral(argCount)))
+        let argCountExpr = emitConstant(.intLiteral(argCount), type: intType, arena: arena, into: &instructions)
 
         var callee = registrationCallee
         var registrationArguments = keyArguments + [nameExpr, argsExpr, argCountExpr]
@@ -70,8 +67,7 @@ func emitRuntimeAnnotationRegistration(
             factory = imported
         }
         if let factory {
-            let pointer = arena.appendExpr(.symbolRef(factory), type: sema.types.anyType)
-            instructions.append(.constValue(result: pointer, value: .symbolRef(factory)))
+            let pointer = emitConstant(.symbolRef(factory), type: sema.types.anyType, arena: arena, into: &instructions)
             registrationArguments.append(pointer)
             callee = factoryRegistrationCallee ?? (registrationCallee == "__kk_kcallable_register_single_annotation"
                 ? "__kk_kcallable_register_annotation_factory" : "__kk_kclass_register_annotation_factory")

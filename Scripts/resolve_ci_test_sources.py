@@ -50,7 +50,7 @@ def runtime_abi_parity_for_comparison(root: Path, base: str) -> bool:
         return True
     try:
         changed = subprocess.check_output(
-            ["git", "diff", "--name-only", "-z", "--no-renames", base, "HEAD", "--"],
+            ["git", "diff", "--name-only", "-z", "--no-renames", base + "^{commit}", "HEAD", "--"],
             cwd=root,
         )
     except (OSError, subprocess.CalledProcessError):
@@ -65,6 +65,12 @@ TOKEN = re.compile(r'//[^\n]*|/\*|#*"""|#*"|#+/|@Test\b|\x60?[A-Za-z_]\w*\x60?|[
 COMMENT_TOKEN = re.compile(r"/\*|\*/")
 IDENTIFIER = re.compile(r"\b[A-Za-z_]\w*")
 SUITE_PREFIX = re.compile(r"(?:\\.|\[(?:\\.|[^\]\\])*\]|[^/\[\\])*")
+# Only these regexes are provably equivalent when evaluated against a bare
+# method name instead of the complete Swift test ID (which includes a signature).
+METHOD_NAME_PREFIX = r"[A-Za-z_][A-Za-z0-9_]*(?:\.\*)?"
+SAFE_METHOD_PREFIX = re.compile(
+    rf"(?:{METHOD_NAME_PREFIX}|\((?:\?:)?{METHOD_NAME_PREFIX}(?:\|{METHOD_NAME_PREFIX})*\))"
+)
 TYPE_DECLARATIONS = {"actor", "class", "enum", "extension", "protocol", "struct"}
 HELPER_DECLARATIONS = {"func", "let", "typealias", "var"}
 
@@ -330,7 +336,8 @@ def method_pattern(test_filter: str) -> re.Pattern[str] | None:
     pattern = remainder[1:]
     if any(fragment in pattern for fragment in ("/", r"\(", r"\)", "$")) or re.search(r"\(\?(?!:)", pattern):
         return None
-    return re.compile(pattern)
+    compiled = re.compile(pattern)
+    return compiled if SAFE_METHOD_PREFIX.fullmatch(pattern) else None
 
 
 def matches_method(test_filter: str, suite: str, method: str) -> bool:
@@ -363,14 +370,30 @@ def resolve(
         locations = [target_path] if declared_sources is None else [
             target_path / p for p in declared_sources
         ]
+        def excluded_path(path):
+            return any(p == path or p in path.parents for p in excluded)
+
+        def fail_discovery(error):
+            raise error
+
         files = set()
         for location in locations:
-            files.update(location.rglob("*.swift") if location.is_dir() else [location])
+            if excluded_path(location):
+                continue
+            if not location.is_dir():
+                files.add(location)
+                continue
+            # Path.rglob can silently omit unreadable subdirectories.
+            # Only eligible source directories need to be enumerated.
+            for directory, dirnames, filenames in os.walk(location, onerror=fail_discovery):
+                directory = Path(directory)
+                dirnames[:] = [name for name in dirnames if not excluded_path(directory / name)]
+                files.update(directory / name for name in filenames if name.endswith(".swift"))
         sources = {}
         scan_source = source_cache.scan if source_cache is not None else scan
         for path in sorted(files):
             if (path.suffix == ".swift" and path.is_file()
-                    and not any(p == path or p in path.parents for p in excluded)):
+                    and not excluded_path(path)):
                 sources[path] = scan_source(path.read_text(encoding="utf-8"))
         selected = {path for path, src in sources.items() if not src.has_test}
         suites = defaultdict(set)

@@ -96,13 +96,29 @@ struct KlibExternalConstructorTests {
                     fqName: ["klibexternal", "calls", from].map(ctx.interner.intern)
                 ))
                 let body = try #require(kir.arena.function(for: function)).body
-                let targets = body.compactMap { instruction -> SymbolID? in
-                    guard case .call(let symbol, let callee, _, _, _, _, _, _) = instruction,
+                let targets = body.enumerated().compactMap { index, instruction
+                    -> (index: Int, symbol: SymbolID, arguments: [KIRExprID], result: KIRExprID?, canThrow: Bool, thrown: KIRExprID?)? in
+                    guard case let .call(symbol?, callee, arguments, result, canThrow, thrown, _, _) = instruction,
                           ctx.interner.resolve(callee) == "<init>" else { return nil }
-                    return symbol
+                    return (index, symbol, arguments, result, canThrow, thrown)
                 }
                 #expect(targets.count == 1, "Expected one constructor call in \(from)")
-                return try #require(targets.first)
+                let call = try #require(targets.first)
+                let receiver = try #require(call.arguments.first)
+                let signature = try #require(sema.symbols.functionSignature(for: call.symbol))
+                let result = try #require(call.result)
+                #expect(call.arguments.count == signature.parameterTypes.count + 1)
+                #expect(kir.arena.exprType(result) == sema.types.unitType)
+                #expect(call.canThrow && call.thrown == nil)
+                if let receiverType = signature.receiverType {
+                    #expect(kir.arena.exprType(receiver) == receiverType)
+                }
+                #expect(body[..<call.index].contains {
+                    guard case let .call(_, _, _, allocated, _, _, _, _) = $0 else { return false }
+                    return allocated == receiver
+                })
+                #expect(body[(call.index + 1)...].contains(.returnValue(receiver)))
+                return call.symbol
             }
 
             let unique = constructors("Unique")
@@ -207,6 +223,27 @@ struct KlibPropertyLinkLeanTests {
         }
         #expect(importDiagnostics.isEmpty, "\(importDiagnostics.map(\.message))")
         let kir = try #require(ctx.kir)
+        let linkedSema = try #require(ctx.sema)
+        for name in ["klibpropertylink.topLevel", "klibpropertylink.Counter.member"] {
+            let property = try #require(ctx.symbol(name))
+            #expect(linkedSema.symbols.backingFieldSymbol(for: property) != nil)
+            #expect(linkedSema.symbols.propertyHasCustomGetter(for: property))
+        }
+        let offset = try #require(ctx.symbol("klibpropertylink.offset"))
+        let preview = try #require(ctx.symbol("klibpropertylink.preview"))
+        #expect(linkedSema.symbols.extensionPropertyGetterAccessor(for: offset) != nil)
+        #expect(linkedSema.symbols.extensionPropertySetterAccessor(for: offset) != nil)
+        #expect(linkedSema.symbols.extensionPropertyGetterAccessor(for: preview) != nil)
+        #expect(linkedSema.symbols.extensionPropertySetterAccessor(for: preview) == nil)
         #expect(!kir.arena.declarations.isEmpty)
+        let sema = try #require(ctx.sema)
+        let klibGlobals = kir.arena.declarations.compactMap { declaration -> SymbolID? in
+            guard case let .global(global) = declaration,
+                  sema.symbols.isKlibDefinedGlobal(global.symbol)
+            else { return nil }
+            return global.symbol
+        }
+        #expect(!klibGlobals.isEmpty)
+        #expect(klibGlobals.count == Set(klibGlobals).count)
     }
 }

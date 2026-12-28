@@ -38,6 +38,14 @@ struct DelegatedObjectMemberPropertyReferenceTests {
         func symbolMaterialized(by expr: KIRExprID, in body: [KIRInstruction]) -> SymbolID? {
             for instruction in body {
                 if case let .constValue(result, .symbolRef(symbol)) = instruction, result == expr {
+                    // The same symbolRef must be present in the arena and the emitted value.
+                    let arenaSymbol: SymbolID?
+                    if case let .symbolRef(value) = module.arena.expr(expr) {
+                        arenaSymbol = value
+                    } else {
+                        arenaSymbol = nil
+                    }
+                    #expect(arenaSymbol == symbol)
                     return symbol
                 }
             }

@@ -227,10 +227,14 @@ struct WasmCode {
         end()
     }
 
-    mutating func elementAddress(array: Int, index: Int) {
+    mutating func elementAddress(array: Int, index: Int, delta: Int64 = 0) {
         localGet(array)
         op(WasmOpcode.i32WrapI64)
         localGet(index)
+        if delta != 0 {
+            i64Const(delta)
+            op(WasmOpcode.i64Add)
+        }
         op(WasmOpcode.i32WrapI64)
         i32Const(8)
         op(WasmOpcode.i32Mul)
@@ -257,10 +261,43 @@ struct WasmCode {
         op(WasmOpcode.i64Ne)
     }
 
+    mutating func returnIf(_ value: Int64) {
+        openIf()
+        i64Const(value)
+        op(WasmOpcode.return)
+        end()
+    }
+
+    /// Emit equality against a nonempty list of values in its original order.
+    mutating func equalsAny(_ local: Int, _ values: [Int64]) {
+        for (index, value) in values.enumerated() {
+            localGet(local)
+            i64Const(value)
+            op(WasmOpcode.i64Eq)
+            if index != 0 { op(WasmOpcode.i32Or) }
+        }
+    }
+
     mutating func openIf() { op(WasmOpcode.if); op(WasmOpcode.blockVoid) }
     mutating func openIf(result: WasmValType) { op(WasmOpcode.if); op(result.rawValue) }
     mutating func elseBranch() { op(WasmOpcode.else) }
     mutating func end() { op(WasmOpcode.end) }
+    mutating func bitsToFloatingPoint(isFloat: Bool) {
+        if isFloat {
+            op(WasmOpcode.i32WrapI64)
+            op(WasmOpcode.f32ReinterpretI32)
+        } else {
+            op(WasmOpcode.f64ReinterpretI64)
+        }
+    }
+    mutating func floatingPointToBits(isFloat: Bool) {
+        if isFloat {
+            op(WasmOpcode.i32ReinterpretF32)
+            op(WasmOpcode.i64ExtendI32U)
+        } else {
+            op(WasmOpcode.i64ReinterpretF64)
+        }
+    }
     mutating func i64ExtendFromComparison() { op(WasmOpcode.i64ExtendI32U) }
 }
 

@@ -109,22 +109,25 @@ enum TopLevelFunctionReachability {
 
     private static func identifiers(in text: Substring) -> Set<String> {
         var result = Set<String>()
-        var current: [UInt8] = []
-        func flush() {
-            if !current.isEmpty {
-                result.insert(String(decoding: current, as: UTF8.self))
-                current.removeAll(keepingCapacity: true)
-            }
-        }
-        for byte in text.utf8 {
+        let bytes = text.utf8
+        var start = bytes.startIndex
+        for index in bytes.indices {
+            let byte = bytes[index]
             let isIdentifierByte = (byte >= 0x30 && byte <= 0x39)
                 || (byte >= 0x41 && byte <= 0x5A)
                 || (byte >= 0x61 && byte <= 0x7A)
                 || byte == 0x5F
                 || byte >= 0x80
-            if isIdentifierByte { current.append(byte) } else { flush() }
+            if !isIdentifierByte {
+                if start != index {
+                    result.insert(String(decoding: bytes[start ..< index], as: UTF8.self))
+                }
+                start = bytes.index(after: index)
+            }
         }
-        flush()
+        if start != bytes.endIndex {
+            result.insert(String(decoding: bytes[start ..< bytes.endIndex], as: UTF8.self))
+        }
         return result
     }
 }

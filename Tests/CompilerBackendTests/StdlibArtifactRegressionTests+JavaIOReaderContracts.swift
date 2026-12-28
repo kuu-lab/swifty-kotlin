@@ -38,6 +38,15 @@ extension StdlibArtifactRegressionTests {
             }
         }
 
+        class BoundsFilter(out: java.io.Writer) : java.io.FilterWriter(out)
+
+        fun expectBounds(block: () -> Unit) {
+            try {
+                block()
+                error("invalid range accepted")
+            } catch (_: IndexOutOfBoundsException) {}
+        }
+
         fun main() {
             // Ticket MRE: StringReader.read(CharArray) — SEMA-0002 before.
             val sr = StringReader("line1\\nline2")
@@ -103,6 +112,56 @@ extension StdlibArtifactRegressionTests {
             try { bounds.read(buf, 5, 0); println("no-throw") } catch (e: IndexOutOfBoundsException) { println("ioobe-past-end") }
             val boxBounds = BufferedReader(StringReader("abc"))
             try { boxBounds.read(buf, 2, 3); println("no-throw") } catch (e: IndexOutOfBoundsException) { println("ioobe-box") }
+
+            // Shared bounds guard: concrete CharArray and String paths, no state changes.
+            val chars = charArrayOf('a', 'b')
+            for ((offset, length) in listOf(-1 to 1, 0 to -1, 3 to 0, 1 to Int.MAX_VALUE)) {
+                try {
+                    java.io.CharArrayReader(chars, offset, length)
+                    error("invalid constructor range accepted")
+                } catch (_: IllegalArgumentException) {}
+            }
+            val clipped = java.io.CharArrayReader(chars, 1, 3)
+            check(clipped.ready())
+            check(clipped.read(buf, 0, buf.size) == 1 && buf[0] == 'b')
+            check(clipped.read() == -1)
+            clipped.reset()
+            check(clipped.read() == 'b'.code)
+            val endReader = java.io.CharArrayReader(chars, chars.size, 1)
+            check(!endReader.ready() && endReader.read() == -1)
+            val zeroLength = java.io.CharArrayReader(chars, 1, 0)
+            check(!zeroLength.ready() && zeroLength.read() == -1)
+            val safeLargeLength = java.io.CharArrayReader(chars, 0, Int.MAX_VALUE)
+            check(safeLargeLength.read(buf, 0, buf.size) == chars.size)
+            check(safeLargeLength.read() == -1)
+            val car = java.io.CharArrayReader(chars)
+            expectBounds { car.read(buf, 0, Int.MAX_VALUE) }
+            check(car.read() == 'a'.code)
+            val lineReader = java.io.LineNumberReader(StringReader("xy"))
+            expectBounds { lineReader.read(buf, Int.MAX_VALUE, 0) }
+            check(lineReader.read() == 'x'.code)
+            val push = java.io.PushbackReader(StringReader("xy"), 4)
+            expectBounds { push.unread(chars, 1, 2) }
+            expectBounds { push.unread("ab", 1, 2) }
+            expectBounds { push.read(buf, -1, 0) }
+            check(push.read() == 'x'.code)
+
+            val cw = java.io.CharArrayWriter()
+            expectBounds { cw.write(chars, 0, Int.MAX_VALUE) }
+            expectBounds { cw.write("ab", 2, 1) }
+            check(cw.size() == 0)
+            val sw = java.io.StringWriter()
+            expectBounds { sw.write(chars, -1, 0) }
+            expectBounds { sw.write("ab", 1, Int.MAX_VALUE) }
+            val fw = BoundsFilter(sw)
+            expectBounds { fw.write(chars, Int.MAX_VALUE, 0) }
+            expectBounds { fw.write("ab", 0, -1) }
+            check(sw.toString() == "")
+            val byteSink = java.io.ByteArrayOutputStream()
+            val ow = java.io.OutputStreamWriter(byteSink)
+            expectBounds { ow.write(chars, 1, 2) }
+            expectBounds { ow.write("ab", -1, 0) }
+            check(byteSink.size() == 0)
 
             // len == 0 returns 0 without consuming.
             println(bounds.read(buf, 0, 0))

@@ -6,6 +6,34 @@ import Testing
 
 extension AnnotationSemanticTests {
 
+    @Test func metadataVersionAndHiddenArgumentSelectionKeepsFirstMatch() {
+        let fixture = makeHelpersFixture()
+        let name = fixture.interner.intern("metadataTarget")
+        let symbol = fixture.symbols.define(
+            kind: .function, name: name, fqName: [name], declSite: nil, visibility: .public
+        )
+        func annotation(_ name: String, _ arguments: [String]) -> MetadataAnnotationRecord {
+            MetadataAnnotationRecord(annotationFQName: name, arguments: arguments)
+        }
+        let deprecated = annotation("kotlin.Deprecated", ["message", "replaceWith", "DeprecationLevel.WARNING"])
+        func hidden(_ annotations: [MetadataAnnotationRecord]) -> Bool {
+            fixture.symbols.setAnnotations(annotations, for: symbol)
+            return isHiddenByDeprecationOrVersionAnnotation(symbol, symbols: fixture.symbols)
+        }
+
+        #expect(hidden([annotation("kotlin.SinceKotlin", ["unused=1.0", "VERSION = '2.5'"])]))
+        #expect(!hidden([annotation("kotlin.SinceKotlin", ["invalid", "version=2.5"])]))
+        #expect(hidden([deprecated, annotation("kotlin.DeprecatedSinceKotlin", ["bad", "bad", "2.4"])]))
+        #expect(hidden([deprecated, annotation("kotlin.DeprecatedSinceKotlin", ["hiddenSince=bad", "hiddenSince=2.3"])]))
+        #expect(!hidden([deprecated, annotation("kotlin.DeprecatedSinceKotlin", ["HiddenSince=2.3"])]))
+        #expect(!hidden([annotation("kotlin.DeprecatedSinceKotlin", ["hiddenSince=2.3"])]))
+        let hiddenLevel = annotation("kotlin.Deprecated", ["message", "replaceWith", "DeprecationLevel.HIDDEN"])
+        #expect(hidden([hiddenLevel, deprecated]))
+        #expect(!hidden([deprecated, hiddenLevel]))
+        #expect(hidden([annotation("kotlin.Deprecated", ["level=WARNING", "level=HIDDEN"])]))
+        #expect(!hidden([annotation("kotlin.Deprecated", ["Level=HIDDEN"])]))
+    }
+
     @Test func testVersionAndVisibilitySema() throws {
         let sources: [String] = [
             """

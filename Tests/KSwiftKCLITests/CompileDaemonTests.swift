@@ -2,6 +2,11 @@ import Foundation
 import CompilerCore
 @testable import KSwiftKCLI
 import Testing
+#if canImport(Darwin)
+import Darwin
+#elseif canImport(Glibc)
+import Glibc
+#endif
 
 @Suite("CLI.CompileDaemon", .serialized)
 struct CompileDaemonTests {
@@ -10,6 +15,35 @@ struct CompileDaemonTests {
         let arguments = ["-o", "出力", "input.kt"]
         #expect(CLIWatchMode.enablingIncrementalCompilationIfSupported(arguments, emit: emit)
             == arguments + ["--incremental"])
+    }
+
+    @Test
+    func watchAndDirectParseFailuresHaveIdenticalDiagnosticsAndExitStatus() throws {
+        let root = try makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let compiler = try compilerExecutable()
+        let cases: [([String], Int32, String)] = [
+            (["--help"], 0, ""),
+            ([], 1, ""),
+            (["--emit", "invalid-mode"], 1, "Unsupported emit mode: invalid-mode\n"),
+            (["--unknown-test-option"], 1, "Unknown option: --unknown-test-option\n"),
+            (["--emit"], 1, "Missing value for option: --emit\n"),
+            (["--emit", "apk", "--android-store-pass=private-test-sentinel"], 1,
+             "Missing value for option: --android-store-pass requires env:<name> for a set environment variable\n"),
+        ]
+        for (arguments, status, prefix) in cases {
+            // Every watch input is invalid or help, so it must terminate before
+            // reaching the polling loop. CommandRunner enforces a time bound.
+            let direct = try runDirectCompilation(compiler, arguments: arguments, root: root)
+            let watch = try runDirectCompilation(compiler, arguments: ["--watch"] + arguments, root: root)
+            #expect(direct.exitCode == status)
+            #expect(watch.exitCode == status)
+            #expect(direct.stdout == prefix + CLIParser.usageText + "\n")
+            #expect(watch.stdout == direct.stdout)
+            #expect(watch.stderr == direct.stderr)
+            #expect(!direct.stdout.contains("private-test-sentinel"))
+            #expect(!direct.stderr.contains("private-test-sentinel"))
+        }
     }
 
     @Test(arguments: [EmitMode.jvmClass, .jvmJar, .dex, .apk])
@@ -97,6 +131,81 @@ struct CompileDaemonTests {
         #expect(results.response(for: 0)?.stdout == "alpha")
         #expect(results.response(for: 1)?.stdout == "beta")
         #expect(tracker.maximumConcurrent == 1)
+    }
+
+    @Test
+    func daemonTimeoutClosesIdlePeerAndAcceptsNextRequest() throws {
+        let (socketPath, socketDirectory) = try makeTemporarySocketPath()
+        defer { try? FileManager.default.removeItem(at: socketDirectory) }
+        let server = CompileDaemonServer(socketPath: socketPath, clientTimeoutMilliseconds: 150) { request in
+            CompileDaemonResponse(exitCode: 0, stdout: request.arguments.joined(separator: " "), stderr: "")
+        }
+        try server.start()
+        defer { server.stop() }
+
+        // Connect the idle peer first so it is definitely at the head of the
+        // accept queue. Bound the test's own read even on the old implementation.
+        #if os(Linux)
+        let idle = socket(AF_UNIX, Int32(SOCK_STREAM.rawValue), 0)
+        #else
+        let idle = socket(AF_UNIX, SOCK_STREAM, 0)
+        #endif
+        guard idle >= 0 else {
+            server.stop()
+            Issue.record("Could not create test peer")
+            return
+        }
+        var idleOpen = true
+        defer { if idleOpen { close(idle) } }
+        var address = sockaddr_un()
+        let bytes = Array(socketPath.utf8CString)
+        let capacity = MemoryLayout.size(ofValue: address.sun_path)
+        try #require(bytes.count <= capacity)
+        address.sun_family = sa_family_t(AF_UNIX)
+        withUnsafeMutablePointer(to: &address.sun_path) { pointer in
+            pointer.withMemoryRebound(to: CChar.self, capacity: capacity) { destination in
+                bytes.withUnsafeBufferPointer { source in
+                    destination.update(from: source.baseAddress!, count: bytes.count)
+                }
+            }
+        }
+        let addressLength = MemoryLayout<sockaddr_un>.size - capacity + bytes.count
+        #if canImport(Darwin)
+        address.sun_len = UInt8(addressLength)
+        #endif
+        let connected = withUnsafePointer(to: &address) { pointer in
+            pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                connect(idle, $0, socklen_t(addressLength))
+            }
+        }
+        try #require(connected == 0)
+        var timeout = timeval()
+        timeout.tv_sec = 2
+        try #require(setsockopt(idle, SOL_SOCKET, SO_RCVTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size)) == 0)
+
+        let serverStopped = DispatchSemaphore(value: 0)
+        DispatchQueue.global().async {
+            server.serveUntilStopped()
+            serverStopped.signal()
+        }
+        defer {
+            server.stop()
+            _ = serverStopped.wait(timeout: .now() + 5)
+        }
+        var byte: UInt8 = 0
+        let count = recv(idle, &byte, 1, 0)
+        #expect(count == 0, "Idle peer should be closed, not receive a response or remain blocked.")
+        close(idle)
+        idleOpen = false
+
+        let result = DaemonResponseBox()
+        let done = DispatchSemaphore(value: 0)
+        DispatchQueue.global().async {
+            result.store(CompileDaemonClient.request(arguments: ["after-idle"], socketPath: socketPath), for: 0)
+            done.signal()
+        }
+        #expect(done.wait(timeout: .now() + 5) == .success)
+        #expect(result.response(for: 0) == CompileDaemonResponse(exitCode: 0, stdout: "after-idle", stderr: ""))
     }
 
     @Test
@@ -230,6 +339,55 @@ struct CompileDaemonTests {
         } catch let CommandRunnerError.nonZeroExit(result) {
             return result
         }
+    }
+
+    @Test
+    func daemonRejectsSymlinkParentWithoutChangingTargetPermissions() throws {
+        let (_, root) = try makeTemporarySocketPath()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let target = root.appendingPathComponent("target", isDirectory: true)
+        let link = root.appendingPathComponent("link", isDirectory: true)
+        let fm = FileManager.default
+        try fm.createDirectory(at: target, withIntermediateDirectories: false)
+        try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: target.path)
+        try fm.createSymbolicLink(at: link, withDestinationURL: target)
+        let server = CompileDaemonServer(socketPath: link.appendingPathComponent("daemon.sock").path) { _ in nil }
+        defer { server.stop() }
+        do {
+            try server.start()
+            Issue.record("Daemon unexpectedly accepted a symbolic-link parent")
+        } catch {
+            // Expected rejection before a socket is created or the target is chmod'ed.
+        }
+        let attributes = try fm.attributesOfItem(atPath: target.path)
+        #expect((attributes[.posixPermissions] as? NSNumber)?.intValue == 0o755)
+        #expect(try fm.contentsOfDirectory(atPath: target.path).isEmpty)
+    }
+
+    @Test
+    func daemonSecuresDirectoryAndSocketAndDoesNotUnlinkReplacement() throws {
+        let (socketPath, directory) = try makeTemporarySocketPath()
+        let fm = FileManager.default
+        defer { try? fm.removeItem(at: directory) }
+        try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: directory.path)
+        let server = CompileDaemonServer(socketPath: socketPath) { _ in nil }
+        defer { server.stop() }
+        try server.start()
+        let directoryAttributes = try fm.attributesOfItem(atPath: directory.path)
+        #expect((directoryAttributes[.posixPermissions] as? NSNumber)?.intValue == 0o700)
+        let socketAttributes = try fm.attributesOfItem(atPath: socketPath)
+        #expect((socketAttributes[.posixPermissions] as? NSNumber)?.intValue == 0o600)
+
+        server.stop()
+        #expect(!fm.fileExists(atPath: socketPath))
+
+        // A pathname replacement is not the socket this server bound.
+        try server.start()
+        try fm.removeItem(atPath: socketPath)
+        let replacement = Data([1, 2, 3])
+        try replacement.write(to: URL(fileURLWithPath: socketPath))
+        server.stop()
+        #expect(try Data(contentsOf: URL(fileURLWithPath: socketPath)) == replacement)
     }
 
     private func makeTemporaryDirectory() throws -> URL {

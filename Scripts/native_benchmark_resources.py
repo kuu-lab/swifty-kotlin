@@ -136,7 +136,9 @@ def _read_at(fd, name):
 def _stat_at(fd):
     # comm can contain spaces and parentheses; only use numeric identity,
     # parent and resident-page fields after the closing parenthesis.
-    fields = _read_at(fd, "stat").rpartition(b")")[2].split()
+    # RSS is field 24 of stat, index 21 after comm. Leave trailing
+    # fields unsplit; none is used for identity or residency.
+    fields = _read_at(fd, "stat").rpartition(b")")[2].split(None, 22)
     return int(fields[1]), int(fields[19]), fields[0], max(0, int(fields[21]))
 
 

@@ -141,38 +141,31 @@ public enum LeanNativeSymbolRefResolutionPlanner {
             | (hasInternalFunction ? 2 : 0)
             | (hasGlobal ? 4 : 0)
             | (hasExternalFunction ? 8 : 0)
-        guard let plan = plans[UInt8(key)] else {
-            preconditionFailure("Lean native symbol reference resolution cache is incomplete")
-        }
-        return plan
+        return plans[key]
     }
 
-    private static let plans: [UInt8: Plan] = {
-        var plans: [UInt8: Plan] = [:]
-        for key in UInt8(0) ..< UInt8(16) {
-            guard let result = LeanParser.nativeSymbolRefResolution(
-                hasParameter: (key & 1) != 0,
-                hasInternalFunction: ((key >> 1) & 1) != 0,
-                hasGlobal: ((key >> 2) & 1) != 0,
-                hasExternalFunction: ((key >> 3) & 1) != 0
-            ) else {
-                preconditionFailure("Lean native symbol reference resolution returned an invalid plan")
-            }
-            let candidate: Candidate = switch result.candidate {
-            case .zero: .zero
-            case .parameter: .parameter
-            case .internalFunction: .internalFunction
-            case .global: .global
-            case .externalFunction: .externalFunction
-            }
-            let failureAction: FailureAction = switch result.failureAction {
-            case .continueSearch: .continueSearch
-            case .returnZero: .returnZero
-            }
-            plans[key] = Plan(candidate: candidate, failureAction: failureAction)
+    private static let plans: [Plan] = (UInt8(0) ..< UInt8(16)).map { key in
+        guard let result = LeanParser.nativeSymbolRefResolution(
+            hasParameter: (key & 1) != 0,
+            hasInternalFunction: ((key >> 1) & 1) != 0,
+            hasGlobal: ((key >> 2) & 1) != 0,
+            hasExternalFunction: ((key >> 3) & 1) != 0
+        ) else {
+            preconditionFailure("Lean native symbol reference resolution returned an invalid plan")
         }
-        return plans
-    }()
+        let candidate: Candidate = switch result.candidate {
+        case .zero: .zero
+        case .parameter: .parameter
+        case .internalFunction: .internalFunction
+        case .global: .global
+        case .externalFunction: .externalFunction
+        }
+        let failureAction: FailureAction = switch result.failureAction {
+        case .continueSearch: .continueSearch
+        case .returnZero: .returnZero
+        }
+        return Plan(candidate: candidate, failureAction: failureAction)
+    }
 }
 
 public enum LeanExternalCalleePlanner {
@@ -445,19 +438,13 @@ public enum LeanExternalPhysicalSignaturePlanner {
         else {
             return nil
         }
-        let physicalWords = Array(output[3..<(3 + physicalCount)])
-        let physicalParameterKinds = physicalWords.compactMap(PhysicalKind.init(rawValue:))
-        guard physicalWords.count == physicalCount,
-              physicalParameterKinds.count == physicalCount
-        else {
+        let physicalParameterKinds = output[3..<(3 + physicalCount)].compactMap(PhysicalKind.init(rawValue:))
+        guard physicalParameterKinds.count == physicalCount else {
             return nil
         }
         let resolutionStart = 3 + physicalCount
-        let resolutionWords = Array(output[resolutionStart..<output.count])
-        let parameterResolutions = resolutionWords.compactMap(TypeResolution.init(rawValue:))
-        guard resolutionWords.count == parameters.count,
-              parameterResolutions.count == parameters.count
-        else {
+        let parameterResolutions = output[resolutionStart..<output.count].compactMap(TypeResolution.init(rawValue:))
+        guard parameterResolutions.count == parameters.count else {
             return nil
         }
         return Plan(
@@ -518,12 +505,12 @@ public enum LeanCallableInvokeABIPlanner {
     ) -> Selection? {
         guard let contextCount = UInt64(exactly: contextReceiverCount),
               let parameterCount = UInt64(exactly: valueParameterCount),
-              let output = LeanParser.callableInvokeABISelection(
+              let output = LeanParser.callableInvokeABISelection(.init(
                   contextReceiverCount: contextCount,
                   valueParameterCount: parameterCount,
                   hasExtensionReceiver: hasExtensionReceiver ? 1 : 0,
                   isSuspend: isSuspend ? 1 : 0
-              )
+              ))
         else { return nil }
         return Selection(family: output.family, arity: output.arity)
     }

@@ -210,10 +210,17 @@ public inline operator fun <K, V> MutableMap<K, V>.set(key: K, value: V) {
 }
 
 public fun <K, V> Map<K, V>.toList(): List<Pair<K, V>> {
+    if (size == 0) return emptyList()
+    val iterator = this.entries.iterator()
+    if (!iterator.hasNext()) return emptyList()
+    val first = iterator.next()
+    if (!iterator.hasNext()) return listOf(Pair(first.key, first.value))
     val result = mutableListOf<Pair<K, V>>()
-    for (entry in this.entries) {
+    result.add(Pair(first.key, first.value))
+    do {
+        val entry = iterator.next()
         result.add(Pair(entry.key, entry.value))
-    }
+    } while (iterator.hasNext())
     return result
 }
 

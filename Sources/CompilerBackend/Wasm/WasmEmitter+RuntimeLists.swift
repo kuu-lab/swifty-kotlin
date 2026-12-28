@@ -27,6 +27,12 @@ extension WasmRuntimeHelpers {
         emitHelperCall(&code, ctx: ctx, "kk_array_get_inbounds", 2)
         code.localGet(1)
         emitHelperCall(&code, ctx: ctx, "__kk_wasm_elem_eq", 2)
+        code.globalGet(ctx.thrownGlobal)
+        code.i64Truthy()
+        code.openIf()
+        code.i64Const(-1)
+        code.op(WasmOpcode.return)
+        code.end()
         code.i64Const(0)
         code.op(WasmOpcode.i64Ne)
         code.openIf()
@@ -67,6 +73,12 @@ extension WasmRuntimeHelpers {
         emitHelperCall(&code, ctx: ctx, "kk_array_get_inbounds", 2)
         code.localGet(1)
         emitHelperCall(&code, ctx: ctx, "__kk_wasm_elem_eq", 2)
+        code.globalGet(ctx.thrownGlobal)
+        code.i64Truthy()
+        code.openIf()
+        code.i64Const(-1)
+        code.op(WasmOpcode.return)
+        code.end()
         code.i64Const(0)
         code.op(WasmOpcode.i64Ne)
         code.openIf()
@@ -131,6 +143,12 @@ extension WasmRuntimeHelpers {
         emitHelperCall(&code, ctx: ctx, "kk_array_get_inbounds", 2)
         code.i64Const(1)
         emitHelperCall(&code, ctx: ctx, "kk_any_to_string", 2)
+        code.globalGet(ctx.thrownGlobal)
+        code.i64Truthy()
+        code.openIf()
+        code.i64Const(0)
+        code.op(WasmOpcode.return)
+        code.end()
         emitHelperCall(&code, ctx: ctx, "__kk_string_concat_flat", 2)
         code.localSet(res)
         code.localGet(i)
@@ -206,43 +224,21 @@ extension WasmRuntimeHelpers {
         ctx: WasmModuleContext,
         objectLocal: Int
     ) {
-        let regIface = ctx.emittedHelperIndex(
-            for: "kk_object_register_itable_iface", argumentCount: 3
-        )
-        let regMethod = ctx.emittedHelperIndex(
-            for: "kk_object_register_itable_method", argumentCount: 4
-        )
-        func reg(_ fqName: String, slot: Int64) {
-            code.localGet(objectLocal)
-            code.i64Const(stableNominalTypeID(fqName))
-            code.i64Const(slot)
-            code.call(regIface)
-            code.op(WasmOpcode.drop)
-        }
-        func method(_ slot: Int64, _ methodSlot: Int64, _ helper: String, arity: Int) {
-            code.localGet(objectLocal)
-            code.i64Const(slot)
-            code.i64Const(methodSlot)
-            code.i64Const(Int64(ctx.module.tableSlot(
-                forFunction: ctx.emittedHelperIndex(for: helper, argumentCount: arity)
-            )))
-            code.call(regMethod)
-            code.op(WasmOpcode.drop)
-        }
-        reg("kotlin.collections.List", slot: 3)
-        method(3, 0, "__kk_list_get", arity: 2)
-        method(3, 3, "kk_list_iterator", arity: 1)
-        method(3, 4, "__kk_list_is_empty", arity: 1)
-        method(3, 5, "kk_list_iterator", arity: 1)
-        method(3, 6, "__kk_list_index_of", arity: 2)
-        method(3, 7, "__kk_list_last_index_of", arity: 2)
-        method(3, 9, "__kk_list_size", arity: 1)
-        reg("kotlin.collections.MutableList", slot: 4)
-        method(4, 1, "__kk_wasm_mutable_list_set_storage", arity: 3)
-        method(4, 2, "__kk_wasm_mutable_list_add_storage", arity: 2)
-        method(4, 3, "__kk_wasm_mutable_list_add_at_storage", arity: 3)
-        method(4, 6, "__kk_wasm_mutable_list_remove_at_storage", arity: 2)
-        method(4, 8, "__kk_wasm_mutable_list_clear_storage", arity: 1)
+        let registrar = WasmItableRegistrar(ctx: ctx, objectLocal: objectLocal)
+        registrar.registerInterface(&code, "kotlin.collections.List", slot: 3)
+        registrar.registerMethod(&code, 3, 0, "__kk_list_get", arity: 2)
+        registrar.registerMethod(&code, 3, 3, "kk_list_iterator", arity: 1)
+        registrar.registerMethod(&code, 3, 4, "__kk_list_is_empty", arity: 1)
+        registrar.registerMethod(&code, 3, 5, "kk_list_iterator", arity: 1)
+        registrar.registerMethod(&code, 3, 6, "__kk_list_index_of", arity: 2)
+        registrar.registerMethod(&code, 3, 7, "__kk_list_last_index_of", arity: 2)
+        registrar.registerMethod(&code, 3, 9, "__kk_list_size", arity: 1)
+        registrar.registerInterface(&code, "kotlin.collections.MutableList", slot: 4)
+        registrar.registerMethod(&code, 4, 1, "__kk_wasm_mutable_list_set_storage", arity: 3)
+        registrar.registerMethod(&code, 4, 2, "__kk_wasm_mutable_list_add_storage", arity: 2)
+        registrar.registerMethod(&code, 4, 3, "__kk_wasm_mutable_list_add_at_storage", arity: 3)
+        registrar.registerMethod(&code, 4, 6, "__kk_wasm_mutable_list_remove_at_storage", arity: 2)
+        registrar.registerMethod(&code, 4, 8, "__kk_wasm_mutable_list_clear_storage", arity: 1)
     }
 
     static func emitIterableItableRegistration(
@@ -396,19 +392,20 @@ extension WasmRuntimeHelpers {
         code.end()
     }
 
+    private static func emitRejectReadOnlyList(_ code: inout WasmCode, ctx: WasmModuleContext) {
+        emitEffectiveListReadOnly(&code)
+        code.i64Truthy()
+        code.openIf()
+        emitThrow(&code, ctx: ctx, ctorName: "__kk_unsupported_operation_exception_new", argumentCount: 0)
+        code.end()
+    }
+
     static func emitMutableListSetBody(
         _ code: inout WasmCode,
         ctx: WasmModuleContext,
         argumentCount: Int
     ) {
-        emitEffectiveListReadOnly(&code)
-        code.i64Truthy()
-        code.openIf()
-        emitHelperCall(&code, ctx: ctx, "__kk_unsupported_operation_exception_new", 0)
-        code.globalSet(ctx.thrownGlobal)
-        code.i64Const(0)
-        code.op(WasmOpcode.return)
-        code.end()
+        emitRejectReadOnlyList(&code, ctx: ctx)
         code.localGet(1)
         code.i64Const(0)
         code.op(WasmOpcode.i64LtS)
@@ -417,10 +414,7 @@ extension WasmRuntimeHelpers {
         code.op(WasmOpcode.i64GeS)
         code.op(WasmOpcode.i32Or)
         code.openIf()
-        emitHelperCall(&code, ctx: ctx, "__kk_index_out_of_bounds_exception_new", 0)
-        code.globalSet(ctx.thrownGlobal)
-        code.i64Const(0)
-        code.op(WasmOpcode.return)
+        emitThrow(&code, ctx: ctx, ctorName: "__kk_index_out_of_bounds_exception_new", argumentCount: 0)
         code.end()
         emitViewStaleCheck(&code, ctx: ctx, thrownReturn: 0)
 
@@ -461,10 +455,7 @@ extension WasmRuntimeHelpers {
         code.i64Const(14)
         emitHelperCall(&code, ctx: ctx, "kk_any_to_string", 2)
         emitHelperCall(&code, ctx: ctx, "__kk_string_concat_flat", 2)
-        emitHelperCall(&code, ctx: ctx, "__kk_index_out_of_bounds_exception_new_message", 1)
-        code.globalSet(ctx.thrownGlobal)
-        code.i64Const(0)
-        code.op(WasmOpcode.return)
+        emitThrow(&code, ctx: ctx, ctorName: "__kk_index_out_of_bounds_exception_new_message", argumentCount: 1)
         code.end()
     }
 
@@ -477,24 +468,6 @@ extension WasmRuntimeHelpers {
         let iterator = argumentCount, snapshot = iterator + 1, element = snapshot + 1
         let incoming = element + 1, oldCount = incoming + 1, newCount = oldCount + 1
         let target = newCount + 1, grown = target + 1
-        func returnIfThrown() {
-            code.globalGet(ctx.thrownGlobal)
-            code.i64Truthy()
-            code.openIf()
-            code.i64Const(0)
-            code.op(WasmOpcode.return)
-            code.end()
-        }
-        func rejectReadOnly() {
-            emitEffectiveListReadOnly(&code)
-            code.i64Truthy()
-            code.openIf()
-            emitHelperCall(&code, ctx: ctx, "__kk_unsupported_operation_exception_new", 0)
-            code.globalSet(ctx.thrownGlobal)
-            code.i64Const(0)
-            code.op(WasmOpcode.return)
-            code.end()
-        }
         func address(_ local: Int, after index: Int?) {
             code.localGet(local)
             if let index {
@@ -515,7 +488,7 @@ extension WasmRuntimeHelpers {
             code.memoryCopy()
         }
 
-        rejectReadOnly()
+        emitRejectReadOnlyList(&code, ctx: ctx)
         if indexed {
             emitLoadAt(&code, baseLocal: 0, byteOffset: L.listCountOffset)
             code.localSet(oldCount)
@@ -529,29 +502,26 @@ extension WasmRuntimeHelpers {
         code.localGet(indexed ? 2 : 1)
         emitHelperCall(&code, ctx: ctx, "__kk_wasm_view_check", 1)
         code.op(WasmOpcode.drop)
-        returnIfThrown()
+        emitReturnIfThrown(&code, ctx: ctx)
         code.localGet(indexed ? 2 : 1)
         emitHelperCall(&code, ctx: ctx, "kk_iterable_iterator", 1)
         code.localSet(iterator)
-        returnIfThrown()
-        code.i64Const(0)
-        emitHelperCall(&code, ctx: ctx, "kk_array_new", 1)
-        code.i64Const(0)
-        emitHelperCall(&code, ctx: ctx, "__kk_array_list_of", 2)
+        emitReturnIfThrown(&code, ctx: ctx)
+        emitNewMutableList(&code, ctx: ctx)
         code.localSet(snapshot)
         code.openBlock()
         code.openLoop()
         code.localGet(iterator)
         emitHelperCall(&code, ctx: ctx, "kk_iterator_hasNext", 1)
         code.localSet(element)
-        returnIfThrown()
+        emitReturnIfThrown(&code, ctx: ctx)
         code.localGet(element)
         code.op(WasmOpcode.i64Eqz)
         code.brIf(1)
         code.localGet(iterator)
         emitHelperCall(&code, ctx: ctx, "kk_iterator_next", 1)
         code.localSet(element)
-        returnIfThrown()
+        emitReturnIfThrown(&code, ctx: ctx)
         code.localGet(snapshot)
         code.localGet(element)
         emitHelperCall(&code, ctx: ctx, "__kk_wasm_mutable_list_add_storage", 2)
@@ -559,7 +529,7 @@ extension WasmRuntimeHelpers {
         code.br(0)
         code.end()
         code.end()
-        rejectReadOnly()
+        emitRejectReadOnlyList(&code, ctx: ctx)
         emitLoadAt(&code, baseLocal: snapshot, byteOffset: L.listCountOffset)
         code.localSet(incoming)
         if indexed {
@@ -632,14 +602,7 @@ extension WasmRuntimeHelpers {
         argumentCount: Int
     ) {
         let count = argumentCount, address = count + 1, removed = address + 1, tailBytes = removed + 1
-        emitEffectiveListReadOnly(&code)
-        code.i64Truthy()
-        code.openIf()
-        emitHelperCall(&code, ctx: ctx, "__kk_unsupported_operation_exception_new", 0)
-        code.globalSet(ctx.thrownGlobal)
-        code.i64Const(0)
-        code.op(WasmOpcode.return)
-        code.end()
+        emitRejectReadOnlyList(&code, ctx: ctx)
         emitLoadAt(&code, baseLocal: 0, byteOffset: L.listCountOffset)
         code.localSet(count)
         code.localGet(1)
@@ -650,10 +613,7 @@ extension WasmRuntimeHelpers {
         code.op(WasmOpcode.i64GeS)
         code.op(WasmOpcode.i32Or)
         code.openIf()
-        emitHelperCall(&code, ctx: ctx, "__kk_index_out_of_bounds_exception_new", 0)
-        code.globalSet(ctx.thrownGlobal)
-        code.i64Const(0)
-        code.op(WasmOpcode.return)
+        emitThrow(&code, ctx: ctx, ctorName: "__kk_index_out_of_bounds_exception_new", argumentCount: 0)
         code.end()
         emitViewMutationGuard(&code, ctx: ctx)
 
@@ -696,14 +656,7 @@ extension WasmRuntimeHelpers {
         ctx: WasmModuleContext,
         argumentCount: Int
     ) {
-        emitEffectiveListReadOnly(&code)
-        code.i64Truthy()
-        code.openIf()
-        emitHelperCall(&code, ctx: ctx, "__kk_unsupported_operation_exception_new", 0)
-        code.globalSet(ctx.thrownGlobal)
-        code.i64Const(0)
-        code.op(WasmOpcode.return)
-        code.end()
+        emitRejectReadOnlyList(&code, ctx: ctx)
         emitViewMutationGuard(&code, ctx: ctx)
 
         let count = argumentCount
@@ -750,10 +703,7 @@ extension WasmRuntimeHelpers {
             code.op(WasmOpcode.i64Ne)
         }
         code.openIf()
-        emitHelperCall(&code, ctx: ctx, "__kk_unsupported_operation_exception_new", 0)
-        code.globalSet(ctx.thrownGlobal)
-        code.i64Const(0)
-        code.op(WasmOpcode.return)
+        emitThrow(&code, ctx: ctx, ctorName: "__kk_unsupported_operation_exception_new", argumentCount: 0)
         code.end()
         emitLoadAt(&code, baseLocal: 0, byteOffset: L.listCountOffset)
         code.localSet(countLocal)
@@ -1052,20 +1002,14 @@ extension WasmRuntimeHelpers {
         emitHelperCall(&code, ctx: ctx, "__kk_wasm_list_modcount", 1)
         code.op(WasmOpcode.i64Ne)
         code.openIf()
-        emitHelperCall(&code, ctx: ctx, "__kk_concurrent_modification_exception_new", 0)
-        code.globalSet(ctx.thrownGlobal)
-        code.i64Const(0)
-        code.op(WasmOpcode.return)
+        emitThrow(&code, ctx: ctx, ctorName: "__kk_concurrent_modification_exception_new", argumentCount: 0)
         code.end()
         emitLoadAt(&code, baseLocal: 0, byteOffset: L.listCountOffset)
         code.localTee(indexLocal)
         code.localGet(countLocal)
         code.op(WasmOpcode.i64GeS)
         code.openIf()
-        emitHelperCall(&code, ctx: ctx, "__kk_no_such_element_exception_new", 0)
-        code.globalSet(ctx.thrownGlobal)
-        code.i64Const(0)
-        code.op(WasmOpcode.return)
+        emitThrow(&code, ctx: ctx, ctorName: "__kk_no_such_element_exception_new", argumentCount: 0)
         code.end()
         emitLoadAt(&code, baseLocal: listLocal, byteOffset: L.listArrayOffset)
         code.op(WasmOpcode.i32WrapI64)
@@ -1174,10 +1118,7 @@ extension WasmRuntimeHelpers {
         code.i64Const(L.listViewTypeID)
         code.op(WasmOpcode.i64Eq)
         code.openIf()
-        emitHelperCall(&code, ctx: ctx, "__kk_unsupported_operation_exception_new", 0)
-        code.globalSet(ctx.thrownGlobal)
-        code.i64Const(0)
-        code.op(WasmOpcode.return)
+        emitThrow(&code, ctx: ctx, ctorName: "__kk_unsupported_operation_exception_new", argumentCount: 0)
         code.end()
     }
 
@@ -1197,19 +1138,13 @@ extension WasmRuntimeHelpers {
         code.op(WasmOpcode.i64LtS)
         code.op(WasmOpcode.i32Or)
         code.openIf()
-        emitHelperCall(&code, ctx: ctx, "__kk_index_out_of_bounds_exception_new", 0)
-        code.globalSet(ctx.thrownGlobal)
-        code.i64Const(0)
-        code.op(WasmOpcode.return)
+        emitThrow(&code, ctx: ctx, ctorName: "__kk_index_out_of_bounds_exception_new", argumentCount: 0)
         code.end()
         code.localGet(1)
         code.localGet(2)
         code.op(WasmOpcode.i64GtS)
         code.openIf()
-        emitHelperCall(&code, ctx: ctx, "__kk_illegal_argument_exception_new", 0)
-        code.globalSet(ctx.thrownGlobal)
-        code.i64Const(0)
-        code.op(WasmOpcode.return)
+        emitThrow(&code, ctx: ctx, ctorName: "__kk_illegal_argument_exception_new", argumentCount: 0)
         code.end()
         emitLoadAt(&code, baseLocal: 0, byteOffset: L.typeIDOffset)
         code.i64Const(L.listViewTypeID)

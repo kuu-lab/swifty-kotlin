@@ -59,26 +59,33 @@ struct ListBinarySearchScopeResolutionTests {
             """
             package alternate
             fun List<Int>.binarySearch(label: String): String = label
+            fun List<Int>.binarySearch(label: String, code: Int): String = label
             """,
             """
             package witness
             import alternate.binarySearch
             fun label(): String = "value"
             fun use(values: List<Int>): String = values.binarySearch(label = label())
+            fun useReordered(values: List<Int>): String = values.binarySearch(code = 7, label = label())
             """,
         ], includeStdlib: false)
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
         let name = ctx.interner.intern("binarySearch")
-        let call = try #require(ast.arena.exprs.enumerated().compactMap { index, expression -> ExprID? in
+        let calls = ast.arena.exprs.enumerated().compactMap { index, expression -> (ExprID, Int)? in
             guard case let .memberCall(_, member, _, args, _) = expression,
-                  member == name, args.count == 1 else { return nil }
-            return ExprID(rawValue: Int32(index))
-        }.first)
-        let binding = try #require(sema.bindings.callBinding(for: call))
-        let callee = try #require(sema.symbols.symbol(binding.chosenCallee))
-        #expect(callee.fqName == ["alternate", "binarySearch"].map(ctx.interner.intern))
-        #expect(binding.parameterMapping == [0: 0])
+                  member == name else { return nil }
+            return (ExprID(rawValue: Int32(index)), args.count)
+        }
+        #expect(calls.count == 2)
+        for argumentCount in [1, 2] {
+            let call = try #require(calls.first { $0.1 == argumentCount }?.0)
+            let binding = try #require(sema.bindings.callBinding(for: call))
+            let callee = try #require(sema.symbols.symbol(binding.chosenCallee))
+            #expect(callee.fqName == ["alternate", "binarySearch"].map(ctx.interner.intern))
+            #expect(binding.parameterMapping == (argumentCount == 1 ? [0: 0] : [0: 1, 1: 0]))
+            #expect(sema.bindings.exprType(for: call) == sema.types.stringType)
+        }
     }
 }
 
