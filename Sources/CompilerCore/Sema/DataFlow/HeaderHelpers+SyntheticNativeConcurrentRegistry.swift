@@ -336,7 +336,6 @@ extension DataFlowSemaPhase {
             name: "dispose",
             returnType: types.unitType,
             parameters: [],
-            defaultValues: [],
             typeParameterSymbols: typeParameterSymbols,
             classTypeParameterCount: typeParameterSymbols.count,
             symbols: symbols,
@@ -350,7 +349,6 @@ extension DataFlowSemaPhase {
             parameters: typeParameterTypes.enumerated().map { index, type in
                 (name: "p\(index + 1)", type: type)
             },
-            defaultValues: [],
             typeParameterSymbols: typeParameterSymbols,
             classTypeParameterCount: typeParameterSymbols.count,
             flags: [.synthetic, .operatorFunction, .overrideMember, .openType],
