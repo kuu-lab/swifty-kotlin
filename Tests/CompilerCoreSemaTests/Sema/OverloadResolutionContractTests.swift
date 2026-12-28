@@ -364,6 +364,56 @@ struct SelectedCallResolutionContractTests {
     }
 
     @Test
+    func namedArgumentOrderDoesNotCreateAFalseNaturalOverloadWinner() {
+        let (sema, _, _, interner) = makeSemaModule()
+        let symbols = sema.symbols
+        let types = sema.types
+        let name = interner.intern("choose")
+        let x = interner.intern("x")
+        let y = interner.intern("y")
+
+        func defineCandidate(_ discriminator: String, labels: [InternedString], parameterTypes: [TypeID]) -> SymbolID {
+            let path = [interner.intern(discriminator), name]
+            let function = symbols.define(
+                kind: .function, name: name, fqName: path, declSite: nil, visibility: .public
+            )
+            let parameters = labels.map { label in
+                symbols.define(
+                    kind: .valueParameter, name: label, fqName: path + [label],
+                    declSite: nil, visibility: .private
+                )
+            }
+            symbols.setFunctionSignature(FunctionSignature(
+                parameterTypes: parameterTypes, returnType: types.unitType,
+                valueParameterSymbols: parameters, valueParameterIsVararg: [false, false]
+            ), for: function)
+            return function
+        }
+
+        let first = defineCandidate("first", labels: [x, y], parameterTypes: [types.intType, types.stringType])
+        let second = defineCandidate("second", labels: [y, x], parameterTypes: [types.stringType, types.intType])
+        let call = CallExpr(
+            range: makeRange(start: 0, end: 1), calleeName: name,
+            args: [CallArg(label: x, type: types.intType), CallArg(label: y, type: types.stringType)]
+        )
+        let resolver = OverloadResolver()
+        let identity = resolver.resolveCall(candidates: [first], call: call, expectedType: nil, ctx: sema)
+        let reversed = resolver.resolveCall(candidates: [second], call: call, expectedType: nil, ctx: sema)
+        #expect(identity.chosenCallee == first)
+        #expect(identity.diagnostic == nil)
+        #expect(identity.parameterMapping == [0: 0, 1: 1])
+        #expect(reversed.chosenCallee == second)
+        #expect(reversed.diagnostic == nil)
+        #expect(reversed.parameterMapping == [0: 1, 1: 0])
+
+        for candidates in [[first, second], [second, first]] {
+            let resolved = resolver.resolveCall(candidates: candidates, call: call, expectedType: nil, ctx: sema)
+            #expect(resolved.chosenCallee == nil)
+            #expect(resolved.diagnostic?.code == "KSWIFTK-SEMA-0003")
+        }
+    }
+
+    @Test
     func noApplicableCandidateKeepsOnlyTheFinalDiagnostic() throws {
         let ctx = makeContextFromSource(Self.declarations + "\n" + """
         fun probe(receiver: Receiver): String = receiver.choose(value = true, prefix = "prefix")
