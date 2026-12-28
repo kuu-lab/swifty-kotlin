@@ -50,6 +50,17 @@ struct CompanionConstructorInitializationTests {
             }
             #expect(calls.compactMap(\.symbol) == symbols)
             try #require(calls.count == 4)
+            if prefix == "companion" {
+                let sema = try #require(context.sema)
+                let holder = try #require(context.symbol("Holder"))
+                let companion = try #require(sema.symbols.companionObjectSymbol(for: holder))
+                let receivers = initializer.body.prefix(calls[0].index).compactMap { instruction -> KIRExprID? in
+                    guard case let .loadGlobal(value, symbol) = instruction, symbol == companion else { return nil }
+                    return value
+                }
+                let receiver = try #require(receivers.first)
+                #expect(module.arena.expr(receiver) == .symbolRef(companion))
+            }
             let firstResult = try #require(calls[0].result)
             let lastResult = try #require(calls[3].result)
             func stores(_ value: KIRExprID, after call: Int, before limit: Int) -> Bool {
