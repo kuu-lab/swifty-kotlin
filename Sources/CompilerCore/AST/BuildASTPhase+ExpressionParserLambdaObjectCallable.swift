@@ -60,9 +60,7 @@ extension BuildASTPhase.ExpressionParser {
         guard let objectToken = consume() else {
             return nil
         }
-        var superTypes: [TypeRefID] = []
         var superTypeEntries: [SuperTypeEntry] = []
-        var superTypeConstructorArgs: [CallArgument] = []
         var end = objectToken.range.end
         var bodyTokens: [Token] = []
 
@@ -157,10 +155,6 @@ extension BuildASTPhase.ExpressionParser {
                     }
                 }
 
-                superTypes.append(superType)
-                if !constructorArgs.isEmpty {
-                    superTypeConstructorArgs = constructorArgs
-                }
                 superTypeEntries.append(SuperTypeEntry(
                     typeRef: superType,
                     delegateExpression: delegateExpression,
@@ -186,6 +180,8 @@ extension BuildASTPhase.ExpressionParser {
         }
 
         let range = SourceRange(start: objectToken.range.start, end: end)
+        let superTypes = superTypeEntries.map(\.typeRef)
+        let superTypeConstructorArgs = superTypeEntries.last { !$0.constructorArgs.isEmpty }?.constructorArgs ?? []
         let declID = parseObjectLiteralDecl(
             superTypes: superTypes,
             superTypeEntries: superTypeEntries,
