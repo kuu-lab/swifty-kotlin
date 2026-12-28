@@ -38,8 +38,7 @@ internal sealed class ListLikeDescriptor(val elementDescriptor: SerialDescriptor
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
         if (other !is ListLikeDescriptor) return false
-        if (elementDescriptor == other.elementDescriptor && serialName == other.serialName) return true
-        return false
+        return elementDescriptor == other.elementDescriptor && serialName == other.serialName
     }
 
     override fun hashCode(): Int {
@@ -78,10 +77,7 @@ internal sealed class MapLikeDescriptor(
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
         if (other !is MapLikeDescriptor) return false
-        if (serialName != other.serialName) return false
-        if (keyDescriptor != other.keyDescriptor) return false
-        if (valueDescriptor != other.valueDescriptor) return false
-        return true
+        return serialName == other.serialName && keyDescriptor == other.keyDescriptor && valueDescriptor == other.valueDescriptor
     }
 
     override fun hashCode(): Int {
