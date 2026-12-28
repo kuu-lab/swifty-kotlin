@@ -889,40 +889,15 @@ extension CallTypeChecker {
         }
 
         if candidates.count == 1,
-           let signature = sema.symbols.functionSignature(for: candidates[0]),
-           let rawType = lambdaParameterTypeForArgument(
-               at: index,
-               args: args,
-               callRange: callRange,
-               in: signature,
-               ctx: ctx
+           let substituted = contextualLambdaParameterType(
+               at: index, args: args, callRange: callRange, candidate: candidates[0],
+               explicitTypeArgs: explicitTypeArgs, receiverType: effectiveReceiverType,
+               contextualCallResultType: contextualCallResultType,
+               inferredNonLambdaArgTypes: inferredNonLambdaArgTypes,
+               lambdaInputAnnotations: lambdaInputAnnotations, resolver: resolver,
+               fixReceiverBeforeInferenceInputs: false, sema: sema, ctx: ctx
            )
         {
-            let inferenceInputs = contextualInferenceInputsForLambda(
-                at: index,
-                args: args,
-                callRange: callRange,
-                signature: signature,
-                inferredNonLambdaArgTypes: inferredNonLambdaArgTypes,
-                lambdaInputAnnotations: lambdaInputAnnotations,
-                ctx: ctx
-            )
-            let substituted = contextualCallableParameterType(
-                rawType,
-                signature: signature,
-                candidate: candidates[0],
-                explicitTypeArgs: explicitTypeArgs,
-                receiverType: effectiveReceiverType,
-                fixesReceiverBoundInputs: fixesReceiverBoundLambdaInputs(
-                    at: index, args: args, explicitTypeArgs: explicitTypeArgs, ctx: ctx
-                ),
-                contextualCallResultType: contextualCallResultType,
-                inferredNonLambdaArgTypes: inferenceInputs.argumentTypes,
-                inferredLambdaInputAnnotations: inferenceInputs.lambdaInputAnnotations,
-                nonLambdaArgumentTypes: inferenceInputs.nonLambdaArgumentTypes,
-                resolver: resolver,
-                sema: sema
-            )
             return (substituted, false, false, false)
         }
 
@@ -1014,6 +989,51 @@ extension CallTypeChecker {
         }
     }
 
+    private func contextualLambdaParameterType(
+        at index: Int, args: [CallArgument], callRange: SourceRange, candidate: SymbolID,
+        explicitTypeArgs: [TypeID], receiverType: TypeID?, contextualCallResultType: TypeID?,
+        inferredNonLambdaArgTypes: [Int: TypeID], lambdaInputAnnotations: [TypeID?]?,
+        resolver: OverloadResolver?, fixReceiverBeforeInferenceInputs: Bool,
+        sema: SemaModule, ctx: TypeInferenceContext
+    ) -> TypeID? {
+        guard let signature = sema.symbols.functionSignature(for: candidate),
+              let rawType = lambdaParameterTypeForArgument(
+                  at: index, args: args, callRange: callRange, in: signature, ctx: ctx
+              )
+        else { return nil }
+
+        // The multiple-candidate path originally computes this before
+        // gathering inference inputs; the single-candidate path does so after.
+        let earlyFix: Bool? = fixReceiverBeforeInferenceInputs
+            ? fixesReceiverBoundLambdaInputs(at: index, args: args, explicitTypeArgs: explicitTypeArgs, ctx: ctx)
+            : nil
+        let inferenceInputs = contextualInferenceInputsForLambda(
+            at: index,
+            args: args,
+            callRange: callRange,
+            signature: signature,
+            inferredNonLambdaArgTypes: inferredNonLambdaArgTypes,
+            lambdaInputAnnotations: lambdaInputAnnotations,
+            ctx: ctx
+        )
+        return contextualCallableParameterType(
+            rawType,
+            signature: signature,
+            candidate: candidate,
+            explicitTypeArgs: explicitTypeArgs,
+            receiverType: receiverType,
+            fixesReceiverBoundInputs: earlyFix ?? fixesReceiverBoundLambdaInputs(
+                at: index, args: args, explicitTypeArgs: explicitTypeArgs, ctx: ctx
+            ),
+            contextualCallResultType: contextualCallResultType,
+            inferredNonLambdaArgTypes: inferenceInputs.argumentTypes,
+            inferredLambdaInputAnnotations: inferenceInputs.lambdaInputAnnotations,
+            nonLambdaArgumentTypes: inferenceInputs.nonLambdaArgumentTypes,
+            resolver: resolver,
+            sema: sema
+        )
+    }
+
     private func lambdaParameterCandidates(
         at index: Int,
         args: [CallArgument],
@@ -1028,42 +1048,14 @@ extension CallTypeChecker {
         ctx: TypeInferenceContext
     ) -> [LambdaParameterCandidate] {
         candidates.compactMap { candidate in
-            guard let signature = sema.symbols.functionSignature(for: candidate),
-                  let rawParameterType = lambdaParameterTypeForArgument(
-                      at: index,
-                      args: args,
-                      callRange: callRange,
-                      in: signature,
-                      ctx: ctx
-                  )
-            else {
-                return nil
-            }
-            let fixesReceiverBoundInputs = fixesReceiverBoundLambdaInputs(
-                at: index, args: args, explicitTypeArgs: explicitTypeArgs, ctx: ctx
-            )
-            let inferenceInputs = contextualInferenceInputsForLambda(
-                at: index,
-                args: args,
-                callRange: callRange,
-                signature: signature,
+            guard let parameterType = contextualLambdaParameterType(
+                at: index, args: args, callRange: callRange, candidate: candidate,
+                explicitTypeArgs: explicitTypeArgs, receiverType: receiverType,
+                contextualCallResultType: nil,
                 inferredNonLambdaArgTypes: inferredNonLambdaArgTypes,
-                lambdaInputAnnotations: lambdaInputAnnotations,
-                ctx: ctx
-            )
-            let parameterType = contextualCallableParameterType(
-                rawParameterType,
-                signature: signature,
-                candidate: candidate,
-                explicitTypeArgs: explicitTypeArgs,
-                receiverType: receiverType,
-                fixesReceiverBoundInputs: fixesReceiverBoundInputs,
-                inferredNonLambdaArgTypes: inferenceInputs.argumentTypes,
-                inferredLambdaInputAnnotations: inferenceInputs.lambdaInputAnnotations,
-                nonLambdaArgumentTypes: inferenceInputs.nonLambdaArgumentTypes,
-                resolver: resolver,
-                sema: sema
-            )
+                lambdaInputAnnotations: lambdaInputAnnotations, resolver: resolver,
+                fixReceiverBeforeInferenceInputs: true, sema: sema, ctx: ctx
+            ) else { return nil }
             guard case let .functionType(functionType) = sema.types.kind(of: parameterType) else {
                 return nil
             }
