@@ -961,29 +961,8 @@ extension BuildASTPhase.ExpressionParser {
         guard let whileToken = consume() else {
             return nil
         }
-        guard consumeIf(.symbol(.lParen)) != nil else {
-            diagnostics?.error(
-                "KSWIFTK-PARSE-0004",
-                "Expected parenthesized condition after 'while'.",
-                range: current()?.range ?? whileToken.range
-            )
+        guard let condition = parseParenthesizedCondition(after: "while", fallback: whileToken) else {
             return nil
-        }
-        guard let condition = parseRequiredControlFlowCondition() else {
-            diagnostics?.error(
-                "KSWIFTK-PARSE-0001",
-                "Expected expression.",
-                range: current()?.range ?? whileToken.range
-            )
-            return nil
-        }
-        diagnoseAssignmentOperatorAfterExpression()
-        if consumeIf(.symbol(.rParen)) == nil {
-            diagnostics?.error(
-                "KSWIFTK-PARSE-0004",
-                "Expected ')' after 'while' condition.",
-                range: current()?.range ?? whileToken.range
-            )
         }
         guard let body = parseControlFlowBodyExpression() else {
             diagnostics?.error(
@@ -1055,29 +1034,8 @@ extension BuildASTPhase.ExpressionParser {
             return nil
         }
         _ = consume()
-        guard consumeIf(.symbol(.lParen)) != nil else {
-            diagnostics?.error(
-                "KSWIFTK-PARSE-0004",
-                "Expected parenthesized condition after 'while'.",
-                range: current()?.range ?? doToken.range
-            )
+        guard let condition = parseParenthesizedCondition(after: "while", fallback: doToken) else {
             return nil
-        }
-        guard let condition = parseRequiredControlFlowCondition() else {
-            diagnostics?.error(
-                "KSWIFTK-PARSE-0001",
-                "Expected expression.",
-                range: current()?.range ?? doToken.range
-            )
-            return nil
-        }
-        diagnoseAssignmentOperatorAfterExpression()
-        if consumeIf(.symbol(.rParen)) == nil {
-            diagnostics?.error(
-                "KSWIFTK-PARSE-0004",
-                "Expected ')' after 'while' condition.",
-                range: current()?.range ?? doToken.range
-            )
         }
         recordStrayElseIfPresent()
         let end = astArena.exprRange(condition)?.end ?? astArena.exprRange(body)?.end ?? doToken.range.end
@@ -1148,15 +1106,12 @@ extension BuildASTPhase.ExpressionParser {
         return result
     }
 
-    func parseIfExpression() -> ExprID? {
-        guard let ifToken = consume() else {
-            return nil
-        }
+    private func parseParenthesizedCondition(after keyword: String, fallback: Token) -> ExprID? {
         guard consumeIf(.symbol(.lParen)) != nil else {
             diagnostics?.error(
                 "KSWIFTK-PARSE-0004",
-                "Expected parenthesized condition after 'if'.",
-                range: current()?.range ?? ifToken.range
+                "Expected parenthesized condition after '\(keyword)'.",
+                range: current()?.range ?? fallback.range
             )
             return nil
         }
@@ -1164,7 +1119,7 @@ extension BuildASTPhase.ExpressionParser {
             diagnostics?.error(
                 "KSWIFTK-PARSE-0001",
                 "Expected expression.",
-                range: current()?.range ?? ifToken.range
+                range: current()?.range ?? fallback.range
             )
             return nil
         }
@@ -1172,9 +1127,19 @@ extension BuildASTPhase.ExpressionParser {
         if consumeIf(.symbol(.rParen)) == nil {
             diagnostics?.error(
                 "KSWIFTK-PARSE-0004",
-                "Expected ')' after 'if' condition.",
-                range: current()?.range ?? ifToken.range
+                "Expected ')' after '\(keyword)' condition.",
+                range: current()?.range ?? fallback.range
             )
+        }
+        return condition
+    }
+
+    func parseIfExpression() -> ExprID? {
+        guard let ifToken = consume() else {
+            return nil
+        }
+        guard let condition = parseParenthesizedCondition(after: "if", fallback: ifToken) else {
+            return nil
         }
 
         guard let thenExpr = parseControlFlowBodyExpression() else {

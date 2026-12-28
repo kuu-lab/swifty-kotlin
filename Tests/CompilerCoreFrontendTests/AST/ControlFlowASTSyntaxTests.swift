@@ -113,6 +113,34 @@ struct ControlFlowParenthesisRequirementTests {
     }
 
     @Test(arguments: [
+        ("if", false, "if"),
+        ("while", false, "while"),
+        ("do { } while", false, "while"),
+        ("if x", true, "if"),
+        ("while x", true, "while"),
+        ("do { } while x", true, "while"),
+    ])
+    func missingOpeningParenthesisPreservesDiagnosticRange(
+        _ source: String, _ hasCurrentToken: Bool, _ keyword: String
+    ) throws {
+        let lexed = lex(source)
+        let tokens = lexed.tokens.dropLast()
+        let parser = BuildASTPhase.ExpressionParser(
+            tokens: tokens,
+            interner: lexed.interner,
+            astArena: ASTArena(),
+            diagnostics: lexed.diagnostics
+        )
+        _ = parser.parse()
+        let diagnostic = try #require(lexed.diagnostics.diagnostics.first {
+            $0.code == "KSWIFTK-PARSE-0004"
+                && $0.message == "Expected parenthesized condition after '\(keyword)'."
+        })
+        let expectedToken = try #require(hasCurrentToken ? tokens.last : tokens.first)
+        #expect(diagnostic.range == expectedToken.range)
+    }
+
+    @Test(arguments: [
         ("do { }", "Expected 'while' after 'do' block."),
         ("for (x) { }", "Expected 'in' in 'for' loop header."),
         ("for (x in) { }", "Expected expression."),
