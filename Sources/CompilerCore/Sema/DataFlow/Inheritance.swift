@@ -618,12 +618,7 @@ extension DataFlowSemaPhase {
             // fallback so a user root-package declaration cannot shadow
             // default-imported classifiers such as
             // kotlin.collections.Map.Entry (KUU-4304).
-            if currentPackage.isEmpty {
-                append(path)
-            }
-            if !currentPackage.isEmpty {
-                append(currentPackage + path)
-            }
+            append(currentPackage + path)
 
             // A qualified supertype like `CoroutineContext.Key` resolves its
             // first segment through imports the same way simple names do:
@@ -631,14 +626,12 @@ extension DataFlowSemaPhase {
             // candidate `kotlin.coroutines.CoroutineContext.Key`. Without
             // this, user files outside the imported package silently drop
             // the supertype and fall back to kotlin.Any.
+            // Non-wildcard matches were appended in the explicit tier above;
+            // only matching wildcard paths can add a new candidate here.
             let rootSegment = path[0]
             let remainder = Array(path.dropFirst())
-            for importDecl in imports {
-                if let alias = importDecl.alias {
-                    if alias == rootSegment {
-                        append(importDecl.path + remainder)
-                    }
-                } else if importDecl.path.last == rootSegment {
+            for importDecl in imports where importDecl.isWildcard {
+                if (importDecl.alias ?? importDecl.path.last) == rootSegment {
                     append(importDecl.path + remainder)
                 }
             }
@@ -913,6 +906,11 @@ extension DataFlowSemaPhase {
         interner: StringInterner
     ) -> InternedString {
         guard path.count > 1 else { return path[0] }
+        func namesPackageOrNominal(_ candidatePath: [InternedString]) -> Bool {
+            symbols.lookupAll(fqName: candidatePath)
+                .compactMap({ symbols.symbol($0) })
+                .contains(where: { $0.kind == .package || self.isNominalTypeSymbol($0.kind) })
+        }
         let segmentResolves: ([InternedString]) -> Bool = { prefixPath in
             if prefixPath.count == 1, enclosingTypeParameters[prefixPath[0]] != nil {
                 return true
@@ -923,23 +921,15 @@ extension DataFlowSemaPhase {
                 imports: imports,
                 enclosingClassScopes: enclosingClassScopes,
                 symbols: symbols
-            ).contains { candidatePath in
-                symbols.lookupAll(fqName: candidatePath)
-                    .compactMap({ symbols.symbol($0) })
-                    .contains(where: { $0.kind == .package || self.isNominalTypeSymbol($0.kind) })
-            }
+            ).contains(where: namesPackageOrNominal)
             if symbolResolves { return true }
             let defaultImportResolves = TypeCheckScopeBuilder()
                 .makeDefaultImportPackages(interner: interner)
                 .contains { defaultPackage in
-                    symbols.lookupAll(fqName: defaultPackage + prefixPath)
-                        .compactMap({ symbols.symbol($0) })
-                        .contains(where: { $0.kind == .package || self.isNominalTypeSymbol($0.kind) })
+                    namesPackageOrNominal(defaultPackage + prefixPath)
                 }
             if defaultImportResolves { return true }
-            let rootFallbackResolves = symbols.lookupAll(fqName: prefixPath)
-                .compactMap({ symbols.symbol($0) })
-                .contains(where: { $0.kind == .package || self.isNominalTypeSymbol($0.kind) })
+            let rootFallbackResolves = namesPackageOrNominal(prefixPath)
             if rootFallbackResolves { return true }
             return enclosingClassScopes.contains { scope in
                 guard let scopeSymbol = symbols.lookupAll(fqName: scope)
