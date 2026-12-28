@@ -290,10 +290,18 @@ end LexerTrivia
 
 namespace ParserProofs.SourcePositions
 
+/-- A CRLF pair ends at LF; a lone CR ends a line by itself. -/
+@[inline] def lineEndByte (bytes : ByteArray) (index : Nat) : Bool :=
+  let byte := bytes[index]!
+  if byte == 10 then true
+  else if byte == 13 then
+    if index + 1 < bytes.size then bytes[index + 1]! != 10 else true
+  else false
+
 private def collectLineStarts (bytes : ByteArray) : Nat → List Nat → List Nat
   | 0, starts => starts
   | n + 1, starts =>
-    collectLineStarts bytes n (if bytes[n]! = 10 then (n + 1) :: starts else starts)
+    collectLineStarts bytes n (if lineEndByte bytes n then (n + 1) :: starts else starts)
 
 def lineStarts (bytes : ByteArray) : Array Nat :=
   (0 :: collectLineStarts bytes bytes.size []).toArray
@@ -301,13 +309,13 @@ def lineStarts (bytes : ByteArray) : Array Nat :=
 private theorem memCollectLineStarts (bytes : ByteArray) (count : Nat) (starts : List Nat)
     (offset : Nat) :
     offset ∈ collectLineStarts bytes count starts ↔
-      offset ∈ starts ∨ ∃ i, i < count ∧ bytes[i]! = 10 ∧ offset = i + 1 := by
+      offset ∈ starts ∨ ∃ i, i < count ∧ lineEndByte bytes i = true ∧ offset = i + 1 := by
   induction count generalizing starts with
   | zero => simp [collectLineStarts]
   | succ n ih =>
     have splitLast :
-        (∃ i, i < n + 1 ∧ bytes[i]! = 10 ∧ offset = i + 1) ↔
-        (offset = n + 1 ∧ bytes[n]! = 10) ∨ (∃ i, i < n ∧ bytes[i]! = 10 ∧ offset = i + 1) := by
+        (∃ i, i < n + 1 ∧ lineEndByte bytes i = true ∧ offset = i + 1) ↔
+        (offset = n + 1 ∧ lineEndByte bytes n = true) ∨ (∃ i, i < n ∧ lineEndByte bytes i = true ∧ offset = i + 1) := by
       constructor
       · rintro ⟨i, hi, lf, atOffset⟩
         by_cases h : i = n
@@ -318,11 +326,11 @@ private theorem memCollectLineStarts (bytes : ByteArray) (count : Nat) (starts :
         · exact ⟨n, by omega, lf, same⟩
         · exact ⟨i, by omega, lf, atOffset⟩
     rw [collectLineStarts, ih, splitLast]
-    by_cases isLF : bytes[n]! = 10 <;> simp [isLF, or_left_comm, or_assoc]
+    by_cases isEnd : lineEndByte bytes n = true <;> simp [isEnd, or_left_comm, or_assoc]
 
 theorem memLineStarts (bytes : ByteArray) (offset : Nat) :
     offset ∈ lineStarts bytes ↔
-      offset = 0 ∨ ∃ i, i < bytes.size ∧ bytes[i]! = 10 ∧ offset = i + 1 := by
+      offset = 0 ∨ ∃ i, i < bytes.size ∧ lineEndByte bytes i = true ∧ offset = i + 1 := by
   simp [lineStarts, memCollectLineStarts]
 
 private theorem collectLineStartsSorted (bytes : ByteArray) (count : Nat) (starts : List Nat)

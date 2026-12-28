@@ -68,6 +68,30 @@ struct SourcePositionConversionTests {
         #expect(manager.slice(SourceRange(start: SourceLocation(file: file, offset: 2), end: end)) == "😀")
     }
 
+    @Test(arguments: ["", "padding"])
+    func lineStartsIncludeLoneCRWithoutSplittingCRLF(padding: String) {
+        let manager = SourceManager()
+        let source = "a\r😀\r\né\nz\r"
+        let contents = Data((padding + source).utf8).dropFirst(padding.utf8.count)
+        let file = manager.addFile(path: "mixed-line-endings.kt", contents: contents)
+        let starts = [0, 2, 8, 11, 13]
+        let ends = [1, 6, 10, 12, 13]
+        for (line, start) in starts.enumerated() {
+            let location = SourceLocation(file: file, offset: start)
+            #expect(manager.lineColumn(of: location) == LineColumn(line: line + 1, column: 1))
+            #expect(manager.lspPosition(of: location) == (line, 0))
+            #expect(manager.offset(ofLine: line, utf16Character: 0, in: file) == start)
+            #expect(manager.offset(ofLine: line, utf16Character: Int.max, in: file) == ends[line])
+        }
+        let emojiEnd = SourceLocation(file: file, offset: 6)
+        #expect(manager.lineColumn(of: emojiEnd) == LineColumn(line: 2, column: 2))
+        #expect(manager.lspPosition(of: emojiEnd) == (1, 2))
+        #expect(manager.offset(ofLine: 1, utf16Character: 2, in: file) == 6)
+        #expect(manager.lspPosition(of: SourceLocation(file: file, offset: 10)) == (2, 1))
+        #expect(manager.offset(ofLine: 2, utf16Character: 1, in: file) == 10)
+        #expect(manager.contents(of: file) == contents)
+    }
+
     @Test
     func diagnosticRenderersPreserveScalarAndUTF16Columns() throws {
         let manager = SourceManager()
