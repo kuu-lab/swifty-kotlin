@@ -376,6 +376,24 @@ private fun caseJavaClassAssignabilityBooleanType() {
 }
 
 
+private fun printOffsetDateTimeComparison(a: java.time.OffsetDateTime, b: java.time.OffsetDateTime) {
+    println(a.isBefore(b))
+    println(a.isAfter(b))
+    println(a.isEqual(b))
+    println(a == b)
+}
+
+private fun caseOffsetDateTimeInstantComparison() {
+    val a = java.time.OffsetDateTime.of(2024, 2, 29, 23, 59, 59, 123_456_789, java.time.ZoneOffset.UTC)
+    val b = a.withOffsetSameInstant(java.time.ZoneOffset.ofTotalSeconds(3_661))
+    printOffsetDateTimeComparison(a, a)
+    printOffsetDateTimeComparison(a, b)
+    printOffsetDateTimeComparison(b, a)
+    printOffsetDateTimeComparison(a, a.plusNanos(1L))
+    printOffsetDateTimeComparison(a, b.plusNanos(-1L))
+    printOffsetDateTimeComparison(java.time.OffsetDateTime.MIN, java.time.OffsetDateTime.MAX)
+}
+
 private fun caseKUU2296JavaNoSuchElementException() {
     val noArgument = NoSuchElementException()
     check(noArgument.message == null)
@@ -917,6 +935,8 @@ fun main() {
     caseMigratedUuidPutUuidOverwritesBuffer()
     println("[JavaAtomicIntegerDirectConstruction]")
     caseJavaAtomicIntegerDirectConstruction()
+    println("[OffsetDateTimeInstantComparison]")
+    caseOffsetDateTimeInstantComparison()
     caseJavaAtomicReferenceArrayCheckedBounds()
     caseJavaAtomicReferenceArrayUpdates()
     println("[line_number_reader_repeated_reset]")

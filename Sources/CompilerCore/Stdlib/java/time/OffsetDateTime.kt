@@ -113,16 +113,11 @@ public class OffsetDateTime private constructor(
 
     public fun format(formatter: DateTimeFormatter): String = formatter.format(this)
 
-    public fun isAfter(other: OffsetDateTime): Boolean =
-        toEpochSecond() > other.toEpochSecond() ||
-            (toEpochSecond() == other.toEpochSecond() && nano > other.nano)
+    public fun isAfter(other: OffsetDateTime): Boolean = javaTimeCompareOffsetInstant(this, other) > 0
 
-    public fun isBefore(other: OffsetDateTime): Boolean =
-        toEpochSecond() < other.toEpochSecond() ||
-            (toEpochSecond() == other.toEpochSecond() && nano < other.nano)
+    public fun isBefore(other: OffsetDateTime): Boolean = javaTimeCompareOffsetInstant(this, other) < 0
 
-    public fun isEqual(other: OffsetDateTime): Boolean =
-        toEpochSecond() == other.toEpochSecond() && nano == other.nano
+    public fun isEqual(other: OffsetDateTime): Boolean = javaTimeCompareOffsetInstant(this, other) == 0
 
     override fun compareTo(other: OffsetDateTime): Int {
         val instantComparison = javaTimeCompareOffsetInstant(this, other)
