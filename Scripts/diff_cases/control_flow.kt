@@ -532,6 +532,13 @@ private fun caseInlineLambdaBreakContinue() {
     println(continueThroughFinally())
     println(breakThroughFinally())
     println(nestedFinally())
+    var namedRepeatTrace = 0
+    repeat(action = { namedRepeatTrace = namedRepeatTrace * 10 + it }, times = if (true) { namedRepeatTrace = 1; 3 } else 0)
+    println("repeat_reversed_named=$namedRepeatTrace")
+    repeat(action = { namedRepeatTrace = -1 }, times = 0)
+    println("repeat_reversed_zero=$namedRepeatTrace")
+    repeat(times = 2, action = { namedRepeatTrace = namedRepeatTrace * 10 + it })
+    println("repeat_named_control=$namedRepeatTrace")
 }
 
 private inline fun run2(block: () -> Unit) = block()
