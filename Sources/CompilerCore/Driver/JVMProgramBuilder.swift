@@ -47,18 +47,18 @@ final class JVMProgramBuilder {
     lazy var knownNames = KnownCompilerNames(interner: context.interner)
     var rawAnnotationConstructions: [String: ExprID] = [:]
 
-    private var methodsByOwnerCache: [String: [SymbolID]]?
-    private var foreignMethodsByOwnerCache: [String: [JVMForeignMethod]]?
+    private var methodsByOwnerCache: [String: [SymbolID]] = [:]
+    private var foreignMethodsByOwnerCache: [String: [JVMForeignMethod]] = [:]
     private var methodOwnerCacheVersion = -1
 
     func methodSymbolsOwned(by owner: String) -> [SymbolID] {
         rebuildMethodOwnerCachesIfNeeded()
-        return methodsByOwnerCache?[owner] ?? []
+        return methodsByOwnerCache[owner] ?? []
     }
 
     func foreignMethodsOwned(by owner: String) -> [JVMForeignMethod] {
         rebuildMethodOwnerCachesIfNeeded()
-        return foreignMethodsByOwnerCache?[owner] ?? []
+        return foreignMethodsByOwnerCache[owner] ?? []
     }
 
     private func rebuildMethodOwnerCachesIfNeeded() {
@@ -383,7 +383,7 @@ final class JVMProgramBuilder {
         let multifileFacadeNames = Set(sourceGroups.compactMap { name, indices in
             indices.count > 1 && indices.allSatisfy { names[$0].2 } ? name : nil
         })
-        if Set(names.map { $0.0 }).count != names.count {
+        if sourceGroups.count != names.count {
             if context.options.stdlibOnly {
                 let repeated = sourceGroups.values.filter { $0.count > 1 }.flatMap { $0 }
                 guard repeated.allSatisfy({ index in
