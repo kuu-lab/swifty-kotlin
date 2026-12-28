@@ -411,6 +411,7 @@ public final class ASTArena: @unchecked Sendable {
         _exprs.append(contentsOf: snapshot.expressions.map { remapper.remap($0) })
         _typeRefs.append(contentsOf: snapshot.typeRefs.map { remapper.remap($0) })
         _expressionRangeIndex = nil
+        _callArgumentParentsByExpr = nil
         for (key, value) in snapshot.loopLabels {
             _loopLabels[remapper.remap(key)] = remapper.remap(value)
         }
