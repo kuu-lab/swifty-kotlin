@@ -82,6 +82,16 @@ extension StdlibArtifactRegressionTests {
             println(longCopy.reset().position())
             println(longView.position())
             try { longReadonly.put(1, 99L) } catch (e: java.nio.ReadOnlyBufferException) { println("long-readonly") }
+
+            val intValue = IntBuffer.wrap(intArrayOf(99, Int.MIN_VALUE, 7, 88), 1, 2).mark()
+            val intEqual = IntBuffer.wrap(intArrayOf(Int.MIN_VALUE, 7)).asReadOnlyBuffer()
+            println(intValue.equals(intEqual).toString() + ":" + intValue.hashCode() + ":" + intEqual.hashCode() + ":" + intValue.reset().position() + ":" + intValue.limit())
+            val longValue = LongBuffer.wrap(longArrayOf(99L, Long.MIN_VALUE, 4294967297L, 88L), 1, 2).mark()
+            val longEqual = LongBuffer.wrap(longArrayOf(Long.MIN_VALUE, 4294967297L)).asReadOnlyBuffer()
+            println(longValue.equals(longEqual).toString() + ":" + longValue.hashCode() + ":" + longEqual.hashCode() + ":" + longValue.reset().position() + ":" + longValue.limit())
+            val longCollision = LongBuffer.wrap(longArrayOf(Long.MIN_VALUE, 1L))
+            println(intValue.equals(IntBuffer.wrap(intArrayOf(Int.MIN_VALUE, 8))).toString() + ":" + longValue.equals(longCollision) + ":" + (longValue.hashCode() == longCollision.hashCode()))
+            println(IntBuffer.allocate(0).equals(IntBuffer.allocate(1).position(1)).toString() + ":" + LongBuffer.allocate(0).hashCode() + ":" + IntBuffer.allocate(0).hashCode())
         }
         """
         let input = directory.appendingPathComponent("Main.kt")
@@ -122,6 +132,10 @@ extension StdlibArtifactRegressionTests {
         1
         1
         long-readonly
+        true:-2147482470:-2147482470:1:3
+        true:992:992:1:3
+        false:false:true
+        true:1:1
         """ + "\n"
 
         let artifactPath = try Self.buildStdlibArtifact()
