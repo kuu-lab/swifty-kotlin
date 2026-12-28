@@ -59,12 +59,13 @@ public fun ULongProgression.filterNot(predicate: (ULong) -> Boolean): List<ULong
 
 public fun ULongProgression.take(n: Int): List<ULong> {
     require(n >= 0) { "Requested element count $n is less than zero." }
+    if (n == 0) return emptyList()
     val result = mutableListOf<ULong>()
     var count = 0
     for (element in this) {
-        if (count >= n) break
         result.add(element)
         count++
+        if (count == n) break
     }
     return result
 }

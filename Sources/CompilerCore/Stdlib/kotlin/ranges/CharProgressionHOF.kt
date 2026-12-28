@@ -71,12 +71,13 @@ public fun CharProgression.toList(): List<Char> {
 
 public fun CharProgression.take(n: Int): List<Char> {
     if (n < 0) throw IllegalArgumentException("Requested element count $n is less than zero.")
+    if (n == 0) return emptyList()
     val result = mutableListOf<Char>()
     var count = 0
     for (element in this) {
-        if (count >= n) break
         result.add(element)
         count++
+        if (count == n) break
     }
     return result
 }

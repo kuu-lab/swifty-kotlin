@@ -109,12 +109,13 @@ public fun UIntRange.none(predicate: (UInt) -> Boolean): Boolean {
 
 public fun UIntRange.take(n: Int): List<UInt> {
     require(n >= 0) { "Requested element count $n is less than zero." }
+    if (n == 0) return emptyList()
     val result = mutableListOf<UInt>()
     var count = 0
     for (element in this) {
-        if (count >= n) break
         result.add(element)
         count++
+        if (count == n) break
     }
     return result
 }

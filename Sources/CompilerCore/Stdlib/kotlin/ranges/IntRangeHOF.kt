@@ -97,12 +97,13 @@ public fun IntRange.sorted(): List<Int> = if (step < 0) toList().reversed() else
 
 public fun IntRange.take(n: Int): List<Int> {
     require(n >= 0) { "Requested element count $n is less than zero." }
+    if (n == 0) return emptyList()
     val result = mutableListOf<Int>()
     var count = 0
     for (element in this) {
-        if (count >= n) break
         result.add(element)
         count++
+        if (count == n) break
     }
     return result
 }
