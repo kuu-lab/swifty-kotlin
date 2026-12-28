@@ -141,6 +141,18 @@ extension WasmCodegenTests {
          for(const [off,count] of [[-1n,1n],[1n,-1n],[4n,2n],[2147483647n,1n],[0n,2147483647n]]){
           e.writeRange(x,src,off,count);const err=e.lastError();check(err && e.typeID(err)===e.type5(),'range error');console.log(text(e.message(err)));
          }
+         // Numeric Int input deliberately collides with an aligned live
+         // flat String handle returned by the preceding range failure.
+         e.writeRange(x,src,-1n,1n);
+         const collision=e.message(e.lastError());
+         check(collision>5n && collision<=2147483647n && (collision&7n)===0n,'test needs an aligned Int-valued string handle');
+         const beforeCollision=read(e.snapshot(x)).join(',');
+         for(const [off,count] of [[collision,0n],[0n,collision]]) {
+          e.writeRange(x,src,off,count);
+          const err=e.lastError();check(err && e.typeID(err)===e.type5(),'collision bounds type');
+          check(text(e.message(err))===`Range [${off}, ${off} + ${count}) out of bounds for length 5`,'collision bounds message');
+          check(read(e.snapshot(x)).join(',')===beforeCollision,'invalid collision write changed state');
+         }
          show(e.snapshot(x));e.writeRange(x,src,5n,0n);noError();
          for(let i=0;i<40;i++){e.writeByte(x,42n);noError()}
          console.log(String(e.size(x)));
