@@ -314,6 +314,11 @@ struct ListSumOfSelectorTypeTests {
         fun contextualMutableSumOf(contextualValues: MutableSet<Int>): Int = contextualValues.sumOf { it }
         fun badMutableEmpty(badValues: MutableSet<Int>) = badValues.sumOf()
         fun badMutableMany(badValues: MutableSet<Int>) = badValues.sumOf(1, 2, 3)
+        fun MutableCollection<Int>.sumOf(marker: Int, action: (Int) -> String): String = action(marker)
+        fun ownMutableCollectionSumOf(mutableCollectionValues: MutableCollection<Int>): String = mutableCollectionValues.sumOf(2) { it.toString() }
+        fun contextualMutableCollectionSumOf(contextualValues: MutableCollection<Int>): Int = contextualValues.sumOf { it }
+        fun badMutableCollectionEmpty(badValues: MutableCollection<Int>) = badValues.sumOf()
+        fun badMutableCollectionMany(badValues: MutableCollection<Int>) = badValues.sumOf(1, 2, 3)
         fun main() {
             println(listOf(1, 2, 3).sumOf { it })
             println(listOf(1, 2, 3).sumOf { it.toUInt() })
@@ -366,7 +371,7 @@ struct ListSumOfSelectorTypeTests {
                 continue
             }
             let receiverText = ctx.interner.resolve(receiverName)
-            #expect(["values", "mutableValues"].contains(receiverText))
+            #expect(["values", "mutableValues", "mutableCollectionValues"].contains(receiverText))
             let symbol = try #require(sema.symbols.symbol(binding.chosenCallee))
             #expect(symbol.fqName.map(ctx.interner.resolve) == ["sumOf"])
             let signature = try #require(sema.symbols.functionSignature(for: binding.chosenCallee))
@@ -376,15 +381,19 @@ struct ListSumOfSelectorTypeTests {
                 continue
             }
             let owner = try #require(sema.symbols.symbol(classType.classSymbol))
-            let expectedOwner = receiverText == "mutableValues" ? "MutableSet" : "Collection"
+            let expectedOwner: String = switch receiverText {
+            case "mutableValues": "MutableSet"
+            case "mutableCollectionValues": "MutableCollection"
+            default: "Collection"
+            }
             #expect(owner.fqName.map(ctx.interner.resolve) == ["kotlin", "collections", expectedOwner])
             #expect(binding.parameterMapping == [0: 0, 1: 1])
             #expect(sema.bindings.exprType(for: id) == sema.types.stringType)
             lexicalCalls += 1
         }
-        #expect(lexicalCalls == 2)
-        #expect(contextualCalls == 1)
-        #expect(invalidRanges.count == 4)
+        #expect(lexicalCalls == 3)
+        #expect(contextualCalls == 2)
+        #expect(invalidRanges.count == 6)
         #expect(ctx.errorDiagnostics.allSatisfy { error in
             guard let range = error.primaryRange else { return false }
             return invalidRanges.contains { $0.contains(range.start.offset) }
