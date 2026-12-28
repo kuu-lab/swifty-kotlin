@@ -116,12 +116,12 @@ final class KotlinLexer {
         // the linear Swift scan.
         let terminated: Bool
         if byteCount() - offset <= 1_048_576 {
-            var input: [UInt64] = [UInt64(byteCount() - offset)]
-            input.reserveCapacity(1 + (byteCount() - offset))
+            var bodyBytes: [UInt8] = []
+            bodyBytes.reserveCapacity(byteCount() - offset)
             for index in offset ..< byteCount() {
-                input.append(UInt64(byte(at: index)))
+                bodyBytes.append(byte(at: index))
             }
-            guard let outcome = LeanParser.blockCommentScan(input) else {
+            guard let outcome = LeanParser.blockCommentScan(bytes: bodyBytes) else {
                 stopForUnavailableScanner(at: start)
                 return nil
             }
