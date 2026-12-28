@@ -18,6 +18,10 @@ struct AnnotationArgumentLeanTests {
         (#"@Marker(, ], }, discarded < 1, last, ) class Subject"#,
          ["]", "}", "discarded<1", "last"]),
         ("@Marker([incomplete, second) class Subject", ["[incomplete,second"]),
+        ("@Marker(1_000, 2L, 3u, 4uL, 5.0f, 6.0) class Subject",
+         ["1_000", "2L", "3u", "4uL", "5.0f", "6.0"]),
+        ("@Marker(`named` = 0xFF, value = 0b1010u, 7e2) class Subject",
+         ["named=0xFF", "value=0b1010u", "7e2"]),
     ])
     func annotationArgumentsAndClosingPosition(source: String, expected: [String]) throws {
         let (tokens, interner, diagnostics) = lex(source)
