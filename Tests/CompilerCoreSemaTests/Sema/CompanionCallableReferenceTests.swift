@@ -248,11 +248,14 @@ struct CompanionCallableReferenceTests {
         val A.extProp get() = true
         val A.Companion.companionExtProp get() = true
         fun call(f: () -> Boolean) = f()
+        fun unbound(f: (A) -> Boolean) = f(A())
         fun main() {
             call(A::instanceProp)
             call(A::extProp)
             call(A::companionExtProp)
             call(A::companionProp)
+            unbound(A::instanceProp)
+            unbound(A::extProp)
         }
         """
         let ctx = try semaContext(from: source, includeStdlib: false, allowDefaultStdlibLibrary: false)
@@ -263,6 +266,8 @@ struct CompanionCallableReferenceTests {
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
         var boundMembers = Set<String>()
+        var unboundMembers = Set<String>()
+        var referenceCount = 0
         for index in ast.arena.exprs.indices {
             let exprID = ExprID(rawValue: Int32(index))
             guard case let .callableRef(_, member, _) = ast.arena.expr(exprID)
@@ -270,11 +275,17 @@ struct CompanionCallableReferenceTests {
                 continue
             }
             let name = ctx.interner.resolve(member)
-            #expect(!sema.bindings.isUnboundCallableRef(exprID), "A::\(name) should be bound")
             #expect(sema.bindings.callableRefKind(for: exprID) == .propertyRef)
-            boundMembers.insert(name)
+            referenceCount += 1
+            if sema.bindings.isUnboundCallableRef(exprID) {
+                unboundMembers.insert(name)
+            } else {
+                boundMembers.insert(name)
+            }
         }
+        #expect(referenceCount == 6)
         #expect(boundMembers == ["instanceProp", "extProp", "companionExtProp", "companionProp"])
+        #expect(unboundMembers == ["instanceProp", "extProp"])
     }
 
     @Test

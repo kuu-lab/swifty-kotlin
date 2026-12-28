@@ -1007,25 +1007,14 @@ extension ExprTypeChecker {
                        ),
                        sema.types.isSubtype(companionType, unboundClassType)
                     {
-                        let isMutable = isPropertySetterAccessible(property.symbol, ctx: ctx)
-                        let unboundShape = kPropertyReferenceType(
+                        if prefersBoundPropertyReferenceShape(
+                            propertySymbol: property.symbol,
                             ownerType: nonNullReceiver,
-                            valueType: property.type,
-                            isMutable: isMutable,
-                            sema: sema,
-                            interner: interner
-                        )
-                        let boundShape = kPropertyReferenceType(
-                            ownerType: nil,
-                            valueType: property.type,
-                            isMutable: isMutable,
-                            sema: sema,
-                            interner: interner
-                        )
-                        if let boundShape,
-                           sema.types.isSubtype(boundShape, expectedType),
-                           unboundShape.map({ !sema.types.isSubtype($0, expectedType) }) ?? true
-                        {
+                            unboundValueType: property.type,
+                            boundValueType: property.type,
+                            expectedType: expectedType,
+                            ctx: ctx
+                        ) {
                             return bindPropertyCallableRef(
                                 id,
                                 propertySymbol: property.symbol,
@@ -1193,27 +1182,14 @@ extension ExprTypeChecker {
                                 interner: interner
                             )
                             let boundValueType = boundResolution?.valueType ?? propertyType
-                            let isMutable = isPropertySetterAccessible(
-                                extensionPropertyReference.symbol, ctx: ctx
-                            )
-                            let unboundShape = kPropertyReferenceType(
+                            if prefersBoundPropertyReferenceShape(
+                                propertySymbol: extensionPropertyReference.symbol,
                                 ownerType: effectiveReceiverType,
-                                valueType: extensionPropertyReference.valueType,
-                                isMutable: isMutable,
-                                sema: sema,
-                                interner: interner
-                            )
-                            let boundShape = kPropertyReferenceType(
-                                ownerType: nil,
-                                valueType: boundValueType,
-                                isMutable: isMutable,
-                                sema: sema,
-                                interner: interner
-                            )
-                            if let boundShape,
-                               sema.types.isSubtype(boundShape, expectedType),
-                               unboundShape.map({ !sema.types.isSubtype($0, expectedType) }) ?? true
-                            {
+                                unboundValueType: extensionPropertyReference.valueType,
+                                boundValueType: boundValueType,
+                                expectedType: expectedType,
+                                ctx: ctx
+                            ) {
                                 let resultType = bindPropertyCallableRef(
                                     id,
                                     propertySymbol: extensionPropertyReference.symbol,
@@ -2815,6 +2791,35 @@ extension ExprTypeChecker {
         )
         sema.bindings.bindExprType(id, type: resultType)
         return resultType
+    }
+
+    private func prefersBoundPropertyReferenceShape(
+        propertySymbol: SymbolID,
+        ownerType: TypeID,
+        unboundValueType: TypeID,
+        boundValueType: TypeID,
+        expectedType: TypeID,
+        ctx: TypeInferenceContext
+    ) -> Bool {
+        let sema = ctx.sema
+        let interner = ctx.interner
+        let isMutable = isPropertySetterAccessible(propertySymbol, ctx: ctx)
+        let unboundShape = kPropertyReferenceType(
+            ownerType: ownerType,
+            valueType: unboundValueType,
+            isMutable: isMutable,
+            sema: sema,
+            interner: interner
+        )
+        let boundShape = kPropertyReferenceType(
+            ownerType: nil,
+            valueType: boundValueType,
+            isMutable: isMutable,
+            sema: sema,
+            interner: interner
+        )
+        guard let boundShape, sema.types.isSubtype(boundShape, expectedType) else { return false }
+        return unboundShape.map { !sema.types.isSubtype($0, expectedType) } ?? true
     }
 
     private func kPropertyReferenceType(
