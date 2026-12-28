@@ -69,7 +69,28 @@ extension CallLowerer {
         var evaluated: [Int: KIRExprID] = [:]
         for (index, argument) in args.enumerated() {
             if index == deferredInitializerIndex { continue }
-            evaluated[index] = driver.lowerExpr(argument.expr, ast: ast, sema: sema, arena: arena, interner: interner, propertyConstantInitializers: propertyConstantInitializers, instructions: &instructions)
+            let raw = driver.lowerExpr(argument.expr, ast: ast, sema: sema, arena: arena, interner: interner, propertyConstantInitializers: propertyConstantInitializers, instructions: &instructions)
+            // The selected nondeferred initializer can reassign the local
+            // size before allocation and subsequent loop-bound reads.
+            if index == sizeIndex,
+               !plan.deferInitializer,
+               let initializerIndex,
+               index < initializerIndex,
+               args.indices.contains(initializerIndex),
+               !sema.symbols.isRecordingOverloadReads,
+               needsEvaluationOrderFreeze(argument.expr, ast: ast, sema: sema),
+               expressionMayMutateState(args[initializerIndex].expr, ast: ast),
+               sema.bindings.exprTypes[argument.expr] == intType,
+               arena.exprType(raw) == intType,
+               driver.ctx.callableValueInfo(for: raw) == nil,
+               arena.callableValueInfo(for: raw) == nil,
+               arena.platformNullAssertMessages[raw] == nil,
+               !driver.ctx.runtimeCoroutineScopeReceiverExprIDs.contains(raw)
+            {
+                evaluated[index] = freezeEvaluationOrderOperand(raw, arena: arena, instructions: &instructions)
+            } else {
+                evaluated[index] = raw
+            }
         }
         guard let sizeExpr = evaluated[sizeIndex] else { return nil }
 
