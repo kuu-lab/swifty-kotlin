@@ -586,6 +586,77 @@ private fun caseForInRangePrintSequence() {
     println()
 }
 
+// KUU-3993: range/progression forEach must allow returns from the enclosing function.
+fun rangeBareReturn() {
+    (1..3).forEach {
+        println("range:$it")
+        if (it == 2) return
+    }
+    println("range:after")
+}
+
+fun listBareReturn() {
+    listOf(1).forEach {
+        println("list:$it")
+        if (it == 1) return
+    }
+    println("list:after")
+}
+
+fun rangeValueReturn(range: IntRange): Int {
+    range.forEach { if (it == 2) return it }
+    return -1
+}
+
+fun progressionValueReturn(progression: IntProgression): Int {
+    var visited = 0
+    progression.forEach {
+        visited++
+        if (visited == 2) return it
+    }
+    return -1
+}
+
+fun nestedReturn(): Int {
+    (1..3).forEach { outer ->
+        (3 downTo 1 step 2).forEach { inner ->
+            if (outer == 2 && inner == 1) return outer * 10 + inner
+        }
+    }
+    return -1
+}
+
+fun labeledReturn(): Int {
+    var sum = 0
+    (1..3).forEach {
+        if (it == 2) return@forEach
+        sum += it
+    }
+    return sum
+}
+
+fun returnWithFinally(): Int {
+    try {
+        (1..3).forEach { if (it == 2) return it }
+    } finally {
+        println("finally")
+    }
+    return -1
+}
+
+fun caseKuu3993IntRangeForEachNonLocalReturn() {
+    rangeBareReturn()
+    listBareReturn()
+    println(rangeValueReturn(1..3))
+    println(rangeValueReturn(3..1))
+    println(progressionValueReturn(1..5 step 2))
+    println(progressionValueReturn(5 downTo 1 step 2))
+    println(progressionValueReturn(3..1 step 2))
+    println(nestedReturn())
+    println(labeledReturn())
+    println(returnWithFinally())
+}
+
 private fun case_range_int_map_indexed() {
     println((1..4).mapIndexed { index, value -> index + value })
     println((1..1).mapIndexed { index, value -> index + value })
@@ -6889,6 +6960,8 @@ fun main() {
     caseArrayOfElementIsCheck()
     println("[array_of_indexed_assign_boxing]")
     caseArrayOfIndexedAssignBoxing()
+    println("[kuu3993_int_range_foreach_non_local_return]")
+    caseKuu3993IntRangeForEachNonLocalReturn()
     println("[range_int_map_indexed]")
     case_range_int_map_indexed()
     println("[range_int_map_not_null]")
