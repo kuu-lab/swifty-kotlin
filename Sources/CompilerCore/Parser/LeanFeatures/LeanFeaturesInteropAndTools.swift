@@ -1638,8 +1638,7 @@ extension LeanParser {
         var input: [UInt64] = [requested == nil ? 0 : 1, candidateCount]
         for version in versions {
             let bytes = version.utf8
-            input.append(UInt64(bytes.count))
-            input.append(contentsOf: bytes.lazy.map(UInt64.init))
+            appendByteWords(bytes, to: &input)
         }
         if let requested {
             input.append(contentsOf: requested.utf8.lazy.map(UInt64.init))
@@ -1680,8 +1679,7 @@ extension LeanParser {
             let bytes = version.utf8
             // Swift String equality includes canonically equivalent Unicode spellings.
             input.append(version == requested ? 1 : 0)
-            input.append(UInt64(bytes.count))
-            input.append(contentsOf: bytes.lazy.map(UInt64.init))
+            appendByteWords(bytes, to: &input)
         }
 
         guard let result = runScan(

@@ -224,6 +224,13 @@ extension LeanParser {
     }
 }
 
+extension LeanParser {
+    static func appendByteWords(_ bytes: some Collection<UInt8>, to words: inout [UInt64]) {
+        words.append(UInt64(bytes.count))
+        words.append(contentsOf: bytes.lazy.map(UInt64.init))
+    }
+}
+
 enum LeanWordError: Error { case rejected }
 
 protocol LeanWordRequest {
