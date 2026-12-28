@@ -142,6 +142,37 @@ struct SourceManagerTests {
     }
 
     @Test
+    func testLSPByteOffsetsRetainOriginalMalformedUTF8Coordinates() {
+        let manager = SourceManager()
+        let payload: [UInt8] = [0xFF, 0xF0, 0x9F, 0x98, 0x80, 0x61, 0x0D, 0x0A, 0xE2, 0x82]
+        let padded = Data([0x78] + payload + [0x79])
+        for (index, data) in [Data(payload), padded[1 ..< padded.count - 1]].enumerated() {
+            #expect(data.startIndex == index)
+            let id = manager.addFile(path: "malformed\(index).kt", contents: data)
+            // Replacement of one byte, both UTF-16 halves of an emoji, ASCII, then CRLF.
+            for (character, offset) in [(Int.min, 0), (0, 0), (1, 1), (2, 5), (3, 5), (4, 6), (Int.max, 6)] {
+                #expect(manager.offset(ofLine: 0, utf16Character: character, in: id) == offset)
+            }
+            // One replacement for the truncated two-byte maximal subpart at EOF.
+            #expect(manager.offset(ofLine: 1, utf16Character: 0, in: id) == 8)
+            #expect(manager.offset(ofLine: 1, utf16Character: 1, in: id) == 10)
+            #expect(manager.offset(ofLine: 1, utf16Character: Int.max, in: id) == 10)
+            #expect(manager.offset(ofLine: Int.max, utf16Character: 1, in: id) == 10)
+            #expect(manager.lspPosition(of: SourceLocation(file: id, offset: 1)).character == 1)
+            #expect(manager.lspPosition(of: SourceLocation(file: id, offset: 6)).character == 4)
+            #expect(manager.lspPosition(of: SourceLocation(file: id, offset: 10)).character == 1)
+        }
+        let singleByte = manager.addFile(path: "single-byte.kt", contents: Data([0xFF]))
+        #expect(manager.offset(ofLine: 0, utf16Character: 1, in: singleByte) == 1)
+        // A three-byte invalid maximal subpart and a real U+FFFD both keep their byte width.
+        for (index, bytes) in [[UInt8(0xF0), 0x90, 0x80], [0xEF, 0xBF, 0xBD]].enumerated() {
+            let id = manager.addFile(path: "same-width\(index).kt", contents: Data(bytes))
+            #expect(manager.offset(ofLine: 0, utf16Character: 1, in: id) == 3)
+            #expect(manager.offset(ofLine: 0, utf16Character: Int.max, in: id) == 3)
+        }
+    }
+
+    @Test
     func testLineColumnReturnsDefaultForEmptyFile() {
         let manager = SourceManager()
         let id = manager.addFile(path: "empty.kt", contents: Data())

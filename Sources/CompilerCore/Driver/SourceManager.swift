@@ -146,8 +146,39 @@ public final class SourceManager: @unchecked Sendable {
             lineStarts: record.lineStartOffsets, fileSize: record.contents.count, coordinate: line, utf16Character: character
         )
         guard !window.bytes.isEmpty else { return window.bytes.lowerBound }
-        let text = decode(window.bytes, in: record.contents)
-        return window.bytes.lowerBound + LeanParser.sourceColumn(text, utf16Character: character)
+        let start = record.contents.startIndex + window.bytes.lowerBound
+        let stop = record.contents.startIndex + window.bytes.upperBound
+        let bytes = record.contents[start ..< stop]
+        let text = String(decoding: bytes, as: UTF8.self)
+        let column = LeanParser.sourceColumn(text, utf16Character: character)
+        // UTF-8 repair can expand invalid byte sequences before Lean sees them.
+        // Every repaired maximal subpart has width 3 and originally spans 1...3 bytes.
+        // Equal total widths therefore imply equal scalar-boundary byte coordinates.
+        let originalColumn = text.utf8.count == bytes.count ? column : originalUTF8Column(column, in: bytes)
+        return window.bytes.lowerBound + originalColumn
+    }
+
+    private func originalUTF8Column(_ repairedColumn: Int, in bytes: Data) -> Int {
+        var parser = Unicode.UTF8.ForwardParser()
+        var iterator = bytes.makeIterator()
+        var remaining = repairedColumn
+        var original = 0
+        // Lean returns a scalar boundary in the repaired String; use the Swift
+        // parser's consumed code-unit lengths, not the buffered iterator position.
+        while remaining > 0 {
+            switch parser.parseScalar(from: &iterator) {
+            case .valid(let scalar):
+                let width = UTF8.width(UTF8.decode(scalar))
+                remaining -= width
+                original += width
+            case .error(let length):
+                remaining -= 3 // U+FFFD in the repaired String
+                original += length
+            case .emptyInput:
+                return original
+            }
+        }
+        return original
     }
 
     private func decode(_ bytes: Range<Int>, in contents: Data) -> String {
