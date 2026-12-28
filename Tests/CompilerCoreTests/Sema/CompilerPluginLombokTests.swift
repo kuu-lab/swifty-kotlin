@@ -292,6 +292,41 @@ struct CompilerPluginLombokTests {
     }
 
     @Test
+    func lombokConfigReadsOnlyBoundedRegularFiles() throws {
+        let fm = FileManager.default
+        let directory = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try fm.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: directory) }
+        let regular = directory.appendingPathComponent("lombok.config")
+        let link = directory.appendingPathComponent("linked.config")
+        let exact = directory.appendingPathComponent("exact.config")
+        let oversized = directory.appendingPathComponent("oversized.config")
+        let invalidUTF8 = directory.appendingPathComponent("invalid.config")
+        let bom = directory.appendingPathComponent("bom.config")
+        let empty = directory.appendingPathComponent("empty.config")
+        let content = "lombok.accessors.chain = true\n"
+        try content.write(to: regular, atomically: true, encoding: .utf8)
+        try fm.createSymbolicLink(at: link, withDestinationURL: regular)
+        try Data(repeating: 0x61, count: 1024 * 1024).write(to: exact)
+        try Data(repeating: 0x61, count: 1024 * 1024 + 1).write(to: oversized)
+        try Data([0xff]).write(to: invalidUTF8)
+        try (Data([0xef, 0xbb, 0xbf]) + Data(content.utf8)).write(to: bom)
+        try Data().write(to: empty)
+
+        #expect(LombokPlugin.readLombokConfig(regular.path) == content)
+        #expect(LombokPlugin.readLombokConfig(bom.path) == (try String(contentsOf: bom, encoding: .utf8)))
+        #expect(LombokPlugin.readLombokConfig(empty.path) == "")
+        #expect(LombokPlugin.readLombokConfig(exact.path)?.utf8.count == 1024 * 1024)
+        #expect(LombokPlugin.readLombokConfig(link.path) == nil)
+        #expect(LombokPlugin.readLombokConfig(oversized.path) == nil)
+        #expect(LombokPlugin.readLombokConfig(invalidUTF8.path) == nil)
+        #expect(LombokPlugin.readLombokConfig(directory.path) == nil)
+        #expect(LombokPlugin.readLombokConfig(regular.path + "\0suffix") == nil)
+        #expect(LombokPlugin.readLombokConfig("") == nil)
+        #expect(LombokPlugin.readLombokConfig(directory.appendingPathComponent("missing").path) == nil)
+    }
+
+    @Test
     func lombokConfigUsesOrderedFilesAndPreservesInvalidValues() throws {
         let firstLines = [
             "",
@@ -315,6 +350,14 @@ struct CompilerPluginLombokTests {
         let secondPath = tempDir.appendingPathComponent("second.config").path
         try firstLines.joined(separator: "\n").write(toFile: firstPath, atomically: true, encoding: .utf8)
         try secondLines.joined(separator: "\n").write(toFile: secondPath, atomically: true, encoding: .utf8)
+        let rejectedContent = "lombok.accessors.prefix =\nlombok.getter.noIsPrefix = false\n"
+        let rejected = tempDir.appendingPathComponent("rejected.config")
+        let symlink = tempDir.appendingPathComponent("link.config")
+        let oversized = tempDir.appendingPathComponent("oversize.config")
+        try rejectedContent.write(to: rejected, atomically: true, encoding: .utf8)
+        try FileManager.default.createSymbolicLink(at: symlink, withDestinationURL: rejected)
+        try (rejectedContent + "#" + String(repeating: "x", count: 1024 * 1024))
+            .write(to: oversized, atomically: true, encoding: .utf8)
 
         let userSource = """
         package com.example
@@ -337,6 +380,8 @@ struct CompilerPluginLombokTests {
                 frontendFlags: [
                     "plugin:org.jetbrains.kotlin.lombok:config=\(firstPath)",
                     "plugin:org.jetbrains.kotlin.lombok:config=\(secondPath)",
+                    "plugin:org.jetbrains.kotlin.lombok:config=\(symlink.path)",
+                    "plugin:org.jetbrains.kotlin.lombok:config=\(oversized.path)",
                 ],
                 includeStdlib: false
             )
