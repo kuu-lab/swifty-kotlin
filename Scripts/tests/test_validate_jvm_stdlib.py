@@ -10,6 +10,73 @@ import warnings
 import zipfile
 
 
+class DiscardedClassPayloadTests(unittest.TestCase):
+    def parser(self):
+        sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
+        try:
+            import validate_jvm_stdlib
+            return validate_jvm_stdlib
+        finally:
+            sys.path.pop(0)
+
+    def class_bytes(self, payload_size=2 * 1024 * 1024, code_size=60000, code_length_delta=0):
+        import struct
+
+        def utf(value):
+            raw = value.encode("ascii")
+            return struct.pack(">BH", 1, len(raw)) + raw
+
+        pool = (utf("kotlin/probe/Skip") + struct.pack(">BH", 7, 1)
+                + utf("java/lang/Object") + struct.pack(">BH", 7, 3)
+                + utf("IgnoredAttribute") + utf("Code") + utf("run") + utf("()V"))
+        code = bytes(code_size - 1) + bytes([0xb1])  # NOPs and return
+        code_body = struct.pack(">HHI", 0, 0, len(code)) + code + struct.pack(">HH", 0, 0)
+        method = struct.pack(">HHHHHI", 0x9, 7, 8, 1, 6, len(code_body) + code_length_delta) + code_body
+        return (struct.pack(">IHHH", 0xCAFEBABE, 0, 52, 9) + pool
+                + struct.pack(">HHHHHH", 0x21, 2, 4, 0, 0, 1) + method
+                + struct.pack(">HHI", 1, 5, payload_size) + bytes(payload_size))
+
+    def test_discarded_code_and_unknown_attribute_payload_not_sliced(self):
+        class ObservedBytes(bytes):
+            copied = 0
+
+            def __getitem__(self, key):
+                if isinstance(key, slice):
+                    size = len(range(*key.indices(len(self))))
+                    if size > 1024:
+                        self.copied += size
+                return super().__getitem__(key)
+
+        data = ObservedBytes(self.class_bytes())
+        info = self.parser().read_class(data)
+        self.assertEqual(info.name, "kotlin/probe/Skip")
+        self.assertEqual(info.methods, {("run", "()V")})
+        self.assertEqual(data.copied, 0)
+
+    def test_skip_bounds_and_malformed_attribute_behavior(self):
+        audit = self.parser()
+        reader = audit.Reader(b"abc")
+        for size in (-1, 4):
+            with self.assertRaisesRegex(ValueError, "Truncated class file"):
+                reader.skip(size)
+            self.assertEqual(reader.offset, 0)
+        reader.skip(2)
+        self.assertEqual(reader.take(1), b"c")
+        reader.skip(0)
+        self.assertEqual(reader.offset, 3)
+        with self.assertRaisesRegex(ValueError, "Truncated class file"):
+            reader.skip(1)
+        self.assertEqual(reader.offset, 3)
+
+        data = self.class_bytes(payload_size=40, code_size=20)
+        with self.assertRaisesRegex(ValueError, "Truncated class file"):
+            audit.read_class(data[:-1])
+        with self.assertRaisesRegex(ValueError, "Invalid attribute size"):
+            audit.read_class(self.class_bytes(payload_size=40, code_size=20, code_length_delta=-1))
+        with self.assertRaisesRegex(ValueError, "Trailing data after class file"):
+            audit.read_class(data + b"x")
+
+
 AUDIT = pathlib.Path(__file__).resolve().parents[1] / "validate_jvm_stdlib.py"
 
 

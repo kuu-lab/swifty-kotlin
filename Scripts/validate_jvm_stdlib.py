@@ -39,6 +39,11 @@ class Reader:
         self.offset += size
         return result
 
+    def skip(self, size):
+        if size < 0 or size > len(self.data) - self.offset:
+            raise ValueError("Truncated class file")
+        self.offset += size
+
     def u1(self):
         return self.take(1)[0]
 
@@ -63,7 +68,7 @@ def read_class(data):
     r = Reader(data)
     if r.u4() != 0xCAFEBABE:
         raise ValueError("Invalid class magic")
-    r.take(4)
+    r.skip(4)
     pool = [None] * r.u2()
     index = 1
     while index < len(pool):
@@ -71,16 +76,16 @@ def read_class(data):
         if tag == 1:
             pool[index] = (tag, decode_constant_utf8(r.take(r.u2())))
         elif tag in (3, 4):
-            r.take(4)
+            r.skip(4)
         elif tag in (5, 6):
-            r.take(8)
+            r.skip(8)
             index += 1
         elif tag in (7, 8, 16, 19, 20):
             pool[index] = (tag, r.u2())
         elif tag in (9, 10, 11, 12, 17, 18):
             pool[index] = (tag, r.u2(), r.u2())
         elif tag == 15:
-            r.take(3)
+            r.skip(3)
         else:
             raise ValueError(f"Unsupported constant pool tag {tag}")
         index += 1
@@ -122,18 +127,18 @@ def read_class(data):
         # carries the descriptor and element values.
         target = r.u1()
         if target in (0x00, 0x01, 0x16):
-            r.take(1)
+            r.skip(1)
         elif target in (0x10, 0x11, 0x12, 0x17, 0x42, 0x43, 0x44, 0x45, 0x46):
-            r.take(2)
+            r.skip(2)
         elif target in (0x13, 0x14, 0x15):
             pass
         elif target in (0x40, 0x41):
-            r.take(6 * r.u2())
+            r.skip(6 * r.u2())
         elif 0x47 <= target <= 0x4b:
-            r.take(3)
+            r.skip(3)
         else:
             raise ValueError(f"Invalid type annotation target {target:#x}")
-        r.take(2 * r.u1())
+        r.skip(2 * r.u1())
         annotation()
 
     def attributes():
@@ -162,13 +167,13 @@ def read_class(data):
                 for _ in range(r.u2()):
                     type_annotation()
             elif attribute == "Code":
-                r.take(4)  # max_stack, max_locals
-                r.take(r.u4())
-                r.take(8 * r.u2())  # exception table
+                r.skip(4)  # max_stack, max_locals
+                r.skip(r.u4())
+                r.skip(8 * r.u2())  # exception table
                 attributes()  # includes code-local type annotations
             if r.offset > end:
                 raise ValueError("Invalid attribute size")
-            r.take(end - r.offset)
+            r.skip(end - r.offset)
 
     is_interface = bool(r.u2() & 0x0200)  # ACC_INTERFACE
     name = classname(r.u2())
