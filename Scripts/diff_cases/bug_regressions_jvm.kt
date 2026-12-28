@@ -621,6 +621,42 @@ private fun case_kuu_3952_jvm_int_progression_step_last() {
     println((1..6 step 2).hashCode() == (1..5 step 2).hashCode())
 }
 
+fun oneCapture(a: Double): Double {
+    fun within(x: Double, y: Double): Double = x + y + a
+    var x = 1.0
+    var y = 2.0
+    fun rxy(): Double = within(x, y)
+    return rxy()
+}
+
+fun twoCaptures(a: Double, b: Double): Double {
+    fun within(x: Double, y: Double): Double = x + y + a + b
+    var x = 1.0
+    var y = 2.0
+    fun rxy(): Double = within(x, y)
+    return rxy()
+}
+
+fun directCall(a: Double, b: Double): Double {
+    fun within(x: Double, y: Double): Double = x + y + a + b
+    return within(1.0, 2.0)
+}
+
+fun noCapture(): Double {
+    fun within(x: Double, y: Double): Double = x + y
+    var x = 1.0
+    var y = 2.0
+    fun rxy(): Double = within(x, y)
+    return rxy()
+}
+
+private fun caseKuu2328SiblingLocalFunctionCaptures() {
+    println(oneCapture(10.0))
+    println(twoCaptures(10.0, 20.0))
+    println(directCall(10.0, 20.0))
+    println(noCapture())
+}
+
 // KUU-4037: a function value stored into an array-backed generic collection
 // used to be re-wrapped in a fresh function box on every erased-storage
 // crossing, minting a new object each time — so `===`, `contains`, `indexOf`,
@@ -1234,6 +1270,8 @@ fun main() {
     case_kuu_3819_map_values_maxornull()
     println("[kuu_3952_jvm_int_progression_step_last]")
     case_kuu_3952_jvm_int_progression_step_last()
+    println("[sibling_local_function_captures]")
+    caseKuu2328SiblingLocalFunctionCaptures()
     println("[kuu_4037_function_value_identity_in_collections]")
     case_kuu_4037_function_value_identity_in_collections()
     println("[kuu_4052_jvm_int_progression_membership]")
