@@ -167,13 +167,14 @@ public class Stream<T> private constructor(private val values: Sequence<T>) {
             Stream(streamSequence {
                 object : Iterator<T> {
                     var current = seed
+                    var first = true
 
                     override fun hasNext(): Boolean = true
 
                     override fun next(): T {
-                        val value = current
-                        current = next.apply(value)
-                        return value
+                        if (first) first = false
+                        else current = next.apply(current)
+                        return current
                     }
                 }
             })

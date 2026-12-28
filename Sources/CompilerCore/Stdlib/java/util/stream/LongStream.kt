@@ -141,13 +141,14 @@ public class LongStream private constructor(private val values: Sequence<Long>) 
             LongStream(streamSequence {
                 object : Iterator<Long> {
                     var current = seed
+                    var first = true
 
                     override fun hasNext(): Boolean = true
 
                     override fun next(): Long {
-                        val value = current
-                        current = next.applyAsLong(value)
-                        return value
+                        if (first) first = false
+                        else current = next.applyAsLong(current)
+                        return current
                     }
                 }
             })

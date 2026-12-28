@@ -12,6 +12,23 @@ import java.util.stream.IntStream
 import java.util.stream.LongStream
 import java.util.stream.Stream
 
+private fun caseIterateSeedAndAdvanceOrder() {
+    for (kind in 0..3) for (limit in listOf(0L, 1L, 3L)) for (fail in listOf(false, true)) {
+        var calls = 0
+        try {
+            val result = when (kind) {
+                0 -> Stream.iterate("x") { calls++; if (fail) error("advance"); it + "x" }.limit(limit).toList().joinToString(",")
+                1 -> IntStream.iterate(7) { calls++; if (fail) error("advance"); it + 1 }.limit(limit).toArray().joinToString(",")
+                2 -> LongStream.iterate(7L) { calls++; if (fail) error("advance"); it + 1L }.limit(limit).toArray().joinToString(",")
+                else -> DoubleStream.iterate(7.5) { calls++; if (fail) error("advance"); it + 1.0 }.limit(limit).toArray().joinToString(",")
+            }
+            println("$kind:$limit:$fail:$result:$calls")
+        } catch (e: IllegalStateException) {
+            println("$kind:$limit:$fail:${e.message}:$calls")
+        }
+    }
+}
+
 fun caseIntStreamAverageOverflow(): String {
     val maximumAverage = IntStream.of(Int.MAX_VALUE, Int.MAX_VALUE).average().getAsDouble()
     val wrappedSum = IntStream.of(Int.MAX_VALUE, Int.MAX_VALUE).sum()
@@ -194,6 +211,8 @@ private fun casePrimitiveStreamsAreSingleUse() {
 }
 
 fun main() {
+    println("[iterate_seed_and_advance_order]")
+    caseIterateSeedAndAdvanceOrder()
     println("[int_stream_average_overflow] ${caseIntStreamAverageOverflow()}")
     println("[java_stream_pipeline_single_use] ${caseJavaStreamPipelineSingleUse()}")
     println("[java_stream_optional_bounds]")
