@@ -1014,20 +1014,15 @@ extension CallLowerer {
         interner: StringInterner,
         instructions: inout [KIRInstruction]
     ) -> (fnPtr: KIRExprID, closureRaw: KIRExprID) {
-        var fnPtr = loweredArgID
-        var callableInfo = driver.ctx.callableValueInfo(for: loweredArgID)
-        if callableInfo == nil {
+        guard var callableInfo = driver.ctx.callableValueInfo(for: loweredArgID) else {
             return makeForwardedFunctionCallback(
                 functionValue: loweredArgID, valueParameterCount: valueParameterCount,
                 sema: sema, arena: arena, interner: interner, instructions: &instructions
             )
         }
-        if let callableInfo {
-            fnPtr = arena.appendExpr(.symbolRef(callableInfo.symbol), type: sema.types.intType)
-            instructions.append(.constValue(result: fnPtr, value: .symbolRef(callableInfo.symbol)))
-        }
-        if let originalCallableInfo = callableInfo,
-           let nextFunctionType = sema.bindings.exprTypes[argExprID],
+        var fnPtr = arena.appendExpr(.symbolRef(callableInfo.symbol), type: sema.types.intType)
+        instructions.append(.constValue(result: fnPtr, value: .symbolRef(callableInfo.symbol)))
+        if let nextFunctionType = sema.bindings.exprTypes[argExprID],
            case let .functionType(nextFT) = sema.types.kind(of: nextFunctionType),
            let boxCallee = BoxingCalleeTable(interner: interner).boxCallee(
                for: resolveValueClassKind(
@@ -1039,7 +1034,7 @@ extension CallLowerer {
            )
         {
             let adapterInfo = makeGenerateSequenceBoxingAdapter(
-                callableInfo: originalCallableInfo,
+                callableInfo: callableInfo,
                 valueParamTypes: nextFT.params,
                 returnType: nextFT.returnType,
                 boxCallee: boxCallee,
