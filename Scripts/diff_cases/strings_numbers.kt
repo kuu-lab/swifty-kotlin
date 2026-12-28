@@ -205,6 +205,28 @@ fun caseIntegerOverflowAndFormatting(): String {
     return values.joinToString("|") { "%+d".format(it) }
 }
 
+fun <T : UByte> asUByte(value: T): String = "OK"
+fun <T : UShort> asUShort(value: T): String = "OK"
+fun box(): String {
+    if (asUByte(1u) != "OK") return "Fail UByte"
+    if (asUShort(1u) != "OK") return "Fail UShort"
+    return "OK"
+}
+private fun caseGenericUnsignedUpperBound() { println(box()) }
+
+fun <T : UByte> explicitUByte(value: T): String = "OK"
+fun <T : UShort> explicitUShort(value: T): String = "OK"
+fun <T : UInt> inferredUInt(value: T): String = "OK"
+fun concreteUByte(value: UByte): String = "OK"
+fun unsignedUpperBoundPositiveBox(): String {
+    if (explicitUByte<UByte>(1u) != "OK") return "Fail explicit UByte"
+    if (explicitUShort<UShort>(1u) != "OK") return "Fail explicit UShort"
+    if (inferredUInt(1u) != "OK") return "Fail UInt"
+    if (concreteUByte(1u) != "OK") return "Fail concrete UByte"
+    return "OK"
+}
+private fun caseGenericUnsignedUpperBoundPositive() { println(unsignedUpperBoundPositiveBox()) }
+
 private fun case_unsigned_scalar_narrowing_conversions() {
     println(UInt.MAX_VALUE.toByte())
     println(UInt.MAX_VALUE.toShort())
@@ -2992,6 +3014,10 @@ fun main() {
     println("[integer_overflow_format] ${caseIntegerOverflowAndFormatting()}")
     println("[unsigned_scalar_narrowing_conversions]")
     case_unsigned_scalar_narrowing_conversions()
+    println("[generic_unsigned_upper_bound]")
+    caseGenericUnsignedUpperBound()
+    println("[generic_unsigned_upper_bound_positive]")
+    caseGenericUnsignedUpperBoundPositive()
     println("[signed_unsigned_scalar_reinterpretation]")
     case_signed_unsigned_scalar_reinterpretation()
     println("[uint_companion_and_type_boundary_values]")
