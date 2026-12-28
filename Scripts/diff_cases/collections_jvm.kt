@@ -12,6 +12,14 @@ private fun mapFilterDestinationNonLocal(source: Map<Int, String?>, destination:
     return "finished"
 }
 
+private fun mapFilterNotDestinationNonLocal(source: Map<Int, String?>, destination: MutableMap<Any?, Any?>): String {
+    source.filterNotTo(destination) { entry ->
+        if (entry.key == 2) return "stop"
+        false
+    }
+    return "finished"
+}
+
 private fun caseMapFilterDestinations() {
     val source: Map<out Int, String?> = linkedMapOf(1 to "one", 2 to null, 3 to "three")
     val destination = linkedMapOf<Any?, Any?>("existing" to 9, 3 to "old")
@@ -33,6 +41,32 @@ private fun caseMapFilterDestinations() {
     }
     val nonLocal = linkedMapOf<Any?, Any?>()
     println("${mapFilterDestinationNonLocal(linkedMapOf(1 to "one", 2 to null, 3 to "three"), nonLocal)}:$nonLocal")
+    nonLocal.clear()
+    println("${mapFilterNotDestinationNonLocal(linkedMapOf(1 to "one", 2 to null, 3 to "three"), nonLocal)}:$nonLocal")
+    for (fail in listOf(false, true)) {
+        val events = mutableListOf<String>()
+        val backing = linkedMapOf(1 to "one", 2 to null, 3 to "three")
+        val input: Map<out Int, String?> = object : Map<Int, String?> by backing {
+            override val entries: Set<Map.Entry<Int, String?>>
+                get() { events.add("entries"); return backing.entries }
+        }
+        val stored = linkedMapOf<Any?, Any?>("seed" to 0)
+        val output: MutableMap<Any?, Any?> = object : MutableMap<Any?, Any?> by stored {
+            override fun put(key: Any?, value: Any?): Any? {
+                events.add("put:$key:$value")
+                if (fail && key == 3) error("put")
+                return stored.put(key, value)
+            }
+        }
+        try {
+            val answer = input.filterNotTo<Int, String?, MutableMap<Any?, Any?>>(output) {
+                events.add("predicate:${it.key}")
+                it.key == 2
+            }
+            println(answer === output)
+        } catch (e: IllegalStateException) { println(e.message) }
+        println("$stored:$events")
+    }
 }
 
 private class MapTransformCapacityObserved(
