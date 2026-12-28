@@ -1630,6 +1630,29 @@ private fun case_string_get_or_null() {
     println(s.getOrNull(-1))  // null
 }
 
+private class StringNeedleContainsText(
+    private val text: String,
+    private val trace: StringBuilder,
+    private val mode: Int = 0
+) : CharSequence {
+    private var reads = 0
+    override val length: Int get() {
+        reads++
+        trace.append("length$reads;")
+        if (mode == 1 && reads == 2) return 0
+        if (mode == 2 && reads == 2) error("length-stop")
+        return text.length
+    }
+    override fun get(index: Int): Char {
+        trace.append("get$index;")
+        if (mode == 3) error("get-stop")
+        return text[index]
+    }
+    override fun subSequence(startIndex: Int, endIndex: Int): CharSequence =
+        text.subSequence(startIndex, endIndex)
+    override fun toString(): String = error("render-stop")
+}
+
 private fun case_string_ignore_case_final_sigma() {
     println("ς".startsWith("σ", ignoreCase = true))
     println("ς".endsWith("σ", ignoreCase = true))
@@ -1638,6 +1661,33 @@ private fun case_string_ignore_case_final_sigma() {
     println("ς".contentEquals("σ", ignoreCase = true))
     println("ς".equals("σ", ignoreCase = true))
     println("ς".compareTo("σ", ignoreCase = true))
+
+    val trace = StringBuilder()
+    val source: CharSequence = StringNeedleContainsText("aBc", trace)
+    val needle: CharSequence = "bc"
+    println(source.contains(needle, ignoreCase = true))
+    println(trace.toString())
+    trace.clear()
+    val empty: CharSequence = ""
+    println(empty in source)
+    println(trace.toString())
+    trace.clear()
+    println(source.contains("abcd"))
+    println(trace.toString())
+    trace.clear()
+    val drift: CharSequence = StringNeedleContainsText("abc", trace, 1)
+    println(drift.contains("c"))
+    println(trace.toString())
+    trace.clear()
+    val failingLength: CharSequence = StringNeedleContainsText("abc", trace, 2)
+    try { println(failingLength.contains("c")) }
+    catch (e: IllegalStateException) { println(e.message) }
+    println(trace.toString())
+    trace.clear()
+    val failingGet: CharSequence = StringNeedleContainsText("abc", trace, 3)
+    try { println(failingGet.contains("a")) }
+    catch (e: IllegalStateException) { println(e.message) }
+    println(trace.toString())
 }
 
 private fun case_string_indexofany() {

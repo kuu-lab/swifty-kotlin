@@ -165,7 +165,8 @@ private fun charSequenceContains(
 }
 
 public fun CharSequence.contains(other: CharSequence, ignoreCase: Boolean): Boolean =
-    charSequenceContains(this, other, ignoreCase)
+    if (this !is String && other is String) indexOf(other, 0, ignoreCase) >= 0
+    else charSequenceContains(this, other, ignoreCase)
 
 public operator fun CharSequence.contains(char: Char): Boolean =
     contains(char, ignoreCase = false)
