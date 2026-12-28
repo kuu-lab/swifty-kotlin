@@ -648,6 +648,23 @@ private fun caseLoweringFailedBlockingCoroutine() {
     }
 }
 
+fun lookupName(context: CoroutineContext): CoroutineName? = context[CoroutineName]
+
+fun caseKuu3700CoroutineNameErasedType() {
+    val first = CoroutineName("first")
+    val erased: Any = first
+    println(erased is CoroutineName)
+    println(erased is CoroutineContext.Element)
+    println(erased is CoroutineContext)
+    println(erased is String)
+    println(lookupName(first)?.name)
+    println(first[CoroutineName]?.name)
+    println(lookupName(EmptyCoroutineContext)?.name)
+    val combined: CoroutineContext = Dispatchers.Default + first
+    println(lookupName(combined)?.name)
+    println(lookupName(combined) === first)
+}
+
 private fun caseCoroutineContextGetQueriesRightmostElementFirst() {
     val failure = IllegalStateException("lookup failed")
     val left = RoutedElement(LeftKey, null)
@@ -2371,6 +2388,8 @@ fun main() {
     caseVirtualYieldContinuation()
     println("[async_iterator_stored_continuation]")
     caseAsyncIteratorStoredContinuation()
+    println("[kuu3700_coroutine_name_erased_type]")
+    caseKuu3700CoroutineNameErasedType()
     runFlowCases()
     println("[lowering_flow_retry_validation]")
     caseLoweringFlowRetryValidation()
