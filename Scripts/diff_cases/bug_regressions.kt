@@ -2567,6 +2567,20 @@ private fun caseDataClassDoubleHash() {
     println(values.contains(DoubleHashValue(Double.NaN)))
 }
 
+// KUU-2069: an Any smart cast must unbox a primitive extension receiver.
+fun show(value: Any) {
+    when (value) {
+        is Float -> println(value.toRawBits())
+        is Double -> println(value.toRawBits())
+    }
+}
+private fun caseSmartCastFloatingRawBits() {
+    println(1.25f.toRawBits())
+    println(1.25.toRawBits())
+    show(1.25f)
+    show(1.25)
+}
+
 private fun caseMigratedPrimitiveEquals() {
     println(1.equals(1L))
     println(1L.equals(1))
@@ -2637,6 +2651,8 @@ private fun caseBuildMapDay21CountSteps() {
 fun main() {
     println("[migrated_primitive_equals]")
     caseMigratedPrimitiveEquals()
+    println("[smart_cast_floating_raw_bits]")
+    caseSmartCastFloatingRawBits()
 
     println("[RandomNextBitsMember]")
     caseRandomNextBitsMember()
