@@ -37,7 +37,8 @@ extension SemaIndependentBodyTests {
             guard let range = ast.arena.exprRange(expr) else { return nil }
             let symbol = sema.bindings.identifierSymbols[expr]?.rawValue ?? -1
             let callee = sema.bindings.callBindings[expr]?.chosenCallee.rawValue ?? -1
-            return "\(range.start.file.rawValue):\(range.start.offset):\(range.end.offset):\(type.rawValue):\(symbol):\(callee)"
+            let sourceExpected = sema.bindings.sourceDeclaredExpectedTypeExprIDs.contains(expr)
+            return "\(range.start.file.rawValue):\(range.start.offset):\(range.end.offset):\(type.rawValue):\(symbol):\(callee):\(sourceExpected)"
         }.sorted()
     }
 
@@ -46,7 +47,7 @@ extension SemaIndependentBodyTests {
         let sources = [
             """
             fun forms(x: Int): Int {
-                val one = 1
+                val one: Int = 1
                 var acc = x + one
                 if (x > 0) { acc = acc * 2 }
                 return -acc
@@ -55,7 +56,7 @@ extension SemaIndependentBodyTests {
             """
             fun booleans(x: Boolean): Boolean = x && true || false
             fun text(x: String): String {
-                val copy = x
+                val copy: String = x
                 return copy
             }
             """,
@@ -63,6 +64,7 @@ extension SemaIndependentBodyTests {
         let serial = try analyzeFixtureBodies(sources, jobs: 1)
         #expect(!serial.diagnostics.hasError, "\(serial.diagnostics.diagnostics)")
         #expect(serial.sema?.independentBodyCount == 0)
+        #expect(serial.sema?.bindings.sourceDeclaredExpectedTypeExprIDs.isEmpty == false)
         let parallel = try analyzeFixtureBodies(sources, jobs: jobs)
         #expect(!parallel.diagnostics.hasError, "\(parallel.diagnostics.diagnostics)")
         #expect(parallel.sema?.independentBodyCount == 3)
