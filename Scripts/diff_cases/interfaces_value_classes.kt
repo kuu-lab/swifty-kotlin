@@ -189,6 +189,18 @@ fun caseInterfaceDefaultDispatch(): String {
     return renderer.render(42)
 }
 
+// KUU-3439: reading the nullable Any? payload from a value class returned via
+// a generic lambda must compare the payload with null without reboxing the class.
+@JvmInline
+value class X(val x: Any?)
+
+fun useX(x: X): String = if (x.x == null) "OK" else "fail: $x"
+fun <T> call(fn: () -> T) = fn()
+
+private fun caseNullableValueClassGenericLambdaPayload() {
+    println(useX(call { X(null) }))
+}
+
 fun caseValueClassGenericDispatch(): String {
     val source: KeySource = FixedKeySource(UserKey(17))
     val values = listOf(source.key())
@@ -1086,6 +1098,8 @@ fun main() {
     caseBoxedEnumCollectionsAndWhen()
     caseEnumBoxingAtErasedExtensionReceivers()
     println("[value_class_generic_dispatch] ${caseValueClassGenericDispatch()}")
+    println("[nullable_value_class_generic_lambda_payload]")
+    caseNullableValueClassGenericLambdaPayload()
     println("[boxed_ulong_value_class_identity]")
     caseBoxedULongValueClassIdentity()
     println("[erased_comparable_dispatch] ${caseErasedComparableDispatch()}")
