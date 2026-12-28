@@ -138,7 +138,7 @@ extension JVMFunctionBuilder {
                   symbol.name == context.interner.intern("toBigDecimal"),
                   symbol.fqName == ["kotlin", "text", "toBigDecimal"].map({ context.interner.intern($0) }),
                   let site = symbol.declSite,
-                  context.sourceManager.path(of: site.start.file) == "<kswiftk-jvm>/text-runtime-functions.kt"
+                  context.jvmStdlibDeclarationFiles.contains(site.start.file)
             else { return false }
             return true
         } ?? false
