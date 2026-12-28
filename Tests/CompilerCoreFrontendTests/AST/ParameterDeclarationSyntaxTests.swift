@@ -114,7 +114,7 @@ struct LambdaDestructuringParameterTests {
         }
     }
 
-    @Test(arguments: ["()", "(,)", "(a,,)", "(a + b)", "(a b)", "(a:)", "(a) + b", "(a); b", "(a) as (Int) -> Int"])
+    @Test(arguments: ["()", "(,)", "(a,,)", "(a + b)", "(a b)", "(a:)", "(a) + b", "(a); b", "(a) as (Int) -> Int", ",", ", a", "a,,", "a,, b"])
     func malformedPrefixesDoNotBecomeDestructuringParameters(prefix: String) throws {
         let (ast, _) = try buildASTModule(
             from: "fun demo() = { \(prefix) -> 0 }",
@@ -146,10 +146,10 @@ struct LambdaDestructuringParameterTests {
         "acc, (direction, distance,)",
         "acc, (direction: Point, distance: Int)",
         "acc, (direction: () -> Point, distance: Int)",
-    ])
-    func preservesParameterPositionsAndComponents(parameters: String) throws {
+    ], [false, true])
+    func preservesParameterPositionsAndComponents(parameters: String, trailingComma: Bool) throws {
         let (ast, ctx) = try buildASTModule(
-            from: "fun demo() = { \(parameters) -> 0 }",
+            from: "fun demo() = { \(parameters)\(trailingComma ? "," : "") -> 0 }",
             includeStdlib: false
         )
         #expect(!ctx.diagnostics.hasError)

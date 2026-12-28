@@ -178,6 +178,28 @@ import Testing
         #expect(!validates(source), "expected JVM source validation to reject: \(source) (\(sourceLocation.fileID):\(sourceLocation.line))")
     }
 
+    @Test(arguments: [
+        ("fun f() = { a, b -> 0 }", true),
+        ("fun f() = { a, b, -> 0 }", true),
+        ("fun f() = { a, -> 0 }", true),
+        ("fun f() = { a: Int, b: String, -> 0 }", true),
+        ("fun f() = { a, (x, y), -> 0 }", true),
+        ("fun f(x: Any) = when (x) { else -> { a, -> 0 } }", true),
+        ("fun f() = { -> 0 }", true),
+        ("fun f() = { , -> 0 }", false),
+        ("fun f() = { , a -> 0 }", false),
+        ("fun f() = { a,, -> 0 }", false),
+        ("fun f() = { a,, b -> 0 }", false),
+        ("fun f() = { a: , -> 0 }", false),
+        ("fun f() = { a, b, }", false),
+    ])
+    func validatesTrailingCommaInLambdaParameterList(source: String, accepted: Bool) throws {
+        let context = makeContextFromSource(source, emit: .jvmJar, includeStdlib: false)
+        try LexPhase().run(context)
+        try JVMSourceValidationPhase().run(context)
+        #expect(context.diagnostics.hasError == !accepted, "\(context.diagnostics.diagnostics)")
+    }
+
     // kotlinc parses a control-flow body whose braces open with a lambda
     // signature (`{ p -> ... }`) as a lambda literal, not a block.
     @Test(arguments: [

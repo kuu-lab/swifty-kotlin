@@ -563,7 +563,7 @@ private struct JVMSourceGrammar {
                     try require(.symbol(.rParen))
                 } else { try name() }
                 if take(.symbol(.colon)) { try type() }
-            } while take(.symbol(.comma))
+            } while take(.symbol(.comma)) && kind != .symbol(.arrow)
             guard take(.symbol(.arrow)) else { throw Unsupported() }
             return true
         } catch {
