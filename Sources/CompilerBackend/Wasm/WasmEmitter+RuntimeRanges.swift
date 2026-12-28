@@ -552,6 +552,23 @@ extension WasmRuntimeHelpers {
         let listObj = argumentCount + 4
         let step = argumentCount + 5
         let next = argumentCount + 6
+        // A wasm32 array cannot contain more than this many i64 words,
+        // even before accounting for the current heap and the list object.
+        let maximumArrayWords: Int64 = ((1 << 32) - 16) / 8
+        func finishCount(_ code: inout WasmCode) {
+            // Check the quotient before adding one: a full signed Long range
+            // would otherwise wrap its 2^64 cardinality to zero. This raw
+            // nonthrowing materialization ABI traps before allocating.
+            code.localTee(count)
+            code.i64Const(maximumArrayWords)
+            code.op(WasmOpcode.i64GeU)
+            code.openIf()
+            code.op(WasmOpcode.unreachable)
+            code.end()
+            code.localGet(count)
+            code.i64Const(1)
+            code.op(WasmOpcode.i64Add)
+        }
         // Endpoint distance is unsigned once the signed progression direction is validated.
         emitLoadAt(&code, baseLocal: 0, byteOffset: 32)
         code.localSet(step)
@@ -568,8 +585,7 @@ extension WasmRuntimeHelpers {
         code.op(WasmOpcode.i64Sub)
         code.localGet(step)
         code.op(WasmOpcode.i64DivU)
-        code.i64Const(1)
-        code.op(WasmOpcode.i64Add)
+        finishCount(&code)
         code.elseBranch()
         code.i64Const(0)
         code.end()
@@ -589,8 +605,7 @@ extension WasmRuntimeHelpers {
         code.localGet(step)
         code.op(WasmOpcode.i64Sub)
         code.op(WasmOpcode.i64DivU)
-        code.i64Const(1)
-        code.op(WasmOpcode.i64Add)
+        finishCount(&code)
         code.elseBranch()
         code.i64Const(0)
         code.end()

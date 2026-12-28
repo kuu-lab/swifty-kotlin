@@ -2336,6 +2336,81 @@ struct WasmCodegenTests {
     }
 
     @Test
+    func rangeMaterializationRejectsImpossibleCardinalityBeforeAllocation() throws {
+        let context = WasmModuleContext(
+            kir: KIRModule(files: [], arena: KIRArena()), interner: interner,
+            symbols: nil, types: nil, isWASI: false, target: .wasmJS
+        )
+        // Test-only allocator probe. It fails immediately even if an old
+        // unguarded emitter tries to materialize a huge range; no allocation
+        // or traversal can follow this import.
+        let probe = context.module.addImportFunction(
+            module: "probe", name: "array",
+            type: WasmFuncType(params: [.i64], results: [.i64])
+        )
+        context.helperIndexByName["kk_array_new/1"] = probe
+        context.thrownGlobal = context.module.addGlobal(initialValue: 0, name: "thrown")
+        context.assertionsEnabledGlobal = context.module.addGlobal(initialValue: 0, name: "assertions")
+        context.heapGlobal = context.module.addGlobal(initialValue: 0, name: "heap")
+        context.edgeHeadGlobal = context.module.addGlobal(initialValue: 0, name: "edges")
+        context.typeEdgeEpochGlobal = context.module.addGlobal(initialValue: 0, name: "edgeEpoch")
+        context.dataEndGlobal = context.module.addGlobal(initialValue: 32, name: "dataEnd")
+        context.forceCheckedShutdownGlobal = context.module.addGlobal(initialValue: 0, name: "shutdown")
+        let index = context.emittedHelperIndex(for: "__kk_range_to_list", argumentCount: 1)
+        context.module.addExport(name: "list", kind: .function, index: index)
+        context.module.exportMemoryName = "memory"
+        context.module.memoryMinPages = 1
+        #expect(context.unresolvedCallees.isEmpty)
+        try #require(context.dataCursor <= 65536)
+        let script = """
+        import assert from "node:assert/strict";
+        import fs from "node:fs";
+        const module = await WebAssembly.compile(fs.readFileSync(process.argv[2]));
+        const min = -(1n << 63n), max = (1n << 63n) - 1n;
+        const limit = ((1n << 32n) - 16n) / 8n;
+        const stop = new Error("test allocator probe");
+        const invalid = [[min,max,1n],[max,min,-1n],[0n,limit,1n],[limit,0n,-1n]];
+        const valid = [
+            [0n,limit-1n,1n,limit],[limit-1n,0n,-1n,limit],
+            [min,max-1n,max,3n],[max,min+1n,-max,3n],
+            [1n,3n,1n,3n],[3n,1n,-1n,3n],
+            [2n,1n,1n,0n],[1n,2n,-1n,0n],[0n,0n,0n,0n]
+        ];
+        function fresh(f,l,s) {
+            const calls = [];
+            const e = new WebAssembly.Instance(module, {probe:{array(count) {
+                calls.push(count);
+                throw stop;
+            }}}).exports;
+            const p = e.memory.buffer.byteLength - 64;
+            const view = new DataView(e.memory.buffer);
+            view.setBigInt64(p+16,f,true);
+            view.setBigInt64(p+24,l,true);
+            view.setBigInt64(p+32,s,true);
+            const before = new Uint8Array(e.memory.buffer).slice();
+            return {e, p:BigInt(p), calls, before};
+        }
+        for (const [f,l,s] of invalid) {
+            const {e,p,calls,before} = fresh(f,l,s);
+            assert.throws(() => e.list(p), WebAssembly.RuntimeError);
+            assert.deepEqual(calls, []);
+            assert.deepEqual(new Uint8Array(e.memory.buffer), before);
+        }
+        for (const [f,l,s,count] of valid) {
+            const {e,p,calls,before} = fresh(f,l,s);
+            assert.throws(() => e.list(p), error => error === stop);
+            assert.deepEqual(calls, [count]);
+            assert.deepEqual(new Uint8Array(e.memory.buffer), before);
+        }
+        console.log("range cardinality preflight");
+        """
+        if let run = try runUnderNode(context.module.encode(), script: script) {
+            #expect(run.status == 0, Comment(rawValue: run.stderr))
+            #expect(run.stdout == "range cardinality preflight\n")
+        }
+    }
+
+    @Test
     func runsRangeIntrinsicsUnderNodeWASI() throws {
         guard nodePath() != nil else { return }
         let arena = KIRArena()
