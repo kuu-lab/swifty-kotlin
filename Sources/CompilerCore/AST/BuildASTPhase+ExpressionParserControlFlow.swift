@@ -407,9 +407,8 @@ extension BuildASTPhase.ExpressionParser {
     func findWhenBranchBodyEnd(startIndex: Int) -> Int {
         guard startIndex < tokens.endIndex else { return startIndex }
         let suffix = Array(tokens[startIndex ..< tokens.endIndex])
-        var input: [UInt64] = [UInt64(suffix.count)]
-        input.append(contentsOf: suffix.map { whenBranchBodyEndTokenWord($0) })
-        let endOffset = requireLeanResult(LeanParser.whenBranchBodyEnd(input))
+        let words = suffix.map { whenBranchBodyEndTokenWord($0) }
+        let endOffset = requireLeanResult(LeanParser.whenBranchBodyEnd(words: words))
         precondition(endOffset <= UInt64(suffix.count), "Lean when-branch body scan returned an out-of-bounds end")
         return startIndex + Int(endOffset)
     }
