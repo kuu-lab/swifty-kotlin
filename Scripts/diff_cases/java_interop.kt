@@ -525,6 +525,23 @@ private fun ClassMappingProbebox(): String {
     }
 }
 
+private fun caseLocalDateEpochDayBounds() {
+    for (epochDay in longArrayOf(
+        Long.MIN_VALUE, -1_568_704_592_609L, -365_243_219_163L,
+        -365_243_219_162L, -365_243_219_161L, -1L, 0L, 1L,
+        365_241_780_470L, 365_241_780_471L, 365_241_780_472L,
+        1_568_704_592_610L, Long.MAX_VALUE
+    )) {
+        try {
+            val date = java.time.LocalDate.ofEpochDay(epochDay)
+            println(date.toEpochDay())
+            println(date.toString())
+        } catch (e: java.time.DateTimeException) {
+            println(e.message)
+        }
+    }
+}
+
 private fun caseJvmClassMappingIssue2391() {
     println(ClassMappingProbebox())
 }
@@ -965,6 +982,8 @@ fun main() {
     caseUuidByteArraySizeDiagnostics()
     println("[migrated_uuid_put_uuid_overwrites_buffer]")
     caseMigratedUuidPutUuidOverwritesBuffer()
+    println("[LocalDateEpochDayBounds]")
+    caseLocalDateEpochDayBounds()
     println("[JavaAtomicIntegerDirectConstruction]")
     caseJavaAtomicIntegerDirectConstruction()
     println("[OffsetDateTimeInstantComparison]")
