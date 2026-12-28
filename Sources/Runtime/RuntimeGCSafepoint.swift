@@ -357,6 +357,18 @@ final class RuntimeGCSafepointCoordinator: @unchecked Sendable {
         }
     }
 
+    /// GC root registries have already been cleared for this stopped thread.
+    /// A waiting collector can now stop waiting for its abandoned mutator.
+    func discardExitedThread(_ id: ObjectIdentifier) {
+        condition.lock()
+        defer { condition.unlock() }
+        let hadMutator = mutators.removeValue(forKey: id) != nil
+        let hadFrames = frameCounts.removeValue(forKey: id) != nil
+        if hadMutator || hadFrames {
+            condition.broadcast()
+        }
+    }
+
     func beginResetWork() {
         let id = runtimeGCCurrentThreadID()
         condition.lock()

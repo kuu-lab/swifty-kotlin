@@ -160,14 +160,44 @@ func runtimeGCThreadFrameCache() -> RuntimeGCThreadFrameCache {
 /// run several times per generated call (KUU-3850). The same `ObjectIdentifier`
 /// is cached in a pthread TLS slot: Darwin keeps one `NSThread` instance per
 /// OS thread, so the cached key is identical to what the uncached path
-/// produces. TLS slots die with their thread, so a spawned thread always
-/// recomputes — matching the old behaviour for dead/reused threads as well
-/// (a reused `NSThread` address collides under both schemes).
+/// produces. Keep that object alive through the pthread destructor so its
+/// identifier cannot be reused before abandoned registrations are removed.
 private let runtimeGCThreadIDKey: pthread_key_t = {
     var key = pthread_key_t()
-    pthread_key_create(&key, nil)
+    #if canImport(Glibc) || canImport(Musl)
+    let status = pthread_key_create(&key) { (ptr: UnsafeMutableRawPointer?) in
+        guard let ptr else { return }
+        runtimeGCThreadIDDestroyed(ptr)
+    }
+    #else
+    let status = pthread_key_create(&key) { (ptr: UnsafeMutableRawPointer) in
+        runtimeGCThreadIDDestroyed(ptr)
+    }
+    #endif
+    precondition(status == 0, "Unable to create GC thread identity TLS key")
     return key
 }()
+
+private func runtimeGCThreadIDDestroyed(_ pointer: UnsafeMutableRawPointer) {
+    // Do not ask Thread.current or consult other TLS keys: their destructors
+    // may already have run. The retained identity is the original map key.
+    let thread = Unmanaged<Thread>.fromOpaque(pointer).takeRetainedValue()
+    runtimeGCDiscardExitedThread(ObjectIdentifier(thread))
+    withExtendedLifetime(thread) {}
+}
+
+/// Called only after a thread has stopped executing managed code. Remove its
+/// published roots first, then retire the coordinator registration. A collector
+/// waiting for an active mutator must not wake before its stacks are gone.
+/// Never hold gcLock and the coordinator condition lock at the same time.
+func runtimeGCDiscardExitedThread(_ threadID: ObjectIdentifier) {
+    runtimeStorage.withGCLock { state in
+        state.shadowFrames.removeValue(forKey: threadID)
+        state.activeFrames.removeValue(forKey: threadID)
+        runtimeClearThreadPendingGCRootsLocked(threadID: threadID, state: &state)
+    }
+    runtimeGCSafepoints.discardExitedThread(threadID)
+}
 
 @inline(__always)
 func runtimeGCCurrentThreadID() -> ObjectIdentifier {
@@ -177,10 +207,12 @@ func runtimeGCCurrentThreadID() -> ObjectIdentifier {
         )
     }
     let thread = Thread.current
-    pthread_setspecific(
-        runtimeGCThreadIDKey,
-        Unmanaged.passUnretained(thread).toOpaque()
-    )
+    let retained = Unmanaged.passRetained(thread)
+    let status = pthread_setspecific(runtimeGCThreadIDKey, retained.toOpaque())
+    if status != 0 {
+        retained.release()
+        preconditionFailure("Unable to register GC thread identity")
+    }
     return ObjectIdentifier(thread)
 }
 

@@ -29,6 +29,39 @@ private final class ConcurrentFrameSlot: @unchecked Sendable {
     }
 }
 
+#if canImport(Glibc)
+private final class GCAbandonedThreadProbe: @unchecked Sendable {
+    let raw: Int
+    let root: ConcurrentFrameSlot
+    // Written by the dedicated pthread, read only after pthread_join.
+    var threadID: ObjectIdentifier?
+
+    init(_ pointer: UnsafeMutableRawPointer) {
+        raw = Int(bitPattern: pointer)
+        root = ConcurrentFrameSlot(pointer)
+    }
+}
+
+private func gcAbandonedMutatorEntry(_ context: UnsafeMutableRawPointer?) -> UnsafeMutableRawPointer? {
+    guard let context else { return nil }
+    let probe = Unmanaged<GCAbandonedThreadProbe>.fromOpaque(context).takeRetainedValue()
+    let id = runtimeGCCurrentThreadID()
+    probe.threadID = id
+    __kk_gc_mutator_enter()
+    __kk_gc_mutator_enter()
+    kk_gc_shadow_push()
+    kk_gc_shadow_push()
+    kk_gc_shadow_set(0, probe.raw)
+    _ = kk_gc_push_root_frame(UnsafeMutableRawPointer(probe.root.pointer), 1)
+    runtimeStorage.withGCLock { state in
+        runtimeAddPendingGCRootLocked(UInt(bitPattern: probe.raw), threadID: id, state: &state)
+    }
+    // Returning from a pthread start routine invokes the same POSIX TLS
+    // destructors as pthread_exit. Do not force-unwind Swift frames.
+    return nil
+}
+#endif
+
 private final class ConcurrentParkerHolder: @unchecked Sendable {
     var parker: RuntimeAtomicfuParker?
 }
@@ -2329,6 +2362,51 @@ struct RuntimeGCTests {
             #expect(entries.first?.isThrowing == false)
         }
     }
+
+    #if canImport(Glibc)
+    @Test func abandonedPthreadMutatorAndRootsAreRemovedAtThreadExit() {
+        withDummyTypeInfo { typeInfo in
+            let object = kk_alloc(16, typeInfo)
+            let weak = kk_weak_ref_create(Int(bitPattern: object))
+            defer { _ = kk_object_release(weak) }
+            let probe = GCAbandonedThreadProbe(object)
+            let token = Unmanaged.passRetained(probe)
+            var thread = pthread_t()
+            let created = pthread_create(&thread, nil, gcAbandonedMutatorEntry, token.toOpaque())
+            guard created == 0 else {
+                token.release()
+                Issue.record("Could not create dedicated mutator pthread")
+                kk_gc_collect()
+                return
+            }
+            let joined = pthread_join(thread, nil)
+            precondition(joined == 0, "Unable to join dedicated mutator pthread")
+            guard let id = probe.threadID else {
+                Issue.record("Mutator pthread did not record its identity")
+                return
+            }
+
+            let rootsRemoved = runtimeStorage.withGCLock { state in
+                state.shadowFrames[id] == nil && state.activeFrames[id] == nil
+                    && state.pendingGCRootCountsByThread[id] == nil
+            }
+            #expect(rootsRemoved)
+            let quiescent = runtimeWithQuiescentGCFramesResult { true }
+            #expect(quiescent)
+            if !rootsRemoved || !quiescent {
+                // A regression must fail this test, not leave a stale mutator
+                // that deadlocks the remaining runtime test process.
+                runtimeGCDiscardExitedThread(id)
+            }
+            guard runtimeWithQuiescentGCFramesResult({ true }) else {
+                Issue.record("GC registrations remain after explicit cleanup")
+                return
+            }
+            kk_gc_collect()
+            #expect(kk_weak_ref_get(weak) == runtimeNullSentinelInt)
+        }
+    }
+    #endif
 
     @Test func collectionWaitsForEnrolledMutatorSafepoint() {
         withDummyTypeInfo { typeInfo in
