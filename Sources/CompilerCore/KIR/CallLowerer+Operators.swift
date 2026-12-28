@@ -73,8 +73,6 @@ extension CallLowerer {
         let boundType: TypeID? = switch op {
         case .equal, .notEqual, .identityEqual, .notIdentityEqual, .lessThan, .lessOrEqual, .greaterThan, .greaterOrEqual:
             boolType
-        case .logicalAnd, .logicalOr:
-            boolType
         default:
             sema.bindings.exprTypes[exprID]
         }
@@ -624,33 +622,6 @@ extension CallLowerer {
                 } else {
                     result
                 }
-                if isCompareToDesugaring {
-                    let lhsTypeForCompare = sema.bindings.exprTypes[lhs]
-                    let rhsTypeForCompare = sema.bindings.exprTypes[rhs]
-                    let nullableString = sema.types.makeNullable(stringType)
-                    let lhsIsString = lhsTypeForCompare == stringType || lhsTypeForCompare == nullableString
-                    let rhsIsString = rhsTypeForCompare == stringType || rhsTypeForCompare == nullableString
-                    if lhsIsString, rhsIsString {
-                        instructions.append(.call(
-                            callee: interner.intern("kk_string_compareTo_flat"),
-                            arguments: [lhsID, rhsID],
-                            result: callResult,
-                            canThrow: false
-                        ))
-                        let zeroExpr = arena.appendExpr(.intLiteral(0), type: intType)
-                        instructions.append(.constValue(result: zeroExpr, value: .intLiteral(0)))
-                        let cmpOp: KIRBinaryOp
-                        switch op {
-                        case .lessThan: cmpOp = .lessThan
-                        case .lessOrEqual: cmpOp = .lessOrEqual
-                        case .greaterThan: cmpOp = .greaterThan
-                        case .greaterOrEqual: cmpOp = .greaterOrEqual
-                        default: fatalError("Unreachable: compareTo desugaring only applies to comparison operators")
-                        }
-                        instructions.append(.binary(op: cmpOp, lhs: callResult, rhs: zeroExpr, result: result))
-                        return result
-                    }
-                }
                 let normalizedResult = driver.callSupportLowerer.normalizedCallArguments(
                     providedArguments: [rhsID],
                     callBinding: callBinding,
@@ -1048,18 +1019,10 @@ extension CallLowerer {
             kirOp = .notEqual
         case .identityEqual, .notIdentityEqual:
             preconditionFailure("=== / !== must be lowered before reaching the raw KIRBinaryOp path")
-        case .lessThan:
-            kirOp = .lessThan
-        case .lessOrEqual:
-            kirOp = .lessOrEqual
-        case .greaterThan:
-            kirOp = .greaterThan
-        case .greaterOrEqual:
-            kirOp = .greaterOrEqual
-        case .logicalAnd:
-            kirOp = .logicalAnd
-        case .logicalOr:
-            kirOp = .logicalOr
+        case .lessThan, .lessOrEqual, .greaterThan, .greaterOrEqual:
+            preconditionFailure("Relational operators must use their selected comparison or runtime lowering")
+        case .logicalAnd, .logicalOr:
+            preconditionFailure("&& / || must be lowered through lowerShortCircuitLogicalExpr")
         case .elvis:
             preconditionFailure("?: must be lowered through lowerShortCircuitElvisExpr")
         case .rangeTo, .rangeUntil:
