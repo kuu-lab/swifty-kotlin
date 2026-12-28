@@ -141,13 +141,14 @@ public class IntStream private constructor(private val values: Sequence<Int>) {
             IntStream(streamSequence {
                 object : Iterator<Int> {
                     var current = seed
+                    var first = true
 
                     override fun hasNext(): Boolean = true
 
                     override fun next(): Int {
-                        val value = current
-                        current = next.applyAsInt(value)
-                        return value
+                        if (first) first = false
+                        else current = next.applyAsInt(current)
+                        return current
                     }
                 }
             })

@@ -116,13 +116,14 @@ public class DoubleStream private constructor(private val values: Sequence<Doubl
             DoubleStream(streamSequence {
                 object : Iterator<Double> {
                     var current = seed
+                    var first = true
 
                     override fun hasNext(): Boolean = true
 
                     override fun next(): Double {
-                        val value = current
-                        current = next.applyAsDouble(value)
-                        return value
+                        if (first) first = false
+                        else current = next.applyAsDouble(current)
+                        return current
                     }
                 }
             })
