@@ -221,6 +221,26 @@ extension OverloadResolverTests {
         #expect(resolved.chosenCallee == fn)
         #expect(resolved.diagnostic == nil)
         #expect(resolved.substitutedTypeArguments[TypeVarID(rawValue: 0)] == intType)
+
+        // The intersection walk must preserve its part order and forward the
+        // original rigid-supertype set to each recursive decomposition.
+        let range = makeRange(start: 6080, end: 6090)
+        let variable = TypeVarID(rawValue: 0)
+        let intersection = types.make(.intersection([tType, intType, tType]))
+        let flexible = resolver.decomposeSubtypeConstraint(
+            subtype: intType, supertype: intersection, typeVarBySymbol: [tSym: variable],
+            typeSystem: types, blameRange: range
+        )
+        let rigid = resolver.decomposeSubtypeConstraint(
+            subtype: intType, supertype: intersection, typeVarBySymbol: [tSym: variable],
+            typeSystem: types, blameRange: range, rigidSupertypeTypeParameters: [tSym]
+        )
+        #expect(flexible.map(\.right) == [.variable(variable), .type(intType), .variable(variable)])
+        #expect(rigid.map(\.right) == [.type(tType), .type(intType), .type(tType)])
+        for row in flexible + rigid {
+            #expect(row.left == .type(intType))
+            #expect(row.kind == .subtype && row.blameRange == range)
+        }
     }
 
     // MARK: - Coverage: isSuspend mismatch in function type falls through
