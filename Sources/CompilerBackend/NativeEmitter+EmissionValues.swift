@@ -88,7 +88,7 @@ extension NativeEmitter.FunctionEmissionContext {
 
     func valueForConstant(_ expression: KIRExprKind, expressionRawID: Int32?) -> LLVMCAPIBindings.LLVMValueRef {
         let expectedType = expressionRawID.map { KIRExprID(rawValue: $0) }.flatMap(module.arena.exprType)
-        return emitConstantValue(
+        return emitter.emitConstantValue(
             expression,
             expectedType: expectedType,
             state: builderState,

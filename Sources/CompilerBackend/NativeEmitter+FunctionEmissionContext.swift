@@ -192,46 +192,5 @@ extension NativeEmitter {
             emitter.buildNullStringAggregate(builder: builder, lowering: lowering, name: name)
         }
 
-        func emitConstantValue(
-            _ expression: KIRExprKind,
-            expectedType: TypeID? = nil,
-            state: NativeEmitter.EmissionBuilderState,
-            parameterValues: [SymbolID: LLVMCAPIBindings.LLVMValueRef],
-            globalVariables: [SymbolID: LLVMCAPIBindings.LLVMValueRef] = [:],
-            nameCounter: GeneratedNameCounter,
-            declareExternalFunction: (String, Int, Bool) -> LLVMFunction?,
-            declareExternalSymbolFunction: (SymbolID) -> LLVMFunction?,
-            interner: StringInterner
-        ) -> LLVMCAPIBindings.LLVMValueRef {
-            emitter.emitConstantValue(
-                expression,
-                expectedType: expectedType,
-                state: state,
-                parameterValues: parameterValues,
-                globalVariables: globalVariables,
-                nameCounter: nameCounter,
-                declareExternalFunction: declareExternalFunction,
-                declareExternalSymbolFunction: declareExternalSymbolFunction,
-                interner: interner
-            )
-        }
-
-        func lowerBuiltinCall(
-            calleeName: String,
-            argumentValues: [LLVMCAPIBindings.LLVMValueRef],
-            argumentTypes: [TypeID?] = [],
-            resultType: TypeID? = nil,
-            state: NativeEmitter.EmissionBuilderState,
-            instructionIndex: Int
-        ) -> (handled: Bool, value: LLVMCAPIBindings.LLVMValueRef?) {
-            emitter.lowerBuiltinCall(
-                calleeName: calleeName,
-                argumentValues: argumentValues,
-                argumentTypes: argumentTypes,
-                resultType: resultType,
-                state: state,
-                instructionIndex: instructionIndex
-            )
-        }
     }
 }
