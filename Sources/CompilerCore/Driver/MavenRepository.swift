@@ -32,7 +32,7 @@ package enum MavenResolutionError: Error, CustomStringConvertible {
         case let .download(url, detail):
             "Cannot download \(url): \(detail)"
         case let .checksum(url):
-            "SHA-1 checksum mismatch for \(url)."
+            "Missing, invalid, or mismatched checksum for \(url)."
         case let .metadata(coordinate, detail):
             "Cannot read Maven metadata for \(coordinate): \(detail)"
         }
@@ -114,9 +114,7 @@ package struct MavenRepositorySet: Sendable {
                 downloaded = try download(address).map { ($0, address) }
             case .storeArtifact:
                 guard let downloaded else { preconditionFailure("Lean selected a missing Maven download") }
-                if let checksum = try download(downloaded.address + ".sha1") {
-                    try verifySHA1(downloaded.data, expected: checksum, url: downloaded.address)
-                }
+                try Self.verifyDownloadedArtifact(downloaded.data, address: downloaded.address, download: download)
                 // Write beside the destination and rename so a concurrent
                 // build never observes a partially written artifact.
                 let temporary = cached.appendingPathExtension("part-\(UUID().uuidString)")
@@ -268,17 +266,38 @@ package struct MavenRepositorySet: Sendable {
         }
     }
 
-    private func verifySHA1(_ data: Data, expected: Data, url: String) throws {
-        // `.sha1` files hold the hex digest, sometimes followed by a path.
-        guard let text = String(data: expected, encoding: .utf8)?
-            .split(whereSeparator: { $0 == " " || $0 == "\n" || $0 == "\r" || $0 == "\t" }).first
-        else { return }
-        #if canImport(CryptoKit) || canImport(Crypto)
-        let actual = Insecure.SHA1.hash(data: data).map { String(format: "%02x", $0) }.joined()
-        guard actual == text.lowercased() else { throw MavenResolutionError.checksum(url) }
-        #else
-        _ = text
-        #endif
+    /// Verify before any artifact bytes are published into the cache.
+    /// Local fixture repositories may omit sidecars; remote artifacts may not.
+    static func verifyDownloadedArtifact(
+        _ data: Data, address: String, download: (String) throws -> Data?
+    ) throws {
+        if let expected = try download(address + ".sha256") {
+            try verifyChecksum(expected, actual: FileFingerprint.sha256Hex(data), url: address)
+            return
+        }
+        if let expected = try download(address + ".sha1") {
+            #if canImport(CryptoKit) || canImport(Crypto)
+            let actual = Insecure.SHA1.hash(data: data).map { String(format: "%02x", $0) }.joined()
+            try verifyChecksum(expected, actual: actual, url: address)
+            return
+            #else
+            // A missing digest provider must never silently accept an artifact.
+            throw MavenResolutionError.checksum(address)
+            #endif
+        }
+        guard URL(string: address)?.isFileURL == true else {
+            throw MavenResolutionError.checksum(address)
+        }
+    }
+
+    private static func verifyChecksum(_ expected: Data, actual: String, url: String) throws {
+        // Maven sidecars hold a hex digest, sometimes followed by a path.
+        guard let decoded = String(data: expected, encoding: .utf8),
+              let text = decoded.utf8.split(whereSeparator: { $0 == 32 || $0 == 10 || $0 == 13 || $0 == 9 }).first,
+              text.count == actual.utf8.count,
+              text.allSatisfy({ (48...57).contains($0) || (65...70).contains($0) || (97...102).contains($0) }),
+              actual == String(decoding: text, as: UTF8.self).lowercased()
+        else { throw MavenResolutionError.checksum(url) }
     }
 
     private final class BoundedHTTPResult: NSObject, URLSessionDataDelegate, @unchecked Sendable {

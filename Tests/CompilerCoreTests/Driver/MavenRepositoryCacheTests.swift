@@ -66,6 +66,101 @@ struct MavenRepositoryCacheTests {
     }
 
     @Test
+    func remoteChecksumsPreferSHA256AndFailClosed() throws {
+        let address = "https://fixture.invalid/library.jar"
+        let data = Data("abc".utf8)
+        let sha256 = Data("BA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD  library.jar\r\n".utf8)
+        let sha1 = Data("a9993e364706816aba3e25717850c26c9cd0d89d".utf8)
+        var requested: [String] = []
+        try MavenRepositorySet.verifyDownloadedArtifact(data, address: address) { url in
+            requested.append(url)
+            return sha256
+        }
+        #expect(requested == [address + ".sha256"])
+
+        for invalid in [Data(), Data([0xff]), Data("abc".utf8),
+                        Data(String(repeating: "g", count: 64).utf8),
+                        Data(String(repeating: "0", count: 64).utf8)] {
+            requested = []
+            do {
+                try MavenRepositorySet.verifyDownloadedArtifact(data, address: address) { url in
+                    requested.append(url)
+                    return url.hasSuffix(".sha256") ? invalid : sha1
+                }
+                Issue.record("Expected an invalid SHA-256 sidecar to fail without fallback")
+            } catch MavenResolutionError.checksum(let url) {
+                #expect(url == address)
+            }
+            #expect(requested == [address + ".sha256"])
+        }
+
+        requested = []
+        do {
+            try MavenRepositorySet.verifyDownloadedArtifact(data, address: address) { url in
+                requested.append(url)
+                return nil
+            }
+            Issue.record("Expected absent remote checksums to fail")
+        } catch MavenResolutionError.checksum(let url) {
+            #expect(url == address)
+        }
+        #expect(requested == [address + ".sha256", address + ".sha1"])
+
+        requested = []
+        #if canImport(CryptoKit) || canImport(Crypto)
+        try MavenRepositorySet.verifyDownloadedArtifact(data, address: address) { url in
+            requested.append(url)
+            return url.hasSuffix(".sha1") ? sha1 : nil
+        }
+        #else
+        do {
+            try MavenRepositorySet.verifyDownloadedArtifact(data, address: address) { url in
+                requested.append(url)
+                return url.hasSuffix(".sha1") ? sha1 : nil
+            }
+            Issue.record("Expected unavailable SHA-1 provider to fail closed")
+        } catch MavenResolutionError.checksum(let url) {
+            #expect(url == address)
+        }
+        #endif
+        #expect(requested == [address + ".sha256", address + ".sha1"])
+
+        for invalid in [Data(), Data([0xff]), Data("abc".utf8),
+                        Data(String(repeating: "z", count: 40).utf8),
+                        Data(String(repeating: "0", count: 40).utf8)] {
+            do {
+                try MavenRepositorySet.verifyDownloadedArtifact(data, address: address) { url in
+                    url.hasSuffix(".sha1") ? invalid : nil
+                }
+                Issue.record("Expected an invalid SHA-1 sidecar to fail")
+            } catch MavenResolutionError.checksum(let url) {
+                #expect(url == address)
+            }
+        }
+    }
+
+    @Test
+    func localFixtureChecksumFailureDoesNotPublishArtifact() throws {
+        try withRepositories { first, _, cache in
+            let coordinate = try #require(MavenCoordinate(parsing: "example:library:1"))
+            let repository = MavenRepositorySet(repositories: [first.absoluteString], cacheDirectory: cache.path, offline: false, allowLocalRepositories: true)
+            try publish("abc", at: first, coordinate: coordinate, suffix: ".jar")
+            try publish("invalid", at: first, coordinate: coordinate, suffix: ".jar.sha256")
+            do {
+                _ = try repository.require(coordinate, suffix: ".jar")
+                Issue.record("Expected the invalid fixture checksum to fail")
+            } catch MavenResolutionError.checksum {
+                let relative = coordinate.directory + "/" + coordinate.fileName(".jar")
+                let cached = repository.cacheDirectory.appendingPathComponent(relative)
+                #expect(!FileManager.default.fileExists(atPath: cached.path))
+            }
+            try publish("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+                        at: first, coordinate: coordinate, suffix: ".jar.sha256")
+            #expect(try contents(of: repository, coordinate: coordinate, suffix: ".jar") == "abc")
+        }
+    }
+
+    @Test
     func redirectPolicyAllowsOnlyHTTPSWithAHost() {
         for address in ["https://fixture.invalid/artifact", "HTTPS://fixture.invalid/artifact"] {
             #expect(MavenRepositorySet.isHTTPSRepositoryURL(URL(string: address)))
