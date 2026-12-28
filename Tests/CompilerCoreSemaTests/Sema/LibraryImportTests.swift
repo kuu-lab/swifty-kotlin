@@ -6,8 +6,8 @@ import Testing
 
 @Suite
 struct LibraryInlineImportLabelTests {
-    @Test
-    func testParameterCallUsesTheSameLocalIdentityAsItsReference() throws {
+    @Test(arguments: [Int32(10), Int32.min, Int32.max])
+    func testParameterCallUsesTheSameLocalIdentityAsItsReference(raw: Int32) throws {
         let types = TypeSystem()
         let callback = types.make(.functionType(FunctionType(params: [], returnType: types.booleanType)))
         let name = "kotlin.helper.predicate"
@@ -15,10 +15,10 @@ struct LibraryInlineImportLabelTests {
         var imported: KIRFunction?
         try withTemporaryFile(contents: """
         params=1
-        paramSymbols=10
+        paramSymbols=\(raw),ignored
         body:
-        const result=20 value=symbol:10
-        call symbol=10 calleeB64=a2tfZnVuY3Rpb25faW52b2tlXzA= args=[20] result=21 symbolFQNameB64=\(encodedName)
+        const result=20 value=symbol:\(raw)
+        call symbol=\(raw) calleeB64=a2tfZnVuY3Rpb25faW52b2tlXzA= args=[20] result=21 symbolFQNameB64=\(encodedName)
         returnValue value=21
         """, fileExtension: "kir") { path in
             imported = DataFlowSemaPhase.parseImportedInlineFunction(
@@ -94,6 +94,13 @@ struct LibraryInlineImportLabelTests {
         )
         #expect(diagnostics.diagnostics.isEmpty)
         #expect(function?.body == [.returnUnit])
+    }
+
+    @Test(arguments: ["2147483648", "-2147483649", "9223372036854775807", "-9223372036854775808"])
+    func testOutOfRangeParameterSymbolRejectsInlineBody(raw: String) throws {
+        let (function, diagnostics) = try parseInlineArtifact(content: "params=1\nparamSymbols=10,\(raw)\nbody:\nreturnUnit\n")
+        #expect(function == nil)
+        #expect(diagnostics.diagnostics.contains { $0.code == "KSWIFTK-LIB-0023" && $0.message.contains("signed 32-bit range") })
     }
 
     @Test
