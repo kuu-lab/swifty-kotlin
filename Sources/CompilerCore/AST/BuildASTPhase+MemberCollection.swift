@@ -285,7 +285,7 @@ extension BuildASTPhase {
         let colonToken = tokens[index]
         index += 1
         guard let scan = LeanParser.scanSupertypeHeader(
-            in: tokens,
+            in: tokens[...],
             from: index,
             mode: .classDeclaration,
             diagnostics: diagnostics

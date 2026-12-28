@@ -413,6 +413,30 @@ struct SupertypeHeaderTests {
     }
 
     @Test
+    func explicitDelegateMarkersStopAtFirstCommaInNonzeroSlice() throws {
+        let lexed = lex("prefix A, B by impl, C {}")
+        let tokens = lexed.tokens.dropFirst().dropLast()
+        let first = try #require(LeanParser.scanSupertypeHeader(
+            in: tokens, from: 0, mode: .anonymousObject, diagnostics: lexed.diagnostics,
+            delegateMarker: .none
+        ))
+        #expect(first.entries.map(\.range) == [0 ..< 1])
+        #expect(first.boundaryIndex == 1)
+        let delegated = try #require(LeanParser.scanSupertypeHeader(
+            in: tokens, from: 2, mode: .anonymousObject, diagnostics: lexed.diagnostics,
+            delegateMarker: .at(3)
+        ))
+        #expect(delegated.entries.map(\.range) == [2 ..< 5])
+        #expect(delegated.entries.first?.delegateIndex == 3)
+        #expect(delegated.boundaryIndex == 5)
+        let automatic = try #require(LeanParser.scanSupertypeHeader(
+            in: tokens, from: 0, mode: .classDeclaration, diagnostics: lexed.diagnostics
+        ))
+        #expect(automatic.entries.map(\.range) == [0 ..< 1, 2 ..< 5, 6 ..< 7])
+        #expect(automatic.boundaryIndex == 7)
+    }
+
+    @Test
     func simpleAnonymousObjectSupertypeDoesNotInheritExpressionDepth() throws {
         var expression = "object : I {}"
         for _ in 0..<10 {
