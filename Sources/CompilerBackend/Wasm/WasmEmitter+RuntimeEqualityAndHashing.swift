@@ -856,11 +856,7 @@ extension WasmRuntimeHelpers {
         emitLoadAt(&code, baseLocal: 0, byteOffset: 16)
         code.localTee(hL)
         code.localGet(hL)
-        code.i64Const(32)
-        code.op(WasmOpcode.i64ShrU)
-        code.op(WasmOpcode.i64Xor)
-        code.op(WasmOpcode.i32WrapI64)
-        code.op(WasmOpcode.i64ExtendI32S)
+        emitFoldedI64Hash(&code)
         code.end()
         code.op(WasmOpcode.return)
         code.end()
@@ -871,11 +867,7 @@ extension WasmRuntimeHelpers {
             code.openIf()
             emitLoadAt(&code, baseLocal: 0, byteOffset: 16)
             emitLoadAt(&code, baseLocal: 0, byteOffset: 16)
-            code.i64Const(32)
-            code.op(WasmOpcode.i64ShrU)
-            code.op(WasmOpcode.i64Xor)
-            code.op(WasmOpcode.i32WrapI64)
-            code.op(WasmOpcode.i64ExtendI32S)
+            emitFoldedI64Hash(&code)
             code.op(WasmOpcode.return)
             code.end()
         }
@@ -1041,6 +1033,15 @@ extension WasmRuntimeHelpers {
         }
     }
 
+    // Two copies of the payload are already on the Wasm stack.
+    private static func emitFoldedI64Hash(_ code: inout WasmCode) {
+        code.i64Const(32)
+        code.op(WasmOpcode.i64ShrU)
+        code.op(WasmOpcode.i64Xor)
+        code.op(WasmOpcode.i32WrapI64)
+        code.op(WasmOpcode.i64ExtendI32S)
+    }
+
     private static func emitPrimitiveHashFromRawValue(
         _ code: inout WasmCode,
         primitive: PrimitiveType,
@@ -1051,11 +1052,7 @@ extension WasmRuntimeHelpers {
         case .long, .ulong:
             code.localGet(valueLocal)
             code.localGet(valueLocal)
-            code.i64Const(32)
-            code.op(WasmOpcode.i64ShrU)
-            code.op(WasmOpcode.i64Xor)
-            code.op(WasmOpcode.i32WrapI64)
-            code.op(WasmOpcode.i64ExtendI32S)
+            emitFoldedI64Hash(&code)
         case .double:
             code.localGet(valueLocal)
             code.op(WasmOpcode.f64ReinterpretI64)
@@ -1067,11 +1064,7 @@ extension WasmRuntimeHelpers {
             code.elseBranch()
             code.localGet(valueLocal)
             code.localGet(valueLocal)
-            code.i64Const(32)
-            code.op(WasmOpcode.i64ShrU)
-            code.op(WasmOpcode.i64Xor)
-            code.op(WasmOpcode.i32WrapI64)
-            code.op(WasmOpcode.i64ExtendI32S)
+            emitFoldedI64Hash(&code)
             code.end()
         case .float:
             code.localGet(valueLocal)
