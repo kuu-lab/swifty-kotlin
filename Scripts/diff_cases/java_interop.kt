@@ -1010,6 +1010,24 @@ private fun caseReaderUseLinesContracts() {
             throw IllegalArgumentException("callback")
         }
     } catch (problem: IllegalArgumentException) { println("${problem.message}/${failure.closed}") }
+    val closedReader = java.io.StringReader("x")
+    closedReader.close()
+    for (operation in 0..6) {
+        try {
+            when (operation) {
+                0 -> closedReader.read()
+                1 -> closedReader.read(CharArray(1), 0, 1)
+                2 -> closedReader.read(CharArray(1), -1, 1)
+                3 -> closedReader.skip(Long.MIN_VALUE)
+                4 -> closedReader.ready()
+                5 -> closedReader.mark(0)
+                else -> closedReader.reset()
+            }
+            println("accepted")
+        } catch (e: java.io.IOException) {
+            println("$operation:${e.javaClass.simpleName}:${e.message}")
+        }
+    }
     val once = TrackingReader()
     println(once.useLines { values ->
         val first = values.first()
