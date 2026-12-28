@@ -112,21 +112,19 @@ extension CollectionLiteralConstructionLoweringPass {
         if lookup.listFactoryNames.contains(callee),
            isStdlibCollectionFactory(symbol: symbol, lookup: lookup, ctx: ctx) {
             let count = arguments.count
+            let runtimeCallee = callee == lookup.arrayListOfName
+                || callee == lookup.mutableListOfName
+                ? lookup.kkArrayListOfName
+                : lookup.kkListOfName
             if count == 0 && callee != lookup.mutableListOfName && callee != lookup.arrayListOfName {
-                if callee == lookup.emptyArrayName {
-                    loweredBody.append(.call(callee: lookup.kkEmptyArrayName, arguments: [], result: result, canThrow: false))
-                } else {
-                    loweredBody.append(.call(callee: lookup.kkEmptyListName, arguments: [], result: result, canThrow: false))
-                }
+                // emptyArray is not a member of listFactoryNames; typed array
+                // construction belongs to CallLowerer, not this List fallback.
+                loweredBody.append(.call(callee: lookup.kkEmptyListName, arguments: [], result: result, canThrow: false))
             } else if count == 0 {
                 let zeroExpr = module.arena.appendExpr(.intLiteral(0), type: nil)
                 loweredBody.append(.constValue(result: zeroExpr, value: .intLiteral(0)))
                 let nullExpr = module.arena.appendExpr(.intLiteral(0), type: nil)
                 loweredBody.append(.constValue(result: nullExpr, value: .intLiteral(0)))
-                let runtimeCallee = callee == lookup.arrayListOfName
-                    || callee == lookup.mutableListOfName
-                    ? lookup.kkArrayListOfName
-                    : lookup.kkListOfName
                 loweredBody.append(.call(callee: runtimeCallee, arguments: [nullExpr, zeroExpr], result: result, canThrow: false))
             } else {
                 let (arrayExpr, countExpr) = appendRuntimeArrayStorage(
@@ -137,10 +135,6 @@ extension CollectionLiteralConstructionLoweringPass {
                     lookup: lookup,
                     loweredBody: &loweredBody
                 )
-                let runtimeCallee = callee == lookup.arrayListOfName
-                    || callee == lookup.mutableListOfName
-                    ? lookup.kkArrayListOfName
-                    : lookup.kkListOfName
                 loweredBody.append(.call(callee: runtimeCallee, arguments: [arrayExpr, countExpr], result: result, canThrow: false))
             }
             return true
@@ -474,6 +468,13 @@ extension CollectionLiteralConstructionLoweringPass {
         if lookup.mapFactoryNames.contains(callee),
            isStdlibCollectionFactory(symbol: symbol, lookup: lookup, ctx: ctx) {
             let count = arguments.count
+            let runtimeCallee = if callee == lookup.hashMapOfName {
+                lookup.kkHashMapOfName
+            } else if callee == lookup.mutableMapOfName || callee == lookup.linkedMapOfName {
+                lookup.kkLinkedHashMapOfName
+            } else {
+                lookup.kkMapOfName
+            }
             if count == 0
                 && callee != lookup.mutableMapOfName
                 && callee != lookup.hashMapOfName
@@ -486,12 +487,6 @@ extension CollectionLiteralConstructionLoweringPass {
                 loweredBody.append(.constValue(result: nullKeysExpr, value: .intLiteral(0)))
                 let nullValsExpr = module.arena.appendExpr(.intLiteral(0), type: nil)
                 loweredBody.append(.constValue(result: nullValsExpr, value: .intLiteral(0)))
-                let runtimeCallee: InternedString
-                if callee == lookup.hashMapOfName {
-                    runtimeCallee = lookup.kkHashMapOfName
-                } else {
-                    runtimeCallee = lookup.kkLinkedHashMapOfName
-                }
                 loweredBody.append(.call(callee: runtimeCallee, arguments: [nullKeysExpr, nullValsExpr, zeroExpr], result: result, canThrow: false))
             } else {
                 let countExpr = module.arena.appendExpr(.intLiteral(Int64(count)), type: nil)
@@ -529,15 +524,7 @@ extension CollectionLiteralConstructionLoweringPass {
                     ))
                 }
                 loweredBody.append(.call(
-                    callee: {
-                        if callee == lookup.hashMapOfName {
-                            return lookup.kkHashMapOfName
-                        }
-                        if callee == lookup.mutableMapOfName || callee == lookup.linkedMapOfName {
-                            return lookup.kkLinkedHashMapOfName
-                        }
-                        return lookup.kkMapOfName
-                    }(),
+                    callee: runtimeCallee,
                     arguments: [keysArrayExpr, valuesArrayExpr, countExpr],
                     result: result,
                     canThrow: false
