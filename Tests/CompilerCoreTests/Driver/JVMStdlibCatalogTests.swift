@@ -127,6 +127,9 @@ struct JVMStdlibCatalogTests {
             "declarations/SequenceFunctions.kt": "kotlin/sequences/SequencesKt",
             "declarations/TextCollectionFunctions.kt": "kotlin/text/StringsKt",
             "declarations/TextSearchFunctions.kt": "kotlin/text/StringsKt",
+            "declarations/ReversedViews.kt": "kotlin/collections/CollectionsKt",
+            "declarations/ArrayFunctions.kt": "kotlin/collections/ArraysKt",
+            "declarations/ArraySequenceFunctions.kt": "kotlin/collections/ArraysKt",
         ]
         let actual = Dictionary(uniqueKeysWithValues: entries.compactMap { declaration in
             declaration.legacyFunctionFacade.map { (declaration.path, $0) }

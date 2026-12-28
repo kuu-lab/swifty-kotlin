@@ -891,7 +891,8 @@
     {
       "path": "declarations/ReversedViews.kt",
       "virtualPath": "<kswiftk-jvm>/m20-reversed-views.kt",
-      "excludeFromStdlibBuild": true
+      "excludeFromStdlibBuild": true,
+      "legacyFunctionFacade": "kotlin/collections/CollectionsKt"
     },
     {
       "path": "declarations/IndexedValue.kt",
@@ -1438,7 +1439,8 @@
     {
       "path": "declarations/ArrayFunctions.kt",
       "virtualPath": "<kswiftk-jvm>/m20-arrays-runtime.kt",
-      "excludeFromStdlibBuild": false
+      "excludeFromStdlibBuild": false,
+      "legacyFunctionFacade": "kotlin/collections/ArraysKt"
     },
     {
       "path": "kotlin/collections/ArrayMapIndexedNotNull.kt",
@@ -2354,7 +2356,8 @@
     {
       "path": "declarations/ArraySequenceFunctions.kt",
       "virtualPath": "<kswiftk-jvm>/m20-arrays-source.kt",
-      "excludeFromStdlibBuild": true
+      "excludeFromStdlibBuild": true,
+      "legacyFunctionFacade": "kotlin/collections/ArraysKt"
     },
     {
       "path": "declarations/SuspendCoroutine.kt",
