@@ -68,13 +68,22 @@ public class DoubleStream private constructor(private val values: Sequence<Doubl
 
     public fun average(): OptionalDouble {
         var result = 0.0
-        var count = 0L
+        var compensation = 0.0
+        var simpleSum = 0.0
+        var count = 0.0
         for (value in consumeValues()) {
-            result += value
-            count++
+            count += 1.0
+            val adjusted = value - compensation
+            val updated = result + adjusted
+            compensation = (updated - result) - adjusted
+            result = updated
+            simpleSum += value
         }
-        return if (count == 0L) OptionalDouble.empty()
-        else OptionalDouble.of(result / count.toDouble())
+        return if (count > 0.0) {
+            val corrected = result - compensation
+            val total = if (corrected.isNaN() && simpleSum.isInfinite()) simpleSum else corrected
+            OptionalDouble.of(total / count)
+        } else OptionalDouble.empty()
     }
 
     public fun min(): OptionalDouble {
