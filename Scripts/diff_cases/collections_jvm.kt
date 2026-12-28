@@ -2994,6 +2994,19 @@ private fun caseIterableNaturalSorted() {
         }
         println("${iterableNaturalSortedTrace(values, trace).isSortedWith(comparator = comparator)}:$trace")
     }
+    for (fail in listOf(false, true)) {
+        val trace = mutableListOf<String>()
+        val source = iterableNaturalSortedTrace(arrayOf<String?>(null, "a", "b", "", "unused"), trace)
+        val comparator: Comparator<String?> = Comparator { left, right ->
+            trace.add("compare:$left:$right")
+            if (fail && left == "a" && right == "b") error("compare")
+            val order = (left?.length ?: -1).compareTo(right?.length ?: -1)
+            if (order < 0) Int.MIN_VALUE else if (order > 0) Int.MAX_VALUE else 0
+        }
+        try { println(source.isSortedWith(comparator)) }
+        catch (e: IllegalStateException) { println(e.message) }
+        println(trace)
+    }
 }
 
 private fun case_list_unzip() {
