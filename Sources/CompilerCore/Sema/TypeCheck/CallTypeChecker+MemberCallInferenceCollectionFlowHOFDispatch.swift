@@ -16,21 +16,39 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             // declarations resolve the call, including lexical overloads.
             if (calleeName == knownNames.sum || calleeName == knownNames.average),
                let receiverClass = resolveClassType(sema.types.makeNonNullable(receiverType), sema: sema),
-               sema.symbols.symbol(receiverClass.classSymbol)?.fqName == knownNames.kotlinCollectionsSetFQName,
-               receiverClass.args.count == 1,
-               sema.symbols.lookupAll(fqName: [
-                   interner.intern("kotlin"), interner.intern("collections"), calleeName,
-               ]).contains(where: { sema.symbols.isSourceBackedSymbol($0) })
+               let receiverOwner = sema.symbols.symbol(receiverClass.classSymbol)?.fqName,
+               (receiverOwner == knownNames.kotlinCollectionsSetFQName
+                   || (!args.isEmpty && receiverOwner == knownNames.kotlinCollectionsMutableSetFQName)),
+               receiverClass.args.count == 1
             {
-                let knownNonnumericSum = calleeName == knownNames.sum
-                    && collectionElementType != sema.types.anyType
-                    && collectionElementType != sema.types.nullableAnyType
-                    && !checker.typeContainsErrorType(collectionElementType, sema: sema)
-                    && !checker.typeMentionsTypeParameter(collectionElementType, sema: sema)
-                    && checker.collectionSumResultType(elementType: collectionElementType, sema: sema) == nil
-                if !args.isEmpty || knownNonnumericSum {
-                    didReturnNil = true
-                    return nil
+                if receiverOwner == knownNames.kotlinCollectionsMutableSetFQName {
+                    // MutableSet inherits the source-backed zero-argument Iterable aggregates.
+                    // Nonempty calls need ordinary applicability, including lexical overloads.
+                    if sema.symbols.lookupAll(fqName: knownNames.kotlinCollectionsPackage + [calleeName]).contains(where: { candidate in
+                        guard sema.symbols.isSourceBackedSymbol(candidate),
+                              !sema.symbols.isSyntheticStubSymbol(candidate),
+                              let signature = sema.symbols.functionSignature(for: candidate),
+                              signature.parameterTypes.isEmpty,
+                              let declaredReceiver = signature.receiverType
+                        else { return false }
+                        return resolveClassTypeSymbol(declaredReceiver, sema: sema)?.symbol.fqName == knownNames.kotlinCollectionsIterableFQName
+                    }) {
+                        didReturnNil = true
+                        return nil
+                    }
+                } else if sema.symbols.lookupAll(fqName: [
+                    interner.intern("kotlin"), interner.intern("collections"), calleeName,
+                ]).contains(where: { sema.symbols.isSourceBackedSymbol($0) }) {
+                    let knownNonnumericSum = calleeName == knownNames.sum
+                        && collectionElementType != sema.types.anyType
+                        && collectionElementType != sema.types.nullableAnyType
+                        && !checker.typeContainsErrorType(collectionElementType, sema: sema)
+                        && !checker.typeMentionsTypeParameter(collectionElementType, sema: sema)
+                        && checker.collectionSumResultType(elementType: collectionElementType, sema: sema) == nil
+                    if !args.isEmpty || knownNonnumericSum {
+                        didReturnNil = true
+                        return nil
+                    }
                 }
             }
             collectionMapTypes = {
