@@ -66,23 +66,7 @@ public final class JSONRPCConnection {
 
     /// Returns `nil` at end of stream. Malformed frames are skipped.
     public func receive() -> [String: Any]? {
-        var pendingBody: (bodyStart: Int, contentLength: Int, totalNeeded: Int)?
         while true {
-            if let pending = pendingBody {
-                while buffer.count < pending.totalNeeded {
-                    if !readMore() { return nil }
-                }
-                pendingBody = nil
-                if let message = consumeFrameBody(
-                    bodyStart: pending.bodyStart,
-                    contentLength: pending.contentLength,
-                    totalNeeded: pending.totalNeeded
-                ) {
-                    return message
-                }
-                continue
-            }
-
             guard let plan = LeanJSONRPCFrame.plan(
                 for: buffer, maxBodyBytes: maxBodyBytes, maxHeaderBytes: maxHeaderBytes
             ) else {
@@ -116,9 +100,11 @@ public final class JSONRPCConnection {
             case .discardFrame(let headerBytes, let bodyBytes):
                 if !discard(headerBytes) { return nil }
                 if !discard(bodyBytes) { return nil }
-            case .needBody(let totalNeeded, let bodyStart, let contentLength):
-                pendingBody = (bodyStart, contentLength, totalNeeded)
-            case .consumeFrame(let bodyStart, let contentLength, let totalNeeded):
+            case .needBody(let totalNeeded, let bodyStart, let contentLength),
+                 .consumeFrame(let bodyStart, let contentLength, let totalNeeded):
+                while buffer.count < totalNeeded {
+                    if !readMore() { return nil }
+                }
                 if let message = consumeFrameBody(
                     bodyStart: bodyStart,
                     contentLength: contentLength,
