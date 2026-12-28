@@ -147,39 +147,55 @@ final class DynamicJvmPluginCache: @unchecked Sendable {
         let jars: [DynamicJvmPluginJarIdentity]
     }
 
+    private struct Descriptor {
+        let jar: DynamicJvmPluginJarIdentity
+        let inspection: JvmPluginInspectionResult
+    }
+
     private let lock = NSLock()
-    private var entries: [Key: [any CompilerPlugin]] = [:]
+    // Only immutable inspection data crosses compilation boundaries.
+    private var entries: [Key: [Descriptor]] = [:]
 
     func plugins(
-        for options: CompilerOptions, inspect: (String) throws -> JvmPluginInspectionResult
+        for options: CompilerOptions, inspect: (String) throws -> JvmPluginInspectionResult,
+        makePlugin: (String, JvmPluginInspectionResult, String) -> JvmCompilerPlugin = {
+            JvmCompilerPlugin(jarPath: $0, descriptor: $1, fallbackIDPath: $2)
+        }
     ) -> [any CompilerPlugin] {
         let builtins = CompilerPluginRegistry.builtins
         // A request flag is not authority to read or execute a JVM plugin.
         guard options.requestsDynamicJVMPlugins, options.allowDynamicJVMPlugins else { return builtins }
         let flags = options.frontendFlags.filter { $0.hasPrefix("-Xplugin=") || $0.hasPrefix("plugin:") }
+        let descriptors = cachedDescriptors(flags: flags, inspect: inspect)
+        return builtins + descriptors.map { descriptor -> any CompilerPlugin in
+            let jar = descriptor.jar
+            let originalPath = String(jar.flag.dropFirst("-Xplugin=".count))
+            return makePlugin(jar.resolvedPath, descriptor.inspection, originalPath)
+        }
+    }
 
+    private func cachedDescriptors(
+        flags: [String], inspect: (String) throws -> JvmPluginInspectionResult
+    ) -> [Descriptor] {
         lock.lock()
         defer { lock.unlock() }
         let jars = flags.filter { $0.hasPrefix("-Xplugin=") }.compactMap(DynamicJvmPluginJarIdentity.read(flag:))
         let key = Key(flags: flags, jars: jars)
         if let cached = entries[key] { return cached }
 
-        // Keep only the latest content identity per flag sequence, just as the
-        // original cache kept one entry per sequence. Avoid retaining stale
-        // plugin instances across repeated replacements at the same path.
+        // Keep only the latest content identity per flag sequence.
         entries = entries.filter { $0.key.flags != flags }
-        var result = builtins
+        var result: [Descriptor] = []
         for jar in jars {
-            let originalPath = String(jar.flag.dropFirst("-Xplugin=".count))
             if let descriptor = try? inspect(jar.resolvedPath) {
-                result.append(JvmCompilerPlugin(jarPath: jar.resolvedPath, descriptor: descriptor, fallbackIDPath: originalPath))
+                result.append(Descriptor(jar: jar, inspection: descriptor))
             }
         }
         // A trusted file can still change during inspection. Do not cache or
         // use a descriptor under an identity that no longer matches.
         guard flags.filter({ $0.hasPrefix("-Xplugin=") })
             .compactMap(DynamicJvmPluginJarIdentity.read(flag:)) == jars
-        else { return builtins }
+        else { return [] }
         entries[key] = result
         return result
     }
@@ -207,9 +223,9 @@ enum CompilerPluginRegistry {
     private static let dynamicPluginsCache = DynamicJvmPluginCache()
 
     static func plugins(for options: CompilerOptions) -> [any CompilerPlugin] {
-        dynamicPluginsCache.plugins(for: options) {
+        dynamicPluginsCache.plugins(for: options, inspect: {
             try JvmPluginHostClient.shared.inspectPlugin(pluginJarPath: $0)
-        }
+        })
     }
 
     static func clearDynamicPluginsCache() {
@@ -262,7 +278,7 @@ extension DataFlowSemaPhase {
             options: ctx.options,
             sema: sema
         )
-        for plugin in CompilerPluginRegistry.plugins(for: ctx.options) {
+        for plugin in ctx.compilerPlugins() {
             plugin.applySemaTransform(pluginCtx)
         }
     }
@@ -289,7 +305,7 @@ extension DataFlowSemaPhase {
             options: ctx.options,
             sema: sema
         )
-        for plugin in CompilerPluginRegistry.plugins(for: ctx.options) {
+        for plugin in ctx.compilerPlugins() {
             plugin.applyPostInheritanceSemaTransform(pluginCtx)
         }
     }

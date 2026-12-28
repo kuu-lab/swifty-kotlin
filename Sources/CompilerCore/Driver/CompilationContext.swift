@@ -9,6 +9,9 @@ public final class CompilationContext: @unchecked Sendable {
     public let diagnostics: DiagnosticEngine
     public let interner: StringInterner
 
+    private let compilerPluginLock = NSLock()
+    private var activeCompilerPlugins: [any CompilerPlugin]?
+
     public internal(set) var tokens: [Token] = []
     public internal(set) var tokensByFile: [(FileID, [Token])] = []
     public internal(set) var syntaxTree: SyntaxArena?
@@ -86,6 +89,20 @@ public final class CompilationContext: @unchecked Sendable {
         if options.requestsDynamicJVMPlugins, !options.allowDynamicJVMPlugins {
             diagnostics.error("KSWIFTK-PLUGIN-0002", "Dynamic JVM compiler plugins require explicit trusted-host opt-in.", range: nil)
         }
+    }
+
+    /// One plugin instance/plan box per context, shared through Sema and lowering.
+    /// The loader is injected by local tests; normal callers use the immutable
+    /// descriptor cache and instantiate a fresh set once for this compilation.
+    func compilerPlugins(
+        using load: (CompilerOptions) -> [any CompilerPlugin] = { CompilerPluginRegistry.plugins(for: $0) }
+    ) -> [any CompilerPlugin] {
+        compilerPluginLock.lock()
+        defer { compilerPluginLock.unlock() }
+        if let activeCompilerPlugins { return activeCompilerPlugins }
+        let plugins = load(options)
+        activeCompilerPlugins = plugins
+        return plugins
     }
 
     public var isIncremental: Bool {

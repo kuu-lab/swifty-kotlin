@@ -277,7 +277,7 @@ struct JvmCompilerPluginBridgeTests {
             )
 
             // Find the dynamic plugin and register the plan
-            let plugins = CompilerPluginRegistry.plugins(for: ctx.options)
+            let plugins = ctx.compilerPlugins()
             let dynamicPlugin = plugins.first(where: { $0 is JvmCompilerPlugin }) as? JvmCompilerPlugin
             let planBox = try #require(dynamicPlugin?.planBox)
             planBox.syntheticMethodSymbols[methodSym] = JvmSyntheticMethodPlan(
