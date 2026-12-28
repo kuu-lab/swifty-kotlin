@@ -8566,6 +8566,8 @@ fun main() {
     caseFixtureCollectionsListSubtract()
     println("[fixture_collections_list_sum]")
     caseFixtureCollectionsListSum()
+    println("[iterable_minus_element_virtual_size]")
+    caseIterableMinusElementVirtualSize()
     println("[fixture_collections_map_hof]")
     caseFixtureCollectionsMapHof()
     println("[fixture_collections_set_hof]")
@@ -9685,6 +9687,51 @@ private fun caseFixtureCollectionsListIsNotEmpty() {
 
 private fun caseFixtureCollectionsListSubtract() {
     println(listOf(1, 2, 2, 3, 4).subtract(listOf(2, 4, 2)))
+}
+
+private fun caseIterableMinusElementVirtualSize() {
+    for (collection in listOf(false, true)) {
+        for (reported in listOf(-2, -1, 0, 1, 4)) {
+            val trace = mutableListOf<String>()
+            val backing = listOf<String?>(null, "a", null, "b")
+            var used = false
+            fun observedIterator(): Iterator<String?> {
+                trace.add("iterator")
+                if (used) error("second iterator")
+                used = true
+                val cursor = backing.iterator()
+                return object : Iterator<String?> {
+                    override fun hasNext(): Boolean {
+                        trace.add("hasNext")
+                        return cursor.hasNext()
+                    }
+                    override fun next(): String? {
+                        trace.add("next")
+                        return cursor.next()
+                    }
+                }
+            }
+            val source: Iterable<String?> = if (collection) {
+                object : Collection<String?> by backing {
+                    override val size: Int
+                        get() {
+                            trace.add("size")
+                            if (reported == -2) error("size failed")
+                            return reported
+                        }
+                    override fun iterator(): Iterator<String?> = observedIterator()
+                }
+            } else Iterable { observedIterator() }
+            try {
+                println(source.minus(element = null))
+            } catch (_: IllegalArgumentException) {
+                println("illegal capacity")
+            } catch (failure: IllegalStateException) {
+                println(failure.message)
+            }
+            println(trace)
+        }
+    }
 }
 
 private fun caseFixtureCollectionsListSum() {
