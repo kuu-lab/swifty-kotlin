@@ -319,6 +319,20 @@ extension ComparableCharLoweringTests {
             var charProbeCharWrite: Comparable<Char> = 'z'
             charProbeCharWrite = 'b'
             charProbeCharWrite.compareTo('a')
+            val charProbeObjectInit: Comparable<Char> = 'z'
+            val charProbeObjectMember: Comparable<Char> = 'z'
+            val charProbeLocalNominal: Comparable<Char> = 'z'
+            val objectCapture = object {
+                init { charProbeObjectInit.compareTo('a') }
+                fun run() {
+                    charProbeObjectMember.compareTo('a')
+                    val charProbeInsideMember: Comparable<Char> = 'z'
+                    charProbeInsideMember.compareTo('a')
+                }
+            }
+            class Local {
+                fun run() { charProbeLocalNominal.compareTo('a') }
+            }
             val charProbeIdentity: Comparable<Char> = 'z'
             val same = charProbeIdentity === 'z'
             val charProbeMember: Comparable<Char> = 'z'
@@ -347,6 +361,7 @@ extension ComparableCharLoweringTests {
         }
         #expect(Set(accepted.filter { $0.hasPrefix("charProbe") }) == Set([
             "charProbeStatement", "charProbeEqual", "charProbeTypeSubject",
+            "charProbeInsideMember",
             "charProbeSafeReceiver", "charProbeAssertedReceiver", "charProbeCharWrite",
             "charProbeCleanHead", "charProbeCleanMiddle", "charProbeCleanTail",
         ]))
