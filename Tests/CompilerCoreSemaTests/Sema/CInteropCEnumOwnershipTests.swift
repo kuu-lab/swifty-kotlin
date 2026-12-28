@@ -42,5 +42,15 @@ struct CInteropCEnumOwnershipTests {
         #expect(deprecated.flatMap(\.arguments).contains { $0.contains("Will be removed.") })
         let implementation = try #require(sema.symbols.lookupNominal(fqName: [ctx.interner.intern("Marker")]))
         #expect(sema.types.isNominalSubtypeSymbol(implementation, of: marker))
+
+        let packageFQName = [ctx.interner.intern("kotlinx"), ctx.interner.intern("cinterop")]
+        let typeName = ctx.interner.intern("Type")
+        for ownerName in ["CVariable", "CPrimitiveVar", "CStructVar"] {
+            let ownerFQName = packageFQName + [ctx.interner.intern(ownerName)]
+            let owner = try #require(sema.symbols.lookupNominal(fqName: ownerFQName))
+            let nested = try #require(sema.symbols.lookupNominal(fqName: ownerFQName + [typeName]))
+            #expect(sema.symbols.parentSymbol(for: nested) == owner)
+            #expect(sema.symbols.symbol(nested)?.kind == .class)
+        }
     }
 }

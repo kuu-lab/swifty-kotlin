@@ -39,84 +39,34 @@ extension DataFlowSemaPhase {
             symbols: symbols
         )
 
-        let nativePointedSymbol = ensureClassSymbol(
-            named: "NativePointed",
-            in: cinteropPkg,
-            symbols: symbols,
-            interner: interner
-        )
-        let cPointedSymbol = ensureClassSymbol(
-            named: "CPointed",
-            in: cinteropPkg,
-            symbols: symbols,
-            interner: interner
-        )
-        let cVariableSymbol = ensureClassSymbol(
-            named: "CVariable",
-            in: cinteropPkg,
-            symbols: symbols,
-            interner: interner
-        )
-        let cVariableTypeSymbol = ensureClassSymbol(
-            named: "Type",
-            in: cinteropPkg + [interner.intern("CVariable")],
-            symbols: symbols,
-            interner: interner
-        )
-        let cPrimitiveVarSymbol = ensureClassSymbol(
-            named: "CPrimitiveVar",
-            in: cinteropPkg,
-            symbols: symbols,
-            interner: interner
-        )
-        let cPrimitiveVarTypeSymbol = ensureClassSymbol(
-            named: "Type",
-            in: cinteropPkg + [interner.intern("CPrimitiveVar")],
-            symbols: symbols,
-            interner: interner
-        )
-        let cStructVarSymbol = ensureClassSymbol(
-            named: "CStructVar",
-            in: cinteropPkg,
-            symbols: symbols,
-            interner: interner
-        )
-        let cStructVarTypeSymbol = ensureClassSymbol(
-            named: "Type",
-            in: cinteropPkg + [interner.intern("CStructVar")],
-            symbols: symbols,
-            interner: interner
-        )
+        func ensureClass(_ name: String, nestedIn outer: String? = nil) -> SymbolID {
+            let ownerFQName = outer.map { cinteropPkg + [interner.intern($0)] } ?? cinteropPkg
+            return self.ensureClassSymbol(
+                named: name,
+                in: ownerFQName,
+                symbols: symbols,
+                interner: interner
+            )
+        }
+
+        let nativePointedSymbol = ensureClass("NativePointed")
+        let cPointedSymbol = ensureClass("CPointed")
+        let cVariableSymbol = ensureClass("CVariable")
+        let cVariableTypeSymbol = ensureClass("Type", nestedIn: "CVariable")
+        let cPrimitiveVarSymbol = ensureClass("CPrimitiveVar")
+        let cPrimitiveVarTypeSymbol = ensureClass("Type", nestedIn: "CPrimitiveVar")
+        let cStructVarSymbol = ensureClass("CStructVar")
+        let cStructVarTypeSymbol = ensureClass("Type", nestedIn: "CStructVar")
         let cEnumSymbol = ensureInterfaceSymbol(
             named: "CEnum",
             in: cinteropPkg,
             symbols: symbols,
             interner: interner
         )
-        let cEnumVarSymbol = ensureClassSymbol(
-            named: "CEnumVar",
-            in: cinteropPkg,
-            symbols: symbols,
-            interner: interner
-        )
-        let cFunctionSymbol = ensureClassSymbol(
-            named: "CFunction",
-            in: cinteropPkg,
-            symbols: symbols,
-            interner: interner
-        )
-        let cOpaqueSymbol = ensureClassSymbol(
-            named: "COpaque",
-            in: cinteropPkg,
-            symbols: symbols,
-            interner: interner
-        )
-        let nativePtrSymbol = ensureClassSymbol(
-            named: "NativePtr",
-            in: cinteropPkg,
-            symbols: symbols,
-            interner: interner
-        )
+        let cEnumVarSymbol = ensureClass("CEnumVar")
+        let cFunctionSymbol = ensureClass("CFunction")
+        let cOpaqueSymbol = ensureClass("COpaque")
+        let nativePtrSymbol = ensureClass("NativePtr")
         let nativePlacementSymbol = ensureInterfaceSymbol(
             named: "NativePlacement",
             in: cinteropPkg,
@@ -129,102 +79,27 @@ extension DataFlowSemaPhase {
             symbols: symbols,
             interner: interner
         )
-        let deferScopeSymbol = ensureClassSymbol(
-            named: "DeferScope",
-            in: cinteropPkg,
-            symbols: symbols,
-            interner: interner
-        )
-        let autofreeScopeSymbol = ensureClassSymbol(
-            named: "AutofreeScope",
-            in: cinteropPkg,
-            symbols: symbols,
-            interner: interner
-        )
-        let arenaBaseSymbol = ensureClassSymbol(
-            named: "ArenaBase",
-            in: cinteropPkg,
-            symbols: symbols,
-            interner: interner
-        )
-        let arenaSymbol = ensureClassSymbol(
-            named: "Arena",
-            in: cinteropPkg,
-            symbols: symbols,
-            interner: interner
-        )
-        let memScopeSymbol = ensureClassSymbol(
-            named: "MemScope",
-            in: cinteropPkg,
-            symbols: symbols,
-            interner: interner
-        )
-        let cValuesRefSymbol = ensureClassSymbol(
-            named: "CValuesRef",
-            in: cinteropPkg,
-            symbols: symbols,
-            interner: interner
-        )
-        let cValueSymbol = ensureClassSymbol(
-            named: "CValue",
-            in: cinteropPkg,
-            symbols: symbols,
-            interner: interner
-        )
-        let cValuesSymbol = ensureClassSymbol(
-            named: "CValues",
-            in: cinteropPkg,
-            symbols: symbols,
-            interner: interner
-        )
-        let pinnedSymbol = ensureClassSymbol(
-            named: "Pinned",
-            in: cinteropPkg,
-            symbols: symbols,
-            interner: interner
-        )
-        let cPointerSymbol = ensureClassSymbol(
-            named: "CPointer",
-            in: cinteropPkg,
-            symbols: symbols,
-            interner: interner
-        )
+        let deferScopeSymbol = ensureClass("DeferScope")
+        let autofreeScopeSymbol = ensureClass("AutofreeScope")
+        let arenaBaseSymbol = ensureClass("ArenaBase")
+        let arenaSymbol = ensureClass("Arena")
+        let memScopeSymbol = ensureClass("MemScope")
+        let cValuesRefSymbol = ensureClass("CValuesRef")
+        let cValueSymbol = ensureClass("CValue")
+        let cValuesSymbol = ensureClass("CValues")
+        let pinnedSymbol = ensureClass("Pinned")
+        let cPointerSymbol = ensureClass("CPointer")
         let cPointerVarSymbol = ensureSyntheticCInteropTypeAliasSymbol(
             named: "CPointerVar",
             in: cinteropPkg,
             packageSymbol: cinteropPkgSymbol,
             symbols: symbols,
             interner: interner
-        ) ?? ensureClassSymbol(
-            named: "CPointerVar",
-            in: cinteropPkg,
-            symbols: symbols,
-            interner: interner
-        )
-        let cPointerVarOfSymbol = ensureClassSymbol(
-            named: "CPointerVarOf",
-            in: cinteropPkg,
-            symbols: symbols,
-            interner: interner
-        )
-        let booleanVarOfSymbol = ensureClassSymbol(
-            named: "BooleanVarOf",
-            in: cinteropPkg,
-            symbols: symbols,
-            interner: interner
-        )
-        let byteVarOfSymbol = ensureClassSymbol(
-            named: "ByteVarOf",
-            in: cinteropPkg,
-            symbols: symbols,
-            interner: interner
-        )
-        let vector128Symbol = ensureClassSymbol(
-            named: "Vector128",
-            in: cinteropPkg,
-            symbols: symbols,
-            interner: interner
-        )
+        ) ?? ensureClass("CPointerVar")
+        let cPointerVarOfSymbol = ensureClass("CPointerVarOf")
+        let booleanVarOfSymbol = ensureClass("BooleanVarOf")
+        let byteVarOfSymbol = ensureClass("ByteVarOf")
+        let vector128Symbol = ensureClass("Vector128")
 
         for symbol in [
             nativePointedSymbol,
