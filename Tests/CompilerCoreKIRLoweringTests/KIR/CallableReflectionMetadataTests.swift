@@ -393,6 +393,22 @@ struct CallableReferenceDescriptionLeanTests {
             else { return nil }
             return ctx.interner.resolve(text)
         }
+        let tags = kirCalls(to: .callableRefTagKfunction, in: body, interner: ctx.interner)
+        #expect(!tags.isEmpty)
+        for tag in tags {
+            #expect(tag.arguments.count == 5)
+            for argument in tag.arguments.suffix(2) {
+                guard case let .intLiteral(value) = module.arena.expr(argument) else {
+                    Issue.record("Expected integer arity/flags metadata")
+                    continue
+                }
+                #expect(body.prefix(tag.index).contains {
+                    if case let .constValue(id, .intLiteral(literal)) = $0 { return id == argument && literal == value }
+                    return false
+                })
+            }
+        }
+
         #expect(descriptions.contains("fun top(kotlin.Int): kotlin.Int"))
         #expect(descriptions.contains("fun Named.method(kotlin.Int): kotlin.Int"))
         #expect(descriptions.contains("fun `<init>`(kotlin.Int, kotlin.String): Named"))
