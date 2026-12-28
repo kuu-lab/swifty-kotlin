@@ -1196,6 +1196,14 @@ extension WasmRuntimeHelpers {
         argumentCount: Int
     ) {
         let itL = argumentCount, kL = argumentCount + 1, vL = argumentCount + 2
+        func returnIfThrown(_ code: inout WasmCode) {
+            code.globalGet(ctx.thrownGlobal)
+            code.i64Truthy()
+            code.openIf()
+            code.i64Const(0)
+            code.op(WasmOpcode.return)
+            code.end()
+        }
         code.localGet(1)
         emitHelperCall(&code, ctx: ctx, "__kk_map_iterator", 1)
         code.localSet(itL)
@@ -1208,15 +1216,18 @@ extension WasmRuntimeHelpers {
         code.localGet(itL)
         emitHelperCall(&code, ctx: ctx, "__kk_map_iterator_next", 1)
         code.localSet(kL)
+        returnIfThrown(&code)
         code.localGet(1)
         code.localGet(kL)
         emitHelperCall(&code, ctx: ctx, "__kk_map_get", 2)
         code.localSet(vL)
+        returnIfThrown(&code)
         code.localGet(0)
         code.localGet(kL)
         code.localGet(vL)
         emitHelperCall(&code, ctx: ctx, "__kk_mutable_map_put", 3)
         code.op(WasmOpcode.drop)
+        returnIfThrown(&code)
         code.br(0)
         code.end()
         code.end()

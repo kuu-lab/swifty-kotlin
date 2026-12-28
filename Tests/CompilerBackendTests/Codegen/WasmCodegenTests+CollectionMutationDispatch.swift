@@ -951,6 +951,8 @@ extension WasmCodegenTests {
         let main = SymbolID(rawValue: 1)
         let throwingMapEquals = SymbolID(rawValue: 2)
         let laterMapEquals = SymbolID(rawValue: 3)
+        let reentrantMapEquals = SymbolID(rawValue: 4)
+        let reentrantSource = SymbolID(rawValue: 30)
         let printlnRaw = interner.intern("__kk_println_raw")
         var body: [KIRInstruction] = []
         func integer(_ value: Int64) -> KIRExprID { arena.appendExpr(.intLiteral(value)) }
@@ -1045,6 +1047,54 @@ extension WasmCodegenTests {
             printInt(call("__kk_list_get", [values, zero]))
             printInt(call("__kk_list_get", [values, one]))
         }
+
+        // First source entry succeeds; the second get calls the first key's
+        // throwing equals. Preserve the committed prefix and exact error.
+        let targetMap = call("__kk_hash_map_of", [call("kk_array_new", [zero]), call("kk_array_new", [zero]), zero])
+        let sourceFailure = arena.appendExpr(.unit)
+        let sourceResult = call("__kk_mutable_map_putAll", [targetMap, checkedMap], thrown: sourceFailure)
+        printInt(call("kk_op_eq", [sourceFailure, firstMapKey]))
+        printInt(call("kk_op_eq", [sourceResult, zero]))
+        printInt(call("__kk_map_size", [targetMap]))
+        printInt(call("__kk_list_get", [call("__kk_map_values", [targetMap]), zero]))
+
+        // Destination already has the throwing key from the successful prefix.
+        // A failed put must not attempt another source entry.
+        let ordinaryKeys = call("kk_array_new", [two])
+        let ordinaryValues = call("kk_array_new", [two])
+        _ = call("kk_array_set", [ordinaryKeys, zero, integer(51)])
+        _ = call("kk_array_set", [ordinaryKeys, one, integer(52)])
+        _ = call("kk_array_set", [ordinaryValues, zero, integer(510)])
+        _ = call("kk_array_set", [ordinaryValues, one, integer(520)])
+        let ordinarySource = call("__kk_hash_map_of", [ordinaryKeys, ordinaryValues, two])
+        let targetFailure = arena.appendExpr(.unit)
+        let targetResult = call("__kk_mutable_map_putAll", [targetMap, ordinarySource], thrown: targetFailure)
+        printInt(call("kk_op_eq", [targetFailure, firstMapKey]))
+        printInt(call("kk_op_eq", [targetResult, zero]))
+        printInt(call("__kk_map_size", [targetMap]))
+        printInt(call("__kk_list_get", [call("__kk_map_values", [targetMap]), zero]))
+
+        // A successful destination comparison grows the source. The next
+        // iterator step throws ConcurrentModificationException, not a key.
+        body.append(.storeGlobal(value: ordinarySource, symbol: reentrantSource))
+        let trigger = call("kk_object_new", [two, integer(4244)])
+        let triggerKeys = call("kk_array_new", [one])
+        let triggerValues = call("kk_array_new", [one])
+        _ = call("kk_array_set", [triggerKeys, zero, trigger])
+        _ = call("kk_array_set", [triggerValues, zero, integer(777)])
+        let reentrantTarget = call("__kk_hash_map_of", [triggerKeys, triggerValues, one])
+        _ = call("kk_object_register_equals_override", [trigger, arena.appendExpr(.symbolRef(reentrantMapEquals))])
+        let invalidated = arena.appendExpr(.unit)
+        let invalidatedResult = call("__kk_mutable_map_putAll", [reentrantTarget, ordinarySource], thrown: invalidated)
+        let concurrentToken = integer(Int64(bitPattern: UInt64(WasmRuntimeHelpers.stableNominalTypeID(
+            "kotlin.ConcurrentModificationException")) << 9 | 6))
+        printInt(call("kk_op_is", [invalidated, concurrentToken]))
+        printInt(call("kk_op_eq", [invalidatedResult, zero]))
+        printInt(call("__kk_map_size", [ordinarySource]))
+        printInt(call("__kk_map_size", [reentrantTarget]))
+        let targetValues = call("__kk_map_values", [reentrantTarget])
+        printInt(call("__kk_list_get", [targetValues, zero]))
+        printInt(call("__kk_list_get", [targetValues, one]))
         body.append(.returnUnit)
 
         let entry = arena.appendDecl(.function(makeFunction(symbol: main, name: "main", params: [], body: body)))
@@ -1069,7 +1119,18 @@ extension WasmCodegenTests {
                 .returnValue(mapLaterMatch),
             ]
         )))
-        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: [entry, firstEquals, laterEquals])], arena: arena)
+        let sourceValue = arena.appendExpr(.unit)
+        let sourceGlobal = arena.appendDecl(.global(KIRGlobal(symbol: reentrantSource, type: TypeSystem().anyType)))
+        let reentrantEquals = arena.appendDecl(.function(makeFunction(
+            symbol: reentrantMapEquals, name: "reentrantMapEquals", params: mapEqParameters, body: [
+                .loadGlobal(result: sourceValue, symbol: reentrantSource),
+                .call(callee: interner.intern("__kk_wasm_mutable_map_put_storage"),
+                      arguments: [sourceValue, integer(99), integer(990)], result: nil, canThrow: false),
+                .returnValue(integer(0)),
+            ]
+        )))
+        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0),
+                                              decls: [sourceGlobal, entry, firstEquals, laterEquals, reentrantEquals])], arena: arena)
         let wasm = try emit(module, entry: main)
         let names = String(decoding: wasm, as: UTF8.self)
         #expect(!names.contains("$stub___kk_mutable_list_removeAt"))
@@ -1083,7 +1144,10 @@ extension WasmCodegenTests {
             "map first equals", "1", "1", "2", "111", "222",
             "map first equals", "1", "1", "2", "111", "222",
             "map first equals", "1", "1", "2", "111", "222",
-            "map first equals", "1", "1", "2", "111", "222", "",
+            "map first equals", "1", "1", "2", "111", "222",
+            "map first equals", "1", "1", "1", "111",
+            "map first equals", "1", "1", "1", "111",
+            "1", "1", "3", "2", "777", "510", "",
         ].joined(separator: "\n"))
     }
 
