@@ -8,6 +8,7 @@ public final class CompilerDriver {
     }
 
     private let backendPhases: @Sendable () -> [CompilerPhase]
+    private let jvmPhaseProvider: JVMPhaseProvider
 
     /// Starts program-independent backend work (e.g. resolving runtime link
     /// inputs) in the background while the frontend runs, so Link finds it
@@ -22,6 +23,44 @@ public final class CompilerDriver {
     ) {
         self.backendPhases = backendPhases
         self.backendPrefetch = backendPrefetch
+        jvmPhaseProvider = .bundled
+    }
+
+    package init(
+        jvmPhaseProvider: JVMPhaseProvider,
+        backendPhases: @escaping @Sendable () -> [CompilerPhase] = { [] },
+        backendPrefetch: @escaping @Sendable (CompilerOptions) -> Void = { _ in }
+    ) {
+        self.backendPhases = backendPhases
+        self.backendPrefetch = backendPrefetch
+        self.jvmPhaseProvider = jvmPhaseProvider
+    }
+
+    /// Both frontend entry points build the same phase sequence. Only the full
+    /// Native path continues from Sema into KIR construction and lowering.
+    func makeFrontendPhases(emit: EmitMode, includeNativeLowering: Bool) -> [CompilerPhase] {
+        var phases: [CompilerPhase] = [LoadSourcesPhase()]
+        if emit.isJVM {
+            phases.append(jvmPhaseProvider.makePreparationPhase())
+        }
+        phases += [
+            LexPhase(),
+            ParsePhase(rejectsTopLevelStatementsOutsideScripts: true),
+            BuildASTPhase(),
+        ]
+        if emit.isJVM {
+            phases += [
+                jvmPhaseProvider.makeValidationPhase(),
+                SemaPhase(),
+                jvmPhaseProvider.makeFrontendPhase(),
+            ]
+        } else {
+            phases.append(SemaPhase())
+            if includeNativeLowering {
+                phases += [BuildKIRPhase(), LoweringPhase()]
+            }
+        }
+        return phases
     }
 
     public func run(options: CompilerOptions) -> Int {
@@ -117,22 +156,7 @@ public final class CompilerDriver {
         }
 
         let earlyBackend = backendPhasesForJavaSources(options)
-        let syntaxPhases: [CompilerPhase] = [LoadSourcesPhase()]
-            + (options.emit.isJVM ? [JVMPreparationPhase()] : []) + [
-            LexPhase(),
-            ParsePhase(rejectsTopLevelStatementsOutsideScripts: true),
-            BuildASTPhase(),
-        ]
-        // JVM shares semantic analysis, but has its own typed IR and lowering.
-        let phases: [CompilerPhase] = syntaxPhases + (options.emit.isJVM ? [
-            JVMSourceValidationPhase(),
-            SemaPhase(),
-            JVMFrontendPhase(),
-        ] : [
-            SemaPhase(),
-            BuildKIRPhase(),
-            LoweringPhase(),
-        ])
+        let phases = makeFrontendPhases(emit: options.emit, includeNativeLowering: true)
 
         executePhases(ctx: ctx, phases: phases, incrementalEnabled: prepared.incrementalEnabled)
 

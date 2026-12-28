@@ -205,12 +205,7 @@ public extension CompilerDriver {
         }
         _ = backendPhasesForJavaSources(options)
 
-        let phases: [CompilerPhase] = [LoadSourcesPhase()]
-            + (options.emit.isJVM ? [JVMPreparationPhase()] : []) + [
-            LexPhase(),
-            ParsePhase(rejectsTopLevelStatementsOutsideScripts: true),
-            BuildASTPhase(),
-        ] + (options.emit.isJVM ? [JVMSourceValidationPhase(), SemaPhase(), JVMFrontendPhase()] : [SemaPhase()])
+        let phases = makeFrontendPhases(emit: options.emit, includeNativeLowering: false)
 
         var continuedAfterParseError = false
         for phase in phases {
