@@ -42,39 +42,35 @@ final class ConsolePrintLoweringPass: LoweringPass {
                 newBody.currentSourceRange = index < function.instructionLocations.count
                     ? function.instructionLocations[index]
                     : nil
-                switch instruction {
-                case let .call(symbol, callee, arguments, result, _, _, _, _):
-                    if let rewrite = Self.consolePrintRewrite(
-                        binding: rewriteBinding,
-                        symbol: symbol,
-                        callee: callee,
-                        arguments: arguments,
-                        sema: sema,
-                        kotlinName: kotlinName,
-                        ioName: ioName,
-                        printlnName: printlnName,
-                        printName: printName
-                    ),
-                       self.rewritePrintCall(
-                           isPrintln: rewrite.isPrintln,
-                           argument: rewrite.argument,
-                           result: result,
-                           arena: module.arena,
-                           sema: sema,
-                           interner: ctx.interner,
-                           rawPrintCallee: rawPrintCallee,
-                           stringType: stringType,
-                           intType: intType,
-                           newBody: &newBody,
-                           allocateLabel: allocateLabel
-                       )
-                    {
-                        continue
-                    }
-                    newBody.append(instruction)
-                default:
-                    newBody.append(instruction)
+                if case let .call(symbol, callee, arguments, result, _, _, _, _) = instruction,
+                   let rewrite = Self.consolePrintRewrite(
+                       binding: rewriteBinding,
+                       symbol: symbol,
+                       callee: callee,
+                       arguments: arguments,
+                       sema: sema,
+                       kotlinName: kotlinName,
+                       ioName: ioName,
+                       printlnName: printlnName,
+                       printName: printName
+                   ),
+                   self.rewritePrintCall(
+                       isPrintln: rewrite.isPrintln,
+                       argument: rewrite.argument,
+                       result: result,
+                       arena: module.arena,
+                       sema: sema,
+                       interner: ctx.interner,
+                       rawPrintCallee: rawPrintCallee,
+                       stringType: stringType,
+                       intType: intType,
+                       newBody: &newBody,
+                       allocateLabel: allocateLabel
+                   )
+                {
+                    continue
                 }
+                newBody.append(instruction)
             }
             updated.replaceBody(newBody)
             return updated
