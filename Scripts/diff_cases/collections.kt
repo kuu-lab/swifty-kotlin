@@ -6304,6 +6304,55 @@ private fun caseDeclaredMapMinus() {
     println(absent?.minus(key = 7))
     println(lexicalMapMinusControl(raw))
     println(listOf(2, 7, 11).minus(7))
+
+    for (removed in listOf(1, 2, 9)) {
+        for (failure in listOf("", "K1", "V1", "V2")) {
+            val trace = mutableListOf<String>()
+            val backing = linkedMapOf<Int, String?>(1 to null, 2 to "two", 3 to "three")
+            val observed: Map<out Number, String?> = object : Map<Int, String?> by backing {
+                override val entries: Set<Map.Entry<Int, String?>>
+                    get() {
+                        trace.add("E")
+                        return object : Set<Map.Entry<Int, String?>> by backing.entries {
+                            override fun iterator(): Iterator<Map.Entry<Int, String?>> {
+                                trace.add("I")
+                                val source = backing.entries.iterator()
+                                return object : Iterator<Map.Entry<Int, String?>> {
+                                    override fun hasNext(): Boolean = source.hasNext()
+                                    override fun next(): Map.Entry<Int, String?> {
+                                        val entry = source.next()
+                                        val id = entry.key
+                                        return object : Map.Entry<Int, String?> {
+                                            override val key: Int get() {
+                                                trace.add("K$id")
+                                                if (failure == "K$id") error(failure)
+                                                return entry.key
+                                            }
+                                            override val value: String? get() {
+                                                trace.add("V$id")
+                                                if (failure == "V$id") error(failure)
+                                                if (id == 1) backing[3] = "changed-in-getter"
+                                                return entry.value
+                                            }
+                                            override fun equals(other: Any?): Boolean = entry == other
+                                            override fun hashCode(): Int = entry.hashCode()
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+            }
+            try {
+                val copied: Map<Number, String?> = observed.minus(key = removed)
+                backing[3] = "changed-after-copy"
+                println(copied)
+            } catch (e: IllegalStateException) {
+                println(e.message)
+            }
+            println("map-minus-single:$removed:$failure:$trace")
+        }
+    }
 }
 
 private fun lexicalMapPlusControl(source: Map<Int, String?>): String {
