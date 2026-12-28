@@ -458,6 +458,7 @@ private fun copyDoubleRange(array: DoubleArray, fromIndex: Int, toIndex: Int): D
 }
 
 private fun mismatchArrays(first: Array<out Any?>, second: Array<out Any?>): Int {
+    if (first === second) return -1
     val length = if (first.size < second.size) first.size else second.size
     var index = 0
     while (index < length) {

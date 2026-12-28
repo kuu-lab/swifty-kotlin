@@ -19,5 +19,9 @@ true
 true
 1
 -1
+mismatch-alias:-1:[]
+mismatch-distinct:-1:[eq:2]
+mismatch-different:0
+mismatch-null
 null
 true
