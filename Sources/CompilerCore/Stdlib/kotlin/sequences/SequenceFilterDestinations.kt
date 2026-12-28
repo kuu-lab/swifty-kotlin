@@ -17,14 +17,7 @@ public inline fun <T, C : MutableCollection<in T>> Sequence<T>.filterTo(
 public inline fun <T, C : MutableCollection<in T>> Sequence<T>.filterNotTo(
     destination: C,
     predicate: (T) -> Boolean
-): C {
-    val iterator = this.iterator()
-    while (iterator.hasNext()) {
-        val element = iterator.next()
-        if (!predicate(element)) destination.add(element)
-    }
-    return destination
-}
+): C = filterTo<T, C>(destination) { element -> !predicate(element) }
 
 public fun <C : MutableCollection<in T>, T : Any> Sequence<T?>.filterNotNullTo(
     destination: C
