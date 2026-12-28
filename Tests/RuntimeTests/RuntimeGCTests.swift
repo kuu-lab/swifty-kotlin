@@ -3221,6 +3221,98 @@ struct RuntimeGCTests {
         }
     }
 
+    @Test func metadataResetKeepsOnlyProcessLifetimeIdentityFields() {
+        // Local value-only state: synthetic integer handles are never released.
+        var state = MetadataState()
+        state.kClassBoxCache[KClassCacheKey(typeToken: 1, ambiguousNameHint: "type", arrayComponent: 0)] = 1
+        state.javaClassCache[JavaClassCacheKey(typeToken: 1)] = 2
+        state.primitiveJavaClassCache = [1: 3]
+        state.delegatedPropertyStubCache = ["property": 4]
+        state.kTypeProjectionStarRaw = 5
+        state.kTypeParameterCache = [1: 6]
+        state.enumEntriesCache = [7: 8]
+        state.enumValuesByTypeToken = [7: [RuntimeEnumValueDescriptor(ordinal: 0, name: "EnumEntry", classID: 9)]]
+        state.enumClassifierIDs = [7]
+        state.objectTypeByPointer = [1: 10]
+        state.valueClassTypeIDs = [11]
+        state.arrayTypeIDsByPointer = [1: [12]]
+        state.typeParents = [1: [13]]
+        state.reflectionTypeEdgesRegistered = true
+        state.primitiveTypeEdgesRegistered = true
+        state.bigDecimalTypeEdgesRegistered = true
+        state.rangeTypeEdgesRegistered = true
+        state.jobFamilyTypeEdgesRegistered = true
+        state.channelFamilyTypeEdgesRegistered = true
+        state.coroutineDispatcherTypeEdgesRegistered = true
+        state.sortedCollectionTypeEdgesRegistered = true
+        state.mapEntryTypeEdgesRegistered = true
+        state.cinteropTypeEdgesRegistered = true
+        state.dataClassIDs = [14]
+        state.dataClassFieldMasks = [14: 15]
+        state.objectVtableMethods = [1: [0: 16]]
+        state.objectEqualsOverrides = [1: 17]
+        state.objectHashCodeOverrides = [1: 18]
+        state.objectAnyToStringMethods = [1: 19]
+        state.nominalAnyToStringMethods = [1: 20]
+        state.objectItableMethods = [1: [0: 21]]
+        state.objectInterfaceSlots = [1: [0: 22]]
+
+        // Any new field needs an explicit preservation/default policy in this test.
+        let classifiedFields: Set<String> = [
+            "kClassBoxCache", "javaClassCache", "primitiveJavaClassCache", "delegatedPropertyStubCache",
+            "kTypeProjectionStarRaw", "kTypeParameterCache", "enumEntriesCache", "enumValuesByTypeToken",
+            "enumClassifierIDs", "objectTypeByPointer", "valueClassTypeIDs", "arrayTypeIDsByPointer",
+            "typeParents", "reflectionTypeEdgesRegistered", "primitiveTypeEdgesRegistered",
+            "bigDecimalTypeEdgesRegistered", "rangeTypeEdgesRegistered", "jobFamilyTypeEdgesRegistered",
+            "channelFamilyTypeEdgesRegistered", "coroutineDispatcherTypeEdgesRegistered",
+            "sortedCollectionTypeEdgesRegistered", "mapEntryTypeEdgesRegistered", "cinteropTypeEdgesRegistered",
+            "dataClassIDs", "dataClassFieldMasks", "objectVtableMethods", "objectEqualsOverrides",
+            "objectHashCodeOverrides", "objectAnyToStringMethods", "nominalAnyToStringMethods",
+            "objectItableMethods", "objectInterfaceSlots",
+        ]
+        #expect(Set(Mirror(reflecting: state).children.compactMap { $0.label }) == classifiedFields)
+
+        for _ in 0 ..< 2 {
+            state.resetTransientFields()
+            #expect(state.kClassBoxCache.isEmpty)
+            #expect(state.javaClassCache.isEmpty)
+            #expect(state.primitiveJavaClassCache.isEmpty)
+            #expect(state.delegatedPropertyStubCache.isEmpty)
+            #expect(state.kTypeProjectionStarRaw == nil)
+            #expect(state.kTypeParameterCache.isEmpty)
+            #expect(state.enumEntriesCache == [7: 8])
+            #expect(state.enumValuesByTypeToken.keys.sorted() == [7])
+            #expect(state.enumValuesByTypeToken[7]?.count == 1)
+            #expect(state.enumValuesByTypeToken[7]?.first?.ordinal == 0)
+            #expect(state.enumValuesByTypeToken[7]?.first?.name == "EnumEntry")
+            #expect(state.enumValuesByTypeToken[7]?.first?.classID == 9)
+            #expect(state.enumClassifierIDs == [7])
+            #expect(state.objectTypeByPointer.isEmpty)
+            #expect(state.valueClassTypeIDs == [11])
+            #expect(state.arrayTypeIDsByPointer.isEmpty)
+            #expect(state.typeParents.isEmpty)
+            #expect(!state.reflectionTypeEdgesRegistered)
+            #expect(!state.primitiveTypeEdgesRegistered)
+            #expect(!state.bigDecimalTypeEdgesRegistered)
+            #expect(!state.rangeTypeEdgesRegistered)
+            #expect(!state.jobFamilyTypeEdgesRegistered)
+            #expect(!state.channelFamilyTypeEdgesRegistered)
+            #expect(!state.coroutineDispatcherTypeEdgesRegistered)
+            #expect(!state.sortedCollectionTypeEdgesRegistered)
+            #expect(!state.mapEntryTypeEdgesRegistered)
+            #expect(!state.cinteropTypeEdgesRegistered)
+            #expect(state.dataClassIDs.isEmpty)
+            #expect(state.dataClassFieldMasks.isEmpty)
+            #expect(state.objectVtableMethods.isEmpty)
+            #expect(state.objectEqualsOverrides.isEmpty)
+            #expect(state.objectHashCodeOverrides.isEmpty)
+            #expect(state.objectAnyToStringMethods.isEmpty)
+            #expect(state.nominalAnyToStringMethods.isEmpty)
+            #expect(state.objectItableMethods.isEmpty)
+            #expect(state.objectInterfaceSlots.isEmpty)
+        }
+    }
+
     @Test func resetDefersQueuedNativeWorkUntilItsLeaseFinishes() {
         withDummyTypeInfo { typeInfo in
             let object = kk_alloc(16, typeInfo)

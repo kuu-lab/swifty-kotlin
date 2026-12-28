@@ -795,6 +795,17 @@ struct MetadataState {
     var nominalAnyToStringMethods: [Int64: Int] = [:]
     var objectItableMethods: [UInt: [UInt64: Int]] = [:]
     var objectInterfaceSlots: [UInt: [Int64: Int]] = [:]
+
+    /// Preserve process-lifetime enum/value-class identity metadata across
+    /// isolation resets; all other fields return to their declared defaults.
+    mutating func resetTransientFields() {
+        var fresh = MetadataState()
+        fresh.enumEntriesCache = enumEntriesCache
+        fresh.enumValuesByTypeToken = enumValuesByTypeToken
+        fresh.enumClassifierIDs = enumClassifierIDs
+        fresh.valueClassTypeIDs = valueClassTypeIDs
+        self = fresh
+    }
 }
 
 struct FlowState {
@@ -1871,34 +1882,7 @@ func kk_runtime_reset_metadata() {
                 boxes.append(pointer)
             }
             boxes += state.kTypeParameterCache.values.compactMap(UnsafeMutableRawPointer.init(bitPattern:))
-            state.kClassBoxCache.removeAll(keepingCapacity: false)
-            state.javaClassCache.removeAll(keepingCapacity: false)
-            state.primitiveJavaClassCache.removeAll(keepingCapacity: false)
-            state.delegatedPropertyStubCache.removeAll(keepingCapacity: false)
-            state.kTypeProjectionStarRaw = nil
-            state.kTypeParameterCache.removeAll(keepingCapacity: false)
-            state.objectTypeByPointer.removeAll(keepingCapacity: false)
-            state.arrayTypeIDsByPointer.removeAll(keepingCapacity: false)
-            state.typeParents.removeAll(keepingCapacity: false)
-            state.reflectionTypeEdgesRegistered = false
-            state.primitiveTypeEdgesRegistered = false
-            state.bigDecimalTypeEdgesRegistered = false
-            state.rangeTypeEdgesRegistered = false
-            state.jobFamilyTypeEdgesRegistered = false
-            state.channelFamilyTypeEdgesRegistered = false
-            state.coroutineDispatcherTypeEdgesRegistered = false
-            state.sortedCollectionTypeEdgesRegistered = false
-            state.mapEntryTypeEdgesRegistered = false
-            state.cinteropTypeEdgesRegistered = false
-            state.dataClassIDs.removeAll(keepingCapacity: false)
-            state.dataClassFieldMasks.removeAll(keepingCapacity: false)
-            state.objectVtableMethods.removeAll(keepingCapacity: false)
-            state.objectEqualsOverrides.removeAll(keepingCapacity: false)
-            state.objectHashCodeOverrides.removeAll(keepingCapacity: false)
-            state.objectAnyToStringMethods.removeAll(keepingCapacity: false)
-            state.nominalAnyToStringMethods.removeAll(keepingCapacity: false)
-            state.objectItableMethods.removeAll(keepingCapacity: false)
-            state.objectInterfaceSlots.removeAll(keepingCapacity: false)
+            state.resetTransientFields()
             return boxes
         }
     }
