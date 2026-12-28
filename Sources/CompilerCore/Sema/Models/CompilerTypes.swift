@@ -550,6 +550,15 @@ public struct CompilerOptions: Equatable {
         return names
     }
 
+    private func positiveIntFlag(_ prefix: String) -> Int? {
+        for flag in frontendFlags where flag.hasPrefix(prefix) {
+            if let value = Int(flag.dropFirst(prefix.count)), value >= 1 {
+                return value
+            }
+        }
+        return nil
+    }
+
     /// Default frontend worker count when `-Xfrontend jobs=N` is absent.
     /// Matches the stdlib artifact builder's default for each frontend phase.
     public static let defaultFrontendJobs = min(max(ProcessInfo.processInfo.activeProcessorCount, 1), 8)
@@ -560,15 +569,7 @@ public struct CompilerOptions: Equatable {
     /// Returns `defaultFrontendJobs` when no valid jobs flag is present;
     /// `jobs=1` forces sequential frontend execution.
     public var frontendJobs: Int {
-        for flag in frontendFlags {
-            if flag.hasPrefix("jobs="),
-               let n = Int(flag.dropFirst(5)),
-               n >= 1
-            {
-                return n
-            }
-        }
-        return Self.defaultFrontendJobs
+        positiveIntFlag("jobs=") ?? Self.defaultFrontendJobs
     }
 
     /// Maximum Native function-body workers when parallel Codegen is explicitly
@@ -577,10 +578,8 @@ public struct CompilerOptions: Equatable {
     /// separate primary-globals task; the cap is not a total-context limit.
     public var codegenWorkers: Int {
         guard frontendFlags.contains("codegen-parallel") else { return 1 }
-        for flag in frontendFlags where flag.hasPrefix("codegen-jobs=") {
-            if let n = Int(flag.dropFirst("codegen-jobs=".count)), n >= 1 {
-                return min(frontendJobs, n)
-            }
+        if let limit = positiveIntFlag("codegen-jobs=") {
+            return min(frontendJobs, limit)
         }
         return frontendJobs
     }
@@ -588,12 +587,7 @@ public struct CompilerOptions: Equatable {
     public static let defaultCodegenPartitionInstructions = 131_072
 
     public var codegenPartitionInstructions: Int {
-        for flag in frontendFlags where flag.hasPrefix("codegen-partition-instructions=") {
-            if let n = Int(flag.dropFirst("codegen-partition-instructions=".count)), n >= 1 {
-                return n
-            }
-        }
-        return Self.defaultCodegenPartitionInstructions
+        positiveIntFlag("codegen-partition-instructions=") ?? Self.defaultCodegenPartitionInstructions
     }
 
     /// Whether Sema may use independent preparation/body workers. Enabled by
