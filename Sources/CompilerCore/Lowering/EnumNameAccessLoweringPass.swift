@@ -328,15 +328,7 @@ final class EnumNameAccessLoweringPass: LoweringPass {
             }
             return classType.classSymbol
         }
-        var current: SymbolID? = symbol
-        while let candidate = current {
-            guard let info = sema.symbols.symbol(candidate) else { return nil }
-            if info.kind == .enumClass {
-                return candidate
-            }
-            current = sema.symbols.parentSymbol(for: candidate)
-        }
-        return nil
+        return sema.symbols.nearestEnumClassAncestor(of: symbol)
     }
 }
 
