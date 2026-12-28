@@ -155,11 +155,7 @@ extension DataFlowSemaPhase {
                 ret: types.unitType, typeParameterSymbols: [continuationTypeParameterSymbol], classTypeParameterCount: 1
             )
         }
-        let rootCancellationType = types.make(.classType(ClassType(
-            classSymbol: rootCancellationSymbol,
-            args: [],
-            nullability: .nonNull
-        )))
+        let rootCancellationType = nominalType(rootCancellationSymbol, types: types)
         let coroutineSuspendedType = types.anyType
 
         symbols.setPropertyType(jobType, for: jobSymbol)

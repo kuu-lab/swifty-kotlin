@@ -15,11 +15,7 @@ extension DataFlowSemaPhase {
             symbols: symbols,
             interner: interner
         )
-        let coroutineContextType = types.make(.classType(ClassType(
-            classSymbol: coroutineContextSymbol,
-            args: [],
-            nullability: .nonNull
-        )))
+        let coroutineContextType = nominalType(coroutineContextSymbol, types: types)
         symbols.setPropertyType(coroutineContextType, for: coroutineContextSymbol)
 
         let coroutineContextFQName = kotlinCoroutinesPkg + [interner.intern("CoroutineContext")]
@@ -31,11 +27,7 @@ extension DataFlowSemaPhase {
             visibility: .public
         )
         symbols.setParentSymbol(coroutineContextSymbol, for: coroutineContextElementSymbol)
-        let coroutineContextElementType = types.make(.classType(ClassType(
-            classSymbol: coroutineContextElementSymbol,
-            args: [],
-            nullability: .nonNull
-        )))
+        let coroutineContextElementType = nominalType(coroutineContextElementSymbol, types: types)
         symbols.setPropertyType(coroutineContextElementType, for: coroutineContextElementSymbol)
         symbols.setDirectSupertypes([coroutineContextSymbol], for: coroutineContextElementSymbol)
         types.setNominalDirectSupertypes([coroutineContextSymbol], for: coroutineContextElementSymbol)
@@ -325,11 +317,7 @@ extension DataFlowSemaPhase {
             visibility: .public,
             flags: [.synthetic]
         )
-        let coroutineExceptionHandlerType = types.make(.classType(ClassType(
-            classSymbol: coroutineExceptionHandlerSymbol,
-            args: [],
-            nullability: .nonNull
-        )))
+        let coroutineExceptionHandlerType = nominalType(coroutineExceptionHandlerSymbol, types: types)
         symbols.setPropertyType(coroutineExceptionHandlerType, for: coroutineExceptionHandlerSymbol)
         // KUU-1405: CoroutineExceptionHandler is a CoroutineContext.Element
         // (kotlinx declares `interface CoroutineExceptionHandler :
@@ -364,11 +352,7 @@ extension DataFlowSemaPhase {
                 for: cehKeySymbol,
                 supertype: coroutineContextKeySymbol
             )
-            let cehKeyType = types.make(.classType(ClassType(
-                classSymbol: cehKeySymbol,
-                args: [],
-                nullability: .nonNull
-            )))
+            let cehKeyType = nominalType(cehKeySymbol, types: types)
             symbols.setPropertyType(cehKeyType, for: cehKeySymbol)
             symbols.setExternalLinkName("kk_exception_handler_key", for: cehKeySymbol)
         }
@@ -485,11 +469,7 @@ extension DataFlowSemaPhase {
                 symbols: symbols,
                 interner: interner
             )
-            let emptyCoroutineContextType = types.make(.classType(ClassType(
-                classSymbol: emptyCoroutineContextSymbol,
-                args: [],
-                nullability: .nonNull
-            )))
+            let emptyCoroutineContextType = nominalType(emptyCoroutineContextSymbol, types: types)
             symbols.setPropertyType(emptyCoroutineContextType, for: emptyCoroutineContextSymbol)
             symbols.setDirectSupertypes([kotlinCoroutineContextSymbol], for: emptyCoroutineContextSymbol)
             types.setNominalDirectSupertypes([kotlinCoroutineContextSymbol], for: emptyCoroutineContextSymbol)
