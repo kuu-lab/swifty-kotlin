@@ -213,7 +213,7 @@ enum LeanFlowRewritePlanner {
     }
 
     static func decision(_ input: Input) -> Decision? {
-        guard let result = LeanParser.flowRewriteCandidateDecision(
+        guard let result = LeanParser.flowRewriteCandidateDecision(.init(
             hasSymbol: input.hasSymbol ? 1 : 0,
             symbolIsSynthetic: input.symbolIsSynthetic ? 1 : 0,
             symbolIsSourceBacked: input.symbolIsSourceBacked ? 1 : 0,
@@ -222,7 +222,7 @@ enum LeanFlowRewritePlanner {
             argumentCount: input.argumentCount,
             hasIntegerRuntimeTag: input.hasIntegerRuntimeTag ? 1 : 0,
             runtimeTag: input.runtimeTag
-        ) else {
+        )) else {
             return nil
         }
         return Decision(
