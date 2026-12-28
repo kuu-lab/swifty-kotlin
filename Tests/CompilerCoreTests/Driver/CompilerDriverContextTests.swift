@@ -200,6 +200,41 @@ struct DriverTests {
     }
 
     @Test
+    func testTimedIncrementalRestoreStillStopsOnMissingSource() throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("driver-timed-cache-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let source = directory.appendingPathComponent("main.kt")
+        let output = directory.appendingPathComponent("output")
+        let artifact = directory.appendingPathComponent("output.kir")
+        let cache = directory.appendingPathComponent("cache")
+        try Data("fun main() {}".utf8).write(to: source)
+        let options = CompilerOptions(
+            moduleName: "Test", inputs: [source.path], outputPath: output.path,
+            emit: .kirDump, target: defaultTargetTriple(),
+            frontendFlags: ["time-phases", "incremental"], includeStdlib: false,
+            incrementalCachePath: cache.path
+        )
+
+        let driver = CompilerDriver()
+        #expect(driver.runForTesting(options: options).exitCode == 0)
+        let expected = try Data(contentsOf: artifact)
+        try FileManager.default.removeItem(at: artifact)
+        #expect(driver.runForTesting(options: options).exitCode == 0)
+        #expect(try Data(contentsOf: artifact) == expected)
+
+        // LoadSources failure must win over cache restoration, even when a
+        // compatible artifact was saved on the preceding invocation.
+        try FileManager.default.removeItem(at: source)
+        try FileManager.default.removeItem(at: artifact)
+        let failed = driver.runForTesting(options: options)
+        #expect(failed.exitCode == 1)
+        #expect(failed.diagnostics.contains { $0.code == "KSWIFTK-SOURCE-0002" && $0.severity == .error })
+        #expect(!FileManager.default.fileExists(atPath: artifact.path))
+    }
+
+    @Test
     func testRunForTestingWithNonExistentInputEmitsError() {
         let driver = CompilerDriver()
         let options = CompilerOptions(

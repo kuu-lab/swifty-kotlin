@@ -321,17 +321,6 @@ public final class CompilerDriver {
                 ctx.phaseTimer?.beginPhase(phaseName)
                 defer { ctx.phaseTimer?.endPhase() }
 
-                if phase is LoadSourcesPhase {
-                    try phase.run(ctx)
-                    if ctx.diagnostics.hasError { break }
-                    if incrementalEnabled, let cache = ctx.incrementalCache,
-                       cache.withCacheLock({ prepareIncrementalPipeline(ctx: ctx, cache: cache) }) == true
-                    {
-                        return
-                    }
-                    continue
-                }
-
                 try phase.run(ctx)
                 if ctx.diagnostics.hasError {
                     // BuildAST diagnostics are validation errors on an
@@ -341,6 +330,14 @@ public final class CompilerDriver {
                     // test pipeline already runs Sema unconditionally.
                     if phase is BuildASTPhase { continue }
                     break
+                }
+
+                // Only the frontend pass may restore an incremental output.
+                // Backend phases retain their explicit opt-out.
+                if phase is LoadSourcesPhase, incrementalEnabled, let cache = ctx.incrementalCache,
+                   cache.withCacheLock({ prepareIncrementalPipeline(ctx: ctx, cache: cache) }) == true
+                {
+                    return
                 }
             }
         } catch {
