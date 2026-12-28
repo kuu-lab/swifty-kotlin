@@ -9,6 +9,41 @@ struct DeflateDecoderContractTests {}
 
 extension DeflateDecoderContractTests {
     @Test
+    func typedStoredBlockPlanPreservesFieldsAndFailureStatuses() throws {
+        let result = try #require(LeanParser.klibStoredBlock(KlibStoredBlockInput(
+            bitCount: 5, index: 1, inputCount: 7, outputRemaining: 2,
+            lenLo: 2, lenHi: 0, nlenLo: 253, nlenHi: 255
+        )))
+        #expect(result.status == 0)
+        #expect(result.alignedPosition == 1 && result.length == 2)
+        #expect(result.copyStart == 5 && result.copyEnd == 7 && result.nextPosition == 7)
+        let cases: [(UInt64, UInt64, UInt64, UInt64)] = [
+            (6, 2, 253, 1), // truncated payload
+            (7, 2, 0, 2), // LEN/NLEN mismatch
+            (6, 1, 253, 3), // output limit takes precedence over truncated payload
+        ]
+        for (inputCount, remaining, nlen, status) in cases {
+            let failure = try #require(LeanParser.klibStoredBlock(KlibStoredBlockInput(
+                bitCount: 5, index: 1, inputCount: inputCount, outputRemaining: remaining,
+                lenLo: 2, lenHi: 0, nlenLo: nlen, nlenHi: 255
+            )))
+            #expect(failure.status == status)
+        }
+        #expect(LeanParser.klibStoredBlock(KlibStoredBlockInput(
+            bitCount: 5, index: 8, inputCount: 7, outputRemaining: 2,
+            lenLo: 2, lenHi: 0, nlenLo: 253, nlenHi: 255
+        )) == nil)
+    }
+
+    @Test
+    func storedBlockLimitPrecedesTruncatedPayload() {
+        let truncated: [UInt8] = [0x01, 0x02, 0x00, 0xFD, 0xFF, 0x41]
+        #expect(throws: KlibFormatError.sizeMismatch("deflate output exceeds declared size 1")) {
+            try Inflater.inflate(truncated[...], uncompressedSize: 1)
+        }
+    }
+
+    @Test
     func overlappingFixedBlockMatchesZlibAtTheOutputLimit() throws {
         let compressed: [UInt8] = [0x73, 0x74, 0x1A, 0x85, 0xD8, 0x21, 0x00]
         let expected = Array(String(repeating: "AB", count: 141).utf8)
