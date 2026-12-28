@@ -101,6 +101,11 @@ private fun <T> MutableList<T>.filterInPlace(
     predicate: (T) -> Boolean,
     predicateResultToRemove: Boolean
 ): Boolean {
+    if (this !is RandomAccess) {
+        val iterable: MutableIterable<T> = this
+        return if (predicateResultToRemove) iterable.removeAll(predicate) else iterable.retainAll(predicate)
+    }
+
     val originalSize = size
     var writeIndex = 0
     var readIndex = 0

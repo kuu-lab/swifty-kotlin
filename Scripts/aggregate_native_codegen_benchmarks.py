@@ -10,7 +10,7 @@ import statistics
 import sys
 
 sys.dont_write_bytecode = True
-from compare_native_codegen_benchmarks import check, compare, decode_receipt
+from compare_native_codegen_benchmarks import check, compare, decode_receipt, require_regular_input
 
 
 CONTROL_KEYS = ("provenance", "host", "profile", "target", "jobs", "opt",
@@ -18,6 +18,7 @@ CONTROL_KEYS = ("provenance", "host", "profile", "target", "jobs", "opt",
 
 
 def file_digest(path):
+    require_regular_input(path)
     digest = hashlib.sha256()
     with path.open("rb") as stream:
         for chunk in iter(lambda: stream.read(1024 * 1024), b""):
@@ -28,6 +29,7 @@ def file_digest(path):
 def input_snapshot(path):
     path = path.resolve(strict=True)
     stderr = path.parent / "stderr.log"
+    require_regular_input(path)
     raw = path.read_bytes()
     receipt = decode_receipt(raw)
     return path, receipt, {
@@ -46,6 +48,7 @@ def claim_unique(path, seen, label):
         identity = (info.st_dev, info.st_ino)
         check(identity not in seen["inodes"], f"reused {label} file/directory identity: {path}")
         seen["inodes"].add(identity)
+    return path
 
 
 def claim_trial(path, receipt, snapshot, seen):
@@ -62,7 +65,10 @@ def claim_trial(path, receipt, snapshot, seen):
                   for old in seen["output"]["paths"]),
           f"overlapping recorded output directories: {output_dir}")
     claim_unique(output_dir, seen["output"], "output directory")
-    claim_unique(cache, seen["cache"], "fresh runtime cache")
+    cache_path = claim_unique(cache, seen["cache"], "fresh runtime cache")
+    check(not any(cache_path.is_relative_to(old) or old.is_relative_to(cache_path)
+                  for old in seen["cache"]["paths"] if old != cache_path),
+          f"overlapping recorded fresh runtime caches: {cache_path}")
     return {
         "receipt": str(path),
         **snapshot,

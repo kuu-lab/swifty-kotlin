@@ -456,51 +456,40 @@ func translateJavaPatternForICU(_ pattern: String, unicodeCharacterClassesInitia
             }
             let escape = chars[index + 1]
             if escape == "p" || escape == "P" {
+                var property: (name: String, next: Int, braced: Bool)? = nil
                 if index + 2 < chars.count, chars[index + 2] == "{" {
                     var end = index + 3
                     while end < chars.count, chars[end] != "}" { end += 1 }
                     if end < chars.count {
-                        let name = String(chars[(index + 3)..<end])
-                        let negated = escape == "P"
-                        if classDepth > 0 {
-                            if let replacement = jvmRegexICUPropertyReplacement(
-                                name, negated: negated, unicodeClasses: unicodeClasses
-                            ), replacement.hasPrefix("[") || replacement.hasPrefix("\\p{") || replacement.hasPrefix("\\P{") {
-                                out.append(replacement)
-                            } else {
-                                out.append(contentsOf: chars[index...end])
-                            }
-                        } else {
-                            let emitted = jvmRegexICUPropertyReplacement(
-                                name, negated: negated, unicodeClasses: unicodeClasses
-                            ) ?? String(chars[index...end])
-                            out.append(regexMarkerSpaceWrapEmission(emitted, negated: negated))
-                        }
-                        index = end + 1
-                        continue
+                        property = (String(chars[(index + 3)..<end]), end + 1, true)
                     }
                 } else if index + 2 < chars.count, "LMNPSZC".contains(chars[index + 2]) {
-                    let letter = String(chars[index + 2])
-                    let negated = escape == "P"
-                    if classDepth > 0 {
-                        if let replacement = jvmRegexICUPropertyReplacement(
-                            letter, negated: negated, unicodeClasses: unicodeClasses
-                        ), replacement.hasPrefix("[") || replacement.hasPrefix("\\p{") || replacement.hasPrefix("\\P{") {
-                            out.append(replacement)
-                        } else {
-                            out.append("\\\(escape){\(letter)}")
-                        }
-                    } else {
-                        let emitted = jvmRegexICUPropertyReplacement(
-                            letter, negated: negated, unicodeClasses: unicodeClasses
-                        ) ?? "\\\(escape){\(letter)}"
-                        out.append(regexMarkerSpaceWrapEmission(emitted, negated: negated))
-                    }
-                    index += 3
+                    property = (String(chars[index + 2]), index + 3, false)
+                }
+                guard let property else {
+                    out.append(contentsOf: chars[index...index + 1])
+                    index += 2
                     continue
                 }
-                out.append(contentsOf: chars[index...index + 1])
-                index += 2
+                let negated = escape == "P"
+                let replacement = jvmRegexICUPropertyReplacement(
+                    property.name, negated: negated, unicodeClasses: unicodeClasses
+                )
+                if classDepth > 0 {
+                    if let replacement,
+                       replacement.hasPrefix("[") || replacement.hasPrefix("\\p{") || replacement.hasPrefix("\\P{") {
+                        out.append(replacement)
+                    } else if property.braced {
+                        out.append(contentsOf: chars[index..<property.next])
+                    } else {
+                        out.append("\\\(escape){\(property.name)}")
+                    }
+                } else {
+                    let emitted = replacement ?? (property.braced
+                        ? String(chars[index..<property.next]) : "\\\(escape){\(property.name)}")
+                    out.append(regexMarkerSpaceWrapEmission(emitted, negated: negated))
+                }
+                index = property.next
                 continue
             }
             if classDepth > 0 {
@@ -944,23 +933,23 @@ private func applyRegexReplacementTemplate(
 }
 
 private func makeMatchResult(from result: NSTextCheckingResult, in subject: RegexSubject, regexBox: RuntimeRegexBox? = nil, inputUTF16Count: Int? = nil) -> RuntimeMatchResultBox {
-    func groupString(_ range: NSRange) -> String? {
-        guard let unitRange = subject.unitRange(range) else { return nil }
-        return runtimeKotlinStringFromUTF16CodeUnits(
+    func groupString(_ unitRange: Range<Int>) -> String {
+        runtimeKotlinStringFromUTF16CodeUnits(
             Array(subject.units[unitRange])
         )
     }
-    guard let value = groupString(result.range) else {
+    guard let matchUnitRange = subject.unitRange(result.range) else {
         return RuntimeMatchResultBox(value: "", groupValues: [])
     }
+    let value = groupString(matchUnitRange)
     let utf16Count = inputUTF16Count ?? subject.units.count
 
     var groupValues: [String] = []
     var groups: [RuntimeMatchGroupBox?] = []
     for i in 0 ..< result.numberOfRanges {
         let groupRange = result.range(at: i)
-        if let groupValue = groupString(groupRange), let unitRange = subject.unitRange(groupRange) {
-            groupValues.append(groupValue)
+        if let unitRange = subject.unitRange(groupRange) {
+            groupValues.append(groupString(unitRange))
             let startIndex = unitRange.lowerBound
             let endIndex = unitRange.upperBound - 1
             groups.append(RuntimeMatchGroupBox(rangeStart: startIndex, rangeEnd: endIndex))
@@ -977,8 +966,6 @@ private func makeMatchResult(from result: NSTextCheckingResult, in subject: Rege
         namedGroups = namedCaptureGroupIndexMap(from: result, regexBox: regexBox)
     }
 
-    let matchEnd = subject.unitRange(result.range)?.upperBound ?? 0
-
     return RuntimeMatchResultBox(
         value: value,
         groupValues: groupValues,
@@ -987,7 +974,7 @@ private func makeMatchResult(from result: NSTextCheckingResult, in subject: Rege
         namedGroupNames: namedGroupNames,
         inputString: subject.icu,
         inputUTF16Count: utf16Count,
-        matchEndOffset: matchEnd,
+        matchEndOffset: matchUnitRange.upperBound,
         regexBox: regexBox
     )
 }
@@ -1094,21 +1081,10 @@ public func kk_string_matches_regex_flat(
     _ hash: Int,
     _ regexRaw: Int
 ) -> Int {
-    runtimeStringMatchesRegex(
-        regexStringFromFlat(data: data, length: length, byteCount: byteCount, hash: hash),
-        regexRaw
+    runtimeRegexMatches(
+        regexRaw,
+        input: regexStringFromFlat(data: data, length: length, byteCount: byteCount, hash: hash)
     )
-}
-
-private func runtimeStringMatchesRegex(_ rawStr: String, _ regexRaw: Int) -> Int {
-    guard let regexBox = regexBoxFromRaw(regexRaw) else { return kk_box_bool(0) }
-    let subject = RegexSubject(encoded: regexBox.normalizeIfNeeded(rawStr))
-    guard let anchoredRegex = regexBox.anchoredRegex else {
-        return kk_box_bool(0)
-    }
-    let range = NSRange(location: 0, length: subject.icuUnits.count)
-    let match = boundedFirstMatch(anchoredRegex, in: subject.icu, options: [], range: range)
-    return kk_box_bool(match != nil ? 1 : 0)
 }
 
 @_cdecl("__kk_string_contains_regex_flat")
@@ -1119,18 +1095,10 @@ public func kk_string_contains_regex_flat(
     _ hash: Int,
     _ regexRaw: Int
 ) -> Int {
-    runtimeStringContainsRegex(
-        regexStringFromFlat(data: data, length: length, byteCount: byteCount, hash: hash),
-        regexRaw
+    runtimeRegexContainsMatchIn(
+        regexRaw,
+        input: regexStringFromFlat(data: data, length: length, byteCount: byteCount, hash: hash)
     )
-}
-
-private func runtimeStringContainsRegex(_ rawStr: String, _ regexRaw: Int) -> Int {
-    guard let regexBox = regexBoxFromRaw(regexRaw) else { return kk_box_bool(0) }
-    let subject = RegexSubject(encoded: regexBox.normalizeIfNeeded(rawStr))
-    let range = NSRange(location: 0, length: subject.icuUnits.count)
-    let match = boundedFirstMatch(regexBox.regex, in: subject.icu, options: [], range: range)
-    return kk_box_bool(match != nil ? 1 : 0)
 }
 
 

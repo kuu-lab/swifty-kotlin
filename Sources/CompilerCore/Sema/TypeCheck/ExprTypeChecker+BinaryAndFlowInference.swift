@@ -342,15 +342,21 @@ extension ExprTypeChecker {
             driver.recordGenericCallConsumer(rhsID, type: sema.types.nullableAnyType)
         }
 
-        let isPrimitiveUpperBoundComparison: Bool = switch op {
+        let isRelationalComparison: Bool = switch op {
         case .lessThan, .lessOrEqual, .greaterThan, .greaterOrEqual:
             true
         default:
             false
         }
+        let isArithmeticOperator: Bool = switch op {
+        case .add, .subtract, .multiply, .divide, .modulo:
+            true
+        default:
+            false
+        }
         let isEqualityComparison = op == .equal || op == .notEqual
-        if [.add, .subtract, .multiply, .divide, .modulo].contains(op)
-            || isPrimitiveUpperBoundComparison
+        if isArithmeticOperator
+            || isRelationalComparison
             || isEqualityComparison,
            let primitiveLhs = resolvePrimitiveArithmeticUpperBound(
                of: lhs, types: sema.types, symbols: sema.symbols
@@ -390,18 +396,8 @@ extension ExprTypeChecker {
             let rhsType = equalityDeclaredType(rhsID, inferred: rhs, sema: sema)
             if identityEqualityHasValueClassOperand(lhsType, rhsType, sema: sema)
                 || identityEqualityHasDistinctPrimitiveTypes(lhsType, rhsType, sema: sema)
+                || identityEqualityHasForbiddenPrimitiveOperand(lhsType, rhsType, sema: sema)
             {
-                let lhsName = sema.types.displayName(of: lhsType, symbols: sema.symbols, interner: interner)
-                let rhsName = sema.types.displayName(of: rhsType, symbols: sema.symbols, interner: interner)
-                ctx.sema.diagnostics.error(
-                    "KSWIFTK-SEMA-0472",
-                    "Identity equality for arguments of types '\(lhsName)' and '\(rhsName)' is prohibited.",
-                    range: range
-                )
-                sema.bindings.bindExprType(id, type: sema.types.errorType)
-                return sema.types.errorType
-            }
-            if identityEqualityHasForbiddenPrimitiveOperand(lhsType, rhsType, sema: sema) {
                 let lhsName = sema.types.displayName(of: lhsType, symbols: sema.symbols, interner: interner)
                 let rhsName = sema.types.displayName(of: rhsType, symbols: sema.symbols, interner: interner)
                 ctx.sema.diagnostics.error(
@@ -473,7 +469,7 @@ extension ExprTypeChecker {
         // operand is a concrete type: `nn!! + nn!!` keeps both sides `Nothing`
         // and stays ambiguous, matching kotlinc. The operand bindings below
         // keep the expression's real `Nothing` type.
-        if [.add, .subtract, .multiply, .divide, .modulo].contains(op),
+        if isArithmeticOperator,
            lhs == sema.types.nothingType,
            rhs != sema.types.nothingType,
            rhs != sema.types.errorType,
@@ -482,7 +478,7 @@ extension ExprTypeChecker {
         {
             lhs = assertedType
         }
-        if [.add, .subtract, .multiply, .divide, .modulo].contains(op),
+        if isArithmeticOperator,
            lhs == sema.types.nothingType,
            rhs != sema.types.errorType
         {
@@ -503,8 +499,7 @@ extension ExprTypeChecker {
             false
         }
         if rhsIsInferableCall,
-           [.add, .subtract, .multiply, .divide, .modulo,
-            .lessThan, .lessOrEqual, .greaterThan, .greaterOrEqual].contains(op)
+           (isArithmeticOperator || isRelationalComparison)
         {
             let removedFirstPassErrors = ast.arena.exprRange(rhsID).map {
                 sema.diagnostics.removeErrorDiagnostics(containedIn: $0)
@@ -832,12 +827,6 @@ extension ExprTypeChecker {
         // extensions in the existing arithmetic fallback cases and for primitive
         // comparisons without a built-in operand pair (or with a nullable
         // receiver), where a user `compareTo` must run before builtin fallback.
-        let isComparisonOperator: Bool = switch op {
-        case .lessThan, .lessOrEqual, .greaterThan, .greaterOrEqual:
-            true
-        default:
-            false
-        }
         let isBuiltinComparisonPair = (sema.types.isBuiltinArithmeticOperand(lhs)
             && sema.types.isBuiltinArithmeticOperand(rhs)
             && ((lhs == charType) == (rhs == charType)))
@@ -851,10 +840,9 @@ extension ExprTypeChecker {
         }
         if operatorCandidates.isEmpty, lhsIsPrimitive {
             let rhsIsNumeric = if case .primitive = sema.types.kind(of: sema.types.makeNonNullable(rhs)) { true } else { false }
-            let isPrimitiveArithmeticOperator = [.add, .subtract, .multiply, .divide, .modulo].contains(op)
-            let shouldSearchForScopedExtension = isPrimitiveArithmeticOperator
+            let shouldSearchForScopedExtension = isArithmeticOperator
                 && (!rhsIsNumeric || isNullablePrimitiveReceiver || hasInvalidBuiltinCharArithmetic(op: op, lhs: lhs, rhs: rhs, sema: sema))
-                || isComparisonOperator && (isNullablePrimitiveReceiver || !isBuiltinComparisonPair)
+                || isRelationalComparison && (isNullablePrimitiveReceiver || !isBuiltinComparisonPair)
             if shouldSearchForScopedExtension {
                 let localExtensionCandidates = collectLocalOperatorExtensionCandidates(
                     names: operatorNames,
@@ -870,7 +858,7 @@ extension ExprTypeChecker {
                     let extensionCandidates = collectScopedOperatorExtensionCandidates(
                         names: operatorNames,
                         receiverType: operatorReceiverType,
-                        argumentType: isComparisonOperator || (isPrimitiveArithmeticOperator && isNullablePrimitiveReceiver)
+                        argumentType: isRelationalComparison || (isArithmeticOperator && isNullablePrimitiveReceiver)
                             ? operatorArgumentType
                             : operatorReceiverType == charType && op == .add && sema.types.isString(operatorArgumentType)
                                 ? operatorArgumentType : nil,
@@ -950,7 +938,7 @@ extension ExprTypeChecker {
                 break
             }
         }
-        if isComparisonOperator, operatorCandidates.isEmpty, !lhsIsPrimitive, lhs != sema.types.errorType {
+        if isRelationalComparison, operatorCandidates.isEmpty, !lhsIsPrimitive, lhs != sema.types.errorType {
             let hasNonOperatorCompareTo = driver.helpers.collectMemberFunctionCandidates(
                 named: interner.intern("compareTo"),
                 receiverType: lhs,
@@ -972,14 +960,7 @@ extension ExprTypeChecker {
             // "applicable" candidate is a generic extension whose inference
             // collapses to errorType silently. kotlinc rejects arithmetic and
             // comparison operators with a Nothing lhs outright.
-            let isNothingReceiverOperator: Bool = switch op {
-            case .add, .subtract, .multiply, .divide, .modulo,
-                 .lessThan, .lessOrEqual, .greaterThan, .greaterOrEqual:
-                true
-            default:
-                false
-            }
-            if isNothingReceiverOperator,
+            if isArithmeticOperator || isRelationalComparison,
                lhs != sema.types.errorType, rhs != sema.types.errorType,
                case .nothing(.nonNull) = sema.types.kind(of: lhs)
             {
@@ -1017,12 +998,7 @@ extension ExprTypeChecker {
             // Comparison operators desugar to compareTo(), which always returns Int.
             // The binary expression itself is Boolean, so do not pass that as the
             // call's expected return type; otherwise Int <: Boolean fails.
-            let operatorExpectedType: TypeID? = switch op {
-            case .lessThan, .lessOrEqual, .greaterThan, .greaterOrEqual:
-                intType
-            default:
-                expectedType
-            }
+            let operatorExpectedType: TypeID? = isRelationalComparison ? intType : expectedType
             let isSeqLhs = driver.callChecker.isSequenceLikeType(lhs, sema: sema, interner: interner)
             var resolved = ctx.resolver.resolveCall(
                 candidates: operatorCandidates,
@@ -1123,12 +1099,7 @@ extension ExprTypeChecker {
                     sema.bindings.markImplicitReceiverOuterReceiver(id, symbol: symbol)
                 }
             }
-            let effectiveType: TypeID = switch op {
-            case .lessThan, .lessOrEqual, .greaterThan, .greaterOrEqual:
-                boolType
-            default:
-                returnType
-            }
+            let effectiveType: TypeID = isRelationalComparison ? boolType : returnType
             if [.rangeTo, .rangeUntil, .downTo, .step].contains(op) {
                 driver.callChecker.markRangeCallBindings(
                     id,
@@ -1189,30 +1160,17 @@ extension ExprTypeChecker {
             }
             return false
         }
-        let isNothingOperandOperator: Bool = switch op {
-        case .add, .subtract, .multiply, .divide, .modulo,
-             .lessThan, .lessOrEqual, .greaterThan, .greaterOrEqual:
-            true
-        default:
-            false
-        }
-        if isNothingOperandOperator,
+        if isArithmeticOperator || isRelationalComparison,
            lhs != sema.types.errorType, rhs != sema.types.errorType,
            isNonNullNothingType(lhs) || isNonNullNothingType(rhs)
         {
-            let isNothingOperandComparison: Bool = switch op {
-            case .lessThan, .lessOrEqual, .greaterThan, .greaterOrEqual:
-                true
-            default:
-                false
-            }
             let resultType: TypeID? = if isNonNullNothingType(lhs) {
                 nil
             } else if sema.types.isUnsigned(lhs) {
-                isNothingOperandComparison ? boolType : (lhs == ulongType ? ulongType : uintType)
+                isRelationalComparison ? boolType : (lhs == ulongType ? ulongType : uintType)
             } else if lhs == charType, op == .add {
                 charType
-            } else if lhs == charType, isNothingOperandComparison {
+            } else if lhs == charType, isRelationalComparison {
                 boolType
             } else {
                 nil
@@ -1229,12 +1187,6 @@ extension ExprTypeChecker {
             sema.bindings.bindExprType(id, type: sema.types.errorType)
             return sema.types.errorType
         }
-        let isRelationalComparison: Bool = switch op {
-        case .lessThan, .lessOrEqual, .greaterThan, .greaterOrEqual:
-            true
-        default:
-            false
-        }
         if isRelationalComparison, lhs != sema.types.errorType, rhs != sema.types.errorType {
             if !isBuiltinComparisonPair {
                 ctx.sema.diagnostics.error(
@@ -1247,7 +1199,7 @@ extension ExprTypeChecker {
             }
         }
         if sema.types.containsCapturedTypes(inferredLhs) || sema.types.containsCapturedTypes(inferredRhs),
-           [.add, .subtract, .multiply, .divide, .modulo].contains(op),
+           isArithmeticOperator,
            !sema.types.isBuiltinArithmeticOperand(lhs) || !sema.types.isBuiltinArithmeticOperand(rhs)
         {
             ctx.sema.diagnostics.error(
@@ -1292,7 +1244,7 @@ extension ExprTypeChecker {
             sema.bindings.bindExprType(id, type: sema.types.errorType)
             return sema.types.errorType
         }
-        if [.add, .subtract, .multiply, .divide, .modulo].contains(op),
+        if isArithmeticOperator,
            lhs != sema.types.errorType, rhs != sema.types.errorType,
            (lhsIsNothingOperand || rhsIsNothingOperand)
                && !(op == .add && !lhsIsNothingOperand && rhsIsNothingOperand && lhs == charType)
@@ -1376,26 +1328,10 @@ extension ExprTypeChecker {
             }
         case .multiply, .divide, .modulo:
             type = promotedArithmeticType()
-        case .equal, .notEqual, .identityEqual, .notIdentityEqual, .lessThan, .lessOrEqual, .greaterThan, .greaterOrEqual:
+        case .equal, .notEqual, .lessThan, .lessOrEqual, .greaterThan, .greaterOrEqual:
             type = boolType
-        case .logicalAnd, .logicalOr:
-            driver.emitSubtypeConstraint(
-                left: lhs, right: boolType,
-                range: ast.arena.exprRange(lhsID) ?? range,
-                solver: ConstraintSolver(), sema: sema,
-                diagnostics: ctx.sema.diagnostics,
-                diagnosticCode: "KSWIFTK-SEMA-0467",
-                failureMessage: "Condition type mismatch: expected Boolean."
-            )
-            driver.emitSubtypeConstraint(
-                left: rhs, right: boolType,
-                range: ast.arena.exprRange(rhsID) ?? range,
-                solver: ConstraintSolver(), sema: sema,
-                diagnostics: ctx.sema.diagnostics,
-                diagnosticCode: "KSWIFTK-SEMA-0467",
-                failureMessage: "Condition type mismatch: expected Boolean."
-            )
-            type = boolType
+        case .logicalAnd, .logicalOr, .identityEqual, .notIdentityEqual:
+            preconditionFailure("Logical and identity operators must return from their earlier inference branches")
         case .elvis:
             let nonNullLhs = sema.types.definitelyNonNullForm(of: lhs)
             let elvisRhs = driver.helpers.retypeBranchClassObjectValue(
@@ -1546,7 +1482,7 @@ extension ExprTypeChecker {
         case .bitwiseAnd, .bitwiseOr, .bitwiseXor, .shl, .shr, .ushr:
             preconditionFailure("Bitwise/shift binary operators must be parsed as infix member calls")
         }
-        if [.add, .subtract, .multiply, .divide, .modulo].contains(op),
+        if isArithmeticOperator,
            type == intType,
            let expectedType,
            sema.types.makeNonNullable(expectedType) == longType,

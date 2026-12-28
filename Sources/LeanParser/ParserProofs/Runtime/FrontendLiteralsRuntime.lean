@@ -440,9 +440,7 @@ def run (input : ScanInput) : ScanResult := Id.run do
   let bytes := input.bytes
   let totalBytes := bytes.size
 
-  let mut parents : Array Nat := Array.mkEmpty count
-  for i in [0:count] do
-    parents := parents.push i
+  let mut parents := Array.range count
 
   for e in [0:edgeCount] do
     let off := e * 4

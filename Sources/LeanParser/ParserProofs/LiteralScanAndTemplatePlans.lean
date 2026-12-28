@@ -1,3 +1,5 @@
+import ParserProofs.FrontendLexer
+
 set_option warningAsError true
 
 -- Each source is wrapped in `section` so a top-level `open` stays inside that source.
@@ -91,9 +93,7 @@ def numScanDecimalRun (input : ByteInput) (start : Nat) (state : NumDecimalState
   | fuel + 1 =>
     if state.cursor < input.count then
       let ch := input.byteAt state.cursor
-      if isDecimalDigit ch then
-        numScanDecimalRun input start { state with cursor := state.cursor + 1 } fuel
-      else if ch == underscore then
+      if isDecimalDigit ch || ch == underscore then
         numScanDecimalRun input start { state with cursor := state.cursor + 1 } fuel
       else if ch == 0x2E && !state.hasDot then
         if state.cursor + 1 >= input.count || !isDecimalDigit (input.byteAt (state.cursor + 1)) then
@@ -121,17 +121,12 @@ def numScanDecimalDigits (input : ByteInput) (start fuel : Nat) (cursor : Nat)
   (scanned.cursor, scanned.hasDot, diags1)
 
 /-- Consume octal digits and underscores after the unsupported `0o` prefix. -/
-def numScanOctalRun (input : ByteInput) (cursor : Nat) : Nat → Nat
-  | 0 => cursor
-  | fuel + 1 =>
-    if cursor < input.count then
-      let ch := input.byteAt cursor
-      if isOctalDigit ch || ch == underscore then
-        numScanOctalRun input (cursor + 1) fuel
-      else
-        cursor
-    else
-      cursor
+@[inline] def numScanOctalRun (input : ByteInput) (cursor fuel : Nat) : Nat :=
+  LexerTrivia.scanRun (fun index =>
+    if index < input.count then
+      let ch := input.byteAt index
+      isOctalDigit ch || ch == underscore
+    else false) cursor fuel
 
 /-- scanNumberPrefix: detect `0x`/`0X`/`0b`/`0B`/`0o`/`0O` and scan their digits.
     Returns (parsedPrefix, isHexOrBin, cursor, diags). -/
@@ -165,8 +160,7 @@ def numScanExponent (input : ByteInput) (start fuel : Nat) (cursor : Nat)
           (input.byteAt cursor1 == 0x2B || input.byteAt cursor1 == 0x2D) then
         cursor1 + 1
       else cursor1
-    let (endCursor, diags1) := numScanPrefixedDigits input isDecimalDigit start fuel cursor2 diags
-    (endCursor, diags1)
+    numScanPrefixedDigits input isDecimalDigit start fuel cursor2 diags
   else
     (cursor, diags)
 

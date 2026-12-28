@@ -27,6 +27,8 @@ struct AtomicPrimitiveArraySizeSourceTests {
         fun longs(value: AtomicLongArray): Int = value.size
         fun refs(value: AtomicArray<String?>): Int = value.size
         fun javaRefs(value: AtomicReferenceArray<String>): Int = value.size
+        fun makeInts(): AtomicIntArray = AtomicIntArray(2) { it }
+        fun makeLongs(): AtomicLongArray = AtomicLongArray(2) { 1L }
         """
         // Object mode includes bundled getter bodies even though this test
         // stops at KIR; the user-only KIR dump intentionally omits them.
@@ -45,6 +47,46 @@ struct AtomicPrimitiveArraySizeSourceTests {
 
         let sema = try #require(ctx.sema)
         let symbols = sema.symbols
+        let ast = try #require(ctx.ast)
+        for (ownerName, valueType, fallbackKind) in [
+            ("AtomicIntArray", sema.types.intType, StdlibSpecialCallKind.atomicIntArrayFactory),
+            ("AtomicLongArray", sema.types.longType, StdlibSpecialCallKind.atomicLongArrayFactory),
+        ] {
+            let name = ctx.interner.intern(ownerName)
+            let call = try #require(firstExprID(in: ast) { id, expr in
+                guard isUserSourceExpr(id, in: ctx),
+                      case let .call(callee, _, args, _) = expr,
+                      args.count == 2,
+                      case let .nameRef(calleeName, _) = ast.arena.expr(callee)
+                else { return false }
+                return calleeName == name
+            })
+            let owner = try #require(symbols.lookupNominal(fqName: ["kotlin", "concurrent", "atomics", ownerName].map(ctx.interner.intern)))
+            let result = try #require(sema.bindings.exprType(for: call))
+            #expect(result == sema.types.make(.classType(ClassType(
+                classSymbol: owner, args: [], nullability: .nonNull
+            ))))
+            guard case let .call(_, _, args, _) = ast.arena.expr(call) else {
+                Issue.record("Expected numeric atomic array factory call")
+                return
+            }
+            #expect(sema.bindings.exprType(for: args[0].expr) == sema.types.intType)
+            let initializer = try #require(sema.bindings.exprType(for: args[1].expr))
+            if case let .functionType(function) = sema.types.kind(of: initializer) {
+                #expect(function.params == [sema.types.intType])
+                #expect(function.returnType == valueType)
+            } else {
+                Issue.record("Expected numeric atomic initializer function")
+            }
+            if mode == .none {
+                #expect(sema.bindings.stdlibSpecialCallKind(for: call) == fallbackKind)
+            } else {
+                #expect(sema.bindings.stdlibSpecialCallKind(for: call) == nil)
+                let chosen = try #require(sema.bindings.callBinding(for: call)?.chosenCallee)
+                #expect(symbols.isSourceBackedSymbol(chosen))
+            }
+        }
+
         for (package, owner, readerName, rawLink) in [
             (["kotlin", "concurrent", "atomics"], "AtomicIntArray", "ints", "kk_atomic_int_array_size"),
             (["kotlin", "concurrent", "atomics"], "AtomicLongArray", "longs", "kk_atomic_long_array_size"),

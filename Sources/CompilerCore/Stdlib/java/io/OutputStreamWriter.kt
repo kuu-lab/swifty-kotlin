@@ -25,16 +25,12 @@ public open class OutputStreamWriter : Writer {
     public fun write(value: CharArray): Unit = write(String(value))
 
     public fun write(value: CharArray, offset: Int, length: Int): Unit {
-        if (offset < 0 || length < 0 || offset > value.size - length) {
-            throw IndexOutOfBoundsException()
-        }
+        checkReaderWriterRange(offset, length, value)
         write(String(value, offset, length))
     }
 
     public fun write(value: String, offset: Int, length: Int): Unit {
-        if (offset < 0 || length < 0 || offset > value.length - length) {
-            throw IndexOutOfBoundsException()
-        }
+        checkReaderWriterRange(offset, length, value)
         write(value.substring(offset, offset + length))
     }
 

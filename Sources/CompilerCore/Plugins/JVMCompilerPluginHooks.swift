@@ -1,0 +1,97 @@
+import Foundation
+
+/// Classfile-level facts a JVM plugin can require before its framework hooks
+/// are enabled. A future classpath adapter supplies the lookup implementation;
+/// no registry, classpath or backend model is exposed to the declaration.
+enum JVMClasspathCapabilityProbe: Equatable, Sendable {
+    case classFile(name: String, requiresKotlinMetadata: Bool)
+    case method(owner: String, name: String, descriptor: String, isStatic: Bool?)
+}
+
+/// Each capability requires every declared probe, in source order. An empty
+/// probe list does not activate a capability accidentally.
+struct JVMClasspathCapability: Equatable, Sendable {
+    let id: String
+    let requiredProbes: [JVMClasspathCapabilityProbe]
+
+    func isAvailable(using matches: (JVMClasspathCapabilityProbe) -> Bool) -> Bool {
+        !requiredProbes.isEmpty && requiredProbes.allSatisfy(matches)
+    }
+}
+
+/// A stateless, ordered classpath exclusion. A method probe must match the
+/// original descriptor and any explicit owner/static/metadata requirements.
+struct JVMClasspathExposureRule: Equatable, Sendable {
+    let methodProbe: JVMClasspathCapabilityProbe
+    let requiresKotlinMetadata: Bool
+}
+
+/// One exact child/parent/signature rewrite. Binary names are retained until
+/// the classpath renderer formats the existing Kotlin constructor reference.
+struct JVMClasspathSuperclassRewriteRule: Equatable, Sendable {
+    let parent: String
+    let child: String
+    let requiredSignatureFragment: String
+    let typeArguments: [String]
+}
+
+/// A plugin-owned synthetic source slot. The state value is always a FileID,
+/// local to one JVMClasspathIndex and never shared across compilations.
+struct JVMPluginFileStateKey: Hashable, Sendable {
+    let pluginID: String
+    let declaration: String
+}
+
+/// The existing classpath view and source manager, not the full CompilationContext
+/// or dynamic registry. Register exactly the emitted source's file identity.
+struct JVMPluginSyntheticDeclarationContext {
+    let classpath: JVMClasspathIndex
+    let sourceManager: SourceManager
+
+    func register(_ source: String, path: String, key: JVMPluginFileStateKey) {
+        let file = sourceManager.addFile(path: path, contents: Data(source.utf8), origin: .residualStdlib)
+        classpath.setPluginFile(file, for: key)
+    }
+}
+
+/// An already-bound source call and the active builder that owns its emission.
+/// This is synchronous and does not expose the dynamic plugin registry.
+struct JVMPluginCallLoweringContext {
+    let builder: JVMFunctionBuilder
+    let binding: CallBinding
+    let arguments: [CallArgument]
+    let expression: ExprID
+}
+
+/// Only the migrated framework classpath and lowering hooks are dispatched here. Keep this
+/// independent of the dynamic plugin registry until classpath hook lifecycle
+/// integration can preserve its existing authorization and per-context state.
+enum JVMFrameworkClasspathExposureRules {
+    private static let plugins: [any CompilerPlugin] = [GlancePlugin(), WorkManagerPlugin()]
+
+    static let ordered: [JVMClasspathExposureRule] = plugins.flatMap { $0.jvmClasspathExposureRules }
+
+    static let superclassRewrites: [JVMClasspathSuperclassRewriteRule] =
+        plugins.flatMap { $0.jvmClasspathSuperclassRewriteRules }
+
+    static func injectSyntheticDeclarations(_ context: JVMPluginSyntheticDeclarationContext) {
+        for plugin in plugins {
+            plugin.injectSyntheticJVMDeclarations(context)
+        }
+    }
+
+    static func lowerCall(_ context: JVMPluginCallLoweringContext) throws -> JVMIntrinsicResult? {
+        try firstLoweredCall { try $0.lowerJVMCall(context) }
+    }
+
+    /// Preserve the same ordered first-handled result, including a handled
+    /// call whose value is nil. An error stops dispatch immediately.
+    static func firstLoweredCall(
+        _ attempt: (any CompilerPlugin) throws -> JVMIntrinsicResult?
+    ) rethrows -> JVMIntrinsicResult? {
+        for plugin in plugins {
+            if let result = try attempt(plugin) { return result }
+        }
+        return nil
+    }
+}

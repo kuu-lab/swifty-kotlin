@@ -160,70 +160,19 @@ extension CallLowerer {
             break
         }
 
-        if let enumValue = lowerEnumValueOfCallExpr(
-            exprID,
-            args: args,
-            ast: ast,
-            sema: sema,
-            arena: arena,
-            interner: interner,
-            propertyConstantInitializers: propertyConstantInitializers,
-            instructions: &instructions
+        if let specialResult = lowerStdlibSpecialCallSuffix(
+            exprID, args: args, ast: ast, sema: sema, arena: arena, interner: interner,
+            propertyConstantInitializers: propertyConstantInitializers, instructions: &instructions
         ) {
-            return enumValue
-        }
-
-        if let typeOfResult = lowerTypeOfCallExpr(
-            exprID,
-            sema: sema,
-            arena: arena,
-            interner: interner,
-            instructions: &instructions
-        ) {
-            return typeOfResult
-        }
-
-        // The source-backed overloads exist only for Sema overload resolution —
-        // CallLowerer never emits them as real symbols — so falling through to
-        // lowerResolvedCallBody leaves an undefined `minOf`/`maxOf` reference at
-        // link time.
-        if let comparisonResult = lowerComparisonSpecialCallExpr(
-            exprID,
-            args: args,
-            ast: ast,
-            sema: sema,
-            arena: arena,
-            interner: interner,
-            propertyConstantInitializers: propertyConstantInitializers,
-            instructions: &instructions
-        ) {
-            return comparisonResult
+            return specialResult
         }
 
         let chosen = callBinding.chosenCallee
-        let loweredArgIDs = args.enumerated().map { argumentIndex, argument in
-            let previousAllowance = driver.ctx.pendingLambdaNonLocalReturnAllowance
-            driver.ctx.pendingLambdaNonLocalReturnAllowance = allowsNonLocalReturn(
-                argumentExpr: argument.expr,
-                argumentIndex: argumentIndex,
-                ast: ast,
-                sema: sema,
-                callBinding: callBinding,
-                chosen: chosen
-            )
-            defer {
-                driver.ctx.pendingLambdaNonLocalReturnAllowance = previousAllowance
-            }
-            return driver.lowerExpr(
-                argument.expr,
-                ast: ast,
-                sema: sema,
-                arena: arena,
-                interner: interner,
-                propertyConstantInitializers: propertyConstantInitializers,
-                instructions: &instructions
-            )
-        }
+        let loweredArgIDs = lowerResolvedArgumentOperands(
+            args, callBinding: callBinding, chosen: chosen, freezesMutableOperands: false,
+            ast: ast, sema: sema, arena: arena, interner: interner,
+            propertyConstantInitializers: propertyConstantInitializers, instructions: &instructions
+        )
 
         return lowerResolvedCallBody(
             exprID,

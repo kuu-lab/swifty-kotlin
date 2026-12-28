@@ -196,20 +196,23 @@ def readString (bytes : List UInt8) (pos : Nat) : Option (String × Nat) := do
     some (text, afterLength + count)
   else none
 
-def parseInput (bytes : List UInt8) : Option (String × String × String) := do
-  let (schema, afterSchema) ← readU64 bytes 0
+private def parseBytes (bytes : ByteArray) : Option (String × String × String) := do
+  let (schema, afterSchema) ← DescriptionTransport.readU64 bytes 0
   if schema != 1 then none
-  let (owner, afterOwner) ← readString bytes afterSchema
-  let (name, afterName) ← readString bytes afterOwner
-  let (descriptor, finish) ← readString bytes afterName
-  if finish == bytes.length then some (owner, name, descriptor) else none
+  let (owner, afterOwner) ← DescriptionTransport.readString bytes afterSchema
+  let (name, afterName) ← DescriptionTransport.readString bytes afterOwner
+  let (descriptor, finish) ← DescriptionTransport.readString bytes afterName
+  if finish == bytes.size then some (owner, name, descriptor) else none
+
+def parseInput (bytes : List UInt8) : Option (String × String × String) :=
+  parseBytes bytes.toByteArray
 
 def versionTag : Version → UInt64 :=
   ParserProofs.Runtime.HiltViewModelClasspath.versionTag
 
 -- @describe word ParserProofs.Runtime.HiltViewModelMethodIdentity.run
 def run (input : ScanInput) : ScanResult :=
-  match parseInput input.bytes.toList with
+  match parseBytes input.bytes with
   | none => ⟨0, 0⟩
   | some (owner, name, descriptor) => ⟨1, versionTag (classifyReified owner name descriptor)⟩
 

@@ -58,12 +58,12 @@ struct NativeSourceLocationPlannerTests {
             path: "/tmp/NativeLocationPrimary.kt",
             contents: Data("first\nsecond\n".utf8)
         )
-        let functionContents = "first\nsecond\nfun mismatch()\n"
+        let functionContents = "first\nsecond\n  fun mismatch()\n"
         let functionFile = sourceManager.addFile(
             path: "/tmp/NativeLocationFunction.kt",
             contents: Data(functionContents.utf8)
         )
-        let functionOffset = "first\nsecond\n".utf8.count
+        let functionOffset = "first\nsecond\n  ".utf8.count
         let functionRange = sourceRange(file: functionFile, offset: functionOffset, length: 15)
         let instructionRange = sourceRange(file: functionFile, offset: 0)
 
@@ -121,7 +121,7 @@ struct NativeSourceLocationPlannerTests {
         let ir = try String(contentsOfFile: irPath, encoding: .utf8)
         #expect(ir.contains("DIFile(filename: \"NativeLocationPrimary.kt\""))
         #expect(ir.contains("DIFile(filename: \"NativeLocationFunction.kt\""))
-        #expect(ir.contains("!DILocation(line: 3,"))
+        #expect(ir.contains("!DILocation(line: 3, column: 3,"))
         let localVariable = try #require(
             ir.split(separator: "\n").map(String.init).first { $0.contains("!DILocalVariable(") }
         )

@@ -137,15 +137,22 @@ struct LLVMEntryPointObjectEmitter {
             .appendingPathComponent("entry.o", isDirectory: false)
     }
 
-    private func emitObject(entrySymbol: String, objectURL: URL) throws {
-        guard let context = bindings.createContext() else {
-            throw LLVMEntryPointObjectEmitterError.invalidIR("LLVMContextCreate returned null")
+    @discardableResult
+    private func require(_ value: OpaquePointer?, _ reason: @autoclosure () -> String) throws -> OpaquePointer {
+        guard let value else {
+            throw LLVMEntryPointObjectEmitterError.invalidIR(reason())
         }
+        return value
+    }
+
+    private func emitObject(entrySymbol: String, objectURL: URL) throws {
+        let context = try require(bindings.createContext(), "LLVMContextCreate returned null")
         defer { bindings.disposeContext(context) }
 
-        guard let module = bindings.createModule(name: "kswiftk_entry_wrapper", context: context) else {
-            throw LLVMEntryPointObjectEmitterError.invalidIR("LLVMModuleCreateWithNameInContext returned null")
-        }
+        let module = try require(
+            bindings.createModule(name: "kswiftk_entry_wrapper", context: context),
+            "LLVMModuleCreateWithNameInContext returned null"
+        )
         defer { bindings.disposeModule(module) }
 
         let triple = CodegenRuntimeSupport.targetTripleString(target)
@@ -168,9 +175,7 @@ struct LLVMEntryPointObjectEmitter {
         let functionTypes = try makeFunctionTypes(primitiveTypes)
         let functions = try declareFunctions(module: module, entrySymbol: entrySymbol, functionTypes: functionTypes)
 
-        guard let builder = bindings.createBuilder(context: context) else {
-            throw LLVMEntryPointObjectEmitterError.invalidIR("LLVMCreateBuilderInContext returned null")
-        }
+        let builder = try require(bindings.createBuilder(context: context), "LLVMCreateBuilderInContext returned null")
         defer { bindings.disposeBuilder(builder) }
 
         try emitMainWrapper(
@@ -189,24 +194,12 @@ struct LLVMEntryPointObjectEmitter {
     }
 
     private func makePrimitiveTypes(context: LLVMCAPIBindings.LLVMContextRef) throws -> LLVMEntryPointPrimitiveTypes {
-        guard let int64Type = bindings.int64Type(context: context) else {
-            throw LLVMEntryPointObjectEmitterError.invalidIR("LLVMInt64TypeInContext returned null")
-        }
-        guard let int32Type = bindings.int32Type(context: context) else {
-            throw LLVMEntryPointObjectEmitterError.invalidIR("LLVMInt32TypeInContext returned null")
-        }
-        guard let int8Type = bindings.int8Type(context: context) else {
-            throw LLVMEntryPointObjectEmitterError.invalidIR("LLVMInt8TypeInContext returned null")
-        }
-        guard let thrownPointerType = bindings.pointerType(int64Type) else {
-            throw LLVMEntryPointObjectEmitterError.invalidIR("LLVMPointerType returned null for thrown channel")
-        }
-        guard let cStringPointerType = bindings.pointerType(int8Type) else {
-            throw LLVMEntryPointObjectEmitterError.invalidIR("LLVMPointerType returned null for panic message")
-        }
-        guard let argvPointerType = bindings.pointerType(cStringPointerType) else {
-            throw LLVMEntryPointObjectEmitterError.invalidIR("LLVMPointerType returned null for argv")
-        }
+        let int64Type = try require(bindings.int64Type(context: context), "LLVMInt64TypeInContext returned null")
+        let int32Type = try require(bindings.int32Type(context: context), "LLVMInt32TypeInContext returned null")
+        let int8Type = try require(bindings.int8Type(context: context), "LLVMInt8TypeInContext returned null")
+        let thrownPointerType = try require(bindings.pointerType(int64Type), "LLVMPointerType returned null for thrown channel")
+        let cStringPointerType = try require(bindings.pointerType(int8Type), "LLVMPointerType returned null for panic message")
+        let argvPointerType = try require(bindings.pointerType(cStringPointerType), "LLVMPointerType returned null for argv")
         return LLVMEntryPointPrimitiveTypes(
             int64Type: int64Type,
             int32Type: int32Type,
@@ -217,14 +210,12 @@ struct LLVMEntryPointObjectEmitter {
     }
 
     private func makeFunctionTypes(_ primitiveTypes: LLVMEntryPointPrimitiveTypes) throws -> LLVMEntryPointFunctionTypes {
-        guard let entryType = bindings.functionType(
+        let entryType = try require(bindings.functionType(
             returnType: primitiveTypes.int64Type,
             parameters: (takesArguments ? [primitiveTypes.int64Type] : []) + [primitiveTypes.thrownPointerType],
             isVarArg: false
-        ) else {
-            throw LLVMEntryPointObjectEmitterError.invalidIR("failed to create entry function type")
-        }
-        guard let writeType = bindings.functionType(
+        ), "failed to create entry function type")
+        let writeType = try require(bindings.functionType(
             returnType: primitiveTypes.int64Type,
             parameters: [
                 primitiveTypes.int64Type,
@@ -232,42 +223,30 @@ struct LLVMEntryPointObjectEmitter {
                 primitiveTypes.int64Type,
             ],
             isVarArg: false
-        ) else {
-            throw LLVMEntryPointObjectEmitterError.invalidIR("failed to create stderr write function type")
-        }
-        guard let mainType = bindings.functionType(
+        ), "failed to create stderr write function type")
+        let mainType = try require(bindings.functionType(
             returnType: primitiveTypes.int32Type,
             parameters: [primitiveTypes.int32Type, primitiveTypes.argvPointerType],
             isVarArg: false
-        ) else {
-            throw LLVMEntryPointObjectEmitterError.invalidIR("failed to create main wrapper type")
-        }
-        guard let argumentsType = bindings.functionType(
+        ), "failed to create main wrapper type")
+        let argumentsType = try require(bindings.functionType(
             returnType: primitiveTypes.int64Type,
             parameters: [primitiveTypes.int32Type, primitiveTypes.argvPointerType],
             isVarArg: false
-        ) else {
-            throw LLVMEntryPointObjectEmitterError.invalidIR("failed to create process arguments function type")
-        }
-        guard let waitThreadsType = bindings.functionType(
+        ), "failed to create process arguments function type")
+        let waitThreadsType = try require(bindings.functionType(
             returnType: primitiveTypes.int64Type, parameters: [], isVarArg: false
-        ) else {
-            throw LLVMEntryPointObjectEmitterError.invalidIR("failed to create thread wait function type")
-        }
-        guard let assertionsSetType = bindings.functionType(
+        ), "failed to create thread wait function type")
+        let assertionsSetType = try require(bindings.functionType(
             returnType: primitiveTypes.int64Type,
             parameters: [primitiveTypes.int64Type],
             isVarArg: false
-        ) else {
-            throw LLVMEntryPointObjectEmitterError.invalidIR("failed to create assertions setter function type")
-        }
-        guard let reportUncaughtType = bindings.functionType(
+        ), "failed to create assertions setter function type")
+        let reportUncaughtType = try require(bindings.functionType(
             returnType: primitiveTypes.int64Type,
             parameters: [primitiveTypes.int64Type],
             isVarArg: false
-        ) else {
-            throw LLVMEntryPointObjectEmitterError.invalidIR("failed to create uncaught exception report function type")
-        }
+        ), "failed to create uncaught exception report function type")
         return LLVMEntryPointFunctionTypes(
             entryType: entryType, writeType: writeType, mainType: mainType,
             argumentsType: argumentsType, waitThreadsType: waitThreadsType,
@@ -280,49 +259,42 @@ struct LLVMEntryPointObjectEmitter {
         entrySymbol: String,
         functionTypes: LLVMEntryPointFunctionTypes
     ) throws -> LLVMEntryPointFunctions {
-        guard let entryFunction = bindings.getNamedFunction(module: module, name: entrySymbol)
-            ?? bindings.addFunction(module: module, name: entrySymbol, functionType: functionTypes.entryType)
-        else {
-            throw LLVMEntryPointObjectEmitterError.invalidIR("failed to declare entry function '\(entrySymbol)'")
-        }
-        guard let writeFunction = bindings.getNamedFunction(module: module, name: "write")
-            ?? bindings.addFunction(module: module, name: "write", functionType: functionTypes.writeType)
-        else {
-            throw LLVMEntryPointObjectEmitterError.invalidIR("failed to declare stderr write function")
-        }
-        guard let mainFunction = bindings.addFunction(module: module, name: "main", functionType: functionTypes.mainType) else {
-            throw LLVMEntryPointObjectEmitterError.invalidIR("failed to declare main wrapper function")
-        }
-        guard let argumentsFunction = bindings.addFunction(
+        let entryFunction = try require(
+            bindings.getNamedFunction(module: module, name: entrySymbol)
+                ?? bindings.addFunction(module: module, name: entrySymbol, functionType: functionTypes.entryType),
+            "failed to declare entry function '\(entrySymbol)'"
+        )
+        let writeFunction = try require(
+            bindings.getNamedFunction(module: module, name: "write")
+                ?? bindings.addFunction(module: module, name: "write", functionType: functionTypes.writeType),
+            "failed to declare stderr write function"
+        )
+        let mainFunction = try require(
+            bindings.addFunction(module: module, name: "main", functionType: functionTypes.mainType),
+            "failed to declare main wrapper function"
+        )
+        let argumentsFunction = try require(bindings.addFunction(
             module: module, name: "__kk_process_args_from_argv", functionType: functionTypes.argumentsType
-        ) else {
-            throw LLVMEntryPointObjectEmitterError.invalidIR("failed to declare process arguments function")
-        }
-        guard let waitThreadsFunction = bindings.addFunction(
+        ), "failed to declare process arguments function")
+        let waitThreadsFunction = try require(bindings.addFunction(
             module: module, name: "__kk_thread_wait_non_daemon", functionType: functionTypes.waitThreadsType
-        ) else {
-            throw LLVMEntryPointObjectEmitterError.invalidIR("failed to declare thread wait function")
-        }
+        ), "failed to declare thread wait function")
         let assertionsSetFunction: LLVMCAPIBindings.LLVMValueRef?
         if assertionsMode.forcedState != nil {
-            guard let setter = bindings.addFunction(
+            let setter = try require(bindings.addFunction(
                 module: module,
                 name: "kk_assertions_set_enabled",
                 functionType: functionTypes.assertionsSetType
-            ) else {
-                throw LLVMEntryPointObjectEmitterError.invalidIR("failed to declare assertions setter function")
-            }
+            ), "failed to declare assertions setter function")
             assertionsSetFunction = setter
         } else {
             assertionsSetFunction = nil
         }
-        guard let reportUncaughtFunction = bindings.addFunction(
+        let reportUncaughtFunction = try require(bindings.addFunction(
             module: module,
             name: "__kk_thread_report_uncaught",
             functionType: functionTypes.reportUncaughtType
-        ) else {
-            throw LLVMEntryPointObjectEmitterError.invalidIR("failed to declare uncaught exception report function")
-        }
+        ), "failed to declare uncaught exception report function")
         return LLVMEntryPointFunctions(
             entryFunction: entryFunction,
             writeFunction: writeFunction,
@@ -403,9 +375,7 @@ struct LLVMEntryPointObjectEmitter {
         else {
             throw LLVMEntryPointObjectEmitterError.invalidIR("failed to create entry wrapper constants")
         }
-        guard bindings.buildStore(builder, value: zero, pointer: thrownSlot) != nil else {
-            throw LLVMEntryPointObjectEmitterError.invalidIR("failed to initialize thrown channel")
-        }
+        try require(bindings.buildStore(builder, value: zero, pointer: thrownSlot), "failed to initialize thrown channel")
         return LLVMEntryPointConstants(
             thrownSlot: thrownSlot,
             zero: zero,
@@ -425,21 +395,17 @@ struct LLVMEntryPointObjectEmitter {
         guard let forcedState = assertionsMode.forcedState,
               let setter = functions.assertionsSetFunction
         else { return }
-        guard let enabled = bindings.constInt(
+        let enabled = try require(bindings.constInt(
             primitiveTypes.int64Type,
             value: forcedState ? 1 : 0
-        ) else {
-            throw LLVMEntryPointObjectEmitterError.invalidIR("failed to create assertions override constant")
-        }
-        guard bindings.buildCall(
+        ), "failed to create assertions override constant")
+        try require(bindings.buildCall(
             builder,
             functionType: functionTypes.assertionsSetType,
             callee: setter,
             arguments: [enabled],
             name: "assertions.override"
-        ) != nil else {
-            throw LLVMEntryPointObjectEmitterError.invalidIR("failed to emit assertions override call")
-        }
+        ), "failed to emit assertions override call")
     }
 
     private func emitEntryDispatch(
@@ -450,36 +416,30 @@ struct LLVMEntryPointObjectEmitter {
         functions: LLVMEntryPointFunctions,
         constants: LLVMEntryPointConstants
     ) throws {
-        _ = try emitEntryResult(
+        try emitEntryResult(
             builder: builder,
             functionTypes: functionTypes,
             functions: functions,
             constants: constants
         )
-        guard let thrownValue = bindings.buildLoad(
+        let thrownValue = try require(bindings.buildLoad(
             builder,
             type: primitiveTypes.int64Type,
             pointer: constants.thrownSlot,
             name: "thrown.value"
-        ) else {
-            throw LLVMEntryPointObjectEmitterError.invalidIR("failed to load thrown channel")
-        }
-        guard let hasThrown = bindings.buildICmpNotEqual(
+        ), "failed to load thrown channel")
+        let hasThrown = try require(bindings.buildICmpNotEqual(
             builder,
             lhs: thrownValue,
             rhs: constants.zero,
             name: "has.thrown"
-        ) else {
-            throw LLVMEntryPointObjectEmitterError.invalidIR("failed to compare thrown channel")
-        }
-        guard bindings.buildCondBr(
+        ), "failed to compare thrown channel")
+        try require(bindings.buildCondBr(
             builder,
             condition: hasThrown,
             thenBlock: blocks.failureBlock,
             elseBlock: blocks.successBlock
-        ) != nil else {
-            throw LLVMEntryPointObjectEmitterError.invalidIR("failed to emit entry wrapper branch")
-        }
+        ), "failed to emit entry wrapper branch")
     }
 
     private func emitEntryResult(
@@ -487,7 +447,7 @@ struct LLVMEntryPointObjectEmitter {
         functionTypes: LLVMEntryPointFunctionTypes,
         functions: LLVMEntryPointFunctions,
         constants: LLVMEntryPointConstants
-    ) throws -> LLVMCAPIBindings.LLVMValueRef {
+    ) throws {
         var arguments: [LLVMCAPIBindings.LLVMValueRef?] = []
         if takesArguments {
             guard let argc = bindings.getParam(function: functions.mainFunction, index: 0),
@@ -505,16 +465,13 @@ struct LLVMEntryPointObjectEmitter {
             arguments.append(args)
         }
         arguments.append(constants.thrownSlot)
-        guard let entryResult = bindings.buildCall(
+        try require(bindings.buildCall(
             builder,
             functionType: functionTypes.entryType,
             callee: functions.entryFunction,
             arguments: arguments,
             name: "entry.result"
-        ) else {
-            throw LLVMEntryPointObjectEmitterError.invalidIR("failed to emit entry function call")
-        }
-        return entryResult
+        ), "failed to emit entry function call")
     }
 
     private func emitThreadWait(
@@ -522,12 +479,10 @@ struct LLVMEntryPointObjectEmitter {
         functionTypes: LLVMEntryPointFunctionTypes,
         functions: LLVMEntryPointFunctions
     ) throws {
-        guard bindings.buildCall(
+        try require(bindings.buildCall(
             builder, functionType: functionTypes.waitThreadsType,
             callee: functions.waitThreadsFunction, arguments: [], name: "wait.threads"
-        ) != nil else {
-            throw LLVMEntryPointObjectEmitterError.invalidIR("failed to emit thread wait")
-        }
+        ), "failed to emit thread wait")
     }
 
     private func emitFailurePath(
@@ -537,43 +492,33 @@ struct LLVMEntryPointObjectEmitter {
         functions: LLVMEntryPointFunctions,
         constants: LLVMEntryPointConstants
     ) throws {
-        guard let thrownValue = bindings.buildLoad(
+        let thrownValue = try require(bindings.buildLoad(
             builder,
             type: primitiveTypes.int64Type,
             pointer: constants.thrownSlot,
             name: "thrown.report"
-        ) else {
-            throw LLVMEntryPointObjectEmitterError.invalidIR("failed to load thrown value for uncaught report")
-        }
-        guard bindings.buildCall(
+        ), "failed to load thrown value for uncaught report")
+        try require(bindings.buildCall(
             builder,
             functionType: functionTypes.reportUncaughtType,
             callee: functions.reportUncaughtFunction,
             arguments: [thrownValue],
             name: "uncaught.report"
-        ) != nil else {
-            throw LLVMEntryPointObjectEmitterError.invalidIR("failed to emit uncaught exception report")
-        }
-        guard let panicMessage = bindings.buildGlobalStringPtr(
+        ), "failed to emit uncaught exception report")
+        let panicMessage = try require(bindings.buildGlobalStringPtr(
             builder,
             value: panicMessageText,
             name: "panic.message"
-        ) else {
-            throw LLVMEntryPointObjectEmitterError.invalidIR("failed to create panic message literal")
-        }
-        guard bindings.buildCall(
+        ), "failed to create panic message literal")
+        try require(bindings.buildCall(
             builder,
             functionType: functionTypes.writeType,
             callee: functions.writeFunction,
             arguments: [constants.stderrFD, panicMessage, constants.panicMessageLength],
             name: "stderr.write"
-        ) != nil else {
-            throw LLVMEntryPointObjectEmitterError.invalidIR("failed to emit stderr write")
-        }
+        ), "failed to emit stderr write")
         try emitThreadWait(builder: builder, functionTypes: functionTypes, functions: functions)
-        guard bindings.buildRet(builder, value: constants.one32) != nil else {
-            throw LLVMEntryPointObjectEmitterError.invalidIR("failed to emit failure return")
-        }
+        try require(bindings.buildRet(builder, value: constants.one32), "failed to emit failure return")
     }
 
     /// Kotlin never uses the value of `main` as the process status: a valid
@@ -592,8 +537,6 @@ struct LLVMEntryPointObjectEmitter {
         builder: LLVMCAPIBindings.LLVMBuilderRef,
         constants: LLVMEntryPointConstants
     ) throws {
-        guard bindings.buildRet(builder, value: constants.zero32) != nil else {
-            throw LLVMEntryPointObjectEmitterError.invalidIR("failed to emit success return")
-        }
+        try require(bindings.buildRet(builder, value: constants.zero32), "failed to emit success return")
     }
 }

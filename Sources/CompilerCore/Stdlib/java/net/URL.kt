@@ -238,10 +238,8 @@ private fun urlResolve(base: String, spec: String): String {
         return baseParsed.protocol + ":" + specNoRef + specRef
     }
 
-    val (basePath, baseQuery) = run {
-        val q = baseParsed.query
-        Pair(baseParsed.path, q)
-    }
+    val baseQuery = baseParsed.query
+    val basePath = baseParsed.path
     val baseFilePrefix = buildString {
         append(baseParsed.protocol)
         append(':')
@@ -251,33 +249,21 @@ private fun urlResolve(base: String, spec: String): String {
         }
     }
 
-    var newPath: String
-    var newQuery: String? = null
-    if (specNoRef.startsWith("/")) {
-        val qIdx = specNoRef.indexOf('?')
-        if (qIdx >= 0) {
-            newPath = specNoRef.substring(0, qIdx)
-            newQuery = specNoRef.substring(qIdx + 1)
-        } else {
-            newPath = specNoRef
-        }
-    } else if (specNoRef.isEmpty()) {
-        newPath = basePath
-        newQuery = baseQuery
-    } else {
-        val qIdx = specNoRef.indexOf('?')
-        var relPath = specNoRef
-        if (qIdx >= 0) {
-            relPath = specNoRef.substring(0, qIdx)
-            newQuery = specNoRef.substring(qIdx + 1)
-        }
-        if (relPath.isEmpty()) {
-            newPath = basePath
-        } else {
+    val qIdx = specNoRef.indexOf('?')
+    val specPath = if (qIdx >= 0) specNoRef.substring(0, qIdx) else specNoRef
+    val newPath = when {
+        specPath.isEmpty() -> basePath
+        specPath.startsWith("/") -> specPath
+        else -> {
             val slash = basePath.lastIndexOf('/')
             val dir = if (slash < 0) "" else basePath.substring(0, slash + 1)
-            newPath = urlNormalizePath(dir + relPath)
+            urlNormalizePath(dir + specPath)
         }
+    }
+    val newQuery = when {
+        specNoRef.isEmpty() -> baseQuery
+        qIdx >= 0 -> specNoRef.substring(qIdx + 1)
+        else -> null
     }
 
     val result = StringBuilder()

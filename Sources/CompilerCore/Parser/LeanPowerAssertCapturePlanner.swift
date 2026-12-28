@@ -22,34 +22,14 @@ enum LeanPowerAssertCapturePlanner {
             case logicalOr = 2
         }
 
-        var kind: Kind
+        var kind: Kind = .other
         var exprID: Int32
-        var start: Int
-        var finish: Int
-        var firstChild: Int?
-        var secondChild: Int?
-        var binaryOperator: BinaryCaptureOperator
-        var hasRange: Bool
-
-        init(
-            kind: Kind = .other,
-            exprID: Int32,
-            start: Int = 0,
-            finish: Int = 0,
-            firstChild: Int? = nil,
-            secondChild: Int? = nil,
-            binaryOperator: BinaryCaptureOperator = .ordinary,
-            hasRange: Bool = false
-        ) {
-            self.kind = kind
-            self.exprID = exprID
-            self.start = start
-            self.finish = finish
-            self.firstChild = firstChild
-            self.secondChild = secondChild
-            self.binaryOperator = binaryOperator
-            self.hasRange = hasRange
-        }
+        var start: Int = 0
+        var finish: Int = 0
+        var firstChild: Int? = nil
+        var secondChild: Int? = nil
+        var binaryOperator: BinaryCaptureOperator = .ordinary
+        var hasRange: Bool = false
     }
 
     private static let nodeWidth = 8
@@ -84,14 +64,12 @@ enum LeanPowerAssertCapturePlanner {
                 case .logicalOr:
                     node.binaryOperator = .logicalOr
                 default:
-                    node.binaryOperator = .ordinary
+                    break
                 }
-                nodes[index] = node
                 node.firstChild = appendNode(lhs)
                 node.secondChild = appendNode(rhs)
             case let .unaryExpr(_, operand, _):
                 node.kind = .unary
-                nodes[index] = node
                 node.firstChild = appendNode(operand)
             case .nameRef:
                 node.kind = .nameRef
@@ -99,10 +77,9 @@ enum LeanPowerAssertCapturePlanner {
                 node.kind = .call
             case let .memberCall(receiver, _, _, _, _):
                 node.kind = .memberCall
-                nodes[index] = node
                 node.firstChild = appendNode(receiver)
             default:
-                node.kind = .other
+                break
             }
 
             nodes[index] = node

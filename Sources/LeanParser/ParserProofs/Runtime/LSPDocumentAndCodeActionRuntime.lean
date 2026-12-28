@@ -1,4 +1,6 @@
+import Init.Data.SInt.Basic
 import ParserProofs.LSPProtocolPlans
+import ParserProofs.Runtime.DescriptionTransport
 
 set_option warningAsError true
 
@@ -20,16 +22,7 @@ def run (input : Input) : Result := Id.run do
   let some text := String.fromUTF8? input.bytes
     | return ⟨false, 0, #[]⟩
   let bytes := (ParserProofs.DiagnosticJSON.quote text).toUTF8
-  let mut words := #[]
-  let mut word : UInt64 := 0
-  for i in [:bytes.size] do
-    word := word ||| (bytes[i]!.toUInt64 <<< UInt64.ofNat (8 * (i % 8)))
-    if i % 8 == 7 then
-      words := words.push word
-      word := 0
-  if bytes.size % 8 != 0 then
-    words := words.push word
-  return ⟨true, bytes.size.toUInt64, words⟩
+  return ⟨true, bytes.size.toUInt64, DescriptionTransport.appendPacked #[] bytes⟩
 
 end ParserProofs.Runtime.DiagnosticJSONQuote
 
@@ -107,9 +100,7 @@ private def actionCode : FrameAction → Nat
 /-- Interpret the UInt64 bits as a two's-complement signed value so negative
 Swift-side sentinel limits round-trip through the generated word ABI. -/
 private def signedOfBits (u : UInt64) : Int :=
-  let n := u.toNat
-  if n ≥ 9223372036854775808 then Int.ofNat (n - 9223372036854775808) - 9223372036854775808
-  else Int.ofNat n
+  u.toInt64.toInt
 
 -- @describe word ParserProofs.Runtime.JSONRPCFrame.run
 def run (input : Input) : Result :=
@@ -117,6 +108,14 @@ def run (input : Input) : Result :=
   ⟨UInt64.ofNat (actionCode plan.action), UInt64.ofNat plan.first, UInt64.ofNat plan.second, UInt64.ofNat plan.third⟩
 
 end ParserProofs.Runtime.JSONRPCFrame
+
+private def decodeLSPEditTokens (words : Array UInt64) : List ParserProofs.LSPEditToken :=
+  let count := words.size / 4
+  (List.range count).map fun i =>
+    let base := 4 * i
+    let cls := words[base]!.toNat
+    let flags := words[base + 1]!.toNat
+    ⟨cls, flags % 2, (flags / 2) % 2, (flags / 4) % 2, words[base + 2]!.toNat, words[base + 3]!.toNat⟩
 
 /-
 Record-shaped LSP const-removal edit range for the generated scan binding.
@@ -134,17 +133,9 @@ structure Result where
   first : UInt64
   second : UInt64
 
-private def decodeTokens (words : Array UInt64) : List LSPEditToken :=
-  let count := words.size / 4
-  (List.range count).map fun i =>
-    let base := 4 * i
-    let cls := words[base]!.toNat
-    let flags := words[base + 1]!.toNat
-    ⟨cls, flags % 2, (flags / 2) % 2, (flags / 4) % 2, words[base + 2]!.toNat, words[base + 3]!.toNat⟩
-
 -- @describe word ParserProofs.Runtime.LSPEditRangeConst.run
 def run (input : Input) : Result :=
-  match constRemoval (decodeTokens input.words) with
+  match constRemoval (decodeLSPEditTokens input.words) with
   | none => ⟨0, 0, 0⟩
   | some (a, b) => ⟨1, UInt64.ofNat a, UInt64.ofNat b⟩
 
@@ -167,17 +158,9 @@ structure Result where
   status : UInt64
   pos : UInt64
 
-private def decodeTokens (words : Array UInt64) : List LSPEditToken :=
-  let count := words.size / 4
-  (List.range count).map fun i =>
-    let base := 4 * i
-    let cls := words[base]!.toNat
-    let flags := words[base + 1]!.toNat
-    ⟨cls, flags % 2, (flags / 2) % 2, (flags / 4) % 2, words[base + 2]!.toNat, words[base + 3]!.toNat⟩
-
 -- @describe word ParserProofs.Runtime.LSPEditRangeOverride.run
 def run (input : Input) : Result :=
-  match overrideInsertion (decodeTokens input.words) with
+  match overrideInsertion (decodeLSPEditTokens input.words) with
   | none => ⟨0, 0⟩
   | some pos => ⟨1, UInt64.ofNat pos⟩
 

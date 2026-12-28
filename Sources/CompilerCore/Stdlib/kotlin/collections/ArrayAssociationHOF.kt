@@ -70,13 +70,14 @@ public inline fun <T, K, M : MutableMap<in K, MutableList<T>>> Array<out T>.grou
     for (element in this) {
         val key = keySelector(element)
         val existing = destination[key]
-        if (existing == null) {
-            val bucket = mutableListOf<T>()
-            bucket.add(element)
-            destination[key] = bucket
+        val bucket = if (existing == null) {
+            val created = mutableListOf<T>()
+            destination[key] = created
+            created
         } else {
-            existing.add(element)
+            existing
         }
+        bucket.add(element)
     }
     return destination
 }
@@ -90,13 +91,14 @@ public inline fun <T, K, V, M : MutableMap<in K, MutableList<V>>> Array<out T>.g
     for (element in this) {
         val key = keySelector(element)
         val existing = destination[key]
-        if (existing == null) {
-            val bucket = mutableListOf<V>()
-            bucket.add(valueTransform(element))
-            destination[key] = bucket
+        val bucket = if (existing == null) {
+            val created = mutableListOf<V>()
+            destination[key] = created
+            created
         } else {
-            existing.add(valueTransform(element))
+            existing
         }
+        bucket.add(valueTransform(element))
     }
     return destination
 }
