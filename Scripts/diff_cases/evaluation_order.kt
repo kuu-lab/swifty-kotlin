@@ -354,7 +354,35 @@ fun caseCustomGetterSetterRead(): String {
     return "$before|${temperature.celsius}|${temperature.value}"
 }
 
+private open class SafeAssignmentReceiverSnapshot(initial: Int) {
+    var stored = initial
+    open var custom = initial
+        set(value) { field = value + 1 }
+}
+
+private class DerivedSafeAssignmentReceiverSnapshot(initial: Int) : SafeAssignmentReceiverSnapshot(initial) {
+    override var custom = initial
+        set(value) { field = value + 100 }
+}
+
+private fun caseSafeAssignmentReceiverSnapshot(present: Boolean) {
+    val first = SafeAssignmentReceiverSnapshot(10)
+    val second = DerivedSafeAssignmentReceiverSnapshot(20)
+    var selected: SafeAssignmentReceiverSnapshot? = if (present) first else null
+    selected?.stored = if (first !== second) { selected = second; 42 } else 0
+    println("safe_stored=${first.stored}:${second.stored}:${selected === second}")
+    selected = if (present) first else null
+    selected?.custom = if (first !== second) { selected = second; 42 } else 0
+    println("safe_custom=${first.custom}:${second.custom}:${selected === second}")
+    val stable: SafeAssignmentReceiverSnapshot? = if (present) DerivedSafeAssignmentReceiverSnapshot(20) else null
+    stable?.stored = 7
+    stable?.custom = 7
+    println("safe_stable=${stable?.stored}:${stable?.custom}")
+}
+
 fun caseElvisFallbackShortCircuit(): String {
+    caseSafeAssignmentReceiverSnapshot(true)
+    caseSafeAssignmentReceiverSnapshot(false)
     var fallbackCalls = 0
     fun fallback(): String {
         fallbackCalls++
