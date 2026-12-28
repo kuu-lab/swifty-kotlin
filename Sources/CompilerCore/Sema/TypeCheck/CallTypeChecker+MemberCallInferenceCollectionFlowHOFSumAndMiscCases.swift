@@ -160,6 +160,27 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 didReturnNil = true
                 return nil
             }
+            // Collection<T> inherits the one-selector Iterable sumOf overloads.
+            // Leave the contextual one-argument path unchanged.
+            if args.count != 1, isCollectionReceiver, !isListReceiver, !isSetReceiver,
+               !isSequenceReceiver, !isMapReceiver, !isArrayReceiver, !isRangeReceiver,
+               let (receiver, owner) = resolveClassTypeSymbol(receiverType, sema: sema),
+               receiver.args.count == 1, owner.fqName == knownNames.kotlinCollectionsCollectionFQName,
+               sema.symbols.lookupAll(fqName: knownNames.kotlinCollectionsPackage + [calleeName]).contains(where: { candidate in
+                   guard sema.symbols.isSourceBackedSymbol(candidate),
+                         !sema.symbols.isSyntheticStubSymbol(candidate),
+                         let signature = sema.symbols.functionSignature(for: candidate),
+                         let declaredReceiver = signature.receiverType,
+                         resolveClassTypeSymbol(declaredReceiver, sema: sema)?.symbol.fqName == knownNames.kotlinCollectionsIterableFQName,
+                         signature.parameterTypes.count == 1,
+                         case .functionType = sema.types.kind(of: signature.parameterTypes[0])
+                   else { return false }
+                   return true
+               })
+            {
+                didReturnNil = true
+                return nil
+            }
             guard args.count == 1 else {
                 sema.bindings.bindExprType(id, type: sema.types.anyType)
                 return sema.types.anyType
