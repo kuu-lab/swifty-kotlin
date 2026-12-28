@@ -1525,6 +1525,44 @@ private fun caseEdgeSequenceMaxRuntime() {
         println("NoSuchElementException")
         println("empty")
     }
+
+    // The required extrema use the no-message exception for valid empty sequences.
+    val intKey: (Int) -> Int = { error("selector must not run") }
+    val floatKey: (Int) -> Float = { error("selector must not run") }
+    val doubleKey: (Int) -> Double = { error("selector must not run") }
+    val comparator = Comparator<Int> { _, _ -> error("comparator must not run") }
+    try { println(emptySequence<Int>().min()) }
+    catch (e: NoSuchElementException) { println(e.message) }
+    try { println(emptySequence<Float>().min()) }
+    catch (e: NoSuchElementException) { println(e.message) }
+    try { println(emptySequence<Double>().min()) }
+    catch (e: NoSuchElementException) { println(e.message) }
+    try { println(emptySequence<Int>().max()) }
+    catch (e: NoSuchElementException) { println(e.message) }
+    try { println(emptySequence<Float>().max()) }
+    catch (e: NoSuchElementException) { println(e.message) }
+    try { println(emptySequence<Double>().max()) }
+    catch (e: NoSuchElementException) { println(e.message) }
+    try { println(emptySequence<Int>().minBy(selector = intKey)) }
+    catch (e: NoSuchElementException) { println(e.message) }
+    try { println(emptySequence<Int>().maxBy(selector = intKey)) }
+    catch (e: NoSuchElementException) { println(e.message) }
+    try { println(emptySequence<Int>().minOf(selector = intKey)) }
+    catch (e: NoSuchElementException) { println(e.message) }
+    try { println(emptySequence<Int>().minOf(selector = floatKey)) }
+    catch (e: NoSuchElementException) { println(e.message) }
+    try { println(emptySequence<Int>().minOf(selector = doubleKey)) }
+    catch (e: NoSuchElementException) { println(e.message) }
+    try { println(emptySequence<Int>().maxOf(selector = intKey)) }
+    catch (e: NoSuchElementException) { println(e.message) }
+    try { println(emptySequence<Int>().maxOf(selector = floatKey)) }
+    catch (e: NoSuchElementException) { println(e.message) }
+    try { println(emptySequence<Int>().maxOf(selector = doubleKey)) }
+    catch (e: NoSuchElementException) { println(e.message) }
+    try { println(emptySequence<Int>().minOfWith(comparator = comparator, selector = intKey)) }
+    catch (e: NoSuchElementException) { println(e.message) }
+    try { println(emptySequence<Int>().maxOfWith(comparator = comparator, selector = intKey)) }
+    catch (e: NoSuchElementException) { println(e.message) }
 }
 
 private fun caseEdgeSequenceMaxOfOrNull() {
