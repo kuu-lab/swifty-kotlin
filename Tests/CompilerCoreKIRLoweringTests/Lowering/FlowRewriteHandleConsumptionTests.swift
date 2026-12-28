@@ -233,6 +233,31 @@ import Testing
 struct FlowRewriteDecisionTests {
 
     @Test
+    func scalarInputPreservesDeclarationAndTransformFields() throws {
+        typealias Planner = LeanFlowRewritePlanner
+        let cases: [(Bool, Bool, Bool, Bool, Planner.CalleeTag, UInt8, Bool, UInt8, Bool, Bool)] = [
+            (true, false, false, false, .other, 0, false, 0, false, false),
+            (true, true, true, true, .other, 3, true, 1, false, false),
+            (true, true, true, false, .other, 3, true, 1, true, false),
+            (false, false, false, false, .flowEmit, 3, true, 18, true, true),
+            (true, false, false, false, .flowEmit, 3, true, 1, true, true),
+            (true, false, false, false, .flowEmit, 2, true, 1, true, false),
+            (true, false, false, false, .flowEmit, 3, false, 1, true, false),
+            (true, false, false, false, .flowEmit, 3, true, 255, true, false),
+            (false, false, false, false, .flowCollect, 3, true, 1, true, false),
+        ]
+        for (symbol, synthetic, source, link, callee, count, hasTag, tag, rewrite, transform) in cases {
+            let decision = try #require(Planner.decision(.init(
+                hasSymbol: symbol, symbolIsSynthetic: synthetic,
+                symbolIsSourceBacked: source, linkNameIsSourceBacked: link,
+                calleeTag: callee, argumentCount: count, hasIntegerRuntimeTag: hasTag, runtimeTag: tag
+            )))
+            #expect(decision.isRewriteCandidate == rewrite)
+            #expect(decision.isTransformEmitCall == transform)
+        }
+    }
+
+    @Test
     func sourceDeclaredFlowCallIsKept() throws {
         let setup = makeSemaModule()
         let interner = setup.interner

@@ -28,6 +28,7 @@ struct CollectionRandomDeclarationBindingTests {
         fun explicit(values: Collection<Int>, seeded: Random) {
             val a: Int = values.random()
             val b: Int = values.random(random = seeded)
+            val positional: Int = values.random(seeded)
             val c: Int? = values.randomOrNull()
             val d: Int? = values.randomOrNull(random = seeded)
         }
@@ -80,6 +81,7 @@ struct CollectionRandomDeclarationBindingTests {
                 #expect(callee.fqName == ["kotlin", "collections", name].map(ctx.interner.intern))
                 #expect(receiverClass.classSymbol == collection)
                 #expect(signature.parameterTypes.count == call.arity)
+                #expect(binding.parameterMapping == (call.arity == 0 ? [:] : [0: 0]))
                 #expect(!signature.valueParameterHasDefaultValues.contains(true))
                 #expect(sema.symbols.isSourceBackedSymbol(binding.chosenCallee))
                 #expect(callee.flags.contains(.importedLibrary) == (mode == .artifact))
@@ -90,7 +92,7 @@ struct CollectionRandomDeclarationBindingTests {
                 counts[key, default: 0] += 1
             }
 
-            #expect(counts == ["random/0": 4, "random/1": 4, "randomOrNull/0": 4, "randomOrNull/1": 4])
+            #expect(counts == ["random/0": 4, "random/1": 5, "randomOrNull/0": 4, "randomOrNull/1": 4])
             #expect(chosen.values.allSatisfy { $0.count == 1 })
             #expect(Set(chosen.values.flatMap { $0 }).count == 4)
         }
@@ -140,6 +142,7 @@ struct CollectionRandomDeclarationBindingTests {
         for call in selected {
             let binding = try #require(sema.bindings.callBinding(for: call.id))
             #expect(sema.symbols.isSyntheticStubSymbol(binding.chosenCallee))
+            #expect(binding.parameterMapping.isEmpty)
             #expect(sema.symbols.parentSymbol(for: binding.chosenCallee) == collection)
             #expect(sema.symbols.externalLinkName(for: binding.chosenCallee) == "kk_list_\(call.name)")
         }

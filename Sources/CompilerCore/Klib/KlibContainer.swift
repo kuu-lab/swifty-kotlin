@@ -1,4 +1,9 @@
 import Foundation
+#if canImport(Darwin)
+import Darwin
+#elseif canImport(Glibc)
+import Glibc
+#endif
 
 package struct KlibContainer {
     enum Storage {
@@ -10,6 +15,10 @@ package struct KlibContainer {
     private let storage: Storage
 
     package init(path: String) throws {
+        try self.init(path: path, maximumArchiveBytes: ZipArchive.defaultMaximumTotalBytes)
+    }
+
+    init(path: String, maximumArchiveBytes: Int) throws {
         let url = URL(fileURLWithPath: path)
         var isDirectory: ObjCBool = false
         guard FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory) else {
@@ -27,7 +36,7 @@ package struct KlibContainer {
             )
             storage = .directory(root: url)
         } else {
-            let archive = try ZipArchive(data: Data(contentsOf: url))
+            let archive = try ZipArchive(bytes: Self.readPackedArchive(path, maximumBytes: maximumArchiveBytes))
             component = try Self.pickComponent(
                 names: archive.entries.map(\.name),
                 hasManifest: { name in
@@ -35,6 +44,55 @@ package struct KlibContainer {
                 }
             )
             storage = .archive(archive)
+        }
+    }
+
+    private static func readPackedArchive(_ path: String, maximumBytes: Int) throws -> [UInt8] {
+        // Check before opening a potentially special file, then validate the
+        // actual descriptor again before reading anything. Preserve symlinks
+        // whose target is a regular archive, as with the old Data reader.
+        func validate(_ info: stat) throws {
+            guard info.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG), info.st_size >= 0 else {
+                throw KlibFormatError.unreadableContainer(path)
+            }
+            guard maximumBytes >= 0, UInt64(info.st_size) <= UInt64(maximumBytes) else {
+                throw KlibFormatError.archiveExpansionLimit("packed archive exceeds \(maximumBytes) bytes")
+            }
+        }
+
+        var info = stat()
+        guard stat(path, &info) == 0 else { throw KlibFormatError.unreadableContainer(path) }
+        try validate(info)
+        // Nonblocking open avoids waiting on a FIFO substituted after stat.
+        let fd = open(path, O_RDONLY | O_NONBLOCK | O_CLOEXEC)
+        guard fd >= 0 else { throw KlibFormatError.unreadableContainer(path) }
+        let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+        defer { try? handle.close() }
+        guard fstat(fd, &info) == 0 else { throw KlibFormatError.unreadableContainer(path) }
+        try validate(info)
+
+        return try readPackedArchiveChunks(maximumBytes: maximumBytes) { count in
+            try handle.read(upToCount: count)
+        }
+    }
+
+    // The file can grow after fstat. Bound each read and reject an extra byte
+    // at the limit before appending it. No unbounded or size-based initial read.
+    static func readPackedArchiveChunks(
+        maximumBytes: Int, readChunk: (Int) throws -> Data?
+    ) throws -> [UInt8] {
+        guard maximumBytes >= 0 else {
+            throw KlibFormatError.archiveExpansionLimit("packed archive exceeds \(maximumBytes) bytes")
+        }
+        var bytes: [UInt8] = []
+        while true {
+            let remaining = maximumBytes - bytes.count
+            let request = remaining == 0 ? 1 : min(remaining, 64 * 1024)
+            guard let chunk = try readChunk(request), !chunk.isEmpty else { return bytes }
+            guard chunk.count <= remaining else {
+                throw KlibFormatError.archiveExpansionLimit("packed archive exceeds \(maximumBytes) bytes")
+            }
+            bytes.append(contentsOf: chunk)
         }
     }
 

@@ -401,6 +401,22 @@ example :
 
 example : readCandidates (candidate "f" []) 0 2 = none := by decide +kernel
 
+private def eligibilityQuery (eligible : Nat) : ByteArray :=
+  let bytes := pushU64LE (pushU64LE ByteArray.empty 0) eligible
+  let bytes := pushStringFrame (pushU64LE bytes 1) "java/lang/String"
+  let bytes := pushStringFrame (pushU64LE bytes 0) "f"
+  let bytes := pushU64LE (pushU64LE bytes 0) 1
+  bytes ++ candidate "f" []
+
+#guard (run ⟨eligibilityQuery 1⟩).valid == 1
+#guard (run ⟨eligibilityQuery 1⟩).decision == 3
+#guard (run ⟨eligibilityQuery 1⟩).operationIndexPlusOne == 1
+#guard (run ⟨eligibilityQuery 0⟩).valid == 1
+#guard (run ⟨eligibilityQuery 0⟩).decision == 0
+#guard (run ⟨eligibilityQuery 0⟩).operationIndexPlusOne == 0
+#guard (run ⟨pushU64LE ByteArray.empty 0⟩).valid == 0
+#guard (run ⟨eligibilityQuery 1 ++ ByteArray.mk #[0xFF]⟩).valid == 0
+
 end ParserProofs.Tests.TextReferenceSelectionWire
 
 end

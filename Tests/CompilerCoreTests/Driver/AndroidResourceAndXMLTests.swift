@@ -232,9 +232,9 @@ struct AndroidXMLEscapeTests {
 
     @Test
     func xmlReaderUsesDecodedEntitiesInTextAndAttributes() throws {
-        let root = try parse(#"<a x="&quot;&apos;&amp;&lt;&gt;">&#128512;&#x1F600;</a>"#)
-        #expect(root[attribute: "x"] == "\"'&<>")
-        #expect(root.text == "😀😀")
+        let root = try parse(#"<a x="前😀&quot;&apos;&amp;&lt;&gt;後">日本語&#128512;&#x1F600;&amp;末</a>"#)
+        #expect(root[attribute: "x"] == "前😀\"'&<>後")
+        #expect(root.text == "日本語😀😀&末")
     }
 
     @Test

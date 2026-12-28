@@ -162,11 +162,25 @@ package final class MavenDependencyResolver {
         return result
     }
 
+    /// Cached metadata may have been created before bounded downloads were
+    /// introduced. Apply the same accepted transport-size ceiling before
+    /// decoding, without changing offline/cache lookup or trust policy.
+    static func readCachedMetadata(
+        _ file: URL, maximumBytes: Int = MavenRepositorySet.maximumDownloadBytes
+    ) throws -> Data {
+        guard let data = try MavenRepositorySet.downloadLocalFile(
+            file.path, address: file.absoluteString, maximumBytes: maximumBytes
+        ) else {
+            throw CocoaError(.fileReadUnknown, userInfo: [NSFilePathErrorKey: file.path])
+        }
+        return data
+    }
+
     /// Gradle Module Metadata 1.x.
     private func moduleDescriptor(_ coordinate: MavenCoordinate, file: URL) throws -> Descriptor {
         let object: Any
         do {
-            object = try JSONSerialization.jsonObject(with: Data(contentsOf: file))
+            object = try JSONSerialization.jsonObject(with: Self.readCachedMetadata(file))
         } catch {
             throw MavenResolutionError.metadata(coordinate.description, detail: "\(error)")
         }
@@ -226,17 +240,17 @@ package final class MavenDependencyResolver {
     /// Encodes Gradle attribute strings into the small exact-value classes used
     /// by the Lean model. Unknown values are the class after the expected list.
     static func leanRuntimeVariantSelection(_ variants: [[String: Any]]) -> Int?? {
-        var input = [UInt64(variants.count)]
+        var words: [UInt64] = []
         for variant in variants {
             let attributes = variant["attributes"] as? [String: Any] ?? [:]
             func value(_ key: String) -> String? { attributes[key] as? String }
-            input.append(runtimeAttributeClass(value("org.gradle.category"), expected: ["library"]))
-            input.append(runtimeAttributeClass(value("org.gradle.usage"), expected: ["java-runtime"]))
-            input.append(runtimeAttributeClass(value("org.jetbrains.kotlin.platform.type"), expected: ["androidJvm", "jvm"]))
-            input.append(runtimeAttributeClass(value("org.gradle.jvm.environment"), expected: ["android", "standard-jvm"]))
-            input.append(runtimeAttributeClass(value("org.gradle.libraryelements"), expected: ["jar", "aar"]))
+            words.append(runtimeAttributeClass(value("org.gradle.category"), expected: ["library"]))
+            words.append(runtimeAttributeClass(value("org.gradle.usage"), expected: ["java-runtime"]))
+            words.append(runtimeAttributeClass(value("org.jetbrains.kotlin.platform.type"), expected: ["androidJvm", "jvm"]))
+            words.append(runtimeAttributeClass(value("org.gradle.jvm.environment"), expected: ["android", "standard-jvm"]))
+            words.append(runtimeAttributeClass(value("org.gradle.libraryelements"), expected: ["jar", "aar"]))
         }
-        guard let result = LeanParser.runtimeVariantSelection(input) else { return nil }
+        guard let result = LeanParser.runtimeVariantSelection(words: words) else { return nil }
         if !result.found { return .some(nil) }
         guard variants.indices.contains(result.position) else { return nil }
         return .some(result.position)
@@ -301,7 +315,7 @@ package final class MavenDependencyResolver {
         let file = try repositories.require(coordinate, suffix: ".pom")
         let root: AndroidXMLElement
         do {
-            root = try AndroidXMLElement.parse(Data(contentsOf: file))
+            root = try AndroidXMLElement.parse(Self.readCachedMetadata(file))
         } catch {
             throw MavenResolutionError.metadata(coordinate.description, detail: "\(error)")
         }
@@ -331,9 +345,10 @@ package final class MavenDependencyResolver {
         }
         // Versions this POM manages explicitly win over imported BOMs; among
         // BOMs the first import wins, as in Maven. Lean performs that merge.
-        let inheritedManagedEntries = pom.managedVersions.map { module, version in
+        func entry(_ module: MavenModuleID, _ version: String) -> LeanMavenManagedVersionEntry {
             LeanMavenManagedVersionEntry(group: module.group, artifact: module.artifact, version: version)
         }
+        let inheritedManagedEntries = pom.managedVersions.map { module, version in entry(module, version) }
         var explicitManagedEntries: [LeanMavenManagedVersionEntry] = []
         var imports: [MavenCoordinate] = []
         for managed in root.child("dependencyManagement")?.child("dependencies")?.children("dependency") ?? [] {
@@ -341,18 +356,11 @@ package final class MavenDependencyResolver {
             if managed.value("type") == "pom", managed.value("scope") == "import" {
                 imports.append(try Self.coordinate(group: module.group, artifact: module.artifact, version: version))
             } else {
-                explicitManagedEntries.append(
-                    LeanMavenManagedVersionEntry(group: module.group, artifact: module.artifact, version: version)
-                )
+                explicitManagedEntries.append(entry(module, version))
             }
         }
-        var bomEntries: [[LeanMavenManagedVersionEntry]] = []
-        for bom in imports {
-            bomEntries.append(
-                try loadPOM(bom, visiting: visiting).managedVersions.map { module, version in
-                    LeanMavenManagedVersionEntry(group: module.group, artifact: module.artifact, version: version)
-                }
-            )
+        let bomEntries = try imports.map { bom in
+            try loadPOM(bom, visiting: visiting).managedVersions.map { module, version in entry(module, version) }
         }
         let mergedManagedEntries = requireLeanResult(mergeMavenManagedVersionsWithLean(
             inherited: inheritedManagedEntries,

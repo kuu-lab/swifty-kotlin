@@ -96,13 +96,7 @@ extension BuildASTPhase.ExpressionParser {
         guard objectLiteralMemberStartsWithNestedDecl(sanitized) else {
             return nil
         }
-        let parseTokens = objectLiteralMemberParseTokens(from: sanitized)
-        let parser = KotlinParser(
-            tokens: parseTokens,
-            interner: interner,
-            diagnostics: diagnostics ?? DiagnosticEngine()
-        )
-        let parsed = parser.parseFile()
+        let parsed = reparseObjectLiteralMember(sanitized)
         let builder = BuildASTPhase(diagnostics: diagnostics)
 
         if let nodeID = firstTopLevelNode(ofKind: .classDecl, in: parsed.arena, root: parsed.root) {
@@ -133,34 +127,26 @@ extension BuildASTPhase.ExpressionParser {
     }
 
     private func objectLiteralMemberStartsWithNestedDecl(_ tokens: [Token]) -> Bool {
-        var index = 0
-        while index < tokens.count {
-            switch tokens[index].kind {
-            case .symbol(.at):
-                guard let annotation = AnnotationParsingSupport.parseAnnotation(
-                    from: tokens,
-                    start: index,
-                    interner: interner,
-                    allowUseSiteTarget: true
-                ) else {
-                    return false
-                }
-                index = annotation.nextIndex
+        objectLiteralMemberHeadToken(in: tokens, matchesHead: { kind in
+            switch kind {
             case .keyword(.class), .keyword(.interface), .keyword(.object):
                 return true
-            case let .keyword(keyword) where KotlinParser.isDeclarationModifierKeyword(keyword):
-                index += 1
             default:
                 return false
             }
-        }
-        return false
+        }) != nil
     }
 
     private func objectLiteralCompanionModifierRange(
         in memberTokens: ArraySlice<Token>
     ) -> SourceRange? {
         let tokens = Array(memberTokens)
+        return objectLiteralMemberHeadToken(in: tokens, matchesHead: { $0 == .keyword(.companion) })?.range
+    }
+
+    private func objectLiteralMemberHeadToken(
+        in tokens: [Token], matchesHead: (TokenKind) -> Bool
+    ) -> Token? {
         var index = 0
         while index < tokens.count {
             switch tokens[index].kind {
@@ -174,8 +160,8 @@ extension BuildASTPhase.ExpressionParser {
                     return nil
                 }
                 index = annotation.nextIndex
-            case .keyword(.companion):
-                return tokens[index].range
+            case let kind where matchesHead(kind):
+                return tokens[index]
             case let .keyword(keyword) where KotlinParser.isDeclarationModifierKeyword(keyword):
                 index += 1
             default:
@@ -202,12 +188,7 @@ extension BuildASTPhase.ExpressionParser {
             Token(kind: .identifier(interner.intern("__ObjectLiteralInit")), range: openRange),
             Token(kind: .symbol(.lBrace), range: openRange),
         ] + sanitized + [Token(kind: .symbol(.rBrace), range: closeRange)]
-        let parser = KotlinParser(
-            tokens: objectLiteralMemberParseTokens(from: wrapped),
-            interner: interner,
-            diagnostics: diagnostics ?? DiagnosticEngine()
-        )
-        let parsed = parser.parseFile()
+        let parsed = reparseObjectLiteralMember(wrapped)
         guard let objectNodeID = firstTopLevelNode(
             ofKind: .objectDecl,
             in: parsed.arena,
@@ -274,13 +255,7 @@ extension BuildASTPhase.ExpressionParser {
         guard sanitized.contains(where: { $0.kind == .keyword(.fun) }) else {
             return nil
         }
-        let parseTokens = objectLiteralMemberParseTokens(from: sanitized)
-        let parser = KotlinParser(
-            tokens: parseTokens,
-            interner: interner,
-            diagnostics: diagnostics ?? DiagnosticEngine()
-        )
-        let parsed = parser.parseFile()
+        let parsed = reparseObjectLiteralMember(sanitized)
         guard let functionNodeID = firstTopLevelNode(
             ofKind: .funDecl,
             in: parsed.arena,
@@ -323,6 +298,15 @@ extension BuildASTPhase.ExpressionParser {
             result.append(token)
         }
         return result
+    }
+
+    private func reparseObjectLiteralMember(_ tokens: [Token]) -> (arena: SyntaxArena, root: NodeID) {
+        let parser = KotlinParser(
+            tokens: objectLiteralMemberParseTokens(from: tokens),
+            interner: interner,
+            diagnostics: diagnostics ?? DiagnosticEngine()
+        )
+        return parser.parseFile()
     }
 
     private func objectLiteralMemberParseTokens(from tokens: [Token]) -> [Token] {
@@ -374,9 +358,7 @@ extension BuildASTPhase.ExpressionParser {
         }
 
         if plan.useDeclarationBuilder {
-            let parser = KotlinParser(tokens: objectLiteralMemberParseTokens(from: sanitized),
-                                      interner: interner, diagnostics: diagnostics ?? DiagnosticEngine())
-            let parsed = parser.parseFile()
+            let parsed = reparseObjectLiteralMember(sanitized)
             guard let node = firstTopLevelNode(ofKind: .propertyDecl, in: parsed.arena, root: parsed.root) else { return nil }
             return BuildASTPhase(diagnostics: diagnostics).makePropertyDecl(from: node, in: parsed.arena,
                                                                            interner: interner, astArena: astArena)
@@ -399,7 +381,7 @@ extension BuildASTPhase.ExpressionParser {
                 return nil
             }
             delegateExpression = parsedDelegateExpr
-            if let parsedDelegateBody = objectLiteralDelegateBody(from: parsedDelegateExpr) {
+            if let parsedDelegateBody = BuildASTPhase.delegateLambda(from: parsedDelegateExpr, astArena: astArena) {
                 delegateBodyParams = parsedDelegateBody.params
                 delegateBody = parsedDelegateBody.body
             }
@@ -585,7 +567,10 @@ extension BuildASTPhase.ExpressionParser {
             let openParenIndex = accessorStart + 1
             guard openParenIndex < tokens.count,
                   tokens[openParenIndex].kind == .symbol(.lParen),
-                  let closeParenIndex = matchingParenIndex(in: tokens, openIndex: openParenIndex)
+                  let closeParenIndex = matchingDelimiterIndex(
+                      in: tokens, openIndex: openParenIndex,
+                      open: .symbol(.lParen), close: .symbol(.rParen)
+                  )
             else {
                 return nil
             }
@@ -668,7 +653,10 @@ extension BuildASTPhase.ExpressionParser {
             return (.expr(exprID, range), tokens.count)
 
         case .symbol(.lBrace):
-            guard let blockEndIndex = matchingBraceIndex(in: tokens, openIndex: startIndex),
+            guard let blockEndIndex = matchingDelimiterIndex(
+                in: tokens, openIndex: startIndex,
+                open: .symbol(.lBrace), close: .symbol(.rBrace)
+            ),
                   let blockBody = parseObjectLiteralBlockBody(from: Array(tokens[startIndex ... blockEndIndex]))
             else {
                 return nil
@@ -727,46 +715,6 @@ extension BuildASTPhase.ExpressionParser {
         return .block(bodyExprs, range)
     }
 
-    private func objectLiteralDelegateBody(from exprID: ExprID) -> (params: [InternedString], body: FunctionBody)? {
-        guard let expr = astArena.expr(exprID) else {
-            return nil
-        }
-
-        let trailingLambdaExprID: ExprID? = switch expr {
-        case let .call(_, _, args, _):
-            args.last?.expr
-        case let .memberCall(_, _, _, args, _):
-            args.last?.expr
-        default:
-            nil
-        }
-
-        guard let trailingLambdaExprID,
-              let lambdaExpr = astArena.expr(trailingLambdaExprID),
-              case let .lambdaLiteral(params, bodyExprID, _, _) = lambdaExpr
-        else {
-            return nil
-        }
-
-        guard let bodyExpr = astArena.expr(bodyExprID) else {
-            return nil
-        }
-        switch bodyExpr {
-        case let .blockExpr(statements, trailingExpr, range):
-            var exprs = statements
-            if let trailingExpr {
-                exprs.append(trailingExpr)
-            }
-            return (params, .block(exprs, range))
-
-        default:
-            guard let range = astArena.exprRange(bodyExprID) else {
-                return nil
-            }
-            return (params, .expr(bodyExprID, range))
-        }
-    }
-
     private func classifyObjectPropertyToken(_ kind: TokenKind) -> UInt64 {
         let cls: UInt64 = switch kind {
         case .softKeyword(.get): 1
@@ -795,14 +743,13 @@ extension BuildASTPhase.ExpressionParser {
 
     private func topLevelAccessorStartIndex(
         in tokens: [Token],
-        from startIndex: Int,
-        allowIncompleteHeader: Bool = false
+        from startIndex: Int
     ) -> Int? {
         guard startIndex < tokens.count else {
             return nil
         }
         var input: [UInt64] = [
-            UInt64(tokens.count), UInt64(startIndex + 1), allowIncompleteHeader ? 1 : 0,
+            UInt64(tokens.count), UInt64(startIndex + 1), 0,
         ]
         input.reserveCapacity(3 + tokens.count)
         for token in tokens {
@@ -815,25 +762,14 @@ extension BuildASTPhase.ExpressionParser {
         return result == 0 ? nil : result - 1
     }
 
-    private func matchingParenIndex(in tokens: [Token], openIndex: Int) -> Int? {
+    private func matchingDelimiterIndex(
+        in tokens: [Token], openIndex: Int, open: TokenKind, close: TokenKind
+    ) -> Int? {
         guard let result = LeanParser.scanBalancedDelimiter(
             in: tokens,
             from: openIndex,
-            open: .symbol(.lParen),
-            close: .symbol(.rParen),
-            diagnostics: diagnostics
-        ), case let .matched(closeIndex) = result else {
-            return nil
-        }
-        return closeIndex
-    }
-
-    private func matchingBraceIndex(in tokens: [Token], openIndex: Int) -> Int? {
-        guard let result = LeanParser.scanBalancedDelimiter(
-            in: tokens,
-            from: openIndex,
-            open: .symbol(.lBrace),
-            close: .symbol(.rBrace),
+            open: open,
+            close: close,
             diagnostics: diagnostics
         ), case let .matched(closeIndex) = result else {
             return nil

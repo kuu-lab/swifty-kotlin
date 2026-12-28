@@ -134,7 +134,7 @@ extension CallLowerer {
 
         let boundType = sema.bindings.exprTypes[exprID]
         let calleeNameStr = interner.resolve(calleeName)
-        let loweredReceiverID = loweredReceiverOverride ?? driver.lowerExpr(
+        let rawReceiverID = loweredReceiverOverride ?? driver.lowerExpr(
             receiverExpr,
             ast: ast,
             sema: sema,
@@ -155,6 +155,31 @@ extension CallLowerer {
                 && !sema.symbols.isSyntheticStubSymbol(binding.chosenCallee) ? binding : nil
         }
         let argumentCallBinding = selectedSourceBinding ?? sema.bindings.callBindings[exprID]
+        // An ordinary class receiver may be an uncaptured mutable local
+        // register. Preserve its evaluated value before an argument writes
+        // that register; leave callable/marked and precomputed routes alone.
+        let loweredReceiverID: KIRExprID
+        if loweredReceiverOverride == nil,
+           selectedSourceBinding != nil,
+           sema.bindings.callableValueCalls[exprID] == nil,
+           !sema.symbols.isRecordingOverloadReads,
+           needsEvaluationOrderFreeze(receiverExpr, ast: ast, sema: sema),
+           anyExpressionMayMutateState(args.lazy.map(\.expr), ast: ast),
+           let receiverType = arena.exprType(rawReceiverID),
+           case let .classType(receiverClass) = sema.types.kind(of: receiverType),
+           receiverClass.nullability == .nonNull,
+           let receiverSymbol = sema.symbols.symbol(receiverClass.classSymbol),
+           receiverSymbol.kind == .class,
+           !receiverSymbol.flags.contains(.valueType),
+           driver.ctx.callableValueInfo(for: rawReceiverID) == nil,
+           arena.callableValueInfo(for: rawReceiverID) == nil,
+           arena.platformNullAssertMessages[rawReceiverID] == nil,
+           !driver.ctx.runtimeCoroutineScopeReceiverExprIDs.contains(rawReceiverID)
+        {
+            loweredReceiverID = freezeEvaluationOrderOperand(rawReceiverID, arena: arena, instructions: &instructions)
+        } else {
+            loweredReceiverID = rawReceiverID
+        }
         let loweredArgIDs = args.enumerated().map { argumentIndex, argument in
             let previousAllowance = driver.ctx.pendingLambdaNonLocalReturnAllowance
             driver.ctx.pendingLambdaNonLocalReturnAllowance = allowsNonLocalReturn(

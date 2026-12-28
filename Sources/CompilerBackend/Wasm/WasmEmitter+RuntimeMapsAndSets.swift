@@ -85,27 +85,33 @@ extension WasmRuntimeHelpers {
         }
     }
 
-    static func emitCollectionItableRegistrations(
-        _ code: inout WasmCode,
-        ctx: WasmModuleContext,
-        objectLocal: Int,
-        set: Bool,
-        entry: Bool
-    ) {
-        let regIface = ctx.emittedHelperIndex(
-            for: "kk_object_register_itable_iface", argumentCount: 3
-        )
-        let regMethod = ctx.emittedHelperIndex(
-            for: "kk_object_register_itable_method", argumentCount: 4
-        )
-        func reg(_ fqName: String, slot: Int64) {
+    /// Holds only the two registration helper indices, in their original lookup order.
+    struct WasmItableRegistrar {
+        private let ctx: WasmModuleContext
+        private let objectLocal: Int
+        private let regIface: Int
+        private let regMethod: Int
+
+        init(ctx: WasmModuleContext, objectLocal: Int) {
+            self.ctx = ctx
+            self.objectLocal = objectLocal
+            regIface = ctx.emittedHelperIndex(
+                for: "kk_object_register_itable_iface", argumentCount: 3
+            )
+            regMethod = ctx.emittedHelperIndex(
+                for: "kk_object_register_itable_method", argumentCount: 4
+            )
+        }
+
+        func registerInterface(_ code: inout WasmCode, _ fqName: String, slot: Int64) {
             code.localGet(objectLocal)
-            code.i64Const(stableNominalTypeID(fqName))
+            code.i64Const(WasmRuntimeHelpers.stableNominalTypeID(fqName))
             code.i64Const(slot)
             code.call(regIface)
             code.op(WasmOpcode.drop)
         }
-        func method(_ slot: Int64, _ methodSlot: Int64, _ helper: String, arity: Int) {
+
+        func registerMethod(_ code: inout WasmCode, _ slot: Int64, _ methodSlot: Int64, _ helper: String, arity: Int) {
             code.localGet(objectLocal)
             code.i64Const(slot)
             code.i64Const(methodSlot)
@@ -115,46 +121,69 @@ extension WasmRuntimeHelpers {
             code.call(regMethod)
             code.op(WasmOpcode.drop)
         }
+    }
+
+    static func emitCollectionItableRegistrations(
+        _ code: inout WasmCode,
+        ctx: WasmModuleContext,
+        objectLocal: Int,
+        set: Bool,
+        entry: Bool
+    ) {
+        let registrar = WasmItableRegistrar(ctx: ctx, objectLocal: objectLocal)
         if set {
             // Iterable(0)/Sequence(1)/MutableIterable(2) come from
             // `emitListBoxBody` — set boxes share that allocation path.
             // Collection.ifaceSlot=3, m4=size; Set.ifaceSlot=4, m1=contains,
             // m3=size (slot numbering per the native registration table).
-            reg("kotlin.collections.Collection", slot: 3)
-            method(3, 4, "__kk_set_size", arity: 1)
-            reg("kotlin.collections.Set", slot: 4)
-            method(4, 1, "__kk_set_contains", arity: 2)
-            method(4, 3, "__kk_set_size", arity: 1)
+            registrar.registerInterface(&code, "kotlin.collections.Collection", slot: 3)
+            registrar.registerMethod(&code, 3, 4, "__kk_set_size", arity: 1)
+            registrar.registerInterface(&code, "kotlin.collections.Set", slot: 4)
+            registrar.registerMethod(&code, 4, 1, "__kk_set_contains", arity: 2)
+            registrar.registerMethod(&code, 4, 3, "__kk_set_size", arity: 1)
         }
         if entry {
             // Map.Entry.ifaceSlot=0, m0=key, m1=value — the pair getters serve
             // as the accessors (mapRef/mapKey make `second` a live map view).
-            reg("kotlin.collections.Map.Entry", slot: 0)
-            method(0, 0, "__kk_pair_first", arity: 1)
-            method(0, 1, "__kk_pair_second", arity: 1)
+            registrar.registerInterface(&code, "kotlin.collections.Map.Entry", slot: 0)
+            registrar.registerMethod(&code, 0, 0, "__kk_pair_first", arity: 1)
+            registrar.registerMethod(&code, 0, 1, "__kk_pair_second", arity: 1)
             // MutableMap.MutableEntry.ifaceSlot=1, m0=setValue.
-            reg("kotlin.collections.MutableMap.MutableEntry", slot: 1)
-            method(1, 0, "__kk_mutable_map_entry_setValue", arity: 2)
+            registrar.registerInterface(&code, "kotlin.collections.MutableMap.MutableEntry", slot: 1)
+            registrar.registerMethod(&code, 1, 0, "__kk_mutable_map_entry_setValue", arity: 2)
         }
+    }
+
+    /// Push the receiver, resolve one itable entry, and trap on a missing slot.
+    private static func emitUnaryInterfaceCall(
+        _ code: inout WasmCode,
+        ctx: WasmModuleContext,
+        interfaceName: String,
+        methodSlot: Int64,
+        methodLocal: Int
+    ) {
+        code.localGet(0)
+        code.localGet(0)
+        code.i64Const(stableNominalTypeID(interfaceName))
+        code.i64Const(methodSlot)
+        emitHelperCall(&code, ctx: ctx, "__kk_wasm_itable_lookup", 3)
+        code.localTee(methodLocal)
+        code.op(WasmOpcode.i64Eqz)
+        code.openIf()
+        code.op(WasmOpcode.unreachable)
+        code.end()
+        code.localGet(methodLocal)
+        code.op(WasmOpcode.i32WrapI64)
+        code.callIndirect(ctx.module.funcTypeIndex(.i64Signature(1)))
     }
 
     static func emitIterableIteratorBody(
         _ code: inout WasmCode,
         ctx: WasmModuleContext
     ) {
-        code.localGet(0)
-        code.localGet(0)
-        code.i64Const(stableNominalTypeID("kotlin.collections.Iterable"))
-        code.i64Const(0)
-        emitHelperCall(&code, ctx: ctx, "__kk_wasm_itable_lookup", 3)
-        code.localTee(1)
-        code.op(WasmOpcode.i64Eqz)
-        code.openIf()
-        code.op(WasmOpcode.unreachable)
-        code.end()
-        code.localGet(1)
-        code.op(WasmOpcode.i32WrapI64)
-        code.callIndirect(ctx.module.funcTypeIndex(.i64Signature(1)))
+        emitUnaryInterfaceCall(
+            &code, ctx: ctx, interfaceName: "kotlin.collections.Iterable", methodSlot: 0, methodLocal: 1
+        )
     }
 
     /// A collection receiver is an allocated Kotlin object. Unlike the
@@ -182,12 +211,7 @@ extension WasmRuntimeHelpers {
         code.op(WasmOpcode.i64Eqz)
         code.op(WasmOpcode.i32Or)
         code.openIf()
-        if let missingThrowable {
-            emitHelperCall(&code, ctx: ctx, missingThrowable, 0)
-            code.globalSet(ctx.thrownGlobal)
-        }
-        code.i64Const(missingResult)
-        code.op(WasmOpcode.return)
+        emitMissingCollectionReceiver(&code, ctx: ctx, missingResult: missingResult, missingThrowable: missingThrowable)
         code.end()
     }
 
@@ -204,15 +228,6 @@ extension WasmRuntimeHelpers {
         unregisteredStorageTypes: [Int64],
         missingThrowable: String? = nil
     ) {
-        func emitMissingReceiver(_ code: inout WasmCode) {
-            if let missingThrowable {
-                emitHelperCall(&code, ctx: ctx, missingThrowable, 0)
-                code.globalSet(ctx.thrownGlobal)
-            }
-            code.i64Const(missingResult)
-            code.op(WasmOpcode.return)
-        }
-
         let methodLocal = argumentCount
         emitCollectionHeapReceiverGuard(&code, ctx: ctx, missingResult: missingResult, missingThrowable: missingThrowable)
         code.localGet(0)
@@ -234,7 +249,7 @@ extension WasmRuntimeHelpers {
             code.op(WasmOpcode.return)
             code.end()
         }
-        emitMissingReceiver(&code)
+        emitMissingCollectionReceiver(&code, ctx: ctx, missingResult: missingResult, missingThrowable: missingThrowable)
         code.end()
         for arg in 0..<argumentCount { code.localGet(arg) }
         code.localGet(methodLocal)
@@ -244,33 +259,34 @@ extension WasmRuntimeHelpers {
 
     /// Resolve the ordinary Iterable iterator method when a Set is source-defined.
     /// Native-layout sets retain their existing iteration implementation.
-    static func emitCheckedSetIteratorBody(
+    private static func emitCheckedUnaryInterfaceCall(
         _ code: inout WasmCode,
         ctx: WasmModuleContext,
-        argumentCount: Int
+        methodLocal: Int,
+        interfaceName: String,
+        methodSlot: Int64,
+        fallbackTypeNames: [String],
+        fallbackHelper: String,
+        missingMessage: String
     ) {
-        let methodLocal = argumentCount
         code.localGet(0)
-        code.i64Const(stableNominalTypeID("kotlin.collections.Iterable"))
-        code.i64Const(0)
+        code.i64Const(stableNominalTypeID(interfaceName))
+        code.i64Const(methodSlot)
         emitHelperCall(&code, ctx: ctx, "__kk_wasm_itable_lookup", 3)
         code.localTee(methodLocal)
         code.op(WasmOpcode.i64Eqz)
         code.openIf()
-        for fqName in [
-            "kotlin.collections.Set", "kotlin.collections.MutableSet",
-            "kotlin.collections.HashSet", "kotlin.collections.LinkedHashSet",
-        ] {
+        for fqName in fallbackTypeNames {
             emitLoadAt(&code, baseLocal: 0, byteOffset: L.typeIDOffset)
             code.i64Const(stableNominalTypeID(fqName))
             code.op(WasmOpcode.i64Eq)
             code.openIf()
             code.localGet(0)
-            emitHelperCall(&code, ctx: ctx, "kk_list_iterator", 1)
+            emitHelperCall(&code, ctx: ctx, fallbackHelper, 1)
             code.op(WasmOpcode.return)
             code.end()
         }
-        emitLiteralString(&code, ctx: ctx, "Set.iterator is unavailable")
+        emitLiteralString(&code, ctx: ctx, missingMessage)
         emitThrow(&code, ctx: ctx, ctorName: "__kk_illegal_state_exception_new_message")
         code.op(WasmOpcode.return)
         code.end()
@@ -278,6 +294,22 @@ extension WasmRuntimeHelpers {
         code.localGet(methodLocal)
         code.op(WasmOpcode.i32WrapI64)
         code.callIndirect(ctx.module.funcTypeIndex(.i64Signature(1)))
+    }
+
+    static func emitCheckedSetIteratorBody(
+        _ code: inout WasmCode,
+        ctx: WasmModuleContext,
+        argumentCount: Int
+    ) {
+        emitCheckedUnaryInterfaceCall(
+            &code, ctx: ctx, methodLocal: argumentCount,
+            interfaceName: "kotlin.collections.Iterable", methodSlot: 0,
+            fallbackTypeNames: [
+                "kotlin.collections.Set", "kotlin.collections.MutableSet",
+                "kotlin.collections.HashSet", "kotlin.collections.LinkedHashSet",
+            ],
+            fallbackHelper: "kk_list_iterator", missingMessage: "Set.iterator is unavailable"
+        )
     }
 
     /// list/set boxes carry `count@24`, map boxes `count@32`; anything else
@@ -328,19 +360,9 @@ extension WasmRuntimeHelpers {
         }
         // Generic Collection-typed receivers (Kotlin-defined collections):
         // Collection.size getter lives at method slot 4.
-        code.localGet(0)
-        code.localGet(0)
-        code.i64Const(stableNominalTypeID("kotlin.collections.Collection"))
-        code.i64Const(4)
-        emitHelperCall(&code, ctx: ctx, "__kk_wasm_itable_lookup", 3)
-        code.localTee(typeLocal)
-        code.op(WasmOpcode.i64Eqz)
-        code.openIf()
-        code.op(WasmOpcode.unreachable)
-        code.end()
-        code.localGet(typeLocal)
-        code.op(WasmOpcode.i32WrapI64)
-        code.callIndirect(ctx.module.funcTypeIndex(.i64Signature(1)))
+        emitUnaryInterfaceCall(
+            &code, ctx: ctx, interfaceName: "kotlin.collections.Collection", methodSlot: 4, methodLocal: typeLocal
+        )
     }
 
     /// Checked Map properties follow the registered getter, not an assumed
@@ -354,37 +376,30 @@ extension WasmRuntimeHelpers {
         propertyName: String,
         fallbackHelper: String
     ) {
-        let methodLocal = argumentCount
-        code.localGet(0)
-        code.i64Const(stableNominalTypeID("kotlin.collections.Map"))
-        code.i64Const(methodSlot)
-        emitHelperCall(&code, ctx: ctx, "__kk_wasm_itable_lookup", 3)
-        code.localTee(methodLocal)
-        code.op(WasmOpcode.i64Eqz)
-        code.openIf()
         // Only recognized built-in map layouts may use their direct
         // nonthrowing helper when no source getter is registered.
-        for fqName in [
-            "kotlin.collections.Map", "kotlin.collections.MutableMap",
-            "kotlin.collections.HashMap", "kotlin.collections.LinkedHashMap",
-        ] {
-            emitLoadAt(&code, baseLocal: 0, byteOffset: L.typeIDOffset)
-            code.i64Const(stableNominalTypeID(fqName))
-            code.op(WasmOpcode.i64Eq)
-            code.openIf()
-            code.localGet(0)
-            emitHelperCall(&code, ctx: ctx, fallbackHelper, 1)
-            code.op(WasmOpcode.return)
-            code.end()
+        emitCheckedUnaryInterfaceCall(
+            &code, ctx: ctx, methodLocal: argumentCount,
+            interfaceName: "kotlin.collections.Map", methodSlot: methodSlot,
+            fallbackTypeNames: [
+                "kotlin.collections.Map", "kotlin.collections.MutableMap",
+                "kotlin.collections.HashMap", "kotlin.collections.LinkedHashMap",
+            ],
+            fallbackHelper: fallbackHelper, missingMessage: "Map.\(propertyName) getter is unavailable"
+        )
+    }
+
+    static func emitTypeEdges(
+        _ code: inout WasmCode,
+        edgeHelper: Int,
+        edges: [(String, String)]
+    ) {
+        for (child, parent) in edges {
+            code.i64Const(stableNominalTypeID(child))
+            code.i64Const(stableNominalTypeID(parent))
+            code.call(edgeHelper)
+            code.op(WasmOpcode.drop)
         }
-        emitLiteralString(&code, ctx: ctx, "Map.\(propertyName) getter is unavailable")
-        emitThrow(&code, ctx: ctx, ctorName: "__kk_illegal_state_exception_new_message")
-        code.op(WasmOpcode.return)
-        code.end()
-        code.localGet(0)
-        code.localGet(methodLocal)
-        code.op(WasmOpcode.i32WrapI64)
-        code.callIndirect(ctx.module.funcTypeIndex(.i64Signature(1)))
     }
 
     private static func emitCollectionTypeEdges(
@@ -395,12 +410,7 @@ extension WasmRuntimeHelpers {
         let edgeHelper = ctx.emittedHelperIndex(
             for: "kk_type_register_super", argumentCount: 2
         )
-        for (child, parent) in edges {
-            code.i64Const(stableNominalTypeID(child))
-            code.i64Const(stableNominalTypeID(parent))
-            code.call(edgeHelper)
-            code.op(WasmOpcode.drop)
-        }
+        emitTypeEdges(&code, edgeHelper: edgeHelper, edges: edges)
     }
 
     static func emitSetOfBody(
@@ -440,13 +450,7 @@ extension WasmRuntimeHelpers {
         code.localGet(1)
         code.op(WasmOpcode.i64GeS)
         code.brIf(1)
-        code.localGet(0)
-        code.op(WasmOpcode.i32WrapI64)
-        code.localGet(iL)
-        code.op(WasmOpcode.i32WrapI64)
-        code.i32Const(8)
-        code.op(WasmOpcode.i32Mul)
-        code.op(WasmOpcode.i32Add)
+        code.elementAddress(array: 0, index: iL)
         code.i64Load(offset: 0)
         code.localSet(elemL)
         code.i64Const(0)
@@ -459,13 +463,7 @@ extension WasmRuntimeHelpers {
         code.localGet(uniqCount)
         code.op(WasmOpcode.i64GeS)
         code.brIf(1)
-        code.localGet(uniqArr)
-        code.op(WasmOpcode.i32WrapI64)
-        code.localGet(jL)
-        code.op(WasmOpcode.i32WrapI64)
-        code.i32Const(8)
-        code.op(WasmOpcode.i32Mul)
-        code.op(WasmOpcode.i32Add)
+        code.elementAddress(array: uniqArr, index: jL)
         code.i64Load(offset: 0)
         code.localGet(elemL)
         emitHelperCall(&code, ctx: ctx, "__kk_wasm_elem_eq", 2)
@@ -480,13 +478,7 @@ extension WasmRuntimeHelpers {
         code.localGet(foundL)
         code.op(WasmOpcode.i64Eqz)
         code.openIf()
-        code.localGet(uniqArr)
-        code.op(WasmOpcode.i32WrapI64)
-        code.localGet(uniqCount)
-        code.op(WasmOpcode.i32WrapI64)
-        code.i32Const(8)
-        code.op(WasmOpcode.i32Mul)
-        code.op(WasmOpcode.i32Add)
+        code.elementAddress(array: uniqArr, index: uniqCount)
         code.localGet(elemL)
         code.i64Store(offset: 0)
         code.localGet(uniqCount)
@@ -575,6 +567,12 @@ extension WasmRuntimeHelpers {
         code.i64Load(offset: 0)
         code.localGet(1)
         emitHelperCall(&code, ctx: ctx, "__kk_wasm_elem_eq", 2)
+        code.globalGet(ctx.thrownGlobal)
+        code.i64Truthy()
+        code.openIf()
+        code.i64Const(0)
+        code.op(WasmOpcode.return)
+        code.end()
         code.i64Const(0)
         code.op(WasmOpcode.i64Ne)
         code.openIf()
@@ -583,6 +581,17 @@ extension WasmRuntimeHelpers {
         code.end()
         code.endCountedLoop(index: iL)
         code.i64Const(0)
+    }
+
+    private static func emitSetMutationEquality(_ code: inout WasmCode, ctx: WasmModuleContext) {
+        emitHelperCall(&code, ctx: ctx, "__kk_wasm_elem_eq", 2)
+        // Do not consume another element or mutate the set after user equals throws.
+        code.globalGet(ctx.thrownGlobal)
+        code.i64Truthy()
+        code.openIf()
+        code.i64Const(0)
+        code.op(WasmOpcode.return)
+        code.end()
     }
 
     static func emitMutableSetAddBody(
@@ -604,16 +613,10 @@ extension WasmRuntimeHelpers {
         code.localGet(countL)
         code.op(WasmOpcode.i64GeS)
         code.brIf(1)
-        code.localGet(arrL)
-        code.op(WasmOpcode.i32WrapI64)
-        code.localGet(iL)
-        code.op(WasmOpcode.i32WrapI64)
-        code.i32Const(8)
-        code.op(WasmOpcode.i32Mul)
-        code.op(WasmOpcode.i32Add)
+        code.elementAddress(array: arrL, index: iL)
         code.i64Load(offset: 0)
         code.localGet(1)
-        emitHelperCall(&code, ctx: ctx, "__kk_wasm_elem_eq", 2)
+        emitSetMutationEquality(&code, ctx: ctx)
         code.i64Const(0)
         code.op(WasmOpcode.i64Ne)
         code.openIf()
@@ -653,20 +656,8 @@ extension WasmRuntimeHelpers {
         code.localGet(countL)
         code.op(WasmOpcode.i64GeS)
         code.brIf(1)
-        code.localGet(newArrL)
-        code.op(WasmOpcode.i32WrapI64)
-        code.localGet(iL)
-        code.op(WasmOpcode.i32WrapI64)
-        code.i32Const(8)
-        code.op(WasmOpcode.i32Mul)
-        code.op(WasmOpcode.i32Add)
-        code.localGet(arrL)
-        code.op(WasmOpcode.i32WrapI64)
-        code.localGet(iL)
-        code.op(WasmOpcode.i32WrapI64)
-        code.i32Const(8)
-        code.op(WasmOpcode.i32Mul)
-        code.op(WasmOpcode.i32Add)
+        code.elementAddress(array: newArrL, index: iL)
+        code.elementAddress(array: arrL, index: iL)
         code.i64Load(offset: 0)
         code.i64Store(offset: 0)
         code.endCountedLoop(index: iL)
@@ -674,13 +665,7 @@ extension WasmRuntimeHelpers {
         code.localSet(arrL)
         emitStoreAt(&code, baseLocal: 0, byteOffset: L.listArrayOffset, valueLocal: newArrL)
         code.end()
-        code.localGet(arrL)
-        code.op(WasmOpcode.i32WrapI64)
-        code.localGet(countL)
-        code.op(WasmOpcode.i32WrapI64)
-        code.i32Const(8)
-        code.op(WasmOpcode.i32Mul)
-        code.op(WasmOpcode.i32Add)
+        code.elementAddress(array: arrL, index: countL)
         code.localGet(1)
         code.i64Store(offset: 0)
         code.localGet(countL)
@@ -713,16 +698,10 @@ extension WasmRuntimeHelpers {
         code.localGet(countL)
         code.op(WasmOpcode.i64GeS)
         code.brIf(1)
-        code.localGet(arrL)
-        code.op(WasmOpcode.i32WrapI64)
-        code.localGet(iL)
-        code.op(WasmOpcode.i32WrapI64)
-        code.i32Const(8)
-        code.op(WasmOpcode.i32Mul)
-        code.op(WasmOpcode.i32Add)
+        code.elementAddress(array: arrL, index: iL)
         code.i64Load(offset: 0)
         code.localGet(1)
-        emitHelperCall(&code, ctx: ctx, "__kk_wasm_elem_eq", 2)
+        emitSetMutationEquality(&code, ctx: ctx)
         code.i64Const(0)
         code.op(WasmOpcode.i64Ne)
         code.openIf()
@@ -738,22 +717,8 @@ extension WasmRuntimeHelpers {
         code.localGet(countL)
         code.op(WasmOpcode.i64GeS)
         code.brIf(1)
-        code.localGet(arrL)
-        code.op(WasmOpcode.i32WrapI64)
-        code.localGet(jL)
-        code.op(WasmOpcode.i32WrapI64)
-        code.i32Const(8)
-        code.op(WasmOpcode.i32Mul)
-        code.op(WasmOpcode.i32Add)
-        code.localGet(arrL)
-        code.op(WasmOpcode.i32WrapI64)
-        code.localGet(jL)
-        code.i64Const(1)
-        code.op(WasmOpcode.i64Add)
-        code.op(WasmOpcode.i32WrapI64)
-        code.i32Const(8)
-        code.op(WasmOpcode.i32Mul)
-        code.op(WasmOpcode.i32Add)
+        code.elementAddress(array: arrL, index: jL)
+        code.elementAddress(array: arrL, index: jL, delta: 1)
         code.i64Load(offset: 0)
         code.i64Store(offset: 0)
         code.endCountedLoop(index: jL)
@@ -885,49 +850,37 @@ extension WasmRuntimeHelpers {
         ctx: WasmModuleContext,
         objectLocal: Int
     ) {
-        let regIface = ctx.emittedHelperIndex(
-            for: "kk_object_register_itable_iface", argumentCount: 3
-        )
-        let regMethod = ctx.emittedHelperIndex(
-            for: "kk_object_register_itable_method", argumentCount: 4
-        )
-        func reg(_ fqName: String, slot: Int64) {
-            code.localGet(objectLocal)
-            code.i64Const(stableNominalTypeID(fqName))
-            code.i64Const(slot)
-            code.call(regIface)
-            code.op(WasmOpcode.drop)
-        }
-        func method(_ slot: Int64, _ methodSlot: Int64, _ helper: String, arity: Int) {
-            code.localGet(objectLocal)
-            code.i64Const(slot)
-            code.i64Const(methodSlot)
-            code.i64Const(Int64(ctx.module.tableSlot(
-                forFunction: ctx.emittedHelperIndex(for: helper, argumentCount: arity)
-            )))
-            code.call(regMethod)
-            code.op(WasmOpcode.drop)
-        }
-        reg("kotlin.collections.Map", slot: 0)
-        method(0, 0, "__kk_map_is_empty", arity: 1)
-        method(0, 1, "__kk_map_get", arity: 2)
-        method(0, 2, "__kk_map_contains_key", arity: 2)
-        method(0, 3, "__kk_map_contains_value", arity: 2)
-        method(0, 4, "__kk_map_entries", arity: 1)
-        method(0, 5, "__kk_map_keys", arity: 1)
-        method(0, 6, "__kk_map_size", arity: 1)
-        method(0, 7, "__kk_map_values", arity: 1)
-        reg("kotlin.collections.MutableMap", slot: 1)
-        method(1, 0, "__kk_wasm_mutable_map_put_storage", arity: 3)
-        method(1, 1, "__kk_mutable_map_putAll", arity: 2)
-        method(1, 2, "__kk_mutable_map_remove", arity: 2)
-        method(1, 3, "__kk_mutable_map_clear", arity: 1)
+        let registrar = WasmItableRegistrar(ctx: ctx, objectLocal: objectLocal)
+        registrar.registerInterface(&code, "kotlin.collections.Map", slot: 0)
+        registrar.registerMethod(&code, 0, 0, "__kk_map_is_empty", arity: 1)
+        registrar.registerMethod(&code, 0, 1, "__kk_map_get", arity: 2)
+        registrar.registerMethod(&code, 0, 2, "__kk_map_contains_key", arity: 2)
+        registrar.registerMethod(&code, 0, 3, "__kk_map_contains_value", arity: 2)
+        registrar.registerMethod(&code, 0, 4, "__kk_map_entries", arity: 1)
+        registrar.registerMethod(&code, 0, 5, "__kk_map_keys", arity: 1)
+        registrar.registerMethod(&code, 0, 6, "__kk_map_size", arity: 1)
+        registrar.registerMethod(&code, 0, 7, "__kk_map_values", arity: 1)
+        registrar.registerInterface(&code, "kotlin.collections.MutableMap", slot: 1)
+        registrar.registerMethod(&code, 1, 0, "__kk_wasm_mutable_map_put_storage", arity: 3)
+        registrar.registerMethod(&code, 1, 1, "__kk_mutable_map_putAll", arity: 2)
+        registrar.registerMethod(&code, 1, 2, "__kk_mutable_map_remove", arity: 2)
+        registrar.registerMethod(&code, 1, 3, "__kk_mutable_map_clear", arity: 1)
         // slot 4 (asJsMapView) is JS-only — left unregistered; the null
         // funcref guard at the call site traps instead of misdispatching.
-        method(1, 5, "__kk_map_entries", arity: 1)
-        method(1, 6, "__kk_map_keys", arity: 1)
-        method(1, 7, "__kk_map_values", arity: 1)
+        registrar.registerMethod(&code, 1, 5, "__kk_map_entries", arity: 1)
+        registrar.registerMethod(&code, 1, 6, "__kk_map_keys", arity: 1)
+        registrar.registerMethod(&code, 1, 7, "__kk_map_values", arity: 1)
     }
+
+    private static let mapTypeEdges: [(String, String)] = [
+        ("kotlin.collections.MutableMap", "kotlin.collections.Map"),
+        ("kotlin.collections.AbstractMutableMap", "kotlin.collections.MutableMap"),
+        ("kotlin.collections.HashMap", "kotlin.collections.MutableMap"),
+        ("kotlin.collections.HashMap", "kotlin.collections.AbstractMutableMap"),
+        ("kotlin.collections.LinkedHashMap", "kotlin.collections.HashMap"),
+        ("kotlin.collections.LinkedHashMap", "kotlin.collections.MutableMap"),
+        ("kotlin.collections.MutableMap.MutableEntry", "kotlin.collections.Map.Entry"),
+    ]
 
     static func emitMapOfBody(
         _ code: inout WasmCode,
@@ -936,15 +889,7 @@ extension WasmRuntimeHelpers {
         argumentCount: Int
     ) {
         let keysL = argumentCount, valuesL = argumentCount + 1, boxL = argumentCount + 2
-        emitCollectionTypeEdges(&code, ctx: ctx, edges: [
-            ("kotlin.collections.MutableMap", "kotlin.collections.Map"),
-            ("kotlin.collections.AbstractMutableMap", "kotlin.collections.MutableMap"),
-            ("kotlin.collections.HashMap", "kotlin.collections.MutableMap"),
-            ("kotlin.collections.HashMap", "kotlin.collections.AbstractMutableMap"),
-            ("kotlin.collections.LinkedHashMap", "kotlin.collections.HashMap"),
-            ("kotlin.collections.LinkedHashMap", "kotlin.collections.MutableMap"),
-            ("kotlin.collections.MutableMap.MutableEntry", "kotlin.collections.Map.Entry"),
-        ])
+        emitCollectionTypeEdges(&code, ctx: ctx, edges: mapTypeEdges)
         // KUU-4144: `mapOf` mirrors the native split — the 0/1-pair results
         // keep the read-only `Map` tag + freeze (EmptyMap/SingletonMap on the
         // JVM) while 2+ is a mutable `LinkedHashMap`. `__kk_emptyMap` has no
@@ -968,20 +913,87 @@ extension WasmRuntimeHelpers {
             code.i64ExtendFromComparison()
             code.localSet(flagsL)
         }
+        let countL = argumentCount + 5, iL = argumentCount + 6
+        let uniqueCountL = argumentCount + 7, scanL = argumentCount + 8
+        let keyL = argumentCount + 9, valueL = argumentCount + 10
         let arrNew = ctx.emittedHelperIndex(for: "kk_array_new", argumentCount: 1)
-        for (param, target) in [(0, keysL), (1, valuesL)] {
-            if argumentCount >= 3 {
-                code.localGet(param)
-                code.i64Const(0)
-                code.op(WasmOpcode.i64Ne)
-                code.openIf(result: .i64)
-                code.localGet(param)
-                code.elseBranch()
-                code.i64Const(0)
-                code.call(arrNew)
+        if argumentCount >= 3 {
+            // Match Native's owned, bounded prefix for valid arrays.
+            // A missing input or nonpositive count produces an empty map.
+            code.i64Const(0)
+            code.localSet(countL)
+            code.localGet(2)
+            code.i64Const(0)
+            code.op(WasmOpcode.i64GtS)
+            code.localGet(0)
+            code.i64Truthy()
+            code.op(WasmOpcode.i32And)
+            code.localGet(1)
+            code.i64Truthy()
+            code.op(WasmOpcode.i32And)
+            code.openIf()
+            code.localGet(2)
+            code.localSet(countL)
+            for param in [0, 1] {
+                emitLoadAt(&code, baseLocal: param, byteOffset: L.metaOffset)
+                code.localTee(iL)
+                code.localGet(countL)
+                code.op(WasmOpcode.i64LtS)
+                code.openIf()
+                code.localGet(iL)
+                code.localSet(countL)
                 code.end()
+            }
+            code.localGet(countL)
+            code.i64Const(0)
+            code.op(WasmOpcode.i64LtS)
+            code.openIf()
+            code.i64Const(0)
+            code.localSet(countL)
+            code.end()
+            code.end()
+            for target in [keysL, valuesL] {
+                code.localGet(countL)
+                code.call(arrNew)
                 code.localSet(target)
-            } else {
+            }
+            code.i64Const(0)
+            code.localSet(iL)
+            code.openBlock()
+            code.openLoop()
+            code.localGet(iL)
+            code.localGet(countL)
+            code.op(WasmOpcode.i64GeS)
+            code.brIf(1)
+            func pushAddress(_ base: Int) {
+                code.localGet(base)
+                code.op(WasmOpcode.i32WrapI64)
+                code.localGet(iL)
+                code.op(WasmOpcode.i32WrapI64)
+                code.i32Const(8)
+                code.op(WasmOpcode.i32Mul)
+                code.op(WasmOpcode.i32Add)
+            }
+            for (source, target) in [(0, keysL), (1, valuesL)] {
+                pushAddress(target)
+                pushAddress(source)
+                code.i64Load(offset: 0)
+                code.i64Store(offset: 0)
+            }
+            code.localGet(iL)
+            code.i64Const(1)
+            code.op(WasmOpcode.i64Add)
+            code.localSet(iL)
+            code.br(0)
+            code.end()
+            code.end()
+            emitNormalizeMapEntries(
+                &code, ctx: ctx, keysL: keysL, valuesL: valuesL,
+                inputCountL: countL, iL: iL, uniqueCountL: uniqueCountL,
+                scanL: scanL, keyL: keyL, valueL: valueL
+            )
+        } else {
+            for target in [keysL, valuesL] {
                 code.i64Const(0)
                 code.call(arrNew)
                 code.localSet(target)
@@ -992,12 +1004,104 @@ extension WasmRuntimeHelpers {
             typeID: mapTypeID(for: name), readOnly: readOnly,
             keysLocal: keysL,
             valuesLocal: valuesL,
-            countLocal: argumentCount >= 3 ? 2 : nil,
+            countLocal: argumentCount >= 3 ? uniqueCountL : nil,
             objectLocal: boxL,
             typeIDLocal: readOnlyMapOf ? tagL : nil,
             readOnlyLocal: readOnlyMapOf ? flagsL : nil
         )
         code.localGet(boxL)
+    }
+
+    /// Compact freshly owned backing arrays in place. The read index
+    /// never precedes the destination index, and both words are read before
+    /// a destination write, so unread entries remain intact.
+    private static func emitNormalizeMapEntries(
+        _ code: inout WasmCode,
+        ctx: WasmModuleContext,
+        keysL: Int,
+        valuesL: Int,
+        inputCountL: Int,
+        iL: Int,
+        uniqueCountL: Int,
+        scanL: Int,
+        keyL: Int,
+        valueL: Int
+    ) {
+        func pushAddress(_ array: Int, _ index: Int) {
+            code.localGet(array)
+            code.op(WasmOpcode.i32WrapI64)
+            code.localGet(index)
+            code.op(WasmOpcode.i32WrapI64)
+            code.i32Const(8)
+            code.op(WasmOpcode.i32Mul)
+            code.op(WasmOpcode.i32Add)
+        }
+        code.i64Const(0)
+        code.localSet(uniqueCountL)
+        code.i64Const(0)
+        code.localSet(iL)
+        code.openBlock()
+        code.openLoop()
+        code.localGet(iL)
+        code.localGet(inputCountL)
+        code.op(WasmOpcode.i64GeS)
+        code.brIf(1)
+        // Read the complete current pair before any in-place write.
+        pushAddress(keysL, iL)
+        code.i64Load(offset: 0)
+        code.localSet(keyL)
+        pushAddress(valuesL, iL)
+        code.i64Load(offset: 0)
+        code.localSet(valueL)
+        code.i64Const(0)
+        code.localSet(scanL)
+        code.openBlock()
+        code.openLoop()
+        code.localGet(scanL)
+        code.localGet(uniqueCountL)
+        code.op(WasmOpcode.i64GeS)
+        code.brIf(1)
+        pushAddress(keysL, scanL)
+        code.i64Load(offset: 0)
+        code.localGet(keyL)
+        emitHelperCall(&code, ctx: ctx, "__kk_wasm_elem_eq", 2)
+        code.globalGet(ctx.thrownGlobal)
+        code.i64Truthy()
+        code.openIf()
+        code.i64Const(0)
+        code.op(WasmOpcode.return)
+        code.end()
+        code.i64Truthy()
+        code.brIf(1)
+        code.localGet(scanL)
+        code.i64Const(1)
+        code.op(WasmOpcode.i64Add)
+        code.localSet(scanL)
+        code.br(0)
+        code.end()
+        code.end()
+        code.localGet(scanL)
+        code.localGet(uniqueCountL)
+        code.op(WasmOpcode.i64Eq)
+        code.openIf()
+        pushAddress(keysL, scanL)
+        code.localGet(keyL)
+        code.i64Store(offset: 0)
+        code.localGet(uniqueCountL)
+        code.i64Const(1)
+        code.op(WasmOpcode.i64Add)
+        code.localSet(uniqueCountL)
+        code.end()
+        pushAddress(valuesL, scanL)
+        code.localGet(valueL)
+        code.i64Store(offset: 0)
+        code.localGet(iL)
+        code.i64Const(1)
+        code.op(WasmOpcode.i64Add)
+        code.localSet(iL)
+        code.br(0)
+        code.end()
+        code.end()
     }
 
     static func emitMapOfPairsBody(
@@ -1024,31 +1128,13 @@ extension WasmRuntimeHelpers {
         code.localGet(1)
         code.op(WasmOpcode.i64GeS)
         code.brIf(1)
-        code.localGet(0)
-        code.op(WasmOpcode.i32WrapI64)
-        code.localGet(iL)
-        code.op(WasmOpcode.i32WrapI64)
-        code.i32Const(8)
-        code.op(WasmOpcode.i32Mul)
-        code.op(WasmOpcode.i32Add)
+        code.elementAddress(array: 0, index: iL)
         code.i64Load(offset: 0)
         code.localSet(pairL)
-        code.localGet(keysL)
-        code.op(WasmOpcode.i32WrapI64)
-        code.localGet(iL)
-        code.op(WasmOpcode.i32WrapI64)
-        code.i32Const(8)
-        code.op(WasmOpcode.i32Mul)
-        code.op(WasmOpcode.i32Add)
+        code.elementAddress(array: keysL, index: iL)
         emitLoadAt(&code, baseLocal: pairL, byteOffset: L.pairFirstOffset)
         code.i64Store(offset: 0)
-        code.localGet(valuesL)
-        code.op(WasmOpcode.i32WrapI64)
-        code.localGet(iL)
-        code.op(WasmOpcode.i32WrapI64)
-        code.i32Const(8)
-        code.op(WasmOpcode.i32Mul)
-        code.op(WasmOpcode.i32Add)
+        code.elementAddress(array: valuesL, index: iL)
         emitLoadAt(&code, baseLocal: pairL, byteOffset: L.pairSecondOffset)
         code.i64Store(offset: 0)
         code.localGet(iL)
@@ -1058,19 +1144,20 @@ extension WasmRuntimeHelpers {
         code.br(0)
         code.end()
         code.end()
-        emitCollectionTypeEdges(&code, ctx: ctx, edges: [
-            ("kotlin.collections.MutableMap", "kotlin.collections.Map"),
-            ("kotlin.collections.AbstractMutableMap", "kotlin.collections.MutableMap"),
-            ("kotlin.collections.HashMap", "kotlin.collections.MutableMap"),
-            ("kotlin.collections.HashMap", "kotlin.collections.AbstractMutableMap"),
-            ("kotlin.collections.LinkedHashMap", "kotlin.collections.HashMap"),
-            ("kotlin.collections.LinkedHashMap", "kotlin.collections.MutableMap"),
-            ("kotlin.collections.MutableMap.MutableEntry", "kotlin.collections.Map.Entry"),
-        ])
+        emitCollectionTypeEdges(&code, ctx: ctx, edges: mapTypeEdges)
         // KUU-4144: `mapOf(vararg pairs)` is a mutable `LinkedHashMap` for
         // every non-empty spread on the JVM — including a single pair —
         // while a zero-pair spread shares `EmptyMap` semantics.
         let pairsReadOnly = name == "__kk_map_of_pairs"
+        // Pair extraction is complete. Compact only the freshly allocated
+        // backing arrays, keeping the first key and the last value for each
+        // equal key. Reuse locals whose pair-copy/box/tag lifetimes are disjoint.
+        let uniqueCountL = pairL, scanL = boxL, keyL = tagL, valueL = flagsL
+        emitNormalizeMapEntries(
+            &code, ctx: ctx, keysL: keysL, valuesL: valuesL,
+            inputCountL: 1, iL: iL, uniqueCountL: uniqueCountL,
+            scanL: scanL, keyL: keyL, valueL: valueL
+        )
         if pairsReadOnly {
             code.localGet(1)
             code.i64Const(0)
@@ -1091,7 +1178,7 @@ extension WasmRuntimeHelpers {
             &code, ctx: ctx,
             typeID: mapTypeID(for: name), readOnly: pairsReadOnly,
             keysLocal: keysL, valuesLocal: valuesL,
-            countLocal: 1, objectLocal: boxL,
+            countLocal: uniqueCountL, objectLocal: boxL,
             typeIDLocal: pairsReadOnly ? tagL : nil,
             readOnlyLocal: pairsReadOnly ? flagsL : nil
         )
@@ -1105,6 +1192,15 @@ extension WasmRuntimeHelpers {
         )
         emitStoreAtConst(&code, baseLocal: 0, byteOffset: L.mapFlagsOffset, value: 1)
         code.localGet(0)
+    }
+
+    private static func emitMapReturnIfThrown(_ code: inout WasmCode, ctx: WasmModuleContext, result: Int64) {
+        code.globalGet(ctx.thrownGlobal)
+        code.i64Truthy()
+        code.openIf()
+        code.i64Const(result)
+        code.op(WasmOpcode.return)
+        code.end()
     }
 
     static func emitMapIndexOfBody(
@@ -1132,18 +1228,13 @@ extension WasmRuntimeHelpers {
         code.localGet(countL)
         code.op(WasmOpcode.i64GeS)
         code.brIf(1)
-        code.localGet(keysL)
-        code.op(WasmOpcode.i32WrapI64)
-        code.localGet(iL)
-        code.op(WasmOpcode.i32WrapI64)
-        code.i32Const(8)
-        code.op(WasmOpcode.i32Mul)
-        code.op(WasmOpcode.i32Add)
+        code.elementAddress(array: keysL, index: iL)
         code.i64Load(offset: 0)
         code.localSet(curL)
         code.localGet(curL)
         code.localGet(1)
         emitHelperCall(&code, ctx: ctx, "__kk_wasm_elem_eq", 2)
+        emitMapReturnIfThrown(&code, ctx: ctx, result: -1)
         code.i64Const(0)
         code.op(WasmOpcode.i64Ne)
         code.openIf()
@@ -1204,16 +1295,16 @@ extension WasmRuntimeHelpers {
         code.localGet(countL)
         code.op(WasmOpcode.i64GeS)
         code.brIf(1)
-        code.localGet(valsL)
-        code.op(WasmOpcode.i32WrapI64)
-        code.localGet(iL)
-        code.op(WasmOpcode.i32WrapI64)
-        code.i32Const(8)
-        code.op(WasmOpcode.i32Mul)
-        code.op(WasmOpcode.i32Add)
+        code.elementAddress(array: valsL, index: iL)
         code.i64Load(offset: 0)
         code.localGet(1)
         emitHelperCall(&code, ctx: ctx, "__kk_wasm_elem_eq", 2)
+        code.globalGet(ctx.thrownGlobal)
+        code.i64Truthy()
+        code.openIf()
+        code.i64Const(0)
+        code.op(WasmOpcode.return)
+        code.end()
         code.i64Const(0)
         code.op(WasmOpcode.i64Ne)
         code.openIf()
@@ -1253,22 +1344,10 @@ extension WasmRuntimeHelpers {
         code.localGet(countL)
         code.op(WasmOpcode.i64GeS)
         code.brIf(1)
-        code.localGet(dstL)
-        code.op(WasmOpcode.i32WrapI64)
-        code.localGet(iL)
-        code.op(WasmOpcode.i32WrapI64)
-        code.i32Const(8)
-        code.op(WasmOpcode.i32Mul)
-        code.op(WasmOpcode.i32Add)
+        code.elementAddress(array: dstL, index: iL)
         switch view {
         case .keys:
-            code.localGet(srcL)
-            code.op(WasmOpcode.i32WrapI64)
-            code.localGet(iL)
-            code.op(WasmOpcode.i32WrapI64)
-            code.i32Const(8)
-            code.op(WasmOpcode.i32Mul)
-            code.op(WasmOpcode.i32Add)
+            code.elementAddress(array: srcL, index: iL)
             code.i64Load(offset: 0)
         case .values:
             emitLoadAt(&code, baseLocal: 0, byteOffset: L.mapValuesOffset)
@@ -1281,15 +1360,15 @@ extension WasmRuntimeHelpers {
             code.i64Load(offset: 0)
         case .entries:
             code.localGet(0)
-            code.localGet(srcL)
-            code.op(WasmOpcode.i32WrapI64)
-            code.localGet(iL)
-            code.op(WasmOpcode.i32WrapI64)
-            code.i32Const(8)
-            code.op(WasmOpcode.i32Mul)
-            code.op(WasmOpcode.i32Add)
+            code.elementAddress(array: srcL, index: iL)
             code.i64Load(offset: 0)
             emitHelperCall(&code, ctx: ctx, "__kk_wasm_map_entry", 2)
+            code.globalGet(ctx.thrownGlobal)
+            code.i64Truthy()
+            code.openIf()
+            code.i64Const(0)
+            code.op(WasmOpcode.return)
+            code.end()
         }
         code.i64Store(offset: 0)
         code.endCountedLoop(index: iL)
@@ -1326,6 +1405,34 @@ extension WasmRuntimeHelpers {
         }
     }
 
+    private static func emitMissingCollectionReceiver(
+        _ code: inout WasmCode,
+        ctx: WasmModuleContext,
+        missingResult: Int64,
+        missingThrowable: String?
+    ) {
+        if let missingThrowable {
+            emitHelperCall(&code, ctx: ctx, missingThrowable, 0)
+            code.globalSet(ctx.thrownGlobal)
+        }
+        code.i64Const(missingResult)
+        code.op(WasmOpcode.return)
+    }
+
+    private static func emitRejectReadOnlyMap(_ code: inout WasmCode, ctx: WasmModuleContext) {
+        emitLoadAt(&code, baseLocal: 0, byteOffset: L.mapFlagsOffset)
+        code.i64Const(1)
+        code.op(WasmOpcode.i64And)
+        code.i64Const(0)
+        code.op(WasmOpcode.i64Ne)
+        code.openIf()
+        emitHelperCall(&code, ctx: ctx, "__kk_unsupported_operation_exception_new", 0)
+        code.globalSet(ctx.thrownGlobal)
+        code.i64Const(0)
+        code.op(WasmOpcode.return)
+        code.end()
+    }
+
     static func emitMutableMapPutBody(
         _ code: inout WasmCode,
         ctx: WasmModuleContext,
@@ -1335,43 +1442,23 @@ extension WasmRuntimeHelpers {
         let countL = argumentCount + 2, capL = argumentCount + 3
         let idxL = argumentCount + 4, iL = argumentCount + 5
         let newKeysL = argumentCount + 6, newValsL = argumentCount + 7
-        emitLoadAt(&code, baseLocal: 0, byteOffset: L.mapFlagsOffset)
-        code.i64Const(1)
-        code.op(WasmOpcode.i64And)
-        code.i64Const(0)
-        code.op(WasmOpcode.i64Ne)
-        code.openIf()
-        code.i64Const(1)
-        code.globalSet(ctx.thrownGlobal)
-        code.i64Const(0)
-        code.op(WasmOpcode.return)
-        code.end()
+        emitRejectReadOnlyMap(&code, ctx: ctx)
         code.localGet(0)
         code.localGet(1)
         emitHelperCall(&code, ctx: ctx, "__kk_wasm_map_index_of", 2)
         code.localSet(idxL)
+        // A failed lookup is not a missing key: do not insert or remove.
+        emitMapReturnIfThrown(&code, ctx: ctx, result: 0)
         code.localGet(idxL)
         code.i64Const(0)
         code.op(WasmOpcode.i64GeS)
         code.openIf()
         emitLoadAt(&code, baseLocal: 0, byteOffset: L.mapValuesOffset)
         code.localSet(valsL)
-        code.localGet(valsL)
-        code.op(WasmOpcode.i32WrapI64)
-        code.localGet(idxL)
-        code.op(WasmOpcode.i32WrapI64)
-        code.i32Const(8)
-        code.op(WasmOpcode.i32Mul)
-        code.op(WasmOpcode.i32Add)
+        code.elementAddress(array: valsL, index: idxL)
         code.i64Load(offset: 0)
         code.localSet(iL)
-        code.localGet(valsL)
-        code.op(WasmOpcode.i32WrapI64)
-        code.localGet(idxL)
-        code.op(WasmOpcode.i32WrapI64)
-        code.i32Const(8)
-        code.op(WasmOpcode.i32Mul)
-        code.op(WasmOpcode.i32Add)
+        code.elementAddress(array: valsL, index: idxL)
         code.localGet(2)
         code.i64Store(offset: 0)
         code.localGet(iL)
@@ -1409,13 +1496,7 @@ extension WasmRuntimeHelpers {
         code.localSet(iL)
         code.beginCountedLoop(index: iL, limit: countL, unsigned: false)
         for dst in [newKeysL, newValsL] {
-            code.localGet(dst)
-            code.op(WasmOpcode.i32WrapI64)
-            code.localGet(iL)
-            code.op(WasmOpcode.i32WrapI64)
-            code.i32Const(8)
-            code.op(WasmOpcode.i32Mul)
-            code.op(WasmOpcode.i32Add)
+            code.elementAddress(array: dst, index: iL)
             code.localGet(dst == newKeysL ? keysL : valsL)
             code.op(WasmOpcode.i32WrapI64)
             code.localGet(iL)
@@ -1434,22 +1515,10 @@ extension WasmRuntimeHelpers {
         emitStoreAt(&code, baseLocal: 0, byteOffset: L.mapKeysOffset, valueLocal: keysL)
         emitStoreAt(&code, baseLocal: 0, byteOffset: L.mapValuesOffset, valueLocal: valsL)
         code.end()
-        code.localGet(keysL)
-        code.op(WasmOpcode.i32WrapI64)
-        code.localGet(countL)
-        code.op(WasmOpcode.i32WrapI64)
-        code.i32Const(8)
-        code.op(WasmOpcode.i32Mul)
-        code.op(WasmOpcode.i32Add)
+        code.elementAddress(array: keysL, index: countL)
         code.localGet(1)
         code.i64Store(offset: 0)
-        code.localGet(valsL)
-        code.op(WasmOpcode.i32WrapI64)
-        code.localGet(countL)
-        code.op(WasmOpcode.i32WrapI64)
-        code.i32Const(8)
-        code.op(WasmOpcode.i32Mul)
-        code.op(WasmOpcode.i32Add)
+        code.elementAddress(array: valsL, index: countL)
         code.localGet(2)
         code.i64Store(offset: 0)
         code.localGet(countL)
@@ -1469,21 +1538,13 @@ extension WasmRuntimeHelpers {
         let keysL = argumentCount, valsL = argumentCount + 1
         let countL = argumentCount + 2, idxL = argumentCount + 3
         let iL = argumentCount + 4, oldL = argumentCount + 5
-        emitLoadAt(&code, baseLocal: 0, byteOffset: L.mapFlagsOffset)
-        code.i64Const(1)
-        code.op(WasmOpcode.i64And)
-        code.i64Const(0)
-        code.op(WasmOpcode.i64Ne)
-        code.openIf()
-        code.i64Const(1)
-        code.globalSet(ctx.thrownGlobal)
-        code.i64Const(0)
-        code.op(WasmOpcode.return)
-        code.end()
+        emitRejectReadOnlyMap(&code, ctx: ctx)
         code.localGet(0)
         code.localGet(1)
         emitHelperCall(&code, ctx: ctx, "__kk_wasm_map_index_of", 2)
         code.localSet(idxL)
+        // A failed lookup is not a missing key: do not insert or remove.
+        emitMapReturnIfThrown(&code, ctx: ctx, result: 0)
         code.localGet(idxL)
         code.i64Const(0)
         code.op(WasmOpcode.i64LtS)
@@ -1497,13 +1558,7 @@ extension WasmRuntimeHelpers {
         code.localSet(valsL)
         emitLoadAt(&code, baseLocal: 0, byteOffset: L.mapCountOffset)
         code.localSet(countL)
-        code.localGet(valsL)
-        code.op(WasmOpcode.i32WrapI64)
-        code.localGet(idxL)
-        code.op(WasmOpcode.i32WrapI64)
-        code.i32Const(8)
-        code.op(WasmOpcode.i32Mul)
-        code.op(WasmOpcode.i32Add)
+        code.elementAddress(array: valsL, index: idxL)
         code.i64Load(offset: 0)
         code.localSet(oldL)
         code.localGet(idxL)
@@ -1517,22 +1572,8 @@ extension WasmRuntimeHelpers {
         code.op(WasmOpcode.i64GeS)
         code.brIf(1)
         for arr in [keysL, valsL] {
-            code.localGet(arr)
-            code.op(WasmOpcode.i32WrapI64)
-            code.localGet(iL)
-            code.op(WasmOpcode.i32WrapI64)
-            code.i32Const(8)
-            code.op(WasmOpcode.i32Mul)
-            code.op(WasmOpcode.i32Add)
-            code.localGet(arr)
-            code.op(WasmOpcode.i32WrapI64)
-            code.localGet(iL)
-            code.i64Const(1)
-            code.op(WasmOpcode.i64Add)
-            code.op(WasmOpcode.i32WrapI64)
-            code.i32Const(8)
-            code.op(WasmOpcode.i32Mul)
-            code.op(WasmOpcode.i32Add)
+            code.elementAddress(array: arr, index: iL)
+            code.elementAddress(array: arr, index: iL, delta: 1)
             code.i64Load(offset: 0)
             code.i64Store(offset: 0)
         }
@@ -1618,26 +1659,10 @@ extension WasmRuntimeHelpers {
         hasNextHelper: String,
         nextHelper: String
     ) {
-        let regIface = ctx.emittedHelperIndex(
-            for: "kk_object_register_itable_iface", argumentCount: 3
-        )
-        let regMethod = ctx.emittedHelperIndex(
-            for: "kk_object_register_itable_method", argumentCount: 4
-        )
-        code.localGet(objectLocal)
-        code.i64Const(stableNominalTypeID("kotlin.collections.Iterator"))
-        code.i64Const(0)
-        code.call(regIface)
-        code.op(WasmOpcode.drop)
+        let registrar = WasmItableRegistrar(ctx: ctx, objectLocal: objectLocal)
+        registrar.registerInterface(&code, "kotlin.collections.Iterator", slot: 0)
         for (slot, helper) in [(0, hasNextHelper), (1, nextHelper)] {
-            code.localGet(objectLocal)
-            code.i64Const(0)
-            code.i64Const(Int64(slot))
-            code.i64Const(Int64(ctx.module.tableSlot(
-                forFunction: ctx.emittedHelperIndex(for: helper, argumentCount: 1)
-            )))
-            code.call(regMethod)
-            code.op(WasmOpcode.drop)
+            registrar.registerMethod(&code, 0, Int64(slot), helper, arity: 1)
         }
     }
 
@@ -1655,19 +1680,9 @@ extension WasmRuntimeHelpers {
         // call_indirect args first (the receiver), then the funcref index.
         // A lookup miss yields table index 0 — trap rather than invoke an
         // unrelated funcref (native's kk_dispatch_error equivalent).
-        code.localGet(0)
-        code.localGet(0)
-        code.i64Const(stableNominalTypeID("kotlin.collections.Iterator"))
-        code.i64Const(methodSlot)
-        emitHelperCall(&code, ctx: ctx, "__kk_wasm_itable_lookup", 3)
-        code.localTee(1)
-        code.op(WasmOpcode.i64Eqz)
-        code.openIf()
-        code.op(WasmOpcode.unreachable)
-        code.end()
-        code.localGet(1)
-        code.op(WasmOpcode.i32WrapI64)
-        code.callIndirect(ctx.module.funcTypeIndex(.i64Signature(1)))
+        emitUnaryInterfaceCall(
+            &code, ctx: ctx, interfaceName: "kotlin.collections.Iterator", methodSlot: methodSlot, methodLocal: 1
+        )
     }
 
     /// function-value box. An already-object value (another box or a Kotlin
@@ -1912,6 +1927,12 @@ extension WasmRuntimeHelpers {
         code.localGet(0)
         code.localGet(1)
         emitHelperCall(&code, ctx: ctx, "__kk_map_get", 2)
+        code.globalGet(ctx.thrownGlobal)
+        code.i64Truthy()
+        code.openIf()
+        code.i64Const(0)
+        code.op(WasmOpcode.return)
+        code.end()
         code.i64Store(offset: 0)
         emitCollectionItableRegistrations(&code, ctx: ctx, objectLocal: objL, set: false, entry: true)
         emitCollectionTypeEdges(&code, ctx: ctx, edges: [

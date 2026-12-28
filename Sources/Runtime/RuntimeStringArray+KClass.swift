@@ -192,9 +192,8 @@ public func __kk_kclass_of(_ value: Int, _ fallbackToken: Int, _ nameHint: Int) 
             return annotation.annotationClassRaw
         }
         let typeID = runtimeStableNominalTypeID(fqName: annotation.annotationFQName)
-        let token = (typeID & RuntimeTypeTokenEncoding.payloadMask) << RuntimeTypeTokenEncoding.payloadShift
-            | RuntimeTypeTokenEncoding.nominalBase
-        return __kk_kclass_create(Int(truncatingIfNeeded: token), runtimeMakeStringRaw(annotation.annotationFQName))
+        let token = runtimeNominalTypeToken(typeID)
+        return __kk_kclass_create(token, runtimeMakeStringRaw(annotation.annotationFQName))
     }
     let fallbackBase = Int64(truncatingIfNeeded: fallbackToken) & RuntimeTypeTokenEncoding.baseMask
     if value == 0, fallbackBase == RuntimeTypeTokenEncoding.anyBase {
@@ -220,36 +219,30 @@ public func __kk_kclass_of(_ value: Int, _ fallbackToken: Int, _ nameHint: Int) 
                 implTypeID = id
                 implNameRaw = 0
             }
-            let token = (implTypeID & RuntimeTypeTokenEncoding.payloadMask)
-                << RuntimeTypeTokenEncoding.payloadShift
-                | RuntimeTypeTokenEncoding.nominalBase
-            return __kk_kclass_create(Int(truncatingIfNeeded: token), implNameRaw)
+            let token = runtimeNominalTypeToken(implTypeID)
+            return __kk_kclass_create(token, implNameRaw)
         }
-        let token = (typeID & RuntimeTypeTokenEncoding.payloadMask) << RuntimeTypeTokenEncoding.payloadShift
-            | RuntimeTypeTokenEncoding.nominalBase
-        return __kk_kclass_create(Int(truncatingIfNeeded: token), 0)
+        let token = runtimeNominalTypeToken(typeID)
+        return __kk_kclass_create(token, 0)
     }
     if let ptr = UnsafeMutableRawPointer(bitPattern: value),
        runtimeStorage.withGCLock({ $0.objectPointers.contains(UInt(bitPattern: ptr)) }) {
         if let range = tryCast(ptr, to: RuntimeRangeBox.self) {
             let typeID = runtimeRangeBoxNominalTypeID(range.kind)
-            let token = (typeID & RuntimeTypeTokenEncoding.payloadMask) << RuntimeTypeTokenEncoding.payloadShift
-                | RuntimeTypeTokenEncoding.nominalBase
-            return __kk_kclass_create(Int(truncatingIfNeeded: token), runtimeMakeStringRaw(range.kind.qualifiedName))
+            let token = runtimeNominalTypeToken(typeID)
+            return __kk_kclass_create(token, runtimeMakeStringRaw(range.kind.qualifiedName))
         }
         if let throwable = tryCast(ptr, to: RuntimeThrowableBox.self) {
             let typeID = runtimeStableNominalTypeID(fqName: throwable.exceptionFQName)
-            let token = (typeID & RuntimeTypeTokenEncoding.payloadMask) << RuntimeTypeTokenEncoding.payloadShift
-                | RuntimeTypeTokenEncoding.nominalBase
+            let token = runtimeNominalTypeToken(typeID)
             let displayName = runtimeJVMExceptionFQName(from: throwable.exceptionFQName)
-            return __kk_kclass_create(Int(truncatingIfNeeded: token), runtimeMakeStringRaw(displayName))
+            return __kk_kclass_create(token, runtimeMakeStringRaw(displayName))
         }
         let base: Int64?
         if let box = tryCast(ptr, to: RuntimeIntBox.self) {
             if let enumID = box.enumClassID {
-                let token = (enumID & RuntimeTypeTokenEncoding.payloadMask) << RuntimeTypeTokenEncoding.payloadShift
-                    | RuntimeTypeTokenEncoding.nominalBase
-                return __kk_kclass_create(Int(truncatingIfNeeded: token), 0)
+                let token = runtimeNominalTypeToken(enumID)
+                return __kk_kclass_create(token, 0)
             }
             base = box.primitiveTypeBase
         } else if tryCast(ptr, to: RuntimeStringBox.self) != nil {
@@ -496,114 +489,76 @@ public func __kk_kclass_register_cast_name(_ typeToken: Int, _ castNameRaw: Int)
     return 0
 }
 
-@_cdecl("__kk_kclass_is_data")
-public func __kk_kclass_is_data(_ kclassRaw: Int) -> Int {
+private func runtimeKClassFlag(
+    _ kclassRaw: Int, _ flag: (RuntimeKClassMetadataEntry) -> Bool
+) -> Int {
     guard let box = runtimeKClassBox(from: kclassRaw),
           let metadata = box.metadata else {
         return 0
     }
-    return metadata.isDataClass ? 1 : 0
+    return flag(metadata) ? 1 : 0
+}
+
+@_cdecl("__kk_kclass_is_data")
+public func __kk_kclass_is_data(_ kclassRaw: Int) -> Int {
+    runtimeKClassFlag(kclassRaw) { $0.isDataClass }
 }
 
 @_cdecl("__kk_kclass_is_sealed")
 public func __kk_kclass_is_sealed(_ kclassRaw: Int) -> Int {
-    guard let box = runtimeKClassBox(from: kclassRaw),
-          let metadata = box.metadata else {
-        return 0
-    }
-    return metadata.isSealedClass ? 1 : 0
+    runtimeKClassFlag(kclassRaw) { $0.isSealedClass }
 }
 
 @_cdecl("__kk_kclass_is_value")
 public func __kk_kclass_is_value(_ kclassRaw: Int) -> Int {
-    guard let box = runtimeKClassBox(from: kclassRaw),
-          let metadata = box.metadata else {
-        return 0
-    }
-    return metadata.isValueClass ? 1 : 0
+    runtimeKClassFlag(kclassRaw) { $0.isValueClass }
 }
 
 @_cdecl("__kk_kclass_is_interface")
 public func __kk_kclass_is_interface(_ kclassRaw: Int) -> Int {
-    guard let box = runtimeKClassBox(from: kclassRaw),
-          let metadata = box.metadata else {
-        return 0
-    }
-    return metadata.isInterface ? 1 : 0
+    runtimeKClassFlag(kclassRaw) { $0.isInterface }
 }
 
 @_cdecl("__kk_kclass_is_object")
 public func __kk_kclass_is_object(_ kclassRaw: Int) -> Int {
-    guard let box = runtimeKClassBox(from: kclassRaw),
-          let metadata = box.metadata else {
-        return 0
-    }
-    return metadata.isObject ? 1 : 0
+    runtimeKClassFlag(kclassRaw) { $0.isObject }
 }
 
 @_cdecl("__kk_kclass_is_enum")
 public func __kk_kclass_is_enum(_ kclassRaw: Int) -> Int {
-    guard let box = runtimeKClassBox(from: kclassRaw),
-          let metadata = box.metadata else {
-        return 0
-    }
-    return metadata.isEnumClass ? 1 : 0
+    runtimeKClassFlag(kclassRaw) { $0.isEnumClass }
 }
 
 
 @_cdecl("__kk_kclass_is_inner")
 public func __kk_kclass_is_inner(_ kclassRaw: Int) -> Int {
-    guard let box = runtimeKClassBox(from: kclassRaw),
-          let metadata = box.metadata else {
-        return 0
-    }
-    return metadata.isInner ? 1 : 0
+    runtimeKClassFlag(kclassRaw) { $0.isInner }
 }
 
 @_cdecl("__kk_kclass_is_companion")
 public func __kk_kclass_is_companion(_ kclassRaw: Int) -> Int {
-    guard let box = runtimeKClassBox(from: kclassRaw),
-          let metadata = box.metadata else {
-        return 0
-    }
-    return metadata.isCompanion ? 1 : 0
+    runtimeKClassFlag(kclassRaw) { $0.isCompanion }
 }
 
 @_cdecl("__kk_kclass_is_fun")
 public func __kk_kclass_is_fun(_ kclassRaw: Int) -> Int {
-    guard let box = runtimeKClassBox(from: kclassRaw),
-          let metadata = box.metadata else {
-        return 0
-    }
-    return metadata.isFunInterface ? 1 : 0
+    runtimeKClassFlag(kclassRaw) { $0.isFunInterface }
 }
 
 @_cdecl("__kk_kclass_is_abstract")
 public func __kk_kclass_is_abstract(_ kclassRaw: Int) -> Int {
-    guard let box = runtimeKClassBox(from: kclassRaw),
-          let metadata = box.metadata else {
-        return 0
-    }
-    return metadata.isAbstract ? 1 : 0
+    runtimeKClassFlag(kclassRaw) { $0.isAbstract }
 }
 
 
 @_cdecl("__kk_kclass_is_final")
 public func __kk_kclass_is_final(_ kclassRaw: Int) -> Int {
-    guard let box = runtimeKClassBox(from: kclassRaw),
-          let metadata = box.metadata else {
-        return 0
-    }
-    return metadata.isFinal ? 1 : 0
+    runtimeKClassFlag(kclassRaw) { $0.isFinal }
 }
 
 @_cdecl("__kk_kclass_is_open")
 public func __kk_kclass_is_open(_ kclassRaw: Int) -> Int {
-    guard let box = runtimeKClassBox(from: kclassRaw),
-          let metadata = box.metadata else {
-        return 0
-    }
-    return metadata.isOpen ? 1 : 0
+    runtimeKClassFlag(kclassRaw) { $0.isOpen }
 }
 
 /// Returns the visibility of this KClass as a `kotlin.reflect.KVisibility`

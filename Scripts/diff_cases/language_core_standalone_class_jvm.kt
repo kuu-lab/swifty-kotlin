@@ -2047,7 +2047,31 @@ private fun caseBundledComparatorSam() {
     println(byLength.compare("abc", "a"))
 }
 
+private class StandaloneReceiverCompoundProbe(private val label: String, seed: Int) {
+    private var stored = seed
+    var amount: Int
+        get() { println("get:$label"); return stored }
+        set(value) { println("set:$label:$value"); stored = value }
+
+    private fun StandaloneReceiverCompoundProbe.change() {
+        println(amount)
+        amount += 2
+        println(amount)
+        println(this@StandaloneReceiverCompoundProbe.amount)
+        this@StandaloneReceiverCompoundProbe.amount += 5
+        println(this@StandaloneReceiverCompoundProbe.amount)
+    }
+    fun run(other: StandaloneReceiverCompoundProbe) {
+        other.change()
+    }
+}
+private fun caseSameTypePropertyReceiverOrder() {
+    StandaloneReceiverCompoundProbe("owner", 10).run(StandaloneReceiverCompoundProbe("extension", 4))
+}
+
 fun main() {
+    println("[same_type_property_receiver_order]")
+    caseSameTypePropertyReceiverOrder()
     println("[stream_find_first_uses_java_optional_when_user_declares_optional]")
     caseStreamFindFirstUsesJavaOptionalWhenUserDeclaresOptional()
     println("[char_property_names_preserve_user_extension_invocations]")
@@ -2394,6 +2418,8 @@ fun main() {
     standaloneOutput = ""
     caseCapturesExistDuringBaseInitializationAndAnonymousDefaults()
     if (!standaloneOutput.equals("42\n42\n20\n21\n")) throw IllegalStateException("Unexpected captures_exist_during_base_initialization_and_anonymous_defaults output")
+    println("[constructor_delegation_lookup]")
+    caseConstructorDelegationLookup()
     println("[bundledComparatorSam]")
     caseBundledComparatorSam()
 }
@@ -2418,4 +2444,29 @@ private fun caseNullableNumericBoundsUseNonNullEvidence() {
     try { println(numericNullTransitive<Double?, Double?>(null)) } catch (e: NullPointerException) { println("null") }
     println(numericNullTransitiveChecked<Double?, Double?>(2.0))
     println(numericNullTransitiveChecked<Double?, Double?>(null))
+}
+
+private open class DelegationLookupProbeBase(val value: Int) {
+    constructor(label: String) : this(label.length)
+}
+private class DelegationLookupProbeChild(value: Int) : DelegationLookupProbeBase(value) {
+    constructor(label: String) : this(label.length + 10)
+}
+private class DelegationLookupProbeEmpty
+private enum class DelegationLookupProbeEnum(val code: Int) {
+    FIRST(1), SECOND("ab");
+    constructor(label: String) : this(label.length)
+}
+private fun caseConstructorDelegationLookup() {
+    println(DelegationLookupProbeChild("abc").value)
+    println(DelegationLookupProbeBase("abcd").value)
+    val anonymous = object : DelegationLookupProbeBase("abcde") {}
+    println(anonymous.value)
+    val empty = DelegationLookupProbeEmpty()
+    println(empty === empty)
+    val anonymousObject = object {}
+    println(anonymousObject === anonymousObject)
+    println(DelegationLookupProbeEnum.FIRST.code)
+    println(DelegationLookupProbeEnum.SECOND.code)
+    println(DelegationLookupProbeEnum.SECOND.ordinal)
 }
