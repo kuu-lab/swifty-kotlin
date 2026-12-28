@@ -1,5 +1,7 @@
 // DIFF_EXPECT_STDERR_EMPTY
 import java.lang.Math.*
+import java.lang.Integer.valueOf as integerValueOf
+import java.lang.Long.valueOf as longValueOf
 import java.util.Random
 
 private fun caseJavaLangWrapperStaticSurface() {
@@ -34,6 +36,23 @@ private fun caseJavaLangWrapperStaticSurface() {
     println(java.lang.Long.toHexString(255L))
     println(java.lang.Long.toHexString(-1L))
     println(java.lang.Long.hashCode(-1L))
+
+    println(java.lang.Integer.valueOf("-2147483648"))
+    println(java.lang.Integer.valueOf("7fffffff", 16))
+    println(java.lang.Integer.valueOf(-7))
+    println(java.lang.Long.valueOf("-9223372036854775808"))
+    println(java.lang.Long.valueOf("7fffffffffffffff", 16))
+    println(java.lang.Long.valueOf(-7L))
+    println(integerValueOf("42"))
+    println(integerValueOf("-ff", 16))
+    println(integerValueOf(7))
+    println(longValueOf("42"))
+    println(longValueOf("-ff", 16))
+    println(longValueOf(7L))
+    try { integerValueOf("2147483648"); println("int overflow accepted") }
+    catch (_: NumberFormatException) { println("int overflow rejected") }
+    try { longValueOf("9223372036854775808"); println("long overflow accepted") }
+    catch (_: NumberFormatException) { println("long overflow rejected") }
 }
 
 private fun caseJavaUtilRandomMembers() {
