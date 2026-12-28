@@ -807,12 +807,20 @@ final class WasmModuleContext {
                         return argumentCount == 1 ? "__kk_wasm_iterable_min" : nil
                     case "max":
                         return argumentCount == 1 ? "__kk_wasm_iterable_max" : nil
-                    case "minOrNull":
-                        return argumentCount == 1
-                            ? "__kk_wasm_iterable_min_or_null" : nil
-                    case "maxOrNull":
-                        return argumentCount == 1
-                            ? "__kk_wasm_iterable_max_or_null" : nil
+                    case "minOrNull", "maxOrNull":
+                        guard argumentCount == 1 else { return nil }
+                        if let sig, let receiver = sig.receiverType, let types,
+                           case .primitive(.int, .nullable) = types.kind(of: sig.returnType),
+                           case let .classType(ct) = types.kind(of: receiver),
+                           ct.nullability == .nonNull,
+                           let receiverSymbol = symbols?.symbol(ct.classSymbol),
+                           receiverSymbol.fqName.map({ interner.resolve($0) }) == ["kotlin", "IntArray"]
+                        {
+                            return member == "minOrNull"
+                                ? "__kk_wasm_int_array_min_or_null" : "__kk_wasm_int_array_max_or_null"
+                        }
+                        return member == "minOrNull"
+                            ? "__kk_wasm_iterable_min_or_null" : "__kk_wasm_iterable_max_or_null"
                     case "joinToString":
                         return argumentCount >= 7
                             ? "__kk_wasm_join_to_string_full"

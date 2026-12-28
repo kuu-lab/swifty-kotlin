@@ -615,6 +615,58 @@ extension WasmRuntimeHelpers {
         }
     }
 
+    /// IntArray has raw words and count in its allocation header, not an Iterable itable.
+    static func emitIntArrayExtremumOrNullBody(
+        _ code: inout WasmCode, maximum: Bool, argumentCount: Int
+    ) {
+        let count = argumentCount, index = argumentCount + 1
+        let best = argumentCount + 2, value = argumentCount + 3
+        emitLoadAt(&code, baseLocal: 0, byteOffset: L.metaOffset)
+        code.localTee(count)
+        code.op(WasmOpcode.i64Eqz)
+        code.openIf()
+        code.i64Const(L.nullSentinel)
+        code.op(WasmOpcode.return)
+        code.end()
+        emitLoadAt(&code, baseLocal: 0, byteOffset: 0)
+        code.op(WasmOpcode.i32WrapI64)
+        code.op(WasmOpcode.i64ExtendI32S)
+        code.localSet(best)
+        code.i64Const(1)
+        code.localSet(index)
+        code.openBlock()
+        code.openLoop()
+        code.localGet(index)
+        code.localGet(count)
+        code.op(WasmOpcode.i64GeS)
+        code.brIf(1)
+        code.localGet(0)
+        code.op(WasmOpcode.i32WrapI64)
+        code.localGet(index)
+        code.op(WasmOpcode.i32WrapI64)
+        code.i32Const(8)
+        code.op(WasmOpcode.i32Mul)
+        code.op(WasmOpcode.i32Add)
+        code.i64Load(offset: 0)
+        code.op(WasmOpcode.i32WrapI64)
+        code.op(WasmOpcode.i64ExtendI32S)
+        code.localTee(value)
+        code.localGet(best)
+        code.op(maximum ? WasmOpcode.i64GtS : WasmOpcode.i64LtS)
+        code.openIf()
+        code.localGet(value)
+        code.localSet(best)
+        code.end()
+        code.localGet(index)
+        code.i64Const(1)
+        code.op(WasmOpcode.i64Add)
+        code.localSet(index)
+        code.br(0)
+        code.end()
+        code.end()
+        code.localGet(best)
+    }
+
     enum PrimArrayMode {
         case sumInt, sumFp, sortedCopy, sortedCopyDesc
     }
