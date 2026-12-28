@@ -17,6 +17,35 @@ struct CompileDaemonTests {
             == arguments + ["--incremental"])
     }
 
+    @Test
+    func watchAndDirectParseFailuresHaveIdenticalDiagnosticsAndExitStatus() throws {
+        let root = try makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let compiler = try compilerExecutable()
+        let cases: [([String], Int32, String)] = [
+            (["--help"], 0, ""),
+            ([], 1, ""),
+            (["--emit", "invalid-mode"], 1, "Unsupported emit mode: invalid-mode\n"),
+            (["--unknown-test-option"], 1, "Unknown option: --unknown-test-option\n"),
+            (["--emit"], 1, "Missing value for option: --emit\n"),
+            (["--emit", "apk", "--android-store-pass=private-test-sentinel"], 1,
+             "Missing value for option: --android-store-pass requires env:<name> for a set environment variable\n"),
+        ]
+        for (arguments, status, prefix) in cases {
+            // Every watch input is invalid or help, so it must terminate before
+            // reaching the polling loop. CommandRunner enforces a time bound.
+            let direct = try runDirectCompilation(compiler, arguments: arguments, root: root)
+            let watch = try runDirectCompilation(compiler, arguments: ["--watch"] + arguments, root: root)
+            #expect(direct.exitCode == status)
+            #expect(watch.exitCode == status)
+            #expect(direct.stdout == prefix + CLIParser.usageText + "\n")
+            #expect(watch.stdout == direct.stdout)
+            #expect(watch.stderr == direct.stderr)
+            #expect(!direct.stdout.contains("private-test-sentinel"))
+            #expect(!direct.stderr.contains("private-test-sentinel"))
+        }
+    }
+
     @Test(arguments: [EmitMode.jvmClass, .jvmJar, .dex, .apk])
     func watchPreservesArgumentsForJVMEmit(_ emit: EmitMode) {
         let arguments = ["input.kt"]

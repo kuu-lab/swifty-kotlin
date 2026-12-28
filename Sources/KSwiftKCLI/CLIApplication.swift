@@ -188,6 +188,20 @@ func printCLIError(_ error: CLIParseError) {
     }
 }
 
+private func reportCLIFailure(_ error: Error) -> Int32 {
+    if let error = error as? CLIParseError {
+        if error == .usageRequested {
+            printUsage()
+            return 0
+        }
+        printCLIError(error)
+        printUsage()
+        return 1
+    }
+    print("Compiler internal error: \(error)")
+    return 1
+}
+
 enum CLIApplication {
     static func run(args: [String]) -> Int32 {
         if args == ["--daemon"] {
@@ -206,12 +220,7 @@ enum CLIApplication {
         if CLIParser.requestsAndroidSigningPassword(args) {
             return CLICompilerService.shared.run(args: args)
         }
-        let response: CompileDaemonResponse?
-        if let socketPath {
-            response = CompileDaemonClient.request(arguments: args, socketPath: socketPath)
-        } else {
-            response = CompileDaemonClient.request(arguments: args)
-        }
+        let response = CompileDaemonClient.request(arguments: args, socketPath: socketPath)
         if let response {
             FileHandle.standardOutput.write(Data(response.stdout.utf8))
             FileHandle.standardError.write(Data(response.stderr.utf8))
@@ -282,17 +291,8 @@ final class CLICompilerService: @unchecked Sendable {
                 )
             }
             return Int32(exitCode)
-        } catch let error as CLIParseError {
-            if error == .usageRequested {
-                printUsage()
-                return 0
-            }
-            printCLIError(error)
-            printUsage()
-            return 1
         } catch {
-            print("Compiler internal error: \(error)")
-            return 1
+            return reportCLIFailure(error)
         }
     }
 }
@@ -313,7 +313,7 @@ enum CLIWatchMode {
                 emit: options.emit
             )
             var signatures = fileSignatures(paths: watchedPaths)
-            var lastExitCode = CLIApplication.runCompilation(args: effectiveArguments)
+            _ = CLIApplication.runCompilation(args: effectiveArguments)
             print("Watching \(watchedPaths.count) input file(s). Press Ctrl-C to stop.")
 
             while true {
@@ -321,17 +321,10 @@ enum CLIWatchMode {
                 let current = fileSignatures(paths: watchedPaths)
                 guard current != signatures else { continue }
                 signatures = current
-                lastExitCode = CLIApplication.runCompilation(args: effectiveArguments)
+                _ = CLIApplication.runCompilation(args: effectiveArguments)
             }
-            return lastExitCode
-        } catch let error as CLIParseError {
-            if error == .usageRequested { printUsage(); return 0 }
-            printCLIError(error)
-            printUsage()
-            return 1
         } catch {
-            print("Compiler internal error: \(error)")
-            return 1
+            return reportCLIFailure(error)
         }
     }
 
