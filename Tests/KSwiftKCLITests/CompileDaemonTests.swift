@@ -2,6 +2,11 @@ import Foundation
 import CompilerCore
 @testable import KSwiftKCLI
 import Testing
+#if canImport(Darwin)
+import Darwin
+#elseif canImport(Glibc)
+import Glibc
+#endif
 
 @Suite("CLI.CompileDaemon", .serialized)
 struct CompileDaemonTests {
@@ -97,6 +102,81 @@ struct CompileDaemonTests {
         #expect(results.response(for: 0)?.stdout == "alpha")
         #expect(results.response(for: 1)?.stdout == "beta")
         #expect(tracker.maximumConcurrent == 1)
+    }
+
+    @Test
+    func daemonTimeoutClosesIdlePeerAndAcceptsNextRequest() throws {
+        let (socketPath, socketDirectory) = try makeTemporarySocketPath()
+        defer { try? FileManager.default.removeItem(at: socketDirectory) }
+        let server = CompileDaemonServer(socketPath: socketPath, clientTimeoutMilliseconds: 150) { request in
+            CompileDaemonResponse(exitCode: 0, stdout: request.arguments.joined(separator: " "), stderr: "")
+        }
+        try server.start()
+        defer { server.stop() }
+
+        // Connect the idle peer first so it is definitely at the head of the
+        // accept queue. Bound the test's own read even on the old implementation.
+        #if os(Linux)
+        let idle = socket(AF_UNIX, Int32(SOCK_STREAM.rawValue), 0)
+        #else
+        let idle = socket(AF_UNIX, SOCK_STREAM, 0)
+        #endif
+        guard idle >= 0 else {
+            server.stop()
+            Issue.record("Could not create test peer")
+            return
+        }
+        var idleOpen = true
+        defer { if idleOpen { close(idle) } }
+        var address = sockaddr_un()
+        let bytes = Array(socketPath.utf8CString)
+        let capacity = MemoryLayout.size(ofValue: address.sun_path)
+        try #require(bytes.count <= capacity)
+        address.sun_family = sa_family_t(AF_UNIX)
+        withUnsafeMutablePointer(to: &address.sun_path) { pointer in
+            pointer.withMemoryRebound(to: CChar.self, capacity: capacity) { destination in
+                bytes.withUnsafeBufferPointer { source in
+                    destination.update(from: source.baseAddress!, count: bytes.count)
+                }
+            }
+        }
+        let addressLength = MemoryLayout<sockaddr_un>.size - capacity + bytes.count
+        #if canImport(Darwin)
+        address.sun_len = UInt8(addressLength)
+        #endif
+        let connected = withUnsafePointer(to: &address) { pointer in
+            pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                connect(idle, $0, socklen_t(addressLength))
+            }
+        }
+        try #require(connected == 0)
+        var timeout = timeval()
+        timeout.tv_sec = 2
+        try #require(setsockopt(idle, SOL_SOCKET, SO_RCVTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size)) == 0)
+
+        let serverStopped = DispatchSemaphore(value: 0)
+        DispatchQueue.global().async {
+            server.serveUntilStopped()
+            serverStopped.signal()
+        }
+        defer {
+            server.stop()
+            _ = serverStopped.wait(timeout: .now() + 5)
+        }
+        var byte: UInt8 = 0
+        let count = recv(idle, &byte, 1, 0)
+        #expect(count == 0, "Idle peer should be closed, not receive a response or remain blocked.")
+        close(idle)
+        idleOpen = false
+
+        let result = DaemonResponseBox()
+        let done = DispatchSemaphore(value: 0)
+        DispatchQueue.global().async {
+            result.store(CompileDaemonClient.request(arguments: ["after-idle"], socketPath: socketPath), for: 0)
+            done.signal()
+        }
+        #expect(done.wait(timeout: .now() + 5) == .success)
+        #expect(result.response(for: 0) == CompileDaemonResponse(exitCode: 0, stdout: "after-idle", stderr: ""))
     }
 
     @Test
