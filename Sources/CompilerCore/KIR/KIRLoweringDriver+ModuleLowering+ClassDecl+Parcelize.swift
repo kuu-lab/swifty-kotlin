@@ -275,19 +275,22 @@ extension KIRLoweringDriver {
         }
     }
 
+    // The one-based order is the method-tag ABI consumed by
+    // ParserProofs.ParcelMethodSelection. Keep the availability probe order.
+    private static let parcelMethods: [(name: String, arity: Int)] = [
+        ("writeString", 1), ("writeInt", 1), ("writeLong", 1),
+        ("writeFloat", 1), ("writeDouble", 1), ("writeParcelable", 2),
+        ("writeValue", 1), ("readString", 0), ("readInt", 0),
+        ("readLong", 0), ("readFloat", 0), ("readDouble", 0),
+        ("readParcelable", 1),
+    ]
+
     private func parcelAvailabilityBits(parcelSymbol: SymbolID, sema: SemaModule, interner: StringInterner) -> UInt64 {
-        let candidates: [(String, Int, UInt64)] = [
-            ("writeString", 1, 1), ("writeInt", 1, 2), ("writeLong", 1, 3),
-            ("writeFloat", 1, 4), ("writeDouble", 1, 5), ("writeParcelable", 2, 6),
-            ("writeValue", 1, 7), ("readString", 0, 8), ("readInt", 0, 9),
-            ("readLong", 0, 10), ("readFloat", 0, 11), ("readDouble", 0, 12),
-            ("readParcelable", 1, 13),
-        ]
         var bits: UInt64 = 0
-        for (name, arity, tag) in candidates where findPluginMethodSymbol(
-            on: parcelSymbol, named: name, arity: arity, sema: sema, interner: interner
+        for (index, candidate) in Self.parcelMethods.enumerated() where findPluginMethodSymbol(
+            on: parcelSymbol, named: candidate.name, arity: candidate.arity, sema: sema, interner: interner
         ) != nil {
-            bits |= 1 << tag
+            bits |= 1 << (index + 1)
         }
         return bits
     }
@@ -301,22 +304,8 @@ extension KIRLoweringDriver {
     }
 
     private func parcelMethodName(_ plan: UInt64) -> String? {
-        switch plan {
-        case 1: return "writeString"
-        case 2: return "writeInt"
-        case 3: return "writeLong"
-        case 4: return "writeFloat"
-        case 5: return "writeDouble"
-        case 6: return "writeParcelable"
-        case 7: return "writeValue"
-        case 8: return "readString"
-        case 9: return "readInt"
-        case 10: return "readLong"
-        case 11: return "readFloat"
-        case 12: return "readDouble"
-        case 13: return "readParcelable"
-        default: return nil
-        }
+        guard plan > 0, plan <= UInt64(Self.parcelMethods.count) else { return nil }
+        return Self.parcelMethods[Int(plan) - 1].name
     }
 
     private func emitParcelWriteField(
