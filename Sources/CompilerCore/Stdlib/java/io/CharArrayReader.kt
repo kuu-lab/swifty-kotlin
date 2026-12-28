@@ -82,6 +82,6 @@ public class CharArrayReader : Reader {
     }
 
     private fun checkOpen(): Unit {
-        if (closed) throw IOException()
+        if (closed) throw IOException("Stream closed")
     }
 }
