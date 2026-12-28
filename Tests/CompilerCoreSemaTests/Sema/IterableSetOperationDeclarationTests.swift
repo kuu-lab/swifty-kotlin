@@ -40,8 +40,85 @@ struct IterableSetOperationDeclarationTests {
                 set.intersect(other = 7)
                 set.subtract(elements = list)
             }
-            """, expecting: [.error(count: 3)], includeStdlib: true, allowDefaultStdlibLibrary: true)
-        #expect(ctx.errorDiagnostics.count == 3)
+            fun Collection<Int>.sumOf(marker: Int): String = marker.toString()
+            fun MutableCollection<Int>.sumOf(marker: Int): String = marker.toString()
+            fun MutableSet<Int>.sumOf(marker: Int): String = marker.toString()
+            fun scalarCollection(collectionValues: Collection<Int>): String = collectionValues.sumOf(7)
+            fun scalarMutableCollection(mutableCollectionValues: MutableCollection<Int>): String = mutableCollectionValues.sumOf(7)
+            fun scalarMutableSet(mutableSetValues: MutableSet<Int>): String = mutableSetValues.sumOf(7)
+            fun badCollection(badValues: Collection<Int>) = badValues.sumOf(true)
+            fun badMutableCollection(badValues: MutableCollection<Int>) = badValues.sumOf(true)
+            fun badMutableSet(badValues: MutableSet<Int>) = badValues.sumOf(true)
+            fun contextualCollection(contextualValues: Collection<Int>): Int = contextualValues.sumOf { it }
+            fun contextualMutableCollection(contextualValues: MutableCollection<Int>): Int = contextualValues.sumOf { it }
+            fun contextualMutableSet(contextualValues: MutableSet<Int>): Int = contextualValues.sumOf { it }
+            """, expecting: [.error(atLeast: true)], includeStdlib: true, allowDefaultStdlibLibrary: true)
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        var originalRanges: [SourceRange] = []
+        var invalidRanges: [SourceRange] = []
+        var lexicalOwners: [String] = []
+        var contextualCalls = 0
+        for index in ast.arena.exprs.indices {
+            let id = ExprID(rawValue: Int32(index))
+            guard case let .memberCall(receiver, name, _, _, range) = ast.arena.expr(id),
+                  ctx.sourceManager.origin(of: range.start.file) == .user,
+                  case let .nameRef(receiverName, _) = ast.arena.expr(receiver)
+            else { continue }
+            let member = ctx.interner.resolve(name)
+            if ["union", "intersect", "subtract"].contains(member) {
+                originalRanges.append(range)
+                continue
+            }
+            guard member == "sumOf" else { continue }
+            let receiverText = ctx.interner.resolve(receiverName)
+            if receiverText == "badValues" {
+                #expect(ctx.errorDiagnostics.contains {
+                    ["KSWIFTK-SEMA-0002", "KSWIFTK-SEMA-0024", "KSWIFTK-SEMA-0480"].contains($0.code)
+                        && $0.primaryRange.map { range.contains($0.start.offset) } == true
+                })
+                invalidRanges.append(range)
+                continue
+            }
+            let binding = try #require(sema.bindings.callBinding(for: id))
+            let symbol = try #require(sema.symbols.symbol(binding.chosenCallee))
+            #expect(binding.parameterMapping == [0: 0])
+            if receiverText == "contextualValues" {
+                #expect(sema.symbols.isSourceBackedSymbol(binding.chosenCallee))
+                #expect(sema.bindings.exprType(for: id) == sema.types.intType)
+                contextualCalls += 1
+                continue
+            }
+            #expect(symbol.fqName.map(ctx.interner.resolve) == ["sumOf"])
+            #expect(sema.bindings.exprType(for: id) == sema.types.stringType)
+            let signature = try #require(sema.symbols.functionSignature(for: binding.chosenCallee))
+            let receiverType = try #require(signature.receiverType)
+            guard case let .classType(classType) = sema.types.kind(of: receiverType) else {
+                Issue.record("Expected nominal extension receiver")
+                continue
+            }
+            let owner = try #require(sema.symbols.symbol(classType.classSymbol))
+            let expectedOwner: String = switch receiverText {
+            case "collectionValues": "Collection"
+            case "mutableCollectionValues": "MutableCollection"
+            case "mutableSetValues": "MutableSet"
+            default: ""
+            }
+            #expect(owner.fqName.map(ctx.interner.resolve) == ["kotlin", "collections", expectedOwner])
+            lexicalOwners.append(expectedOwner)
+        }
+        #expect(originalRanges.count == 3)
+        #expect(ctx.errorDiagnostics.filter { diagnostic in
+            diagnostic.primaryRange.map { site in originalRanges.contains { $0.contains(site.start.offset) } } == true
+        }.count == 3)
+        #expect(lexicalOwners.sorted() == ["Collection", "MutableCollection", "MutableSet"])
+        #expect(contextualCalls == 3)
+        #expect(invalidRanges.count == 3)
+        #expect(ctx.errorDiagnostics.allSatisfy { diagnostic in
+            diagnostic.primaryRange.map { site in
+                (originalRanges + invalidRanges).contains { $0.contains(site.start.offset) }
+            } == true
+        })
     }
 
     @Test

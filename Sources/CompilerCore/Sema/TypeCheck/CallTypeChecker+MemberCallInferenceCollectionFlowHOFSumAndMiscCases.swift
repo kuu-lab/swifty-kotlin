@@ -161,8 +161,17 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 return nil
             }
             // Collection<T>, MutableCollection<T>, and MutableSet<T> inherit the Iterable sumOf overloads.
-            // Leave the contextual one-argument path unchanged.
-            if args.count != 1, isCollectionReceiver, !isListReceiver,
+            // Scalar integer/Boolean literals need ordinary applicability, just like unusual arities.
+            // Preserve contextual and typed selector inference.
+            let requiresDeclaredSelector: Bool = if args.count != 1 {
+                true
+            } else {
+                switch ast.arena.expr(args[0].expr) {
+                case .intLiteral, .boolLiteral: true
+                default: false
+                }
+            }
+            if requiresDeclaredSelector, isCollectionReceiver, !isListReceiver,
                (!isSetReceiver || receiverClassification.isMutableSetReceiver),
                !isSequenceReceiver, !isMapReceiver, !isArrayReceiver, !isRangeReceiver,
                let (receiver, owner) = resolveClassTypeSymbol(receiverType, sema: sema),
