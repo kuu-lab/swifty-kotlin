@@ -24,19 +24,22 @@ public fun IntProgression.filter(predicate: (Int) -> Boolean): List<Int> {
 
 public fun IntProgression.toList(): List<Int> {
     val result = mutableListOf<Int>()
-    if (step > 0) {
+    val stride = step
+    if (stride > 0) {
         var current = first
-        while (current <= last) {
+        val end = last
+        while (current <= end) {
             result.add(current)
-            if (current == last) break
-            current += step
+            if (current == end) break
+            current += stride
         }
-    } else if (step < 0) {
+    } else if (stride < 0) {
         var current = first
-        while (current >= last) {
+        val end = last
+        while (current >= end) {
             result.add(current)
-            if (current == last) break
-            current += step
+            if (current == end) break
+            current += stride
         }
     }
     return result
