@@ -544,6 +544,24 @@ extension CallLowerer {
         return false
     }
 
+    private func emitScopeHandleIfAvailable(
+        _ scope: @autoclosure () -> KIRExprID,
+        sema: SemaModule, arena: KIRArena, interner: StringInterner,
+        instructions: inout [KIRInstruction]
+    ) -> KIRExprID? {
+        guard let handleSymbol = sema.symbols.lookupAll(fqName: ["kotlinx", "coroutines", "__kkScopeHandle"].map { interner.intern($0) }).first(where: {
+            sema.symbols.symbol($0)?.kind == .function
+        }),
+              let handleInfo = sema.symbols.symbol(handleSymbol)
+        else { return nil }
+        let scopeHandle = arena.appendTemporary(type: sema.types.anyType)
+        instructions.append(.call(
+            symbol: handleSymbol, callee: handleInfo.name, arguments: [scope()],
+            result: scopeHandle, canThrow: true
+        ))
+        return scopeHandle
+    }
+
     func emitMemberCallInstruction(
         normalized: NormalizedCallResult,
         callBinding: CallBinding?,
@@ -635,19 +653,10 @@ extension CallLowerer {
                 instructions.append(.constValue(result: zero, value: .intLiteral(0)))
                 finalArguments[parameterIndex + 1] = zero
             }
-            if let handleSymbol = sema.symbols.lookupAll(fqName: ["kotlinx", "coroutines", "__kkScopeHandle"].map { interner.intern($0) }).first(where: {
-                   sema.symbols.symbol($0)?.kind == .function
-               }),
-               let handleInfo = sema.symbols.symbol(handleSymbol)
-            {
-                let scopeHandle = arena.appendTemporary(type: sema.types.anyType)
-                instructions.append(.call(
-                    symbol: handleSymbol,
-                    callee: handleInfo.name,
-                    arguments: [finalArguments[0]],
-                    result: scopeHandle,
-                    canThrow: true
-                ))
+            if let scopeHandle = emitScopeHandleIfAvailable(
+                finalArguments[0], sema: sema, arena: arena, interner: interner,
+                instructions: &instructions
+            ) {
                 finalArguments[0] = scopeHandle
             }
             finalArguments.append(contentsOf: driver.ctx.callableValueInfo(for: finalArguments[3])?.captureArguments ?? [])
@@ -953,19 +962,11 @@ extension CallLowerer {
         }
         if (loweredCalleeText == "kk_coroutine_scope_launch" || loweredCalleeText == "kk_coroutine_scope_async"),
            !finalArguments.isEmpty,
-           let handleSymbol = sema.symbols.lookupAll(fqName: ["kotlinx", "coroutines", "__kkScopeHandle"].map { interner.intern($0) }).first(where: {
-               sema.symbols.symbol($0)?.kind == .function
-           }),
-           let handleInfo = sema.symbols.symbol(handleSymbol)
+           let scopeHandle = emitScopeHandleIfAvailable(
+               finalArguments[0], sema: sema, arena: arena, interner: interner,
+               instructions: &instructions
+           )
         {
-            let scopeHandle = arena.appendTemporary(type: sema.types.anyType)
-            instructions.append(.call(
-                symbol: handleSymbol,
-                callee: handleInfo.name,
-                arguments: [finalArguments[0]],
-                result: scopeHandle,
-                canThrow: true
-            ))
             finalArguments[0] = scopeHandle
         }
         if loweredCalleeText == "kk_coroutine_scope_launch",
