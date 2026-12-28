@@ -609,6 +609,47 @@ private fun case_list_associate_group_hofs() {
 
     val associateWithToDestination = mutableMapOf<String, Int>()
     println(values.associateWithTo(associateWithToDestination) { it.length })
+    class AssociationTraceMap(
+        val probe: ForwardFoldDispatchProbe, val fail: Boolean
+    ) : AbstractMutableMap<Int, Int>() {
+        private val backing = mutableMapOf<Int, Int>()
+        override val entries: MutableSet<MutableMap.MutableEntry<Int, Int>> get() = backing.entries
+        override fun put(key: Int, value: Int): Int? {
+            probe.calls += "P$key:$value;"
+            if (fail) error("association put")
+            return backing.put(key, value)
+        }
+    }
+    for (operation in 0..3) {
+        for (count in listOf(0, 2)) {
+            for (failure in 0..4) {
+                val probe = ForwardFoldDispatchProbe(count, failure)
+                val source: List<Int> = probe
+                val dest = AssociationTraceMap(probe, failure == 4)
+                fun key(value: Int): Int {
+                    probe.calls += "K$value;"
+                    if (failure == 3 && value == 2) error("association callback")
+                    return 0
+                }
+                fun transformed(value: Int): Int {
+                    probe.calls += "V$value;"
+                    if (failure == 3 && value == 2) error("association callback")
+                    return value * 2
+                }
+                try {
+                    val returned = when (operation) {
+                        0 -> source.associateTo(dest) { key(it) to transformed(it) }
+                        1 -> source.associateByTo(dest) { key(it) }
+                        2 -> source.associateByTo(dest, { key(it) }, { transformed(it) })
+                        else -> source.associateWithTo(dest) { transformed(it) }
+                    }
+                    println(returned === dest)
+                } catch (e: IllegalStateException) { println(e.message) }
+                println(dest.entries.map { "${it.key}:${it.value}" })
+                println(probe.calls)
+            }
+        }
+    }
 
     println(values.groupBy { it.length })
     println(values.groupBy({ it.length }, { it.uppercase() }))

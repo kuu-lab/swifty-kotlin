@@ -53,11 +53,9 @@ public fun <T, K, V, M : MutableMap<in K, in V>> List<T>.associateTo(
     destination: M,
     transform: (T) -> Pair<K, V>
 ): M {
-    var i = 0
-    while (i < size) {
-        val pair = transform(this[i])
+    for (elem in this) {
+        val pair = transform(elem)
         destination.put(pair.first, pair.second)
-        i += 1
     }
     return destination
 }
@@ -66,11 +64,8 @@ public fun <T, K, M : MutableMap<in K, in T>> List<T>.associateByTo(
     destination: M,
     keySelector: (T) -> K
 ): M {
-    var i = 0
-    while (i < size) {
-        val elem = this[i]
+    for (elem in this) {
         destination.put(keySelector(elem), elem)
-        i += 1
     }
     return destination
 }
@@ -80,11 +75,8 @@ public fun <T, K, V, M : MutableMap<in K, in V>> List<T>.associateByTo(
     keySelector: (T) -> K,
     valueTransform: (T) -> V
 ): M {
-    var i = 0
-    while (i < size) {
-        val elem = this[i]
+    for (elem in this) {
         destination.put(keySelector(elem), valueTransform(elem))
-        i += 1
     }
     return destination
 }
@@ -93,11 +85,8 @@ public fun <T, V, M : MutableMap<in T, in V>> List<T>.associateWithTo(
     destination: M,
     valueTransform: (T) -> V
 ): M {
-    var i = 0
-    while (i < size) {
-        val elem = this[i]
+    for (elem in this) {
         destination.put(elem, valueTransform(elem))
-        i += 1
     }
     return destination
 }
