@@ -1283,6 +1283,15 @@ private fun printNullableStringOrder(lhs: String?, rhs: String?) {
 }
 
 private fun runGenericStringOrderingDomain() {
+    println("[wasm_list_view_render]")
+    val root = mutableListOf(1, 2, 3, 4)
+    val live: Any = root.subList(1, 3)
+    println(live.toString())
+    root[2] = 9
+    println(live.toString())
+    val empty: Any = root.subList(2, 2)
+    println(empty.toString())
+    println(listOf(live, empty).toString())
     println("[wasm_generic_string_ordering]")
     printNullableStringOrder("a", "z")
     printNullableStringOrder("z", "a")
