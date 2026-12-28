@@ -29,6 +29,7 @@ struct GenericExtensionPropertyDeclarationTests {
     @Test(arguments: ["val <T> Box<T>.read: () -> T get() = { value }", "val <T : Any> Box<T>.read: () -> T get() = { value }", "val <T> Box<T>.read: () -> T where T : Any get() = { value }"])
     func genericPropertyHeadPreservesParametersAndGetter(_ declaration: String) throws {
         let (ast, ctx) = try buildASTModule(from: "class Box<T>(val value: T)\n" + declaration, includeStdlib: false)
+        try JVMSourceValidationPhase().run(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let property = try #require(ast.files.flatMap(\.topLevelDecls).compactMap { id -> PropertyDecl? in
             guard case let .propertyDecl(value) = ast.arena.decl(id) else { return nil }
@@ -47,6 +48,28 @@ struct GenericExtensionPropertyDeclarationTests {
             Issue.record("Generic declaration must retain its function type and lambda getter")
             return
         }
+    }
+
+    @Test(arguments: [
+        ("val <T> Box<T>.read: T where T : Any get() = value", true),
+        ("val <T> Box<T>.read: T where T : Comparable<Pair<T, String>>, T : Marker get() = value", true),
+        ("var <T> Box<T>.entry: T where T : Any get() = value; set(v) { value = v }", true),
+        ("val <T> Box<T>.read: where get() = where()", true),
+        ("val <T> Box<T>.read: where where T : Any get() = where()", true),
+        ("val value: where = where()", true),
+        ("val <T> Box<T>.read: T where get() = value", false),
+        ("val <T> Box<T>.read: T where T get() = value", false),
+        ("val <T> Box<T>.read: T where T :", false),
+        ("val <T> Box<T>.read: T where , T : Any get() = value", false),
+        ("val <T> Box<T>.read: T where T : Any,, T : Marker get() = value", false),
+        ("val read: Int where T : Any get() = 1", false),
+        ("class Box<T> { val read: T where T : Any get() = value }", false),
+    ])
+    func validatesJVMGenericPropertyWhereConstraints(declaration: String, accepted: Bool) throws {
+        let ctx = makeContextFromSource(declaration, emit: .jvmJar, includeStdlib: false)
+        try LexPhase().run(ctx)
+        try JVMSourceValidationPhase().run(ctx)
+        #expect(ctx.diagnostics.hasError == !accepted, "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test(arguments: ["where", "p.where"])

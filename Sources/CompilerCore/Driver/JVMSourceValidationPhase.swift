@@ -385,9 +385,11 @@ private struct JVMSourceGrammar {
                 }
             }
         } else if (take(.keyword(.val)) || take(.keyword(.var))) {
+            let hasTypeParameters = !member && kind == .symbol(.lessThan)
             if !member { try typeParameters() }
             try propertyName()
             if take(.symbol(.colon)) { try type() }
+            if hasTypeParameters { try whereConstraints() }
             if take(.symbol(.assign)) || take(.softKeyword(.by)) { try expression() }
             var sawExplicitBackingField = false
             while true {
