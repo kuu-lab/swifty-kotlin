@@ -683,8 +683,16 @@ def module_map_for(bins: list[Bin]) -> dict[str, str]:
 def check_plan(sources: list[Source], bins: list[Bin], module_map: dict[str, str], rendered: dict[str, str]) -> None:
     before: Counter[str] = Counter()
     after: Counter[str] = Counter()
+    # Unmerged bins have the same source text, stem and runtime payload
+    # mode. Keep only those counters until the corresponding output check.
+    singleton_sources = {bin.files[0] for bin in bins if not bin.merged}
+    singleton_payloads = {}
     for source in sources:
-        before.update(payload(source.text, source.stem, source.layer == "runtime"))
+        runtime = source.layer == "runtime"
+        counts = payload(source.text, source.stem, runtime)
+        before.update(counts)
+        if source in singleton_sources:
+            singleton_payloads[source, runtime] = counts
     extra_wrappers = 0
     for bin in bins:
         if bin.merged:
@@ -700,7 +708,12 @@ def check_plan(sources: list[Source], bins: list[Bin], module_map: dict[str, str
                 ):
                     raise SystemExit(f"describe rewrite drifted in {source.rel}")
         else:
-            after.update(payload(bin.files[0].text, bin.files[0].stem, bin.layer == "runtime"))
+            source = bin.files[0]
+            runtime = bin.layer == "runtime"
+            counts = singleton_payloads.pop((source, runtime), None)
+            if counts is None:
+                counts = payload(source.text, source.stem, runtime)
+            after.update(counts)
     after["section"] -= extra_wrappers
     after["end"] -= extra_wrappers
     if before != after:
