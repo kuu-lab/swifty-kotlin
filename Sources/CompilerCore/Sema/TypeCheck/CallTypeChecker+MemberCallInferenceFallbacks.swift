@@ -17,12 +17,16 @@ extension CallTypeChecker {
         let sema = ctx.sema
         let interner = ctx.interner
         let candidates = ctx.cachedScopeLookup(calleeName).filter { candidate in
-            isSyntheticStringMemberCandidate(
+            guard isSyntheticStringMemberCandidate(
                 candidate,
                 named: calleeName,
                 receiverType: receiverType,
                 sema: sema,
                 interner: interner
+            ), let symbol = ctx.cachedSymbol(candidate) else { return false }
+            // Do not resurrect a declaration rejected by ordinary visibility.
+            return ctx.visibilityChecker.isAccessible(
+                symbol, fromFile: ctx.currentFileID, enclosingClass: ctx.enclosingClassSymbol
             )
         }
         guard !candidates.isEmpty else {
