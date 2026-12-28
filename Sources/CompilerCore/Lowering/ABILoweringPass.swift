@@ -326,6 +326,56 @@ final class ABILoweringPass: LoweringPass {
 
             let functionReturnKind: TypeKind? = types.map { $0.kind(of: function.returnType) }
 
+            func appendCallWithResultConversion(
+                result: KIRExprID?,
+                thrownResult: KIRExprID?,
+                conversion: (classSymbol: SymbolID, boxing: Bool, returnType: TypeID)?,
+                unbox: (InternedString, TypeID)?,
+                at index: inout Int,
+                into body: inout KIRLoweringEmitContext,
+                makeCall: (KIRExprID?) -> KIRInstruction
+            ) {
+                func appendRawCall(
+                    type: TypeID,
+                    at index: inout Int,
+                    into body: inout KIRLoweringEmitContext
+                ) -> KIRExprID {
+                    let tempResult = module.arena.appendTemporary(type: type)
+                    body.append(makeCall(tempResult))
+                    if thrownResult != nil {
+                        let nextIdx = index + 1
+                        if nextIdx < function.body.count,
+                           case .jumpIfNotNull = function.body[nextIdx]
+                        {
+                            body.append(function.body[nextIdx])
+                            index += 1
+                        }
+                    }
+                    return tempResult
+                }
+
+                if let conversion, let result, let types, let symbols {
+                    let tempResult = appendRawCall(type: conversion.returnType, at: &index, into: &body)
+                    appendValueClassResultConversion(
+                        conversion: conversion,
+                        from: tempResult,
+                        to: result,
+                        module: module,
+                        types: types,
+                        symbols: symbols,
+                        interner: ctx.interner,
+                        into: &body
+                    )
+                } else if let (unboxCallee, returnType) = unbox, let result {
+                    let tempResult = appendRawCall(type: returnType, at: &index, into: &body)
+                    emitNonThrowingCall(
+                        callee: unboxCallee, arg: tempResult, result: result, into: &body
+                    )
+                } else {
+                    body.append(makeCall(result))
+                }
+            }
+
             var idx = 0
             while idx < function.body.count {
                 newBody.currentSourceRange = idx < function.instructionLocations.count
@@ -438,78 +488,21 @@ final class ABILoweringPass: LoweringPass {
                         rawValueReturningCallees: typeCheckValueCallees,
                         boxedReturnCallees: unboxSkipCallees
                     )
-                    if let vcResultConversion, let vcResult, let types, let symbols {
-                        let tempResult = module.arena.appendTemporary(
-                            type: vcResultConversion.returnType
-                        )
-                        newBody.append(.virtualCall(
+                    appendCallWithResultConversion(
+                        result: vcResult, thrownResult: vcThrownResult,
+                        conversion: vcResultConversion, unbox: vcUnbox,
+                        at: &idx, into: &newBody
+                    ) { callResult in
+                        .virtualCall(
                             symbol: vcSymbol,
                             callee: vcCallee,
                             receiver: vcBoxedReceiver,
                             arguments: vcBoxedArguments,
-                            result: tempResult,
+                            result: callResult,
                             canThrow: vcCanThrow,
                             thrownResult: vcThrownResult,
                             dispatch: vcDispatch
-                        ))
-                        if vcThrownResult != nil {
-                            let nextIdx = idx + 1
-                            if nextIdx < function.body.count,
-                               case .jumpIfNotNull = function.body[nextIdx]
-                            {
-                                newBody.append(function.body[nextIdx])
-                                idx += 1
-                            }
-                        }
-                        appendValueClassResultConversion(
-                            conversion: vcResultConversion,
-                            from: tempResult,
-                            to: vcResult,
-                            module: module,
-                            types: types,
-                            symbols: symbols,
-                            interner: ctx.interner,
-                            into: &newBody
                         )
-                    } else if let (vcUnboxCallee, vcReturnType) = vcUnbox, let vcResult {
-                        let tempResult = module.arena.appendTemporary(type: vcReturnType
-                        )
-                        newBody.append(.virtualCall(
-                            symbol: vcSymbol,
-                            callee: vcCallee,
-                            receiver: vcBoxedReceiver,
-                            arguments: vcBoxedArguments,
-                            result: tempResult,
-                            canThrow: vcCanThrow,
-                            thrownResult: vcThrownResult,
-                            dispatch: vcDispatch
-                        ))
-                        if vcThrownResult != nil {
-                            let nextIdx = idx + 1
-                            if nextIdx < function.body.count,
-                               case .jumpIfNotNull = function.body[nextIdx]
-                            {
-                                newBody.append(function.body[nextIdx])
-                                idx += 1
-                            }
-                        }
-                        emitNonThrowingCall(
-                            callee: vcUnboxCallee,
-                            arg: tempResult,
-                            result: vcResult,
-                            into: &newBody
-                        )
-                    } else {
-                        newBody.append(.virtualCall(
-                            symbol: vcSymbol,
-                            callee: vcCallee,
-                            receiver: vcBoxedReceiver,
-                            arguments: vcBoxedArguments,
-                            result: vcResult,
-                            canThrow: vcCanThrow,
-                            thrownResult: vcThrownResult,
-                            dispatch: vcDispatch
-                        ))
                     }
                     idx += 1
                     continue
@@ -1348,78 +1341,21 @@ final class ABILoweringPass: LoweringPass {
                     boxedReturnCallees: unboxSkipCallees
                 )
 
-                if let valueClassResultConversion, let result, let types, let symbols {
-                    let tempResult = module.arena.appendTemporary(
-                        type: valueClassResultConversion.returnType
-                    )
-                    newBody.append(.call(
+                appendCallWithResultConversion(
+                    result: result, thrownResult: thrownResult,
+                    conversion: valueClassResultConversion, unbox: effectiveUnbox,
+                    at: &idx, into: &newBody
+                ) { callResult in
+                    .call(
                         symbol: effectiveCallSymbol,
                         callee: effectiveCallee,
                         arguments: boxedArguments,
-                        result: tempResult,
+                        result: callResult,
                         canThrow: canThrow,
                         thrownResult: thrownResult,
                         isSuperCall: isSuperCall,
                         qualifiedSuperType: qualifiedSuperType
-                    ))
-                    if thrownResult != nil {
-                        let nextIdx = idx + 1
-                        if nextIdx < function.body.count,
-                           case .jumpIfNotNull = function.body[nextIdx]
-                        {
-                            newBody.append(function.body[nextIdx])
-                            idx += 1
-                        }
-                    }
-                    appendValueClassResultConversion(
-                        conversion: valueClassResultConversion,
-                        from: tempResult,
-                        to: result,
-                        module: module,
-                        types: types,
-                        symbols: symbols,
-                        interner: ctx.interner,
-                        into: &newBody
                     )
-                } else if let (resolvedUnboxCallee, resolvedReturnType) = effectiveUnbox, let result {
-                    let tempResult = module.arena.appendTemporary(type: resolvedReturnType
-                    )
-                    newBody.append(.call(
-                        symbol: effectiveCallSymbol,
-                        callee: effectiveCallee,
-                        arguments: boxedArguments,
-                        result: tempResult,
-                        canThrow: canThrow,
-                        thrownResult: thrownResult,
-                        isSuperCall: isSuperCall,
-                        qualifiedSuperType: qualifiedSuperType
-                    ))
-                    if thrownResult != nil {
-                        let nextIdx = idx + 1
-                        if nextIdx < function.body.count,
-                           case .jumpIfNotNull = function.body[nextIdx]
-                        {
-                            newBody.append(function.body[nextIdx])
-                            idx += 1
-                        }
-                    }
-                    emitNonThrowingCall(
-                        callee: resolvedUnboxCallee,
-                        arg: tempResult,
-                        result: result,
-                        into: &newBody
-                    )
-                } else {
-                    newBody.append(.call(
-                        symbol: effectiveCallSymbol,
-                        callee: effectiveCallee,
-                        arguments: boxedArguments,
-                        result: result,
-                        canThrow: canThrow,
-                        thrownResult: thrownResult,
-                        isSuperCall: isSuperCall,
-                        qualifiedSuperType: qualifiedSuperType
-                    ))
                 }
                 idx += 1
             }
