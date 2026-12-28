@@ -226,15 +226,15 @@ extension JVMFunctionBuilder {
             case .checkcastNotNull:
                 return patch(.checkcastNotNull(className, message: "null cannot be cast to non-null type " + kotlinName))
             case .safeCastHelper:
-                let helper = try reifiedHelper("safeCast|" + className, host: &host) { owner, name in
-                    reifiedCheckHelper(owner, name, className: className, returnsBoolean: false)
+                let helper = try reifiedHelper("safeCast|" + className, host: &host) { name in
+                    (reifiedCheckHelper(name, className: className, returnsBoolean: false), nil)
                 }
                 return patch(.helperCall(name: helper, descriptor: "(Ljava/lang/Object;)Ljava/lang/Object;", checkcast: className))
             case .instanceOf:
                 return patch(.instanceOf(className))
             case .isOrNullHelper:
-                let helper = try reifiedHelper("isOrNull|" + className, host: &host) { owner, name in
-                    reifiedCheckHelper(owner, name, className: className, returnsBoolean: true)
+                let helper = try reifiedHelper("isOrNull|" + className, host: &host) { name in
+                    (reifiedCheckHelper(name, className: className, returnsBoolean: true), nil)
                 }
                 return patch(.helperCall(name: helper, descriptor: "(Ljava/lang/Object;)Z", checkcast: nil))
             case .ldcClass:
@@ -267,18 +267,23 @@ extension JVMFunctionBuilder {
     }
 
     private func reifiedHelper(
-        _ key: String, host: inout JVMReifiedHost, make: (_ owner: String, _ name: String) throws -> JVMFunction
+        _ key: String, host: inout JVMReifiedHost,
+        make: (_ name: String) throws -> (JVMFunction, Set<String>?)
     ) throws -> String {
         if let existing = host.helperNames[key] { return existing }
         let name = "reified$helper$" + String(host.helpers.count)
-        host.helpers.append(try make("", name))
+        let (helper, referencedClasses) = try make(name)
+        host.helpers.append(helper)
         host.helperNames[key] = name
+        if let referencedClasses {
+            host.referencedClasses.formUnion(referencedClasses)
+        }
         return name
     }
 
     /// `x is T?` and `x as? T` need a branch, so they run in a small helper
     /// instead of the fixed-size patch.
-    private func reifiedCheckHelper(_ owner: String, _ name: String, className: String, returnsBoolean: Bool) -> JVMFunction {
+    private func reifiedCheckHelper(_ name: String, className: String, returnsBoolean: Bool) -> JVMFunction {
         let object = Self.object
         let argument = JVMValue(slot: 0, type: object)
         let null = JVMValue(slot: 1, type: object)
@@ -292,30 +297,27 @@ extension JVMFunctionBuilder {
                 .constant(.boolean(true), result), .returnValue(result), .label(notMatching),
                 .instanceOf(argument, className, result), .returnValue(result),
             ]
-            return program.rawFunction(owner, name: name, parameters: [object], result: .boolean, access: 0x1009, locals: [argument, null, flag, result], instructions: code)
+            return program.rawFunction("", name: name, parameters: [object], result: .boolean, access: 0x1009, locals: [argument, null, flag, result], instructions: code)
         }
         code += [
             .instanceOf(argument, className, flag), .jumpIfFalse(flag, notMatching), .returnValue(argument),
             .label(notMatching), .constant(.null, null), .returnValue(null),
         ]
-        return program.rawFunction(owner, name: name, parameters: [object], result: object, access: 0x1009, locals: [argument, null, flag], instructions: code)
+        return program.rawFunction("", name: name, parameters: [object], result: object, access: 0x1009, locals: [argument, null, flag], instructions: code)
     }
 
     private func reifiedTypeOfHelper(
         _ type: TypeID, nullable: Bool, host: inout JVMReifiedHost, display: String, id: ExprID
     ) throws -> String {
-        let key = "typeOf|\(type.rawValue)|\(nullable)"
-        if let existing = host.helperNames[key] { return existing }
-        var builder = KTypeBuilder(function: self, display: display)
-        let result = try builder.build(type, nullable: nullable)
-        let name = "reified$helper$" + String(host.helpers.count)
-        host.helpers.append(program.rawFunction(
-            "", name: name, parameters: [], result: Self.kType, access: 0x1009,
-            locals: builder.locals, instructions: builder.instructions + [.returnValue(result)]
-        ))
-        host.helperNames[key] = name
-        host.referencedClasses.formUnion(builder.referencedClasses)
-        return name
+        try reifiedHelper("typeOf|\(type.rawValue)|\(nullable)", host: &host) { name in
+            var builder = KTypeBuilder(function: self, display: display)
+            let result = try builder.build(type, nullable: nullable)
+            let helper = program.rawFunction(
+                "", name: name, parameters: [], result: Self.kType, access: 0x1009,
+                locals: builder.locals, instructions: builder.instructions + [.returnValue(result)]
+            )
+            return (helper, builder.referencedClasses)
+        }
     }
 
     /// Builds the `Reflection.typeOf` call chain that Kotlin generates for `typeOf<T>()`.
