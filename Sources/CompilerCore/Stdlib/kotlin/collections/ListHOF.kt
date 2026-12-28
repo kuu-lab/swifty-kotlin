@@ -81,14 +81,14 @@ public inline fun <T, R> List<T>.flatMap(transform: (T) -> Iterable<R>): List<R>
     return result
 }
 
-public fun <T, R, C : MutableCollection<R>> List<T>.flatMapTo(destination: C, transform: (T) -> Iterable<R>): C {
+public inline fun <T, R, C : MutableCollection<R>> List<T>.flatMapTo(destination: C, transform: (T) -> Iterable<R>): C {
     for (element in this) {
         addAllIterable(destination, transform(element))
     }
     return destination
 }
 
-public fun <T, R, C : MutableCollection<R>> List<T>.flatMapIndexedTo(destination: C, transform: (Int, T) -> Iterable<R>): C {
+public inline fun <T, R, C : MutableCollection<R>> List<T>.flatMapIndexedTo(destination: C, transform: (Int, T) -> Iterable<R>): C {
     var index = 0
     for (element in this) {
         val i = checkIndexOverflow(index)
