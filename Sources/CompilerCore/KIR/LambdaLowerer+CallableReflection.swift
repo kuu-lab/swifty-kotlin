@@ -512,6 +512,27 @@ extension LambdaLowerer {
             }
             return words
         }
+        func emitDefaultAwareCall(target: SymbolID, normalCall: () -> Void) {
+            let zero = arena.appendExpr(.intLiteral(0), type: sema.types.intType)
+            body.append(.constValue(result: zero, value: .intLiteral(0)))
+            let normal = driver.ctx.makeLoopLabel()
+            let done = driver.ctx.makeLoopLabel()
+            body.append(.jumpIfEqual(lhs: refs[2], rhs: zero, target: normal))
+            let owner = driver.callSupportLowerer.defaultStubOwnerSymbol(for: target, sema: sema)
+            let ownerName = callableTargetName(for: owner, sema: sema, interner: interner)
+            let masks = reflectionMaskWords(
+                first: refs[2],
+                parameterCount: signature?.parameterTypes.count ?? parameterTypes.count,
+                into: &body
+            )
+            body.append(.call(symbol: driver.callSupportLowerer.defaultStubSymbol(for: owner),
+                              callee: interner.intern(interner.resolve(ownerName) + "$default"),
+                              arguments: arguments + masks, result: result, canThrow: true))
+            body.append(.jump(done))
+            body.append(.label(normal))
+            normalCall()
+            body.append(.label(done))
+        }
         if let packedFunctionTarget {
             let targetName = callableTargetName(for: packedFunctionTarget, sema: sema, interner: interner)
             func emitNormalPackedCall() {
@@ -551,25 +572,7 @@ extension LambdaLowerer {
                 }
             }
             if signature?.valueParameterHasDefaultValues.contains(true) == true {
-                let zero = arena.appendExpr(.intLiteral(0), type: sema.types.intType)
-                body.append(.constValue(result: zero, value: .intLiteral(0)))
-                let normal = driver.ctx.makeLoopLabel()
-                let done = driver.ctx.makeLoopLabel()
-                body.append(.jumpIfEqual(lhs: refs[2], rhs: zero, target: normal))
-                let owner = driver.callSupportLowerer.defaultStubOwnerSymbol(for: packedFunctionTarget, sema: sema)
-                let ownerName = callableTargetName(for: owner, sema: sema, interner: interner)
-                let masks = reflectionMaskWords(
-                    first: refs[2],
-                    parameterCount: signature?.parameterTypes.count ?? parameterTypes.count,
-                    into: &body
-                )
-                body.append(.call(symbol: driver.callSupportLowerer.defaultStubSymbol(for: owner),
-                                  callee: interner.intern(interner.resolve(ownerName) + "$default"),
-                                  arguments: arguments + masks, result: result, canThrow: true))
-                body.append(.jump(done))
-                body.append(.label(normal))
-                emitNormalPackedCall()
-                body.append(.label(done))
+                emitDefaultAwareCall(target: packedFunctionTarget, normalCall: emitNormalPackedCall)
             } else {
                 emitNormalPackedCall()
             }
@@ -614,26 +617,10 @@ extension LambdaLowerer {
                               result: result, canThrow: true))
         } else if let targetSymbol, signature?.valueParameterHasDefaultValues.contains(true) == true,
            sema.symbols.symbol(targetSymbol)?.kind != .constructor {
-            let zero = arena.appendExpr(.intLiteral(0), type: sema.types.intType)
-            body.append(.constValue(result: zero, value: .intLiteral(0)))
-            let normal = driver.ctx.makeLoopLabel()
-            let done = driver.ctx.makeLoopLabel()
-            body.append(.jumpIfEqual(lhs: refs[2], rhs: zero, target: normal))
-            let owner = driver.callSupportLowerer.defaultStubOwnerSymbol(for: targetSymbol, sema: sema)
-            let targetName = callableTargetName(for: owner, sema: sema, interner: interner)
-            let masks = reflectionMaskWords(
-                first: refs[2],
-                parameterCount: signature?.parameterTypes.count ?? parameterTypes.count,
-                into: &body
-            )
-            body.append(.call(symbol: driver.callSupportLowerer.defaultStubSymbol(for: owner),
-                              callee: interner.intern(interner.resolve(targetName) + "$default"),
-                              arguments: arguments + masks, result: result, canThrow: true))
-            body.append(.jump(done))
-            body.append(.label(normal))
-            body.append(.call(symbol: callableSymbol, callee: callableName, arguments: arguments,
-                              result: result, canThrow: true))
-            body.append(.label(done))
+            emitDefaultAwareCall(target: targetSymbol) {
+                body.append(.call(symbol: callableSymbol, callee: callableName, arguments: arguments,
+                                  result: result, canThrow: true))
+            }
         } else {
             body.append(.call(symbol: callableSymbol, callee: callableName, arguments: arguments,
                               result: result, canThrow: true))
