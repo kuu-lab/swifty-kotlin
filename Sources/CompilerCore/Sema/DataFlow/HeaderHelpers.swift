@@ -756,31 +756,14 @@ extension DataFlowSemaPhase {
         ) else {
             return
         }
-        let funcSymbol = symbols.define(
-            kind: .function,
-            name: toStringName,
-            fqName: toStringFQName,
-            declSite: nil,
-            visibility: .public,
+        registerGeneratedAnyMember(
+            name: toStringName, fqName: toStringFQName, returnType: stringType,
+            otherParameterType: nil,
             flags: symbols.symbol(ownerSymbol)?.kind == .annotationClass
-                ? [.synthetic, .overrideMember] : [.synthetic]
+                ? [.synthetic, .overrideMember] : [.synthetic],
+            ownerSymbol: ownerSymbol, ownerType: ownerType, classTypeParameterSymbols: classTypeParameterSymbols,
+            symbols: symbols, scope: scope, interner: interner
         )
-        symbols.setParentSymbol(ownerSymbol, for: funcSymbol)
-        symbols.setFunctionSignature(
-            FunctionSignature(
-                receiverType: ownerType,
-                parameterTypes: [],
-                returnType: stringType,
-                isSuspend: false,
-                valueParameterSymbols: [],
-                valueParameterHasDefaultValues: [],
-                valueParameterIsVararg: [],
-                typeParameterSymbols: classTypeParameterSymbols,
-                classTypeParameterCount: classTypeParameterSymbols.count
-            ),
-            for: funcSymbol
-        )
-        scope?.insert(funcSymbol)
     }
 
     /// Collects data-class and data-object generated members after superclass edges are bound.
@@ -1141,39 +1124,12 @@ extension DataFlowSemaPhase {
         ) else {
             return
         }
-        let funcSymbol = symbols.define(
-            kind: .function,
-            name: equalsName,
-            fqName: equalsFQName,
-            declSite: nil,
-            visibility: .public,
-            flags: [.synthetic, .overrideMember]
+        registerGeneratedAnyMember(
+            name: equalsName, fqName: equalsFQName, returnType: boolType,
+            otherParameterType: nullableAnyType, flags: [.synthetic, .overrideMember],
+            ownerSymbol: ownerSymbol, ownerType: ownerType, classTypeParameterSymbols: classTypeParameterSymbols,
+            symbols: symbols, scope: scope, interner: interner
         )
-        symbols.setParentSymbol(ownerSymbol, for: funcSymbol)
-        let otherParamName = interner.intern("other")
-        let otherParamSymbol = symbols.define(
-            kind: .valueParameter,
-            name: otherParamName,
-            fqName: equalsFQName + [otherParamName],
-            declSite: nil,
-            visibility: .private,
-            flags: [.synthetic]
-        )
-        symbols.setFunctionSignature(
-            FunctionSignature(
-                receiverType: ownerType,
-                parameterTypes: [nullableAnyType],
-                returnType: boolType,
-                isSuspend: false,
-                valueParameterSymbols: [otherParamSymbol],
-                valueParameterHasDefaultValues: [false],
-                valueParameterIsVararg: [false],
-                typeParameterSymbols: classTypeParameterSymbols,
-                classTypeParameterCount: classTypeParameterSymbols.count
-            ),
-            for: funcSymbol
-        )
-        scope?.insert(funcSymbol)
     }
 
     func collectSyntheticHashCode(
@@ -1219,26 +1175,61 @@ extension DataFlowSemaPhase {
         ) else {
             return
         }
-        let funcSymbol = symbols.define(
-            kind: .function,
-            name: hashCodeName,
-            fqName: hashCodeFQName,
-            declSite: nil,
-            visibility: .public,
+        registerGeneratedAnyMember(
+            name: hashCodeName, fqName: hashCodeFQName, returnType: intType,
+            otherParameterType: nil,
             flags: symbols.symbol(ownerSymbol)?.kind == .annotationClass
                 || symbols.symbol(ownerSymbol)?.flags.contains(.valueType) == true
-                ? [.synthetic, .overrideMember] : [.synthetic]
+                ? [.synthetic, .overrideMember] : [.synthetic],
+            ownerSymbol: ownerSymbol, ownerType: ownerType, classTypeParameterSymbols: classTypeParameterSymbols,
+            symbols: symbols, scope: scope, interner: interner
+        )
+    }
+
+    private func registerGeneratedAnyMember(
+        name: InternedString,
+        fqName: [InternedString],
+        returnType: TypeID,
+        otherParameterType: TypeID?,
+        flags: SymbolFlags,
+        ownerSymbol: SymbolID,
+        ownerType: TypeID,
+        classTypeParameterSymbols: [SymbolID],
+        symbols: SymbolTable,
+        scope: Scope?,
+        interner: StringInterner
+    ) {
+        let funcSymbol = symbols.define(
+            kind: .function, name: name, fqName: fqName,
+            declSite: nil, visibility: .public, flags: flags
         )
         symbols.setParentSymbol(ownerSymbol, for: funcSymbol)
+        let parameterTypes: [TypeID]
+        let valueParameterSymbols: [SymbolID]
+        let parameterFlags: [Bool]
+        if let otherParameterType {
+            let otherParamName = interner.intern("other")
+            let otherParamSymbol = symbols.define(
+                kind: .valueParameter, name: otherParamName, fqName: fqName + [otherParamName],
+                declSite: nil, visibility: .private, flags: [.synthetic]
+            )
+            parameterTypes = [otherParameterType]
+            valueParameterSymbols = [otherParamSymbol]
+            parameterFlags = [false]
+        } else {
+            parameterTypes = []
+            valueParameterSymbols = []
+            parameterFlags = []
+        }
         symbols.setFunctionSignature(
             FunctionSignature(
                 receiverType: ownerType,
-                parameterTypes: [],
-                returnType: intType,
+                parameterTypes: parameterTypes,
+                returnType: returnType,
                 isSuspend: false,
-                valueParameterSymbols: [],
-                valueParameterHasDefaultValues: [],
-                valueParameterIsVararg: [],
+                valueParameterSymbols: valueParameterSymbols,
+                valueParameterHasDefaultValues: parameterFlags,
+                valueParameterIsVararg: parameterFlags,
                 typeParameterSymbols: classTypeParameterSymbols,
                 classTypeParameterCount: classTypeParameterSymbols.count
             ),
