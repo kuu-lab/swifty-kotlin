@@ -286,21 +286,19 @@ public class BigInteger : Number(), Comparable<BigInteger> {
         return BigInteger(signedBitsToDecimal(bits))
     }
 
-    public fun bitLength(): Int {
+    private fun significantBits(): IntArray {
         val magnitude = magnitudeOf(decimalValue)
-        if (decimalValue[0] != '-') {
-            return magnitudeToBits(magnitude).size
-        }
-        return magnitudeToBits(subtractMagnitudes(magnitude, "1")).size
-    }
-
-    public fun bitCount(): Int {
-        val magnitude = magnitudeOf(decimalValue)
-        val bits = if (decimalValue[0] != '-') {
+        return if (decimalValue[0] != '-') {
             magnitudeToBits(magnitude)
         } else {
             magnitudeToBits(subtractMagnitudes(magnitude, "1"))
         }
+    }
+
+    public fun bitLength(): Int = significantBits().size
+
+    public fun bitCount(): Int {
+        val bits = significantBits()
         var count = 0
         var index = 0
         while (index < bits.size) {
