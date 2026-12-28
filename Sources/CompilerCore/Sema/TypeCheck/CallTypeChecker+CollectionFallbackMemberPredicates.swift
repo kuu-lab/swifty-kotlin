@@ -19,8 +19,11 @@ extension CallTypeChecker {
         let isNominalSet = hasSingleElement && nominalReceiver?.symbol.fqName == names.kotlinCollectionsSetFQName
         let isNominalSequenceForEach = name == names.forEach && hasSingleElement
             && nominalReceiver?.symbol.fqName == names.kotlinSequenceFQName
+        let isNominalCollectionUnusualArity = hasSingleElement
+            && nominalReceiver?.symbol.fqName == names.kotlinCollectionsCollectionFQName
+            && args.count != 1
         guard ReceiverClassifier(sema: sema, interner: interner).isConcreteListLikeType(receiverType)
-            || isNominalSet || isNominalSequenceForEach
+            || isNominalSet || isNominalSequenceForEach || isNominalCollectionUnusualArity
         else { return false }
         if name == names.count, args.isEmpty { return false }
         if args.count == 1,
@@ -28,13 +31,16 @@ extension CallTypeChecker {
         {
             return false
         }
-        if isNominalSequenceForEach {
-            return sema.symbols.lookupAll(fqName: Array(names.kotlinSequenceFQName.dropLast()) + [name]).contains { candidate in
+        // Collection<T> inherits the Iterable callback declarations. Let them
+        // decide unusual arities, including lexical overloads.
+        if isNominalSequenceForEach || isNominalCollectionUnusualArity {
+            let declaredOwner = isNominalSequenceForEach ? names.kotlinSequenceFQName : names.kotlinCollectionsIterableFQName
+            return sema.symbols.lookupAll(fqName: Array(declaredOwner.dropLast()) + [name]).contains { candidate in
                 guard sema.symbols.isSourceBackedSymbol(candidate),
                       !sema.symbols.isSyntheticStubSymbol(candidate),
                       let signature = sema.symbols.functionSignature(for: candidate),
                       let receiver = signature.receiverType,
-                      resolveClassTypeSymbol(receiver, sema: sema)?.symbol.fqName == names.kotlinSequenceFQName,
+                      resolveClassTypeSymbol(receiver, sema: sema)?.symbol.fqName == declaredOwner,
                       signature.parameterTypes.count == 1,
                       case .functionType = sema.types.kind(of: signature.parameterTypes[0])
                 else { return false }
