@@ -152,6 +152,10 @@ struct WhenBranchSummary {
 struct ConditionBranch: Equatable {
     let trueState: DataFlowState
     let falseState: DataFlowState
+
+    var negated: Self {
+        Self(trueState: falseState, falseState: trueState)
+    }
 }
 
 final class DataFlowAnalyzer {
@@ -201,7 +205,7 @@ final class DataFlowAnalyzer {
                 operandID, base: base, locals: locals,
                 ast: ast, sema: sema, interner: interner, scope: scope
             )
-            return ConditionBranch(trueState: inner.falseState, falseState: inner.trueState)
+            return inner.negated
         case let .isCheck(exprID, typeRefID, negated, _):
             let branch = branchOnIsCheck(
                 exprID: exprID, typeRefID: typeRefID,
@@ -209,7 +213,7 @@ final class DataFlowAnalyzer {
                 ast: ast, sema: sema, interner: interner, scope: scope
             )
             if negated {
-                return ConditionBranch(trueState: branch.falseState, falseState: branch.trueState)
+                return branch.negated
             }
             return branch
         default:
@@ -582,16 +586,11 @@ final class DataFlowAnalyzer {
                 op: op, lhsID: lhsID, rhsID: rhsID,
                 base: base, locals: locals, ast: ast, sema: sema, interner: interner
             )
-            let equalityTrueBase: DataFlowState = if let safeCallBranch {
-                op == .equal || op == .identityEqual ? safeCallBranch.trueState : safeCallBranch.falseState
-            } else {
-                base
+            let equalityBranch = safeCallBranch.map {
+                op == .equal || op == .identityEqual ? $0 : $0.negated
             }
-            let equalityFalseBase: DataFlowState = if let safeCallBranch {
-                op == .equal || op == .identityEqual ? safeCallBranch.falseState : safeCallBranch.trueState
-            } else {
-                base
-            }
+            let equalityTrueBase = equalityBranch?.trueState ?? base
+            let equalityFalseBase = equalityBranch?.falseState ?? base
             let testedCall: ExprID?
             let trueResult: ContractReturnCondition
             var falseResult: ContractReturnCondition
@@ -631,7 +630,7 @@ final class DataFlowAnalyzer {
                     )
                 )
                 if op == .notEqual || op == .notIdentityEqual {
-                    return ConditionBranch(trueState: branch.falseState, falseState: branch.trueState)
+                    return branch.negated
                 }
                 return branch
             }
@@ -642,7 +641,7 @@ final class DataFlowAnalyzer {
             )
             if let nullResult {
                 if op == .notEqual || op == .notIdentityEqual {
-                    return ConditionBranch(trueState: nullResult.falseState, falseState: nullResult.trueState)
+                    return nullResult.negated
                 }
                 return nullResult
             }
@@ -654,10 +653,8 @@ final class DataFlowAnalyzer {
                 base: base, locals: locals,
                 ast: ast, sema: sema, interner: interner
             )
-            if op == .notEqual || op == .notIdentityEqual {
-                return ConditionBranch(trueState: base, falseState: typedEqualityTrueState)
-            }
-            return ConditionBranch(trueState: typedEqualityTrueState, falseState: base)
+            let branch = ConditionBranch(trueState: typedEqualityTrueState, falseState: base)
+            return op == .notEqual || op == .notIdentityEqual ? branch.negated : branch
         case .logicalAnd:
             let left = branchOnCondition(
                 lhsID, base: base, locals: locals,
@@ -736,10 +733,8 @@ final class DataFlowAnalyzer {
             }
             unequalState[reference] = unequalVariable
 
-            if op == .notEqual || op == .notIdentityEqual {
-                return ConditionBranch(trueState: unequalState, falseState: equalState)
-            }
-            return ConditionBranch(trueState: equalState, falseState: unequalState)
+            let branch = ConditionBranch(trueState: equalState, falseState: unequalState)
+            return op == .notEqual || op == .notIdentityEqual ? branch.negated : branch
         }
         return nil
     }
@@ -759,12 +754,8 @@ final class DataFlowAnalyzer {
             expressionID, base: base, locals: locals,
             ast: ast, sema: sema, interner: interner, scope: scope
         )
-        let equalTrueState = value ? inner.trueState : inner.falseState
-        let equalFalseState = value ? inner.falseState : inner.trueState
-        if op == .notEqual || op == .notIdentityEqual {
-            return ConditionBranch(trueState: equalFalseState, falseState: equalTrueState)
-        }
-        return ConditionBranch(trueState: equalTrueState, falseState: equalFalseState)
+        let isNegated = op == .notEqual || op == .notIdentityEqual
+        return value == isNegated ? inner.negated : inner
     }
 
     func dataFlowValue(
