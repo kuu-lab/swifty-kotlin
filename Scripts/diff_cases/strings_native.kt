@@ -2060,6 +2060,49 @@ private fun case_string_substring_slice_range() {
     // slice(Iterable<Int>)
     println("hello".slice(listOf(0, 2, 4)))
     println("hello".slice(listOf<Int>()) + "|")
+    for (mode in listOf("empty", "indices", "size-throws", "iterator-throws", "bad-index")) {
+        val trace = StringBuilder()
+        val values = when (mode) {
+            "empty" -> emptyList<Int>()
+            "bad-index" -> listOf(0, 9)
+            else -> listOf(2, 0, 2)
+        }
+        val indices: Iterable<Int> = object : Collection<Int> by values {
+            override val size: Int
+                get() {
+                    trace.append("S;")
+                    if (mode == "size-throws") throw IllegalStateException("size")
+                    return values.size
+                }
+            override fun iterator(): Iterator<Int> {
+                trace.append("I;")
+                if (mode == "empty" || mode == "iterator-throws") throw IllegalStateException("iterator")
+                val cursor = values.iterator()
+                return object : Iterator<Int> {
+                    override fun hasNext(): Boolean { trace.append("H;"); return cursor.hasNext() }
+                    override fun next(): Int { trace.append("N;"); return cursor.next() }
+                }
+            }
+        }
+        try {
+            println("hello".slice(indices) + "|")
+        } catch (e: IllegalStateException) {
+            println(e.message)
+        } catch (_: IndexOutOfBoundsException) {
+            println("bounds")
+        }
+        println(trace.toString())
+    }
+    var calls = 0
+    val once: Iterable<Int> = object : Iterable<Int> {
+        override fun iterator(): Iterator<Int> {
+            calls += 1
+            if (calls > 1) error("second iterator")
+            return listOf(2, 0, 2).iterator()
+        }
+    }
+    println("hello".slice(once))
+    println(calls)
 
     // removeRange
     println("hello".removeRange(1, 3))

@@ -66,6 +66,7 @@ public fun String.slice(indices: IntRange): String {
 }
 
 public fun String.slice(indices: Iterable<Int>): String {
+    if (indices is Collection<*> && indices.size == 0) return ""
     val chars = this.toString().toList()
     val length = chars.size
     val sb = StringBuilder()
