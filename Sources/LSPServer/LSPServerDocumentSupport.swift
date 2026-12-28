@@ -61,20 +61,53 @@ final class DispatchLSPDebounceScheduler: LSPDebounceScheduler, @unchecked Senda
         after delay: DispatchTimeInterval,
         operation: @escaping @Sendable () -> Void
     ) -> any LSPScheduledTask {
-        let workItem = DispatchWorkItem(block: operation)
+        let pending = DispatchLSPPendingOperation(operation)
+        let workItem = DispatchWorkItem { pending.run() }
         queue.asyncAfter(deadline: .now() + delay, execute: workItem)
-        return DispatchLSPScheduledTask(workItem: workItem)
+        return DispatchLSPScheduledTask(workItem: workItem, pending: pending)
+    }
+}
+
+// The dispatch queue may retain a canceled work item until its deadline. Keep
+// the captured document text in this one-shot slot, not in the queued closure.
+final class DispatchLSPPendingOperation: @unchecked Sendable {
+    private let lock = NSLock()
+    private var operation: (@Sendable () -> Void)?
+
+    init(_ operation: @escaping @Sendable () -> Void) {
+        self.operation = operation
+    }
+
+    private func take() -> (@Sendable () -> Void)? {
+        lock.lock()
+        defer { lock.unlock() }
+        // Retain the returned closure until after unlocking so releasing its
+        // captures (which can run arbitrary deinits) never holds the mutex.
+        let result = operation
+        operation = nil
+        return result
+    }
+
+    func run() {
+        take()?()
+    }
+
+    func cancel() {
+        _ = take()
     }
 }
 
 private final class DispatchLSPScheduledTask: LSPScheduledTask, @unchecked Sendable {
     private let workItem: DispatchWorkItem
+    private let pending: DispatchLSPPendingOperation
 
-    init(workItem: DispatchWorkItem) {
+    init(workItem: DispatchWorkItem, pending: DispatchLSPPendingOperation) {
         self.workItem = workItem
+        self.pending = pending
     }
 
     func cancel() {
+        pending.cancel()
         workItem.cancel()
     }
 }
