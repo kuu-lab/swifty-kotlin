@@ -67,6 +67,19 @@ extension JVMFunctionBuilder {
         instructions.append(.foreignCall(method, receiver: receiver, arguments: args, result: result))
         return try result.map { try convert($0, to: logical) }
     }
+    func jdkIterableIterator(_ iterable: JVMValue?) throws -> JVMValue? {
+        try jdkCall("java/lang/Iterable", "iterator", [], .reference("java/util/Iterator", nullable: false), receiver: iterable, interface: true)
+    }
+    func jdkMapEntryIterator(_ map: JVMValue) throws -> JVMValue {
+        let entries = try jdkCall("java/util/Map", "entrySet", [], .reference("java/util/Set", nullable: false), receiver: map, interface: true)!
+        return try jdkIterableIterator(entries)!
+    }
+    func jdkIteratorHasNext(_ iterator: JVMValue?) throws -> JVMValue? {
+        try jdkCall("java/util/Iterator", "hasNext", [], .boolean, receiver: iterator, interface: true)
+    }
+    func jdkIteratorNext(_ iterator: JVMValue?, resolved: JVMValueType? = nil) throws -> JVMValue? {
+        try jdkCall("java/util/Iterator", "next", [], .reference("java/lang/Object", nullable: true), receiver: iterator, interface: true, resolved: resolved)
+    }
     func constructJDK(_ name: String, parameters: [JVMValueType] = [], arguments: [JVMValue] = []) throws -> JVMValue {
         let object = try value(.reference(name, nullable: false))
         instructions.append(.allocate(name, object))
@@ -685,13 +698,12 @@ extension JVMFunctionBuilder {
                     return InlineLambda(id: args[0].expr, scopes: scopes, dispatch: thisValue, receiver: extensionValue, contexts: contextualReceivers, returns: inlineReturns, arguments: inlineArguments, lexicalLambda: lambdaID, stack: inlineStack)
                 }()
                 let callback = inlined == nil ? try requireValue(args[0].expr) : nil
-                let entries = try jdkCall("java/util/Map", "entrySet", [], .reference("java/util/Set", nullable: false), receiver: source, interface: true)!
-                let iterator = try jdkCall("java/lang/Iterable", "iterator", [], .reference("java/util/Iterator", nullable: false), receiver: entries, interface: true)!
+                let iterator = try jdkMapEntryIterator(source)
                 let test = label(), end = label()
                 mark(test)
-                let hasNext = try jdkCall("java/util/Iterator", "hasNext", [], .boolean, receiver: iterator, interface: true)!
+                let hasNext = try jdkIteratorHasNext(iterator)!
                 instructions.append(.jumpIfFalse(hasNext, end))
-                let entry = try jdkCall("java/util/Iterator", "next", [], object, receiver: iterator, interface: true)!
+                let entry = try jdkIteratorNext(iterator)!
                 if signature.params.count == 2 {
                     let key = try jdkCall("java/util/Map$Entry", "getKey", [], object, receiver: entry, interface: true)!
                     let value = try jdkCall("java/util/Map$Entry", "getValue", [], object, receiver: entry, interface: true)!
@@ -726,13 +738,12 @@ extension JVMFunctionBuilder {
                       let signature = functionType(args[0].expr), signature.params.count == 1
                 else { throw fail("JVM Map transforms require a one-argument callback.", id) }
                 let destination = try constructJDK("java/util/LinkedHashMap")
-                let entries = try jdkCall("java/util/Map", "entrySet", [], .reference("java/util/Set", nullable: false), receiver: source, interface: true)!
-                let iterator = try jdkCall("java/lang/Iterable", "iterator", [], .reference("java/util/Iterator", nullable: false), receiver: entries, interface: true)!
+                let iterator = try jdkMapEntryIterator(source)
                 let test = label(), advance = label(), end = label()
                 mark(test)
-                let hasNext = try jdkCall("java/util/Iterator", "hasNext", [], .boolean, receiver: iterator, interface: true)!
+                let hasNext = try jdkIteratorHasNext(iterator)!
                 instructions.append(.jumpIfFalse(hasNext, end))
-                let entry = try jdkCall("java/util/Iterator", "next", [], object, receiver: iterator, interface: true)!
+                let entry = try jdkIteratorNext(iterator)!
                 let key = try jdkCall("java/util/Map$Entry", "getKey", [], object, receiver: entry, interface: true)!
                 let value = try jdkCall("java/util/Map$Entry", "getValue", [], object, receiver: entry, interface: true)!
                 var outputKey = key
@@ -786,8 +797,8 @@ extension JVMFunctionBuilder {
                 if let receiverOwner = source.type.referenceName, collectionOwners.contains(receiverOwner) {
                     return JVMIntrinsicResult(value: try jdkCall("java/util/Collection", "isEmpty", [], .boolean, receiver: source, interface: true))
                 }
-                let iterator = try jdkCall("java/lang/Iterable", "iterator", [], .reference("java/util/Iterator", nullable: false), receiver: source, interface: true)!
-                let hasNext = try jdkCall("java/util/Iterator", "hasNext", [], .boolean, receiver: iterator, interface: true)!
+                let iterator = try jdkIterableIterator(source)!
+                let hasNext = try jdkIteratorHasNext(iterator)!
                 let empty = try value(.boolean)
                 instructions.append(.binary(.equal, hasNext, try constant(.boolean(false), .boolean), empty))
                 return JVMIntrinsicResult(value: empty)
@@ -1516,7 +1527,7 @@ extension JVMFunctionBuilder {
                ) {
                 check = resolved
             } else {
-                check = try jdkCall("java/util/Iterator", "hasNext", [], .boolean, receiver: iterator, interface: true)!
+                check = try jdkIteratorHasNext(iterator)!
             }
             instructions.append(.jumpIfFalse(check, exit))
             if let withIndexCounter { try checkWithIndexCounter(withIndexCounter) }
@@ -1531,15 +1542,7 @@ extension JVMFunctionBuilder {
                ) {
                 next = resolved
             } else {
-                next = try jdkCall(
-                    "java/util/Iterator",
-                    "next",
-                    [],
-                    .reference("java/lang/Object", nullable: true),
-                    receiver: iterator,
-                    interface: true,
-                    resolved: indexedElementType ?? elementType
-                )!
+                next = try jdkIteratorNext(iterator, resolved: indexedElementType ?? elementType)!
             }
             if let withIndexCounter {
                 let item = try makeIndexedValue(withIndexCounter, next, as: elementType)
