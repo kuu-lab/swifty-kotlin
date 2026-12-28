@@ -115,6 +115,42 @@ private fun caseJavaStreamOptionalBounds() {
     println(Optional.ofNullable<String>(null).isEmpty())
 }
 
+private fun caseStreamFlatMapNestedOwnership() {
+    for (shape in 0..2) for (used in listOf(false, true)) for (limit in listOf(0L, 1L, 3L)) {
+        val nested = if (shape == 1) Stream.empty<String>() else Stream.of("a", "b")
+        if (used) nested.count()
+        val trace = mutableListOf<String>()
+        val combined = Stream.of("0", "1", "2").flatMap {
+            trace.add("M$it")
+            if (shape == 2) Stream.of("f$it") else nested
+        }
+        val result = try {
+            combined.limit(limit).toList().joinToString(",")
+        } catch (e: IllegalStateException) {
+            e.message ?: "rejected"
+        }
+        val reuse = try {
+            nested.count().toString()
+        } catch (e: IllegalStateException) {
+            e.message ?: "rejected"
+        }
+        println("$shape:$used:$limit:$result:${trace.joinToString(",")}:$reuse")
+    }
+    for (limit in listOf(1L, 3L)) {
+        val trace = mutableListOf<String>()
+        try {
+            val combined = Stream.of("a", "b").flatMap {
+                trace.add(it)
+                if (it == "b") error("mapper")
+                Stream.of(it)
+            }
+            println("$limit:${combined.limit(limit).toList().joinToString(",")}:${trace.joinToString(",")}")
+        } catch (e: IllegalStateException) {
+            println("$limit:${e.message}:${trace.joinToString(",")}")
+        }
+    }
+}
+
 private fun <T> arraySliceStream(values: Array<out T>, start: Int, end: Int): Stream<T> =
     Arrays.stream(values, start, end)
 
@@ -334,6 +370,8 @@ fun main() {
     caseStreamConcatOwnership()
     println("[java_stream_optional_bounds]")
     caseJavaStreamOptionalBounds()
+    println("[stream_flatmap_nested_ownership]")
+    caseStreamFlatMapNestedOwnership()
     println("[java_generic_stream_array_materialization]")
     caseJavaGenericStreamArrayMaterialization()
     println("[java_generic_stream_terminal_traversal]")
