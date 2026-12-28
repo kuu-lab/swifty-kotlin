@@ -7625,6 +7625,20 @@ private fun caseArrayRightReductions() {
     println(mutable.reduceRightIndexed { index, value, acc -> if (index == 1) mutable[0] = 9; value + acc })
     println(mutable.toList())
     println(lastPositiveArrayRight(arrayOf(4, 8, -1)))
+    val rightInput = arrayOf<Long?>(3L, 2L, null, Long.MIN_VALUE)
+    val rightEvents = mutableListOf<String>()
+    try {
+        rightInput.reduceRight { item, acc ->
+            rightEvents.add("$item:$acc")
+            if (item == null) rightInput[1] = 9L
+            if (item == 3L) error("stop")
+            if (item == null) null else item
+        }
+    } catch (e: IllegalStateException) { println(e.message) }
+    println(rightEvents)
+    println(arrayOf<Long?>(1L, 2L).reduceRight { _, _ -> null })
+    val broadRight: Any? = arrayOf(1, 2).reduceRight<Any, Int> { item, acc -> "$item:$acc" }
+    println(broadRight)
 }
 
 private class IndexedRunningFoldTrace(
