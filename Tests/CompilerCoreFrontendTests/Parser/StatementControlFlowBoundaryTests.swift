@@ -234,6 +234,18 @@ import Testing
 struct StatementKindLeanTests {
 
     @Test
+    func typedStatementKindRetainsLeadingKindAndChildBits() {
+        let cases: [(UInt64, [UInt64], UInt64)] = [
+            (1, [], 1), (2, [1, 2], 2), (3, [0], 3),
+            (4, [0, 2], 4), (4, [1], 4), (4, [0, 0], 0),
+            (4, [], 0), (0, [1, 2], 0), (5, [1], 0), (4, [3], 4),
+        ]
+        for (leadClass, children, expected) in cases {
+            #expect(LeanParser.statementKind(leadClass: leadClass, children: children) == expected)
+        }
+    }
+
+    @Test
     func functionCallParsesAsBefore() throws {
         let (ast, _) = try buildASTModule(from: """
         fun demo() {

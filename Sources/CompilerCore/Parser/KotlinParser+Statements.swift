@@ -722,8 +722,8 @@ extension KotlinParser {
         case .callExpr: leadClass = 4
         default: leadClass = 0
         }
-        var input: [UInt64] = [leadClass, UInt64(children.count)]
-        input.reserveCapacity(children.count + 2)
+        var words: [UInt64] = []
+        words.reserveCapacity(children.count)
         for child in children {
             var bits: UInt64 = 0
             if case let .node(childID) = child, arena.node(childID).kind == .block {
@@ -735,9 +735,9 @@ extension KotlinParser {
             {
                 bits |= 2
             }
-            input.append(bits)
+            words.append(bits)
         }
-        guard let encoded = LeanParser.statementKind(input) else { return nil }
+        guard let encoded = LeanParser.statementKind(leadClass: leadClass, children: words) else { return nil }
         switch encoded {
         case 0: return .statement
         case 1: return .ifExpr
