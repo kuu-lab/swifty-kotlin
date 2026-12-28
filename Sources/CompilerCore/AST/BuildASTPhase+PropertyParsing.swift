@@ -43,31 +43,42 @@ extension BuildASTPhase {
         interner: StringInterner,
         astArena: ASTArena
     ) -> ExprID? {
+        declarationPropertyExpression(after: .symbol(.assign), from: nodeID, in: arena,
+                                      interner: interner, astArena: astArena)
+    }
+
+    func declarationPropertyExpression(
+        after marker: TokenKind,
+        from nodeID: NodeID,
+        in arena: SyntaxArena,
+        interner: StringInterner,
+        astArena: ASTArena
+    ) -> ExprID? {
         let tokens = propertyHeadTokens(from: nodeID, in: arena, interner: interner, includingTrailingLambdaTokens: true)
         guard !tokens.isEmpty else {
             return nil
         }
 
-        var assignIndex: Int?
+        var markerIndex: Int?
         var depth = BracketDepth()
         for (index, token) in tokens.enumerated() {
-            if case .softKeyword(.by) = token.kind, depth.isAtTopLevel {
-                return nil
-            }
-            if token.kind == .symbol(.assign), depth.isAtTopLevel {
-                assignIndex = index
+            if depth.isAtTopLevel, token.kind == .symbol(.assign) || token.kind == .softKeyword(.by) {
+                guard token.kind == marker else { return nil }
+                markerIndex = index
                 break
             }
             depth.track(token.kind)
         }
 
-        guard let assignIndex else {
+        guard let markerIndex else {
             return nil
         }
-        let start = assignIndex + 1
+        let start = markerIndex + 1
         guard start < tokens.count else {
             return nil
         }
+        // Remove only declaration-level semicolons; semicolons
+        // in the lambda body must remain available to the block parser.
         let exprTokens = filterTopLevelSemicolons(tokens[start...])
         guard !exprTokens.isEmpty else {
             return nil
