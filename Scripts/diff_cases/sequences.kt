@@ -3361,6 +3361,8 @@ fun main() {
     caseSequenceAsIterableConsumer()
     println("[ConstrainOnce]")
     caseConstrainOnce()
+    println("[require_nonnull_description]")
+    caseRequireNoNullsDescription()
     println("[SequenceAnyShortCircuit]")
     caseSequenceAnyShortCircuit()
     println("[SequenceAllShortCircuit]")
@@ -3752,6 +3754,51 @@ private fun case_sequence_flatmap_callbacks() {
 
 private data class NaturalSequenceRank(val key: Int, val name: String) : Comparable<NaturalSequenceRank> {
     override fun compareTo(other: NaturalSequenceRank): Int = key.compareTo(other.key)
+}
+
+
+private class RequireNoNullsSource(
+    val trace: MutableList<String>, val failDescribe: Boolean
+) : Sequence<Int?> {
+    override fun iterator(): Iterator<Int?> {
+        trace.add("iterator")
+        val upstream = listOf<Int?>(1, null, 3, null).iterator()
+        return object : Iterator<Int?> {
+            override fun hasNext(): Boolean {
+                trace.add("hasNext")
+                return upstream.hasNext()
+            }
+
+            override fun next(): Int? {
+                val value = upstream.next()
+                trace.add("pull:" + value)
+                return value
+            }
+        }
+    }
+
+    override fun toString(): String {
+        trace.add("describe")
+        if (failDescribe) throw IllegalStateException("describe")
+        return "described-source"
+    }
+}
+
+private fun caseRequireNoNullsDescription() {
+    for (failDescribe in listOf(false, true)) {
+        val trace = mutableListOf<String>()
+        val checked = RequireNoNullsSource(trace, failDescribe).requireNoNulls()
+        println(trace.joinToString())
+        val iterator = checked.iterator()
+        repeat(4) {
+            println(iterator.hasNext())
+            try { println(iterator.next()) }
+            catch (e: IllegalArgumentException) { println(e.message) }
+            catch (e: IllegalStateException) { println(e.message) }
+            println(trace.joinToString())
+        }
+        println(iterator.hasNext())
+    }
 }
 
 private fun caseSequenceNaturalSortTraversal() {
