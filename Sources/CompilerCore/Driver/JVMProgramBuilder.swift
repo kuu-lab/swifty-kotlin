@@ -124,21 +124,7 @@ final class JVMProgramBuilder {
     }
 
     func type(_ id: TypeID) throws -> JVMValueType {
-        let actual = specialized(id)
-        noteFunctionTypes(actual)
-        if usesLegacyDurationLongMapping(),
-           case let .classType(type) = sema.types.kind(of: actual),
-           type.nullability == .nonNull,
-           sema.symbols.symbol(type.classSymbol)?.fqName == KnownCompilerNames(interner: context.interner).kotlinTimeDurationFQName {
-            return .long
-        }
-        if usesLegacyDurationLongMapping(),
-           case let .classType(type) = sema.types.kind(of: actual),
-           type.nullability == .nullable,
-           sema.symbols.symbol(type.classSymbol)?.fqName == KnownCompilerNames(interner: context.interner).kotlinTimeDurationFQName {
-            return .reference("kotlin/time/Duration", nullable: true)
-        }
-        return try JVMClasspathIndex.type(actual, sema: sema, ctx: context)
+        try erasedType(specialized(id))
     }
     func parameterType(_ id: TypeID) throws -> JVMValueType {
         try type(id).withBoxedUnit
@@ -708,12 +694,7 @@ final class JVMFunctionBuilder {
         return result
     }
     func localStorageType(_ semantic: TypeID) throws -> JVMValueType {
-        let type = try program.type(semantic)
-        if type == .unit {
-            program.functionArities.insert(0)
-            return .reference("kotlin/Unit", nullable: false)
-        }
-        return type
+        try erasedLocalStorageType(program.specialized(semantic))
     }
     func erasedLocalStorageType(_ semantic: TypeID) throws -> JVMValueType {
         let type = try program.erasedType(semantic)
@@ -1078,9 +1059,8 @@ final class JVMFunctionBuilder {
                 let right = try compoundOperand(rhs, target: field.type)
                 if terminated { return nil }
                 guard try permitsCompound(left.type, right.type) else { throw fail("Unsupported JVM backing field conversion.", id) }
-                let converted = right, result = try value(field.type)
-                let operators: [CompoundAssignOp: BinaryOp] = [.plusAssign: .add, .minusAssign: .subtract, .timesAssign: .multiply, .divAssign: .divide, .modAssign: .modulo]
-                try compoundInstruction(operators[op]!, left, converted, result)
+                let result = try value(field.type)
+                try compoundInstruction(TypeCheckHelpers().compoundAssignToBinaryOp(op), left, right, result)
                 instructions.append(property.getter.isStatic ? .putStatic(field, result) : .putField(field, thisValue!, result))
                 return arena.incrementDecrementReturnsValue(id) ? result : nil
             }
@@ -1110,17 +1090,8 @@ final class JVMFunctionBuilder {
                 let rawRight = try compoundOperand(rhs, target: old.type)
                 if terminated { return nil }
                 guard try permitsCompound(old.type, rawRight.type) else { throw fail("JVM compound assignment cannot narrow its numeric result.", id) }
-                let right = rawRight
                 let result = try value(old.type)
-                let binary: BinaryOp
-                switch op {
-                case .plusAssign: binary = .add
-                case .minusAssign: binary = .subtract
-                case .timesAssign: binary = .multiply
-                case .divAssign: binary = .divide
-                case .modAssign: binary = .modulo
-                }
-                try compoundInstruction(binary, old, right, result); try writeLocal(local, result)
+                try compoundInstruction(TypeCheckHelpers().compoundAssignToBinaryOp(op), old, rawRight, result); try writeLocal(local, result)
                 return arena.incrementDecrementReturnsValue(id) ? result : nil
             }
             guard local.mutable, let carrier = local.value.type.numericCarrier else { throw fail("JVM compound assignment requires a mutable numeric local.", id) }
@@ -1130,15 +1101,7 @@ final class JVMFunctionBuilder {
             guard try permitsCompound(carrier, rawRight.type) else { throw fail("JVM compound assignment cannot narrow its numeric result.", id) }
             let right = try convert(rawRight, to: carrier)
             let result = try value(carrier)
-            let binary: BinaryOp
-            switch op {
-            case .plusAssign: binary = .add
-            case .minusAssign: binary = .subtract
-            case .timesAssign: binary = .multiply
-            case .divAssign: binary = .divide
-            case .modAssign: binary = .modulo
-            }
-            try compoundInstruction(binary, left, right, result)
+            try compoundInstruction(TypeCheckHelpers().compoundAssignToBinaryOp(op), left, right, result)
             let stored = try convert(result, to: local.value.type)
             try writeLocal(local, stored)
             return arena.incrementDecrementReturnsValue(id) ? stored : nil
