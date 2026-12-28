@@ -499,6 +499,7 @@ extension CallTypeChecker {
 
     /// Typed named reduction values must preserve the declared S/T accumulator
     /// constraints instead of replacing S with the receiver element type.
+    /// Unusual arity must also use ordinary applicability, including lexical overloads.
     func requiresDeclaredReductionValue(
         named name: InternedString, args: [CallArgument], receiverType: TypeID,
         ctx: TypeInferenceContext
@@ -506,9 +507,17 @@ extension CallTypeChecker {
         let sema = ctx.sema
         let names = KnownCompilerNames(interner: ctx.interner)
         guard name == names.reduce || name == names.reduceOrNull
-                || name == names.reduceIndexed || name == names.reduceIndexedOrNull,
-              args.count == 1, case .nameRef = ctx.ast.arena.expr(args[0].expr),
-              let (receiver, owner) = resolveClassTypeSymbol(sema.types.makeNonNullable(receiverType), sema: sema),
+                || name == names.reduceIndexed || name == names.reduceIndexedOrNull
+        else { return false }
+        if args.count == 1 {
+            switch ctx.ast.arena.expr(args[0].expr) {
+            case .nameRef, .intLiteral, .boolLiteral:
+                break
+            default:
+                return false
+            }
+        }
+        guard let (receiver, owner) = resolveClassTypeSymbol(sema.types.makeNonNullable(receiverType), sema: sema),
               receiver.args.count == 1
         else { return false }
         let requiredReceiver: [InternedString]

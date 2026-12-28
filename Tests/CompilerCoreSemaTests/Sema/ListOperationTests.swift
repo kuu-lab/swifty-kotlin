@@ -218,20 +218,53 @@ struct ListReduceApplicabilityTests {
         package fixture
         fun List<Int>.reduce(): String = "user"
         fun result(values: List<Int>): Int = values.reduce { acc, item -> acc + item }
-        """, includeStdlib: true)
-        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        fun Sequence<Int>.reduce(label: String, action: (Int) -> String): String = action(label.length)
+        fun lexicalreduce(values: Sequence<Int>): String = values.reduce("local") { it.toString() }
+        fun List<Int>.reduceOrNull(label: String, action: (Int) -> String): String = action(label.length)
+        fun lexicalreduceOrNull(values: List<Int>): String = values.reduceOrNull("local") { it.toString() }
+        fun Sequence<Int>.reduceIndexed(label: String, action: (Int) -> String): String = action(label.length)
+        fun lexicalreduceIndexed(values: Sequence<Int>): String = values.reduceIndexed("local") { it.toString() }
+        fun List<Int>.reduceIndexedOrNull(label: String, action: (Int) -> String): String = action(label.length)
+        fun lexicalreduceIndexedOrNull(values: List<Int>): String = values.reduceIndexedOrNull("local") { it.toString() }
+        fun invalidreduce(values: Set<Int>) = values.reduce("wrong") { value: Int -> value }
+        fun invalidreduceOrNull(values: Set<Int>) = values.reduceOrNull("wrong") { value: Int -> value }
+        fun invalidreduceIndexed(values: Set<Int>) = values.reduceIndexed("wrong") { value: Int -> value }
+        fun invalidreduceIndexedOrNull(values: Set<Int>) = values.reduceIndexedOrNull("wrong") { value: Int -> value }
+        """, expecting: [.error(atLeast: true)], includeStdlib: true)
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
         let userFileID = try #require(ctx.sourceManager.fileIDs().first {
             ctx.sourceManager.origin(of: $0) == .user
         })
         let calls = Self.reduceCalls(in: ast, interner: ctx.interner, userFileID: userFileID)
-        #expect(calls.count == 1)
-        let call = try #require(calls.first)
+        #expect(calls.count == 3)
+        let call = try #require(calls.first { sema.bindings.exprType(for: $0) == sema.types.intType })
         let binding = try #require(sema.bindings.callBinding(for: call))
         let signature = try #require(sema.symbols.functionSignature(for: binding.chosenCallee))
         #expect(signature.typeParameterSymbols.count == 2)
         #expect(sema.symbols.isSourceBackedSymbol(binding.chosenCallee))
+        var invalidRanges: [SourceRange] = []
+        for member in ["reduce", "reduceOrNull", "reduceIndexed", "reduceIndexedOrNull"] {
+            let lexicalCalls = memberCallExprIDs(named: member, in: ast, interner: ctx.interner)
+                .filter { ast.arena.exprRange($0)?.start.file == userFileID && sema.bindings.exprType(for: $0) == sema.types.stringType }
+            #expect(lexicalCalls.count == 1)
+            let lexicalCall = try #require(lexicalCalls.first)
+            let lexicalBinding = try #require(sema.bindings.callBinding(for: lexicalCall))
+            let lexicalSymbol = try #require(sema.symbols.symbol(lexicalBinding.chosenCallee))
+            #expect(lexicalSymbol.fqName.map(ctx.interner.resolve) == ["fixture", member])
+            #expect(lexicalBinding.parameterMapping == [0: 0, 1: 1])
+            let invalidCalls = memberCallExprIDs(named: member, in: ast, interner: ctx.interner)
+                .filter { ast.arena.exprRange($0)?.start.file == userFileID && $0 != call && $0 != lexicalCall }
+            #expect(invalidCalls.count == 1)
+            let invalidCall = try #require(invalidCalls.first)
+            let range = try #require(ast.arena.exprRange(invalidCall))
+            let diagnostics = ctx.errorDiagnostics.filter { $0.primaryRange.map { range.contains($0.start.offset) } == true }
+            #expect(diagnostics.contains { ["KSWIFTK-SEMA-0002", "KSWIFTK-SEMA-0024", "KSWIFTK-SEMA-0480"].contains($0.code) })
+            invalidRanges.append(range)
+        }
+        #expect(ctx.errorDiagnostics.allSatisfy { diagnostic in
+            diagnostic.primaryRange.map { range in invalidRanges.contains { $0.contains(range.start.offset) } } == true
+        })
     }
 
     @Test
