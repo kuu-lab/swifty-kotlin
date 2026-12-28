@@ -59,15 +59,14 @@ public fun String.replace(regex: Regex, replacement: String): String =
     regex.replace(this, replacement)
 
 public fun String.replaceFirst(oldValue: String, newValue: String, ignoreCase: Boolean = false): String {
-    val sourceChars = toList()
-    val oldLength = oldValue.toList().size
-    val sourceLength = sourceChars.size
     val idx = indexOf(oldValue, 0, ignoreCase)
     if (idx == -1) return this
+    val oldLength = oldValue.length
+    val sourceLength = this.length
     val sb = StringBuilder()
-    __kk_appendStringRange(sb, sourceChars, 0, idx)
+    sb.appendRange(this, 0, idx)
     sb.append(newValue)
-    __kk_appendStringRange(sb, sourceChars, idx + oldLength, sourceLength)
+    sb.appendRange(this, idx + oldLength, sourceLength)
     return sb.toString()
 }
 
