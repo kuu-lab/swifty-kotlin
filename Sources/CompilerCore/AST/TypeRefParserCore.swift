@@ -791,12 +791,12 @@ enum TypeRefParserCore {
         recursionDepth: Int
     ) -> (refs: [TypeRefID], next: Int)? {
         let count = tokens.count - start
-        var input: [UInt64] = [UInt64(count)]
-        input.reserveCapacity(1 + count)
+        var words: [UInt64] = []
+        words.reserveCapacity(count)
         for index in start ..< tokens.count {
-            input.append(classifyContextParamToken(tokens[index].kind))
+            words.append(classifyContextParamToken(tokens[index].kind))
         }
-        let scanOutcome = requireLeanResult(LeanParser.contextParamsScan(input))
+        let scanOutcome = requireLeanResult(LeanParser.contextParamsScan(tokens: words))
         guard let outcome = scanOutcome else { return nil }
         var refs: [TypeRefID] = []
         var segStart = 2
