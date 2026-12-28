@@ -279,6 +279,7 @@ public fun List<Double>.average(): Double {
 }
 
 public fun <T> Iterable<T>.reversed(): List<T> {
+    if (this is Collection<*> && size <= 1) return toList()
     val result = mutableListOf<T>()
     for (element in this) result.add(element)
     result.reverse()

@@ -3868,6 +3868,84 @@ private fun caseListMinIntAndEmpty() {
     }
 }
 
+private fun caseIterableReversedSmallCollectionDispatch() {
+    for (listReceiver in listOf(false, true)) {
+        for (firstSize in listOf(-2, -1, 0, 1)) {
+            for (secondSize in listOf(-2, 0, 1)) {
+                for (emptyBacking in listOf(false, true)) {
+                    val trace = mutableListOf<String>()
+                    val backing = if (emptyBacking) emptyList<String?>() else listOf(null, "later")
+                    var reads = 0
+                    fun sizeProbe(): Int {
+                        trace.add("size")
+                        val reported = if (reads++ == 0) firstSize else secondSize
+                        if (reported == -2) error("size failed")
+                        return reported
+                    }
+                    fun observedIterator(): Iterator<String?> {
+                        trace.add("iterator")
+                        val cursor = backing.iterator()
+                        return object : Iterator<String?> {
+                            override fun hasNext(): Boolean {
+                                trace.add("hasNext")
+                                return cursor.hasNext()
+                            }
+                            override fun next(): String? {
+                                trace.add("next")
+                                return cursor.next()
+                            }
+                        }
+                    }
+                    val source: Iterable<String?> = if (listReceiver) {
+                        object : List<String?> by backing {
+                            override val size: Int get() = sizeProbe()
+                            override fun get(index: Int): String? {
+                                trace.add("get:$index")
+                                return backing[index]
+                            }
+                            override fun iterator(): Iterator<String?> = observedIterator()
+                        }
+                    } else {
+                        object : Collection<String?> by backing {
+                            override val size: Int get() = sizeProbe()
+                            override fun iterator(): Iterator<String?> = observedIterator()
+                        }
+                    }
+                    try {
+                        val result = source.reversed()
+                        println(result)
+                        if (result.isEmpty()) println(result === emptyList<String?>())
+                        if (result.size == 1) {
+                            try {
+                                (result as MutableList<String?>).removeAt(0)
+                                println("removed")
+                            } catch (_: UnsupportedOperationException) {
+                                println("read-only")
+                            } catch (_: ClassCastException) {
+                                println("not mutable")
+                            }
+                        }
+                    } catch (failure: IllegalStateException) {
+                        println(failure.message)
+                    } catch (_: IndexOutOfBoundsException) {
+                        println("index bounds")
+                    } catch (_: NoSuchElementException) {
+                        println("iterator exhausted")
+                    }
+                    println(trace)
+                }
+            }
+        }
+    }
+    var used = false
+    val source: Iterable<String?> = Iterable {
+        if (used) error("second iterator")
+        used = true
+        listOf("a", null, "b").iterator()
+    }
+    println(source.reversed())
+}
+
 private fun caseListTransformsPrefixSuffixAndExceptions() {
     val list = listOf(3, 1, 2, 1)
     println(list.take(3))
@@ -11007,6 +11085,8 @@ fun main() {
     caseListMinIntAndEmpty()
     println("[list_transforms_prefix_suffix_and_exceptions]")
     caseListTransformsPrefixSuffixAndExceptions()
+    println("[iterable_reversed_small_collection_dispatch]")
+    caseIterableReversedSmallCollectionDispatch()
     println("[list_maxby_minby]")
     case_list_maxby_minby()
     println("[list_minof_float_double_nan]")
