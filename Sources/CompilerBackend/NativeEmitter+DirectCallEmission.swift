@@ -343,11 +343,8 @@ extension NativeEmitter.FunctionEmissionContext {
         result: KIRExprID?,
         usesThrownChannel: Bool,
         thrownResult: KIRExprID?,
-        isSuperCall: Bool,
-        qualifiedSuperType: SymbolID?,
         instructionIndex: Int
     ) {
-        _ = (isSuperCall, qualifiedSuperType)
         guard !bindings.hasTerminator(currentBlock) else {
             return
         }
@@ -531,8 +528,7 @@ extension NativeEmitter.FunctionEmissionContext {
             resolveUnnamedInternalFunction(
                 named: calleeName,
                 argumentCount: argumentValues.count,
-                argumentTypes: argumentTypes,
-                appendThrownChannel: usesThrownChannel
+                argumentTypes: argumentTypes
             )
         } else {
             nil

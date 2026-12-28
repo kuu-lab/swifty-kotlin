@@ -643,7 +643,7 @@ extension NativeEmitter.FunctionEmissionContext {
                     storeResult(result, operandValue)
                 }
 
-            case let .call(symbol, callee, arguments, result, usesThrownChannel, thrownResult, isSuperCall, qualifiedSuperType):
+            case let .call(symbol, callee, arguments, result, usesThrownChannel, thrownResult, isSuperCall, _):
                 let discardIteratorValue = callee == iteratorNext && usesThrownChannel
                     && !isSuperCall && arguments.count == 1
                     && (result.map { !readExpressions.contains($0) } ?? true)
@@ -654,8 +654,6 @@ extension NativeEmitter.FunctionEmissionContext {
                     result: discardIteratorValue ? nil : result,
                     usesThrownChannel: usesThrownChannel,
                     thrownResult: thrownResult,
-                    isSuperCall: isSuperCall,
-                    qualifiedSuperType: qualifiedSuperType,
                     instructionIndex: instructionIndex
                 )
 

@@ -160,8 +160,7 @@ extension NativeEmitter.FunctionEmissionContext {
     func resolveUnnamedInternalFunction(
         named calleeName: String,
         argumentCount: Int,
-        argumentTypes: [TypeID?],
-        appendThrownChannel _: Bool
+        argumentTypes: [TypeID?]
     ) -> (symbol: SymbolID, function: NativeEmitter.LLVMFunction)? {
         let lookupKey = NativeEmitter.FunctionLookupKey(name: calleeName, parameterCount: argumentCount)
         let candidates = internalFunctionsByLookupKey[lookupKey, default: []].filter {
