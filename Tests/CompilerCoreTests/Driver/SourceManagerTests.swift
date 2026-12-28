@@ -209,6 +209,27 @@ struct SourceManagerTests {
         #expect(String(sliceC) == "cdef")
     }
 
+    @Test
+    func testSliceRejectsMixedFileEndpointsAndRetainsOriginalByteOffsets() {
+        let manager = SourceManager()
+        let data = Data("p😀éq".utf8).dropFirst()
+        let first = manager.addFile(path: "first-slice.kt", contents: data)
+        let second = manager.addFile(path: "second-slice.kt", contents: Data("uvwxyz".utf8))
+        func range(_ startFile: FileID, _ start: Int, _ endFile: FileID, _ end: Int) -> SourceRange {
+            SourceRange(start: SourceLocation(file: startFile, offset: start),
+                        end: SourceLocation(file: endFile, offset: end))
+        }
+
+        #expect(manager.slice(range(first, 0, first, 6)) == "😀é")
+        #expect(manager.slice(range(first, -1, first, 99)) == "😀éq")
+        #expect(manager.slice(range(second, 1, second, 3)) == "vw")
+        #expect(manager.slice(range(first, 0, second, 6)).isEmpty)
+        #expect(manager.slice(range(second, 1, first, 3)).isEmpty)
+        #expect(manager.slice(range(first, 0, .invalid, 4)).isEmpty)
+        #expect(manager.slice(range(.invalid, 0, first, 4)).isEmpty)
+        #expect(manager.contents(of: first) == data)
+    }
+
     // MARK: - Additional Coverage
 
     @Test

@@ -113,7 +113,8 @@ public final class SourceManager: @unchecked Sendable {
     }
 
     public func slice(_ range: SourceRange) -> Substring {
-        guard let record = fileRecord(for: range.start.file) else {
+        guard range.start.file == range.end.file,
+              let record = fileRecord(for: range.start.file) else {
             return ""
         }
 
