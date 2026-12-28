@@ -450,38 +450,30 @@ extension BuildASTPhase {
         requireLeanResult(LeanParser.filterTopLevelSemicolons(tokens, diagnostics: diagnostics))
     }
 
-    private static func trailingLambdaSetBit(_ bit: Int, when value: Bool, into word: inout UInt64) {
-        if value { word |= UInt64(1) << UInt64(bit) }
-    }
-
     private static func trailingLambdaTokenWord(_ kind: TokenKind) -> UInt64 {
-        var word: UInt64 = 0
-        trailingLambdaSetBit(0, when: kind == .symbol(.lParen), into: &word)
-        trailingLambdaSetBit(1, when: kind == .symbol(.rParen), into: &word)
-        trailingLambdaSetBit(2, when: kind == .symbol(.lBracket), into: &word)
-        trailingLambdaSetBit(3, when: kind == .symbol(.rBracket), into: &word)
-        trailingLambdaSetBit(4, when: kind == .symbol(.lBrace), into: &word)
-        trailingLambdaSetBit(5, when: kind == .symbol(.rBrace), into: &word)
-        trailingLambdaSetBit(6, when: kind == .symbol(.lessThan), into: &word)
-        trailingLambdaSetBit(7, when: kind == .symbol(.greaterThan), into: &word)
         switch kind {
-        case .identifier, .backtickedIdentifier, .softKeyword:
-            trailingLambdaSetBit(8, when: true, into: &word)
-        default:
-            break
+        case .symbol(.lParen): return 1 << 0
+        case .symbol(.rParen): return 1 << 1
+        case .symbol(.lBracket): return 1 << 2
+        case .symbol(.rBracket): return 1 << 3
+        case .symbol(.lBrace): return 1 << 4
+        case .symbol(.rBrace): return 1 << 5
+        case .symbol(.lessThan): return 1 << 6
+        case .symbol(.greaterThan): return 1 << 7
+        case .softKeyword(.`init`): return (1 << 8) | (1 << 19)
+        case .identifier, .backtickedIdentifier, .softKeyword: return 1 << 8
+        case .keyword(.val): return 1 << 9
+        case .keyword(.var): return 1 << 10
+        case .keyword(.object): return 1 << 11
+        case .keyword(.fun): return 1 << 12
+        case .keyword(.class): return 1 << 13
+        case .keyword(.interface): return 1 << 14
+        case .keyword(.try): return 1 << 15
+        case .keyword(.do): return 1 << 16
+        case .keyword(.when): return 1 << 17
+        case .keyword(.suspend): return 1 << 18
+        default: return 0
         }
-        trailingLambdaSetBit(9, when: kind == .keyword(.val), into: &word)
-        trailingLambdaSetBit(10, when: kind == .keyword(.var), into: &word)
-        trailingLambdaSetBit(11, when: kind == .keyword(.object), into: &word)
-        trailingLambdaSetBit(12, when: kind == .keyword(.fun), into: &word)
-        trailingLambdaSetBit(13, when: kind == .keyword(.class), into: &word)
-        trailingLambdaSetBit(14, when: kind == .keyword(.interface), into: &word)
-        trailingLambdaSetBit(15, when: kind == .keyword(.try), into: &word)
-        trailingLambdaSetBit(16, when: kind == .keyword(.do), into: &word)
-        trailingLambdaSetBit(17, when: kind == .keyword(.when), into: &word)
-        trailingLambdaSetBit(18, when: kind == .keyword(.suspend), into: &word)
-        trailingLambdaSetBit(19, when: kind == .softKeyword(.`init`), into: &word)
-        return word
     }
 
     static func canAcceptTrailingLambda<C: BidirectionalCollection>(on tokens: C) -> Bool where C.Element == Token {
