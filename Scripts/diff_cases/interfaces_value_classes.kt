@@ -1,5 +1,7 @@
 // DIFF_JVM
 
+import kotlin.properties.Delegates
+
 private interface Renderer<T> {
     fun render(value: T): String = "[$value]"
 }
@@ -1129,6 +1131,8 @@ fun main() {
     caseNestedAbstractGenericStringDispatch()
     println("[anonymous_abstract_collection_inherited_members]")
     caseAnonymousAbstractCollectionInheritedMembers()
+    println("[kuu_2943_delegated_var_restricted_set]")
+    caseKuu2943RestrictedDelegatedSetter()
     println("[anonymous_inherited_property_accessors]")
     caseAnonymousInheritedPropertyAccessors()
     println("[migrated_bounded_value_class_identity_init_once]")
@@ -1159,6 +1163,41 @@ fun main() {
     caseEnumEntryVarargConstructor()
     println("[kuu2311_generic_base_getter]")
     case_kuu2311_generic_base_getter()
+}
+
+open class A {
+    public var K: String by Delegates.observable("O") { prop, old, new -> }
+        protected set
+}
+class B : A() {
+    init { K = "K" }
+}
+class C : A() {
+    init { this.K = "thisK" }
+}
+
+open class P {
+    var V: String by Delegates.observable("") { prop, old, new -> }
+        private set
+
+    init { V = "pv" }
+
+    fun bump() { V += "!" }
+}
+
+var T: String by Delegates.observable("") { prop, old, new -> }
+    private set
+
+private fun caseKuu2943RestrictedDelegatedSetter() {
+    val b = B()
+    println(b.K)
+    println(C().K)
+    val p = P()
+    println(p.V)
+    p.bump()
+    println(p.V)
+    T = "tv"
+    println(T)
 }
 
 private interface GenericProbe {
