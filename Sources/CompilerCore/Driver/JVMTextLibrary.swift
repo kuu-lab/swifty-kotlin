@@ -524,13 +524,18 @@ extension JVMProgramBuilder {
             } else if path.hasPrefix("<kswiftk-jvm>/m19-") || path.hasPrefix("<kswiftk-jvm>/m20-") || path.hasPrefix("<kswiftk-jvm>/m21-") {
                 try visit(file.topLevelDecls, path: path)
             }
-            if path == "<kswiftk-jvm>/delegates.kt" {
-                try visit(file.topLevelDecls.filter { id in
-                    switch ast.arena.decl(id) {
-                    case .classDecl, .interfaceDecl, .objectDecl: return true
-                    default: return false
-                    }
-                }, path: path)
+            let lazyNominals = catalogDeclarations.filter { id in
+                switch ast.arena.decl(id) {
+                case .interfaceDecl:
+                    return catalogNominalMatches(id, fileID: file.fileID, names: [["kotlin", "Lazy"]])
+                case .classDecl:
+                    return catalogNominalMatches(id, fileID: file.fileID, names: [["kotlin", "LazyThreadSafetyMode"]])
+                default:
+                    return false
+                }
+            }
+            if !lazyNominals.isEmpty {
+                try visit(lazyNominals, path: path)
             }
         }
 

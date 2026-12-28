@@ -41,6 +41,8 @@ struct JVMNominalReachabilityTests {
             ("package kotlin.coroutines\ninterface CoroutineContext {}", ["kotlin", "coroutines", "CoroutineContext"]),
             ("package kotlin.coroutines\ninterface ContinuationInterceptor {}", ["kotlin", "coroutines", "ContinuationInterceptor"]),
             ("package kotlin.coroutines\nobject EmptyCoroutineContext {}", ["kotlin", "coroutines", "EmptyCoroutineContext"]),
+            ("package kotlin\ninterface Lazy<out T> {}", ["kotlin", "Lazy"]),
+            ("package kotlin\nenum class LazyThreadSafetyMode { SYNCHRONIZED }", ["kotlin", "LazyThreadSafetyMode"]),
         ]
         let sources = SourceManager()
         let paths = fixtures.indices.map { "RenamedCatalog\($0).kt" }
@@ -85,6 +87,35 @@ struct JVMNominalReachabilityTests {
         let userFile = try #require(ast.files.first { $0.fileID == lookalike })
         for id in userFile.topLevelDecls {
             #expect(!builder.catalogNominalMatches(id, fileID: lookalike, names: names))
+        }
+    }
+
+    @Test
+    func lazyCatalogRegistersFacadeFunctionsButNotGetValue() throws {
+        let result = frontend("fun answer(): Int = 42")
+        let ast = try #require(result.context.ast)
+        let sema = try #require(result.context.sema)
+        let builder = try JVMProgramBuilder(context: result.context)
+        try builder.prepareTextLibrary()
+        let file = try #require(ast.files.first { file in
+            file.topLevelDecls.contains { id in
+                guard case .interfaceDecl = ast.arena.decl(id) else { return false }
+                return builder.catalogNominalMatches(id, fileID: file.fileID, names: [["kotlin", "Lazy"]])
+            }
+        })
+        let functions: [(String, SymbolID)] = file.topLevelDecls.compactMap { id in
+            guard case let .funDecl(function) = ast.arena.decl(id),
+                  let symbol = sema.bindings.declSymbol(for: id)
+            else { return nil }
+            return (result.context.interner.resolve(function.name), symbol)
+        }
+        #expect(functions.map { $0.0 }.sorted() == ["getValue", "lazy", "lazy", "lazy", "lazyOf"])
+        for (name, symbol) in functions {
+            if name == "getValue" {
+                #expect(builder.textLibraryMethods[symbol] == nil)
+            } else {
+                #expect(builder.textLibraryMethods[symbol]?.method.owner == "kotlin/LazyKt")
+            }
         }
     }
 
