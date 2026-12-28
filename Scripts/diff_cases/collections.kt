@@ -7839,6 +7839,22 @@ private fun case_codegen_list_slice_take_drop_family() {
     println(prefix)
     println(mutablePrefix)
 
+    fun escapeDropLast(source: List<Int?>, seen: MutableList<Int?>): Int {
+        source.dropLastWhile {
+            seen.add(it)
+            if (it == 2) return 42
+            true
+        }
+        return -1
+    }
+    for (items in listOf(emptyList<Int?>(), listOf(9, 2, 1))) {
+        val observed = SharedTakeLastTrace(items)
+        val seen = mutableListOf<Int?>()
+        println(escapeDropLast(observed, seen))
+        println(seen)
+        println(observed.trace.toString())
+    }
+
     sharedTakeLastTraceProbe()
     println(sharedTakeLastExit(listOf(7, 3, 2, 1)))
     val list = listOf(1, 2, 3, 4, 5)
