@@ -501,8 +501,10 @@ theorem findArity_some_generated {candidates suffix : List Nat} {arity : Nat}
     (found : findArity candidates suffix = some arity) :
     arity < 256 ∧ suffix = arityUnits arity := by
   change candidates.find? (fun candidate => arityUnits candidate == suffix) = some arity at found
+  have matched : arityUnits arity == suffix :=
+    List.find?_some (p := fun candidate : Nat => arityUnits candidate == suffix) found
   exact ⟨bounded arity (List.mem_of_find?_eq_some found),
-    (beq_iff_eq.mp (List.find?_some found)).symm⟩
+    (beq_iff_eq.mp matched).symm⟩
 
 theorem parseArity_some_generated {suffix : List Nat} {arity : Nat}
     (parsed : parseArity suffix = some arity) :
@@ -605,8 +607,9 @@ private theorem findArity_of_unique {candidates : List Nat} {arity : Nat}
     have rejected := (List.find?_eq_none.mp found) arity hmem
     exact False.elim (rejected (by simp))
   | some c =>
-    exact congrArg some (hinj c (List.mem_of_find?_eq_some found)
-      (beq_iff_eq.mp (List.find?_some found)))
+    have matched : arityUnits c == arityUnits arity :=
+      List.find?_some (p := fun candidate : Nat => arityUnits candidate == arityUnits arity) found
+    exact congrArg some (hinj c (List.mem_of_find?_eq_some found) (beq_iff_eq.mp matched))
 
 private theorem parseArity_arityUnits {arity : Nat} (hlt : arity < 256) :
     parseArity (arityUnits arity) = some arity := by
