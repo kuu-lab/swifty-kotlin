@@ -1311,7 +1311,8 @@
     {
       "path": "declarations/SequenceBuilder.kt",
       "virtualPath": "<kswiftk-jvm>/m21-sequence-builder.kt",
-      "excludeFromStdlibBuild": true
+      "excludeFromStdlibBuild": true,
+      "legacyFunctionFacade": "kotlin/sequences/SequencesKt"
     },
     {
       "path": "kotlin/sequences/SequenceAssociateWithDestination.kt",
@@ -1414,7 +1415,8 @@
     {
       "path": "declarations/SequenceFunctions.kt",
       "virtualPath": "<kswiftk-jvm>/m20-sequence-runtime.kt",
-      "excludeFromStdlibBuild": true
+      "excludeFromStdlibBuild": true,
+      "legacyFunctionFacade": "kotlin/sequences/SequencesKt"
     },
     {
       "path": "kotlin/collections/IterableComparatorSort.kt",
@@ -1900,7 +1902,8 @@
     {
       "path": "declarations/TextCollectionFunctions.kt",
       "virtualPath": "<kswiftk-jvm>/m20-text-runtime.kt",
-      "excludeFromStdlibBuild": true
+      "excludeFromStdlibBuild": true,
+      "legacyFunctionFacade": "kotlin/text/StringsKt"
     },
     {
       "path": "kotlin/text/TextVisiting.kt",
@@ -2048,7 +2051,8 @@
     {
       "path": "declarations/TextSearchFunctions.kt",
       "virtualPath": "<kswiftk-jvm>/m19-search.kt",
-      "excludeFromStdlibBuild": true
+      "excludeFromStdlibBuild": true,
+      "legacyFunctionFacade": "kotlin/text/StringsKt"
     },
     {
       "path": "kotlin/collections/IterableNaturalSort.kt",

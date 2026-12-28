@@ -118,6 +118,24 @@ struct JVMStdlibCatalogTests {
     }
 
     @Test
+    func legacyFunctionFacadeDoesNotRegisterInlineStubBodies() throws {
+        let entries = try JVMStdlibCatalog.manifest().declarations.filter {
+            $0.legacyFunctionFacade != nil
+        }
+        let expected = [
+            "declarations/SequenceBuilder.kt": "kotlin/sequences/SequencesKt",
+            "declarations/SequenceFunctions.kt": "kotlin/sequences/SequencesKt",
+            "declarations/TextCollectionFunctions.kt": "kotlin/text/StringsKt",
+            "declarations/TextSearchFunctions.kt": "kotlin/text/StringsKt",
+        ]
+        let actual = Dictionary(uniqueKeysWithValues: entries.compactMap { declaration in
+            declaration.legacyFunctionFacade.map { (declaration.path, $0) }
+        })
+        #expect(actual == expected)
+        #expect(entries.allSatisfy { $0.runtimeFacade == nil })
+    }
+
+    @Test
     func charDigitConversionsUseTheirPackagedSourceAndRuntimeFacade() throws {
         let manifest = try JVMStdlibCatalog.manifest()
         let declaration = try #require(manifest.declarations.first { $0.virtualPath == "<kswiftk-jvm>/char-digit-functions.kt" })

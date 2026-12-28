@@ -31,6 +31,9 @@ package enum JVMStdlibCatalog {
         let path: String
         let virtualPath: String
         let excludeFromStdlibBuild: Bool
+        /// Legacy function owner only; unlike runtimeFacade, this does not
+        /// register the declaration's inline bodies or properties.
+        let legacyFunctionFacade: String?
         let commonSource: Bool?
         let runtimeFacade: String?
         /// The producer supplies ordinary public facade methods for the
