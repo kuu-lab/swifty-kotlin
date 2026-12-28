@@ -33,12 +33,10 @@ extension ExprLowerer {
             if boundReceiver == nil,
                case let .typeParam(typeParam) = sema.types.kind(of: classRefTargetType) {
                 let tokenSymbol = SyntheticSymbolScheme.reifiedTypeTokenSymbol(for: typeParam.symbol)
-                if let capturedToken = driver.ctx.localValue(for: tokenSymbol) {
-                    tokenExpr = capturedToken
-                } else {
-                    tokenExpr = arena.appendExpr(.symbolRef(tokenSymbol), type: intType)
-                    instructions.append(.constValue(result: tokenExpr, value: .symbolRef(tokenSymbol)))
-                }
+                tokenExpr = lowerReifiedTypeCheckTokenExpr(
+                    tokenSymbol: tokenSymbol, nullable: false, sema: sema,
+                    interner: interner, arena: arena, instructions: &instructions
+                )
             } else {
                 let encoded = RuntimeTypeCheckToken.encode(type: classRefTargetType, sema: sema, interner: interner)
                 tokenExpr = arena.appendExpr(.intLiteral(encoded), type: intType)

@@ -37,11 +37,11 @@ public enum LeanSequenceAccumulationRewritePlanner {
 
     public static func decision(_ input: Input) -> Decision? {
         guard let argumentCount = UInt8(exactly: input.argumentCount),
-              let result = LeanParser.sequenceAccumulationRewriteDecision(
+              let result = LeanParser.sequenceAccumulationRewriteDecision(.init(
                   operationCode: input.operation.rawValue,
                   isTrackedRuntimeSequence: input.isTrackedRuntimeSequence,
                   argumentCount: argumentCount
-              )
+              ))
         else { return nil }
         let action: Action = switch result.operation {
         case nil: .notApplicable

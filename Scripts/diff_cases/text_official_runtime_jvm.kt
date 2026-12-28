@@ -612,6 +612,11 @@ private fun caseFindAnyOfAndFindLastAnyOfMatchKotlinRuntime() {
     checkTextOfficial("abc".findAnyOf(listOf("ABC"), ignoreCase = true), "(0, ABC)")
     checkTextOfficial("abc".findLastAnyOf(listOf("b", "C"), ignoreCase = true), "(2, C)")
     checkTextOfficial("abc".findLastAnyOf(listOf("a"), startIndex = 2, ignoreCase = false), "(0, a)")
+    val repeated: CharSequence = "abABab"
+    println(repeated.indexOfAny(charArrayOf('B'), startIndex = 1, ignoreCase = true))
+    println(repeated.lastIndexOfAny(listOf("AB"), ignoreCase = true))
+    println(repeated.findAnyOf(listOf("AB"), startIndex = 1, ignoreCase = true))
+    println(repeated.findLastAnyOf(listOf("ab"), startIndex = 3, ignoreCase = true))
 }
 
 private fun caseJavaLangStringExposesJDKStaticAndInstanceMembers() {
@@ -690,6 +695,10 @@ private fun caseStringCompanionFormatSnapshotsSpreadArraysBeforeLaterArguments()
     }
     checkTextOfficial(String.format("%s|%s|%s", *values, mutateAndReturn()), "first|second|tail")
     checkTextOfficial(values.contentToString(), "[mutated, changed]")
+    val localeValues = arrayOf<Any?>("before", 7)
+    println(String.format(java.util.Locale.ROOT, "%s:%d", *localeValues))
+    println(String.format(java.util.Locale.ROOT, "literal"))
+    println(String.format("%s", null as Any?))
 }
 
 class Box {

@@ -31,6 +31,44 @@ struct CollectionMarkerDeclarationTests {
     }
 
     @Test
+    func iterableClassificationKeepsExactNominalAndRangePoliciesDistinct() {
+        let fixture = makeTypeCheckFixture()
+        let types = fixture.types
+        let classifier = ReceiverClassifier(sema: fixture.sema, interner: fixture.interner)
+        func nominal(_ name: String, fqName: [String]) -> (SymbolID, TypeID) {
+            let symbol = fixture.symbols.define(
+                kind: .interface, name: fixture.interner.intern(name),
+                fqName: fqName.map(fixture.interner.intern), declSite: nil, visibility: .public
+            )
+            return (symbol, types.make(.classType(ClassType(classSymbol: symbol))))
+        }
+        let iterable = nominal("Iterable", fqName: ["kotlin", "collections", "Iterable"])
+        let shadow = nominal("Iterable", fqName: ["shadow", "Iterable"])
+        let derived = nominal("Derived", fqName: ["shadow", "Derived"])
+        let stdlibRange = nominal("IntRange", fqName: ["kotlin", "ranges", "IntRange"])
+        let shadowRange = nominal("IntRange", fqName: ["shadow", "IntRange"])
+        let unqualifiedRange = nominal("IntRange", fqName: [])
+        for subtype in [derived, stdlibRange, shadowRange, unqualifiedRange] {
+            types.setNominalDirectSupertypes([iterable.0], for: subtype.0)
+        }
+
+        let cases: [(TypeID, Bool, Bool, Bool)] = [
+            (iterable.1, true, true, true),
+            (shadow.1, false, false, false),
+            (derived.1, false, true, true),
+            (stdlibRange.1, false, true, false),
+            (shadowRange.1, false, true, true),
+            (unqualifiedRange.1, false, true, false),
+            (types.intType, false, false, false),
+        ]
+        for (type, exact, nominal, iterableLike) in cases {
+            #expect(classifier.isExactIterableType(type) == exact)
+            #expect(classifier.isNominalIterableType(type) == nominal)
+            #expect(classifier.isIterableLikeType(type) == iterableLike)
+        }
+    }
+
+    @Test
     func randomAccessIsNotSynthesizedInBareMode() {
         let symbols = SymbolTable()
         let types = TypeSystem()

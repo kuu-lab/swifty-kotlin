@@ -56,6 +56,7 @@ extension JVMBackendTests {
                 operator fun times(other: Float): Dimension = Dimension(value * other)
                 operator fun times(other: Int): Dimension = Dimension(value * other)
                 operator fun div(other: Dimension): Float = value / other.value
+                fun shifted(other: Dimension): Dimension = Dimension(value - other.value)
             }
             fun dimension(value: Float): Dimension = Dimension(value)
             """
@@ -63,6 +64,19 @@ extension JVMBackendTests {
             let library = root.appendingPathComponent("provider.jar")
             let compiled = try jvmTool("kotlinc", ["Provider.kt", "-d", library.path], root: root)
             try #require(compiled.exitCode == 0, "\(compiled.stderr)")
+            let archive = try ZipArchive(data: Data(contentsOf: library))
+            let entry = try #require(archive.entries.first { $0.name == "fixture/Dimension.class" })
+            var reader = JVMClassReader(bytes: try archive.contents(of: entry))
+            let info = try reader.read()
+            let plus = try #require(info.methods.first { $0.kotlinFunction?.name == "plus" })
+            let shifted = try #require(info.methods.first { $0.kotlinFunction?.name == "shifted" })
+            #expect(plus.isStatic && shifted.isStatic)
+            #expect(plus.descriptor == "(FF)F")
+            #expect(shifted.descriptor == "(FF)F")
+            #expect(plus.kotlinFunction?.valueOperatorParameterDescriptors?.count == 1)
+            #expect(plus.kotlinFunction?.valueMemberParameterDescriptors == nil)
+            #expect(shifted.kotlinFunction?.valueMemberParameterDescriptors?.count == 1)
+            #expect(shifted.kotlinFunction?.valueOperatorParameterDescriptors == nil)
             let classpath = [library.path, own.path]
             let source = """
             import fixture.dimension
@@ -73,9 +87,10 @@ extension JVMBackendTests {
                 println((one * 1.5f).value)
                 println(two.times(3).value)
                 println(two / one)
+                println(two.shifted(one).value)
             }
             """
-            try assertJVMAppOutput(root: root, sources: [("Main.kt", source)], classpath: classpath, expected: "6.0\n3.0\n12.0\n2.0\n")
+            try assertJVMAppOutput(root: root, sources: [("Main.kt", source)], classpath: classpath, expected: "6.0\n3.0\n12.0\n2.0\n2.0\n")
         }
     }
 }

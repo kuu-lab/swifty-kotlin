@@ -16,12 +16,8 @@ extension CallTypeChecker {
         let interner = ctx.interner
         let knownNames = KnownCompilerNames(interner: interner)
 
-
-        let flowFactoryNames: Set<InternedString> = [
-            knownNames.flow,
-        ]
         if let calleeName,
-           flowFactoryNames.contains(calleeName),
+           calleeName == knownNames.flow,
            args.count == 1,
            shouldUseBuiltinFlowFactorySpecialHandling(calleeName: calleeName, ctx: ctx, locals: locals)
         {
@@ -95,24 +91,18 @@ extension CallTypeChecker {
            let receiverType = ctx.implicitReceiverType,
            isFlowCollectorType(receiverType, ctx: ctx),
            let collectorType = resolveClassType(receiverType, sema: sema),
-           let elementProjection = collectorType.args.first
+           let elementType = collectorType.args.first?.projectionComponents.type
         {
-            let elementType: TypeID? = switch elementProjection {
-            case let .invariant(type), let .in(type), let .out(type): type
-            case .star: nil
-            }
-            if let elementType {
-                let emittedType = driver.inferExpr(
-                    args[0].expr, ctx: ctx, locals: &locals, expectedType: elementType
-                )
-                builderInference.constraints.append(contentsOf: ctx.resolver.decomposeSubtypeConstraint(
-                    subtype: emittedType, supertype: elementType,
-                    typeVarBySymbol: builderInference.typeVarBySymbol,
-                    typeSystem: sema.types, blameRange: ast.arena.exprRange(args[0].expr)
-                ).map { $0.withOrigin(.callArgument) })
-                sema.bindings.bindExprType(id, type: sema.types.unitType)
-                return sema.types.unitType
-            }
+            let emittedType = driver.inferExpr(
+                args[0].expr, ctx: ctx, locals: &locals, expectedType: elementType
+            )
+            builderInference.constraints.append(contentsOf: ctx.resolver.decomposeSubtypeConstraint(
+                subtype: emittedType, supertype: elementType,
+                typeVarBySymbol: builderInference.typeVarBySymbol,
+                typeSystem: sema.types, blameRange: ast.arena.exprRange(args[0].expr)
+            ).map { $0.withOrigin(.callArgument) })
+            sema.bindings.bindExprType(id, type: sema.types.unitType)
+            return sema.types.unitType
         }
         return nil
     }

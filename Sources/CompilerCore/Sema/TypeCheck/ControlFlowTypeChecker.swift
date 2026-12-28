@@ -584,19 +584,18 @@ final class ControlFlowTypeChecker {
                 else { return false }
                 return sym.flags.contains(.valueType) || sym.kind == .enumClass
             }()
-            if case .primitive(_, .nonNull) = sema.types.kind(of: loopValueType) {
-                sema.symbols.setPropertyType(loopValueType, for: loopVariableSymbol)
-            } else if isNominalValueElement {
+            let isPrimitive = if case .primitive(_, .nonNull) = sema.types.kind(of: loopValueType) {
+                true
+            } else {
+                false
+            }
+            if isPrimitive || isNominalValueElement {
                 sema.symbols.setPropertyType(loopValueType, for: loopVariableSymbol)
             }
             bodyLocals[loopVariable] = (loopValueType, loopVariableSymbol, false, true)
             sema.bindings.bindIdentifier(id, symbol: loopVariableSymbol)
         }
-        var newLabelStack = ctx.loopLabelStack
-        if let label { newLabelStack.append(label) }
-        let loopFlowScope = LoopControlFlowInferenceScope(label: label)
-        var loopFlowScopes = ctx.loopFlowScopes
-        loopFlowScopes.append(loopFlowScope)
+        let (newLabelStack, loopFlowScopes, _) = loopEntryStacks(label: label, ctx: ctx)
         var bodyCtx = ctx.copying(
             loopDepth: ctx.loopDepth + 1,
             loopLabelStack: newLabelStack,
@@ -612,6 +611,18 @@ final class ControlFlowTypeChecker {
         )
         sema.bindings.bindExprType(id, type: sema.types.unitType)
         return sema.types.unitType
+    }
+
+    func loopEntryStacks(
+        label: @autoclosure () -> InternedString?,
+        ctx: TypeInferenceContext
+    ) -> ([InternedString], [LoopControlFlowInferenceScope], LoopControlFlowInferenceScope) {
+        var newLabelStack = ctx.loopLabelStack
+        if let value = label() { newLabelStack.append(value) }
+        let loopFlowScope = LoopControlFlowInferenceScope(label: label())
+        var loopFlowScopes = ctx.loopFlowScopes
+        loopFlowScopes.append(loopFlowScope)
+        return (newLabelStack, loopFlowScopes, loopFlowScope)
     }
 
     func inferWhileExpr(
@@ -645,11 +656,7 @@ final class ControlFlowTypeChecker {
         )
         var bodyLocals = locals
         driver.exprChecker.applyFlowStateToLocals(branch.trueState, locals: &bodyLocals, sema: sema)
-        var newLabelStack = ctx.loopLabelStack
-        if let label { newLabelStack.append(label) }
-        let loopFlowScope = LoopControlFlowInferenceScope(label: label)
-        var loopFlowScopes = ctx.loopFlowScopes
-        loopFlowScopes.append(loopFlowScope)
+        let (newLabelStack, loopFlowScopes, loopFlowScope) = loopEntryStacks(label: label, ctx: ctx)
         var bodyCtx = ctx.copying(
             loopDepth: ctx.loopDepth + 1,
             loopLabelStack: newLabelStack,
@@ -695,11 +702,7 @@ final class ControlFlowTypeChecker {
         let sema = ctx.sema
         let boolType = sema.types.booleanType
         invalidateNullableControlFlowAssignments(id, ctx: ctx, locals: &locals)
-        var newLabelStack = ctx.loopLabelStack
-        if let label { newLabelStack.append(label) }
-        let loopFlowScope = LoopControlFlowInferenceScope(label: label)
-        var loopFlowScopes = ctx.loopFlowScopes
-        loopFlowScopes.append(loopFlowScope)
+        let (newLabelStack, loopFlowScopes, loopFlowScope) = loopEntryStacks(label: label, ctx: ctx)
         var bodyLocals = locals
         let loopScope = BlockScope(parent: ctx.scope, symbols: sema.symbols)
         let loopCtx = ctx.copying(
@@ -722,9 +725,7 @@ final class ControlFlowTypeChecker {
         if bodyCanReachCondition {
             conditionEntryStates.append(bodyLocals)
         }
-        var conditionLocals = conditionEntryStates.isEmpty
-            ? bodyLocals
-            : mergingLoopInitializationFacts(conditionEntryStates, into: bodyLocals)
+        var conditionLocals = mergingLoopInitializationFacts(conditionEntryStates, into: bodyLocals)
         loopFlowScope.recordsJumps = !conditionEntryStates.isEmpty
         let conditionType = driver.inferExpr(
             conditionExpr,
@@ -1191,19 +1192,19 @@ final class ControlFlowTypeChecker {
             )
             let thenCompletes = thenType != sema.types.nothingType
             elseCompletes = elseType != sema.types.nothingType
+            let reachingBranchLocals = [
+                thenCompletes ? thenLocals : nil,
+                elseCompletes ? elseLocals : nil,
+            ].compactMap { $0 }
             for (name, local) in locals {
                 if !local.isInitialized {
                     let thenOK = !thenCompletes || (thenLocals[name]?.isInitialized == true && thenLocals[name]?.symbol == local.symbol)
                     let elseOK = !elseCompletes || (elseLocals[name]?.isInitialized == true && elseLocals[name]?.symbol == local.symbol)
                     if thenOK, elseOK, thenCompletes || elseCompletes {
-                        let reachingBranches = [
-                            thenCompletes ? thenLocals : nil,
-                            elseCompletes ? elseLocals : nil,
-                        ].compactMap { $0 }
                         let joinedType = joinedInitializedLocalType(
                             name: name,
                             symbol: local.symbol,
-                            from: reachingBranches,
+                            from: reachingBranchLocals,
                             fallback: local.type,
                             sema: sema
                         )
@@ -1211,10 +1212,6 @@ final class ControlFlowTypeChecker {
                     }
                 }
             }
-            let reachingBranchLocals = [
-                thenCompletes ? thenLocals : nil,
-                elseCompletes ? elseLocals : nil,
-            ].compactMap { $0 }
             for (name, local) in locals {
                 guard local.isInitialized else { continue }
                 let branchTypes = reachingBranchLocals.compactMap { branch -> TypeID? in
@@ -1301,25 +1298,21 @@ final class ControlFlowTypeChecker {
         var joined: [DataFlowReference: VariableFlowState] = [:]
         let firstBranch = branches[0]
         for (reference, firstState) in firstBranch.memberFlow {
-            var allStates = [firstState]
+            var combinedTypes: Set<TypeID> = []
+            combinedTypes.formUnion(firstState.possibleTypes)
+            var isNullable = firstState.nullability == .nullable
+            var isStable = firstState.isStable
             var presentInAll = true
             for otherBranch in branches.dropFirst() {
-                if let otherState = otherBranch.memberFlow[reference] {
-                    allStates.append(otherState)
-                } else {
+                guard let otherState = otherBranch.memberFlow[reference] else {
                     presentInAll = false
                     break
                 }
+                combinedTypes.formUnion(otherState.possibleTypes)
+                if otherState.nullability == .nullable { isNullable = true }
+                if !otherState.isStable { isStable = false }
             }
             guard presentInAll else { continue }
-            var combinedTypes: Set<TypeID> = []
-            var isNullable = false
-            var isStable = true
-            for s in allStates {
-                combinedTypes.formUnion(s.possibleTypes)
-                if s.nullability == .nullable { isNullable = true }
-                if !s.isStable { isStable = false }
-            }
             joined[reference] = VariableFlowState(
                 possibleTypes: combinedTypes,
                 nullability: isNullable ? .nullable : .nonNull,
@@ -1619,7 +1612,9 @@ final class ControlFlowTypeChecker {
         case .missingType:
             return sema.types.anyType
         case .unresolved:
-            let name = paramType.map { catchParamTypeDisplayName($0, ctx: ctx) } ?? "?"
+            let name = paramType.flatMap { typeRef in
+                ctx.ast.arena.typeRef(typeRef)?.namedType?.path.map { ctx.interner.resolve($0) }.joined(separator: ".")
+            } ?? "?"
             ctx.sema.diagnostics.error(
                 "KSWIFTK-SEMA-0085",
                 "Unresolved exception type '\(name)' in catch clause.",
@@ -1648,18 +1643,6 @@ final class ControlFlowTypeChecker {
                 )
             }
             return resolved
-        }
-    }
-
-    private func catchParamTypeDisplayName(_ typeRef: TypeRefID, ctx: TypeInferenceContext) -> String {
-        guard let ref = ctx.ast.arena.typeRef(typeRef) else {
-            return "?"
-        }
-        switch ref {
-        case .named, .qualifiedNamed:
-            return ref.namedType?.path.map { ctx.interner.resolve($0) }.joined(separator: ".") ?? "?"
-        default:
-            return "?"
         }
     }
 }

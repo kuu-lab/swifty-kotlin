@@ -241,8 +241,12 @@ extension ExprTypeChecker {
             sema.bindings.bindExprType(id, type: sema.types.errorType)
             return sema.types.errorType
         }
-        var extensionPropertyMatchedEntries: [SymbolID: (index: Int, type: TypeID, symbol: SymbolID?)] = [:]
-        var extensionPropertyReceiverSubstitutions: [SymbolID: (typeVarBySymbol: [SymbolID: TypeVarID], substitution: [TypeVarID: TypeID])] = [:]
+        var extensionPropertyMatchedEntries: [SymbolID: (
+            index: Int,
+            type: TypeID,
+            symbol: SymbolID?,
+            receiverSubstitution: (typeVarBySymbol: [SymbolID: TypeVarID], substitution: [TypeVarID: TypeID])
+        )] = [:]
         for candidate in candidates {
             guard let declaredReceiver = sema.symbols.extensionPropertyReceiverType(for: candidate.id) else {
                 continue
@@ -268,8 +272,9 @@ extension ExprTypeChecker {
                 else {
                     continue
                 }
-                extensionPropertyMatchedEntries[candidate.id] = (index, entry.type, entry.symbol)
-                extensionPropertyReceiverSubstitutions[candidate.id] = receiverSubstitution
+                extensionPropertyMatchedEntries[candidate.id] = (
+                    index, entry.type, entry.symbol, receiverSubstitution
+                )
                 break
             }
         }
@@ -317,7 +322,6 @@ extension ExprTypeChecker {
             ctx.builderInference?.constraints.append(contentsOf: constraints)
         }
         if candidates.isEmpty {
-            var implicitMemberResult: (symbol: SymbolID, type: TypeID, receiverType: TypeID)?
             for receiver in implicitReceiverLookupEntries {
                 guard let result = driver.helpers.lookupMemberProperty(
                     named: name,
@@ -344,49 +348,22 @@ extension ExprTypeChecker {
                 if let receiverSymbol = receiver.symbol {
                     sema.bindings.markImplicitReceiverOuterReceiver(id, symbol: receiverSymbol)
                 }
-                implicitMemberResult = (result.symbol, result.type, receiver.type)
-                break
-            }
-            if let result = implicitMemberResult {
                 sema.bindings.markImplicitReceiverMember(
-                    id, name: name, receiverType: result.receiverType
+                    id, name: name, receiverType: receiver.type
                 )
                 sema.bindings.bindIdentifier(id, symbol: result.symbol)
-                driver.helpers.checkDeprecation(
-                    for: result.symbol,
-                    sema: sema,
-                    interner: interner,
-                    range: nameRange,
-                    diagnostics: ctx.sema.diagnostics
+                return finishImplicitPropertyBinding(
+                    id, symbol: result.symbol, type: result.type, nameRange: nameRange, ctx: ctx
                 )
-                driver.helpers.checkOptIn(
-                    for: result.symbol,
-                    ctx: ctx,
-                    range: nameRange,
-                    diagnostics: ctx.sema.diagnostics
-                )
-                sema.bindings.bindExprType(id, type: result.type)
-                return result.type
-            } else if let staticMember = driver.helpers.lookupStaticPropertyInEnclosingClassScope(
+            }
+            if let staticMember = driver.helpers.lookupStaticPropertyInEnclosingClassScope(
                 named: name, ctx: ctx
             ) {
                 sema.bindings.bindIdentifier(id, symbol: staticMember.symbol)
                 sema.bindings.markImplicitReceiverMember(id, name: name)
-                driver.helpers.checkDeprecation(
-                    for: staticMember.symbol,
-                    sema: sema,
-                    interner: interner,
-                    range: nameRange,
-                    diagnostics: ctx.sema.diagnostics
+                return finishImplicitPropertyBinding(
+                    id, symbol: staticMember.symbol, type: staticMember.type, nameRange: nameRange, ctx: ctx
                 )
-                driver.helpers.checkOptIn(
-                    for: staticMember.symbol,
-                    ctx: ctx,
-                    range: nameRange,
-                    diagnostics: ctx.sema.diagnostics
-                )
-                sema.bindings.bindExprType(id, type: staticMember.type)
-                return staticMember.type
             } else if let firstInvisible = invisibleSyms.first {
                 driver.helpers.emitVisibilityError(for: firstInvisible, name: interner.resolve(name), range: nameRange, diagnostics: ctx.sema.diagnostics)
             } else if name == knownNames.field {
@@ -462,7 +439,7 @@ extension ExprTypeChecker {
                     if let receiverSymbol = match.symbol {
                         sema.bindings.markImplicitReceiverOuterReceiver(id, symbol: receiverSymbol)
                     }
-                    implicitReceiverPropertySubstitution = extensionPropertyReceiverSubstitutions[preferredCandidate.id]
+                    implicitReceiverPropertySubstitution = match.receiverSubstitution
                 }
             }
             driver.helpers.checkDeprecation(
@@ -586,6 +563,28 @@ extension ExprTypeChecker {
         }
     }
 
+    private func finishImplicitPropertyBinding(
+        _ id: ExprID,
+        symbol: SymbolID,
+        type: TypeID,
+        nameRange: SourceRange?,
+        ctx: TypeInferenceContext
+    ) -> TypeID {
+        let sema = ctx.sema
+        driver.helpers.checkDeprecation(
+            for: symbol, sema: sema, interner: ctx.interner,
+            range: nameRange, diagnostics: ctx.sema.diagnostics
+        )
+        driver.helpers.checkOptIn(
+            for: symbol,
+            ctx: ctx,
+            range: nameRange,
+            diagnostics: ctx.sema.diagnostics
+        )
+        sema.bindings.bindExprType(id, type: type)
+        return type
+    }
+
     private func resolveImplicitReceiverMember(
         id: ExprID,
         name: InternedString,
@@ -631,19 +630,54 @@ extension ExprTypeChecker {
             }
             sema.bindings.markImplicitReceiverMember(id, name: name, receiverType: nonNullReceiver)
             sema.bindings.bindIdentifier(id, symbol: result.symbol)
-            driver.helpers.checkDeprecation(
-                for: result.symbol, sema: sema, interner: interner,
-                range: nameRange, diagnostics: ctx.sema.diagnostics
+            return finishImplicitPropertyBinding(
+                id, symbol: result.symbol, type: result.type, nameRange: nameRange, ctx: ctx
             )
-            driver.helpers.checkOptIn(
-                for: result.symbol,
-                ctx: ctx,
-                range: nameRange,
-                diagnostics: ctx.sema.diagnostics
-            )
-            sema.bindings.bindExprType(id, type: result.type)
-            return result.type
         }
+
+        func resolveReceiverCall(
+            _ candidates: [SymbolID]
+        ) -> (resolved: ResolvedCall, chosen: SymbolID)? {
+            guard !candidates.isEmpty,
+                  let callRange = nameRange ?? ctx.ast.arena.exprRange(id)
+            else {
+                return nil
+            }
+            let resolved = ctx.resolver.resolveCall(
+                candidates: candidates,
+                call: CallExpr(
+                    range: callRange,
+                    calleeName: name,
+                    args: [],
+                    explicitTypeArgs: [],
+                    dispatchReceiverTypes: ctx.implicitReceiverMemberLookupEntries().map(\.type)
+                ),
+                expectedType: nil,
+                implicitReceiverType: nonNullReceiver,
+                ctx: ctx.sema
+            )
+            guard resolved.diagnostic == nil, let chosen = resolved.chosenCallee else {
+                return nil
+            }
+            return (resolved, chosen)
+        }
+
+        func bindResolvedReceiverCall(
+            _ call: (resolved: ResolvedCall, chosen: SymbolID),
+            sawUnsafeMember: inout Bool
+        ) -> TypeID? {
+            if receiverIsNullable {
+                sawUnsafeMember = true
+                return nil
+            }
+            let memberType = driver.callChecker.bindCallAndResolveReturnType(
+                id, chosen: call.chosen, resolved: call.resolved, sema: sema
+            )
+            sema.bindings.markImplicitReceiverMember(id, name: name, receiverType: nonNullReceiver)
+            sema.bindings.bindExprType(id, type: memberType)
+            return memberType
+        }
+
         // KUU-1451: the bundled stdlib models generic extension *properties*
         // (`List.lastIndex`, `List.indices`, `Array.lastIndex`, ...) as
         // zero-argument extension functions — see the note in
@@ -726,34 +760,8 @@ extension ExprTypeChecker {
                     sema: sema
                 )
             }
-            if !propertyStyleFunctions.isEmpty,
-               let callRange = nameRange ?? ctx.ast.arena.exprRange(id)
-            {
-                let resolved = ctx.resolver.resolveCall(
-                    candidates: propertyStyleFunctions,
-                    call: CallExpr(
-                        range: callRange,
-                        calleeName: name,
-                        args: [],
-                        explicitTypeArgs: [],
-                        dispatchReceiverTypes: ctx.implicitReceiverMemberLookupEntries().map(\.type)
-                    ),
-                    expectedType: nil,
-                    implicitReceiverType: nonNullReceiver,
-                    ctx: ctx.sema
-                )
-                if resolved.diagnostic == nil, let chosen = resolved.chosenCallee {
-                    if receiverIsNullable {
-                        sawUnsafeMember = true
-                        return nil
-                    }
-                    let memberType = driver.callChecker.bindCallAndResolveReturnType(
-                        id, chosen: chosen, resolved: resolved, sema: sema
-                    )
-                    sema.bindings.markImplicitReceiverMember(id, name: name, receiverType: nonNullReceiver)
-                    sema.bindings.bindExprType(id, type: memberType)
-                    return memberType
-                }
+            if let call = resolveReceiverCall(propertyStyleFunctions) {
+                return bindResolvedReceiverCall(call, sawUnsafeMember: &sawUnsafeMember)
             }
         }
         // KUU-4047: bundled `java.*` shim classes declare Java `is`-getters
@@ -773,34 +781,8 @@ extension ExprTypeChecker {
                 sema: sema,
                 interner: interner
             ).filter { driver.callChecker.isBundledJavaIsGetterFunctionShape($0, ctx: ctx) }
-            if !javaIsGetters.isEmpty,
-               let callRange = nameRange ?? ctx.ast.arena.exprRange(id)
-            {
-                let resolved = ctx.resolver.resolveCall(
-                    candidates: javaIsGetters,
-                    call: CallExpr(
-                        range: callRange,
-                        calleeName: name,
-                        args: [],
-                        explicitTypeArgs: [],
-                        dispatchReceiverTypes: ctx.implicitReceiverMemberLookupEntries().map(\.type)
-                    ),
-                    expectedType: nil,
-                    implicitReceiverType: nonNullReceiver,
-                    ctx: ctx.sema
-                )
-                if resolved.diagnostic == nil, let chosen = resolved.chosenCallee {
-                    if receiverIsNullable {
-                        sawUnsafeMember = true
-                        return nil
-                    }
-                    let memberType = driver.callChecker.bindCallAndResolveReturnType(
-                        id, chosen: chosen, resolved: resolved, sema: sema
-                    )
-                    sema.bindings.markImplicitReceiverMember(id, name: name, receiverType: nonNullReceiver)
-                    sema.bindings.bindExprType(id, type: memberType)
-                    return memberType
-                }
+            if let call = resolveReceiverCall(javaIsGetters) {
+                return bindResolvedReceiverCall(call, sawUnsafeMember: &sawUnsafeMember)
             }
         }
         if let memberType = implicitMemberType {
@@ -817,18 +799,9 @@ extension ExprTypeChecker {
         ) {
             sema.bindings.markImplicitReceiverMember(id, name: name, receiverType: nonNullReceiver)
             sema.bindings.bindIdentifier(id, symbol: staticMember.symbol)
-            driver.helpers.checkDeprecation(
-                for: staticMember.symbol, sema: sema, interner: interner,
-                range: nameRange, diagnostics: ctx.sema.diagnostics
+            return finishImplicitPropertyBinding(
+                id, symbol: staticMember.symbol, type: staticMember.type, nameRange: nameRange, ctx: ctx
             )
-            driver.helpers.checkOptIn(
-                for: staticMember.symbol,
-                ctx: ctx,
-                range: nameRange,
-                diagnostics: ctx.sema.diagnostics
-            )
-            sema.bindings.bindExprType(id, type: staticMember.type)
-            return staticMember.type
         }
         if emitDiagnosticOnFailure, !sawUnsafeMember {
             reportUnresolvedReceiverName(

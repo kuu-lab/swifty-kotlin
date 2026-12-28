@@ -103,7 +103,7 @@ private func ensureBuiltinStringMembers(_ kclassRaw: Int) {
     add("equals", result: "kotlin.Boolean", resultToken: RuntimeTypeTokenEncoding.booleanBase, arguments: [("other", "kotlin.Any?", anyNullable)], member: 4, flags: 4)
     add("hashCode", result: "kotlin.Int", resultToken: RuntimeTypeTokenEncoding.intBase, arguments: [], member: 5)
     add("plus", result: "kotlin.String", resultToken: RuntimeTypeTokenEncoding.stringBase, arguments: [("other", "kotlin.Any?", anyNullable)], member: 6, flags: 4)
-    let charSequenceToken = (runtimeStableNominalTypeID(fqName: "kotlin.CharSequence") << RuntimeTypeTokenEncoding.payloadShift) | RuntimeTypeTokenEncoding.nominalBase
+    let charSequenceToken = runtimeNominalTypeTokenBits(runtimeStableNominalTypeID(fqName: "kotlin.CharSequence"))
     add("subSequence", result: "kotlin.CharSequence", resultToken: charSequenceToken, arguments: [("startIndex", "kotlin.Int", RuntimeTypeTokenEncoding.intBase), ("endIndex", "kotlin.Int", RuntimeTypeTokenEncoding.intBase)], member: 7)
     runtimeKMemberRegistry.markBuiltinMembersInitialized(for: kclassRaw)
 }
@@ -202,10 +202,7 @@ private func runtimeInheritedKClassRaws(for kclassRaw: Int) -> [Int] {
         if typeID == anyNominalID {
             return __kk_kclass_create(Int(RuntimeTypeTokenEncoding.anyBase), 0)
         }
-        let ancestorToken = (typeID & RuntimeTypeTokenEncoding.payloadMask)
-            << RuntimeTypeTokenEncoding.payloadShift
-            | RuntimeTypeTokenEncoding.nominalBase
-        return __kk_kclass_create(Int(truncatingIfNeeded: ancestorToken), 0)
+        return __kk_kclass_create(runtimeNominalTypeToken(typeID), 0)
     }
 }
 
@@ -266,16 +263,28 @@ private func runtimeKClassCollectedMembers(
     return elements
 }
 
-@_cdecl("__kk_kclass_members")
-public func __kk_kclass_members(_ kclassRaw: Int) -> Int {
+private func runtimeKClassMemberList(
+    _ kclassRaw: Int,
+    selection: RuntimeMemberKindSelection,
+    includeInherited: Bool,
+    extensionSelection: RuntimeMemberExtensionSelection
+) -> Int {
     guard runtimeKClassBox(from: kclassRaw) != nil else {
         return registerRuntimeObject(RuntimeListBox(elements: []))
     }
     return registerRuntimeObject(RuntimeListBox(
         elements: runtimeKClassCollectedMembers(
-            kclassRaw, selection: .all, includeInherited: true
+            kclassRaw, selection: selection, includeInherited: includeInherited,
+            extensionSelection: extensionSelection
         )
     ))
+}
+
+@_cdecl("__kk_kclass_members")
+public func __kk_kclass_members(_ kclassRaw: Int) -> Int {
+    runtimeKClassMemberList(
+        kclassRaw, selection: .all, includeInherited: true, extensionSelection: .includeAll
+    )
 }
 
 @_cdecl("__kk_kclass_constructors")
@@ -366,15 +375,9 @@ public func __kk_kclass_properties(_ kclassRaw: Int) -> Int {
 
 @_cdecl("__kk_kclass_member_properties")
 public func __kk_kclass_member_properties(_ kclassRaw: Int) -> Int {
-    guard runtimeKClassBox(from: kclassRaw) != nil else {
-        return registerRuntimeObject(RuntimeListBox(elements: []))
-    }
-    return registerRuntimeObject(RuntimeListBox(
-        elements: runtimeKClassCollectedMembers(
-            kclassRaw, selection: .propertiesOnly, includeInherited: true,
-            extensionSelection: .nonExtensionOnly
-        )
-    ))
+    runtimeKClassMemberList(
+        kclassRaw, selection: .propertiesOnly, includeInherited: true, extensionSelection: .nonExtensionOnly
+    )
 }
 
 @_cdecl("__kk_kclass_declared_member_properties")
@@ -384,28 +387,16 @@ public func __kk_kclass_declared_member_properties(_ kclassRaw: Int) -> Int {
 
 @_cdecl("__kk_kclass_member_extension_properties")
 public func __kk_kclass_member_extension_properties(_ kclassRaw: Int) -> Int {
-    guard runtimeKClassBox(from: kclassRaw) != nil else {
-        return registerRuntimeObject(RuntimeListBox(elements: []))
-    }
-    return registerRuntimeObject(RuntimeListBox(
-        elements: runtimeKClassCollectedMembers(
-            kclassRaw, selection: .propertiesOnly, includeInherited: true,
-            extensionSelection: .extensionOnly
-        )
-    ))
+    runtimeKClassMemberList(
+        kclassRaw, selection: .propertiesOnly, includeInherited: true, extensionSelection: .extensionOnly
+    )
 }
 
 @_cdecl("__kk_kclass_declared_member_extension_properties")
 public func __kk_kclass_declared_member_extension_properties(_ kclassRaw: Int) -> Int {
-    guard runtimeKClassBox(from: kclassRaw) != nil else {
-        return registerRuntimeObject(RuntimeListBox(elements: []))
-    }
-    return registerRuntimeObject(RuntimeListBox(
-        elements: runtimeKClassCollectedMembers(
-            kclassRaw, selection: .propertiesOnly, includeInherited: false,
-            extensionSelection: .extensionOnly
-        )
-    ))
+    runtimeKClassMemberList(
+        kclassRaw, selection: .propertiesOnly, includeInherited: false, extensionSelection: .extensionOnly
+    )
 }
 
 @_cdecl("__kk_kclass_functions")
@@ -424,15 +415,9 @@ public func __kk_kclass_functions(_ kclassRaw: Int) -> Int {
 
 @_cdecl("__kk_kclass_member_functions")
 public func __kk_kclass_member_functions(_ kclassRaw: Int) -> Int {
-    guard runtimeKClassBox(from: kclassRaw) != nil else {
-        return registerRuntimeObject(RuntimeListBox(elements: []))
-    }
-    return registerRuntimeObject(RuntimeListBox(
-        elements: runtimeKClassCollectedMembers(
-            kclassRaw, selection: .functionsOnly, includeInherited: true,
-            extensionSelection: .nonExtensionOnly
-        )
-    ))
+    runtimeKClassMemberList(
+        kclassRaw, selection: .functionsOnly, includeInherited: true, extensionSelection: .nonExtensionOnly
+    )
 }
 
 @_cdecl("__kk_kclass_declared_member_functions")
@@ -451,28 +436,16 @@ public func __kk_kclass_declared_member_functions(_ kclassRaw: Int) -> Int {
 
 @_cdecl("__kk_kclass_member_extension_functions")
 public func __kk_kclass_member_extension_functions(_ kclassRaw: Int) -> Int {
-    guard runtimeKClassBox(from: kclassRaw) != nil else {
-        return registerRuntimeObject(RuntimeListBox(elements: []))
-    }
-    return registerRuntimeObject(RuntimeListBox(
-        elements: runtimeKClassCollectedMembers(
-            kclassRaw, selection: .functionsOnly, includeInherited: true,
-            extensionSelection: .extensionOnly
-        )
-    ))
+    runtimeKClassMemberList(
+        kclassRaw, selection: .functionsOnly, includeInherited: true, extensionSelection: .extensionOnly
+    )
 }
 
 @_cdecl("__kk_kclass_declared_member_extension_functions")
 public func __kk_kclass_declared_member_extension_functions(_ kclassRaw: Int) -> Int {
-    guard runtimeKClassBox(from: kclassRaw) != nil else {
-        return registerRuntimeObject(RuntimeListBox(elements: []))
-    }
-    return registerRuntimeObject(RuntimeListBox(
-        elements: runtimeKClassCollectedMembers(
-            kclassRaw, selection: .functionsOnly, includeInherited: false,
-            extensionSelection: .extensionOnly
-        )
-    ))
+    runtimeKClassMemberList(
+        kclassRaw, selection: .functionsOnly, includeInherited: false, extensionSelection: .extensionOnly
+    )
 }
 
 

@@ -310,6 +310,9 @@ struct ExtensionAccessorReceiverLambdaTests {
         val <T> Box<T>.content: T get() = get()
         fun <V> Box<V>.readGeneric(): V = content
         fun Box<Int>.readConcrete(): Int = content
+        class OtherReceiver
+        fun <R> scoped(block: OtherReceiver.() -> R): R = OtherReceiver().block()
+        fun Box<String>.readOuter(): String = scoped { content }
         """)
         try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
@@ -320,7 +323,7 @@ struct ExtensionAccessorReceiverLambdaTests {
             guard case let .nameRef(name, _) = expr else { return false }
             return name == contentName
         }
-        #expect(refs.count == 2)
+        #expect(refs.count == 3)
         let property = try #require(
             sema.symbols.lookupAll(fqName: [contentName])
                 .first(where: { sema.symbols.symbol($0)?.kind == .property })
@@ -344,8 +347,10 @@ struct ExtensionAccessorReceiverLambdaTests {
                     continue
                 }
                 #expect(param.symbol == receiverTypeParam)
-            } else {
+            } else if index == 1 {
                 #expect(type == sema.types.intType)
+            } else {
+                #expect(type == sema.types.stringType)
             }
         }
     }

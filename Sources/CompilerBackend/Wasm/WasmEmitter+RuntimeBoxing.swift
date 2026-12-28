@@ -2,6 +2,22 @@ import Foundation
 import CompilerCore
 
 extension WasmRuntimeHelpers {
+    /// Leaves the unsigned heap-range and alignment predicate on the stack.
+    static func emitIsHeapObject(_ code: inout WasmCode, ctx: WasmModuleContext, valueLocal: Int) {
+        code.localGet(valueLocal)
+        code.globalGet(ctx.dataEndGlobal)
+        code.op(WasmOpcode.i64GeU)
+        code.localGet(valueLocal)
+        code.globalGet(ctx.heapGlobal)
+        code.op(WasmOpcode.i64LtU)
+        code.op(WasmOpcode.i32And)
+        code.localGet(valueLocal)
+        code.i64Const(7)
+        code.op(WasmOpcode.i64And)
+        code.op(WasmOpcode.i64Eqz)
+        code.op(WasmOpcode.i32And)
+    }
+
     static func emitNumericBoxBody(
         _ code: inout WasmCode,
         ctx: WasmModuleContext,
@@ -125,18 +141,7 @@ extension WasmRuntimeHelpers {
         code.openIf(result: .i64)
         code.localGet(0)
         code.elseBranch()
-        code.localGet(0)
-        code.globalGet(ctx.dataEndGlobal)
-        code.op(WasmOpcode.i64GeU)
-        code.localGet(0)
-        code.globalGet(ctx.heapGlobal)
-        code.op(WasmOpcode.i64LtU)
-        code.op(WasmOpcode.i32And)
-        code.localGet(0)
-        code.i64Const(7)
-        code.op(WasmOpcode.i64And)
-        code.op(WasmOpcode.i64Eqz)
-        code.op(WasmOpcode.i32And)
+        emitIsHeapObject(&code, ctx: ctx, valueLocal: 0)
         code.openIf(result: .i64)
         emitLoadAt(&code, baseLocal: 0, byteOffset: L.typeIDOffset)
         code.localGet(1)
@@ -178,18 +183,7 @@ extension WasmRuntimeHelpers {
         _ code: inout WasmCode,
         ctx: WasmModuleContext
     ) {
-        code.localGet(0)
-        code.globalGet(ctx.dataEndGlobal)
-        code.op(WasmOpcode.i64GeU)
-        code.localGet(0)
-        code.globalGet(ctx.heapGlobal)
-        code.op(WasmOpcode.i64LtU)
-        code.op(WasmOpcode.i32And)
-        code.localGet(0)
-        code.i64Const(7)
-        code.op(WasmOpcode.i64And)
-        code.op(WasmOpcode.i64Eqz)
-        code.op(WasmOpcode.i32And)
+        emitIsHeapObject(&code, ctx: ctx, valueLocal: 0)
         code.openIf(result: .i64)
         emitLoadAt(&code, baseLocal: 0, byteOffset: L.typeIDOffset)
         code.localGet(1)
@@ -247,21 +241,24 @@ extension WasmRuntimeHelpers {
         code.localGet(1)
         code.call(ctx.emittedHelperIndex(for: unbox, argumentCount: 1))
         code.localSet(3)
-        if isFloat {
-            code.localGet(2)
-            code.op(WasmOpcode.i32WrapI64)
-            code.op(WasmOpcode.f32ReinterpretI32)
-            code.localGet(3)
-            code.op(WasmOpcode.i32WrapI64)
-            code.op(WasmOpcode.f32ReinterpretI32)
-            code.op(WasmOpcode.f32Eq)
-        } else {
-            code.localGet(2)
-            code.op(WasmOpcode.f64ReinterpretI64)
-            code.localGet(3)
-            code.op(WasmOpcode.f64ReinterpretI64)
-            code.op(WasmOpcode.f64Eq)
+        // These helpers implement structural equality (e.g. data class
+        // properties), not the ordinary IEEE comparison operators.
+        // Equal bits include the same signed zero; distinct NaN payloads
+        // are also equal. Float values occupy the low 32 bits.
+        for local in [2, 3] {
+            code.localGet(local)
+            if isFloat { code.op(WasmOpcode.i32WrapI64) }
         }
+        code.op(isFloat ? WasmOpcode.i32Eq : WasmOpcode.i64Eq)
+        for local in [2, 3] {
+            code.localGet(local)
+            code.bitsToFloatingPoint(isFloat: isFloat)
+            code.localGet(local)
+            code.bitsToFloatingPoint(isFloat: isFloat)
+            code.op(isFloat ? WasmOpcode.f32Ne : WasmOpcode.f64Ne)
+        }
+        code.op(WasmOpcode.i32And)
+        code.op(WasmOpcode.i32Or)
         code.i64ExtendFromComparison()
     }
 }

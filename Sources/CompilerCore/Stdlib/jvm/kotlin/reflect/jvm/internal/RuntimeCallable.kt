@@ -235,6 +235,11 @@ open class RuntimeCallable(
         }
         return findMethod(ownerClass, signatureString)
     }
+    private val isAnnotationConstructor: Boolean get() = (ownerClass as java.lang.Class<*>).isAnnotation() && displayName == "<init>"
+    private fun takesInstance(method: Any): Boolean = !constructor && ((method as java.lang.reflect.Executable).getModifiers() and 8) == 0
+    private fun annotationsAt(annotations: Array<Array<Annotation>>, index: Int): List<Annotation> =
+        if (index < annotations.size) expandAnnotations(annotations[index]) else emptyList()
+
     override val name: String get() = displayName
     override val isSuspend: Boolean get() = (node.number(9) and 8192) != 0
     override val returnType: KType get() {
@@ -248,10 +253,10 @@ open class RuntimeCallable(
         for (parameter in parameters) result.add(RuntimeTypeParameter(metadata, parameter, parameters, node))
         return result
     }
-    override val annotations: List<Annotation> get() = if ((ownerClass as java.lang.Class<*>).isAnnotation() && displayName == "<init>") emptyList() else visibleAnnotations(method)
+    override val annotations: List<Annotation> get() = if (isAnnotationConstructor) emptyList() else visibleAnnotations(method)
     override val parameters: List<KParameter> get() {
         val result = mutableListOf<KParameter>()
-        if ((ownerClass as java.lang.Class<*>).isAnnotation() && displayName == "<init>") {
+        if (isAnnotationConstructor) {
             val result = mutableListOf<KParameter>()
             for (parameter in node.children(2)) {
                 val name = metadata.string(parameter.number(2))
@@ -262,7 +267,7 @@ open class RuntimeCallable(
             return result
         }
         val method = method
-        val instance = !constructor && ((method as java.lang.reflect.Executable).getModifiers() and 8) == 0
+        val instance = takesInstance(method)
         if (instance && !bound) result.add(RuntimeParameter(this, 0, null, false, emptyList()))
         val declarations = node.children(if (displayName == "<init>") 2 else 6)
         val annotations = (method as java.lang.reflect.Executable).getParameterAnnotations()
@@ -270,18 +275,18 @@ open class RuntimeCallable(
             val parameterTypes = (method as java.lang.reflect.Executable).getParameterTypes()
             var parameterIndex = 0
             while (parameterIndex < parameterTypes.size) {
-                result.add(RuntimeParameter(this, result.size, null, false, if (parameterIndex < annotations.size) expandAnnotations(annotations[parameterIndex]) else emptyList()))
+                result.add(RuntimeParameter(this, result.size, null, false, annotationsAt(annotations, parameterIndex)))
                 parameterIndex++
             }
             return result
         }
         val receiverOffset = if (node.has(5)) 1 else 0
-        if (receiverOffset == 1 && !bound) result.add(RuntimeParameter(this, result.size, null, false, if (annotations.size > 0) expandAnnotations(annotations[0]) else emptyList()))
+        if (receiverOffset == 1 && !bound) result.add(RuntimeParameter(this, result.size, null, false, annotationsAt(annotations, 0)))
         var index = 0
         while (index < declarations.size) {
             val parameter = declarations[index]
             val javaIndex = index + receiverOffset
-            result.add(RuntimeParameter(this, result.size, metadata.string(parameter.number(2)), (parameter.number(1) and 2) != 0, if (javaIndex < annotations.size) expandAnnotations(annotations[javaIndex]) else emptyList()))
+            result.add(RuntimeParameter(this, result.size, metadata.string(parameter.number(2)), (parameter.number(1) and 2) != 0, annotationsAt(annotations, javaIndex)))
             index++
         }
         return result
@@ -292,7 +297,7 @@ open class RuntimeCallable(
     }
     override fun call(vararg args: Any?): Any? = callArray(args)
     open fun callArray(args: Array<out Any?>, unwrapException: Boolean = false): Any? {
-        if ((ownerClass as java.lang.Class<*>).isAnnotation() && displayName == "<init>") {
+        if (isAnnotationConstructor) {
             val values = mutableMapOf<String, Any?>()
             val parameters = parameters
             if (args.size != parameters.size) throw IllegalArgumentException("Wrong annotation constructor arity")
@@ -300,7 +305,7 @@ open class RuntimeCallable(
             return constructAnnotation(ownerClass, values)
         }
         val method = method
-        val instance = !constructor && ((method as java.lang.reflect.Executable).getModifiers() and 8) == 0
+        val instance = takesInstance(method)
         val parameterTypes = (method as java.lang.reflect.Executable).getParameterTypes()
         val receiverCount = if (instance && !bound) 1 else 0
         val boundCount = if (bound && !instance && !constructor) 1 else 0
@@ -338,7 +343,7 @@ open class RuntimeCallable(
         return callArray(actual)
     }
     override fun callBy(args: Map<KParameter, Any?>): Any? {
-        if ((ownerClass as java.lang.Class<*>).isAnnotation() && displayName == "<init>") {
+        if (isAnnotationConstructor) {
             val values = mutableMapOf<String, Any?>()
             for (parameter in parameters) if (args.containsKey(parameter)) values[parameter.name!!] = args[parameter]
             return constructAnnotation(ownerClass, values)
@@ -357,7 +362,7 @@ open class RuntimeCallable(
     private fun callDefault(args: Map<KParameter, Any?>, parameters: List<KParameter>, values: Array<Any?>): Any? {
         val method = method
         val originalTypes = (method as java.lang.reflect.Executable).getParameterTypes()
-        val instance = !constructor && ((method as java.lang.reflect.Executable).getModifiers() and 8) == 0
+        val instance = takesInstance(method)
         val receiverOffset = if (instance && !bound) 1 else 0
         val extensionOffset = if (node.has(5)) 1 else 0
         val valueParameters = node.children(if (displayName == "<init>") 2 else 6)

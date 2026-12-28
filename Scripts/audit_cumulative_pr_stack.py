@@ -11,8 +11,14 @@ Nodes need not be ordered. Optional head_ref per node and master_ref
 must be fully qualified local refs; their exact values are checked before
 and after the audit. For a shallow repository only, allow_shallow_base=true
 permits a caller-authenticated merge_base when local history cannot prove
-it. No ref, worktree, index, PR, or queue is changed. Git may write detached
-merge trees/commits to its object database; all Git transports are disabled.
+it. The audit does not intentionally change refs, tracked worktree files,
+the index, PRs, or queues. Git may write detached merge trees/commits to its
+object database, and merge-tree commands that time out can leave untracked
+.merge_file_* scratch files. Configured local merge drivers can write files;
+the audit cannot constrain arbitrary driver side effects. Run with --repo
+pointing to a dedicated disposable audit repository, not a shared developer
+worktree. Never delete files merely because they match a scratch-name pattern.
+All Git transports are disabled.
 Exit 0: clean; 1: conflict/blocked; 2: invalid or unknown.
 """
 
@@ -20,6 +26,7 @@ import argparse
 import json
 import os
 import re
+import signal
 import subprocess
 import sys
 from pathlib import Path
@@ -64,11 +71,37 @@ class Git:
 
     def run(self, *args, allowed=(0,), stdin=None):
         try:
-            result = subprocess.run(
-                ["git", "-C", str(self.repo), "-c", "commit.gpgSign=false",
-                 "-c", "gc.auto=0", "-c", "maintenance.auto=false", *args],
-                input=stdin, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                env=self.env, timeout=self.timeout, check=False)
+            argv = ["git", "-C", str(self.repo), "-c", "commit.gpgSign=false",
+                    "-c", "gc.auto=0", "-c", "maintenance.auto=false", *args]
+            if os.name != "posix":
+                result = subprocess.run(
+                    argv, input=stdin, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                    env=self.env, timeout=self.timeout, check=False)
+            else:
+                # A local merge-tree can launch a configured merge driver.
+                # Own this Git session so a timeout stops only its group.
+                with subprocess.Popen(
+                    argv, stdin=subprocess.PIPE if stdin is not None else None,
+                    stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                    env=self.env, start_new_session=True,
+                ) as child:
+                    try:
+                        stdout, stderr = child.communicate(input=stdin, timeout=self.timeout)
+                    except subprocess.TimeoutExpired:
+                        # Do not poll/reap before signalling: the unreaped
+                        # leader reserves the group ID even if it exited.
+                        if child.returncode is None:
+                            try:
+                                os.killpg(child.pid, signal.SIGKILL)
+                            except ProcessLookupError:
+                                pass
+                        # Close pipes and reap the direct child without
+                        # waiting for a drain of inherited output handles.
+                        raise
+                    except BaseException:
+                        child.kill()
+                        raise
+                    result = subprocess.CompletedProcess(argv, child.returncode, stdout, stderr)
         except (OSError, subprocess.TimeoutExpired) as error:
             raise AuditError(f"git {args[0]}: {error}") from error
         if result.returncode not in allowed:
@@ -162,7 +195,19 @@ def node_id(value):
 def validate(git, manifest):
     if not isinstance(manifest, dict) or set(manifest) - {"master", "master_ref", "nodes", "allow_shallow_base"}:
         raise AuditError("invalid manifest fields")
-    master = git.exact_sha(manifest.get("master"), "master")
+    # Parent/head/base pins repeat throughout a stack. A successful exact
+    # commit-type check is immutable for this full object ID; reuse it
+    # only within this validation. Never cache refs or merge-base results.
+    verified_pins = set()
+
+    def exact_commit(value, label):
+        if isinstance(value, str) and value in verified_pins:
+            return value
+        sha = git.exact_sha(value, label)
+        verified_pins.add(sha)
+        return sha
+
+    master = exact_commit(manifest.get("master"), "master")
     allow_shallow = manifest.get("allow_shallow_base", False)
     if type(allow_shallow) is not bool:
         raise AuditError("allow_shallow_base must be boolean")
@@ -180,7 +225,7 @@ def validate(git, manifest):
         if not node_id(ident) or ident in by_id or (parent is not None and not node_id(parent)):
             raise AuditError("invalid or duplicate node id/parent")
         for field in ("parent_head", "head", "merge_base"):
-            git.exact_sha(item[field], f"node {ident} {field}")
+            exact_commit(item[field], f"node {ident} {field}")
         by_id[ident] = item
     # Validate every edge and local base before writing any projected objects.
     verified = {}
@@ -241,7 +286,8 @@ def audit(git, manifest):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--repo", type=Path, default=Path("."))
+    parser.add_argument("--repo", type=Path, default=Path("."),
+                        help="dedicated disposable audit repository (default: current directory)")
     parser.add_argument("--manifest", required=True)
     parser.add_argument("--git-timeout", type=int, default=60)
     args = parser.parse_args()
