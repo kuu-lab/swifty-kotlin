@@ -25,6 +25,31 @@ import Testing
         #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
     }
 
+    @Test(arguments: ["\n", "\r\n", ";", " ", ""])
+    func declarationSeparatorsUseRelativeOffsetsForSlicedSource(separator: String) throws {
+        let source = "fun first() {}" + separator + "fun second() {}"
+        let normal = Data(source.utf8)
+        let padding = String(repeating: "p", count: 64)
+        let sliced = Data((padding + source + "tail").utf8).dropFirst(64).dropLast(4)
+        #expect(sliced.startIndex != 0)
+
+        func validate(_ bytes: Data) throws -> [Diagnostic] {
+            let context = makeCompilationContext(inputs: ["source.kt"], emit: .jvmJar, includeStdlib: false)
+            let file = context.sourceManager.addFile(path: "source.kt", contents: bytes)
+            #expect(context.sourceManager.contents(of: file).startIndex == bytes.startIndex)
+            // Lex identical zero-based bytes so this tests the validator independently of lexer ingress.
+            let tokens = KotlinLexer(file: file, source: normal, interner: context.interner,
+                                     diagnostics: context.diagnostics).lexAll()
+            context.storeLexResults(allTokens: Array(tokens.dropLast()), tokensByFile: [(file, tokens)])
+            try JVMSourceValidationPhase().run(context)
+            return context.diagnostics.diagnostics
+        }
+        let expected = try validate(normal)
+        #expect(try validate(sliced) == expected)
+        let valid = separator == "\n" || separator == "\r\n" || separator == ";"
+        #expect(expected.map(\.code) == (valid ? [] : ["KSWIFTK-JVM-0001"]))
+    }
+
     @Test
     func acceptsGenericAnnotationApplications() throws {
         let context = makeContextFromSource("""
