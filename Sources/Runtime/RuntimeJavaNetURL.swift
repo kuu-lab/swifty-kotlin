@@ -55,6 +55,66 @@ private func javaNetFilePath(from spec: String) -> String? {
     return rest.removingPercentEncoding ?? rest
 }
 
+private func javaNetBodyLimitError(_ subject: String) -> NSError {
+    NSError(
+        domain: "RuntimeNetwork", code: 1,
+        userInfo: [NSLocalizedDescriptionKey: "\(subject) body size exceeds limit of \(defaultMaxResponseBodyBytes) bytes"]
+    )
+}
+
+private func javaNetReadRegularFile(_ path: String) throws -> Data {
+    func nonRegularFileError() -> NSError {
+        NSError(
+            domain: "RuntimeNetwork", code: 1,
+            userInfo: [NSLocalizedDescriptionKey: "File URL requires a regular file"]
+        )
+    }
+
+    // A POSIX path containing NUL must not be silently truncated by open/stat.
+    guard !path.utf8.contains(0) else { throw nonRegularFileError() }
+    var pathInfo = stat()
+    guard path.withCString({ stat($0, &pathInfo) }) == 0 else {
+        throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno))
+    }
+    guard (pathInfo.st_mode & mode_t(S_IFMT)) == mode_t(S_IFREG) else {
+        throw nonRegularFileError()
+    }
+
+    // Follow regular-file symlinks as before, but never block on a substituted
+    // FIFO and verify the actual opened descriptor before reading it.
+    let fd = path.withCString { open($0, O_RDONLY | O_NONBLOCK | O_CLOEXEC) }
+    guard fd >= 0 else { throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno)) }
+    defer { close(fd) }
+    var info = stat()
+    guard fstat(fd, &info) == 0 else { throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno)) }
+    guard (info.st_mode & mode_t(S_IFMT)) == mode_t(S_IFREG) else {
+        throw nonRegularFileError()
+    }
+
+    let limit = defaultMaxResponseBodyBytes
+    guard info.st_size >= 0, UInt64(info.st_size) <= UInt64(limit) else {
+        throw javaNetBodyLimitError("File URL")
+    }
+
+    var bytes = Data()
+    var buffer = [UInt8](repeating: 0, count: 64 * 1024)
+    while true {
+        let remaining = limit - bytes.count
+        // At the exact limit, probe one byte for EOF without appending it.
+        // Subtraction avoids overflow even when the configured limit is Int.max.
+        let requested = remaining == 0 ? 1 : min(remaining, buffer.count)
+        let count = buffer.withUnsafeMutableBytes { read(fd, $0.baseAddress, requested) }
+        if count < 0 {
+            let error = errno
+            if error == EINTR { continue }
+            throw NSError(domain: NSPOSIXErrorDomain, code: Int(error))
+        }
+        if count == 0 { return bytes }
+        guard count <= remaining else { throw javaNetBodyLimitError("File URL") }
+        bytes.append(contentsOf: buffer.prefix(count))
+    }
+}
+
 private func javaNetPerformConnect(
     _ box: RuntimeURLConnectionBox,
     headers: [(String, String)],
@@ -74,7 +134,7 @@ private func javaNetPerformConnect(
             return false
         }
         do {
-            box.bodyData = try Data(contentsOf: URL(fileURLWithPath: path))
+            box.bodyData = try javaNetReadRegularFile(path)
         } catch {
             outThrown?.pointee = runtimeAllocateIOException(message: error.localizedDescription)
             return false
@@ -270,6 +330,10 @@ private final class RuntimeURLConnectionBodySink: RuntimeOutputStreamSink {
     }
 
     func write(_ data: Data) throws {
+        let limit = defaultMaxResponseBodyBytes
+        guard box.bodyBuffer.count <= limit, data.count <= limit - box.bodyBuffer.count else {
+            throw javaNetBodyLimitError("URLConnection request")
+        }
         box.bodyBuffer.append(data)
     }
 
