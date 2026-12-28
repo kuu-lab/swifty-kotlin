@@ -51,7 +51,20 @@ public class DoubleStream private constructor(private val values: Sequence<Doubl
     }
 
     public fun count(): Long = consumeValues().streamCount()
-    public fun sum(): Double { var result = 0.0; for (value in consumeValues()) result += value; return result }
+    public fun sum(): Double {
+        var result = 0.0
+        var compensation = 0.0
+        var simpleSum = 0.0
+        for (value in consumeValues()) {
+            val adjusted = value - compensation
+            val updated = result + adjusted
+            compensation = (updated - result) - adjusted
+            result = updated
+            simpleSum += value
+        }
+        val corrected = result - compensation
+        return if (corrected.isNaN() && simpleSum.isInfinite()) simpleSum else corrected
+    }
 
     public fun average(): OptionalDouble {
         var result = 0.0
