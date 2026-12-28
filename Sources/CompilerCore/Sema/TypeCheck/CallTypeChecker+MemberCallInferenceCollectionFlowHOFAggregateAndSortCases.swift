@@ -283,12 +283,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 nil
             }
             _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: comparatorExpectedType)
-            if isMapReceiver,
-               calleeName == knownNames.maxWith || calleeName == knownNames.minWith
-                   || calleeName == knownNames.maxWithOrNull || calleeName == knownNames.minWithOrNull
-            {
-                _ = bindBundledMapSourceFunction(locals: &locals)
-            } else if !isSequenceReceiver, bindBundledListSourceFunction(typeArguments: [collectionElementType]) {
+            if !isSequenceReceiver, bindBundledListSourceFunction(typeArguments: [collectionElementType]) {
                 if let lambdaExpr = ast.arena.expr(args[0].expr), lambdaExpr.isLambdaOrCallableRef {
                     sema.bindings.unmarkCollectionHOFLambdaExpr(args[0].expr)
                 }
@@ -382,19 +377,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 nil
             }
             _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: comparatorExpectedType)
-            if isMapReceiver,
-               calleeName == knownNames.maxOfWith || calleeName == knownNames.minOfWith
-                   || calleeName == knownNames.maxOfWithOrNull || calleeName == knownNames.minOfWithOrNull
-            {
-                if bindBundledMapSourceFunction(matchingLambdaReturnType: selectorResultType, locals: &locals) {
-                    if let lambdaExpr = ast.arena.expr(args[1].expr), lambdaExpr.isLambdaOrCallableRef {
-                        sema.bindings.unmarkCollectionHOFLambdaExpr(args[1].expr)
-                    }
-                    if let lambdaExpr = ast.arena.expr(args[0].expr), lambdaExpr.isLambdaOrCallableRef {
-                        sema.bindings.unmarkCollectionHOFLambdaExpr(args[0].expr)
-                    }
-                }
-            } else if bindBundledListSourceFunction(typeArguments: [collectionElementType, selectorResultType]) {
+            if bindBundledListSourceFunction(typeArguments: [collectionElementType, selectorResultType]) {
                 if let lambdaExpr = ast.arena.expr(args[1].expr), lambdaExpr.isLambdaOrCallableRef {
                     sema.bindings.unmarkCollectionHOFLambdaExpr(args[1].expr)
                 }
