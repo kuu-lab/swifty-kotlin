@@ -202,7 +202,7 @@ public inline operator fun <K, V> MutableMap<in K, in V>.plusAssign(pairs: Array
 }
 
 public inline operator fun <K, V> MutableMap<in K, in V>.plusAssign(map: Map<K, V>) {
-    for (entry in map.entries) put(entry.key, entry.value)
+    putAll(map)
 }
 
 public inline operator fun <K, V> MutableMap<K, V>.set(key: K, value: V) {
