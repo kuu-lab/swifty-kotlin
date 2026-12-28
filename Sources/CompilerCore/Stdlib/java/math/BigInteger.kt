@@ -633,7 +633,10 @@ public class BigInteger : Number(), Comparable<BigInteger> {
     public override fun hashCode(): Int {
         val negative = decimalValue[0] == '-'
         var digitIndex = if (negative) 1 else 0
-        val words = LongArray(decimalValue.length - digitIndex)
+        val digitCount = decimalValue.length - digitIndex
+        // Nine decimal digits fit in one unsigned 32-bit word.
+        val wordCapacity = digitCount / 9 + if (digitCount % 9 == 0) 0 else 1
+        val words = LongArray(wordCapacity)
         var wordCount = 0
         while (digitIndex < decimalValue.length) {
             var carry = (decimalValue[digitIndex].code - '0'.code).toLong()
