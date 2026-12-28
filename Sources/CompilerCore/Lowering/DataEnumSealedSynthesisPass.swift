@@ -77,9 +77,7 @@ final class DataEnumSealedSynthesisPass: LoweringPass {
             }
             if nominalSymbol.flags.contains(.valueType) {
                 let toStringName = ctx.interner.intern("toString")
-                let syntheticToString = sema.symbols.lookupAll(
-                    fqName: nominalSymbol.fqName + [toStringName]
-                ).first { sema.symbols.symbol($0)?.flags.contains(.synthetic) == true }
+                let syntheticToString = syntheticMember(toStringName, of: nominalSymbol, sema: sema)
                 appendSyntheticDataClassToStringIfNeeded(
                     name: toStringName, owner: nominalSymbol,
                     properties: dataClassPropertySymbols(owner: nominalSymbol, symbols: sema.symbols),
@@ -92,9 +90,7 @@ final class DataEnumSealedSynthesisPass: LoweringPass {
                 // == falls back to reference equality and hashCode to identity.
                 if sema.symbols.valueClassImplementsInterface(nominalSymbol.id) {
                     let equalsName = ctx.interner.intern("equals")
-                    let syntheticEquals = sema.symbols.lookupAll(
-                        fqName: nominalSymbol.fqName + [equalsName]
-                    ).first { sema.symbols.symbol($0)?.flags.contains(.synthetic) == true }
+                    let syntheticEquals = syntheticMember(equalsName, of: nominalSymbol, sema: sema)
                     appendSyntheticDataClassEqualsIfNeeded(
                         owner: nominalSymbol,
                         properties: dataClassPropertySymbols(owner: nominalSymbol, symbols: sema.symbols),
@@ -102,9 +98,7 @@ final class DataEnumSealedSynthesisPass: LoweringPass {
                         existingFunctionSymbols: existingFunctionSymbols, interner: ctx.interner
                     )
                     let hashCodeName = ctx.interner.intern("hashCode")
-                    let syntheticHashCode = sema.symbols.lookupAll(
-                        fqName: nominalSymbol.fqName + [hashCodeName]
-                    ).first { sema.symbols.symbol($0)?.flags.contains(.synthetic) == true }
+                    let syntheticHashCode = syntheticMember(hashCodeName, of: nominalSymbol, sema: sema)
                     appendSyntheticDataClassHashCodeIfNeeded(
                         owner: nominalSymbol, existingSymbol: syntheticHashCode,
                         module: module, sema: sema,
@@ -570,6 +564,12 @@ final class DataEnumSealedSynthesisPass: LoweringPass {
         )
     }
 
+    private func syntheticMember(_ name: InternedString, of owner: SemanticSymbol, sema: SemaModule) -> SymbolID? {
+        sema.symbols.lookupAll(fqName: owner.fqName + [name]).first {
+            sema.symbols.symbol($0)?.flags.contains(.synthetic) == true
+        }
+    }
+
     private func synthesizeDataHelpers(
         nominalSymbol: SemanticSymbol,
         module: KIRModule,
@@ -578,9 +578,7 @@ final class DataEnumSealedSynthesisPass: LoweringPass {
         ctx: KIRContext
     ) {
         let copyName = ctx.interner.intern("copy")
-        let existingCopySymbol = sema.symbols.lookupAll(fqName: nominalSymbol.fqName + [copyName]).first {
-            sema.symbols.symbol($0).map { $0.flags.contains(.synthetic) } ?? false
-        }
+        let existingCopySymbol = syntheticMember(copyName, of: nominalSymbol, sema: sema)
         appendSyntheticDataCopyIfNeeded(
             name: copyName,
             owner: nominalSymbol, module: module, sema: sema,
@@ -590,9 +588,7 @@ final class DataEnumSealedSynthesisPass: LoweringPass {
             cache: ctx.nominalDispatchCache
         )
         let hashCodeName = ctx.interner.intern("hashCode")
-        let existingHashCodeSymbol = sema.symbols.lookupAll(fqName: nominalSymbol.fqName + [hashCodeName]).first {
-            sema.symbols.symbol($0).map { $0.flags.contains(.synthetic) } ?? false
-        }
+        let existingHashCodeSymbol = syntheticMember(hashCodeName, of: nominalSymbol, sema: sema)
         if nominalSymbol.kind == .object {
             appendSyntheticDataObjectHashCodeIfNeeded(
                 owner: nominalSymbol, objectName: nominalSymbol.name,
@@ -615,13 +611,9 @@ final class DataEnumSealedSynthesisPass: LoweringPass {
             ctx: ctx
         )
         let toStringName = ctx.interner.intern("toString")
-        let existingToStringSymbol = sema.symbols.lookupAll(fqName: nominalSymbol.fqName + [toStringName]).first {
-            sema.symbols.symbol($0).map { $0.flags.contains(.synthetic) } ?? false
-        }
+        let existingToStringSymbol = syntheticMember(toStringName, of: nominalSymbol, sema: sema)
         let equalsName = ctx.interner.intern("equals")
-        let existingEqualsSymbol = sema.symbols.lookupAll(fqName: nominalSymbol.fqName + [equalsName]).first {
-            sema.symbols.symbol($0).map { $0.flags.contains(.synthetic) } ?? false
-        }
+        let existingEqualsSymbol = syntheticMember(equalsName, of: nominalSymbol, sema: sema)
 
         if nominalSymbol.kind == .object {
             appendSyntheticDataObjectToStringIfNeeded(
