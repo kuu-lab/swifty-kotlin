@@ -429,18 +429,12 @@ extension NativeEmitter.FunctionEmissionContext {
             }
             var outValueSlot: LLVMCAPIBindings.LLVMValueRef?
             if receivePlan.contains(.appendOutValueSlot) {
-                outValueSlot = stringAggregateBridge.buildEntrySlot(name: "channel_out_value_\(instructionIndex)")
-                if let outValueSlot {
-                    _ = bindings.buildStore(builder, value: zeroValue, pointer: outValueSlot)
-                }
+                outValueSlot = allocateI64Slot(name: "channel_out_value_\(instructionIndex)")
                 receiveArgs.append(outValueSlot ?? nullThrownPointer)
             }
             var thrownSlotPointer: LLVMCAPIBindings.LLVMValueRef?
             if receivePlan.contains(.allocateOutThrownSlot) {
-                if let thrownSlot = stringAggregateBridge.buildEntrySlot(name: "thrown_slot_\(instructionIndex)") {
-                    _ = bindings.buildStore(builder, value: zeroValue, pointer: thrownSlot)
-                    thrownSlotPointer = thrownSlot
-                }
+                thrownSlotPointer = allocateI64Slot(name: "thrown_slot_\(instructionIndex)")
             }
             if receivePlan.contains(.appendOutThrownArgument) {
                 receiveArgs.append(thrownSlotPointer ?? nullThrownPointer)
@@ -729,9 +723,8 @@ extension NativeEmitter.FunctionEmissionContext {
         var thrownSlotPointer: LLVMCAPIBindings.LLVMValueRef?
         if shouldAppendThrownChannel {
             if usesThrownChannel {
-                let thrownSlot = stringAggregateBridge.buildEntrySlot(name: "thrown_slot_\(instructionIndex)")
+                let thrownSlot = allocateI64Slot(name: "thrown_slot_\(instructionIndex)")
                 if let thrownSlot {
-                    _ = bindings.buildStore(builder, value: zeroValue, pointer: thrownSlot)
                     callArguments.append(thrownSlot)
                     thrownSlotPointer = thrownSlot
                 } else {
