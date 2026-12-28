@@ -734,6 +734,37 @@ private fun case_string_contains() {
     println("hello world".contains(""))
 }
 
+
+private var calls = 0
+private fun nextChars(): CharArray? {
+    calls++
+    return charArrayOf('x')
+}
+
+private class Named {
+    fun concatToString(): String = "custom"
+}
+
+fun caseKuu3702CharArrayConcatSafeCall() {
+    val chars: CharArray? = charArrayOf('h', 'i')
+    val missing: CharArray? = null
+    println(chars?.concatToString())
+    println(missing?.concatToString())
+    println(charArrayOf('o', 'k').concatToString())
+    val named: Named? = Named()
+    val absent: Named? = null
+    println(named?.concatToString())
+    println(absent?.concatToString())
+    println(nextChars()?.concatToString())
+    println(calls)
+    val unicode = CharArray(3)
+    unicode[0] = '\uD83D'
+    unicode[1] = '\uDE80'
+    unicode[2] = '界'
+    println(unicode.concatToString())
+    println(CharArray(0).concatToString())
+}
+
 private fun case_string_conversions() {
     println("true".toBooleanStrictOrNull())   // true
     println("false".toBooleanStrictOrNull())  // false
@@ -3029,6 +3060,8 @@ fun main() {
     case_string_compareto()
     println("[string_contains]")
     case_string_contains()
+    println("[kuu3702_chararray_concat_safe_call]")
+    caseKuu3702CharArrayConcatSafeCall()
     println("[string_conversions]")
     case_string_conversions()
     println("[string_decode_to_string_jvm]")
