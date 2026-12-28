@@ -522,9 +522,19 @@ extension CoroutineLoweringPass {
                 continue
             default: break
             }
+            var cachedUses: Set<KIRExprID>? = nil
+            var cachedDefs: Set<KIRExprID>? = nil
             for root in ownedRoots where aliases[root]!.isDisjoint(with: liveOut[position] ?? []) {
-                if !usedExprIDs(in: instruction).isDisjoint(with: aliases[root]!) || definedExprIDs(in: instruction).contains(root) {
+                let uses = cachedUses ?? usedExprIDs(in: instruction)
+                cachedUses = uses
+                if !uses.isDisjoint(with: aliases[root]!) {
                     cleanUp(root)
+                } else {
+                    let defs = cachedDefs ?? definedExprIDs(in: instruction)
+                    cachedDefs = defs
+                    if defs.contains(root) {
+                        cleanUp(root)
+                    }
                 }
             }
         }
