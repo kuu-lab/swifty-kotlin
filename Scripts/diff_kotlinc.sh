@@ -902,6 +902,14 @@ run_case() {
     fi
     return $?
   fi
+  # Ordinary cases always execute the Java reference JAR via -cp, even
+  # when the candidate is Native or Wasm. A literal colon splits that
+  # generated path into unrelated classpath entries. Compile-fail cases
+  # never launch either program.
+  if [[ "$file" != */compile_fail/*.kt && "$dir" == *:* ]]; then
+    echo "FAIL $file (ordinary JVM classpath output path contains a colon)"
+    return 1
+  fi
   [[ -z "$KOTLINC_CLASSPATH" ]] || classpath_args=(-classpath "$KOTLINC_CLASSPATH")
 
   local reference_cached=0 oracle_key=""

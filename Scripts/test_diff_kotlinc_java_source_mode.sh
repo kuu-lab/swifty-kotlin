@@ -27,7 +27,7 @@ def classfile(owner,status):
     body=u2(1)+u2(1)+u4(len(code))+code+u2(0)+u2(0)
     method=u2(9)+u2(5)+u2(6)+u2(1)+u2(7)+u4(len(body))+body
     return hdr+header+method+u2(0)
-for name,owner,status in (("zero","Probe",0),("source-name","External/java",7),
+for name,owner,status in (("zero","Probe",0),("one","Probe",1),("source-name","External/java",7),
                           ("uppercase","External/JAVA",7)):
     with zipfile.ZipFile(root/(name+".jar"),"w") as z:
         z.writestr("META-INF/MANIFEST.MF",f"Manifest-Version: 1.0\nMain-Class: {owner.replace('/','.')}\n\n")
@@ -40,6 +40,7 @@ cat > "$repo/bin/kotlinc" <<'TOOL'
 #!/usr/bin/env bash
 set -euo pipefail
 echo stock >> "$TRACE"
+[[ "$*" != *compile_fail* ]] || exit 1
 while [[ $# -gt 0 ]]; do
     if [[ "$1" == -d ]]; then cp "$REFERENCE_JAR" "$2"; exit 0; fi
     shift
@@ -50,6 +51,7 @@ cat > "$repo/bin/compiler" <<'TOOL'
 #!/usr/bin/env bash
 set -euo pipefail
 echo candidate >> "$TRACE"
+[[ "$*" != *compile_fail* ]] || exit 1
 while [[ $# -gt 0 ]]; do
     if [[ "$1" == -o ]]; then cp "$CANDIDATE_JAR" "$2"; exit 0; fi
     shift
@@ -62,7 +64,7 @@ set -euo pipefail
 if [[ "$*" == *candidate.jar* ]]; then echo candidate-run >> "$TRACE"; else echo reference-run >> "$TRACE"; fi
 if [[ -n "$REAL_JAVA" ]]; then exec "$REAL_JAVA" "$@"; fi
 # Trace-only fallback retains the expected ordinary class statuses.
-case "${*: -1}" in External.java|External.JAVA) exit 7;; *) exit 0;; esac
+case "${*: -1}" in External.java|External.JAVA) exit 7;; *) exit "${MOCK_PROBE_STATUS:-0}";; esac
 TOOL
 chmod +x "$repo/bin/"*
 export KSWIFTC="$repo/bin/compiler" KOTLINC="$repo/bin/kotlinc" JAVA_BIN="$repo/bin/java"
@@ -167,3 +169,68 @@ reject_both uppercase
     ! main_class_selects_source_file Mode.javax
 )
 echo 'PASS ordinary reference/candidate Java source-file collisions rejected before launch'
+
+# The generated JARs both own an ordinary Probe class which exits 1. A
+# literal TMPDIR colon can prepend a different real JAR which exits 0 and
+# make both launches falsely agree. A colon-free symlink to that directory
+# must retain its literal classpath spelling and execute the owned classes.
+probe 0
+colon_tmp="$repo/zero.jar:/actual"
+mkdir -p "$colon_tmp"
+ln -s "$colon_tmp" "$repo/plain-temp"
+for tmp in "$repo" "$repo/plain-temp"; do
+    export TMPDIR="$tmp" MOCK_PROBE_STATUS=1
+    run one one
+    [[ "$rc" == 1 ]] || { cat "$repo/out" "$repo/err"; exit 1; }
+    grep -F 'run kotlinc=1 kswiftc=1 expected=0' "$repo/out"
+    [[ "$(cat "$TRACE")" == $'stock\nreference-run\ncandidate\ncandidate-run' ]]
+done
+export TMPDIR="$repo/plain-temp" MOCK_PROBE_STATUS=1
+export KOTLINC_CLASSPATH="$repo/runtime.jar:$repo/zero.jar"
+run one one
+[[ "$rc" == 1 ]]
+grep -F 'run kotlinc=1 kswiftc=1 expected=0' "$repo/out"
+[[ "$(cat "$TRACE")" == $'stock\nreference-run\ncandidate\ncandidate-run' ]]
+unset KOTLINC_CLASSPATH
+export TMPDIR="$colon_tmp"
+unset MOCK_PROBE_STATUS
+reject_colon() {
+    local file="$1" rc=0
+    : > "$TRACE"
+    bash "$repo/Scripts/diff_kotlinc.sh" "$file" > "$repo/out" 2> "$repo/err" || rc=$?
+    [[ "$rc" == 1 ]] || { cat "$repo/out" "$repo/err"; return 1; }
+    grep -F 'ordinary JVM classpath output path contains a colon' "$repo/out"
+    [[ ! -s "$TRACE" ]]
+}
+reject_colon "$repo/probe.kt"
+# Even a configured oracle cache must not be consulted under an ambiguous
+# generated path. This fixture helper records any invocation.
+cat > "$repo/Scripts/diff_oracle_cache.py" <<'CACHE'
+import os
+with open(os.environ["TRACE"], "a") as trace:
+    trace.write("oracle-cache\n")
+raise SystemExit(1)
+CACHE
+export DIFF_ORACLE_CACHE_DIR="$repo/oracle-cache"
+reject_colon "$repo/probe.kt"
+unset DIFF_ORACLE_CACHE_DIR
+# The Native and WASI candidates do not use a Java classpath, but their
+# ordinary stock reference still does. Neither case compiler should run.
+export DIFF_BACKEND=native DIFF_NATIVE_STDLIB_MODE=source
+reject_colon "$repo/probe.kt"
+mkdir -p "$repo/artifact/inline-kir"
+printf '%s\n' '{"formatVersion":2,"target":"wasm32-unknown-wasi","libraryKind":"stdlib","moduleName":"stdlib","stdlibManifestHash":"test","inlineKIRDir":"inline-kir"}' > "$repo/artifact/manifest.json"
+: > "$repo/artifact/metadata.bin"
+printf '// DIFF_WASM\nfun main() {}\n' > "$repo/wasm.kt"
+unset DIFF_NATIVE_STDLIB_MODE
+export DIFF_BACKEND=wasm DIFF_ENGINE=node NODE_BIN="$repo/bin/java" DIFF_WASM_STDLIB="$repo/artifact"
+reject_colon "$repo/wasm.kt"
+# Compile-fail is Native-only and never launches the generated JAR.
+export DIFF_BACKEND=native DIFF_NATIVE_STDLIB_MODE=source
+mkdir -p "$repo/compile_fail"
+printf 'fun main() { unknown() }\n' > "$repo/compile_fail/reject.kt"
+: > "$TRACE"
+bash "$repo/Scripts/diff_kotlinc.sh" "$repo/compile_fail/reject.kt" > "$repo/out" 2> "$repo/err"
+grep -F 'Summary: total=1 failed=0 passed=1' "$repo/out"
+[[ "$(cat "$TRACE")" == $'stock\ncandidate' ]]
+echo 'PASS ordinary generated classpath colon rejected before case tools/cache on all three backends'
