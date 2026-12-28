@@ -76,69 +76,11 @@ extension ControlFlowTypeChecker {
             let componentIndex = index + 1
             let componentName = interner.intern("component\(componentIndex)")
 
-            let allComponentMembers = driver.helpers.collectMemberFunctionCandidates(
-                named: componentName,
-                receiverType: rhsType,
-                sema: sema,
-                interner: interner
+            let componentType = resolvePositionalComponent(
+                id, index: index, name: componentName, componentIndex: componentIndex,
+                receiverType: rhsType, range: range, ctx: ctx, visibilityCtx: declCtx,
+                isForLoop: false
             )
-            let memberVisibility = componentMemberVisibility(
-                allComponentMembers, receiverType: rhsType, range: range, ctx: declCtx
-            )
-            let candidates = memberVisibility.visible.filter {
-                ctx.cachedSymbol($0)?.flags.contains(.operatorFunction) == true
-            }
-
-            let componentType: TypeID
-            if let candidate = candidates.first,
-               let signature = sema.symbols.functionSignature(for: candidate)
-            {
-                componentType = specializeComponentReturnType(
-                    signature.returnType,
-                    receiverType: rhsType,
-                    signature: signature,
-                    sema: sema
-                )
-                sema.bindings.bindDestructuringComponentCallee(id, index: index, symbol: candidate)
-            } else {
-                let extensionCandidate = selectComponentOperatorExtension(
-                    named: componentName,
-                    receiverType: rhsType,
-                    ctx: ctx,
-                    allowUnscopedFallback: memberVisibility.invisible.isEmpty
-                )
-                if let candidate = extensionCandidate,
-                   let signature = sema.symbols.functionSignature(for: candidate)
-                {
-                    componentType = specializeComponentReturnType(
-                        signature.returnType,
-                        receiverType: rhsType,
-                        signature: signature,
-                        sema: sema
-                    )
-                    sema.bindings.bindDestructuringComponentCallee(id, index: index, symbol: candidate)
-                } else if memberVisibility.visible.contains(where: { driver.helpers.isNonOperatorConventionFunction($0, sema: sema) }) {
-                    ctx.sema.diagnostics.error(
-                        "KSWIFTK-SEMA-0432",
-                        "'operator' modifier is required on 'component\(componentIndex)' in '\(driver.helpers.conventionReceiverDisplayName(rhsType, sema: sema, interner: interner))'.",
-                        range: range
-                    )
-                    componentType = sema.types.errorType
-                } else if let invisible = memberVisibility.invisible.first {
-                    driver.helpers.emitVisibilityError(
-                        for: invisible, name: interner.resolve(componentName), range: range,
-                        diagnostics: sema.diagnostics
-                    )
-                    componentType = sema.types.errorType
-                } else {
-                    ctx.sema.diagnostics.error(
-                        "KSWIFTK-SEMA-0086",
-                        "Type does not have a 'component\(componentIndex)()' operator for destructuring.",
-                        range: range
-                    )
-                    componentType = sema.types.errorType
-                }
-            }
 
             guard let name else {
                 continue
@@ -262,59 +204,11 @@ extension ControlFlowTypeChecker {
             let componentIndex = index + 1
             let componentName = interner.intern("component\(componentIndex)")
 
-            let allComponentMembers = driver.helpers.collectMemberFunctionCandidates(
-                named: componentName,
-                receiverType: elementType,
-                sema: sema,
-                interner: interner
+            let componentType = resolvePositionalComponent(
+                id, index: index, name: componentName, componentIndex: componentIndex,
+                receiverType: elementType, range: range, ctx: ctx, visibilityCtx: ctx,
+                isForLoop: true
             )
-            let memberVisibility = componentMemberVisibility(
-                allComponentMembers, receiverType: elementType, range: range, ctx: ctx
-            )
-            let candidates = memberVisibility.visible.filter {
-                ctx.cachedSymbol($0)?.flags.contains(.operatorFunction) == true
-            }
-            let extensionCandidate = selectComponentOperatorExtension(
-                named: componentName,
-                receiverType: elementType,
-                ctx: ctx,
-                allowUnscopedFallback: memberVisibility.invisible.isEmpty
-            )
-
-            let componentType: TypeID
-            if elementType == sema.types.errorType {
-                componentType = sema.types.errorType
-            } else if let candidate = candidates.first ?? extensionCandidate,
-               let signature = sema.symbols.functionSignature(for: candidate)
-            {
-                componentType = specializeComponentReturnType(
-                    signature.returnType,
-                    receiverType: elementType,
-                    signature: signature,
-                    sema: sema
-                )
-                sema.bindings.bindDestructuringComponentCallee(id, index: index, symbol: candidate)
-            } else if memberVisibility.visible.contains(where: { driver.helpers.isNonOperatorConventionFunction($0, sema: sema) }) {
-                ctx.sema.diagnostics.error(
-                    "KSWIFTK-SEMA-0432",
-                    "'operator' modifier is required on 'component\(componentIndex)' in '\(driver.helpers.conventionReceiverDisplayName(elementType, sema: sema, interner: interner))'.",
-                    range: range
-                )
-                componentType = sema.types.errorType
-            } else if let invisible = memberVisibility.invisible.first {
-                driver.helpers.emitVisibilityError(
-                    for: invisible, name: interner.resolve(componentName), range: range,
-                    diagnostics: sema.diagnostics
-                )
-                componentType = sema.types.errorType
-            } else {
-                ctx.sema.diagnostics.error(
-                    "KSWIFTK-SEMA-0087",
-                    "Iterable element type does not have a 'component\(componentIndex)()' operator for destructuring.",
-                    range: range
-                )
-                componentType = sema.types.errorType
-            }
 
             bindEntry(name, index: index, componentType: componentType, sourceName: "component\(componentIndex)()")
         }
@@ -467,6 +361,81 @@ extension ControlFlowTypeChecker {
         default:
             return false
         }
+    }
+
+    private func resolvePositionalComponent(
+        _ id: ExprID, index: Int, name: InternedString, componentIndex: Int,
+        receiverType: TypeID, range: SourceRange, ctx: TypeInferenceContext,
+        visibilityCtx: TypeInferenceContext, isForLoop: Bool
+    ) -> TypeID {
+        let sema = ctx.sema
+        let interner = ctx.interner
+        let allComponentMembers = driver.helpers.collectMemberFunctionCandidates(
+            named: name, receiverType: receiverType, sema: sema, interner: interner
+        )
+        let memberVisibility = componentMemberVisibility(
+            allComponentMembers, receiverType: receiverType, range: range, ctx: visibilityCtx
+        )
+        let candidates = memberVisibility.visible.filter {
+            ctx.cachedSymbol($0)?.flags.contains(.operatorFunction) == true
+        }
+
+        func resolve(_ candidate: SymbolID?) -> TypeID? {
+            guard let candidate, let signature = sema.symbols.functionSignature(for: candidate) else { return nil }
+            let componentType = specializeComponentReturnType(
+                signature.returnType,
+                receiverType: receiverType,
+                signature: signature,
+                sema: sema
+            )
+            sema.bindings.bindDestructuringComponentCallee(id, index: index, symbol: candidate)
+            return componentType
+        }
+        func extensionCandidate() -> SymbolID? {
+            selectComponentOperatorExtension(
+                named: name, receiverType: receiverType, ctx: ctx,
+                allowUnscopedFallback: memberVisibility.invisible.isEmpty
+            )
+        }
+
+        if isForLoop {
+            // The loop path probes extensions even when a member exists or
+            // the element type is already an error. Preserve that ordering.
+            let extensionSymbol = extensionCandidate()
+            if receiverType == sema.types.errorType { return sema.types.errorType }
+            if let type = resolve(candidates.first ?? extensionSymbol) { return type }
+        } else {
+            // A declaration probes extensions only after the member and its
+            // signature fail to provide a component.
+            if let type = resolve(candidates.first) { return type }
+            if let type = resolve(extensionCandidate()) { return type }
+        }
+
+        if memberVisibility.visible.contains(where: { driver.helpers.isNonOperatorConventionFunction($0, sema: sema) }) {
+            ctx.sema.diagnostics.error(
+                "KSWIFTK-SEMA-0432",
+                "'operator' modifier is required on 'component\(componentIndex)' in '\(driver.helpers.conventionReceiverDisplayName(receiverType, sema: sema, interner: interner))'.",
+                range: range
+            )
+        } else if let invisible = memberVisibility.invisible.first {
+            driver.helpers.emitVisibilityError(
+                for: invisible, name: interner.resolve(name), range: range,
+                diagnostics: sema.diagnostics
+            )
+        } else if isForLoop {
+            ctx.sema.diagnostics.error(
+                "KSWIFTK-SEMA-0087",
+                "Iterable element type does not have a 'component\(componentIndex)()' operator for destructuring.",
+                range: range
+            )
+        } else {
+            ctx.sema.diagnostics.error(
+                "KSWIFTK-SEMA-0086",
+                "Type does not have a 'component\(componentIndex)()' operator for destructuring.",
+                range: range
+            )
+        }
+        return sema.types.errorType
     }
 
     /// Positional components are ordinary member calls on the destructured
