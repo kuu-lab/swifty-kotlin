@@ -503,7 +503,7 @@ extension JVMFunctionBuilder {
         jump(test)
         mark(end)
 
-        guard plan.usesCounter, let count else { return try convert(sum, to: resultType) }
+        guard let count else { return try convert(sum, to: resultType) }
         let result = try value(resultType)
         if plan.emptyAverageIsNaN {
             let empty = try value(.boolean)
@@ -563,7 +563,6 @@ extension JVMFunctionBuilder {
         var pendingSpreads: [Int: JVMValue] = [:]
         var objectArray: JVMValue?
         var result: JVMValue?
-        var didCall = false
 
         func varargArgument(_ index: Int) throws -> CallArgument {
             let argumentIndex = formatIndex + 1 + index
@@ -621,10 +620,9 @@ extension JVMFunctionBuilder {
                     arguments: jdkArguments,
                     resolved: program.expressionType(id)
                 )
-                didCall = true
             }
         }
-        guard didCall else { throw fail("Lean JVM String format plan did not emit a call.", id) }
+        guard let result else { throw fail("Lean JVM String format plan did not emit a call.", id) }
         return JVMIntrinsicResult(value: result)
     }
 }

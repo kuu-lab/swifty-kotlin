@@ -455,8 +455,10 @@ extension JVMFunctionBuilder {
         b.instructions.append(.throwValue(cause))
         b.handlers.append(JVMExceptionHandler(start: start, end: end, handler: handler, type: "java/lang/reflect/InvocationTargetException"))
         var invoke = b.finish(); invoke.owner = generated; invoke.access = 0x11; invoke.parameterCount = arity + 1
-        var declaration = JVMClass(name: generated, superclass: "kotlin/jvm/internal/FunctionReferenceImpl", interfaces: ["kotlin/jvm/functions/Function" + String(arity)], access: 0x1031, functions: [ctor, invoke], properties: [])
-        declaration.emitMetadata = false; program.closureClasses.append(declaration)
+        let declaration = program.rawClass(generated, superclass: "kotlin/jvm/internal/FunctionReferenceImpl",
+                                           interfaces: ["kotlin/jvm/functions/Function" + String(arity)],
+                                           access: 0x1031, functions: [ctor, invoke])
+        program.closureClasses.append(declaration)
         return try constructJDK(generated, parameters: types, arguments: values)
     }
     private func privateFacadeExtensionReference(
