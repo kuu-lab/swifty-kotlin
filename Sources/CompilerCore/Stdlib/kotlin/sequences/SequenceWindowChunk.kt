@@ -456,7 +456,8 @@ public fun <T, R> Sequence<T>.windowed(
                 compute()
                 if (nextState != 0) throw NoSuchElementException()
                 nextState = -2
-                val result = nextResult!!
+                @Suppress("UNCHECKED_CAST")
+                val result = nextResult as R
                 nextResult = null
                 return result
             }
@@ -580,7 +581,8 @@ public fun <T, R> Sequence<T>.zipWithNext(transform: (T, T) -> R): Sequence<R> {
                 compute()
                 if (nextState != 0) throw NoSuchElementException()
                 nextState = -2
-                val result = nextResult!!
+                @Suppress("UNCHECKED_CAST")
+                val result = nextResult as R
                 nextResult = null
                 return result
             }

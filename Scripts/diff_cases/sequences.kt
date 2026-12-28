@@ -1349,6 +1349,53 @@ private fun caseEdgeSequenceZipWithNextTransform() {
     println(single.toList())
 }
 
+private fun caseSequenceNullableTransformReadySlots() {
+    fun consume(source: Sequence<String?>) {
+        val cursor = source.iterator()
+        println(cursor.hasNext())
+        println(cursor.hasNext())
+        println(cursor.next())
+        println(cursor.next())
+        while (cursor.hasNext()) {
+            println(cursor.hasNext())
+            println(cursor.next())
+        }
+        println(cursor.hasNext())
+        try {
+            cursor.next()
+            println("unexpected next")
+        } catch (_: NoSuchElementException) {
+            println("exhausted")
+        }
+    }
+
+    val windows: Sequence<String?> = sequenceOf<Int?>(null, 2, null, 4, 5).windowed(2, 1, true) { window ->
+        if (window[0] == null) null else "window:" + window[0]
+    }
+    consume(windows)
+    consume(windows)
+    val pairs: Sequence<String?> = sequenceOf<Int?>(null, 2, null, 4, 5).zipWithNext { left, right ->
+        if (left == null) null else "pair:$left:$right"
+    }
+    consume(pairs)
+    consume(pairs)
+
+    val emptyWindows: Sequence<String?> = emptySequence<Int>().windowed(2) { null }
+    val emptyPairs: Sequence<String?> = sequenceOf(1).zipWithNext { _, _ -> null }
+    println(emptyWindows.iterator().hasNext())
+    println(emptyPairs.iterator().hasNext())
+    val throwingWindow: Sequence<String?> = sequenceOf(1, 2).windowed(2) { error("window failed") }
+    val throwingPair: Sequence<String?> = sequenceOf(1, 2).zipWithNext { _, _ -> error("pair failed") }
+    for (source in listOf(throwingWindow, throwingPair)) {
+        try {
+            source.iterator().next()
+            println("unexpected transform")
+        } catch (failure: IllegalStateException) {
+            println(failure.message)
+        }
+    }
+}
+
 private fun caseEdgeSequenceOnEachIndexed() {
     var trace = ""
     val result = sequenceOf(10, 20, 30)
@@ -4238,6 +4285,8 @@ fun main() {
     caseEdgeSequenceFlatMapIndexedEdgeCases()
     println("[edge_sequence_zip_with_next_transform]")
     caseEdgeSequenceZipWithNextTransform()
+    println("[sequence_nullable_transform_ready_slots]")
+    caseSequenceNullableTransformReadySlots()
     println("[edge_sequence_on_each_indexed]")
     caseEdgeSequenceOnEachIndexed()
     println("[edge_sequence_on_each]")
