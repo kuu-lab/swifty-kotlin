@@ -292,6 +292,30 @@ fun caseElvisFallbackShortCircuit(): String {
     return "$first|$second|$fallbackCalls"
 }
 
+private fun caseIndexedCompoundReceiverSnapshot() {
+    val original = intArrayOf(10)
+    val replacement = intArrayOf(20)
+    var selected = original
+    selected[0] += if (original[0] == 10) { selected = replacement; 5 } else 0
+    println("rhs=${original[0]}:${replacement[0]}:${selected === replacement}")
+
+    selected = original
+    selected[if (replacement.size == 1) { selected = replacement; 0 } else 0] += 2
+    println("index=${original[0]}:${replacement[0]}:${selected === replacement}")
+
+    selected = original
+    selected[0] += 3
+    println("control=${original[0]}:${replacement[0]}:${selected === original}")
+
+    val firstTrace = mutableListOf<String>()
+    val secondTrace = mutableListOf<String>()
+    val first = LoweredSlots(firstTrace)
+    val second = LoweredSlots(secondTrace)
+    var chosen = first
+    chosen[1] *= if (first !== second) { chosen = second; 2.0 } else 1.0
+    println("custom=${firstTrace.joinToString(",")}|${secondTrace.joinToString(",")}:${chosen === second}")
+}
+
 private fun caseIndexedCompoundMixedFloating() {
     val doubles = doubleArrayOf(2.5)
     val floats = arrayOf(2.5f)
@@ -886,6 +910,8 @@ fun main() {
     println("[elvis_fallback_short_circuit] ${caseElvisFallbackShortCircuit()}")
     println("[indexed_compound_mixed_floating]")
     caseIndexedCompoundMixedFloating()
+    println("[indexed_compound_receiver_snapshot]")
+    caseIndexedCompoundReceiverSnapshot()
     caseIndexedMixedArithmetic()
     println("[MeasureTimeMillisBlockBodyExecutes]")
     caseMeasureTimeMillisBlockBodyExecutes()
