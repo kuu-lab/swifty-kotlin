@@ -430,31 +430,30 @@ extension TypeCheckHelpers {
         return expression.isEmpty ? nil : expression
     }
 
-    private func splitAnnotationArguments(_ raw: String) -> [String] {
-        var arguments: [String] = []
-        var current = ""
-        var parenDepth = 0
-        var bracketDepth = 0
-        var braceDepth = 0
-        var inString = false
-        var stringDelimiter: Character?
-        var previousWasEscape = false
+    private struct AnnotationArgumentScanState {
+        private var parenDepth = 0
+        private var bracketDepth = 0
+        private var braceDepth = 0
+        private var inString = false
+        private var stringDelimiter: Character?
+        private var previousWasEscape = false
 
-        for character in raw {
-            current.append(character)
+        init() {}
+
+        /// Whether the character was entered outside a quoted string and the resulting nesting depth is zero.
+        mutating func consume(_ character: Character) -> Bool {
             if inString {
                 if character == "\\" && !previousWasEscape {
                     previousWasEscape = true
-                    continue
+                    return false
                 }
                 if character == stringDelimiter && !previousWasEscape {
                     inString = false
                     stringDelimiter = nil
                 }
                 previousWasEscape = false
-                continue
+                return false
             }
-
             switch character {
             case "\"", "'":
                 inString = true
@@ -472,15 +471,27 @@ extension TypeCheckHelpers {
                 braceDepth += 1
             case "}":
                 braceDepth = max(0, braceDepth - 1)
-            case "," where parenDepth == 0 && bracketDepth == 0 && braceDepth == 0:
+            default:
+                break
+            }
+            return parenDepth == 0 && bracketDepth == 0 && braceDepth == 0
+        }
+    }
+
+    private func splitAnnotationArguments(_ raw: String) -> [String] {
+        var arguments: [String] = []
+        var current = ""
+        var scanState = AnnotationArgumentScanState()
+
+        for character in raw {
+            current.append(character)
+            if scanState.consume(character), character == "," {
                 current.removeLast()
                 let trimmed = current.trimmingCharacters(in: .whitespacesAndNewlines)
                 if !trimmed.isEmpty {
                     arguments.append(trimmed)
                 }
                 current = ""
-            default:
-                break
             }
         }
 
@@ -492,54 +503,10 @@ extension TypeCheckHelpers {
     }
 
     private func firstTopLevelIndex(of character: Character, in raw: String) -> String.Index? {
-        var parenDepth = 0
-        var bracketDepth = 0
-        var braceDepth = 0
-        var inString = false
-        var stringDelimiter: Character?
-        var previousWasEscape = false
-
+        var scanState = AnnotationArgumentScanState()
         for index in raw.indices {
             let current = raw[index]
-            if inString {
-                if current == "\\" && !previousWasEscape {
-                    previousWasEscape = true
-                    continue
-                }
-                if current == stringDelimiter && !previousWasEscape {
-                    inString = false
-                    stringDelimiter = nil
-                }
-                previousWasEscape = false
-                continue
-            }
-
-            switch current {
-            case "\"", "'":
-                inString = true
-                stringDelimiter = current
-                previousWasEscape = false
-            case "(":
-                parenDepth += 1
-            case ")":
-                parenDepth = max(0, parenDepth - 1)
-            case "[":
-                bracketDepth += 1
-            case "]":
-                bracketDepth = max(0, bracketDepth - 1)
-            case "{":
-                braceDepth += 1
-            case "}":
-                braceDepth = max(0, braceDepth - 1)
-            default:
-                break
-            }
-
-            if current == character,
-               parenDepth == 0,
-               bracketDepth == 0,
-               braceDepth == 0
-            {
+            if scanState.consume(current), current == character {
                 return index
             }
         }

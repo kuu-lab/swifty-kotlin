@@ -82,7 +82,7 @@ struct AnnotationSemanticTests {
             package sample6
                     @Deprecated(
                         message = "Use replacement",
-                        replaceWith = ReplaceWith(expression = "newApi()")
+                        replaceWith = ReplaceWith(expression = "newApi(\\\"a,b=c\\\", [1, 2])")
                     )
                     fun oldApi(): Int = 1
 
@@ -468,8 +468,8 @@ struct AnnotationSemanticTests {
             let diagnostics = sampleDiags.filter { $0.code == "KSWIFTK-SEMA-DEPRECATED" }
 
             #expect(diagnostics.count == 1, "Expected one deprecated diagnostic, got: \(sampleDiags)")
-            #expect(diagnostics[0].message.contains("Replace with: newApi()"), "Expected replaceWith message, got: \(diagnostics[0].message)")
-            #expect(diagnostics[0].codeActions.map(\.title) == ["Replace with 'newApi()'"])
+            #expect(diagnostics[0].message.contains("Replace with: newApi(\"a,b=c\", [1, 2])"), "Expected replaceWith message, got: \(diagnostics[0].message)")
+            #expect(diagnostics[0].codeActions.map(\.title) == ["Replace with 'newApi(\"a,b=c\", [1, 2])'"])
         }
         do {
             let samplePath = ctx.inputPath(7)
