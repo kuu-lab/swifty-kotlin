@@ -1092,6 +1092,8 @@ fun main() {
     caseIntersectionSmartCastMemberDispatch()
     println("[enum_entry_vararg_constructor]")
     caseEnumEntryVarargConstructor()
+    println("[kuu2311_generic_base_getter]")
+    case_kuu2311_generic_base_getter()
 }
 
 private interface GenericProbe {
@@ -1252,4 +1254,53 @@ private fun caseNestedForeachPreservesClassReceiver() {
     println(literal.accept(printer))
     println(printer.showWithLocalPrinter(literal))
     println(printer.show(literal))
+}
+
+fun box() = Class().printSome()
+
+public abstract class AbstractClass<T> {
+    public fun printSome() : T = some
+
+    public abstract val some: T
+}
+
+public class Class: AbstractClass<String>() {
+    public override val some: String
+        get() = "OK"
+}
+
+abstract class MinimalBase<T> {
+    abstract val value: T
+    fun read(): T = value
+}
+
+class MinimalDerived : MinimalBase<String>() {
+    override val value: String get() = "OK"
+}
+
+abstract class GenericBase<T> {
+    abstract val value: T
+}
+
+class GenericDerived : GenericBase<String>() {
+    override val value: String get() = "generic"
+}
+
+abstract class StringBase {
+    abstract val value: String
+    fun read(): String = value
+}
+
+class StringDerived : StringBase() {
+    override val value: String get() = "non-generic"
+}
+
+private fun case_kuu2311_generic_base_getter() {
+    print(box())
+    print("|")
+    print(MinimalDerived().read())
+    print("|")
+    print(GenericDerived().value)
+    print("|")
+    print(StringDerived().read())
 }
