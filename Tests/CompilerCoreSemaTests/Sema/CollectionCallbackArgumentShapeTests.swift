@@ -107,6 +107,26 @@ struct CollectionCallbackArgumentShapeTests {
                 badSetValues.count(1, 2, 3)
                 badSetValues.forEach()
             }
+            fun MutableCollection<Int>.forEach(marker: Int, action: (Int) -> String): String = action(marker)
+            fun MutableCollection<Int>.forEach(action: (String) -> Unit): String { action("text"); return "own" }
+            fun MutableCollection<Int>.forEach(marker: Int): String = marker.toString()
+            fun standardMutableCollection(standardMutableValues: MutableCollection<Int>, action: (Int) -> Unit): Unit =
+                standardMutableValues.forEach(action)
+            fun lexicalMutableEach(lexicalMutableValues: MutableCollection<Int>): String = lexicalMutableValues.forEach(1) { it.toString() }
+            fun lexicalMutableTyped(lexicalMutableValues: MutableCollection<Int>, action: (String) -> Unit): String = lexicalMutableValues.forEach(action)
+            fun lexicalMutableScalar(lexicalMutableValues: MutableCollection<Int>): String = lexicalMutableValues.forEach(7)
+            fun consume(value: Int) { println(value) }
+            fun contextualMutable(contextualMutableValues: MutableCollection<Int>) {
+                contextualMutableValues.forEach { value: Int -> println(value) }
+                contextualMutableValues.forEach(::consume)
+            }
+            fun zeroMutableCount(contextualMutableValues: MutableCollection<Int>): Int = contextualMutableValues.count()
+            fun badMutableCollection(badMutableValues: MutableCollection<Int>, action: (Int, Int) -> Unit) {
+                badMutableValues.forEach(action)
+                badMutableValues.forEach(true)
+                badMutableValues.forEach()
+                badMutableValues.forEach(1, 2, 3)
+            }
             fun bad(badValues: Collection<Int>) {
                 badValues.count(1, 2, 3)
                 badValues.forEach()
@@ -134,6 +154,9 @@ struct CollectionCallbackArgumentShapeTests {
         var setSourceTargets: [String] = []
         var setLexicalTargets: [String] = []
         var setPreservedCalls = 0
+        var mutableSourceTargets: [String] = []
+        var mutableLexicalTargets: [String] = []
+        var mutablePreservedCalls = 0
         for index in ast.arena.exprs.indices {
             let id = ExprID(rawValue: Int32(index))
             guard case let .memberCall(receiver, name, _, arguments, range) = ast.arena.expr(id),
@@ -142,12 +165,38 @@ struct CollectionCallbackArgumentShapeTests {
                   case let .nameRef(receiverName, _) = ast.arena.expr(receiver)
             else { continue }
             switch ctx.interner.resolve(receiverName) {
-            case "badValues", "badSetValues":
+            case "badValues", "badSetValues", "badMutableValues":
                 invalidRanges.append(range)
                 #expect(ctx.errorDiagnostics.contains { error in
                     ["KSWIFTK-SEMA-0002", "KSWIFTK-SEMA-0024", "KSWIFTK-SEMA-0480"].contains(error.code)
                         && error.primaryRange.map { range.contains($0.start.offset) } == true
                 })
+            case "standardMutableValues", "lexicalMutableValues":
+                let binding = try #require(sema.bindings.callBinding(for: id))
+                let symbol = try #require(sema.symbols.symbol(binding.chosenCallee))
+                let target = symbol.fqName.map(ctx.interner.resolve).joined(separator: ".")
+                #expect(binding.parameterMapping == Dictionary(uniqueKeysWithValues: arguments.indices.map { ($0, $0) }))
+                if ctx.interner.resolve(receiverName) == "standardMutableValues" {
+                    mutableSourceTargets.append(target)
+                    #expect(sema.symbols.isSourceBackedSymbol(binding.chosenCallee))
+                    #expect(!sema.symbols.isSyntheticStubSymbol(binding.chosenCallee))
+                    #expect(sema.bindings.exprType(for: id) == sema.types.unitType)
+                } else {
+                    mutableLexicalTargets.append(target)
+                    #expect(sema.bindings.exprType(for: id) == sema.types.stringType)
+                    let signature = try #require(sema.symbols.functionSignature(for: binding.chosenCallee))
+                    let receiverType = try #require(signature.receiverType)
+                    guard case let .classType(classType) = sema.types.kind(of: receiverType) else {
+                        Issue.record("Expected nominal extension receiver")
+                        continue
+                    }
+                    let owner = try #require(sema.symbols.symbol(classType.classSymbol))
+                    #expect(owner.fqName.map(ctx.interner.resolve) == ["kotlin", "collections", "MutableCollection"])
+                }
+            case "contextualMutableValues":
+                let expected = ctx.interner.resolve(name) == "count" ? sema.types.intType : sema.types.unitType
+                #expect(sema.bindings.exprType(for: id) == expected)
+                mutablePreservedCalls += 1
             case "standardSetValues", "lexicalSetValues":
                 let binding = try #require(sema.bindings.callBinding(for: id))
                 let symbol = try #require(sema.symbols.symbol(binding.chosenCallee))
@@ -196,7 +245,10 @@ struct CollectionCallbackArgumentShapeTests {
         #expect(setSourceTargets.sorted() == ["kotlin.collections.count", "kotlin.collections.forEach"])
         #expect(setLexicalTargets.sorted() == ["probe.count", "probe.count", "probe.forEach", "probe.forEach"])
         #expect(setPreservedCalls == 3)
-        #expect(invalidRanges.count == 9)
+        #expect(mutableSourceTargets == ["kotlin.collections.forEach"])
+        #expect(mutableLexicalTargets.sorted() == ["probe.forEach", "probe.forEach", "probe.forEach"])
+        #expect(mutablePreservedCalls == 3)
+        #expect(invalidRanges.count == 13)
         #expect(ctx.errorDiagnostics.allSatisfy { error in
             guard let range = error.primaryRange else { return false }
             return invalidRanges.contains { $0.contains(range.start.offset) }

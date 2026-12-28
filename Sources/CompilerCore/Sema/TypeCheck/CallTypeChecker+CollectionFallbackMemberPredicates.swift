@@ -20,7 +20,8 @@ extension CallTypeChecker {
         let isNominalSequenceForEach = name == names.forEach && hasSingleElement
             && nominalReceiver?.symbol.fqName == names.kotlinSequenceFQName
         let isNominalCollectionForEach = name == names.forEach && hasSingleElement
-            && nominalReceiver?.symbol.fqName == names.kotlinCollectionsCollectionFQName
+            && (nominalReceiver?.symbol.fqName == names.kotlinCollectionsCollectionFQName
+                || nominalReceiver?.symbol.fqName == names.kotlinCollectionsMutableCollectionFQName)
         let isNominalMutableSet = hasSingleElement && nominalReceiver?.symbol.fqName == names.kotlinCollectionsMutableSetFQName
         guard ReceiverClassifier(sema: sema, interner: interner).isConcreteListLikeType(receiverType)
             || isNominalSet || isNominalSequenceForEach || isNominalCollectionForEach || isNominalMutableSet
@@ -31,7 +32,7 @@ extension CallTypeChecker {
         {
             return false
         }
-        // Collection<T> inherits Iterable.forEach, and MutableSet<T> inherits
+        // Collection<T> and MutableCollection<T> inherit Iterable.forEach; MutableSet<T> inherits
         // Set callback declarations. Let actual declarations decide non-contextual
         // callbacks and unusual arities, as for Sequence.
         if isNominalSequenceForEach || isNominalCollectionForEach || isNominalMutableSet {
