@@ -54,6 +54,22 @@ fun caseCaughtExceptionClass(): String = try {
     failure.javaClass.simpleName
 }
 
+// KUU-2915: A normally returning generic Nothing call must throw a catchable exception.
+fun <T> something(): T = Any() as T
+
+fun <T> Any.decodeIn(typeFrom: Any?): T = something()
+
+fun <T> Any?.decodeOut(typeFrom: Any?): T =
+    this?.decodeIn(typeFrom) ?: throw AssertionError()
+
+private fun caseKuu2915NothingValueExceptionCatch() {
+    try {
+        "s".decodeOut<Nothing>(null)
+    } catch (e: Exception) {
+        println(e::class.simpleName)
+    }
+}
+
 private inline fun <R> withReturningTryAndCleanup(block: () -> R, finish: (Throwable?) -> Unit): R {
     var primary: Throwable? = null
     try { return block() }
@@ -886,6 +902,8 @@ fun main() {
     println("[caught_exception_class] ${caseCaughtExceptionClass()}")
     println("[nominal_throwable_catch_identity]")
     caseNominalThrowableCatchIdentity()
+    println("[kuu2915_nothing_value_exception_catch]")
+    caseKuu2915NothingValueExceptionCatch()
     println("[inline_function_try_catch_with_sequential_catch_body_calls_runs_all_statements]")
     caseInlineFunctionTryCatchWithSequentialCatchBodyCallsRunsAllStatements()
     println("[catch_finally_order] ${caseCatchAndFinallyOrder()}")
