@@ -1331,6 +1331,16 @@ private fun runPublicTextUTF16Domain() {
     println(original.contains('\uD800', ignoreCase = true))
     println(" x😀x ".trim())
 
+    println("[wasm_string_split_positive_limit]")
+    println("a,b,c".split(",", limit = 2))
+    println(",a,,b,".split(",", limit = 3))
+    println("a::b::c".split("::", limit = 2))
+    println("β,😀,Z".split(",", limit = 2))
+    println("abc".split(",", limit = 1))
+    println("a,b,c".split(",", limit = 1))
+    println("a,b,c".split(",", limit = 0))
+    println("".split(",", limit = 2))
+
     println("[wasm_utf16_public_chararray]")
     val words = charArrayOf('p', '\u0000', 'β', '\uD83D', '\uDE00', 's')
     println(words.concatToString(1, 5).length)

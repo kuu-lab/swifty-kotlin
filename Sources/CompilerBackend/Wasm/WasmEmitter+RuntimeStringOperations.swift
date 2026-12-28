@@ -2592,6 +2592,25 @@ extension WasmRuntimeHelpers {
         code.end()
         code.openBlock()
         code.openLoop()
+        // The four-word bridge supplies ignoreCase and limit. Only the
+        // existing exact-match, nonempty-delimiter path is handled here.
+        if argumentCount == 4 {
+            code.localGet(2)
+            code.op(WasmOpcode.i64Eqz)
+            code.localGet(3)
+            code.i64Const(0)
+            code.op(WasmOpcode.i64GtS)
+            code.op(WasmOpcode.i32And)
+            code.openIf()
+            emitLoadAt(&code, baseLocal: list, byteOffset: L.listCountOffset)
+            code.localGet(3)
+            code.i64Const(1)
+            code.op(WasmOpcode.i64Sub)
+            code.op(WasmOpcode.i64Eq)
+            // Leave the outer scan block; its final slice appends the suffix.
+            code.brIf(2)
+            code.end()
+        }
         code.localGet(i)
         code.localGet(sl)
         code.localGet(dl)
