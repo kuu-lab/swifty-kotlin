@@ -129,20 +129,18 @@ public class Scanner : AutoCloseable {
 
     public fun hasNextLine(): Boolean {
         ensureOpen()
-        while (position >= source.length && pump()) {
-        }
+        fill()
         return position < source.length
     }
 
     public fun nextLine(): String {
         ensureOpen()
-        while (position >= source.length && pump()) {
-        }
+        fill()
         if (position >= source.length) throw NoSuchElementException()
         var end = position
         while (true) {
             while (end < source.length && source[end] != '\n' && source[end] != '\r') end++
-            if (end < source.length || streamEof || !pump()) break
+            if (end < source.length || !pump()) break
         }
         val line = source.substring(position, end)
         if (end < source.length && source[end] == '\r') end++
@@ -167,8 +165,7 @@ public class Scanner : AutoCloseable {
         fill()
         if (position >= source.length) return null
         var match = delimiter.find(source, position)
-        while (match == null && !streamEof) {
-            if (!pump()) break
+        while (match == null && pump()) {
             match = delimiter.find(source, position)
         }
         val end = if (match == null) source.length else match.range.first
@@ -184,7 +181,7 @@ public class Scanner : AutoCloseable {
                 if (end <= position) return
                 position = end
             }
-            if (streamEof || !pump()) return
+            if (!pump()) return
         }
     }
 
