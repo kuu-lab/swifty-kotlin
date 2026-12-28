@@ -5031,6 +5031,27 @@ private fun caseIterableSearch() {
         }
     }
     println("${indexedList.indexOf(throwingNeedle as Any?)}:$directionTrace")
+    directionTrace.clear()
+    println("${directionalValues.contains(LastIndexNeedle(directionTrace))}:$directionTrace")
+    directionTrace.clear()
+    println("${directionalValues.contains(null)}:$directionTrace")
+    directionTrace.clear()
+    try { println(directionalValues.contains(throwingNeedle)) }
+    catch (e: IllegalStateException) { println("${e.message}:$directionTrace") }
+    directionTrace.clear()
+    val customCollection: Iterable<Any?> = object : AbstractCollection<Any?>() {
+        override val size: Int get() = error("size")
+        override fun iterator(): Iterator<Any?> = error("iterator")
+        override fun contains(element: Any?): Boolean {
+            directionTrace.add("collection")
+            if (element == null) throw IllegalStateException("collection failed")
+            return true
+        }
+    }
+    println("${customCollection.contains(throwingNeedle as Any?)}:$directionTrace")
+    directionTrace.clear()
+    try { println(customCollection.contains(null)) }
+    catch (e: IllegalStateException) { println("${e.message}:$directionTrace") }
 }
 
 private fun escapeIterableFlatDestination(values: Iterable<Int>, destination: MutableList<Int>): Int {
