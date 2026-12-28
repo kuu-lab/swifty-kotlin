@@ -7,6 +7,27 @@ import Testing
 @Suite
 struct FunctionAndLambdaParameterSyntaxTests {
     @Test
+    func lambdaParameterRangesKeepEmptyPolicyAndNestedCommas() {
+        let cases: [(String, [Range<Int>], [Range<Int>])] = [
+            ("", [], []),
+            (",x,,", [0 ..< 0, 1 ..< 2, 3 ..< 3, 4 ..< 4], [1 ..< 2]),
+            ("x: Map<Int, String>, y", [0 ..< 8, 9 ..< 10], [0 ..< 8, 9 ..< 10]),
+            ("(x,y), z", [0 ..< 5, 6 ..< 7], [0 ..< 5, 6 ..< 7]),
+        ]
+        for (source, preserving, dropping) in cases {
+            let lexed = lex(source)
+            let tokens = Array(lexed.tokens.dropLast())
+            #expect(LeanParser.lambdaParameterRanges(
+                in: tokens, preservingEmptyRanges: true, diagnostics: lexed.diagnostics
+            ) == preserving)
+            #expect(LeanParser.lambdaParameterRanges(
+                in: tokens, preservingEmptyRanges: false, diagnostics: lexed.diagnostics
+            ) == dropping)
+            #expect(lexed.diagnostics.diagnostics.isEmpty)
+        }
+    }
+
+    @Test
     func receiverFunctionTypeParameterArrowStaysInLambdaPrefix() throws {
         let source = "fun demo() = { transform: Int.() -> String -> transform }"
         let (ast, context) = try buildASTModule(from: source, includeStdlib: false)
