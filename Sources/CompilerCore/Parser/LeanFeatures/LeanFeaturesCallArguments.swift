@@ -131,12 +131,6 @@ extension LeanParser {
 
     private static let compoundAssignmentPlanEntry = CompoundAssignmentFFIScalar(resolve: resolveFeatureSymbol)
 
-    private static let readCompoundAssignmentToken: ReadToken = { state, offset in
-        let tokens = state.assumingMemoryBound(to: UnsafeBufferPointer<Token>.self).pointee
-        guard tokens.indices.contains(offset) else { return TokenCode.eof.rawValue }
-        return tokenCode(tokens[offset].kind).rawValue
-    }
-
     static func scanCompoundAssignment(
         _ tokens: ArraySlice<Token>,
         diagnostics: DiagnosticEngine?
@@ -147,7 +141,7 @@ extension LeanParser {
         }
         let encoded = tokens.withUnsafeBufferPointer { buffer in
             withUnsafePointer(to: buffer) { state in
-                scan(UnsafeMutableRawPointer(mutating: state), readCompoundAssignmentToken, buffer.count)
+                scan(UnsafeMutableRawPointer(mutating: state), readBalancedDelimiterToken, buffer.count)
             }
         }
         guard encoded != 0 else { return nil }
@@ -612,14 +606,6 @@ extension LeanParser {
         UnsafeMutableRawPointer, ReadToken, Int, Int
     ) -> UInt64
 
-    private static let readConstructorArgumentToken: ReadToken = { state, index in
-        let reader = state.assumingMemoryBound(to: UnsafeBufferPointer<Token>.self).pointee
-        guard index >= 0, index < reader.count else {
-            return TokenCode.eof.rawValue
-        }
-        return tokenCode(reader[index].kind).rawValue
-    }
-
     /// Splits constructor-argument tokens at top-level commas, keeping commas
     /// nested inside groups, angle brackets, and object literal headers.
     /// Returns empty ranges for empty arguments so the caller can diagnose
@@ -638,7 +624,7 @@ extension LeanParser {
                 var offset = 0
                 while offset < buffer.count {
                     let result = endCall(
-                        UnsafeMutableRawPointer(mutating: state), readConstructorArgumentToken,
+                        UnsafeMutableRawPointer(mutating: state), readBalancedDelimiterToken,
                         buffer.count, offset
                     )
                     guard result > 0, let end = Int(exactly: result - 1),

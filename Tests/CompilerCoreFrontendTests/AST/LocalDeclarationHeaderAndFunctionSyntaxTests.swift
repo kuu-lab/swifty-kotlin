@@ -57,6 +57,24 @@ struct LocalNominalHeaderLeanTests {
 #if canImport(Testing)
 @Suite
 struct LocalDeclarationTailLeanTests {
+    @Test
+    func sharedTokenReaderUsesBufferRelativeBounds() {
+        let tokens = lex("prefix val x: Box<Int> = make()").tokens
+        for slice in [tokens.dropFirst(), tokens.prefix(0)] {
+            slice.withUnsafeBufferPointer { buffer in
+                withUnsafePointer(to: buffer) { state in
+                    let raw = UnsafeMutableRawPointer(mutating: state)
+                    for offset in buffer.indices {
+                        #expect(LeanParser.readBalancedDelimiterToken(raw, offset) == LeanParser.tokenCode(buffer[offset].kind).rawValue)
+                    }
+                    for offset in [Int.min, -1, buffer.count, Int.max] {
+                        #expect(LeanParser.readBalancedDelimiterToken(raw, offset) == LeanParser.tokenCode(.eof).rawValue)
+                    }
+                }
+            }
+        }
+    }
+
     @Test(arguments: [false, true])
     func parsesNestedGenericTypeAndInitializer(isDelegated: Bool) throws {
         let separator = isDelegated ? "by" : "="

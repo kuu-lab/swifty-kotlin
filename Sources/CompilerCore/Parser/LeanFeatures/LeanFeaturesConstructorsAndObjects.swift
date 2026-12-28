@@ -184,12 +184,6 @@ extension LeanParser {
         "kswiftk_lean_parser_local_declaration_tail", as: ScanLocalDeclarationTail.self
     )
 
-    private static let readLocalDeclarationTailToken: ReadToken = { state, index in
-        let buffer = state.assumingMemoryBound(to: UnsafeBufferPointer<Token>.self).pointee
-        guard buffer.indices.contains(index) else { return TokenCode.eof.rawValue }
-        return tokenCode(buffer[index].kind).rawValue
-    }
-
     struct LocalDeclarationTail {
         let annotation: (tokens: Range<Int>, diagnosticIndex: Int)?
         let initializerStart: Int?
@@ -211,7 +205,7 @@ extension LeanParser {
             let delegated = tokens.withUnsafeBufferPointer { buffer in
                 withUnsafePointer(to: buffer) { state in
                     scan(
-                        UnsafeMutableRawPointer(mutating: state), readLocalDeclarationTailToken,
+                        UnsafeMutableRawPointer(mutating: state), readBalancedDelimiterToken,
                         buffer.count, indices.baseAddress!
                     )
                 }
