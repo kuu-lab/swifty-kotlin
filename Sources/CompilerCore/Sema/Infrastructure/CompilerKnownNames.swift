@@ -1,165 +1,62 @@
 import Foundation
 
-package enum KnownCompilerAnnotation: CaseIterable {
-    case deprecated
-    case deprecatedSinceKotlin
-    case replaceWith
-    case metadata
-    case requiresOptIn
-    case repeatable
-    case target
-    case experimentalStdlibApi
-    case experimentalVersionOverloading
-    case jvmStatic
-    case jvmName
-    case jvmField
-    case jvmOverloads
-    case throws_
-    case rootThrows
-    case suppress
-    case dslMarker
-    case parameterName
-    case publishedApi
-    case wasExperimental
-    case sinceKotlin
-    case introducedAt
-    case optIn
-    case subclassOptInRequired
-    case consistentCopyVisibility
-    case exposedCopyVisibility
-    case optionalExpectation
-    case builderInference
-    case experimentalTypeInference
-    case overloadResolutionByLambdaReturnType
-    case contextFunctionTypeParams
-    case unsafeVariance
-    case ksSymbolName
-    case nativeThreadLocal
-    case inlineOnly
-    case retention
-    case mustBeDocumented
-    case jvmInline
-    case jvmSynchronized
-    case jvmRecord
-    case jvmSynthetic
-    case jvmRepeatable
-    case lowPriorityInOverloadResolution
-    case implicitIntegerCoercion
-    case onlyInputTypes
-    case nonStableParameterNames
-    case jsExport
-    case inherited
-    case serializationTransient
-    case serializationSerialName
+package enum KnownCompilerAnnotation: String, CaseIterable {
+    case deprecated = "kotlin.Deprecated"
+    case deprecatedSinceKotlin = "kotlin.DeprecatedSinceKotlin"
+    case replaceWith = "kotlin.ReplaceWith"
+    case metadata = "kotlin.Metadata"
+    case requiresOptIn = "kotlin.RequiresOptIn"
+    case repeatable = "kotlin.annotation.Repeatable"
+    case target = "kotlin.annotation.Target"
+    case experimentalStdlibApi = "kotlin.ExperimentalStdlibApi"
+    case experimentalVersionOverloading = "kotlin.ExperimentalVersionOverloading"
+    case jvmStatic = "kotlin.jvm.JvmStatic"
+    case jvmName = "kotlin.jvm.JvmName"
+    case jvmField = "kotlin.jvm.JvmField"
+    case jvmOverloads = "kotlin.jvm.JvmOverloads"
+    case throws_ = "kotlin.jvm.Throws"
+    case rootThrows = "kotlin.Throws"
+    case suppress = "kotlin.Suppress"
+    case dslMarker = "kotlin.DslMarker"
+    case parameterName = "kotlin.ParameterName"
+    case publishedApi = "kotlin.PublishedApi"
+    case wasExperimental = "kotlin.WasExperimental"
+    case sinceKotlin = "kotlin.SinceKotlin"
+    case introducedAt = "kotlin.IntroducedAt"
+    case optIn = "kotlin.OptIn"
+    case subclassOptInRequired = "kotlin.SubclassOptInRequired"
+    case consistentCopyVisibility = "kotlin.ConsistentCopyVisibility"
+    case exposedCopyVisibility = "kotlin.ExposedCopyVisibility"
+    case optionalExpectation = "kotlin.OptionalExpectation"
+    case builderInference = "kotlin.BuilderInference"
+    case experimentalTypeInference = "kotlin.experimental.ExperimentalTypeInference"
+    case overloadResolutionByLambdaReturnType = "kotlin.OverloadResolutionByLambdaReturnType"
+    case contextFunctionTypeParams = "kotlin.ContextFunctionTypeParams"
+    case unsafeVariance = "kotlin.UnsafeVariance"
+    case ksSymbolName = "kotlin.internal.KsSymbolName"
+    case nativeThreadLocal = "kotlin.native.concurrent.ThreadLocal"
+    case inlineOnly = "kotlin.internal.InlineOnly"
+    case retention = "kotlin.annotation.Retention"
+    case mustBeDocumented = "kotlin.annotation.MustBeDocumented"
+    case jvmInline = "kotlin.jvm.JvmInline"
+    case jvmSynchronized = "kotlin.jvm.Synchronized"
+    case jvmRecord = "kotlin.jvm.JvmRecord"
+    case jvmSynthetic = "kotlin.jvm.JvmSynthetic"
+    case jvmRepeatable = "kotlin.jvm.JvmRepeatable"
+    case lowPriorityInOverloadResolution = "kotlin.internal.LowPriorityInOverloadResolution"
+    case implicitIntegerCoercion = "kotlin.internal.ImplicitIntegerCoercion"
+    case onlyInputTypes = "kotlin.internal.OnlyInputTypes"
+    case nonStableParameterNames = "kotlin.internal.NonStableParameterNames"
+    case jsExport = "kotlin.js.JsExport"
+    case inherited = "java.lang.annotation.Inherited"
+    case serializationTransient = "kotlinx.serialization.Transient"
+    case serializationSerialName = "kotlinx.serialization.SerialName"
 
     var simpleName: String {
         String(qualifiedName[qualifiedName.index(after: qualifiedName.lastIndex(of: ".")!)...])
     }
 
-    var qualifiedName: String {
-        switch self {
-        case .deprecated:
-            "kotlin.Deprecated"
-        case .deprecatedSinceKotlin:
-            "kotlin.DeprecatedSinceKotlin"
-        case .replaceWith:
-            "kotlin.ReplaceWith"
-        case .metadata:
-            "kotlin.Metadata"
-        case .requiresOptIn:
-            "kotlin.RequiresOptIn"
-        case .repeatable:
-            "kotlin.annotation.Repeatable"
-        case .target:
-            "kotlin.annotation.Target"
-        case .experimentalStdlibApi:
-            "kotlin.ExperimentalStdlibApi"
-        case .experimentalVersionOverloading:
-            "kotlin.ExperimentalVersionOverloading"
-        case .jvmStatic:
-            "kotlin.jvm.JvmStatic"
-        case .jvmName:
-            "kotlin.jvm.JvmName"
-        case .jvmField:
-            "kotlin.jvm.JvmField"
-        case .jvmOverloads:
-            "kotlin.jvm.JvmOverloads"
-        case .throws_:
-            "kotlin.jvm.Throws"
-        case .rootThrows:
-            "kotlin.Throws"
-        case .suppress:
-            "kotlin.Suppress"
-        case .dslMarker:
-            "kotlin.DslMarker"
-        case .parameterName:
-            "kotlin.ParameterName"
-        case .publishedApi:
-            "kotlin.PublishedApi"
-        case .wasExperimental:
-            "kotlin.WasExperimental"
-        case .sinceKotlin:
-            "kotlin.SinceKotlin"
-        case .introducedAt:
-            "kotlin.IntroducedAt"
-        case .optIn:
-            "kotlin.OptIn"
-        case .subclassOptInRequired:
-            "kotlin.SubclassOptInRequired"
-        case .consistentCopyVisibility:
-            "kotlin.ConsistentCopyVisibility"
-        case .exposedCopyVisibility:
-            "kotlin.ExposedCopyVisibility"
-        case .optionalExpectation:
-            "kotlin.OptionalExpectation"
-        case .builderInference:
-            "kotlin.BuilderInference"
-        case .experimentalTypeInference:
-            "kotlin.experimental.ExperimentalTypeInference"
-        case .overloadResolutionByLambdaReturnType:
-            "kotlin.OverloadResolutionByLambdaReturnType"
-        case .contextFunctionTypeParams:
-            "kotlin.ContextFunctionTypeParams"
-        case .unsafeVariance:
-            "kotlin.UnsafeVariance"
-        case .ksSymbolName:
-            "kotlin.internal.KsSymbolName"
-        case .nativeThreadLocal:
-            "kotlin.native.concurrent.ThreadLocal"
-        case .inlineOnly:
-            "kotlin.internal.InlineOnly"
-        case .retention:
-            "kotlin.annotation.Retention"
-        case .mustBeDocumented:
-            "kotlin.annotation.MustBeDocumented"
-        case .jvmInline:
-            "kotlin.jvm.JvmInline"
-        case .jvmSynchronized:
-            "kotlin.jvm.Synchronized"
-        case .jvmRecord:
-            "kotlin.jvm.JvmRecord"
-        case .jvmSynthetic:
-            "kotlin.jvm.JvmSynthetic"
-        case .jvmRepeatable:
-            "kotlin.jvm.JvmRepeatable"
-        case .lowPriorityInOverloadResolution:
-            "kotlin.internal.LowPriorityInOverloadResolution"
-        case .implicitIntegerCoercion:
-            "kotlin.internal.ImplicitIntegerCoercion"
-        case .onlyInputTypes:
-            "kotlin.internal.OnlyInputTypes"
-        case .nonStableParameterNames:
-            "kotlin.internal.NonStableParameterNames"
-        case .jsExport:
-            "kotlin.js.JsExport"
-        case .inherited:
-            "java.lang.annotation.Inherited"
-        case .serializationTransient:
-            "kotlinx.serialization.Transient"
-        case .serializationSerialName:
-            "kotlinx.serialization.SerialName"
-        }
-    }
+    var qualifiedName: String { rawValue }
 
     /// The unresolved-annotation fallback stays frozen to the names the compiler
     /// already recognised by name; cases added for `annotationFQName` lookups do
