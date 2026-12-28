@@ -24,6 +24,35 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 didReturnNil = true
                 return nil
             }
+            // Collection<T> and MutableCollection<T> inherit the zero-argument Iterable numeric aggregates.
+            // Nonempty calls and known nonnumeric elements need ordinary applicability.
+            if (calleeName == knownNames.sum || calleeName == knownNames.average),
+               isCollectionReceiver, !isListReceiver, !isSetReceiver,
+               !isSequenceReceiver, !isMapReceiver, !isArrayReceiver, !isRangeReceiver,
+               let (receiver, owner) = resolveClassTypeSymbol(receiverType, sema: sema),
+               receiver.args.count == 1,
+               (owner.fqName == knownNames.kotlinCollectionsCollectionFQName
+                   || owner.fqName == knownNames.kotlinCollectionsMutableCollectionFQName),
+               (!args.isEmpty || (
+                   collectionElementType != sema.types.anyType
+                       && collectionElementType != sema.types.nullableAnyType
+                       && !checker.typeContainsErrorType(collectionElementType, sema: sema)
+                       && !checker.typeMentionsTypeParameter(collectionElementType, sema: sema)
+                       && checker.collectionSumResultType(elementType: collectionElementType, sema: sema) == nil
+               )),
+               sema.symbols.lookupAll(fqName: knownNames.kotlinCollectionsPackage + [calleeName]).contains(where: { candidate in
+                   guard sema.symbols.isSourceBackedSymbol(candidate),
+                         !sema.symbols.isSyntheticStubSymbol(candidate),
+                         let signature = sema.symbols.functionSignature(for: candidate),
+                         signature.parameterTypes.isEmpty,
+                         let declaredReceiver = signature.receiverType
+                   else { return false }
+                   return resolveClassTypeSymbol(declaredReceiver, sema: sema)?.symbol.fqName == knownNames.kotlinCollectionsIterableFQName
+               })
+            {
+                didReturnNil = true
+                return nil
+            }
             if args.isEmpty {
                 // A known nonnumeric List element type cannot use the legacy
                 // numeric result assumption. Let actual declarations reject
