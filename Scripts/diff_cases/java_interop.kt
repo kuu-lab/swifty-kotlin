@@ -580,6 +580,24 @@ private fun caseReaderUseLinesContracts() {
     val absent: Reader? = null
     println(absent?.useLines { println("unexpected") })
     println(once.closed)
+    val rewind = java.io.StringReader("abcd")
+    println("${rewind.skip(-1L)}:${rewind.read()}")
+    println(rewind.skip(1L))
+    rewind.mark(0)
+    println("${rewind.skip(Long.MIN_VALUE)}:${rewind.read()}")
+    rewind.reset()
+    println("${rewind.skip(-1L)}:${rewind.read()}")
+    println("${rewind.skip(Long.MAX_VALUE)}:${rewind.skip(-1L)}:${rewind.read()}")
+    val empty = java.io.StringReader("")
+    println("${empty.skip(Long.MIN_VALUE)}:${empty.skip(0L)}:${empty.read()}")
+    val units = java.io.StringReader("A\uD83D\uDE00B")
+    println("${units.skip(3L)}:${units.skip(-1L)}:${units.read()}")
+    rewind.close()
+    try {
+        println(rewind.skip(Long.MIN_VALUE))
+    } catch (e: java.io.IOException) {
+        println(e.javaClass.simpleName)
+    }
 }
 
 fun main() {

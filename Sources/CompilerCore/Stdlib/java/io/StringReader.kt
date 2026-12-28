@@ -45,11 +45,13 @@ public class StringReader(private val source: String) : Reader {
 
     public fun skip(count: Long): Long {
         checkOpen()
-        if (count < 0L) throw IllegalArgumentException()
         val remaining = source.length - nextIndex
-        val skipped = if (count > remaining.toLong()) remaining else count.toInt()
-        nextIndex += skipped
-        return skipped.toLong()
+        if (remaining == 0) return 0L
+        val lower = -nextIndex.toLong()
+        val upper = remaining.toLong()
+        val skipped = if (count < lower) lower else if (count > upper) upper else count
+        nextIndex += skipped.toInt()
+        return skipped
     }
 
     public override fun close(): Unit {
