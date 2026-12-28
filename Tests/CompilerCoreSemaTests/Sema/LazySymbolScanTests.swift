@@ -408,31 +408,40 @@ struct LazySymbolScanTests {
         let a = define("A", kind: .class)
         let b = define("B", kind: .class)
         let c = define("C", kind: .class)
+        let d = define("D", kind: .class)
+        let isolated = define("Isolated", kind: .class)
         // Visit the most-derived override first to exercise deferred snapshots.
         let cFunction = define("C.f", kind: .function, flags: [.overrideMember])
         let bFunction = define("B.f", kind: .function, flags: [.overrideMember])
+        let dFunction = define("D.f", kind: .function, flags: [.overrideMember])
+        let isolatedFunction = define("Isolated.f", kind: .function, flags: [.overrideMember])
         let aFunction = define("A.f", kind: .function, flags: [.synthetic, .importedLibrary])
         let unused = define("unused", kind: .function, flags: [.synthetic, .importedLibrary])
         symbols.setParentSymbol(a, for: aFunction)
         symbols.setParentSymbol(b, for: bFunction)
         symbols.setParentSymbol(c, for: cFunction)
+        symbols.setParentSymbol(d, for: dFunction)
+        symbols.setParentSymbol(isolated, for: isolatedFunction)
         symbols.setDirectSupertypes([a], for: b)
-        symbols.setDirectSupertypes([b], for: c)
-        for function in [bFunction, cFunction] {
+        symbols.setDirectSupertypes([a], for: d)
+        symbols.setDirectSupertypes([b, d], for: c)
+        for function in [bFunction, cFunction, dFunction, isolatedFunction] {
             symbols.setFunctionSignature(FunctionSignature(parameterTypes: [types.intType], returnType: types.intType, valueParameterHasDefaultValues: [false]), for: function)
         }
         var loaded: [SymbolID] = []
-        symbols.setLazyImportedMetadataLoader(alreadyLoaded: [a, b, c, bFunction, cFunction]) { symbol in
+        symbols.setLazyImportedMetadataLoader(alreadyLoaded: [a, b, c, d, isolated, bFunction, cFunction, dFunction, isolatedFunction]) { symbol in
             loaded.append(symbol)
             if symbol == aFunction {
                 symbols.setFunctionSignature(FunctionSignature(parameterTypes: [types.intType], returnType: types.intType, valueParameterHasDefaultValues: [true]), for: symbol)
             }
         }
         DataFlowSemaPhase().inheritDefaultArgumentValuesForOverrides(symbols: symbols, types: types)
-        for function in [bFunction, cFunction] {
+        for function in [bFunction, cFunction, dFunction] {
             #expect(symbols.functionSignatureIfKnown(for: function)?.valueParameterHasDefaultValues == [true])
             #expect(symbols.overrideDefaultsBaseSymbol(for: function) == aFunction)
         }
+        #expect(symbols.overrideDefaultsBaseSymbol(for: isolatedFunction) == nil)
+        #expect(symbols.functionSignatureIfKnown(for: isolatedFunction)?.valueParameterHasDefaultValues == [false])
         #expect(loaded == [aFunction])
         #expect(symbols.functionSignatureIfKnown(for: unused) == nil)
     }
