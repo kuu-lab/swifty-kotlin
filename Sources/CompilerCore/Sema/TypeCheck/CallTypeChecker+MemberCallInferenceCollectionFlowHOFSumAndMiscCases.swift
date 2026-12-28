@@ -1,26 +1,44 @@
 // swiftlint:disable file_length function_body_length cyclomatic_complexity
 
 extension CallTypeChecker.MemberCallCollectionFlowContext {
-    private func requiresDeclaredCollectionSelectorAggregateShape() -> Bool {
+    private func requiresDeclaredCollectionSelectorAggregateShape(locals: LocalBindings) -> Bool {
         let nominalReceiver = resolveClassTypeSymbol(receiverType, sema: sema)
         let isNominalSet = nominalReceiver?.classType.args.count == 1
             && nominalReceiver?.symbol.fqName == knownNames.kotlinCollectionsSetFQName
-        let requiresDeclaredSequenceSumOf: Bool = if calleeName == knownNames.sumOf, isSequenceReceiver,
+        let sequenceHandoff: (required: Bool, namedFunction: SymbolID?) = if calleeName == knownNames.sumOf, isSequenceReceiver,
            nominalReceiver?.classType.args.count == 1,
            nominalReceiver?.symbol.fqName == knownNames.kotlinSequenceFQName
         {
             if args.count != 1 {
-                true
+                (true, nil)
             } else {
                 switch ast.arena.expr(args[0].expr) {
-                case .intLiteral, .boolLiteral: true
-                default: false
+                case .intLiteral, .boolLiteral: (true, nil)
+                case let .nameRef(argumentName, _):
+                    if explicitTypeArgs.isEmpty, ctx.builderInference == nil,
+                       argumentName != knownNames.thisName,
+                       let local = locals[argumentName], local.isInitialized, !local.isMutable,
+                       !locals.delegatedLocalSymbols.contains(local.symbol),
+                       case let .functionType(function) = sema.types.kind(of: local.type),
+                       function.nullability == .nonNull, !function.isSuspend, !function.isCallableReference,
+                       function.receiver == nil, function.contextReceivers.isEmpty, function.throws.isEmpty,
+                       function.params.count != 1
+                    {
+                        (true, local.symbol)
+                    } else {
+                        (false, nil)
+                    }
+                default: (false, nil)
                 }
             }
         } else {
-            false
+            (false, nil)
         }
-        if requiresDeclaredSequenceSumOf,
+        if sequenceHandoff.required,
+           (sequenceHandoff.namedFunction.map { symbolID in
+               guard let symbol = ctx.cachedSymbol(symbolID) else { return false }
+               return symbol.kind == .local || symbol.kind == .valueParameter
+           } ?? true),
            sema.symbols.lookupAll(
                fqName: Array(knownNames.kotlinSequenceFQName.dropLast()) + [calleeName]
            ).contains(where: { candidate in
@@ -188,7 +206,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             }
 
         case knownNames.sumOf:
-            if requiresDeclaredCollectionSelectorAggregateShape() {
+            if requiresDeclaredCollectionSelectorAggregateShape(locals: locals) {
                 didReturnNil = true
                 return nil
             }
