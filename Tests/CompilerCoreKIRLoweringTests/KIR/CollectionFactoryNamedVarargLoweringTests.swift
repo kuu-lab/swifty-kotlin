@@ -46,3 +46,78 @@ struct CollectionFactoryNamedVarargLoweringTests {
         }
     }
 }
+
+@Suite
+struct LegacySetFactoryEmissionTests {
+    @Test(arguments: [false, true])
+    func setFactoriesKeepEmptyAndPackedABI(hasResult: Bool) throws {
+        let fixture = makeKIRDirectLoweringFixture()
+        let arena = fixture.kirArena
+        let module = KIRModule(files: [], arena: arena)
+        let context = KIRContext(
+            diagnostics: DiagnosticEngine(), options: makeCompilationContext(inputs: [], includeStdlib: false).options,
+            interner: fixture.interner, sema: fixture.sema
+        )
+        let pass = CollectionLiteralConstructionLoweringPass(sourceBackedPreservation: SourceBackedCallPreservationPolicy())
+        let lookup = CollectionLiteralLookupTables(interner: fixture.interner)
+        let cases: [(InternedString, InternedString, Bool)] = [
+            (fixture.interner.intern("emptySet"), lookup.kkSetOfName, false),
+            (fixture.interner.intern("setOf"), lookup.kkSetOfName, false),
+            (lookup.setOfNotNullName, lookup.kkSetOfNotNullName, false),
+            (lookup.hashSetOfName, lookup.kkHashSetOfName, true),
+            (lookup.mutableSetOfName, lookup.kkLinkedHashSetOfName, true),
+            (lookup.linkedSetOfName, lookup.kkLinkedHashSetOfName, true),
+        ]
+        for (name, packedCallee, mutable) in cases {
+            let factory = defineSemanticSymbol(in: fixture, kind: .function,
+                fqName: ["kotlin", "collections", fixture.interner.resolve(name)])
+            for vararg in [nil, false, true] as [Bool?] {
+                if let vararg {
+                    fixture.symbols.setFunctionSignature(FunctionSignature(
+                        parameterTypes: [fixture.types.anyType], returnType: fixture.types.anyType,
+                        valueParameterIsVararg: [vararg]), for: factory)
+                }
+                for count in 0...2 {
+                    let arguments = (0..<count).map { _ in arena.appendTemporary(type: nil) }
+                    let result = hasResult ? arena.appendTemporary(type: nil) : nil
+                    var body = KIRLoweringEmitContext()
+                    var state = CollectionLiteralLoweringSupport.CollectionRewriteState()
+                    #expect(pass.rewriteFactoryAndBuilderCall(
+                        symbol: factory, callee: name, arguments: arguments, result: result, thrownResult: nil,
+                        module: module, ctx: context, lookup: lookup, state: &state, loweredBody: &body
+                    ))
+                    let calls = kirCalls(in: body.instructions)
+                    let call = try #require(calls.last)
+                    #expect(call.result == result && !call.canThrow && call.thrownResult == nil)
+                    if let result { #expect(state.contains(.set, result)) }
+                    if count == 0 && !mutable {
+                        #expect(call.callee == lookup.kkEmptySetName && call.arguments.isEmpty)
+                        #expect(body.instructions.count == 1)
+                    } else {
+                        let expected = name == lookup.setOfNotNullName && count == 1 && vararg != true
+                            ? lookup.kkSetOfNotNullSingleName : packedCallee
+                        #expect(call.callee == expected)
+                        try #require(call.arguments.count == 2)
+                        let array = call.arguments[0], countExpr = call.arguments[1]
+                        #expect(body.instructions.first == .constValue(result: countExpr, value: .intLiteral(Int64(count))))
+                        if count == 0 {
+                            #expect(body.instructions.count == 3)
+                            #expect(body.instructions[1] == .constValue(result: array, value: .intLiteral(0)))
+                        } else {
+                            try #require(calls.count == count + 2)
+                            #expect(calls[0].callee == lookup.kkArrayNewName && calls[0].arguments == [countExpr] && calls[0].result == array)
+                            #expect(body.instructions.count == 3 + 2 * count)
+                            for (index, stored) in arguments.enumerated() {
+                                let setter = calls[index + 1]
+                                #expect(setter.callee == lookup.kkArraySetName)
+                                try #require(setter.arguments.count == 3)
+                                #expect(setter.arguments[0] == array && setter.arguments[2] == stored)
+                                #expect(body.instructions[2 + index * 2] == .constValue(result: setter.arguments[1], value: .intLiteral(Int64(index))))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
