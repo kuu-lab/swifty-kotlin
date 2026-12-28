@@ -368,6 +368,13 @@ esac
 TEMP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/kswiftk-diff.XXXXXX")"
 trap 'rm -rf "$TEMP_DIR"' EXIT
 
+# OpenJDK selects source-file mode for an existing case-insensitive .java path once it
+# has reached a non-option class argument. Do not execute that path
+# instead of the class in the selected archive.
+main_class_selects_source_file() {
+  [[ "$1" != -* && "$1" != @* && "$1" == *.[jJ][aA][vV][aA] && -e "$1" ]]
+}
+
 main_class() {
   unzip -p "$1" META-INF/MANIFEST.MF 2>/dev/null | tr -d '\r' | awk '
     /^Main-Class: / { value = substr($0, 13); reading = 1; next }
@@ -921,6 +928,10 @@ run_case() {
       echo "FAIL $file (could not read kotlinc jar manifest)"
       return 1
     fi
+    if main_class_selects_source_file "$ref_main"; then
+      echo "FAIL $file (kotlinc jar Main-Class selects an existing Java source-file path)"
+      return 1
+    fi
     if [[ -z "$ref_main" ]]; then echo "FAIL $file (kotlinc jar has no Main-Class)"; return 1; fi
     # A Java launcher option or @argument-file is not a class invocation.
     if [[ "$ref_main" == -* || "$ref_main" == @* ]]; then
@@ -982,6 +993,10 @@ run_case() {
           echo "FAIL $file (candidate JVM jar lacks one readable Main-Class entry)"
           return 1
         else
+          if main_class_selects_source_file "$candidate_main"; then
+            echo "FAIL $file (candidate JVM jar Main-Class selects an existing Java source-file path)"
+            return 1
+          fi
           if { run_with_timeout "$RUN_TIMEOUT" "$JAVA_BIN" -Xverify:all -cp "$candidate_out:$JVM_STDLIB" "$candidate_main" || candidate_run=$?; } \
             >"$dir/candidate.stdout" 2>"$dir/candidate.err"; then
             :
