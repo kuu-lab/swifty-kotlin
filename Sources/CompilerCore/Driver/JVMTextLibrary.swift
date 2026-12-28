@@ -528,7 +528,21 @@ extension JVMProgramBuilder {
                     return ["ClosedRange", "OpenEndRange"].contains(context.interner.resolve(declaration.name))
                 }, path: path)
             } else if path.hasPrefix("<kswiftk-jvm>/m19-") || path.hasPrefix("<kswiftk-jvm>/m20-") || path.hasPrefix("<kswiftk-jvm>/m21-") {
-                try visit(file.topLevelDecls, path: path)
+                if runtimeFacades[path] == nil {
+                    try visit(file.topLevelDecls, path: path)
+                } else {
+                    // The manifest already registered top-level functions and properties.
+                    // Only visit nominal declarations that still need member bindings.
+                    let nominalDecls = file.topLevelDecls.filter { id in
+                        switch ast.arena.decl(id) {
+                        case .classDecl, .interfaceDecl, .objectDecl: return true
+                        default: return false
+                        }
+                    }
+                    if !nominalDecls.isEmpty {
+                        try visit(nominalDecls, path: path)
+                    }
+                }
             }
             let lazyNominals = catalogDeclarations.filter { id in
                 switch ast.arena.decl(id) {
