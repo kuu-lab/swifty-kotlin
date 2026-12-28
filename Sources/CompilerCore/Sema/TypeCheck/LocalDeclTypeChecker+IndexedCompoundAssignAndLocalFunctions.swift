@@ -801,7 +801,7 @@ extension LocalDeclTypeChecker {
         var functionTypeContext = ctx.copying(scope: localFunctionScope)
         functionTypeContext.inheritedOptInMarkers.formUnion(localFunOptInMarkers)
         for (typeParam, typeParamSymbol) in zip(typeParams, typeParameterSymbols) {
-            let upperBounds = typeParam.upperBounds.compactMap { boundRef in
+            let upperBounds = typeParam.upperBounds.map { boundRef in
                 driver.helpers.resolveTypeRef(
                     boundRef,
                     ast: ast,
@@ -834,7 +834,7 @@ extension LocalDeclTypeChecker {
                 diagnostics: ctx.sema.diagnostics, inferenceContext: functionTypeContext, usageRange: range
             )
         }
-        let contextReceiverTypes = contextReceivers.compactMap { contextReceiver in
+        let contextReceiverTypes = contextReceivers.map { contextReceiver in
             driver.helpers.resolveTypeRef(
                 contextReceiver.type,
                 ast: ast,
@@ -850,7 +850,7 @@ extension LocalDeclTypeChecker {
             (declaration: ContextReceiverDecl, symbol: SymbolID, type: TypeID)
         ] = contextReceivers.enumerated().compactMap { index, declaration
             -> (declaration: ContextReceiverDecl, symbol: SymbolID, type: TypeID)? in
-            guard declaration.isContextParameter, contextReceiverTypes.indices.contains(index) else {
+            guard declaration.isContextParameter else {
                 return nil
             }
             let symbol = sema.symbols.define(
@@ -903,7 +903,7 @@ extension LocalDeclTypeChecker {
                     inferenceContext: functionTypeContext,
                     usageRange: range
                 )
-            } else if let expectedParameterTypes, expectedParameterTypes.indices.contains(index) {
+            } else if let expectedParameterTypes {
                 expectedParameterTypes[index]
             } else {
                 sema.types.anyType
