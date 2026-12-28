@@ -152,6 +152,19 @@ private fun caseArtifactJavaArrayDeque() {
     copied.push(4)
     println("${copied.pop()} ${copied.poll()}")
     println(llvmArtifactHailstone(7).first)
+
+    for (capacity in listOf(Int.MIN_VALUE, -1, 0, 1, 16)) {
+        println("capacity:$capacity")
+        try {
+            val sized = ArrayDeque<Int>(capacity)
+            println("${sized.size} ${sized.pollFirst()} ${sized.pollLast()}")
+            sized.addFirst(2)
+            sized.addLast(3)
+            println("${sized.pollFirst()} ${sized.pollLast()} ${sized.isEmpty()}")
+        } catch (_: IllegalArgumentException) {
+            println("rejected")
+        }
+    }
 }
 
 private fun caseLinkedListEndpointProperties() {
