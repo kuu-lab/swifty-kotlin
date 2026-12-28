@@ -402,6 +402,9 @@ private struct JVMSourceGrammar {
                     if take(.symbol(.lParen)) {
                         try name()
                         if take(.symbol(.colon)) { try type() }
+                        if kind == .symbol(.comma), tokens[min(index + 1, tokens.count - 1)].kind == .symbol(.rParen) {
+                            index += 1
+                        }
                         try require(.symbol(.rParen))
                     } else { continue }
                 } else if take(.softKeyword(.field)) {

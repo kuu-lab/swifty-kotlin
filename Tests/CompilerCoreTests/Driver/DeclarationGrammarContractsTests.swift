@@ -275,6 +275,27 @@ import Testing
     }
 
     @Test(arguments: [
+        ("var x: Int = 0 set(value) { field = value }", true),
+        ("var x: Int = 0 set(value,) { field = value }", true),
+        ("var x: Int = 0 set(value: Int,) { field = value }", true),
+        ("class C { var x: Int = 0 set(out,) { field = out } }", true),
+        ("class C { var x: Int = 0 set(value: Int) { field = value } }", true),
+        ("class C { var x: Int = 0 private set }", true),
+        ("var x: Int = 0 set() { field = 1 }", false),
+        ("var x: Int = 0 set(,) { field = 1 }", false),
+        ("var x: Int = 0 set(,value) { field = value }", false),
+        ("var x: Int = 0 set(value,,) { field = value }", false),
+        ("var x: Int = 0 set(value,other) { field = value }", false),
+        ("var x: Int = 0 set(value:, ) { field = value }", false),
+    ])
+    func validatesSetterParameterTrailingComma(source: String, accepted: Bool) throws {
+        let context = makeContextFromSource(source, emit: .jvmJar, includeStdlib: false)
+        try LexPhase().run(context)
+        try JVMSourceValidationPhase().run(context)
+        #expect(context.diagnostics.hasError == !accepted, "\(context.diagnostics.diagnostics)")
+    }
+
+    @Test(arguments: [
         // Getters cannot declare parameters; only setters take the value.
         "val x get(unused: Int): Int = 1",
         "class A { val x get(unused: Int) { return 1 } }",
