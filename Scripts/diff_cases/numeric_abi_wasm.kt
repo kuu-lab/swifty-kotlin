@@ -935,6 +935,19 @@ private fun caseCollectionHashIntWidth() {
     println(largeSet.hashCode().toLong())
     println(reversedSet.hashCode().toLong())
     println(largeMap.hashCode().toLong())
+
+    println("[wasm_live_list_view_structural_operations]")
+    val root = mutableListOf(1, 7, 8, 9)
+    val view: Any = root.subList(1, 3)
+    val direct: Any = listOf(7, 8)
+    val nested: Any = root.subList(1, 3).subList(1, 2)
+    println(view == direct)
+    println(direct == view)
+    println(view.hashCode())
+    println(nested.hashCode())
+    root[2] = 9
+    println(view == direct)
+    println(view.hashCode())
 }
 
 private fun printDoubleRounding(value: Double) {

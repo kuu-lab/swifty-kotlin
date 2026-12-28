@@ -239,6 +239,10 @@ extension WasmRuntimeHelpers {
         code.i64Const(L.arrayListTypeID)
         code.op(WasmOpcode.i64Eq)
         code.op(WasmOpcode.i32Or)
+        code.localGet(paL)
+        code.i64Const(L.listViewTypeID)
+        code.op(WasmOpcode.i64Eq)
+        code.op(WasmOpcode.i32Or)
         code.localGet(pbL)
         code.i64Const(L.listTypeID)
         code.op(WasmOpcode.i64Eq)
@@ -246,8 +250,14 @@ extension WasmRuntimeHelpers {
         code.i64Const(L.arrayListTypeID)
         code.op(WasmOpcode.i64Eq)
         code.op(WasmOpcode.i32Or)
+        code.localGet(pbL)
+        code.i64Const(L.listViewTypeID)
+        code.op(WasmOpcode.i64Eq)
+        code.op(WasmOpcode.i32Or)
         code.op(WasmOpcode.i32And)
         code.openIf()
+        emitStructuralListViewCheck(&code, ctx: ctx, typeLocal: paL, receiverLocal: 0)
+        emitStructuralListViewCheck(&code, ctx: ctx, typeLocal: pbL, receiverLocal: 1)
         emitLoadAt(&code, baseLocal: 0, byteOffset: L.listCountOffset)
         emitLoadAt(&code, baseLocal: 1, byteOffset: L.listCountOffset)
         code.op(WasmOpcode.i64Ne)
@@ -849,6 +859,10 @@ extension WasmRuntimeHelpers {
         code.i64Const(L.arrayListTypeID)
         code.op(WasmOpcode.i64Eq)
         code.op(WasmOpcode.i32Or)
+        code.localGet(tidL)
+        code.i64Const(L.listViewTypeID)
+        code.op(WasmOpcode.i64Eq)
+        code.op(WasmOpcode.i32Or)
         code.openIf()
         code.localGet(0)
         emitHelperCall(&code, ctx: ctx, "__kk_wasm_collection_hash", 1)
@@ -857,6 +871,28 @@ extension WasmRuntimeHelpers {
         code.localGet(0)
         code.elseBranch()
         code.localGet(0)
+        code.end()
+    }
+
+    // Reuse the ordinary view read check before a structural operation
+    // touches a concrete ListView's stored count or array window.
+    private static func emitStructuralListViewCheck(
+        _ code: inout WasmCode,
+        ctx: WasmModuleContext,
+        typeLocal: Int,
+        receiverLocal: Int
+    ) {
+        code.localGet(typeLocal)
+        code.i64Const(L.listViewTypeID)
+        code.op(WasmOpcode.i64Eq)
+        code.openIf()
+        code.localGet(receiverLocal)
+        emitHelperCall(&code, ctx: ctx, "__kk_wasm_view_check", 1)
+        code.op(WasmOpcode.i32WrapI64)
+        code.openIf()
+        code.i64Const(0)
+        code.op(WasmOpcode.return)
+        code.end()
         code.end()
     }
 
@@ -1062,6 +1098,9 @@ extension WasmRuntimeHelpers {
         }
         func emitHashLoop(_ kind: CollectionKind) {
             code.openIf()
+            if kind == .list {
+                emitStructuralListViewCheck(&code, ctx: ctx, typeLocal: tidL, receiverLocal: 0)
+            }
             switch kind {
             case .list, .set:
                 emitLoadAt(&code, baseLocal: 0, byteOffset: L.listArrayOffset)
@@ -1115,6 +1154,10 @@ extension WasmRuntimeHelpers {
         code.op(WasmOpcode.i64Eq)
         code.localGet(tidL)
         code.i64Const(L.arrayListTypeID)
+        code.op(WasmOpcode.i64Eq)
+        code.op(WasmOpcode.i32Or)
+        code.localGet(tidL)
+        code.i64Const(L.listViewTypeID)
         code.op(WasmOpcode.i64Eq)
         code.op(WasmOpcode.i32Or)
         for fqName in listTypeIDs {
