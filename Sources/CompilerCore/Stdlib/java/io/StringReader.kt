@@ -34,6 +34,7 @@ public class StringReader(private val source: String) : Reader {
     }
 
     public fun mark(readAheadLimit: Int): Unit {
+        if (readAheadLimit < 0) throw IllegalArgumentException("Read-ahead limit < 0")
         checkOpen()
         markIndex = nextIndex
     }
