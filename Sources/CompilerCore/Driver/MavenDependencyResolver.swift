@@ -162,11 +162,25 @@ package final class MavenDependencyResolver {
         return result
     }
 
+    /// Cached metadata may have been created before bounded downloads were
+    /// introduced. Apply the same accepted transport-size ceiling before
+    /// decoding, without changing offline/cache lookup or trust policy.
+    static func readCachedMetadata(
+        _ file: URL, maximumBytes: Int = MavenRepositorySet.maximumDownloadBytes
+    ) throws -> Data {
+        guard let data = try MavenRepositorySet.downloadLocalFile(
+            file.path, address: file.absoluteString, maximumBytes: maximumBytes
+        ) else {
+            throw CocoaError(.fileReadUnknown, userInfo: [NSFilePathErrorKey: file.path])
+        }
+        return data
+    }
+
     /// Gradle Module Metadata 1.x.
     private func moduleDescriptor(_ coordinate: MavenCoordinate, file: URL) throws -> Descriptor {
         let object: Any
         do {
-            object = try JSONSerialization.jsonObject(with: Data(contentsOf: file))
+            object = try JSONSerialization.jsonObject(with: Self.readCachedMetadata(file))
         } catch {
             throw MavenResolutionError.metadata(coordinate.description, detail: "\(error)")
         }
@@ -301,7 +315,7 @@ package final class MavenDependencyResolver {
         let file = try repositories.require(coordinate, suffix: ".pom")
         let root: AndroidXMLElement
         do {
-            root = try AndroidXMLElement.parse(Data(contentsOf: file))
+            root = try AndroidXMLElement.parse(Self.readCachedMetadata(file))
         } catch {
             throw MavenResolutionError.metadata(coordinate.description, detail: "\(error)")
         }
