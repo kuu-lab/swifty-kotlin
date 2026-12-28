@@ -53,14 +53,10 @@ public val Path.isRoot: Boolean
 public val Path.isRelative: Boolean
     get() = !isAbsolute
 
-private fun pathLastIndexOfChar(value: String, char: Char): Int =
-    if (value.isEmpty()) -1 else value.lastIndexOf(char, value.length - 1, false)
-
 public val Path.nameWithoutExtension: String
     get() {
         val pathName = this.name
-        val dotIndex = pathLastIndexOfChar(pathName, '.')
-        return if (dotIndex < 0) pathName else pathName.substring(0, dotIndex)
+        return if (pathName.isEmpty()) pathName else pathName.substringBeforeLast('.')
     }
 
 private fun pathComponents(path: Path): List<String> =
@@ -72,12 +68,8 @@ private fun normalizePathString(path: String): String {
     for (part in path.split("/")) {
         if (part.isEmpty() || part == ".") continue
         if (part == "..") {
-            if (stack.isNotEmpty()) {
-                if (stack.last() != "..") {
-                    stack.removeAt(stack.size - 1)
-                } else if (!absolute) {
-                    stack.add(part)
-                }
+            if (stack.isNotEmpty() && stack.last() != "..") {
+                stack.removeAt(stack.size - 1)
             } else if (!absolute) {
                 stack.add(part)
             }
