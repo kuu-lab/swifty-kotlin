@@ -8,15 +8,29 @@ struct LambdaCaptureEligibilityTests {
         let context = try kirContext(from: """
             fun make(base: Int): Int.(Int) -> Int =
                 { increment -> base + this + increment }
+            fun makePlain(): Int.(Int) -> Int =
+                { increment -> this + increment }
             """, includeStdlib: false)
         let module = try #require(context.kir)
         let make = try findKIRFunction(named: "make", in: module, interner: context.interner)
-        let lambda = try #require(try findKIRLambdaFunctions(in: context).first)
+        let lambdas = try findKIRLambdaFunctions(in: context)
+        let lambda = try #require(lambdas.first { $0.params.count == 3 })
+        let plain = try #require(lambdas.first { $0.params.count == 2 })
         let captureArguments = try #require(module.arena.lambdaCaptureArgsBySymbol[lambda.symbol])
         let base = try #require(make.params.first)
 
         #expect(captureArguments.map { module.arena.expr($0) } == [.symbolRef(base.symbol)])
         #expect(lambda.params.count == 3)
+        #expect((module.arena.lambdaCaptureArgsBySymbol[plain.symbol] ?? []).isEmpty)
+        let sema = try #require(context.sema)
+        for function in [lambda, plain] {
+            let returned = try #require(function.body.compactMap { instruction -> KIRExprID? in
+                if case let .returnValue(value) = instruction { return value }
+                return nil
+            }.last)
+            #expect(module.arena.exprType(returned) == sema.types.intType)
+            #expect(function.body.last == .endBlock)
+        }
     }
 }
 
