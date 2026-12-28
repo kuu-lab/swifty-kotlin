@@ -877,10 +877,7 @@ structure SPChild where
 def spIsWS (b : Nat) : Bool := b == 32 || b == 9 || b == 10 || b == 13
 
 def spTrim (bytes : List Nat) : List Nat :=
-  let rec dropWhileWS : List Nat → List Nat
-    | [] => []
-    | x :: xs => if spIsWS x then dropWhileWS xs else x :: xs
-  dropWhileWS (dropWhileWS bytes.reverse).reverse
+  ((bytes.reverse.dropWhile spIsWS).reverse).dropWhile spIsWS
 
 /-- Remove every occurrence of `value=` (the bytes of "value=").
     Fuel-bounded; the recursion consumes at least one byte per step, so
@@ -905,15 +902,16 @@ def spShape (bytes : List Nat) : Option (List Nat) :=
   else if trimmed.isEmpty then none
   else some trimmed
 
-/-- Only the first annotation argument participates; an empty shaped
-    result keeps the property name, matching the host fallback. -/
+private def spSerialName (args : List (List Nat)) : Option (List Nat) :=
+  args.head?.bind spShape
+
+/-- Only the first annotation argument participates; a failed shape
+    keeps the property name, matching the host fallback. A quoted empty
+    name remains a successful shape. -/
 def spSelectName (nameId : Nat) (args : List (List Nat)) : List Nat ⊕ Nat :=
-  match args.head? with
+  match spSerialName args with
+  | some shaped => .inl shaped
   | none => .inr nameId
-  | some a =>
-    match spShape a with
-    | some shaped => .inl shaped
-    | none => .inr nameId
 
 structure SPSelection where
   nameId : Nat
@@ -923,8 +921,6 @@ structure SPSelection where
 def spScan (children : List SPChild) : List SPSelection :=
   children.filterMap (fun c =>
     if !c.eligible then none
-    else match spSelectName c.nameId c.snArgs with
-      | .inl bytes => some ⟨c.nameId, some bytes⟩
-      | .inr id => some ⟨id, none⟩)
+    else some ⟨c.nameId, spSerialName c.snArgs⟩)
 
 end ParserProofs

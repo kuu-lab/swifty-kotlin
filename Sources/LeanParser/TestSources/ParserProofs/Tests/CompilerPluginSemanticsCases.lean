@@ -242,6 +242,28 @@ example : spScan [⟨false, 1, []⟩, ⟨false, 2, []⟩] = [] := by decide
 example : spScan [⟨true, 5, []⟩, ⟨true, 6, [[34, 97, 34]]⟩, ⟨true, 7, []⟩] =
     [⟨5, none⟩, ⟨6, some [97]⟩, ⟨7, none⟩] := by decide
 
+-- Quoted empty is present; a failed first argument does not fall through.
+example : ParserProofs.spSelectName 7 [[34,34], [34,121,34]] = Sum.inl [] := by decide
+example : ParserProofs.spScan [⟨true, 7, [[34,34], [34,121,34]]⟩,
+    ⟨true, 8, [[32], [34,121,34]]⟩] = [⟨7, some []⟩, ⟨8, none⟩] := by decide
+
+-- ASCII trim is not a Unicode/vertical-tab whitespace expansion.
+#guard ParserProofs.spTrim [32,9,11,160,32,13] == [11,160]
+#guard ParserProofs.spTrim [32,9,10,13] == []
+
+#guard (ParserProofs.Runtime.SerializerProperties.run ⟨#[0]⟩).words == #[0]
+#guard (ParserProofs.Runtime.SerializerProperties.run ⟨#[1,1,7,0]⟩).words == #[1,7,0,0]
+#guard (ParserProofs.Runtime.SerializerProperties.run ⟨#[1,1,7,2,2,34,34,3,34,121,34]⟩).words ==
+  #[1,7,1,0]
+#guard (ParserProofs.Runtime.SerializerProperties.run ⟨#[1,1,7,2,1,32,3,34,121,34]⟩).words ==
+  #[1,7,0,0]
+#guard (ParserProofs.Runtime.SerializerProperties.run ⟨#[1,1,7,1,6,118,97,108,117,101,61]⟩).words ==
+  #[1,7,0,0]
+#guard (ParserProofs.Runtime.SerializerProperties.run ⟨#[3,1,5,0,0,6,1,1,120,1,7,1,3,34,97,34]⟩).words ==
+  #[2,5,0,0,7,1,1,97]
+#guard (ParserProofs.Runtime.SerializerProperties.run ⟨#[1,2,7,1,6,32,9,11,160,10,13]⟩).words ==
+  #[1,7,1,2,11,160]
+
 end ParserProofs.Tests
 end
 
