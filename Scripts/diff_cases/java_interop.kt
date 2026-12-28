@@ -291,6 +291,12 @@ private fun caseJavaClassAssignabilityAndInheritedMethods() {
     println(JavaClassDerived::class.java.isAssignableFrom(JavaClassDerived::class.java))
     println(JavaClassBase::class.java.isAssignableFrom(JavaClassUnrelated::class.java))
     println(Any::class.java.isAssignableFrom(JavaClassDerived::class.java))
+    println(Int::class.java.name)
+    println(Double::class.java.name)
+    println(String::class.java.name)
+    println(IntArray::class.java.name)
+    val output: Any = System.out
+    println(output === System.out)
 
     val methods = JavaClassDerived::class.java.getMethods()
     println(hasJavaClassMethod(methods, "declaredVisible"))

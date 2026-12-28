@@ -27,10 +27,7 @@ extension JVMFunctionBuilder {
         }
         if result == nil, !discarded, !terminated, (try? program.expressionType(id)) == .unit {
             program.functionArities.insert(0)
-            let unit: JVMValueType = .reference("kotlin/Unit", nullable: false)
-            let boxed = try value(unit)
-            instructions.append(.getStatic(JVMField(owner: "kotlin/Unit", name: "INSTANCE", type: unit, access: 0x19), boxed))
-            result = boxed
+            result = try loadUnit()
         }
         let target = program.sema.bindings.samInterfaceType(for: id) ?? (program.sema.bindings.samUnderlyingFunctionType(for: id) != nil ? program.sema.bindings.exprType(for: id) : nil)
         guard !terminated, let result, let target, case .classType = program.sema.types.kind(of: target) else { return result }
