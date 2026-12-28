@@ -708,35 +708,7 @@ public func __kk_op_step(_ rangeRaw: Int, _ stepValue: Int, _ outThrown: UnsafeM
             ))
         }
         let nextStep = range.step < 0 ? (0 &- stepValue) : stepValue
-        let alignedLast: Int
-        if nextStep > 0 {
-            guard range.first <= range.last else {
-                return registerRuntimeObject(RuntimeRangeBox(
-                    first: range.first,
-                    last: range.last,
-                    step: nextStep,
-                    kind: range.kind.progressionKind
-                ))
-            }
-            // Unsigned distance stays exact even when the span exceeds Int64
-            // range (e.g. Int.min..Int.max): a plain subtraction would wrap and
-            // misalign `last` away from the boundary.
-            let distance = UInt(bitPattern: range.last &- range.first)
-            let remainder = Int(bitPattern: distance % UInt(nextStep))
-            alignedLast = range.last &- remainder
-        } else {
-            guard range.first >= range.last else {
-                return registerRuntimeObject(RuntimeRangeBox(
-                    first: range.first,
-                    last: range.last,
-                    step: nextStep,
-                    kind: range.kind.progressionKind
-                ))
-            }
-            let distance = UInt(bitPattern: range.first &- range.last)
-            let remainder = Int(bitPattern: distance % UInt(bitPattern: 0 &- nextStep))
-            alignedLast = range.last &+ remainder
-        }
+        let alignedLast = runtimeSignedProgressionLast(start: range.first, end: range.last, step: nextStep)
         return registerRuntimeObject(RuntimeRangeBox(
             first: range.first,
             last: alignedLast,
@@ -1491,6 +1463,8 @@ public func __kk_char_range_random(_ rangeRaw: Int, _ outThrown: UnsafeMutablePo
 func runtimeSignedProgressionLast(start: Int, end: Int, step: Int) -> Int {
     if step > 0 {
         guard start <= end else { return end }
+        // Unsigned distance stays exact even when the span exceeds Int.max
+        // (e.g. Int.min..Int.max); signed subtraction would misalign last.
         let distance = UInt(bitPattern: end &- start)
         let remainder = Int(bitPattern: distance % UInt(step))
         return end &- remainder
