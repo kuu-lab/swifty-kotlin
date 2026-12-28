@@ -86,6 +86,24 @@ private fun caseMigratedUuidPutUuidRoundTripPreservesValue() {
     println(readback.toString())
 }
 
+@OptIn(kotlin.uuid.ExperimentalUuidApi::class, ExperimentalUnsignedTypes::class)
+private fun caseUuidByteArraySizeDiagnostics() {
+    for (size in listOf(0, 1, 15, 16, 17, 31, 32, 33, 65)) {
+        val bytes = ByteArray(size) { (it * 37 + 128).toByte() }
+        val unsigned = bytes.asUByteArray()
+        try {
+            println(Uuid.fromByteArray(bytes))
+        } catch (e: IllegalArgumentException) {
+            println(e.message)
+        }
+        try {
+            println(Uuid.fromUByteArray(unsigned))
+        } catch (e: IllegalArgumentException) {
+            println(e.message)
+        }
+    }
+}
+
 @OptIn(kotlin.uuid.ExperimentalUuidApi::class)
 private fun caseMigratedUuidPutUuidOverwritesBuffer() {
     val uuid = Uuid.fromLongs(0x0102030405060708L, 0x090a0b0c0d0e0f10L)
@@ -735,6 +753,8 @@ fun main() {
     caseMigratedUuidAtReadsNilUuidFromByteBuffer()
     println("[migrated_uuid_put_uuid_round_trip_preserves_value]")
     caseMigratedUuidPutUuidRoundTripPreservesValue()
+    println("[uuid_byte_array_size_diagnostics]")
+    caseUuidByteArraySizeDiagnostics()
     println("[migrated_uuid_put_uuid_overwrites_buffer]")
     caseMigratedUuidPutUuidOverwritesBuffer()
     println("[JavaAtomicIntegerDirectConstruction]")

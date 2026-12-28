@@ -134,7 +134,7 @@ public class Uuid private constructor(
 
         public fun fromByteArray(byteArray: ByteArray): Uuid {
             if (byteArray.size != SIZE_BYTES) {
-                throw IllegalArgumentException("byteArray.size must be 16, was ${byteArray.size}")
+                throw invalidUuidByteArraySize(byteArray)
             }
             var msb = 0L
             var lsb = 0L
@@ -153,9 +153,25 @@ public class Uuid private constructor(
         @ExperimentalUnsignedTypes
         public fun fromUByteArray(ubyteArray: UByteArray): Uuid {
             if (ubyteArray.size != SIZE_BYTES) {
-                throw IllegalArgumentException("ubyteArray.size must be 16, was ${ubyteArray.size}")
+                throw invalidUuidByteArraySize(ubyteArray.asByteArray())
             }
             return fromByteArray(ubyteArray.asByteArray())
+        }
+
+        private fun invalidUuidByteArraySize(bytes: ByteArray): IllegalArgumentException {
+            // Match ByteArray.joinToString(limit = 32) without traversing the
+            // entire array; the bundled primitive overload has no limit.
+            val preview = StringBuilder()
+            preview.append('[')
+            var i = 0
+            while (i < bytes.size && i < 32) {
+                if (i > 0) preview.append(", ")
+                preview.append(bytes[i].toString())
+                i += 1
+            }
+            if (bytes.size > 32) preview.append(", ...")
+            preview.append(']')
+            return IllegalArgumentException("Expected exactly $SIZE_BYTES bytes, but was $preview of size ${bytes.size}")
         }
 
         @SinceKotlin("2.3")
