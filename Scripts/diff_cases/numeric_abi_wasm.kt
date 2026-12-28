@@ -184,6 +184,26 @@ private fun caseNullableScalarLiteralEquality() {
     println((optionalBox(null) == null).toString())
     println((optionalString("text") != null).toString())
     println((optionalString(null) == null).toString())
+
+    println("[wasm_nullable_int_radix]")
+    println("10".toIntOrNull(2) == 2)
+    println("FF".toIntOrNull(16) == 255)
+    println("z".toIntOrNull(36) == 35)
+    println("Ａｆ".toIntOrNull(16) == 175)
+    println("١٢".toIntOrNull(8) == 10)
+    println("0".toIntOrNull(2) == 0)
+    println("-80000000".toIntOrNull(16) == Int.MIN_VALUE)
+    println("7fffffff".toIntOrNull(16) == Int.MAX_VALUE)
+    println("80000000".toIntOrNull(16) == null)
+    println("-80000001".toIntOrNull(16) == null)
+    println("2".toIntOrNull(2) == null)
+    println("+".toIntOrNull(16) == null)
+    println("𝟙".toIntOrNull(16) == null)
+    println("١٢".toIntOrNull() == 12)
+    for (radix in intArrayOf(-1, 1, 37)) {
+        try { println("".toIntOrNull(radix)) }
+        catch (e: IllegalArgumentException) { println(e.message) }
+    }
 }
 
 private fun caseNullableScalarZeroABI() {

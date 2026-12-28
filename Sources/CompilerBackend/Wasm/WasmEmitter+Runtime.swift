@@ -3572,6 +3572,8 @@ enum WasmRuntimeHelpers {
             extraLocals = 6
             if argumentCount == 1 {
                 emitStringParseIntOrNull32Body(&code, ctx: ctx)
+            } else if argumentCount == 2, name == "__kk_wasm_string_to_int_or_null" {
+                emitStringParseIntOrNull32Body(&code, ctx: ctx, argumentCount: argumentCount)
             } else {
                 guard name != "__kk_string_toIntOrNull" else {
                     failureReason = .invalidArity
