@@ -6608,6 +6608,29 @@ private fun casePrimitiveArrayFindInlineReturns() {
     println(nativePrimitiveArrayFindExit(intArrayOf(-4, 0)))
     println(nativePrimitiveArrayFindLastExit(ulongArrayOf(1uL, ULong.MAX_VALUE, 0uL)))
     println(nativePrimitiveArrayFindLastExit(ulongArrayOf(0uL)))
+
+    fun escapeObjectArray(values: Array<String?>, mode: Int, seen: MutableList<String?>): String {
+        when (mode) {
+            0 -> values.find { seen.add(it); if (it == "stop") return "exit"; false }
+            1 -> values.findLast { seen.add(it); if (it == "stop") return "exit"; false }
+            2 -> values.first { seen.add(it); if (it == "stop") return "exit"; false }
+            3 -> values.firstOrNull { seen.add(it); if (it == "stop") return "exit"; false }
+            4 -> values.last { seen.add(it); if (it == "stop") return "exit"; false }
+            else -> values.lastOrNull { seen.add(it); if (it == "stop") return "exit"; false }
+        }
+        return "miss"
+    }
+    for (mode in 0..5) {
+        for (items in listOf(emptyArray<String?>(), arrayOf<String?>(null, "other"), arrayOf<String?>("left", "stop", "right"))) {
+            val seen = mutableListOf<String?>()
+            try {
+                println(escapeObjectArray(items, mode, seen))
+            } catch (e: NoSuchElementException) {
+                println(e.message)
+            }
+            println(seen)
+        }
+    }
 }
 
 @OptIn(ExperimentalUnsignedTypes::class)
