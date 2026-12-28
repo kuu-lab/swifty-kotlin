@@ -3397,6 +3397,72 @@ private fun caseSequenceTakeLastRuntime() {
     }
 }
 
+private fun caseNonOverlappingWindowCursor() {
+    for (size in listOf(1, 2, 3)) {
+        for (step in listOf(size, size + 1, size + 3)) {
+            for (partial in listOf(false, true)) {
+                for (mode in listOf("normal", "empty", "alternate", "acquire", "initial-probe", "gap-probe", "gap-pull")) {
+                    val trace = mutableListOf<String>()
+                    val source = object : Sequence<Int?> {
+                        override fun iterator(): Iterator<Int?> {
+                            trace.add("source")
+                            if (mode == "acquire") throw IllegalStateException("acquire")
+                            return object : Iterator<Int?> {
+                                var position = 0
+                                var probes = 0
+                                override fun hasNext(): Boolean {
+                                    probes++
+                                    trace.add("has:" + position + ":" + probes)
+                                    if (mode == "initial-probe" && probes == 1 ||
+                                        mode == "gap-probe" && probes == size + 2) {
+                                        throw IllegalStateException("probe")
+                                    }
+                                    if (mode == "empty") return false
+                                    if (mode == "alternate") return position < 5 && probes % 2 != 0
+                                    return position < 5
+                                }
+
+                                override fun next(): Int? {
+                                    val current = position++
+                                    trace.add("next:" + current)
+                                    if (mode == "gap-pull" && current == size) throw IllegalStateException("pull")
+                                    if (current >= 5) throw NoSuchElementException()
+                                    return if (current % 2 == 0) null else current
+                                }
+                            }
+                        }
+                    }
+                    val selected = source.windowed(size, step, partial)
+                    trace.add("selected")
+                    try {
+                        val cursor = selected.iterator()
+                        trace.add("created")
+                        val retained = mutableListOf<List<Int?>>()
+                        for (op in "hhnhnnhhhnhnnh") {
+                            try {
+                                if (op == 'h') trace.add("has-result:" + cursor.hasNext())
+                                else {
+                                    val window = cursor.next()
+                                    retained.add(window)
+                                    trace.add("next-result:" + window)
+                                }
+                            } catch (e: IllegalStateException) {
+                                trace.add("failure:" + e.message)
+                            } catch (e: NoSuchElementException) {
+                                trace.add("end")
+                            }
+                        }
+                        trace.add("retained:" + retained)
+                    } catch (e: IllegalStateException) {
+                        trace.add("creation:" + e.message)
+                    }
+                    println(trace.joinToString())
+                }
+            }
+        }
+    }
+}
+
 private fun caseSequenceTakeLastWhileRuntime() {
     println(sequenceOf(1, 3, 4, 2, 5, 6).toList().takeLastWhile { value -> value > 2 })
     println(sequenceOf(1, 2, 3).toList().takeLastWhile { value -> value > 10 })
@@ -4062,6 +4128,8 @@ fun main() {
     caseSequenceTakeLastRuntime()
     println("[SequenceTakeLastWhileRuntime]")
     caseSequenceTakeLastWhileRuntime()
+    println("[windowed_nonoverlap_cursor]")
+    caseNonOverlappingWindowCursor()
     println("[chunked_plain_observed_cursor]")
     caseChunkedPlainObservedCursor()
     println("[SequenceWindowedTransformCapture]")
