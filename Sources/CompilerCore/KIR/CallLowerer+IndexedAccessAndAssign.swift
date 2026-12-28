@@ -336,6 +336,23 @@ extension CallLowerer {
         exprIDs.contains { expressionMayMutateState($0, ast: ast) }
     }
 
+    /// Lowers a single indexed operand before evaluating the route's freeze policy.
+    func lowerIndexedOperand(
+        _ operand: ExprID, ast: ASTModule, sema: SemaModule,
+        arena: KIRArena, interner: StringInterner,
+        propertyConstantInitializers: [SymbolID: KIRExprKind],
+        instructions: inout [KIRInstruction], shouldFreeze: () -> Bool
+    ) -> KIRExprID {
+        let raw = driver.lowerExpr(
+            operand, ast: ast, sema: sema, arena: arena, interner: interner,
+            propertyConstantInitializers: propertyConstantInitializers,
+            instructions: &instructions
+        )
+        return shouldFreeze()
+            ? freezeEvaluationOrderOperand(raw, arena: arena, instructions: &instructions)
+            : raw
+    }
+
     func lowerIndexedOperands(
         _ indices: [ExprID],
         trailingValueExpr: ExprID?,
@@ -348,28 +365,20 @@ extension CallLowerer {
     ) -> [KIRExprID] {
         var loweredIndices: [KIRExprID] = []
         for (position, indexExpr) in indices.enumerated() {
-            let rawIndexID = driver.lowerExpr(
-                indexExpr,
-                ast: ast,
-                sema: sema,
-                arena: arena,
-                interner: interner,
-                propertyConstantInitializers: propertyConstantInitializers,
-                instructions: &instructions
-            )
-            let shouldFreeze: Bool
-            if let trailingValueExpr {
-                let laterOperands = indices.dropFirst(position + 1) + [trailingValueExpr]
-                shouldFreeze = needsEvaluationOrderFreeze(indexExpr, ast: ast, sema: sema)
-                    && anyExpressionMayMutateState(laterOperands, ast: ast)
-            } else {
+            let indexID = lowerIndexedOperand(
+                indexExpr, ast: ast, sema: sema, arena: arena, interner: interner,
+                propertyConstantInitializers: propertyConstantInitializers, instructions: &instructions
+            ) {
+                if let trailingValueExpr {
+                    let laterOperands = indices.dropFirst(position + 1) + [trailingValueExpr]
+                    return needsEvaluationOrderFreeze(indexExpr, ast: ast, sema: sema)
+                        && anyExpressionMayMutateState(laterOperands, ast: ast)
+                }
                 let laterIndices = indices.dropFirst(position + 1)
-                shouldFreeze = needsEvaluationOrderFreeze(indexExpr, ast: ast, sema: sema)
+                return needsEvaluationOrderFreeze(indexExpr, ast: ast, sema: sema)
                     && anyExpressionMayMutateState(laterIndices, ast: ast)
             }
-            loweredIndices.append(shouldFreeze
-                ? freezeEvaluationOrderOperand(rawIndexID, arena: arena, instructions: &instructions)
-                : rawIndexID)
+            loweredIndices.append(indexID)
         }
         return loweredIndices
     }
@@ -386,19 +395,13 @@ extension CallLowerer {
         propertyConstantInitializers: [SymbolID: KIRExprKind],
         instructions: inout [KIRInstruction]
     ) -> KIRExprID {
-        let rawReceiverID = driver.lowerExpr(
-            receiverExpr,
-            ast: ast,
-            sema: sema,
-            arena: arena,
-            interner: interner,
-            propertyConstantInitializers: propertyConstantInitializers,
-            instructions: &instructions
-        )
-        let receiverID = needsEvaluationOrderFreeze(receiverExpr, ast: ast, sema: sema)
-            && anyExpressionMayMutateState(indices + [valueExpr], ast: ast)
-            ? freezeEvaluationOrderOperand(rawReceiverID, arena: arena, instructions: &instructions)
-            : rawReceiverID
+        let receiverID = lowerIndexedOperand(
+            receiverExpr, ast: ast, sema: sema, arena: arena, interner: interner,
+            propertyConstantInitializers: propertyConstantInitializers, instructions: &instructions
+        ) {
+            needsEvaluationOrderFreeze(receiverExpr, ast: ast, sema: sema)
+                && anyExpressionMayMutateState(indices + [valueExpr], ast: ast)
+        }
         assert(!indices.isEmpty, "indices must not be empty for indexed assign")
         let loweredIndices = lowerIndexedOperands(
             indices, trailingValueExpr: valueExpr, ast: ast, sema: sema, arena: arena, interner: interner,
