@@ -216,33 +216,27 @@ enum LeanPropertyReferenceOwnerKind: UInt64 {
 }
 
 extension LeanParser {
-    private static func appendDescriptionU64(_ bytes: inout [UInt8], _ value: UInt64) {
-        for shift in stride(from: 0, through: 56, by: 8) {
-            bytes.append(UInt8(truncatingIfNeeded: value >> UInt64(shift)))
-        }
-    }
-
     private static func appendDescriptionBool(_ bytes: inout [UInt8], _ value: Bool) {
-        appendDescriptionU64(&bytes, value ? 1 : 0)
+        appendUInt64LE(&bytes, value ? 1 : 0)
     }
 
     private static func appendDescriptionString(_ bytes: inout [UInt8], _ string: String) {
         let stringBytes = [UInt8](string.utf8)
-        appendDescriptionU64(&bytes, UInt64(stringBytes.count))
+        appendUInt64LE(&bytes, UInt64(stringBytes.count))
         bytes.append(contentsOf: stringBytes)
     }
 
     private static func appendDescriptionOptionalString(_ bytes: inout [UInt8], _ string: String?) {
         guard let string else {
-            appendDescriptionU64(&bytes, 0)
+            appendUInt64LE(&bytes, 0)
             return
         }
-        appendDescriptionU64(&bytes, 1)
+        appendUInt64LE(&bytes, 1)
         appendDescriptionString(&bytes, string)
     }
 
     private static func appendDescriptionStringList(_ bytes: inout [UInt8], _ strings: [String]) {
-        appendDescriptionU64(&bytes, UInt64(strings.count))
+        appendUInt64LE(&bytes, UInt64(strings.count))
         for string in strings {
             appendDescriptionString(&bytes, string)
         }
@@ -281,7 +275,7 @@ extension LeanParser {
     ) -> String {
         var bytes: [UInt8] = []
         appendDescriptionString(&bytes, name)
-        appendDescriptionU64(&bytes, targetKind.rawValue)
+        appendUInt64LE(&bytes, targetKind.rawValue)
         appendDescriptionBool(&bytes, targetIsMemberExtension)
         appendDescriptionBool(&bytes, callableType != nil)
         if let callableType {
@@ -316,7 +310,7 @@ extension LeanParser {
         appendDescriptionBool(&bytes, isMutable)
         appendDescriptionString(&bytes, returnTypeName)
         appendDescriptionBool(&bytes, hasPropertySymbol)
-        appendDescriptionU64(&bytes, ownerKind.rawValue)
+        appendUInt64LE(&bytes, ownerKind.rawValue)
         appendDescriptionString(&bytes, ownerQualifiedName)
         appendDescriptionOptionalString(&bytes, extensionReceiverTypeName)
 

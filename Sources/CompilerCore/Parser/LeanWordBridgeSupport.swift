@@ -72,6 +72,12 @@ package enum LeanCLIArguments {
 }
 
 extension LeanParser {
+    static func appendUInt64LE(_ bytes: inout [UInt8], _ value: UInt64) {
+        for shift in stride(from: 0, through: 56, by: 8) {
+            bytes.append(UInt8(truncatingIfNeeded: value >> UInt64(shift)))
+        }
+    }
+
     private typealias TypedWordBatch = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
 
     private static let typedWordBatchEntry = featureSymbol(
