@@ -223,6 +223,18 @@ struct KlibPropertyLinkLeanTests {
         }
         #expect(importDiagnostics.isEmpty, "\(importDiagnostics.map(\.message))")
         let kir = try #require(ctx.kir)
+        let linkedSema = try #require(ctx.sema)
+        for name in ["klibpropertylink.topLevel", "klibpropertylink.Counter.member"] {
+            let property = try #require(ctx.symbol(name))
+            #expect(linkedSema.symbols.backingFieldSymbol(for: property) != nil)
+            #expect(linkedSema.symbols.propertyHasCustomGetter(for: property))
+        }
+        let offset = try #require(ctx.symbol("klibpropertylink.offset"))
+        let preview = try #require(ctx.symbol("klibpropertylink.preview"))
+        #expect(linkedSema.symbols.extensionPropertyGetterAccessor(for: offset) != nil)
+        #expect(linkedSema.symbols.extensionPropertySetterAccessor(for: offset) != nil)
+        #expect(linkedSema.symbols.extensionPropertyGetterAccessor(for: preview) != nil)
+        #expect(linkedSema.symbols.extensionPropertySetterAccessor(for: preview) == nil)
         #expect(!kir.arena.declarations.isEmpty)
         let sema = try #require(ctx.sema)
         let klibGlobals = kir.arena.declarations.compactMap { declaration -> SymbolID? in
