@@ -203,7 +203,7 @@ extension WasmRuntimeHelpers {
     /// Canonicalize a pair created at the join of two otherwise valid WTF-8
     /// buffers. Valid independent surrogate halves are encoded in three bytes
     /// each; a new adjacent pair is encoded as one four-byte scalar.
-    private static func emitCanonicalizeConcatBoundary(
+    static func emitCanonicalizeConcatBoundary(
         _ code: inout WasmCode, ctx: WasmModuleContext,
         buffer: Int, leftBytes: Int, rightBytes: Int, total: Int,
         cursor: Int, high: Int, low: Int, scalar: Int
