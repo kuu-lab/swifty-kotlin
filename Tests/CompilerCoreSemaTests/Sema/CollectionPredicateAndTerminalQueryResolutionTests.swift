@@ -237,7 +237,7 @@ struct CollectionExtremaResolutionTests {
 
     @Test
     func floatingSelectorsResolveWithoutAContextualResultType() throws {
-        _ = try semaContext(
+        let ctx = try semaContext(
             from: """
             fun probe(singles: Iterable<Float>, doubles: Iterable<Double>) {
                 val a = singles.maxOf { it }
@@ -254,6 +254,21 @@ struct CollectionExtremaResolutionTests {
             """,
             includeStdlib: true
         )
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let calls = allExprIDs(in: ast, path: ctx.inputPath(), ctx: ctx) { _, expression in
+            guard case let .memberCall(_, callee, _, _, _) = expression else { return false }
+            return ["maxOf", "minOf", "maxOfOrNull", "minOfOrNull"].contains(ctx.interner.resolve(callee))
+        }
+        #expect(calls.count == 5)
+        for call in calls {
+            let binding = try #require(sema.bindings.callBinding(for: call))
+            let symbol = try #require(sema.symbols.symbol(binding.chosenCallee))
+            #expect(sema.symbols.isSourceBackedSymbol(binding.chosenCallee))
+            #expect(!sema.symbols.isSyntheticStubSymbol(binding.chosenCallee))
+            #expect(Array(symbol.fqName.dropLast()).map(ctx.interner.resolve) == ["kotlin", "collections"])
+            #expect(binding.parameterMapping == [0: 0])
+        }
     }
 
     @Test

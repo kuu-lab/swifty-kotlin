@@ -536,9 +536,7 @@ extension CallTypeChecker {
         if let fallbackCallee = resolveCollectionFallbackCallee(
             memberName: calleeName,
             receiverID: receiverID,
-            argExprs: args.map(\.expr),
-            argLabels: args.map(\.label),
-            argCount: args.count,
+            args: args,
             ctx: ctx,
             sema: sema,
             interner: interner
@@ -879,13 +877,12 @@ extension CallTypeChecker {
     private func resolveCollectionFallbackCallee(
         memberName: InternedString,
         receiverID: ExprID,
-        argExprs: [ExprID] = [],
-        argLabels: [InternedString?] = [],
-        argCount: Int,
+        args: [CallArgument],
         ctx: TypeInferenceContext,
         sema: SemaModule,
         interner: StringInterner
     ) -> SymbolID? {
+        let argCount = args.count
         let knownNames = KnownCompilerNames(interner: interner)
         let receiverType = sema.bindings.exprTypes[receiverID] ?? sema.types.anyType
         let receiverClassifier = ReceiverClassifier(sema: sema, interner: interner)
@@ -932,7 +929,7 @@ extension CallTypeChecker {
             // `joinToString(prefix = "<", postfix = ">")` matched the 2-param
             // `joinToString(separator, prefix)` source overload and bound the
             // `postfix` value to `separator`.
-            let usedLabels = argLabels.compactMap { $0 }
+            let usedLabels = args.compactMap(\.label)
             if !usedLabels.isEmpty {
                 let labelMatches = allCandidates.filter { candidate in
                     guard let signature = sema.symbols.functionSignature(for: candidate) else {
@@ -949,7 +946,7 @@ extension CallTypeChecker {
             }
             if memberName == knownNames.addAll,
                argCount == 1,
-               let firstArgExpr = argExprs.first,
+               let firstArgExpr = args.first?.expr,
                receiverClassifier.isArrayLikeReceiver(receiverID: firstArgExpr),
                let arrayMatch = allCandidates.first(where: { candidate in
                    guard let signature = sema.symbols.functionSignature(for: candidate),
@@ -964,7 +961,7 @@ extension CallTypeChecker {
             }
             if memberName == knownNames.addAll,
                argCount == 1,
-               let firstArgExpr = argExprs.first,
+               let firstArgExpr = args.first?.expr,
                let firstArgType = sema.bindings.exprTypes[firstArgExpr],
                receiverClassifier.isSequenceLikeType(firstArgType),
                let sequenceMatch = allCandidates.first(where: { candidate in
@@ -981,7 +978,7 @@ extension CallTypeChecker {
             }
             if memberName == knownNames.addAll,
                argCount == 1,
-               let firstArgExpr = argExprs.first,
+               let firstArgExpr = args.first?.expr,
                receiverClassifier.isIterableLikeReceiver(receiverID: firstArgExpr),
                !receiverClassifier.isCollectionLikeType(sema.bindings.exprTypes[firstArgExpr] ?? sema.types.anyType),
                let iterableMatch = allCandidates.first(where: { candidate in
@@ -996,7 +993,7 @@ extension CallTypeChecker {
                 return iterableMatch
             }
 
-        let lastArgIsFunctionLike: Bool = if let lastExpr = argExprs.last,
+        let lastArgIsFunctionLike: Bool = if let lastExpr = args.last?.expr,
                                              let lastExprNode = ctx.ast.arena.expr(lastExpr) {
             lastExprNode.isLambdaOrCallableRef
         } else {
@@ -1038,31 +1035,6 @@ extension CallTypeChecker {
                     && sig.valueParameterHasDefaultValues[index]
             }
         }
-        // KUU-3862: the extrema selector family (maxOf/minOf/maxOfOrNull/
-        // minOfOrNull) declares same-arity overloads that differ only in
-        // the selector's return type — `(T) -> Double`, `(T) -> Float`,
-        // and the generic `(T) -> R`. `Iterable.maxOfOrNull` registers the
-        // Double overload first, so `xs.maxOfOrNull { it }` on an
-        // `Iterable<Int>` bound it and the Int selector results were
-        // unboxed as Double bits (`3.0E-323`). Rank the trailing-lambda
-        // candidates by the selector's inferred return type before
-        // falling back to registration order.
-        if (memberName == knownNames.maxOfOrNull
-            || memberName == knownNames.minOfOrNull
-            || memberName == knownNames.maxOf
-            || memberName == knownNames.minOf),
-           argCount == 1,
-           let selectorExpr = argExprs.last,
-           isCollectionFallbackSelectorArgFunctionTyped(selectorExpr, ctx: ctx, sema: sema),
-           let selectorMatch = preferCollectionFallbackSelectorReturnMatch(
-               allCandidates,
-               selectorExpr: selectorExpr,
-               ctx: ctx,
-               sema: sema
-           )
-        {
-            return selectorMatch
-        }
         if lastArgIsFunctionLike,
            let lambdaMatch = allCandidates.first(where: canMatchViaTrailingLambda) {
             return lambdaMatch
@@ -1080,12 +1052,11 @@ extension CallTypeChecker {
         let arityMatched = arityCandidates.filter { candidate in
             sema.symbols.functionSignature(for: candidate)?.parameterTypes.count == argCount
         }
-        let conformingArityMatched: [SymbolID] = if arityMatched.count > 1, !argExprs.isEmpty {
+        let conformingArityMatched: [SymbolID] = if arityMatched.count > 1, !args.isEmpty {
             arityMatched.filter { candidate in
                 collectionFallbackCandidateAcceptsKnownArguments(
                     candidate,
-                    argExprs: argExprs,
-                    argLabels: argLabels,
+                    args: args,
                     sema: sema
                 )
             }
@@ -1193,64 +1164,13 @@ extension CallTypeChecker {
         }
     }
 
-    private func isCollectionFallbackSelectorArgFunctionTyped(
-        _ expr: ExprID,
-        ctx: TypeInferenceContext,
-        sema: SemaModule
-    ) -> Bool {
-        if let node = ctx.ast.arena.expr(expr), node.isLambdaOrCallableRef {
-            return true
-        }
-        guard let argType = sema.bindings.exprTypes[expr] else {
-            return false
-        }
-        if case .functionType = sema.types.kind(of: sema.types.makeNonNullable(argType)) {
-            return true
-        }
-        return false
-    }
-
-    private func preferCollectionFallbackSelectorReturnMatch(
-        _ candidates: [SymbolID],
-        selectorExpr: ExprID,
-        ctx: TypeInferenceContext,
-        sema: SemaModule
-    ) -> SymbolID? {
-        let selectorReturnType = sema.types.makeNonNullable(
-            inferredLambdaReturnType(argExpr: selectorExpr, ast: ctx.ast, sema: sema)
-        )
-        var genericMatch: SymbolID?
-        for candidate in candidates {
-            guard let signature = sema.symbols.functionSignature(for: candidate),
-                  let lastParamType = signature.parameterTypes.last,
-                  case let .functionType(fnType) = sema.types.kind(
-                      of: sema.types.makeNonNullable(lastParamType)
-                  )
-            else {
-                continue
-            }
-            let candidateReturn = sema.types.makeNonNullable(fnType.returnType)
-            if case .typeParam = sema.types.kind(of: candidateReturn) {
-                if genericMatch == nil {
-                    genericMatch = candidate
-                }
-                continue
-            }
-            if candidateReturn == selectorReturnType {
-                return candidate
-            }
-        }
-        return genericMatch
-    }
-
     private func collectionFallbackCandidateAcceptsKnownArguments(
         _ candidate: SymbolID,
-        argExprs: [ExprID],
-        argLabels: [InternedString?],
+        args: [CallArgument],
         sema: SemaModule
     ) -> Bool {
         guard let signature = sema.symbols.functionSignature(for: candidate),
-              signature.parameterTypes.count == argExprs.count
+              signature.parameterTypes.count == args.count
         else {
             return true
         }
@@ -1280,13 +1200,14 @@ extension CallTypeChecker {
                 return false
             }
         }
-        for (index, argExpr) in argExprs.enumerated() {
+        for (index, argument) in args.enumerated() {
+            let argExpr = argument.expr
             guard let argType = sema.bindings.exprTypes[argExpr],
                   !typeContainsErrorType(argType, sema: sema)
             else {
                 continue
             }
-            let paramIndex: Int? = if index < argLabels.count, let label = argLabels[index] {
+            let paramIndex: Int? = if let label = argument.label {
                 signature.valueParameterSymbols.firstIndex { paramSym in
                     sema.symbols.symbol(paramSym)?.name == label
                 }
