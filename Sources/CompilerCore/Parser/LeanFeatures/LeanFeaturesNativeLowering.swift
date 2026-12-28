@@ -90,52 +90,6 @@ package func renderNativeCFunctionSymbolWithLean(
     ))
 }
 
-extension LeanParser {
-    static func nativeNameMangling(
-        moduleName: String,
-        fqComponents: [String],
-        symbolKind: SymbolKind,
-        declKind: MangledDeclKind,
-        signature: String
-    ) -> String? {
-        func appendString(_ string: String, to input: inout [UInt64]) {
-            let bytes = Array(string.utf8)
-            input.append(UInt64(bytes.count))
-            input.append(contentsOf: bytes.map(UInt64.init))
-        }
-
-        var input: [UInt64] = []
-        appendString(moduleName, to: &input)
-        input.append(UInt64(fqComponents.count))
-        var encodedComponentByteCount = 0
-        for component in fqComponents {
-            let bytes = Array(component.utf8)
-            let characterCount = component.count
-            encodedComponentByteCount += String(characterCount).utf8.count + bytes.count
-            input.append(UInt64(characterCount))
-            input.append(UInt64(bytes.count))
-            input.append(contentsOf: bytes.map(UInt64.init))
-        }
-        input.append(UInt64(symbolKind.transportOrdinal))
-        input.append(UInt64(declKind.transportOrdinal))
-        appendString(signature, to: &input)
-
-        let componentSeparators = max(0, fqComponents.count - 1)
-        let outputByteCount = 4 + moduleName.utf8.count + 2
-            + encodedComponentByteCount + componentSeparators
-            + 2 + symbolKind.nativeNameManglingCodeByteCount + 2 + signature.utf8.count
-            + 2 + 8
-        let outputCapacity = outputByteCount + 1
-        guard let result = runScan(
-            NativeNameManglingInput(words: input),
-            capacityBoost: outputCapacity + 4
-        ), result.valid != 0 else { return nil }
-        guard result.bytes.count == outputByteCount else { return nil }
-        let bytes = result.bytes.map { UInt8($0) }
-        return String(decoding: bytes, as: UTF8.self)
-    }
-}
-
 package func mangleNativeNameWithLean(
     moduleName: String,
     fqComponents: [String],
@@ -143,13 +97,41 @@ package func mangleNativeNameWithLean(
     declKind: MangledDeclKind,
     signature: String
 ) -> String? {
-    LeanParser.nativeNameMangling(
-        moduleName: moduleName,
-        fqComponents: fqComponents,
-        symbolKind: symbolKind,
-        declKind: declKind,
-        signature: signature
-    )
+    func appendString(_ string: String, to input: inout [UInt64]) {
+        let bytes = Array(string.utf8)
+        input.append(UInt64(bytes.count))
+        input.append(contentsOf: bytes.map(UInt64.init))
+    }
+
+    var input: [UInt64] = []
+    appendString(moduleName, to: &input)
+    input.append(UInt64(fqComponents.count))
+    var encodedComponentByteCount = 0
+    for component in fqComponents {
+        let bytes = Array(component.utf8)
+        let characterCount = component.count
+        encodedComponentByteCount += String(characterCount).utf8.count + bytes.count
+        input.append(UInt64(characterCount))
+        input.append(UInt64(bytes.count))
+        input.append(contentsOf: bytes.map(UInt64.init))
+    }
+    input.append(UInt64(symbolKind.transportOrdinal))
+    input.append(UInt64(declKind.transportOrdinal))
+    appendString(signature, to: &input)
+
+    let componentSeparators = max(0, fqComponents.count - 1)
+    let outputByteCount = 4 + moduleName.utf8.count + 2
+        + encodedComponentByteCount + componentSeparators
+        + 2 + symbolKind.nativeNameManglingCodeByteCount + 2 + signature.utf8.count
+        + 2 + 8
+    let outputCapacity = outputByteCount + 1
+    guard let result = LeanParser.runScan(
+        NativeNameManglingInput(words: input),
+        capacityBoost: outputCapacity + 4
+    ), result.valid != 0 else { return nil }
+    guard result.bytes.count == outputByteCount else { return nil }
+    let bytes = result.bytes.map { UInt8($0) }
+    return String(decoding: bytes, as: UTF8.self)
 }
 
 extension LeanParser {
