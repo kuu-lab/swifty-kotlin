@@ -74,10 +74,9 @@ def iaPrefixUpdate (st : IAPrefixState) (c : Nat) : IAPrefixState :=
     let top := st.depth.isTop
     let sawColon := st.sawColon || (top && c == 7)
     let invalid := st.invalid || (top && (c == 8 || c == 19))
-    -- The host checks `sawTypeSeparator` after updating it, so the colon
-    -- token itself counts as a type token; replicate exactly.
+    -- The colon is a separator, not a type token.
     let sawTypeToken :=
-      st.sawTypeToken || (top && sawColon && c != 20)
+      st.sawTypeToken || (top && sawColon && c != 7 && c != 20)
     { st with
       depth := st.depth.track c
       sawColon := sawColon
@@ -104,8 +103,8 @@ def iaSkipType : IADepth → List Nat → List Nat
     else iaSkipType (d.track c) rest
 
 /-- Evaluate a get/set candidate at the head position. `rest` is the token
-    list after the keyword; `pfx` is the bare-setter state as updated
-    through the keyword itself; `sibling` is bodyIsSiblingBlock. -/
+    list after the keyword; `pfx` is the bare-setter state before the
+    candidate keyword; `sibling` is bodyIsSiblingBlock. -/
 def iaIsAccessor (c : Nat) (rest : List Nat) (pfx : IAPrefixState) (sibling : Bool) : Bool :=
   -- Bare default setter: `set` at end or `set` with exactly one trailing `;`.
   (c == 2 && (rest.isEmpty || rest == [11]) && pfx.hasValVar && pfx.sawColon &&
@@ -132,7 +131,7 @@ def iaScanAux : List Nat → Nat → IAPrefixState → Bool → Nat → Nat
   | [], _, _, _, _ => 0
   | c :: rest, idx, pfx, sibling, prev =>
     let pfx' := iaPrefixUpdate pfx c
-    if (c == 1 || c == 2) && !(prev == 3 || prev == 4) && iaIsAccessor c rest pfx' sibling then
+    if (c == 1 || c == 2) && !(prev == 3 || prev == 4) && iaIsAccessor c rest pfx sibling then
       idx
     else
       iaScanAux rest (idx + 1) pfx' sibling c

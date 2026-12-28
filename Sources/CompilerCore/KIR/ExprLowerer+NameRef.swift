@@ -585,28 +585,15 @@ extension ExprLowerer {
             {
                 let getterSymbol = sema.symbols.extensionPropertyGetterAccessor(for: symbol)
                     ?? SyntheticSymbolScheme.propertyGetterAccessorSymbol(for: symbol)
-                let virtualAccessorArguments = driver.callLowerer.propertyAccessorArguments(
-                    for: getterSymbol,
-                    arguments: [resolvePropertyOwnerReceiver(
-                        receiverExprID,
-                        ownerOf: symbol,
-                        sema: sema,
-                        arena: arena,
-                        interner: interner,
-                        instructions: &instructions
-                    )],
-                    callExprID: exprID,
+                let accessorReceiver = resolvePropertyOwnerReceiver(
+                    receiverExprID, ownerOf: symbol, sema: sema, arena: arena,
+                    interner: interner, instructions: &instructions
+                )
+                driver.callLowerer.appendVirtualPropertyGetterCall(
+                    getterSymbol: getterSymbol, getterSlot: getterSlot, receiver: accessorReceiver,
+                    callExprID: exprID, result: result,
                     sema: sema, arena: arena, interner: interner, instructions: &instructions
                 )
-                instructions.append(.virtualCall(
-                    symbol: getterSymbol,
-                    callee: interner.intern("get"),
-                    receiver: virtualAccessorArguments[0],
-                    arguments: Array(virtualAccessorArguments.dropFirst()),
-                    result: result,
-                    canThrow: false,
-                    dispatch: .vtable(slot: getterSlot)
-                ))
                 return result
             }
 
@@ -1020,36 +1007,21 @@ extension ExprLowerer {
                     let getterSymbol = sema.symbols.extensionPropertyGetterAccessor(for: symbol)
                         ?? SyntheticSymbolScheme.propertyGetterAccessorSymbol(for: symbol)
                     let result = arena.appendTemporary(type: resultType)
-                    let virtualAccessorArguments = driver.callLowerer.propertyAccessorArguments(
-                        for: getterSymbol, arguments: [receiverExprID], callExprID: exprID,
+                    driver.callLowerer.appendVirtualPropertyGetterCall(
+                        getterSymbol: getterSymbol, getterSlot: getterSlot, receiver: receiverExprID,
+                        callExprID: exprID, result: result,
                         sema: sema, arena: arena, interner: interner, instructions: &instructions
                     )
-                    instructions.append(.virtualCall(
-                        symbol: getterSymbol,
-                        callee: interner.intern("get"),
-                        receiver: virtualAccessorArguments[0],
-                        arguments: Array(virtualAccessorArguments.dropFirst()),
-                        result: result,
-                        canThrow: false,
-                        dispatch: .vtable(slot: getterSlot)
-                    ))
                     return result
                 }
                 if driver.callLowerer.memberPropertyUsesAccessor(symbol, ast: ast, sema: sema) {
                     let getterSymbol = sema.symbols.extensionPropertyGetterAccessor(for: symbol)
                         ?? SyntheticSymbolScheme.propertyGetterAccessorSymbol(for: symbol)
                     let result = arena.appendTemporary(type: resultType)
-                    let getterArguments = driver.callLowerer.propertyAccessorArguments(
-                        for: getterSymbol, arguments: [receiverExprID], callExprID: exprID,
+                    driver.callLowerer.appendPropertyGetterCall(
+                        getterSymbol: getterSymbol, receiver: receiverExprID, callExprID: exprID, result: result,
                         sema: sema, arena: arena, interner: interner, instructions: &instructions
                     )
-                    instructions.append(.call(
-                        symbol: getterSymbol,
-                        callee: interner.intern("get"),
-                        arguments: getterArguments,
-                        result: result,
-                        canThrow: false
-                    ))
                     return result
                 }
                 if let backingFieldSym = sema.symbols.backingFieldSymbol(for: symbol) {
@@ -1118,17 +1090,10 @@ extension ExprLowerer {
                     ?? sema.symbols.propertyType(for: symbol)
                     ?? sema.types.anyType
                 let result = arena.appendTemporary(type: resultType)
-                let getterArguments = driver.callLowerer.propertyAccessorArguments(
-                    for: getterSymbol, arguments: [receiverExprID], callExprID: exprID,
+                driver.callLowerer.appendPropertyGetterCall(
+                    getterSymbol: getterSymbol, receiver: receiverExprID, callExprID: exprID, result: result,
                     sema: sema, arena: arena, interner: interner, instructions: &instructions
                 )
-                instructions.append(.call(
-                    symbol: getterSymbol,
-                    callee: interner.intern("get"),
-                    arguments: getterArguments,
-                    result: result,
-                    canThrow: false
-                ))
                 return result
             }
             if sema.symbols.symbol(symbol)?.kind == .property,
@@ -1149,17 +1114,10 @@ extension ExprLowerer {
                     ?? sema.symbols.propertyType(for: symbol)
                     ?? sema.types.anyType
                 let result = arena.appendTemporary(type: resultType)
-                let getterArguments = driver.callLowerer.propertyAccessorArguments(
-                    for: getterSymbol, arguments: [receiver], callExprID: exprID,
+                driver.callLowerer.appendPropertyGetterCall(
+                    getterSymbol: getterSymbol, receiver: receiver, callExprID: exprID, result: result,
                     sema: sema, arena: arena, interner: interner, instructions: &instructions
                 )
-                instructions.append(.call(
-                    symbol: getterSymbol,
-                    callee: interner.intern("get"),
-                    arguments: getterArguments,
-                    result: result,
-                    canThrow: false
-                ))
                 return result
             }
             if let sym = sema.symbols.symbol(symbol),

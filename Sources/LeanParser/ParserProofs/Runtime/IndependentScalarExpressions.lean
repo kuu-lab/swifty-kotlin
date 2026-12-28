@@ -6,6 +6,7 @@ records containing child indexes. Swift owns only serialization; this module
 owns graph traversal, candidate selection, and the local-reference closure.
 -/
 import ParserProofs.IndependentScalarExpressions
+import ParserProofs.Runtime.WordReader
 
 open ParserProofs.IndependentScalarExpressions
 
@@ -19,34 +20,16 @@ structure ScanResult where
   eligible : UInt8
   expressions : Array UInt64
 
-private def wordAt (words : Array UInt64) (index : Nat) : UInt64 :=
-  words.getD index 0
-
-private def natAt (words : Array UInt64) (index : Nat) : Nat :=
-  (wordAt words index).toNat
+open ParserProofs.Runtime.WordReader (Reader word nat counted times decodeAll)
 
 private def bit (mask : UInt64) (bitMask : UInt64) : Bool :=
   (mask / bitMask) % 2 == 1
 
-private def takeNatList (words : Array UInt64) (cursor count : Nat) : Option (List Nat × Nat) := do
-  if cursor + count > words.size then none
-  let mut values : Array Nat := #[]
-  for index in [cursor:cursor + count] do
-    values := values.push (natAt words index)
-  some (values.toList, cursor + count)
-
-private def takeBoolList (words : Array UInt64) (cursor count : Nat) : Option (List Bool × Nat) := do
-  if cursor + count > words.size then none
-  let mut values : Array Bool := #[]
-  for index in [cursor:cursor + count] do
-    let word := wordAt words index
-    if word == 0 then
-      values := values.push false
-    else if word == 1 then
-      values := values.push true
-    else
-      none
-  some (values.toList, cursor + count)
+private def flag : Reader Bool := do
+  match ← word with
+  | 0 => return false
+  | 1 => return true
+  | _ => failure
 
 private def bodyKind? (word : UInt64) : Option BodyKind :=
   if word == 0 then some .unit
@@ -76,83 +59,44 @@ private def expressionForm? (word : UInt64) : Option ExpressionForm :=
   | 17 => some .unsupported
   | _ => none
 
-private def nodeHeaderWidth : Nat := 7
-
-private def decodeNode (words : Array UInt64) (offset : Nat) : Option (ExpressionNode × Nat) := do
-  if offset + nodeHeaderWidth > words.size then none
-  let some form := expressionForm? (wordAt words offset) | none
-  let localFlags := wordAt words (offset + 4)
-  let returnFlags := wordAt words (offset + 5)
-  if localFlags >= 8 || returnFlags >= 4 then none
-  let childCount := natAt words (offset + 6)
-  let some (children, afterChildren) := takeNatList words (offset + nodeHeaderWidth) childCount | none
-  some ({
+private def readNode : Reader ExpressionNode := do
+  let some form := expressionForm? (← word) | failure
+  let id ← nat
+  let name ← nat
+  let binaryOp ← nat
+  let localFlags ← word
+  let returnFlags ← word
+  if localFlags >= 8 || returnFlags >= 4 then failure
+  let children ← counted nat
+  return {
     form := form
-    id := natAt words (offset + 1)
-    name := natAt words (offset + 2)
-    binaryOp := natAt words (offset + 3)
+    id := id
+    name := name
+    binaryOp := binaryOp
     delegated := bit localFlags 1
     lateinit := bit localFlags 2
     hasInitializer := bit localFlags 4
     hasReturnLabel := bit returnFlags 1
     hasReturnValue := bit returnFlags 2
     children := children
-  }, afterChildren)
+  }
 
-private def decode (words : Array UInt64) : Option Candidate := do
-  if words.size < 7 then none
-  if wordAt words 0 != 2 then none
-  let functionMask := wordAt words 1
-  let signatureMask := wordAt words 2
-  if functionMask >= 128 || signatureMask >= 32 then none
-  let some body := bodyKind? (wordAt words 3) | none
-  let signatureValueParameterCount := natAt words 4
-  let declaredValueParameterCount := natAt words 5
-  let mut cursor := 6
-
-  let parameterNameCount := natAt words cursor
-  cursor := cursor + 1
-  let some (parameterNames, afterParameterNames) := takeNatList words cursor parameterNameCount | none
-  cursor := afterParameterNames
-
-  if cursor >= words.size then none
-  let scalarTypeCount := natAt words cursor
-  cursor := cursor + 1
-  let some (parameterTypesScalar, afterScalarTypes) := takeBoolList words cursor scalarTypeCount | none
-  cursor := afterScalarTypes
-
-  if cursor >= words.size then none
-  let varargCount := natAt words cursor
-  cursor := cursor + 1
-  let some (varargFlags, afterVarargs) := takeBoolList words cursor varargCount | none
-  cursor := afterVarargs
-
-  if cursor >= words.size then none
-  let defaultCount := natAt words cursor
-  cursor := cursor + 1
-  let some (defaultValueFlags, afterDefaults) := takeBoolList words cursor defaultCount | none
-  cursor := afterDefaults
-
-  if cursor >= words.size then none
-  let rootCount := natAt words cursor
-  cursor := cursor + 1
-  let some (rootIndexes, afterRoots) := takeNatList words cursor rootCount | none
-  cursor := afterRoots
-
-  if cursor >= words.size then none
-  let nodeCount := natAt words cursor
-  cursor := cursor + 1
-  let mut nodes : Array ExpressionNode := #[]
-  for _ in [:nodeCount] do
-    let some (node, afterNode) := decodeNode words cursor | none
-    nodes := nodes.push node
-    cursor := afterNode
-  if cursor != words.size then none
-  if rootIndexes.any (fun index => index >= nodeCount) then none
-  let nodeList := nodes.toList
-  if nodeList.any (fun node => node.children.any fun child => child >= nodeCount) then none
-
-  some {
+private def readCandidate : Reader (Nat × Candidate) := do
+  if (← word) != 2 then failure
+  let functionMask ← word
+  let signatureMask ← word
+  if functionMask >= 128 || signatureMask >= 32 then failure
+  let some body := bodyKind? (← word) | failure
+  let signatureValueParameterCount ← nat
+  let declaredValueParameterCount ← nat
+  let parameterNames ← counted nat
+  let parameterTypesScalar ← counted flag
+  let varargFlags ← counted flag
+  let defaultValueFlags ← counted flag
+  let rootIndexes ← counted nat
+  let nodeCount ← nat
+  let nodes ← times nodeCount readNode
+  return (nodeCount, {
     function := {
       hasDeclaredReturnType := bit functionMask 1
       hasReceiverType := bit functionMask 2
@@ -175,8 +119,14 @@ private def decode (words : Array UInt64) : Option Candidate := do
     }
     body := body
     rootIndexes := rootIndexes
-    nodes := nodeList
-  }
+    nodes := nodes
+  })
+
+private def decode (words : Array UInt64) : Option Candidate := do
+  let (nodeCount, candidate) ← decodeAll readCandidate words
+  if candidate.rootIndexes.any (fun index => index >= nodeCount) then none
+  if candidate.nodes.any (fun node => node.children.any fun child => child >= nodeCount) then none
+  some candidate
 
 -- @describe word
 def run (input : ScanInput) : ScanResult :=

@@ -141,7 +141,7 @@ struct CompilerPluginAssignmentTests {
                 inputs: paths,
                 emit: .kirDump,
                 frontendFlags: flags,
-                includeStdlib: true
+                includeStdlib: true, allowDynamicJVMPlugins: true
             )
             try runSema(ctx)
             let errors = diagnosticsForPath(paths[0], in: ctx).filter { $0.severity == .error }
@@ -158,6 +158,42 @@ struct CompilerPluginPowerAssertTests {
 
     private let pluginFlag = "plugin:org.jetbrains.kotlin.powerassert:function=kotlin.require"
     private let powerAssertJarPath = "/opt/homebrew/Cellar/kotlin/2.4.21/libexec/lib/power-assert-compiler-plugin.jar"
+
+    @Test(arguments: [0, 1, 2])
+    func captureTreePreservesPreorderAndMissingChildRows(_ missing: Int) throws {
+        typealias Planner = LeanPowerAssertCapturePlanner
+        let ids = (0 ..< 5).map { ExprID(rawValue: Int32($0)) }
+        let name = StringInterner().intern("value")
+        let ranges = [makeRange(start: 0, end: 12), makeRange(start: 0, end: 1),
+                      makeRange(start: 4, end: 12), makeRange(start: 5, end: 12),
+                      makeRange(start: 5, end: 6)]
+        let expressions: [Expr] = [
+            .binary(op: .add, lhs: ids[1], rhs: ids[2], range: ranges[0]),
+            .nameRef(name, ranges[1]),
+            .unaryExpr(op: .unaryMinus, operand: ids[3], range: ranges[2]),
+            .memberCall(receiver: ids[4], callee: name, typeArgs: [], args: [], range: ranges[3]),
+            .nameRef(name, ranges[4]),
+        ]
+        var visits: [String] = []
+        let captures = Planner.captures(rootExprID: ids[0], baseOffset: 0, callText: "a + -b.value",
+            expression: { id in
+                visits.append("e\(id.rawValue)")
+                return missing == 1 && id == ids[4] ? nil : expressions[Int(id.rawValue)]
+            }, range: { id in
+                visits.append("r\(id.rawValue)")
+                return missing == 2 && id == ids[4] ? nil : ranges[Int(id.rawValue)]
+            })
+        let rows: [Planner.CaptureNode] = [
+            .init(kind: .binary, exprID: 0, start: 0, finish: 12, firstChild: 1, secondChild: 2, hasRange: true),
+            .init(kind: .nameRef, exprID: 1, finish: 1, hasRange: true),
+            .init(kind: .unary, exprID: 2, start: 4, finish: 12, firstChild: 3, hasRange: true),
+            .init(kind: .memberCall, exprID: 3, start: 5, finish: 12, firstChild: 4, hasRange: true),
+            missing == 0 ? .init(kind: .nameRef, exprID: 4, start: 5, finish: 6, hasRange: true) : .init(exprID: 4),
+        ]
+        #expect(captures == Planner.captures(nodes: rows, rootIndex: 0, baseOffset: 0, callText: "a + -b.value"))
+        #expect(captures != nil)
+        #expect(visits == ["e0", "r0", "e1", "r1", "e2", "r2", "e3", "r3", "e4"] + (missing == 1 ? [] : ["r4"]))
+    }
 
     @Test
     func testPowerAssertRecordsCallAndCapturesInSemaAndKIR() throws {
@@ -245,7 +281,7 @@ struct CompilerPluginPowerAssertTests {
                 inputs: paths,
                 emit: .kirDump,
                 frontendFlags: flags,
-                includeStdlib: true
+                includeStdlib: true, allowDynamicJVMPlugins: true
             )
             try runToLowering(ctx)
             let errors = diagnosticsForPath(paths[0], in: ctx).filter { $0.severity == .error }
@@ -256,4 +292,236 @@ struct CompilerPluginPowerAssertTests {
         }
     }
 }
+
+// The default-denial path is intentionally stdlib-free and uses no real
+// plugin installation, JAVA_HOME, or process-global environment mutation.
+@Suite
+struct DynamicJvmPluginPolicyTests {
+    @Test
+    func externalPluginRequestIsRejectedBeforeRegistryLookup() {
+        let ctx = makeCompilationContext(
+            inputs: [], frontendFlags: ["-Xplugin=/nonexistent/example.jar"],
+            includeStdlib: false
+        )
+        #expect(ctx.diagnostics.hasError)
+        #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-PLUGIN-0002" })
+        #expect(!CompilerPluginRegistry.plugins(for: ctx.options).contains { $0 is JvmCompilerPlugin })
+    }
+
+    private final class TransformRecorder: @unchecked Sendable {
+        private let lock = NSLock()
+        private var calls: [[String]] = []
+
+        func plan(classes: [JvmSemaClassPayload]) -> JvmSemaTransformPlan {
+            let names = classes.map(\.fqName).filter { $0 == "First" || $0 == "Second" }
+            lock.lock()
+            calls.append(names)
+            lock.unlock()
+            return JvmSemaTransformPlan(classesToOpen: names, syntheticMethods: names.map {
+                JvmSyntheticMethodPlan(classFqName: $0, name: "generated", returnType: "kotlin.Int",
+                                       defaultIntReturn: $0 == "First" ? 11 : 22)
+            })
+        }
+
+        func snapshot() -> [[String]] {
+            lock.lock()
+            defer { lock.unlock() }
+            return calls
+        }
+    }
+
+    @Test
+    func contextOwnsDynamicPluginPlanAcrossSemaAndLowering() throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try fm.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: root) }
+        let jar = root.appendingPathComponent("fixture.jar")
+        try Data("fixture".utf8).write(to: jar)
+        let cache = DynamicJvmPluginCache()
+        let recorder = TransformRecorder()
+        var inspections = 0
+        func load(_ options: CompilerOptions) -> [any CompilerPlugin] {
+            cache.plugins(for: options, inspect: { _ in
+                inspections += 1
+                return JvmPluginInspectionResult(pluginId: "fixture", commandLineProcessor: "", registrar: "", options: [])
+            }, makePlugin: { path, descriptor, fallback in
+                JvmCompilerPlugin(jarPath: path, descriptor: descriptor, fallbackIDPath: fallback,
+                                  transform: { _, _, classes in recorder.plan(classes: classes) })
+            })
+        }
+
+        try withTemporaryFiles(contents: ["class First", "class Second"]) { paths in
+            func context(_ path: String) -> CompilationContext {
+                makeCompilationContext(inputs: [path], frontendFlags: ["-Xplugin=\(jar.path)"],
+                                       includeStdlib: false, allowDynamicJVMPlugins: true)
+            }
+            let first = context(paths[0]), second = context(paths[1])
+            let p1 = try #require(first.compilerPlugins(using: load).compactMap { $0 as? JvmCompilerPlugin }.first)
+            let p2 = try #require(second.compilerPlugins(using: load).compactMap { $0 as? JvmCompilerPlugin }.first)
+            #expect(p1 !== p2)
+            #expect(inspections == 1)
+            #expect(p1.planBox.plan == nil && p2.planBox.plan == nil)
+            try runSema(first)
+            try runSema(second)
+            #expect(!first.diagnostics.hasError && !second.diagnostics.hasError)
+            #expect(recorder.snapshot() == [["First"], ["Second"]])
+            #expect(p1.planBox.plan?.classesToOpen == ["First"])
+            #expect(p2.planBox.plan?.classesToOpen == ["Second"])
+
+            for (ctx, plugin, name, value) in [(first, p1, "First", 11), (second, p2, "Second", 22)] {
+                let again = try #require(ctx.compilerPlugins().compactMap { $0 as? JvmCompilerPlugin }.first)
+                #expect(again === plugin)
+                let method = try #require(plugin.planBox.syntheticMethodSymbols.first)
+                #expect(plugin.planBox.syntheticMethodSymbols.count == 1)
+                #expect(method.value.classFqName == name)
+                try BuildKIRPhase().run(ctx)
+                try LoweringPhase().run(ctx)
+                let kir = try #require(ctx.kir)
+                let function = try #require(kir.arena.function(for: method.key))
+                #expect(function.body.contains {
+                    if case .constValue(_, .intLiteral(let actual)) = $0 { return actual == Int64(value) }
+                    return false
+                })
+            }
+            #expect(recorder.snapshot() == [["First"], ["Second"]])
+        }
+    }
+
+    @Test
+    func dynamicCacheReevaluatesSamePathWhenBytesChangeEvenWithSameSizeAndDate() throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try fm.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: root) }
+        let jar = root.appendingPathComponent("fixture.jar")
+        try Data("one".utf8).write(to: jar)
+        try fm.setAttributes([.modificationDate: Date(timeIntervalSince1970: 1_700_000_000)], ofItemAtPath: jar.path)
+        let initialDate = try #require((try fm.attributesOfItem(atPath: jar.path))[.modificationDate] as? Date)
+
+        let options = makeCompilationContext(
+            inputs: [], frontendFlags: ["-Xplugin=\(jar.path)"], includeStdlib: false,
+            allowDynamicJVMPlugins: true
+        ).options
+        let cache = DynamicJvmPluginCache()
+        var inspected = 0
+        func inspect(_ path: String) throws -> JvmPluginInspectionResult {
+            inspected += 1
+            #expect(path == jar.resolvingSymlinksInPath().standardizedFileURL.path)
+            return JvmPluginInspectionResult(
+                pluginId: try String(contentsOfFile: path, encoding: .utf8),
+                commandLineProcessor: "fixture", registrar: "", options: []
+            )
+        }
+        func plugin() throws -> JvmCompilerPlugin {
+            let plugins = cache.plugins(for: options, inspect: inspect)
+            return try #require(plugins.compactMap { $0 as? JvmCompilerPlugin }.first)
+        }
+        let first = try plugin()
+        let firstHit = try plugin()
+        #expect(first.id == "one")
+        #expect(firstHit.id == "one")
+        #expect(inspected == 1)
+
+        // Rewrite in place with the same byte count and restore the timestamp.
+        try Data("two".utf8).write(to: jar)
+        try fm.setAttributes([.modificationDate: initialDate], ofItemAtPath: jar.path)
+        #expect((try fm.attributesOfItem(atPath: jar.path))[.modificationDate] as? Date == initialDate)
+        let second = try plugin()
+        let secondHit = try plugin()
+        #expect(second.id == "two")
+        #expect(secondHit.id == "two")
+        #expect(inspected == 2)
+
+        // Replacing the file atomically with an earlier digest must not restore
+        // the older cached plugin instance.
+        try Data("one".utf8).write(to: jar, options: .atomic)
+        let third = try plugin()
+        #expect(third.id == "one")
+        #expect(inspected == 3)
+
+        var changedOptions = options
+        changedOptions.frontendFlags.append("plugin:fixture:key=value")
+        _ = cache.plugins(for: changedOptions, inspect: inspect)
+        #expect(inspected == 4)
+    }
+
+    @Test
+    func dynamicCacheDoesNotPublishIdentityChangedDuringInspection() throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try fm.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: root) }
+        let jar = root.appendingPathComponent("fixture.jar")
+        try Data("old".utf8).write(to: jar)
+        let options = makeCompilationContext(
+            inputs: [], frontendFlags: ["-Xplugin=\(jar.path)"], includeStdlib: false,
+            allowDynamicJVMPlugins: true
+        ).options
+        let cache = DynamicJvmPluginCache()
+        var inspected = 0
+        func inspect(_ path: String) throws -> JvmPluginInspectionResult {
+            inspected += 1
+            let id = try String(contentsOfFile: path, encoding: .utf8)
+            if inspected == 1 { try Data("new".utf8).write(to: jar) }
+            return JvmPluginInspectionResult(pluginId: id, commandLineProcessor: "", registrar: "", options: [])
+        }
+        #expect(cache.plugins(for: options, inspect: inspect).count == CompilerPluginRegistry.builtins.count)
+        let next = cache.plugins(for: options, inspect: inspect)
+        #expect(next.contains { $0.id == "new" })
+        #expect(inspected == 2)
+        #expect(cache.plugins(for: options, inspect: inspect).contains { $0.id == "new" })
+        #expect(inspected == 2)
+    }
+
+    @Test
+    func dynamicCacheRejectsNonRegularFilesAndPreservesAliasFallbackID() throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try fm.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: root) }
+        let target = root.appendingPathComponent("target.jar")
+        let alias = root.appendingPathComponent("alias.jar")
+        let directory = root.appendingPathComponent("directory.jar", isDirectory: true)
+        try fm.createDirectory(at: directory, withIntermediateDirectories: true)
+        let cache = DynamicJvmPluginCache()
+        let flags = ["-Xplugin=\(directory.path)", "-Xplugin=\(alias.path)",
+                     "-Xplugin=\(target.path)\u{0000}.suffix"]
+        let denied = makeCompilationContext(inputs: [], frontendFlags: flags, includeStdlib: false).options
+        var allowed = denied
+        allowed.allowDynamicJVMPlugins = true
+        var inspected: [String] = []
+        func inspect(_ path: String) -> JvmPluginInspectionResult {
+            inspected.append(path)
+            return JvmPluginInspectionResult(pluginId: "", commandLineProcessor: "", registrar: "", options: [])
+        }
+        #expect(cache.plugins(for: denied, inspect: inspect).count == CompilerPluginRegistry.builtins.count)
+        #expect(cache.plugins(for: allowed, inspect: inspect).count == CompilerPluginRegistry.builtins.count)
+        #expect(inspected.isEmpty)
+
+        try Data("fixture".utf8).write(to: target)
+        try fm.createSymbolicLink(atPath: alias.path, withDestinationPath: target.path)
+        let plugins = cache.plugins(for: allowed, inspect: inspect)
+        let plugin = try #require(plugins.compactMap { $0 as? JvmCompilerPlugin }.first)
+        let canonical = target.resolvingSymlinksInPath().standardizedFileURL.path
+        #expect(inspected == [canonical])
+        #expect(plugin.jarPath == canonical)
+        #expect(plugin.id == "alias.jar")
+
+        try fm.removeItem(at: target)
+        #expect(cache.plugins(for: allowed, inspect: inspect).count == CompilerPluginRegistry.builtins.count)
+        #expect(inspected.count == 1)
+    }
+
+    @Test
+    func builtInPluginOptionsDoNotRequireExternalPluginOptIn() {
+        let ctx = makeCompilationContext(
+            inputs: [], frontendFlags: ["plugin:org.jetbrains.kotlin.allopen:annotation=example.Open"],
+            includeStdlib: false
+        )
+        #expect(!ctx.diagnostics.hasError)
+        #expect(CompilerPluginRegistry.plugins(for: ctx.options).contains { $0.id == "org.jetbrains.kotlin.allopen" })
+    }
+}
+
 #endif

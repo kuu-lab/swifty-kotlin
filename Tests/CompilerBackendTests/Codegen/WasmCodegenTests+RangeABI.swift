@@ -22,7 +22,7 @@ extension WasmCodegenTests {
                 #expect(wasmRangeBoxNominalNameWithLean(helper) == "kotlin.ranges.\(type)")
             }
         }
-        for helper in ["", "__kk_uint_range_step", "__kk_ulong_range_step", "__kk_ulong_rangeUntil", "__kk_uint_rangeTo_"] {
+        for helper in ["", "__kk_uint_range_step", "__kk_ulong_range_step", "__kk_ulong_rangeUntil", "__kk_uint_rangeTo_", "範囲😀", "__kk_uint_rangeTo\0"] {
             #expect(wasmRangeBoxNominalNameWithLean(helper) == "kotlin.ranges.IntProgression")
         }
     }
@@ -133,6 +133,9 @@ extension WasmCodegenTests {
         #expect(selectWasmUnsignedRangeIntrinsicWithLean(receiver: .uint, member: "step", argumentCount: 3) == nil)
         #expect(selectWasmUnsignedRangeIntrinsicWithLean(receiver: .ulong, member: "fromClosedRange", argumentCount: 3) == nil)
         #expect(selectWasmUnsignedRangeIntrinsicWithLean(receiver: .uint, member: "contains", argumentCount: 2) == nil)
+        #expect(selectWasmUnsignedRangeIntrinsicWithLean(receiver: .uint, member: "step", argumentCount: -1) == nil)
+        #expect(selectWasmUnsignedRangeIntrinsicWithLean(receiver: .uint, member: "step\0", argumentCount: 1) == nil)
+        #expect(selectWasmUnsignedRangeIntrinsicWithLean(receiver: .ulong, member: "範囲😀", argumentCount: 1) == nil)
     }
 
     @Test

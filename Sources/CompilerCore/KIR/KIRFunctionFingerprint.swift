@@ -357,6 +357,19 @@ final class KIRCanonicalizer {
             }
         }
 
+        // First-use expression numbering follows this order even for virtual calls,
+        // whose receiver is annotated later in their instruction-specific text.
+        private mutating func renderCallOperands(
+            arguments: [KIRExprID],
+            result: KIRExprID?,
+            thrownResult: KIRExprID?
+        ) -> (String, String, String) {
+            let args = arguments.map { annotatedExpr($0) }.joined(separator: ",")
+            let ret = result.map { annotatedExpr($0) } ?? "_"
+            let thrown = thrownResult.map { annotatedExpr($0) } ?? "_"
+            return (args, ret, thrown)
+        }
+
         private mutating func describe(_ instruction: KIRInstruction) -> String {
             switch instruction {
             case .nop: return "nop"
@@ -375,14 +388,10 @@ final class KIRCanonicalizer {
             case let .nullAssert(operand, result):
                 return "nullAssert \(expr(operand)) -> \(annotatedExpr(result))"
             case let .call(symbol, callee, arguments, result, canThrow, thrownResult, isSuperCall, qualifiedSuperType):
-                let args = arguments.map { annotatedExpr($0) }.joined(separator: ",")
-                let ret = result.map { annotatedExpr($0) } ?? "_"
-                let thrown = thrownResult.map { annotatedExpr($0) } ?? "_"
+                let (args, ret, thrown) = renderCallOperands(arguments: arguments, result: result, thrownResult: thrownResult)
                 return "call \(resolve(callee)) sym=\(optionalSymbol(symbol)) args=[\(args)] ret=\(ret) canThrow=\(canThrow) thrown=\(thrown) super=\(isSuperCall) qsuper=\(optionalSymbol(qualifiedSuperType))"
             case let .virtualCall(symbol, callee, receiver, arguments, result, canThrow, thrownResult, dispatch):
-                let args = arguments.map { annotatedExpr($0) }.joined(separator: ",")
-                let ret = result.map { annotatedExpr($0) } ?? "_"
-                let thrown = thrownResult.map { annotatedExpr($0) } ?? "_"
+                let (args, ret, thrown) = renderCallOperands(arguments: arguments, result: result, thrownResult: thrownResult)
                 return "virtualCall \(resolve(callee)) sym=\(optionalSymbol(symbol)) recv=\(annotatedExpr(receiver)) args=[\(args)] ret=\(ret) canThrow=\(canThrow) thrown=\(thrown) dispatch=\(dispatchKey(dispatch))"
             case let .jumpIfNotNull(value, target):
                 return "jumpIfNotNull \(expr(value)) -> \(label(target))"

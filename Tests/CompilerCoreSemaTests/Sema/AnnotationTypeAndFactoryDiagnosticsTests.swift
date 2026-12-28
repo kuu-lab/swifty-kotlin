@@ -96,7 +96,17 @@ struct AnnotationFactoryStageTests {
         let factoryName = "$annotationFactory$\(constructor.rawValue)$\(factoryRecordIndex)"
         let matchingFactories = sema.symbols.lookupAll(fqName: [context.interner.intern(factoryName)])
         #expect(matchingFactories == [factory])
-        #expect(sema.bindings.annotationFactoryExpressions[factory] != nil)
+        let construction = try #require(sema.bindings.annotationFactoryExpressions[factory])
+        let ast = try #require(context.ast)
+        guard case let .call(callee, typeArgs, arguments, _) = ast.arena.expr(construction),
+              case let .nameRef(name, _) = ast.arena.expr(callee)
+        else {
+            Issue.record("Expected a normalized annotation constructor call")
+            return
+        }
+        #expect(name == context.interner.intern("Constructed"))
+        #expect(typeArgs.isEmpty)
+        #expect(arguments.count == 1)
     }
 }
 

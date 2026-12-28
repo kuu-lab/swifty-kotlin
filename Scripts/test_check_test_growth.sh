@@ -1,6 +1,59 @@
 #!/usr/bin/env bash
 set -euo pipefail
 scripts="$(cd "$(dirname "$0")" && pwd)"
+# Preserve Python's splitlines semantics across chunk boundaries and keep
+# both diff consumers from retaining the full line list on a large diff.
+python3 -B - "$scripts" <<'PYTEST'
+import random
+import sys
+import tracemalloc
+from itertools import zip_longest
+
+sys.path.insert(0, sys.argv[1])
+import check_test_growth as growth
+
+split = getattr(growth, "diff_lines", lambda text: text.splitlines())
+separators = ("\n", "\r", "\r\n", "\v", "\f", "\x1c", "\x1d", "\x1e",
+              "\x85", "\u2028", "\u2029")
+for text in ("", "plain", "\n", "\r\n", "\n\n", "a" * 300000):
+    assert list(split(text)) == text.splitlines()
+for sep in separators + ("\x00", "\x1f", "π", "😀"):
+    for prefix in (65534, 65535, 65536, 65537):
+        for end in ("", "\r\n", "tail"):
+            text = "x" * prefix + sep + "\r\n" + sep + end
+            assert list(split(text)) == text.splitlines(), (repr(sep), prefix, end)
+# Also cross several chunks with mixed separators and repeated empty lines.
+rng = random.Random(59)
+for _ in range(20):
+    text = "".join(rng.choices(separators + ("π", "a", "😀"), k=100000))
+    assert list(split(text)) == text.splitlines()
+class CustomDiff(str):
+    def splitlines(self):
+        return ["custom splitlines"]
+assert list(split(CustomDiff("ignored"))) == ["custom splitlines"]
+
+path = "Tests/CompilerBackendTests/Domain.swift"
+diff = (f"diff --git a/{path} b/{path}\n--- /dev/null\n+++ b/{path}\n@@ -0,0 +1,100000 @@\n"
+        + "+let x = 42; ordinary source line\n" * 100000
+        + "diff --git a/Scripts/diff_cases/new.kt b/Scripts/diff_cases/new.kt\r\n"
+          "new file mode 100644\r\n+++ b/Scripts/diff_cases/new.kt\r\n")
+# A str subclass uses full splitlines, giving the exact pre-chunk parser oracle.
+class FullSplitDiff(str):
+    pass
+assert all(left == right for left, right in zip_longest(
+    growth.changed_lines(diff), growth.changed_lines(FullSplitDiff(diff)), fillvalue=object()))
+assert list(growth.new_diff_case_paths(diff)) == list(growth.new_diff_case_paths(FullSplitDiff(diff))) == ["Scripts/diff_cases/new.kt"]
+
+for iterator, expected in ((growth.changed_lines, 100000), (growth.new_diff_case_paths, 1)):
+    tracemalloc.start()
+    count = sum(1 for _ in iterator(diff))
+    _, peak = tracemalloc.get_traced_memory()
+    tracemalloc.stop()
+    assert count == expected, count
+    assert peak < 2 * 1024 * 1024, peak
+print("PASS bounded diff line chunks preserve splitlines and both consumers")
+PYTEST
+
 repo="$(mktemp -d)"
 trap 'rm -rf "$repo"' EXIT
 cd "$repo"
@@ -115,6 +168,105 @@ PYPATH
 git mv Tests/CompilerBackendTests/Fixture.swift Tests/CompilerBackendTests/Renamed.swift
 git commit -q -m move
 [[ -z "$(python3 "$scripts/check_test_growth.py" HEAD^)" ]]
+
+# Added-line lists are needed only for the existing wrapper-eligible paths.
+# Preserve all earlier warnings and their order, as well as eligible reads.
+python3 -B - "$scripts" <<'PYTEST'
+import sys
+from unittest.mock import patch
+
+sys.path.insert(0, sys.argv[1])
+import check_test_growth as growth
+
+files = {
+    "Tests/CompilerBackendTests/Plain.swift": "let a = 1\nlet b = 2\n",
+    growth.FFI_SMOKE: "let ffi = fixture(includeStdlib: true)\nlet ordinary = 1\n",
+    "Tests/CompilerCoreSemaTests/Sema/Domain.swift": '#expect(callees.contains("kk_test"))\nlet foo = fixture(includeStdlib: true)\n',
+    "Tests/CompilerBackendTests/ABIContract.swift": "let abi = 1\nlet other = 2\n",
+    "Tests/CompilerBackendTests/Fixtures/Fixture.swift": "let skipped = fixture(includeStdlib: true)\nlet ignored = 1\n",
+    "Tests/CompilerBackendTests/Second.swift": "// assertKotlinOutput hidden\nlet c = 3\n",
+    "Tests/RuntimeTests/Ordinary.swift": "let runtime = 1\nlet more = 2\n",
+}
+diff = "".join(
+    f"diff --git a/{path} b/{path}\n--- /dev/null\n+++ b/{path}\n@@ -0,0 +1,{len(source.splitlines())} @@\n"
+    + "".join("+" + line + "\n" for line in source.splitlines())
+    for path, source in files.items()
+)
+reads = []
+
+def read(path):
+    reads.append(path)
+    return files[path]
+
+with patch.object(growth, "set", wraps=set, create=True) as sets, \
+     patch.object(growth, "list", wraps=list, create=True) as lists:
+    warnings = list(growth.advisories(diff, read))
+assert reads == ["Tests/CompilerBackendTests/Plain.swift", "Tests/CompilerBackendTests/Second.swift"], reads
+assert [(path, line) for path, line, _ in warnings] == [
+    (growth.FFI_SMOKE, 1),
+    ("Tests/CompilerCoreSemaTests/Sema/Domain.swift", 1),
+    ("Tests/CompilerCoreSemaTests/Sema/Domain.swift", 2),
+], warnings
+assert ["Keep FFI smoke" in warnings[0][2], "Positive runtime-symbol" in warnings[1][2],
+        "Net stdlib opt-in growth: +1" in warnings[2][2]] == [True, True, True], warnings
+assert lists.call_count == 2, lists.call_count
+assert sets.call_count == 0, sets.call_count
+print("PASS retain added-line lists only for wrapper-eligible Swift paths")
+PYTEST
+
+# Sorted coverage must treat duplicate and out-of-order hunks as the same
+# mathematical line set, including sparse and arbitrarily large line numbers.
+python3 -B - "$scripts" <<'PYTEST'
+import random
+import sys
+from unittest.mock import patch
+
+sys.path.insert(0, sys.argv[1])
+import check_test_growth as growth
+
+covers = getattr(growth, "covers_added_lines", lambda lines, start, end: start in lines and set(range(start, end + 1)) <= set(lines))
+for lines, start, end, expected in (
+    ([], 1, 1, False), ([1], 1, 1, True), ([1, 1, 3], 1, 3, False),
+    ([1, 1, 2, 3, 3], 1, 3, True), ([1, 3, 4], 2, 4, False),
+    ([1, 2, 4, 5], 1, 5, False),
+    ([10**100, 10**100 + 1], 10**100, 10**100 + 1, True),
+    ([10**100, 10**100 + 2], 10**100, 10**100 + 2, False),
+):
+    assert covers(lines, start, end) is expected, (lines, start, end)
+rng = random.Random(277)
+for _ in range(3000):
+    numbers = sorted(rng.randrange(100) for _ in range(rng.randrange(100)))
+    start = rng.randrange(100)
+    end = start + rng.randrange(20)
+    reference = start in numbers and set(range(start, end + 1)) <= set(numbers)
+    assert covers(numbers, start, end) == reference
+
+path = "Tests/CompilerBackendTests/OutOfOrder.swift"
+source = '@Test func pure() throws {\n let source = try diffCaseSource("pure.kt")\n try assertKotlinOutput(source, expected: "ok")\n}\n'
+source_lines = source.splitlines()
+def diff_for(numbers):
+    return (f"diff --git a/{path} b/{path}\n--- /dev/null\n+++ b/{path}\n"
+            + "".join(f"@@ -0,0 +{n},1 @@\n+{source_lines[n - 1]}\n" for n in numbers))
+for numbers, count, fallback in (
+    ([4, 2, 1, 3, 2], 1, True), ([4, 2, 1, 2], 0, True),
+    ([1, 2, 3, 4], 1, False), ([1, 1, 2, 2, 3, 4], 1, False),
+    ([1, 1, 3, 4], 0, False), ([4, 2, 1, 3, 2] * 1000, 1, True),
+):
+    allocated = []
+    def record_set(values):
+        retained = set(values)
+        allocated.append(retained)
+        return retained
+    with patch.object(growth, "set", side_effect=record_set, create=True):
+        result = list(growth.advisories(diff_for(numbers), lambda p: source))
+    assert len(result) == count, result
+    if result:
+        assert result[0][:2] == (path, 1), result
+    assert len(allocated) == int(fallback), allocated
+    if fallback:
+        assert allocated[0] == set(numbers), allocated
+print("PASS added-line coverage keeps monotone paths set-free and deduplicates nonmonotone hunks")
+PYTEST
 
 # All wrapper patterns require the literal assertKotlinOutput. Keep source
 # reads and positive/malformed scans in the same order; skip only impossibles.
@@ -236,3 +388,143 @@ with patch.object(growth.re, "sub", wraps=growth.re.sub) as strip:
     assert strip.call_count == 6, strip.call_count
 print("PASS ordinary colon-bearing opt-in checks skip identity stripping")
 PY
+
+# Triple literal bodies must stop at the first exact delimiter even when the
+# suffix fails; the run-based regex avoids per-character backtracking storage.
+python3 -B - "$scripts" <<'PYTEST'
+import itertools
+import random
+import re
+import sys
+import tracemalloc
+
+sys.path.insert(0, sys.argv[1])
+import check_test_growth as growth
+
+chunk = r'(?:[^"]*"(?!""))*[^"]*'
+reference_body = r'(?:(?!""")[\s\S])*'
+reference = tuple(re.compile(pattern.pattern.replace(chunk, reference_body), pattern.flags)
+                  for pattern in growth.INLINE_WRAPPERS)
+
+def wrapper(kotlin, expected, *, variable=False, suffix=""):
+    opening = '@Test func sample() throws {\n'
+    if variable:
+        return opening + ' let source = """' + kotlin + '"""\n try assertKotlinOutput(source, expected: ' + expected + ')\n}\n' + suffix
+    return opening + ' try assertKotlinOutput("""' + kotlin + '""", expected: ' + expected + ')\n}\n' + suffix
+
+def captures(patterns, source):
+    return [[(match.span(), match.groupdict(), match[0]) for match in pattern.finditer(source)] for pattern in patterns]
+
+for size in range(7):
+    for parts in itertools.product(('a', '"', '\n'), repeat=size):
+        payload = "".join(parts)
+        for variable in (False, True):
+            for source in (wrapper(payload, '"""' + payload + '"""', variable=variable),
+                           wrapper(payload, '"ordinary"', variable=variable),
+                           wrapper(payload, '"""' + payload + '"""', variable=variable).replace("expected:", "bad:"),
+                           wrapper(payload, '"""' + payload + '"""', variable=variable)[:-5]):
+                assert captures(growth.INLINE_WRAPPERS, source) == captures(reference, source), repr(source)
+
+rng = random.Random(29)
+pieces = ['a', '"', '""', '"""', '\\', '\n', '\r', 'π🚋', ' ', '//', 'fun main() {}', '}']
+for _ in range(3000):
+    kotlin = "".join(rng.choices(pieces, k=rng.randrange(60)))
+    expected = '"""' + "".join(rng.choices(pieces, k=rng.randrange(30))) + '"""'
+    source = wrapper(kotlin, expected, variable=rng.choice((False, True)), suffix=wrapper("next", '""'))
+    assert captures(growth.INLINE_WRAPPERS, source) == captures(reference, source), repr(source)
+
+# Input is allocated before tracing. A long nonquote run requires only a
+# small fixed regex workspace, even when the first delimiter's suffix fails.
+for source in (wrapper("x" * 200000, '"ok"'),
+               wrapper("x" * 200000, '"ok"').replace("expected:", "bad:"),
+               wrapper("ok", '"""' + "x" * 200000 + '"""'),
+               '@Test func sample() throws {\n try assertKotlinOutput("""' + "x" * 200000):
+    tracemalloc.start()
+    list(growth.INLINE_WRAPPERS[0].finditer(source))
+    _, peak = tracemalloc.get_traced_memory()
+    tracemalloc.stop()
+    assert peak < 4 * 1024 * 1024, peak
+print("PASS triple literal matching preserves first delimiter and bounds nonquote-run regex allocation")
+PYTEST
+
+# Git C-quotes paths with non-ASCII bytes, quotes, backslashes, or control
+# characters. Exercise the public CLI against real commits, not a fabricated
+# patch header, and ensure decoded control characters cannot add log lines.
+python3 -B - "$scripts" <<'PYTEST'
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+
+script = Path(sys.argv[1]) / "check_test_growth.py"
+with tempfile.TemporaryDirectory() as temp:
+    repo = Path(temp)
+    def git(*args):
+        return subprocess.check_output(["git", *args], cwd=repo, text=True)
+    def put(name, content):
+        path = repo / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content, encoding="utf-8")
+    def advisory(base):
+        return subprocess.check_output([sys.executable, str(script), base], cwd=repo, text=True)
+
+    git("init", "-q")
+    git("config", "user.email", "test@example.invalid")
+    git("config", "user.name", "Test fixture")
+    git("config", "commit.gpgsign", "false")
+    git("config", "core.quotePath", "true")
+    git("commit", "-q", "--allow-empty", "-m", "base")
+    base = git("rev-parse", "HEAD").strip()
+    ordinary = "Tests/CompilerCoreTests/ASCII.swift"
+    unicode_src = "Tests/CompilerCoreTests/日本語.swift"
+    spaced = "Tests/CompilerCoreTests/has space.swift"
+    pin = "Tests/CompilerCoreKIRLoweringTests/tab\tname.swift"
+    wrapper = 'Tests/CompilerBackendTests/quote"slash\\.swift'
+    plain_case = "Scripts/diff_cases/ordinary.kt"
+    unicode_case = "Scripts/diff_cases/日本語.kt"
+    control_case = "Scripts/diff_cases/line\n::error::fixture.kt"
+    separator_case = "Scripts/diff_cases/line\u2028separator.kt"
+
+    for path in (ordinary, unicode_src, spaced,
+                 "Tests/CompilerCoreTests/Fixtures/日本語.swift"):
+        put(path, "let ctx = fixture(includeStdlib: true)\n")
+    put(pin, '#expect(callees.contains("kk_simple"))\n')
+    put(wrapper, '@Test func pure() throws {\n let source = try diffCaseSource("pure.kt")\n'
+                 ' try assertKotlinOutput(source, expected: "ok")\n}\n')
+    for path in (plain_case, unicode_case, control_case, separator_case):
+        put(path, "fun main() { println(1) }\n")
+    git("add", "Tests", "Scripts")
+    git("commit", "-qm", "add fixtures")
+    patch = git("diff", "--unified=0", base, "HEAD")
+    assert '+++ "b/' in patch and '+ b/' in patch, patch
+
+    output = advisory(base)
+    lines = output.splitlines()
+    assert len(lines) == 7, output
+    assert sum("Net stdlib opt-in growth: +3" in line for line in lines) == 1, output
+    assert any(line.startswith(pin.replace("\t", "\\t") + ":1: warning: Positive runtime-symbol") for line in lines), output
+    assert any(line.startswith(wrapper + ":1: warning: New simple stdout-only") for line in lines), output
+    for path in (plain_case, unicode_case, control_case.replace("\n", "\\n"),
+                 separator_case.replace("\u2028", "\\u2028")):
+        assert any(line.startswith(path + ":1: warning: New small ordinary") for line in lines), (path, output)
+    assert not any(line.startswith("::error::") for line in lines), output
+    assert not advisory("HEAD")
+
+    # Override only the diff command; repository configuration is untouched.
+    git("config", "core.quotePath", "false")
+    assert advisory(base) == output
+    assert git("config", "core.quotePath").strip() == "false"
+
+    # Pure rename has no new coverage and a quoted removed opt-in must balance
+    # a different unquoted addition, not show a spurious net increase.
+    git("mv", wrapper, "Tests/CompilerBackendTests/移動.swift")
+    git("commit", "-qm", "rename")
+    assert not advisory("HEAD^")
+    git("rm", unicode_src)
+    put("Tests/CompilerCoreTests/replacement.swift",
+        "let different = fixture(includeStdlib: true)\n")
+    git("add", "Tests")
+    git("commit", "-qm", "replace")
+    assert not advisory("HEAD^")
+print("PASS Git quoted advisory paths preserve counts, source reads, exclusions, renames and safe logs")
+PYTEST

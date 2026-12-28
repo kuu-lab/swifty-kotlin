@@ -130,6 +130,16 @@ struct DeclarationGraphBuilderTests {
         #expect(use.references.contains(plus.id))
         #expect(!use.references.contains(recursive.id))
         #expect(!use.references.contains(overload.id))
+
+        let drafts = [
+            LeanDeclarationGraphDraft(id: "id0", name: "e\u{301}", identifiers: ["é"]),
+            LeanDeclarationGraphDraft(id: "é", name: "é", identifiers: ["é"]),
+            LeanDeclarationGraphDraft(id: "conv", name: "plus", identifiers: []),
+        ]
+        let rows = try #require(buildDeclarationReferenceEdgesWithLean(declarations: drafts, conventionNames: ["plus"]))
+        #expect(rows == [Set(["é", "conv"]), Set(["id0", "conv"]), Set<String>()])
+        let spelling = try #require(rows.first?.first { $0 == "é" })
+        #expect(Array(spelling.utf8) == Array("e\u{301}".utf8))
     }
 
     @Test

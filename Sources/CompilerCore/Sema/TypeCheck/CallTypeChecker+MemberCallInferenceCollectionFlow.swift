@@ -204,7 +204,7 @@ extension CallTypeChecker {
         }()
         let calleeStr = request.interner.resolve(request.calleeName)
         let isPrimitiveOperatorReducerReference: Bool = {
-            guard calleeStr == "reduce",
+            guard request.calleeName == request.knownNames.reduce,
                   request.explicitTypeArgs.isEmpty,
                   request.args.count == 1,
                   let argument = request.args.first,
@@ -215,7 +215,7 @@ extension CallTypeChecker {
                   case let .nameRef(receiverName, _) = request.ast.arena.expr(receiver),
                   locals[receiverName] == nil,
                   let primitive = driver.builtinTypeNamesCache.primitiveType(for: receiverName),
-                  ["plus", "times"].contains(request.interner.resolve(member))
+                  (member == request.knownNames.plus || member == request.knownNames.times)
             else {
                 return false
             }
@@ -226,7 +226,7 @@ extension CallTypeChecker {
                 return false
             }
         }()
-        if calleeStr == "reduce",
+        if request.calleeName == request.knownNames.reduce,
            let listOwner = request.sema.symbols.lookupNominal(fqName: request.knownNames.kotlinCollectionsListFQName),
            driver.helpers.allNominalSymbols(of: receiverType, types: request.sema.types, symbols: request.sema.symbols).contains(where: {
                request.sema.types.isNominalSubtypeSymbol($0, of: listOwner)
@@ -250,33 +250,15 @@ extension CallTypeChecker {
             guard isUnannotatedBinaryLambda || isPrimitiveOperatorReducerReference else {
                 return nil
             }
-            var scopedCandidates = request.ctx.scope.lookupMergingChain(request.calleeName)
-            if let local = locals[request.calleeName] {
-                scopedCandidates.append(local.symbol)
-            }
-            let hasUserExtension = request.ctx.filterByVisibility(scopedCandidates).visible.contains { candidate in
-                guard let symbol = request.sema.symbols.symbol(candidate),
-                      let site = symbol.declSite,
-                      driver.sourceManager?.origin(of: site.start.file) == .user,
-                      !isHiddenByDeprecationOrVersionAnnotation(candidate, symbols: request.sema.symbols),
-                      let signature = request.sema.symbols.functionSignature(for: candidate),
-                      let receiver = signature.receiverType,
-                      parameterMappingForCallArguments(request.args, in: signature, callRange: request.range, ctx: request.ctx) != nil
-                else {
-                    return false
-                }
-                return extensionSyntheticFallbackReceiverMatches(
-                    callSiteReceiver: request.sema.types.makeNonNullable(receiverType),
-                    declaredReceiver: receiver,
-                    sema: request.sema
-                )
-            }
-            if hasUserExtension {
+            if hasUserDefinedCollectionExtensionCandidate(
+                named: request.calleeName, receiverType: receiverType, args: request.args,
+                range: request.range, ctx: request.ctx, locals: locals
+            ) {
                 return nil
             }
         }
         if isSequenceReceiver,
-           calleeStr == "flatMapTo" || calleeStr == "flatMapIndexedTo",
+           request.calleeName == request.knownNames.flatMapTo || request.calleeName == request.knownNames.flatMapIndexedTo,
            hasUserDefinedCollectionExtensionCandidate(
                named: request.calleeName,
                receiverType: receiverType,
@@ -288,7 +270,8 @@ extension CallTypeChecker {
         {
             return nil
         }
-        if calleeStr == "count",
+        if request.calleeName == request.knownNames.count
+            || request.knownNames.iterableMaxFamilyNames.contains(request.calleeName),
            (isCollectionReceiver || isIterableReceiver),
            !isSequenceReceiver,
            !isSetReceiver,
@@ -298,26 +281,15 @@ extension CallTypeChecker {
         {
             return nil
         }
-        if request.knownNames.iterableMaxFamilyNames.contains(request.calleeName),
-           (isCollectionReceiver || isIterableReceiver),
-           !isSequenceReceiver,
-           !isSetReceiver,
-           !isMapReceiver,
-           !isArrayReceiver,
-           !receiverClassifier.isConcreteListLikeType(receiverType)
-        {
-            return nil
-        }
-        let isIterableFilterFamilyHOF = [
-            "filterIndexedTo",
-            "filterNotTo", "filterTo",
-        ].contains(calleeStr)
+        let isIterableFilterFamilyHOF = (request.calleeName == request.knownNames.filterIndexedTo
+            || request.calleeName == request.knownNames.filterNotTo
+            || request.calleeName == request.knownNames.filterTo)
             && !isMapReceiver
         let isCollectionHOF = (isActiveCollectionHOFName || isIterableFilterFamilyHOF)
             && (isCollectionReceiver
                 || isSequenceReceiver
                 || (isIterableFilterFamilyHOF && isIterableReceiver)
-                || (calleeStr == "reduce" && isIterableReceiver && isPrimitiveOperatorReducerReference))
+                || (request.calleeName == request.knownNames.reduce && isIterableReceiver && isPrimitiveOperatorReducerReference))
             && !(isArrayReceiver && calleeStr == "map")
             && progressionExtremumSourceLookupType(request, receiverType: receiverType) == nil
             // KUU-1432: every destination HOF takes exactly two arguments
@@ -451,8 +423,7 @@ extension CallTypeChecker {
             return nil
         }
         if isFlowReceiver,
-           hasBundledFlowDeclaration,
-           let bundledFlowType = tryBuiltinFlowMemberCall(
+           let flowType = tryBuiltinFlowMemberCall(
                request.id,
                calleeName: request.calleeName,
                receiverElementType: flowElementType,
@@ -464,6 +435,7 @@ extension CallTypeChecker {
                locals: &locals
            )
         {
+            guard hasBundledFlowDeclaration else { return flowType }
             let flowPackageFQName = [
                 request.interner.intern("kotlinx"),
                 request.interner.intern("coroutines"),
@@ -581,23 +553,7 @@ extension CallTypeChecker {
                     diagnostics: request.ctx.sema.diagnostics
                 )
             }
-            return bundledFlowType
-        }
-        if isFlowReceiver,
-           !hasBundledFlowDeclaration,
-           let builtinFlowType = tryBuiltinFlowMemberCall(
-               request.id,
-               calleeName: request.calleeName,
-               receiverElementType: flowElementType,
-               args: request.args,
-               safeCall: request.safeCall,
-               ast: request.ast,
-               sema: request.sema,
-               ctx: request.ctx,
-               locals: &locals
-           )
-        {
-            return builtinFlowType
+            return flowType
         }
         return nil
     }

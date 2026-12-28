@@ -260,12 +260,12 @@ extension LeanParser {
     ) -> [Set<String>]? {
 
         var tokenValues: [String: UInt64] = [:]
-        var tokenStrings: [UInt64: String] = [:]
+        var tokenStrings: [String] = []
         func token(for string: String) -> UInt64 {
             if let existing = tokenValues[string] { return existing }
             let value = UInt64(tokenValues.count)
             tokenValues[string] = value
-            tokenStrings[value] = string
+            tokenStrings.append(string)
             return value
         }
 
@@ -299,8 +299,9 @@ extension LeanParser {
             guard referenceCount <= declarations.count, offset + referenceCount <= Int(wordCount) else { return nil }
             var references = Set<String>()
             for _ in 0..<referenceCount {
-                guard let id = tokenStrings[output[offset]] else { return nil }
-                references.insert(id)
+                let id = output[offset]
+                guard id < UInt64(tokenStrings.count) else { return nil }
+                references.insert(tokenStrings[Int(id)])
                 offset += 1
             }
             rows.append(references)
@@ -761,8 +762,8 @@ extension LeanParser {
     static let absentLateinitID = UInt64.max
     static let lateinitPackageOwner = UInt64.max - 1
 
-    static func lateinitID(_ value: Int32?) -> UInt64 {
-        value.map { UInt64(UInt32(bitPattern: $0)) } ?? absentLateinitID
+    static func idWord(_ value: Int32?) -> UInt64 {
+        value.map { UInt64(UInt32(bitPattern: $0)) } ?? .max
     }
 
     static func lateinitIsInitializedDecision(
@@ -773,8 +774,8 @@ extension LeanParser {
         return withoutActuallyEscaping(query) { query in
             withUnsafePointer(to: query) { context in
                 let raw = compute(
-                    UnsafeRawPointer(context), literal ? 1 : 0, lateinitID(file.rawValue),
-                    lateinitID(enclosingClass?.rawValue), symbolCount,
+                    UnsafeRawPointer(context), literal ? 1 : 0, idWord(file.rawValue),
+                    idWord(enclosingClass?.rawValue), symbolCount,
                     { context, kind, id in
                         let read = context.assumingMemoryBound(to: LateinitQueryBody.self).pointee
                         return read(requireLeanResult(LateinitQuery(rawValue: kind)), id)
@@ -983,9 +984,7 @@ extension LeanParser {
     /// Cached per-feature resolution of the generated scalar binding. A
     /// missing symbol disables only this planner and leaves the Swift
     /// compatibility decision in place.
-    private static let reifiedPatchPlanScalarBinding: ReifiedPatchPlanScalar? = {
-        ReifiedPatchPlanScalar(resolve: resolveFeatureSymbol)
-    }()
+    private static let reifiedPatchPlanScalarBinding: ReifiedPatchPlanScalar? = ReifiedPatchPlanScalar(resolve: resolveFeatureSymbol)
 
     static func reifiedPatchPlanAction(_ input: ReifiedPatchPlanInput) -> LeanBindings.ReifiedPatchPlan.PatchAction? {
         reifiedPatchPlanScalarBinding?.call(input)?.action
@@ -1011,9 +1010,7 @@ extension LeanParser {
 extension LeanParser {
     /// Cached per-feature resolution of the generated scalar binding: a
     /// missing symbol disables only this feature.
-    private static let symbolRecognitionScalarBinding: SymbolRecognitionScalar? = {
-        SymbolRecognitionScalar(resolve: resolveFeatureSymbol)
-    }()
+    private static let symbolRecognitionScalarBinding: SymbolRecognitionScalar? = SymbolRecognitionScalar(resolve: resolveFeatureSymbol)
 
     /// Keeps the legacy call shape used by the lexer: the packed result is
     /// `consumed * 256 + symbolCode + 1`, zero when nothing matches.
@@ -1057,13 +1054,6 @@ struct LeanDelegatedMemberTraversalPlan {
 }
 
 enum LeanAbstractMemberDelegationTraversal {
-    private struct NodeRow {
-        let id: UInt64
-        let kind: UInt64
-        let supertypes: [UInt64]
-        let delegatedInterfaces: [UInt64]
-    }
-
     static func plan(
         for classSymbol: SymbolID,
         directDelegatedInterfaces: [SymbolID],
@@ -1072,8 +1062,7 @@ enum LeanAbstractMemberDelegationTraversal {
     ) -> LeanDelegatedMemberTraversalPlan? {
         let nominalIDs = reachableNominals.sorted { $0.rawValue < $1.rawValue }
 
-        var rows: [NodeRow] = []
-        rows.reserveCapacity(nominalIDs.count)
+        var values: [UInt64] = [0]
         for id in nominalIDs {
             guard let symbol = symbols.symbol(id),
                   let rawID = encode(id)
@@ -1093,22 +1082,14 @@ enum LeanAbstractMemberDelegationTraversal {
                 continue
             }
             let supertypes = symbols.directSupertypes(for: id).map(encodeRaw)
-            rows.append(NodeRow(
-                id: rawID,
-                kind: kind,
-                supertypes: supertypes,
-                delegatedInterfaces: delegatedInterfaces.map(encodeRaw)
-            ))
-        }
-
-        var values: [UInt64] = [UInt64(rows.count)]
-        for row in rows {
-            values.append(row.id)
-            values.append(row.kind)
-            values.append(UInt64(row.supertypes.count))
-            values.append(contentsOf: row.supertypes)
-            values.append(UInt64(row.delegatedInterfaces.count))
-            values.append(contentsOf: row.delegatedInterfaces)
+            let encodedDelegates = delegatedInterfaces.map(encodeRaw)
+            values[0] += 1
+            values.append(rawID)
+            values.append(kind)
+            values.append(UInt64(supertypes.count))
+            values.append(contentsOf: supertypes)
+            values.append(UInt64(encodedDelegates.count))
+            values.append(contentsOf: encodedDelegates)
         }
         guard let symbolCount = UInt64(exactly: symbols.count) else { return nil }
         return plan(
@@ -1490,9 +1471,7 @@ extension LeanParser {
 // MARK: - ObjectOwnerPosition
 
 extension LeanParser {
-    private static let objectOwnerPositionScalarBinding: ObjectOwnerPositionScalar? = {
-        ObjectOwnerPositionScalar(resolve: resolveFeatureSymbol)
-    }()
+    private static let objectOwnerPositionScalarBinding: ObjectOwnerPositionScalar? = ObjectOwnerPositionScalar(resolve: resolveFeatureSymbol)
 
     static func rejectsObjectPosition(ownerKind: UInt8, isLocalOwner: Bool, isCompanion: Bool) -> Bool {
         let input = ObjectOwnerPositionInput(

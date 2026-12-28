@@ -8,6 +8,7 @@ public final class CompilerDriver {
     }
 
     private let backendPhases: @Sendable () -> [CompilerPhase]
+    private let jvmPhaseProvider: JVMPhaseProvider
 
     /// Starts program-independent backend work (e.g. resolving runtime link
     /// inputs) in the background while the frontend runs, so Link finds it
@@ -22,6 +23,44 @@ public final class CompilerDriver {
     ) {
         self.backendPhases = backendPhases
         self.backendPrefetch = backendPrefetch
+        jvmPhaseProvider = .bundled
+    }
+
+    package init(
+        jvmPhaseProvider: JVMPhaseProvider,
+        backendPhases: @escaping @Sendable () -> [CompilerPhase] = { [] },
+        backendPrefetch: @escaping @Sendable (CompilerOptions) -> Void = { _ in }
+    ) {
+        self.backendPhases = backendPhases
+        self.backendPrefetch = backendPrefetch
+        self.jvmPhaseProvider = jvmPhaseProvider
+    }
+
+    /// Both frontend entry points build the same phase sequence. Only the full
+    /// Native path continues from Sema into KIR construction and lowering.
+    func makeFrontendPhases(emit: EmitMode, includeNativeLowering: Bool) -> [CompilerPhase] {
+        var phases: [CompilerPhase] = [LoadSourcesPhase()]
+        if emit.isJVM {
+            phases.append(jvmPhaseProvider.makePreparationPhase())
+        }
+        phases += [
+            LexPhase(),
+            ParsePhase(rejectsTopLevelStatementsOutsideScripts: true),
+            BuildASTPhase(),
+        ]
+        if emit.isJVM {
+            phases += [
+                jvmPhaseProvider.makeValidationPhase(),
+                SemaPhase(),
+                jvmPhaseProvider.makeFrontendPhase(),
+            ]
+        } else {
+            phases.append(SemaPhase())
+            if includeNativeLowering {
+                phases += [BuildKIRPhase(), LoweringPhase()]
+            }
+        }
+        return phases
     }
 
     public func run(options: CompilerOptions) -> Int {
@@ -78,6 +117,14 @@ public final class CompilerDriver {
         inMemorySources: [String: Data] = [:],
         generatedTestRun: Bool = false
     ) -> (exitCode: Int, diagnostics: [Diagnostic]) {
+        guard CompilerOptions.isValidModuleName(options.moduleName) else {
+            let ctx = CompilationContext(
+                options: options, sourceManager: SourceManager(),
+                diagnostics: DiagnosticEngine(), interner: StringInterner()
+            )
+            ctx.diagnostics.error("KSWIFTK-PIPELINE-0002", CompilerOptions.invalidModuleNameMessage, range: nil)
+            return finalizeRun(ctx: ctx, printDiagnostics: printDiagnostics, timePhasesEnabled: false)
+        }
         if options.frontendFlags.contains("generate-test-runner"), !generatedTestRun {
             var preflightOptions = options
             preflightOptions.incrementalCachePath = nil
@@ -109,22 +156,7 @@ public final class CompilerDriver {
         }
 
         let earlyBackend = backendPhasesForJavaSources(options)
-        let syntaxPhases: [CompilerPhase] = [LoadSourcesPhase()]
-            + (options.emit.isJVM ? [JVMPreparationPhase()] : []) + [
-            LexPhase(),
-            ParsePhase(rejectsTopLevelStatementsOutsideScripts: true),
-            BuildASTPhase(),
-        ]
-        // JVM shares semantic analysis, but has its own typed IR and lowering.
-        let phases: [CompilerPhase] = syntaxPhases + (options.emit.isJVM ? [
-            JVMSourceValidationPhase(),
-            SemaPhase(),
-            JVMFrontendPhase(),
-        ] : [
-            SemaPhase(),
-            BuildKIRPhase(),
-            LoweringPhase(),
-        ])
+        let phases = makeFrontendPhases(emit: options.emit, includeNativeLowering: true)
 
         executePhases(ctx: ctx, phases: phases, incrementalEnabled: prepared.incrementalEnabled)
 
@@ -152,6 +184,9 @@ public final class CompilerDriver {
         // were never written next to the inputs — keep them off the cache
         // even under the default-on scope.
         guard !generatedTestRun else { return false }
+        // External plugins may change without source/flag changes. Do not
+        // restore an old artifact (or bypass a rejected plugin request).
+        guard !options.requestsDynamicJVMPlugins else { return false }
         guard !options.emit.isJVM else { return false }
         // `--run` must execute this compile's KIR, never restore a cached artifact.
         if options.runsImmediately { return false }
@@ -233,8 +268,26 @@ public final class CompilerDriver {
     }
 
     private func prepareContext(options: CompilerOptions, generatedTestRun: Bool = false) -> PreparedRunContext {
+        var preparedOptions = options
+        preparedOptions.lombokConfigSnapshot = nil
+        var incrementalEnabled = isIncrementalEnabled(
+            options: options, generatedTestRun: generatedTestRun
+        )
+        if incrementalEnabled, options.frontendFlags.contains(where: { $0.hasPrefix("plugin:") }) {
+            let configPaths = CompilerPluginConfig.parse(frontendFlags: options.frontendFlags)
+                .optionValues(for: "org.jetbrains.kotlin.lombok", key: "config")
+            if !configPaths.isEmpty {
+                if let snapshot = LombokConfigSnapshot.capture(paths: configPaths) {
+                    preparedOptions.lombokConfigSnapshot = snapshot
+                } else {
+                    // The aggregate snapshot budget is a cache policy, not
+                    // a new restriction on ordinary Lombok evaluation.
+                    incrementalEnabled = false
+                }
+            }
+        }
         let context = CompilationContext(
-            options: options,
+            options: preparedOptions,
             sourceManager: SourceManager(),
             diagnostics: DiagnosticEngine(),
             interner: KklibSemaSession.makeInterner(options: options) ?? StringInterner()
@@ -246,10 +299,7 @@ public final class CompilerDriver {
             context.installPhaseTimer(PhaseTimer())
         }
 
-        let incrementalEnabled = isIncrementalEnabled(
-            options: options, generatedTestRun: generatedTestRun
-        )
-        if incrementalEnabled, let cache = resolveIncrementalCache(options: options) {
+        if incrementalEnabled, let cache = resolveIncrementalCache(options: preparedOptions) {
             context.installIncrementalCache(cache)
         }
 
@@ -271,17 +321,6 @@ public final class CompilerDriver {
                 ctx.phaseTimer?.beginPhase(phaseName)
                 defer { ctx.phaseTimer?.endPhase() }
 
-                if phase is LoadSourcesPhase {
-                    try phase.run(ctx)
-                    if ctx.diagnostics.hasError { break }
-                    if incrementalEnabled, let cache = ctx.incrementalCache,
-                       cache.withCacheLock({ prepareIncrementalPipeline(ctx: ctx, cache: cache) }) == true
-                    {
-                        return
-                    }
-                    continue
-                }
-
                 try phase.run(ctx)
                 if ctx.diagnostics.hasError {
                     // BuildAST diagnostics are validation errors on an
@@ -291,6 +330,14 @@ public final class CompilerDriver {
                     // test pipeline already runs Sema unconditionally.
                     if phase is BuildASTPhase { continue }
                     break
+                }
+
+                // Only the frontend pass may restore an incremental output.
+                // Backend phases retain their explicit opt-out.
+                if phase is LoadSourcesPhase, incrementalEnabled, let cache = ctx.incrementalCache,
+                   cache.withCacheLock({ prepareIncrementalPipeline(ctx: ctx, cache: cache) }) == true
+                {
+                    return
                 }
             }
         } catch {
@@ -481,12 +528,10 @@ public final class CompilerDriver {
             let filePath = ctx.sourceManager.path(of: file.fileID)
             guard !filePath.isEmpty, let provided = providedByFile[file.fileID] else { continue }
             let package = file.packageFQName.map(interner.resolve).joined(separator: ".")
-            let depended = collectDependedSymbols(
-                file: file,
-                ast: ast,
-                interner: interner,
-                availableSymbols: allProvidedSymbols
+            var collector = DependencyCollector(
+                ast: ast, interner: interner, availableSymbols: allProvidedSymbols
             )
+            let depended = collector.collect(file: file)
             graph.recordProvided(filePath: filePath, symbols: provided, package: package)
             graph.recordDepended(filePath: filePath, symbols: depended)
             for imp in file.imports where imp.isWildcard {
@@ -516,47 +561,6 @@ public final class CompilerDriver {
         return provided
     }
 
-    private func collectDependedSymbols(
-        file: ASTFile,
-        ast: ASTModule,
-        interner: StringInterner,
-        availableSymbols: Set<String>
-    ) -> Set<String> {
-        var depended = Set<String>()
-        for imp in file.imports {
-            if imp.isWildcard {
-                continue
-            }
-            if let alias = imp.alias {
-                depended.insert(interner.resolve(alias))
-            } else if let last = imp.path.last {
-                let name = interner.resolve(last)
-                if name != "*" {
-                    depended.insert(name)
-                }
-            }
-        }
-        for declID in file.topLevelDecls {
-            collectDeclDependencies(
-                declID: declID,
-                ast: ast,
-                interner: interner,
-                availableSymbols: availableSymbols,
-                depended: &depended
-            )
-        }
-        for exprID in file.scriptBody {
-            collectExprDependencies(
-                exprID: exprID,
-                ast: ast,
-                interner: interner,
-                availableSymbols: availableSymbols,
-                depended: &depended
-            )
-        }
-        return depended
-    }
-
     private func extractDeclName(_ decl: Decl, interner: StringInterner) -> String? {
         switch decl {
         case let .classDecl(d):
@@ -576,692 +580,428 @@ public final class CompilerDriver {
         }
     }
 
-    private func collectDeclDependencies(
-        declID: DeclID,
-        ast: ASTModule,
-        interner: StringInterner,
-        availableSymbols: Set<String>,
-        depended: inout Set<String>
-    ) {
-        guard let decl = ast.arena.decl(declID) else { return }
+    private struct DependencyCollector {
+        let ast: ASTModule
+        let interner: StringInterner
+        let availableSymbols: Set<String>
+        private(set) var depended: Set<String> = []
 
-        switch decl {
-        case let .classDecl(d):
-            collectTypeParameterDependencies(
-                d.typeParams,
-                ast: ast,
-                interner: interner,
-                depended: &depended
-            )
-            collectValueParameterDependencies(
-                d.primaryConstructorParams,
-                ast: ast,
-                interner: interner,
-                availableSymbols: availableSymbols,
-                depended: &depended
-            )
-            collectNominalDeclDependencies(
-                superTypes: d.superTypeEntries.map(\.typeRef),
-                memberIDs: d.memberFunctions + d.memberProperties + d.nestedClasses + d.nestedObjects,
-                ast: ast,
-                interner: interner,
-                availableSymbols: availableSymbols,
-                depended: &depended
-            )
-            for entry in d.superTypeEntries {
-                if let delegateExpression = entry.delegateExpression {
-                    collectExprDependencies(
-                        exprID: delegateExpression,
-                        ast: ast,
-                        interner: interner,
-                        availableSymbols: availableSymbols,
-                        depended: &depended
-                    )
+        init(ast: ASTModule, interner: StringInterner, availableSymbols: Set<String>) {
+            self.ast = ast
+            self.interner = interner
+            self.availableSymbols = availableSymbols
+        }
+
+        mutating func collect(file: ASTFile) -> Set<String> {
+            for imp in file.imports {
+                if imp.isWildcard {
+                    continue
                 }
-                collectCallArguments(
-                    entry.constructorArgs,
-                    ast: ast,
-                    interner: interner,
-                    availableSymbols: availableSymbols,
-                    depended: &depended
-                )
-            }
-            for initBlock in d.initBlocks {
-                collectFunctionBodyDependencies(
-                    initBlock,
-                    ast: ast,
-                    interner: interner,
-                    availableSymbols: availableSymbols,
-                    depended: &depended
-                )
-            }
-            for constructor in d.secondaryConstructors {
-                collectValueParameterDependencies(
-                    constructor.valueParams,
-                    ast: ast,
-                    interner: interner,
-                    availableSymbols: availableSymbols,
-                    depended: &depended
-                )
-                if let delegationCall = constructor.delegationCall {
-                    collectCallArguments(
-                        delegationCall.args,
-                        ast: ast,
-                        interner: interner,
-                        availableSymbols: availableSymbols,
-                        depended: &depended
-                    )
-                }
-                collectFunctionBodyDependencies(
-                    constructor.body,
-                    ast: ast,
-                    interner: interner,
-                    availableSymbols: availableSymbols,
-                    depended: &depended
-                )
-            }
-            for typeAlias in d.nestedTypeAliases {
-                collectTypeAliasDependencies(
-                    typeAlias,
-                    ast: ast,
-                    interner: interner,
-                    depended: &depended
-                )
-            }
-            for entry in d.enumEntries {
-                collectCallArguments(
-                    entry.constructorArgs,
-                    ast: ast,
-                    interner: interner,
-                    availableSymbols: availableSymbols,
-                    depended: &depended
-                )
-                for initBlock in entry.initBlocks {
-                    collectFunctionBodyDependencies(
-                        initBlock,
-                        ast: ast,
-                        interner: interner,
-                        availableSymbols: availableSymbols,
-                        depended: &depended
-                    )
-                }
-                for memberID in entry.memberFunctions + entry.memberProperties + entry.nestedClasses {
-                    collectDeclDependencies(
-                        declID: memberID,
-                        ast: ast,
-                        interner: interner,
-                        availableSymbols: availableSymbols,
-                        depended: &depended
-                    )
+                if let alias = imp.alias {
+                    depended.insert(interner.resolve(alias))
+                } else if let last = imp.path.last {
+                    let name = interner.resolve(last)
+                    if name != "*" {
+                        depended.insert(name)
+                    }
                 }
             }
-            if let companionObject = d.companionObject {
-                collectDeclDependencies(
-                    declID: companionObject,
-                    ast: ast,
-                    interner: interner,
-                    availableSymbols: availableSymbols,
-                    depended: &depended
+            for declID in file.topLevelDecls {
+                collectDecl(declID)
+            }
+            for exprID in file.scriptBody {
+                collectExpr(exprID)
+            }
+            return depended
+        }
+
+        private mutating func collectDecl(_ declID: DeclID) {
+            guard let decl = ast.arena.decl(declID) else { return }
+
+            switch decl {
+            case let .classDecl(d):
+                collectTypeParams(d.typeParams)
+                collectParams(d.primaryConstructorParams)
+                collectNominalDecl(
+                    superTypes: d.superTypeEntries.map(\.typeRef),
+                    memberIDs: d.memberFunctions + d.memberProperties + d.nestedClasses + d.nestedObjects
                 )
-            }
-        case let .interfaceDecl(d):
-            collectTypeParameterDependencies(
-                d.typeParams,
-                ast: ast,
-                interner: interner,
-                depended: &depended
-            )
-            collectNominalDeclDependencies(
-                superTypes: d.superTypes,
-                memberIDs: d.memberFunctions + d.memberProperties + d.nestedClasses + d.nestedObjects,
-                ast: ast,
-                interner: interner,
-                availableSymbols: availableSymbols,
-                depended: &depended
-            )
-            for typeAlias in d.nestedTypeAliases {
-                collectTypeAliasDependencies(
-                    typeAlias,
-                    ast: ast,
-                    interner: interner,
-                    depended: &depended
+                for entry in d.superTypeEntries {
+                    if let delegateExpression = entry.delegateExpression {
+                        collectExpr(delegateExpression)
+                    }
+                    collectCallArgs(entry.constructorArgs)
+                }
+                for initBlock in d.initBlocks {
+                    collectBody(initBlock)
+                }
+                for constructor in d.secondaryConstructors {
+                    collectParams(constructor.valueParams)
+                    if let delegationCall = constructor.delegationCall {
+                        collectCallArgs(delegationCall.args)
+                    }
+                    collectBody(constructor.body)
+                }
+                for typeAlias in d.nestedTypeAliases {
+                    collectTypeAlias(typeAlias)
+                }
+                for entry in d.enumEntries {
+                    collectCallArgs(entry.constructorArgs)
+                    for initBlock in entry.initBlocks {
+                        collectBody(initBlock)
+                    }
+                    for memberID in entry.memberFunctions + entry.memberProperties + entry.nestedClasses {
+                        collectDecl(memberID)
+                    }
+                }
+                if let companionObject = d.companionObject {
+                    collectDecl(companionObject)
+                }
+            case let .interfaceDecl(d):
+                collectTypeParams(d.typeParams)
+                collectNominalDecl(
+                    superTypes: d.superTypes,
+                    memberIDs: d.memberFunctions + d.memberProperties + d.nestedClasses + d.nestedObjects
                 )
-            }
-            if let companionObject = d.companionObject {
-                collectDeclDependencies(
-                    declID: companionObject,
-                    ast: ast,
-                    interner: interner,
-                    availableSymbols: availableSymbols,
-                    depended: &depended
+                for typeAlias in d.nestedTypeAliases {
+                    collectTypeAlias(typeAlias)
+                }
+                if let companionObject = d.companionObject {
+                    collectDecl(companionObject)
+                }
+            case let .objectDecl(d):
+                collectNominalDecl(
+                    superTypes: d.superTypes,
+                    memberIDs: d.memberFunctions + d.memberProperties + d.nestedClasses + d.nestedObjects
                 )
+                collectCallArgs(d.superTypeConstructorArgs)
+                for initBlock in d.initBlocks {
+                    collectBody(initBlock)
+                }
+                for typeAlias in d.nestedTypeAliases {
+                    collectTypeAlias(typeAlias)
+                }
+            case let .funDecl(d):
+                collectFunDecl(d)
+            case let .propertyDecl(d):
+                if let typeRef = d.type {
+                    collectTypeRef(typeRef)
+                }
+                if let receiverType = d.receiverType {
+                    collectTypeRef(receiverType)
+                }
+                if let initializer = d.initializer {
+                    collectExpr(initializer)
+                }
+                if let delegateExpression = d.delegateExpression {
+                    collectExpr(delegateExpression)
+                }
+                if let delegateBody = d.delegateBody {
+                    collectBody(delegateBody)
+                }
+                if let getter = d.getter {
+                    collectBody(getter.body)
+                }
+                if let setter = d.setter {
+                    collectBody(setter.body)
+                }
+                if let backingField = d.explicitBackingField {
+                    if let typeRef = backingField.type {
+                        collectTypeRef(typeRef)
+                    }
+                    if let initializer = backingField.initializer {
+                        collectExpr(initializer)
+                    }
+                }
+            case let .typeAliasDecl(d):
+                collectTypeAlias(d)
+            case let .enumEntryDecl(d):
+                collectCallArgs(d.constructorArgs)
+                for memberID in d.memberFunctions {
+                    collectDecl(memberID)
+                }
             }
-        case let .objectDecl(d):
-            collectNominalDeclDependencies(
-                superTypes: d.superTypes,
-                memberIDs: d.memberFunctions + d.memberProperties + d.nestedClasses + d.nestedObjects,
-                ast: ast,
-                interner: interner,
-                availableSymbols: availableSymbols,
-                depended: &depended
-            )
-            collectCallArguments(
-                d.superTypeConstructorArgs,
-                ast: ast,
-                interner: interner,
-                availableSymbols: availableSymbols,
-                depended: &depended
-            )
-            for initBlock in d.initBlocks {
-                collectFunctionBodyDependencies(
-                    initBlock,
-                    ast: ast,
-                    interner: interner,
-                    availableSymbols: availableSymbols,
-                    depended: &depended
-                )
+        }
+
+        private mutating func collectNominalDecl(
+            superTypes: [TypeRefID],
+            memberIDs: [DeclID]
+        ) {
+            for superType in superTypes {
+                collectTypeRef(superType)
             }
-            for typeAlias in d.nestedTypeAliases {
-                collectTypeAliasDependencies(
-                    typeAlias,
-                    ast: ast,
-                    interner: interner,
-                    depended: &depended
-                )
+            for memberID in memberIDs {
+                collectDecl(memberID)
             }
-        case let .funDecl(d):
-            collectFunDeclDependencies(
-                d,
-                ast: ast,
-                interner: interner,
-                availableSymbols: availableSymbols,
-                depended: &depended
-            )
-        case let .propertyDecl(d):
-            if let typeRef = d.type {
-                collectTypeRefDependencies(typeRefID: typeRef, ast: ast, interner: interner, depended: &depended)
-            }
+        }
+
+        private mutating func collectFunDecl(_ d: FunDecl) {
+            collectTypeParams(d.typeParams)
             if let receiverType = d.receiverType {
-                collectTypeRefDependencies(typeRefID: receiverType, ast: ast, interner: interner, depended: &depended)
+                collectTypeRef(receiverType)
             }
-            if let initializer = d.initializer {
-                collectExprDependencies(
-                    exprID: initializer,
-                    ast: ast,
-                    interner: interner,
-                    availableSymbols: availableSymbols,
-                    depended: &depended
-                )
+            collectParams(d.valueParams)
+            if let retType = d.returnType {
+                collectTypeRef(retType)
             }
-            if let delegateExpression = d.delegateExpression {
-                collectExprDependencies(
-                    exprID: delegateExpression,
-                    ast: ast,
-                    interner: interner,
-                    availableSymbols: availableSymbols,
-                    depended: &depended
-                )
-            }
-            if let delegateBody = d.delegateBody {
-                collectFunctionBodyDependencies(
-                    delegateBody,
-                    ast: ast,
-                    interner: interner,
-                    availableSymbols: availableSymbols,
-                    depended: &depended
-                )
-            }
-            if let getter = d.getter {
-                collectFunctionBodyDependencies(
-                    getter.body,
-                    ast: ast,
-                    interner: interner,
-                    availableSymbols: availableSymbols,
-                    depended: &depended
-                )
-            }
-            if let setter = d.setter {
-                collectFunctionBodyDependencies(
-                    setter.body,
-                    ast: ast,
-                    interner: interner,
-                    availableSymbols: availableSymbols,
-                    depended: &depended
-                )
-            }
-            if let backingField = d.explicitBackingField {
-                if let typeRef = backingField.type {
-                    collectTypeRefDependencies(typeRefID: typeRef, ast: ast, interner: interner, depended: &depended)
-                }
-                if let initializer = backingField.initializer {
-                    collectExprDependencies(
-                        exprID: initializer,
-                        ast: ast,
-                        interner: interner,
-                        availableSymbols: availableSymbols,
-                        depended: &depended
-                    )
+            collectBody(d.body)
+        }
+
+        private mutating func collectTypeParams(_ params: [TypeParamDecl]) {
+            for param in params {
+                for upperBound in param.upperBounds {
+                    collectTypeRef(upperBound)
                 }
             }
-        case let .typeAliasDecl(d):
-            collectTypeAliasDependencies(d, ast: ast, interner: interner, depended: &depended)
-        case let .enumEntryDecl(d):
-            collectCallArguments(
-                d.constructorArgs,
-                ast: ast,
-                interner: interner,
-                availableSymbols: availableSymbols,
-                depended: &depended
-            )
-            for memberID in d.memberFunctions {
-                collectDeclDependencies(
-                    declID: memberID,
-                    ast: ast,
-                    interner: interner,
-                    availableSymbols: availableSymbols,
-                    depended: &depended
-                )
+        }
+
+        private mutating func collectParams(_ params: [ValueParamDecl]) {
+            for param in params {
+                if let typeRef = param.type {
+                    collectTypeRef(typeRef)
+                }
+                if let defaultValue = param.defaultValue {
+                    collectExpr(defaultValue)
+                }
             }
         }
-    }
 
-    private func collectNominalDeclDependencies(
-        superTypes: [TypeRefID],
-        memberIDs: [DeclID],
-        ast: ASTModule,
-        interner: StringInterner,
-        availableSymbols: Set<String>,
-        depended: inout Set<String>
-    ) {
-        for superType in superTypes {
-            collectTypeRefDependencies(typeRefID: superType, ast: ast, interner: interner, depended: &depended)
-        }
-        for memberID in memberIDs {
-            collectDeclDependencies(
-                declID: memberID,
-                ast: ast,
-                interner: interner,
-                availableSymbols: availableSymbols,
-                depended: &depended
-            )
-        }
-    }
-
-    private func collectFunDeclDependencies(
-        _ d: FunDecl,
-        ast: ASTModule,
-        interner: StringInterner,
-        availableSymbols: Set<String>,
-        depended: inout Set<String>
-    ) {
-        collectTypeParameterDependencies(d.typeParams, ast: ast, interner: interner, depended: &depended)
-        if let receiverType = d.receiverType {
-            collectTypeRefDependencies(typeRefID: receiverType, ast: ast, interner: interner, depended: &depended)
-        }
-        collectValueParameterDependencies(
-            d.valueParams,
-            ast: ast,
-            interner: interner,
-            availableSymbols: availableSymbols,
-            depended: &depended
-        )
-        if let retType = d.returnType {
-            collectTypeRefDependencies(typeRefID: retType, ast: ast, interner: interner, depended: &depended)
-        }
-        collectFunctionBodyDependencies(
-            d.body,
-            ast: ast,
-            interner: interner,
-            availableSymbols: availableSymbols,
-            depended: &depended
-        )
-    }
-
-    private func collectTypeParameterDependencies(
-        _ params: [TypeParamDecl],
-        ast: ASTModule,
-        interner: StringInterner,
-        depended: inout Set<String>
-    ) {
-        for param in params {
-            for upperBound in param.upperBounds {
-                collectTypeRefDependencies(typeRefID: upperBound, ast: ast, interner: interner, depended: &depended)
+        private mutating func collectTypeAlias(_ d: TypeAliasDecl) {
+            collectTypeParams(d.typeParams)
+            if let underlyingType = d.underlyingType {
+                collectTypeRef(underlyingType)
             }
         }
-    }
 
-    private func collectValueParameterDependencies(
-        _ params: [ValueParamDecl],
-        ast: ASTModule,
-        interner: StringInterner,
-        availableSymbols: Set<String>,
-        depended: inout Set<String>
-    ) {
-        for param in params {
-            if let typeRef = param.type {
-                collectTypeRefDependencies(typeRefID: typeRef, ast: ast, interner: interner, depended: &depended)
-            }
-            if let defaultValue = param.defaultValue {
-                collectExprDependencies(
-                    exprID: defaultValue,
-                    ast: ast,
-                    interner: interner,
-                    availableSymbols: availableSymbols,
-                    depended: &depended
-                )
+        private mutating func collectBody(_ body: FunctionBody) {
+            switch body {
+            case let .block(expressions, _):
+                for expression in expressions {
+                    collectExpr(expression)
+                }
+            case let .expr(expression, _):
+                collectExpr(expression)
+            case .unit:
+                break
             }
         }
-    }
 
-    private func collectTypeAliasDependencies(
-        _ d: TypeAliasDecl,
-        ast: ASTModule,
-        interner: StringInterner,
-        depended: inout Set<String>
-    ) {
-        collectTypeParameterDependencies(d.typeParams, ast: ast, interner: interner, depended: &depended)
-        if let underlyingType = d.underlyingType {
-            collectTypeRefDependencies(typeRefID: underlyingType, ast: ast, interner: interner, depended: &depended)
-        }
-    }
-
-    private func collectFunctionBodyDependencies(
-        _ body: FunctionBody,
-        ast: ASTModule,
-        interner: StringInterner,
-        availableSymbols: Set<String>,
-        depended: inout Set<String>
-    ) {
-        switch body {
-        case let .block(expressions, _):
-            for expression in expressions {
-                collectExprDependencies(
-                    exprID: expression,
-                    ast: ast,
-                    interner: interner,
-                    availableSymbols: availableSymbols,
-                    depended: &depended
-                )
+        private mutating func collectCallArgs(_ arguments: [CallArgument]) {
+            for argument in arguments {
+                collectExpr(argument.expr)
             }
-        case let .expr(expression, _):
-            collectExprDependencies(
-                exprID: expression,
-                ast: ast,
-                interner: interner,
-                availableSymbols: availableSymbols,
-                depended: &depended
-            )
-        case .unit:
-            break
         }
-    }
 
-    private func collectCallArguments(
-        _ arguments: [CallArgument],
-        ast: ASTModule,
-        interner: StringInterner,
-        availableSymbols: Set<String>,
-        depended: inout Set<String>
-    ) {
-        for argument in arguments {
-            collectExprDependencies(
-                exprID: argument.expr,
-                ast: ast,
-                interner: interner,
-                availableSymbols: availableSymbols,
-                depended: &depended
-            )
+        private mutating func collectExpr(_ exprID: ExprID) {
+            guard let expr = ast.arena.expr(exprID) else { return }
+
+            switch expr {
+            case .nullLiteral, .intLiteral, .longLiteral, .uintLiteral, .ulongLiteral,
+                 .floatLiteral, .doubleLiteral, .charLiteral, .boolLiteral,
+                 .stringLiteral, .breakExpr, .continueExpr, .thisRef:
+                break
+            case let .stringTemplate(parts, _):
+                for part in parts {
+                    if case let .expression(expression) = part {
+                        collectExpr(expression)
+                    }
+                }
+            case let .nameRef(name, _):
+                collectName(name)
+            case let .forExpr(_, iterable, body, _, _), let .forDestructuringExpr(_, iterable, body, _, _):
+                collectExpr(iterable)
+                collectExpr(body)
+            case let .whileExpr(condition, body, _, _), let .doWhileExpr(body, condition, _, _):
+                collectExpr(condition)
+                collectExpr(body)
+            case let .localDecl(_, _, typeAnnotation, initializer, _, _, _):
+                if let typeAnnotation {
+                    collectTypeRef(typeAnnotation)
+                }
+                if let initializer {
+                    collectExpr(initializer)
+                }
+            case let .localAssign(_, value, _), let .throwExpr(value, _), let .returnExpr(value: value?, _, _):
+                collectExpr(value)
+            case .returnExpr(value: nil, _, _):
+                break
+            case let .memberAssign(receiver, callee, value, _),
+                 let .safeMemberAssign(receiver, callee, value, _):
+                collectName(callee)
+                collectExpr(receiver)
+                collectExpr(value)
+            case let .indexedAssign(receiver, indices, value, _):
+                collectExpr(receiver)
+                for index in indices {
+                    collectExpr(index)
+                }
+                collectExpr(value)
+            case let .call(callee, typeArgs, args, _):
+                collectTypeArgs(typeArgs)
+                collectExpr(callee)
+                collectCallArgs(args)
+            case let .memberCall(receiver, callee, typeArgs, args, _), let .safeMemberCall(receiver, callee, typeArgs, args, _):
+                collectName(callee)
+                collectTypeArgs(typeArgs)
+                collectExpr(receiver)
+                collectCallArgs(args)
+            case let .indexedAccess(receiver, indices, _):
+                collectExpr(receiver)
+                for index in indices {
+                    collectExpr(index)
+                }
+            case let .binary(_, lhs, rhs, _), let .inExpr(lhs, rhs, _), let .notInExpr(lhs, rhs, _):
+                collectExpr(lhs)
+                collectExpr(rhs)
+            case let .whenExpr(subject, branches, elseExpr, _):
+                if let subject {
+                    collectExpr(subject)
+                }
+                for branch in branches {
+                    for condition in branch.conditions {
+                        collectExpr(condition)
+                    }
+                    if let guardExpr = branch.guard_ {
+                        collectExpr(guardExpr)
+                    }
+                    collectExpr(branch.body)
+                }
+                if let elseExpr {
+                    collectExpr(elseExpr)
+                }
+            case let .ifExpr(condition, thenExpr, elseExpr, _):
+                collectExpr(condition)
+                collectExpr(thenExpr)
+                if let elseExpr {
+                    collectExpr(elseExpr)
+                }
+            case let .tryExpr(body, catchClauses, finallyExpr, _):
+                collectExpr(body)
+                for clause in catchClauses {
+                    collectExpr(clause.body)
+                    if let paramType = clause.paramType {
+                        collectTypeRef(paramType)
+                    }
+                }
+                if let finallyExpr {
+                    collectExpr(finallyExpr)
+                }
+            case let .unaryExpr(_, operand, _), let .nullAssert(operand, _):
+                collectExpr(operand)
+            case let .isCheck(expression, type, _, _), let .asCast(expression, type, _, _):
+                collectExpr(expression)
+                collectTypeRef(type)
+            case let .compoundAssign(_, _, value, _):
+                collectExpr(value)
+            case let .indexedCompoundAssign(_, receiver, indices, value, _):
+                collectExpr(receiver)
+                for index in indices {
+                    collectExpr(index)
+                }
+                collectExpr(value)
+            case let .memberCompoundAssign(_, receiver, callee, value, _):
+                collectName(callee)
+                collectExpr(receiver)
+                collectExpr(value)
+            case let .lambdaLiteral(_, body, _, _):
+                collectExpr(body)
+            case let .objectLiteral(superTypes, decl, _):
+                for superType in superTypes {
+                    collectTypeRef(superType)
+                }
+                if let decl {
+                    collectDecl(decl)
+                }
+            case let .callableRef(receiver, member, _):
+                collectName(member)
+                if let receiver {
+                    collectExpr(receiver)
+                }
+            case let .localFunDecl(_, receiverType, valueParams, returnType, body, _, _, typeParams, _):
+                if let receiverType {
+                    collectTypeRef(receiverType)
+                }
+                collectTypeParams(typeParams)
+                collectParams(valueParams)
+                if let returnType {
+                    collectTypeRef(returnType)
+                }
+                collectBody(body)
+            case let .localNominalDecl(declID, _):
+                collectDecl(declID)
+            case let .blockExpr(statements, trailingExpr, _):
+                for statement in statements {
+                    collectExpr(statement)
+                }
+                if let trailingExpr {
+                    collectExpr(trailingExpr)
+                }
+            case let .superRef(interfaceQualifier, label, _):
+                if let interfaceQualifier {
+                    collectName(interfaceQualifier)
+                }
+                if let label {
+                    collectName(label)
+                }
+            case let .destructuringDecl(_, _, initializer, _):
+                collectExpr(initializer)
+            }
         }
-    }
 
-    private func collectExprDependencies(
-        exprID: ExprID,
-        ast: ASTModule,
-        interner: StringInterner,
-        availableSymbols: Set<String>,
-        depended: inout Set<String>
-    ) {
-        guard let expr = ast.arena.expr(exprID) else { return }
+        private mutating func collectTypeRef(_ typeRefID: TypeRefID) {
+            guard let typeRef = ast.arena.typeRef(typeRefID) else { return }
 
-        func collectName(_ name: InternedString) {
+            switch typeRef {
+            case .named, .qualifiedNamed:
+                guard let namedType = typeRef.namedType else { return }
+                // Use only the last path component (the simple type name) to match
+                // provided symbol granularity. Earlier components are package/module
+                // qualifiers that don't correspond to per-file provided symbols.
+                if let last = namedType.path.last {
+                    depended.insert(interner.resolve(last))
+                }
+                for arg in namedType.args {
+                    switch arg {
+                    case let .invariant(typeRef), let .out(typeRef), let .in(typeRef):
+                        collectTypeRef(typeRef)
+                    case .star:
+                        break
+                    }
+                }
+            case let .functionType(contextReceiverTypes, receiverType, paramTypes, returnType, _, _):
+                for contextReceiverType in contextReceiverTypes {
+                    collectTypeRef(contextReceiverType)
+                }
+                if let receiverType {
+                    collectTypeRef(receiverType)
+                }
+                for paramType in paramTypes {
+                    collectTypeRef(paramType)
+                }
+                collectTypeRef(returnType)
+            case let .intersection(parts):
+                for part in parts {
+                    collectTypeRef(part)
+                }
+            case let .annotated(base, annotations):
+                for annotation in annotations {
+                    depended.insert(annotation.name.split(separator: ".").last.map(String.init) ?? annotation.name)
+                }
+                collectTypeRef(base)
+            }
+        }
+
+        private mutating func collectName(_ name: InternedString) {
             let resolved = interner.resolve(name)
             if availableSymbols.contains(resolved) {
                 depended.insert(resolved)
             }
         }
 
-        func collectExpr(_ exprID: ExprID) {
-            collectExprDependencies(exprID: exprID, ast: ast, interner: interner, availableSymbols: availableSymbols, depended: &depended)
-        }
-
-        func collectTypeRef(_ typeRefID: TypeRefID) {
-            collectTypeRefDependencies(typeRefID: typeRefID, ast: ast, interner: interner, depended: &depended)
-        }
-
-        func collectTypeArgs(_ typeArgs: [TypeRefID]) {
+        private mutating func collectTypeArgs(_ typeArgs: [TypeRefID]) {
             for typeArg in typeArgs {
                 collectTypeRef(typeArg)
             }
-        }
-
-        func collectCallArgs(_ arguments: [CallArgument]) {
-            collectCallArguments(arguments, ast: ast, interner: interner, availableSymbols: availableSymbols, depended: &depended)
-        }
-
-        func collectDecl(_ declID: DeclID) {
-            collectDeclDependencies(declID: declID, ast: ast, interner: interner, availableSymbols: availableSymbols, depended: &depended)
-        }
-
-        func collectBody(_ body: FunctionBody) {
-            collectFunctionBodyDependencies(body, ast: ast, interner: interner, availableSymbols: availableSymbols, depended: &depended)
-        }
-
-        func collectParams(_ params: [ValueParamDecl]) {
-            collectValueParameterDependencies(params, ast: ast, interner: interner, availableSymbols: availableSymbols, depended: &depended)
-        }
-
-        func collectTypeParams(_ params: [TypeParamDecl]) {
-            collectTypeParameterDependencies(params, ast: ast, interner: interner, depended: &depended)
-        }
-
-        switch expr {
-        case .nullLiteral, .intLiteral, .longLiteral, .uintLiteral, .ulongLiteral,
-             .floatLiteral, .doubleLiteral, .charLiteral, .boolLiteral,
-             .stringLiteral, .breakExpr, .continueExpr, .thisRef:
-            break
-        case let .stringTemplate(parts, _):
-            for part in parts {
-                if case let .expression(expression) = part {
-                    collectExpr(expression)
-                }
-            }
-        case let .nameRef(name, _):
-            collectName(name)
-        case let .forExpr(_, iterable, body, _, _), let .forDestructuringExpr(_, iterable, body, _, _):
-            collectExpr(iterable)
-            collectExpr(body)
-        case let .whileExpr(condition, body, _, _), let .doWhileExpr(body, condition, _, _):
-            collectExpr(condition)
-            collectExpr(body)
-        case let .localDecl(_, _, typeAnnotation, initializer, _, _, _):
-            if let typeAnnotation {
-                collectTypeRef(typeAnnotation)
-            }
-            if let initializer {
-                collectExpr(initializer)
-            }
-        case let .localAssign(_, value, _), let .throwExpr(value, _), let .returnExpr(value: value?, _, _):
-            collectExpr(value)
-        case .returnExpr(value: nil, _, _):
-            break
-        case let .memberAssign(receiver, callee, value, _),
-             let .safeMemberAssign(receiver, callee, value, _):
-            collectName(callee)
-            collectExpr(receiver)
-            collectExpr(value)
-        case let .indexedAssign(receiver, indices, value, _):
-            collectExpr(receiver)
-            for index in indices {
-                collectExpr(index)
-            }
-            collectExpr(value)
-        case let .call(callee, typeArgs, args, _):
-            collectTypeArgs(typeArgs)
-            collectExpr(callee)
-            collectCallArgs(args)
-        case let .memberCall(receiver, callee, typeArgs, args, _), let .safeMemberCall(receiver, callee, typeArgs, args, _):
-            collectName(callee)
-            collectTypeArgs(typeArgs)
-            collectExpr(receiver)
-            collectCallArgs(args)
-        case let .indexedAccess(receiver, indices, _):
-            collectExpr(receiver)
-            for index in indices {
-                collectExpr(index)
-            }
-        case let .binary(_, lhs, rhs, _), let .inExpr(lhs, rhs, _), let .notInExpr(lhs, rhs, _):
-            collectExpr(lhs)
-            collectExpr(rhs)
-        case let .whenExpr(subject, branches, elseExpr, _):
-            if let subject {
-                collectExpr(subject)
-            }
-            for branch in branches {
-                for condition in branch.conditions {
-                    collectExpr(condition)
-                }
-                if let guardExpr = branch.guard_ {
-                    collectExpr(guardExpr)
-                }
-                collectExpr(branch.body)
-            }
-            if let elseExpr {
-                collectExpr(elseExpr)
-            }
-        case let .ifExpr(condition, thenExpr, elseExpr, _):
-            collectExpr(condition)
-            collectExpr(thenExpr)
-            if let elseExpr {
-                collectExpr(elseExpr)
-            }
-        case let .tryExpr(body, catchClauses, finallyExpr, _):
-            collectExpr(body)
-            for clause in catchClauses {
-                collectExpr(clause.body)
-                if let paramType = clause.paramType {
-                    collectTypeRef(paramType)
-                }
-            }
-            if let finallyExpr {
-                collectExpr(finallyExpr)
-            }
-        case let .unaryExpr(_, operand, _), let .nullAssert(operand, _):
-            collectExpr(operand)
-        case let .isCheck(expression, type, _, _), let .asCast(expression, type, _, _):
-            collectExpr(expression)
-            collectTypeRef(type)
-        case let .compoundAssign(_, _, value, _):
-            collectExpr(value)
-        case let .indexedCompoundAssign(_, receiver, indices, value, _):
-            collectExpr(receiver)
-            for index in indices {
-                collectExpr(index)
-            }
-            collectExpr(value)
-        case let .memberCompoundAssign(_, receiver, callee, value, _):
-            collectName(callee)
-            collectExpr(receiver)
-            collectExpr(value)
-        case let .lambdaLiteral(_, body, _, _):
-            collectExpr(body)
-        case let .objectLiteral(superTypes, decl, _):
-            for superType in superTypes {
-                collectTypeRef(superType)
-            }
-            if let decl {
-                collectDecl(decl)
-            }
-        case let .callableRef(receiver, member, _):
-            collectName(member)
-            if let receiver {
-                collectExpr(receiver)
-            }
-        case let .localFunDecl(_, receiverType, valueParams, returnType, body, _, _, typeParams, _):
-            if let receiverType {
-                collectTypeRef(receiverType)
-            }
-            collectTypeParams(typeParams)
-            collectParams(valueParams)
-            if let returnType {
-                collectTypeRef(returnType)
-            }
-            collectBody(body)
-        case let .localNominalDecl(declID, _):
-            collectDecl(declID)
-        case let .blockExpr(statements, trailingExpr, _):
-            for statement in statements {
-                collectExpr(statement)
-            }
-            if let trailingExpr {
-                collectExpr(trailingExpr)
-            }
-        case let .superRef(interfaceQualifier, label, _):
-            if let interfaceQualifier {
-                collectName(interfaceQualifier)
-            }
-            if let label {
-                collectName(label)
-            }
-        case let .destructuringDecl(_, _, initializer, _):
-            collectExpr(initializer)
-        }
-    }
-
-    private func collectTypeRefDependencies(
-        typeRefID: TypeRefID,
-        ast: ASTModule,
-        interner: StringInterner,
-        depended: inout Set<String>
-    ) {
-        guard let typeRef = ast.arena.typeRef(typeRefID) else { return }
-
-        switch typeRef {
-        case .named, .qualifiedNamed:
-            guard let namedType = typeRef.namedType else { return }
-            // Use only the last path component (the simple type name) to match
-            // provided symbol granularity. Earlier components are package/module
-            // qualifiers that don't correspond to per-file provided symbols.
-            if let last = namedType.path.last {
-                depended.insert(interner.resolve(last))
-            }
-            for arg in namedType.args {
-                switch arg {
-                case let .invariant(typeRef), let .out(typeRef), let .in(typeRef):
-                    collectTypeRefDependencies(typeRefID: typeRef, ast: ast, interner: interner, depended: &depended)
-                case .star:
-                    break
-                }
-            }
-        case let .functionType(contextReceiverTypes, receiverType, paramTypes, returnType, _, _):
-            for contextReceiverType in contextReceiverTypes {
-                collectTypeRefDependencies(typeRefID: contextReceiverType, ast: ast, interner: interner, depended: &depended)
-            }
-            if let receiverType {
-                collectTypeRefDependencies(typeRefID: receiverType, ast: ast, interner: interner, depended: &depended)
-            }
-            for paramType in paramTypes {
-                collectTypeRefDependencies(typeRefID: paramType, ast: ast, interner: interner, depended: &depended)
-            }
-            collectTypeRefDependencies(typeRefID: returnType, ast: ast, interner: interner, depended: &depended)
-        case let .intersection(parts):
-            for part in parts {
-                collectTypeRefDependencies(typeRefID: part, ast: ast, interner: interner, depended: &depended)
-            }
-        case let .annotated(base, annotations):
-            for annotation in annotations {
-                depended.insert(annotation.name.split(separator: ".").last.map(String.init) ?? annotation.name)
-            }
-            collectTypeRefDependencies(typeRefID: base, ast: ast, interner: interner, depended: &depended)
         }
     }
 }

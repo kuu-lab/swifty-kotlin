@@ -45,15 +45,30 @@ struct TailrecPositionWalkerTests {
         return calls
     }
 
-    @Test
-    func preservesVisitOrderAndEarlyReturnsInOperands() {
+    @Test(arguments: ["call", "member", "safeMember"])
+    func preservesVisitOrderAndEarlyReturnsInOperands(kind: String) {
         let condition = call()
         let callee = call()
         let argument = call()
         let earlyResult = call()
         let left = call()
         let right = call()
-        let thenCall = call(callee: callee, arguments: [argument, returning(earlyResult)])
+        let arguments = [argument, returning(earlyResult)]
+        let thenCall: ExprID
+        switch kind {
+        case "call":
+            thenCall = call(callee: callee, arguments: arguments)
+        case "member":
+            thenCall = arena.appendExpr(.memberCall(
+                receiver: callee, callee: name, typeArgs: [],
+                args: arguments.map { CallArgument(expr: $0) }, range: range
+            ))
+        default:
+            thenCall = arena.appendExpr(.safeMemberCall(
+                receiver: callee, callee: name, typeArgs: [],
+                args: arguments.map { CallArgument(expr: $0) }, range: range
+            ))
+        }
         let fallback = arena.appendExpr(.binary(op: .elvis, lhs: left, rhs: right, range: range))
         let branch = arena.appendExpr(.ifExpr(
             condition: condition, thenExpr: thenCall, elseExpr: fallback, range: range

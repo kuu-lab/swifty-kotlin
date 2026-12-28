@@ -313,3 +313,34 @@ example : needsCheckcast false false false false false = false := by decide
 end ParserProofs.Tests.ErasedVirtualReceiver
 
 end
+
+section
+namespace ParserProofs.Tests.KIRReadInputWire
+
+private def missing : UInt64 := 0xffffffffffffffff
+private def emptyFrame : Array UInt64 := #[1, 0, 1, 2, 3, 0, missing, 0, 0, 0]
+private def frame : Array UInt64 :=
+  #[1, 0, 1, 2, 3, 15, 4, 10, 4, 20, 1, 5, 6, 1, 0, missing, 0, missing, 1, 19, missing, 1, 0, 0, missing]
+
+#guard (ParserProofs.Runtime.KIRReadInput.decode emptyFrame).map ParserProofs.Runtime.KIRReadInput.encodeInput == some emptyFrame
+#guard (ParserProofs.Runtime.KIRReadInput.decode frame).map ParserProofs.Runtime.KIRReadInput.encodeInput == some frame
+#guard
+  let crossFile := (frame.setIfInBounds 8 5).setIfInBounds 9 1
+  (ParserProofs.Runtime.KIRReadInput.decode crossFile).map ParserProofs.Runtime.KIRReadInput.encodeInput == some crossFile
+#guard (ParserProofs.Runtime.KIRReadInput.run ⟨emptyFrame⟩).valid == 1 && (ParserProofs.Runtime.KIRReadInput.run ⟨emptyFrame⟩).output == emptyFrame.push 0
+#guard
+  let result := ParserProofs.Runtime.KIRReadInput.run ⟨frame⟩
+  result.valid == 1 && result.output == frame ++ #[1, missing, missing, 0]
+#guard (List.range frame.size).all fun n => (ParserProofs.Runtime.KIRReadInput.decode (frame.extract 0 n)).isNone
+#guard
+  ([#[], frame.push 0, frame.setIfInBounds 0 2, frame.setIfInBounds 1 0x80000000,
+    frame.setIfInBounds 2 0x100000000, frame.setIfInBounds 5 16, frame.setIfInBounds 7 0x8000000000000000,
+    frame.setIfInBounds 9 9, frame.setIfInBounds 10 missing, frame.setIfInBounds 11 0x100000000,
+    frame.setIfInBounds 13 missing, frame.setIfInBounds 14 0x80000000,
+    frame.setIfInBounds 15 0xfffffffffffffffe, frame.setIfInBounds 16 14, frame.setIfInBounds 18 missing,
+    frame.setIfInBounds 19 20, frame.setIfInBounds 20 0, frame.setIfInBounds 21 missing,
+    frame.setIfInBounds 22 missing, frame.setIfInBounds 23 1] : List (Array UInt64)).all
+    fun words => (ParserProofs.Runtime.KIRReadInput.decode words).isNone && (ParserProofs.Runtime.KIRReadInput.run ⟨words⟩).valid == 0
+
+end ParserProofs.Tests.KIRReadInputWire
+end

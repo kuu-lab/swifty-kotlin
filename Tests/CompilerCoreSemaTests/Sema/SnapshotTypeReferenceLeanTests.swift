@@ -169,6 +169,57 @@ struct SnapshotTypeReferenceLeanTests {
         }
     }
 
+    @Test
+    func optionalCallBindingSymbolsDistinguishAbsenceFromUnrepresentablePresence() throws {
+        let source = Fixture()
+        let target = Fixture(shiftSymbols: true)
+        let states: [(live: SymbolID?, ref: SnapshotSymbol?, restored: SymbolID?, valid: Bool)] = [
+            (nil, nil, nil, true),
+            (source.parameter, .local(1), target.parameter, true),
+            (SymbolID(rawValue: 99), .local(99), nil, false),
+        ]
+
+        // Synthetic local IDs isolate the codec's presence/representability
+        // contract independently of actual call applicability.
+        for owner in states {
+            for dispatch in states {
+                let binding = CallBinding(
+                    chosenCallee: source.classSymbol, substitutedTypeArguments: [source.types.unitType],
+                    parameterMapping: [1: 2, 0: 3], contextParameterArgumentMapping: [0: 1],
+                    defaultArgumentOwner: owner.live, dispatchReceiverSymbol: dispatch.live,
+                    isCallableReferenceAdapter: true, hidesKCallable: true,
+                    boundContextParameterTypes: [source.types.unitType]
+                )
+                let expected = SnapshotCallBinding(
+                    chosenCallee: .local(0), substitutedTypeArguments: [.unit],
+                    parameterMapping: [SnapshotIndexPair(from: 0, to: 3), SnapshotIndexPair(from: 1, to: 2)],
+                    contextParameterArgumentMapping: [SnapshotIndexPair(from: 0, to: 1)],
+                    defaultArgumentOwner: owner.ref, dispatchReceiverSymbol: dispatch.ref,
+                    isCallableReferenceAdapter: true, hidesKCallable: true,
+                    boundContextParameterTypes: [.unit]
+                )
+
+                if owner.valid && dispatch.valid {
+                    let encoded = try #require(source.codec.encode(callBinding: binding))
+                    #expect(encoded == expected)
+                    let data = try JSONEncoder().encode(encoded)
+                    let persisted = try JSONDecoder().decode(SnapshotCallBinding.self, from: data)
+                    let decoded = try #require(target.codec.decode(callBinding: persisted))
+                    #expect(decoded.chosenCallee == target.classSymbol)
+                    #expect(decoded.defaultArgumentOwner == owner.restored)
+                    #expect(decoded.dispatchReceiverSymbol == dispatch.restored)
+                    #expect(decoded.parameterMapping == [0: 3, 1: 2])
+                    #expect(decoded.contextParameterArgumentMapping == [0: 1])
+                    #expect(decoded.boundContextParameterTypes == [target.types.unitType])
+                    #expect(decoded.isCallableReferenceAdapter && decoded.hidesKCallable)
+                } else {
+                    #expect(source.codec.encode(callBinding: binding) == nil)
+                    #expect(target.codec.decode(callBinding: expected) == nil)
+                }
+            }
+        }
+    }
+
     private func function(
         contextReceivers: [SnapshotType] = [], receiver: SnapshotType? = nil, params: [SnapshotType] = [],
         returnType: SnapshotType = .unit, throwsTypes: [SnapshotType] = []

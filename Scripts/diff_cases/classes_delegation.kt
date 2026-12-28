@@ -625,7 +625,17 @@ private fun makeLocalDataClassCaptured(seed: Int): Any {
     return value
 }
 
+private data class CopyDefaultCarriers(
+    val wide: Long, val single: Float, val real: Double, val flag: Boolean,
+    val label: String?, val narrow: Int
+)
+
 private fun caseLocalDataClassCapturedMethods() {
+    val carriers = CopyDefaultCarriers(4294967297L, 1.25f, -2.5, true, "copy", 7)
+    println(carriers.copy(narrow = 11))
+    println(carriers.copy(label = null, flag = false))
+    println(carriers.copy(wide = -9L, single = -0.5f, real = 3.0))
+    println(carriers.copy())
     data class Local(val i: Int)
     println(Local(1) == Local(1))
     println(Local(1).toString())

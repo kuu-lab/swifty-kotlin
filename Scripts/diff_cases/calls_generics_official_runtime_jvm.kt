@@ -587,7 +587,37 @@ private fun caseNonReifiedCallableReferenceAdapters() {
     NonReifiedLaunch { direct(42) }
 }
 
+private class ExplicitArgumentTraceScope(val value: String)
+
+context(scope: ExplicitArgumentTraceScope)
+private fun explicitArgumentTrace(value: String?, suffix: String): String =
+    scope.value + ":" + value + ":" + suffix
+
+private fun explicitArgumentScope(): ExplicitArgumentTraceScope {
+    println("context")
+    return ExplicitArgumentTraceScope("scope")
+}
+
+private fun explicitArgumentValue(): String {
+    println("value")
+    return "v"
+}
+
+private fun explicitArgumentSuffix(): String {
+    println("suffix")
+    return "s"
+}
+
+private fun caseContextAndRegularArgumentOrder() {
+    with(explicitArgumentScope()) {
+        println(explicitArgumentTrace(value = explicitArgumentValue(), suffix = explicitArgumentSuffix()))
+        println(explicitArgumentTrace(suffix = explicitArgumentSuffix(), value = null))
+    }
+}
+
 fun main() {
+    println("[context_and_regular_argument_order]")
+    caseContextAndRegularArgumentOrder()
     caseInheritedGenericDefaultReferenceAdapters()
     caseInheritedOnlyGenericDefaultReferenceAdapters()
     println("[m16_reified_references_specialize_and_escape]")

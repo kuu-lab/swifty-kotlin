@@ -535,8 +535,8 @@ extension CallLowerer {
             interner: interner,
             instructions: &instructions
         )
-        let loweredArgIDs = args.map { argument in
-            driver.lowerExpr(
+        let loweredArgIDs = args.enumerated().map { index, argument in
+            let raw = driver.lowerExpr(
                 argument.expr,
                 ast: ast,
                 sema: sema,
@@ -545,6 +545,23 @@ extension CallLowerer {
                 propertyConstantInitializers: propertyConstantInitializers,
                 instructions: &instructions
             )
+            // The outer instance is already stored, but argument values are
+            // consumed only after all source arguments have been evaluated.
+            guard index + 1 < args.count,
+                  !sema.symbols.isRecordingOverloadReads,
+                  needsEvaluationOrderFreeze(argument.expr, ast: ast, sema: sema),
+                  anyExpressionMayMutateState(args.dropFirst(index + 1).lazy.map(\.expr), ast: ast),
+                  sema.symbols.isSourceBackedSymbol(chosenCtor),
+                  !sema.symbols.isSyntheticStubSymbol(chosenCtor),
+                  let argumentType = sema.bindings.exprTypes[argument.expr],
+                  arena.exprType(raw) == argumentType,
+                  case .primitive(_, .nonNull) = sema.types.kind(of: argumentType),
+                  driver.ctx.callableValueInfo(for: raw) == nil,
+                  arena.callableValueInfo(for: raw) == nil,
+                  arena.platformNullAssertMessages[raw] == nil,
+                  !driver.ctx.runtimeCoroutineScopeReceiverExprIDs.contains(raw)
+            else { return raw }
+            return freezeEvaluationOrderOperand(raw, arena: arena, instructions: &instructions)
         }
         let normalized = driver.callSupportLowerer.normalizedCallArguments(
             providedArguments: loweredArgIDs,

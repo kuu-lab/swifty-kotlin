@@ -5,10 +5,91 @@ import Testing
 @Suite
 struct CustomIteratorSelectionTests {
 
+    @Test(arguments: [false, true])
+    func unboundMapDestructuringKeepsKeyValueOrderAndRestoresLocals(named: Bool) throws {
+        let fixture = makeKIRDirectLoweringFixture()
+        fixture.types.symbolTable = fixture.symbols
+        let range = makeRange()
+        let intType = fixture.types.intType
+        let mapSymbol = defineSemanticSymbol(in: fixture, kind: .interface, fqName: ["kotlin", "collections", "Map"])
+        let mapType = fixture.types.make(.classType(ClassType(
+            classSymbol: mapSymbol, args: [.invariant(intType), .invariant(intType)], nullability: .nonNull
+        )))
+        let mapLocal = defineSemanticSymbol(in: fixture, kind: .local, fqName: ["pkg", "sourceMap"])
+        let mapValue = fixture.kirArena.appendTemporary(type: mapType)
+        fixture.driver.ctx.setLocalValue(mapValue, for: mapLocal)
+        let iterable = appendTypedExpr(.nameRef(fixture.interner.intern("sourceMap"), range), type: mapType, fixture: fixture)
+        fixture.bindings.bindIdentifier(iterable, symbol: mapLocal)
+        let body = appendTypedExpr(.intLiteral(1, range), type: intType, fixture: fixture)
+        let names: [InternedString?] = [fixture.interner.intern("first"), fixture.interner.intern("second"), nil]
+        let expr = fixture.astArena.appendExpr(.forDestructuringExpr(
+            names: names, iterable: iterable, body: body, syntax: .parentheses, range: range
+        ))
+        let localPrefix = "__for_destructuring_\(expr.rawValue)"
+        let first = defineSemanticSymbol(in: fixture, kind: .local, fqName: [localPrefix, "first"])
+        let second = defineSemanticSymbol(in: fixture, kind: .local, fqName: [localPrefix, "second"])
+        fixture.symbols.setPropertyType(intType, for: first)
+        fixture.symbols.setPropertyType(intType, for: second)
+        let previous = fixture.kirArena.appendTemporary(type: intType)
+        fixture.driver.ctx.setLocalValue(previous, for: first)
+        if named {
+            // Reverse the property names to distinguish named key/value routing
+            // from positional component1/component2 compatibility.
+            for (index, propertyName) in ["value", "key"].enumerated() {
+                let property = defineSemanticSymbol(in: fixture, kind: .property,
+                    fqName: ["kotlin", "collections", "Map", "Entry", propertyName])
+                fixture.bindings.bindDestructuringProperty(
+                    expr, index: index,
+                    binding: DestructuringPropertyBinding(propertySymbol: property, type: intType, getterCall: nil)
+                )
+            }
+        }
+        let shared = fixture.makeShared()
+        var instructions: [KIRInstruction] = []
+        _ = fixture.driver.controlFlowLowerer.lowerForDestructuringExpr(
+            expr, names: names, iterableExpr: iterable, bodyExpr: body, syntax: .parentheses,
+            ast: shared.ast, sema: shared.sema, arena: shared.arena, interner: shared.interner,
+            propertyConstantInitializers: shared.propertyConstantInitializers, instructions: &instructions
+        )
+
+        let mapRead = try #require(instructions.first { instruction in
+            if case let .call(_, _, args, _, _, _, _, _) = instruction {
+                return args.count == 2 && args[0] == mapValue
+            }
+            return false
+        })
+        guard case let .call(_, _, args, mapResult?, canThrow, _, _, _) = mapRead else {
+            Issue.record("Map value read must produce a result")
+            return
+        }
+        #expect(!canThrow)
+        let key = args[1]
+        let keyCopy = try #require(instructions.compactMap { instruction -> KIRExprID? in
+            if case let .copy(from, to) = instruction, from == key { return to }
+            return nil
+        }.first)
+        #expect((mapResult.rawValue < keyCopy.rawValue) == named)
+        #expect(fixture.driver.ctx.localValue(for: first) == previous)
+        #expect(fixture.driver.ctx.localValue(for: second) == nil)
+    }
+
     @Test
     func forLoweringResolvesMembersAndSpecializesBundledExtensionReceiver() throws {
         let ctx = try semaContext(from: """
         package loopselection
+
+        class MemberSource
+        class MemberCursor
+        class MemberOwner {
+            private var available = true
+            operator fun MemberSource.iterator(): MemberCursor = MemberCursor()
+            operator fun MemberCursor.hasNext(): Boolean = if (available) { available = false; true } else false
+            operator fun MemberCursor.next(): Int = 5
+
+            fun memberExtensionLoop() {
+                for (unused in MemberSource()) { break }
+            }
+        }
 
         class Members {
             fun iterator(index: Int): Cursor = Cursor()
@@ -47,6 +128,28 @@ struct CustomIteratorSelectionTests {
         fun extensionLoop(values: Extensions<Int>) {
             for (unused in values) { break }
         }
+
+        class BoundSource {
+            operator fun iterator(): BoundCursor = BoundCursor()
+        }
+
+        class BoundCursor {
+            operator fun hasNext(): Boolean = false
+            operator fun next(): BoundPair = BoundPair()
+        }
+
+        class BoundPair {
+            operator fun component1(): Int = 1
+            operator fun component2(): Int = 2
+        }
+
+        fun boundLoop(values: BoundSource) {
+            for (unused in values) { break }
+        }
+
+        fun boundDestructuringLoop(values: BoundSource) {
+            for ((first, second) in values) { break }
+        }
         """, includeStdlib: false)
 
         let sema = try #require(ctx.sema)
@@ -64,6 +167,31 @@ struct CustomIteratorSelectionTests {
 
         try BuildKIRPhase().run(ctx)
         let module = try #require(ctx.kir)
+
+        // Member extensions need both receiver roles; virtual dispatch removes
+        // only the dispatch receiver from the explicit argument list.
+        let memberOwner = try #require(sema.symbols.lookupAll(fqName: ["loopselection", "MemberOwner"].map(interner.intern)).first)
+        let extensionBinding = try #require(loopBindings.values.first { binding in
+            guard let iterator = binding.iteratorCall else { return false }
+            return sema.symbols.memberExtensionOwnerSymbol(for: iterator.chosenCallee) == memberOwner
+        })
+        let extensionIterator = try #require(extensionBinding.iteratorCall?.chosenCallee)
+        let expectedSymbols = [extensionIterator, extensionBinding.hasNextCall.chosenCallee, extensionBinding.nextCall.chosenCallee]
+        let extensionBody = try findKIRFunctionBody(named: "memberExtensionLoop", in: module, interner: interner)
+        let extensionCalls = extensionBody.compactMap { instruction -> SymbolID? in
+            switch instruction {
+            case let .call(symbol?, _, arguments, _, _, _, _, _) where expectedSymbols.contains(symbol):
+                #expect(arguments.count == 2)
+                return symbol
+            case let .virtualCall(symbol?, _, _, arguments, _, _, _, _) where expectedSymbols.contains(symbol):
+                #expect(arguments.count == 1)
+                return symbol
+            default:
+                return nil
+            }
+        }
+        #expect(extensionCalls == expectedSymbols)
+
         for (name, iterator) in [("memberLoop", memberIterator), ("extensionLoop", genericIterator)] {
             let binding = try #require(loopBindings.values.first { $0.iteratorCall?.chosenCallee == iterator })
             let body = try findKIRFunctionBody(named: name, in: module, interner: interner)
@@ -79,6 +207,38 @@ struct CustomIteratorSelectionTests {
             #expect(calls.map { $0.0 } == [iterator, binding.hasNextCall.chosenCallee, binding.nextCall.chosenCallee])
             let iteratorResult = try #require(calls.first?.1)
             #expect(module.arena.exprType(iteratorResult) == binding.iteratorType)
+        }
+
+        // Keep the two new binding entries intact so these loops take the
+        // bound iterator path (including destructuring) rather than fallback.
+        let boundIterator = try #require(sema.symbols.lookupAll(fqName: ["loopselection", "BoundSource", "iterator"].map(interner.intern)).first)
+        let boundBindings = loopBindings.values.filter { $0.iteratorCall?.chosenCallee == boundIterator }
+        #expect(boundBindings.count == 2)
+        let bound = try #require(boundBindings.first)
+        for name in ["boundLoop", "boundDestructuringLoop"] {
+            let body = try findKIRFunctionBody(named: name, in: module, interner: interner)
+            let calls = body.compactMap { instruction -> (SymbolID, KIRExprID?)? in
+                switch instruction {
+                case let .call(symbol?, _, _, result, _, _, _, _),
+                     let .virtualCall(symbol?, _, _, _, result, _, _, _):
+                    (symbol, result)
+                default:
+                    nil
+                }
+            }
+            #expect(calls.prefix(3).map { $0.0 } == [
+                boundIterator, bound.hasNextCall.chosenCallee, bound.nextCall.chosenCallee,
+            ])
+            let iteratorResult = try #require(calls.first?.1)
+            #expect(module.arena.exprType(iteratorResult) == bound.iteratorType)
+            let hasNextResult = try #require(calls.dropFirst().first?.1)
+            let exitLabel = try #require(body.compactMap { instruction -> Int32? in
+                if case let .jumpIfEqual(lhs, _, target) = instruction, lhs == hasNextResult {
+                    return target
+                }
+                return nil
+            }.first)
+            #expect(body.contains(.label(exitLabel)))
         }
     }
 }

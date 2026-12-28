@@ -5,15 +5,17 @@ public final class Server: @unchecked Sendable {
     private static let defaultDebounceInterval: DispatchTimeInterval = .milliseconds(150)
 
     private let connection: JSONRPCConnection
-    private let store = DocumentStore()
+    private let store: DocumentStore
     private let analyzer: Analyzer
     private let scheduler: any LSPDebounceScheduler
     private let debounceInterval: DispatchTimeInterval
     private let stateLock = NSLock()
     private let publishLock = NSLock()
-    private var generations: [String: UInt64] = [:]
+    // The token is retained by every queued/running analysis, so reopening a URI
+    // cannot reuse an identity while a stale analysis can still commit.
+    private final class Generation: Sendable {}
+    private var generations: [String: Generation] = [:]
     private var pendingChanges: [String: any LSPScheduledTask] = [:]
-    private var closedURIs: Set<String> = []
     private var shuttingDown = false
 
     public convenience init(
@@ -32,9 +34,11 @@ public final class Server: @unchecked Sendable {
         connection: JSONRPCConnection,
         analyzer: Analyzer = Analyzer(),
         scheduler: any LSPDebounceScheduler,
-        debounceInterval: DispatchTimeInterval = Server.defaultDebounceInterval
+        debounceInterval: DispatchTimeInterval = Server.defaultDebounceInterval,
+        store: DocumentStore = DocumentStore()
     ) {
         self.connection = connection
+        self.store = store
         self.analyzer = analyzer
         self.scheduler = scheduler
         self.debounceInterval = debounceInterval
@@ -66,6 +70,20 @@ public final class Server: @unchecked Sendable {
         guard let action = LeanLSPServerAction.plan(
             method: method, hasID: id != nil, shuttingDown: shuttingDown
         ) else { return nil }
+
+        // Bound document keys before decoding full document parameters,
+        // retaining state, scheduling callbacks or echoing a URI in diagnostics.
+        switch action {
+        case .didOpen, .didChange, .didSave, .didClose:
+            guard !Self.hasOversizedDocumentURI(params) else { return nil }
+        case .hover, .definition, .documentSymbol, .codeAction:
+            if Self.hasOversizedDocumentURI(params) {
+                respondError(id: id, code: -32602, message: "Document URI exceeds the byte limit")
+                return nil
+            }
+        default:
+            break
+        }
 
         switch action {
         case .ignore:
@@ -103,6 +121,18 @@ public final class Server: @unchecked Sendable {
         return nil
     }
 
+    // 16 KiB leaves room for a 4 KiB path even if every byte is percent
+    // encoded, plus the scheme/authority. Bound UTF-8 rather than graphemes.
+    static let maximumDocumentURIBytes = 16 * 1024
+
+    static func hasOversizedDocumentURI(_ params: Any?, limit: Int = maximumDocumentURIBytes) -> Bool {
+        guard let object = params as? [String: Any],
+              let document = object["textDocument"] as? [String: Any],
+              let uri = document["uri"] as? String
+        else { return false } // Existing parameter decoding handles malformed inputs.
+        return uri.utf8.count > limit
+    }
+
     private func handleInitialize(id: Any?) {
         let capabilities = ServerCapabilities(
             textDocumentSync: 1,
@@ -123,7 +153,7 @@ public final class Server: @unchecked Sendable {
             return
         }
         let doc = parsed.textDocument
-        store.open(uri: doc.uri, version: doc.version, text: doc.text)
+        guard admitDocument(uri: doc.uri, version: doc.version, text: doc.text) else { return }
         let generation = beginGeneration(for: doc.uri)
         analyzeAndPublish(
             uri: doc.uri,
@@ -140,7 +170,7 @@ public final class Server: @unchecked Sendable {
         guard let text = parsed.contentChanges.last?.text else { return }
         let uri = parsed.textDocument.uri
         let version = parsed.textDocument.version
-        store.update(uri: uri, version: parsed.textDocument.version, text: text)
+        guard admitDocument(uri: uri, version: version, text: text) else { return }
         let generation = beginGeneration(for: uri)
         let task = scheduler.schedule(after: debounceInterval) { [weak self] in
             self?.runDebouncedChange(
@@ -166,8 +196,9 @@ public final class Server: @unchecked Sendable {
         }
         let uri = parsed.textDocument.uri
         guard let text = parsed.text ?? store.text(for: uri) else { return }
-        if parsed.text != nil {
-            store.update(uri: uri, version: store.version(for: uri), text: text)
+        if parsed.text != nil,
+           !admitDocument(uri: uri, version: store.version(for: uri), text: text) {
+            return
         }
         let generation = beginGeneration(for: uri)
         analyzeAndPublish(
@@ -183,12 +214,31 @@ public final class Server: @unchecked Sendable {
             return
         }
         let uri = parsed.textDocument.uri
-        _ = beginGeneration(for: uri, closed: true)
+        closeDocument(uri: uri)
+    }
+
+    private func closeDocument(uri: String) {
+        replaceGeneration(for: uri, with: nil)
         store.close(uri: uri)
 
         publishLock.lock()
         sendPublishDiagnostics(uri: uri, version: nil, diagnostics: [])
         publishLock.unlock()
+    }
+
+    private func admitDocument(uri: String, version: Int?, text: String) -> Bool {
+        switch store.admit(uri: uri, version: version, text: text) {
+        case .accepted:
+            return true
+        case let .rejected(removedExisting):
+            if removedExisting {
+                // Reuse the ordinary close path: cancel pending work,
+                // invalidate any in-flight generation and clear diagnostics.
+                closeDocument(uri: uri)
+            }
+            // A rejected new URI must never create a generation/cache row.
+            return false
+        }
     }
 
     private func handleHover(id: Any?, _ params: Any?) {
@@ -254,8 +304,9 @@ public final class Server: @unchecked Sendable {
 
     private func ensureAnalysis(uri: String) -> Analyzer.Analysis? {
         stateLock.lock()
-        let generation = generations[uri, default: 0]
+        let generation = generations[uri]
         stateLock.unlock()
+        guard let generation else { return nil }
 
         publishLock.lock()
         stateLock.lock()
@@ -279,32 +330,39 @@ public final class Server: @unchecked Sendable {
         return analysis
     }
 
-    private func beginGeneration(for uri: String, closed: Bool = false) -> UInt64 {
+    private func beginGeneration(for uri: String) -> Generation {
+        let generation = Generation()
+        replaceGeneration(for: uri, with: generation)
+        return generation
+    }
+
+    private func replaceGeneration(for uri: String, with generation: Generation?) {
         publishLock.lock()
 
         stateLock.lock()
         pendingChanges.removeValue(forKey: uri)?.cancel()
-        let generation = generations[uri, default: 0] &+ 1
+        // Assigning nil removes closed entries rather than retaining tombstones.
         generations[uri] = generation
-        if closed {
-            closedURIs.insert(uri)
-        } else {
-            closedURIs.remove(uri)
-        }
         stateLock.unlock()
 
         // Cache invalidation is serialized with generation commits, but does
         // not hold stateLock or wait for the frontend analysis lock.
         analyzer.remove(uri: uri)
         publishLock.unlock()
-        return generation
+    }
+
+    // Internal lifecycle inspection used by the server regression tests.
+    var trackedGenerationCount: Int {
+        stateLock.lock()
+        defer { stateLock.unlock() }
+        return generations.count
     }
 
     private func runDebouncedChange(
         uri: String,
         text: String,
         version: Int?,
-        generation: UInt64
+        generation: Generation
     ) {
         stateLock.lock()
         guard isCurrentLocked(uri: uri, generation: generation) else {
@@ -314,12 +372,8 @@ public final class Server: @unchecked Sendable {
         pendingChanges.removeValue(forKey: uri)
         stateLock.unlock()
 
-        let analysis = analyzer.analyzeWithoutCaching(uri: uri, text: text)
-        publishIfCurrent(
-            analysis,
-            uri: uri,
-            version: version,
-            generation: generation
+        analyzeAndPublish(
+            uri: uri, text: text, version: version, generation: generation
         )
     }
 
@@ -327,7 +381,7 @@ public final class Server: @unchecked Sendable {
         uri: String,
         text: String,
         version: Int?,
-        generation: UInt64
+        generation: Generation
     ) {
         let analysis = analyzer.analyzeWithoutCaching(uri: uri, text: text)
         publishIfCurrent(
@@ -342,7 +396,7 @@ public final class Server: @unchecked Sendable {
         _ analysis: Analyzer.Analysis,
         uri: String,
         version: Int?,
-        generation: UInt64
+        generation: Generation
     ) {
         let diagnostics = DiagnosticsFeature.lspDiagnostics(for: analysis)
 
@@ -366,7 +420,7 @@ public final class Server: @unchecked Sendable {
     private func cacheIfCurrent(
         _ analysis: Analyzer.Analysis,
         uri: String,
-        generation: UInt64
+        generation: Generation
     ) -> Bool {
         publishLock.lock()
         defer { publishLock.unlock() }
@@ -382,8 +436,8 @@ public final class Server: @unchecked Sendable {
         return true
     }
 
-    private func isCurrentLocked(uri: String, generation: UInt64) -> Bool {
-        generations[uri] == generation && !closedURIs.contains(uri)
+    private func isCurrentLocked(uri: String, generation: Generation) -> Bool {
+        generations[uri] === generation
     }
 
     private func sendPublishDiagnostics(uri: String, version: Int?, diagnostics: [LSPDiagnostic]) {

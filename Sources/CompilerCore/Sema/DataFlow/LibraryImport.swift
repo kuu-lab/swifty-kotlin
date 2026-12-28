@@ -1,6 +1,18 @@
 import Foundation
 
 extension DataFlowSemaPhase {
+    private func importedReceiverOwnerCandidate(
+        _ fqName: [InternedString], forMember symbol: SymbolID, symbols: SymbolTable
+    ) -> SymbolID? {
+        preferredNominalOwnerSymbol(
+            among: symbols.lookupAll(fqName: fqName)
+                .compactMap { symbols.symbol($0) }
+                .filter { isNominalLayoutTargetSymbol($0.kind) },
+            forMember: symbol,
+            symbols: symbols
+        )
+    }
+
     struct LibraryManifestInfo {
         let metadataPath: String
         let inlineKIRDir: String?
@@ -751,27 +763,16 @@ extension DataFlowSemaPhase {
                         self.restoreImportedParentSymbol(shell, symbol: symbol, symbols: symbols)
                         if shell.kind == .function, !shell.isMemberExtension,
                            let receiverFQName = shell.receiverOwnerFQName,
-                           let receiver = preferredNominalOwnerSymbol(
-                               among: symbols.lookupAll(fqName: receiverFQName)
-                                   .compactMap { symbols.symbol($0) }
-                                   .filter { isNominalLayoutTargetSymbol($0.kind) },
-                               forMember: symbol,
-                               symbols: symbols
+                           let receiver = self.importedReceiverOwnerCandidate(
+                               receiverFQName, forMember: symbol, symbols: symbols
                            )
                         {
                             symbols.setParentSymbol(receiver, for: symbol)
                         }
-                        if let companionFQName = shell.companionObjectFQName,
-                           let companionSymbol = symbols.lookupAll(fqName: companionFQName)
-                               .first(where: { candidate in
-                                   guard let candidateSymbol = symbols.symbol(candidate) else { return false }
-                                   return candidateSymbol.kind == .object
-                                       || candidateSymbol.kind == .class
-                                       || candidateSymbol.kind == .interface
-                               })
-                        {
-                            symbols.setCompanionObjectSymbol(companionSymbol, for: symbol)
-                        }
+                        self.restoreImportedCompanionEdge(
+                            shell.companionObjectFQName, symbol: symbol,
+                            symbols: symbols, eagerSymbolLookup: false
+                        )
                         if isNominalLayoutTargetSymbol(shell.kind) {
                             self.applyImportedInitializerShells(
                                 record: shell,
@@ -789,13 +790,7 @@ extension DataFlowSemaPhase {
                            let binding = lazyLoaderState.indexedBindingsBySymbol[symbol]
                         {
                             self.applyImportedEnumSyntheticMembers(
-                                work: LibraryImportDeferredWork(
-                                    pendingSupertypeEdges: [],
-                                    importedBindings: [binding],
-                                    lazyLoaderState: nil,
-                                    stdlibModuleName: nil,
-                                    klibModules: []
-                                ),
+                                bindings: [binding],
                                 symbols: symbols,
                                 types: types,
                                 interner: interner,
@@ -962,18 +957,10 @@ extension DataFlowSemaPhase {
         // companion FQ name, which is enough to restore that structural link
         // without materializing either nominal record.
         for binding in importedBindings {
-            guard let companionFQName = binding.record.companionObjectFQName,
-                  let companionSymbol = symbols.lookupAll(fqName: companionFQName)
-                    .first(where: { candidate in
-                        guard let candidateSymbol = symbols.symbol(candidate) else { return false }
-                        return candidateSymbol.kind == .object
-                            || candidateSymbol.kind == .class
-                            || candidateSymbol.kind == .interface
-                    })
-            else {
-                continue
-            }
-            symbols.setCompanionObjectSymbol(companionSymbol, for: binding.symbol)
+            restoreImportedCompanionEdge(
+                binding.record.companionObjectFQName, symbol: binding.symbol,
+                symbols: symbols, eagerSymbolLookup: false
+            )
         }
         endImportTailSubPhase("importTailStructuralEdges", startedAt: tailStructuralEdgesStartedAt)
 
@@ -1012,12 +999,8 @@ extension DataFlowSemaPhase {
             restoreImportedParentSymbol(record, symbol: binding.symbol, symbols: symbols)
             if record.kind == .function, !record.isMemberExtension,
                let receiverFQName = record.receiverOwnerFQName,
-               let receiver = preferredNominalOwnerSymbol(
-                   among: symbols.lookupAll(fqName: receiverFQName)
-                       .compactMap { symbols.symbol($0) }
-                       .filter { isNominalLayoutTargetSymbol($0.kind) },
-                   forMember: binding.symbol,
-                   symbols: symbols
+               let receiver = importedReceiverOwnerCandidate(
+                   receiverFQName, forMember: binding.symbol, symbols: symbols
                ) {
                 symbols.setParentSymbol(receiver, for: binding.symbol)
             }
@@ -1369,15 +1352,8 @@ extension DataFlowSemaPhase {
                 !$0.isStdlibArtifact && $0.record.kind == .enumClass
             }
             if !importedEnumBindings.isEmpty {
-                let importedEnumWork = LibraryImportDeferredWork(
-                    pendingSupertypeEdges: [],
-                    importedBindings: importedEnumBindings,
-                    lazyLoaderState: nil,
-                    stdlibModuleName: nil,
-                    klibModules: []
-                )
                 applyImportedEnumSyntheticMembers(
-                    work: importedEnumWork,
+                    bindings: importedEnumBindings,
                     symbols: symbols,
                     types: types,
                     interner: interner,
@@ -1440,6 +1416,40 @@ extension DataFlowSemaPhase {
         )
     }
 
+    private func firstImportedNominal(at fqName: [InternedString], symbols: SymbolTable) -> SymbolID? {
+        symbols.lookupAll(fqName: fqName)
+            .compactMap { symbols.symbol($0) }
+            .first(where: { isNominalLayoutTargetSymbol($0.kind) })?.id
+    }
+
+    private func restoreImportedSupertype(
+        _ superFQName: [InternedString], for subtype: SymbolID, symbols: SymbolTable, types: TypeSystem
+    ) {
+        guard let superSymbol = firstImportedNominal(at: superFQName, symbols: symbols) else { return }
+        var supertypes = symbols.directSupertypes(for: subtype)
+        if !supertypes.contains(superSymbol) {
+            supertypes.append(superSymbol)
+            supertypes.sort(by: { $0.rawValue < $1.rawValue })
+            symbols.setDirectSupertypes(supertypes, for: subtype)
+            types.setNominalDirectSupertypes(supertypes, for: subtype)
+        }
+    }
+
+    private func restoreImportedSealedSubclasses(_ binding: ImportedLibraryBinding, symbols: SymbolTable) {
+        let resolvedSubclasses: [SymbolID] = binding.record.sealedSubclassFQNames.compactMap { subFQName in
+            firstImportedNominal(at: subFQName, symbols: symbols)
+        }
+        // Only record concrete sealed subclasses when all declared subclass FQ names could be resolved.
+        // If any subclass fails to resolve, mark the sealed type as having unknown/incomplete subclasses
+        // by recording an empty sealed-subclass list as a sentinel, preventing the directSubtypes fallback
+        // from incorrectly treating an incomplete set as exhaustive.
+        if resolvedSubclasses.count == binding.record.sealedSubclassFQNames.count {
+            symbols.setSealedSubclasses(resolvedSubclasses, for: binding.symbol)
+        } else {
+            symbols.setSealedSubclasses([], for: binding.symbol)
+        }
+    }
+
     private func applyImportedLibraryBindingDeferredDetails(
         _ binding: ImportedLibraryBinding,
         pendingSupertypeEdges: [(subtype: SymbolID, superFQName: [InternedString])],
@@ -1453,17 +1463,7 @@ extension DataFlowSemaPhase {
         indexedBindingsBySymbol: [SymbolID: ImportedLibraryBinding]
     ) {
         for edge in pendingSupertypeEdges {
-            guard let superSymbol = symbols.lookupAll(fqName: edge.superFQName)
-                .compactMap({ symbols.symbol($0) })
-                .first(where: { isNominalLayoutTargetSymbol($0.kind) })?.id
-            else { continue }
-            var supertypes = symbols.directSupertypes(for: edge.subtype)
-            if !supertypes.contains(superSymbol) {
-                supertypes.append(superSymbol)
-                supertypes.sort(by: { $0.rawValue < $1.rawValue })
-                symbols.setDirectSupertypes(supertypes, for: edge.subtype)
-                types.setNominalDirectSupertypes(supertypes, for: edge.subtype)
-            }
+            restoreImportedSupertype(edge.superFQName, for: edge.subtype, symbols: symbols, types: types)
         }
 
         guard isNominalLayoutTargetSymbol(binding.record.kind) else { return }
@@ -1475,13 +1475,10 @@ extension DataFlowSemaPhase {
             interner: interner
         )
 
-        if let companionFQName = binding.record.companionObjectFQName,
-           let companionSymbol = symbols.lookupAll(fqName: companionFQName)
-               .compactMap({ symbols.symbol($0) })
-               .first(where: { $0.kind == .object || $0.kind == .class || $0.kind == .interface })?.id
-        {
-            symbols.setCompanionObjectSymbol(companionSymbol, for: binding.symbol)
-        }
+        restoreImportedCompanionEdge(
+            binding.record.companionObjectFQName, symbol: binding.symbol,
+            symbols: symbols, eagerSymbolLookup: true
+        )
 
         applyImportedNominalLayout(
             record: binding.record,
@@ -1494,38 +1491,22 @@ extension DataFlowSemaPhase {
             indexedBindingsBySymbol: indexedBindingsBySymbol
         )
 
-        let singleBindingWork = LibraryImportDeferredWork(
-            pendingSupertypeEdges: [],
-            importedBindings: [binding],
-            lazyLoaderState: nil,
-            stdlibModuleName: nil,
-            klibModules: []
-        )
         applyImportedObjectAndCompanionInitializerSymbols(
-            work: singleBindingWork,
+            bindings: [binding],
             symbols: symbols,
             types: types,
             interner: interner
         )
 
         if binding.record.isSealedClass, !binding.record.sealedSubclassFQNames.isEmpty {
-            let resolvedSubclasses: [SymbolID] = binding.record.sealedSubclassFQNames.compactMap { subFQName in
-                symbols.lookupAll(fqName: subFQName)
-                    .compactMap { symbols.symbol($0) }
-                    .first(where: { isNominalLayoutTargetSymbol($0.kind) })?.id
-            }
-            if resolvedSubclasses.count == binding.record.sealedSubclassFQNames.count {
-                symbols.setSealedSubclasses(resolvedSubclasses, for: binding.symbol)
-            } else {
-                symbols.setSealedSubclasses([], for: binding.symbol)
-            }
+            restoreImportedSealedSubclasses(binding, symbols: symbols)
         }
 
         // Before the bundled index is installed the `values` skip guard cannot
         // see source-backed enums; the deferred-work retry applies them then.
         if binding.record.kind == .enumClass, bundledIndexReady {
             applyImportedEnumSyntheticMembers(
-                work: singleBindingWork,
+                bindings: [binding],
                 symbols: symbols,
                 types: types,
                 interner: interner,
@@ -1558,27 +1539,11 @@ extension DataFlowSemaPhase {
                 let allSuperFQNames = binding.record.superFQNames
                     ?? binding.record.superFQName.map { [$0] } ?? []
                 for superFQName in allSuperFQNames where !superFQName.isEmpty {
-                    guard let superSymbol = symbols.lookupAll(fqName: superFQName)
-                        .compactMap({ symbols.symbol($0) })
-                        .first(where: { isNominalLayoutTargetSymbol($0.kind) })?.id
-                    else { continue }
-                    var supertypes = symbols.directSupertypes(for: binding.symbol)
-                    if !supertypes.contains(superSymbol) {
-                        supertypes.append(superSymbol)
-                        supertypes.sort(by: { $0.rawValue < $1.rawValue })
-                        symbols.setDirectSupertypes(supertypes, for: binding.symbol)
-                        types.setNominalDirectSupertypes(supertypes, for: binding.symbol)
-                    }
+                    restoreImportedSupertype(superFQName, for: binding.symbol, symbols: symbols, types: types)
                 }
                 if binding.record.kind == .enumClass {
                     applyImportedEnumSyntheticMembers(
-                        work: LibraryImportDeferredWork(
-                            pendingSupertypeEdges: [],
-                            importedBindings: [binding],
-                            lazyLoaderState: nil,
-                            stdlibModuleName: nil,
-                            klibModules: []
-                        ),
+                        bindings: [binding],
                         symbols: symbols,
                         types: types,
                         interner: interner,
@@ -1600,34 +1565,12 @@ extension DataFlowSemaPhase {
             // per-symbol materialization callback. Eagerly walking all nominal
             // records here would defeat ARCH-029's lazy boundary.
             for edge in work.pendingSupertypeEdges {
-                guard let superSymbol = symbols.lookupAll(fqName: edge.superFQName)
-                    .compactMap({ symbols.symbol($0) })
-                    .first(where: { isNominalLayoutTargetSymbol($0.kind) })?.id
-                else { continue }
-                var supertypes = symbols.directSupertypes(for: edge.subtype)
-                if !supertypes.contains(superSymbol) {
-                    supertypes.append(superSymbol)
-                    supertypes.sort(by: { $0.rawValue < $1.rawValue })
-                    symbols.setDirectSupertypes(supertypes, for: edge.subtype)
-                    types.setNominalDirectSupertypes(supertypes, for: edge.subtype)
-                }
+                restoreImportedSupertype(edge.superFQName, for: edge.subtype, symbols: symbols, types: types)
             }
             return
         }
         for edge in work.pendingSupertypeEdges {
-            guard let superSymbol = symbols.lookupAll(fqName: edge.superFQName)
-                .compactMap({ symbols.symbol($0) })
-                .first(where: { isNominalLayoutTargetSymbol($0.kind) })?.id
-            else {
-                continue
-            }
-            var supertypes = symbols.directSupertypes(for: edge.subtype)
-            if !supertypes.contains(superSymbol) {
-                supertypes.append(superSymbol)
-                supertypes.sort(by: { $0.rawValue < $1.rawValue })
-                symbols.setDirectSupertypes(supertypes, for: edge.subtype)
-                types.setNominalDirectSupertypes(supertypes, for: edge.subtype)
-            }
+            restoreImportedSupertype(edge.superFQName, for: edge.subtype, symbols: symbols, types: types)
         }
 
         for binding in work.importedBindings where isNominalLayoutTargetSymbol(binding.record.kind) {
@@ -1641,13 +1584,10 @@ extension DataFlowSemaPhase {
         }
 
         for binding in work.importedBindings where isNominalLayoutTargetSymbol(binding.record.kind) {
-            if let companionFQName = binding.record.companionObjectFQName,
-               let companionSymbol = symbols.lookupAll(fqName: companionFQName)
-                   .compactMap({ symbols.symbol($0) })
-                   .first(where: { $0.kind == .object || $0.kind == .class || $0.kind == .interface })?.id
-            {
-                symbols.setCompanionObjectSymbol(companionSymbol, for: binding.symbol)
-            }
+            restoreImportedCompanionEdge(
+                binding.record.companionObjectFQName, symbol: binding.symbol,
+                symbols: symbols, eagerSymbolLookup: true
+            )
         }
 
         for binding in work.importedBindings where isNominalLayoutTargetSymbol(binding.record.kind) {
@@ -1663,31 +1603,18 @@ extension DataFlowSemaPhase {
         }
 
         applyImportedObjectAndCompanionInitializerSymbols(
-            work: work,
+            bindings: work.importedBindings,
             symbols: symbols,
             types: types,
             interner: interner
         )
 
         for binding in work.importedBindings where binding.record.isSealedClass && !binding.record.sealedSubclassFQNames.isEmpty {
-            let resolvedSubclasses: [SymbolID] = binding.record.sealedSubclassFQNames.compactMap { subFQName in
-                symbols.lookupAll(fqName: subFQName)
-                    .compactMap { symbols.symbol($0) }
-                    .first(where: { isNominalLayoutTargetSymbol($0.kind) })?.id
-            }
-            // Only record concrete sealed subclasses when all declared subclass FQ names could be resolved.
-            // If any subclass fails to resolve, mark the sealed type as having unknown/incomplete subclasses
-            // by recording an empty sealed-subclass list as a sentinel, preventing the directSubtypes fallback
-            // from incorrectly treating an incomplete set as exhaustive.
-            if resolvedSubclasses.count == binding.record.sealedSubclassFQNames.count {
-                symbols.setSealedSubclasses(resolvedSubclasses, for: binding.symbol)
-            } else {
-                symbols.setSealedSubclasses([], for: binding.symbol)
-            }
+            restoreImportedSealedSubclasses(binding, symbols: symbols)
         }
 
         applyImportedEnumSyntheticMembers(
-            work: work,
+            bindings: work.importedBindings,
             symbols: symbols,
             types: types,
             interner: interner,
@@ -1696,7 +1623,7 @@ extension DataFlowSemaPhase {
     }
 
     private func applyImportedEnumSyntheticMembers(
-        work: LibraryImportDeferredWork,
+        bindings: @autoclosure () -> [ImportedLibraryBinding],
         symbols: SymbolTable,
         types: TypeSystem,
         interner: StringInterner,
@@ -1714,7 +1641,7 @@ extension DataFlowSemaPhase {
             interner.intern("Array"),
         ])
 
-        for binding in work.importedBindings where binding.record.kind == .enumClass {
+        for binding in bindings() where binding.record.kind == .enumClass {
             let enumSymbol = binding.symbol
             let enumFQName = binding.record.fqName
             let enumType = types.make(.classType(ClassType(
@@ -2244,12 +2171,12 @@ extension DataFlowSemaPhase {
     }
 
     private func applyImportedObjectAndCompanionInitializerSymbols(
-        work: LibraryImportDeferredWork,
+        bindings: [ImportedLibraryBinding],
         symbols: SymbolTable,
         types: TypeSystem,
         interner: StringInterner
     ) {
-        for binding in work.importedBindings where isNominalLayoutTargetSymbol(binding.record.kind) {
+        for binding in bindings where isNominalLayoutTargetSymbol(binding.record.kind) {
             applyImportedInitializerShells(
                 record: binding.record,
                 symbol: binding.symbol,
@@ -2257,6 +2184,35 @@ extension DataFlowSemaPhase {
                 types: types,
                 interner: interner
             )
+        }
+    }
+
+    private func restoreImportedCompanionEdge(
+        _ companionFQName: [InternedString]?,
+        symbol: SymbolID,
+        symbols: SymbolTable,
+        eagerSymbolLookup: Bool
+    ) {
+        guard let companionFQName else { return }
+        func isCompanionOwner(_ candidate: SemanticSymbol) -> Bool {
+            candidate.kind == .object || candidate.kind == .class || candidate.kind == .interface
+        }
+        let companionSymbol: SymbolID?
+        if eagerSymbolLookup {
+            companionSymbol = symbols.lookupAll(fqName: companionFQName)
+                .compactMap({ symbols.symbol($0) })
+                .first(where: isCompanionOwner)?.id
+        } else {
+            // Structural shell registration must stop reading symbols at
+            // the first eligible companion, not materialize later records.
+            companionSymbol = symbols.lookupAll(fqName: companionFQName)
+                .first(where: { candidate in
+                    guard let candidateSymbol = symbols.symbol(candidate) else { return false }
+                    return isCompanionOwner(candidateSymbol)
+                })
+        }
+        if let companionSymbol {
+            symbols.setCompanionObjectSymbol(companionSymbol, for: symbol)
         }
     }
 

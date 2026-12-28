@@ -24,6 +24,21 @@ extension CallTypeChecker {
         }
     }
 
+    private func interceptedContinuationParameterType(
+        resultType: TypeID,
+        fqName: [InternedString],
+        sema: SemaModule
+    ) -> TypeID {
+        guard let continuationSymbol = continuationNominalSymbol(for: fqName, in: sema) else {
+            return sema.types.anyType
+        }
+        return sema.types.make(.classType(ClassType(
+            classSymbol: continuationSymbol,
+            args: [.invariant(resultType)],
+            nullability: .nonNull
+        )))
+    }
+
     func inferBundledProduceCall(
         _ id: ExprID,
         args: [CallArgument],
@@ -44,16 +59,15 @@ extension CallTypeChecker {
            let lastArgumentExprID = args.last?.expr,
            isLambdaLiteralArg(lastArgumentExprID, ast: ast)
         {
-            if let boundProduceResult = tryBindSourceBackedProduceCall(
+            return tryBindSourceBackedProduceCall(
                 id,
                 calleeName: calleeName,
                 args: args,
                 ctx: ctx,
                 locals: &locals,
                 expectedType: expectedType,
-                explicitTypeArgs: explicitTypeArgs) {
-                return boundProduceResult
-            }
+                explicitTypeArgs: explicitTypeArgs
+            )
         }
         return nil
     }
@@ -177,20 +191,13 @@ extension CallTypeChecker {
            !isSuspendCoroutineShadowed
         {
             let resultType = resolvedExplicitTypeArgument(at: 0, in: explicitTypeArgs) ?? expectedType ?? sema.types.anyType
-            let continuationType: TypeID = if let continuationSymbol = continuationNominalSymbol(
-                for: knownNames.kotlinCoroutinesFQName + [knownNames.continuation],
-                in: sema
-            ) {
-                sema.types.make(.classType(ClassType(
-                    classSymbol: continuationSymbol,
-                    args: [.invariant(resultType)],
-                    nullability: .nonNull
-                )))
-            } else {
-                sema.types.anyType
-            }
+            let continuationParameterType = interceptedContinuationParameterType(
+                resultType: resultType,
+                fqName: knownNames.kotlinCoroutinesFQName + [knownNames.continuation],
+                sema: sema
+            )
             let blockExpectedType = sema.types.make(.functionType(FunctionType(
-                params: [continuationType],
+                params: [continuationParameterType],
                 returnType: sema.types.nullableAnyType,
                 isSuspend: false,
                 nullability: .nonNull
@@ -244,20 +251,13 @@ extension CallTypeChecker {
            })
         {
             let resultType = expectedType ?? resolvedExplicitTypeArgument(at: 0, in: explicitTypeArgs) ?? sema.types.anyType
-            let continuationType: TypeID = if let continuationSymbol = continuationNominalSymbol(
-                for: knownNames.kotlinContinuationFQName,
-                in: sema
-            ) {
-                sema.types.make(.classType(ClassType(
-                    classSymbol: continuationSymbol,
-                    args: [.invariant(resultType)],
-                    nullability: .nonNull
-                )))
-            } else {
-                sema.types.anyType
-            }
+            let continuationParameterType = interceptedContinuationParameterType(
+                resultType: resultType,
+                fqName: knownNames.kotlinContinuationFQName,
+                sema: sema
+            )
             let lambdaExpectedType = sema.types.make(.functionType(FunctionType(
-                params: [continuationType],
+                params: [continuationParameterType],
                 returnType: sema.types.unitType,
                 isSuspend: false,
                 nullability: .nonNull

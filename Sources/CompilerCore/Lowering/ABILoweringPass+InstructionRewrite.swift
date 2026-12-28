@@ -1,5 +1,20 @@
 
 extension ABILoweringPass {
+    func emitBoxedTemporary<C: RangeReplaceableCollection>(
+        boxCallee: InternedString, value: KIRExprID, rawSourceKind: @autoclosure () -> TypeKind,
+        resultType: TypeID, types: TypeSystem, symbols: SymbolTable?,
+        interner: StringInterner, arena: KIRArena, sema: SemaModule?,
+        cache: KIRNominalDispatchCache?, into body: inout C
+    ) -> KIRExprID where C.Element == KIRInstruction {
+        let boxed = arena.appendTemporary(type: resultType)
+        emitBoxCallWithValueClassTag(
+            boxCallee: boxCallee, value: value, rawSourceKind: rawSourceKind(),
+            result: boxed, resultType: resultType, types: types, symbols: symbols,
+            interner: interner, arena: arena, sema: sema, cache: cache, into: &body
+        )
+        return boxed
+    }
+
     func applyArgumentBoxing(
         arguments: [KIRExprID],
         signature: FunctionSignature,
@@ -180,22 +195,11 @@ extension ABILoweringPass {
             callee: InternedString,
             into body: inout KIRLoweringEmitContext
         ) -> KIRExprID {
-            let boxedResult = module.arena.appendTemporary(type: resultType)
-            emitBoxCallWithValueClassTag(
-                boxCallee: callee,
-                value: argument,
-                rawSourceKind: types.kind(of: sourceType),
-                result: boxedResult,
-                resultType: resultType,
-                types: types,
-                symbols: symbols,
-                interner: interner,
-                arena: module.arena,
-                sema: sema,
-                cache: cache,
-                into: &body
+            emitBoxedTemporary(
+                boxCallee: callee, value: argument, rawSourceKind: types.kind(of: sourceType),
+                resultType: resultType, types: types, symbols: symbols, interner: interner,
+                arena: module.arena, sema: sema, cache: cache, into: &body
             )
-            return boxedResult
         }
         func convertedArgument(
             at index: Int,
