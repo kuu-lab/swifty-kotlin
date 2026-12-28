@@ -606,22 +606,15 @@ extension JVMFunctionBuilder {
         guard let name = kotlinMathName(for: symbolID) else { return nil }
         let resultType = try program.expressionType(id)
         switch name {
-        case "hypot":
-            guard values.count == 2 else { return nil }
+        case "hypot", "ln1p", "sqrt":
+            guard values.count == (name == "hypot" ? 2 : 1) else { return nil }
+            let method = name == "ln1p" ? "log1p" : name
             if entry.method.result == .float {
                 let arguments = try values.map { try convert($0, to: .double) }
-                guard let result = try jdkCall("java/lang/Math", "hypot", [.double, .double], .double, arguments: arguments) else { return nil }
+                guard let result = try jdkCall("java/lang/Math", method, Array(repeating: .double, count: values.count), .double, arguments: arguments) else { return nil }
                 return try convert(result, to: .float)
             }
-            return try jdkCall("java/lang/Math", "hypot", entry.method.parameters, entry.method.result, arguments: values, resolved: resultType)
-        case "ln1p":
-            guard values.count == 1 else { return nil }
-            if entry.method.result == .float {
-                let argument = try convert(values[0], to: .double)
-                guard let result = try jdkCall("java/lang/Math", "log1p", [.double], .double, arguments: [argument]) else { return nil }
-                return try convert(result, to: .float)
-            }
-            return try jdkCall("java/lang/Math", "log1p", entry.method.parameters, entry.method.result, arguments: values, resolved: resultType)
+            return try jdkCall("java/lang/Math", method, entry.method.parameters, entry.method.result, arguments: values, resolved: resultType)
         case "withSign":
             guard let receiver, let receiverType = entry.extensionReceiver,
                   receiverType == .double || receiverType == .float,
@@ -639,14 +632,6 @@ extension JVMFunctionBuilder {
                   entry.method.result == entry.method.parameters[0],
                   [.int, .long, .float, .double].contains(entry.method.parameters[0]) else { return nil }
             return try jdkCall("java/lang/Math", name, entry.method.parameters, entry.method.result, arguments: values, resolved: resultType)
-        case "sqrt":
-            guard values.count == 1 else { return nil }
-            if entry.method.result == .float {
-                let argument = try convert(values[0], to: .double)
-                guard let result = try jdkCall("java/lang/Math", "sqrt", [.double], .double, arguments: [argument]) else { return nil }
-                return try convert(result, to: .float)
-            }
-            return try jdkCall("java/lang/Math", "sqrt", entry.method.parameters, entry.method.result, arguments: values, resolved: resultType)
         case "pow":
             guard let receiver, values.count == 1, entry.method.result.unsignedName == nil else { return nil }
             let base = try convert(receiver, to: .double)
@@ -667,7 +652,7 @@ extension JVMFunctionBuilder {
         return try jdkCall("kotlin/time/Duration", "unbox-impl", [], .long, receiver: value)!
     }
 
-    func durationValueClassProperty(_ id: ExprID, receiver: ExprID) throws -> JVMValue? {
+    private func selectedTextPropertySymbol(_ id: ExprID) -> (symbol: SymbolID?, call: SymbolID?) {
         let bindings = program.sema.bindings
         let call = bindings.callBinding(for: id)?.chosenCallee
         let accessorProperty = call.flatMap { accessor -> SymbolID? in
@@ -677,7 +662,11 @@ extension JVMFunctionBuilder {
                   program.sema.symbols.symbol(parent)?.kind == .property else { return nil }
             return parent
         }
-        let symbol = bindings.identifierSymbol(for: id) ?? accessorProperty ?? call
+        return (bindings.identifierSymbol(for: id) ?? accessorProperty ?? call, call)
+    }
+
+    func durationValueClassProperty(_ id: ExprID, receiver: ExprID) throws -> JVMValue? {
+        let (symbol, _) = selectedTextPropertySymbol(id)
         guard let symbol,
               let fqName = program.sema.symbols.symbol(symbol)?.fqName.map(context.interner.resolve),
               fqName.count == 4, Array(fqName.prefix(3)) == ["kotlin", "time", "Duration"],
@@ -740,16 +729,7 @@ extension JVMFunctionBuilder {
     }
 
     func textLibraryProperty(_ id: ExprID, receiver: ExprID? = nil) throws -> JVMValue? {
-        let bindings = program.sema.bindings
-        let call = bindings.callBinding(for: id)?.chosenCallee
-        let accessorProperty = call.flatMap { accessor -> SymbolID? in
-            if let property = program.sema.symbols.propertySymbol(forAccessor: accessor)
-                ?? program.sema.symbols.accessorOwnerProperty(for: accessor) { return property }
-            guard let parent = program.sema.symbols.parentSymbol(for: accessor),
-                  program.sema.symbols.symbol(parent)?.kind == .property else { return nil }
-            return parent
-        }
-        let symbol = bindings.identifierSymbol(for: id) ?? accessorProperty ?? call
+        let (symbol, call) = selectedTextPropertySymbol(id)
         guard let symbol else { return nil }
         if let getter = catalogInlineExtensionGetterBinding(id),
            call == nil || call == getter.chosenCallee,
