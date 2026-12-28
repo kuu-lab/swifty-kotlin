@@ -129,28 +129,11 @@ public inline fun String.filterNot(predicate: (Char) -> Boolean): String {
     return sb.toString()
 }
 
-public inline fun CharSequence.filter(predicate: (Char) -> Boolean): CharSequence {
-    val sb = StringBuilder()
-    var i = 0
-    val sz = this.length
-    while (i < sz) {
-        val c = this[i]
-        if (predicate(c)) sb.append(c)
-        i++
-    }
-    return sb
-}
+public inline fun CharSequence.filter(predicate: (Char) -> Boolean): CharSequence =
+    filterTo(StringBuilder(), predicate)
 
-public inline fun CharSequence.filterIndexed(predicate: (index: Int, Char) -> Boolean): CharSequence {
-    val sb = StringBuilder()
-    var i = 0
-    while (i < this.length) {
-        val c = this[i]
-        if (predicate(i, c)) sb.append(c)
-        i++
-    }
-    return sb
-}
+public inline fun CharSequence.filterIndexed(predicate: (index: Int, Char) -> Boolean): CharSequence =
+    filterIndexedTo(StringBuilder(), predicate)
 
 public inline fun String.filterIndexed(predicate: (index: Int, Char) -> Boolean): String {
     val sb = StringBuilder()
@@ -178,16 +161,8 @@ public inline fun <C : Appendable> CharSequence.filterIndexedTo(
     return destination
 }
 
-public inline fun CharSequence.filterNot(predicate: (Char) -> Boolean): CharSequence {
-    val sb = StringBuilder()
-    var i = 0
-    while (i < this.length) {
-        val c = this[i]
-        if (!predicate(c)) sb.append(c)
-        i++
-    }
-    return sb
-}
+public inline fun CharSequence.filterNot(predicate: (Char) -> Boolean): CharSequence =
+    filterNotTo(StringBuilder(), predicate)
 
 @IgnorableReturnValue
 public inline fun <C : Appendable> CharSequence.filterNotTo(
