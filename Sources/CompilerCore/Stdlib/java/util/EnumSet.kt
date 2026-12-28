@@ -81,8 +81,10 @@ public class EnumSet<E : Enum<E>> private constructor(
             return result
         }
 
+        @Suppress("UNCHECKED_CAST")
         public fun <E : Enum<E>> copyOf(source: Collection<E>?): EnumSet<E> {
             val nonNullSource = source ?: throw NullPointerException()
+            if (nonNullSource is EnumSet<*>) return copyOf<E>(nonNullSource as EnumSet<E>)
             val iterator = nonNullSource.iterator()
             if (!iterator.hasNext()) throw IllegalArgumentException("Collection is empty")
             val first = iterator.next()
