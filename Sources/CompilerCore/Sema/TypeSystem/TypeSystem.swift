@@ -726,7 +726,8 @@ public final class TypeSystem {
         return nominalBounds[owner.index]
     }
 
-    public func enclosingTypeParameterSymbols(for nominal: SymbolID) -> [SymbolID] {
+    /// Enclosing owners in nearest-to-farthest order, stopping at the first non-inner owner.
+    private func enclosingInnerClassOwners(for nominal: SymbolID) -> [SymbolID] {
         guard let symbolTable,
               symbolTable.symbol(nominal)?.flags.contains(.innerClass) == true
         else {
@@ -740,7 +741,11 @@ public final class TypeSystem {
             guard ownerSymbol.flags.contains(.innerClass) else { break }
             currentOwner = symbolTable.parentSymbol(for: owner)
         }
-        return owners.reversed().flatMap { nominalTypeParameterSymbols(for: $0) }
+        return owners
+    }
+
+    public func enclosingTypeParameterSymbols(for nominal: SymbolID) -> [SymbolID] {
+        enclosingInnerClassOwners(for: nominal).reversed().flatMap { nominalTypeParameterSymbols(for: $0) }
     }
 
     public func allTypeParameterSymbols(for nominal: SymbolID) -> [SymbolID] {
@@ -770,20 +775,7 @@ public final class TypeSystem {
     }
 
     public func enclosingTypeParameterVariances(for nominal: SymbolID) -> [TypeVariance] {
-        guard let symbolTable,
-              symbolTable.symbol(nominal)?.flags.contains(.innerClass) == true
-        else {
-            return []
-        }
-
-        var owners: [SymbolID] = []
-        var currentOwner = symbolTable.parentSymbol(for: nominal)
-        while let owner = currentOwner, let ownerSymbol = symbolTable.symbol(owner) {
-            owners.append(owner)
-            guard ownerSymbol.flags.contains(.innerClass) else { break }
-            currentOwner = symbolTable.parentSymbol(for: owner)
-        }
-        return owners.reversed().flatMap { owner in
+        enclosingInnerClassOwners(for: nominal).reversed().flatMap { owner in
             normalizedNominalVariances(
                 for: owner,
                 arity: max(
