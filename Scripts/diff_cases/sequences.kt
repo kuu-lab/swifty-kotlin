@@ -3804,6 +3804,67 @@ private fun caseSequenceWindowedTransformCapture() {
     println(sequenceOf(1, 2, 3).windowed(2, 1, false).toList())
 }
 
+
+private class DropDirectProbe(
+    val trace: MutableList<String>, val mode: String
+) : Sequence<Int?> {
+    override fun iterator(): Iterator<Int?> {
+        trace.add("source")
+        if (mode == "acquire") throw IllegalStateException("acquire")
+        return object : Iterator<Int?> {
+            var position = 0
+            var probes = 0
+            override fun hasNext(): Boolean {
+                probes++
+                trace.add("has:" + position + ":" + probes)
+                if (mode == "probe" && probes == 1) throw IllegalStateException("probe")
+                return when (mode) {
+                    "false" -> false
+                    "alternate" -> probes % 2 == 0 && position < 4
+                    else -> position < 4
+                }
+            }
+            override fun next(): Int? {
+                val current = position++
+                trace.add("next:" + current)
+                if (mode == "pull" && current == 0) throw IllegalStateException("pull")
+                if (current >= 4) throw NoSuchElementException()
+                return if (current % 2 == 0) null else current
+            }
+        }
+    }
+}
+
+private fun caseSequenceDropDirectCursor() {
+    for (skip in listOf(-1, 0, 1, 2, 5)) {
+        for (mode in listOf("normal", "acquire", "probe", "false", "alternate", "pull")) {
+            val trace = mutableListOf<String>()
+            try {
+                val source = DropDirectProbe(trace, mode)
+                val dropped = source.drop(skip)
+                trace.add("same:" + (source === dropped))
+                val iterator = dropped.iterator()
+                trace.add("created")
+                for (op in "hhnnhnhnnn") {
+                    try {
+                        if (op == 'h') trace.add("result-h:" + iterator.hasNext())
+                        else trace.add("result-n:" + iterator.next())
+                    } catch (e: IllegalStateException) {
+                        trace.add("failure:" + e.message)
+                    } catch (e: NoSuchElementException) {
+                        trace.add("end")
+                    }
+                }
+            } catch (e: IllegalArgumentException) {
+                trace.add(e.message ?: "invalid")
+            } catch (e: IllegalStateException) {
+                trace.add("creation:" + e.message)
+            }
+            println(trace.joinToString())
+        }
+    }
+}
+
 private fun case_sequence_yieldall_range() {
     println(sequence { yieldAll(1..3) }.toList())
     println(sequence { yield(0); yieldAll(1..3) }.toList())
@@ -4124,6 +4185,8 @@ fun main() {
     println("[migrated_sequence_builder_rewrite]")
     caseMigratedSequenceBuilderRewrite()
 
+    println("[sequence_drop_direct_cursor]")
+    caseSequenceDropDirectCursor()
     println("[artifact_array_as_sequence_filter]")
     caseArtifactArrayAsSequenceFilterIsInstanceSharedPath()
     println("[zip_direct_next]")

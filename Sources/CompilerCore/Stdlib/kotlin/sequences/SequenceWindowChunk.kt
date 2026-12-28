@@ -69,41 +69,28 @@ public fun <T> Sequence<T>.takeWhile(predicate: (T) -> Boolean): Sequence<T> {
 
 public fun <T> Sequence<T>.drop(n: Int): Sequence<T> {
     require(n >= 0) { "Requested element count $n is less than zero." }
+    if (n == 0) return this
     val source = this
     return object : Sequence<T> {
         override fun iterator(): Iterator<T> = object : Iterator<T> {
             val sourceIterator = source.iterator()
             var remaining = n
-            var nextState = -2
-            var nextItem: T? = null
 
-            fun compute() {
-                if (nextState == 0 || nextState == -1) return
+            fun skip() {
                 while (remaining > 0 && sourceIterator.hasNext()) {
                     sourceIterator.next()
                     remaining = remaining - 1
                 }
-                if (sourceIterator.hasNext()) {
-                    nextItem = sourceIterator.next()
-                    nextState = 0
-                } else {
-                    nextState = -1
-                }
             }
 
             override fun hasNext(): Boolean {
-                compute()
-                return nextState == 0
+                skip()
+                return sourceIterator.hasNext()
             }
 
             override fun next(): T {
-                compute()
-                if (nextState != 0) throw NoSuchElementException()
-                nextState = -2
-                @Suppress("UNCHECKED_CAST")
-                val result = nextItem as T
-                nextItem = null
-                return result
+                skip()
+                return sourceIterator.next()
             }
         }
     }
