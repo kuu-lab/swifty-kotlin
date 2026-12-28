@@ -204,7 +204,7 @@ extension CallTypeChecker {
         }()
         let calleeStr = request.interner.resolve(request.calleeName)
         let isPrimitiveOperatorReducerReference: Bool = {
-            guard calleeStr == "reduce",
+            guard request.calleeName == request.knownNames.reduce,
                   request.explicitTypeArgs.isEmpty,
                   request.args.count == 1,
                   let argument = request.args.first,
@@ -215,7 +215,7 @@ extension CallTypeChecker {
                   case let .nameRef(receiverName, _) = request.ast.arena.expr(receiver),
                   locals[receiverName] == nil,
                   let primitive = driver.builtinTypeNamesCache.primitiveType(for: receiverName),
-                  ["plus", "times"].contains(request.interner.resolve(member))
+                  (member == request.knownNames.plus || member == request.knownNames.times)
             else {
                 return false
             }
@@ -226,7 +226,7 @@ extension CallTypeChecker {
                 return false
             }
         }()
-        if calleeStr == "reduce",
+        if request.calleeName == request.knownNames.reduce,
            let listOwner = request.sema.symbols.lookupNominal(fqName: request.knownNames.kotlinCollectionsListFQName),
            driver.helpers.allNominalSymbols(of: receiverType, types: request.sema.types, symbols: request.sema.symbols).contains(where: {
                request.sema.types.isNominalSubtypeSymbol($0, of: listOwner)
@@ -258,7 +258,7 @@ extension CallTypeChecker {
             }
         }
         if isSequenceReceiver,
-           calleeStr == "flatMapTo" || calleeStr == "flatMapIndexedTo",
+           request.calleeName == request.knownNames.flatMapTo || request.calleeName == request.knownNames.flatMapIndexedTo,
            hasUserDefinedCollectionExtensionCandidate(
                named: request.calleeName,
                receiverType: receiverType,
@@ -270,7 +270,8 @@ extension CallTypeChecker {
         {
             return nil
         }
-        if calleeStr == "count",
+        if request.calleeName == request.knownNames.count
+            || request.knownNames.iterableMaxFamilyNames.contains(request.calleeName),
            (isCollectionReceiver || isIterableReceiver),
            !isSequenceReceiver,
            !isSetReceiver,
@@ -280,26 +281,15 @@ extension CallTypeChecker {
         {
             return nil
         }
-        if request.knownNames.iterableMaxFamilyNames.contains(request.calleeName),
-           (isCollectionReceiver || isIterableReceiver),
-           !isSequenceReceiver,
-           !isSetReceiver,
-           !isMapReceiver,
-           !isArrayReceiver,
-           !receiverClassifier.isConcreteListLikeType(receiverType)
-        {
-            return nil
-        }
-        let isIterableFilterFamilyHOF = [
-            "filterIndexedTo",
-            "filterNotTo", "filterTo",
-        ].contains(calleeStr)
+        let isIterableFilterFamilyHOF = (request.calleeName == request.knownNames.filterIndexedTo
+            || request.calleeName == request.knownNames.filterNotTo
+            || request.calleeName == request.knownNames.filterTo)
             && !isMapReceiver
         let isCollectionHOF = (isActiveCollectionHOFName || isIterableFilterFamilyHOF)
             && (isCollectionReceiver
                 || isSequenceReceiver
                 || (isIterableFilterFamilyHOF && isIterableReceiver)
-                || (calleeStr == "reduce" && isIterableReceiver && isPrimitiveOperatorReducerReference))
+                || (request.calleeName == request.knownNames.reduce && isIterableReceiver && isPrimitiveOperatorReducerReference))
             && !(isArrayReceiver && calleeStr == "map")
             && progressionExtremumSourceLookupType(request, receiverType: receiverType) == nil
             // KUU-1432: every destination HOF takes exactly two arguments
