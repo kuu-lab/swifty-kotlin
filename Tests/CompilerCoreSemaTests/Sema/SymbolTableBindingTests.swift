@@ -241,6 +241,60 @@ struct ScopeTests {
     }
 
     @Test
+    func testLocalDeclarationRegistrationDistinguishesFirstDuplicateAndRedeclaration() {
+        let interner = StringInterner()
+        let scope = FileScope(parent: nil, symbols: SymbolTable())
+        let name = interner.intern("local")
+        let other = interner.intern("other")
+        let first = ExprID(rawValue: 1)
+        let second = ExprID(rawValue: 2)
+        #expect(!scope.declaresLocalValueOrClassifier(named: name))
+        #expect(!scope.registerLocalValueOrClassifierDeclaration(named: name, expression: first))
+        #expect(scope.declaresLocalValueOrClassifier(named: name))
+        #expect(!scope.registerLocalValueOrClassifierDeclaration(named: name, expression: first))
+        #expect(scope.registerLocalValueOrClassifierDeclaration(named: name, expression: second))
+        #expect(!scope.registerLocalValueOrClassifierDeclaration(named: name, expression: second))
+        #expect(!scope.declaresLocalValueOrClassifier(named: other))
+        #expect(!scope.registerLocalValueOrClassifierDeclaration(named: other, expression: first))
+        #expect(scope.declaresLocalValueOrClassifier(named: other))
+    }
+
+    @Test
+    func testDeferredScopesShareRegisteredTableWithBaseScope() {
+        let interner = StringInterner()
+        let symbols = SymbolTable()
+        let types = TypeSystem()
+        let packageName = interner.intern("pkg")
+        let ownerName = interner.intern("Owner")
+        let nestedName = interner.intern("Nested")
+        let owner = symbols.define(
+            kind: .class, name: ownerName, fqName: [packageName, ownerName],
+            declSite: nil, visibility: .public
+        )
+        let receiver = types.make(.classType(ClassType(classSymbol: owner)))
+        let packageScope = PackageMembersScope(
+            parent: nil, symbols: symbols, packages: [(path: [packageName], include: { _ in true })]
+        )
+        let memberScope = ClassMemberScope(
+            parent: nil, symbols: symbols, ownerSymbol: owner, thisType: receiver
+        )
+        #expect(memberScope.owner == owner)
+        #expect(memberScope.receiverType == receiver)
+        #expect(memberScope.deferredCandidates(for: nestedName).isEmpty)
+        let nested = symbols.define(
+            kind: .class, name: nestedName, fqName: [packageName, ownerName, nestedName],
+            declSite: nil, visibility: .public
+        )
+        symbols.setParentSymbol(owner, for: nested)
+        #expect(packageScope.lookup(ownerName) == [owner])
+        #expect(memberScope.lookup(nestedName) == [nested])
+        packageScope.insert(owner)
+        memberScope.insert(nested)
+        #expect(packageScope.lookup(ownerName) == [owner])
+        #expect(memberScope.lookup(nestedName) == [nested])
+    }
+
+    @Test
     func testBaseScopeLookupReturnsLocalSymbol() {
         let interner = StringInterner()
         let symbols = SymbolTable()
