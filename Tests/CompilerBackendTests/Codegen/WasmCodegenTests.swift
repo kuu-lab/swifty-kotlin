@@ -4427,6 +4427,18 @@ struct WasmCodegenTests {
         let literal=KIRExprKind.stringLiteral(interner.intern(""))
         let value=arena.appendExpr(literal)
         function(27,"empty",[],[.constValue(result:value,value:literal),.returnValue(value)])
+        var renderBody: [KIRInstruction] = zip(args, binary).map {
+            .constValue(result: $0.0, value: .symbolRef($0.1.symbol))
+        }
+        let rendered = call("kk_any_to_string", args, &renderBody)
+        renderBody.append(.returnValue(rendered))
+        function(28, "renderTypedWord", binary, renderBody)
+        for (index, name) in ["kk_box_long_nonnull", "kk_box_ulong_nonnull"].enumerated() {
+            var body: [KIRInstruction] = []
+            let box = call(name, [int(Int64.min)], &body)
+            body.append(.returnValue(box))
+            function(Int32(index + 29), "sentinelBox" + String(index), [], body)
+        }
         let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: declarations)], arena: arena)
         let emission = try WasmEmitter().emitModule(
             module: module, interner: interner, symbols: nil, types: nil,
@@ -4464,6 +4476,29 @@ struct WasmCodegenTests {
             const data=Number(v.getBigInt64(ptr,true)), len=Number(v.getBigInt64(ptr+16,true));
             return new TextDecoder("utf-8",{fatal:true}).decode(new Uint8Array(e.memory.buffer,data,len));
         }
+        // Use real heap words, not guessed addresses, as typed raw payloads.
+        const typed = (await WebAssembly.instantiate(module)).exports;
+        const live = typed.query2(65n);
+        const longBox = typed.sentinelBox0(), ulongBox = typed.sentinelBox1();
+        for (const word of [live, longBox, ulongBox]) {
+            assert(word > 0n && word <= 32767n && (word & 7n) === 0n,
+                   "raw narrow collision fixture must fit a positive Short");
+            const at = Number(word);
+            const before = Array.from(new Uint8Array(typed.memory.buffer, at - 16, 40));
+            for (const tag of [11n,13n]) {
+                assert.equal(read(typed, typed.renderTypedWord(word, tag)), String(word));
+            }
+            assert.equal(read(typed, typed.renderTypedWord(word, 4n)), String.fromCharCode(at));
+            assert.deepEqual(Array.from(new Uint8Array(typed.memory.buffer, at - 16, 40)), before);
+        }
+        assert.equal(read(typed, typed.renderTypedWord(live, 1n)), "A");
+        assert.equal(read(typed, typed.renderTypedWord(longBox, 1n)), "-9223372036854775808");
+        assert.equal(read(typed, typed.renderTypedWord(ulongBox, 1n)), "9223372036854775808");
+        for (const [word, tag, expected] of [
+            [-32768n,13n,"-32768"], [0n,13n,"0"], [65535n,11n,"65535"],
+            [0n,11n,"0"], [65n,4n,"A"], [0n,4n,String.fromCharCode(0)],
+            [-9223372036854775808n,13n,"null"],[-9223372036854775808n,11n,"null"],
+        ]) assert.equal(read(typed, typed.renderTypedWord(word, tag)), expected);
         let failures=0, errors=0, actualErrors=0;
         for(const [t,mode,start,end,expected] of cases) {
             const e=(await WebAssembly.instantiate(module)).exports;
