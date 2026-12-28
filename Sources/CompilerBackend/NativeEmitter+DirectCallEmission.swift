@@ -669,51 +669,44 @@ extension NativeEmitter.FunctionEmissionContext {
                     return argumentValue
                 }
                 if isRuntimeCallbackRawABIInternalCall {
-                    guard stringAggregateBridge.isStringAggregateType(argumentType) else {
-                        return argumentValue
-                    }
-                    return stringAggregateBridge.bridgeStringAggregateToRuntimeRaw(
+                    return coerceStringValueForType(
                         argumentValue,
+                        from: argumentType,
+                        to: nil,
                         suffix: "\(instructionIndex)_runtime_callback_arg\(index)"
-                    ) ?? argumentValue
+                    )
                 }
-                if stringAggregateBridge.isStringAggregateType(argumentType), !stringAggregateBridge.isStringAggregateType(parameterType) {
-                    return stringAggregateBridge.bridgeStringAggregateToRuntimeRaw(
-                        argumentValue,
-                        suffix: "\(instructionIndex)_internal_arg\(index)"
-                    ) ?? argumentValue
+                if !stringAggregateBridge.isStringAggregateType(argumentType),
+                   stringAggregateBridge.isStringAggregateType(parameterType),
+                   arguments.indices.contains(index),
+                   isZeroConstant(arguments[index]),
+                   let typeLowering,
+                   let nullString = buildNullStringAggregate(
+                       builder: builder,
+                       lowering: typeLowering,
+                       name: "string_null_internal_arg\(instructionIndex)_\(index)"
+                   )
+                {
+                    return nullString
                 }
-                if !stringAggregateBridge.isStringAggregateType(argumentType), stringAggregateBridge.isStringAggregateType(parameterType) {
-                    if arguments.indices.contains(index),
-                       isZeroConstant(arguments[index]),
-                       let typeLowering,
-                       let nullString = buildNullStringAggregate(
-                           builder: builder,
-                           lowering: typeLowering,
-                           name: "string_null_internal_arg\(instructionIndex)_\(index)"
-                       )
-                    {
-                        return nullString
-                    }
-                    return stringAggregateBridge.bridgeRuntimeRawToStringAggregate(
-                        argumentValue,
-                        suffix: "\(instructionIndex)_internal_arg\(index)"
-                    ) ?? argumentValue
-                }
-                return argumentValue
+                return coerceStringValueForType(
+                    argumentValue,
+                    from: argumentType,
+                    to: parameterType,
+                    suffix: "\(instructionIndex)_internal_arg\(index)"
+                )
             }
         }
         let shouldBridgeExternalStringABI = !isInternalCall && sourceExternalCallSignature == nil && typeLowering != nil
         if shouldBridgeExternalStringABI {
             callArguments = zip(argumentValues, argumentTypes).enumerated().map { index, pair in
                 let (argumentValue, argumentType) = pair
-                guard stringAggregateBridge.isStringAggregateType(argumentType) else {
-                    return argumentValue
-                }
-                return stringAggregateBridge.bridgeStringAggregateToRuntimeRaw(
+                return coerceStringValueForType(
                     argumentValue,
+                    from: argumentType,
+                    to: nil,
                     suffix: "\(instructionIndex)_arg\(index)"
-                ) ?? argumentValue
+                )
             }
         }
         var thrownSlotPointer: LLVMCAPIBindings.LLVMValueRef?
