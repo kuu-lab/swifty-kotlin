@@ -47,6 +47,14 @@ extension BuildASTPhase {
         return nil
     }
 
+    private func declarationTypeParametersWithWhereClauses(
+        from nodeID: NodeID, in arena: SyntaxArena, interner: StringInterner, astArena: ASTArena
+    ) -> [TypeParamDecl] {
+        let typeParams = declarationTypeParameters(from: nodeID, in: arena, interner: interner, astArena: astArena)
+        let whereClauses = declarationWhereClauses(from: nodeID, in: arena, interner: interner, astArena: astArena)
+        return applyWhereClauses(typeParams, whereClauses: whereClauses)
+    }
+
     func makeClassDecl(from nodeID: NodeID, in arena: SyntaxArena, interner: StringInterner, astArena: ASTArena) -> ClassDecl {
         let node = arena.node(nodeID)
         let primaryConstructorParams = declarationValueParameters(
@@ -62,9 +70,7 @@ extension BuildASTPhase {
             astArena: astArena,
             interner: interner
         )
-        let rawTypeParams = declarationTypeParameters(from: nodeID, in: arena, interner: interner, astArena: astArena)
-        let whereClauses = declarationWhereClauses(from: nodeID, in: arena, interner: interner, astArena: astArena)
-        let typeParams = applyWhereClauses(rawTypeParams, whereClauses: whereClauses)
+        let typeParams = declarationTypeParametersWithWhereClauses(from: nodeID, in: arena, interner: interner, astArena: astArena)
         let modifiers = declarationModifiers(from: nodeID, in: arena)
         let annotations = declarationAnnotations(from: nodeID, in: arena, interner: interner)
         let constructorHeader = primaryConstructorHeader(from: nodeID, in: arena, interner: interner)
@@ -135,9 +141,7 @@ extension BuildASTPhase {
 
     func makeInterfaceDecl(from nodeID: NodeID, in arena: SyntaxArena, interner: StringInterner, astArena: ASTArena) -> InterfaceDecl {
         let node = arena.node(nodeID)
-        let rawTypeParams = declarationTypeParameters(from: nodeID, in: arena, interner: interner, astArena: astArena)
-        let whereClauses = declarationWhereClauses(from: nodeID, in: arena, interner: interner, astArena: astArena)
-        let typeParams = applyWhereClauses(rawTypeParams, whereClauses: whereClauses)
+        let typeParams = declarationTypeParametersWithWhereClauses(from: nodeID, in: arena, interner: interner, astArena: astArena)
         let members = declarationMemberDecls(from: nodeID, in: arena, interner: interner, astArena: astArena)
         let modifiers = declarationModifiers(from: nodeID, in: arena)
         let annotations = declarationAnnotations(from: nodeID, in: arena, interner: interner)
@@ -326,10 +330,7 @@ extension BuildASTPhase {
         prefixedContextReceivers: [ContextReceiverDecl] = []
     ) -> PropertyDecl {
         let node = arena.node(nodeID)
-        let typeParams = applyWhereClauses(
-            declarationTypeParameters(from: nodeID, in: arena, interner: interner, astArena: astArena),
-            whereClauses: declarationWhereClauses(from: nodeID, in: arena, interner: interner, astArena: astArena)
-        )
+        let typeParams = declarationTypeParametersWithWhereClauses(from: nodeID, in: arena, interner: interner, astArena: astArena)
         let accessors = declarationPropertyAccessors(from: nodeID, in: arena, interner: interner, astArena: astArena)
         let delegateExpr = declarationDelegateExpression(from: nodeID, in: arena, interner: interner, astArena: astArena)
 
@@ -489,9 +490,7 @@ extension BuildASTPhase {
 
     func makeTypeAliasDecl(from nodeID: NodeID, in arena: SyntaxArena, interner: StringInterner, astArena: ASTArena) -> TypeAliasDecl {
         let node = arena.node(nodeID)
-        let rawTypeParams = declarationTypeParameters(from: nodeID, in: arena, interner: interner, astArena: astArena)
-        let whereClauses = declarationWhereClauses(from: nodeID, in: arena, interner: interner, astArena: astArena)
-        let typeParams = applyWhereClauses(rawTypeParams, whereClauses: whereClauses)
+        let typeParams = declarationTypeParametersWithWhereClauses(from: nodeID, in: arena, interner: interner, astArena: astArena)
         return TypeAliasDecl(
             range: node.range,
             name: declarationName(from: nodeID, in: arena, interner: interner),
