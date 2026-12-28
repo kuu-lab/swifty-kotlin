@@ -193,10 +193,15 @@ extension BuildKIRRegressionTests {
         let ctx = try kirContext(from: """
         open class Base {
             open val Int.score: Int get() = this + 10
+            open val count: Int get() = 11
+            val exact: Int get() = 13
             fun use(): Int = 2.score
+            fun readCount(): Int = count
+            fun readExact(): Int = exact
         }
         class Derived : Base() {
             override val Int.score: Int get() = this + 20
+            override val count: Int get() = 21
         }
         """, includeStdlib: true)
         let module = try #require(ctx.kir)
@@ -215,6 +220,26 @@ extension BuildKIRRegressionTests {
             #expect(arguments.count == 1)
             #expect(sema.types.kind(of: try #require(module.arena.exprType(arguments[0]))) == .primitive(.int, .nonNull))
         }
+        let base = try #require(ctx.symbol("Base"))
+        let count = try #require(ctx.symbol("Base.count"))
+        let exact = try #require(ctx.symbol("Base.exact"))
+        let virtualGetter = sema.symbols.extensionPropertyGetterAccessor(for: count)
+            ?? SyntheticSymbolScheme.propertyGetterAccessorSymbol(for: count)
+        let directGetter = sema.symbols.extensionPropertyGetterAccessor(for: exact)
+            ?? SyntheticSymbolScheme.propertyGetterAccessorSymbol(for: exact)
+        let countBody = try findKIRFunctionBody(named: "readCount", in: module, interner: ctx.interner)
+        let exactBody = try findKIRFunctionBody(named: "readExact", in: module, interner: ctx.interner)
+        #expect(countBody.contains { instruction in
+            guard case let .virtualCall(symbol, _, receiver, args, _, canThrow, _, dispatch) = instruction,
+                  case .vtable = dispatch,
+                  let receiverType = module.arena.exprType(receiver)
+            else { return false }
+            return symbol == virtualGetter && args.isEmpty && !canThrow
+                && sema.types.kind(of: receiverType) == .classType(ClassType(classSymbol: base, args: [], nullability: .nonNull))
+        })
+        #expect(kirCalls(in: exactBody).contains { call in
+            call.symbol == directGetter && call.arguments.count == 1 && !call.canThrow
+        })
     }
 
 }
