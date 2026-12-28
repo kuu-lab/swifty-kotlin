@@ -2536,7 +2536,21 @@ extension WasmRuntimeHelpers {
         code.openIf()
         // The two-argument contract splits at every UTF-16 boundary,
         // including before the first and after the last code unit.
-        if argumentCount == 2 {
+        if argumentCount == 2 || argumentCount == 4 {
+            if argumentCount == 4 {
+                // A one-field split never examines the delimiter or input.
+                code.localGet(3)
+                code.i64Const(1)
+                code.op(WasmOpcode.i64Eq)
+                code.openIf()
+                code.localGet(list)
+                code.localGet(0)
+                emitHelperCall(&code, ctx: ctx, "__kk_mutable_list_add", 2)
+                code.op(WasmOpcode.drop)
+                code.localGet(list)
+                code.op(WasmOpcode.return)
+                code.end()
+            }
             func appendEmpty() {
                 // Empty slices are valid at the start of every String.
                 code.localGet(list)
@@ -2550,6 +2564,29 @@ extension WasmRuntimeHelpers {
             appendEmpty()
             code.openBlock()
             code.openLoop()
+            if argumentCount == 4 {
+                code.localGet(3)
+                code.i64Const(0)
+                code.op(WasmOpcode.i64GtS)
+                code.openIf()
+                emitLoadAt(&code, baseLocal: list, byteOffset: L.listCountOffset)
+                code.localGet(3)
+                code.i64Const(1)
+                code.op(WasmOpcode.i64Sub)
+                code.op(WasmOpcode.i64Eq)
+                code.openIf()
+                // seg counts logical UTF-16 units, not packed byte cursors.
+                code.localGet(list)
+                code.localGet(0)
+                code.localGet(seg)
+                emitHelperCall(&code, ctx: ctx, "__kk_wasm_string_substring", 2)
+                emitHelperCall(&code, ctx: ctx, "__kk_mutable_list_add", 2)
+                code.op(WasmOpcode.drop)
+                code.localGet(list)
+                code.op(WasmOpcode.return)
+                code.end()
+                code.end()
+            }
             code.localGet(0)
             code.localGet(i)
             emitHelperCall(&code, ctx: ctx, "$__kk_wasm_string_utf16_step", 2)
@@ -2568,6 +2605,12 @@ extension WasmRuntimeHelpers {
             code.i64Const(16)
             code.op(WasmOpcode.i64ShrU)
             code.localSet(i)
+            if argumentCount == 4 {
+                code.localGet(seg)
+                code.i64Const(1)
+                code.op(WasmOpcode.i64Add)
+                code.localSet(seg)
+            }
             code.br(0)
             code.end()
             code.end()
