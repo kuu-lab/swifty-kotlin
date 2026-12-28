@@ -119,11 +119,8 @@ struct BlockCommentScanOutcome {
 }
 
 extension LeanParser {
-    static func blockCommentScan(_ input: [UInt64]) -> BlockCommentScanOutcome? {
-        guard !input.isEmpty else { return nil }
-        guard let result = runScan(BlockCommentScanInput(
-            bytes: input.dropFirst().map { UInt8(truncatingIfNeeded: $0) }
-        )) else { return nil }
+    static func blockCommentScan(bytes: [UInt8]) -> BlockCommentScanOutcome? {
+        guard let result = runScan(BlockCommentScanInput(bytes: bytes)) else { return nil }
         return BlockCommentScanOutcome(terminated: result.terminated, consumed: Int(result.consumed))
     }
 }
@@ -601,14 +598,10 @@ struct TemplateScanOutcome {
 }
 
 extension LeanParser {
-    static func templateScan(_ input: [UInt64]) -> TemplateScanOutcome? {
-        guard input.count >= 3 else { return nil }
-        let byteCount = Int(input[0])
-        guard input.count == 3 + byteCount else { return nil }
-        let bytes = input.dropFirst(3).map { UInt8(truncatingIfNeeded: $0) }
+    static func templateScan(bytes: [UInt8], pos: UInt64, depth: UInt64) -> TemplateScanOutcome? {
         guard let result = runScan(
-            TemplateScanInput(bytes: bytes, pos: input[1], depth: input[2]),
-            capacityBoost: 3 * (byteCount + 2)
+            TemplateScanInput(bytes: bytes, pos: pos, depth: depth),
+            capacityBoost: 3 * (bytes.count + 2)
         ) else { return nil }
         guard result.depthAtStop <= UInt64(Int.max) else { return nil }
         let rawEvents = result.events
@@ -634,7 +627,7 @@ extension LeanParser {
         case notEntity
     }
 
-    static func decodeXMLEntity(_ scalars: [UInt32], start: Int = 0) -> XMLEntityDecision? {
+    static func decodeXMLEntity(_ scalars: [UInt32], start: Int) -> XMLEntityDecision? {
         guard start >= 0, start <= scalars.count else { return nil }
         guard let result = runScan(XMLEntityInput(
             scalars: scalars.map(UInt64.init),
@@ -654,10 +647,6 @@ extension LeanParser {
             return .notEntity
         }
     }
-
-    static func decodeXMLEntity(_ scalars: UnsafeBufferPointer<UInt32>, start: Int) -> XMLEntityDecision? {
-        decodeXMLEntity(Array(scalars), start: start)
-    }
 }
 
 // MARK: - SyntaxScanningSupport
@@ -676,16 +665,14 @@ struct CatchParameterOutcome {
 extension LeanParser {
 
     /// Runs the Lean catch parameter scan.
-    /// Input words: `[count, annotationWidth, typeWidth, tokenClass...]`.
-    static func catchParameterScan(_ input: [UInt64]) -> CatchParameterOutcome? {
-        guard input.count >= 4 else { return nil }
-        let count = Int(input[0])
-        guard input.count >= 4 + count else { return nil }
+    static func catchParameterScan(
+        tokens: [UInt64], annotationWidth: UInt64, typeWidth: UInt64, typeSuccess: UInt64
+    ) -> CatchParameterOutcome? {
         guard let result = runScan(CatchParameterInput(
-            tokens: Array(input[4 ..< 4 + count]),
-            annotationWidth: input[1],
-            typeWidth: input[2],
-            typeSuccess: input[3]
+            tokens: tokens,
+            annotationWidth: annotationWidth,
+            typeWidth: typeWidth,
+            typeSuccess: typeSuccess
         )) else { return nil }
         return CatchParameterOutcome(
             hasOpenParen: result.hasOpenParen,
@@ -752,13 +739,12 @@ struct ContextParamsScanOutcome {
 
 extension LeanParser {
     /// Runs the Lean context params scan.
-    /// Input: `[count, tokenClasses...]`; returns comma positions + close
-    /// index, or nil when the scan fails or is unavailable.
-    static func contextParamsScan(_ input: [UInt64]) -> ContextParamsScanOutcome?? {
-        guard input.count >= 1 else { return nil }
+    /// Returns comma positions + close index, or nil when the scan fails or
+    /// is unavailable.
+    static func contextParamsScan(tokens: [UInt64]) -> ContextParamsScanOutcome?? {
         guard let result = runScan(
-            ContextParamsScanInput(tokens: Array(input.dropFirst())),
-            capacityBoost: input.count + 4
+            ContextParamsScanInput(tokens: tokens),
+            capacityBoost: tokens.count + 5
         ), !result.output.isEmpty else { return nil }
         let output = result.output
         if output[0] == 0 { return .some(nil) }
@@ -772,20 +758,12 @@ extension LeanParser {
 
 extension LeanParser {
     private static let delegateSemicolonSpanEntry = featureSymbol(
-        "kswiftk_lean_parser_delegate_semicolon_span", as: DelegateSemicolonSpan.self
+        "kswiftk_lean_parser_delegate_semicolon_span", as: SemicolonSpan.self
     )
 
-    private typealias DelegateSemicolonSpan = @convention(c) (
+    private typealias SemicolonSpan = @convention(c) (
         UnsafeMutableRawPointer, ReadToken, Int, Int
     ) -> UInt64
-
-    private static let readDelegateSemicolonToken: ReadToken = { state, index in
-        let reader = state.assumingMemoryBound(to: UnsafeBufferPointer<Token>.self).pointee
-        guard index >= 0, index < reader.count else {
-            return TokenCode.eof.rawValue
-        }
-        return tokenCode(reader[index].kind).rawValue
-    }
 
     /// Removes entry-level semicolons from a delegate expression while keeping
     /// semicolons that belong to nested groups or delegate bodies. Each span
@@ -795,7 +773,14 @@ extension LeanParser {
         _ tokens: ArraySlice<Token>, diagnostics: DiagnosticEngine?
     ) -> [Token]? {
         guard !tokens.isEmpty else { return [] }
-        guard let spanCall = delegateSemicolonSpanEntry else {
+        return dropSemicolons(tokens, span: delegateSemicolonSpanEntry, requireSemicolon: false, diagnostics: diagnostics)
+    }
+
+    private static func dropSemicolons(
+        _ tokens: ArraySlice<Token>, span: SemicolonSpan?, requireSemicolon: Bool,
+        diagnostics: DiagnosticEngine?
+    ) -> [Token]? {
+        guard let spanCall = span else {
             reportUnavailable(diagnostics, at: tokens.first?.range)
             return nil
         }
@@ -806,11 +791,12 @@ extension LeanParser {
                 var offset = 0
                 while offset < buffer.count {
                     let result = spanCall(
-                        UnsafeMutableRawPointer(mutating: state), readDelegateSemicolonToken,
+                        UnsafeMutableRawPointer(mutating: state), readBalancedDelimiterToken,
                         buffer.count, offset
                     )
                     guard result > 0, let end = Int(exactly: result - 1),
-                          end >= offset, end <= buffer.count
+                          end >= offset, end <= buffer.count,
+                          !requireSemicolon || end == buffer.count || buffer[end].kind == .symbol(.semicolon)
                     else {
                         reportUnavailable(diagnostics, at: buffer[offset].range)
                         return nil
@@ -826,22 +812,20 @@ extension LeanParser {
 }
 
 extension LeanParser {
-    static func doBodyScan(_ input: [UInt64]) -> UInt64? {
-        guard !input.isEmpty else { return nil }
-        guard let result = runScan(DoBodyScanInput(tokens: Array(input.dropFirst()))) else { return nil }
+    static func doBodyScan(tokens: [UInt64]) -> UInt64? {
+        guard let result = runScan(DoBodyScanInput(tokens: tokens)) else { return nil }
         return result.consumed
     }
 }
 
 extension LeanParser {
     /// Runs the Lean do-while condition keyword scan.
-    /// Input words: `[count, startIndex, cls...]`; returns the scan result
-    /// word — `0` for not-found, or `index + 1` for the matched `while`.
-    static func doWhileScan(_ input: [UInt64]) -> UInt64? {
-        guard input.count >= 2 else { return nil }
+    /// Returns the scan result word — `0` for not-found, or `index + 1`
+    /// for the matched `while`.
+    static func doWhileScan(tokens: [UInt64], startIndex: UInt64) -> UInt64? {
         return runScan(DoWhileScanInput(
-            tokens: Array(input.dropFirst(2)),
-            startIndex: input[1]
+            tokens: tokens,
+            startIndex: startIndex
         ))?.encoded
     }
 }
@@ -852,13 +836,11 @@ struct ExplicitTypeArgsScanOutcome {
 }
 
 extension LeanParser {
-    static func explicitTypeArgsScan(_ input: [UInt64]) -> ExplicitTypeArgsScanOutcome?? {
-        guard input.count >= 1 else { return nil }
-        let count = Int(input[0])
-        guard input.count >= 1 + 2 * count else { return nil }
-        let tokens = Array(input[1 ..< 1 + 2 * count])
+    static func explicitTypeArgsScan(pairs: [UInt64]) -> ExplicitTypeArgsScanOutcome?? {
+        guard pairs.count.isMultiple(of: 2) else { return nil }
+        let count = pairs.count / 2
         guard let result = runScan(
-            ExplicitTypeArgsScanInput(tokens: tokens),
+            ExplicitTypeArgsScanInput(tokens: pairs),
             capacityBoost: count + 3
         ) else { return nil }
         if result.status == 0 { return .some(nil) }
@@ -896,9 +878,7 @@ extension LeanParser {
 
 extension LeanParser {
 
-    private static let expressionStartScalarBinding: ExpressionStartScalar? = {
-        ExpressionStartScalar(resolve: resolveFeatureSymbol)
-    }()
+    private static let expressionStartScalarBinding: ExpressionStartScalar? = ExpressionStartScalar(resolve: resolveFeatureSymbol)
 
     private static func expressionStartInputCode(_ kind: TokenKind) -> UInt8 {
         switch kind {
@@ -968,10 +948,8 @@ struct ForHeaderBoundaryScan {
 
 extension LeanParser {
     /// Runs the Lean `for` header boundary scan.
-    /// Input is `[count, tokenWord...]`; output contains the boundary and all outer comma offsets.
-    static func forHeaderBoundary(_ input: [UInt64]) -> ForHeaderBoundaryScan? {
-        guard !input.isEmpty else { return nil }
-        let tokens = Array(input.dropFirst())
+    /// Output contains the boundary and all outer comma offsets.
+    static func forHeaderBoundary(tokens: [UInt64]) -> ForHeaderBoundaryScan? {
         guard let result = runScan(
             ForHeaderBoundaryInput(tokens: tokens),
             capacityBoost: tokens.count + 3
@@ -985,12 +963,8 @@ extension LeanParser {
 }
 
 extension LeanParser {
-    static func innermostExpr(_ input: [UInt64]) -> UInt64?? {
-        guard input.count >= 2 else { return nil }
-        let count = Int(input[0])
-        guard input.count >= 2 + 3 * count else { return nil }
-        let entries = Array(input[1 ..< 1 + 3 * count])
-        let offset = input[1 + 3 * count]
+    static func innermostExpr(entries: [UInt64], offset: UInt64) -> UInt64?? {
+        guard entries.count.isMultiple(of: 3) else { return nil }
         guard let result = runScan(InnermostExprInput(entries: entries, offset: offset)) else { return nil }
         if result.status == 0 { return .some(nil) }
         return .some(result.exprID)
@@ -1006,10 +980,9 @@ struct NamedTypeScanOutcome {
 
 extension LeanParser {
     /// Runs the Lean named type boundary scan.
-    /// Input words: `[count, class(0), width(0), class(1), width(1), ...]`.
-    static func namedTypeScan(_ input: [UInt64]) -> NamedTypeScanOutcome? {
-        guard !input.isEmpty else { return nil }
-        guard let result = runScan(NamedTypeScanInput(pairs: Array(input.dropFirst()))) else { return nil }
+    /// Input words: `[class(0), width(0), class(1), width(1), ...]`.
+    static func namedTypeScan(pairs: [UInt64]) -> NamedTypeScanOutcome? {
+        guard let result = runScan(NamedTypeScanInput(pairs: pairs)) else { return nil }
         return NamedTypeScanOutcome(
             success: result.success != 0,
             consumed: Int(result.consumed),
@@ -1216,11 +1189,10 @@ extension LeanParser {
 }
 
 extension LeanParser {
-    static func statementKind(_ input: [UInt64]) -> UInt64? {
-        guard input.count >= 2 else { return nil }
+    static func statementKind(leadClass: UInt64, children: [UInt64]) -> UInt64? {
         guard let result = runScan(StatementKindInput(
-            children: Array(input.dropFirst(2)),
-            leadClass: input[0]
+            children: children,
+            leadClass: leadClass
         )) else { return nil }
         guard result.encoded <= 4 else { return nil }
         return result.encoded
@@ -1310,20 +1282,8 @@ extension LeanParser {
 
 extension LeanParser {
     private static let topLevelSemicolonSpanEntry = featureSymbol(
-        "kswiftk_lean_parser_top_level_semicolon_span", as: TopLevelSemicolonSpan.self
+        "kswiftk_lean_parser_top_level_semicolon_span", as: SemicolonSpan.self
     )
-
-    private typealias TopLevelSemicolonSpan = @convention(c) (
-        UnsafeMutableRawPointer, ReadToken, Int, Int
-    ) -> UInt64
-
-    private static let readTopLevelSemicolonToken: ReadToken = { state, index in
-        let reader = state.assumingMemoryBound(to: UnsafeBufferPointer<Token>.self).pointee
-        guard index >= 0, index < reader.count else {
-            return TokenCode.eof.rawValue
-        }
-        return tokenCode(reader[index].kind).rawValue
-    }
 
     /// Removes semicolons at brace depth zero one span at a time, keeping
     /// semicolons inside braces. Mirrors the legacy brace-depth filter.
@@ -1332,45 +1292,14 @@ extension LeanParser {
         _ tokens: ArraySlice<Token>, diagnostics: DiagnosticEngine?
     ) -> [Token]? {
         guard !tokens.isEmpty else { return [] }
-        guard let spanCall = topLevelSemicolonSpanEntry else {
-            reportUnavailable(diagnostics, at: tokens.first?.range)
-            return nil
-        }
-        return tokens.withUnsafeBufferPointer { buffer in
-            withUnsafePointer(to: buffer) { state in
-                var retained: [Token] = []
-                retained.reserveCapacity(buffer.count)
-                var offset = 0
-                while offset < buffer.count {
-                    let result = spanCall(
-                        UnsafeMutableRawPointer(mutating: state), readTopLevelSemicolonToken,
-                        buffer.count, offset
-                    )
-                    guard result > 0, let end = Int(exactly: result - 1),
-                          end >= offset, end <= buffer.count,
-                          end == buffer.count || buffer[end].kind == .symbol(.semicolon)
-                    else {
-                        reportUnavailable(diagnostics, at: buffer[offset].range)
-                        return nil
-                    }
-                    retained.append(contentsOf: buffer[offset..<end])
-                    if end == buffer.count { break }
-                    offset = end + 1
-                }
-                return retained
-            }
-        }
+        return dropSemicolons(tokens, span: topLevelSemicolonSpanEntry, requireSemicolon: true, diagnostics: diagnostics)
     }
 }
 
-struct TryHandlerOutcome {
-    let accepts: Bool
-}
-
 extension LeanParser {
-    static func tryHandlerDecide(current: UInt64, next: UInt64) -> TryHandlerOutcome? {
+    static func tryHandlerDecide(current: UInt64, next: UInt64) -> Bool? {
         guard let result = runWordBatch([TryHandlerDecisionInput(current: current, next: next)])?.first else { return nil }
-        return TryHandlerOutcome(accepts: result.accepts == 1)
+        return result.accepts == 1
     }
 }
 
@@ -1501,26 +1430,9 @@ extension LeanParser {
     }
 
     static func scanSupertypeHeader(
-        in tokens: [Token], from start: Int, mode: SupertypeHeaderMode,
-        diagnostics: DiagnosticEngine?,
-        delegateMarker: SupertypeDelegateMarker = .automatic,
-        stopAfterFirstEntry: Bool = false
-    ) -> SupertypeHeaderScan? {
-        scanSupertypeHeader(
-            in: tokens[...],
-            from: start,
-            mode: mode,
-            diagnostics: diagnostics,
-            delegateMarker: delegateMarker,
-            stopAfterFirstEntry: stopAfterFirstEntry
-        )
-    }
-
-    static func scanSupertypeHeader(
         in tokens: ArraySlice<Token>, from start: Int, mode: SupertypeHeaderMode,
         diagnostics: DiagnosticEngine?,
-        delegateMarker: SupertypeDelegateMarker = .automatic,
-        stopAfterFirstEntry: Bool = false
+        delegateMarker: SupertypeDelegateMarker = .automatic
     ) -> SupertypeHeaderScan? {
         guard start >= 0, start <= tokens.count else {
             reportUnavailable(diagnostics, at: tokens.last?.rangeIfAvailable)
@@ -1599,10 +1511,7 @@ extension LeanParser {
                 delegateIndex: delegateIndex,
                 stop: stop
             ))
-            guard stop == .comma else {
-                return SupertypeHeaderScan(entries: entries, boundaryIndex: end)
-            }
-            if stopAfterFirstEntry || delegateMarker != .automatic {
+            guard stop == .comma, delegateMarker == .automatic else {
                 return SupertypeHeaderScan(entries: entries, boundaryIndex: end)
             }
             entryStart = end + 1

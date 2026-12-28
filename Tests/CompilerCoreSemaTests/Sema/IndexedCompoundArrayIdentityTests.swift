@@ -15,6 +15,14 @@ struct IndexedCompoundArrayIdentityTests {
         }
         fun add(a: Array<*>): Int { a[1] += 2; return a[1] }
         fun times(a: Array<*>): Int { a[1] *= 2; return a[1] }
+        class Element(val value: Int) {
+            operator fun plus(delta: Int) = Element(value + delta)
+        }
+        class Holder(var element: Element) {
+            operator fun get(index: Int) = element
+            operator fun set(index: Int, next: Element) { element = next }
+        }
+        fun custom(holder: Holder): Element { holder[0] += 2; return holder[0] }
         """, includeStdlib: false)
         let sema = try #require(ctx.sema)
         let ast = try #require(ctx.ast)
@@ -22,13 +30,29 @@ struct IndexedCompoundArrayIdentityTests {
             guard case .indexedCompoundAssign = ast.arena.exprs[index] else { return nil }
             return ExprID(rawValue: Int32(index))
         }
-        #expect(assignments.count == 2)
+        #expect(assignments.count == 3)
+        var arrays = 0
+        var custom = 0
         for assignment in assignments {
             let get = try #require(sema.bindings.callBinding(for: assignment)?.chosenCallee)
             let set = try #require(sema.bindings.indexedCompoundAssignOperatorBinding(for: assignment)?.setCall.chosenCallee)
-            #expect(sema.symbols.symbol(get)?.fqName == ["shadows", "Array", "get"].map(ctx.interner.intern))
-            #expect(sema.symbols.symbol(set)?.fqName == ["shadows", "Array", "set"].map(ctx.interner.intern))
+            if sema.symbols.symbol(get)?.fqName == ["shadows", "Array", "get"].map(ctx.interner.intern) {
+                #expect(sema.symbols.symbol(set)?.fqName == ["shadows", "Array", "set"].map(ctx.interner.intern))
+                arrays += 1
+            } else {
+                #expect(sema.symbols.symbol(get)?.fqName == ["shadows", "Holder", "get"].map(ctx.interner.intern))
+                #expect(sema.symbols.symbol(set)?.fqName == ["shadows", "Holder", "set"].map(ctx.interner.intern))
+                let operation = try #require(sema.bindings.indexedCompoundAssignElementOperatorBinding(for: assignment))
+                #expect(operation.kind == .binary)
+                #expect(operation.call.parameterMapping == [0: 0])
+                #expect(sema.symbols.symbol(operation.call.chosenCallee)?.fqName == ["shadows", "Element", "plus"].map(ctx.interner.intern))
+                let signature = try #require(sema.symbols.functionSignature(for: operation.call.chosenCallee))
+                #expect(signature.returnType == operation.resultType)
+                custom += 1
+            }
         }
+        #expect(arrays == 2)
+        #expect(custom == 1)
     }
 
     @Test

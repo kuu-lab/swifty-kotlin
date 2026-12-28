@@ -43,6 +43,32 @@ struct RuntimeRegexSurrogateMarkerTests {
     }
 
     @Test
+    func propertyShorthandAndBracesUseTheSameEmission() {
+        let units: [UInt16] = [0x41, 0x31, 0x20, 0x21, 0xD800, 0xE005]
+        for mode in ["", "(?U)"] {
+            for escape in ["p", "P"] {
+                for letter in ["L", "M", "N", "P", "S", "Z", "C"] {
+                    let short = "\\\(escape)\(letter)"
+                    let braced = "\\\(escape){\(letter)}"
+                    for inClass in [false, true] {
+                        let a = mode + (inClass ? "[\(short)]" : short)
+                        let b = mode + (inClass ? "[\(braced)]" : braced)
+                        #expect(translateJavaPatternForICU(a) == translateJavaPatternForICU(b))
+                        let shortRegex = makeRegex(a)
+                        let bracedRegex = makeRegex(b)
+                        #expect(shortRegex != 0 && shortRegex != runtimeNullSentinelInt)
+                        #expect(bracedRegex != 0 && bracedRegex != runtimeNullSentinelInt)
+                        #expect(findAllValues(shortRegex, units: units) == findAllValues(bracedRegex, units: units))
+                    }
+                }
+            }
+        }
+        for fragment in ["\\p", "\\P", "\\p{", "\\P{", "\\p{L", "\\P{L", "\\pX", "\\PX"] {
+            #expect(translateJavaPatternForICU(fragment) == fragment)
+        }
+    }
+
+    @Test
     func surrogateCategoryMatchesIsolatedSurrogates() {
         let regex = makeRegex("\\p{Cs}")
         // "xa\uD800b\uDC00" — two isolated surrogates, index 2 and 4.
@@ -107,6 +133,30 @@ struct RuntimeRegexSurrogateMarkerTests {
         let end = __kk_match_result_group_end(match, 1)
         #expect(start == 1)
         #expect(end == 1)
+    }
+
+    @Test
+    func matchRangesReuseUTF16MappingForMissingAndEmptyGroups() {
+        let regex = makeRegex("(\\p{Cs})(x)?()")
+        let units: [UInt16] = [0xD800, 0x71, 0xDC00]
+        let first = findFirst(regex, units: units)
+        let second = __kk_match_result_next(first)
+        for (match, offset, unit) in [(first, 0, units[0]), (second, 2, units[2])] {
+            #expect(match != runtimeNullSentinelInt)
+            #expect(__kk_match_result_group_count(match) == 4)
+            for group in [0, 1] {
+                let value = __kk_match_result_group_value(match, group)
+                #expect(runtimeStringUTF16CodeUnits(value) == [unit])
+                #expect(__kk_match_result_group_start(match, group) == offset)
+                #expect(__kk_match_result_group_end(match, group) == offset)
+            }
+            #expect(__kk_match_result_group_start(match, 2) == -1)
+            #expect(__kk_match_result_group_end(match, 2) == -1)
+            #expect(__kk_match_result_group_start(match, 3) == offset + 1)
+            #expect(__kk_match_result_group_end(match, 3) == offset)
+            #expect(runtimeStringUTF16CodeUnits(__kk_match_result_group_value(match, 3)).isEmpty)
+        }
+        #expect(__kk_match_result_next(second) == runtimeNullSentinelInt)
     }
 
     @Test

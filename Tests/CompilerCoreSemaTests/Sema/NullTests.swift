@@ -309,7 +309,7 @@ struct NullComparisonSmartCastTests {
     }
 
     @Test func notNullBranchDoesNotSmartCastToNothing() throws {
-        let ctx = try semaContext(from: """
+        let ctx = makeContextWithoutStdlib("""
         fun String?.foo() = this ?: "OK"
         fun fromInt(x: Int?): String {
             if (x != null) {
@@ -317,9 +317,32 @@ struct NullComparisonSmartCastTests {
             }
             return "null"
         }
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-0024", atLeast: true)], includeStdlib: false)
-        #expect(ctx.diagnostics.hasError)
-        #expect(ctx.diagnostics.diagnostics.contains(where: { $0.code == "KSWIFTK-SEMA-0024" }))
+        class C {
+            fun known(): Int = 1
+            private fun secret(): Int = 2
+        }
+        fun unsafe(x: C?) { if (x == null) { x.known() } }
+        fun missing(x: C?) { if (x == null) { x.absent() } }
+        fun inaccessible(x: C?) { if (x == null) { x.secret() } }
+        """)
+        try runSema(ctx)
+        let errors = ctx.errorDiagnostics
+        #expect(errors.map(\.code).sorted() == [
+            "KSWIFTK-SEMA-0024", "KSWIFTK-SEMA-0024",
+            "KSWIFTK-SEMA-0026", "KSWIFTK-SEMA-0040",
+        ])
+        #expect(errors.contains { $0.code == "KSWIFTK-SEMA-0024" && $0.message.contains("'absent'") })
+        #expect(errors.contains { $0.code == "KSWIFTK-SEMA-0040" && $0.message.contains("'secret'") })
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        for name in ["foo", "known", "absent", "secret"] {
+            let calls = memberCallExprIDs(
+                named: name, in: ast, path: ctx.inputPath(), ctx: ctx, interner: ctx.interner
+            )
+            #expect(calls.count == 1)
+            let call = try #require(calls.first)
+            #expect(sema.bindings.exprType(for: call) == sema.types.errorType)
+        }
     }
 
     @Test func unstableVarDoesNotSmartCastInNullBranch() throws {

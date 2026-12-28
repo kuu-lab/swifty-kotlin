@@ -21,8 +21,16 @@ struct FileForEachBlockCallbackTests {
 @Suite
 struct FileForEachLineResolutionTests {
     @Test func resolvesSafeCallsAndAliasedSourceExtension() throws {
-        let ctx = try semaContext(from: """
+        let ctx = try semaContext(from: [
+        """
+        package sample.io
+        class File {
+            fun forEachLine(label: String): Int = 7
+        }
+        """,
+        """
         import java.io.File
+        import sample.io.File as OtherFile
         import kotlin.io.forEachLine as visitLines
         import kotlin.io.forEachLine
 
@@ -31,8 +39,42 @@ struct FileForEachLineResolutionTests {
 
         fun visitAlias(file: File, action: (String) -> Unit) =
             file.visitLines(action)
-        """, includeStdlib: true, allowDefaultStdlibLibrary: true)
+
+        fun lexical(file: OtherFile): Int = file.forEachLine(label = "lexical")
+        """,
+        ], includeStdlib: true, allowDefaultStdlibLibrary: true)
         #expect(ctx.errorDiagnostics.isEmpty)
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        var canonicalCount = 0
+        var lexicalCount = 0
+        for index in ast.arena.exprs.indices {
+            let id = ExprID(rawValue: Int32(index))
+            let member: InternedString
+            let range: SourceRange
+            switch ast.arena.expr(id) {
+            case let .memberCall(_, name, _, _, callRange), let .safeMemberCall(_, name, _, _, callRange):
+                (member, range) = (name, callRange)
+            default:
+                continue
+            }
+            guard ["forEachLine", "visitLines"].contains(ctx.interner.resolve(member)),
+                  ctx.sourceManager.origin(of: range.start.file) == .user
+            else { continue }
+            let binding = try #require(sema.bindings.callBinding(for: id))
+            let chosen = try #require(sema.symbols.symbol(binding.chosenCallee))
+            if chosen.fqName == ["sample", "io", "File", "forEachLine"].map(ctx.interner.intern) {
+                #expect(binding.parameterMapping == [0: 0])
+                #expect(sema.bindings.exprType(for: id) == sema.types.intType)
+                lexicalCount += 1
+            } else {
+                #expect(chosen.fqName == ["kotlin", "io", "forEachLine"].map(ctx.interner.intern))
+                #expect(sema.symbols.isSourceBackedSymbol(binding.chosenCallee))
+                canonicalCount += 1
+            }
+        }
+        #expect(canonicalCount == 2)
+        #expect(lexicalCount == 1)
     }
 
     @Test func rejectsUnknownActionLabel() throws {

@@ -24,6 +24,7 @@ out.mkdir()
     "metadata":"metadata.bin", "inlineKIRDir":"inline-kir", "objects":["out.o"],
     "bundledMemberIndex":"bundled-members.bin", "bitcode":["out.bc"]
 }))
+if os.environ.get("FAKE_EMPTY_MANIFEST") == "1": (out/"manifest.json").write_bytes(b"")
 (out/"metadata.bin").write_bytes(b"metadata")
 (out/"inline-kir/f.kirbin").write_bytes(b"body")
 (out/"bundled-members.bin").write_bytes(b"index")
@@ -60,6 +61,94 @@ echo 'PASS full tree identity and existing manifest-only field'
 cp -R "$tmp/good" "$tmp/copied"
 verify copied
 echo 'PASS byte-identical relocated tree and receipt'
+# The producer never reports a successful nonempty artifact for an empty
+# manifest. A receipt with self-consistent hashes cannot override that rule.
+status=0
+FAKE_EMPTY_MANIFEST=1 benchmark producer-empty || status=$?
+[[ "$status" == 1 ]]
+python3 - "$tmp/producer-empty/receipt.json" <<'PY'
+import json,sys
+with open(sys.argv[1]) as stream:
+    receipt=json.load(stream)
+assert receipt["exit_code"] == 0 and receipt["artifact_present"] is True
+assert receipt["artifact_nonempty"] is False and receipt["success"] is False
+PY
+python3 - "$scripts" "$tmp" <<'PYEMPTY'
+import hashlib
+import json
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+
+scripts, root = map(Path, sys.argv[1:])
+sys.path.insert(0, str(scripts))
+from benchmark_native_stdlib import artifact_tree_identity
+
+def verify(path):
+    return subprocess.run([sys.executable, str(scripts/"verify_native_stdlib_artifact.py"), str(path)],
+                          capture_output=True, text=True, timeout=5)
+
+for folder, filename in (("empty-manifest", "manifest.json"), ("empty-other", "metadata.bin")):
+    shutil.copytree(root/"good", root/folder)
+    path = root/folder/"receipt.json"
+    artifact = path.parent/"KSwiftKStdlib.kklib"
+    (artifact/filename).write_bytes(b"")
+    stale = verify(path)
+    assert stale.returncode == 1 and not stale.stdout, stale
+    assert "artifact tree identity changed or does not match the receipt" in stale.stderr, stale.stderr
+    receipt = json.loads(path.read_text())
+    actual = artifact_tree_identity(artifact)
+    actual["path"] = receipt["artifact_tree_identity"]["path"]
+    receipt["artifact_tree_identity"] = actual
+    receipt["artifact_identity"]["sha256"] = actual["manifest_sha256"]
+    assert receipt["success"] is True and receipt["artifact_nonempty"] is True
+    path.write_text(json.dumps(receipt))
+    checked = verify(path)
+    if filename == "manifest.json":
+        assert actual["manifest_sha256"] == hashlib.sha256(b"").hexdigest()
+        assert checked.returncode == 1 and not checked.stdout, checked
+        assert "artifact manifest is empty" in checked.stderr, checked.stderr
+    else:
+        # This is content-snapshot verification, not metadata schema parsing.
+        assert checked.returncode == 0, checked.stderr
+        assert "Product validation: not-run" in checked.stdout
+PYEMPTY
+echo 'PASS empty manifest rejected despite matching receipt; stale errors and other empty files preserved'
+# Receipt discovery must never block waiting for a writer on a FIFO.
+# Check the CLI directly with a portable bounded child wait.
+python3 - "$scripts/verify_native_stdlib_artifact.py" "$tmp" <<'PYRECEIPT'
+import os
+from pathlib import Path
+import subprocess
+import sys
+
+script, root = Path(sys.argv[1]), Path(sys.argv[2])
+directory = root / "receipt-directory"
+directory.mkdir()
+fifo = root / "receipt-fifo"
+os.mkfifo(fifo)
+link = root / "receipt-link"
+link.symlink_to(fifo)
+regular_link = root / "receipt-regular-link"
+regular_link.symlink_to(root / "good/receipt.json")
+missing = root / "receipt-missing"
+for path, expected in (
+    (fifo, "receipt must be a regular file"),
+    (link, "receipt must not be a symlink"),
+    (regular_link, "receipt must not be a symlink"),
+    (directory, "Is a directory"),
+    (missing, "No such file or directory"),
+):
+    try:
+        result = subprocess.run([sys.executable, str(script), str(path)],
+                                capture_output=True, text=True, timeout=5)
+    except subprocess.TimeoutExpired:
+        raise AssertionError(f"verifier hung on {path.name}") from None
+    assert result.returncode == 1 and not result.stdout, (path, result)
+    assert expected in result.stderr, (path, result.stderr)
+PYRECEIPT
+echo 'PASS receipt FIFO rejected before read and existing path diagnostics retained'
 reject_verify() {
     local name="$1" rc=0
     verify "$name" > "$tmp/verify.out" 2>&1 || rc=$?
@@ -276,6 +365,43 @@ with patch.object(producer, "file_identity", mutate):
     else:
         raise AssertionError("accepted changed file")
 print("PASS exact artifact byte order/framing, relative roots, mutation rejection and one path conversion per entry")
+# An earlier file or directory can change after its own successful read.
+# The receipt must not report the original partial tree as a completed snapshot.
+import tempfile
+for mutation in ("add", "modify-previous", "delete-previous", "rename-previous-dir"):
+    with tempfile.TemporaryDirectory(dir=".") as owned:
+        witness = pathlib.Path(owned)
+        (witness / "manifest.json").write_bytes(b"{}")
+        (witness / "a").write_bytes(b"abc")
+        (witness / "z").write_bytes(b"z")
+        (witness / "dir").mkdir()
+        (witness / "dir" / "x").write_bytes(b"x")
+        fired = []
+        def mutate_earlier(path):
+            result = identity(path)
+            if path == witness / "z" and not fired:
+                fired.append(mutation)
+                if mutation == "add":
+                    (witness / "dir" / "new").write_bytes(b"new")
+                elif mutation == "modify-previous":
+                    (witness / "a").write_bytes(b"changed")
+                elif mutation == "delete-previous":
+                    (witness / "a").unlink()
+                else:
+                    (witness / "dir").rename(witness / "other")
+            return result
+        before = artifact_tree_identity(witness)
+        with patch.object(producer, "file_identity", mutate_earlier):
+            try:
+                artifact_tree_identity(witness)
+            except ValueError as error:
+                assert "stdlib artifact" in str(error) and "changed while hashing" in str(error), error
+            else:
+                raise AssertionError(f"accepted earlier artifact mutation: {mutation}")
+        assert fired == [mutation]
+        assert artifact_tree_identity(witness) != before, mutation
+print("PASS artifact membership and already-read entry changes rejected before receipt")
+
 PYPATH
 FAKE_OBJECT=OBJECT benchmark other
 verify other

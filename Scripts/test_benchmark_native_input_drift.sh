@@ -35,6 +35,31 @@ common=(--compiler "$tmp/compiler" --compiler-revision "$head" --compiler-build 
 benchmark() { python3 "$script_dir/benchmark_native_stdlib.py" "${common[@]}" "$@"; }
 unset MUTATE_TARGET REMOVE_INPUT
 benchmark --output-dir "$tmp/healthy"
+# A declared resource directory read failure must stop before starting the
+# compiler. Inject scandir so this works even under privileged CI.
+mkdir "$tmp/resources/Hidden"
+printf hidden > "$tmp/resources/Hidden/hidden.kt"
+python3 - "$script_dir/benchmark_native_stdlib.py" "$tmp/resources/Hidden" "${common[@]}" --output-dir "$tmp/denied-source" <<'PYDENIED'
+import errno, os, pathlib, runpy, sys
+from unittest.mock import patch
+script, blocked, *args = sys.argv[1:]
+blocked = pathlib.Path(blocked)
+real_scandir = os.scandir
+def denied(path):
+    if pathlib.Path(path) == blocked:
+        raise PermissionError(errno.EACCES, "injected resource traversal denial", str(blocked))
+    return real_scandir(path)
+sys.path.insert(0, str(pathlib.Path(script).parent))
+sys.argv = [script, *args]
+with patch("os.scandir", side_effect=denied):
+    try:
+        runpy.run_path(script, run_name="__main__")
+    except SystemExit as error:
+        status = error.code
+assert status == 1, f"incomplete resource identity accepted: exit {status}"
+assert not pathlib.Path(args[args.index("--output-dir") + 1]).exists(), "compiler output created"
+PYDENIED
+rm -rf "$tmp/resources/Hidden"
 for name in compiler source lean llvm fixture; do
     case "$name" in
         compiler) target="$tmp/compiler" ;;
@@ -139,5 +164,15 @@ if sys.platform=="linux":
     raw.unlink()
 empty=root/"empty"
 assert outcome(lambda: tree_identity(empty))==outcome(lambda: reference(empty))
+for missing in (root/"absent", root/"a/z"):
+    assert outcome(lambda: tree_identity(missing))==outcome(lambda: reference(missing))
+# The previous identity skips nonregular, nonsymlink leaf objects.
+os.mkfifo(root/"fifo")
+assert tree_identity(root)==reference(root)
+(root/"fifo").unlink()
+# A symlink used as the explicit root retains its original lexical identity.
+pathlib.Path("resource-root-link").symlink_to(root, target_is_directory=True)
+link=pathlib.Path("resource-root-link")
+assert tree_identity(link)==reference(link)
 print("PASS exact resource component order, lexical roots, symlink/encoding error precedence and no redundant relative conversion")
 PYPATH

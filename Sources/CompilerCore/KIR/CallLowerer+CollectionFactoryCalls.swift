@@ -101,15 +101,6 @@ extension CallLowerer {
                 emitNoArgCall("__kk_emptySet", result: result, interner: interner, instructions: &instructions)
                 return result
             }
-            let packed = emitPackedCollectionFactoryArguments(
-                args: args,
-                loweredArgIDs: loweredArgIDs,
-                sema: sema,
-                arena: arena,
-                interner: interner,
-                instructions: &instructions,
-                elementFunctionType: elementFunctionType
-            )
             // KUU-4144: `setOfNotNull(element)` is `setOf(element)` on the JVM —
             // an unmodifiable `Collections.singleton`, or the shared `EmptySet`
             // for a null element. The vararg overload is a mutable
@@ -120,22 +111,21 @@ extension CallLowerer {
             // `setOf` itself needs no flag here: `__kk_set_of` freezes by
             // supplied element count, which covers both its singleton and
             // spread-vararg forms.
-            let singletonElementOverload = factory == .setOfNotNull
-                && args.count == 1 && !args[0].isSpread
-                && chosenCallee.flatMap {
-                    sema.symbols.functionSignature(for: $0)
-                }?.valueParameterIsVararg != [true]
-            emitRuntimeCollectionFactory(
-                factory == .setOfNotNull
+            func setRuntimeCallee() -> String {
+                let singletonElementOverload = factory == .setOfNotNull
+                    && args.count == 1 && !args[0].isSpread
+                    && chosenCallee.flatMap {
+                        sema.symbols.functionSignature(for: $0)
+                    }?.valueParameterIsVararg != [true]
+                return factory == .setOfNotNull
                     ? (singletonElementOverload ? "__kk_set_of_not_null_single" : "__kk_set_of_not_null")
-                    : "__kk_set_of",
-                array: packed.array,
-                count: packed.count,
-                result: result,
-                interner: interner,
-                instructions: &instructions
+                    : "__kk_set_of"
+            }
+            return emitPackedCollectionFactoryCall(
+                setRuntimeCallee(), args: args, loweredArgIDs: loweredArgIDs, result: result,
+                sema: sema, arena: arena, interner: interner,
+                instructions: &instructions, elementFunctionType: elementFunctionType
             )
-            return result
 
         case .mutableSetOf, .hashSetOf, .linkedSetOf:
             // Each factory keeps its own nominal tag: hashSetOf is a HashSet,
@@ -215,7 +205,7 @@ extension CallLowerer {
     }
 
     private func emitPackedCollectionFactoryCall(
-        _ callee: String,
+        _ callee: @autoclosure () -> String,
         args: [CallArgument],
         loweredArgIDs: [KIRExprID],
         result: KIRExprID,
@@ -230,10 +220,14 @@ extension CallLowerer {
             sema: sema, arena: arena, interner: interner,
             instructions: &instructions, elementFunctionType: elementFunctionType
         )
-        emitRuntimeCollectionFactory(
-            callee, array: packed.array, count: packed.count, result: result,
-            interner: interner, instructions: &instructions
-        )
+        // Resolve the selected overload after packing, as setOfNotNull may
+        // need to read its selected signature at this point.
+        instructions.append(.call(
+            callee: interner.intern(callee()),
+            arguments: [packed.array, packed.count],
+            result: result,
+            canThrow: false
+        ))
         return result
     }
 
@@ -509,14 +503,4 @@ extension CallLowerer {
         instructions.append(.call(callee: interner.intern(callee), arguments: arguments, result: result, canThrow: false))
     }
 
-    private func emitRuntimeCollectionFactory(
-        _ callee: String,
-        array: KIRExprID,
-        count: KIRExprID,
-        result: KIRExprID,
-        interner: StringInterner,
-        instructions: inout [KIRInstruction]
-    ) {
-        instructions.append(.call(callee: interner.intern(callee), arguments: [array, count], result: result, canThrow: false))
-    }
 }

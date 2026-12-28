@@ -216,9 +216,7 @@ package final class AndroidXMLElement {
 
         private mutating func entity() throws -> String {
             let start = index
-            let decision = requireLeanResult(scalarValues.withUnsafeBufferPointer { buffer in
-                LeanParser.decodeXMLEntity(buffer, start: start)
-            })
+            let decision = requireLeanResult(LeanParser.decodeXMLEntity(scalarValues, start: start))
             switch decision {
             case let .success(scalarValue, next):
                 index = next

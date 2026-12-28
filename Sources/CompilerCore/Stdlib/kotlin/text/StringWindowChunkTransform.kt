@@ -200,17 +200,8 @@ public fun <R> CharSequence.windowedSequence(
     }
 }
 
-public infix fun CharSequence.zip(other: CharSequence): List<Pair<Char, Char>> {
-    val sourceLength = this.length
-    val otherLength = other.length
-    val result = mutableListOf<Pair<Char, Char>>()
-    var index = 0
-    while (index < sourceLength && index < otherLength) {
-        result.add(Pair(this[index], other[index]))
-        index++
-    }
-    return result
-}
+public infix fun CharSequence.zip(other: CharSequence): List<Pair<Char, Char>> =
+    zip<Pair<Char, Char>>(other) { a: Char, b: Char -> Pair(a, b) }
 
 public inline fun <R> CharSequence.zip(
     other: CharSequence,
@@ -227,17 +218,8 @@ public inline fun <R> CharSequence.zip(
     return result
 }
 
-public fun CharSequence.zipWithNext(): List<Pair<Char, Char>> {
-    val length = this.length
-    if (length < 2) return emptyList()
-    val result = mutableListOf<Pair<Char, Char>>()
-    var index = 0
-    while (index + 1 < length) {
-        result.add(Pair(this[index], this[index + 1]))
-        index++
-    }
-    return result
-}
+public fun CharSequence.zipWithNext(): List<Pair<Char, Char>> =
+    zipWithNext<Pair<Char, Char>> { a: Char, b: Char -> Pair(a, b) }
 
 public inline fun <R> CharSequence.zipWithNext(transform: (Char, Char) -> R): List<R> {
     val length = this.length

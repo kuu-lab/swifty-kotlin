@@ -150,15 +150,11 @@ extension LeanParser {
         implicitStackCount: Int,
         errorType: TypeID
     ) -> [Int]? {
-        func encode(_ type: TypeID?) -> UInt64 {
-            type.map { UInt64(UInt32(bitPattern: $0.rawValue)) } ?? .max
-        }
-
         guard sources.count >= 2, (0 ... sources.count - 2).contains(implicitStackCount) else { return nil }
-        let types = sources.flatMap { [encode($0.type), encode($0.companionType)] }
+        let types = sources.flatMap { [idWord($0.type?.rawValue), idWord($0.companionType?.rawValue)] }
         guard let result = runScan(ConstructorThisReceiverTowerInput(
             types: types,
-            errorType: encode(errorType),
+            errorType: idWord(errorType.rawValue),
             implicitStackCount: UInt64(implicitStackCount)
         )), result.offsets.allSatisfy({ $0 < UInt64(types.count) && types[Int($0)] != .max })
         else { return nil }
@@ -184,12 +180,6 @@ extension LeanParser {
         "kswiftk_lean_parser_local_declaration_tail", as: ScanLocalDeclarationTail.self
     )
 
-    private static let readLocalDeclarationTailToken: ReadToken = { state, index in
-        let buffer = state.assumingMemoryBound(to: UnsafeBufferPointer<Token>.self).pointee
-        guard buffer.indices.contains(index) else { return TokenCode.eof.rawValue }
-        return tokenCode(buffer[index].kind).rawValue
-    }
-
     struct LocalDeclarationTail {
         let annotation: (tokens: Range<Int>, diagnosticIndex: Int)?
         let initializerStart: Int?
@@ -211,7 +201,7 @@ extension LeanParser {
             let delegated = tokens.withUnsafeBufferPointer { buffer in
                 withUnsafePointer(to: buffer) { state in
                     scan(
-                        UnsafeMutableRawPointer(mutating: state), readLocalDeclarationTailToken,
+                        UnsafeMutableRawPointer(mutating: state), readBalancedDelimiterToken,
                         buffer.count, indices.baseAddress!
                     )
                 }
@@ -901,7 +891,7 @@ extension LeanParser {
         arena: KIRArena,
         interner: StringInterner
     ) -> [SyntheticCompanionPlanEntry] {
-        var rows: [[UInt64]] = []
+        var words: [UInt64] = [0]
         for expression in arena.expressions {
             guard case let .symbolRef(companionSymbol) = expression,
                   let companion = sema.symbols.symbol(companionSymbol)
@@ -931,7 +921,7 @@ extension LeanParser {
                 .joined(separator: ".")
                 .precomposedStringWithCanonicalMapping
                 .unicodeScalars.map { UInt64($0.value) }
-            rows.append([
+            let header: [UInt64] = [
                 syntheticCompanionSymbolWord(companionSymbol),
                 companion.kind == .object ? 1 : 0,
                 companion.flags.contains(.synthetic) ? 1 : 0,
@@ -940,7 +930,10 @@ extension LeanParser {
                 ownerKind.rawValue,
                 ownerCompanionMatches ? 1 : 0,
                 UInt64(orderingKey.count),
-            ] + orderingKey)
+            ]
+            words[0] += 1
+            words.append(contentsOf: header)
+            words.append(contentsOf: orderingKey)
         }
 
         var existingGlobals: [UInt64] = []
@@ -956,10 +949,6 @@ extension LeanParser {
             }
         }
 
-        var words: [UInt64] = [UInt64(rows.count)]
-        for row in rows {
-            words.append(contentsOf: row)
-        }
         words.append(UInt64(existingGlobals.count))
         words.append(contentsOf: existingGlobals)
         words.append(UInt64(existingNominals.count))

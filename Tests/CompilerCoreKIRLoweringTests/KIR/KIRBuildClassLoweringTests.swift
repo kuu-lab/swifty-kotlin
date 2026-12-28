@@ -22,6 +22,12 @@ struct KIRBuildClassLoweringTests {
         let forwardingGetter = SyntheticSymbolScheme.propertyGetterAccessorSymbol(for: forwardingProperty)
         let function = try #require(findAllKIRFunctions(in: module).first { $0.symbol == forwardingGetter })
         #expect(kirCalls(in: function.body).contains { $0.symbol == getter }, "\(function.body)")
+        let bridgeCall = try #require(kirCalls(in: function.body).last { $0.symbol == getter })
+        #expect(bridgeCall.result != nil)
+        #expect(!function.body.contains { instruction in
+            if case .virtualCall = instruction { return true }
+            return false
+        }, "A runtime accessor bridge must take precedence over the ordinary itable path")
     }
 
     @Test func testNestedGenericOverrideMatchingPreservesUnrelatedOverloads() throws {
@@ -63,7 +69,9 @@ struct KIRBuildClassLoweringTests {
             fun localWrite(newValue: Int) { value = newValue }
         }
         class Outer {
-            object Nested : Parent by Impl()
+            class NestedClass { fun marker(): Int = 1 }
+            interface NestedInterface { fun marker(): Int = 2 }
+            object Nested : Parent by Impl() { fun marker(): Int = value }
             companion object : Parent by Impl()
         }
         fun main() {
@@ -100,6 +108,15 @@ struct KIRBuildClassLoweringTests {
             findAllKIRFunctions(in: module).contains { $0.symbol == accessor }
         })
         #expect(!forwardingProperties.isEmpty)
+        for name in ["Outer.NestedClass.marker", "Outer.NestedInterface.marker", "Outer.Nested.marker"] {
+            let marker = try #require(ctx.symbol(name))
+            let functions = findAllKIRFunctions(in: module).filter { $0.symbol == marker }
+            try #require(functions.count == 1)
+            #expect(!functions[0].body.isEmpty)
+        }
+        let nestedMarker = try #require(ctx.symbol("Outer.Nested.marker"))
+        let nestedBody = try #require(findAllKIRFunctions(in: module).first { $0.symbol == nestedMarker })
+        #expect(kirCalls(in: nestedBody.body).contains { $0.symbol.map { getterSymbols.contains($0) } == true })
         for (functionName, accessorName) in [("localRead", "get"), ("localWrite", "set")] {
             let function = try findKIRFunction(named: functionName, in: module, interner: ctx.interner)
             let accessors = accessorName == "get" ? getterSymbols : setterSymbols
@@ -346,6 +363,7 @@ struct KIRBuildClassLoweringTests {
         #expect(forwardingFunctions.count == 1, "Expected one delegation forwarder with no dispatch target match")
 
         let forwardingBody = forwardingFunctions[0].body
+        try assertDelegationBranchShape(in: forwardingBody, returnsUnit: false)
         #expect(kirCalls(to: .abortUnreachable, in: forwardingBody, interner: ctx.interner).isEmpty)
         #expect(forwardingBody.contains { instruction in
             guard case let .virtualCall(_, callee, _, arguments, _, _, _, dispatch) = instruction,
@@ -453,6 +471,7 @@ struct KIRBuildClassLoweringTests {
         #expect(targets.contains(override.id))
         #expect(!targets.contains(overload.id))
         try assertDelegationTargetsUseStoredDelegate(in: forwarder.body, interner: ctx.interner)
+        try assertDelegationBranchShape(in: forwarder.body, returnsUnit: false)
     }
 
     @Test func testClassDelegationDispatchIncludesAnonymousPropertyAccessors() throws {
@@ -513,6 +532,9 @@ struct KIRBuildClassLoweringTests {
                 let targets = delegationTargetSymbols(in: forwarder.body, interner: ctx.interner)
                 #expect(targets.contains(declaredAccessor))
                 try assertDelegationTargetsUseStoredDelegate(in: forwarder.body, interner: ctx.interner)
+                try assertDelegationBranchShape(
+                    in: forwarder.body, returnsUnit: forwarder.returnType == sema.types.unitType
+                )
             }
         }
     }
@@ -609,6 +631,37 @@ struct KIRBuildClassLoweringTests {
 
         let main = try findKIRFunction(named: "main", in: module, interner: ctx.interner)
         #expect(extractCallees(from: main.body, interner: ctx.interner).contains("get"))
+    }
+
+    private func assertDelegationBranchShape(
+        in body: [KIRInstruction], returnsUnit: Bool
+    ) throws {
+        let branchLabels = body.compactMap { instruction -> Int32? in
+            if case let .jumpIfEqual(_, _, target) = instruction { return target }
+            return nil
+        }
+        let labels = body.compactMap { instruction -> Int32? in
+            if case let .label(label) = instruction { return label }
+            return nil
+        }
+        try #require(labels.count == branchLabels.count + 2)
+        #expect(Array(labels.dropLast(2)) == branchLabels)
+        #expect(Set(labels).count == labels.count)
+        try #require(body.count >= 4)
+        let endLabel = try #require(labels.last)
+        guard case let .jump(jumpTarget) = body[body.count - 4],
+              case let .label(returnLabel) = body[body.count - 3],
+              case .endBlock = body[body.count - 1]
+        else {
+            Issue.record("Expected delegation jump, label, return, endBlock tail")
+            return
+        }
+        #expect(jumpTarget == endLabel)
+        #expect(returnLabel == endLabel)
+        switch (returnsUnit, body[body.count - 2]) {
+        case (true, .returnUnit), (false, .returnValue): break
+        default: Issue.record("Delegation result slot must match the return type")
+        }
     }
 
     private func assertDelegationTargetsUseStoredDelegate(

@@ -7,6 +7,23 @@ import Testing
 struct NameManglerTests {
 
     @Test
+    func nativeNameManglePreservesGraphemeCountsAndRawUTF8Hash() throws {
+        let cases: [(String, [String], SymbolKind, MangledDeclKind, String, String)] = [
+            ("M", ["e\u{301}"], .function, .automatic, "_", "_KK_M__1e\u{301}__F_____99aee35c"),
+            ("M", ["é"], .function, .automatic, "_", "_KK_M__1é__F_____9bef3cb6"),
+            ("模", ["👨‍👩‍👦", "abc"], .property, .getter, "SIG", "_KK_模__1👨‍👩‍👦_3abc__G__SIG__7bcc94ea"),
+            ("M", [], .property, .setter, "_", "_KK_M____S_____5c291f10"),
+        ]
+        for (module, components, symbolKind, declKind, signature, expected) in cases {
+            let result = try #require(mangleNativeNameWithLean(
+                moduleName: module, fqComponents: components, symbolKind: symbolKind,
+                declKind: declKind, signature: signature
+            ))
+            #expect(Array(result.utf8) == Array(expected.utf8))
+        }
+    }
+
+    @Test
     func testMangleProducesKKPrefix() throws {
         let mangler = NameMangler()
         let interner = StringInterner()

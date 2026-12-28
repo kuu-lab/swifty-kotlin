@@ -1,6 +1,8 @@
 import ParserProofs.FrontendExpressionsClosures
+import ParserProofs.Runtime.FrontendExpressionsClosuresRuntime
 import ParserProofs.FrontendOperators
 import ParserProofs.Runtime.FrontendOperatorsRuntime
+import ParserProofs.Runtime.FrontendControlFlowRuntime
 
 set_option warningAsError true
 
@@ -218,4 +220,67 @@ open ParserProofs.Runtime.CompoundAssignmentFFI
 
 end ParserProofs.Tests.CompoundAssignmentBinding
 end
+end
+
+section
+namespace ParserProofs.Tests.FreshFlowOwnershipWire
+
+open ParserProofs.Runtime.FreshFlowOwnership
+
+private def wire (words : Array UInt64) : UInt8 × Array UInt64 :=
+  let result := run ⟨words⟩
+  (result.valid, result.functions)
+
+private def freshFrame : Array UInt64 := #[1, 1, 0, 0, 1, 4, 0, 0, 4, 0]
+
+#guard wire #[0, 0] == (1, #[])
+#guard wire freshFrame == (1, #[0])
+#guard wire #[1, 2, 0, 0, 0, 1, 4, 0, 0, 4, 0] == (1, #[0])
+#guard wire #[1, 1, 0, 0, 2, 7, 0, 0, 3, 0, 1, 4, 1] == (1, #[0])
+#guard wire #[1, 1, 0, 0, 1, 6, 0, 0, 2, 0, 4, 0] == (1, #[])
+#guard wire #[1, 1, 0, 0, 1, 6, 0, 0, 6, 0, 4, 0] == (1, #[])
+#guard wire #[1, 1, 0, 0, 1, 5, 0, 0, 4, 0, 5] == (1, #[])
+#guard wire #[2, 2, 0, 1, 1, 1, 1, 4, 0, 0, 4, 0, 0, 1, 5, 1, 0, 0, 4, 0] == (1, #[0, 1])
+#guard (List.range freshFrame.size).all fun n => wire (freshFrame.extract 0 n) == (0, #[])
+#guard
+  ([#[], #[0, 0, 0], freshFrame.push 0, #[0xffffffffffffffff], #[1, 0xffffffffffffffff],
+    #[1, 0, 0xffffffffffffffff], #[1, 1, 0, 0, 0xffffffffffffffff, 0],
+    #[1, 1, 0, 0, 0, 0xffffffffffffffff], #[1, 1, 1, 0, 0, 0],
+    #[1, 1, 0, 1, 1, 0, 0], #[1, 1, 0, 0, 1, 1, 7], #[1, 1, 0, 0, 1, 2, 0, 1],
+    #[1, 1, 0, 0, 1, 3, 1, 0, 1], #[1, 1, 0, 0, 1, 3, 3, 0, 1],
+    #[1, 1, 0, 0, 1, 1, 0, 0]] : List (Array UInt64)).all
+    fun words => wire words == (0, #[])
+
+end ParserProofs.Tests.FreshFlowOwnershipWire
+end
+
+section
+namespace ParserProofs.Tests.TrailingLambdaSuffixScanWire
+
+-- Preserve the public reversed-scan functions even for arbitrary depths and bit combinations.
+#guard ParserProofs.tlaCallSuffixRev [2, 1, 256] 0
+#guard ParserProofs.tlaCallSuffixRev [1, 1, 256] 2
+#guard ParserProofs.tlaCallSuffixRev [1, 8] 0
+#guard ParserProofs.tlaCallSuffixRev [3, 1, 256] 0
+#guard !(ParserProofs.tlaCallSuffixRev [3, 256] 0)
+#guard !(ParserProofs.tlaCallSuffixRev [1, 256] (2^130))
+#guard ParserProofs.tlaTypeArgumentsRev [128, 64, 128] 0
+#guard !(ParserProofs.tlaTypeArgumentsRev [128, 64, 2] 0)
+#guard ParserProofs.tlaTypeArgumentsRev [192, 64, 256] 0
+#guard !(ParserProofs.tlaTypeArgumentsRev [192, 256] 0)
+#guard !(ParserProofs.tlaTypeArgumentsRev [64, 256] (2^130))
+
+private def acceptWire (words : Array UInt64) : UInt64 :=
+  (ParserProofs.Runtime.TrailingLambdaAcceptance.run ⟨words⟩).accept
+
+#guard acceptWire #[256, 1, 2] == 1
+#guard acceptWire #[1, 256, 2] == 0
+#guard acceptWire #[256, 1, 256, 1, 2, 2] == 1
+#guard acceptWire #[256, 64, 256, 128] == 1
+#guard acceptWire #[64, 256, 128] == 0
+#guard acceptWire #[256, 64, 256, 64, 256, 128, 128] == 1
+#guard acceptWire #[2, 64, 256, 128] == 0
+#guard acceptWire #[] == 0
+
+end ParserProofs.Tests.TrailingLambdaSuffixScanWire
 end

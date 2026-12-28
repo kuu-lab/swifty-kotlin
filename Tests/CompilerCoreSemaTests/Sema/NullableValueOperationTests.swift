@@ -303,6 +303,35 @@ struct NullableUnsafeArithmeticTests {
     }
 
     @Test
+    func preservesUnaryFailureDiagnosticsAndErrorBindingsWithoutStdlib() throws {
+        let ctx = try semaContext(from: """
+        class Missing
+        class Present { operator fun unaryPlus(): Int = 1 }
+        fun missingNullable(x: Missing?) { val result = +x }
+        fun presentNullable(x: Present?) { val result = +x }
+        fun boolean(x: Boolean) { val result = -x }
+        fun character(x: Char) { val result = +x }
+        fun missing(x: Missing) { val result = -x }
+        """, expecting: [
+            .error("KSWIFTK-SEMA-0026", containing: "Only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver.", count: 2),
+            .error("KSWIFTK-SEMA-0002", containing: "No viable overload found for operator 'unaryMinus'.", count: 2),
+            .error("KSWIFTK-SEMA-0002", containing: "No viable overload found for operator 'unaryPlus'.", count: 1),
+        ], includeStdlib: false)
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let unaryIDs = ast.arena.exprs.indices.compactMap { index -> ExprID? in
+            let id = ExprID(rawValue: Int32(index))
+            guard case .unaryExpr = ast.arena.expr(id) else { return nil }
+            return id
+        }
+        #expect(unaryIDs.count == 5)
+        for id in unaryIDs {
+            #expect(sema.bindings.exprType(for: id) == sema.types.errorType)
+        }
+        #expect(ctx.errorDiagnostics.count == 5)
+    }
+
+    @Test
     func acceptsNullableReceiverWhenOperatorExtensionExists() throws {
         let ctx = try semaContext(from: """
         operator fun Int?.plus(y: Int): Int = (this ?: 0) + y

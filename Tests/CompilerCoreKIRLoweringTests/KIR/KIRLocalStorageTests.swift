@@ -245,8 +245,12 @@ struct LateinitKIRTests {
             fun ready(): Boolean
             fun read(): String
         }
-        fun make(): Probe = object : Probe {
+        open class Base(val seed: Int)
+        fun beforeSuper(): Int = 3
+        fun afterSuper(): Int = 5
+        fun make(): Probe = object : Base(beforeSuper()), Probe {
             lateinit var v: String
+            val initialized = afterSuper()
             override fun ready() = this::v.isInitialized
             override fun read() = v
         }
@@ -264,6 +268,22 @@ struct LateinitKIRTests {
             in: try findKIRFunctionBody(named: "make", in: module, interner: ctx.interner)
         )
         #expect(makeCalls.contains { $0.callee == KIRRuntimeFunction.arraySet.name(in: ctx.interner) }, "Object literal must seed the sentinel: \(makeCalls)")
+        let sema = try #require(ctx.sema)
+        let before = try #require(ctx.symbol("beforeSuper"))
+        let after = try #require(ctx.symbol("afterSuper"))
+        let base = try #require(ctx.symbol("Base"))
+        let beforeIndex = try #require(makeCalls.first { $0.symbol == before }?.index)
+        let superIndex = try #require(makeCalls.first { call in
+            guard let symbol = call.symbol else { return false }
+            return sema.symbols.symbol(symbol)?.kind == .constructor
+                && sema.symbols.parentSymbol(for: symbol) == base
+        }?.index)
+        let afterIndex = try #require(makeCalls.first { $0.symbol == after }?.index)
+        let stores = makeCalls.filter { $0.callee == KIRRuntimeFunction.arraySet.name(in: ctx.interner) }
+        #expect(stores.contains { !$0.canThrow && $0.index < beforeIndex })
+        #expect(beforeIndex < superIndex)
+        #expect(superIndex < afterIndex)
+        #expect(stores.contains { $0.canThrow && $0.index > afterIndex })
     }
 }
 

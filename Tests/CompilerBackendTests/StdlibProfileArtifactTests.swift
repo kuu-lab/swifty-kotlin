@@ -62,6 +62,34 @@ struct StdlibProfileArtifactTests {
     }
 
     @Test
+    func compatibilityDirectlyPreservesVersionsAndRejectionMessages() {
+        func evaluate(version: Int?, target: String = "対象😀", profile: String? = nil, requested: String = "full")
+            -> LeanStdlibArtifactCompatibility.Outcome {
+            LeanStdlibArtifactCompatibility.evaluate(
+                formatVersion: version, moduleName: "KSwiftKStdlib", libraryKind: "stdlib",
+                kotlinLanguageVersion: "2.4.20", expectedKotlinLanguageVersion: "2.4.20",
+                compilerVersion: "compiler", expectedCompilerVersion: "compiler",
+                target: target, expectedTarget: "対象😀", profile: profile, requestedProfile: requested,
+                stdlibManifestHash: "hash", expectedManifestHash: "hash"
+            )
+        }
+
+        for version in [1, 2] {
+            let outcome = evaluate(version: version)
+            #expect(outcome.formatVersion == version)
+            #expect(outcome.reason == nil)
+        }
+        let invalid = evaluate(version: Int.max, target: "wrong", requested: "minimal")
+        #expect(invalid.formatVersion == nil)
+        #expect(invalid.reason == "manifest formatVersion must be 1 or 2")
+        #expect(evaluate(version: 2, target: "wrong").reason == "manifest target does not match 対象😀")
+        #expect(evaluate(version: 2, profile: "other", requested: "minimal").reason
+            == "manifest stdlibProfile 'full' does not match requested 'minimal'")
+        #expect(evaluate(version: 2, profile: "minimal").reason
+            == "manifest stdlibProfile 'minimal' does not match requested 'full'")
+    }
+
+    @Test
     func minimalArtifactManifestRecordsProfileAndProfileHash() throws {
         let path = try artifact()
         let data = try Data(contentsOf: URL(fileURLWithPath: path).appendingPathComponent("manifest.json"))
@@ -123,6 +151,39 @@ struct StdlibProfileArtifactTests {
         let mismatch = asFull.first { $0.code == "KSWIFTK-LIB-0035" }
         #expect(mismatch != nil, "\(asFull)")
         #expect(mismatch?.message.contains("--profile minimal") == true)
+    }
+
+    @Test
+    func artifactResolutionStatusWordsPreservePlannerRoutes() {
+        #expect([LeanStdlibExplicitArtifactStatus.absent, .pending, .valid, .invalid].map(\.rawValue) == [0, 1, 2, 3])
+        #expect([LeanStdlibPackagedArtifactStatus.missing, .invalid, .valid].map(\.rawValue) == [0, 1, 2])
+        #expect([LeanStdlibCacheDirectoryStatus.pending, .available, .unavailable].map(\.rawValue) == [0, 1, 2])
+
+        func action(_ explicit: LeanStdlibExplicitArtifactStatus = .absent, _ count: Int? = nil,
+                    _ packages: [LeanStdlibPackagedArtifactStatus] = [],
+                    _ cache: LeanStdlibCacheDirectoryStatus = .pending) -> LeanStdlibArtifactResolutionAction {
+            LeanStdlibArtifactResolutionPlanner.nextAction(
+                explicitStatus: explicit, candidateCount: count, packageStatuses: packages, cacheStatus: cache
+            )
+        }
+        #expect(action(.pending) == .inspectExplicit)
+        #expect(action(.valid) == .useExplicit)
+        #expect(action(.invalid) == .rejectExplicit)
+        #expect(action() == .loadPackagedCandidates)
+        #expect(action(.absent, 6, [.missing, .invalid]) == .inspectPackaged(2))
+        #expect(action(.absent, 6, [.invalid, .valid, .valid]) == .usePackaged(1))
+        #expect(action(.absent, 0) == .resolveCacheDirectory)
+        #expect(action(.absent, 0, [], .available) == .buildFromCache)
+        #expect(action(.absent, 0, [], .unavailable) == .cacheUnavailable)
+        #expect(LeanParser.stdlibArtifactResolutionAction(
+            explicitStatus: 4, candidateCount: nil, packageStatuses: [], cacheStatus: 0
+        ) == nil)
+        #expect(LeanParser.stdlibArtifactResolutionAction(
+            explicitStatus: 0, candidateCount: 1, packageStatuses: [3], cacheStatus: 0
+        ) == nil)
+        #expect(LeanParser.stdlibArtifactResolutionAction(
+            explicitStatus: 0, candidateCount: 0, packageStatuses: [], cacheStatus: 3
+        ) == nil)
     }
 
     @Test

@@ -103,7 +103,6 @@ private structure WalkState where
   reversedSymbols : List UInt32
 
 private def traversedChildren (node : TypeNode) : List Nat :=
-  let targets := node.edges.toList.filterMap fun edge => edge.target
   match node.shape with
   | .other | .typeParameter => []
   | .classType =>
@@ -113,9 +112,8 @@ private def traversedChildren (node : TypeNode) : List Nat :=
       | .out, some target
       | .in, some target => some target
       | _, _ => none
-  | .functionType => targets
-  | .kClassType => targets
-  | .intersection => targets
+  | .functionType | .kClassType | .intersection =>
+    node.edges.toList.filterMap fun edge => edge.target
 
 private def visit (nodes : Array TypeNode) : List Nat → WalkState → Nat → WalkState
   | _, state, 0 => state
