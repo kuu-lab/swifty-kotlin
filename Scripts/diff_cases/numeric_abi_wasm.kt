@@ -1155,9 +1155,24 @@ private fun caseBoxedEnumArrayOrdinals() {
     println(if (generic[0].ordinal == integers[0]) "same zero" else "wrong zero")
 }
 
+private fun caseUnicodeDecimalIntegerParsing() {
+    println("[wasm_unicode_decimal_integer_parsing]")
+    for (text in arrayOf(
+        "١٢٣", "１２３", "+１٢३", "-٠", "-٢١٤٧٤٨٣٦٤٨",
+        "٢١٤٧٤٨٣٦٤٨", "٩٢٢٣٣٧٢٠٣٦٨٥٤٧٧٥٨٠٧", "٩٢٢٣٣٧٢٠٣٦٨٥٤٧٧٥٨٠٨",
+        "²", "Ⅳ", "Ａ", "𝟙"
+    )) {
+        println(text.toIntOrNull())
+        println(text.toLongOrNull())
+        try { println(text.toInt()) } catch (e: NumberFormatException) { println("invalid Int") }
+        try { println(text.toLong()) } catch (e: NumberFormatException) { println("invalid Long") }
+    }
+}
+
 private fun runExistingNumericABIDomain() {
     caseLiveMapEntryErasedOperations()
     caseSystemTiming()
+    caseUnicodeDecimalIntegerParsing()
     caseBoxedEnumArrayOrdinals()
     println("[wasm_arraylist_get_bounds]")
     val list = arrayListOf(7, 8, 9)
