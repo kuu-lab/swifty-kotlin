@@ -123,15 +123,40 @@ package enum LeanJVMBinaryEmission {
 
 // MARK: - JVMClassfileAccess
 
-extension LeanParser {
-    static func jvmClassfileAccessDecision(
-        access: Int,
+package enum LeanJVMClassfileAccess {
+    package struct Decision {
+        private let bits: Int
+
+        fileprivate init(bits: Int) {
+            self.bits = bits
+        }
+
+        private func bit(_ position: Int) -> Bool {
+            bits & (1 << position) != 0
+        }
+
+        package var isDefaultArgumentMethod: Bool { bit(0) }
+        package var isSyntheticConstructor: Bool { bit(1) }
+        package var isKotlinMetadataSynthetic: Bool { bit(8) }
+        package var isPackagePrivate: Bool { bit(12) }
+
+        package func isMetroAccessor(hasProvidesAnnotation: Bool) -> Bool {
+            bit(hasProvidesAnnotation ? 10 : 9)
+        }
+
+        package func includes(hasProvidesAnnotation: Bool) -> Bool {
+            bit(hasProvidesAnnotation ? 14 : 13)
+        }
+    }
+
+    package static func plan(
+        access: UInt16,
         hasKotlinMetadata: Bool,
         hasMetroAnnotation: Bool,
         owner: String,
         name: String,
         descriptor: String
-    ) -> Int? {
+    ) -> Decision? {
         var payload: [UInt8] = []
         func appendUInt64LE(_ value: UInt64) {
             for shift in stride(from: 0, through: 56, by: 8) {
@@ -146,15 +171,11 @@ extension LeanParser {
         appendString(name)
         appendString(descriptor)
         let flags = (hasKotlinMetadata ? 1 : 0) | (hasMetroAnnotation ? 2 : 0)
-        guard let result = runScan(
+        guard let result = LeanParser.runScan(
             JVMClassfileAccessInput(bytes: payload, access: UInt64(access), flags: UInt64(flags)),
             capacityBoost: 8
         ), result.words.count == 2, result.words[0] == 1, result.words[1] <= UInt64(Int.max) else { return nil }
-        return Int(result.words[1])
-    }
-
-    static func jvmClassfileAccessBit(_ bits: Int, _ position: Int) -> Bool {
-        bits & (1 << position) != 0
+        return Decision(bits: Int(result.words[1]))
     }
 }
 
