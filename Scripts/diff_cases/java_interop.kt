@@ -577,6 +577,21 @@ private fun caseReaderUseLinesContracts() {
         val second = try { values.first(); "reused" } catch (_: IllegalStateException) { "once" }
         "$first/$second"
     })
+    val charRewind = java.io.CharArrayReader("abcdef".toCharArray(), 1, 4)
+    println("${charRewind.skip(-1L)}:${charRewind.read()}")
+    charRewind.mark(0)
+    println("${charRewind.skip(Long.MIN_VALUE)}:${charRewind.read()}")
+    charRewind.reset()
+    println(charRewind.read())
+    println("${charRewind.skip(Long.MAX_VALUE)}:${charRewind.skip(-1L)}:${charRewind.read()}")
+    val emptyChars = java.io.CharArrayReader(CharArray(0))
+    println("${emptyChars.skip(Long.MIN_VALUE)}:${emptyChars.read()}")
+    charRewind.close()
+    try {
+        println(charRewind.skip(-1L))
+    } catch (e: java.io.IOException) {
+        println(e.javaClass.simpleName)
+    }
     val absent: Reader? = null
     println(absent?.useLines { println("unexpected") })
     println(once.closed)
