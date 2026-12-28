@@ -265,15 +265,16 @@ extension KIRLoweringDriver {
         beginIndex: Int
     ) -> FinallyGuardThrowContext? {
         var depth = 0
-        var matchingEnd = -1
+        var matchingEnd: Int?
         var index = beginIndex + 1
-        while index < body.count {
+        scanRegion: while index < body.count {
             switch body[index] {
             case .beginFinallyGuard:
                 depth += 1
             case .endFinallyGuard:
                 if depth == 0 {
                     matchingEnd = index
+                    break scanRegion
                 } else {
                     depth -= 1
                 }
@@ -292,16 +293,13 @@ extension KIRLoweringDriver {
             default:
                 break
             }
-            if matchingEnd >= 0 { break }
             index += 1
         }
-        guard matchingEnd >= 0 else { return nil }
+        guard let matchingEnd else { return nil }
 
         // Init block the guard producers emit just before the region:
         //   constValue(a, .null); constValue(b, .intLiteral(0));
         //   copy(a -> exceptionSlot); copy(b -> exceptionTypeSlot)
-        var exceptionSlot: KIRExprID?
-        var exceptionTypeSlot: KIRExprID?
         var cursor = beginIndex - 4
         var remaining = 40
         while cursor >= 0, remaining > 0 {
@@ -310,7 +308,7 @@ extension KIRLoweringDriver {
                  .beginFinallyGuard, .endFinallyGuard,
                  .beginBlock, .endBlock,
                  .returnUnit, .returnValue, .rethrow:
-                remaining = 0
+                return nil
             case let .constValue(result: nullConst, value: .null):
                 if cursor + 3 < body.count,
                    case let .constValue(result: zeroConst, value: .intLiteral(0)) = body[cursor + 1],
@@ -318,9 +316,18 @@ extension KIRLoweringDriver {
                    case let .copy(from: zeroSrc, to: typeSlot) = body[cursor + 3],
                    nullSrc == nullConst, zeroSrc == zeroConst
                 {
-                    exceptionSlot = slot
-                    exceptionTypeSlot = typeSlot
-                    remaining = 0
+                    var scan = matchingEnd + 1
+                    while scan < body.count, scan <= matchingEnd + 8 {
+                        if case let .label(labelID) = body[scan] {
+                            return FinallyGuardThrowContext(
+                                exceptionSlot: slot,
+                                exceptionTypeSlot: typeSlot,
+                                thrownTarget: labelID
+                            )
+                        }
+                        scan += 1
+                    }
+                    return nil
                 }
             default:
                 break
@@ -329,26 +336,7 @@ extension KIRLoweringDriver {
             remaining -= 1
         }
 
-        var thrownTarget: Int32?
-        if exceptionSlot != nil {
-            var scan = matchingEnd + 1
-            while scan < body.count, scan <= matchingEnd + 8 {
-                if case let .label(labelID) = body[scan] {
-                    thrownTarget = labelID
-                    break
-                }
-                scan += 1
-            }
-        }
-
-        guard let exceptionSlot, let exceptionTypeSlot, let thrownTarget else {
-            return nil
-        }
-        return FinallyGuardThrowContext(
-            exceptionSlot: exceptionSlot,
-            exceptionTypeSlot: exceptionTypeSlot,
-            thrownTarget: thrownTarget
-        )
+        return nil
     }
 }
 
