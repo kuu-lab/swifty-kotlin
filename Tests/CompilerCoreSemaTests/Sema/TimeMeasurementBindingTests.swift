@@ -8,6 +8,65 @@ import TestStdlibCache
 @Suite
 struct AbstractTimeSourceBindingTests {
     @Test
+    func timeSourceNestedNominalsPreserveExistingIdentityAndSyntheticFlags() throws {
+        for preexisting in [false, true] {
+            let phase = DataFlowSemaPhase()
+            let interner = StringInterner()
+            let symbols = SymbolTable()
+            let types = TypeSystem()
+            types.symbolTable = symbols
+            let packageFQName = phase.ensurePackage(path: ["kotlin", "time"], symbols: symbols, interner: interner)
+            let owner = phase.ensureInterfaceSymbol(
+                named: "TimeSource", in: packageFQName, symbols: symbols, interner: interner
+            )
+            let ownerPath = packageFQName + [interner.intern("TimeSource")]
+            let rows: [(name: String, kind: SymbolKind, flags: SymbolFlags)] = [
+                ("WithComparableMarks", .interface, [.synthetic]),
+                ("Monotonic", .object, [.synthetic, .static]),
+            ]
+            var ids: [SymbolID] = []
+            if preexisting {
+                for row in rows {
+                    let name = interner.intern(row.name)
+                    let id = symbols.define(
+                        kind: row.kind, name: name, fqName: ownerPath + [name],
+                        declSite: nil, visibility: .private, flags: []
+                    )
+                    symbols.setParentSymbol(owner, for: id)
+                    ids.append(id)
+                }
+            }
+            for _ in 0 ..< 2 {
+                phase.registerSyntheticExperimentalTimeStubs(
+                    symbols: symbols, types: types, interner: interner
+                )
+                var resolved: [SymbolID] = []
+                for row in rows {
+                    let path = ownerPath + [interner.intern(row.name)]
+                    let candidates = symbols.lookupAll(fqName: path)
+                    try #require(candidates.count == 1)
+                    let id = try #require(candidates.first)
+                    let info = try #require(symbols.symbol(id))
+                    #expect(info.fqName == path)
+                    #expect(info.kind == row.kind)
+                    #expect(info.visibility == (preexisting ? .private : .public))
+                    #expect(info.flags == (preexisting ? [] : row.flags))
+                    #expect(symbols.parentSymbol(for: id) == owner)
+                    resolved.append(id)
+                }
+                if ids.isEmpty {
+                    ids = resolved
+                }
+                #expect(resolved == ids)
+                #expect(symbols.directSupertypes(for: ids[0]) == [owner])
+                #expect(symbols.directSupertypes(for: ids[1]) == [ids[0]])
+                #expect(types.directNominalSupertypes(for: ids[0]) == [owner])
+                #expect(types.directNominalSupertypes(for: ids[1]) == [ids[0]])
+            }
+        }
+    }
+
+    @Test
     func inheritedUnitAndMarkBindings() throws {
         let source = """
         @file:Suppress("DEPRECATION", "DEPRECATION_ERROR")
