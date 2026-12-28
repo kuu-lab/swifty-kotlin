@@ -232,6 +232,28 @@ private fun caseBitwiseOrAccumulatorLoop() {
     }
 }
 
+private open class MemberReceiverSnapshot(val value: Int) {
+    fun addDirect(operand: Int): Int = value + operand
+    open fun addVirtual(operand: Int): Int = value + operand
+}
+
+private class DerivedMemberReceiverSnapshot(value: Int) : MemberReceiverSnapshot(value) {
+    override fun addVirtual(operand: Int): Int = value + operand + 100
+}
+
+private fun caseMemberReceiverSnapshot() {
+    val first = MemberReceiverSnapshot(10)
+    val second = DerivedMemberReceiverSnapshot(20)
+    var selected: MemberReceiverSnapshot = first
+    val direct = selected.addDirect(if (first !== second) { selected = second; 5 } else 0)
+    println("direct_receiver=$direct:${selected === second}")
+
+    selected = first
+    val virtual = selected.addVirtual(if (first !== second) { selected = second; 5 } else 0)
+    println("virtual_receiver=$virtual:${selected === second}")
+    println("member_receiver_control=${selected.addVirtual(1)}")
+}
+
 private class EvaluationBox(initial: Int) {
     val events = mutableListOf<String>()
     var value = initial
@@ -914,6 +936,8 @@ fun main() {
     println("[scoped_byte_short_bitwise_extensions]")
     caseScopedByteShortBitwiseExtensions()
     println("[compound_assignment_order] ${caseCompoundAssignmentEvaluationOrder()}")
+    println("[member_receiver_snapshot]")
+    caseMemberReceiverSnapshot()
     println("[CombinedMillisNanoTimeCompatibility]")
     caseCombinedMillisNanoTimeCompatibility()
     println("[TimedValueDurationAndInstantBoundaries]")
