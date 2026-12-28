@@ -212,7 +212,7 @@ public class Stream<T> private constructor(private val values: Sequence<T>) {
             if (value == null) empty() else of(value)
 
         public fun <T> concat(first: Stream<T>, second: Stream<T>): Stream<T> =
-            Stream(first.values + second.values)
+            Stream(first.consume() + second.consume())
 
         public fun <T> generate(supplier: Supplier<T>): Stream<T> =
             Stream(streamSequence {

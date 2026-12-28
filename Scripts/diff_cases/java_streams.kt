@@ -31,6 +31,37 @@ fun caseJavaStreamPipelineSingleUse(): String {
     return "$result|$secondUse"
 }
 
+private fun concatReuse(stream: Stream<String>): String = try {
+    stream.count().toString()
+} catch (e: IllegalStateException) {
+    e.message ?: "rejected"
+}
+
+private fun caseStreamConcatOwnership() {
+    for (alias in listOf(false, true)) for (firstUsed in listOf(false, true)) for (secondUsed in listOf(false, true)) {
+        val first = Stream.of("a", "b")
+        val second = if (alias) first else Stream.of("c", "d")
+        if (firstUsed) concatReuse(first)
+        if (secondUsed) concatReuse(second)
+        val label = "$alias:$firstUsed:$secondUsed"
+        try {
+            val combined = Stream.concat(first, second)
+            println("$label:${combined.limit(3).toList().joinToString(",")}")
+        } catch (e: IllegalStateException) {
+            println("$label:${e.message}")
+        }
+        println(concatReuse(first))
+        println(concatReuse(second))
+    }
+    val trace = mutableListOf<String>()
+    val first = Stream.of("a", "b").map { trace.add(it); it }
+    val second = Stream.of("c", "d").map { trace.add(it); it }
+    val combined = Stream.concat(first, second)
+    println(trace.joinToString(","))
+    println(combined.limit(3).toList().joinToString(","))
+    println(trace.joinToString(","))
+}
+
 private fun <T> streamFirst(s: Stream<T>): Optional<T> = s.findFirst()
 private fun <T> streamAny(s: Stream<T>): Optional<T> = s.findAny()
 private fun <T> streamReduce(s: Stream<T>, op: java.util.function.BinaryOperator<T>): Optional<T> = s.reduce(op)
@@ -196,6 +227,8 @@ private fun casePrimitiveStreamsAreSingleUse() {
 fun main() {
     println("[int_stream_average_overflow] ${caseIntStreamAverageOverflow()}")
     println("[java_stream_pipeline_single_use] ${caseJavaStreamPipelineSingleUse()}")
+    println("[stream_concat_ownership]")
+    caseStreamConcatOwnership()
     println("[java_stream_optional_bounds]")
     caseJavaStreamOptionalBounds()
     println("[java_generic_stream_array_materialization]")
