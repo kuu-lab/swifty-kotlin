@@ -614,6 +614,10 @@ public inline fun <T> Iterable<T>.partition(predicate: (T) -> Boolean): Pair<Lis
 public fun <T> Iterable<T>.take(n: Int): List<T> {
     require(n >= 0) { "Requested element count $n is less than zero." }
     if (n == 0) return emptyList()
+    if (this is Collection<*>) {
+        if (n >= size) return toList()
+        if (n == 1) return listOf(first())
+    }
 
     val result = mutableListOf<T>()
     var count = 0

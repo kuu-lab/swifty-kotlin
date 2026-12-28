@@ -10123,6 +10123,91 @@ private fun sharedTakeLastExit(values: List<Int>): Int {
     return -1
 }
 
+private fun caseIterableTakeSmallCollectionDispatch() {
+    for (listReceiver in listOf(false, true)) {
+        for (mode in listOf("negative", "zero", "first-size-throws", "second-size-throws", "empty-copy", "single-copy", "single-first", "first-empty", "first-isEmpty-throws")) {
+            for (emptyBacking in listOf(false, true)) {
+                val trace = mutableListOf<String>()
+                val backing = if (emptyBacking) emptyList<String?>() else listOf(null, "later")
+                val n = when (mode) {
+                    "negative" -> -1
+                    "zero" -> 0
+                    "single-first", "first-empty", "first-isEmpty-throws" -> 1
+                    else -> 2
+                }
+                var reads = 0
+                fun sizeProbe(): Int {
+                    trace.add("size")
+                    reads++
+                    if (mode == "negative" || mode == "zero" || mode == "first-size-throws" || (mode == "second-size-throws" && reads == 2)) {
+                        error("size failed")
+                    }
+                    if (mode == "single-first" || mode == "first-empty" || mode == "first-isEmpty-throws") return 2
+                    return if (reads == 1 || mode == "empty-copy") 0 else 1
+                }
+                fun observedIterator(): Iterator<String?> {
+                    trace.add("iterator")
+                    val cursor = backing.iterator()
+                    return object : Iterator<String?> {
+                        override fun hasNext(): Boolean {
+                            trace.add("hasNext")
+                            return cursor.hasNext()
+                        }
+                        override fun next(): String? {
+                            trace.add("next")
+                            return cursor.next()
+                        }
+                    }
+                }
+                val source: Iterable<String?> = if (listReceiver) {
+                    object : List<String?> by backing {
+                        override val size: Int get() = sizeProbe()
+                        override fun isEmpty(): Boolean {
+                            trace.add("isEmpty")
+                            if (mode == "first-isEmpty-throws") error("isEmpty failed")
+                            return mode == "first-empty" || emptyBacking
+                        }
+                        override fun get(index: Int): String? {
+                            trace.add("get:$index")
+                            return backing[index]
+                        }
+                        override fun iterator(): Iterator<String?> = observedIterator()
+                    }
+                } else {
+                    object : Collection<String?> by backing {
+                        override val size: Int get() = sizeProbe()
+                        override fun iterator(): Iterator<String?> = observedIterator()
+                    }
+                }
+                try {
+                    val result = source.take(n)
+                    println(result)
+                    if (result.isEmpty()) println(result === emptyList<String?>())
+                    if (result.size == 1) {
+                        try {
+                            (result as MutableList<String?>).removeAt(0)
+                            println("removed")
+                        } catch (_: UnsupportedOperationException) {
+                            println("read-only")
+                        } catch (_: ClassCastException) {
+                            println("not mutable")
+                        }
+                    }
+                } catch (failure: IllegalArgumentException) {
+                    println(failure.message)
+                } catch (failure: IllegalStateException) {
+                    println(failure.message)
+                } catch (_: IndexOutOfBoundsException) {
+                    println("index bounds")
+                } catch (_: NoSuchElementException) {
+                    println("iterator exhausted")
+                }
+                println(trace)
+            }
+        }
+    }
+}
+
 private fun case_codegen_list_slice_take_drop_family() {
     for (last in listOf(false, true)) {
         for (items in listOf(listOf<String?>(null, "tail"), listOf<String?>("head", null, null))) {
@@ -10782,6 +10867,8 @@ fun main() {
     case_list_minus_values()
     println("[iterable_minus_sequence_array]")
     case_iterable_minus_sequence_array()
+    println("[iterable_take_small_collection_dispatch]")
+    caseIterableTakeSmallCollectionDispatch()
     println("[list_slice_take_drop_family]")
     case_codegen_list_slice_take_drop_family()
     println("[iterable_slice_non_collection_result_shape]")
