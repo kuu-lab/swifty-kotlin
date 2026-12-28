@@ -1,5 +1,23 @@
 
 extension ExprTypeChecker {
+    private func eligibleExtensionReferenceSignature(
+        _ symbolID: SymbolID,
+        ctx: TypeInferenceContext,
+        sema: SemaModule,
+        interner: StringInterner
+    ) -> (signature: FunctionSignature, declaredReceiver: TypeID)? {
+        guard let symbol = ctx.cachedSymbol(symbolID),
+              symbol.kind == .function,
+              !(symbol.flags.contains(.expectDeclaration)
+                  && sema.symbols.actualSymbol(for: symbolID) != nil),
+              sema.symbols.memberExtensionOwnerSymbol(for: symbolID) == nil,
+              driver.helpers.declaresExtensionReceiver(symbolID, sema: sema, interner: interner),
+              let signature = sema.symbols.functionSignature(for: symbolID),
+              let declaredReceiver = signature.receiverType
+        else { return nil }
+        return (signature, declaredReceiver)
+    }
+
     private func lookupExtensionReferenceCandidates(
         named member: InternedString,
         ctx: TypeInferenceContext,
@@ -810,21 +828,9 @@ extension ExprTypeChecker {
                 return property
             }()
             func isApplicableExtensionReferenceCandidate(_ symbolID: SymbolID) -> Bool {
-                guard let symbol = ctx.cachedSymbol(symbolID),
-                      symbol.kind == .function,
-                      !(symbol.flags.contains(.expectDeclaration)
-                          && sema.symbols.actualSymbol(for: symbolID) != nil),
-                      sema.symbols.memberExtensionOwnerSymbol(for: symbolID) == nil,
-                      driver.helpers.declaresExtensionReceiver(
-                          symbolID,
-                          sema: sema,
-                          interner: interner
-                      ),
-                      let signature = sema.symbols.functionSignature(for: symbolID),
-                      let declaredReceiver = signature.receiverType
-                else {
-                    return false
-                }
+                guard let (signature, declaredReceiver) = self.eligibleExtensionReferenceSignature(
+                    symbolID, ctx: ctx, sema: sema, interner: interner
+                ) else { return false }
                 let receiverMatches = driver.callChecker.extensionSyntheticFallbackReceiverMatches(
                     callSiteReceiver: effectiveReceiverType,
                     declaredReceiver: declaredReceiver,
@@ -1919,14 +1925,9 @@ extension ExprTypeChecker {
         {
             let nonNullReceiver = sema.types.makeNonNullable(effectiveReceiverType)
             func isApplicableExtension(_ symbolID: SymbolID) -> Bool {
-                guard let symbol = ctx.cachedSymbol(symbolID),
-                      symbol.kind == .function,
-                      !(symbol.flags.contains(.expectDeclaration)
-                          && sema.symbols.actualSymbol(for: symbolID) != nil),
-                      sema.symbols.memberExtensionOwnerSymbol(for: symbolID) == nil,
-                      driver.helpers.declaresExtensionReceiver(symbolID, sema: sema, interner: interner),
-                      let declaredReceiver = sema.symbols.functionSignature(for: symbolID)?.receiverType
-                else { return false }
+                guard let declaredReceiver = self.eligibleExtensionReferenceSignature(
+                    symbolID, ctx: ctx, sema: sema, interner: interner
+                )?.declaredReceiver else { return false }
                 return driver.callChecker.extensionSyntheticFallbackReceiverMatches(
                     callSiteReceiver: effectiveReceiverType,
                     declaredReceiver: declaredReceiver,
@@ -1999,18 +2000,9 @@ extension ExprTypeChecker {
                 } ?? []
                 let boundExtensions: [SymbolID] = companionType.map { companionType in
                     func isApplicableExtension(_ symbolID: SymbolID) -> Bool {
-                        guard let symbol = ctx.cachedSymbol(symbolID),
-                              symbol.kind == .function,
-                              !(symbol.flags.contains(.expectDeclaration)
-                                  && sema.symbols.actualSymbol(for: symbolID) != nil),
-                              sema.symbols.memberExtensionOwnerSymbol(for: symbolID) == nil,
-                              driver.helpers.declaresExtensionReceiver(
-                                  symbolID, sema: sema, interner: interner
-                              ),
-                              let declaredReceiver = sema.symbols.functionSignature(
-                                  for: symbolID
-                              )?.receiverType
-                        else { return false }
+                        guard let declaredReceiver = self.eligibleExtensionReferenceSignature(
+                            symbolID, ctx: ctx, sema: sema, interner: interner
+                        )?.declaredReceiver else { return false }
                         return driver.callChecker.extensionSyntheticFallbackReceiverMatches(
                             callSiteReceiver: companionType,
                             declaredReceiver: declaredReceiver,
