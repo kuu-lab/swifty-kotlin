@@ -82,6 +82,36 @@ struct KClassAncestorRegistrationTests {
         case sealedEdge(parent: String, child: String)
     }
 
+    @Test
+    func ancestorWordTransportPreservesStrictFramesAndEventOrder() throws {
+        let missing = try #require(LeanParser.kclassAncestorRegistrationPlan(
+            values: [1, 1, UInt64.max, 0, 0], capacityBoost: 16
+        ))
+        #expect(missing.valid == 1 && missing.status == 1 && missing.needed == UInt64.max)
+        #expect(missing.words.isEmpty)
+        let complete = try #require(LeanParser.kclassAncestorRegistrationPlan(
+            values: [1, 0, 1, 0, 1, 1, 1, 0, 0, 0], capacityBoost: 16
+        ))
+        #expect(complete.valid == 1 && complete.status == 0 && complete.needed == 0)
+        #expect(complete.words == [1, 1, 4, 1, 5, 1, 2])
+        let malformed: [[UInt64]] = [
+            [1, 0, 1, 0], [2, 0, 1, 0, 0], [1, 2, 1, 0, 0],
+            [1, 0, 1, 2, 1, 1, 0], [1, 0, 1, 0, 0, 0],
+            [1, 0, 1, 0, 2, 1, 1, 0, 0, 0, 1, 1, 0, 0, 0],
+            [1, 0, 1, 0, 1, 1, 2, 0, 0, 0], [1, 0, 1, 0, 1, 1, 1, 2, 0, 0],
+            [1, 0, 1, 0, 1, 1, 1, 0, 1, 2],
+            [1, 0, 1, UInt64.max, 0], [1, 0, 1, 0, UInt64.max],
+            [1, 0, 1, 0, 1, 1, 1, 0, UInt64.max, 0],
+        ]
+        for values in malformed {
+            let result = try #require(LeanParser.kclassAncestorRegistrationPlan(
+                values: values, capacityBoost: 16
+            ))
+            #expect(result.valid == 0 && result.status == 0 && result.needed == 0)
+            #expect(result.words.isEmpty)
+        }
+    }
+
     private func metadataEvents(
         in body: [KIRInstruction],
         interner: StringInterner
