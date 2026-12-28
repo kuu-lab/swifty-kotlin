@@ -650,6 +650,50 @@ private fun case_list_associate_group_hofs() {
             }
         }
     }
+    fun nonlocalAssociationDestination(
+        source: List<Int>, dest: AssociationTraceMap, probe: ForwardFoldDispatchProbe, operation: Int
+    ): String {
+        when (operation) {
+            0 -> source.associateTo(dest) { value ->
+                probe.calls += "escape-pair:$value;"
+                if (value == 2) return "pair"
+                value to value * 10
+            }
+            1 -> source.associateByTo(dest) { value ->
+                probe.calls += "escape-key:$value;"
+                if (value == 2) return "key"
+                value
+            }
+            2 -> source.associateByTo(dest, { value ->
+                probe.calls += "escape-key2:$value;"
+                if (value == 2) return "key2"
+                value
+            }, { value -> probe.calls += "value:$value;"; value * 10 })
+            3 -> source.associateByTo(dest, { value ->
+                probe.calls += "key:$value;"
+                value
+            }, { value ->
+                probe.calls += "escape-value:$value;"
+                if (value == 2) return "value"
+                value * 10
+            })
+            else -> source.associateWithTo(dest) { value ->
+                probe.calls += "escape-with:$value;"
+                if (value == 2) return "with"
+                value * 10
+            }
+        }
+        return "miss"
+    }
+    for (operation in 0..4) {
+        for (count in listOf(0, 2)) {
+            val probe = ForwardFoldDispatchProbe(count, 0)
+            val dest = AssociationTraceMap(probe, false)
+            println(nonlocalAssociationDestination(probe, dest, probe, operation))
+            println(dest.entries.map { "${it.key}:${it.value}" })
+            println(probe.calls)
+        }
+    }
 
     println(values.groupBy { it.length })
     println(values.groupBy({ it.length }, { it.uppercase() }))

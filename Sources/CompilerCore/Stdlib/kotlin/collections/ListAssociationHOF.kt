@@ -49,7 +49,7 @@ public fun <T, V> List<T>.associateWith(valueTransform: (T) -> V): Map<T, V> {
     return result as Map<T, V>
 }
 
-public fun <T, K, V, M : MutableMap<in K, in V>> List<T>.associateTo(
+public inline fun <T, K, V, M : MutableMap<in K, in V>> List<T>.associateTo(
     destination: M,
     transform: (T) -> Pair<K, V>
 ): M {
@@ -60,7 +60,7 @@ public fun <T, K, V, M : MutableMap<in K, in V>> List<T>.associateTo(
     return destination
 }
 
-public fun <T, K, M : MutableMap<in K, in T>> List<T>.associateByTo(
+public inline fun <T, K, M : MutableMap<in K, in T>> List<T>.associateByTo(
     destination: M,
     keySelector: (T) -> K
 ): M {
@@ -70,7 +70,7 @@ public fun <T, K, M : MutableMap<in K, in T>> List<T>.associateByTo(
     return destination
 }
 
-public fun <T, K, V, M : MutableMap<in K, in V>> List<T>.associateByTo(
+public inline fun <T, K, V, M : MutableMap<in K, in V>> List<T>.associateByTo(
     destination: M,
     keySelector: (T) -> K,
     valueTransform: (T) -> V
@@ -81,7 +81,7 @@ public fun <T, K, V, M : MutableMap<in K, in V>> List<T>.associateByTo(
     return destination
 }
 
-public fun <T, V, M : MutableMap<in T, in V>> List<T>.associateWithTo(
+public inline fun <T, V, M : MutableMap<in T, in V>> List<T>.associateWithTo(
     destination: M,
     valueTransform: (T) -> V
 ): M {
