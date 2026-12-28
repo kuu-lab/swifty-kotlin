@@ -357,7 +357,8 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 return nil
             }
             guard args.count == 2 else {
-                if (calleeName == knownNames.minOfWith || calleeName == knownNames.minOfWithOrNull),
+                if (calleeName == knownNames.minOfWith || calleeName == knownNames.minOfWithOrNull
+                       || (isSetReceiver && receiverClassification.isMutableSetReceiver)),
                    hasDeclaredCollectionComparatorOverload(parameterCount: 2)
                 {
                     didReturnNil = true
@@ -369,7 +370,8 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 sema.bindings.bindExprType(id, type: failedType)
                 return failedType
             }
-            if (calleeName == knownNames.minOfWith || calleeName == knownNames.minOfWithOrNull),
+            if (calleeName == knownNames.minOfWith || calleeName == knownNames.minOfWithOrNull
+                || (isSetReceiver && receiverClassification.isMutableSetReceiver)),
                hasDeclaredCollectionComparatorOverload(parameterCount: 2, requiresNonContextualComparator: true)
             {
                 didReturnNil = true
@@ -447,9 +449,10 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
         parameterCount: Int,
         requiresNonContextualComparator: Bool = false
     ) -> Bool {
-        // MutableSet inherits comparator-only Iterable overloads; keep selector
-        // extrema and other set-like receiver families on their existing paths.
-        let allowsMutableSet = parameterCount == 1 && isSetReceiver && receiverClassification.isMutableSetReceiver
+        // MutableSet inherits both Iterable comparator overload families.
+        // Other set-like receiver families keep their existing paths.
+        let allowsMutableSet = (parameterCount == 1 || parameterCount == 2)
+            && isSetReceiver && receiverClassification.isMutableSetReceiver
         guard isCollectionReceiver, !isListReceiver, (!isSetReceiver || allowsMutableSet),
               !isSequenceReceiver, !isMapReceiver, !isArrayReceiver, !isRangeReceiver
         else { return false }

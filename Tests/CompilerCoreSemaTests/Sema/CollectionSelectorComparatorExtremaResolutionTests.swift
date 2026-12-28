@@ -143,6 +143,52 @@ struct CollectionSelectorComparatorExtremaResolutionTests {
             val b: Int = standardSetValues.maxWith(intComparator(comparator))
             val c: Int = standardCollectionValues.maxWith(intComparator(comparator))
         }
+        fun MutableSet<Int>.maxOfWith(marker: Int, extra: Int, action: (Int) -> String): String = action(marker + extra)
+        fun MutableSet<Int>.maxOfWith(c: Comparator<String>, selector: (Int) -> String): String = selector(0)
+        fun MutableSet<Int>.maxOfWithOrNull(marker: Int, extra: Int, action: (Int) -> String): String = action(marker + extra)
+        fun MutableSet<Int>.maxOfWithOrNull(c: Comparator<String>, selector: (Int) -> String): String = selector(0)
+        fun MutableSet<Int>.minOfWith(marker: Int, extra: Int, action: (Int) -> String): String = action(marker + extra)
+        fun MutableSet<Int>.minOfWith(c: Comparator<String>, selector: (Int) -> String): String = selector(0)
+        fun MutableSet<Int>.minOfWithOrNull(marker: Int, extra: Int, action: (Int) -> String): String = action(marker + extra)
+        fun MutableSet<Int>.minOfWithOrNull(c: Comparator<String>, selector: (Int) -> String): String = selector(0)
+        fun ownMutableSelectors(mutableValues: MutableSet<Int>) {
+            val v0: String = mutableValues.maxOfWith(1, 2) { it.toString() }
+            val v1: String = mutableValues.maxOfWithOrNull(2, 2) { it.toString() }
+            val v2: String = mutableValues.minOfWith(3, 2) { it.toString() }
+            val v3: String = mutableValues.minOfWithOrNull(4, 2) { it.toString() }
+        }
+        fun standardMutableSelectors(standardMutableValues: MutableSet<Int>, comparator: Comparator<Int>, selector: (Int) -> Int) {
+            val v0: Int = standardMutableValues.maxOfWith(intComparator(comparator), selector)
+            val v1: Int? = standardMutableValues.maxOfWithOrNull(intComparator(comparator), selector)
+            val v2: Int = standardMutableValues.minOfWith(intComparator(comparator), selector)
+            val v3: Int? = standardMutableValues.minOfWithOrNull(intComparator(comparator), selector)
+        }
+        fun typedMutableSelectors(typedMutableValues: MutableSet<Int>, comparator: Comparator<String>, selector: (Int) -> String) {
+            val v0: String = typedMutableValues.maxOfWith(textComparator(comparator), selector)
+            val v1: String = typedMutableValues.maxOfWithOrNull(textComparator(comparator), selector)
+            val v2: String = typedMutableValues.minOfWith(textComparator(comparator), selector)
+            val v3: String = typedMutableValues.minOfWithOrNull(textComparator(comparator), selector)
+        }
+        fun contextualMutableSelectors(contextualMutableValues: MutableSet<Int>, selector: (Int) -> Int) {
+            val v0: Int = contextualMutableValues.maxOfWith({ a: Int, b: Int -> a - b }, selector)
+            val v1: Int? = contextualMutableValues.maxOfWithOrNull({ a: Int, b: Int -> a - b }, selector)
+            val v2: Int = contextualMutableValues.minOfWith({ a: Int, b: Int -> a - b }, selector)
+            val v3: Int? = contextualMutableValues.minOfWithOrNull({ a: Int, b: Int -> a - b }, selector)
+        }
+        fun badMutableSelectorTypes(badMutableValues: MutableSet<Int>, comparator: Comparator<Double>, selector: (Int) -> String) {
+            badMutableValues.maxOfWith(doubleComparator(comparator), selector)
+            badMutableValues.maxOfWithOrNull(doubleComparator(comparator), selector)
+            badMutableValues.minOfWith(doubleComparator(comparator), selector)
+            badMutableValues.minOfWithOrNull(doubleComparator(comparator), selector)
+        }
+        fun badMutableSelectorArity(badMutableValues: MutableSet<Int>) {
+            badMutableValues.maxOfWith()
+            badMutableValues.maxOfWithOrNull(1, 2, 3, 4)
+            badMutableValues.minOfWith()
+            badMutableValues.minOfWithOrNull(1, 2, 3, 4)
+        }
+        fun selectorOwnerControl(standardCollectionValues: Collection<Int>, comparator: Comparator<Int>, selector: (Int) -> Int): Int =
+            standardCollectionValues.maxOfWith(intComparator(comparator), selector)
         fun badTypes(badValues: Collection<Int>, comparator: Comparator<Double>, selector: (Int) -> String) {
             badValues.minWith(doubleComparator(comparator))
             badValues.minWithOrNull(doubleComparator(comparator))
@@ -165,7 +211,8 @@ struct CollectionSelectorComparatorExtremaResolutionTests {
             let id = ExprID(rawValue: Int32(index))
             guard case let .memberCall(receiver, name, _, arguments, range) = ast.arena.expr(id),
                   ctx.sourceManager.origin(of: range.start.file) == .user,
-                  ["maxWith", "maxWithOrNull", "minWith", "minWithOrNull", "minOfWith", "minOfWithOrNull"].contains(ctx.interner.resolve(name))
+                  ["maxWith", "maxWithOrNull", "minWith", "minWithOrNull", "maxOfWith", "maxOfWithOrNull",
+                   "minOfWith", "minOfWithOrNull"].contains(ctx.interner.resolve(name))
             else { continue }
             if case let .nameRef(receiverName, _) = ast.arena.expr(receiver),
                ["badValues", "badMutableValues"].contains(ctx.interner.resolve(receiverName)) {
@@ -214,23 +261,29 @@ struct CollectionSelectorComparatorExtremaResolutionTests {
             }
         }
         #expect(targets.sorted() == [
+            "kotlin.collections.maxOfWith", "kotlin.collections.maxOfWith",
+            "kotlin.collections.maxOfWithOrNull", "kotlin.collections.maxWith",
             "kotlin.collections.maxWith", "kotlin.collections.maxWith",
-            "kotlin.collections.maxWith", "kotlin.collections.maxWith",
-            "kotlin.collections.maxWithOrNull", "kotlin.collections.minOfWith",
-            "kotlin.collections.minOfWithOrNull", "kotlin.collections.minWith",
-            "kotlin.collections.minWith", "kotlin.collections.minWithOrNull",
-            "kotlin.collections.minWithOrNull", "probe.maxWith",
-            "probe.maxWith", "probe.maxWithOrNull",
-            "probe.maxWithOrNull", "probe.minOfWith",
-            "probe.minOfWith", "probe.minOfWithOrNull",
-            "probe.minOfWithOrNull", "probe.minWith",
+            "kotlin.collections.maxWith", "kotlin.collections.maxWithOrNull",
+            "kotlin.collections.minOfWith", "kotlin.collections.minOfWith",
+            "kotlin.collections.minOfWithOrNull", "kotlin.collections.minOfWithOrNull",
+            "kotlin.collections.minWith", "kotlin.collections.minWith",
+            "kotlin.collections.minWithOrNull", "kotlin.collections.minWithOrNull",
+            "probe.maxOfWith", "probe.maxOfWith",
+            "probe.maxOfWithOrNull", "probe.maxOfWithOrNull",
+            "probe.maxWith", "probe.maxWith",
+            "probe.maxWithOrNull", "probe.maxWithOrNull",
+            "probe.minOfWith", "probe.minOfWith",
+            "probe.minOfWith", "probe.minOfWith",
+            "probe.minOfWithOrNull", "probe.minOfWithOrNull",
+            "probe.minOfWithOrNull", "probe.minOfWithOrNull",
             "probe.minWith", "probe.minWith",
-            "probe.minWith", "probe.minWithOrNull",
+            "probe.minWith", "probe.minWith",
             "probe.minWithOrNull", "probe.minWithOrNull",
-            "probe.minWithOrNull",
+            "probe.minWithOrNull", "probe.minWithOrNull",
         ])
-        #expect(contextualMutableCalls == 4)
-        #expect(invalidRanges.count == 16)
+        #expect(contextualMutableCalls == 8)
+        #expect(invalidRanges.count == 24)
         #expect(ctx.errorDiagnostics.allSatisfy { error in
             guard let range = error.primaryRange else { return false }
             return invalidRanges.contains { $0.contains(range.start.offset) }
