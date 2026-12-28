@@ -37,12 +37,8 @@ public inline fun <T> List<T>.filterIndexed(predicate: (Int, T) -> Boolean): Lis
 
 public inline fun <reified R : Any> List<*>.filterIsInstance(): List<R> {
     val destination = mutableListOf<R>()
-    var i = 0
-    val sz = size
-    while (i < sz) {
-        val element = this[i]
+    for (element in this) {
         if (element is R) destination.add(element)
-        i++
     }
     return destination
 }
@@ -92,12 +88,8 @@ public inline fun <T, C : MutableCollection<T>> List<T>.filterIndexedTo(
 public inline fun <reified R : Any, C : MutableCollection<R>> List<*>.filterIsInstanceTo(
     destination: C
 ): C {
-    var i = 0
-    val sz = size
-    while (i < sz) {
-        val element = this[i]
+    for (element in this) {
         if (element is R) destination.add(element)
-        i++
     }
     return destination
 }
