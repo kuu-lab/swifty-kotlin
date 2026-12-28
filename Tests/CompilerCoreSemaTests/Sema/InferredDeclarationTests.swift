@@ -20,6 +20,8 @@ struct InferredTopLevelPropertyForwardReferenceTests {
     internal val getterInferred get() = Grammar()
     internal val initInferred = Grammar()
     internal val infixInferred = Grammar() or Grammar()
+    internal val copiedInferred = initInferred
+    internal val chainedGetter get() = infixInferred
     """
 
     private static let useGrammar = """
@@ -29,6 +31,7 @@ struct InferredTopLevelPropertyForwardReferenceTests {
         getterInferred.member(host) && getterInferred.ext(host)
             && initInferred.member(host) && initInferred.ext(host)
             && infixInferred.member(host)
+            && copiedInferred.member(host) && chainedGetter.ext(host)
     """
 
     @Test(arguments: [true, false])
@@ -41,6 +44,17 @@ struct InferredTopLevelPropertyForwardReferenceTests {
             !ctx.diagnostics.hasError,
             "Expected the earlier-file reader to see the inferred Grammar type, got: \(ctx.diagnostics.diagnostics)"
         )
+        let sema = try #require(ctx.sema)
+        let grammar = try #require(ctx.symbol("lib.Grammar"))
+        for name in ["getterInferred", "initInferred", "infixInferred", "copiedInferred", "chainedGetter"] {
+            let property = try #require(ctx.symbol("lib.\(name)"))
+            let type = try #require(sema.symbols.propertyType(for: property))
+            guard case let .classType(nominal) = sema.types.kind(of: type) else {
+                Issue.record("Expected nominal Grammar type for \(name)")
+                continue
+            }
+            #expect(nominal.classSymbol == grammar, "\(name)")
+        }
     }
 
     @Test

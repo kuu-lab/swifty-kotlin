@@ -569,6 +569,18 @@ final class TypeCheckDriver {
             }
         }
 
+        func precheckProperty(_ property: PropertyDecl, declID: DeclID, symbol: SymbolID, ctx: TypeInferenceContext) {
+            declChecker.typeCheckBoundPropertyDecl(
+                property,
+                declID: declID,
+                symbol: symbol,
+                ctx: ctx.with(currentDeclSymbol: symbol),
+                solver: solver,
+                diagnostics: diagnostics
+            )
+            precheckedPropertyDecls.insert(declID)
+        }
+
         for (file, properties, _) in precheckFiles where !properties.isEmpty {
             guard let inferCtx = inferenceContext(for: file) else { continue }
             for declID in properties {
@@ -579,15 +591,7 @@ final class TypeCheckDriver {
                 else {
                     continue
                 }
-                declChecker.typeCheckBoundPropertyDecl(
-                    property,
-                    declID: declID,
-                    symbol: symbol,
-                    ctx: inferCtx.with(currentDeclSymbol: symbol),
-                    solver: solver,
-                    diagnostics: diagnostics
-                )
-                precheckedPropertyDecls.insert(declID)
+                precheckProperty(property, declID: declID, symbol: symbol, ctx: inferCtx)
             }
         }
 
@@ -601,15 +605,7 @@ final class TypeCheckDriver {
                 else {
                     continue
                 }
-                declChecker.typeCheckBoundPropertyDecl(
-                    property,
-                    declID: declID,
-                    symbol: symbol,
-                    ctx: inferCtx.with(currentDeclSymbol: symbol),
-                    solver: solver,
-                    diagnostics: diagnostics
-                )
-                precheckedPropertyDecls.insert(declID)
+                precheckProperty(property, declID: declID, symbol: symbol, ctx: inferCtx)
             }
         }
 
@@ -636,15 +632,7 @@ final class TypeCheckDriver {
                             symbol: symbol,
                             in: inferCtx
                         ) {
-                            declChecker.typeCheckBoundPropertyDecl(
-                                property,
-                                declID: declID,
-                                symbol: symbol,
-                                ctx: inferCtx.with(currentDeclSymbol: symbol),
-                                solver: solver,
-                                diagnostics: diagnostics
-                            )
-                            precheckedPropertyDecls.insert(declID)
+                            precheckProperty(property, declID: declID, symbol: symbol, ctx: inferCtx)
                         } else if sema.symbols.propertyType(for: symbol) == sema.types.nullableAnyType,
                                   declChecker.canPublishInferredPropertyTypeEarly(
                                       property,
