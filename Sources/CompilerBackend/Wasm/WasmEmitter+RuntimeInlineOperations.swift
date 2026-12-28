@@ -48,13 +48,7 @@ extension WasmRuntimeHelpers {
         boxUnboxClassification: LeanWasmBoxUnboxClassification? = nil
     ) {
         let classification = boxUnboxClassification ?? Self.boxUnboxClassificationIfCandidate(for: name)
-        if classification?.family == .box {
-            if let helper = classification?.helper {
-                code.call(ctx.emittedHelperIndex(for: helper, argumentCount: 1))
-            }
-            return
-        }
-        if classification?.family == .unbox {
+        if classification?.family == .box || classification?.family == .unbox {
             if let helper = classification?.helper {
                 code.call(ctx.emittedHelperIndex(for: helper, argumentCount: 1))
             }
@@ -240,13 +234,7 @@ extension WasmRuntimeHelpers {
             code.localGet(scratch)
             code.bitsToFloatingPoint(isFloat: isFloat)
             code.op(op)
-            if op == WasmOpcode.f64Eq || op == WasmOpcode.f64Ne ||
-               op == WasmOpcode.f64Lt || op == WasmOpcode.f64Le ||
-               op == WasmOpcode.f64Gt || op == WasmOpcode.f64Ge ||
-               op == WasmOpcode.f32Eq || op == WasmOpcode.f32Ne ||
-               op == WasmOpcode.f32Lt || op == WasmOpcode.f32Le ||
-               op == WasmOpcode.f32Gt || op == WasmOpcode.f32Ge
-            {
+            if (WasmOpcode.f32Eq...WasmOpcode.f64Ge).contains(op) {
                 code.i64ExtendFromComparison()
             } else {
                 code.floatingPointToBits(isFloat: isFloat)
