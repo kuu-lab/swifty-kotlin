@@ -118,4 +118,39 @@ struct StringRegexExtensionBindingTests {
             return symbol == target && args.count == 2
         })
     }
+
+    @Test
+    func sourceBackedMemberSelectionDistinguishesFunctionOwnershipAndKind() {
+        let fixture = makeKIRDirectLoweringFixture()
+        let interner = fixture.interner
+        let range = makeRange()
+        let lowerer = fixture.driver.callLowerer
+        let name = interner.intern("selectionProbe")
+        let source = fixture.symbols.define(
+            kind: .function, name: name, fqName: [name],
+            declSite: range, visibility: .public
+        )
+        let sourceSynthetic = fixture.symbols.define(
+            kind: .function, name: name, fqName: [interner.intern("sourceSynthetic"), name],
+            declSite: range, visibility: .public, flags: [.synthetic]
+        )
+        let imported = defineSemanticSymbol(
+            in: fixture, kind: .function, fqName: ["imported", "selectionProbe"], flags: [.importedLibrary, .synthetic]
+        )
+        let stub = defineSemanticSymbol(
+            in: fixture, kind: .function, fqName: ["stub", "selectionProbe"], flags: .synthetic
+        )
+        let property = fixture.symbols.define(
+            kind: .property, name: name, fqName: [interner.intern("property"), name],
+            declSite: range, visibility: .public
+        )
+        for id in [source, sourceSynthetic, imported] {
+            let selection = lowerer.sourceBackedMemberFunctionSelection(id, sema: fixture.sema)
+            #expect(selection?.0 == id)
+            #expect(selection?.1.id == id)
+        }
+        for id in [nil, SymbolID.invalid, SymbolID(rawValue: Int32.max), stub, property] {
+            #expect(lowerer.sourceBackedMemberFunctionSelection(id, sema: fixture.sema) == nil)
+        }
+    }
 }

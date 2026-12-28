@@ -55,6 +55,20 @@ extension CallLowerer {
         "find", "findLast", "contains", "binarySearch", "binarySearchBy",
     ]
 
+    func sourceBackedMemberFunctionSelection(
+        _ candidate: SymbolID?,
+        sema: SemaModule
+    ) -> (SymbolID, SemanticSymbol)? {
+        guard let candidate, candidate != .invalid,
+              let symbol = sema.symbols.symbol(candidate),
+              symbol.kind == .function,
+              sema.symbols.isSourceBackedSymbol(candidate)
+        else {
+            return nil
+        }
+        return (candidate, symbol)
+    }
+
     // swiftlint:disable cyclomatic_complexity function_body_length
     func lowerMemberLikeCallExpr(
         _ exprID: ExprID,
@@ -246,12 +260,9 @@ extension CallLowerer {
         }
         let chosenCalleeForArgumentAdaptation = argumentCallBinding?.chosenCallee
         let isSourceBackedMemberCall: Bool = {
-            guard let chosenCallee = chosenCalleeForArgumentAdaptation,
-                  chosenCallee != .invalid,
-                  let symbol = sema.symbols.symbol(chosenCallee),
-                  symbol.kind == .function,
-                  sema.symbols.isSourceBackedSymbol(chosenCallee)
-            else {
+            guard let (chosenCallee, symbol) = sourceBackedMemberFunctionSelection(
+                chosenCalleeForArgumentAdaptation, sema: sema
+            ) else {
                 return false
             }
             let receiverType = sema.bindings.exprTypes[receiverExpr] ?? sema.types.anyType
@@ -279,12 +290,9 @@ extension CallLowerer {
             return Self.sourceBackedStringMemberNames.contains(calleeNameStr)
         }()
         let isSourceBackedIterableCollectionCall: Bool = {
-            guard let chosenCallee = chosenCalleeForArgumentAdaptation,
-                  chosenCallee != .invalid,
-                  let symbol = sema.symbols.symbol(chosenCallee),
-                  symbol.kind == .function,
-                  sema.symbols.isSourceBackedSymbol(chosenCallee)
-            else {
+            guard let (chosenCallee, _) = sourceBackedMemberFunctionSelection(
+                chosenCalleeForArgumentAdaptation, sema: sema
+            ) else {
                 return false
             }
             let memberName = calleeNameStr
@@ -433,16 +441,9 @@ extension CallLowerer {
             return selected
         }()
 
-        let isSourceBackedTerminalCall: Bool = {
-            guard let chosenBase64Callee,
-                  let symbol = sema.symbols.symbol(chosenBase64Callee),
-                  symbol.kind == .function,
-                  sema.symbols.isSourceBackedSymbol(chosenBase64Callee)
-            else {
-                return false
-            }
-            return true
-        }()
+        let isSourceBackedTerminalCall = sourceBackedMemberFunctionSelection(
+            chosenBase64Callee, sema: sema
+        ) != nil
 
         if let storedObjectProperty = tryLowerObjectLiteralStoredPropertyRead(
             exprID,
