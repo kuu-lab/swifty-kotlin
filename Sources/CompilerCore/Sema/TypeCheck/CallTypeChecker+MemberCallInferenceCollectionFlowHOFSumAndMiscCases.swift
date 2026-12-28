@@ -207,6 +207,67 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 didReturnNil = true
                 return nil
             }
+            // Collection<T>, MutableCollection<T>, and MutableSet<T> inherit the Iterable sumOf overloads.
+            // Scalar literals and stable function values of the wrong arity need ordinary applicability.
+            // Preserve contextual and unary typed selector inference.
+            let selectorHandoff: (required: Bool, namedFunction: SymbolID?) = if args.count != 1 {
+                (true, nil)
+            } else {
+                switch ast.arena.expr(args[0].expr) {
+                case .intLiteral, .boolLiteral: (true, nil)
+                case let .nameRef(argumentName, _):
+                    if isCollectionReceiver, !isSequenceReceiver, !isMapReceiver, !isArrayReceiver, !isRangeReceiver,
+                       explicitTypeArgs.isEmpty, ctx.builderInference == nil,
+                       argumentName != knownNames.thisName,
+                       let local = locals[argumentName], local.isInitialized, !local.isMutable,
+                       !locals.delegatedLocalSymbols.contains(local.symbol),
+                       case let .functionType(function) = sema.types.kind(of: local.type),
+                       function.nullability == .nonNull, !function.isSuspend, !function.isCallableReference,
+                       function.receiver == nil, function.contextReceivers.isEmpty, function.throws.isEmpty,
+                       function.params.count != 1
+                    {
+                        (true, local.symbol)
+                    } else {
+                        (false, nil)
+                    }
+                default: (false, nil)
+                }
+            }
+            let requiresDeclaredSelector = selectorHandoff.required
+            let isSingleNonContextualSelectorArgument = args.count == 1 && requiresDeclaredSelector
+            if requiresDeclaredSelector, isCollectionReceiver, (!isListReceiver || isSingleNonContextualSelectorArgument),
+               (!isSetReceiver || receiverClassification.isMutableSetReceiver || isSingleNonContextualSelectorArgument),
+               !isSequenceReceiver, !isMapReceiver, !isArrayReceiver, !isRangeReceiver,
+               let (receiver, owner) = resolveClassTypeSymbol(receiverType, sema: sema),
+               receiver.args.count == 1,
+               ((!isSetReceiver
+                   && (owner.fqName == knownNames.kotlinCollectionsCollectionFQName
+                       || owner.fqName == knownNames.kotlinCollectionsMutableCollectionFQName
+                       || (isSingleNonContextualSelectorArgument
+                           && (owner.fqName == knownNames.kotlinCollectionsListFQName
+                               || owner.fqName == knownNames.kotlinCollectionsMutableListFQName))))
+                   || (isSetReceiver
+                       && (owner.fqName == knownNames.kotlinCollectionsMutableSetFQName
+                           || (isSingleNonContextualSelectorArgument && owner.fqName == knownNames.kotlinCollectionsSetFQName)))),
+               (selectorHandoff.namedFunction.map { symbolID in
+                   guard let symbol = ctx.cachedSymbol(symbolID) else { return false }
+                   return symbol.kind == .local || symbol.kind == .valueParameter
+               } ?? true),
+               sema.symbols.lookupAll(fqName: knownNames.kotlinCollectionsPackage + [calleeName]).contains(where: { candidate in
+                   guard sema.symbols.isSourceBackedSymbol(candidate),
+                         !sema.symbols.isSyntheticStubSymbol(candidate),
+                         let signature = sema.symbols.functionSignature(for: candidate),
+                         let declaredReceiver = signature.receiverType,
+                         resolveClassTypeSymbol(declaredReceiver, sema: sema)?.symbol.fqName == knownNames.kotlinCollectionsIterableFQName,
+                         signature.parameterTypes.count == 1,
+                         case .functionType = sema.types.kind(of: signature.parameterTypes[0])
+                   else { return false }
+                   return true
+               })
+            {
+                didReturnNil = true
+                return nil
+            }
             guard args.count == 1 else {
                 sema.bindings.bindExprType(id, type: sema.types.anyType)
                 return sema.types.anyType
