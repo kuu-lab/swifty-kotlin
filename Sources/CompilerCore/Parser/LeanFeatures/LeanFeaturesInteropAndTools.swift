@@ -1714,12 +1714,12 @@ extension LeanParser {
 
 // MARK: - GlanceActivityAction
 
-struct JVMGlanceActivityTargetScan: Equatable {
-    let reifiedIndex: Int?
-    let ordinaryIndex: Int?
-    let defaultIndex: Int?
+package struct JVMGlanceActivityTargetScan: Equatable {
+    package let reifiedIndex: Int?
+    package let ordinaryIndex: Int?
+    package let defaultIndex: Int?
 
-    var complete: (reified: Int, ordinary: Int, defaults: Int)? {
+    package var complete: (reified: Int, ordinary: Int, defaults: Int)? {
         guard let reifiedIndex, let ordinaryIndex, let defaultIndex else { return nil }
         return (reifiedIndex, ordinaryIndex, defaultIndex)
     }
@@ -1746,28 +1746,34 @@ struct JVMGlanceActivityCallPlan: Equatable {
     let mask: UInt32
 }
 
-extension LeanParser {
-    static func glanceActivityActionTargetScan(
-        ordinaryMethods: [JVMForeignMethod],
-        defaultArgumentMethods: [JVMForeignMethod]
+package enum LeanJVMGlanceActivityTargets {
+    package static func scan<Ordinary, Default>(
+        ordinaryMethods: [Ordinary],
+        defaultArgumentMethods: [Default],
+        ordinaryOwner: (Ordinary) -> String,
+        ordinaryName: (Ordinary) -> String,
+        ordinaryDescriptor: (Ordinary) -> String,
+        ordinaryIsStatic: (Ordinary) -> Bool,
+        defaultName: (Default) -> String,
+        defaultDescriptor: (Default) -> String
     ) -> JVMGlanceActivityTargetScan? {
         var bytes: [UInt8] = []
         guard appendLength(ordinaryMethods.count, to: &bytes) else { return nil }
         for method in ordinaryMethods {
-            guard appendFrame(method.owner, to: &bytes),
-                  appendFrame(method.name, to: &bytes),
-                  appendFrame(method.descriptor, to: &bytes)
+            guard appendFrame(ordinaryOwner(method), to: &bytes),
+                  appendFrame(ordinaryName(method), to: &bytes),
+                  appendFrame(ordinaryDescriptor(method), to: &bytes)
             else { return nil }
-            bytes.append(method.isStatic ? 1 : 0)
+            bytes.append(ordinaryIsStatic(method) ? 1 : 0)
         }
         guard appendLength(defaultArgumentMethods.count, to: &bytes) else { return nil }
         for method in defaultArgumentMethods {
-            guard appendFrame(method.name, to: &bytes),
-                  appendFrame(method.descriptor, to: &bytes)
+            guard appendFrame(defaultName(method), to: &bytes),
+                  appendFrame(defaultDescriptor(method), to: &bytes)
             else { return nil }
         }
 
-        guard let result = runScan(GlanceActivityActionTargetInput(bytes: bytes)),
+        guard let result = LeanParser.runScan(GlanceActivityActionTargetInput(bytes: bytes)),
               result.words.count == 3,
               let reifiedIndex = decodeIndex(result.words[0], count: ordinaryMethods.count),
               let ordinaryIndex = decodeIndex(result.words[1], count: ordinaryMethods.count),
@@ -1780,6 +1786,33 @@ extension LeanParser {
         )
     }
 
+    private static func decodeIndex(_ word: UInt64, count: Int) -> Int?? {
+        guard word != 0 else { return .some(nil) }
+        guard word <= UInt64(count), let index = Int(exactly: word - 1) else { return nil }
+        return .some(index)
+    }
+
+    private static func appendLength(_ value: Int, to bytes: inout [UInt8]) -> Bool {
+        guard value >= 0, value <= Int(UInt32.max) else { return false }
+        appendLE32(UInt32(value), to: &bytes)
+        return true
+    }
+
+    private static func appendFrame(_ text: String, to bytes: inout [UInt8]) -> Bool {
+        let frame = Array(text.utf8)
+        guard appendLength(frame.count, to: &bytes) else { return false }
+        bytes.append(contentsOf: frame)
+        return true
+    }
+
+    private static func appendLE32(_ value: UInt32, to bytes: inout [UInt8]) {
+        for shift in stride(from: 0, to: 32, by: 8) {
+            bytes.append(UInt8(truncatingIfNeeded: value >> UInt32(shift)))
+        }
+    }
+}
+
+extension LeanParser {
     static func glanceActivityActionCallPlan(
         hasTypeArgument: Bool,
         isConcreteClass: Bool,
@@ -1826,28 +1859,4 @@ extension LeanParser {
         )
     }
 
-    private static func decodeIndex(_ word: UInt64, count: Int) -> Int?? {
-        guard word != 0 else { return .some(nil) }
-        guard word <= UInt64(count), let index = Int(exactly: word - 1) else { return nil }
-        return .some(index)
-    }
-
-    private static func appendLength(_ value: Int, to bytes: inout [UInt8]) -> Bool {
-        guard value >= 0, value <= Int(UInt32.max) else { return false }
-        appendLE32(UInt32(value), to: &bytes)
-        return true
-    }
-
-    private static func appendFrame(_ text: String, to bytes: inout [UInt8]) -> Bool {
-        let frame = Array(text.utf8)
-        guard appendLength(frame.count, to: &bytes) else { return false }
-        bytes.append(contentsOf: frame)
-        return true
-    }
-
-    private static func appendLE32(_ value: UInt32, to bytes: inout [UInt8]) {
-        for shift in stride(from: 0, to: 32, by: 8) {
-            bytes.append(UInt8(truncatingIfNeeded: value >> UInt32(shift)))
-        }
-    }
 }

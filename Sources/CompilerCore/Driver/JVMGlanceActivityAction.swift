@@ -14,9 +14,15 @@ extension JVMClasspathIndex {
               GlanceJVMCapabilities.facade.isAvailable(using: {
                   Self.matchesClasspathCapabilityClass(facade, name: GlanceJVMCapabilities.facadeName, probe: $0)
               }) else { return nil }
-        let scan = requireLeanResult(LeanParser.glanceActivityActionTargetScan(
+        let scan = requireLeanResult(LeanJVMGlanceActivityTargets.scan(
             ordinaryMethods: facade.methods,
-            defaultArgumentMethods: facade.defaultArgumentMethods
+            defaultArgumentMethods: facade.defaultArgumentMethods,
+            ordinaryOwner: \.owner,
+            ordinaryName: \.name,
+            ordinaryDescriptor: \.descriptor,
+            ordinaryIsStatic: \.isStatic,
+            defaultName: \.name,
+            defaultDescriptor: \.descriptor
         ))
         guard let selection = scan.complete else { return nil }
         return (facade.methods[selection.ordinary], facade.defaultArgumentMethods[selection.defaults])
