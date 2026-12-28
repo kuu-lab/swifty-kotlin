@@ -18,6 +18,7 @@ import kotlin.uuid.toKotlinUuid
 import kotlin.uuid.getUuid
 import kotlin.uuid.putUuid
 import java.nio.ByteBuffer
+import java.nio.CharBuffer
 import kotlin.reflect.KClass
 
 @OptIn(kotlin.uuid.ExperimentalUuidApi::class)
@@ -631,7 +632,44 @@ private fun caseReaderUseLinesContracts() {
     println(once.closed)
 }
 
+private fun caseCharBufferLiveSubsequence() {
+    val backing = charArrayOf('a', 'b', 'c', 'd')
+    val parent = CharBuffer.wrap(backing).position(1).mark().limit(3)
+    val sub = parent.subSequence(0, 1) as CharBuffer
+    println("${sub.toString()}:${sub.position()}:${sub.limit()}:${sub.capacity()}:${sub.isReadOnly}")
+    backing[1] = 'z'
+    println(sub.toString())
+    try { sub.reset(); println("unexpected mark") }
+    catch (_: java.nio.InvalidMarkException) { println("sub-mark-unset") }
+    sub.position(2)
+    println(parent.reset().position())
+    println(parent.limit())
+    val empty = parent.subSequence(2, 2) as CharBuffer
+    println("${empty.toString()}:${empty.position()}:${empty.limit()}:${empty.capacity()}")
+
+    val sliced = parent.slice().position(1)
+    val slicedSub = sliced.subSequence(0, 1) as CharBuffer
+    println("${slicedSub.toString()}:${slicedSub.position()}:${slicedSub.limit()}:${slicedSub.capacity()}")
+    slicedSub.put(1, 'y')
+    println(backing[2])
+    println(parent.toString())
+
+    val readOnly = parent.asReadOnlyBuffer()
+    val readOnlySub = readOnly.subSequence(1, 2) as CharBuffer
+    println("${readOnlySub.toString()}:${readOnlySub.isReadOnly}:${readOnlySub.position()}:${readOnlySub.limit()}")
+    backing[2] = 'w'
+    println(readOnlySub.toString())
+    try { readOnlySub.put(2, 'q'); println("unexpected write") }
+    catch (_: java.nio.ReadOnlyBufferException) { println("sub-readonly") }
+    for ((from, to) in listOf(-1 to 0, 1 to 0, 0 to 3)) {
+        try { parent.subSequence(from, to); println("unexpected bounds") }
+        catch (_: IndexOutOfBoundsException) { println("sub-bounds") }
+    }
+}
+
 fun main() {
+    println("[char_buffer_live_subsequence]")
+    caseCharBufferLiveSubsequence()
     println("[checked_sorted_navigation]")
     caseCheckedSortedNavigation()
     println("[jvm_class_mapping]")
