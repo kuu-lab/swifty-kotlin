@@ -109,6 +109,33 @@ extension KIRLoweringDriver {
         return layout.fieldOffsets[backingField] ?? layout.fieldOffsets[propertySymbol]
     }
 
+    func emitPluginFieldLoad(
+        from object: KIRExprID, offset: Int, offsetType: TypeID, type: TypeID,
+        arena: KIRArena, interner: StringInterner, instructions: inout [KIRInstruction]
+    ) -> KIRExprID {
+        let offsetExpr = arena.appendExpr(.intLiteral(Int64(offset)), type: offsetType)
+        instructions.append(.constValue(result: offsetExpr, value: .intLiteral(Int64(offset))))
+        let result = arena.appendTemporary(type: type)
+        instructions.append(.call(
+            callee: interner.intern("kk_array_get_inbounds"),
+            arguments: [object, offsetExpr], result: result, canThrow: false
+        ))
+        return result
+    }
+
+    func emitPluginFieldStore(
+        to object: KIRExprID, offset: Int, offsetType: TypeID, value: KIRExprID,
+        resultType: TypeID, arena: KIRArena, interner: StringInterner, instructions: inout [KIRInstruction]
+    ) {
+        let offsetExpr = arena.appendExpr(.intLiteral(Int64(offset)), type: offsetType)
+        instructions.append(.constValue(result: offsetExpr, value: .intLiteral(Int64(offset))))
+        let result = arena.appendTemporary(type: resultType)
+        instructions.append(.call(
+            callee: interner.intern("kk_array_set"),
+            arguments: [object, offsetExpr, value], result: result, canThrow: false
+        ))
+    }
+
     func emitLoadPluginSingletonObject(
         objectSymbol: SymbolID,
         resultType: TypeID,

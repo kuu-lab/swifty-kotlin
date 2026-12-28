@@ -335,6 +335,47 @@ struct CompilerPluginParcelizeSerializationBodiesTests {
             return false
         }
         #expect(hasObjectNew)
+
+        let writeSym = try #require(info.writeToParcelMethod)
+        let writeFunc = try #require(module.arena.function(for: writeSym))
+        let layout = try #require(sema.symbols.nominalLayout(for: itemSym))
+        let expectedOffsets = try info.properties.map { property -> Int64 in
+            let backing = sema.symbols.backingFieldSymbol(for: property) ?? property
+            return Int64(try #require(layout.fieldOffsets[backing] ?? layout.fieldOffsets[property]))
+        }
+        let expectedFieldTypes = info.properties.map {
+            sema.symbols.propertyType(for: $0) ?? sema.types.anyType
+        }
+
+        func fieldAccesses(_ function: KIRFunction, named name: String, arity: Int) throws -> [(Int64, TypeID)] {
+            var accesses: [(Int64, TypeID)] = []
+            for (index, instruction) in function.body.enumerated() {
+                guard case let .call(_, callee, arguments, result, canThrow, _, _, _) = instruction,
+                      interner.resolve(callee) == name
+                else { continue }
+                #expect(!canThrow)
+                #expect(arguments.count == arity)
+                guard index > 0, arguments.count == arity,
+                      case let .constValue(offsetExpr, .intLiteral(offset)) = function.body[index - 1]
+                else {
+                    Testing.Issue.record("Expected field access immediately after its offset constant")
+                    continue
+                }
+                #expect(arguments[1] == offsetExpr)
+                #expect(module.arena.exprType(offsetExpr) == sema.types.intType)
+                let resultExpr = try #require(result)
+                let resultType = try #require(module.arena.exprType(resultExpr))
+                accesses.append((offset, resultType))
+            }
+            return accesses
+        }
+
+        let loads = try fieldAccesses(writeFunc, named: "kk_array_get_inbounds", arity: 2)
+        let stores = try fieldAccesses(createFunc, named: "kk_array_set", arity: 3)
+        #expect(loads.map(\.0) == expectedOffsets)
+        #expect(loads.map(\.1) == expectedFieldTypes)
+        #expect(stores.map(\.0) == expectedOffsets)
+        #expect(stores.map(\.1) == expectedOffsets.map { _ in sema.types.anyType })
     }
 
     @Test(arguments: [false, true])

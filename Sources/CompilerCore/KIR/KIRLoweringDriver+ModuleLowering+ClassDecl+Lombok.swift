@@ -241,15 +241,10 @@ extension KIRLoweringDriver {
         ]
 
         if let offset = resolvePluginPropertyOffset(ownerClass: ownerClass, propertySymbol: propertySymbol, sema: sema) {
-            let offsetExpr = arena.appendExpr(.intLiteral(Int64(offset)), type: sema.types.intType)
-            body.append(.constValue(result: offsetExpr, value: .intLiteral(Int64(offset))))
-            let resultExpr = arena.appendTemporary(type: signature.returnType)
-            body.append(.call(
-                callee: interner.intern("kk_array_get_inbounds"),
-                arguments: [selfRef, offsetExpr],
-                result: resultExpr,
-                canThrow: false
-            ))
+            let resultExpr = emitPluginFieldLoad(
+                from: selfRef, offset: offset, offsetType: sema.types.intType, type: signature.returnType,
+                arena: arena, interner: interner, instructions: &body
+            )
             body.append(.returnValue(resultExpr))
         } else {
             let zeroExpr = arena.appendExpr(.intLiteral(0), type: signature.returnType)
@@ -302,15 +297,10 @@ extension KIRLoweringDriver {
             let valueParam = params[1]
             let valueRef = arena.appendExpr(.symbolRef(valueParam.symbol), type: valueParam.type)
             body.append(.constValue(result: valueRef, value: .symbolRef(valueParam.symbol)))
-            let offsetExpr = arena.appendExpr(.intLiteral(Int64(offset)), type: sema.types.intType)
-            body.append(.constValue(result: offsetExpr, value: .intLiteral(Int64(offset))))
-            let unusedResult = arena.appendTemporary(type: sema.types.anyType)
-            body.append(.call(
-                callee: interner.intern("kk_array_set"),
-                arguments: [selfRef, offsetExpr, valueRef],
-                result: unusedResult,
-                canThrow: false
-            ))
+            emitPluginFieldStore(
+                to: selfRef, offset: offset, offsetType: sema.types.intType, value: valueRef,
+                resultType: sema.types.anyType, arena: arena, interner: interner, instructions: &body
+            )
         }
         if returnsSelf {
             body.append(.returnValue(selfRef))
@@ -673,15 +663,10 @@ extension KIRLoweringDriver {
                 continue
             }
             let propType = sema.symbols.propertyType(for: propID) ?? sema.types.anyType
-            let offsetExpr = arena.appendExpr(.intLiteral(Int64(offset)), type: intType)
-            body.append(.constValue(result: offsetExpr, value: .intLiteral(Int64(offset))))
-            let propVal = arena.appendTemporary(type: propType)
-            body.append(.call(
-                callee: interner.intern("kk_array_get_inbounds"),
-                arguments: [selfRef, offsetExpr],
-                result: propVal,
-                canThrow: false
-            ))
+            let propVal = emitPluginFieldLoad(
+                from: selfRef, offset: offset, offsetType: intType, type: propType,
+                arena: arena, interner: interner, instructions: &body
+            )
             let boxedProp = boxSentinelProneValueForAnyDispatch(
                 propVal,
                 sourceType: propType,
@@ -834,24 +819,14 @@ extension KIRLoweringDriver {
                   let targetOffset = resolvePluginPropertyOffset(ownerClass: targetClass, propertySymbol: pair.targetProp, sema: sema)
             else { continue }
             let propType = sema.symbols.propertyType(for: pair.targetProp) ?? sema.types.anyType
-            let bOffsetExpr = arena.appendExpr(.intLiteral(Int64(builderOffset)), type: sema.types.intType)
-            body.append(.constValue(result: bOffsetExpr, value: .intLiteral(Int64(builderOffset))))
-            let loaded = arena.appendTemporary(type: propType)
-            body.append(.call(
-                callee: interner.intern("kk_array_get_inbounds"),
-                arguments: [selfRef, bOffsetExpr],
-                result: loaded,
-                canThrow: false
-            ))
-            let tOffsetExpr = arena.appendExpr(.intLiteral(Int64(targetOffset)), type: sema.types.intType)
-            body.append(.constValue(result: tOffsetExpr, value: .intLiteral(Int64(targetOffset))))
-            let setRes = arena.appendTemporary(type: sema.types.anyType)
-            body.append(.call(
-                callee: interner.intern("kk_array_set"),
-                arguments: [targetObj, tOffsetExpr, loaded],
-                result: setRes,
-                canThrow: false
-            ))
+            let loaded = emitPluginFieldLoad(
+                from: selfRef, offset: builderOffset, offsetType: sema.types.intType, type: propType,
+                arena: arena, interner: interner, instructions: &body
+            )
+            emitPluginFieldStore(
+                to: targetObj, offset: targetOffset, offsetType: sema.types.intType, value: loaded,
+                resultType: sema.types.anyType, arena: arena, interner: interner, instructions: &body
+            )
         }
 
         body.append(.returnValue(targetObj))
