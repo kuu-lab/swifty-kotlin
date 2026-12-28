@@ -41,22 +41,7 @@ struct ConstantCollector {
             guard let symbol = sema.bindings.declSymbols[declID] else { return }
             if property.isVar { return }
             if let constKind = sema.symbols.constValueExprKind(for: symbol) {
-                mapping[symbol] = constKind
-                if let propertySymbol = sema.symbols.symbol(symbol) {
-                    let related = sema.symbols.lookupAll(fqName: propertySymbol.fqName)
-                    for relatedID in related {
-                        guard let relatedSymbol = sema.symbols.symbol(relatedID),
-                              !areDistinctFilePrivateProperties(propertySymbol, relatedSymbol, symbols: sema.symbols),
-                              sema.symbols.extensionPropertyReceiverType(for: relatedID)
-                                  == sema.symbols.extensionPropertyReceiverType(for: symbol)
-                        else {
-                            continue
-                        }
-                        if relatedSymbol.kind == .property || relatedSymbol.kind == .field {
-                            mapping[relatedID] = constKind
-                        }
-                    }
-                }
+                recordPropertyConstant(constKind, for: symbol, sema: sema, mapping: &mapping)
                 return
             }
             let getterConstant = inlineGetterConstantExpr(
@@ -83,39 +68,56 @@ struct ConstantCollector {
             {
                 return
             }
-            mapping[symbol] = constant
-            if let propertySymbol = sema.symbols.symbol(symbol) {
-                let related = sema.symbols.lookupAll(fqName: propertySymbol.fqName)
-                for relatedID in related {
-                    guard let relatedSymbol = sema.symbols.symbol(relatedID),
-                          !areDistinctFilePrivateProperties(propertySymbol, relatedSymbol, symbols: sema.symbols),
-                          sema.symbols.extensionPropertyReceiverType(for: relatedID)
-                              == sema.symbols.extensionPropertyReceiverType(for: symbol)
-                    else {
-                        continue
-                    }
-                    if relatedSymbol.kind == .property || relatedSymbol.kind == .field {
-                        mapping[relatedID] = constant
-                    }
-                }
-            }
+            recordPropertyConstant(constant, for: symbol, sema: sema, mapping: &mapping)
         case let .classDecl(classDecl):
-            for memberDeclID in classDecl.memberProperties {
-                collectPropertyConstant(memberDeclID, ast: ast, sema: sema, interner: interner, inlineGetters: inlineGetters, mapping: &mapping)
-            }
-            for nestedDeclID in classDecl.nestedClasses + classDecl.nestedObjects {
-                collectPropertyConstant(nestedDeclID, ast: ast, sema: sema, interner: interner, inlineGetters: inlineGetters, mapping: &mapping)
-            }
+            collectPropertyConstantsInMembers(
+                classDecl.memberProperties, nestedClasses: classDecl.nestedClasses, nestedObjects: classDecl.nestedObjects,
+                ast: ast, sema: sema, interner: interner, inlineGetters: inlineGetters, mapping: &mapping
+            )
         case let .objectDecl(objectDecl):
-            for memberDeclID in objectDecl.memberProperties {
-                collectPropertyConstant(memberDeclID, ast: ast, sema: sema, interner: interner, inlineGetters: inlineGetters, mapping: &mapping)
-            }
-            for nestedDeclID in objectDecl.nestedClasses + objectDecl.nestedObjects {
-                collectPropertyConstant(nestedDeclID, ast: ast, sema: sema, interner: interner, inlineGetters: inlineGetters, mapping: &mapping)
-            }
+            collectPropertyConstantsInMembers(
+                objectDecl.memberProperties, nestedClasses: objectDecl.nestedClasses, nestedObjects: objectDecl.nestedObjects,
+                ast: ast, sema: sema, interner: interner, inlineGetters: inlineGetters, mapping: &mapping
+            )
         default:
             break
         }
+    }
+
+    private func recordPropertyConstant(
+        _ constant: KIRExprKind, for symbol: SymbolID, sema: SemaModule, mapping: inout [SymbolID: KIRExprKind]
+    ) {
+        mapping[symbol] = constant
+        if let propertySymbol = sema.symbols.symbol(symbol) {
+            let related = sema.symbols.lookupAll(fqName: propertySymbol.fqName)
+            for relatedID in related {
+                guard let relatedSymbol = sema.symbols.symbol(relatedID),
+                      !areDistinctFilePrivateProperties(propertySymbol, relatedSymbol, symbols: sema.symbols),
+                      sema.symbols.extensionPropertyReceiverType(for: relatedID)
+                          == sema.symbols.extensionPropertyReceiverType(for: symbol)
+                else {
+                    continue
+                }
+                if relatedSymbol.kind == .property || relatedSymbol.kind == .field {
+                    mapping[relatedID] = constant
+                }
+            }
+        }
+    }
+
+    private func collectPropertyConstantsInMembers(
+        _ memberProperties: [DeclID], nestedClasses: [DeclID], nestedObjects: [DeclID],
+        ast: ASTModule, sema: SemaModule, interner: StringInterner,
+        inlineGetters: InlineGetterBodyIndex, mapping: inout [SymbolID: KIRExprKind]
+    ) {
+        func collect(_ declIDs: [DeclID]) {
+            for declID in declIDs {
+                collectPropertyConstant(declID, ast: ast, sema: sema, interner: interner, inlineGetters: inlineGetters, mapping: &mapping)
+            }
+        }
+        collect(memberProperties)
+        collect(nestedClasses)
+        collect(nestedObjects)
     }
 
     private func isRawScalarLiteral(_ constant: KIRExprKind) -> Bool {
