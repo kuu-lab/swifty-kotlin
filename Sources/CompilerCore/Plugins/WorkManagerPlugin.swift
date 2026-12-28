@@ -48,4 +48,8 @@ struct WorkManagerPlugin: CompilerPlugin {
         """
         context.register(source, path: "<kswiftk-jvm-import>/workmanager-builder.kt", key: Self.syntheticFileKey)
     }
+
+    func lowerJVMCall(_ context: JVMPluginCallLoweringContext) throws -> JVMIntrinsicResult? {
+        try context.builder.importedOneTimeWorkRequestBuilder(context.binding, id: context.expression)
+    }
 }

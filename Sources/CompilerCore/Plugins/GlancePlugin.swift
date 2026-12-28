@@ -36,4 +36,10 @@ struct GlancePlugin: CompilerPlugin {
         """
         context.register(source, path: "<kswiftk-jvm-import>/glance-start-activity.kt", key: Self.syntheticFileKey)
     }
+
+    func lowerJVMCall(_ context: JVMPluginCallLoweringContext) throws -> JVMIntrinsicResult? {
+        try context.builder.importedGlanceActivityAction(
+            context.binding, args: context.arguments, id: context.expression
+        )
+    }
 }
