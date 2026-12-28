@@ -646,13 +646,7 @@ struct DeclarationPositionValidator {
                     range: decl.range
                 )
             }
-            for superType in decl.superTypeEntries where superType.hasConstructorCallSyntax {
-                diagnostics?.error(
-                    "KSWIFTK-SEMA-0457",
-                    "'expect' classes cannot initialize supertypes.",
-                    range: superType.range ?? decl.range
-                )
-            }
+            emitExpectSuperTypeInitializers(decl.superTypeEntries, fallbackRange: decl.range)
             for entry in decl.enumEntries {
                 if entry.hasConstructorCallSyntax {
                     diagnostics?.error(
@@ -669,14 +663,7 @@ struct DeclarationPositionValidator {
                     )
                 }
             }
-            for body in decl.initBlocks {
-                switch body {
-                case .block(_, let bodyRange), .expr(_, let bodyRange):
-                    emitExpectHasBody(range: bodyRange)
-                case .unit:
-                    break
-                }
-            }
+            emitExpectInitBlocks(decl.initBlocks)
         }
 
         emitNotApplicableModifiers(Self.classImpossibleModifiers, in: modifiers, to: kindName, range: decl.range)
@@ -984,21 +971,8 @@ struct DeclarationPositionValidator {
             if modifiers.contains(.private) {
                 emitExpectNotPrivate(range: decl.range)
             }
-            for superType in decl.superTypeEntries where superType.hasConstructorCallSyntax {
-                diagnostics?.error(
-                    "KSWIFTK-SEMA-0457",
-                    "'expect' classes cannot initialize supertypes.",
-                    range: superType.range ?? decl.range
-                )
-            }
-            for body in decl.initBlocks {
-                switch body {
-                case .block(_, let bodyRange), .expr(_, let bodyRange):
-                    emitExpectHasBody(range: bodyRange)
-                case .unit:
-                    break
-                }
-            }
+            emitExpectSuperTypeInitializers(decl.superTypeEntries, fallbackRange: decl.range)
+            emitExpectInitBlocks(decl.initBlocks)
         }
         if site == .function {
             emitLocalVisibility(modifiers, range: decl.range)
@@ -1291,6 +1265,30 @@ struct DeclarationPositionValidator {
             "'expect' declaration cannot have a body.",
             range: range
         )
+    }
+
+    private func emitExpectSuperTypeInitializers(
+        _ entries: [SuperTypeEntry],
+        fallbackRange: SourceRange
+    ) {
+        for superType in entries where superType.hasConstructorCallSyntax {
+            diagnostics?.error(
+                "KSWIFTK-SEMA-0457",
+                "'expect' classes cannot initialize supertypes.",
+                range: superType.range ?? fallbackRange
+            )
+        }
+    }
+
+    private func emitExpectInitBlocks(_ bodies: [FunctionBody]) {
+        for body in bodies {
+            switch body {
+            case .block(_, let bodyRange), .expr(_, let bodyRange):
+                emitExpectHasBody(range: bodyRange)
+            case .unit:
+                break
+            }
+        }
     }
 
     private func emitExpectDelegationDiagnostics(
