@@ -124,7 +124,7 @@ extension NativeEmitter.FunctionEmissionContext {
         let flatStringReturnCallSpecs = NativeEmitter.flatStringReturnCallSpecs
         let flatScalarReturnCallSpecs = NativeEmitter.flatScalarReturnCallSpecs
 
-        func emitFlatStringReturnCall(_ spec: NativeEmitter.FlatStringReturnCallSpec) -> Bool {
+        func emitFlatStringReturnCall(_ spec: NativeEmitter.FlatRuntimeCallSpec) -> Bool {
             let requiredArgumentCount = spec.stringArgumentCount + spec.extraArgumentCount
             guard let result,
                   argumentValues.count >= requiredArgumentCount,
@@ -235,7 +235,7 @@ extension NativeEmitter.FunctionEmissionContext {
             return true
         }
 
-        func emitFlatScalarReturnCall(_ spec: NativeEmitter.FlatScalarReturnCallSpec) -> Bool {
+        func emitFlatScalarReturnCall(_ spec: NativeEmitter.FlatRuntimeCallSpec) -> Bool {
             let requiredArgumentCount = spec.stringArgumentCount + spec.extraArgumentCount
             guard argumentValues.count >= requiredArgumentCount,
                   let flattened = flattenedRuntimeArguments(
