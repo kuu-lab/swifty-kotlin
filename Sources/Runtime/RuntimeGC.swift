@@ -2116,20 +2116,7 @@ func performMarkAndSweepLocked(state: inout GCState, threadLocalValues: [UInt: [
                 }
             }
             for child in state.tracedObjectReferences[key] ?? [] {
-                let childKey: UInt
-                switch child {
-                case let .heap(key, generation):
-                    guard state.heapObjects[key]?.generation == generation else { continue }
-                    childKey = key
-                case let .managed(key, generation):
-                    guard state.managedObjectGenerations[key] == generation,
-                          state.managedObjectPointers.contains(key) else { continue }
-                    childKey = key
-                case let .result(key, generation):
-                    guard state.tracedResultGenerations[key] == generation,
-                          state.objectPointers.contains(key) else { continue }
-                    childKey = key
-                }
+                guard let childKey = state.liveKey(of: child) else { continue }
                 if let pointer = UnsafeMutableRawPointer(bitPattern: childKey) {
                     worklist.append(pointer)
                 }
@@ -2199,26 +2186,31 @@ func performMarkAndSweepLocked(state: inout GCState, threadLocalValues: [UInt: [
     return stats
 }
 
+extension GCState {
+    /// Return the current address only if the generation and ownership still match.
+    func liveKey(of reference: TracedGCReference) -> UInt? {
+        switch reference {
+        case let .heap(key, generation):
+            return heapObjects[key]?.generation == generation ? key : nil
+        case let .managed(key, generation):
+            return managedObjectGenerations[key] == generation && managedObjectPointers.contains(key) ? key : nil
+        case let .result(key, generation):
+            return tracedResultGenerations[key] == generation && objectPointers.contains(key) ? key : nil
+        }
+    }
+}
+
 private func pruneTracedObjectReferencesLocked(state: inout GCState) {
     var parents: [UInt: [UInt]] = [:]
     var liveOwners: Set<UInt> = []
     var worklist: [UInt] = []
     for (owner, references) in state.tracedObjectReferences where state.objectPointers.contains(owner) {
         for reference in references {
-            switch reference {
-            case let .heap(key, generation):
-                if state.heapObjects[key]?.generation == generation, liveOwners.insert(owner).inserted {
-                    worklist.append(owner)
-                }
-            case let .managed(key, generation):
-                if state.managedObjectGenerations[key] == generation,
-                   state.managedObjectPointers.contains(key), liveOwners.insert(owner).inserted {
-                    worklist.append(owner)
-                }
-            case let .result(key, generation):
-                if state.tracedResultGenerations[key] == generation, state.objectPointers.contains(key) {
-                    parents[key, default: []].append(owner)
-                }
+            guard let key = state.liveKey(of: reference) else { continue }
+            if case .result = reference {
+                parents[key, default: []].append(owner)
+            } else if liveOwners.insert(owner).inserted {
+                worklist.append(owner)
             }
         }
     }
@@ -2234,14 +2226,10 @@ private func pruneTracedObjectReferencesLocked(state: inout GCState) {
             continue
         }
         state.tracedObjectReferences[owner] = references.filter { reference in
-            switch reference {
-            case let .heap(key, generation):
-                return state.heapObjects[key]?.generation == generation
-            case let .managed(key, generation):
-                return state.managedObjectGenerations[key] == generation && state.managedObjectPointers.contains(key)
-            case let .result(key, generation):
-                return liveOwners.contains(key) && state.tracedResultGenerations[key] == generation
-            }
+            guard let key = state.liveKey(of: reference) else { return false }
+            // Every live owner came from the objectPointers-filtered scan above.
+            if case .result = reference { return liveOwners.contains(key) }
+            return true
         }
     }
 }
@@ -2322,20 +2310,7 @@ func collectRootPointersLocked(state: GCState, threadLocalValues: [UInt: [Object
 
     for roots in state.tracedResultLeaseRoots.values where roots.storage != nil {
         for reference in roots.references {
-            let key: UInt
-            switch reference {
-            case let .heap(address, generation):
-                guard state.heapObjects[address]?.generation == generation else { continue }
-                key = address
-            case let .managed(address, generation):
-                guard state.managedObjectGenerations[address] == generation,
-                      state.managedObjectPointers.contains(address) else { continue }
-                key = address
-            case let .result(address, generation):
-                guard state.tracedResultGenerations[address] == generation,
-                      state.objectPointers.contains(address) else { continue }
-                key = address
-            }
+            guard let key = state.liveKey(of: reference) else { continue }
             if let pointer = UnsafeMutableRawPointer(bitPattern: key) {
                 worklist.append(pointer)
                 counts.stableReferences += 1

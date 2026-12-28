@@ -1057,6 +1057,43 @@ struct RuntimeGCTests {
         #expect(kk_object_release(channel) == 1)
     }
 
+    @Test func tracedReferenceLivenessRequiresMatchingGenerationAndOwnership() {
+        withDummyTypeInfo { typeInfo in
+            let heap = kk_alloc(16, typeInfo)
+            let managed = kk_object_new(0, 0x36_26_10)
+            let result = runtimeResultSuccess(Int(bitPattern: heap))
+            let heapKey = UInt(bitPattern: heap)
+            let managedKey = UInt(bitPattern: managed)
+            let resultKey = UInt(bitPattern: result)
+            defer {
+                _ = kk_object_release(result)
+                kk_gc_collect()
+                kk_gc_collect()
+            }
+            runtimeStorage.withGCLock { state in
+                guard let heapGeneration = state.heapObjects[heapKey]?.generation,
+                      let managedGeneration = state.managedObjectGenerations[managedKey],
+                      let resultGeneration = state.tracedResultGenerations[resultKey]
+                else {
+                    Issue.record("Missing registered traced-reference test generations")
+                    return
+                }
+                #expect(state.liveKey(of: .heap(key: heapKey, generation: heapGeneration)) == heapKey)
+                #expect(state.liveKey(of: .managed(key: managedKey, generation: managedGeneration)) == managedKey)
+                #expect(state.liveKey(of: .result(key: resultKey, generation: resultGeneration)) == resultKey)
+                #expect(state.liveKey(of: .heap(key: heapKey, generation: heapGeneration ^ 1)) == nil)
+                #expect(state.liveKey(of: .managed(key: managedKey, generation: managedGeneration ^ 1)) == nil)
+                #expect(state.liveKey(of: .result(key: resultKey, generation: resultGeneration ^ 1)) == nil)
+                var stale = GCState()
+                stale.managedObjectGenerations[managedKey] = managedGeneration
+                stale.tracedResultGenerations[resultKey] = resultGeneration
+                #expect(stale.liveKey(of: .managed(key: managedKey, generation: managedGeneration)) == nil)
+                #expect(stale.liveKey(of: .result(key: resultKey, generation: resultGeneration)) == nil)
+                #expect(stale.liveKey(of: .heap(key: heapKey, generation: heapGeneration)) == nil)
+            }
+        }
+    }
+
     @Test(arguments: [true, false])
     func resultKeepsManagedPayloadOnlyWhileRooted(isSuccess: Bool) {
         withDummyTypeInfo { typeInfo in
