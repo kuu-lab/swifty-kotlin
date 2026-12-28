@@ -9,6 +9,9 @@ import Glibc
 protocol CompilerPlugin: Sendable {
     var id: String { get }
 
+    /// Declarative JVM classpath capability probes; existing plugins opt out by default.
+    var jvmClasspathCapabilities: [JVMClasspathCapability] { get }
+
     /// Sema-phase transform, run after declaration annotations have been
     /// canonicalized to FQ names and before validation passes consume
     /// symbol flags (modality, overrides, inheritance checks).
@@ -26,6 +29,7 @@ protocol CompilerPlugin: Sendable {
 }
 
 extension CompilerPlugin {
+    var jvmClasspathCapabilities: [JVMClasspathCapability] { [] }
     func applySemaTransform(_ context: CompilerPluginSemaContext) {}
     func applyPostInheritanceSemaTransform(_ context: CompilerPluginSemaContext) {}
     var loweringPasses: [any LoweringPass] { [] }
