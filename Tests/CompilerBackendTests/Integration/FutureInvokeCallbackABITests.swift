@@ -10,12 +10,17 @@ struct FutureInvokeCallbackABITests {
     func callbacksUseRuntimeABI() throws {
         let source = """
         fun forwarded(code: (Int) -> Int, value: Int): Int = invokeFuture(code, value)
+        fun topLevelText(): String = "global"
+        val globalText: () -> String = ::topLevelText
 
         fun main() {
+            printResult(globalText())
             printResult(if (invokeFuture({ value: Int -> value + 1 }, 41) == 42) "direct" else "wrong")
             val offset = 7
             val code: (Int) -> Int = { it + offset }
             printResult(if (forwarded(code, 35) == 42) "captured" else "wrong")
+            val anonymous: (Int) -> Int = fun(value: Int): Int { return value + 1 }
+            printResult(if (forwarded(anonymous, 41) == 42) "anonymous" else "wrong")
             try {
                 forwarded({ throw Throwable("callback") }, 1)
                 printResult("missed")
@@ -57,7 +62,7 @@ struct FutureInvokeCallbackABITests {
             try LinkPhase().run(ctx)
             let result = try CommandRunner.run(executable: output, arguments: [])
             #expect(result.exitCode == 0, "\(result.stderr)")
-            #expect(result.stdout == "direct\ncaptured\ncallback\n")
+            #expect(result.stdout == "global\ndirect\ncaptured\nanonymous\ncallback\n")
         }
     }
 
