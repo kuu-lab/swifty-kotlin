@@ -1808,6 +1808,43 @@ private fun case_list_flat_map_non_list_transforms() {
     println(values.flatMap { sequenceOf(it) })
     val f: (Int) -> Iterable<Int> = { 1..it }
     println(values.flatMap(f))
+    for (indexed in listOf(false, true)) {
+        for (failure in 0..2) {
+            for (mode in 0..6) {
+                val probe = ForwardFoldDispatchProbe(2, failure)
+                val source: List<Int> = probe
+                val dest = BulkAddSet(mode == 6)
+                dest.backing.add(7)
+                fun transform(value: Int): Iterable<Int> {
+                    probe.calls += "T$value;"
+                    if (value == 1) return emptyList()
+                    return when (mode) {
+                        0 -> listOf(2, 2, 3)
+                        1 -> BulkAddIterable(listOf(2, 3))
+                        2 -> listOf(2, 99)
+                        3 -> BulkAddIterable(listOf(2, 99))
+                        4 -> BulkAddIterable(listOf(2, 3), "next")
+                        5 -> dest
+                        else -> error("unreachable after frozen empty collection")
+                    }
+                }
+                val plain: (Int) -> Iterable<Int> = { transform(it) }
+                val withIndex: (Int, Int) -> Iterable<Int> = { index, value ->
+                    probe.calls += "X$index;"
+                    transform(value)
+                }
+                try {
+                    val returned = if (indexed) source.flatMapIndexedTo(dest, withIndex)
+                        else source.flatMapTo(dest, plain)
+                    println(returned === dest)
+                } catch (_: UnsupportedOperationException) { println("frozen") }
+                catch (e: IllegalStateException) { println(e.message) }
+                println(dest.backing.toList())
+                println(dest.calls)
+                println(probe.calls)
+            }
+        }
+    }
 }
 
 private fun case_list_null_transform_preserves_zero() {
