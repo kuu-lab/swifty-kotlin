@@ -322,10 +322,54 @@ extension CallLowerer {
                 propertyConstantInitializers: propertyConstantInitializers,
                 instructions: &instructions
             )
-            argExprs.append(spreadFlags[index] ? argExpr : boxValueForAnySlot(
+            let boxedArg = spreadFlags[index] ? argExpr : boxValueForAnySlot(
                 argExpr, sourceType: sema.bindings.exprTypes[arg.expr] ?? sema.types.anyType, types: sema.types,
                 symbols: sema.symbols, interner: interner, arena: arena, requireNonNull: true, sema: sema, into: &instructions
-            ))
+            )
+            // Boxing can leave an ordinary object handle in the original
+            // local slot. Packing follows all evaluations, so save that handle
+            // before a later argument can reassign the local.
+            if calleeStr == "call",
+               index + 1 < args.count,
+               !sema.symbols.isRecordingOverloadReads,
+               boxedArg == argExpr,
+               args.allSatisfy({ $0.label == nil && !$0.isSpread }),
+               spreadFlags.allSatisfy({ !$0 }),
+               case let .functionType(function) = sema.types.kind(of: receiverType),
+               function.isCallableReference,
+               function.nullability == .nonNull,
+               !function.isSuspend,
+               function.contextReceivers.isEmpty,
+               let callBinding,
+               callBinding.chosenCallee == selected,
+               callBinding.parameterMapping[index] == 0,
+               callBinding.contextParameterArgumentMapping.isEmpty,
+               callBinding.contextParameterReceiverSymbols.isEmpty,
+               callBinding.boundContextParameterTypes.isEmpty,
+               callBinding.dispatchReceiverSymbol == nil,
+               sema.symbols.functionSignature(for: selected)?.valueParameterIsVararg == [true],
+               needsEvaluationOrderFreeze(arg.expr, ast: ast, sema: sema),
+               anyExpressionMayMutateState(args.dropFirst(index + 1).lazy.map(\.expr), ast: ast),
+               let localSymbol = sema.bindings.identifierSymbol(for: arg.expr),
+               driver.ctx.localValue(for: localSymbol) == argExpr,
+               let argumentType = sema.bindings.exprTypes[arg.expr],
+               driver.ctx.localDeclaredType(for: localSymbol) == argumentType,
+               arena.exprType(argExpr) == argumentType,
+               case let .classType(nominal) = sema.types.kind(of: argumentType),
+               nominal.nullability == .nonNull,
+               nominal.args.isEmpty,
+               let declaration = sema.symbols.symbol(nominal.classSymbol),
+               declaration.kind == .class,
+               !declaration.flags.contains(.valueType),
+               driver.ctx.callableValueInfo(for: argExpr) == nil,
+               arena.callableValueInfo(for: argExpr) == nil,
+               arena.platformNullAssertMessages[argExpr] == nil,
+               !driver.ctx.runtimeCoroutineScopeReceiverExprIDs.contains(argExpr)
+            {
+                argExprs.append(freezeEvaluationOrderOperand(argExpr, arena: arena, instructions: &instructions))
+            } else {
+                argExprs.append(boxedArg)
+            }
         }
 
         let list = driver.callSupportLowerer.packVarargArguments(

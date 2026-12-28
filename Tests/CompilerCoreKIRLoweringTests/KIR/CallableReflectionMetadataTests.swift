@@ -237,6 +237,14 @@ struct CallableReflectionTypeDisplayTests {
             val description = ::describe
             val genericDescription = Holder<String>::generic
         }
+
+        class SnapshotBox(val value: Int)
+        fun snapshotTarget(box: SnapshotBox, delta: Int): Int = box.value + delta
+        fun reflectiveSnapshot(flag: Boolean): Int {
+            val reflected = ::snapshotTarget
+            var box = SnapshotBox(10)
+            return reflected.call(box, if (flag) { box = SnapshotBox(20); 15 } else 15)
+        }
         """, includeStdlib: false)
         let module = try #require(ctx.kir)
         let main = try findKIRFunction(named: "main", in: module, interner: ctx.interner)
@@ -261,6 +269,44 @@ struct CallableReflectionTypeDisplayTests {
             "sample.Holder<T>",
             "T?",
         ])
+
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let callExpr = try #require(ast.arena.exprs.enumerated().compactMap { index, expression -> (ExprID, ExprID, ExprID)? in
+            guard case let .memberCall(receiver, name, _, arguments, _) = expression,
+                  ctx.interner.resolve(name) == "call", arguments.count == 2 else { return nil }
+            return (ExprID(rawValue: Int32(index)), receiver, arguments[0].expr)
+        }.first)
+        let binding = try #require(sema.bindings.callBinding(for: callExpr.0))
+        #expect(sema.symbols.symbol(binding.chosenCallee)?.fqName == ["kotlin", "reflect", "KCallable", "call"].map(ctx.interner.intern))
+        let callableType = try #require(sema.bindings.exprTypes[callExpr.1])
+        guard case let .functionType(function) = sema.types.kind(of: callableType) else {
+            Issue.record("Expected structural callable reference")
+            return
+        }
+        #expect(function.isCallableReference)
+        let boxType = try #require(sema.bindings.exprTypes[callExpr.2])
+        let body = try findKIRFunctionBody(named: "reflectiveSnapshot", in: module, interner: ctx.interner)
+        let stores = kirCalls(to: .arraySet, in: body, interner: ctx.interner).filter {
+            $0.arguments.count == 3 && $0.arguments.last.flatMap(module.arena.exprType) == boxType
+        }
+        try #require(stores.count == 1)
+        let store = try #require(stores.first)
+        let saved = store.arguments[2]
+        let snapshot = try #require(body[..<store.index].lastIndex {
+            if case let .copy(_, to) = $0 { return to == saved }
+            return false
+        })
+        guard case let .copy(storage, _) = body[snapshot] else {
+            Issue.record("Expected saved reflective argument")
+            return
+        }
+        #expect(storage != saved)
+        #expect(module.arena.exprType(storage) == boxType)
+        #expect(body[(snapshot + 1)..<store.index].contains {
+            if case let .copy(_, to) = $0 { return to == storage }
+            return false
+        })
     }
 
     @Test
