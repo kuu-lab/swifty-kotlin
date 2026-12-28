@@ -98,8 +98,13 @@ extension JVMBackendTests {
                 public abstract class StringList implements java.util.List<String> {
                 }
                 """.write(to: fixture, atomically: true, encoding: .utf8)
+            try """
+                package fixture;
+                public class BoundedList<T extends Comparable<T>> extends java.util.ArrayList<String> {
+                }
+                """.write(to: root.appendingPathComponent("BoundedList.java"), atomically: true, encoding: .utf8)
             let classes = root.appendingPathComponent("classes")
-            let javac = try jvmTool("javac", ["-d", classes.path, "StringList.java"], root: root)
+            let javac = try jvmTool("javac", ["-d", classes.path, "StringList.java", "BoundedList.java"], root: root)
             try #require(javac.exitCode == 0, "\(javac.stderr)")
             let artifact = root.appendingPathComponent("stringlist.jar")
             let packaged = try jvmTool("jar", ["cf", artifact.path, "-C", classes.path, "."], root: root)
@@ -109,11 +114,17 @@ extension JVMBackendTests {
             // into the classpath index, so java/util/List is visible.
             let consumer = """
                 import fixture.StringList
+                import fixture.BoundedList
                 import java.util.Objects
 
                 fun probe(v: StringList) {
                     v.forEach { println(it.length) }
                     println(Objects.requireNonNull("x"))
+                }
+
+                fun bounded(v: BoundedList<String>) {
+                    val items: List<String> = v
+                    items.forEach { println(it.length) }
                 }
                 """
             let (_, exitCode, diagnostics) = try m22Build(

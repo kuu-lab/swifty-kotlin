@@ -1155,12 +1155,18 @@ final class JVMClasspathIndex {
         return types.filter { seen.insert($0).inserted }
     }
 
-    private func javaSignatureClassBase(_ binary: String) -> String {
-        Self.classMap.signatureBases[binary] ?? Self.dottedTypeName(binary)
-    }
-
-    private func javaSignatureClassIsMapped(_ binary: String) -> Bool {
-        Self.classMap.signatureBases[binary] != nil
+    /// Skip only a leading formal parameter list, preserving failure on an unclosed list.
+    private func indexAfterFormalTypeParameters(_ scalars: [Character]) -> Int? {
+        guard scalars.first == "<" else { return 0 }
+        var depth = 0
+        for (index, scalar) in scalars.enumerated() {
+            if scalar == "<" { depth += 1 }
+            else if scalar == ">" {
+                depth -= 1
+                if depth == 0 { return index + 1 }
+            }
+        }
+        return nil
     }
 
     private func javaSignatureType(_ scalars: [Character], _ index: inout Int) -> (source: String, referencedClasses: Set<String>)? {
@@ -1198,8 +1204,9 @@ final class JVMClasspathIndex {
         while index < scalars.count, scalars[index] != "<", scalars[index] != ";" { index += 1 }
         let binary = String(scalars[nameStart..<index])
         guard !binary.isEmpty else { return nil }
-        var referencedClasses: Set<String> = javaSignatureClassIsMapped(binary) ? [] : [binary]
-        var source = javaSignatureClassBase(binary)
+        let mapped = Self.classMap.signatureBases[binary]
+        var referencedClasses: Set<String> = mapped != nil ? [] : [binary]
+        var source = mapped ?? Self.dottedTypeName(binary)
         if index < scalars.count, scalars[index] == "<" {
             index += 1
             var arguments: [String] = []
@@ -1225,21 +1232,7 @@ final class JVMClasspathIndex {
     private func javaSignatureSupertypes(_ signature: String?) -> [(binary: String, source: String, referencedClasses: Set<String>)] {
         guard let signature, !signature.isEmpty else { return [] }
         let scalars = Array(signature)
-        var index = 0
-        if index < scalars.count, scalars[index] == "<" {
-            var depth = 0
-            while index < scalars.count {
-                if scalars[index] == "<" { depth += 1 }
-                else if scalars[index] == ">" {
-                    depth -= 1
-                    index += 1
-                    if depth == 0 { break }
-                    continue
-                }
-                index += 1
-            }
-            guard depth == 0 else { return [] }
-        }
+        guard var index = indexAfterFormalTypeParameters(scalars) else { return [] }
         var result: [(binary: String, source: String, referencedClasses: Set<String>)] = []
         while index < scalars.count {
             let referenceStart = index
@@ -1274,21 +1267,7 @@ final class JVMClasspathIndex {
     private func coveredSuperclassReference(_ name: String, child: JVMClassInfo) -> String? {
         guard let signature = child.genericSignature else { return nil }
         let scalars = Array(signature)
-        var index = 0
-        if index < scalars.count, scalars[index] == "<" {
-            var depth = 0
-            while index < scalars.count {
-                if scalars[index] == "<" { depth += 1 }
-                else if scalars[index] == ">" {
-                    depth -= 1
-                    index += 1
-                    if depth == 0 { break }
-                    continue
-                }
-                index += 1
-            }
-            guard depth == 0 else { return nil }
-        }
+        guard var index = indexAfterFormalTypeParameters(scalars) else { return nil }
         guard index < scalars.count, scalars[index] == "L",
               let parsed = signatureClassType(scalars, &index), parsed.binary == name
         else { return nil }
