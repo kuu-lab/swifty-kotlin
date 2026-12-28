@@ -239,26 +239,8 @@ public fun <T> Sequence<T>.toMutableSet(): MutableSet<T> {
     return result
 }
 
-public operator fun <T> Sequence<T>.plus(element: T): Sequence<T> {
-    val source = this
-    return object : Sequence<T> {
-        override fun iterator(): Iterator<T> = object : Iterator<T> {
-            val sourceIterator = source.iterator()
-            var emittedElement = false
-
-            override fun hasNext(): Boolean = sourceIterator.hasNext() || !emittedElement
-
-            override fun next(): T {
-                if (sourceIterator.hasNext()) return sourceIterator.next()
-                if (!emittedElement) {
-                    emittedElement = true
-                    return element
-                }
-                throw NoSuchElementException()
-            }
-        }
-    }
-}
+public operator fun <T> Sequence<T>.plus(element: T): Sequence<T> =
+    sequenceOf<Sequence<T>>(this, sequenceOf<T>(element)).flatten()
 
 public fun <T> Sequence<T>.plusElement(element: T): Sequence<T> = plus(element)
 
