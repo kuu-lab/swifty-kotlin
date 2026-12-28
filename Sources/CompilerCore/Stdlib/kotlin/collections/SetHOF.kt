@@ -132,15 +132,11 @@ public fun <T> Set<T>.lastOrNull(): T? {
 }
 
 public fun <T> Set<T>.singleOrNull(): T? {
-    var result: T? = null
-    var count = 0
-    for (element in this) {
-        result = element
-        count += 1
-        if (count > 1) return null
-    }
-    if (count == 1) return result
-    return null
+    val iterator = iterator()
+    if (!iterator.hasNext()) return null
+    val single = iterator.next()
+    if (iterator.hasNext()) return null
+    return single
 }
 
 public fun <@kotlin.internal.OnlyInputTypes T> Set<T>.containsAll(elements: Collection<out T>): Boolean {

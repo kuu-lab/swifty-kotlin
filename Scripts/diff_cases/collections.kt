@@ -7750,6 +7750,54 @@ private fun case_set_hof_single_or_null() {
 
 private fun case_set_hof_single_or_null_multiple() {
     println(setOf(1, 2).singleOrNull())
+
+    for (shape in 0..4) {
+        for (failure in listOf("", "I", "H1", "N1", "H2", "N2")) {
+            val marker = Any()
+            val backing: Set<Any?> = when (shape) {
+                0 -> emptySet()
+                1 -> setOf(null)
+                2 -> setOf(marker)
+                3 -> linkedSetOf(marker, null)
+                else -> linkedSetOf(null, marker)
+            }
+            val trace = mutableListOf<String>()
+            var acquired = false
+            fun event(label: String) {
+                trace.add(label)
+                if (label == failure) error(label)
+            }
+            val input: Set<Any?> = object : Set<Any?> by backing {
+                override fun iterator(): Iterator<Any?> {
+                    if (acquired) error("second iterator")
+                    acquired = true
+                    event("I")
+                    val iterator = backing.iterator()
+                    var probes = 0
+                    var pulls = 0
+                    return object : Iterator<Any?> {
+                        override fun hasNext(): Boolean {
+                            probes++
+                            event("H$probes")
+                            return iterator.hasNext()
+                        }
+                        override fun next(): Any? {
+                            pulls++
+                            event("N$pulls")
+                            return iterator.next()
+                        }
+                    }
+                }
+            }
+            try {
+                val result = input.singleOrNull()
+                println(if (result === marker) "same" else if (result == null) "null" else "other")
+            } catch (e: IllegalStateException) {
+                println(e.message)
+            }
+            println("set-single-cursor:$shape:$failure:$trace")
+        }
+    }
 }
 
 private fun case_set_hof_empty_edge_cases() {
