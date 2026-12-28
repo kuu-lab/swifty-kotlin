@@ -294,42 +294,6 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 }
             }
 
-        case knownNames.mapTo, knownNames.mapIndexedTo, knownNames.mapNotNullTo, knownNames.flatMapTo, knownNames.flatMapIndexedTo:
-            guard args.count == 2 else {
-                ctx.sema.diagnostics.error(
-                    "KSWIFTK-SEMA-0024",
-                    "\(calleeStr)() expects 2 arguments (destination and a lambda), but \(args.count) were supplied.",
-                    range: ast.arena.exprRange(id)
-                )
-                return driver.helpers.bindAndReturnErrorType(id, sema: sema)
-            }
-            let destinationType = sema.bindings.exprTypes[args[0].expr] ?? sema.types.anyType
-            let isIndexed = calleeName == knownNames.mapIndexedTo || calleeName == knownNames.flatMapIndexedTo
-            let isMapNotNullTo = calleeName == knownNames.mapNotNullTo
-            let lambdaExpectedType = sema.types.make(.functionType(FunctionType(
-                params: isIndexed ? [sema.types.intType, collectionElementType] : [collectionElementType],
-                returnType: isMapNotNullTo ? sema.types.nullableAnyType : sema.types.anyType
-            )))
-            if let lambdaExpr = ast.arena.expr(args[1].expr), lambdaExpr.isLambdaOrCallableRef {
-                sema.bindings.markCollectionHOFLambdaExpr(args[1].expr)
-            }
-            _ = driver.inferExpr(args[1].expr, ctx: ctx, locals: &locals, expectedType: lambdaExpectedType)
-            let rawReturnType = inferredLambdaReturnType(argExpr: args[1].expr, ast: ast, sema: sema)
-            let resultElementType: TypeID
-            if calleeName == knownNames.flatMapTo || calleeName == knownNames.flatMapIndexedTo {
-                resultElementType = extractListElementType(rawReturnType, sema: sema, interner: interner)
-            } else if isMapNotNullTo {
-                resultElementType = sema.types.makeNonNullable(rawReturnType)
-            } else {
-                resultElementType = rawReturnType
-            }
-            resultType = destinationType
-            if bindBundledListSourceFunction(typeArguments: [collectionElementType, resultElementType, destinationType]) {
-                if let lambdaExpr = ast.arena.expr(args[1].expr), lambdaExpr.isLambdaOrCallableRef {
-                    sema.bindings.unmarkCollectionHOFLambdaExpr(args[1].expr)
-                }
-            }
-
         // The original single-switch `default:` assigned `anyType`. Because the
         // switch is split across three methods, a callee handled by an earlier
         // segment must not fall into this default and clobber `resultType`.
