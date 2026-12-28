@@ -361,7 +361,8 @@ extension MetadataEncoder {
             if record.modality == .abstract { flags |= 2 << 16 }
             let setterVisibility = property ? record.propertySetterVisibility : nil
             let bodyRange = CompactMetadataIndex.appendBodyLine(line, to: &body)
-            let ids = strings.indices[stringIndexOffset ..< stringIndexOffset + 12].map(UInt64.init)
+            let ids = strings.indices[stringIndexOffset ..< stringIndexOffset + 12]
+            let base = ids.startIndex
             stringIndexOffset += 12
             requests.append(CompactMetadataRecordEncodeInput(
                 offset: UInt64(bodyRange.offset), length: UInt64(bodyRange.length),
@@ -369,10 +370,11 @@ extension MetadataEncoder {
                 kind: UInt32(CompactMetadataIndex.kinds.firstIndex(of: record.kind)!),
                 visibility: UInt32(CompactMetadataIndex.visibilities.firstIndex(of: record.visibility)!),
                 setterVisibility: setterVisibility.map { UInt64(CompactMetadataIndex.visibilities.firstIndex(of: $0)!) } ?? .max,
-                fqName: UInt32(ids[0]), mangledName: UInt32(ids[1]),
-                receiverOwner: ids[2], defaultStub: ids[3], externalName: ids[4],
-                receiverType: ids[5], getter: ids[6], typeParameters: ids[7],
-                companion: ids[8], objectInit: ids[9], companionInit: ids[10], enumInit: ids[11]
+                fqName: ids[base], mangledName: ids[base + 1],
+                receiverOwner: UInt64(ids[base + 2]), defaultStub: UInt64(ids[base + 3]), externalName: UInt64(ids[base + 4]),
+                receiverType: UInt64(ids[base + 5]), getter: UInt64(ids[base + 6]), typeParameters: UInt64(ids[base + 7]),
+                companion: UInt64(ids[base + 8]), objectInit: UInt64(ids[base + 9]),
+                companionInit: UInt64(ids[base + 10]), enumInit: UInt64(ids[base + 11])
             ))
             if requests.count == CompactMetadataIndex.recordBatchSize {
                 CompactMetadataIndex.appendRecords(requests, to: &table)
