@@ -38,19 +38,10 @@ extension CallTypeChecker {
            !(request.ast.arena.isExplicitCall(request.id)
                && request.sema.symbols.symbol(staticMember.symbol)?.kind == .object)
         {
-            if let memberSymbol = request.sema.symbols.symbol(staticMember.symbol),
-               !request.ctx.visibilityChecker.isAccessible(
-                   memberSymbol,
-                   fromFile: request.ctx.currentFileID,
-                   enclosingClass: request.ctx.enclosingClassSymbol
-               )
-            {
-                driver.helpers.emitVisibilityError(for: memberSymbol, name: request.interner.resolve(request.calleeName), range: request.range, diagnostics: request.ctx.sema.diagnostics)
-                return driver.helpers.bindAndReturnErrorType(request.id, sema: request.sema)
-            }
-            request.sema.bindings.bindIdentifier(request.id, symbol: staticMember.symbol)
-            request.sema.bindings.bindExprType(request.id, type: staticMember.type)
-            return staticMember.type
+            return bindResolvedClassNameStaticMemberValue(
+                request, symbol: staticMember.symbol, type: staticMember.type,
+                diagnosticName: request.interner.resolve(request.calleeName)
+            )
         }
 
         if isClassNameReceiver,
@@ -842,6 +833,32 @@ extension CallTypeChecker {
         }
 
         return nil
+    }
+
+    func bindResolvedClassNameStaticMemberValue(
+        _ request: MemberCallInferenceRequest,
+        symbol: SymbolID,
+        type: TypeID,
+        diagnosticName: @autoclosure () -> String
+    ) -> TypeID {
+        if let memberSymbol = request.sema.symbols.symbol(symbol),
+           !request.ctx.visibilityChecker.isAccessible(
+               memberSymbol,
+               fromFile: request.ctx.currentFileID,
+               enclosingClass: request.ctx.enclosingClassSymbol
+           )
+        {
+            driver.helpers.emitVisibilityError(
+                for: memberSymbol,
+                name: diagnosticName(),
+                range: request.range,
+                diagnostics: request.ctx.sema.diagnostics
+            )
+            return driver.helpers.bindAndReturnErrorType(request.id, sema: request.sema)
+        }
+        request.sema.bindings.bindIdentifier(request.id, symbol: symbol)
+        request.sema.bindings.bindExprType(request.id, type: type)
+        return type
     }
 }
 // swiftlint:enable cyclomatic_complexity file_length function_body_length
