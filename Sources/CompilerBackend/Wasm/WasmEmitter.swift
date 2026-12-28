@@ -730,6 +730,25 @@ final class WasmModuleContext {
                         else { return false }
                         return true
                     }
+                    func isIterableFloat(_ sig: FunctionSignature?) -> Bool {
+                        guard let receiver = sig?.receiverType, let types,
+                              case let .classType(ct) = types.kind(of: receiver),
+                              ct.nullability == .nonNull,
+                              let receiverSymbol = symbols?.symbol(ct.classSymbol),
+                              receiverSymbol.fqName.map({ interner.resolve($0) }) == ["kotlin", "collections", "Iterable"],
+                              let arg = ct.args.first
+                        else { return false }
+                        let argType: TypeID
+                        switch arg {
+                        case let .invariant(id), let .out(id), let .in(id):
+                            argType = id
+                        case .star:
+                            return false
+                        }
+                        guard case .primitive(.float, .nonNull) = types.kind(of: argType)
+                        else { return false }
+                        return true
+                    }
                     func receiverIsPrimArray(
                         _ sig: FunctionSignature?, names: Set<String>
                     ) -> Bool {
@@ -781,6 +800,9 @@ final class WasmModuleContext {
                         "Array": "__kk_array_toList",
                     ]
                     let sig = symbols?.functionSignature(for: symbol)
+                    if member == "sum", argumentCount == 1, isIterableFloat(sig) {
+                        return "__kk_wasm_iterable_sum_float"
+                    }
                     let hasListBoxReceiver: Bool
                     if components.count > 3 {
                         hasListBoxReceiver = true  // Owner checked above.
