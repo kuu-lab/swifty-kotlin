@@ -5,6 +5,28 @@ import ParserProofs.KlibBinary
 import Batteries.Tactic.OpenPrivate
 import ParserProofs.KlibIr
 import ParserProofs.Runtime.KlibIrPlanToRuntime
+import ParserProofs.Runtime.KlibLinkageAndManifestRuntime
+
+namespace ParserProofs.Tests.KlibCompatibility
+
+#guard ParserProofs.KlibCompatibility.versionLE ⟨2^130, 0, 9⟩ ⟨2^130, 0, 9⟩
+#guard !(ParserProofs.KlibCompatibility.versionLE ⟨2^130, 0, 10⟩ ⟨2^130, 0, 9⟩)
+#guard ParserProofs.KlibCompatibility.versionLE ⟨1, 2^130, 2^130⟩ ⟨2, 0, 0⟩
+#guard ParserProofs.KlibCompatibility.versionLE ⟨2, 1, 2^130⟩ ⟨2, 2, 0⟩
+#guard !(ParserProofs.KlibCompatibility.versionLE ⟨2, 2, 0⟩ ⟨2, 1, 2^130⟩)
+
+private def compatibilityWire (words : Array UInt64) : UInt64 × UInt64 :=
+  let result := ParserProofs.Runtime.KlibCompatibility.run ⟨words⟩
+  (result.status, result.reason)
+
+#guard compatibilityWire #[1, 5, 50, 46, 51, 46, 48, 0, 0] == (0, 0)
+#guard compatibilityWire #[1, 5, 50, 46, 52, 46, 48, 0, 0] == (0, 0)
+#guard compatibilityWire #[1, 5, 50, 46, 50, 46, 57, 0, 0] == (1, 3)
+#guard compatibilityWire #[1, 5, 50, 46, 52, 46, 49, 0, 0] == (1, 3)
+#guard compatibilityWire #[1, 5, 50, 46, 52, 46, 48, 1, 1, 51] == (1, 4)
+#guard compatibilityWire #[1, 5, 50, 46, 52, 46, 49, 1, 1, 51] == (1, 3)
+
+end ParserProofs.Tests.KlibCompatibility
 
 /- Original module: KlibChunkInt32. -/
 
