@@ -5531,6 +5531,11 @@ private fun escapeSequenceIndexedDestination(kind: Int, destination: MutableList
     return -1
 }
 
+private fun escapeIterableFilterNotDestination(values: Iterable<Int>, destination: MutableList<Int>): Int {
+    values.filterNotTo(destination) { if (it > 0) return it; false }
+    return -1
+}
+
 private fun caseIterableFilterDestinations() {
     val values: Iterable<Int?> = listOf(3, null, 2, 3)
     val destination = mutableListOf<Any?>(0)
@@ -5541,6 +5546,32 @@ private fun caseIterableFilterDestinations() {
     trace = ""
     val inverse = values.filterNotTo(unique) { trace += "$it;"; it == null }
     println("inverse=$unique:${inverse === unique}:$trace")
+    val inverseEscape = mutableListOf<Int>()
+    val inverseResult = escapeIterableFilterNotDestination(listOf(-1, 2, 4), inverseEscape)
+    println("inverseEscape=$inverseResult:$inverseEscape")
+    for (fail in listOf("", "predicate", "add")) {
+        val events = mutableListOf<String>()
+        val backing = arrayOf<String?>(null, "skip", "old", "tail")
+        val input = iterableNaturalSortedTrace(backing, events)
+        val stored = mutableListOf<Any?>("seed")
+        val output: MutableList<Any?> = object : MutableList<Any?> by stored {
+            override fun add(element: Any?): Boolean {
+                events.add("add:$element")
+                if (fail == "add" && element == "changed") error(fail)
+                return stored.add(element)
+            }
+        }
+        try {
+            val answer = input.filterNotTo(output) { item ->
+                events.add("predicate:$item")
+                if (item == null) backing[2] = "changed"
+                if (fail == "predicate" && item == "changed") error(fail)
+                item == "skip"
+            }
+            println(answer === output)
+        } catch (e: IllegalStateException) { println(e.message) }
+        println("$stored:$events")
+    }
     val indexed = mutableListOf<Any?>()
     trace = ""
     val result = values.filterIndexedTo(indexed) { i, value -> trace += "$i:$value;"; i % 2 == 0 }
