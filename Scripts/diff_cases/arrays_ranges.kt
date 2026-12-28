@@ -1127,6 +1127,43 @@ private fun caseArrayIterableExtensions() {
     val zipEmpty = MutatingArrayIterable(arrayOf(1))
     println(emptyArray<Int>().zip(zipEmpty))
     println(zipEmpty.pulls)
+
+    val nullableZipLeft: Array<Long?> = arrayOf(Long.MIN_VALUE, null, 7L)
+    val nullableZipRight: Array<String?> = arrayOf(null, "right")
+    val nullableArrayPairs: List<Pair<Long?, String?>> = nullableZipLeft.zip(nullableZipRight)
+    val nullableIterablePairs: List<Pair<Long?, String?>> = nullableZipLeft.zip(nullableZipRight.asIterable())
+    nullableZipLeft[0] = 0L
+    nullableZipRight[0] = "changed"
+    println(nullableArrayPairs)
+    println(nullableIterablePairs)
+    for (count in listOf(0, 1, 2, 3)) {
+        for (fail in listOf("", "iterator", "has:0", "next:0", "next:1", "has:2")) {
+            val source: Array<Long?> = Array<Long?>(count) { if (it == 0) Long.MIN_VALUE else null }
+            val log = StringBuilder()
+            var acquired = false
+            val other: Iterable<String> = object : Iterable<String> {
+                override fun iterator(): Iterator<String> {
+                    if (acquired) throw IllegalStateException("second iterator")
+                    acquired = true
+                    val iterator = UnsignedZipTracingIterable(log, fail).iterator()
+                    return object : Iterator<String> {
+                        override fun hasNext(): Boolean = iterator.hasNext()
+                        override fun next(): String {
+                            val result = iterator.next()
+                            if (source.isNotEmpty()) source[0] = 17L
+                            return result
+                        }
+                    }
+                }
+            }
+            try {
+                val pairs: List<Pair<Long?, String>> = source.zip(other)
+                println("object-array-zip:$count:$fail:$pairs:$log")
+            } catch (e: IllegalStateException) {
+                println("object-array-zip:$count:$fail:${e.message}:$log")
+            }
+        }
+    }
     val a = arrayOf(1, 2, 3, 2)
     println(a.take(2))
     println(a.takeLast(2))
