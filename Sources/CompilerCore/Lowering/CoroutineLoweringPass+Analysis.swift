@@ -308,6 +308,7 @@ extension CoroutineLoweringPass {
         var successorsByInstruction = Array(repeating: [Int](), count: instructions.count)
         var useByInstruction = Array(repeating: Set<KIRExprID>(), count: instructions.count)
         var defByInstruction = Array(repeating: Set<KIRExprID>(), count: instructions.count)
+        var expressionIDSet: Set<KIRExprID> = []
 
         for (index, instruction) in instructions.enumerated() {
             let successors = instructionSuccessors(
@@ -342,11 +343,13 @@ extension CoroutineLoweringPass {
                 break
             }
             useByInstruction[index] = uses
-            defByInstruction[index] = definedExprIDs(in: instruction)
+            let defs = definedExprIDs(in: instruction)
+            defByInstruction[index] = defs
+            expressionIDSet.formUnion(uses)
+            expressionIDSet.formUnion(defs)
         }
 
-        let expressionIDs = Set(useByInstruction.flatMap { $0 } + defByInstruction.flatMap { $0 })
-            .sorted { $0.rawValue < $1.rawValue }
+        let expressionIDs = expressionIDSet.sorted { $0.rawValue < $1.rawValue }
         var denseIndexByExprID: [KIRExprID: UInt] = [:]
         for (index, expressionID) in expressionIDs.enumerated() {
             denseIndexByExprID[expressionID] = UInt(index)
