@@ -3326,6 +3326,74 @@ private fun caseCodegenCollectionRunningFoldUsesListRuntime() {
     }
 }
 
+private fun caseIterableBulkFilteringMaterialization() {
+    for (retain in listOf(false, true)) {
+        for (mode in listOf("empty", "singleton", "singleton-collection", "duplicates", "alias", "source-throws", "member-throws")) {
+            val trace = mutableListOf<String>()
+            val backing = mutableListOf<String?>("a", null, "b")
+            val sourceValues = when (mode) {
+                "empty" -> mutableListOf<String?>()
+                "singleton", "singleton-collection" -> mutableListOf<String?>(null)
+                "alias" -> backing
+                else -> mutableListOf<String?>("a", "a", null)
+            }
+            var used = false
+            val source: Iterable<String?> = if (mode == "singleton-collection") sourceValues else Iterable {
+                if (used) error("second iterator")
+                used = true
+                trace.add("iterator")
+                val cursor = sourceValues.iterator()
+                object : Iterator<String?> {
+                    var reads = 0
+                    override fun hasNext(): Boolean {
+                        trace.add("hasNext")
+                        return cursor.hasNext()
+                    }
+                    override fun next(): String? {
+                        trace.add("next")
+                        if (mode == "source-throws" && reads++ == 1) error("source failed")
+                        return cursor.next()
+                    }
+                }
+            }
+            fun inspect(values: Collection<String?>) {
+                trace.add("member")
+                println(values === sourceValues)
+                println(values === emptyList<String?>())
+                println(values)
+                if (values.size == 1) {
+                    try {
+                        (values as MutableList<String?>).removeAt(0)
+                        println("removed")
+                    } catch (_: UnsupportedOperationException) {
+                        println("read-only")
+                    } catch (_: ClassCastException) {
+                        println("not mutable")
+                    }
+                }
+                if (mode == "member-throws") error("member failed")
+            }
+            val destination: MutableCollection<String?> = object : MutableCollection<String?> by backing {
+                override fun removeAll(elements: Collection<String?>): Boolean {
+                    inspect(elements)
+                    return backing.removeAll(elements)
+                }
+                override fun retainAll(elements: Collection<String?>): Boolean {
+                    inspect(elements)
+                    return backing.retainAll(elements)
+                }
+            }
+            try {
+                println(if (retain) destination.retainAll(source) else destination.removeAll(source))
+            } catch (failure: IllegalStateException) {
+                println(failure.message)
+            }
+            println(backing)
+            println(trace)
+        }
+    }
+}
+
 private fun caseCodegenCollectionRemoveAllMutatesListsAndSets() {
     val numbers = mutableListOf(1, 2, 3, 4)
     println(numbers.removeAll(listOf(2, 4)))
@@ -7821,6 +7889,8 @@ fun main() {
     caseCodegenCollectionRunningFoldUsesListRuntime()
     println("[codegen_collection_remove_all_mutates_lists_and_sets]")
     caseCodegenCollectionRemoveAllMutatesListsAndSets()
+    println("[iterable_bulk_filtering_materialization]")
+    caseIterableBulkFilteringMaterialization()
     println("[list_sort_max_min]")
     case_list_sort_max_min()
     println("[list_sorted_variants]")
