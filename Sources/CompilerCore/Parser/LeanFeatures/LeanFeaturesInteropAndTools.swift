@@ -16,12 +16,9 @@ extension LeanParser {
             input.appendWord(entity.flags)
             input.appendAnnotations(entity.annotations)
         }
-        guard let result = runScan(AllOpenSelectionInput(bytes: input.bytes), capacityBoost: entities.count + 2),
-              let count = result.words.first,
-              count <= UInt64(entities.count),
-              result.words.count == Int(count) + 1
+        guard let result = runScan(AllOpenSelectionInput(bytes: input.bytes), capacityBoost: entities.count + 2)
         else { return nil }
-        return result.words.dropFirst().map(Int.init)
+        return PluginSelectionInput.indexes(from: result.words, entityCount: entities.count)
     }
 }
 
@@ -719,68 +716,58 @@ package func mergeMavenManagedVersionsWithLean(
     explicit: [LeanMavenManagedVersionEntry],
     boms: [[LeanMavenManagedVersionEntry]]
 ) -> [LeanMavenManagedVersionEntry]? {
-    LeanParser.mavenManagedVersions(inherited: inherited, explicit: explicit, boms: boms)
-}
-
-extension LeanParser {
-    static func mavenManagedVersions(
-        inherited: [LeanMavenManagedVersionEntry],
-        explicit: [LeanMavenManagedVersionEntry],
-        boms: [[LeanMavenManagedVersionEntry]]
-    ) -> [LeanMavenManagedVersionEntry]? {
-        var input: [UInt64] = []
-        func appendString(_ string: String) {
-            let bytes = Array(string.utf8)
-            input.append(UInt64(bytes.count))
-            input.append(contentsOf: bytes.map(UInt64.init))
-        }
-        func appendEntry(_ entry: LeanMavenManagedVersionEntry) {
-            appendString(entry.group)
-            appendString(entry.artifact)
-            appendString(entry.version)
-        }
-        func appendEntries(_ entries: [LeanMavenManagedVersionEntry]) {
-            input.append(UInt64(entries.count))
-            for entry in entries { appendEntry(entry) }
-        }
-
-        appendEntries(inherited)
-        appendEntries(explicit)
-        input.append(UInt64(boms.count))
-        for bom in boms { appendEntries(bom) }
-
-        guard let scanResult = runScan(
-            MavenManagedVersionsInput(words: input),
-            capacityBoost: input.count + 4
-        ), scanResult.valid != 0, scanResult.output.count >= 1 else { return nil }
-        let outputWords = scanResult.output
-        let writtenCount = outputWords.count
-        var offset = 0
-
-        func readCount() -> Int? {
-            guard offset < writtenCount, outputWords[offset] <= UInt64(Int.max) else { return nil }
-            let count = Int(outputWords[offset])
-            offset += 1
-            return count
-        }
-        func readString() -> String? {
-            readCountedUTF8(outputWords, at: &offset)
-        }
-        func readEntry() -> LeanMavenManagedVersionEntry? {
-            guard let group = readString(), let artifact = readString(), let version = readString() else { return nil }
-            return LeanMavenManagedVersionEntry(group: group, artifact: artifact, version: version)
-        }
-
-        guard let count = readCount(), count <= writtenCount - offset else { return nil }
-        var entries: [LeanMavenManagedVersionEntry] = []
-        entries.reserveCapacity(count)
-        for _ in 0 ..< count {
-            guard let entry = readEntry() else { return nil }
-            entries.append(entry)
-        }
-        guard offset == writtenCount else { return nil }
-        return entries
+    var input: [UInt64] = []
+    func appendString(_ string: String) {
+        let bytes = Array(string.utf8)
+        input.append(UInt64(bytes.count))
+        input.append(contentsOf: bytes.map(UInt64.init))
     }
+    func appendEntry(_ entry: LeanMavenManagedVersionEntry) {
+        appendString(entry.group)
+        appendString(entry.artifact)
+        appendString(entry.version)
+    }
+    func appendEntries(_ entries: [LeanMavenManagedVersionEntry]) {
+        input.append(UInt64(entries.count))
+        for entry in entries { appendEntry(entry) }
+    }
+
+    appendEntries(inherited)
+    appendEntries(explicit)
+    input.append(UInt64(boms.count))
+    for bom in boms { appendEntries(bom) }
+
+    guard let scanResult = LeanParser.runScan(
+        MavenManagedVersionsInput(words: input),
+        capacityBoost: input.count + 4
+    ), scanResult.valid != 0, scanResult.output.count >= 1 else { return nil }
+    let outputWords = scanResult.output
+    let writtenCount = outputWords.count
+    var offset = 0
+
+    func readCount() -> Int? {
+        guard offset < writtenCount, outputWords[offset] <= UInt64(Int.max) else { return nil }
+        let count = Int(outputWords[offset])
+        offset += 1
+        return count
+    }
+    func readString() -> String? {
+        LeanParser.readCountedUTF8(outputWords, at: &offset)
+    }
+    func readEntry() -> LeanMavenManagedVersionEntry? {
+        guard let group = readString(), let artifact = readString(), let version = readString() else { return nil }
+        return LeanMavenManagedVersionEntry(group: group, artifact: artifact, version: version)
+    }
+
+    guard let count = readCount(), count <= writtenCount - offset else { return nil }
+    var entries: [LeanMavenManagedVersionEntry] = []
+    entries.reserveCapacity(count)
+    for _ in 0 ..< count {
+        guard let entry = readEntry() else { return nil }
+        entries.append(entry)
+    }
+    guard offset == writtenCount else { return nil }
+    return entries
 }
 
 extension LeanParser {
@@ -888,8 +875,7 @@ extension LeanParser {
         ), scanResult.valid != 0 else {
             preconditionFailure("Lean Maven version comparison is unavailable")
         }
-        let result = scanResult.comparison
-        switch result {
+        switch scanResult.comparison {
         case 0: return .orderedAscending
         case 1: return .orderedSame
         case 2: return .orderedDescending
@@ -1557,7 +1543,6 @@ package func androidResourceOverlayPlanWithLean(
         AndroidResourceOverlayInput(words: words, hasAppResources: hasAppResources)
     ))
     precondition(result.valid, "Invalid Lean Android resource overlay input")
-    precondition(result.appResourceInput <= AndroidResourceInputSelection.overlay.rawValue)
     let inputCount = Int(result.inputCount)
     let extraPackageCount = Int(result.extraPackageCount)
     precondition(
@@ -1568,7 +1553,7 @@ package func androidResourceOverlayPlanWithLean(
     return AndroidResourceOverlayPlan(
         resourceInputOrder: Array(selections.prefix(inputCount)),
         extraPackageIndices: Array(selections.dropFirst(inputCount)),
-        appResourceInput: AndroidResourceInputSelection(rawValue: result.appResourceInput) ?? .none,
+        appResourceInput: requireLeanResult(AndroidResourceInputSelection(rawValue: result.appResourceInput)),
         generatesR: result.generatesR
     )
 }
