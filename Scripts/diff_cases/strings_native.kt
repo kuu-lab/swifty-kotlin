@@ -5187,12 +5187,65 @@ fun firstAny(value: CharSequence, strings: Collection<String>, start: Int, ignor
     return value.indexOfAny(strings, start, ignore)
 }
 
+private class ContainsObservedText(
+    private val label: String,
+    private val text: String,
+    private val trace: StringBuilder,
+    private val mode: Int = 0
+) : CharSequence {
+    private var reads = 0
+    override val length: Int get() {
+        reads++
+        trace.append("$label.length$reads;")
+        if (mode == 1 && reads == 2) return 0
+        if (mode == 2 && reads == 2) error("length-stop")
+        return text.length
+    }
+    override fun get(index: Int): Char {
+        trace.append("$label.get$index;")
+        if (mode == 3) error("get-stop")
+        return text[index]
+    }
+    override fun subSequence(startIndex: Int, endIndex: Int): CharSequence =
+        text.subSequence(startIndex, endIndex)
+    override fun toString(): String = error("render-stop")
+}
+
 private fun caseEdgeKotlinTextIndexOfAnyStringsEdgeCases() {
     println(firstAny("Kotlin", listOf("lin", "zz"), 0, false))
     println(firstAny("Kotlin", listOf("ko"), 0, true))
     println("abc".indexOfAny(listOf("x", "bc"), 0, false))
     println("abc".indexOfAny(listOf(""), 2, false))
     println("abc".indexOfAny(listOf("a"), 5, false))
+
+    val trace = StringBuilder()
+    val source: CharSequence = ContainsObservedText("T", "aBc", trace)
+    val needle: CharSequence = ContainsObservedText("N", "bc", trace)
+    println(source.contains(needle, ignoreCase = true))
+    println(trace.toString())
+    trace.clear()
+    val empty: CharSequence = ContainsObservedText("E", "", trace)
+    println(empty in source)
+    println(trace.toString())
+    trace.clear()
+    val longNeedle: CharSequence = ContainsObservedText("N", "abcd", trace)
+    println(source.contains(longNeedle))
+    println(trace.toString())
+    trace.clear()
+    val drift: CharSequence = ContainsObservedText("T", "abc", trace, 1)
+    val last: CharSequence = ContainsObservedText("N", "c", trace)
+    println(drift.contains(last))
+    println(trace.toString())
+    trace.clear()
+    val failingLength: CharSequence = ContainsObservedText("T", "abc", trace, 2)
+    try { println(failingLength.contains(last)) }
+    catch (e: IllegalStateException) { println(e.message) }
+    println(trace.toString())
+    trace.clear()
+    val failingNeedle: CharSequence = ContainsObservedText("N", "a", trace, 3)
+    try { println(source.contains(failingNeedle)) }
+    catch (e: IllegalStateException) { println(e.message) }
+    println(trace.toString())
 }
 
 fun lastAny(value: CharSequence, chars: CharArray, start: Int, ignore: Boolean): Int {

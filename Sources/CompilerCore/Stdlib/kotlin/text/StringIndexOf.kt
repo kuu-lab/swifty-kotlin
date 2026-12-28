@@ -142,6 +142,18 @@ private fun charSequenceContains(
     // String's flat representation does not expose reliable Kotlin character
     // indices for non-ASCII input. Keep String on the normalized list path,
     // while custom CharSequence implementations are read through length/get.
+    if (self !is String && other !is String) {
+        val endIndex = self.length
+        val currentLength = self.length
+        val lastCandidate = if (endIndex < currentLength) endIndex else currentLength
+        var pos = 0
+        while (pos <= lastCandidate) {
+            if (other.regionMatches(0, self, pos, other.length, ignoreCase)) return true
+            if (pos == lastCandidate) break
+            pos++
+        }
+        return false
+    }
     val selfChars = if (self is String) self.toString().toList() else null
     val otherChars = if (other is String) other.toString().toList() else null
     val selfLength = selfChars?.size ?: self.length
@@ -151,14 +163,6 @@ private fun charSequenceContains(
 
     var start = 0
     val lastStart = selfLength - otherLength
-    if (selfChars == null && otherChars == null) {
-        while (start <= lastStart) {
-            if (self.regionMatches(start, other, 0, otherLength, ignoreCase)) return true
-            start++
-        }
-        return false
-    }
-
     start = 0
     while (start <= lastStart) {
         var offset = 0
