@@ -5186,6 +5186,24 @@ private fun caseIterableFlatDestinations() {
     val escape = mutableListOf<Int>()
     val escaped = escapeIterableFlatDestination(listOf(-1, 2, 4), escape)
     println("escape=$escaped:$escape")
+    for (fail in listOf(false, true)) {
+        val bulk = ObjectArrayFlatMapDestination()
+        val items: Iterable<String> = listOf("empty", "bulk", "iter")
+        val traced: (String) -> Iterable<Any?> = { name ->
+            bulk.trace.add("outer:$name")
+            when (name) {
+                "empty" -> emptyList()
+                "bulk" -> listOf("x", null)
+                else -> objectArrayFlatMapToIterator(name, bulk.trace, fail)
+            }
+        }
+        try {
+            println("iterable-bulk:${items.flatMapTo(bulk, traced) === bulk}")
+        } catch (e: IllegalStateException) {
+            println("iterable-bulk:${e.message}")
+        }
+        println("$bulk:${bulk.trace}")
+    }
 }
 
 private class SharedNullableEndsList(private val values: List<String?>) : AbstractList<String?>() {
