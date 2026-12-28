@@ -245,3 +245,33 @@ extension LoweringPassRegressionTests {
         #expect(charsetCallees == ["encodeToByteArray"], "Callees: \(charsetCallees)")
     }
 }
+
+extension LoweringPassRegressionTests {
+    @Test
+    func testCoroutineSpillRowsExcludeOwnResultButKeepEarlierResults() {
+        let first = KIRExprID(rawValue: 9)
+        let second = KIRExprID(rawValue: 2)
+        let shared = KIRExprID(rawValue: 7)
+        let ignored = KIRExprID(rawValue: 1)
+        let plan = CoroutineLoweringPass().buildSpillPlan(
+            transitionSourceIndexes: [5, 9, 12, 15],
+            liveOutByInstruction: [
+                5: [first, shared, second], 9: [first, second],
+                15: [shared], 77: [ignored],
+            ],
+            transitionsByResumeLabel: [
+                1: .init(sourceInstructionIndex: 5, callResultExpr: first, suspendingInstructionCallInfo: nil),
+                2: .init(sourceInstructionIndex: 9, callResultExpr: second, suspendingInstructionCallInfo: nil),
+                3: .init(sourceInstructionIndex: 12, callResultExpr: nil, suspendingInstructionCallInfo: nil),
+                4: .init(sourceInstructionIndex: 15, callResultExpr: ignored, suspendingInstructionCallInfo: nil),
+            ]
+        )
+        #expect(plan.exprsByTransitionSource == [5: [second, shared], 9: [first], 12: [], 15: [shared]])
+        #expect(plan.slotByExpr == [second: 0, shared: 1, first: 2])
+        let empty = CoroutineLoweringPass().buildSpillPlan(
+            transitionSourceIndexes: [], liveOutByInstruction: [77: [ignored]], transitionsByResumeLabel: [:]
+        )
+        #expect(empty.exprsByTransitionSource.isEmpty)
+        #expect(empty.slotByExpr.isEmpty)
+    }
+}

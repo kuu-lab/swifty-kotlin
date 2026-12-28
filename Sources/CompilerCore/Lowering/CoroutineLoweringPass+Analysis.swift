@@ -234,7 +234,8 @@ extension CoroutineLoweringPass {
         liveOutByInstruction: [Int: Set<KIRExprID>],
         transitionsByResumeLabel: [Int64: SuspendTransition]
     ) -> SpillPlan {
-        var transitionSourceToExprs: [Int: Set<KIRExprID>] = [:]
+        var exprsByTransitionSource: [Int: [KIRExprID]] = [:]
+        exprsByTransitionSource.reserveCapacity(transitionSourceIndexes.count)
         var allSpilledExprs: Set<KIRExprID> = []
 
         // Each suspend point's own call result is retrieved via
@@ -255,8 +256,10 @@ extension CoroutineLoweringPass {
             if let ownResult = ownResultBySource[sourceIndex] {
                 spillExprs.remove(ownResult)
             }
-            transitionSourceToExprs[sourceIndex] = spillExprs
             allSpilledExprs.formUnion(spillExprs)
+            exprsByTransitionSource[sourceIndex] = spillExprs.sorted { lhs, rhs in
+                lhs.rawValue < rhs.rawValue
+            }
         }
 
         let sortedSpilledExprs = allSpilledExprs.sorted { lhs, rhs in
@@ -266,14 +269,6 @@ extension CoroutineLoweringPass {
         slotByExpr.reserveCapacity(sortedSpilledExprs.count)
         for (slot, expr) in sortedSpilledExprs.enumerated() {
             slotByExpr[expr] = Int64(slot)
-        }
-
-        var exprsByTransitionSource: [Int: [KIRExprID]] = [:]
-        exprsByTransitionSource.reserveCapacity(transitionSourceToExprs.count)
-        for (sourceIndex, exprs) in transitionSourceToExprs {
-            exprsByTransitionSource[sourceIndex] = exprs.sorted { lhs, rhs in
-                lhs.rawValue < rhs.rawValue
-            }
         }
 
         return SpillPlan(
