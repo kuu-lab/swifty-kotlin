@@ -75,6 +75,31 @@ struct CollectionSelectorComparatorExtremaResolutionTests {
             val c: String = values.minOfWith(3, 4) { it.toString() }
             val d: String = values.minOfWithOrNull(5, 6) { it.toString() }
         }
+        fun intComparator(c: Comparator<Int>): Comparator<Int> = c
+        fun textComparator(c: Comparator<String>): Comparator<String> = c
+        fun doubleComparator(c: Comparator<Double>): Comparator<Double> = c
+        fun Collection<Int>.minWith(c: Comparator<String>): String = "own"
+        fun Collection<Int>.minWithOrNull(c: Comparator<String>): String = "own?"
+        fun Collection<Int>.minOfWith(c: Comparator<String>, selector: (Int) -> String): String = selector(0)
+        fun Collection<Int>.minOfWithOrNull(c: Comparator<String>, selector: (Int) -> String): String = selector(0)
+        fun standard(standardValues: Collection<Int>, comparator: Comparator<Int>, selector: (Int) -> Int) {
+            val a: Int = standardValues.minWith(intComparator(comparator))
+            val b: Int? = standardValues.minWithOrNull(intComparator(comparator))
+            val c: Int = standardValues.minOfWith(intComparator(comparator), selector)
+            val d: Int? = standardValues.minOfWithOrNull(intComparator(comparator), selector)
+        }
+        fun typed(typedValues: Collection<Int>, comparator: Comparator<String>, selector: (Int) -> String) {
+            val a: String = typedValues.minWith(textComparator(comparator))
+            val b: String = typedValues.minWithOrNull(textComparator(comparator))
+            val c: String = typedValues.minOfWith(textComparator(comparator), selector)
+            val d: String = typedValues.minOfWithOrNull(textComparator(comparator), selector)
+        }
+        fun badTypes(badValues: Collection<Int>, comparator: Comparator<Double>, selector: (Int) -> String) {
+            badValues.minWith(doubleComparator(comparator))
+            badValues.minWithOrNull(doubleComparator(comparator))
+            badValues.minOfWith(doubleComparator(comparator), selector)
+            badValues.minOfWithOrNull(doubleComparator(comparator), selector)
+        }
         fun bad(badValues: Collection<Int>) {
             badValues.minWith()
             badValues.minWithOrNull(1, 2, 3)
@@ -96,7 +121,7 @@ struct CollectionSelectorComparatorExtremaResolutionTests {
                ctx.interner.resolve(receiverName) == "badValues" {
                 invalidRanges.append(range)
                 #expect(ctx.errorDiagnostics.contains { error in
-                    ["KSWIFTK-SEMA-0002", "KSWIFTK-SEMA-0024", "KSWIFTK-SEMA-0480"].contains(error.code)
+                    ["KSWIFTK-SEMA-0002", "KSWIFTK-SEMA-0024", "KSWIFTK-SEMA-0480", "KSWIFTK-TYPE-0001"].contains(error.code)
                         && error.primaryRange.map { range.contains($0.start.offset) } == true
                 })
                 continue
@@ -105,10 +130,25 @@ struct CollectionSelectorComparatorExtremaResolutionTests {
             let symbol = try #require(sema.symbols.symbol(binding.chosenCallee))
             targets.append(symbol.fqName.map(ctx.interner.resolve).joined(separator: "."))
             #expect(binding.parameterMapping == Dictionary(uniqueKeysWithValues: arguments.indices.map { ($0, $0) }))
-            #expect(sema.bindings.exprType(for: id) == sema.types.stringType)
+            if case let .nameRef(receiverName, _) = ast.arena.expr(receiver),
+               ctx.interner.resolve(receiverName) == "standardValues" {
+                let returnType = ctx.interner.resolve(name).hasSuffix("OrNull")
+                    ? sema.types.makeNullable(sema.types.intType)
+                    : sema.types.intType
+                #expect(sema.bindings.exprType(for: id) == returnType)
+                #expect(sema.symbols.isSourceBackedSymbol(binding.chosenCallee))
+                #expect(!sema.symbols.isSyntheticStubSymbol(binding.chosenCallee))
+            } else {
+                #expect(sema.bindings.exprType(for: id) == sema.types.stringType)
+            }
         }
-        #expect(targets.sorted() == ["probe.minOfWith", "probe.minOfWithOrNull", "probe.minWith", "probe.minWithOrNull"])
-        #expect(invalidRanges.count == 4)
+        #expect(targets.sorted() == [
+            "kotlin.collections.minOfWith", "kotlin.collections.minOfWithOrNull",
+            "kotlin.collections.minWith", "kotlin.collections.minWithOrNull",
+            "probe.minOfWith", "probe.minOfWith", "probe.minOfWithOrNull", "probe.minOfWithOrNull",
+            "probe.minWith", "probe.minWith", "probe.minWithOrNull", "probe.minWithOrNull",
+        ])
+        #expect(invalidRanges.count == 8)
         #expect(ctx.errorDiagnostics.allSatisfy { error in
             guard let range = error.primaryRange else { return false }
             return invalidRanges.contains { $0.contains(range.start.offset) }

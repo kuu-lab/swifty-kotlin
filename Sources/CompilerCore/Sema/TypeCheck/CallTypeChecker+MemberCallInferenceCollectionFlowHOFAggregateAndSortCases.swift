@@ -278,6 +278,12 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 sema.bindings.bindExprType(id, type: failedType)
                 return failedType
             }
+            if (calleeName == knownNames.minWith || calleeName == knownNames.minWithOrNull),
+               hasDeclaredCollectionComparatorOverload(parameterCount: 1, requiresNonContextualComparator: true)
+            {
+                didReturnNil = true
+                return nil
+            }
             let comparatorFQName: [InternedString] = [interner.intern("kotlin"), interner.intern("Comparator")]
             let comparatorExpectedType: TypeID? = if let comparatorSymbol = sema.symbols.lookup(fqName: comparatorFQName) {
                 sema.types.make(.classType(ClassType(
@@ -361,6 +367,12 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 sema.bindings.bindExprType(id, type: failedType)
                 return failedType
             }
+            if (calleeName == knownNames.minOfWith || calleeName == knownNames.minOfWithOrNull),
+               hasDeclaredCollectionComparatorOverload(parameterCount: 2, requiresNonContextualComparator: true)
+            {
+                didReturnNil = true
+                return nil
+            }
             let selectorExpectedType = sema.types.make(.functionType(FunctionType(
                 params: [collectionElementType],
                 returnType: sema.types.nullableAnyType
@@ -427,12 +439,21 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
         return nil
     }
 
-    // Collection<T> inherits the Iterable comparator overloads. Only unusual
-    // arities reach this probe; leave existing contextual inference untouched.
-    private func hasDeclaredCollectionComparatorOverload(parameterCount: Int) -> Bool {
+    // Collection<T> inherits the Iterable comparator overloads. Ordinary
+    // applicability owns unusual arities and non-contextual comparator values.
+    private func hasDeclaredCollectionComparatorOverload(
+        parameterCount: Int,
+        requiresNonContextualComparator: Bool = false
+    ) -> Bool {
         guard isCollectionReceiver, !isListReceiver, !isSetReceiver,
-              !isSequenceReceiver, !isMapReceiver, !isArrayReceiver, !isRangeReceiver,
-              let (receiver, owner) = resolveClassTypeSymbol(receiverType, sema: sema),
+              !isSequenceReceiver, !isMapReceiver, !isArrayReceiver, !isRangeReceiver
+        else { return false }
+        if requiresNonContextualComparator {
+            guard let comparator = args.first,
+                  ast.arena.expr(comparator.expr)?.isLambdaOrCallableRef != true
+            else { return false }
+        }
+        guard let (receiver, owner) = resolveClassTypeSymbol(receiverType, sema: sema),
               receiver.args.count == 1, owner.fqName == knownNames.kotlinCollectionsCollectionFQName
         else { return false }
         return sema.symbols.lookupAll(fqName: knownNames.kotlinCollectionsPackage + [calleeName]).contains { candidate in
