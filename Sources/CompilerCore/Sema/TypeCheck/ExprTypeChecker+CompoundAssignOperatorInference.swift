@@ -88,19 +88,16 @@ extension ExprTypeChecker {
             ctx: ctx.sema
         )
 
+        func hasNoViableOverloadCode(_ code: String?) -> Bool {
+            code == "KSWIFTK-SEMA-0002" || code == "KSWIFTK-SEMA-0473" || code == "KSWIFTK-SEMA-0480"
+        }
         if usesScopedCharExtensions, resolved.chosenCallee == nil,
-           resolved.diagnostic?.code == "KSWIFTK-SEMA-0002"
-               || resolved.diagnostic?.code == "KSWIFTK-SEMA-0473"
-               || resolved.diagnostic?.code == "KSWIFTK-SEMA-0480"
+           hasNoViableOverloadCode(resolved.diagnostic?.code)
         {
             return nil
         }
         if let diagnostic = resolved.diagnostic {
-            if allowFallbackOnNoViableOverload,
-               diagnostic.code == "KSWIFTK-SEMA-0002"
-                   || diagnostic.code == "KSWIFTK-SEMA-0473"
-                   || diagnostic.code == "KSWIFTK-SEMA-0480"
-            {
+            if allowFallbackOnNoViableOverload, hasNoViableOverloadCode(diagnostic.code) {
                 return nil
             }
             if emitDiagnostics {
@@ -951,15 +948,7 @@ extension ExprTypeChecker {
             }
         }
         if propResult == nil, let ownerNominal = classNameOwnerNominal {
-            let sourceCompanionSymbol = sema.symbols.companionObjectSymbol(for: ownerNominal)
-                ?? sema.symbols.actualSymbol(for: ownerNominal).flatMap {
-                    sema.symbols.companionObjectSymbol(for: $0)
-                }
-            let companionObjectType: TypeID? = sourceCompanionSymbol.map {
-                sema.symbols.propertyType(for: $0) ?? sema.types.make(.classType(ClassType(
-                    classSymbol: $0, args: [], nullability: .nonNull
-                )))
-            }
+            let companionObjectType = sourceCompanionObjectType(for: ownerNominal, sema: sema)
             if let companionObjectType, companionObjectType != receiverType {
                 propResult = resolveExtensionPropertyForCompoundAssignment(
                     id: id,
@@ -1064,6 +1053,18 @@ extension ExprTypeChecker {
         return sema.types.unitType
     }
 
+    func sourceCompanionObjectType(for ownerNominal: SymbolID, sema: SemaModule) -> TypeID? {
+        let sourceCompanionSymbol = sema.symbols.companionObjectSymbol(for: ownerNominal)
+            ?? sema.symbols.actualSymbol(for: ownerNominal).flatMap {
+                sema.symbols.companionObjectSymbol(for: $0)
+            }
+        return sourceCompanionSymbol.map {
+            sema.symbols.propertyType(for: $0) ?? sema.types.make(.classType(ClassType(
+                classSymbol: $0, args: [], nullability: .nonNull
+            )))
+        }
+    }
+
     private func isPropertySetterAccessible(
         propertyID: SymbolID,
         ctx: TypeInferenceContext
@@ -1071,10 +1072,8 @@ extension ExprTypeChecker {
         let sema = ctx.sema
         guard let propSymbol = sema.symbols.symbol(propertyID) else { return true }
         if let setterVisibility = sema.symbols.propertySetterVisibility(for: propertyID) {
-            let setter = SemanticSymbol(
-                id: propSymbol.id, kind: propSymbol.kind, name: propSymbol.name, fqName: propSymbol.fqName,
-                declSite: propSymbol.declSite, visibility: setterVisibility, flags: propSymbol.flags
-            )
+            var setter = propSymbol
+            setter.visibility = setterVisibility
             guard ctx.visibilityChecker.isAccessible(
                 setter, fromFile: ctx.currentFileID, enclosingClass: ctx.enclosingClassSymbol
             ) else { return false }
@@ -1117,10 +1116,8 @@ extension ExprTypeChecker {
         else {
             return true
         }
-        let setter = SemanticSymbol(
-            id: propSymbol.id, kind: propSymbol.kind, name: propSymbol.name, fqName: propSymbol.fqName,
-            declSite: propSymbol.declSite, visibility: setterVisibility, flags: propSymbol.flags
-        )
+        var setter = propSymbol
+        setter.visibility = setterVisibility
         if !ctx.visibilityChecker.isAccessible(
             setter, fromFile: ctx.currentFileID, enclosingClass: ctx.enclosingClassSymbol
         ) {
