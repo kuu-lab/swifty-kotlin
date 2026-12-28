@@ -170,6 +170,19 @@ private fun optionalBox(value: NullableScalarBox?): NullableScalarBox? = value
 private fun optionalString(value: String?): String? = value
 
 private fun caseNullableScalarLiteralEquality() {
+    println("[wasm_int_array_nullable_endpoints]")
+    println(intArrayOf().firstOrNull() == null)
+    println(intArrayOf().lastOrNull() == null)
+    println(intArrayOf().singleOrNull() == null)
+    println(intArrayOf(0).firstOrNull() == 0)
+    println(intArrayOf(0).lastOrNull() == 0)
+    println(intArrayOf(0).singleOrNull() == 0)
+    println(intArrayOf(Int.MIN_VALUE).singleOrNull() == Int.MIN_VALUE)
+    println(intArrayOf(0, Int.MAX_VALUE).firstOrNull() == 0)
+    println(intArrayOf(0, Int.MAX_VALUE).lastOrNull() == Int.MAX_VALUE)
+    println(intArrayOf(0, Int.MAX_VALUE).singleOrNull() == null)
+    println(intArrayOf(0, Int.MIN_VALUE).lastOrNull() == Int.MIN_VALUE)
+
     println("[nullable_scalar_literal_equality]")
     println((optionalBoolean(false) == null).toString())
     println((null == optionalBoolean(null)).toString())

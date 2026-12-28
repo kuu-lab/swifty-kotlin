@@ -418,6 +418,41 @@ extension WasmRuntimeHelpers {
         code.localGet(dst)
     }
 
+    /// An IntArray's nullable endpoint operations need only its raw count and words.
+    static func emitIntArrayNullableEndpointBody(
+        _ code: inout WasmCode, argumentCount: Int, last: Bool, single: Bool
+    ) {
+        let count = argumentCount
+        emitLoadAt(&code, baseLocal: 0, byteOffset: L.metaOffset)
+        code.localTee(count)
+        if single {
+            code.i64Const(1)
+            code.op(WasmOpcode.i64Ne)
+        } else {
+            code.op(WasmOpcode.i64Eqz)
+        }
+        code.openIf()
+        code.i64Const(L.nullSentinel)
+        code.op(WasmOpcode.return)
+        code.end()
+        if last {
+            code.localGet(0)
+            code.op(WasmOpcode.i32WrapI64)
+            code.localGet(count)
+            code.i64Const(1)
+            code.op(WasmOpcode.i64Sub)
+            code.op(WasmOpcode.i32WrapI64)
+            code.i32Const(8)
+            code.op(WasmOpcode.i32Mul)
+            code.op(WasmOpcode.i32Add)
+            code.i64Load(offset: 0)
+        } else {
+            emitLoadAt(&code, baseLocal: 0, byteOffset: 0)
+        }
+        code.op(WasmOpcode.i32WrapI64)
+        code.op(WasmOpcode.i64ExtendI32S)
+    }
+
     enum IterScalarMode {
         case count, sumInt, sumFp
         case min, max, minOrNull, maxOrNull
