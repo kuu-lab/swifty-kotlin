@@ -265,6 +265,26 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 didReturnNil = true
                 return nil
             }
+            // A real Sequence declaration has one Comparator parameter.
+            // Let ordinary resolution handle unusual arities and lexical overloads.
+            if args.count != 1, isSequenceReceiver,
+               let (receiver, owner) = resolveClassTypeSymbol(receiverType, sema: sema),
+               receiver.args.count == 1, owner.fqName == knownNames.kotlinSequenceFQName,
+               sema.symbols.lookupAll(fqName: Array(knownNames.kotlinSequenceFQName.dropLast()) + [calleeName]).contains(where: { candidate in
+                   guard sema.symbols.isSourceBackedSymbol(candidate),
+                         !sema.symbols.isSyntheticStubSymbol(candidate),
+                         let signature = sema.symbols.functionSignature(for: candidate),
+                         let declaredReceiver = signature.receiverType,
+                         resolveClassTypeSymbol(declaredReceiver, sema: sema)?.symbol.fqName == knownNames.kotlinSequenceFQName,
+                         signature.parameterTypes.count == 1,
+                         resolveClassTypeSymbol(signature.parameterTypes[0], sema: sema)?.symbol.fqName == knownNames.kotlinComparatorFQName
+                   else { return false }
+                   return true
+               })
+            {
+                didReturnNil = true
+                return nil
+            }
             guard args.count == 1 else {
                 let failedType = (calleeName == knownNames.maxWithOrNull || calleeName == knownNames.minWithOrNull)
                     ? sema.types.makeNullable(sema.types.errorType)
