@@ -243,17 +243,6 @@ private func runtimeCopyThrowableStackTrace(_ stackTraceRaw: Int) -> Int {
     return copyRaw
 }
 
-private func runtimeAllocateArrayBox(length: Int) -> Int {
-    let arrayBox = RuntimeArrayBox(length: length)
-    let opaque = UnsafeMutableRawPointer(Unmanaged.passRetained(arrayBox).toOpaque())
-    runtimeStorage.withGCLock { state in
-        let key = UInt(bitPattern: opaque)
-        state.objectPointers.insert(key)
-        arrayBox.recordManagedHeapFieldsLocked(owner: key, state: &state)
-    }
-    return Int(bitPattern: opaque)
-}
-
 @_cdecl("__kk_throwable_new")
 public func __kk_throwable_new(_ message: UnsafeMutableRawPointer?) -> UnsafeMutableRawPointer {
     let text = extractString(from: message)
@@ -649,18 +638,8 @@ public func __kk_throwable_suppressedRaw(_ throwableRaw: Int) -> Int {
               let object = tryCast(ptr, to: RuntimeObjectBox.self) {
         suppressed = object.throwableSuppressionEnabled ? object.throwableSuppressed : []
     } else {
-        return runtimeAllocateArrayBox(length: 0)
+        return runtimeMakeArrayRaw([])
     }
 
-    let arrayBox = RuntimeArrayBox(length: suppressed.count)
-    for (i, elem) in suppressed.enumerated() {
-        arrayBox[i] = elem
-    }
-    let opaque = UnsafeMutableRawPointer(Unmanaged.passRetained(arrayBox).toOpaque())
-    runtimeStorage.withGCLock { state in
-        let key = UInt(bitPattern: opaque)
-        state.objectPointers.insert(key)
-        arrayBox.recordManagedHeapFieldsLocked(owner: key, state: &state)
-    }
-    return Int(bitPattern: opaque)
+    return runtimeMakeArrayRaw(suppressed)
 }
