@@ -144,8 +144,6 @@ extension JVMFunctionBuilder {
         }
     }
 
-    private typealias ReifiedPatchAction = LeanBindings.ReifiedPatchPlan.PatchAction
-
     /// Non-throwing form of the class-check support test in
     /// `reifiedClassName`; the throwing function remains the source of the
     /// detailed diagnostic after Lean rejects the type shape.
