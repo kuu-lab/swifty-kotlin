@@ -180,7 +180,18 @@ private fun caseMathStarImport() {
     catch (e: ArithmeticException) { println(e.message) }
 }
 
+private fun caseJavaOffsetPatternPrecision() {
+    val formatter = java.time.format.DateTimeFormatter.ofPattern("X XX XXX XXXX XXXXX x xx xxx xxxx xxxxx")
+    for (seconds in intArrayOf(-64_800, -3_661, -60, -1, 0, 1, 60, 3_661, 19_800, 64_800)) {
+        val offset = java.time.ZoneOffset.ofTotalSeconds(seconds)
+        val value = java.time.OffsetDateTime.of(2024, 1, 1, 0, 0, 0, 0, offset)
+        println(formatter.format(value))
+    }
+}
+
 fun main() {
+    println("[JavaOffsetPatternPrecision]")
+    caseJavaOffsetPatternPrecision()
     caseJavaLangWrapperStaticSurface()
     println("[DurationNegationBounds]")
     caseDurationNegationBounds()

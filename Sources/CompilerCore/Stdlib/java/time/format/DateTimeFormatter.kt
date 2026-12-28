@@ -146,14 +146,15 @@ public class DateTimeFormatter private constructor(
 
 private fun javaTimeFormatOffsetX(offset: ZoneOffset, symbol: Char, count: Int): String {
     val total = offset.totalSeconds
-    if (total == 0 && symbol == 'X') return "Z"
+    val truncatedZero = count >= 1 && count <= 3 && total > -60 && total < 60
+    if ((total == 0 || truncatedZero) && symbol == 'X') return "Z"
     val absolute = if (total < 0) -total else total
     val hours = absolute / 3_600
     val minutes = (absolute / 60) % 60
     val seconds = absolute % 60
-    val sign = if (total < 0) "-" else "+"
+    val sign = if (total < 0 && !truncatedZero) "-" else "+"
     return when (count) {
-        1 -> sign + javaTimeTwoDigits(hours)
+        1 -> sign + javaTimeTwoDigits(hours) + (if (minutes != 0) javaTimeTwoDigits(minutes) else "")
         2 -> sign + javaTimeTwoDigits(hours) + javaTimeTwoDigits(minutes)
         4 -> {
             val text = sign + javaTimeTwoDigits(hours) + javaTimeTwoDigits(minutes)
