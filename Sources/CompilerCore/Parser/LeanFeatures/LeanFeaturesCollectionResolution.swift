@@ -164,19 +164,9 @@ extension LeanParser {
     }()
 
     static func sequencePlusMinusRewriteDecision(
-        operation: LeanBindings.SequencePlusMinusOperation,
-        receiverIsTracked: Bool,
-        argument: LeanBindings.SequencePlusMinusArgument,
-        hasResult: Bool
+        _ input: SequencePlusMinusPlanInput
     ) -> SequencePlusMinusPlanResult? {
-        sequencePlusMinusRewriteScalarBinding?.call(
-            SequencePlusMinusPlanInput(
-                operation: operation,
-                receiverIsTracked: receiverIsTracked,
-                argument: argument,
-                hasResult: hasResult
-            )
-        )
+        sequencePlusMinusRewriteScalarBinding?.call(input)
     }
 }
 
