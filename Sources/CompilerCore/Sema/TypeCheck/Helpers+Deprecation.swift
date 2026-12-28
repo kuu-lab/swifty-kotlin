@@ -252,20 +252,7 @@ extension TypeCheckHelpers {
         _ arguments: [String],
         stringValue: (String) -> String
     ) -> DeprecatedArguments {
-        var namedArgs: [String: String] = [:]
-        var positionalArgs: [String] = []
-
-        for raw in arguments {
-            let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !trimmed.isEmpty else {
-                continue
-            }
-            if let (name, value) = splitNamedArgument(trimmed) {
-                namedArgs[name.lowercased()] = value
-            } else {
-                positionalArgs.append(trimmed)
-            }
-        }
+        let (namedArgs, positionalArgs) = partitionAnnotationArguments(arguments)
 
         let messageCandidate = namedArgs["message"] ?? positionalArgs.first
         let message = messageCandidate.map(stringValue) ?? ""
@@ -290,20 +277,7 @@ extension TypeCheckHelpers {
         _ arguments: [String],
         stringValue: (String) -> String
     ) -> DeprecatedSinceKotlinArguments {
-        var namedArgs: [String: String] = [:]
-        var positionalArgs: [String] = []
-
-        for raw in arguments {
-            let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !trimmed.isEmpty else {
-                continue
-            }
-            if let (name, value) = splitNamedArgument(trimmed) {
-                namedArgs[name.lowercased()] = value
-            } else {
-                positionalArgs.append(trimmed)
-            }
-        }
+        let (namedArgs, positionalArgs) = partitionAnnotationArguments(arguments)
 
         func parseVersion(_ raw: String?) -> KotlinCompilerVersion? {
             guard let raw else {
@@ -331,20 +305,7 @@ extension TypeCheckHelpers {
         _ arguments: [String],
         stringValue: (String) -> String
     ) -> KotlinCompilerVersion? {
-        var namedArgs: [String: String] = [:]
-        var positionalArgs: [String] = []
-
-        for raw in arguments {
-            let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !trimmed.isEmpty else {
-                continue
-            }
-            if let (name, value) = splitNamedArgument(trimmed) {
-                namedArgs[name.lowercased()] = value
-            } else {
-                positionalArgs.append(trimmed)
-            }
-        }
+        let (namedArgs, positionalArgs) = partitionAnnotationArguments(arguments)
 
         guard let raw = namedArgs["version"] ?? positionalArgs.first else {
             return nil
@@ -385,6 +346,24 @@ extension TypeCheckHelpers {
         case 3: .hidden
         default: nil
         }
+    }
+
+    private func partitionAnnotationArguments(
+        _ arguments: [String],
+        alreadyTrimmed: Bool = false
+    ) -> (named: [String: String], positional: [String]) {
+        var namedArgs: [String: String] = [:]
+        var positionalArgs: [String] = []
+        for raw in arguments {
+            let argument = alreadyTrimmed ? raw : raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !argument.isEmpty else { continue }
+            if let (name, value) = splitNamedArgument(argument) {
+                namedArgs[name.lowercased()] = value
+            } else {
+                positionalArgs.append(argument)
+            }
+        }
+        return (namedArgs, positionalArgs)
     }
 
     private func splitNamedArgument(_ argument: String) -> (String, String)? {
@@ -444,15 +423,7 @@ extension TypeCheckHelpers {
         let innerStart = trimmed.index(after: lParen)
         let inner = String(trimmed[innerStart..<rParen])
         let arguments = splitAnnotationArguments(inner)
-        var namedArgs: [String: String] = [:]
-        var positionalArgs: [String] = []
-        for argument in arguments {
-            if let (name, value) = splitNamedArgument(argument) {
-                namedArgs[name.lowercased()] = value
-            } else {
-                positionalArgs.append(argument)
-            }
-        }
+        let (namedArgs, positionalArgs) = partitionAnnotationArguments(arguments, alreadyTrimmed: true)
 
         let expressionCandidate = namedArgs["expression"] ?? positionalArgs.first
         let expression = expressionCandidate.map(stringValue) ?? ""
