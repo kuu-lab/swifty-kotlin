@@ -14,6 +14,56 @@ struct RuntimeKClassMetadataTests {
         #expect(__kk_kclass_is_runtime(0) == 0)
     }
 
+    @Test func metadataFlagAccessorsReadExactlyTheirOwnField() {
+        let getters: [(Int) -> Int] = [
+            __kk_kclass_is_data, __kk_kclass_is_sealed, __kk_kclass_is_value,
+            __kk_kclass_is_interface, __kk_kclass_is_object, __kk_kclass_is_enum,
+            __kk_kclass_is_inner, __kk_kclass_is_companion, __kk_kclass_is_fun,
+            __kk_kclass_is_abstract, __kk_kclass_is_final, __kk_kclass_is_open,
+        ]
+        // One-hot raw metadata entries isolate the mapping of every exported
+        // getter; -1 is an explicitly registered all-false entry.
+        for selected in -1 ..< getters.count {
+            let token = 900_000 + selected
+            let entry = RuntimeKClassMetadataEntry(
+                qualifiedName: "test.FlagMapping.\(selected)",
+                simpleName: "FlagMapping\(selected)",
+                supertypeDisplayNames: [],
+                isDataClass: selected == 0,
+                isSealedClass: selected == 1,
+                isValueClass: selected == 2,
+                isInterface: selected == 3,
+                isObject: selected == 4,
+                isEnumClass: selected == 5,
+                isAbstract: selected == 9,
+                fieldCount: 0,
+                memberCount: 0,
+                constructorCount: 0,
+                isFinal: selected == 10,
+                isOpen: selected == 11,
+                visibility: "PUBLIC",
+                isInner: selected == 6,
+                isCompanion: selected == 7,
+                isFunInterface: selected == 8
+            )
+            runtimeKClassMetadataRegistry.register(typeToken: token, entry: entry)
+            let raw = registerRuntimeObject(RuntimeKClassBox(typeToken: token, nameHint: 0))
+            defer { _ = runtimeReleaseObject(raw) }
+            let expected = getters.indices.map { $0 == selected ? 1 : 0 }
+            #expect(getters.map { $0(raw) } == expected)
+        }
+
+        let missingToken = 900_100
+        #expect(runtimeKClassMetadataRegistry.lookup(typeToken: missingToken) == nil)
+        let missing = registerRuntimeObject(RuntimeKClassBox(typeToken: missingToken, nameHint: 0))
+        defer { _ = runtimeReleaseObject(missing) }
+        let wrong = registerRuntimeObject(RuntimeStringBox("not a KClass"))
+        defer { _ = runtimeReleaseObject(wrong) }
+        for raw in [0, runtimeNullSentinelInt, missing, wrong] {
+            #expect(getters.allSatisfy { $0(raw) == 0 })
+        }
+    }
+
     // MARK: - RuntimeKClassMetadataEntry
 
     @Test func metadataEntryStoresAllFields() {

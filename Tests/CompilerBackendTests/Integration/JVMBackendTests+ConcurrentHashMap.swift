@@ -14,6 +14,7 @@ extension JVMBackendTests {
             package dep;
             public class WeirdMap<K, V> extends java.util.concurrent.ConcurrentHashMap<K, V> {
                 public int get(int key) { return key * 2; }
+                public static class Derived<K, V> extends WeirdMap<K, V> {}
             }
             """.write(to: root.appendingPathComponent("WeirdMap.java"), atomically: true, encoding: .utf8)
             let dependency = root.appendingPathComponent("dependency").path
@@ -29,6 +30,12 @@ extension JVMBackendTests {
                 val m = WeirdMap<String, String>()
                 val index: Int = m.get(21)
                 println(index)
+                val derived = WeirdMap.Derived<String, String>()
+                val inherited: Int = derived.get(18)
+                check(inherited == 36)
+                val ordinary = java.util.HashMap<String, String>()
+                ordinary.put("key", "value")
+                check(ordinary["key"] == "value")
             }
             """
             let classpath = [library.path, dependencyJar]

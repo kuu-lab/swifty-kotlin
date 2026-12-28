@@ -6,6 +6,41 @@ import Testing
 @Suite
 struct ExternalCalleePlannerTests {
     @Test
+    func externalPhysicalSignaturePreservesParameterOrderAndThrownSuffix() throws {
+        typealias Planner = LeanExternalPhysicalSignaturePlanner
+        let parameters: [Planner.ParameterInput] = [
+            .init(logicalStringAggregate: true, isVararg: false, abiKind: .handle),
+            .init(logicalStringAggregate: false, isVararg: true, abiKind: .other),
+            .init(logicalStringAggregate: true, isVararg: false, abiKind: .other),
+        ]
+        for appendThrown in [false, true] {
+            let plan = try #require(Planner.plan(.init(
+                parameters: parameters, hasRuntimeSpec: true, abiParameterCountMatches: true,
+                isRawNumericComparisonHelper: false, appendThrownChannel: appendThrown,
+                returnConversionLogicalStringAggregate: true, returnFallbackLogicalStringAggregate: true,
+                returnABIKind: .handle
+            )))
+            let expectedKinds: [Planner.PhysicalKind] = [.word, .word, .stringAggregate]
+                + (appendThrown ? [.outPointer] : [])
+            #expect(plan.physicalParameterKinds == expectedKinds)
+            #expect(plan.parameterResolutions == [.int, .any, .original])
+            #expect(plan.physicalReturnKind == .word)
+            #expect(plan.returnResolution == .int)
+
+            let empty = try #require(Planner.plan(.init(
+                parameters: [], hasRuntimeSpec: false, abiParameterCountMatches: false,
+                isRawNumericComparisonHelper: false, appendThrownChannel: appendThrown,
+                returnConversionLogicalStringAggregate: false, returnFallbackLogicalStringAggregate: true,
+                returnABIKind: .other
+            )))
+            #expect(empty.physicalParameterKinds == (appendThrown ? [.outPointer] : []))
+            #expect(empty.parameterResolutions.isEmpty)
+            #expect(empty.physicalReturnKind == .stringAggregate)
+            #expect(empty.returnResolution == .original)
+        }
+    }
+
+    @Test
     func stringLengthUnaryUsesCanonicalEntryPoint() {
         #expect(LeanExternalCalleePlanner.selectEntry(kind: .stringLength, argumentCount: 1) == .canonicalStringLength)
         #expect(LeanExternalCalleePlanner.selectEntry(kind: .stringLength, argumentCount: 2) == .raw)

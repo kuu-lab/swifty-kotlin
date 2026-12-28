@@ -362,7 +362,51 @@ private fun caseDataClassPropertyPlan() {
     println(PropertyPlanUnsignedKey(4294967295u, unsigned).hashCode())
 }
 
+private class ComparisonEmissionRank(val rank: Int) : Comparable<ComparisonEmissionRank> {
+    override fun compareTo(other: ComparisonEmissionRank): Int {
+        println("compare:$rank:${other.rank}")
+        return if (rank < other.rank) Int.MIN_VALUE else if (rank > other.rank) Int.MAX_VALUE else 0
+    }
+}
+private class ComparisonEmissionEquality {
+    override fun equals(other: Any?): Boolean {
+        println("equals")
+        return other === this
+    }
+    override fun hashCode(): Int = 0
+}
+private fun comparisonEmissionReference(label: String, value: Any?): Any? {
+    println(label)
+    return value
+}
+private fun comparisonEmissionPrimitive(label: String, value: Int): Int {
+    println(label)
+    return value
+}
+private fun caseComparisonEmissionOrder() {
+    val low = ComparisonEmissionRank(1)
+    val high = ComparisonEmissionRank(2)
+    println(low < high)
+    println(high > low)
+    println(low <= low)
+    println(high >= high)
+    println("a" < "b")
+    println(false < true)
+
+    val probe = ComparisonEmissionEquality()
+    println(comparisonEmissionReference("left-literal-null", probe) == null)
+    println(null != comparisonEmissionReference("right-literal-null", probe))
+    println(comparisonEmissionReference("left-value-null", probe) == comparisonEmissionReference("right-value-null", null))
+    println(comparisonEmissionReference("left-same", probe) === comparisonEmissionReference("right-same", probe))
+    val cached: Any = 5
+    println(comparisonEmissionPrimitive("left-primitive", 5) === comparisonEmissionReference("right-box", cached))
+    println(comparisonEmissionReference("left-box", cached) !== comparisonEmissionPrimitive("right-primitive", 5))
+    println(comparisonEmissionPrimitive("left-int", 1000) === comparisonEmissionPrimitive("right-int", 1000))
+}
+
 fun main() {
+    println("[comparison_emission_order]")
+    caseComparisonEmissionOrder()
     println("[bundled_experimental_contract_markers]")
     caseBundledExperimentalContractMarkers()
     println("[enum_and_boolean_relational_operators]")

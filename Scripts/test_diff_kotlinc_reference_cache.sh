@@ -107,6 +107,7 @@ def record(label):
 def jar(path):
     with zipfile.ZipFile(path, "w") as archive:
         archive.writestr("META-INF/MANIFEST.MF", "Manifest-Version: 1.0\\nMain-Class: StableKt\\n\\n")
+        archive.writestr("StableKt.class", b"mock") # Java is mocked
 '''
     stock.write_text(common + '''
 record("reference-compile")

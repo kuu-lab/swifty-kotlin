@@ -18,7 +18,46 @@ import kotlin.uuid.toKotlinUuid
 import kotlin.uuid.getUuid
 import kotlin.uuid.putUuid
 import java.nio.ByteBuffer
+import java.nio.CharBuffer
 import kotlin.reflect.KClass
+
+@OptIn(kotlin.uuid.ExperimentalUuidApi::class)
+private fun caseUuidParseDiagnostics() {
+    val validHex = "550E8400E29B41D4A716446655440000"
+    val validDash = "550E8400-E29B-41D4-A716-446655440000"
+    println(Uuid.parse(validHex))
+    println(Uuid.parseHex(validHex))
+    println(Uuid.parseHexDash(validDash))
+    val inputs = listOf(
+        "", "short", "x".repeat(65),
+        "g50E8400E29B41D4A71644665544000z",
+        "g50E8400+E29B-41D4-A716-446655440000",
+        "550E8400+E29B-41D4-A716-446655440000",
+        "550E8400-E29B-41D4-A716-44665544000z",
+        "５50E8400E29B41D4A716446655440000",
+        validHex, validDash
+    )
+    for (input in inputs) {
+        try {
+            println(Uuid.parse(input))
+        } catch (e: IllegalArgumentException) {
+            println(e.message)
+        }
+        try {
+            println(Uuid.parseHex(input))
+        } catch (e: IllegalArgumentException) {
+            println(e.message)
+        }
+        try {
+            println(Uuid.parseHexDash(input))
+        } catch (e: IllegalArgumentException) {
+            println(e.message)
+        }
+        println(Uuid.parseOrNull(input))
+        println(Uuid.parseHexOrNull(input))
+        println(Uuid.parseHexDashOrNull(input))
+    }
+}
 
 @OptIn(kotlin.uuid.ExperimentalUuidApi::class)
 private fun caseMigratedJavaUuidToKotlinUuidPreservesBothHalvesAndNil() {
@@ -45,6 +84,24 @@ private fun caseMigratedUuidPutUuidRoundTripPreservesValue() {
     buf.putUuid(0, original)
     val readback = buf.getUuid(0)
     println(readback.toString())
+}
+
+@OptIn(kotlin.uuid.ExperimentalUuidApi::class, ExperimentalUnsignedTypes::class)
+private fun caseUuidByteArraySizeDiagnostics() {
+    for (size in listOf(0, 1, 15, 16, 17, 31, 32, 33, 65)) {
+        val bytes = ByteArray(size) { (it * 37 + 128).toByte() }
+        val unsigned = bytes.asUByteArray()
+        try {
+            println(Uuid.fromByteArray(bytes))
+        } catch (e: IllegalArgumentException) {
+            println(e.message)
+        }
+        try {
+            println(Uuid.fromUByteArray(unsigned))
+        } catch (e: IllegalArgumentException) {
+            println(e.message)
+        }
+    }
 }
 
 @OptIn(kotlin.uuid.ExperimentalUuidApi::class)
@@ -449,6 +506,55 @@ private fun caseDigestSha256() {
     }
 }
 
+private fun printDurationNormalization(seconds: Long, adjustment: Long) {
+    try {
+        val value = java.time.Duration.ofSeconds(seconds, adjustment)
+        println(value.getSeconds())
+        println(value.getNano())
+        println(value.isZero())
+    } catch (e: ArithmeticException) { println("normalization overflow") }
+}
+
+private fun printDurationNanoShift(value: java.time.Duration, amount: Long, subtract: Boolean) {
+    try {
+        val shifted = if (subtract) value.minusNanos(amount) else value.plusNanos(amount)
+        println(shifted.getSeconds())
+        println(shifted.getNano())
+        println(shifted.isZero())
+    } catch (e: ArithmeticException) {
+        println(e.message)
+    }
+}
+
+private fun caseJavaDurationNormalizationOverflow() {
+    printDurationNormalization(1L, -1_000_000_000L)
+    printDurationNormalization(0L, -1L)
+    printDurationNormalization(0L, Long.MIN_VALUE)
+    printDurationNormalization(0L, Long.MAX_VALUE)
+    printDurationNormalization(Long.MAX_VALUE, 999_999_999L)
+    printDurationNormalization(Long.MAX_VALUE, 1_000_000_000L)
+    printDurationNormalization(Long.MAX_VALUE - 1L, 1_999_999_999L)
+    printDurationNormalization(Long.MIN_VALUE, 0L)
+    printDurationNormalization(Long.MIN_VALUE, -1L)
+    printDurationNormalization(Long.MIN_VALUE + 1L, -1_000_000_000L)
+    printDurationNormalization(Long.MIN_VALUE + 1L, -1_000_000_001L)
+
+    println("[DurationNanoShifts]")
+    val value = java.time.Duration.ofSeconds(0L, 1L)
+    for (amount in longArrayOf(Long.MIN_VALUE, Long.MAX_VALUE, -1L, 0L, 1L)) {
+        printDurationNanoShift(value, amount, false)
+        printDurationNanoShift(value, amount, true)
+    }
+    val minDuration = java.time.Duration.ofSeconds(Long.MIN_VALUE, 0L)
+    val maxDuration = java.time.Duration.ofSeconds(Long.MAX_VALUE, 999_999_999L)
+    printDurationNanoShift(minDuration, -1L, false)
+    printDurationNanoShift(minDuration, 1L, true)
+    printDurationNanoShift(maxDuration, 1L, false)
+    printDurationNanoShift(maxDuration, -1L, true)
+    printDurationNanoShift(maxDuration, 1_000_000_000L, false)
+    printDurationNanoShift(minDuration, 1_000_000_000L, true)
+}
+
 private fun digestContractHexMessageDigestSha2(bytes: ByteArray): String = bytes.joinToString("") { (it.toInt() and 0xFF).toString(16).padStart(2, '0') }
 
 private fun caseDigestMessageDigestSha2() {
@@ -582,7 +688,44 @@ private fun caseReaderUseLinesContracts() {
     println(once.closed)
 }
 
+private fun caseCharBufferLiveSubsequence() {
+    val backing = charArrayOf('a', 'b', 'c', 'd')
+    val parent = CharBuffer.wrap(backing).position(1).mark().limit(3)
+    val sub = parent.subSequence(0, 1) as CharBuffer
+    println("${sub.toString()}:${sub.position()}:${sub.limit()}:${sub.capacity()}:${sub.isReadOnly}")
+    backing[1] = 'z'
+    println(sub.toString())
+    try { sub.reset(); println("unexpected mark") }
+    catch (_: java.nio.InvalidMarkException) { println("sub-mark-unset") }
+    sub.position(2)
+    println(parent.reset().position())
+    println(parent.limit())
+    val empty = parent.subSequence(2, 2) as CharBuffer
+    println("${empty.toString()}:${empty.position()}:${empty.limit()}:${empty.capacity()}")
+
+    val sliced = parent.slice().position(1)
+    val slicedSub = sliced.subSequence(0, 1) as CharBuffer
+    println("${slicedSub.toString()}:${slicedSub.position()}:${slicedSub.limit()}:${slicedSub.capacity()}")
+    slicedSub.put(1, 'y')
+    println(backing[2])
+    println(parent.toString())
+
+    val readOnly = parent.asReadOnlyBuffer()
+    val readOnlySub = readOnly.subSequence(1, 2) as CharBuffer
+    println("${readOnlySub.toString()}:${readOnlySub.isReadOnly}:${readOnlySub.position()}:${readOnlySub.limit()}")
+    backing[2] = 'w'
+    println(readOnlySub.toString())
+    try { readOnlySub.put(2, 'q'); println("unexpected write") }
+    catch (_: java.nio.ReadOnlyBufferException) { println("sub-readonly") }
+    for ((from, to) in listOf(-1 to 0, 1 to 0, 0 to 3)) {
+        try { parent.subSequence(from, to); println("unexpected bounds") }
+        catch (_: IndexOutOfBoundsException) { println("sub-bounds") }
+    }
+}
+
 fun main() {
+    println("[char_buffer_live_subsequence]")
+    caseCharBufferLiveSubsequence()
     println("[checked_sorted_navigation]")
     caseCheckedSortedNavigation()
     println("[jvm_class_mapping]")
@@ -597,15 +740,21 @@ fun main() {
     caseDigestSha256()
     println("[sha2_family_message_digest_contract]")
     caseDigestMessageDigestSha2()
+    println("[java_duration_normalization_overflow]")
+    caseJavaDurationNormalizationOverflow()
 
     println("[kuu_2296_java_no_such_element_exception]")
     caseKUU2296JavaNoSuchElementException()
+    println("[uuid_parse_diagnostics]")
+    caseUuidParseDiagnostics()
     println("[migrated_java_uuid_to_kotlin_uuid_preserves_both_halves_and_nil]")
     caseMigratedJavaUuidToKotlinUuidPreservesBothHalvesAndNil()
     println("[migrated_uuid_at_reads_nil_uuid_from_byte_buffer]")
     caseMigratedUuidAtReadsNilUuidFromByteBuffer()
     println("[migrated_uuid_put_uuid_round_trip_preserves_value]")
     caseMigratedUuidPutUuidRoundTripPreservesValue()
+    println("[uuid_byte_array_size_diagnostics]")
+    caseUuidByteArraySizeDiagnostics()
     println("[migrated_uuid_put_uuid_overwrites_buffer]")
     caseMigratedUuidPutUuidOverwritesBuffer()
     println("[JavaAtomicIntegerDirectConstruction]")
@@ -615,12 +764,16 @@ fun main() {
     println("[java_collection_sort] ${caseJavaCollectionSort()}")
     println("[java_system_output_formatting]")
     caseJavaSystemOutputFormatting()
+    println("[java_url_relative_path_query_boundaries]")
+    caseURLRelativePathAndQueryBoundaries()
     println("[java_class_assignability_and_inherited_methods]")
     caseJavaClassAssignabilityAndInheritedMethods()
     println("[java_class_assignability_boolean_type]")
     caseJavaClassAssignabilityBooleanType()
     println("[collection_copy_constructor_delegation]")
     caseCollectionCopyConstructorDelegation()
+    println("[java_uri_raw_component_path_boundaries]")
+    caseURIRawComponentAndPathBoundaries()
     println("[artifact_java_illegal_argument_alias]")
     caseArtifactJavaIllegalArgumentAlias()
     println("[message_digest_is_equal]")
@@ -630,6 +783,17 @@ fun main() {
 }
 
 
+
+private fun caseURLRelativePathAndQueryBoundaries() {
+    val base = java.net.URL("http://user@h:81/a/b?old")
+    for (spec in listOf("", "#f", "/x?new", "/x?", "c", "../c?d#e", "c?x?y", "//other/x", "https://z/x")) {
+        println(java.net.URL(base, spec).toExternalForm())
+    }
+    val directory = java.net.URL("http://h/a/?old")
+    for (spec in listOf("?q", "?", "?#f")) {
+        println(java.net.URL(directory, spec).toExternalForm())
+    }
+}
 
 private fun caseArtifactJavaIllegalArgumentAlias() {
     val cause = Throwable("cause")
@@ -654,6 +818,20 @@ private fun caseArtifactJavaIllegalArgumentAlias() {
 
     try { require(false) { "bad argument" } }
     catch (e: IllegalArgumentException) { println(e.message) }
+}
+
+private fun caseURIRawComponentAndPathBoundaries() {
+    for (text in listOf("http://h/a/b?x=1#f", "mailto:x@y", "/p?q#f", "a/b", "#only", "//h")) {
+        val uri = java.net.URI(text)
+        println("${uri.rawPath}|${uri.rawQuery}|${uri.rawSchemeSpecificPart}|${uri.rawFragment}")
+    }
+    val base = java.net.URI("http://h/a/b?x=1")
+    println(base.resolve("c?d#e"))
+    println(base.resolve("#f"))
+    println(java.net.URI("http://h/a/").relativize(java.net.URI("http://h/a/c?d")))
+    println(java.net.URI("http", "h", "/p", "q", "f"))
+    println(java.net.URI(null, null, "a", "", null))
+    println(java.net.URI("http", "h", "", null, null))
 }
 
 private class FailBoundComparator : Comparator<Int> {

@@ -373,9 +373,7 @@ def versionLE (left right : Version) : Bool :=
   left.major < right.major ||
     (left.major == right.major &&
       (left.minor < right.minor ||
-        (left.minor == right.minor &&
-          (left.patch < right.patch ||
-            (left.patch == right.patch && left.minor == right.minor && left.major == right.major)))))
+        (left.minor == right.minor && left.patch ≤ right.patch)))
 
 def versionInSupportedRange (version : Version) : Bool :=
   versionLE ⟨2, 3, 0⟩ version && versionLE version ⟨2, 4, 0⟩
@@ -385,8 +383,7 @@ theorem versionLE_lexicographic (left right : Version) :
       left.major < right.major ∨
         (left.major = right.major ∧ left.minor < right.minor) ∨
           (left.major = right.major ∧ left.minor = right.minor ∧ left.patch ≤ right.patch) := by
-  simp [versionLE, Bool.or_eq_true, Bool.and_eq_true, beq_iff_eq]
-  omega
+  simp [versionLE, Bool.or_eq_true, Bool.and_eq_true, beq_iff_eq] <;> omega
 
 def isSignatureSeparator (unit : Nat) : Bool :=
   unit == asciiComma || unit == asciiSpace

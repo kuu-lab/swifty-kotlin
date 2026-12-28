@@ -8,6 +8,7 @@ from dataclasses import dataclass
 import os
 from pathlib import Path
 import re
+import stat
 import subprocess
 import sys
 import tempfile
@@ -438,7 +439,10 @@ def main(argv: list[str] | None = None) -> int:
             directory = Path(oracle_input).resolve()
             oracle_paths = {fname: directory / oracle_relative_path(fname) for fname in needed_oracles}
             try:
-                if (directory / "commit").read_text(encoding="utf-8").strip() != head:
+                commit_path = directory / "commit"
+                if not stat.S_ISREG(commit_path.stat().st_mode):
+                    raise ValueError("expected a regular Lean oracle artifact commit marker")
+                if commit_path.read_text(encoding="utf-8").strip() != head:
                     raise ValueError("Lean oracle artifact does not match checkout HEAD")
                 for path in oracle_paths.values():
                     if not path.is_file() or not path.read_text(encoding="utf-8").strip():

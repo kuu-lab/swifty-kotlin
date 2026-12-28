@@ -121,10 +121,9 @@ extension ExprTypeChecker {
             sema.bindings.bindExprType(expr, type: sema.types.make(.classType(ClassType(classSymbol: symbolID))))
         }
         let targetType = sema.types.make(.classType(ClassType(classSymbol: target.1)))
-        sema.bindings.bindClassRefTargetType(id, type: targetType)
-        let result = sema.types.makeKClassType(argument: classRefTypeArgument(for: target.1, ctx: ctx))
-        sema.bindings.bindExprType(id, type: result)
-        return result
+        return bindUnboundClassRef(
+            id, target: targetType, argument: classRefTypeArgument(for: target.1, ctx: ctx), sema: sema
+        )
     }
 
     func inferClassRefExpr(
@@ -152,9 +151,9 @@ extension ExprTypeChecker {
                 return sema.types.errorType
             }
             let resolved = sema.types.make(.typeParam(TypeParamType(symbol: sym.id)))
-            sema.bindings.bindClassRefTargetType(id, type: resolved)
-            let kClassType = sema.types.makeKClassType(argument: resolved)
-            sema.bindings.bindExprType(id, type: kClassType)
+            let kClassType = bindUnboundClassRef(
+                id, target: resolved, argument: resolved, sema: sema
+            )
             _ = driver.inferExpr(receiver, ctx: ctx, locals: &locals, expectedType: nil)
             return kClassType
         }
@@ -165,17 +164,17 @@ extension ExprTypeChecker {
                   || sym.kind == .annotationClass
             else { continue }
             let classType = sema.types.make(.classType(ClassType(classSymbol: sym.id)))
-            sema.bindings.bindClassRefTargetType(id, type: classType)
-            let kClassType = sema.types.makeKClassType(argument: classRefTypeArgument(for: sym.id, ctx: ctx))
-            sema.bindings.bindExprType(id, type: kClassType)
+            let kClassType = bindUnboundClassRef(
+                id, target: classType, argument: classRefTypeArgument(for: sym.id, ctx: ctx), sema: sema
+            )
             _ = driver.inferExpr(receiver, ctx: ctx, locals: &locals, expectedType: nil)
             return kClassType
         }
         let builtinNames = driver.builtinTypeNamesCache
         if let builtinType = builtinNames.resolveBuiltinType(receiverName, types: sema.types) {
-            sema.bindings.bindClassRefTargetType(id, type: builtinType)
-            let kClassType = sema.types.makeKClassType(argument: builtinType)
-            sema.bindings.bindExprType(id, type: kClassType)
+            let kClassType = bindUnboundClassRef(
+                id, target: builtinType, argument: builtinType, sema: sema
+            )
             _ = driver.inferExpr(receiver, ctx: ctx, locals: &locals, expectedType: nil)
             return kClassType
         }
@@ -190,14 +189,26 @@ extension ExprTypeChecker {
                 .compactMap({ sema.symbols.symbol($0) })
                 .first(where: { $0.kind == .interface })?.id {
                 let classType = sema.types.make(.classType(ClassType(classSymbol: functionSymbol)))
-                sema.bindings.bindClassRefTargetType(id, type: classType)
-                let kClassType = sema.types.makeKClassType(argument: classType)
-                sema.bindings.bindExprType(id, type: kClassType)
+                let kClassType = bindUnboundClassRef(
+                    id, target: classType, argument: classType, sema: sema
+                )
                 _ = driver.inferExpr(receiver, ctx: ctx, locals: &locals, expectedType: nil)
                 return kClassType
             }
         }
         return nil
+    }
+
+    private func bindUnboundClassRef(
+        _ id: ExprID,
+        target: TypeID,
+        argument: @autoclosure () -> TypeID,
+        sema: SemaModule
+    ) -> TypeID {
+        sema.bindings.bindClassRefTargetType(id, type: target)
+        let result = sema.types.makeKClassType(argument: argument())
+        sema.bindings.bindExprType(id, type: result)
+        return result
     }
 
     private func classRefTypeArgument(for symbolID: SymbolID, ctx: TypeInferenceContext) -> TypeID {
@@ -231,10 +242,7 @@ extension ExprTypeChecker {
                || symbol.kind == .annotationClass || symbol.kind == .object
         {
             let targetType = sema.types.makeNonNullable(receiverType)
-            sema.bindings.bindClassRefTargetType(id, type: targetType)
-            let kClassType = sema.types.makeKClassType(argument: targetType)
-            sema.bindings.bindExprType(id, type: kClassType)
-            return kClassType
+            return bindUnboundClassRef(id, target: targetType, argument: targetType, sema: sema)
         }
         let flow: VariableFlowState?
         if case let .nameRef(name, _) = ctx.ast.arena.expr(receiver), let local = locals[name] {

@@ -25,7 +25,8 @@ if ! command -v sha256sum >/dev/null 2>&1; then
   exit 1
 fi
 
-actual_sha256="$(sha256sum "$archive_path" | awk '{print $1}')"
+# Hash the archive bytes via stdin; sha256sum may escape filename records.
+actual_sha256="$(sha256sum < "$archive_path" | awk '{print $1}')"
 if [[ "$actual_sha256" != "$expected_sha256" ]]; then
   echo "Kotlin compiler archive checksum mismatch" >&2
   echo "Expected: $expected_sha256" >&2
@@ -36,7 +37,16 @@ fi
 
 rm -rf "$install_dir"
 mkdir -p "$install_dir"
-unzip -q "$archive_path" -d "$install_dir"
+if unzip -q "$archive_path" -d "$install_dir"; then
+  :
+else
+  unzip_status=$?
+  # This directory was just recreated above; never retain a partial toolchain.
+  if ! rm -rf "$install_dir"; then
+    echo "Failed to remove incomplete Kotlin compiler installation: $install_dir" >&2
+  fi
+  exit "$unzip_status"
+fi
 
 compiler="$install_dir/kotlinc/bin/kotlinc"
 if [[ ! -x "$compiler" ]]; then

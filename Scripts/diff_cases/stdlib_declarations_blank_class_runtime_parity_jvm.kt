@@ -18,8 +18,51 @@ private fun caseDurationAbsoluteValueSafeCallCompilesWithoutClasspath() {
     println(absoluteSeconds(null))
     println(absoluteOrZero(negative).inWholeSeconds)
     println(absoluteOrZero(null).inWholeSeconds)
+    val positive: Duration = 17.toDuration(DurationUnit.SECONDS)
+    val absent: Duration? = null
+    print("duration:")
+    println(positive)
+    println(negative)
+    println(absent)
+    println(17L)
+    println()
 }
 
+
+private class CompoundBackingStorageProbe {
+    var value: Int = 12
+        set(amount) {
+            field += amount
+            field -= 1
+            field *= 2
+            field /= 3
+            field %= 7
+        }
+}
+
+private fun caseMappedLocalAndBackingStorage() {
+    val nonnull: Duration = 17.toDuration(DurationUnit.SECONDS)
+    val nullable: Duration? = nonnull
+    val absent: Duration? = null
+    println(nonnull.inWholeSeconds)
+    println(nullable?.inWholeSeconds)
+    println(absent?.inWholeSeconds)
+    val unit: Unit = Unit
+    println(unit)
+    var number = 12
+    number += 3
+    number -= 1
+    number *= 2
+    number /= 3
+    number %= 5
+    println(number)
+    var text = "prefix"
+    text += number
+    println(text)
+    val backing = CompoundBackingStorageProbe()
+    backing.value = 4
+    println(backing.value)
+}
 
 private fun caseKuu4670DurationParseFunctionReferenceCompilesWithoutClasspath() {
     println(Duration.parseIsoStringOrNull("PT1H"))
@@ -107,6 +150,8 @@ fun main() {
     caseDurationAbsoluteValueSafeCallCompilesWithoutClasspath()
     println("[kuu4670_duration_parse_function_reference_compiles_without_classpath]")
     caseKuu4670DurationParseFunctionReferenceCompilesWithoutClasspath()
+    println("[mapped_local_and_backing_storage]")
+    caseMappedLocalAndBackingStorage()
     println("[property_delegate_provider_sam_and_typed_delegates_compile_without_classpath]")
     casePropertyDelegateProviderSamAndTypedDelegatesCompileWithoutClasspath()
     println("[char_iterator_next]")

@@ -20,6 +20,8 @@ For a test whose purpose is to exit deliberately, use `// DIFF_EXPECT_EXIT: N`
 in the first eight lines; both implementations must exit with that exact
 status (1–123). Do not use it with `compile_fail/`, `XFAIL`, or strict JVM runtime
 parity. A matching crash or timeout is not a passing success case.
+The Node WASI runner returns status 125 for instantiation/start failures or
+guest traps, distinct from a deliberate WASI exit status (including 1).
 
 Use `// DIFF_EXPECT_STDERR_EMPTY` in the first eight lines only when a
 runtime case also requires silence on standard error. Both implementations

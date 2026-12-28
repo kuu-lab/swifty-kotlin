@@ -70,9 +70,15 @@ def trial(compiler, validator, output, jobs, env, producer_timeout=300, validato
                         "--emit", "jar", "-o", str(jar)],
                        output / "producer.stdout.log", output / "producer.stderr.log",
                        trial_env, producer_timeout)
+    # Each arm has its own output directory. Do not validate an external
+    # artifact through a symlink instead of that arm's produced local JAR.
+    artifact_symlink = jar.is_symlink()
     result = {"jobs": jobs, "phase_timing": False, "producer": producer,
-              "artifact_present": jar.is_file(), "validator": None, "success": False}
-    if passed(producer) and jar.is_file():
+              "artifact_present": not artifact_symlink and jar.is_file(),
+              "validator": None, "success": False}
+    if artifact_symlink:
+        result["artifact_error"] = "producer output is a symlink; expected a local stdlib jar"
+    if passed(producer) and result["artifact_present"]:
         result["artifact_identity"] = file_identity(jar)
         result["validator"] = capture([sys.executable, str(validator), str(jar)],
                                       output / "validator.stdout.log", output / "validator.stderr.log",
@@ -110,6 +116,9 @@ def print_trial_failure(result, output):
     producer = result["producer"]
     if not passed(producer):
         stage, record = "producer", producer
+    elif "artifact_error" in result:
+        print(f"  {result['artifact_error']}", flush=True)
+        return
     elif not result["artifact_present"]:
         print("  producer exited successfully but emitted no stdlib jar", flush=True)
         return

@@ -416,6 +416,8 @@ struct CoroutineLauncherFunctionValueTests {
                 launch(block = f).join()
                 launch(Dispatchers.Default, block = f).join()
                 launch(start = CoroutineStart.LAZY, block = f).join()
+                launch { side = 6 }.join()
+                launch(Dispatchers.Default) { side = 7 }.join()
                 val scope: CoroutineScope = this
                 scope.launch(block = f).join()
                 val g: suspend CoroutineScope.() -> Int = { side + 7 }
@@ -442,6 +444,26 @@ struct CoroutineLauncherFunctionValueTests {
         """
         let ctx = try semaContext(from: source, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        var firstLambdaCount = 0
+        var secondLambdaCount = 0
+        for index in ast.arena.exprs.indices {
+            guard case let .call(callee, _, args, range) = ast.arena.exprs[index],
+                  ctx.sourceManager.origin(of: range.start.file) == .user,
+                  case let .nameRef(name, _) = ast.arena.expr(callee),
+                  name == ctx.interner.intern("launch")
+            else { continue }
+            if let first = args.first, case .lambdaLiteral = ast.arena.expr(first.expr) {
+                #expect(sema.bindings.isCoroutineLauncherLambdaExpr(first.expr))
+                firstLambdaCount += 1
+            } else if args.count >= 2, case .lambdaLiteral = ast.arena.expr(args[1].expr) {
+                #expect(sema.bindings.isCoroutineLauncherLambdaExpr(args[1].expr))
+                secondLambdaCount += 1
+            }
+        }
+        #expect(firstLambdaCount == 1)
+        #expect(secondLambdaCount == 1)
     }
 }
 

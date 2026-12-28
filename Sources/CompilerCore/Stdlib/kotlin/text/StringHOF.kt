@@ -1,6 +1,7 @@
 package kotlin.text
 
 import kotlin.collections.CharIterator
+import kotlin.collections.addAllIterable
 import kotlin.contracts.ExperimentalContracts
 import kotlin.contracts.InvocationKind
 import kotlin.contracts.contract
@@ -35,9 +36,9 @@ public operator fun CharSequence.iterator(): CharIterator = object : CharIterato
     override fun hasNext(): Boolean = index < length
 
     override fun nextChar(): Char {
-        val result = get(index)
+        val current = index
         index++
-        return result
+        return get(current)
     }
 }
 
@@ -95,18 +96,10 @@ public fun CharSequence.replaceRange(
     if (endIndex < startIndex) {
         throw IndexOutOfBoundsException("End index ($endIndex) is less than start index ($startIndex).")
     }
-    val length = this.length
-    if (startIndex < 0 || startIndex > length) {
-        throw IndexOutOfBoundsException("Range [0, $startIndex) out of bounds for length $length")
-    }
-    if (endIndex > length) {
-        throw IndexOutOfBoundsException("Range [$endIndex, $length) out of bounds for length $length")
-    }
-
     val result = StringBuilder()
-    result.append(charSequenceRegexInputForReplace(this.subSequence(0, startIndex)))
-    result.append(charSequenceRegexInputForReplace(replacement))
-    result.append(charSequenceRegexInputForReplace(this.subSequence(endIndex, length)))
+    result.appendRange(this, 0, startIndex)
+    result.append(replacement)
+    result.appendRange(this, endIndex, length)
     return result
 }
 
@@ -137,28 +130,11 @@ public inline fun String.filterNot(predicate: (Char) -> Boolean): String {
     return sb.toString()
 }
 
-public inline fun CharSequence.filter(predicate: (Char) -> Boolean): CharSequence {
-    val sb = StringBuilder()
-    var i = 0
-    val sz = this.length
-    while (i < sz) {
-        val c = this[i]
-        if (predicate(c)) sb.append(c)
-        i++
-    }
-    return sb
-}
+public inline fun CharSequence.filter(predicate: (Char) -> Boolean): CharSequence =
+    filterTo(StringBuilder(), predicate)
 
-public inline fun CharSequence.filterIndexed(predicate: (index: Int, Char) -> Boolean): CharSequence {
-    val sb = StringBuilder()
-    var i = 0
-    while (i < this.length) {
-        val c = this[i]
-        if (predicate(i, c)) sb.append(c)
-        i++
-    }
-    return sb
-}
+public inline fun CharSequence.filterIndexed(predicate: (index: Int, Char) -> Boolean): CharSequence =
+    filterIndexedTo(StringBuilder(), predicate)
 
 public inline fun String.filterIndexed(predicate: (index: Int, Char) -> Boolean): String {
     val sb = StringBuilder()
@@ -186,16 +162,8 @@ public inline fun <C : Appendable> CharSequence.filterIndexedTo(
     return destination
 }
 
-public inline fun CharSequence.filterNot(predicate: (Char) -> Boolean): CharSequence {
-    val sb = StringBuilder()
-    var i = 0
-    while (i < this.length) {
-        val c = this[i]
-        if (!predicate(c)) sb.append(c)
-        i++
-    }
-    return sb
-}
+public inline fun CharSequence.filterNot(predicate: (Char) -> Boolean): CharSequence =
+    filterNotTo(StringBuilder(), predicate)
 
 @IgnorableReturnValue
 public inline fun <C : Appendable> CharSequence.filterNotTo(
@@ -342,8 +310,7 @@ public inline fun <R, C : MutableCollection<in R>> CharSequence.flatMapIndexedTo
     while (index < this.length) {
         val list = transform(index, this[index])
         index++
-        val resultIterator = list.iterator()
-        while (resultIterator.hasNext()) destination.add(resultIterator.next())
+        addAllIterable(destination, list)
     }
     return destination
 }
@@ -357,8 +324,7 @@ public inline fun <R, C : MutableCollection<in R>> CharSequence.flatMapTo(
     while (index < this.length) {
         val list = transform(this[index])
         index++
-        val resultIterator = list.iterator()
-        while (resultIterator.hasNext()) destination.add(resultIterator.next())
+        addAllIterable(destination, list)
     }
     return destination
 }
@@ -549,11 +515,10 @@ public inline fun String.partition(predicate: (Char) -> Boolean): Pair<String, S
 }
 
 @Deprecated("Use sumOf instead.", ReplaceWith("sumOf(selector)"))
-public fun CharSequence.sumBy(selector: (Char) -> Int): Int {
+public inline fun CharSequence.sumBy(selector: (Char) -> Int): Int {
     var sum = 0
     var i = 0
-    val sz = this.length
-    while (i < sz) {
+    while (i < this.length) {
         sum += selector(this[i])
         i++
     }
@@ -561,11 +526,10 @@ public fun CharSequence.sumBy(selector: (Char) -> Int): Int {
 }
 
 @Deprecated("Use sumOf instead.", ReplaceWith("sumOf(selector)"))
-public fun CharSequence.sumByDouble(selector: (Char) -> Double): Double {
+public inline fun CharSequence.sumByDouble(selector: (Char) -> Double): Double {
     var sum = 0.0
     var i = 0
-    val sz = this.length
-    while (i < sz) {
+    while (i < this.length) {
         sum += selector(this[i])
         i++
     }
@@ -652,15 +616,8 @@ public inline fun <S : CharSequence> S.onEachIndexed(action: (index: Int, Char) 
     return this
 }
 
-public inline fun CharSequence.reduce(operation: (acc: Char, Char) -> Char): Char {
-    if (this.length == 0) throw UnsupportedOperationException("Empty char sequence can't be reduced.")
-    var accumulator = this[0]
-    val lastIndex = this.length - 1
-    for (i in 1..lastIndex) {
-        accumulator = operation(accumulator, this[i])
-    }
-    return accumulator
-}
+public inline fun CharSequence.reduce(operation: (acc: Char, Char) -> Char): Char =
+    reduceOrNull(operation) ?: throw UnsupportedOperationException("Empty char sequence can't be reduced.")
 
 public inline fun CharSequence.reduceOrNull(operation: (acc: Char, Char) -> Char): Char? {
     if (this.length == 0) return null
@@ -672,15 +629,8 @@ public inline fun CharSequence.reduceOrNull(operation: (acc: Char, Char) -> Char
     return accumulator
 }
 
-public inline fun CharSequence.reduceIndexed(operation: (index: Int, acc: Char, Char) -> Char): Char {
-    if (this.length == 0) throw UnsupportedOperationException("Empty char sequence can't be reduced.")
-    var accumulator = this[0]
-    val lastIndex = this.length - 1
-    for (i in 1..lastIndex) {
-        accumulator = operation(i, accumulator, this[i])
-    }
-    return accumulator
-}
+public inline fun CharSequence.reduceIndexed(operation: (index: Int, acc: Char, Char) -> Char): Char =
+    reduceIndexedOrNull(operation) ?: throw UnsupportedOperationException("Empty char sequence can't be reduced.")
 
 public inline fun CharSequence.reduceIndexedOrNull(operation: (index: Int, acc: Char, Char) -> Char): Char? {
     if (this.length == 0) return null
@@ -772,22 +722,8 @@ public fun CharSequence.max(): Char = maxOrNull() ?: throw NoSuchElementExceptio
 @SinceKotlin("1.7")
 @kotlin.jvm.JvmName("maxByOrThrow")
 @Suppress("CONFLICTING_OVERLOADS")
-public inline fun <R : Comparable<R>> CharSequence.maxBy(selector: (Char) -> R): Char {
-    if (isEmpty()) throw NoSuchElementException()
-    var maxElem = this[0]
-    val lastIndex = this.length - 1
-    if (lastIndex == 0) return maxElem
-    var maxValue = selector(maxElem)
-    for (i in 1..lastIndex) {
-        val e = this[i]
-        val v = selector(e)
-        if (maxValue < v) {
-            maxElem = e
-            maxValue = v
-        }
-    }
-    return maxElem
-}
+public inline fun <R : Comparable<R>> CharSequence.maxBy(selector: (Char) -> R): Char =
+    maxByOrNull(selector) ?: throw NoSuchElementException()
 
 @SinceKotlin("1.4")
 public inline fun <R : Comparable<R>> CharSequence.maxByOrNull(selector: (Char) -> R): Char? {
@@ -971,38 +907,14 @@ public fun CharSequence.maxWithOrNull(comparator: Comparator<in Char>): Char? {
 @SinceKotlin("1.7")
 @kotlin.jvm.JvmName("minOrThrow")
 @Suppress("CONFLICTING_OVERLOADS")
-public fun CharSequence.min(): Char {
-    if (this.length == 0) throw NoSuchElementException()
-    var min = this[0]
-    val lastIndex = this.length - 1
-    for (i in 1..lastIndex) {
-        val value = this[i]
-        if (min > value) min = value
-    }
-    return min
-}
+public fun CharSequence.min(): Char =
+    minOrNull() ?: throw NoSuchElementException()
 
 @SinceKotlin("1.7")
 @kotlin.jvm.JvmName("minByOrThrow")
 @Suppress("CONFLICTING_OVERLOADS")
-public inline fun <R : Comparable<R>> CharSequence.minBy(selector: (Char) -> R): Char {
-    if (this.length == 0) throw NoSuchElementException()
-    var minElement = this[0]
-    val lastIndex = this.length - 1
-    if (lastIndex == 0) return minElement
-    var minValue = selector(minElement)
-    var i = 1
-    while (i <= lastIndex) {
-        val value = this[i]
-        val key = selector(value)
-        if (minValue > key) {
-            minElement = value
-            minValue = key
-        }
-        i++
-    }
-    return minElement
-}
+public inline fun <R : Comparable<R>> CharSequence.minBy(selector: (Char) -> R): Char =
+    minByOrNull(selector) ?: throw NoSuchElementException()
 
 @SinceKotlin("1.4")
 public inline fun <R : Comparable<R>> CharSequence.minByOrNull(selector: (Char) -> R): Char? {
@@ -1032,7 +944,8 @@ public inline fun CharSequence.minOf(selector: (Char) -> Double): Double {
     if (this.length == 0) throw NoSuchElementException()
     var minValue = selector(this[0])
     var i = 1
-    while (i < this.length) {
+    val end = this.length
+    while (i < end) {
         minValue = comparisonMinOf(minValue, selector(this[i]))
         i++
     }
@@ -1047,7 +960,8 @@ public inline fun CharSequence.minOf(selector: (Char) -> Float): Float {
     if (this.length == 0) throw NoSuchElementException()
     var minValue = selector(this[0])
     var i = 1
-    while (i < this.length) {
+    val end = this.length
+    while (i < end) {
         minValue = comparisonMinOf(minValue, selector(this[i]))
         i++
     }
@@ -1062,7 +976,8 @@ public inline fun <R : Comparable<R>> CharSequence.minOf(selector: (Char) -> R):
     if (this.length == 0) throw NoSuchElementException()
     var minValue = selector(this[0])
     var i = 1
-    while (i < this.length) {
+    val end = this.length
+    while (i < end) {
         val value = selector(this[i])
         if (minValue > value) minValue = value
         i++
@@ -1078,7 +993,8 @@ public inline fun CharSequence.minOfOrNull(selector: (Char) -> Double): Double? 
     if (this.length == 0) return null
     var minValue = selector(this[0])
     var i = 1
-    while (i < this.length) {
+    val end = this.length
+    while (i < end) {
         minValue = comparisonMinOf(minValue, selector(this[i]))
         i++
     }
@@ -1093,7 +1009,8 @@ public inline fun CharSequence.minOfOrNull(selector: (Char) -> Float): Float? {
     if (this.length == 0) return null
     var minValue = selector(this[0])
     var i = 1
-    while (i < this.length) {
+    val end = this.length
+    while (i < end) {
         minValue = comparisonMinOf(minValue, selector(this[i]))
         i++
     }
@@ -1108,7 +1025,8 @@ public inline fun <R : Comparable<R>> CharSequence.minOfOrNull(selector: (Char) 
     if (this.length == 0) return null
     var minValue = selector(this[0])
     var i = 1
-    while (i < this.length) {
+    val end = this.length
+    while (i < end) {
         val value = selector(this[i])
         if (minValue > value) minValue = value
         i++
@@ -1127,7 +1045,8 @@ public inline fun <R> CharSequence.minOfWith(
     if (this.length == 0) throw NoSuchElementException()
     var minValue = selector(this[0])
     var i = 1
-    while (i < this.length) {
+    val end = this.length
+    while (i < end) {
         val value = selector(this[i])
         if (comparator.compare(minValue, value) > 0) minValue = value
         i++
@@ -1146,7 +1065,8 @@ public inline fun <R> CharSequence.minOfWithOrNull(
     if (this.length == 0) return null
     var minValue = selector(this[0])
     var i = 1
-    while (i < this.length) {
+    val end = this.length
+    while (i < end) {
         val value = selector(this[i])
         if (comparator.compare(minValue, value) > 0) minValue = value
         i++
@@ -1169,16 +1089,8 @@ public fun CharSequence.minOrNull(): Char? {
 @SinceKotlin("1.7")
 @kotlin.jvm.JvmName("minWithOrThrow")
 @Suppress("CONFLICTING_OVERLOADS")
-public fun CharSequence.minWith(comparator: Comparator<in Char>): Char {
-    if (this.length == 0) throw NoSuchElementException()
-    var min = this[0]
-    val lastIndex = this.length - 1
-    for (i in 1..lastIndex) {
-        val value = this[i]
-        if (comparator.compare(min, value) > 0) min = value
-    }
-    return min
-}
+public fun CharSequence.minWith(comparator: Comparator<in Char>): Char =
+    minWithOrNull(comparator) ?: throw NoSuchElementException()
 
 @SinceKotlin("1.4")
 public fun CharSequence.minWithOrNull(comparator: Comparator<in Char>): Char? {
@@ -1384,26 +1296,10 @@ public inline fun <V, M : MutableMap<in Char, in V>> CharSequence.associateWithT
     return destination
 }
 
-// KSP-1379: The explicit index walk preserves the source receiver contract
-// while avoiding iterator inference gaps in the bundled compiler.
 @Suppress("UNCHECKED_CAST")
 public inline fun <K> CharSequence.groupBy(keySelector: (Char) -> K): Map<K, List<Char>> {
     val result = mutableMapOf<K, MutableList<Char>>()
-    var i = 0
-    while (i < this.length) {
-        val element: Char = this[i]
-        val key = keySelector(element)
-        val existing = result[key]
-        if (existing == null) {
-            val bucket = mutableListOf<Char>()
-            result[key] = bucket
-            bucket.add(element)
-        } else {
-            existing.add(element)
-        }
-        i++
-    }
-    return result as Map<K, List<Char>>
+    return groupByTo(result, keySelector) as Map<K, List<Char>>
 }
 
 @Suppress("UNCHECKED_CAST")
@@ -1412,23 +1308,11 @@ public inline fun <K, V> CharSequence.groupBy(
     valueTransform: (Char) -> V
 ): Map<K, List<V>> {
     val result = mutableMapOf<K, MutableList<V>>()
-    var i = 0
-    while (i < this.length) {
-        val element: Char = this[i]
-        val key = keySelector(element)
-        val existing = result[key]
-        if (existing == null) {
-            val bucket = mutableListOf<V>()
-            result[key] = bucket
-            bucket.add(valueTransform(element))
-        } else {
-            existing.add(valueTransform(element))
-        }
-        i++
-    }
-    return result as Map<K, List<V>>
+    return groupByTo(result, keySelector, valueTransform) as Map<K, List<V>>
 }
 
+// KSP-1379: The explicit index walk preserves the source receiver contract
+// while avoiding iterator inference gaps in the bundled compiler.
 @IgnorableReturnValue
 public inline fun <K, M : MutableMap<in K, MutableList<Char>>> CharSequence.groupByTo(
     destination: M,

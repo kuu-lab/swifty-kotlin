@@ -362,8 +362,24 @@ fi
 declare -a all_type_records=()
 if ! type_records="$(
     find "$tests_dir" "${find_exclusion[@]}" -name '*.swift' -print0 \
-        | xargs -0 awk '
+        | xargs -0 "$BASH" -c '
+            program=$1
+            shift
+            # Never silently omit a discovered Swift source or open a
+            # FIFO/device. Follow symlinks to regular files as before.
+            for source in "$@"; do
+                if [[ ! -f "$source" ]]; then
+                    printf "shard_swift_tests.sh: not a regular Swift source: %s\n" "$source" >&2
+                    exit 1
+                fi
+            done
+            exec awk "$program" "$@"
+        ' static-swift-discovery '
             function emit_decl(line, decl, parts, count) {
+                # Both alternatives require one of these exact literals.
+                if (!index(line, "struct") && !index(line, "class")) {
+                    return ""
+                }
                 if (match(line, /(^|[[:space:]])((final|private|fileprivate|internal|public|open)[[:space:]]+)*(struct|class)[[:space:]]+[A-Za-z_][A-Za-z0-9_]*/)) {
                     decl = substr(line, RSTART, RLENGTH)
                     count = split(decl, parts, /[[:space:]]+/)
@@ -373,6 +389,9 @@ if ! type_records="$(
             }
 
             function emit_extension(line, extension_decl) {
+                if (!index(line, "extension")) {
+                    return ""
+                }
                 if (match(line, /extension[[:space:]]+[A-Za-z_][A-Za-z0-9_]*/)) {
                     extension_decl = substr(line, RSTART, RLENGTH)
                     sub(/^extension[[:space:]]+/, "", extension_decl)
@@ -423,7 +442,7 @@ if ! type_records="$(
                     next
                 }
 
-                if (line ~ /(^|[[:space:]])((final|private|fileprivate|internal|public|open)[[:space:]]+)*class[[:space:]]+[A-Za-z_][A-Za-z0-9_]*[^{:]*:[^{]*XCTestCase/) {
+                if (index(line, "XCTestCase") && line ~ /(^|[[:space:]])((final|private|fileprivate|internal|public|open)[[:space:]]+)*class[[:space:]]+[A-Za-z_][A-Za-z0-9_]*[^{:]*:[^{]*XCTestCase/) {
                     register_candidate(suite_name)
                     next
                 }
@@ -500,10 +519,18 @@ echo "shard_swift_tests.sh: found $total candidate suite/class names with estima
 
 declare -a own_types=()
 if (( total > 0 )); then
+    # Every suite has positive weight (the one-unit floor above). Until
+    # each active shard has a suite, the lowest-index empty shard wins.
+    # Shards beyond the number of suites therefore cannot receive any
+    # work; keep their original indices but never allocate/scan their loads.
+    active_shards="$shard_count"
+    if (( active_shards > total )); then
+        active_shards="$total"
+    fi
     if ! assigned_types="$(
         printf '%s\n' "${all_type_records[@]}" \
             | sort -t $'\t' -k2,2nr -k1,1 \
-            | awk -F '\t' -v requested_index="$shard_index" -v shard_total="$shard_count" '
+            | awk -F '\t' -v requested_index="$shard_index" -v shard_total="$active_shards" '
                 BEGIN {
                     for (i = 0; i < shard_total; i++) {
                         loads[i] = 0
@@ -555,6 +582,12 @@ if (( ${#own_types[@]} == 0 && ! catch_all )); then
 fi
 
 declare -a filter_args=()
+static_filter_prefix="^${target_prefix}\\."
+static_filter_suffix="(/|\$)"
+# Include the actual UTF-8 prefix and suffix, parentheses and terminating
+# NUL in the same per-argument ceiling used by dynamic discovery.
+static_prefix_bytes="$(LC_ALL=C; printf '%s' "${#static_filter_prefix}")"
+static_suffix_bytes="$(LC_ALL=C; printf '%s' "${#static_filter_suffix}")"
 if (( ${#own_types[@]} > 0 )); then
     # Serialized runs (--no-parallel) exec the whole matched test-identifier
     # list as a single process argument, so their suite chunks must stay far
@@ -575,11 +608,16 @@ if (( ${#own_types[@]} > 0 )); then
     else
         chunk_size=300
     fi
-    if ! chunks="$(printf '%s\n' "${own_types[@]}" | chunk_alternations "$chunk_size")" || [[ -z "$chunks" ]]; then
+    chunk_byte_limit=$((64 * 1024 - static_prefix_bytes - static_suffix_bytes - 3))
+    if (( chunk_byte_limit <= 0 )); then
+        echo "shard_swift_tests.sh: static filter prefix exceeds filter byte budget." >&2
+        exit 1
+    fi
+    if ! chunks="$(printf '%s\n' "${own_types[@]}" | LC_ALL=C chunk_alternations "$chunk_size" "$chunk_byte_limit")" || [[ -z "$chunks" ]]; then
         echo "shard_swift_tests.sh: could not generate static suite filters." >&2
         exit 1
     fi
-    append_filter_chunks "^${target_prefix}\\." "(/|\$)" filter_args <<< "$chunks"
+    append_filter_chunks "$static_filter_prefix" "$static_filter_suffix" filter_args <<< "$chunks"
 
     echo "shard_swift_tests.sh: split suite/class filter into ${#filter_args[@]} chunks of up to $chunk_size names each." >&2
 fi
@@ -587,7 +625,11 @@ fi
 if (( catch_all )); then
     # Extraction found nothing at all; fall back to running everything under
     # this prefix on the last shard so no test target is silently lost.
-    filter_args+=("^${target_prefix}\\.")
+    if (( static_prefix_bytes + 1 > 64 * 1024 )); then
+        echo "shard_swift_tests.sh: static catch-all filter exceeds filter byte budget." >&2
+        exit 1
+    fi
+    filter_args+=("$static_filter_prefix")
 fi
 
 run_filter_chunks "${filter_args[@]}"

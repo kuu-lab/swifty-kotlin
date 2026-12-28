@@ -56,23 +56,23 @@ enum LeanJVMDelegateCallRoutingPlanner {
 }
 
 enum LeanJVMImplicitReceiverProperty {
-    enum ReceiverDecision {
-        case none
-        case runtimeClass
-        case contextual
-        case extensionReceiver
-        case instance
-        case missingReceiver
+    enum ReceiverDecision: UInt8 {
+        case none = 0
+        case runtimeClass = 1
+        case contextual = 2
+        case extensionReceiver = 3
+        case instance = 4
+        case missingReceiver = 5
     }
 
-    enum ActionDecision {
-        case none
-        case runtimeJavaClass
-        case textLength
-        case characterCode
-        case arraySize
-        case mapSize
-        case collectionSize
+    enum ActionDecision: UInt8 {
+        case none = 0
+        case runtimeJavaClass = 1
+        case textLength = 2
+        case characterCode = 3
+        case arraySize = 4
+        case mapSize = 5
+        case collectionSize = 6
     }
 
     enum JavaClassDeclaration: UInt8 {
@@ -99,15 +99,10 @@ enum LeanJVMImplicitReceiverProperty {
             extensionReceiverAvailable: extensionReceiverAvailable,
             thisReceiverAvailable: thisReceiverAvailable
         ))
-        return switch result {
-        case 0: .none
-        case 1: .runtimeClass
-        case 2: .contextual
-        case 3: .extensionReceiver
-        case 4: .instance
-        case 5: .missingReceiver
-        default: preconditionFailure("Lean returned an invalid JVM implicit receiver decision.")
+        guard let decision = ReceiverDecision(rawValue: result) else {
+            preconditionFailure("Lean returned an invalid JVM implicit receiver decision.")
         }
+        return decision
     }
 
     static func action(
@@ -136,16 +131,10 @@ enum LeanJVMImplicitReceiverProperty {
             receiverIsMap: receiverIsMap,
             receiverIsCollection: receiverIsCollection
         ))
-        return switch result {
-        case 0: .none
-        case 1: .runtimeJavaClass
-        case 2: .textLength
-        case 3: .characterCode
-        case 4: .arraySize
-        case 5: .mapSize
-        case 6: .collectionSize
-        default: preconditionFailure("Lean returned an invalid JVM implicit property action.")
+        guard let decision = ActionDecision(rawValue: result) else {
+            preconditionFailure("Lean returned an invalid JVM implicit property action.")
         }
+        return decision
     }
 }
 

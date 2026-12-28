@@ -71,6 +71,47 @@ struct StringTemplateLoweringLeanTests {
         #expect(body.contains(.returnValue(accumulator)))
     }
 
+    @Test func binaryConcatNormalizesRightBeforeLeftAndKeepsArgumentOrder() throws {
+        let fixture = makeKIRDirectLoweringFixture()
+        let range = makeRange()
+        let nullableString = fixture.types.makeNullable(fixture.types.stringType)
+        let leftSymbol = defineSemanticSymbol(in: fixture, kind: .local, fqName: ["left"])
+        let rightSymbol = defineSemanticSymbol(in: fixture, kind: .local, fqName: ["right"])
+        let leftValue = fixture.kirArena.appendTemporary(type: nullableString)
+        let rightValue = fixture.kirArena.appendTemporary(type: nullableString)
+        fixture.driver.ctx.setLocalValue(leftValue, for: leftSymbol)
+        fixture.driver.ctx.setLocalValue(rightValue, for: rightSymbol)
+        let lhs = appendTypedExpr(.nameRef(fixture.interner.intern("left"), range), type: nullableString, fixture: fixture)
+        let rhs = appendTypedExpr(.nameRef(fixture.interner.intern("right"), range), type: nullableString, fixture: fixture)
+        fixture.bindings.bindIdentifier(lhs, symbol: leftSymbol)
+        fixture.bindings.bindIdentifier(rhs, symbol: rightSymbol)
+        let expr = appendTypedExpr(
+            .binary(op: .add, lhs: lhs, rhs: rhs, range: range),
+            type: fixture.types.stringType, fixture: fixture
+        )
+        var body = KIRLoweringEmitContext()
+        let result = fixture.driver.callLowerer.lowerBinaryExpr(
+            expr, op: .add, lhs: lhs, rhs: rhs, shared: fixture.makeShared(), emit: &body
+        )
+        let checked = body.instructions.compactMap { instruction -> KIRExprID? in
+            guard case let .jumpIfNotNull(value, _) = instruction else { return nil }
+            return value
+        }
+        #expect(checked == [rightValue, leftValue])
+        var conversions: [KIRExprID: KIRExprID] = [:]
+        for instruction in body.instructions {
+            if case let .copy(from, to) = instruction, from == leftValue || from == rightValue {
+                conversions[from] = to
+            }
+        }
+        let left = try #require(conversions[leftValue])
+        let right = try #require(conversions[rightValue])
+        let call = try #require(kirCalls(in: body.instructions).last)
+        #expect(call.arguments == [left, right])
+        #expect(call.result == result)
+        #expect(!call.canThrow)
+    }
+
     @Test func usesLoweredOperandTypeWhenSemaTypeIsMissing() throws {
         let source = """
         fun render(value: String): String = "${7}$value"
@@ -97,6 +138,57 @@ struct StringTemplateLoweringLeanTests {
             missingTypeModule.dump(interner: missingType.interner, symbols: sema.symbols)
                 == originalModule.dump(interner: original.interner, symbols: original.sema?.symbols)
         )
+    }
+
+    @Test func runtimeNullableConversionKeepsGuardAndCallOrdering() throws {
+        let fixture = makeKIRDirectLoweringFixture()
+        let owner = defineSemanticSymbol(in: fixture, kind: .class, fqName: ["Renderable"])
+        let method = defineSemanticSymbol(in: fixture, kind: .function, fqName: ["Renderable", "toString"])
+        fixture.symbols.setParentSymbol(owner, for: method)
+        let ownerType = fixture.types.make(
+            .classType(ClassType(classSymbol: owner, args: [], nullability: .nonNull))
+        )
+        fixture.symbols.setFunctionSignature(
+            FunctionSignature(receiverType: ownerType, parameterTypes: [], returnType: fixture.types.stringType),
+            for: method
+        )
+        let double = fixture.types.make(.primitive(.double, .nullable))
+        let cases: [(TypeID, SymbolID?)] = [(fixture.types.makeNullable(ownerType), method), (double, nil)]
+        for (type, expectedMethod) in cases {
+            let value = fixture.kirArena.appendTemporary(type: type)
+            let firstLabel = fixture.driver.ctx.nextLoopLabel
+            var body: [KIRInstruction] = []
+            let result = fixture.driver.callLowerer.emitRuntimeStringConversion(
+                valueID: value, valueType: type, sema: fixture.sema, arena: fixture.kirArena,
+                interner: fixture.interner, instructions: &body
+            )
+            let jump = try #require(body.firstIndex {
+                guard case let .jumpIfNotNull(checked, target) = $0 else { return false }
+                return checked == value && target == firstLabel
+            })
+            try #require(jump > 0 && body.count == jump + 7)
+            guard case let .constValue(nullText, .stringLiteral(text)) = body[jump - 1],
+                  case let .copy(nullFrom, nullTo) = body[jump + 1],
+                  case let .jump(end) = body[jump + 2],
+                  case let .label(nonNull) = body[jump + 3],
+                  case let .copy(innerFrom, innerTo) = body[jump + 5],
+                  case let .label(last) = body[jump + 6]
+            else {
+                Issue.record("Expected nullable runtime conversion scaffold")
+                continue
+            }
+            #expect(fixture.interner.resolve(text) == "null")
+            #expect(nullFrom == nullText && nullTo == result)
+            #expect(nonNull == firstLabel && end == firstLabel + 1 && last == end)
+            let call = try #require(kirCalls(in: body).last)
+            #expect(call.index == jump + 4)
+            #expect(call.symbol == expectedMethod && call.arguments.first == value)
+            #expect(call.result == innerFrom && innerTo == result && !call.canThrow)
+            #expect(fixture.driver.ctx.nextLoopLabel == firstLabel + 2)
+        }
+        for name in ["map", "flatMap", "flatMapTo", "flatMapIndexed", "flatMapIndexedTo"] {
+            #expect(CallLowerer.unresolvedCollectionMemberNames.contains(name))
+        }
     }
 
     @Test func keepsFoldedLiteralsInternedAndReturnsSingleStringPartDirectly() throws {
@@ -173,6 +265,73 @@ struct StringRuntimeDispatchTests {
 
 @Suite
 struct StringRuntimeCallShapeTests {
+    @Test
+    func stringRelationalOperatorsKeepCompareResultAndZeroComparison() throws {
+        let fixture = makeKIRDirectLoweringFixture()
+        let range = makeRange()
+        let stringType = fixture.types.stringType
+        let nullableString = fixture.types.makeNullable(stringType)
+        let compareTo = defineSemanticSymbol(in: fixture, kind: .function, fqName: ["compareTo"])
+        fixture.symbols.setFunctionSignature(
+            FunctionSignature(receiverType: stringType, parameterTypes: [stringType], returnType: fixture.types.intType),
+            for: compareTo
+        )
+        let cases: [(BinaryOp, KIRBinaryOp)] = [
+            (.lessThan, .lessThan), (.lessOrEqual, .lessOrEqual),
+            (.greaterThan, .greaterThan), (.greaterOrEqual, .greaterOrEqual),
+        ]
+        for type in [stringType, nullableString, fixture.types.intType] {
+            let leftSymbol = defineSemanticSymbol(in: fixture, kind: .local, fqName: ["left"])
+            let rightSymbol = defineSemanticSymbol(in: fixture, kind: .local, fqName: ["right"])
+            let leftValue = fixture.kirArena.appendTemporary(type: type)
+            let rightValue = fixture.kirArena.appendTemporary(type: type)
+            fixture.driver.ctx.setLocalValue(leftValue, for: leftSymbol)
+            fixture.driver.ctx.setLocalValue(rightValue, for: rightSymbol)
+            let lhs = appendTypedExpr(.nameRef(fixture.interner.intern("left"), range), type: type, fixture: fixture)
+            let rhs = appendTypedExpr(.nameRef(fixture.interner.intern("right"), range), type: type, fixture: fixture)
+            fixture.bindings.bindIdentifier(lhs, symbol: leftSymbol)
+            fixture.bindings.bindIdentifier(rhs, symbol: rightSymbol)
+            for (op, kirOp) in cases {
+                for selected in (type == fixture.types.intType ? [false] : [false, true]) {
+                    let expr = appendTypedExpr(
+                        .binary(op: op, lhs: lhs, rhs: rhs, range: range),
+                        type: fixture.types.booleanType, fixture: fixture
+                    )
+                    if selected {
+                        fixture.bindings.bindCall(expr, binding: CallBinding(
+                            chosenCallee: compareTo, substitutedTypeArguments: [], parameterMapping: [0: 0]
+                        ))
+                    }
+                    var emit = KIRLoweringEmitContext()
+                    let result = fixture.driver.callLowerer.lowerBinaryExpr(
+                        expr, op: op, lhs: lhs, rhs: rhs, shared: fixture.makeShared(), emit: &emit
+                    )
+                    let calls = kirCalls(in: emit.instructions)
+                    try #require(calls.count == 1)
+                    let call = calls[0]
+                    #expect(call.arguments == [leftValue, rightValue])
+                    #expect(!call.canThrow)
+                    if type == fixture.types.intType {
+                        #expect(call.result == result)
+                    } else {
+                        let compared = try #require(call.result)
+                        #expect(fixture.kirArena.exprType(compared) == fixture.types.intType)
+                        let last = try #require(emit.instructions.last)
+                        guard case let .binary(comparison, lhs, zero, returned) = last else {
+                            Issue.record("Expected a relational comparison against zero")
+                            continue
+                        }
+                        #expect(comparison == kirOp)
+                        #expect(lhs == compared)
+                        #expect(returned == result)
+                        #expect(fixture.kirArena.expr(zero) == .intLiteral(0))
+                        #expect(emit.instructions.dropLast().last == .constValue(result: zero, value: .intLiteral(0)))
+                    }
+                }
+            }
+        }
+    }
+
     @Test(arguments: [false, true])
     func legacyStringCallUsesLoweredOperandsAndKeepsThrowPolicy(throwsOnConversion: Bool) throws {
         let fixture = makeKIRDirectLoweringFixture()

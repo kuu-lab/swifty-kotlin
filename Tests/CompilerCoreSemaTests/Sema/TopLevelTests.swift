@@ -80,21 +80,27 @@ struct TopLevelFunctionReachabilityTests {
         let unused = """
         fun overloaded(x: Int): Int = x
         fun overloaded(x: String): Int = 0
+        fun 日本語_2(): Int = 2
+        fun unused_3(): Int = 3
         fun main() {}
         """
         let unusedResult = try unreachableNames(source: unused)
-        #expect(unusedResult.lean == ["overloaded"])
-        #expect(unusedResult.leanCount == 2)
+        #expect(unusedResult.lean == ["overloaded", "日本語_2", "unused_3"])
+        #expect(unusedResult.leanCount == 4)
 
         let used = """
         fun overloaded(x: Int): Int = x
         fun overloaded(x: String): Int = 0
+        fun 日本語_2(): Int = helper_3()
+        fun helper_3(): Int = 3
+        fun unused_3(): Int = 4
         fun main() {
-            println(overloaded(1))
+            println(overloaded(1)+日本語_2())
         }
         """
         let usedResult = try unreachableNames(source: used)
-        #expect(usedResult.lean.isEmpty)
+        #expect(usedResult.lean == ["unused_3"])
+        #expect(usedResult.leanCount == 1)
     }
 
     @Test

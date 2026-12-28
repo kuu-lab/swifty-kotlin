@@ -46,6 +46,7 @@ struct UnresolvedSupertypeDiagnosticTests {
         """) { ctx in
             #expect(errorCodes(ctx).contains("KSWIFTK-SEMA-0025"),
                     "Expected KSWIFTK-SEMA-0025, got: \(ctx.diagnostics.diagnostics)")
+            #expect(ctx.errorDiagnostics.contains { $0.code == "KSWIFTK-SEMA-0025" && $0.message.contains("'NotExist'") })
         }
     }
 
@@ -56,6 +57,7 @@ struct UnresolvedSupertypeDiagnosticTests {
         """) { ctx in
             #expect(errorCodes(ctx).contains("KSWIFTK-SEMA-0025"),
                     "Expected KSWIFTK-SEMA-0025, got: \(ctx.diagnostics.diagnostics)")
+            #expect(ctx.errorDiagnostics.contains { $0.code == "KSWIFTK-SEMA-0025" && $0.message.contains("'Missing'") })
         }
     }
 
@@ -186,13 +188,24 @@ struct UnresolvedSupertypeDiagnosticTests {
 
     @Test func inheritedMemberClassifierResolvesInTypePositions() throws {
         try withSemaContext("""
-        open class Outer { interface I }
+        open class Outer {
+            interface I
+            open class Group { open class Nested }
+        }
         class Sub : Outer() {
-            class M { fun f(i: I): I = i }
+            class M {
+                fun f(i: I): I = i
+                class Child : Group.Nested()
+                fun asNested(c: Child): Group.Nested = c
+            }
         }
         """) { ctx in
             #expect(errorCodes(ctx).isEmpty,
                     "Expected no errors, got: \(ctx.diagnostics.diagnostics)")
+            let sema = try #require(ctx.sema)
+            let child = try #require(ctx.symbol("Sub.M.Child"))
+            let parent = try #require(ctx.symbol("Outer.Group.Nested"))
+            #expect(sema.symbols.directSupertypes(for: child).contains(parent))
         }
     }
 
@@ -255,11 +268,22 @@ struct UnresolvedSupertypeDiagnosticTests {
 
     @Test func qualifiedNestedSupertypeStillResolves() throws {
         try withSemaContext("""
+        package model
+        import model.Outer as Alias
+        import model.*
         open class Outer { open class Nested }
         class C : Outer.Nested()
+        class D : Alias.Nested()
+        class E : model.Outer.Nested()
         """) { ctx in
             #expect(!errorCodes(ctx).contains("KSWIFTK-SEMA-0025"),
                     "Unexpected KSWIFTK-SEMA-0025, got: \(ctx.diagnostics.diagnostics)")
+            let sema = try #require(ctx.sema)
+            let parent = try #require(ctx.symbol("model.Outer.Nested"))
+            for name in ["C", "D", "E"] {
+                let child = try #require(ctx.symbol("model.\(name)"))
+                #expect(sema.symbols.directSupertypes(for: child).contains(parent))
+            }
         }
     }
 

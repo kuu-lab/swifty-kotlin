@@ -1,4 +1,5 @@
 import Init.Data.Array.Find
+import Init.Data.List.Find
 import Init.Omega
 import ParserProofs.CoroutineGC
 
@@ -472,13 +473,8 @@ def arityUnits (arity : Nat) : List Nat :=
 /-- Search the finite supported arity domain. Comparing against the generated
     spelling makes canonical decimal notation (including rejection of leading
     zeroes) part of the parser rather than a separate unchecked invariant. -/
-def findArity : List Nat → List Nat → Option Nat
-  | [], _ => none
-  | candidate :: rest, suffix =>
-    if arityUnits candidate == suffix then
-      some candidate
-    else
-      findArity rest suffix
+def findArity (candidates suffix : List Nat) : Option Nat :=
+  candidates.find? (fun candidate => arityUnits candidate == suffix)
 
 def parseArity (suffix : List Nat) : Option Nat :=
   findArity (List.range 256) suffix
@@ -504,20 +500,11 @@ theorem findArity_some_generated {candidates suffix : List Nat} {arity : Nat}
     (bounded : ∀ candidate ∈ candidates, candidate < 256)
     (found : findArity candidates suffix = some arity) :
     arity < 256 ∧ suffix = arityUnits arity := by
-  induction candidates with
-  | nil => contradiction
-  | cons candidate rest ih =>
-    by_cases matching : arityUnits candidate == suffix
-    · have foundSome : some candidate = some arity := by
-        simpa [findArity, matching] using found
-      injection foundSome with chosen
-      subst chosen
-      constructor
-      · exact bounded candidate (List.mem_cons_self ..)
-      · exact (beq_iff_eq.mp matching).symm
-    · have tail : findArity rest suffix = some arity := by
-        simpa [findArity, matching] using found
-      exact ih (fun value member => bounded value (List.mem_cons_of_mem candidate member)) tail
+  change candidates.find? (fun candidate => arityUnits candidate == suffix) = some arity at found
+  have matched : arityUnits arity == suffix :=
+    List.find?_some (p := fun candidate : Nat => arityUnits candidate == suffix) found
+  exact ⟨bounded arity (List.mem_of_find?_eq_some found),
+    (beq_iff_eq.mp matched).symm⟩
 
 theorem parseArity_some_generated {suffix : List Nat} {arity : Nat}
     (parsed : parseArity suffix = some arity) :
@@ -614,21 +601,15 @@ private theorem findArity_of_unique {candidates : List Nat} {arity : Nat}
     (hmem : arity ∈ candidates)
     (hinj : ∀ c ∈ candidates, arityUnits c = arityUnits arity → c = arity) :
     findArity candidates (arityUnits arity) = some arity := by
-  induction candidates with
-  | nil => simp at hmem
-  | cons c rest ih =>
-    unfold findArity
-    by_cases heq : arityUnits c == arityUnits arity
-    · have hca : c = arity := hinj c (List.mem_cons_self ..) (beq_iff_eq.mp heq)
-      simp [hca]
-    · simp only [heq, Bool.false_eq_true, ↓reduceIte]
-      have hne : arity ≠ c := by
-        intro h; subst h; simp at heq
-      have hmem' : arity ∈ rest := by
-        rcases List.mem_cons.mp hmem with rfl | h
-        · exact absurd rfl hne
-        · exact h
-      exact ih hmem' (fun x hx => hinj x (List.mem_cons_of_mem c hx))
+  unfold findArity
+  cases found : candidates.find? (fun c => arityUnits c == arityUnits arity) with
+  | none =>
+    have rejected := (List.find?_eq_none.mp found) arity hmem
+    exact False.elim (rejected (by simp))
+  | some c =>
+    have matched : arityUnits c == arityUnits arity :=
+      List.find?_some (p := fun candidate : Nat => arityUnits candidate == arityUnits arity) found
+    exact congrArg some (hinj c (List.mem_of_find?_eq_some found) (beq_iff_eq.mp matched))
 
 private theorem parseArity_arityUnits {arity : Nat} (hlt : arity < 256) :
     parseArity (arityUnits arity) = some arity := by

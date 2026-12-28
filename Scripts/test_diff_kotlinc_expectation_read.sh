@@ -9,7 +9,8 @@ mkdir -p "$repo/Scripts" "$repo/bin" "$repo/jar/META-INF" "$repo/stdlib.kklib"
 cp "$scripts/diff_kotlinc.sh" "$repo/Scripts/"
 printf '{}\n' > "$repo/stdlib.kklib/manifest.json"
 printf 'Manifest-Version: 1.0\nMain-Class: HelloKt\n\n' > "$repo/jar/META-INF/MANIFEST.MF"
-(cd "$repo/jar" && zip -q "$repo/mock.jar" META-INF/MANIFEST.MF)
+printf 'mock' > "$repo/jar/HelloKt.class" # Java execution is mocked below.
+(cd "$repo/jar" && zip -q "$repo/mock.jar" META-INF/MANIFEST.MF HelloKt.class)
 export REAL_GREP="$(command -v grep)" REAL_SED="$(command -v sed)" PATH="$repo/bin:$PATH"
 export MOCK_JAR="$repo/mock.jar" TRACE="$repo/calls" SED_COUNT="$repo/sed-count"
 export PARITY_COMPAT_TRACE="$repo/parity-compat-count"
@@ -37,11 +38,13 @@ if [[ "$*" == *-Eq*DIFF_JVM_RUNTIME_PARITY* ]]; then
     [[ "$FAIL_READ" != parity-compat ]] || exit 2
 fi
 case "$FAIL_READ" in
+    exit) [[ "$*" != *DIFF_EXPECT_EXIT* ]] || exit 2 ;;
     stderr) [[ "$*" != *DIFF_EXPECT_STDERR_EMPTY* ]] || exit 2 ;;
     parity-count)
         [[ "$*" != *-Ec*DIFF_JVM_RUNTIME_PARITY* ]] || exit 2
         ;;
 esac
+if [[ "$FAIL_READ" == xfail && "$*" == *XFAIL:* ]]; then exit 2; fi
 exec "$REAL_GREP" "$@"
 GREP
 cat > "$repo/bin/kotlinc" <<'TOOL'
@@ -110,6 +113,40 @@ for marker in xfail exit stderr parity parity-count; do
         grep -F "could not read $expected marker" "$repo/out" "$repo/err"
     fi
 done
+# Every XFAIL declaration must be a single tracked header with a reason.
+# A late declaration must not silently turn a stale XFAIL into ordinary PASS.
+export FAIL_READ=0 DIFF_BACKEND=native RUNTIME_STDERR=''
+reject_xfail_header() {
+    : > "$TRACE"; rc=0
+    run > "$repo/out" 2> "$repo/err" || rc=$?
+    [[ "$rc" == 1 && ! -s "$TRACE" ]] || {
+        echo "Invalid XFAIL header accepted (exit $rc)" >&2
+        cat "$repo/out" >&2
+        exit 1
+    }
+    grep -F 'expected one XFAIL header' "$repo/out"
+}
+printf '\n\n\n\n\n\n\n\n// XFAIL: tracked mismatch\nfun main() {}\n' > "$repo/probe.kt"
+reject_xfail_header
+printf '// XFAIL: tracked mismatch\n\n\n\n\n\n\n\n// XFAIL: later claim\nfun main() {}\n' > "$repo/probe.kt"
+reject_xfail_header
+printf '// XFAIL: first claim\n// XFAIL: second claim\nfun main() {}\n' > "$repo/probe.kt"
+reject_xfail_header
+printf '// XFAIL: \t  \nfun main() {}\n' > "$repo/probe.kt"
+reject_xfail_header
+# A nonempty eighth-line reason is trimmed on the left exactly as before;
+# equal successful output remains an XPASS (failure), not ordinary PASS.
+printf '\n\n\n\n\n\n\n// XFAIL: \t tracked mismatch  \nfun main() {}\n' > "$repo/probe.kt"
+: > "$TRACE"; rc=0
+run > "$repo/out" 2> "$repo/err" || rc=$?
+[[ "$rc" == 1 && "$(cat "$TRACE")" == $'stock\ncandidate' ]]
+grep -F 'XPASS' "$repo/out" | grep -F '(tracked mismatch  )'
+# Similar comment text outside the header is not an XFAIL declaration.
+printf '\n\n\n\n\n\n\n\n// XFAILED: other text\nfun main() {}\n' > "$repo/probe.kt"
+: > "$TRACE"
+run > "$repo/out"
+[[ "$(cat "$TRACE")" == $'stock\ncandidate' ]]
+grep -F 'Summary: total=1 failed=0 passed=1' "$repo/out"
 export FAIL_READ=0 DIFF_BACKEND=native
 printf '// DIFF_EXPECT_STDERR_EMPTY\nfun main() {}\n' > "$repo/probe.kt"
 export RUNTIME_STDERR=unexpected
@@ -179,6 +216,40 @@ export RUNTIME_EXIT=3 FAIL_READ=0
 : > "$TRACE"; : > "$PARITY_COMPAT_TRACE"
 run > "$repo/out"
 [[ "$(cat "$PARITY_COMPAT_TRACE")" == $'scan\nscan' ]]
+grep -F 'Summary: total=1 failed=0 passed=1' "$repo/out"
+# The full-source marker discovery must reject late claims before compiling,
+# including a duplicate outside an otherwise valid eight-line header.
+export FAIL_READ=0 RUNTIME_STDERR=''
+reject_exit_header() {
+    : > "$TRACE"; rc=0
+    run > "$repo/out" 2> "$repo/err" || rc=$?
+    [[ "$rc" == 1 && ! -s "$TRACE" ]] || {
+        echo "Late or duplicate exit expectation accepted (exit $rc)" >&2
+        cat "$repo/out" >&2
+        exit 1
+    }
+    grep -F 'expected one DIFF_EXPECT_EXIT header' "$repo/out"
+}
+export RUNTIME_EXIT=0
+printf '\n\n\n\n\n\n\n\n// DIFF_EXPECT_EXIT: 3\nfun main() {}\n' > "$repo/probe.kt"
+reject_exit_header
+printf '\n\n\n\n\n\n\n\n// DIFF_EXPECT_EXIT:\nfun main() {}\n' > "$repo/probe.kt"
+reject_exit_header
+export RUNTIME_EXIT=3
+printf '// DIFF_EXPECT_EXIT: 3\n\n\n\n\n\n\n\n// DIFF_EXPECT_EXIT: 3\nfun main() {}\n' > "$repo/probe.kt"
+reject_exit_header
+# A valid eighth-line claim is still accepted. A similar identifier is
+# ordinary source text and must not be mistaken for this marker.
+printf '\n\n\n\n\n\n\n// DIFF_EXPECT_EXIT: 3\nfun main() {}\n' > "$repo/probe.kt"
+: > "$TRACE"
+run > "$repo/out"
+[[ "$(cat "$TRACE")" == $'stock\ncandidate' ]]
+grep -F 'Summary: total=1 failed=0 passed=1' "$repo/out"
+export RUNTIME_EXIT=0
+printf '\n\n\n\n\n\n\n\n// DIFF_EXPECT_EXITED: 3\nfun main() {}\n' > "$repo/probe.kt"
+: > "$TRACE"
+run > "$repo/out"
+[[ "$(cat "$TRACE")" == $'stock\ncandidate' ]]
 grep -F 'Summary: total=1 failed=0 passed=1' "$repo/out"
 unset RUNTIME_EXIT
 echo 'Kotlin runtime expectation read status verified'

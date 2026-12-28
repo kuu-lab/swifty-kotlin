@@ -69,8 +69,7 @@ extension JVMFunctionBuilder {
         expectedResult: JVMValueType?,
         id: ExprID
     ) throws -> JVMIntrinsicResult {
-        guard let composer = activeComposer else { throw fail("JVM @Composable calls require an active Composer.", id) }
-        guard activeRegions.isEmpty else { throw fail("JVM @Composable calls are unsupported inside a try expression.", id) }
+        let composer = try requireComposeCallComposer(id)
         let dispatch: JVMValue?
         if method.isStatic {
             dispatch = nil
@@ -110,9 +109,7 @@ extension JVMFunctionBuilder {
         let needsGroup = !method.annotations.contains { $0.descriptor == "Landroidx/compose/runtime/ReadOnlyComposable;" }
         if needsGroup { try beginComposeGroup(composer, key: composeCallKey(at: id)) }
         instructions.append(.foreignCall(method, receiver: dispatch, arguments: prefix + explicit.values + hidden, result: result))
-        if needsGroup {
-            _ = try jdkCall(JVMCompose.composer, JVMCompose.end, [], .unit, receiver: composer, interface: true)
-        }
+        if needsGroup { try endComposeCallGroup(composer) }
         return JVMIntrinsicResult(value: try result.map { try convert($0, to: resultType) })
     }
 }

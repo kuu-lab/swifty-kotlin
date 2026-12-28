@@ -5,6 +5,7 @@ import Foundation
 enum CLIParseError: Error, Equatable {
     case usageRequested
     case missingValue(String)
+    case invalidModuleName
     case unsupportedEmitMode(String)
     case unsupportedOptimizationLevel(String)
     case invalidTargetTriple(String)
@@ -86,7 +87,7 @@ enum CLIParser {
                              common-module; codegen-parallel opts into Native
                              parallel Codegen, codegen-jobs=N caps body workers;
                              codegen-serial-partitions emits Native library partitions sequentially)
-      -Xplugin=<path>        Load external compiler plugin JAR (comma-separated paths allowed)
+      -Xplugin=<path>        Load trusted external plugin JAR (requires operator env KSWIFTK_ALLOW_DYNAMIC_JVM_PLUGINS=1)
       -P <arg>               Compiler plugin option (plugin:<id>:<key>=<value>,
                              e.g. -P plugin:org.jetbrains.kotlin.allopen:annotation=com.example.Entity)
       --incremental         Enable incremental compilation (default: on for native
@@ -131,9 +132,16 @@ enum CLIParser {
       --batch <manifest>     Compile many cases in one process (see BatchMode.swift)
     """
 
+    private static let inlineAndroidValueOptions = [
+        "--android-sdk", "--android-build-tools", "--android-compile-sdk",
+        "--android-min-api", "--manifest", "--android-res", "--android-assets",
+        "--android-keystore", "--android-key-alias", "--android-store-pass", "--android-key-pass",
+    ]
+
     static func parse(
         args: [String],
-        environment: [String: String] = ProcessInfo.processInfo.environment
+        environment: [String: String] = ProcessInfo.processInfo.environment,
+        allowOperatorPluginOptIn: Bool = true
     ) throws -> CompilerOptions {
         var inputPaths: [String] = []
         var outputPath = "./a.out"
@@ -174,7 +182,13 @@ enum CLIParser {
 
         var index = 0
         while index < args.count {
-            let arg = args[index]
+            let rawArg = args[index]
+            // Match exactly the existing inline prefixes and retain their
+            // dropFirst semantics (including empty values and later "=").
+            let inlineAndroidOption = rawArg.hasPrefix("--")
+                ? inlineAndroidValueOptions.first(where: { rawArg.hasPrefix($0 + "=") })
+                : nil
+            let arg = inlineAndroidOption ?? rawArg
 
             switch arg {
             case "-h", "--help":
@@ -184,17 +198,22 @@ enum CLIParser {
                 explicitOutputPath = true
             case "-m":
                 moduleName = try requireValue(option: arg, args: args, index: &index)
+                guard CompilerOptions.isValidModuleName(moduleName) else {
+                    throw CLIParseError.invalidModuleName
+                }
             case "--entry-point":
                 entryPointFQName = try requireValue(option: arg, args: args, index: &index)
             case "--classpath", "-classpath", "-cp":
                 let paths = try requireValue(option: arg, args: args, index: &index)
                 guard !paths.isEmpty, !paths.hasPrefix("-") else { throw CLIParseError.missingValue(arg) }
                 jvmClasspath += paths.split(separator: ":", omittingEmptySubsequences: false).map { $0.isEmpty ? "." : String($0) }
-            case "--android-sdk", "--android-build-tools",
-                 "--android-compile-sdk", "--android-min-api", "--manifest",
-                 "--android-res", "--android-assets", "--android-keystore",
-                 "--android-key-alias", "--android-store-pass", "--android-key-pass":
-                let value = try requireValue(option: arg, args: args, index: &index)
+            case _ where inlineAndroidValueOptions.contains(arg):
+                let value: String
+                if let inlineAndroidOption {
+                    value = String(rawArg.dropFirst(inlineAndroidOption.count + 1))
+                } else {
+                    value = try requireValue(option: arg, args: args, index: &index)
+                }
                 switch arg {
                 case "--android-sdk": android.sdkPath = value
                 case "--android-build-tools": android.buildToolsVersion = value
@@ -246,40 +265,6 @@ enum CLIParser {
             case "--android-debuggable":
                 android.debuggable = true
                 explicitAndroidOptions.insert(arg)
-            case _ where arg.hasPrefix("--android-sdk="):
-                android.sdkPath = String(arg.dropFirst("--android-sdk=".count)); explicitAndroidOptions.insert("--android-sdk")
-            case _ where arg.hasPrefix("--android-build-tools="):
-                android.buildToolsVersion = String(arg.dropFirst("--android-build-tools=".count)); explicitAndroidOptions.insert("--android-build-tools")
-            case _ where arg.hasPrefix("--android-compile-sdk="):
-                android.compileSdk = String(arg.dropFirst("--android-compile-sdk=".count)); explicitAndroidOptions.insert("--android-compile-sdk")
-            case _ where arg.hasPrefix("--android-min-api="):
-                let value = String(arg.dropFirst("--android-min-api=".count))
-                guard let api = Int(value), api > 0 else {
-                    throw CLIParseError.missingValue("--android-min-api requires a positive API level")
-                }
-                android.minAPI = api; explicitAndroidOptions.insert("--android-min-api")
-            case _ where arg.hasPrefix("--manifest="):
-                android.manifestPath = String(arg.dropFirst("--manifest=".count)); explicitAndroidOptions.insert("--manifest")
-            case _ where arg.hasPrefix("--android-res="):
-                android.resourcePath = String(arg.dropFirst("--android-res=".count)); explicitAndroidOptions.insert("--android-res")
-            case _ where arg.hasPrefix("--android-assets="):
-                android.assetPath = String(arg.dropFirst("--android-assets=".count)); explicitAndroidOptions.insert("--android-assets")
-            case _ where arg.hasPrefix("--android-keystore="):
-                android.keystorePath = String(arg.dropFirst("--android-keystore=".count)); explicitAndroidOptions.insert("--android-keystore")
-            case _ where arg.hasPrefix("--android-key-alias="):
-                android.keyAlias = String(arg.dropFirst("--android-key-alias=".count)); explicitAndroidOptions.insert("--android-key-alias")
-            case _ where arg.hasPrefix("--android-store-pass="):
-                let option = "--android-store-pass"
-                android.storePassword = try signingPassword(
-                    String(arg.dropFirst(option.count + 1)), option: option, environment: environment
-                )
-                explicitAndroidOptions.insert(option)
-            case _ where arg.hasPrefix("--android-key-pass="):
-                let option = "--android-key-pass"
-                android.keyPassword = try signingPassword(
-                    String(arg.dropFirst(option.count + 1)), option: option, environment: environment
-                )
-                explicitAndroidOptions.insert(option)
             case "-jvm-target":
                 let value = try requireValue(option: arg, args: args, index: &index)
                 guard !value.hasPrefix("-") else { throw CLIParseError.missingValue(arg) }
@@ -560,7 +545,8 @@ enum CLIParser {
             javaParameters: javaParameters,
             includeJVMRuntime: includeJVMRuntime,
             stdlibProfile: stdlibProfile,
-            android: android
+            android: android,
+            allowDynamicJVMPlugins: allowOperatorPluginOptIn && environment["KSWIFTK_ALLOW_DYNAMIC_JVM_PLUGINS"] == "1"
         )
         if let error = NativeLibraryPartitionConfiguration.validationError(options) {
             throw CLIParseError.incompatibleNativeCodegenOptions(error)

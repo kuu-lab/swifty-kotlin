@@ -135,6 +135,15 @@ struct KIRFunctionFingerprintTests {
             }
             let first = arena.appendExpr(.intLiteral(41), type: types.intType)
             let second = arena.appendExpr(.intLiteral(41), type: types.intType)
+            let directArg = arena.appendTemporary(type: types.unitType)
+            let directResult = arena.appendTemporary(type: types.unitType)
+            let directThrown = arena.appendTemporary(type: types.unitType)
+            let receiver = arena.appendTemporary(type: types.unitType)
+            let virtualArg = arena.appendTemporary(type: types.unitType)
+            let virtualResult = arena.appendTemporary(type: types.unitType)
+            let virtualThrown = arena.appendTemporary(type: types.unitType)
+            let directName = interner.intern("direct")
+            let virtualName = interner.intern("virtual")
             let functionName = interner.intern("normalized")
             let functionSymbol = symbols.define(
                 kind: .function,
@@ -154,6 +163,16 @@ struct KIRFunctionFingerprintTests {
                     .label(label),
                     .constValue(result: second, value: .intLiteral(41)),
                     .copy(from: first, to: .invalid),
+                    .call(
+                        callee: directName, arguments: [directArg, first, directArg],
+                        result: directResult, canThrow: true, thrownResult: directThrown
+                    ),
+                    .virtualCall(
+                        callee: virtualName, receiver: receiver, arguments: [virtualArg, directArg],
+                        result: virtualResult, canThrow: true, thrownResult: virtualThrown,
+                        dispatch: .vtable(slot: 3)
+                    ),
+                    .call(callee: directName, arguments: [], result: nil, canThrow: false),
                     .nonLocalReturn(nil, target: nil),
                     .returnValue(first),
                 ],
@@ -172,6 +191,9 @@ struct KIRFunctionFingerprintTests {
         #expect(original.text.contains("jumpIfEqual r0,r0 -> L0"))
         #expect(original.text.contains("label L0"))
         #expect(original.text.contains("copy r0 -> r!"))
+        #expect(original.text.contains("call direct sym=_ args=[r2:Unit,r0,r2] ret=r3:Unit canThrow=true thrown=r4:Unit super=false qsuper=_"))
+        #expect(original.text.contains("virtualCall virtual sym=_ recv=r8:Unit args=[r5:Unit,r2] ret=r6:Unit canThrow=true thrown=r7:Unit dispatch=vtable[3]"))
+        #expect(original.text.contains("call direct sym=_ args=[] ret=_ canThrow=false thrown=_ super=false qsuper=_"))
         #expect(original.text.contains("nonLocalReturn _ target=_"))
         #expect(original.text.contains("return r0"))
     }
