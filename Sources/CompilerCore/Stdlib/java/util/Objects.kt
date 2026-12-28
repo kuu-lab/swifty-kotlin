@@ -14,7 +14,7 @@ public object Objects {
 
     public fun equals(a: Any?, b: Any?): Boolean {
         if (a === b) return true
-        if (a == null || b == null) return false
+        if (a == null) return false
         return objectsEquals(a, b)
     }
 
