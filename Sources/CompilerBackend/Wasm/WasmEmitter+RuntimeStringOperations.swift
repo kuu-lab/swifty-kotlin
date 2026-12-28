@@ -1246,12 +1246,7 @@ extension WasmRuntimeHelpers {
             code.op(WasmOpcode.i32WrapI64)
             code.i64Load(offset: 0)
         }
-        code.localGet(0)
-        code.op(WasmOpcode.i64Eqz)
-        code.localGet(0)
-        code.i64Const(L.nullSentinel)
-        code.op(WasmOpcode.i64Eq)
-        code.op(WasmOpcode.i32Or)
+        emitIsNullish(&code, local: 0)
         code.localGet(1)
         code.i64Const(0)
         code.op(WasmOpcode.i64LtS)

@@ -2,6 +2,16 @@ import Foundation
 import CompilerCore
 
 extension WasmRuntimeHelpers {
+    /// Leave an i32 condition for either supported null representation.
+    static func emitIsNullish(_ code: inout WasmCode, local: Int) {
+        code.localGet(local)
+        code.op(WasmOpcode.i64Eqz)
+        code.localGet(local)
+        code.i64Const(L.nullSentinel)
+        code.op(WasmOpcode.i64Eq)
+        code.op(WasmOpcode.i32Or)
+    }
+
     /// `size -> i64`: lazy-initialized bump allocator. `size` is the number of
     /// body bytes the returned pointer may write; the 16-byte object header at
     /// `ptr-16` is reserved on top of it so the next allocation's header can
@@ -416,12 +426,7 @@ extension WasmRuntimeHelpers {
         _ code: inout WasmCode, byteCount: Int, signed: Bool, store: Bool,
         allowImmutableBlob: Bool = false
     ) {
-        code.localGet(0)
-        code.op(WasmOpcode.i64Eqz)
-        code.localGet(0)
-        code.i64Const(L.nullSentinel)
-        code.op(WasmOpcode.i64Eq)
-        code.op(WasmOpcode.i32Or)
+        emitIsNullish(&code, local: 0)
         code.openIf()
         code.op(WasmOpcode.unreachable)
         code.end()

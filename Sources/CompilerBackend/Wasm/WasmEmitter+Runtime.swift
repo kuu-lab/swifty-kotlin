@@ -1352,12 +1352,7 @@ enum WasmRuntimeHelpers {
             emitCharArrayRangeToStringBody(&code, ctx: ctx)
         case "__kk_chararray_concatToString":
             extraLocals = 0
-            code.localGet(0)
-            code.op(WasmOpcode.i64Eqz)
-            code.localGet(0)
-            code.i64Const(L.nullSentinel)
-            code.op(WasmOpcode.i64Eq)
-            code.op(WasmOpcode.i32Or)
+            emitIsNullish(&code, local: 0)
             code.openIf()
             emitLiteralString(&code, ctx: ctx, "")
             code.op(WasmOpcode.return)
@@ -1579,12 +1574,7 @@ enum WasmRuntimeHelpers {
             code.op(WasmOpcode.return)
             code.end()
             for (array, offset) in [(0, 1), (2, 3)] {
-                code.localGet(array)
-                code.op(WasmOpcode.i64Eqz)
-                code.localGet(array)
-                code.i64Const(L.nullSentinel)
-                code.op(WasmOpcode.i64Eq)
-                code.op(WasmOpcode.i32Or)
+                emitIsNullish(&code, local: array)
                 code.localGet(offset)
                 code.i64Const(0)
                 code.op(WasmOpcode.i64LtS)
