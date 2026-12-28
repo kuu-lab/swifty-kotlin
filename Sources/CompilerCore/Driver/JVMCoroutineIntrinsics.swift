@@ -60,18 +60,6 @@ extension JVMFunctionBuilder {
             symbol.fqName.map(context.interner.resolve) == ["kotlin", "coroutines", "createCoroutine"]
                 && symbol.declSite.map({ context.sourceManager.origin(of: $0.start.file) != .user }) == true
         } ?? false
-        func nominal(_ id: TypeID, _ target: String, visited: Set<SymbolID> = []) -> Bool {
-            switch program.sema.types.kind(of: id) {
-            case let .classType(t):
-                guard !visited.contains(t.classSymbol) else { return false }
-                if (try? program.className(t.classSymbol)) == target { return true }
-                return program.sema.symbols.directSupertypes(for: t.classSymbol).contains { nominal(program.sema.types.make(.classType(ClassType(classSymbol: $0))), target, visited: visited.union([t.classSymbol])) }
-            case let .typeParam(t):
-                guard !visited.contains(t.symbol) else { return false }
-                return program.sema.symbols.typeParameterUpperBounds(for: t.symbol).contains { nominal($0, target, visited: visited.union([t.symbol])) }
-            default: return false
-            }
-        }
         let semantic = program.sema.bindings.exprType(for: receiver)
         let decision = requireLeanResult(LeanJVMCoroutineMemberPlan.decision(
             memberName: memberName,
@@ -79,8 +67,8 @@ extension JVMFunctionBuilder {
             hasSuspendFunctionType: signature?.isSuspend == true,
             suspendFunctionHasReceiver: signature?.receiver != nil,
             createCoroutineCalleeValid: createCoroutineCalleeValid,
-            isContinuationReceiver: semantic.map { nominal($0, "kotlin/coroutines/Continuation") } ?? false,
-            isResultReceiver: semantic.map { nominal($0, "kotlin/Result") } ?? false
+            isContinuationReceiver: semantic.map { hasNominalAncestor($0) { $0 == "kotlin/coroutines/Continuation" } } ?? false,
+            isResultReceiver: semantic.map { hasNominalAncestor($0) { $0 == "kotlin/Result" } } ?? false
         ))
 
         var source: JVMValue?

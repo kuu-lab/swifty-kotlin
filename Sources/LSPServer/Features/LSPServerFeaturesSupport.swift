@@ -1,26 +1,28 @@
 import CompilerCore
 
+private extension Analyzer.Analysis {
+    func innermostExpr(
+        line: Int, character: Int
+    ) -> (ExprID, ASTModule, SemaModule, SourceManager)? {
+        guard let fileID, let ast = context.ast, let sema = context.sema else { return nil }
+        let sourceManager = context.sourceManager
+        guard let offset = sourceManager.offset(ofLine: line, utf16Character: character, in: fileID) else {
+            return nil
+        }
+        let resolver = PositionResolver(ast: ast, fileID: fileID)
+        guard let exprID = resolver.innermostExpr(at: offset) else { return nil }
+        return (exprID, ast, sema, sourceManager)
+    }
+}
+
 public enum DefinitionFeature {
     public static func definition(
         for analysis: Analyzer.Analysis,
         line: Int,
         character: Int
     ) -> LSPLocation? {
-        guard
-            let fileID = analysis.fileID,
-            let ast = analysis.context.ast,
-            let sema = analysis.context.sema
-        else {
-            return nil
-        }
-        let sourceManager = analysis.context.sourceManager
-        guard let offset = sourceManager.offset(ofLine: line, utf16Character: character, in: fileID) else {
-            return nil
-        }
-        let resolver = PositionResolver(ast: ast, fileID: fileID)
-        guard let exprID = resolver.innermostExpr(at: offset) else {
-            return nil
-        }
+        guard let selection = analysis.innermostExpr(line: line, character: character) else { return nil }
+        let (exprID, _, sema, sourceManager) = selection
         guard
             let symbolID = SymbolResolution.symbol(for: exprID, sema: sema),
             let symbol = sema.symbols.symbol(symbolID),
@@ -58,21 +60,8 @@ public enum DiagnosticsFeature {
 
 public enum HoverFeature {
     public static func hover(for analysis: Analyzer.Analysis, line: Int, character: Int) -> Hover? {
-        guard
-            let fileID = analysis.fileID,
-            let ast = analysis.context.ast,
-            let sema = analysis.context.sema
-        else {
-            return nil
-        }
-        let sourceManager = analysis.context.sourceManager
-        guard let offset = sourceManager.offset(ofLine: line, utf16Character: character, in: fileID) else {
-            return nil
-        }
-        let resolver = PositionResolver(ast: ast, fileID: fileID)
-        guard let exprID = resolver.innermostExpr(at: offset) else {
-            return nil
-        }
+        guard let selection = analysis.innermostExpr(line: line, character: character) else { return nil }
+        let (exprID, ast, sema, sourceManager) = selection
 
         let interner = analysis.context.interner
         let typeString = sema.bindings.exprType(for: exprID).map {

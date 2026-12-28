@@ -139,22 +139,11 @@ final class RuntimeCoroutineContext: @unchecked Sendable {
 
     var memberElementPairs: Set<RuntimeContextElementPair> {
         var pairs = Set<RuntimeContextElementPair>()
-        let dispatcherHandle = dispatcherElementHandle
-        if dispatcherHandle != 0 {
-            pairs.insert(RuntimeContextElementPair(
-                key: runtimeContinuationInterceptorKeyRaw, element: dispatcherHandle))
-        }
-        if name != nil {
-            pairs.insert(RuntimeContextElementPair(
-                key: runtimeCoroutineNameKeyRaw, element: nameHandleRaw))
-        }
-        if let handler = exceptionHandler {
-            pairs.insert(RuntimeContextElementPair(
-                key: runtimeExceptionHandlerKeyRaw,
-                element: Int(bitPattern: Unmanaged.passUnretained(handler).toOpaque())))
-        }
-        if jobHandleRaw != 0 {
-            pairs.insert(RuntimeContextElementPair(key: runtimeJobKeyRaw, element: jobHandleRaw))
+        let fixedSlots: [RuntimeContextElementSlot] = [.dispatcher, .name, .exceptionHandler, .job]
+        for slot in fixedSlots {
+            if let pair = elementPair(for: slot) {
+                pairs.insert(pair)
+            }
         }
         for extra in extras {
             pairs.insert(RuntimeContextElementPair(key: extra.key, element: extra.element))
@@ -718,6 +707,19 @@ public func kk_exception_handler_invoke(_ handlerRaw: Int, _ contextRaw: Int, _ 
     return 0
 }
 
+private func runtimeContextHandle(_ context: RuntimeCoroutineContext) -> Int {
+    let elements = context.orderedElements
+    if elements.isEmpty {
+        return runtimeEmptyCoroutineContextRaw != 0
+            ? runtimeEmptyCoroutineContextRaw
+            : runtimeRegisterObject(context)
+    }
+    if elements.count == 1 {
+        return elements[0].element
+    }
+    return runtimeRegisterObject(context)
+}
+
 @_cdecl("kk_context_plus")
 public func kk_context_plus(_ leftRaw: Int, _ rightRaw: Int) -> Int {
     if runtimeNoteEmptyCoroutineContext(rightRaw) {
@@ -729,16 +731,7 @@ public func kk_context_plus(_ leftRaw: Int, _ rightRaw: Int) -> Int {
     let leftCtx = resolveToCoroutineContext(leftRaw)
     let rightCtx = resolveToCoroutineContext(rightRaw)
     let merged = leftCtx.plus(rightCtx)
-    let elements = merged.orderedElements
-    if elements.isEmpty {
-        return runtimeEmptyCoroutineContextRaw != 0
-            ? runtimeEmptyCoroutineContextRaw
-            : runtimeRegisterObject(merged)
-    }
-    if elements.count == 1 {
-        return elements[0].element
-    }
-    return runtimeRegisterObject(merged)
+    return runtimeContextHandle(merged)
 }
 
 @_cdecl("__kk_context_plus_dispatch")
@@ -858,16 +851,7 @@ public func kk_context_fold(
 public func kk_context_minusKey(_ contextRaw: Int, _ keyRaw: Int) -> Int {
     let resolved = resolveToCoroutineContext(contextRaw)
     let reduced = runtimeCoroutineContextRemovingElement(for: keyRaw, from: resolved)
-    let elements = reduced.orderedElements
-    if elements.isEmpty {
-        return runtimeEmptyCoroutineContextRaw != 0
-            ? runtimeEmptyCoroutineContextRaw
-            : runtimeRegisterObject(reduced)
-    }
-    if elements.count == 1 {
-        return elements[0].element
-    }
-    return runtimeRegisterObject(reduced)
+    return runtimeContextHandle(reduced)
 }
 
 @_cdecl("__kk_context_minusKey_dispatch")
@@ -1604,38 +1588,33 @@ class RuntimeDispatcher: @unchecked Sendable {
             || tag == RuntimeDispatcherTag.mainImmediateDispatcher
     }
 
+    final func runAsCurrent<T>(_ work: () -> T) -> T {
+        let saved = RuntimeDispatcher.current
+        RuntimeDispatcher.current = self
+        defer { RuntimeDispatcher.current = saved }
+        return work()
+    }
+
     func dispatchSync<T>(execute work: @escaping @Sendable () -> T) -> T {
         if isCurrent {
             // Already on the correct dispatcher; execute inline to avoid deadlock.
             // Still set RuntimeDispatcher.current so callee code can observe
             // which dispatcher is active (it may be nil if we arrived here via
             // the Thread.isMainThread fallback).
-            let saved = RuntimeDispatcher.current
-            RuntimeDispatcher.current = self
-            defer { RuntimeDispatcher.current = saved }
-            return work()
+            return self.runAsCurrent(work)
         }
         return queue.sync {
-            let saved = RuntimeDispatcher.current
-            RuntimeDispatcher.current = self
-            defer { RuntimeDispatcher.current = saved }
-            return work()
+            return self.runAsCurrent(work)
         }
     }
 
     func dispatchAsync(execute work: @escaping @Sendable () -> Void) {
         if supportsImmediateDispatch, isCurrent {
-            let saved = RuntimeDispatcher.current
-            RuntimeDispatcher.current = self
-            work()
-            RuntimeDispatcher.current = saved
+            self.runAsCurrent(work)
             return
         }
         queue.async { [self] in
-            let saved = RuntimeDispatcher.current
-            RuntimeDispatcher.current = self
-            work()
-            RuntimeDispatcher.current = saved
+            self.runAsCurrent(work)
         }
     }
 
@@ -1678,10 +1657,7 @@ final class RuntimeLimitedDispatcher: RuntimeDispatcher, @unchecked Sendable {
 
     override func dispatchSync<T>(execute work: @escaping @Sendable () -> T) -> T {
         if isCurrent {
-            let saved = RuntimeDispatcher.current
-            RuntimeDispatcher.current = self
-            defer { RuntimeDispatcher.current = saved }
-            return work()
+            return self.runAsCurrent(work)
         }
         let semaphore = DispatchSemaphore(value: 0)
         let resultBox = RuntimeSyncResultBox<T>()
@@ -1763,19 +1739,13 @@ final class RuntimeNamedDispatcher: RuntimeDispatcher, @unchecked Sendable {
 
     override func dispatchAsync(execute work: @escaping @Sendable () -> Void) {
         wrapped.dispatchAsync { [self] in
-            let saved = RuntimeDispatcher.current
-            RuntimeDispatcher.current = self
-            work()
-            RuntimeDispatcher.current = saved
+            self.runAsCurrent(work)
         }
     }
 
     override func dispatchSync<T>(execute work: @escaping @Sendable () -> T) -> T {
         wrapped.dispatchSync { [self] in
-            let saved = RuntimeDispatcher.current
-            RuntimeDispatcher.current = self
-            defer { RuntimeDispatcher.current = saved }
-            return work()
+            return self.runAsCurrent(work)
         }
     }
 }

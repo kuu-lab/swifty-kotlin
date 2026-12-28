@@ -7,90 +7,31 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             return nil
         }
         switch calleeName {
-        case knownNames.reduce:
+        case knownNames.reduce, knownNames.reduceOrNull, knownNames.reduceIndexed, knownNames.reduceIndexedOrNull:
             guard args.count == 1 else {
                 ctx.sema.diagnostics.error(
                     "KSWIFTK-SEMA-0024",
-                    "No viable overload found for call.",
+                    calleeName == knownNames.reduceOrNull
+                        ? "reduceOrNull() expects 1 argument (a lambda), but \(args.count) were supplied."
+                        : "No viable overload found for call.",
                     range: ast.arena.exprRange(id)
                 )
                 return driver.helpers.bindAndReturnErrorType(id, sema: sema)
             }
+            let isIndexed = calleeName == knownNames.reduceIndexed || calleeName == knownNames.reduceIndexedOrNull
             let lambdaExpectedType = sema.types.make(.functionType(FunctionType(
-                params: [collectionElementType, collectionElementType],
+                params: isIndexed
+                    ? [sema.types.intType, collectionElementType, collectionElementType]
+                    : [collectionElementType, collectionElementType],
                 returnType: collectionElementType
             )))
             if let lambdaExpr = ast.arena.expr(args[0].expr), lambdaExpr.isLambdaOrCallableRef {
                 sema.bindings.markCollectionHOFLambdaExpr(args[0].expr)
             }
             _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: lambdaExpectedType)
-            resultType = collectionElementType
-            if isSequenceReceiver {
-                sourceBackedSequenceAggregateTypeArguments = [collectionElementType]
-            }
-
-        case knownNames.reduceOrNull:
-            guard args.count == 1 else {
-                ctx.sema.diagnostics.error(
-                    "KSWIFTK-SEMA-0024",
-                    "reduceOrNull() expects 1 argument (a lambda), but \(args.count) were supplied.",
-                    range: ast.arena.exprRange(id)
-                )
-                return driver.helpers.bindAndReturnErrorType(id, sema: sema)
-            }
-            let reduceOrNullLambdaType = sema.types.make(.functionType(FunctionType(
-                params: [collectionElementType, collectionElementType],
-                returnType: collectionElementType
-            )))
-            if let lambdaExpr = ast.arena.expr(args[0].expr), lambdaExpr.isLambdaOrCallableRef {
-                sema.bindings.markCollectionHOFLambdaExpr(args[0].expr)
-            }
-            _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: reduceOrNullLambdaType)
-            resultType = sema.types.makeNullable(collectionElementType)
-            if isSequenceReceiver {
-                sourceBackedSequenceAggregateTypeArguments = [collectionElementType]
-            }
-
-        case knownNames.reduceIndexed:
-            guard args.count == 1 else {
-                ctx.sema.diagnostics.error(
-                    "KSWIFTK-SEMA-0024",
-                    "No viable overload found for call.",
-                    range: ast.arena.exprRange(id)
-                )
-                return driver.helpers.bindAndReturnErrorType(id, sema: sema)
-            }
-            let reduceIndexedLambdaType = sema.types.make(.functionType(FunctionType(
-                params: [sema.types.intType, collectionElementType, collectionElementType],
-                returnType: collectionElementType
-            )))
-            if let lambdaExpr = ast.arena.expr(args[0].expr), lambdaExpr.isLambdaOrCallableRef {
-                sema.bindings.markCollectionHOFLambdaExpr(args[0].expr)
-            }
-            _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: reduceIndexedLambdaType)
-            resultType = collectionElementType
-            if isSequenceReceiver {
-                sourceBackedSequenceAggregateTypeArguments = [collectionElementType]
-            }
-
-        case knownNames.reduceIndexedOrNull:
-            guard args.count == 1 else {
-                ctx.sema.diagnostics.error(
-                    "KSWIFTK-SEMA-0024",
-                    "No viable overload found for call.",
-                    range: ast.arena.exprRange(id)
-                )
-                return driver.helpers.bindAndReturnErrorType(id, sema: sema)
-            }
-            let reduceIndexedOrNullLambdaType = sema.types.make(.functionType(FunctionType(
-                params: [sema.types.intType, collectionElementType, collectionElementType],
-                returnType: collectionElementType
-            )))
-            if let lambdaExpr = ast.arena.expr(args[0].expr), lambdaExpr.isLambdaOrCallableRef {
-                sema.bindings.markCollectionHOFLambdaExpr(args[0].expr)
-            }
-            _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: reduceIndexedOrNullLambdaType)
-            resultType = sema.types.makeNullable(collectionElementType)
+            resultType = (calleeName == knownNames.reduceOrNull || calleeName == knownNames.reduceIndexedOrNull)
+                ? sema.types.makeNullable(collectionElementType)
+                : collectionElementType
             if isSequenceReceiver {
                 sourceBackedSequenceAggregateTypeArguments = [collectionElementType]
             }

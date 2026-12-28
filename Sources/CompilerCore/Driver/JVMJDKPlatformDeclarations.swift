@@ -751,6 +751,7 @@ extension JVMClasspathIndex {
             }
             """
             let file = ctx.sourceManager.addFile(path: "<kswiftk-jvm>/platform/java/io/PrintStream.kt", contents: Data(source.utf8), origin: .residualStdlib)
+            ctx.jvmJDKPlatformDeclarationFiles.insert(file)
             sourceClasses[file] = info
             classes[printStreamName] = info
         }
@@ -770,6 +771,7 @@ extension JVMClasspathIndex {
             }
             let path = "<kswiftk-jvm>/platform/" + name + ".kt"
             let file = ctx.sourceManager.addFile(path: path, contents: Data(source.utf8), origin: .residualStdlib)
+            ctx.jvmJDKPlatformDeclarationFiles.insert(file)
             sourceClasses[file] = info
             classes[name] = info
         }
@@ -833,6 +835,7 @@ extension JVMClasspathIndex {
                                     interfaces: ["java/io/Serializable"], methods: methods)
             let file = ctx.sourceManager.addFile(path: "<kswiftk-jvm>/platform/java/util/Random.kt",
                                                  contents: Data(source.utf8), origin: .residualStdlib)
+            ctx.jvmJDKPlatformDeclarationFiles.insert(file)
             sourceClasses[file] = info
             classes[randomName] = info
         }
@@ -860,6 +863,7 @@ extension JVMClasspathIndex {
                                     interfaces: [], methods: methods)
             let file = ctx.sourceManager.addFile(path: "<kswiftk-jvm>/platform/java/time/Instant.kt",
                                                  contents: Data(source.utf8), origin: .residualStdlib)
+            ctx.jvmJDKPlatformDeclarationFiles.insert(file)
             sourceClasses[file] = info
             classes[instantName] = info
         }
@@ -885,6 +889,7 @@ extension JVMClasspathIndex {
                                     interfaces: [], methods: methods)
             let file = ctx.sourceManager.addFile(path: "<kswiftk-jvm>/platform/java/time/Duration.kt",
                                                  contents: Data(source.utf8), origin: .residualStdlib)
+            ctx.jvmJDKPlatformDeclarationFiles.insert(file)
             sourceClasses[file] = info
             classes[durationName] = info
         }

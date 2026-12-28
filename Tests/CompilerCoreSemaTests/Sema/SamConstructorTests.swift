@@ -212,10 +212,37 @@ struct SamConstructorFactoryResolutionTests {
         fun interface Operation { fun apply(value: Char): Int }
         object CharOperation : Operation { override fun apply(value: Char): Int = 11 }
         fun <T : Number> Operation(block: Block<T>): Operation = CharOperation
-        fun main() { println(Operation { c: Char -> c.code }.apply('a')) }
+        fun main() {
+            println(Operation { c: Char -> c.code }.apply('a'))
+            println(Operation(block = { n: Int -> n }).apply('a'))
+        }
         """)
         try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "An annotation violating factory bounds must permit raw SAM fallback: \(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let factory = try #require(sema.symbols.allSymbols().first {
+            $0.kind == .function && ctx.interner.resolve($0.name) == "Operation"
+        })
+        #expect(sema.bindings.callBindings.values.contains {
+            $0.chosenCallee == factory.id && $0.substitutedTypeArguments == [sema.types.intType]
+                && $0.parameterMapping == [0: 0]
+        })
+        let block = try #require(sema.symbols.lookupAll(fqName: [ctx.interner.intern("Block")]).first {
+            sema.symbols.symbol($0)?.kind == .interface
+        })
+        let operation = try #require(sema.symbols.lookupAll(fqName: [ctx.interner.intern("Operation")]).first {
+            sema.symbols.symbol($0)?.kind == .interface
+        })
+        var owners: Set<SymbolID> = []
+        for lambda in try sourceLambdas(in: ctx) {
+            let type = try #require(sema.bindings.samInterfaceType(for: lambda) ?? sema.bindings.exprType(for: lambda))
+            guard case let .classType(sam) = sema.types.kind(of: type) else {
+                Issue.record("Expected SAM interface for each selected lambda")
+                continue
+            }
+            owners.insert(sam.classSymbol)
+        }
+        #expect(owners == [block, operation])
     }
 
     @Test(arguments: ["42", "\"ok\""])
@@ -457,9 +484,30 @@ struct SamTypeAliasConstructorTests {
         fun consumer(): String = StringConsumer { it }.accept("OK")
         fun explicitConsumerAlias(): String = ConsumerAlias<String> { it }.accept("OK")
         fun inferredConsumerAlias(): String = ConsumerAlias { value: String -> value }.accept("OK")
+
+        class Holder { fun interface Nested<T> { fun accept(value: T): T } }
+        fun explicitValue(block: (String) -> String): String = KConsumer<String>(block).accept("OK")
+        fun contextualValue(block: (String) -> String): KConsumer<String> = KConsumer(block)
+        fun qualifiedValue(block: (String) -> String): String = Holder.Nested<String>(block).accept("OK")
         """)
 
         #expect(!ctx.diagnostics.hasError, "Expected fun-interface aliases to provide SAM context: \(ctx.diagnostics.diagnostics)")
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let blockName = ctx.interner.intern("block")
+        let convertedBlocks = sema.bindings.samConversionExprs.filter { id in
+            guard case let .nameRef(name, _) = ast.arena.expr(id) else { return false }
+            return name == blockName
+        }
+        #expect(convertedBlocks.count == 3)
+        for id in convertedBlocks {
+            let interfaceType = try #require(sema.bindings.samInterfaceType(for: id))
+            guard case let .classType(classType) = sema.types.kind(of: interfaceType) else {
+                Issue.record("Expected a concrete SAM interface type")
+                continue
+            }
+            #expect(classType.args == [.invariant(sema.types.stringType)])
+        }
     }
 }
 #endif

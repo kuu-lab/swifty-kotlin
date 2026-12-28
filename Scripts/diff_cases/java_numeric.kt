@@ -77,6 +77,62 @@ fun main() {
     caseJavaUtilRandomMembers()
     println("[java_math_external_bridge]")
     caseMathExternalBridge()
+    println("[InstantFactoryNormalization]")
+    caseInstantFactoryNormalization()
     println("[java_math_star_import]")
     caseMathStarImport()
+}
+
+private fun printInstantFactoryNormalization(seconds: Long, nanos: Long) {
+    try {
+        val value = java.time.Instant.ofEpochSecond(seconds, nanos)
+        println(value.getEpochSecond())
+        println(value.getNano())
+    } catch (e: ArithmeticException) {
+        println("Instant arithmetic rejection")
+        println(e.message)
+    } catch (e: java.time.DateTimeException) {
+        println("Instant range rejection")
+        println(e.message)
+    }
+}
+
+private fun printInstantNanoShift(value: java.time.Instant, amount: Long, subtract: Boolean) {
+    try {
+        val shifted = if (subtract) value.minusNanos(amount) else value.plusNanos(amount)
+        println(shifted.getEpochSecond())
+        println(shifted.getNano())
+    } catch (e: java.time.DateTimeException) {
+        println(e.message)
+    }
+}
+
+private fun caseInstantFactoryNormalization() {
+    val minimum = -31_557_014_167_219_200L
+    val maximum = 31_556_889_864_403_199L
+    printInstantFactoryNormalization(0L, -1L)
+    printInstantFactoryNormalization(0L, Long.MIN_VALUE)
+    printInstantFactoryNormalization(0L, Long.MAX_VALUE)
+    printInstantFactoryNormalization(minimum, 0L)
+    printInstantFactoryNormalization(minimum, -1L)
+    printInstantFactoryNormalization(minimum - 1L, 1_000_000_000L)
+    printInstantFactoryNormalization(maximum, 999_999_999L)
+    printInstantFactoryNormalization(maximum, 1_000_000_000L)
+    printInstantFactoryNormalization(maximum + 1L, -1L)
+    printInstantFactoryNormalization(Long.MIN_VALUE, -1L)
+    printInstantFactoryNormalization(Long.MAX_VALUE, 1_000_000_000L)
+    printInstantFactoryNormalization(Long.MAX_VALUE, 0L)
+
+    println("[InstantNanoShifts]")
+    val value = java.time.Instant.ofEpochSecond(0L, 1L)
+    for (amount in longArrayOf(Long.MIN_VALUE, Long.MAX_VALUE, -1L, 0L, 1L)) {
+        printInstantNanoShift(value, amount, false)
+        printInstantNanoShift(value, amount, true)
+    }
+    val minInstant = java.time.Instant.ofEpochSecond(minimum, 0L)
+    val maxInstant = java.time.Instant.ofEpochSecond(maximum, 999_999_999L)
+    printInstantNanoShift(minInstant, -1L, false)
+    printInstantNanoShift(minInstant, Long.MAX_VALUE, true)
+    printInstantNanoShift(maxInstant, 1L, false)
+    printInstantNanoShift(maxInstant, Long.MIN_VALUE, true)
 }

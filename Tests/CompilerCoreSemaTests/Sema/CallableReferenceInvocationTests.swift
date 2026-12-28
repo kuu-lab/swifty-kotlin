@@ -281,8 +281,14 @@ struct CallableReferenceContextualInputTests {
         let ctx = try semaContext(from: """
         fun <T> make(f: (T) -> Int): (T) -> Int = f
         fun <E> countG(vararg xs: E): Int = xs.size
+        fun defaulted(value: Int = 1): Int = value
+        fun scalar(vararg xs: String): Int = xs.size
+        fun consumeDefault(f: () -> Int): Int = f()
+        fun consumeScalar(f: (String, String) -> Int): Int = f("a", "b")
         fun main() {
             val g: (Array<String>) -> Int = make(::countG)
+            consumeDefault(::defaulted)
+            consumeScalar(::scalar)
         }
         """, includeStdlib: true)
 
@@ -314,6 +320,18 @@ struct CallableReferenceContextualInputTests {
         )
         let binding = try #require(sema.bindings.callableReferenceBinding(for: reference))
         #expect(!binding.isCallableReferenceAdapter)
+
+        for (name, mapping) in [("defaulted", [Int: Int]()), ("scalar", [0: 0, 1: 0])] {
+            let adapted = try #require(firstExprID(in: ast) { _, expr in
+                if case let .callableRef(_, member, _) = expr {
+                    return ctx.interner.resolve(member) == name
+                }
+                return false
+            })
+            let adaptedBinding = try #require(sema.bindings.callableReferenceBinding(for: adapted))
+            #expect(adaptedBinding.isCallableReferenceAdapter)
+            #expect(adaptedBinding.parameterMapping == mapping)
+        }
     }
 }
 

@@ -396,13 +396,17 @@ final class LinkPhase: CompilerPhase {
         return (collected, includesRuntime)
     }
 
+    private func libraryManifest(in root: URL, fileManager: FileManager) -> LibraryManifest? {
+        let manifestURL = root.appendingPathComponent("manifest.json")
+        guard let safeManifest = containedRegularFileURL(manifestURL, under: root, fileManager: fileManager),
+              let data = try? Data(contentsOf: safeManifest)
+        else { return nil }
+        return try? JSONDecoder().decode(LibraryManifest.self, from: data)
+    }
+
     private func hasPrelinkedRuntimeObject(in libraryDir: String) -> Bool {
         let root = URL(fileURLWithPath: libraryDir).resolvingSymlinksInPath().standardizedFileURL
-        let manifestURL = root.appendingPathComponent("manifest.json")
-        guard let safeManifest = containedRegularFileURL(manifestURL, under: root, fileManager: .default),
-              let data = try? Data(contentsOf: safeManifest),
-              let manifest = try? JSONDecoder().decode(LibraryManifest.self, from: data)
-        else { return false }
+        guard let manifest = libraryManifest(in: root, fileManager: .default) else { return false }
         return manifest.libraryKind == "stdlib"
             && manifest.prelinkedObjectIncludesRuntime == true
             && manifest.prelinkedObject != nil
@@ -416,16 +420,7 @@ final class LinkPhase: CompilerPhase {
     ) -> (objects: [String], includesRuntime: Bool) {
         let fileManager = FileManager.default
         let libraryRoot = URL(fileURLWithPath: libraryDir).resolvingSymlinksInPath().standardizedFileURL
-        let manifestURL = libraryRoot.appendingPathComponent("manifest.json")
-        let manifest: LibraryManifest?
-        if let safeManifestURL = containedRegularFileURL(manifestURL, under: libraryRoot, fileManager: fileManager),
-           let data = try? Data(contentsOf: safeManifestURL),
-           let decoded = try? JSONDecoder().decode(LibraryManifest.self, from: data)
-        {
-            manifest = decoded
-        } else {
-            manifest = nil
-        }
+        let manifest = libraryManifest(in: libraryRoot, fileManager: fileManager)
 
         let manifestObjects = manifest?.objects
         let mappedManifestObjects = (manifestObjects ?? [])

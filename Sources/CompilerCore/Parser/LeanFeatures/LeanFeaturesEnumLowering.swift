@@ -38,18 +38,7 @@ extension LeanParser {
               result.indices.count <= parameterCount
         else { return nil }
 
-        var evaluationOrder: [Int] = []
-        evaluationOrder.reserveCapacity(result.indices.count)
-        var previousIndex = -1
-        for word in result.indices {
-            guard let index = Int(exactly: word),
-                  index > previousIndex,
-                  index < parameterCount
-            else { return nil }
-            evaluationOrder.append(index)
-            previousIndex = index
-        }
-        return evaluationOrder
+        return decodeIncreasingIndices(result.indices[...], upperBound: parameterCount)
     }
 }
 
@@ -60,9 +49,8 @@ struct EnumHeaderScanOutcome {
 
 extension LeanParser {
     /// Runs the Lean enum header scan over encoded token words.
-    static func enumHeaderScan(_ input: [UInt64]) -> EnumHeaderScanOutcome? {
-        guard !input.isEmpty else { return nil }
-        guard let result = runScan(EnumHeaderScanInput(words: Array(input.dropFirst()))) else { return nil }
+    static func enumHeaderScan(words: [UInt64]) -> EnumHeaderScanOutcome? {
+        guard let result = runScan(EnumHeaderScanInput(words: words)) else { return nil }
         return EnumHeaderScanOutcome(bodyFound: result.bodyFound != 0, index: Int(result.index))
     }
 }
@@ -80,19 +68,15 @@ extension LeanParser {
     ) -> [(index: Int, initializer: SymbolID)]? {
         guard !triggers.isEmpty else { return [] }
 
-        func word(_ symbol: SymbolID?) -> UInt64 {
-            symbol.map { UInt64(UInt32(bitPattern: $0.rawValue)) } ?? UInt64.max
-        }
-
-        var input: [UInt64] = [word(function), isEnumInitializer ? 1 : 0]
+        var input: [UInt64] = [idWord(function.rawValue), isEnumInitializer ? 1 : 0]
         input.reserveCapacity(2 + 5 * triggers.count)
         for (index, trigger) in triggers {
             input.append(UInt64(index))
             switch trigger {
             case let .entry(enumInit, companionInit, blockInit):
-                input.append(contentsOf: [0, word(enumInit), word(companionInit), word(blockInit)])
+                input.append(contentsOf: [0, idWord(enumInit?.rawValue), idWord(companionInit?.rawValue), idWord(blockInit?.rawValue)])
             case let .companionCall(enumInit):
-                input.append(contentsOf: [1, word(enumInit), UInt64.max, UInt64.max])
+                input.append(contentsOf: [1, idWord(enumInit.rawValue), UInt64.max, UInt64.max])
             }
         }
 
@@ -253,9 +237,7 @@ enum EnumLazyInitGuardChoice: Equatable {
 }
 
 extension LeanParser {
-    private static let enumLazyInitGuardBinding: EnumLazyInitGuardDecisionScalar? = {
-        EnumLazyInitGuardDecisionScalar(resolve: resolveFeatureSymbol)
-    }()
+    private static let enumLazyInitGuardBinding: EnumLazyInitGuardDecisionScalar? = EnumLazyInitGuardDecisionScalar(resolve: resolveFeatureSymbol)
 
     static func enumLazyInitGuardChoice(
         enumEnsureInit: SymbolID?,
@@ -353,9 +335,7 @@ enum ImportedEnumEnsureInitChoice: Equatable {
 }
 
 extension LeanParser {
-    private static let importedEnumEnsureInitBinding: ImportedEnumEnsureInitScalar? = {
-        ImportedEnumEnsureInitScalar(resolve: resolveFeatureSymbol)
-    }()
+    private static let importedEnumEnsureInitBinding: ImportedEnumEnsureInitScalar? = ImportedEnumEnsureInitScalar(resolve: resolveFeatureSymbol)
 
     static func importedEnumEnsureInitChoice(
         enumEnsureInit: SymbolID?,

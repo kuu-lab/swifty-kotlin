@@ -36,6 +36,15 @@ private func runtimeMaximumMemoryBytes() -> Int64 {
     Int64(clamping: ProcessInfo.processInfo.physicalMemory)
 }
 
+/// Convert the nonnegative Linux resident-page count without trapping on an
+/// oversized or malformed /proc reading. sysconf failure retains the prior
+/// one-byte fallback.
+func runtimeResidentPageBytes(_ residentPages: Int64, pageSize: Int64) -> Int64 {
+    guard residentPages >= 0 else { return 0 }
+    let (bytes, overflow) = residentPages.multipliedReportingOverflow(by: max(pageSize, 1))
+    return overflow ? Int64.max : bytes
+}
+
 private func runtimeCurrentMemoryUsageBytes() -> Int64 {
 #if canImport(Darwin)
     var info = mach_task_basic_info()
@@ -58,7 +67,7 @@ private func runtimeCurrentMemoryUsageBytes() -> Int64 {
         return 0
     }
     let pageSize = Int64(sysconf(Int32(_SC_PAGESIZE)))
-    return residentPages * max(pageSize, 1)
+    return runtimeResidentPageBytes(residentPages, pageSize: pageSize)
 #else
     return 0
 #endif

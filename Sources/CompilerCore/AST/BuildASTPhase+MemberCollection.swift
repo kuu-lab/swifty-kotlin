@@ -7,14 +7,7 @@ extension BuildASTPhase {
         astArena: ASTArena,
         diagnostics: DiagnosticEngine?
     ) -> [EnumEntryDecl] {
-        guard let bodyBlockID = arena.children(of: nodeID).compactMap({ child -> NodeID? in
-            guard case let .node(childID) = child,
-                  arena.node(childID).kind == .block
-            else {
-                return nil
-            }
-            return childID
-        }).first else {
+        guard let bodyBlockID = blockChildren(of: nodeID, in: arena).first else {
             return []
         }
 
@@ -35,23 +28,7 @@ extension BuildASTPhase {
             entries.reserveCapacity(syntaxEntries.count)
             for entryNodeID in syntaxEntries {
                 let tokens = collectTokens(from: entryNodeID, in: arena)
-                var annotations: [AnnotationNode] = []
-                var annotIndex = 0
-                while annotIndex < tokens.count, tokens[annotIndex].kind == .symbol(.at) {
-                    if let parsed = AnnotationParsingSupport.parseAnnotation(
-                        from: tokens, start: annotIndex, interner: interner, allowUseSiteTarget: false
-                    ) {
-                        if parsed.invalidUseSiteTargetRange == nil {
-                            annotations.append(parsed.annotation)
-                        }
-                        annotIndex = parsed.nextIndex
-                    } else {
-                        annotIndex += 1
-                    }
-                }
-                guard let nameIndex = tokens[annotIndex...].firstIndex(where: { token in
-                    internedIdentifier(from: token, interner: interner) != nil
-                }), let name = internedIdentifier(from: tokens[nameIndex], interner: interner) else {
+                guard let (annotations, _, name) = enumEntryPrefix(tokens, interner: interner) else {
                     continue
                 }
 
@@ -136,23 +113,7 @@ extension BuildASTPhase {
         entries.reserveCapacity(ranges.count)
         for range in ranges {
             let segment = Array(tokens[range])
-            var annotations: [AnnotationNode] = []
-            var annotIndex = 0
-            while annotIndex < segment.count, segment[annotIndex].kind == .symbol(.at) {
-                if let parsed = AnnotationParsingSupport.parseAnnotation(
-                    from: segment, start: annotIndex, interner: interner, allowUseSiteTarget: false
-                ) {
-                    if parsed.invalidUseSiteTargetRange == nil {
-                        annotations.append(parsed.annotation)
-                    }
-                    annotIndex = parsed.nextIndex
-                } else {
-                    annotIndex += 1
-                }
-            }
-            guard let nameIndex = segment[annotIndex...].firstIndex(where: { token in
-                internedIdentifier(from: token, interner: interner) != nil
-            }), let name = internedIdentifier(from: segment[nameIndex], interner: interner) else {
+            guard let (annotations, nameIndex, name) = enumEntryPrefix(segment, interner: interner) else {
                 continue
             }
             let nameToken = segment[nameIndex]
@@ -186,20 +147,38 @@ extension BuildASTPhase {
         return entries
     }
 
+    private func enumEntryPrefix(
+        _ tokens: [Token], interner: StringInterner
+    ) -> (annotations: [AnnotationNode], nameIndex: Int, name: InternedString)? {
+        var annotations: [AnnotationNode] = []
+        var annotIndex = 0
+        while annotIndex < tokens.count, tokens[annotIndex].kind == .symbol(.at) {
+            if let parsed = AnnotationParsingSupport.parseAnnotation(
+                from: tokens, start: annotIndex, interner: interner, allowUseSiteTarget: false
+            ) {
+                if parsed.invalidUseSiteTargetRange == nil {
+                    annotations.append(parsed.annotation)
+                }
+                annotIndex = parsed.nextIndex
+            } else {
+                annotIndex += 1
+            }
+        }
+        guard let nameIndex = tokens[annotIndex...].firstIndex(where: { token in
+            internedIdentifier(from: token, interner: interner) != nil
+        }), let name = internedIdentifier(from: tokens[nameIndex], interner: interner) else {
+            return nil
+        }
+        return (annotations, nameIndex, name)
+    }
+
     func declarationNestedTypeAliases(
         from nodeID: NodeID,
         in arena: SyntaxArena,
         interner: StringInterner,
         astArena: ASTArena
     ) -> [TypeAliasDecl] {
-        guard let bodyBlockID = arena.children(of: nodeID).compactMap({ child -> NodeID? in
-            guard case let .node(childID) = child,
-                  arena.node(childID).kind == .block
-            else {
-                return nil
-            }
-            return childID
-        }).first else {
+        guard let bodyBlockID = blockChildren(of: nodeID, in: arena).first else {
             return []
         }
 
@@ -285,7 +264,7 @@ extension BuildASTPhase {
         let colonToken = tokens[index]
         index += 1
         guard let scan = LeanParser.scanSupertypeHeader(
-            in: tokens,
+            in: tokens[...],
             from: index,
             mode: .classDeclaration,
             diagnostics: diagnostics
@@ -500,14 +479,7 @@ extension BuildASTPhase {
         astArena: ASTArena,
         enumEntrySite: Bool = false
     ) -> (functions: [DeclID], properties: [DeclID], nestedClasses: [DeclID], nestedObjects: [DeclID], companionObject: DeclID?, companionBlockObject: DeclID?) {
-        guard let bodyBlockID = arena.children(of: nodeID).compactMap({ child -> NodeID? in
-            guard case let .node(childID) = child,
-                  arena.node(childID).kind == .block
-            else {
-                return nil
-            }
-            return childID
-        }).first else {
+        guard let bodyBlockID = blockChildren(of: nodeID, in: arena).first else {
             return ([], [], [], [], nil, nil)
         }
 
@@ -532,14 +504,7 @@ extension BuildASTPhase {
             if arena.node(childID).kind == .statement {
                 let tokens = collectTokens(from: childID, in: arena)
                 if tokens.first?.kind == .keyword(.companion),
-                   let blockNodeID = arena.children(of: childID).compactMap({ child -> NodeID? in
-                       guard case let .node(blockID) = child,
-                             arena.node(blockID).kind == .block
-                       else {
-                           return nil
-                       }
-                       return blockID
-                   }).first
+                   let blockNodeID = blockChildren(of: childID, in: arena).first
                 {
                     companionBlockRange = companionBlockRange ?? arena.node(blockNodeID).range
                     var blockAnnotations: [AnnotationNode] = []
@@ -553,21 +518,11 @@ extension BuildASTPhase {
                         let blockMemberKind = arena.node(blockMemberID).kind
                         if blockMemberKind == .statement {
                             let blockMemberTokens = collectTokens(from: blockMemberID, in: arena)
-                            let parsedContextReceivers = parseContextReceivers(
-                                from: blockMemberTokens, interner: interner, astArena: astArena
+                            updatePendingMemberPrefix(
+                                from: blockMemberTokens, nodeID: blockMemberID, in: arena,
+                                interner: interner, astArena: astArena,
+                                pendingAnnotations: &blockAnnotations, pendingReceivers: &blockContextReceivers
                             )
-                            if !parsedContextReceivers.isEmpty {
-                                blockContextReceivers = parsedContextReceivers
-                            } else if blockMemberTokens.first?.kind != .symbol(.at) {
-                                blockContextReceivers = []
-                            }
-                            if let annotations = declarationPrefixAnnotations(
-                                from: blockMemberID, in: arena, interner: interner
-                            ) {
-                                blockAnnotations = annotations
-                            } else if parsedContextReceivers.isEmpty, blockMemberTokens.first?.kind != .symbol(.at) {
-                                blockAnnotations = []
-                            }
                             continue
                         }
 
@@ -594,21 +549,10 @@ extension BuildASTPhase {
                     pendingMemberContextReceivers = []
                     continue
                 }
-                let parsedContextReceivers = parseContextReceivers(
-                    from: tokens, interner: interner, astArena: astArena
+                updatePendingMemberPrefix(
+                    from: tokens, nodeID: childID, in: arena, interner: interner, astArena: astArena,
+                    pendingAnnotations: &pendingMemberAnnotations, pendingReceivers: &pendingMemberContextReceivers
                 )
-                if !parsedContextReceivers.isEmpty {
-                    pendingMemberContextReceivers = parsedContextReceivers
-                } else if tokens.first?.kind != .symbol(.at) {
-                    pendingMemberContextReceivers = []
-                }
-                if let annotations = declarationPrefixAnnotations(
-                    from: childID, in: arena, interner: interner
-                ) {
-                    pendingMemberAnnotations = annotations
-                } else if parsedContextReceivers.isEmpty, tokens.first?.kind != .symbol(.at) {
-                    pendingMemberAnnotations = []
-                }
                 continue
             }
             let prefixedAnnotations = pendingMemberAnnotations
@@ -645,6 +589,32 @@ extension BuildASTPhase {
         }
 
         return (functions, properties, nestedClasses, nestedObjects, companionObject, companionBlockObject)
+    }
+
+    private func updatePendingMemberPrefix(
+        from tokens: [Token],
+        nodeID: NodeID,
+        in arena: SyntaxArena,
+        interner: StringInterner,
+        astArena: ASTArena,
+        pendingAnnotations: inout [AnnotationNode],
+        pendingReceivers: inout [ContextReceiverDecl]
+    ) {
+        let parsedContextReceivers = parseContextReceivers(
+            from: tokens, interner: interner, astArena: astArena
+        )
+        if !parsedContextReceivers.isEmpty {
+            pendingReceivers = parsedContextReceivers
+        } else if tokens.first?.kind != .symbol(.at) {
+            pendingReceivers = []
+        }
+        if let annotations = declarationPrefixAnnotations(
+            from: nodeID, in: arena, interner: interner
+        ) {
+            pendingAnnotations = annotations
+        } else if parsedContextReceivers.isEmpty, tokens.first?.kind != .symbol(.at) {
+            pendingAnnotations = []
+        }
     }
 
     private func declarationPrefixAnnotations(
@@ -796,14 +766,7 @@ extension BuildASTPhase {
         in arena: SyntaxArena,
         constructorPropertyCount: Int = 0
     ) -> [ClassBodyInitMember] {
-        guard let bodyBlockID = arena.children(of: nodeID).compactMap({ child -> NodeID? in
-            guard case let .node(childID) = child,
-                  arena.node(childID).kind == .block
-            else {
-                return nil
-            }
-            return childID
-        }).first else {
+        guard let bodyBlockID = blockChildren(of: nodeID, in: arena).first else {
             return []
         }
 
@@ -829,44 +792,7 @@ extension BuildASTPhase {
         interner: StringInterner,
         astArena: ASTArena
     ) -> ExprID? {
-        let tokens = propertyHeadTokens(
-            from: nodeID,
-            in: arena,
-            interner: interner,
-            includingTrailingLambdaTokens: true
-        )
-        guard !tokens.isEmpty else {
-            return nil
-        }
-
-        var byIndex: Int?
-        var depth = BracketDepth()
-        for (index, token) in tokens.enumerated() {
-            if token.kind == .symbol(.assign), depth.isAtTopLevel {
-                return nil
-            }
-            if case .softKeyword(.by) = token.kind, depth.isAtTopLevel {
-                byIndex = index
-                break
-            }
-            depth.track(token.kind)
-        }
-        guard let byIndex else {
-            return nil
-        }
-        let start = byIndex + 1
-        guard start < tokens.count else {
-            return nil
-        }
-        // Remove only declaration-level semicolons; semicolons
-        // in the lambda body must remain available to the block parser.
-        let exprTokens = filterTopLevelSemicolons(tokens[start...])
-        guard !exprTokens.isEmpty else {
-            return nil
-        }
-        let parser = ExpressionParser(
-            tokens: ArraySlice(exprTokens), interner: interner, astArena: astArena, diagnostics: diagnostics
-        )
-        return parser.parse()
+        declarationPropertyExpression(after: .softKeyword(.by), from: nodeID, in: arena,
+                                      interner: interner, astArena: astArena)
     }
 }

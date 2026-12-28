@@ -5,8 +5,7 @@ package kotlin.collections
 public operator fun <T> Iterable<T>.contains(element: T): Boolean {
     @Suppress("UNCHECKED_CAST")
     if (this is Collection<*>) return (this as Collection<T>).contains(element)
-    for (value in this) if (value == element) return true
-    return false
+    return indexOf(element) >= 0
 }
 
 public fun <T> Iterable<T>.indexOf(element: T): Int {

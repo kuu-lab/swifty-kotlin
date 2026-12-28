@@ -1193,16 +1193,7 @@ public func __kk_identity(_ value: Int) -> Int {
 /// `Int` slot width; compiled code can reach them with the receiver and the
 /// element in either order, so the callee resolves the handle positionally.
 func runtimeChannelHandleObject(from raw: Int) -> RuntimeChannelHandle? {
-    guard let ptr = UnsafeMutableRawPointer(bitPattern: raw) else {
-        return nil
-    }
-    let isRegistered = runtimeStorage.withGCLock { state in
-        state.objectPointers.contains(UInt(bitPattern: ptr))
-    }
-    guard isRegistered else {
-        return nil
-    }
-    return tryCast(ptr, to: RuntimeChannelHandle.self)
+    resolveRuntimeHandle(raw, as: RuntimeChannelHandle.self)
 }
 
 private func runtimeIsRegisteredChannelHandle(_ raw: Int) -> Bool {
@@ -1778,16 +1769,7 @@ public func kk_closed_send_channel_exception_new_message(_ messageRaw: Int) -> I
 }
 
 func runtimeReadArrayElement(arrayRaw: Int, index: Int) -> Int {
-    guard let ptr = UnsafeMutableRawPointer(bitPattern: arrayRaw) else {
-        return 0
-    }
-    let isObjectPointer = runtimeStorage.withGCLock { state in
-        state.objectPointers.contains(UInt(bitPattern: ptr))
-    }
-    guard isObjectPointer else {
-        return 0
-    }
-    guard let arrayBox = tryCast(ptr, to: RuntimeArrayBox.self) else {
+    guard let arrayBox = resolveRuntimeHandle(arrayRaw, as: RuntimeArrayBox.self) else {
         return 0
     }
     guard index >= 0, index < arrayBox.count else {

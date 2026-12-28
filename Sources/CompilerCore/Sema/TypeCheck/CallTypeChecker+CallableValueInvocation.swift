@@ -577,7 +577,7 @@ extension CallTypeChecker {
             }
         }
         func missingCallableValueParameterName() -> String? {
-            let offsets = receiverOffsetCandidates().sorted()
+            let offsets = receiverOffsetCandidates()
             var interpretations: [(contextCount: Int, offset: Int)] = []
             if !contextTypes.isEmpty, argTypes.count >= contextTypes.count {
                 interpretations += offsets.map { (contextTypes.count, $0) }
@@ -610,10 +610,6 @@ extension CallTypeChecker {
             let ordinal: Int
             if missingIndex >= 0 {
                 ordinal = contextTypes.count + receiverSlotCount + missingIndex + 1
-            } else if best.contextCount == contextTypes.count, !contextTypes.isEmpty,
-                      argTypes.count < contextTypes.count
-            {
-                ordinal = argTypes.count + 1
             } else {
                 ordinal = contextTypes.count + 1
             }
@@ -920,8 +916,8 @@ extension CallTypeChecker {
             // ordinary candidate path that ranks it above package extensions.
             guard sema.symbols.symbol(local.symbol)?.kind != .function else { return nil }
             if localExtensionFunctionShadowsCallableValue(
-                local, named: name, request: request,
-                argumentTypes: argumentTypes, receiverType: callSiteReceiver, ctx: request.ctx
+                local, request: request,
+                argumentTypes: argumentTypes, receiverType: callSiteReceiver
             ) {
                 return nil
             }
@@ -940,13 +936,11 @@ extension CallTypeChecker {
                       enclosingClass: request.ctx.enclosingClassSymbol
                   ) {
             if nearerTierExtensionFunctionShadowsCallableValue(
-                named: name,
                 implicitReceivers: [sema.types.makeNonNullable(implicitReceiver)],
                 maximumScopePriority: 0,
                 request: request,
                 argumentTypes: argumentTypes,
-                receiverType: callSiteReceiver,
-                ctx: request.ctx
+                receiverType: callSiteReceiver
             ) {
                 return nil
             }
@@ -958,13 +952,11 @@ extension CallTypeChecker {
             })
             if property != nil,
                nearerTierExtensionFunctionShadowsCallableValue(
-                   named: name,
                    implicitReceivers: request.ctx.implicitReceiverMemberLookupEntries().map(\.type),
                    maximumScopePriority: 3,
                    request: request,
                    argumentTypes: argumentTypes,
-                   receiverType: callSiteReceiver,
-                   ctx: request.ctx
+                   receiverType: callSiteReceiver
                ) {
                 return nil
             }
@@ -1083,9 +1075,9 @@ extension CallTypeChecker {
         _ candidate: SymbolID,
         request: MemberCallInferenceRequest,
         argumentTypes: [TypeID],
-        receiverType: TypeID,
-        ctx: TypeInferenceContext
+        receiverType: TypeID
     ) -> Bool {
+        let ctx = request.ctx
         let sema = ctx.sema
         guard let symbol = sema.symbols.symbol(candidate),
               symbol.kind == .function,
@@ -1103,13 +1095,13 @@ extension CallTypeChecker {
 
     private func localExtensionFunctionShadowsCallableValue(
         _ value: LocalBindings.Value,
-        named name: InternedString,
         request: MemberCallInferenceRequest,
         argumentTypes: [TypeID],
-        receiverType: TypeID,
-        ctx: TypeInferenceContext
+        receiverType: TypeID
     ) -> Bool {
+        let ctx = request.ctx
         let sema = ctx.sema
+        let name = request.calleeName
         var functionSymbol: SymbolID?
         var functionDepth = 0
         var valueDepth: Int?
@@ -1122,7 +1114,7 @@ extension CallTypeChecker {
                    sema.symbols.symbol(candidate)?.flags.contains(.localFunction) == true
                        && applicableShadowingExtensionFunction(
                            candidate, request: request, argumentTypes: argumentTypes,
-                           receiverType: receiverType, ctx: ctx
+                           receiverType: receiverType
                        )
                }) {
                 functionSymbol = match
@@ -1149,15 +1141,15 @@ extension CallTypeChecker {
     }
 
     private func nearerTierExtensionFunctionShadowsCallableValue(
-        named name: InternedString,
         implicitReceivers: [TypeID],
         maximumScopePriority: Int,
         request: MemberCallInferenceRequest,
         argumentTypes: [TypeID],
-        receiverType: TypeID,
-        ctx: TypeInferenceContext
+        receiverType: TypeID
     ) -> Bool {
+        let ctx = request.ctx
         let sema = ctx.sema
+        let name = request.calleeName
         if ctx.scope.lookupMergingChain(name).contains(where: { candidate in
             guard let symbol = sema.symbols.symbol(candidate),
                   symbol.flags.contains(.localFunction)
@@ -1165,7 +1157,7 @@ extension CallTypeChecker {
             else { return false }
             return applicableShadowingExtensionFunction(
                 candidate, request: request, argumentTypes: argumentTypes,
-                receiverType: receiverType, ctx: ctx
+                receiverType: receiverType
             )
         }) {
             return true
@@ -1176,7 +1168,7 @@ extension CallTypeChecker {
             ).contains(where: {
                 applicableShadowingExtensionFunction(
                     $0, request: request, argumentTypes: argumentTypes,
-                    receiverType: receiverType, ctx: ctx
+                    receiverType: receiverType
                 )
             })
         }

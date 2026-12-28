@@ -29,30 +29,28 @@ extension TypeCheckHelpers {
         argSubstitution: [SymbolID: TypeArg],
         sema: SemaModule
     ) -> TypeArg {
+        let inner: TypeID
         switch arg {
-        case let .invariant(inner):
-            if case let .typeParam(tp) = sema.types.kind(of: inner),
-               let replacement = argSubstitution[tp.symbol]
-            {
-                if tp.nullability == .nullable {
-                    return replacement.mapTypes { applyNullabilityForTypeCheck($0, types: sema.types) }
-                }
-                return replacement
-            }
-            return .invariant(applyAliasSubstitution(inner, argSubstitution: argSubstitution, sema: sema))
-        case let .out(inner), let .in(inner):
-            if case let .typeParam(tp) = sema.types.kind(of: inner),
-               let replacement = argSubstitution[tp.symbol]
-            {
-                if case .star = replacement { return .star }
-                let innerType = typeArgInnerTypeForCheck(replacement)
-                let resolved = tp.nullability == .nullable ? applyNullabilityForTypeCheck(innerType, types: sema.types) : innerType
-                return arg.mapTypes { _ in resolved }
-            }
-            return arg.mapTypes { applyAliasSubstitution($0, argSubstitution: argSubstitution, sema: sema) }
+        case let .invariant(type), let .out(type), let .in(type):
+            inner = type
         case .star:
             return .star
         }
+        guard case let .typeParam(tp) = sema.types.kind(of: inner),
+              let replacement = argSubstitution[tp.symbol]
+        else {
+            return arg.mapTypes { applyAliasSubstitution($0, argSubstitution: argSubstitution, sema: sema) }
+        }
+        if case .invariant = arg {
+            if tp.nullability == .nullable {
+                return replacement.mapTypes { applyNullabilityForTypeCheck($0, types: sema.types) }
+            }
+            return replacement
+        }
+        if case .star = replacement { return .star }
+        let innerType = typeArgInnerTypeForCheck(replacement)
+        let resolved = tp.nullability == .nullable ? applyNullabilityForTypeCheck(innerType, types: sema.types) : innerType
+        return arg.mapTypes { _ in resolved }
     }
 
     func applyNullabilityForTypeCheck(_ typeID: TypeID, types: TypeSystem) -> TypeID {
@@ -104,7 +102,6 @@ extension TypeCheckHelpers {
         inferenceContext: TypeInferenceContext? = nil,
         usageRange: SourceRange? = nil
     ) -> [TypeID] {
-        guard !typeArgRefs.isEmpty else { return [] }
         return typeArgRefs.map { typeRefID in
             guard !isExplicitTypeInferencePlaceholder(typeRefID, ast: ast, interner: interner) else {
                 return TypeID.invalid
@@ -811,10 +808,8 @@ extension TypeCheckHelpers {
                 }
                 let initName = interner.intern("<init>")
                 let ctorFQName = nestedFQName + [initName]
-                return sema.symbols.lookupAll(fqName: ctorFQName).filter { ctorID in
-                    guard let ctorSym = sema.symbols.symbol(ctorID),
-                          ctorSym.kind == .constructor else { return false }
-                    return true
+                return sema.symbols.lookupAll(fqName: ctorFQName).filter {
+                    sema.symbols.symbol($0)?.kind == .constructor
                 }
             }
             ownerQueue.append(contentsOf: sema.symbols.directSupertypes(for: owner))
@@ -1030,12 +1025,23 @@ extension TypeCheckHelpers {
         return inheritedInterface.map { ($0.symbol, $0.type) }
     }
 
-    private func appendEnclosingAncestors(in ctx: TypeInferenceContext, to owners: inout [SymbolID]) {
+    private func visitEnclosingAncestors(
+        in ctx: TypeInferenceContext,
+        until shouldStop: (SymbolID) -> Bool
+    ) -> Bool {
         var ancestor = ctx.enclosingClassSymbol
         var seenAncestors: Set<SymbolID> = []
         while let current = ancestor, seenAncestors.insert(current).inserted {
-            owners.append(current)
+            if shouldStop(current) { return true }
             ancestor = ctx.sema.symbols.parentSymbol(for: current)
+        }
+        return false
+    }
+
+    private func appendEnclosingAncestors(in ctx: TypeInferenceContext, to owners: inout [SymbolID]) {
+        _ = visitEnclosingAncestors(in: ctx) { current in
+            owners.append(current)
+            return false
         }
     }
 
@@ -1285,26 +1291,17 @@ extension TypeCheckHelpers {
         let mutableCandidates = effectiveCandidates.filter {
             sema.symbols.symbol($0.symbol)?.flags.contains(.mutable) == true
         }
-        guard let firstMutable = mutableCandidates.first else {
-            return MemberPropertyLookupResult(
-                symbol: readResult.symbol, type: readResult.type, writeSymbol: nil
-            )
+        let writeSymbol = mutableCandidates.first.flatMap { firstMutable -> SymbolID? in
+            let hasCompatibleSetter = mutableCandidates.allSatisfy { candidate in
+                sema.types.isSubtype(firstMutable.declaredType, candidate.declaredType)
+                    && sema.types.isSubtype(candidate.declaredType, firstMutable.declaredType)
+            } && effectiveCandidates.allSatisfy { candidate in
+                sema.types.isSubtype(firstMutable.declaredType, candidate.declaredType)
+            }
+            return hasCompatibleSetter ? firstMutable.symbol : nil
         }
-
-        let hasCompatibleSetter = mutableCandidates.allSatisfy { candidate in
-            sema.types.isSubtype(firstMutable.declaredType, candidate.declaredType)
-                && sema.types.isSubtype(candidate.declaredType, firstMutable.declaredType)
-        } && effectiveCandidates.allSatisfy { candidate in
-            sema.types.isSubtype(firstMutable.declaredType, candidate.declaredType)
-        }
-        guard hasCompatibleSetter else {
-            return MemberPropertyLookupResult(
-                symbol: readResult.symbol, type: readResult.type, writeSymbol: nil
-            )
-        }
-
         return MemberPropertyLookupResult(
-            symbol: readResult.symbol, type: readResult.type, writeSymbol: firstMutable.symbol
+            symbol: readResult.symbol, type: readResult.type, writeSymbol: writeSymbol
         )
     }
 
@@ -1358,17 +1355,12 @@ extension TypeCheckHelpers {
         guard let receiverNominal = nominalSymbol(of: receiverType, types: sema.types) else {
             return nil
         }
-        var ancestor = ctx.enclosingClassSymbol
-        var seenAncestors: Set<SymbolID> = []
-        while let current = ancestor, seenAncestors.insert(current).inserted {
-            if current == receiverNominal {
-                return lookupStaticPropertyFromClassifierScope(
-                    named: name, startingAt: receiverNominal, sema: sema
-                )
-            }
-            ancestor = sema.symbols.parentSymbol(for: current)
+        guard visitEnclosingAncestors(in: ctx, until: { $0 == receiverNominal }) else {
+            return nil
         }
-        return nil
+        return lookupStaticPropertyFromClassifierScope(
+            named: name, startingAt: receiverNominal, sema: sema
+        )
     }
 
     func lookupStaticPropertyInEnclosingClassScope(
@@ -1567,10 +1559,7 @@ extension TypeCheckHelpers {
             }) {
                 return mostDerived.type
             }
-            if let lastConjunct = conjuncts.last {
-                return lastConjunct.type
-            }
-            return nonNullReceiver
+            return conjuncts.last?.type ?? nonNullReceiver
         }
         return nominalSubtypeOfOwner(in: receiverType) ?? nonNullReceiver
     }

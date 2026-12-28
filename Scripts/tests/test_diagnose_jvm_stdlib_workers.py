@@ -6,10 +6,12 @@ import json
 import os
 from pathlib import Path
 import signal
+import struct
 import sys
 import tempfile
 import time
 import unittest
+import zipfile
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -30,7 +32,9 @@ args = sys.argv[1:]
 jobs = args[args.index("-Xfrontend") + 1]
 assert args == ["--stdlib-only", "-Xfrontend", jobs, "--emit", "jar", "-o", args[-1]]
 assert jobs in ("jobs=1", "jobs=4")
-if os.environ.get("NO_ARTIFACT_ARM") != jobs:
+if os.environ.get("SYMLINK_ARM") == jobs:
+    pathlib.Path(args[-1]).symlink_to(os.environ["EXTERNAL_JAR"])
+elif os.environ.get("NO_ARTIFACT_ARM") != jobs:
     pathlib.Path(args[-1]).write_text(jobs)
 print(jobs, flush=True)
 print("producer stderr", file=sys.stderr)
@@ -97,6 +101,61 @@ sys.exit(1 if os.environ.get("INVALID_ARM") == value else 0)
         self.assertIsNone(receipt["trials"][0]["validator"])
         self.assertTrue(receipt["trials"][1]["success"])
 
+    def test_symlink_artifact_rejected_without_skipping_second_arm(self):
+        external = self.root / "existing.jar"
+        external.write_text("jobs=1")
+        console = io.StringIO()
+        with contextlib.redirect_stdout(console):
+            code, receipt = self.perform({"SYMLINK_ARM": "jobs=1", "EXTERNAL_JAR": str(external)})
+        self.assertEqual(code, 1)
+        first, second = receipt["trials"]
+        self.assertEqual(first["producer"]["exit_code"], 0)
+        self.assertFalse(first["artifact_present"])
+        self.assertIn("symlink", first["artifact_error"])
+        self.assertNotIn("artifact_identity", first)
+        self.assertIsNone(first["validator"])
+        self.assertFalse(first["success"])
+        self.assertTrue(second["success"])
+        self.assertIn("producer output is a symlink", console.getvalue())
+        self.assertEqual(external.read_text(), "jobs=1")
+
+    def test_actual_validator_does_not_make_external_symlink_a_produced_jar(self):
+        # Tiny valid JVM class with no member references; actual validator
+        # needs no javap/toolchain. The producer is a deterministic stand-in.
+        def utf8(value):
+            data = value.encode("utf-8")
+            return b"\x01" + struct.pack(">H", len(data)) + data
+        classfile = (bytes.fromhex("cafebabe000000340005") + utf8("kotlin/Fixture")
+                     + bytes.fromhex("070001") + utf8("java/lang/Object")
+                     + bytes.fromhex("0700030021000200040000000000000000"))
+        external = self.root / "existing-class.jar"
+        with zipfile.ZipFile(external, "w") as jar:
+            jar.writestr("kotlin/Fixture.class", classfile)
+        self.compiler.write_text(f"#!{sys.executable}\n" + """import os, pathlib, shutil, sys
+target = pathlib.Path(sys.argv[-1])
+if os.environ["LINK_ARTIFACT"] == "1":
+    target.symlink_to(os.environ["EXTERNAL_JAR"])
+else:
+    shutil.copyfile(os.environ["EXTERNAL_JAR"], target)
+""")
+        self.validator = Path(__file__).resolve().parents[1] / "validate_jvm_stdlib.py"
+        original = external.read_bytes()
+        code, receipt = self.perform({"LINK_ARTIFACT": "0", "EXTERNAL_JAR": str(external)})
+        self.assertEqual(code, 0)
+        self.assertTrue(receipt["success"])
+        self.assertTrue(all(trial["validator"]["exit_code"] == 0 for trial in receipt["trials"]))
+        self.out = self.root / "symlink-receipt"
+        code, receipt = self.perform({"LINK_ARTIFACT": "1", "EXTERNAL_JAR": str(external)})
+        self.assertEqual(code, 1)
+        self.assertFalse(receipt["success"])
+        self.assertEqual(len(receipt["trials"]), 2)
+        for trial in receipt["trials"]:
+            self.assertEqual(trial["producer"]["exit_code"], 0)
+            self.assertFalse(trial["artifact_present"])
+            self.assertIsNone(trial["validator"])
+            self.assertNotIn("artifact_identity", trial)
+        self.assertEqual(external.read_bytes(), original)
+
     def test_failed_arm_console_preserves_diagnostic_before_warnings(self):
         console = io.StringIO()
         with contextlib.redirect_stdout(console):
@@ -127,6 +186,36 @@ sys.exit(1 if os.environ.get("INVALID_ARM") == value else 0)
         self.assertTrue(all(len(line) <= 501 for line in excerpt))
         path.write_text("line 1\nline 2\n")
         self.assertEqual(failure_excerpt(path, limit=1), ["line 2"])
+
+    def test_failure_excerpt_reuses_printable_line_and_retains_late_error(self):
+        class ObservedLine(str):
+            reads = 0
+
+            def strip(self):
+                return ObservedLine(super().strip())
+
+            def __iter__(self):
+                for char in super().__iter__():
+                    type(self).reads += 1
+                    yield char
+
+        line = ObservedLine("π🚋 warning " + "value " * 10000 + "error: late")
+        with patch.object(Path, "open", return_value=contextlib.nullcontext([line])):
+            self.assertEqual(failure_excerpt(self.root / "log", width=20),
+                             ["π🚋 warning value val…"])
+        self.assertEqual(ObservedLine.reads, 0)
+
+    def test_failure_excerpt_keeps_control_replacement_and_full_line_matching(self):
+        path = self.root / "log"
+        # A late diagnostic must still be preferred after replacing controls.
+        path.write_bytes(("  π🚋 " + chr(0) + "X" + chr(27) + " " * 40
+                          + "error: late" + chr(10) + "warning only" + chr(10)).encode("utf-8"))
+        self.assertEqual(failure_excerpt(path, width=8), ["π🚋  X   …"])
+        # Invalid UTF-8 is decoded with the same replacement, not dropped.
+        path.write_bytes(bytes([255]) + b" x" + bytes([0, 9]) + b"y" + bytes([10, 10]))
+        self.assertEqual(failure_excerpt(path), ["� x  y"])
+        path.write_bytes(b"  " + bytes([9, 10, 10]))
+        self.assertEqual(failure_excerpt(path), [])
 
     def test_timeout_cleans_term_ignoring_descendant_even_when_leader_exits(self):
         leader = self.root / "leader.py"

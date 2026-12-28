@@ -1280,6 +1280,63 @@ struct CollectionLiteralLoweringTests {
     }
 
     @Test
+    func directListAndMapFactoriesKeepNominalRouteAndArity() throws {
+        let interner = StringInterner()
+        let registry = CollectionLiteralLoweringRegistry(interner: interner)
+        let lookup = registry.lookupRegistry.tables
+        let ctx = makeKIRContext(interner: interner)
+        let arena = KIRArena()
+        let module = KIRModule(files: [], arena: arena)
+        let element = arena.appendTemporary(type: nil)
+        let result = arena.appendTemporary(type: nil)
+
+        // The List table intentionally excludes the array factory. Its typed
+        // allocation and component tagging live in CallLowerer.
+        #expect(!lookup.listFactoryNames.contains(lookup.emptyArrayName))
+        var state = CollectionLiteralLoweringSupport.CollectionRewriteState()
+        var body: KIRLoweringEmitContext = []
+        #expect(!registry.constructionPass.rewriteFactoryAndBuilderCall(
+            symbol: nil, callee: lookup.emptyArrayName, arguments: [], result: result,
+            thrownResult: nil, module: module, ctx: ctx, lookup: lookup,
+            state: &state, loweredBody: &body
+        ))
+        #expect(body.isEmpty)
+
+        let routes: [(InternedString, InternedString, Int, InternedString, Int)] = [
+            (lookup.listOfName, lookup.kkEmptyListName, 0, lookup.kkListOfName, 2),
+            (lookup.emptyListName, lookup.kkEmptyListName, 0, lookup.kkListOfName, 2),
+            (lookup.mutableListOfName, lookup.kkArrayListOfName, 2, lookup.kkArrayListOfName, 2),
+            (lookup.arrayListOfName, lookup.kkArrayListOfName, 2, lookup.kkArrayListOfName, 2),
+            (lookup.mapOfName, lookup.kkEmptyMapName, 0, lookup.kkMapOfName, 3),
+            (lookup.emptyMapName, lookup.kkEmptyMapName, 0, lookup.kkMapOfName, 3),
+            (lookup.hashMapOfName, lookup.kkHashMapOfName, 3, lookup.kkHashMapOfName, 3),
+            (lookup.mutableMapOfName, lookup.kkLinkedHashMapOfName, 3, lookup.kkLinkedHashMapOfName, 3),
+            (lookup.linkedMapOfName, lookup.kkLinkedHashMapOfName, 3, lookup.kkLinkedHashMapOfName, 3),
+        ]
+        for (callee, empty, emptyArity, filled, filledArity) in routes {
+            for count in 0...2 {
+                var routeState = CollectionLiteralLoweringSupport.CollectionRewriteState()
+                var routeBody: KIRLoweringEmitContext = []
+                try #require(registry.constructionPass.rewriteFactoryAndBuilderCall(
+                    symbol: nil, callee: callee,
+                    arguments: Array(repeating: element, count: count), result: result,
+                    thrownResult: nil, module: module, ctx: ctx, lookup: lookup,
+                    state: &routeState, loweredBody: &routeBody
+                ))
+                if case let .call(_, actual, args, target, canThrow, thrown, _, _) = try #require(routeBody.last) {
+                    #expect(actual == (count == 0 ? empty : filled))
+                    #expect(args.count == (count == 0 ? emptyArity : filledArity))
+                    #expect(target == result)
+                    #expect(!canThrow)
+                    #expect(thrown == nil)
+                } else {
+                    Issue.record("Expected final collection factory call")
+                }
+            }
+        }
+    }
+
+    @Test
     func testRegistryExposesSplitCollectionLoweringComponents() {
         let registry = CollectionLiteralLoweringRegistry(interner: StringInterner())
 

@@ -272,7 +272,7 @@ public enum LeanIndexedLiteralExpectedTypePlanner {
         let sourcePrimitive = sourcePrimitiveTag == 0
             ? nil
             : LeanBindings.IndexedLiteralExpectedType.PrimitiveKind(rawValue: sourcePrimitiveTag - 1)
-        guard let expected = LeanParser.uncheckedArrayViewLiteralDecision(
+        guard let expected = LeanParser.uncheckedArrayViewLiteralDecision(.init(
             valueIsLiteral: valueIsLiteral,
             receiverIsUnsafeCast: receiverIsUnsafeCast,
             castOperandHasType: castOperandHasType,
@@ -280,7 +280,7 @@ public enum LeanIndexedLiteralExpectedTypePlanner {
             sourcePrimitive: sourcePrimitive,
             viewIsKotlinArray: viewIsKotlinArray,
             viewElementIsNonNullAny: viewElementIsNonNullAny
-        ) else {
+        )) else {
             preconditionFailure("LeanIndexedLiteralExpectedTypePlanner did not return a valid result")
         }
         return expected.map { $0.rawValue + 1 } ?? 0
@@ -607,7 +607,7 @@ public enum LeanComparableCharCompareToPlanner {
         case .directName: .directName
         case .nullAssertedName: .nullAssertedName
         }
-        guard let encoded = LeanParser.comparableCharCompareToDecision(
+        guard let encoded = LeanParser.comparableCharCompareToDecision(.init(
             singleArgument: input.singleArgument,
             compareToName: input.compareToName,
             knownComparableCallee: input.knownComparableCallee,
@@ -615,7 +615,7 @@ public enum LeanComparableCharCompareToPlanner {
             receiverNonEscaping: input.receiverNonEscaping,
             safeCall: input.safeCall,
             receiverNullable: input.receiverNullable
-        ) else {
+        )) else {
             return nil
         }
         let route: Route = switch encoded.route {

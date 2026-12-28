@@ -22,6 +22,9 @@ extension JVMBackendTests {
     inline fun <reified T> safeCastT(x: Any?): T? = x as? T
     inline fun <reified T> arr(n: Int): Array<T?> = arrayOfNulls<T>(n)
     inline fun <reified T> typeStr(): String = typeOf<T>().toString()
+    inline fun <reified T> repeatedTypes(): String = typeOf<T>().toString() + "|" + typeOf<T>().toString()
+    inline fun <reified T> repeatedChecks(x: Any?): String =
+        (x is T?).toString() + "|" + (x as? T).toString() + "|" + (x is T?).toString() + "|" + (x as? T).toString()
     inline fun <reified T> jcls(): Class<T> = T::class.java
     inline fun <reified T, reified R> two(x: Any?): String = (x is T).toString() + R::class.toString()
     inline fun <reified T> withLambda(f: (Any?) -> Boolean, x: Any?): Boolean = f(x) && x is T
@@ -46,6 +49,7 @@ extension JVMBackendTests {
     fun main() {
         println(reifiedTypeName<Secret>()); println(isT<Secret>(Secret())); println(isT<Secret>("x"))
         println(arr2<String>(2)::class.java.simpleName); println(arr2<Int>(1).size); println(castArr<String>(arrayOf("a")).size)
+        println(arr2<String?>(1).size); println(castArr<String?>(arrayOf<String?>(null)).size)
         println(plainLambda()()); println(template(3))
         println(wrap<String>("a")); println(wrap<Int>("a"))
         println(Box().takeIf { true }?.member<String>("a"))
@@ -65,6 +69,8 @@ extension JVMBackendTests {
         println(typeStr<String>()); println(typeStr<Int>()); println(typeStr<String?>()); println(typeStr<List<String>>())
         println(typeStr<Map<String, List<Int>?>>()); println(typeStr<Array<Int>>()); println(typeStr<List<*>>())
         println(typeStr<Map<String, Map<String, List<Int>>>>())
+        println(repeatedTypes<String>()); println(repeatedTypes<String?>())
+        println(repeatedChecks<String>("a")); println(repeatedChecks<String>(null)); println(repeatedChecks<Int>(1))
         println(jcls<Int>()); println(jcls<String>()); println(jcls<Array<String>>())
         println(two<String, Int>("a")); println(two<Int, List<String>>("a"))
         println(withLambda<String>({ it != null }, "a")); println(withLambda<String>({ it != null }, 1))

@@ -43,31 +43,42 @@ extension BuildASTPhase {
         interner: StringInterner,
         astArena: ASTArena
     ) -> ExprID? {
+        declarationPropertyExpression(after: .symbol(.assign), from: nodeID, in: arena,
+                                      interner: interner, astArena: astArena)
+    }
+
+    func declarationPropertyExpression(
+        after marker: TokenKind,
+        from nodeID: NodeID,
+        in arena: SyntaxArena,
+        interner: StringInterner,
+        astArena: ASTArena
+    ) -> ExprID? {
         let tokens = propertyHeadTokens(from: nodeID, in: arena, interner: interner, includingTrailingLambdaTokens: true)
         guard !tokens.isEmpty else {
             return nil
         }
 
-        var assignIndex: Int?
+        var markerIndex: Int?
         var depth = BracketDepth()
         for (index, token) in tokens.enumerated() {
-            if case .softKeyword(.by) = token.kind, depth.isAtTopLevel {
-                return nil
-            }
-            if token.kind == .symbol(.assign), depth.isAtTopLevel {
-                assignIndex = index
+            if depth.isAtTopLevel, token.kind == .symbol(.assign) || token.kind == .softKeyword(.by) {
+                guard token.kind == marker else { return nil }
+                markerIndex = index
                 break
             }
             depth.track(token.kind)
         }
 
-        guard let assignIndex else {
+        guard let markerIndex else {
             return nil
         }
-        let start = assignIndex + 1
+        let start = markerIndex + 1
         guard start < tokens.count else {
             return nil
         }
+        // Remove only declaration-level semicolons; semicolons
+        // in the lambda body must remain available to the block parser.
         let exprTokens = filterTopLevelSemicolons(tokens[start...])
         guard !exprTokens.isEmpty else {
             return nil
@@ -112,8 +123,13 @@ extension BuildASTPhase {
             }
             if !foundSiblingBlockAccessor, !hasInitializerOrDelegate {
                 for child in arena.children(of: accessorBlockID) {
-                    processAccessorChild(
-                        child,
+                    guard case let .node(statementID) = child,
+                          isStatementLikeKind(arena.node(statementID).kind)
+                    else {
+                        continue
+                    }
+                    processPropertyAccessorWithBlock(
+                        statementID,
                         in: arena,
                         interner: interner,
                         astArena: astArena,
@@ -233,12 +249,10 @@ extension BuildASTPhase {
     }
 
     func inlineAccessorStartIndex(in tokens: [Token], bodyIsSiblingBlock: Bool = false) -> Int? {
-        var input: [UInt64] = [UInt64(tokens.count), bodyIsSiblingBlock ? 1 : 0]
-        input.reserveCapacity(2 + tokens.count)
-        for token in tokens {
-            input.append(classifyInlineAccessorToken(token.kind))
-        }
-        guard let result = LeanParser.inlineAccessorScan(input) else {
+        let words = tokens.map { classifyInlineAccessorToken($0.kind) }
+        guard let result = LeanParser.inlineAccessorScan(
+            tokens: words, bodyIsSiblingBlock: bodyIsSiblingBlock
+        ) else {
             LeanParser.reportUnavailable(diagnostics, at: tokens.first?.range)
             return nil
         }
@@ -280,7 +294,7 @@ extension BuildASTPhase {
                 default:
                     break
                 }
-                if sawTypeSeparator {
+                if sawTypeSeparator, token.kind != .symbol(.colon) {
                     switch token.kind {
                     case .keyword(.public), .keyword(.private), .keyword(.internal),
                          .keyword(.protected), .keyword(.inline):
@@ -339,24 +353,12 @@ extension BuildASTPhase {
 
     private func accessorAnnotations(from tokens: [Token], interner: StringInterner) -> [AnnotationNode] {
         for start in tokens.indices where tokens[start].kind == .symbol(.at) {
-            var index = start
             var annotations: [AnnotationNode] = []
-            var reachesEnd = true
-            while index < tokens.count {
-                if tokens[index].kind == .symbol(.at),
-                   let parsed = AnnotationParsingSupport.parseAnnotation(
-                       from: tokens, start: index, interner: interner, allowUseSiteTarget: true
-                   ) {
-                    annotations.append(parsed.annotation)
-                    index = parsed.nextIndex
-                } else if isAccessorModifierKeyword(tokens[index].kind) {
-                    index += 1
-                } else {
-                    reachesEnd = false
-                    break
-                }
+            if let end = scanAccessorModifierSuffix(in: tokens, from: start, interner: interner, onAnnotation: {
+                annotations.append($0)
+            }), end == tokens.count, !annotations.isEmpty {
+                return annotations
             }
-            if reachesEnd, index == tokens.count, !annotations.isEmpty { return annotations }
         }
         return []
     }
@@ -676,70 +678,6 @@ extension BuildASTPhase {
         )
         let accessor = PropertyAccessorDecl(
             range: arena.node(accessorNodeID).range,
-            kind: kind,
-            annotations: annotations,
-            visibility: accessorVisibility(in: Array(rawHeaderTokens[..<accessorStart])),
-            isInline: accessorIsInline(in: Array(rawHeaderTokens[..<accessorStart])),
-            parameterName: parameterName,
-            returnType: accessorReturnType(
-                from: headerTokens,
-                kind: kind,
-                interner: interner,
-                astArena: astArena
-            ),
-            body: body
-        )
-        switch kind {
-        case .getter: if getter == nil { getter = accessor }
-        case .setter: if setter == nil { setter = accessor }
-        }
-    }
-
-    private func processAccessorChild(
-        _ child: SyntaxChild,
-        in arena: SyntaxArena,
-        interner: StringInterner,
-        astArena: ASTArena,
-        getter: inout PropertyAccessorDecl?,
-        setter: inout PropertyAccessorDecl?
-    ) {
-        guard case let .node(statementID) = child,
-              isStatementLikeKind(arena.node(statementID).kind)
-        else {
-            return
-        }
-
-        let rawHeaderTokens = collectDirectTokens(from: statementID, in: arena).filter { token in
-            token.kind != .symbol(.semicolon)
-        }
-        guard let accessorStart = inlineAccessorStartIndex(in: rawHeaderTokens, bodyIsSiblingBlock: true) else { return }
-        let annotations = annotationsFromTokens(Array(rawHeaderTokens[..<accessorStart]), interner: interner)
-        let headerTokens = Array(rawHeaderTokens[accessorStart...])
-        guard let firstToken = headerTokens.first else {
-            return
-        }
-
-        let kind: PropertyAccessorKind
-        switch firstToken.kind {
-        case .softKeyword(.get): kind = .getter
-        case .softKeyword(.set): kind = .setter
-        default: return
-        }
-        diagnoseUnexpectedGetterParameters(kind: kind, headerTokens: headerTokens)
-
-        let parameterName: InternedString? = kind == .setter
-            ? setterParameterName(from: headerTokens, interner: interner)
-            : nil
-
-        let body = accessorBody(
-            statementID: statementID,
-            headerTokens: headerTokens,
-            in: arena,
-            interner: interner,
-            astArena: astArena
-        )
-        let accessor = PropertyAccessorDecl(
-            range: arena.node(statementID).range,
             kind: kind,
             annotations: annotations,
             visibility: accessorVisibility(in: Array(rawHeaderTokens[..<accessorStart])),
