@@ -349,16 +349,19 @@ private func enterScopeOnCurrentContinuation(_ scope: RuntimeCoroutineScope?, jo
     RuntimeJobHandle.current = job
 }
 
-private func runtimeCoroutineScopeNew(pushAmbient: Bool) -> Int {
+private func runtimeCoroutineScopeNew(
+    pushAmbient: Bool, isSupervisor: Bool = false,
+    defaultCancellationMessage: String = "ScopeCoroutine was cancelled"
+) -> Int {
     let context = RuntimeContinuationState.current?.makeContinuationContext()
         ?? RuntimeCoroutineScope.current?.context ?? RuntimeCoroutineContext()
-    let scope = RuntimeCoroutineScope(context: context)
+    let scope = RuntimeCoroutineScope(isSupervisor: isSupervisor, context: context)
     let ptr = UnsafeMutableRawPointer(Unmanaged.passRetained(scope).toOpaque())
     runtimeStorage.withGCLock { state in
         state.objectPointers.insert(UInt(bitPattern: ptr))
     }
 
-    scope.installJob(defaultCancellationMessage: "ScopeCoroutine was cancelled")
+    scope.installJob(defaultCancellationMessage: defaultCancellationMessage)
 
     scope.parent = RuntimeCoroutineScope.current
     scope.enclosingJob = RuntimeContinuationState.current?.jobHandle ?? RuntimeJobHandle.current
@@ -387,21 +390,10 @@ public func kk_coroutine_scope_new_detached() -> Int {
 
 @_cdecl("kk_supervisor_scope_new")
 public func kk_supervisor_scope_new() -> Int {
-    let context = RuntimeContinuationState.current?.makeContinuationContext()
-        ?? RuntimeCoroutineScope.current?.context ?? RuntimeCoroutineContext()
-    let scope = RuntimeCoroutineScope(isSupervisor: true, context: context)
-    let ptr = UnsafeMutableRawPointer(Unmanaged.passRetained(scope).toOpaque())
-    runtimeStorage.withGCLock { state in
-        state.objectPointers.insert(UInt(bitPattern: ptr))
-    }
-
-    scope.installJob(defaultCancellationMessage: "SupervisorCoroutine was cancelled")
-
-    scope.parent = RuntimeCoroutineScope.current
-    scope.enclosingJob = RuntimeContinuationState.current?.jobHandle ?? RuntimeJobHandle.current
-    enterScopeOnCurrentContinuation(scope, job: scope.job)
-
-    return Int(bitPattern: ptr)
+    runtimeCoroutineScopeNew(
+        pushAmbient: true, isSupervisor: true,
+        defaultCancellationMessage: "SupervisorCoroutine was cancelled"
+    )
 }
 
 @_cdecl("kk_coroutine_scope_cancel")
