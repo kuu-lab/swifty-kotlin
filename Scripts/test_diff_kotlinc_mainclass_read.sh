@@ -14,6 +14,7 @@ from pathlib import Path
 import struct
 import sys
 import zipfile
+import warnings
 
 root = Path(sys.argv[1])
 def u2(n): return struct.pack(">H", n)
@@ -34,6 +35,9 @@ trailer = "".join(f"Name: entry-{i}\nComment: {'x' * 50}\n\n" for i in range(500
 large = "Manifest-Version: 1.0\nMain-Class: HelloKt\n\n" + trailer + "Name: HelloKt.class\nComment: TRAILER-CRC-UNIQUE\n\n"
 for name, manifest in (
     ("good", valid), ("bad", valid),
+    ("duplicate-manifest", valid), ("case-manifest", valid),
+    ("case-directory", valid), ("manifest-neighbors", valid),
+    ("lowercase-member-only", None),
     ("folded", "Manifest-Version: 1.0\r\nMain-Class: Hello\r\n Kt\r\n\r\n"),
     ("no-main", "Manifest-Version: 1.0\n\n"), ("no-manifest", None),
     ("entry-only", "Manifest-Version: 1.0\n\nName: HelloKt.class\nMain-Class: HelloKt\n\n"),
@@ -46,6 +50,21 @@ for name, manifest in (
     with zipfile.ZipFile(jar, "w") as archive:
         if manifest is not None:
             archive.writestr("META-INF/MANIFEST.MF", manifest)
+        not_main = "Manifest-Version: 1.0\nMain-Class: MissingKt\n\n"
+        if name == "duplicate-manifest":
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore", UserWarning)
+                archive.writestr("META-INF/MANIFEST.MF", not_main)
+        elif name == "case-manifest":
+            archive.writestr("META-INF/manifest.mf", not_main)
+        elif name == "case-directory":
+            archive.writestr("meta-inf/MANIFEST.MF", not_main)
+        elif name == "manifest-neighbors":
+            archive.writestr("META-INF/MANIFEST.MF.backup", not_main)
+            archive.writestr("nested/META-INF/MANIFEST.MF", not_main)
+            archive.writestr("META-INF/MANIFEST.MF/", b"")
+        elif name == "lowercase-member-only":
+            archive.writestr("META-INF/manifest.mf", valid)
         archive.writestr("HelloKt.class", body)
     if name == "bad":
         raw = jar.read_bytes()
@@ -128,6 +147,26 @@ check bad good 1 stock 'could not read kotlinc jar manifest'
 check good bad 1 $'stock\nreference-run\ncandidate' 'could not read candidate JVM jar manifest'
 check no-manifest good 1 stock 'could not read kotlinc jar manifest'
 check good no-manifest 1 $'stock\nreference-run\ncandidate' 'could not read candidate JVM jar manifest'
+# A second canonical or case-aliased manifest is ambiguous to Java, even
+# when an exact Info-ZIP extraction used to see only the canonical member.
+for invalid in duplicate-manifest case-manifest case-directory lowercase-member-only; do
+    check "$invalid" good 1 stock 'could not read kotlinc jar manifest'
+    check good "$invalid" 1 $'stock\nreference-run\ncandidate' 'could not read candidate JVM jar manifest'
+done
+check manifest-neighbors manifest-neighbors 0 "$full" 'Summary: total=1 failed=0 passed=1'
+# Inherited Info-ZIP options cannot broaden the intended literal extraction.
+UNZIP=-C ZIPINFO=-C check case-manifest good 1 stock 'could not read kotlinc jar manifest'
+UNZIP=-C ZIPINFO=-C check lowercase-member-only good 1 stock 'could not read kotlinc jar manifest'
+UNZIP=-C ZIPINFO=-C check manifest-neighbors manifest-neighbors 0 "$full" 'Summary: total=1 failed=0 passed=1'
+if [[ -n "${DIFF_MANIFEST_REAL_JAVA:-}" ]]; then
+    for invalid in duplicate-manifest case-manifest case-directory; do
+        rc=0
+        LC_ALL=C "$DIFF_MANIFEST_REAL_JAVA" -jar "$repo/$invalid.jar" > "$repo/direct.out" 2> "$repo/direct.err" || rc=$?
+        [[ "$rc" == 1 ]]
+        grep -F 'Could not find or load main class MissingKt' "$repo/direct.err"
+    done
+    "$DIFF_MANIFEST_REAL_JAVA" -jar "$repo/manifest-neighbors.jar"
+fi
 check no-main good 1 stock 'kotlinc jar has no Main-Class'
 check good no-main 1 $'stock\nreference-run\ncandidate' 'compile kotlinc=0 kswiftc=1'
 check good good 0 "$full" 'Summary: total=1 failed=0 passed=1'

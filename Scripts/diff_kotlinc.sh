@@ -381,6 +381,17 @@ main_class_selects_source_file() {
   [[ "$1" != -* && "$1" != @* && "$1" == *.[jJ][aA][vV][aA] && -e "$1" ]]
 }
 
+manifest_member_unique() {
+  local matches
+  # Java can recognize differently cased manifest members as the same
+  # identity. The fixed ASCII bracket pattern matches only that path.
+  if ! matches="$(UNZIP= UNZIPOPT= ZIPINFO= ZIPINFOOPT= unzip -Z1 "$1" \
+      '[Mm][Ee][Tt][Aa]-[Ii][Nn][Ff]/[Mm][Aa][Nn][Ii][Ff][Ee][Ss][Tt].[Mm][Ff]' 2>/dev/null)"; then
+    return 1
+  fi
+  [[ "$matches" == META-INF/MANIFEST.MF ]]
+}
+
 main_class() {
   # Only the main manifest section names the application launcher. Keep
   # consuming later sections so CRC/read errors still reach pipefail.
@@ -963,7 +974,7 @@ run_case() {
 
   if [[ $reference_cached -eq 0 && $ref_compile -eq 0 ]]; then
     local ref_main
-    if ! ref_main="$(main_class "$ref_jar")"; then
+    if ! manifest_member_unique "$ref_jar" || ! ref_main="$(main_class "$ref_jar")"; then
       echo "FAIL $file (could not read kotlinc jar manifest)"
       return 1
     fi
@@ -1023,7 +1034,7 @@ run_case() {
         >"$dir/candidate-compile.out" 2>"$dir/candidate-compile.err" || candidate_compile=$?
       if [[ $candidate_compile -eq 0 ]]; then
         local candidate_main
-        if ! candidate_main="$(main_class "$candidate_out")"; then
+        if ! manifest_member_unique "$candidate_out" || ! candidate_main="$(main_class "$candidate_out")"; then
           echo "FAIL $file (could not read candidate JVM jar manifest)"
           return 1
         fi
