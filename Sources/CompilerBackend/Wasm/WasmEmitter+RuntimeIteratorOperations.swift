@@ -30,6 +30,13 @@ extension WasmRuntimeHelpers {
         case sorted, sortedDesc, sortedWith, sortedBy, sortedByDesc
     }
 
+    static func emitNewMutableList(_ code: inout WasmCode, ctx: WasmModuleContext) {
+        code.i64Const(0)
+        emitHelperCall(&code, ctx: ctx, "kk_array_new", 1)
+        code.i64Const(0)
+        emitHelperCall(&code, ctx: ctx, "__kk_array_list_of", 2)
+    }
+
     static func emitIterCollectBody(
         _ code: inout WasmCode,
         ctx: WasmModuleContext,
@@ -74,10 +81,7 @@ extension WasmRuntimeHelpers {
             code.localGet(1)
             code.op(WasmOpcode.i64Eqz)
             code.openIf()
-            code.i64Const(0)
-            emitHelperCall(&code, ctx: ctx, "kk_array_new", 1)
-            code.i64Const(0)
-            emitHelperCall(&code, ctx: ctx, "__kk_array_list_of", 2)
+            emitNewMutableList(&code, ctx: ctx)
             code.op(WasmOpcode.return)
             code.end()
         }
@@ -114,10 +118,7 @@ extension WasmRuntimeHelpers {
             code.localSet(it2)
         }
         if mode == .unzip {
-            code.i64Const(0)
-            emitHelperCall(&code, ctx: ctx, "kk_array_new", 1)
-            code.i64Const(0)
-            emitHelperCall(&code, ctx: ctx, "__kk_array_list_of", 2)
+            emitNewMutableList(&code, ctx: ctx)
             code.localSet(aux)
         }
         if mode == .chunked {
@@ -132,10 +133,7 @@ extension WasmRuntimeHelpers {
             code.localGet(dst)
             code.op(WasmOpcode.return)
             code.end()
-            code.i64Const(0)
-            emitHelperCall(&code, ctx: ctx, "kk_array_new", 1)
-            code.i64Const(0)
-            emitHelperCall(&code, ctx: ctx, "__kk_array_list_of", 2)
+            emitNewMutableList(&code, ctx: ctx)
             code.localSet(it2)
         }
         code.i64Const(0)
@@ -290,10 +288,7 @@ extension WasmRuntimeHelpers {
             code.localGet(it2)
             emitHelperCall(&code, ctx: ctx, "__kk_mutable_list_add", 2)
             code.op(WasmOpcode.drop)
-            code.i64Const(0)
-            emitHelperCall(&code, ctx: ctx, "kk_array_new", 1)
-            code.i64Const(0)
-            emitHelperCall(&code, ctx: ctx, "__kk_array_list_of", 2)
+            emitNewMutableList(&code, ctx: ctx)
             code.localSet(it2)
             code.end()
         case .zip:
@@ -435,6 +430,28 @@ extension WasmRuntimeHelpers {
         // Collection iteration and Comparable dispatch can execute user
         // code. Preserve the first exception and do not interpret a failed
         // hasNext/next call as an empty collection or an ordinary value.
+        func emitEmptyCollection(orNull: Bool) {
+            if orNull {
+                code.i64Const(L.nullSentinel)
+            } else {
+                emitLiteralString(&code, ctx: ctx, "Collection is empty.")
+                emitThrow(&code, ctx: ctx,
+                          ctorName: "__kk_no_such_element_exception_new_message")
+            }
+            code.op(WasmOpcode.return)
+        }
+        func emitFirstElement(orNull: Bool) {
+            code.localGet(it)
+            emitHelperCall(&code, ctx: ctx, "kk_iterator_hasNext", 1)
+            emitReturnIfThrown(&code, ctx: ctx)
+            code.op(WasmOpcode.i64Eqz)
+            code.openIf()
+            emitEmptyCollection(orNull: orNull)
+            code.end()
+            code.localGet(it)
+            emitHelperCall(&code, ctx: ctx, "kk_iterator_next", 1)
+            emitReturnIfThrown(&code, ctx: ctx)
+        }
         func emitMissingElement() {
             if mode == .elementAtOrNull {
                 code.i64Const(L.nullSentinel)
@@ -464,43 +481,11 @@ extension WasmRuntimeHelpers {
         emitReturnIfThrown(&code, ctx: ctx)
         code.localSet(it)
         if mode == .first || mode == .firstOrNull {
-            code.localGet(it)
-            emitHelperCall(&code, ctx: ctx, "kk_iterator_hasNext", 1)
-            emitReturnIfThrown(&code, ctx: ctx)
-            code.op(WasmOpcode.i64Eqz)
-            code.openIf()
-            if mode == .firstOrNull {
-                code.i64Const(L.nullSentinel)
-            } else {
-                emitLiteralString(&code, ctx: ctx, "Collection is empty.")
-                emitThrow(&code, ctx: ctx,
-                          ctorName: "__kk_no_such_element_exception_new_message")
-            }
-            code.op(WasmOpcode.return)
-            code.end()
-            code.localGet(it)
-            emitHelperCall(&code, ctx: ctx, "kk_iterator_next", 1)
-            emitReturnIfThrown(&code, ctx: ctx)
+            emitFirstElement(orNull: mode == .firstOrNull)
             return
         }
         if mode == .min || mode == .max || mode == .minOrNull || mode == .maxOrNull {
-            code.localGet(it)
-            emitHelperCall(&code, ctx: ctx, "kk_iterator_hasNext", 1)
-            emitReturnIfThrown(&code, ctx: ctx)
-            code.op(WasmOpcode.i64Eqz)
-            code.openIf()
-            if mode == .minOrNull || mode == .maxOrNull {
-                code.i64Const(L.nullSentinel)
-            } else {
-                emitLiteralString(&code, ctx: ctx, "Collection is empty.")
-                emitThrow(&code, ctx: ctx,
-                          ctorName: "__kk_no_such_element_exception_new_message")
-            }
-            code.op(WasmOpcode.return)
-            code.end()
-            code.localGet(it)
-            emitHelperCall(&code, ctx: ctx, "kk_iterator_next", 1)
-            emitReturnIfThrown(&code, ctx: ctx)
+            emitFirstElement(orNull: mode == .minOrNull || mode == .maxOrNull)
             code.localSet(acc)
             code.openBlock()
             code.openLoop()
@@ -531,23 +516,7 @@ extension WasmRuntimeHelpers {
             return
         }
         if mode == .single || mode == .singleOrNull {
-            code.localGet(it)
-            emitHelperCall(&code, ctx: ctx, "kk_iterator_hasNext", 1)
-            emitReturnIfThrown(&code, ctx: ctx)
-            code.op(WasmOpcode.i64Eqz)
-            code.openIf()
-            if mode == .singleOrNull {
-                code.i64Const(L.nullSentinel)
-            } else {
-                emitLiteralString(&code, ctx: ctx, "Collection is empty.")
-                emitThrow(&code, ctx: ctx,
-                          ctorName: "__kk_no_such_element_exception_new_message")
-            }
-            code.op(WasmOpcode.return)
-            code.end()
-            code.localGet(it)
-            emitHelperCall(&code, ctx: ctx, "kk_iterator_next", 1)
-            emitReturnIfThrown(&code, ctx: ctx)
+            emitFirstElement(orNull: mode == .singleOrNull)
             code.localSet(e)
             code.localGet(it)
             emitHelperCall(&code, ctx: ctx, "kk_iterator_hasNext", 1)
@@ -572,7 +541,6 @@ extension WasmRuntimeHelpers {
         code.localSet(acc)
         code.i64Const(0)
         code.localSet(i)
-        let hasFlag = mode == .last || mode == .lastOrNull
         code.openBlock()
         code.openLoop()
         code.localGet(it)
@@ -628,22 +596,11 @@ extension WasmRuntimeHelpers {
         code.end()
         switch mode {
         case .last, .lastOrNull:
-            if hasFlag {
-                code.localGet(i)
-                code.op(WasmOpcode.i64Eqz)
-                code.openIf()
-                if mode == .lastOrNull {
-                    code.i64Const(L.nullSentinel)
-                } else {
-                    emitLiteralString(&code, ctx: ctx, "Collection is empty.")
-                    emitThrow(
-                        &code, ctx: ctx,
-                        ctorName: "__kk_no_such_element_exception_new_message"
-                    )
-                }
-                code.op(WasmOpcode.return)
-                code.end()
-            }
+            code.localGet(i)
+            code.op(WasmOpcode.i64Eqz)
+            code.openIf()
+            emitEmptyCollection(orNull: mode == .lastOrNull)
+            code.end()
             code.localGet(acc)
         case .elementAt, .elementAtOrNull:
             emitMissingElement()
