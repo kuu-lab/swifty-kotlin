@@ -5355,6 +5355,69 @@ private fun caseEdgeRegexReplaceTransformEdgeCases() {
     }
 }
 
+private class RegexLazyInput(var text: String) : CharSequence {
+    var lengthReads = 0
+    var getReads = 0
+    var failGet = false
+    override val length: Int get() {
+        lengthReads += 1
+        return text.length
+    }
+    override fun get(index: Int): Char {
+        getReads += 1
+        if (failGet) throw IllegalStateException("regex input read")
+        return text[index]
+    }
+    override fun subSequence(startIndex: Int, endIndex: Int): CharSequence =
+        text.substring(startIndex, endIndex)
+}
+
+private fun caseRegexFindAllLazySeed() {
+    for (initial in listOf("zz", "aa", "")) {
+        val input = RegexLazyInput(initial)
+        val matches = Regex("a").findAll(input)
+        println("created:${input.lengthReads}:${input.getReads}")
+        val iterator = matches.iterator()
+        println("iterator:${input.lengthReads}:${input.getReads}")
+        input.text = "xaxa"
+        val first = mutableListOf<Int>()
+        while (iterator.hasNext()) first.add(iterator.next().range.first)
+        println(first)
+        input.text = "aa"
+        val second = mutableListOf<Int>()
+        for (match in matches) second.add(match.range.first)
+        println(second)
+        input.text = "zz"
+        println(matches.iterator().hasNext())
+    }
+
+    val input = RegexLazyInput("a")
+    input.failGet = true
+    try {
+        val matches = Regex("a").findAll(input)
+        println("created:${input.lengthReads}:${input.getReads}")
+        val iterator = matches.iterator()
+        println("iterator:${input.lengthReads}:${input.getReads}")
+        try { println(iterator.hasNext()) }
+        catch (e: IllegalStateException) { println(e.message) }
+        input.failGet = false
+        println(matches.iterator().next().value)
+    } catch (e: IllegalStateException) {
+        println("early:${e.message}")
+    }
+
+    for (start in listOf(-1, 3)) {
+        val invalid = RegexLazyInput("ab")
+        try {
+            Regex("a").findAll(invalid, start)
+            println("unexpected")
+        } catch (e: IndexOutOfBoundsException) {
+            println(e.message)
+        }
+        println("${invalid.lengthReads}:${invalid.getReads}")
+    }
+}
+
 private fun caseEdgeRegexKuu770UsesKotlinCompatibleSignatures() {
     val regex = Regex("b")
     val matches: Sequence<MatchResult> = regex.findAll("abcb")
@@ -6871,6 +6934,8 @@ fun main() {
     caseEdgeRegexReplaceTransformEdgeCases()
     println("[edge_regex_kuu770_uses_kotlin_compatible_signatures]")
     caseEdgeRegexKuu770UsesKotlinCompatibleSignatures()
+    println("[regex_find_all_lazy_seed]")
+    caseRegexFindAllLazySeed()
     println("[edge_compiles_regex_runtime_edge_cases]")
     caseEdgeCompilesRegexRuntimeEdgeCases()
     println("[edge_regex_replacement_template_throws_for_invalid_group_references]")
