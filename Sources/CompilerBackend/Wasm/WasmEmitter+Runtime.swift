@@ -972,6 +972,19 @@ enum WasmRuntimeHelpers {
             emitByteOutputReserveBody(&code, ctx: ctx)
         case "kk_array_new", "kk_array_new_checked":
             extraLocals = 2
+            if name == "kk_array_new_checked" {
+                // Public constructors expose a typed negative-size failure;
+                // the compiler-only raw allocator keeps its existing path.
+                code.localGet(0)
+                code.i64Const(0)
+                code.op(WasmOpcode.i64LtS)
+                code.openIf()
+                code.localGet(0)
+                code.i64Const(14) // raw signed Kotlin Int
+                emitHelperCall(&code, ctx: ctx, "kk_any_to_string", 2)
+                emitThrow(&code, ctx: ctx, ctorName: "kk_negative_array_size_exception_new_message")
+                code.end()
+            }
             emitArrayNewBody(&code, ctx: ctx)
         case "kk_array_of":
             extraLocals = 0
