@@ -1,4 +1,5 @@
 import ParserProofs.Runtime.ClassInitializationRuntime
+import ParserProofs.Runtime.IndependentScalarExpressions
 import ParserProofs.AssignmentCallPlans
 import ParserProofs.Runtime.FlowFactRuntime
 import ParserProofs.Runtime.SemaObjectsVisibilityRuntime
@@ -242,4 +243,44 @@ private def wireGraph : Array UInt64 := #[1,0,0,3,1,2,3, 1,0,0,1,2, 2,1,1,0,0, 1
   r.valid == 0 && r.order.isEmpty
 
 end ParserProofs.Tests.SupertypeCompanionReachability
+end
+
+section
+
+namespace ParserProofs.Tests.IndependentScalarExpressionWire
+
+open ParserProofs.Runtime.IndependentScalarExpressions
+
+private def scan (words : Array UInt64) : UInt8 × UInt8 × Array UInt64 :=
+  let result := run ⟨words⟩
+  (result.valid, result.eligible, result.expressions)
+
+private def frame : Array UInt64 :=
+  #[2, 77, 31, 1, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 42, 0, 0, 0, 0, 0]
+
+#guard scan frame == (1, 1, #[42])
+#guard scan (frame.setIfInBounds 14 0xffffffffffffffff) == (1, 1, #[0xffffffffffffffff])
+#guard scan (frame.setIfInBounds 1 0) == (1, 0, #[])
+#guard scan #[2, 77, 31, 1, 0, 0, 0, 0, 0, 0, 0, 0] == (1, 1, #[])
+#guard scan #[2, 77, 31, 1, 0, 0, 0, 0, 0, 0, 2, 1, 1, 2,
+  0, 99, 0, 0, 0, 0, 0, 14, 42, 0, 0, 0, 0, 2, 0, 0] == (1, 1, #[99, 42])
+#guard scan #[] == (0, 0, #[])
+#guard scan (frame.setIfInBounds 0 1) == (0, 0, #[])
+#guard scan (frame.setIfInBounds 1 128) == (0, 0, #[])
+#guard scan (frame.setIfInBounds 2 32) == (0, 0, #[])
+#guard scan (frame.setIfInBounds 3 3) == (0, 0, #[])
+#guard scan (frame.setIfInBounds 6 0xffffffffffffffff) == (0, 0, #[])
+#guard scan #[2, 77, 31, 1, 0, 0, 0, 1, 2, 0, 0, 0, 0] == (0, 0, #[])
+#guard scan (frame.setIfInBounds 11 1) == (0, 0, #[])
+#guard scan (frame.setIfInBounds 12 0xffffffffffffffff) == (0, 0, #[])
+#guard scan (frame.setIfInBounds 13 18) == (0, 0, #[])
+#guard scan (frame.setIfInBounds 17 8) == (0, 0, #[])
+#guard scan (frame.setIfInBounds 18 4) == (0, 0, #[])
+#guard scan (frame.setIfInBounds 19 0xffffffffffffffff) == (0, 0, #[])
+#guard scan ((frame.setIfInBounds 19 1).push 1) == (0, 0, #[])
+#guard scan (frame.extract 0 19) == (0, 0, #[])
+#guard scan (frame.push 0) == (0, 0, #[])
+
+end ParserProofs.Tests.IndependentScalarExpressionWire
+
 end
