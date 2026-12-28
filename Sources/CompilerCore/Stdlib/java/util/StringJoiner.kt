@@ -13,6 +13,11 @@ public class StringJoiner(
         return this
     }
 
+    public fun add(newElement: CharSequence?): StringJoiner {
+        elements.add(newElement?.toString() ?: "null")
+        return this
+    }
+
     public fun merge(other: StringJoiner): StringJoiner {
         if (other.elements.isEmpty()) return this
         val merged = if (other.elements.size == 1) {
