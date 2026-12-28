@@ -1,5 +1,25 @@
 
 extension BuildASTPhase {
+    static func localPropertyHead(_ tokens: ArraySlice<Token>) -> (index: Int, isMutable: Bool, isLateinit: Bool)? {
+        var isLateinit = false
+        var index = tokens.startIndex
+        while index < tokens.endIndex,
+              case let .keyword(keyword) = tokens[index].kind,
+              Self.isLocalStatementModifierKeyword(keyword)
+        {
+            if keyword == .lateinit { isLateinit = true }
+            index = tokens.index(after: index)
+        }
+        guard index < tokens.endIndex else {
+            return nil
+        }
+        switch tokens[index].kind {
+        case .keyword(.val): return (index, false, isLateinit)
+        case .keyword(.var): return (index, true, isLateinit)
+        default: return nil
+        }
+    }
+
     func parseLocalDeclarationExpr(
         from statementTokens: [Token],
         interner: StringInterner,
@@ -15,26 +35,11 @@ extension BuildASTPhase {
                 interner: interner, astArena: astArena, diagnostics: diagnostics
             )
         }
-        var startIndex = 0
-        while startIndex < statementTokens.count,
-              case let .keyword(kw) = statementTokens[startIndex].kind,
-              Self.isLocalStatementModifierKeyword(kw)
-        {
-            startIndex += 1
-        }
-        guard startIndex < statementTokens.count else {
+        guard let propertyHead = Self.localPropertyHead(statementTokens[...]) else {
             return nil
         }
-        let head = statementTokens[startIndex]
-        let isMutable: Bool
-        switch head.kind {
-        case .keyword(.val):
-            isMutable = false
-        case .keyword(.var):
-            isMutable = true
-        default:
-            return nil
-        }
+        let startIndex = propertyHead.index
+        let isMutable = propertyHead.isMutable
         Self.diagnoseModifiers(
             statementTokens[..<startIndex].compactMap { ModifierOccurrence($0) },
             at: isMutable ? .localVar : .localVal,
@@ -109,31 +114,17 @@ extension BuildASTPhase {
         diagnostics: DiagnosticEngine? = nil,
         suppressesLocalModifierDiagnostics: Bool = false
     ) -> ExprID? {
-        var startIndex = 0
-        while startIndex < statementTokens.count,
-              case let .keyword(keyword) = statementTokens[startIndex].kind,
-              Self.isLocalStatementModifierKeyword(keyword)
-        {
-            startIndex += 1
-        }
-        guard startIndex < statementTokens.count else {
-            return nil
-        }
-        if startIndex == 0, isFullFormDestructuringHead(statementTokens) {
+        if isFullFormDestructuringHead(statementTokens) {
             return parseDestructuringDeclarationExpr(
                 from: statementTokens, startIndex: -1, isMutable: false,
                 interner: interner, astArena: astArena, diagnostics: diagnostics
             )
         }
-        let isMutable: Bool
-        switch statementTokens[startIndex].kind {
-        case .keyword(.val):
-            isMutable = false
-        case .keyword(.var):
-            isMutable = true
-        default:
+        guard let propertyHead = Self.localPropertyHead(statementTokens[...]) else {
             return nil
         }
+        let startIndex = propertyHead.index
+        let isMutable = propertyHead.isMutable
         if !suppressesLocalModifierDiagnostics {
             diagnoseModifiers(
                 statementTokens[..<startIndex].compactMap { ModifierOccurrence($0) },
