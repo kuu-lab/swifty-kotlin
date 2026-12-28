@@ -143,7 +143,7 @@ struct TestRunnerGeneratorTests {
 
     @Test
     func inheritedTestsGetBodyForBodylessClassAndIgnoredSuiteNeedsNoConstructor() throws {
-        let (_, generated) = try discover("""
+        let (context, generated) = try discover("""
         import kotlin.test.*
         abstract class Base { @Test open fun inherited() {} }
         class Derived: Base();
@@ -155,6 +155,31 @@ struct TestRunnerGeneratorTests {
         #expect(overlays.contains("\"Ignored.ignored\""))
         #expect(overlays.contains("reporter.skip("))
         #expect(!overlays.contains("`Ignored`()"))
+
+        // Reuse the real frontend state; only the source collection indices differ.
+        let slicedSources = SourceManager()
+        for file in context.sourceManager.fileIDs() {
+            let original = context.sourceManager.contents(of: file)
+            let padding = original.count + 1
+            var backing = Data(repeating: 0x70, count: padding)
+            backing.append(original)
+            let sliced = backing.dropFirst(padding)
+            #expect(sliced.startIndex == padding)
+            let id = slicedSources.addFile(path: context.sourceManager.path(of: file), contents: sliced,
+                                           origin: try #require(context.sourceManager.origin(of: file)))
+            #expect(id == file)
+            #expect(slicedSources.contents(of: id).startIndex == padding)
+        }
+        let slicedContext = CompilationContext(options: context.options, sourceManager: slicedSources,
+                                               diagnostics: DiagnosticEngine(), interner: context.interner)
+        slicedContext.storeLexResults(allTokens: context.tokens, tokensByFile: context.tokensByFile)
+        slicedContext.storeAST(try #require(context.ast))
+        slicedContext.storeSema(try #require(context.sema))
+        let slicedResult = try #require(TestRunnerGenerator(context: slicedContext).generate())
+        #expect(!slicedContext.diagnostics.hasError)
+        #expect(slicedResult.runnerPath == result.runnerPath)
+        #expect(slicedResult.sources == result.sources)
+
         var options = CompilerOptions(moduleName: "Overlay", inputs: Array(result.sources.keys).sorted(), outputPath: "/tmp/overlay",
                                       emit: .executable, target: defaultTargetTriple(), includeStdlib: false)
         options.entryPointFQName = TestRunnerGenerator.entryPoint

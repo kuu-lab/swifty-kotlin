@@ -118,7 +118,7 @@ final class TestRunnerGenerator {
             guard let file = context.sourceManager.fileID(forPath: path) else { continue }
             var data = context.sourceManager.contents(of: file)
             for (offset, text) in (insertions[file] ?? []).sorted(by: { $0.0 > $1.0 }) {
-                data.insert(contentsOf: text.utf8, at: offset)
+                data.insert(contentsOf: text.utf8, at: data.startIndex + offset)
             }
             data.append(contentsOf: (fileWrappers[file] ?? "").utf8)
             sources[path] = data
