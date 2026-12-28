@@ -447,6 +447,23 @@ private def escaped := run ⟨one (start "a" [("k", "&")] "日本語")⟩
 #guard (run ⟨ByteArray.empty⟩).words == #[0]
 #guard (run ⟨one (pushU64LE ByteArray.empty 1)⟩).words == #[0]
 
+private def rawEnd := pushU64LE (pushU64LE (pushU64LE ByteArray.empty 0) 2) 1 ++ ByteArray.mk #[255]
+private def rawAttribute := pushU64LE ByteArray.empty 1 ++ ByteArray.mk #[255] ++
+  pushU64LE ByteArray.empty 1 ++ ByteArray.mk #[0]
+#guard readAttributes 1 (rawAttribute.toList ++ [42]) [([1], [2]), ([3], [4])] ==
+  some ([([3], [4]), ([1], [2]), ([255], [0])], [42])
+#guard readAttributes 0 [42] [([1], [2]), ([3], [4])] == some ([([3], [4]), ([1], [2])], [42])
+#guard readEvents 1 (rawEnd.toList ++ [42]) [.end 1 [8], .end 0 [9]] ==
+  some ([.end 0 [9], .end 1 [8], .end 2 [255]], [42])
+#guard readEvents 0 [42] [.end 1 [8], .end 0 [9]] == some ([.end 0 [9], .end 1 [8]], [42])
+#guard (run ⟨one rawEnd⟩).words ==
+  ParserProofs.Runtime.DescriptionTransport.packByteArray
+    (ParserProofs.AndroidXMLSerialization.serializeEvents [.end 2 [255]]).toByteArray
+#guard (run ⟨pushU64LE ByteArray.empty 18446744073709551615⟩).words == #[0]
+#guard (run ⟨one (pushU64LE (pushU64LE (pushU64LE ByteArray.empty 0) 0) 18446744073709551615)⟩).words == #[0]
+#guard (run ⟨one (pushU64LE (pushU64LE (pushU64LE ByteArray.empty 2) 0) 0)⟩).words == #[0]
+#guard (run ⟨one (pushU64LE (pushStringFrame (pushU64LE (pushU64LE ByteArray.empty 1) 0) "x") 18446744073709551615)⟩).words == #[0]
+
 end ParserProofs.Tests.AndroidXMLSerializationWire
 
 end
