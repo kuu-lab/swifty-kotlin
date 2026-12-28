@@ -57,6 +57,17 @@ struct CollectionZipWithNextShapeResolutionTests {
         fun contextualMutableCollection(contextualValues: MutableCollection<Int>): List<String> = contextualValues.zipWithNext { a: Int, b: Int -> (a - b).toString() }
         fun badTransformMutableCollection(badValues: MutableCollection<Int>, transform: (Int) -> String) = badValues.zipWithNext(transform)
         fun badScalarMutableCollection(badValues: MutableCollection<Int>) = badValues.zipWithNext(true)
+        fun unaryFactory(): (Int) -> String = { it.toString() }
+        fun binaryFactory(): (Int, Int) -> String = { a, b -> (a - b).toString() }
+        fun zeroFactory(): () -> String = { "zero" }
+        fun Collection<Int>.zipWithNext(transform: (Int) -> String): String = transform(1)
+        fun Sequence<Int>.zipWithNext(transform: (Int) -> String): String = transform(1)
+        fun collectionFactory(factoryCollectionValues: Collection<Int>): String = factoryCollectionValues.zipWithNext(unaryFactory())
+        fun sequenceFactory(factorySequenceValues: Sequence<Int>): String = factorySequenceValues.zipWithNext(unaryFactory())
+        fun standardCollectionFactory(standardValues: Collection<Int>): List<String> = standardValues.zipWithNext(binaryFactory())
+        fun standardSequenceFactory(standardValues: Sequence<Int>): Sequence<String> = standardValues.zipWithNext(binaryFactory())
+        fun badCollectionFactory(badValues: Collection<Int>) = badValues.zipWithNext(zeroFactory())
+        fun badSequenceFactory(badValues: Sequence<Int>) = badValues.zipWithNext(zeroFactory())
         """, expecting: [.error(atLeast: true)], includeStdlib: true)
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -101,6 +112,18 @@ struct CollectionZipWithNextShapeResolutionTests {
                 } else {
                     #expect(sema.bindings.exprType(for: id) == sema.types.stringType)
                     let receiverText = ctx.interner.resolve(receiverName)
+                    if ["factoryCollectionValues", "factorySequenceValues"].contains(receiverText) {
+                        let signature = try #require(sema.symbols.functionSignature(for: binding.chosenCallee))
+                        let receiverType = try #require(signature.receiverType)
+                        guard case let .classType(classType) = sema.types.kind(of: receiverType) else {
+                            Issue.record("Expected nominal extension receiver")
+                            continue
+                        }
+                        let owner = try #require(sema.symbols.symbol(classType.classSymbol))
+                        let expectedOwner = receiverText == "factorySequenceValues"
+                            ? ["kotlin", "sequences", "Sequence"] : ["kotlin", "collections", "Collection"]
+                        #expect(owner.fqName.map(ctx.interner.resolve) == expectedOwner)
+                    }
                     for ownerName in ["MutableList", "MutableSet", "MutableCollection"]
                     where receiverText == "typed\(ownerName)Values" || receiverText == "scalar\(ownerName)Values" {
                         let signature = try #require(sema.symbols.functionSignature(for: binding.chosenCallee))
@@ -119,14 +142,15 @@ struct CollectionZipWithNextShapeResolutionTests {
         }
         #expect(targets.sorted() == [
             "kotlin.collections.zipWithNext", "kotlin.collections.zipWithNext", "kotlin.collections.zipWithNext",
-            "kotlin.collections.zipWithNext", "kotlin.collections.zipWithNext", "kotlin.sequences.zipWithNext",
+            "kotlin.collections.zipWithNext", "kotlin.collections.zipWithNext", "kotlin.collections.zipWithNext",
+            "kotlin.sequences.zipWithNext", "kotlin.sequences.zipWithNext",
             "probe.zipWithNext", "probe.zipWithNext", "probe.zipWithNext",
             "probe.zipWithNext", "probe.zipWithNext", "probe.zipWithNext",
             "probe.zipWithNext", "probe.zipWithNext", "probe.zipWithNext",
-            "probe.zipWithNext",
+            "probe.zipWithNext", "probe.zipWithNext", "probe.zipWithNext",
         ])
         #expect(contextualCalls == 3)
-        #expect(invalidRanges.count == 8)
+        #expect(invalidRanges.count == 10)
         #expect(ctx.errorDiagnostics.allSatisfy { error in
             guard let range = error.primaryRange else { return false }
             return invalidRanges.contains { $0.contains(range.start.offset) }

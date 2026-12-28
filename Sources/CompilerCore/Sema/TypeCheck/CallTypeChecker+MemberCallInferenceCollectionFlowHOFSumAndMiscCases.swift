@@ -115,7 +115,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                     false
                 }
                 if explicitTypeArgs.isEmpty,
-                   requiresDeclaredValueApplicability,
+                   (requiresDeclaredValueApplicability || requiresDeclaredZipFactoryApplicability(actualArgumentType)),
                    hasDeclaredZipTransformOverload(allowNominalSet: true, allowInheritedIterableReceiver: true)
                 {
                     didReturnNil = true
@@ -336,6 +336,28 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             break
         }
         return nil
+    }
+
+    // The argument was already inferred above. A direct concrete factory
+    // does not need the contextual binary transform's parameter shape.
+    private func requiresDeclaredZipFactoryApplicability(_ actualArgumentType: TypeID) -> Bool {
+        guard ctx.builderInference == nil,
+              case let .call(callee, typeArgs, factoryArgs, _) = ast.arena.expr(args[0].expr),
+              typeArgs.isEmpty, factoryArgs.isEmpty,
+              case .nameRef = ast.arena.expr(callee),
+              case let .functionType(transform) = sema.types.kind(of: actualArgumentType),
+              transform.nullability == .nonNull, !transform.isSuspend, !transform.isCallableReference,
+              transform.receiver == nil, transform.contextReceivers.isEmpty, transform.throws.isEmpty,
+              transform.params.count != 2,
+              let binding = sema.bindings.callBinding(for: args[0].expr),
+              sema.symbols.isSourceBackedSymbol(binding.chosenCallee),
+              !sema.symbols.isSyntheticStubSymbol(binding.chosenCallee),
+              let signature = sema.symbols.functionSignature(for: binding.chosenCallee),
+              signature.receiverType == nil, signature.contextReceiverTypes.isEmpty,
+              signature.contextParameterTypes.isEmpty, !signature.isSuspend,
+              signature.typeParameterSymbols.isEmpty, signature.parameterTypes.isEmpty
+        else { return false }
+        return signature.returnType == actualArgumentType
     }
 
     private func hasDeclaredZipTransformOverload(
