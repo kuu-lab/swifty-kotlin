@@ -703,6 +703,53 @@ private fun case_list_associate_group_hofs() {
 
     val groupByToTransformedDestination = mutableMapOf<Int, MutableList<Int>>()
     println(values.groupByTo(groupByToTransformedDestination, { it.length }, { it.length * 2 }))
+    val partial = mutableMapOf<Int, MutableList<Int>>()
+    try {
+        listOf(1, 2).groupByTo(partial, { 0 }, { value ->
+            if (value == 1) error("group value stop")
+            value
+        })
+    } catch (e: IllegalStateException) { println(e.message) }
+    println(partial)
+    class GroupingTraceMap(
+        val probe: ForwardFoldDispatchProbe, val fail: Int, seeded: Boolean
+    ) : AbstractMutableMap<Int, MutableList<Int>>() {
+        private val backing = mutableMapOf<Int, MutableList<Int>>()
+        init { if (seeded) backing.put(0, mutableListOf(9)) }
+        override val entries: MutableSet<MutableMap.MutableEntry<Int, MutableList<Int>>> get() = backing.entries
+        override fun get(key: Int): MutableList<Int>? {
+            probe.calls += "G$key;"
+            if (fail == 3) error("group get stop")
+            return backing[key]
+        }
+        override fun put(key: Int, value: MutableList<Int>): MutableList<Int>? {
+            probe.calls += "P$key:${value.size};"
+            if (fail == 4) error("group put stop")
+            return backing.put(key, value)
+        }
+    }
+    for (transformed in listOf(false, true)) {
+        for (seeded in listOf(false, true)) {
+            for (failure in 0..5) {
+                val probe = ForwardFoldDispatchProbe(2, failure)
+                val source: List<Int> = probe
+                val dest = GroupingTraceMap(probe, failure, seeded)
+                fun key(value: Int): Int { probe.calls += "K$value;"; return 0 }
+                fun valueTransform(value: Int): Int {
+                    probe.calls += "V$value;"
+                    if (failure == 5) error("group value stop")
+                    return value * 2
+                }
+                try {
+                    val returned = if (transformed) source.groupByTo(dest, { key(it) }, { valueTransform(it) })
+                        else source.groupByTo(dest) { key(it) }
+                    println(returned === dest)
+                } catch (e: IllegalStateException) { println(e.message) }
+                println(dest.entries.map { "${it.key}:${it.value}" })
+                println(probe.calls)
+            }
+        }
+    }
 
     val seen = mutableListOf<String>()
     val indexedSeen = mutableListOf<String>()
