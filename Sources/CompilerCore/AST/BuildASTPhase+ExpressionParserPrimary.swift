@@ -288,6 +288,12 @@ extension BuildASTPhase.ExpressionParser {
             shouldDecodeEscapes = false
         }
 
+        func decodedSegment(_ raw: String) -> String {
+            shouldDecodeEscapes
+                ? decodeKotlinStringEscapes(raw)
+                : KotlinStringSurrogateEncoding.encode(normalizeKotlinRawStringLineEndings(raw))
+        }
+
         guard let scan = LeanParser.scanStringLiteral(in: tokens, from: index, opening: closingKind) else {
             LeanParser.reportUnavailable(diagnostics, at: open.range)
             return nil
@@ -303,8 +309,7 @@ extension BuildASTPhase.ExpressionParser {
                     break
                 }
                 if case let .stringSegment(segment) = token.kind {
-                    let segmentText = interner.resolve(segment)
-                    pieces.append(shouldDecodeEscapes ? decodeEscapedStringSegment(segmentText) : KotlinStringSurrogateEncoding.encode(normalizeKotlinRawStringLineEndings(segmentText)))
+                    pieces.append(decodedSegment(interner.resolve(segment)))
                 }
                 end = token.range.end
                 _ = consume()
@@ -324,11 +329,7 @@ extension BuildASTPhase.ExpressionParser {
             }
 
             if case let .stringSegment(segment) = token.kind {
-                let effectiveSegment: InternedString = if shouldDecodeEscapes {
-                    interner.intern(decodeEscapedStringSegment(interner.resolve(segment)))
-                } else {
-                    interner.intern(KotlinStringSurrogateEncoding.encode(normalizeKotlinRawStringLineEndings(interner.resolve(segment))))
-                }
+                let effectiveSegment = interner.intern(decodedSegment(interner.resolve(segment)))
                 parts.append(.literal(effectiveSegment))
                 end = token.range.end
                 _ = consume()
@@ -384,7 +385,4 @@ extension BuildASTPhase.ExpressionParser {
         return astArena.appendExpr(.stringTemplate(parts: parts, range: range))
     }
 
-    private func decodeEscapedStringSegment(_ segment: String) -> String {
-        decodeKotlinStringEscapes(segment)
-    }
 }
