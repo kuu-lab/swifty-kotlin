@@ -612,6 +612,11 @@ private fun caseFindAnyOfAndFindLastAnyOfMatchKotlinRuntime() {
     checkTextOfficial("abc".findAnyOf(listOf("ABC"), ignoreCase = true), "(0, ABC)")
     checkTextOfficial("abc".findLastAnyOf(listOf("b", "C"), ignoreCase = true), "(2, C)")
     checkTextOfficial("abc".findLastAnyOf(listOf("a"), startIndex = 2, ignoreCase = false), "(0, a)")
+    val repeated: CharSequence = "abABab"
+    println(repeated.indexOfAny(charArrayOf('B'), startIndex = 1, ignoreCase = true))
+    println(repeated.lastIndexOfAny(listOf("AB"), ignoreCase = true))
+    println(repeated.findAnyOf(listOf("AB"), startIndex = 1, ignoreCase = true))
+    println(repeated.findLastAnyOf(listOf("ab"), startIndex = 3, ignoreCase = true))
 }
 
 private fun caseJavaLangStringExposesJDKStaticAndInstanceMembers() {

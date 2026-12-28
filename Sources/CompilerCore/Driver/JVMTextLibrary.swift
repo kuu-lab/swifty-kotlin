@@ -188,7 +188,14 @@ extension JVMProgramBuilder {
                     )
                     continue
                 }
-                let jvmName = owner.hasPrefix("java/util/") && ["size", "keys", "values"].contains(name) ? ["size": "size", "keys": "keySet", "values": "values"][name] ?? "get" + name.prefix(1).uppercased() + name.dropFirst() : ["java/lang/StringBuilder", "kotlin/text/MatchGroupCollection", "java/util/Collection"].contains(owner) && ["length", "size"].contains(name) ? name : "get" + name.prefix(1).uppercased() + name.dropFirst()
+                let jvmName: String
+                switch (owner.hasPrefix("java/util/"), name) {
+                case (true, "size"): jvmName = "size"
+                case (true, "keys"): jvmName = "keySet"
+                case (true, "values"): jvmName = "values"
+                default:
+                    jvmName = ["java/lang/StringBuilder", "kotlin/text/MatchGroupCollection", "java/util/Collection"].contains(owner) && ["length", "size"].contains(name) ? name : "get" + name.prefix(1).uppercased() + name.dropFirst()
+                }
                 let result: JVMValueType = JVMRangeGetterABI.portableResult(owner: owner, property: name) ?? type
                 textLibraryProperties[symbol] = JVMForeignMethod(owner: owner, name: jvmName, descriptor: "()" + result.descriptor, parameters: [], result: result, isStatic: false, isInterface: interface, isAbstract: false)
             }
@@ -813,10 +820,8 @@ extension JVMFunctionBuilder {
             guard activeRegions.isEmpty else { throw fail("JVM @Composable calls are unsupported inside a try expression.", id) }
             let maskCount = method.parameters.reversed().prefix(while: { $0 == .int }).count
             let composerIndex = method.parameters.count - maskCount - 1
-            guard maskCount > 0, composerIndex >= 0, composerIndex <= 1 else {
-                throw fail("Unsupported JVM composable property getter signature.", id)
-            }
-            guard method.parameters[composerIndex].referenceName == JVMCompose.composer else {
+            guard maskCount > 0, composerIndex >= 0, composerIndex <= 1,
+                  method.parameters[composerIndex].referenceName == JVMCompose.composer else {
                 throw fail("Unsupported JVM composable property getter signature.", id)
             }
             var prefix: [JVMValue] = []
@@ -849,7 +854,7 @@ extension JVMFunctionBuilder {
             if kotlinMathName(for: symbol) == "ulp" {
                 return try jdkCall("java/lang/Math", "ulp", method.parameters, method.result, arguments: [extensionReceiver], resolved: program.expressionType(id))
             }
-            let receiverArgument = method.owner == "kotlin/time/Duration" && method.isStatic ? try durationRawValue(extensionReceiver) : extensionReceiver
+            let receiverArgument = method.owner == "kotlin/time/Duration" ? try durationRawValue(extensionReceiver) : extensionReceiver
             let resolved = method.owner == "kotlin/time/Duration" ? nil : try program.expressionType(id)
             return try jdkCall(method.owner, method.name, method.parameters, method.result, arguments: [receiverArgument], resolved: resolved)
         }
