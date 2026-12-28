@@ -100,6 +100,44 @@ struct FunctionNNominalResolutionTests {
         let function255 = try #require(sema.types.functionNInterfaceSymbols[255])
         #expect(sema.types.nominalFunctionInterfaceShape(of: function255)?.arity == 255)
         #expect(sema.types.functionNInterfaceSymbols[254] == nil)
+
+        let rows: [(Int, Bool)] = [
+            (0, false), (1, false), (22, false), (255, false),
+            (0, true), (1, true), (6, true), (7, true), (22, true),
+        ]
+        for (arity, suspend) in rows {
+            let owner = try #require(suspend
+                ? sema.types.suspendFunctionNInterfaceSymbols[arity]
+                : sema.types.functionNInterfaceSymbols[arity])
+            let binders = sema.types.nominalTypeParameterSymbols(for: owner)
+            try #require(binders.count == arity + 1)
+            let names = try binders.map { binder in
+                let info = try #require(sema.symbols.symbol(binder))
+                return context.interner.resolve(info.name)
+            }
+            #expect(names == (0..<arity).map { "P\($0 + 1)" } + ["R"])
+            let ownerInfo = try #require(sema.symbols.symbol(owner))
+            let invokeName = context.interner.intern("invoke")
+            let invoke = try #require(sema.symbols.lookupAll(fqName: ownerInfo.fqName + [invokeName]).first {
+                sema.symbols.symbol($0)?.kind == .function
+            })
+            let info = try #require(sema.symbols.symbol(invoke))
+            #expect(info.flags.contains([.synthetic, .operatorFunction, .abstractType]))
+            let signature = try #require(sema.symbols.functionSignature(for: invoke))
+            #expect(signature.isSuspend == suspend)
+            #expect(signature.typeParameterSymbols == binders)
+            #expect(signature.classTypeParameterCount == binders.count)
+            try #require(signature.parameterTypes.count == arity)
+            for (type, binder) in zip(signature.parameterTypes + [signature.returnType], binders) {
+                #expect(sema.types.kind(of: type) == .typeParam(TypeParamType(symbol: binder, nullability: .nonNull)))
+            }
+            let receiver = try #require(signature.receiverType)
+            let args: [TypeArg] = signature.parameterTypes.map { .in($0) } + [.out(signature.returnType)]
+            #expect(sema.types.kind(of: receiver) == .classType(ClassType(
+                classSymbol: owner, args: args, nullability: .nonNull
+            )))
+            #expect((sema.symbols.externalLinkName(for: invoke) != nil) == (suspend ? arity <= 6 : arity <= 22))
+        }
     }
 }
 
