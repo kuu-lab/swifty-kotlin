@@ -56,35 +56,28 @@ final class EnumNameAccessLoweringPass: LoweringPass {
                     newBody.append(contentsOf: rewritten)
                     continue
                 }
-                let accessorAndReceiverAndResult: (InternedString, KIRExprID, KIRExprID?)? = switch instruction {
-                case let .call(_, callee, arguments, result, _, _, _, _):
+                let selectedAccess: (SymbolID?, InternedString, KIRExprID, KIRExprID?)? = switch instruction {
+                case let .call(symbol, callee, arguments, result, _, _, _, _):
                     if callee == nameCallee || callee == ordinalCallee, arguments.count == 1 {
-                        (callee, arguments[0], result)
+                        (symbol, callee, arguments[0], result)
                     } else {
                         nil
                     }
-                case let .virtualCall(_, callee, receiver, _, result, _, _, _):
+                case let .virtualCall(symbol, callee, receiver, _, result, _, _, _):
                     if callee == nameCallee || callee == ordinalCallee {
-                        (callee, receiver, result)
+                        (symbol, callee, receiver, result)
                     } else {
                         nil
                     }
                 default:
                     nil
                 }
-                guard let (accessorCallee, receiver, result) = accessorAndReceiverAndResult else {
+                guard let (selectedSymbol, accessorCallee, receiver, result) = selectedAccess else {
                     newBody.append(instruction)
                     continue
                 }
                 // A selected source function is not a property accessor,
                 // even when its name and enum receiver resemble one.
-                let selectedSymbol: SymbolID? = switch instruction {
-                case let .call(symbol, _, _, _, _, _, _, _),
-                     let .virtualCall(symbol, _, _, _, _, _, _, _):
-                    symbol
-                default:
-                    nil
-                }
                 if let selectedSymbol,
                    sema.symbols.symbol(selectedSymbol)?.kind == .function,
                    sema.symbols.isSourceBackedSymbol(selectedSymbol),
@@ -100,20 +93,7 @@ final class EnumNameAccessLoweringPass: LoweringPass {
                     {
                         return classType.classSymbol
                     }
-                    if case let .call(sym, _, args, _, _, _, _, _) = instruction,
-                       let propSym = sym,
-                       args.count == 1,
-                       let propInfo = sema.symbols.symbol(propSym),
-                       propInfo.kind == .property || propInfo.kind == .field,
-                       propInfo.name == accessorCallee,
-                       let parent = sema.symbols.parentSymbol(for: propSym),
-                       let parentInfo = sema.symbols.symbol(parent),
-                       parentInfo.kind == .enumClass
-                    {
-                        return parent
-                    }
-                    if case let .virtualCall(sym, _, _, _, _, _, _, _) = instruction,
-                       let propSym = sym,
+                    if let propSym = selectedSymbol,
                        let propInfo = sema.symbols.symbol(propSym),
                        propInfo.kind == .property || propInfo.kind == .field,
                        propInfo.name == accessorCallee,
@@ -296,16 +276,9 @@ final class EnumNameAccessLoweringPass: LoweringPass {
         // If the value was produced by an anonymous runtime call (symbol == nil),
         // such as kk_array_get, it may already contain a name string rather than a
         // raw ordinal — skip the $enumOrdinalToName transform to avoid double-conversion.
-        for instruction in instructions.reversed() {
-            switch instruction {
-            case let .call(symbol, _, _, result, _, _, _, _) where result == exprID:
-                if symbol == nil { return nil }
-            case let .copy(_, to) where to == exprID:
-                break
-            default:
-                continue
-            }
-            break
+        let producer = latestProducer(of: exprID, in: instructions)
+        if case let .call(symbol, _, _, _, _, _, _, _)? = producer, symbol == nil {
+            return nil
         }
         if let argType = arena.exprType(exprID),
            let (classType, sym) = resolveClassTypeSymbol(argType, sema: sema),
@@ -313,31 +286,34 @@ final class EnumNameAccessLoweringPass: LoweringPass {
         {
             return classType.classSymbol
         }
-        return enumClassSymbolFromProducer(exprID: exprID, sema: sema, instructions: instructions)
+        return enumClassSymbolFromProducer(producer, sema: sema, instructions: instructions)
+    }
+
+    private func latestProducer(of exprID: KIRExprID, in instructions: [KIRInstruction]) -> KIRInstruction? {
+        instructions.reversed().first { instruction in
+            switch instruction {
+            case let .call(_, _, _, result, _, _, _, _): result == exprID
+            case let .copy(_, to): to == exprID
+            default: false
+            }
+        }
     }
 
     private func enumClassSymbolFromProducer(
-        exprID: KIRExprID,
+        _ producer: KIRInstruction?,
         sema: SemaModule,
         instructions: [KIRInstruction]
     ) -> SymbolID? {
-        for instruction in instructions.reversed() {
-            switch instruction {
-            case let .call(symbol, _, _, result, _, _, _, _):
-                guard result == exprID else { continue }
-                if let symbol {
-                    return enumClassAncestor(of: symbol, sema: sema)
-                }
-                return nil
-            case let .copy(from, to):
-                if to == exprID {
-                    return enumClassSymbolFromProducer(exprID: from, sema: sema, instructions: instructions)
-                }
-            default:
-                break
-            }
+        switch producer {
+        case let .call(symbol, _, _, _, _, _, _, _)?:
+            return symbol.flatMap { enumClassAncestor(of: $0, sema: sema) }
+        case let .copy(from, _)?:
+            return enumClassSymbolFromProducer(
+                latestProducer(of: from, in: instructions), sema: sema, instructions: instructions
+            )
+        default:
+            return nil
         }
-        return nil
     }
 
     private func enumClassAncestor(of symbol: SymbolID, sema: SemaModule) -> SymbolID? {
@@ -352,15 +328,7 @@ final class EnumNameAccessLoweringPass: LoweringPass {
             }
             return classType.classSymbol
         }
-        var current: SymbolID? = symbol
-        while let candidate = current {
-            guard let info = sema.symbols.symbol(candidate) else { return nil }
-            if info.kind == .enumClass {
-                return candidate
-            }
-            current = sema.symbols.parentSymbol(for: candidate)
-        }
-        return nil
+        return sema.symbols.nearestEnumClassAncestor(of: symbol)
     }
 }
 

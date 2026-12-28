@@ -5,15 +5,7 @@ extension WasmRuntimeHelpers {
     /// `ptr, len -> i64`: flat String {data, length, byteCount, hash} with the
     /// string type tag in the header slot.
     static func emitStringLiteralBody(_ code: inout WasmCode, ctx: WasmModuleContext) {
-        code.i64Const(32) // {data, length, byteCount, hash}
-        emitHelperCall(&code, ctx: ctx, "$__kk_wasm_alloc", 1)
-        code.localSet(2)
-        emitStoreAtConst(&code, baseLocal: 2, byteOffset: L.typeIDOffset, value: L.stringTypeID)
-        emitStoreAtConst(&code, baseLocal: 2, byteOffset: L.stringUTF16CacheOffset, value: 0)
-        emitStoreAt(&code, baseLocal: 2, byteOffset: 0, valueLocal: 0)
-        emitStoreAt(&code, baseLocal: 2, byteOffset: 8, valueLocal: 1)
-        emitStoreAt(&code, baseLocal: 2, byteOffset: 16, valueLocal: 1)
-        code.localGet(2)
+        emitWrapString(&code, ctx: ctx, dataLocal: 0, charLenLocal: 1, byteLenLocal: 1, scratchLocal: 2)
     }
 
     /// Module-local canonical String identities. Hash UTF-16 units rather
@@ -143,12 +135,7 @@ extension WasmRuntimeHelpers {
         code.op(WasmOpcode.drop)
     }
 
-    static func emitPrintBody(
-        _ code: inout WasmCode,
-        ctx: WasmModuleContext,
-        newline: Bool,
-        fd: Int32 = 1
-    ) {
+    static func emitConsoleClosedGuard(_ code: inout WasmCode, ctx: WasmModuleContext, fd: Int32) {
         let closedGlobal = ctx.module.addGlobal(
             initialValue: 0, name: consoleClosedGlobalName(fd: fd)
         )
@@ -158,6 +145,25 @@ extension WasmRuntimeHelpers {
         code.i64Const(0)
         code.op(WasmOpcode.return)
         code.end()
+    }
+
+    static func emitNewlineWrite(_ code: inout WasmCode, ctx: WasmModuleContext, fd: Int32) {
+        code.i32Const(Int32(L.iovecAddress))
+        code.i32Const(Int32(L.newlineAddress))
+        code.i32Store()
+        code.i32Const(Int32(L.iovecAddress + 4))
+        code.i32Const(1)
+        code.i32Store()
+        emitFDWrite(&code, ctx: ctx, fd: fd)
+    }
+
+    static func emitPrintBody(
+        _ code: inout WasmCode,
+        ctx: WasmModuleContext,
+        newline: Bool,
+        fd: Int32 = 1
+    ) {
+        emitConsoleClosedGuard(&code, ctx: ctx, fd: fd)
         code.localGet(0)
         code.op(WasmOpcode.i64Eqz)
         code.openIf()
@@ -178,13 +184,7 @@ extension WasmRuntimeHelpers {
         code.i32Store()
         emitFDWrite(&code, ctx: ctx, fd: fd)
         if newline {
-            code.i32Const(Int32(L.iovecAddress))
-            code.i32Const(Int32(L.newlineAddress))
-            code.i32Store()
-            code.i32Const(Int32(L.iovecAddress + 4))
-            code.i32Const(1)
-            code.i32Store()
-            emitFDWrite(&code, ctx: ctx, fd: fd)
+            emitNewlineWrite(&code, ctx: ctx, fd: fd)
         }
         code.i64Const(0)
     }
@@ -203,7 +203,7 @@ extension WasmRuntimeHelpers {
     /// Canonicalize a pair created at the join of two otherwise valid WTF-8
     /// buffers. Valid independent surrogate halves are encoded in three bytes
     /// each; a new adjacent pair is encoded as one four-byte scalar.
-    private static func emitCanonicalizeConcatBoundary(
+    static func emitCanonicalizeConcatBoundary(
         _ code: inout WasmCode, ctx: WasmModuleContext,
         buffer: Int, leftBytes: Int, rightBytes: Int, total: Int,
         cursor: Int, high: Int, low: Int, scalar: Int
@@ -500,22 +500,20 @@ extension WasmRuntimeHelpers {
         // Tags 5/6/7 carry raw scalar payloads and decode before every
         // object/null check — the lowering pre-guards nullable receivers (see
         // CallLowerer.emitAnyToStringWithNullGuard).
-        code.localGet(1)
-        code.i64Const(6)
-        code.op(WasmOpcode.i64Eq)
-        code.openIf()
-        code.localGet(0)
-        emitHelperCall(&code, ctx: ctx, "__kk_wasm_format_double", 1)
-        code.op(WasmOpcode.return)
-        code.end()
-        code.localGet(1)
-        code.i64Const(5)
-        code.op(WasmOpcode.i64Eq)
-        code.openIf()
-        code.localGet(0)
-        emitHelperCall(&code, ctx: ctx, "__kk_wasm_format_float", 1)
-        code.op(WasmOpcode.return)
-        code.end()
+        let floatingFormatting: [(tag: Int64, nominalName: String, helper: String)] = [
+            (6, "kotlin.Double", "__kk_wasm_format_double"),
+            (5, "kotlin.Float", "__kk_wasm_format_float"),
+        ]
+        for (tag, _, helper) in floatingFormatting {
+            code.localGet(1)
+            code.i64Const(tag)
+            code.op(WasmOpcode.i64Eq)
+            code.openIf()
+            code.localGet(0)
+            emitHelperCall(&code, ctx: ctx, helper, 1)
+            code.op(WasmOpcode.return)
+            code.end()
+        }
         code.localGet(1)
         code.i64Const(3)
         code.op(WasmOpcode.i64Eq)
@@ -523,25 +521,27 @@ extension WasmRuntimeHelpers {
         code.localGet(0)
         code.op(WasmOpcode.return)
         code.end()
-        code.localGet(0)
-        code.globalGet(ctx.dataEndGlobal)
-        code.op(WasmOpcode.i64GeU)
-        code.localGet(0)
-        code.globalGet(ctx.heapGlobal)
-        code.op(WasmOpcode.i64LtU)
-        code.op(WasmOpcode.i32And)
-        code.localGet(0)
-        code.i64Const(7)
-        code.op(WasmOpcode.i64And)
-        code.op(WasmOpcode.i64Eqz)
-        code.op(WasmOpcode.i32And)
+        emitIsHeapObject(&code, ctx: ctx, valueLocal: 0)
         // Tag 14 is always a raw signed Int on wasm (integer boxing is the
         // identity there), so an address-valued bit pattern is a collision,
         // not an object reference to inspect.
+        // UInt is likewise raw and must not load the nominal box at a
+        // coincident address.
+        code.localGet(1)
+        code.i64Const(9)
+        code.op(WasmOpcode.i64Ne)
+        code.op(WasmOpcode.i32And)
         code.localGet(1)
         code.i64Const(14)
         code.op(WasmOpcode.i64Ne)
         code.op(WasmOpcode.i32And)
+        // The other raw narrow payloads likewise cannot be heap references.
+        for tag: Int64 in [4, 11, 13] {
+            code.localGet(1)
+            code.i64Const(tag)
+            code.op(WasmOpcode.i64Ne)
+            code.op(WasmOpcode.i32And)
+        }
         code.openIf()
         emitLoadAt(&code, baseLocal: 0, byteOffset: L.typeIDOffset)
         code.i64Const(Self.stableNominalTypeID("kotlin.Long"))
@@ -577,8 +577,7 @@ extension WasmRuntimeHelpers {
         // [dataEnd, heap) carrying the string typeID are already their own
         // string — covers tag-1 dispatch of collection string elements
         // (`setOf("a","b").joinToString("+")` → "a+b", not raw addresses).
-        // UInt, ULong, and signed-Int tags carry raw integers even at valid
-        // heap addresses.
+        // Typed raw narrow words, UInt and ULong are not heap references.
         code.localGet(0)
         code.globalGet(ctx.dataEndGlobal)
         code.op(WasmOpcode.i64GeU)
@@ -586,7 +585,7 @@ extension WasmRuntimeHelpers {
         code.globalGet(ctx.heapGlobal)
         code.op(WasmOpcode.i64LtU)
         code.op(WasmOpcode.i32And)
-        for tag: Int64 in [7, 9, 14] {
+        for tag: Int64 in [4, 7, 9, 11, 13, 14] {
             code.localGet(1)
             code.i64Const(tag)
             code.op(WasmOpcode.i64Ne)
@@ -627,37 +626,38 @@ extension WasmRuntimeHelpers {
             callArgs: [0], recL: 9, fnL: 8
         )
         code.end()
-        emitLoadAt(&code, baseLocal: 0, byteOffset: L.typeIDOffset)
-        code.i64Const(Self.stableNominalTypeID("kotlin.Double"))
-        code.op(WasmOpcode.i64Eq)
-        code.openIf()
-        emitLoadAt(&code, baseLocal: 0, byteOffset: 16)
-        emitHelperCall(&code, ctx: ctx, "__kk_wasm_format_double", 1)
-        code.op(WasmOpcode.return)
-        code.end()
-        emitLoadAt(&code, baseLocal: 0, byteOffset: L.typeIDOffset)
-        code.i64Const(Self.stableNominalTypeID("kotlin.Float"))
-        code.op(WasmOpcode.i64Eq)
-        code.openIf()
-        emitLoadAt(&code, baseLocal: 0, byteOffset: 16)
-        emitHelperCall(&code, ctx: ctx, "__kk_wasm_format_float", 1)
-        code.op(WasmOpcode.return)
-        code.end()
+        for (_, nominalName, helper) in floatingFormatting {
+            emitLoadAt(&code, baseLocal: 0, byteOffset: L.typeIDOffset)
+            code.i64Const(Self.stableNominalTypeID(nominalName))
+            code.op(WasmOpcode.i64Eq)
+            code.openIf()
+            emitLoadAt(&code, baseLocal: 0, byteOffset: 16)
+            emitHelperCall(&code, ctx: ctx, helper, 1)
+            code.op(WasmOpcode.return)
+            code.end()
+        }
         // boxes carry sentinel type IDs (negative constants), not nominal
         // hashes.
-        for (typeID, helper) in [
-            (L.listTypeID, "__kk_wasm_list_to_string"),
-            (L.arrayListTypeID, "__kk_wasm_list_to_string"),
-        ] {
+        for typeID in [L.listTypeID, L.arrayListTypeID] {
             emitLoadAt(&code, baseLocal: 0, byteOffset: L.typeIDOffset)
             code.i64Const(typeID)
             code.op(WasmOpcode.i64Eq)
             code.openIf()
             code.localGet(0)
-            code.call(ctx.emittedHelperIndex(for: helper, argumentCount: 1))
+            code.call(ctx.emittedHelperIndex(for: "__kk_wasm_list_to_string", argumentCount: 1))
             code.op(WasmOpcode.return)
             code.end()
         }
+        // A subList has its own storage tag but uses the ordinary List renderer.
+        emitLoadAt(&code, baseLocal: 0, byteOffset: L.typeIDOffset)
+        code.i64Const(L.listViewTypeID)
+        code.op(WasmOpcode.i64Eq)
+        code.openIf()
+        emitViewStaleCheck(&code, ctx: ctx, thrownReturn: 0)
+        code.localGet(0)
+        emitHelperCall(&code, ctx: ctx, "__kk_wasm_list_to_string", 1)
+        code.op(WasmOpcode.return)
+        code.end()
         for (fqName, helper) in [
             ("kotlin.collections.LinkedHashSet", "__kk_wasm_list_to_string"),
             ("kotlin.collections.HashSet", "__kk_wasm_list_to_string"),
@@ -675,6 +675,7 @@ extension WasmRuntimeHelpers {
             ("kotlin.ranges.LongProgression", "__kk_wasm_range_to_string"),
             ("kotlin.ranges.CharProgression", "__kk_wasm_range_to_string"),
             ("kotlin.collections.IndexedValue", "__kk_wasm_indexed_value_to_string"),
+            ("kotlin.Triple", "__kk_wasm_triple_to_string"),
         ] {
             emitLoadAt(&code, baseLocal: 0, byteOffset: L.typeIDOffset)
             code.i64Const(Self.stableNominalTypeID(fqName))
@@ -717,90 +718,7 @@ extension WasmRuntimeHelpers {
         code.i64Const(4)
         emitHelperCall(&code, ctx: ctx, "$__kk_wasm_alloc", 1)
         code.localSet(2)
-        code.localGet(0)
-        code.i64Const(0x80)
-        code.op(WasmOpcode.i64LtU)
-        code.openIf(result: .i64)
-        code.i64Const(1)
-        code.elseBranch()
-        code.localGet(0)
-        code.i64Const(0x800)
-        code.op(WasmOpcode.i64LtU)
-        code.openIf(result: .i64)
-        code.i64Const(2)
-        code.elseBranch()
-        code.i64Const(3)
-        code.end()
-        code.end()
-        code.localSet(3)
-        code.localGet(2)
-        code.op(WasmOpcode.i32WrapI64)
-        code.localGet(3)
-        code.i64Const(1)
-        code.op(WasmOpcode.i64Eq)
-        code.openIf(result: .i64)
-        code.localGet(0)
-        code.elseBranch()
-        code.localGet(3)
-        code.i64Const(2)
-        code.op(WasmOpcode.i64Eq)
-        code.openIf(result: .i64)
-        code.i64Const(0xC0)
-        code.localGet(0)
-        code.i64Const(6)
-        code.op(WasmOpcode.i64ShrU)
-        code.op(WasmOpcode.i64Or)
-        code.elseBranch()
-        code.i64Const(0xE0)
-        code.localGet(0)
-        code.i64Const(12)
-        code.op(WasmOpcode.i64ShrU)
-        code.op(WasmOpcode.i64Or)
-        code.end()
-        code.end()
-        code.op(WasmOpcode.i32WrapI64)
-        code.i32Store8()
-        code.localGet(3)
-        code.i64Const(2)
-        code.op(WasmOpcode.i64GeS)
-        code.openIf()
-        code.localGet(2)
-        code.op(WasmOpcode.i32WrapI64)
-        code.i32Const(1)
-        code.op(WasmOpcode.i32Add)
-        code.localGet(3)
-        code.i64Const(2)
-        code.op(WasmOpcode.i64Eq)
-        code.openIf(result: .i64)
-        code.localGet(0)
-        code.elseBranch()
-        code.localGet(0)
-        code.i64Const(6)
-        code.op(WasmOpcode.i64ShrU)
-        code.end()
-        code.i64Const(0x3F)
-        code.op(WasmOpcode.i64And)
-        code.i64Const(0x80)
-        code.op(WasmOpcode.i64Or)
-        code.op(WasmOpcode.i32WrapI64)
-        code.i32Store8()
-        code.end()
-        code.localGet(3)
-        code.i64Const(3)
-        code.op(WasmOpcode.i64Eq)
-        code.openIf()
-        code.localGet(2)
-        code.op(WasmOpcode.i32WrapI64)
-        code.i32Const(2)
-        code.op(WasmOpcode.i32Add)
-        code.localGet(0)
-        code.i64Const(0x3F)
-        code.op(WasmOpcode.i64And)
-        code.i64Const(0x80)
-        code.op(WasmOpcode.i64Or)
-        code.op(WasmOpcode.i32WrapI64)
-        code.i32Store8()
-        code.end()
+        emitCharToUtf8(&code, charLocal: 0, bufLocal: 2, lenLocal: 3)
         code.localGet(2)
         code.localGet(3)
         emitHelperCall(&code, ctx: ctx, "__kk_string_literal_from_utf8", 2)

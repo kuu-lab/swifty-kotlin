@@ -7,23 +7,28 @@ extension CallTypeChecker {
         memberLookupType: TypeID,
         requiresInlineOnlyRemove: Bool
     ) {
+        func unaryReceiverSymbol(for candidate: SymbolID) -> SemanticSymbol? {
+            guard let candidateSymbol = request.sema.symbols.symbol(candidate),
+                  candidateSymbol.kind == .function,
+                  (!candidateSymbol.flags.contains(.synthetic)
+                      || request.sema.symbols.isSourceBackedSymbol(candidate)),
+                  let signature = request.sema.symbols.functionSignature(for: candidate),
+                  signature.parameterTypes.count == 1,
+                  let receiver = signature.receiverType,
+                  let receiverSymbol = driver.helpers.nominalSymbol(of: receiver, types: request.sema.types),
+                  let symbol = request.sema.symbols.symbol(receiverSymbol)
+            else {
+                return nil
+            }
+            return symbol
+        }
+
         if request.calleeName == request.knownNames.remove,
            ReceiverClassifier(sema: request.sema, interner: request.interner).isMutableMapType(memberLookupType),
            request.args.count == 1
         {
             let mutableMapRemoveCandidates = request.sema.symbols.lookupByShortName(request.calleeName).filter { candidate in
-                guard let candidateSymbol = request.sema.symbols.symbol(candidate),
-                      candidateSymbol.kind == .function,
-                      (!candidateSymbol.flags.contains(.synthetic)
-                          || request.sema.symbols.isSourceBackedSymbol(candidate)),
-                      let signature = request.sema.symbols.functionSignature(for: candidate),
-                      signature.parameterTypes.count == 1,
-                      let receiver = signature.receiverType,
-                      let receiverSymbol = driver.helpers.nominalSymbol(of: receiver, types: request.sema.types),
-                      let symbol = request.sema.symbols.symbol(receiverSymbol)
-                else {
-                    return false
-                }
+                guard let symbol = unaryReceiverSymbol(for: candidate) else { return false }
                 let acceptsRemove = !requiresInlineOnlyRemove
                     || request.sema.symbols.annotations(for: candidate).contains {
                         KnownCompilerAnnotation.inlineOnly.matches($0.annotationFQName)
@@ -58,18 +63,7 @@ extension CallTypeChecker {
            request.args.count == 1
         {
             let mapGetValueCandidates = request.sema.symbols.lookupByShortName(request.calleeName).filter { candidate in
-                guard let candidateSymbol = request.sema.symbols.symbol(candidate),
-                      candidateSymbol.kind == .function,
-                      (!candidateSymbol.flags.contains(.synthetic)
-                          || request.sema.symbols.isSourceBackedSymbol(candidate)),
-                      let signature = request.sema.symbols.functionSignature(for: candidate),
-                      signature.parameterTypes.count == 1,
-                      let receiver = signature.receiverType,
-                      let receiverSymbol = driver.helpers.nominalSymbol(of: receiver, types: request.sema.types),
-                      let symbol = request.sema.symbols.symbol(receiverSymbol)
-                else {
-                    return false
-                }
+                guard let symbol = unaryReceiverSymbol(for: candidate) else { return false }
                 return symbol.fqName == request.knownNames.kotlinCollectionsMapFQName
             }
             if !mapGetValueCandidates.isEmpty {
@@ -98,6 +92,23 @@ extension CallTypeChecker {
     ) -> (allCandidates: [SymbolID], companionReceiverType: TypeID?, earlyReturnType: TypeID?) {
 
         var companionReceiverType: TypeID?
+
+        func collectShapedExtensionCandidates(
+            on receiverType: TypeID, matching callShapeMatches: @escaping (SymbolID) -> Bool
+        ) -> [SymbolID] {
+            collectExtensionCallCandidates(
+                named: request.calleeName,
+                memberLookupType: receiverType,
+                isSuperCall: isSuperCall,
+                supertypeSymbols: supertypeSymbols,
+                ctx: request.ctx,
+                locals: locals,
+                sema: request.sema,
+                interner: request.interner,
+                callShapeMatches: callShapeMatches,
+                requiresInfix: request.ast.arena.isInfixCall(request.id)
+            )
+        }
 
         var allCandidates: [SymbolID]
         if isClassNameReceiver {
@@ -233,9 +244,6 @@ extension CallTypeChecker {
                         sema: request.sema,
                         interner: request.interner
                     )
-                    if !companionCandidates.isEmpty {
-                        selectedCompanionReceiverType = companionTypeForExtensionLookup
-                    }
                 }
                 if companionCandidates.isEmpty {
                     companionCandidates = collectDispatchReceiverMemberExtensionCandidates(
@@ -243,9 +251,6 @@ extension CallTypeChecker {
                         extensionReceiverType: companionTypeForExtensionLookup,
                         ctx: request.ctx
                     )
-                    if !companionCandidates.isEmpty {
-                        selectedCompanionReceiverType = companionTypeForExtensionLookup
-                    }
                 }
                 if companionCandidates.isEmpty,
                    let ownerReceiverType = companionExtensionReceiverType
@@ -444,17 +449,29 @@ extension CallTypeChecker {
                 sema: request.sema,
                 interner: request.interner
             )
+            func scopedRangeCandidates(receiverType: TypeID) -> [SymbolID] {
+                collectScopedRangeUserExtensionCandidates(
+                    named: request.calleeName,
+                    receiverType: receiverType,
+                    ctx: request.ctx,
+                    sema: request.sema,
+                    interner: request.interner
+                )
+            }
+            func matchesScopedRangeArgumentLabel(_ signature: FunctionSignature) -> Bool {
+                guard let label = request.args[0].label else { return true }
+                guard signature.valueParameterSymbols.count == 1,
+                      let parameter = request.sema.symbols.symbol(signature.valueParameterSymbols[0])
+                else {
+                    return false
+                }
+                return parameter.name == label
+            }
             let scopedRangeUserCandidates: [SymbolID] = if request.calleeName == request.knownNames.contains,
                                                                let rangeSourceMemberLookupType,
                                                                rangeReceiverKind == .intRange
             {
-                collectScopedRangeUserExtensionCandidates(
-                    named: request.calleeName,
-                    receiverType: rangeSourceMemberLookupType,
-                    ctx: request.ctx,
-                    sema: request.sema,
-                    interner: request.interner
-                ).filter { candidate in
+                scopedRangeCandidates(receiverType: rangeSourceMemberLookupType).filter { candidate in
                     guard isIntRangeCrossTypeContainsCandidate(candidate, sema: request.sema),
                           request.args.count == 1,
                           argTypes.count == 1,
@@ -463,25 +480,13 @@ extension CallTypeChecker {
                     else {
                         return false
                     }
-                    guard let label = request.args[0].label else { return true }
-                    guard signature.valueParameterSymbols.count == 1,
-                          let parameter = request.sema.symbols.symbol(signature.valueParameterSymbols[0])
-                    else {
-                        return false
-                    }
-                    return parameter.name == label
+                    return matchesScopedRangeArgumentLabel(signature)
                 }
             } else if request.calleeName == request.knownNames.contains,
                       let rangeSourceMemberLookupType,
                       rangeReceiverKind == .uintRange
             {
-                collectScopedRangeUserExtensionCandidates(
-                    named: request.calleeName,
-                    receiverType: rangeSourceMemberLookupType,
-                    ctx: request.ctx,
-                    sema: request.sema,
-                    interner: request.interner
-                ).filter { candidate in
+                scopedRangeCandidates(receiverType: rangeSourceMemberLookupType).filter { candidate in
                     guard isUIntRangeCrossTypeContainsCandidate(candidate, sema: request.sema),
                           request.args.count == 1,
                           argTypes.count == 1,
@@ -490,26 +495,14 @@ extension CallTypeChecker {
                     else {
                         return false
                     }
-                    guard let label = request.args[0].label else { return true }
-                    guard signature.valueParameterSymbols.count == 1,
-                          let parameter = request.sema.symbols.symbol(signature.valueParameterSymbols[0])
-                    else {
-                        return false
-                    }
-                    return parameter.name == label
+                    return matchesScopedRangeArgumentLabel(signature)
                 }
             } else if request.calleeName == request.knownNames.contains,
                       let rangeSourceMemberLookupType,
                       rangeReceiverKind == .longRange,
                       !isLongRangeLiteralContainsCall
             {
-                collectScopedRangeUserExtensionCandidates(
-                    named: request.calleeName,
-                    receiverType: rangeSourceMemberLookupType,
-                    ctx: request.ctx,
-                    sema: request.sema,
-                    interner: request.interner
-                ).filter { candidate in
+                scopedRangeCandidates(receiverType: rangeSourceMemberLookupType).filter { candidate in
                     guard request.args.count == 1,
                           argTypes.count == 1,
                           let signature = request.sema.symbols.functionSignature(for: candidate),
@@ -520,26 +513,14 @@ extension CallTypeChecker {
                     else {
                         return false
                     }
-                    guard let label = request.args[0].label else { return true }
-                    guard signature.valueParameterSymbols.count == 1,
-                          let parameter = request.sema.symbols.symbol(signature.valueParameterSymbols[0])
-                    else {
-                        return false
-                    }
-                    return parameter.name == label
+                    return matchesScopedRangeArgumentLabel(signature)
                 }
             } else if request.calleeName == request.knownNames.contains,
                       let rangeSourceMemberLookupType,
                       rangeReceiverKind == .ulongRange,
                       wideRangeLiteralMember == nil
             {
-                collectScopedRangeUserExtensionCandidates(
-                    named: request.calleeName,
-                    receiverType: rangeSourceMemberLookupType,
-                    ctx: request.ctx,
-                    sema: request.sema,
-                    interner: request.interner
-                ).filter {
+                scopedRangeCandidates(receiverType: rangeSourceMemberLookupType).filter {
                     extensionCandidateMatchesCallShape(
                         $0, request: request, argumentTypes: argTypes, receiverType: rangeSourceMemberLookupType
                     )
@@ -800,17 +781,8 @@ extension CallTypeChecker {
                         candidate, request: request, argumentTypes: argTypes, receiverType: memberLookupType
                     )
                 }
-                let scopedExtensionCandidates = collectExtensionCallCandidates(
-                    named: request.calleeName,
-                    memberLookupType: memberLookupType,
-                    isSuperCall: isSuperCall,
-                    supertypeSymbols: supertypeSymbols,
-                    ctx: request.ctx,
-                    locals: locals,
-                    sema: request.sema,
-                    interner: request.interner,
-                    callShapeMatches: isPotentialExtensionReplacement,
-                    requiresInfix: request.ast.arena.isInfixCall(request.id)
+                let scopedExtensionCandidates = collectShapedExtensionCandidates(
+                    on: memberLookupType, matching: isPotentialExtensionReplacement
                 )
                 let applicableScopedCandidates = scopedExtensionCandidates.filter(isPotentialExtensionReplacement)
                 return applicableScopedCandidates.isEmpty ? memberCandidates : applicableScopedCandidates
@@ -845,43 +817,21 @@ extension CallTypeChecker {
                     typeAliasConstructor = aliasConstructors.typeAliasConstructor
                 } else {
                     if let callableReferenceFunctionType {
-                        allCandidates = collectExtensionCallCandidates(
-                            named: request.calleeName,
-                            memberLookupType: callableReferenceFunctionType,
-                            isSuperCall: isSuperCall,
-                            supertypeSymbols: supertypeSymbols,
-                            ctx: request.ctx,
-                            locals: locals,
-                            sema: request.sema,
-                            interner: request.interner,
-                            callShapeMatches: {
-                                self.extensionCandidateMatchesCallShape(
-                                    $0, request: request, argumentTypes: argTypes,
-                                    receiverType: callableReferenceFunctionType
-                                )
-                            },
-                            requiresInfix: request.ast.arena.isInfixCall(request.id)
-                        )
+                        allCandidates = collectShapedExtensionCandidates(on: callableReferenceFunctionType) {
+                            self.extensionCandidateMatchesCallShape(
+                                $0, request: request, argumentTypes: argTypes,
+                                receiverType: callableReferenceFunctionType
+                            )
+                        }
                     } else {
                         allCandidates = []
                     }
                     if allCandidates.isEmpty {
-                        allCandidates = collectExtensionCallCandidates(
-                            named: request.calleeName,
-                            memberLookupType: memberLookupType,
-                            isSuperCall: isSuperCall,
-                            supertypeSymbols: supertypeSymbols,
-                            ctx: request.ctx,
-                            locals: locals,
-                            sema: request.sema,
-                            interner: request.interner,
-                            callShapeMatches: {
-                                self.extensionCandidateMatchesCallShape(
-                                    $0, request: request, argumentTypes: argTypes, receiverType: memberLookupType
-                                )
-                            },
-                            requiresInfix: request.ast.arena.isInfixCall(request.id)
-                        )
+                        allCandidates = collectShapedExtensionCandidates(on: memberLookupType) {
+                            self.extensionCandidateMatchesCallShape(
+                                $0, request: request, argumentTypes: argTypes, receiverType: memberLookupType
+                            )
+                        }
                     }
                 }
             }

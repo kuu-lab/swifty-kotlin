@@ -101,13 +101,7 @@ private func isRuntimeRangeBoxOwner(_ owner: SemanticSymbol, interner: StringInt
           fqName[0] == interner.intern("kotlin"),
           fqName[1] == interner.intern("ranges")
     else { return false }
-    switch interner.resolve(fqName[2]) {
-    case "IntRange", "LongRange", "CharRange", "UIntRange", "ULongRange",
-         "IntProgression", "LongProgression", "CharProgression", "UIntProgression", "ULongProgression":
-        return true
-    default:
-        return false
-    }
+    return MemberRuntimeDispatch.rangeReceiverKind(forName: fqName[2], interner: interner) != nil
 }
 
 private func usesVtable(owner: SemanticSymbol, member: SemanticSymbol?, sema: SemaModule) -> Bool {

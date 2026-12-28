@@ -55,9 +55,61 @@ extension RuntimeReflectionMetadataEmitterTests {
         }
         #expect(offset == data.count)
     }
+
+    @Test
+    func stringTablePreservesByteIdentityAndOptionalSuperNames() throws {
+        let records = [
+            MetadataRecord(kind: .class, mangledName: "first", fqName: "p.é"),
+            MetadataRecord(kind: .class, mangledName: "second", fqName: "p.e\u{301}", superFQName: ""),
+            MetadataRecord(kind: .class, mangledName: "third", fqName: "", superFQName: "p.é"),
+            MetadataRecord(kind: .class, mangledName: "fourth", fqName: "p.e\u{301}...", superFQName: "é"),
+        ]
+        let data = try #require(serializeReflectionMetadataWithLean(records: records))
+        func u32(_ offset: Int) -> UInt32 {
+            data.withUnsafeBytes { UInt32(littleEndian: $0.loadUnaligned(fromByteOffset: offset, as: UInt32.self)) }
+        }
+        let expectedIndices: [[UInt32]] = [
+            [0, 1, 0xFFFFFFFF], [2, 3, 4], [4, 4, 0], [5, 3, 1],
+        ]
+        let expectedStrings = ["p.é", "é", "p.e\u{301}", "e\u{301}", "", "p.e\u{301}..."]
+        let tableOffset = 16 + 24 * records.count
+        try #require(data.count >= tableOffset + 4)
+        #expect(u32(12) == UInt32(tableOffset))
+        for (index, indices) in expectedIndices.enumerated() {
+            let offset = 16 + 24 * index
+            #expect([u32(offset + 4), u32(offset + 8), u32(offset + 12)] == indices)
+        }
+        #expect(u32(tableOffset) == UInt32(expectedStrings.count))
+        var offset = tableOffset + 4
+        for string in expectedStrings {
+            try #require(offset + 4 + string.utf8.count <= data.count)
+            #expect(u32(offset) == UInt32(string.utf8.count))
+            offset += 4
+            #expect(data[offset ..< offset + string.utf8.count].elementsEqual(string.utf8))
+            offset += string.utf8.count
+        }
+        #expect(offset == data.count)
+    }
 }
 
 extension RuntimeReflectionMetadataEmitterTests {
+    @Test
+    func packageReflectionSerializationRetainsExactEmptyAndMixedBytes() throws {
+        let empty: [UInt8] = [0x4B, 0x4B, 0x52, 0x4D, 1, 0, 0, 0, 0, 0, 0, 0, 16, 0, 0, 0, 0, 0, 0, 0]
+        #expect(serializeReflectionMetadataWithLean(records: []) == Data(empty))
+        let record = MetadataRecord(kind: .class, mangledName: "type", fqName: "p.é",
+                                    arity: Int.min, declaredInstanceSizeWords: 2,
+                                    superFQName: "p.é", isDataClass: true, isSealedClass: true)
+        let expected: [UInt8] = [
+            0x4B, 0x4B, 0x52, 0x4D, 1, 0, 0, 0, 1, 0, 0, 0, 40, 0, 0, 0,
+            SymbolKind.class.transportOrdinal, 3, 0, 0,
+            0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0,
+            0xFF, 0xFF, 0xFF, 0xFF, 2, 0, 0, 0,
+            2, 0, 0, 0, 4, 0, 0, 0, 0x70, 0x2E, 0xC3, 0xA9, 2, 0, 0, 0, 0xC3, 0xA9,
+        ]
+        #expect(serializeReflectionMetadataWithLean(records: [record]) == Data(expected))
+    }
+
     @Test(arguments: 0 ..< 8)
     func reflectionSerializationPreservesEveryFinalWordLength(remainder: Int) {
         let name = String(repeating: "x", count: 7 + remainder) + "Z"

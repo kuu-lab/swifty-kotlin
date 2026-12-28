@@ -426,8 +426,8 @@ struct InlineErasedLambdaABITests {
         #expect(nullableUnboxCallee == nil)
     }
 
-    @Test
-    func unboxesErasedInvokeResultsBeforeFloatingPointOperators() {
+    @Test(arguments: [false, true], [false, true])
+    func unboxesErasedInvokeResultsBeforeFloatingPointOperators(erasedByType: Bool, parallel: Bool) {
         let interner = StringInterner()
         let arena = KIRArena()
         let types = TypeSystem()
@@ -445,10 +445,10 @@ struct InlineErasedLambdaABITests {
             diagnostics: diagnostics
         )
         let module = KIRModule(files: [], arena: arena)
-        let invokeResult = arena.appendTemporary()
+        let invokeResult = arena.appendTemporary(type: erasedByType ? types.anyType : nil)
         let other = arena.appendExpr(.floatLiteral(1), type: types.floatType)
         let invokeCallee = LoweringTestRuntime.callee("function_invoke", interner: interner)
-        var body = KIRLoweringEmitContext([
+        var body = KIRLoweringEmitContext(erasedByType ? [.nop] : [
             .call(
                 callee: invokeCallee,
                 arguments: [],
@@ -456,7 +456,7 @@ struct InlineErasedLambdaABITests {
                 canThrow: false
             ),
         ])
-
+        arena.isParallelTransformActive = parallel
         let normalized = InlineErasedLambdaABI.unboxErasedArithmeticArgumentsIfNeeded(
             callee: LoweringTestRuntime.callee("op_fadd", interner: interner),
             arguments: [invokeResult, other],
@@ -464,7 +464,7 @@ struct InlineErasedLambdaABITests {
             ctx: ctx,
             into: &body
         )
-        #expect(normalized[0] != invokeResult)
+        #expect(normalized[0] != invokeResult && arena.exprType(normalized[0]) == types.floatType)
         #expect(normalized[1] == other)
     }
 

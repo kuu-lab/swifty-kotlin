@@ -183,6 +183,36 @@ struct DuplicateFunKeywordParsingTests {
 @Suite
 struct UnclosedDelimiterParsingTests {
     @Test(arguments: [
+        ("{", false),
+        ("{ A", false),
+        ("{ A, B   ", false),
+        ("{ A; fun f() {}   ", false),
+        ("{}", true),
+        ("{ A, B }", true),
+        ("{ A; fun f() {} }", true),
+    ])
+    func enumBodyRangeAndUnclosedDiagnosticUseLastConsumedToken(source: String, closed: Bool) throws {
+        let lexed = lex(source)
+        let parser = KotlinParser(tokens: lexed.tokens, interner: lexed.interner, diagnostics: lexed.diagnostics)
+        let node = parser.parseEnumBody()
+        let end = try #require(lexed.tokens.dropLast().last).range.end
+        let range = parser.arena.node(node).range
+        #expect(parser.arena.node(node).kind == .block)
+        #expect(range.start.offset == 0)
+        #expect(range.end == end)
+        #expect(parser.stream.peek().kind == .eof)
+
+        let unclosed = lexed.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-PARSE-0026" }
+        #expect(unclosed.count == (closed ? 0 : 1))
+        if !closed {
+            let diagnostic = try #require(unclosed.first)
+            #expect(diagnostic.severity == .error)
+            #expect(diagnostic.primaryRange == SourceRange(start: end, end: end))
+        }
+        #expect(lexed.diagnostics.diagnostics.count == unclosed.count)
+    }
+
+    @Test(arguments: [
         "fun <T, V, R> compose(f: (V) -> R, g: (T) -> V): (T) -> R = { f(g(it) }",
         "fun f(x: Int) = x\nfun main() { println(f(21 }",
         "fun f(x: Int) = x\nfun main() {\n    val y = f(21\n}",
@@ -209,6 +239,35 @@ struct UnclosedDelimiterParsingTests {
         #expect(context.diagnostics.diagnostics.contains {
             $0.code == "KSWIFTK-PARSE-0026" && $0.severity == .error
         })
+    }
+
+    @Test(arguments: [
+        ("{", false, false),
+        ("{ work()", false, false),
+        ("{ run {}   ", false, false),
+        ("{ fun f() {}   ", true, false),
+        ("{ work() }", false, true),
+        ("{ fun f() {} }", true, true),
+    ])
+    func blockRangeAndUnclosedDiagnosticUseLastConsumedToken(
+        source: String, isClassBody: Bool, closed: Bool
+    ) throws {
+        let lexed = lex(source)
+        let parser = KotlinParser(tokens: lexed.tokens, interner: lexed.interner, diagnostics: lexed.diagnostics)
+        let node = parser.parseBlock(isClassBody: isClassBody)
+        let end = try #require(lexed.tokens.dropLast().last).range.end
+        let range = parser.arena.node(node).range
+        #expect(range.start.offset == 0)
+        #expect(range.end == end)
+        #expect(parser.stream.peek().kind == .eof)
+
+        let unclosed = lexed.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-PARSE-0026" }
+        #expect(unclosed.count == (closed ? 0 : 1))
+        if !closed {
+            let diagnostic = try #require(unclosed.first)
+            #expect(diagnostic.severity == .error)
+            #expect(diagnostic.primaryRange == SourceRange(start: end, end: end))
+        }
     }
 
     @Test(arguments: [

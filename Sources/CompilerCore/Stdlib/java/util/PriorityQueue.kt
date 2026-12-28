@@ -132,7 +132,7 @@ public open class PriorityQueue<E>(
         while (index < heap.size / 2) {
             var child = index * 2 + 1
             val right = child + 1
-            if (right < heap.size && compare(heap[right].value, heap[child].value) < 0) child = right
+            if (right < heap.size && compare(heap[child].value, heap[right].value) > 0) child = right
             if (compare(value.value, heap[child].value) <= 0) break
             heap[index] = heap[child]
             index = child

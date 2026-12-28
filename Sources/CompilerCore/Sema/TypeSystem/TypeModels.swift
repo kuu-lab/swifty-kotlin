@@ -205,6 +205,11 @@ public struct FunctionType: Hashable, Sendable, Codable, CustomStringConvertible
         self.`throws` = `throws`
     }
 
+    /// Number of input slots, including context receivers and the extension receiver.
+    var inputCount: Int {
+        contextReceivers.count + (receiver == nil ? 0 : 1) + params.count
+    }
+
     public var description: String {
         return "(\(params.count)) -> \(returnType.rawValue) throws: \(`throws`.count)"
     }

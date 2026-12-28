@@ -8,6 +8,21 @@ struct AnonymousFunctionStartLeanTests {
     private func bit(_ bit: UInt64) -> UInt64 { UInt64(1) << bit }
 
     @Test
+    func tokenWordsArePassedWithoutASeparateCountHeader() {
+        let cases: [([UInt64], Bool)] = [
+            ([bit(0), bit(1)], true),
+            ([bit(0), bit(13), bit(1)], false),
+            ([bit(0), bit(13), bit(7), bit(1)], true),
+            ([bit(0), bit(2), bit(6), bit(1)], false),
+            ([bit(0), bit(9), bit(1)], false),
+            ([bit(13), bit(1)], false),
+        ]
+        for (words, expected) in cases {
+            #expect(LeanParser.anonymousFunctionStart(words: words) == expected)
+        }
+    }
+
+    @Test
     func anonymousFunctionParsesWithoutErrors() throws {
         let (_, context) = try buildASTModule(from: """
         val f = fun(x: Int): Int = x * 2
@@ -78,8 +93,30 @@ struct AnonymousFunctionBodyParsingTests {
     ])
     func acceptsPlainExpressionBodies(_ source: String) throws {
         let (_, context) = try buildASTModule(from: source, includeStdlib: false)
+        try JVMSourceValidationPhase().run(context)
 
         #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
+    }
+
+    @Test(arguments: [
+        ("val f = named@ fun(): String = \"ok\"", true),
+        ("val f = named@fun(x: Int): Int = x", true),
+        ("val f = `named label`@ fun(): Int { return 1 }", true),
+        ("val f = named@ fun String.(): String = this", true),
+        ("fun host() { named@ fun(): Int = 1 }", true),
+        ("val f = fun(): Int = 1", true),
+        ("val f = named@ { 1 }", true),
+        ("fun host() { named@ while (true) { break@named } }", true),
+        ("val f = named @ fun(): Int = 1", false),
+        ("val f = named@ fun(): Int", false),
+        ("val f = named@ fun declared(): Int = 1", false),
+        ("val f = named@ fun(", false),
+    ])
+    func validatesJVMLabeledAnonymousFunctionHeaders(source: String, accepted: Bool) throws {
+        let ctx = makeContextFromSource(source, emit: .jvmJar, includeStdlib: false)
+        try LexPhase().run(ctx)
+        try JVMSourceValidationPhase().run(ctx)
+        #expect(ctx.diagnostics.hasError == !accepted, "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test func expressionBodyInsideArrayLambdaIsPreserved() throws {

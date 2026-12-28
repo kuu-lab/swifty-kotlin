@@ -6,6 +6,19 @@ import Testing
 @Suite
 struct DoBodyScanLeanTests {
     @Test
+    func typedDoBodyScanRetainsEmptyAndStopCount() {
+        let cases: [([UInt64], UInt64)] = [
+            ([], 0), ([0, 8], 1), ([0, 0], 2), ([8, 0], 2),
+            ([32, 0], 0), ([0, 32], 1), ([0, 192], 1), ([192, 0], 2),
+            ([0, 64], 2), ([0, 16, 0], 2), ([1, 16, 2, 0], 4),
+            ([5, 8, 6, 8], 3), ([0, 5, 8], 3),
+        ]
+        for (tokens, expected) in cases {
+            #expect(LeanParser.doBodyScan(tokens: tokens) == expected)
+        }
+    }
+
+    @Test
     func shortDoBodyInLargeFileLeavesFollowingStatements() throws {
         let source = "fun demo() { do println(1) while (true); " + String(repeating: "1;", count: 2100) + " }"
         let (ast, _) = try buildASTModule(from: source, includeStdlib: false)
@@ -178,6 +191,15 @@ struct IfStatementSyntaxTests {
 #if canImport(Testing)
 @Suite
 struct TryExpressionSyntaxTests {
+    @Test
+    func leanHandlerDecisionMatchesTokenClasses() {
+        for current in UInt64(0)...3 {
+            for next in UInt64(0)...3 {
+                #expect(LeanParser.tryHandlerDecide(current: current, next: next) == ((current == 1 || current == 2) && next != 3))
+            }
+        }
+    }
+
     @Test(arguments: [
         "fun main() { println(try { 5 }) }",
         "fun main() { try { println(\"t\") } }",

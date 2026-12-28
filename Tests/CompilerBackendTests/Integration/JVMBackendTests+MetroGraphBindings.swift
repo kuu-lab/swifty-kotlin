@@ -5,6 +5,35 @@ import Testing
 
 extension JVMBackendTests {
     @Test
+    func metroEntryWirePreservesWideIDsUnicodeKeysAndValidation() throws {
+        let empty = try #require(LeanParser.metroEntrySelection(owners: []))
+        guard case let .success(emptyIDs) = empty else {
+            Issue.record("Empty graph should select no entries")
+            return
+        }
+        #expect(emptyIDs.isEmpty)
+
+        let result = try #require(LeanParser.metroEntrySelection(owners: [
+            (interfaces: [1], methods: [(id: 0x10203, key: "z", isAbstract: true, isSuspend: false, parameterCount: 0, isUnit: false)]),
+            (interfaces: [0], methods: [(id: 7, key: "é", isAbstract: true, isSuspend: false, parameterCount: 0, isUnit: false)]),
+        ]))
+        guard case let .success(ids) = result else {
+            Issue.record("Valid graph should select both entries")
+            return
+        }
+        #expect(ids == [0x10203, 7])
+
+        let rejected = try #require(LeanParser.metroEntrySelection(owners: [
+            (interfaces: [], methods: [(id: 9, key: "a", isAbstract: true, isSuspend: true, parameterCount: 0, isUnit: false)]),
+        ]))
+        guard case let .invalid(id) = rejected else {
+            Issue.record("Suspended entry should be rejected")
+            return
+        }
+        #expect(id == 9)
+    }
+
+    @Test
     func metroGraphResolvesQualifiedClasspathBindingsAndCachesPerGraph() throws {
         try withWorkspace { root in
             let annotations: [String: String] = [

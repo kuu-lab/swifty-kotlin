@@ -16,21 +16,57 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             // declarations resolve the call, including lexical overloads.
             if (calleeName == knownNames.sum || calleeName == knownNames.average),
                let receiverClass = resolveClassType(sema.types.makeNonNullable(receiverType), sema: sema),
-               sema.symbols.symbol(receiverClass.classSymbol)?.fqName == knownNames.kotlinCollectionsSetFQName,
-               receiverClass.args.count == 1,
-               sema.symbols.lookupAll(fqName: [
-                   interner.intern("kotlin"), interner.intern("collections"), calleeName,
-               ]).contains(where: { sema.symbols.isSourceBackedSymbol($0) })
+               let receiverOwner = sema.symbols.symbol(receiverClass.classSymbol)?.fqName,
+               (receiverOwner == knownNames.kotlinCollectionsSetFQName
+                   || receiverOwner == knownNames.kotlinCollectionsMutableSetFQName),
+               receiverClass.args.count == 1
             {
-                let knownNonnumericSum = calleeName == knownNames.sum
-                    && collectionElementType != sema.types.anyType
-                    && collectionElementType != sema.types.nullableAnyType
-                    && !checker.typeContainsErrorType(collectionElementType, sema: sema)
-                    && !checker.typeMentionsTypeParameter(collectionElementType, sema: sema)
-                    && checker.collectionSumResultType(elementType: collectionElementType, sema: sema) == nil
-                if !args.isEmpty || knownNonnumericSum {
-                    didReturnNil = true
-                    return nil
+                if receiverOwner == knownNames.kotlinCollectionsMutableSetFQName {
+                    // MutableSet inherits the source-backed zero-argument Iterable aggregates.
+                    // Nonempty calls and known nonnumeric elements need ordinary applicability.
+                    if (!args.isEmpty || (
+                        collectionElementType != sema.types.anyType
+                            && collectionElementType != sema.types.nullableAnyType
+                            && !checker.typeContainsErrorType(collectionElementType, sema: sema)
+                            && !checker.typeMentionsTypeParameter(collectionElementType, sema: sema)
+                            && checker.collectionSumResultType(elementType: collectionElementType, sema: sema) == nil
+                    )),
+                    sema.symbols.lookupAll(fqName: knownNames.kotlinCollectionsPackage + [calleeName]).contains(where: { candidate in
+                        guard sema.symbols.isSourceBackedSymbol(candidate),
+                              !sema.symbols.isSyntheticStubSymbol(candidate),
+                              let signature = sema.symbols.functionSignature(for: candidate),
+                              signature.parameterTypes.isEmpty,
+                              let declaredReceiver = signature.receiverType
+                        else { return false }
+                        return resolveClassTypeSymbol(declaredReceiver, sema: sema)?.symbol.fqName == knownNames.kotlinCollectionsIterableFQName
+                    }) {
+                        didReturnNil = true
+                        return nil
+                    }
+                } else if sema.symbols.lookupAll(fqName: [
+                    interner.intern("kotlin"), interner.intern("collections"), calleeName,
+                ]).contains(where: { sema.symbols.isSourceBackedSymbol($0) }) {
+                    let knownNonnumericAggregate = (calleeName == knownNames.sum || args.isEmpty)
+                        && collectionElementType != sema.types.anyType
+                        && collectionElementType != sema.types.nullableAnyType
+                        && !checker.typeContainsErrorType(collectionElementType, sema: sema)
+                        && !checker.typeMentionsTypeParameter(collectionElementType, sema: sema)
+                        && checker.collectionSumResultType(elementType: collectionElementType, sema: sema) == nil
+                    if !args.isEmpty || (knownNonnumericAggregate && (
+                        calleeName == knownNames.sum
+                            || sema.symbols.lookupAll(fqName: knownNames.kotlinCollectionsPackage + [calleeName]).contains(where: { candidate in
+                                guard sema.symbols.isSourceBackedSymbol(candidate),
+                                      !sema.symbols.isSyntheticStubSymbol(candidate),
+                                      let signature = sema.symbols.functionSignature(for: candidate),
+                                      signature.parameterTypes.isEmpty,
+                                      let declaredReceiver = signature.receiverType
+                                else { return false }
+                                return resolveClassTypeSymbol(declaredReceiver, sema: sema)?.symbol.fqName == knownNames.kotlinCollectionsIterableFQName
+                            })
+                    )) {
+                        didReturnNil = true
+                        return nil
+                    }
                 }
             }
             collectionMapTypes = {
@@ -85,25 +121,24 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             }
 
             if (calleeStr == "reduce" || calleeStr == "reduceOrNull" || calleeStr == "reduceIndexed" || calleeStr == "reduceIndexedOrNull"), args.count == 1 {
-                if calleeStr == "reduce", isListReceiver,
-                   bindBundledIterableSourceFunction(
-                       typeArguments: [collectionElementType, collectionElementType],
-                       enforceTypeParameterCount: true)
+                let boundReduction = (calleeStr == "reduce" && isListReceiver
+                    && bindBundledIterableSourceFunction(
+                        typeArguments: [collectionElementType, collectionElementType],
+                        enforceTypeParameterCount: true))
+                    || bindBundledListSourceFunction(typeArguments: [collectionElementType])
+                    || (!isSequenceReceiver && (isCollectionReceiver || isIterableReceiver)
+                        && bindBundledIterableSourceFunction(
+                            typeArguments: [collectionElementType, collectionElementType]))
+                if boundReduction,
+                   let lambdaExpr = ast.arena.expr(args[0].expr), lambdaExpr.isLambdaOrCallableRef
                 {
-                    if let lambdaExpr = ast.arena.expr(args[0].expr), lambdaExpr.isLambdaOrCallableRef {
-                        sema.bindings.unmarkCollectionHOFLambdaExpr(args[0].expr)
-                    }
-                } else if bindBundledListSourceFunction(typeArguments: [collectionElementType]) {
-                    if let lambdaExpr = ast.arena.expr(args[0].expr), lambdaExpr.isLambdaOrCallableRef {
-                        sema.bindings.unmarkCollectionHOFLambdaExpr(args[0].expr)
-                    }
-                } else if !isSequenceReceiver, (isCollectionReceiver || isIterableReceiver),
-                          bindBundledIterableSourceFunction(
-                              typeArguments: [collectionElementType, collectionElementType]
-                          ) {
-                    if let lambdaExpr = ast.arena.expr(args[0].expr), lambdaExpr.isLambdaOrCallableRef {
-                        sema.bindings.unmarkCollectionHOFLambdaExpr(args[0].expr)
-                    }
+                    sema.bindings.unmarkCollectionHOFLambdaExpr(args[0].expr)
+                }
+            }
+            func unmarkBoundCollectionArguments() {
+                for argument in args
+                where ast.arena.expr(argument.expr)?.isLambdaOrCallableRef == true {
+                    sema.bindings.unmarkCollectionHOFLambdaExpr(argument.expr)
                 }
             }
             // Set-specific source declarations must be selected before the
@@ -111,28 +146,20 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             // binding Iterable.filter first would make the result depend on
             // bundled source load order.
             if isSetReceiver, sema.bindings.callBindings[id] == nil, bindBundledSetSourceFunction(locals: &locals) {
-                for arg in args {
-                    if let lambdaExpr = ast.arena.expr(arg.expr), lambdaExpr.isLambdaOrCallableRef {
-                        sema.bindings.unmarkCollectionHOFLambdaExpr(arg.expr)
-                    }
-                }
+                unmarkBoundCollectionArguments()
             }
 
             if sema.bindings.callBindings[id] == nil,
                let sourceBackedIterableAggregateTypeArguments,
                bindBundledIterableSourceFunction(
                    typeArguments: sourceBackedIterableAggregateTypeArguments,
-                   matchingParameterTypes: sourceBackedIterableAggregateMatchingParameterTypes,
                    enforceTypeParameterCount: true,
                    matchingReceiverElementType: collectionElementType,
                    allowNominalIterableReceiver: true,
                    allowCollectionReceiver: true
                )
             {
-                for argument in args
-                where ast.arena.expr(argument.expr)?.isLambdaOrCallableRef == true {
-                    sema.bindings.unmarkCollectionHOFLambdaExpr(argument.expr)
-                }
+                unmarkBoundCollectionArguments()
             }
 
             if sema.bindings.callBindings[id] == nil,
@@ -141,10 +168,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                knownNames.iterableSourceHOFNames.contains(calleeName),
                bindBundledIterableSourceFunction(typeArguments: [collectionElementType])
             {
-                for argument in args
-                where ast.arena.expr(argument.expr)?.isLambdaOrCallableRef == true {
-                    sema.bindings.unmarkCollectionHOFLambdaExpr(argument.expr)
-                }
+                unmarkBoundCollectionArguments()
             }
             if let sourceBackedSequenceAggregateTypeArguments {
                 bindBundledSequenceAggregateSource(typeArguments: sourceBackedSequenceAggregateTypeArguments, locals: &locals)

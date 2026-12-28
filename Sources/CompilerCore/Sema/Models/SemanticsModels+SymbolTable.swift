@@ -1,6 +1,15 @@
 // swiftlint:disable file_length
 import Foundation
 
+private extension Dictionary where Value: Equatable {
+    /// Preserve the first recorded value, including a stored Optional.none.
+    mutating func recordFirstOverloadRead(_ value: Value, for key: Key) -> Bool {
+        if let previous = self[key] { return previous == value }
+        self[key] = .some(value)
+        return true
+    }
+}
+
 public struct PendingTypeArgumentBoundCheck {
     public let symbol: SymbolID
     public let arguments: [TypeArg]
@@ -69,15 +78,21 @@ extension SymbolTable {
     /// Member extensions use [dispatch, extension, value arguments], while
     /// their semantic signature stores only the extension receiver.
     public func memberExtensionOwnerSymbol(for callee: SymbolID) -> SymbolID? {
+        func nominalParent(of child: SymbolID) -> SymbolID? {
+            guard let owner = parentSymbolIfKnown(for: child),
+                  let ownerInfo = symbol(owner),
+                  [.class, .interface, .enumClass, .object].contains(ownerInfo.kind)
+            else { return nil }
+            return owner
+        }
+
         // The owner edges below are restored at shell registration, so the
         // non-forcing reads answer pending imports the same as decoded ones.
         // Property accessors are parented by their property, not its owner.
         if let property = parentSymbolIfKnown(for: callee),
            symbol(property)?.kind == .property,
            symbol(property)?.flags.contains(.memberExtension) == true,
-           let owner = parentSymbolIfKnown(for: property),
-           let ownerInfo = symbol(owner),
-           [.class, .interface, .enumClass, .object].contains(ownerInfo.kind)
+           let owner = nominalParent(of: property)
         {
             return owner
         }
@@ -87,17 +102,13 @@ extension SymbolTable {
         // A member-extension *property* itself (e.g. `val String.cstr` declared
         // on MemScope) has its dispatch owner as its direct parent.
         if symbol(callee)?.kind == .property,
-           let owner = parentSymbolIfKnown(for: callee),
-           let ownerInfo = symbol(owner),
-           [.class, .interface, .enumClass, .object].contains(ownerInfo.kind)
+           let owner = nominalParent(of: callee)
         {
             return owner
         }
         guard let signature = functionSignature(for: callee),
               signature.receiverType != nil,
-              let owner = parentSymbolIfKnown(for: callee),
-              let ownerInfo = symbol(owner),
-              [.class, .interface, .enumClass, .object].contains(ownerInfo.kind),
+              let owner = nominalParent(of: callee),
               symbol(callee)?.flags.contains(.extensionMemberAlias) != true
         else { return nil }
         return owner
@@ -374,10 +385,8 @@ public final class SymbolTable {
     private func recordOverloadSymbolRead(_ id: SymbolID, record: SemanticSymbol?) {
         guard overloadReads != nil else { return }
         let version = overloadReadSymbolVersion(record)
-        if let previous = overloadReads?.symbolVersions[id] {
-            if previous != version { overloadReads?.changedDuringRead = true }
-        } else {
-            overloadReads?.symbolVersions[id] = version
+        if overloadReads?.symbolVersions.recordFirstOverloadRead(version, for: id) == false {
+            overloadReads?.changedDuringRead = true
         }
     }
 
@@ -389,20 +398,16 @@ public final class SymbolTable {
     private func recordOverloadMemberRead(_ id: SymbolID) {
         guard overloadReads != nil else { return }
         let version = memberScopeDependencyVersionByParent[id, default: 0]
-        if let previous = overloadReads?.memberVersions[id] {
-            if previous != version { overloadReads?.changedDuringRead = true }
-        } else {
-            overloadReads?.memberVersions[id] = version
+        if overloadReads?.memberVersions.recordFirstOverloadRead(version, for: id) == false {
+            overloadReads?.changedDuringRead = true
         }
     }
 
     private func recordOverloadFQNameRead(_ name: [InternedString]) {
         guard overloadReads != nil else { return }
         let version = fqNameListVersions[name, default: 0]
-        if let previous = overloadReads?.fqNameVersions[name] {
-            if previous != version { overloadReads?.changedDuringRead = true }
-        } else {
-            overloadReads?.fqNameVersions[name] = version
+        if overloadReads?.fqNameVersions.recordFirstOverloadRead(version, for: name) == false {
+            overloadReads?.changedDuringRead = true
         }
     }
 
@@ -410,10 +415,8 @@ public final class SymbolTable {
     /// facts actually consulted by overload evaluation, including misses.
     func recordOverloadBundledMemberRead(_ key: BundledMemberKey, present: Bool) {
         guard overloadReads != nil else { return }
-        if let previous = overloadReads?.bundledMemberFacts[key] {
-            if previous != present { overloadReads?.changedDuringRead = true }
-        } else {
-            overloadReads?.bundledMemberFacts[key] = present
+        if overloadReads?.bundledMemberFacts.recordFirstOverloadRead(present, for: key) == false {
+            overloadReads?.changedDuringRead = true
         }
     }
 
@@ -1318,12 +1321,8 @@ public final class SymbolTable {
     public func lookupNominal(fqName: [InternedString]) -> SymbolID? {
         let candidates = lookupAll(fqName: fqName)
         return candidates.first(where: { id in
-            switch symbol(id)?.kind {
-            case .class, .interface, .object, .enumClass, .annotationClass:
-                true
-            default:
-                false
-            }
+            guard let kind = symbol(id)?.kind else { return false }
+            return isNominalType(kind)
         }) ?? candidates.first
     }
 
@@ -1627,17 +1626,9 @@ public final class SymbolTable {
     private func canCoexistAsOverload(
         kind: SymbolKind,
         existingSymbols: [SemanticSymbol],
-        isExtensionProperty: Bool = false,
-        isContextProperty: Bool = false
+        isExtensionProperty: Bool,
+        isContextProperty: Bool
     ) -> Bool {
-        func isCallableLike(_ kind: SymbolKind) -> Bool {
-            switch kind {
-            case .function, .constructor:
-                true
-            default:
-                false
-            }
-        }
         func isParameterLike(_ kind: SymbolKind) -> Bool {
             switch kind {
             case .valueParameter, .typeParameter:
@@ -1665,7 +1656,6 @@ public final class SymbolTable {
         if existingNonPackage.isEmpty {
             return true
         }
-        let existingNonPackageKinds = existingNonPackage.map(\.kind)
         if kind == .property {
             if isExtensionProperty {
                 // Extension properties are disambiguated by receiver type at
@@ -1676,36 +1666,34 @@ public final class SymbolTable {
                 // an extension property. Mirrors the diagnostic-level check
                 // in HeaderHelpers.hasDeclarationConflict.
                 return existingNonPackage.allSatisfy { existing in
-                    isCallableLike(existing.kind)
+                    isOverloadable(existing.kind)
                         || existing.kind == .property
                 }
             }
             return existingNonPackage.allSatisfy { existing in
-                isCallableLike(existing.kind)
+                isOverloadable(existing.kind)
                     || (existing.kind == .property
                         && (hasExtensionPropertyReceiver(existing.id)
                             || isContextProperty
                             || hasContextParameterProperty(existing)))
             }
         }
-        if isCallableLike(kind) {
+        if isOverloadable(kind) {
             // Allow functions/constructors to coexist with nominal types and
             // type aliases; Kotlin supports factory functions with the same
             // name as a type surface (e.g. AutoCloseable { ... }).
             // Kotlin also permits callable declarations to share a name with a
             // property, such as `var port` and `fun port(value: Int)`.
-            return existingNonPackageKinds.allSatisfy {
-                isCallableLike($0) || isNominalType($0) || $0 == .typeAlias || $0 == .property
+            return existingNonPackage.allSatisfy { existing in
+                let kind = existing.kind
+                return isOverloadable(kind) || isNominalType(kind) || kind == .typeAlias || kind == .property
             }
         }
         // Classifiers and factory functions must coexist in either registration order.
         if isNominalType(kind) || kind == .typeAlias {
-            return existingNonPackageKinds.allSatisfy { isCallableLike($0) }
+            return existingNonPackage.allSatisfy { isOverloadable($0.kind) }
         }
-        guard isOverloadable(kind) else {
-            return false
-        }
-        return existingNonPackageKinds.allSatisfy { isOverloadable($0) }
+        return false
     }
 
     private func hasContextParameterProperty(_ property: SemanticSymbol) -> Bool {
@@ -1827,10 +1815,8 @@ public final class SymbolTable {
         let owner = inheritedDefaultsByReceiver[receiver]?[implementation]
         if overloadReads != nil {
             let key = InheritedDefaultsReadKey(implementation: implementation, receiver: receiver)
-            if let previous = overloadReads?.inheritedDefaultsOwners[key] {
-                if previous != owner { overloadReads?.changedDuringRead = true }
-            } else {
-                overloadReads?.inheritedDefaultsOwners[key] = .some(owner)
+            if overloadReads?.inheritedDefaultsOwners.recordFirstOverloadRead(owner, for: key) == false {
+                overloadReads?.changedDuringRead = true
             }
         }
         return owner
@@ -1865,10 +1851,8 @@ public final class SymbolTable {
         let value = propertyTypes[symbol]
         if overloadReads != nil {
             recordOverloadSymbolRead(symbol)
-            if let previous = overloadReads?.propertyTypes[symbol] {
-                if previous != value { overloadReads?.changedDuringRead = true }
-            } else {
-                overloadReads?.propertyTypes[symbol] = .some(value)
+            if overloadReads?.propertyTypes.recordFirstOverloadRead(value, for: symbol) == false {
+                overloadReads?.changedDuringRead = true
             }
         }
         return value
@@ -1906,14 +1890,14 @@ public final class SymbolTable {
     }
 
     public func setDirectSupertypes(_ supertypes: [SymbolID], for symbol: SymbolID) {
+        var unseen = Set(supertypes)
         if let previous = directSupertypes[symbol] {
-            for removedSupertype in previous where !supertypes.contains(removedSupertype) {
+            for removedSupertype in previous where !unseen.contains(removedSupertype) {
                 directSubtypesIndex[removedSupertype]?.removeAll { $0 == symbol }
             }
         }
         directSupertypes[symbol] = supertypes
-        var seen: Set<SymbolID> = []
-        for supertype in supertypes where seen.insert(supertype).inserted {
+        for supertype in supertypes where unseen.remove(supertype) != nil {
             if directSubtypesIndex[supertype]?.contains(symbol) != true {
                 directSubtypesIndex[supertype, default: []].append(symbol)
             }
@@ -2324,10 +2308,8 @@ public final class SymbolTable {
         let value = extensionPropertyReceiverTypes[property]
         if overloadReads != nil {
             recordOverloadSymbolRead(property)
-            if let previous = overloadReads?.extensionPropertyReceiverTypes[property] {
-                if previous != value { overloadReads?.changedDuringRead = true }
-            } else {
-                overloadReads?.extensionPropertyReceiverTypes[property] = .some(value)
+            if overloadReads?.extensionPropertyReceiverTypes.recordFirstOverloadRead(value, for: property) == false {
+                overloadReads?.changedDuringRead = true
             }
         }
         return value
@@ -2398,7 +2380,8 @@ public final class SymbolTable {
     public func setTypeParameterUpperBounds(_ bounds: [TypeID], for symbol: SymbolID) {
         var uniqueBounds: [TypeID] = []
         uniqueBounds.reserveCapacity(bounds.count)
-        for bound in bounds where !uniqueBounds.contains(bound) {
+        var seen: Set<TypeID> = []
+        for bound in bounds where seen.insert(bound).inserted {
             uniqueBounds.append(bound)
         }
         lock.lock()
@@ -2493,10 +2476,8 @@ public final class SymbolTable {
         // Imported Java provenance affects effective SAM signatures and overload
         // specificity without changing ordinary symbol binding versions.
         if overloadReads != nil {
-            if let previous = overloadReads?.jvmJavaMethodFacts[symbol] {
-                if previous != present { overloadReads?.changedDuringRead = true }
-            } else {
-                overloadReads?.jvmJavaMethodFacts[symbol] = present
+            if overloadReads?.jvmJavaMethodFacts.recordFirstOverloadRead(present, for: symbol) == false {
+                overloadReads?.changedDuringRead = true
             }
         }
         return present
@@ -2741,10 +2722,8 @@ public final class SymbolTable {
         defer { lock.unlock() }
         let owner = expectActualDefaultArgumentOwners[actual]
         if overloadReads != nil {
-            if let previous = overloadReads?.expectActualDefaultsOwners[actual] {
-                if previous != owner { overloadReads?.changedDuringRead = true }
-            } else {
-                overloadReads?.expectActualDefaultsOwners[actual] = .some(owner)
+            if overloadReads?.expectActualDefaultsOwners.recordFirstOverloadRead(owner, for: actual) == false {
+                overloadReads?.changedDuringRead = true
             }
         }
         return owner
@@ -2825,6 +2804,24 @@ public final class SymbolTable {
         guard let symbol = self.symbol(symbolID) else { return false }
         if symbol.flags.contains(.importedLibrary) { return true }
         return symbol.declSite != nil
+    }
+
+    /// A runtime-spelled call can still name an ordinary Kotlin declaration.
+    /// Do not treat imported, synthetic, suspend, or linked declarations as
+    /// this narrow source-call case.
+    package func isUnlinkedOrdinaryTopLevelSourceFunction(_ symbolID: SymbolID, named name: InternedString) -> Bool {
+        guard let declaration = symbol(symbolID), declaration.kind == .function,
+              declaration.name == name, declaration.declSite != nil,
+              declaration.flags.intersection([.synthetic, .importedLibrary, .localFunction, .suspendFunction, .expectDeclaration, .abstractType]).isEmpty,
+              let signature = functionSignature(for: symbolID), !signature.isSuspend,
+              signature.receiverType == nil, signature.contextReceiverTypes.isEmpty,
+              signature.contextParameterTypes.isEmpty, signature.typeParameterSymbols.isEmpty,
+              externalLinkName(for: symbolID)?.isEmpty ?? true
+        else { return false }
+        if let parent = parentSymbol(for: symbolID) {
+            return symbol(parent)?.kind == .package
+        }
+        return true
     }
 
     /// Returns true for a compiler-registered synthetic stub with no compiled

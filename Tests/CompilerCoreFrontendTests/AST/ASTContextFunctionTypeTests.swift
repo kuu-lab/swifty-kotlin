@@ -5,6 +5,28 @@ import Testing
 
 @Suite
 struct ASTContextFunctionTypeTests {
+    @Test
+    func typedContextParameterScanRetainsBoundariesAndFailureShape() throws {
+        let successes: [([UInt64], [Int], Int)] = [
+            ([1, 2, 0, 3], [], 3),
+            ([1, 2, 0, 4, 0, 3], [3], 5),
+            ([1, 2, 2, 0, 4, 0, 3, 4, 0, 3], [7], 9),
+        ]
+        for (tokens, commas, closeIndex) in successes {
+            let scan = try #require(LeanParser.contextParamsScan(tokens: tokens))
+            let outcome = try #require(scan)
+            #expect(outcome.commas == commas)
+            #expect(outcome.closeIndex == closeIndex)
+        }
+        let failures: [[UInt64]] = [
+            [], [1, 2, 3], [1, 2, 0, 4, 3], [1, 2, 0], [0, 2, 0, 3],
+        ]
+        for tokens in failures {
+            let scan = try #require(LeanParser.contextParamsScan(tokens: tokens))
+            #expect(scan == nil)
+        }
+    }
+
     private func renderedHandlerType(from source: String) throws -> String {
         let (ast, ctx) = try buildASTModule(from: source, includeStdlib: false)
         let typeAliasDecl = try #require(firstTypeAliasDecl(named: "Handler", in: ast, interner: ctx.interner))
@@ -261,6 +283,28 @@ struct ASTContextFunctionTypeTests {
         let receiver = try #require(function.receiverType)
         #expect(renderTypeRef(receiver, in: ast, interner: ctx.interner) == "suspend () -> R")
         #expect(function.valueParams.isEmpty)
+    }
+
+    @Test(arguments: [
+        ("suspend @C () -> Unit", true),
+        ("suspend @C (Int) -> Unit", true),
+        ("suspend @C Int.() -> Unit", true),
+        ("suspend @C Int?.() -> Unit", true),
+        ("suspend @T(\"a\") () -> Unit", true),
+        ("@C suspend @D () -> Unit", true),
+        ("suspend () -> Unit", true),
+        ("suspend Int.() -> Unit", true),
+        ("@C suspend () -> Unit", true),
+        ("context(Int) suspend () -> Unit", true),
+        ("suspend @C Int", false),
+        ("suspend @C() -> Unit", false),
+        ("suspend @C(Int) -> Unit", false),
+    ])
+    func validatesJVMAnnotationsAfterSuspendFunctionTypeModifier(type: String, accepted: Bool) throws {
+        let context = makeContextFromSource("typealias Handler = \(type)", emit: .jvmJar, includeStdlib: false)
+        try LexPhase().run(context)
+        try JVMSourceValidationPhase().run(context)
+        #expect(context.diagnostics.hasError == !accepted, "\(context.diagnostics.diagnostics)")
     }
 
     @Test(arguments: [false, true])

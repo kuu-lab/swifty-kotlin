@@ -61,6 +61,30 @@ import Testing
     }
 
     @Test(arguments: [
+        ("val x = Array<Int>::class", true),
+        ("val x = Array<String>::class.isInstance(arrayOf(\"x\"))", true),
+        ("val x = Array<Array<Int>>::class", true),
+        ("val x = Array<Int?>::class", true),
+        ("val x = Array<Int>::class == Array<String>::class", true),
+        ("val x = Array<Int>::class\nval y = 1", true),
+        ("val x = foo<Int>(1)", true),
+        ("val x = foo<Int> { 1 }", true),
+        ("val x = 1 < 2 && 3 > 2", true),
+        ("val x = a < b > c", true),
+        ("val x = Array<>::class", false),
+        ("val x = Array<Int>::", false),
+        ("val x = 1<Int>::class", false),
+        ("val x = make()<Int>::class", false),
+        ("val x = Array<Int>::class.", false),
+    ])
+    func validatesJVMDirectGenericClassLiteralSuffix(source: String, accepted: Bool) throws {
+        let context = makeContextFromSource(source, emit: .jvmJar, includeStdlib: false)
+        try LexPhase().run(context)
+        try JVMSourceValidationPhase().run(context)
+        #expect(context.diagnostics.hasError == !accepted, "\(context.diagnostics.diagnostics)")
+    }
+
+    @Test(arguments: [
         "fun main() { consume<> { 1 } }",
         "fun main() { consume<Int,> { 1 } }",
         "fun main() { consume<Int> { 1 }",
@@ -137,6 +161,28 @@ import Testing
     }
 }
 
+@Suite struct JVMBacktickedInfixGrammarTests {
+    @Test(arguments: [
+        ("fun f() = 1 combine 2", true),
+        ("fun f() = 1 `combine` 2", true),
+        ("fun f() = 1 `when` 2", true),
+        ("fun f() = 1 `a b` 2", true),
+        ("fun f() = 1 `downTo` 2", true),
+        ("fun f() = 1 `step` 2", true),
+        ("fun f() = 1 + 2 `combine` 3 * 4", true),
+        ("fun f() = (1\n`combine` 2)", true),
+        ("fun f() = 1`combine` 2", false),
+        ("fun f() = 1 `combine`", false),
+        ("fun f() = 1 `combine` +", false),
+    ])
+    func validatesEscapedInfixNames(source: String, accepted: Bool) throws {
+        let context = makeContextFromSource(source, emit: .jvmJar, includeStdlib: false)
+        try LexPhase().run(context)
+        try JVMSourceValidationPhase().run(context)
+        #expect(context.diagnostics.hasError == !accepted, "\(context.diagnostics.diagnostics)")
+    }
+}
+
 @Suite struct JVMNewlineContinuationGrammarTests {
     @Test(arguments: [
         ("&&", "true"),
@@ -178,6 +224,28 @@ import Testing
         #expect(!validates(source), "expected JVM source validation to reject: \(source) (\(sourceLocation.fileID):\(sourceLocation.line))")
     }
 
+    @Test(arguments: [
+        ("fun f() = { a, b -> 0 }", true),
+        ("fun f() = { a, b, -> 0 }", true),
+        ("fun f() = { a, -> 0 }", true),
+        ("fun f() = { a: Int, b: String, -> 0 }", true),
+        ("fun f() = { a, (x, y), -> 0 }", true),
+        ("fun f(x: Any) = when (x) { else -> { a, -> 0 } }", true),
+        ("fun f() = { -> 0 }", true),
+        ("fun f() = { , -> 0 }", false),
+        ("fun f() = { , a -> 0 }", false),
+        ("fun f() = { a,, -> 0 }", false),
+        ("fun f() = { a,, b -> 0 }", false),
+        ("fun f() = { a: , -> 0 }", false),
+        ("fun f() = { a, b, }", false),
+    ])
+    func validatesTrailingCommaInLambdaParameterList(source: String, accepted: Bool) throws {
+        let context = makeContextFromSource(source, emit: .jvmJar, includeStdlib: false)
+        try LexPhase().run(context)
+        try JVMSourceValidationPhase().run(context)
+        #expect(context.diagnostics.hasError == !accepted, "\(context.diagnostics.diagnostics)")
+    }
+
     // kotlinc parses a control-flow body whose braces open with a lambda
     // signature (`{ p -> ... }`) as a lambda literal, not a block.
     @Test(arguments: [
@@ -194,6 +262,28 @@ import Testing
         accepts(source)
     }
 
+    @Test(arguments: [
+        ("fun f() = { (a, b) -> 0 }", true),
+        ("fun f() = { (a, b,) -> 0 }", true),
+        ("fun f() = { (a,) -> 0 }", true),
+        ("fun f() = { (_, b,) -> 0 }", true),
+        ("fun f() = { (a, b,): Pair<Int, Int> -> 0 }", true),
+        ("fun f() = { (a, b,), c -> 0 }", true),
+        ("fun f(x: Any) = when (x) { else -> { (a, b,) -> 0 } }", true),
+        ("fun f() = { () -> 0 }", false),
+        ("fun f() = { (,) -> 0 }", false),
+        ("fun f() = { (, a) -> 0 }", false),
+        ("fun f() = { (a,, b) -> 0 }", false),
+        ("fun f() = { (a,,) -> 0 }", false),
+        ("fun f() = { (a, b) }", false),
+    ])
+    func validatesTrailingCommaInLambdaDestructuringGroup(source: String, accepted: Bool) throws {
+        let context = makeContextFromSource(source, emit: .jvmJar, includeStdlib: false)
+        try LexPhase().run(context)
+        try JVMSourceValidationPhase().run(context)
+        #expect(context.diagnostics.hasError == !accepted, "\(context.diagnostics.diagnostics)")
+    }
+
     // Brace bodies without a lambda signature stay blocks.
     @Test(arguments: [
         "fun f(x: Any) = when (x) { 1 -> { foo() } else -> { val y = 1 } }",
@@ -202,6 +292,27 @@ import Testing
     ])
     func stillAcceptsBlockBodies(source: String) {
         accepts(source)
+    }
+
+    @Test(arguments: [
+        ("fun f(iterator: Iterator<Int>) { for (x in iterator); println(iterator.index) }", true),
+        ("fun f() { var i = 0; while (i++ < 5); println(i) }", true),
+        ("fun f() { for (x in xs); while (true); done() }", true),
+        ("fun f() { while (true) for (x in xs); done() }", true),
+        ("fun f() { for (x in xs) while (true); done() }", true),
+        ("fun f() { do { while (false); } while (false); }", true),
+        ("fun f() { while (ok) work(); for (x in xs) { work() } }", true),
+        ("fun f() { while (); }", false),
+        ("fun f() { while (true; }", false),
+        ("fun f() { for (x in ); }", false),
+        ("fun f() { for (x xs); }", false),
+        ("fun f() { for (x: in xs); }", false),
+    ])
+    func validatesExplicitSemicolonLoopBodies(source: String, accepted: Bool) throws {
+        let context = makeContextFromSource(source, emit: .jvmJar, includeStdlib: false)
+        try LexPhase().run(context)
+        try JVMSourceValidationPhase().run(context)
+        #expect(context.diagnostics.hasError == !accepted, "\(context.diagnostics.diagnostics)")
     }
 
     @Test(arguments: [
@@ -214,6 +325,31 @@ import Testing
     ])
     func rejectsInvalidLambdaBodies(source: String) {
         rejects(source)
+    }
+
+    @Test(arguments: [
+        "fun f() = if (true) { x: @Ann(\"x\" + \"y\") String -> x } else { -> null }",
+        "fun f() = if (true) { (a, b): Pair<Int, Int> -> a } else { (x, y) -> y }",
+        "fun f() { while (true) { ; work(); ; break; } }",
+        "fun f() { class Local {}; tailrec fun local(n: Int): Int = n; local(0) }",
+        "class C : I by delegate(factory { x -> x }, named = value,) { fun f() {} }",
+    ])
+    func preservesSignatureRollbackModifiersAndNestedArguments(source: String) {
+        accepts(source)
+    }
+
+    @Test(arguments: [
+        ("fun f() = if (true) { a, b } else { 0 }", ","),
+        ("fun f() = if (true) { a: -> a } else { 0 }", ":"),
+        ("fun f() { call(named = ) }", ") }"),
+    ])
+    func preservesFailureToken(source: String, marker: String) throws {
+        let context = makeContextFromSource(source, emit: .jvmJar, includeStdlib: false)
+        try LexPhase().run(context)
+        try JVMSourceValidationPhase().run(context)
+        let diagnostic = try #require(context.diagnostics.diagnostics.first { $0.code == "KSWIFTK-JVM-0001" })
+        let position = try #require(source.range(of: marker))
+        #expect(diagnostic.primaryRange?.start.offset == source.utf8.distance(from: source.utf8.startIndex, to: position.lowerBound))
     }
 }
 
@@ -254,6 +390,27 @@ import Testing
     ])
     func acceptsTypedAndUntypedLoopVariables(source: String) {
         accepts(source)
+    }
+
+    @Test(arguments: [
+        ("fun f() { for (i in 1..3) {} }", true),
+        ("fun f() { for (@Suppress(\"p\") i in 1..3) { i } }", true),
+        ("fun f() { for (@A i: Int in 1..3) {} }", true),
+        ("fun f() { for (@A @B(\"text\") i in xs) {} }", true),
+        ("fun f() { for (@pkg.A(1) `when` in xs) {} }", true),
+        ("fun f() { for ((a, b) in xs) {} }", true),
+        ("fun f() { for (@(1) i in xs) {} }", false),
+        ("fun f() { for (@field:A i in xs) {} }", false),
+        ("fun f() { for (@A in xs) {} }", false),
+        ("fun f() { for (@A i: in xs) {} }", false),
+        ("fun f() { for (@A i, j in xs) {} }", false),
+        ("fun f() { for (@A(1 i in xs) {} }", false),
+    ])
+    func validatesAnnotationsOnSimpleLoopVariables(source: String, accepted: Bool) throws {
+        let ctx = makeContextFromSource(source, emit: .jvmJar, includeStdlib: false)
+        try LexPhase().run(ctx)
+        try JVMSourceValidationPhase().run(ctx)
+        #expect(ctx.diagnostics.hasError == !accepted, "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test(arguments: [

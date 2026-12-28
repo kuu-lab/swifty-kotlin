@@ -136,14 +136,11 @@ enum LeanConstraintSolutionSelection {
                 emit: emitCallback
             )
         }
+        // append validates row order and bounds before storing a step, and
+        // rejects all subsequent steps after the first terminal failure.
         guard didComplete, context.isValid,
-              context.steps.enumerated().allSatisfy({ $0.offset == $0.element.row })
+              context.didFail || context.steps.count == variables.count
         else { return nil }
-        if let last = context.steps.last, last.isFailure {
-            guard context.steps.count == last.row + 1 else { return nil }
-        } else {
-            guard context.steps.count == variables.count else { return nil }
-        }
         return context.steps
     }
 

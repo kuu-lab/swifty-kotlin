@@ -3,6 +3,55 @@ import Testing
 @testable import CompilerTestSupport
 import Foundation
 
+struct InlinePendingCallMetadataTests {
+    @Test
+    func callMetadataKeepsInstructionOrderAndRelocatesOnlyMarkedAliases() {
+        let interner = StringInterner()
+        let callee = interner.intern("fixture")
+        let first = SymbolID(rawValue: 1)
+        let last = SymbolID(rawValue: 2)
+        let call = KIRInstruction.call(callee: callee, arguments: [], result: nil, canThrow: false)
+        let external = KIRInstruction.jump(KIRExternalLoopJump.marker(for: 7))
+        let expansion = InlineExpansion(
+            instructions: [call, external, call, .nop, call],
+            returnedExpr: nil, hasNonLocalReturn: true, hasNormalReturn: false,
+            pendingCalls: [
+                4: InlinePendingCall(ancestry: [last], externalLoopAliases: [
+                    InlineLoopLabelAliases(labels: [7: 9], needsRelocation: false)
+                ]),
+                0: InlinePendingCall(ancestry: [first, last], externalLoopAliases: [
+                    InlineLoopLabelAliases(labels: [7: 8, 6: 12], needsRelocation: true),
+                    InlineLoopLabelAliases(labels: [7: 10], needsRelocation: false)
+                ]),
+            ]
+        )
+
+        let originalCalls = expansion.callsInOrder
+        #expect(originalCalls.map(\.ancestry) == [[first, last], [], [last]])
+        #expect(originalCalls.map { $0.externalLoopAliases.count } == [2, 0, 1])
+
+        let remappedTargets = expansion.remappingExternalLoopTargets(using: [
+            InlineLoopLabelAliases(labels: [7: 18], needsRelocation: false),
+            InlineLoopLabelAliases(labels: [7: 19], needsRelocation: false),
+        ])
+        #expect(remappedTargets.instructions == [call, .jump(KIRExternalLoopJump.marker(for: 18)), call, .nop, call])
+        #expect(remappedTargets.callsInOrder.map(\.ancestry) == originalCalls.map(\.ancestry))
+        #expect(remappedTargets.callsInOrder[0].externalLoopAliases[0].needsRelocation)
+
+        let relocated = remappedTargets.remappingCallExternalLoopAliases(using: [8: 80, 9: 90, 10: 100])
+        #expect(relocated.instructions == remappedTargets.instructions)
+        #expect(relocated.hasNonLocalReturn && !relocated.hasNormalReturn)
+        let calls = relocated.callsInOrder
+        #expect(calls.map(\.ancestry) == [[first, last], [], [last]])
+        #expect(calls[0].externalLoopAliases.map(\.labels) == [[7: 80, 6: 12], [7: 10]])
+        #expect(calls[0].externalLoopAliases.allSatisfy { !$0.needsRelocation })
+        #expect(calls[1].externalLoopAliases.isEmpty)
+        #expect(calls[2].externalLoopAliases.first?.labels == [7: 9])
+        #expect(expansion.callsInOrder[0].externalLoopAliases[0].labels == [7: 8, 6: 12])
+        #expect(expansion.callsInOrder[0].externalLoopAliases[0].needsRelocation)
+    }
+}
+
 struct InlineParameterRebindingTests {
     enum CopyBack: CaseIterable, Sendable {
         case originalArgument
@@ -177,7 +226,6 @@ struct InlineCalleeInstructionFactsTests {
 
 #if canImport(Testing)
 struct InlineCopyTargetTypeTests {
-
     @Test(arguments: [false, true])
     func sourceAndSerializedInlineCopiesRecoverTheReturnType(isSerialized: Bool) throws {
         let interner = StringInterner()
@@ -205,10 +253,10 @@ struct InlineCopyTargetTypeTests {
             body: [
                 .constValue(result: sourceExpr, value: .symbolRef(parameter)),
                 .copy(from: sourceExpr, to: targetExpr),
+                .call(callee: interner.intern("sink"), arguments: [targetExpr, sourceExpr], result: nil, canThrow: false),
                 .returnValue(targetExpr),
             ],
-            isSuspend: false,
-            isInline: true
+            isSuspend: false, isInline: true
         )
         let module = KIRModule(files: [], arena: arena)
         let sema = makeSemaModule(symbols: symbols, types: types, diagnostics: diagnostics).ctx
@@ -243,6 +291,7 @@ struct InlineCopyTargetTypeTests {
         #expect(from == argument)
         #expect(arena.exprType(to) == types.intType)
         #expect(expansion.returnedExpr == to)
+        #expect(expansion.instructions.contains(.call(callee: interner.intern("sink"), arguments: [to, from], result: nil, canThrow: false)))
         if isSerialized {
             #expect(arena.exprType(targetExpr) == nil)
             #expect(arena.expressions.count == initialExpressionCount + 1)

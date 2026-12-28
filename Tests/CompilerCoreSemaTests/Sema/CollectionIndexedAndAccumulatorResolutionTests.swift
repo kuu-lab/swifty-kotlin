@@ -86,7 +86,48 @@ struct CollectionIndexedHOFResolutionTests {
                 xs.zipWithNext<Int,String>(f)
             fun lazy(xs: Sequence<Int>, f: (Int,Int)->String): Sequence<String> =
                 xs.zipWithNext<Int,String>(f)
-            """, includeStdlib: true)
+            fun combine(a: Int, b: Int): String = (a + b).toString()
+            fun eagerLambda(xs: List<Int>): List<String> =
+                xs.zipWithNext<Int,String> { a, b -> combine(a, b) }
+            fun lazyLambda(xs: Sequence<Int>): Sequence<String> =
+                xs.zipWithNext<Int,String> { a, b -> combine(a, b) }
+            fun eagerReference(xs: List<Int>): List<String> =
+                xs.zipWithNext<Int,String>(::combine)
+            fun lazyReference(xs: Sequence<Int>): Sequence<String> =
+                xs.zipWithNext<Int,String>(::combine)
+            fun collectionValue(xs: Collection<Int>, f: (Int,Int)->String): List<String> =
+                xs.zipWithNext<Int,String>(f)
+            fun setValue(xs: Set<Int>, f: (Int,Int)->String): List<String> =
+                xs.zipWithNext<Int,String>(f)
+            fun collectionLambda(xs: Collection<Int>): List<String> =
+                xs.zipWithNext<Int,String> { a, b -> combine(a, b) }
+            fun setLambda(xs: Set<Int>): List<String> =
+                xs.zipWithNext<Int,String> { a, b -> combine(a, b) }
+            fun collectionReference(xs: Collection<Int>): List<String> =
+                xs.zipWithNext<Int,String>(::combine)
+            fun setReference(xs: Set<Int>): List<String> =
+                xs.zipWithNext<Int,String>(::combine)
+            fun mutableListValue(xs: MutableList<Int>, f: (Int,Int)->String): List<String> = xs.zipWithNext<Int,String>(f)
+            fun mutableListLambda(xs: MutableList<Int>): List<String> = xs.zipWithNext<Int,String> { a, b -> combine(a, b) }
+            fun mutableListReference(xs: MutableList<Int>): List<String> = xs.zipWithNext<Int,String>(::combine)
+            fun badMutableList(badValues: MutableList<Int>, f: (Int,Int)->String) = badValues.zipWithNext<Int,String,Int>(f)
+            fun mutableSetValue(xs: MutableSet<Int>, f: (Int,Int)->String): List<String> = xs.zipWithNext<Int,String>(f)
+            fun mutableSetLambda(xs: MutableSet<Int>): List<String> = xs.zipWithNext<Int,String> { a, b -> combine(a, b) }
+            fun mutableSetReference(xs: MutableSet<Int>): List<String> = xs.zipWithNext<Int,String>(::combine)
+            fun badMutableSet(badValues: MutableSet<Int>, f: (Int,Int)->String) = badValues.zipWithNext<Int,String,Int>(f)
+            fun mutableCollectionValue(xs: MutableCollection<Int>, f: (Int,Int)->String): List<String> = xs.zipWithNext<Int,String>(f)
+            fun mutableCollectionLambda(xs: MutableCollection<Int>): List<String> = xs.zipWithNext<Int,String> { a, b -> combine(a, b) }
+            fun mutableCollectionReference(xs: MutableCollection<Int>): List<String> = xs.zipWithNext<Int,String>(::combine)
+            fun badMutableCollection(badValues: MutableCollection<Int>, f: (Int,Int)->String) = badValues.zipWithNext<Int,String,Int>(f)
+            fun badCollection(badValues: Collection<Int>, f: (Int,Int)->String) =
+                badValues.zipWithNext<Int,String,Int>(f)
+            fun badSet(badValues: Set<Int>, f: (Int,Int)->String) =
+                badValues.zipWithNext<Int,String,Int>(f)
+            fun badEager(badValues: List<Int>, f: (Int,Int)->String) =
+                badValues.zipWithNext<Int,String,Int>(f)
+            fun badLazy(badValues: Sequence<Int>, f: (Int,Int)->String) =
+                badValues.zipWithNext<Int,String,Int>(f)
+            """, expecting: [.error(atLeast: true)], includeStdlib: true)
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
         let calls = allExprIDs(in: ast, path: ctx.inputPath(), ctx: ctx) { _, expression in
@@ -94,15 +135,40 @@ struct CollectionIndexedHOFResolutionTests {
             return ctx.interner.resolve(name) == "zipWithNext"
         }
         var names: [String] = []
+        var invalidRanges: [SourceRange] = []
         for call in calls {
+            if case let .memberCall(receiver, _, _, _, range) = ast.arena.expr(call),
+               case let .nameRef(name, _) = ast.arena.expr(receiver),
+               ctx.interner.resolve(name) == "badValues" {
+                invalidRanges.append(range)
+                #expect(ctx.errorDiagnostics.contains { error in
+                    ["KSWIFTK-SEMA-0002", "KSWIFTK-SEMA-0024", "KSWIFTK-SEMA-0062"].contains(error.code)
+                        && error.primaryRange.map { range.contains($0.start.offset) } == true
+                })
+                continue
+            }
             let binding = try #require(sema.bindings.callBinding(for: call))
             let callee = try #require(sema.symbols.symbol(binding.chosenCallee))
             #expect(sema.symbols.isSourceBackedSymbol(binding.chosenCallee))
+            #expect(!sema.symbols.isSyntheticStubSymbol(binding.chosenCallee))
             #expect(binding.substitutedTypeArguments == [sema.types.intType, sema.types.stringType])
             #expect(binding.parameterMapping == [0: 0])
             names.append(callee.fqName.map(ctx.interner.resolve).joined(separator: "."))
         }
-        #expect(names.sorted() == ["kotlin.collections.zipWithNext", "kotlin.sequences.zipWithNext"])
+        #expect(invalidRanges.count == 7)
+        #expect(ctx.errorDiagnostics.allSatisfy { error in
+            guard let range = error.primaryRange else { return false }
+            return invalidRanges.contains { $0.contains(range.start.offset) }
+        })
+        #expect(names.sorted() == [
+            "kotlin.collections.zipWithNext", "kotlin.collections.zipWithNext", "kotlin.collections.zipWithNext",
+            "kotlin.collections.zipWithNext", "kotlin.collections.zipWithNext", "kotlin.collections.zipWithNext",
+            "kotlin.collections.zipWithNext", "kotlin.collections.zipWithNext", "kotlin.collections.zipWithNext",
+            "kotlin.collections.zipWithNext", "kotlin.collections.zipWithNext", "kotlin.collections.zipWithNext",
+            "kotlin.collections.zipWithNext", "kotlin.collections.zipWithNext", "kotlin.collections.zipWithNext",
+            "kotlin.collections.zipWithNext", "kotlin.collections.zipWithNext", "kotlin.collections.zipWithNext",
+            "kotlin.sequences.zipWithNext", "kotlin.sequences.zipWithNext", "kotlin.sequences.zipWithNext",
+        ])
     }
 
     @Test(arguments: [

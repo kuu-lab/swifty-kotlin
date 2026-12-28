@@ -405,16 +405,7 @@ extension CallTypeChecker {
                 // than a call; the caller re-checks accessibility on that bound
                 // symbol, so surface the invisible declaration instead of
                 // emitting a duplicate diagnostic here.
-                guard bindCall, bindExpression else {
-                    if !bindExpression {
-                        driver.helpers.emitVisibilityError(
-                            for: invisibleSymbol,
-                            name: ctx.interner.resolve(calleeName),
-                            range: range,
-                            diagnostics: ctx.sema.diagnostics
-                        )
-                        return sema.types.errorType
-                    }
+                if !bindCall, bindExpression {
                     sema.bindings.bindIdentifier(id, symbol: firstInvisible)
                     return sema.symbols.propertyType(for: firstInvisible)
                         ?? sema.types.errorType
@@ -425,7 +416,7 @@ extension CallTypeChecker {
                     range: range,
                     diagnostics: ctx.sema.diagnostics
                 )
-                return driver.helpers.bindAndReturnErrorType(id, sema: sema)
+                return bindExpression ? driver.helpers.bindAndReturnErrorType(id, sema: sema) : sema.types.errorType
             }
             return nil
         }
@@ -458,26 +449,8 @@ extension CallTypeChecker {
             ctx.builderInference?.constraints.append(contentsOf: constraints)
         }
         let resolvedReceiverType = resolvedBuilderInferenceType(receiverType, ctx: ctx)
-        var resolved = ctx.resolver.resolveCall(
-            candidates: getterCandidates,
-            call: CallExpr(
-                range: range,
-                calleeName: calleeName,
-                args: [],
-                dispatchReceiverTypes: ctx.implicitReceiverMemberLookupEntries().map(\.type)
-            ),
-            expectedType: expectedType,
-            implicitReceiverType: resolvedReceiverType,
-            ctx: ctx.sema
-        )
-        // A property can be used where a contravariant generic type is
-        // expected (for example Comparator<String> passed to sortedWith's
-        // Comparator<in String> parameter).  The callable resolver's
-        // expected-return-type check is stricter than Kotlin's variance rule;
-        // retry without that contextual constraint after receiver filtering so
-        // the unique source-backed getter still resolves.
-        if resolved.chosenCallee == nil, expectedType != nil {
-            resolved = ctx.resolver.resolveCall(
+        func resolveGetter(expecting expected: TypeID?) -> ResolvedCall {
+            ctx.resolver.resolveCall(
                 candidates: getterCandidates,
                 call: CallExpr(
                     range: range,
@@ -485,15 +458,22 @@ extension CallTypeChecker {
                     args: [],
                     dispatchReceiverTypes: ctx.implicitReceiverMemberLookupEntries().map(\.type)
                 ),
-                expectedType: nil,
+                expectedType: expected,
                 implicitReceiverType: resolvedReceiverType,
                 ctx: ctx.sema
             )
         }
-        if resolved.diagnostic != nil {
-            return nil
+        var resolved = resolveGetter(expecting: expectedType)
+        // A property can be used where a contravariant generic type is
+        // expected (for example Comparator<String> passed to sortedWith's
+        // Comparator<in String> parameter).  The callable resolver's
+        // expected-return-type check is stricter than Kotlin's variance rule;
+        // retry without that contextual constraint after receiver filtering so
+        // the unique source-backed getter still resolves.
+        if resolved.chosenCallee == nil, expectedType != nil {
+            resolved = resolveGetter(expecting: nil)
         }
-        guard let chosen = resolved.chosenCallee else {
+        guard resolved.diagnostic == nil, let chosen = resolved.chosenCallee else {
             return nil
         }
 
@@ -800,20 +780,13 @@ extension CallTypeChecker {
             }
             let errorsBeforeValue = sema.diagnostics.errorCount
             _ = driver.inferExpr(value, ctx: ctx, locals: &locals, expectedType: nil)
-            if let invisibleSymbol = invisibleProperties.first {
-                driver.helpers.emitVisibilityError(
-                    for: invisibleSymbol,
-                    name: ctx.interner.resolve(calleeName),
-                    range: range,
-                    diagnostics: ctx.sema.diagnostics
-                )
-            } else if let privateMember = driver.helpers.inaccessiblePrivateQualifiedMember(
+            if let invisibleSymbol = invisibleProperties.first ?? driver.helpers.inaccessiblePrivateQualifiedMember(
                 named: calleeName,
                 probeReceiverTypes: [sema.types.makeNonNullable(receiverType)],
                 ctx: ctx
             ) {
                 driver.helpers.emitVisibilityError(
-                    for: privateMember,
+                    for: invisibleSymbol,
                     name: ctx.interner.resolve(calleeName),
                     range: range,
                     diagnostics: ctx.sema.diagnostics
@@ -986,20 +959,13 @@ extension CallTypeChecker {
     ) {
         guard let signature = ctx.sema.symbols.functionSignature(for: accessor) else { return }
         let typeVariables = ctx.sema.types.makeTypeVarBySymbol(signature.typeParameterSymbols)
-        func cannotBeReified(_ type: TypeID) -> Bool {
-            switch ctx.sema.types.kind(of: type) {
-            case let .typeParam(parameter):
-                return ctx.sema.symbols.symbol(parameter.symbol)?.flags.contains(.reifiedTypeParameter) != true
-            default:
-                return false
-            }
-        }
         for index in signature.reifiedTypeParameterIndices where index < signature.typeParameterSymbols.count {
             guard let variable = typeVariables[signature.typeParameterSymbols[index]],
-                  let argument = arguments[variable] else { continue }
-            if cannotBeReified(argument) {
-                ctx.sema.diagnostics.error("KSWIFTK-SEMA-0020", "This type cannot be used as a reified property type argument.", range: range)
-            }
+                  let argument = arguments[variable],
+                  case let .typeParam(parameter) = ctx.sema.types.kind(of: argument),
+                  ctx.sema.symbols.symbol(parameter.symbol)?.flags.contains(.reifiedTypeParameter) != true
+            else { continue }
+            ctx.sema.diagnostics.error("KSWIFTK-SEMA-0020", "This type cannot be used as a reified property type argument.", range: range)
         }
     }
 }

@@ -57,6 +57,49 @@ struct KlibIrModuleTests {
     }
 
     @Test
+    func bulkDeclarationsPreserveOrderAndFirstFailure() throws {
+        func words(_ values: [UInt32]) -> [UInt8] {
+            values.flatMap { withUnsafeBytes(of: $0.bigEndian, Array.init) }
+        }
+        func table(_ records: [[UInt8]]) -> [UInt8] {
+            words([UInt32(records.count)] + records.map { UInt32($0.count) }) + records.joined()
+        }
+        func anonymousInit(_ body: UInt8) -> [UInt8] {
+            [0x0A, 0x08, 0x0A, 0x04, 0x08, 0, 0x10, 0, 0x10, body]
+        }
+        let row = words([3, 7, 40, 10, 9, 50, 10, 8, 60, 1])
+            + anonymousInit(1) + anonymousInit(2) + [0x80]
+        let fs = FileManager.default
+        let root = fs.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).klib")
+        let component = root.appendingPathComponent("default")
+        let ir = component.appendingPathComponent("ir")
+        try fs.createDirectory(at: ir, withIntermediateDirectories: true)
+        defer { try? fs.removeItem(at: root) }
+        try Data("unique_name=bulk-declarations\n".utf8).write(to: component.appendingPathComponent("manifest"))
+        let files: [[UInt8]] = [[0x08, 9, 0x08, 7, 0x08, 9], [0x08, 8, 0x08, 99], [0x08, 99, 0x08, 8], []]
+        try Data(table(files)).write(to: ir.appendingPathComponent("files.knf"))
+        try Data(table([row, row, row, []])).write(to: ir.appendingPathComponent("irDeclarations.knd"))
+        for name in ["bodies.knb", "types.knt", "signatures.knt", "strings.knt"] {
+            try Data(table(Array(repeating: table([]), count: files.count))).write(to: ir.appendingPathComponent(name))
+        }
+
+        let module = try KlibIrModule(container: KlibContainer(path: root.path))
+        let declarations = try module.declarations(fileIndex: 0)
+        let bodies = declarations.compactMap { declaration -> Int32? in
+            guard case .anonymousInit(let value) = declaration else { return nil }
+            return value.bodyIndex
+        }
+        #expect(bodies == [2, 1, 2])
+        #expect(throws: KlibFormatError.corruptProto("truncated varint")) {
+            try module.declarations(fileIndex: 1)
+        }
+        #expect(throws: KlibFormatError.corruptChunk("no coordinates for declaration id 99")) {
+            try module.declarations(fileIndex: 2)
+        }
+        #expect(try module.declarations(fileIndex: 3).isEmpty)
+    }
+
+    @Test
     func decodesClassMembers() throws {
         guard let module = try Self.openFixture() else { return }
         let declarations = try module.declarations(fileIndex: 0)
@@ -266,6 +309,33 @@ struct KlibLatestCompatibilityTests {
         #expect(try record("kliblatest.Base.number").modality == .open)
         #expect(try record("kliblatest.count").typeSignature == "F1<I,I>")
         #expect(try record("kliblatest.count").valueParameterIsVararg == [true])
+        #expect(try record("kliblatest.Counter.<init>").kind == .constructor)
+        #expect(try record("kliblatest.Counter.value").typeSignature == "I")
+        #expect(records.contains {
+            $0.kind == .backingField
+                && $0.fqName.dropLast().map(interner.resolve) == ["kliblatest", "Counter"]
+                && $0.typeSignature == "I"
+        })
+
+        let nullableFixture = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .appendingPathComponent("Fixtures/Kotlin2_4_21/TypeOperators/type-operators.klib").path
+        let nullableModule = try #require(phase.loadKlibModule(path: nullableFixture, diagnostics: diagnostics))
+        let nullableRecords = phase.materializeKlibRecords(
+            module: nullableModule, interner: interner, diagnostics: diagnostics
+        ).records
+        let expectedSignatures = [
+            "klibtypeops.erasedIs": "F1<Q<A>,Z>",
+            "klibtypeops.typedIs": "F1<Q<Lkotlin_String;>,Z>",
+            "klibtypeops.cast": "F1<Q<A>,Lkotlin_String;>",
+            "klibtypeops.castNullable": "F1<Q<A>,Q<Lkotlin_String;>>",
+            "klibtypeops.safeCast": "F1<Q<Lkotlin_String;>,Q<Lkotlin_String;>>",
+        ]
+        for (name, expected) in expectedSignatures {
+            let actual = try #require(nullableRecords.first {
+                $0.fqName.map { interner.resolve($0) }.joined(separator: ".") == name
+            })
+            #expect(actual.typeSignature == expected)
+        }
         #expect(diagnostics.diagnostics.isEmpty)
     }
 

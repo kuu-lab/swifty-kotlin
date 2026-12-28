@@ -181,6 +181,15 @@ struct ReturnInExpressionBodyTests {
             package sample16
             fun f() = continue
 
+            """,
+            // 17-18: both bare and valued return constraints keep their mismatch diagnostic.
+            """
+            package sample17
+            fun f(): Int { return }
+            """,
+            """
+            package sample18
+            fun f(): Int { return "wrong" }
             """
         ]
 
@@ -205,6 +214,13 @@ struct ReturnInExpressionBodyTests {
                     !diags.contains(where: { $0.severity == .error }),
                     "case \(index) must compile without errors: \(diags.map { "\($0.code): \($0.message)" })"
                 )
+            }
+            for index in 17 ... 18 {
+                let diags = diagnosticsForPath(paths[index], in: ctx)
+                #expect(diags.contains {
+                    $0.code == "KSWIFTK-SEMA-0469" && $0.severity == .error
+                        && $0.message.contains("Return type mismatch.")
+                })
             }
             // 15-16: break/continue keep their pre-existing loop diagnostics.
             for (index, code) in [(15, "KSWIFTK-SEMA-0018"), (16, "KSWIFTK-SEMA-0019")] {
@@ -353,6 +369,17 @@ struct DefinitelyNullMemberCallDiagnosticTests {
         """, includeStdlib: false)
 
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let name = ctx.interner.intern("writeX")
+        let call = try #require(ast.arena.exprs.enumerated().compactMap { index, expr -> ExprID? in
+            guard case let .memberCall(_, callee, _, _, _) = expr, callee == name else { return nil }
+            return ExprID(rawValue: Int32(index))
+        }.first)
+        let binding = try #require(sema.bindings.callBinding(for: call))
+        let extensionSymbol = try #require(ctx.symbol("writeX"))
+        #expect(binding.chosenCallee == extensionSymbol)
+        #expect(binding.parameterMapping == [0: 0])
     }
 
     @Test func nullableExtensionMissingArgumentKeepsMissingParameterDiagnostic() throws {

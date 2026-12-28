@@ -1,5 +1,7 @@
 // DIFF_JVM
 
+import kotlin.properties.Delegates
+
 private interface Renderer<T> {
     fun render(value: T): String = "[$value]"
 }
@@ -136,6 +138,10 @@ private fun case_migrated_interface_repeated_setter_dispatch() {
     second.value = 8
     println("${first.name}:${first.value}")
     println("${second.name}:${second.value}")
+    first.value = second.value + first.name.length
+    second.value = first.value - second.name.length
+    println(first.value)
+    println(second.value)
 }
 
 interface CompoundAssignmentRing<T> {
@@ -183,6 +189,18 @@ private fun <T : Comparable<T>> maxOfTwo(first: T, second: T): T =
 fun caseInterfaceDefaultDispatch(): String {
     val renderer: Renderer<Int> = IntRenderer()
     return renderer.render(42)
+}
+
+// KUU-3439: reading the nullable Any? payload from a value class returned via
+// a generic lambda must compare the payload with null without reboxing the class.
+@JvmInline
+value class X(val x: Any?)
+
+fun useX(x: X): String = if (x.x == null) "OK" else "fail: $x"
+fun <T> call(fn: () -> T) = fn()
+
+private fun caseNullableValueClassGenericLambdaPayload() {
+    println(useX(call { X(null) }))
 }
 
 fun caseValueClassGenericDispatch(): String {
@@ -346,6 +364,20 @@ private fun caseBoxedUnitIdentity() {
     println(uq === ua)
     println((u as Any) === (Unit as Any))
     println("OK")
+}
+
+fun <T> genericHash(value: T): Int = value.hashCode()
+
+private fun caseUnitHashCodeIdentity() {
+    val unitHash = Unit.hashCode()
+    val erased: Any = Unit
+    val erasedHash = erased.hashCode()
+
+    println(unitHash != 0)
+    println(unitHash == Unit.hashCode())
+    println(unitHash == erasedHash)
+    println(unitHash == genericHash(Unit))
+    println(0.hashCode() == 0)
 }
 
 private fun caseBoxedBooleanAndCharIdentity() {
@@ -1024,7 +1056,38 @@ fun caseBridgeVariants() {
     println(BridgeVariantsbox())
 }
 
+// KUU-1254: synthesized value-class rendering must retain nominal identity.
+@JvmInline value class VC(val v: Int)
+@JvmInline value class VC2(val v: Int) { override fun toString() = "custom$v" }
+@JvmInline value class WS(val s: String)
+@JvmInline value class Meters(val v: Double)
+@JvmInline value class Maybe(val v: Int?)
+class Outer {
+    @JvmInline value class Nested(val n: Int)
+}
+data class Holder(val value: VC)
+private fun caseValueClassSynthesizedToString() {
+    println(VC(5))
+    println(VC(5).toString())
+    println(VC2(5))
+    println(WS("abc"))
+    println(listOf(VC(1), VC(2)))
+    println("template=${VC(6)}")
+    val erased: Any = VC(7)
+    println(erased.toString())
+    println("$erased")
+    println(Meters(1.5))
+    println(Maybe(null))
+    println(Maybe(9))
+    println(Outer.Nested(8))
+    println(Holder(VC(10)))
+    println(VC(5) == VC(5))
+    println(VC(5).hashCode())
+}
+
 fun main() {
+    println("[value_class_synthesized_to_string]")
+    caseValueClassSynthesizedToString()
     println("[generic_property_getter_erasure]")
     caseBridgeGetter()
     println("[generic_nullable_property_erasure]")
@@ -1046,11 +1109,15 @@ fun main() {
     caseNestedForeachPreservesClassReceiver()
     println("[interface_default_dispatch] ${caseInterfaceDefaultDispatch()}")
     caseBoxedUnitIdentity()
+    println("[unit_hashcode_identity]")
+    caseUnitHashCodeIdentity()
     caseBoxedBooleanAndCharIdentity()
     caseBoxedEnumSingletonIdentity()
     caseBoxedEnumCollectionsAndWhen()
     caseEnumBoxingAtErasedExtensionReceivers()
     println("[value_class_generic_dispatch] ${caseValueClassGenericDispatch()}")
+    println("[nullable_value_class_generic_lambda_payload]")
+    caseNullableValueClassGenericLambdaPayload()
     println("[boxed_ulong_value_class_identity]")
     caseBoxedULongValueClassIdentity()
     println("[erased_comparable_dispatch] ${caseErasedComparableDispatch()}")
@@ -1064,6 +1131,8 @@ fun main() {
     caseNestedAbstractGenericStringDispatch()
     println("[anonymous_abstract_collection_inherited_members]")
     caseAnonymousAbstractCollectionInheritedMembers()
+    println("[kuu_2943_delegated_var_restricted_set]")
+    caseKuu2943RestrictedDelegatedSetter()
     println("[anonymous_inherited_property_accessors]")
     caseAnonymousInheritedPropertyAccessors()
     println("[migrated_bounded_value_class_identity_init_once]")
@@ -1092,6 +1161,43 @@ fun main() {
     caseIntersectionSmartCastMemberDispatch()
     println("[enum_entry_vararg_constructor]")
     caseEnumEntryVarargConstructor()
+    println("[kuu2311_generic_base_getter]")
+    case_kuu2311_generic_base_getter()
+}
+
+open class A {
+    public var K: String by Delegates.observable("O") { prop, old, new -> }
+        protected set
+}
+class B : A() {
+    init { K = "K" }
+}
+class C : A() {
+    init { this.K = "thisK" }
+}
+
+open class P {
+    var V: String by Delegates.observable("") { prop, old, new -> }
+        private set
+
+    init { V = "pv" }
+
+    fun bump() { V += "!" }
+}
+
+var T: String by Delegates.observable("") { prop, old, new -> }
+    private set
+
+private fun caseKuu2943RestrictedDelegatedSetter() {
+    val b = B()
+    println(b.K)
+    println(C().K)
+    val p = P()
+    println(p.V)
+    p.bump()
+    println(p.V)
+    T = "tv"
+    println(T)
 }
 
 private interface GenericProbe {
@@ -1252,4 +1358,53 @@ private fun caseNestedForeachPreservesClassReceiver() {
     println(literal.accept(printer))
     println(printer.showWithLocalPrinter(literal))
     println(printer.show(literal))
+}
+
+fun box() = Class().printSome()
+
+public abstract class AbstractClass<T> {
+    public fun printSome() : T = some
+
+    public abstract val some: T
+}
+
+public class Class: AbstractClass<String>() {
+    public override val some: String
+        get() = "OK"
+}
+
+abstract class MinimalBase<T> {
+    abstract val value: T
+    fun read(): T = value
+}
+
+class MinimalDerived : MinimalBase<String>() {
+    override val value: String get() = "OK"
+}
+
+abstract class GenericBase<T> {
+    abstract val value: T
+}
+
+class GenericDerived : GenericBase<String>() {
+    override val value: String get() = "generic"
+}
+
+abstract class StringBase {
+    abstract val value: String
+    fun read(): String = value
+}
+
+class StringDerived : StringBase() {
+    override val value: String get() = "non-generic"
+}
+
+private fun case_kuu2311_generic_base_getter() {
+    print(box())
+    print("|")
+    print(MinimalDerived().read())
+    print("|")
+    print(GenericDerived().value)
+    print("|")
+    print(StringDerived().read())
 }

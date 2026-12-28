@@ -91,6 +91,9 @@ extension NativeEmitter {
         serial: Bool = false,
         reportPlan: Bool = false
     ) throws -> [String] {
+        guard CompilerOptions.isValidModuleName(moduleName) else {
+            throw LLVMBackendError.nativeEmissionFailed(CompilerOptions.invalidModuleNameMessage)
+        }
         let runtimeCallbackRawABISymbols = Self.collectRuntimeCallbackRawABISymbols(
             module: module,
             interner: interner,
@@ -117,7 +120,10 @@ extension NativeEmitter {
                 ))
             }
             let relPath = "objects/\(moduleName)_0.o"
-            try emitObject(outputPath: outputObjectsDir + "/\(moduleName)_0.o", bitcodeOutputPath: nil)
+            let objectPath = try NativeArtifactOutputPath.checked(
+                moduleName: moduleName, relativePath: "\(moduleName)_0.o", under: outputObjectsDir
+            )
+            try emitObject(outputPath: objectPath, bitcodeOutputPath: nil)
             return [relPath]
         }
 
@@ -153,9 +159,15 @@ extension NativeEmitter {
         }
 
         let primaryRelPath = "objects/\(moduleName)_0.o"
-        let primaryOutPath = outputObjectsDir + "/\(moduleName)_0.o"
+        let primaryOutPath = try NativeArtifactOutputPath.checked(
+            moduleName: moduleName, relativePath: "\(moduleName)_0.o", under: outputObjectsDir
+        )
         let partitionRelPaths = (0 ..< partitionCount).map { "objects/\(moduleName)_\($0 + 1).o" }
-        let partitionOutPaths = (0 ..< partitionCount).map { "\(outputObjectsDir)/\(moduleName)_\($0 + 1).o" }
+        let partitionOutPaths = try (0 ..< partitionCount).map {
+            try NativeArtifactOutputPath.checked(
+                moduleName: moduleName, relativePath: "\(moduleName)_\($0 + 1).o", under: outputObjectsDir
+            )
+        }
 
         let catalog = PhaseTimer.measureSubPhase("IR/partition declaration catalog", timer: phaseTimer) {
             FunctionDeclarationCatalog(rows: arenaOrderedNames, interner: interner)
@@ -403,7 +415,8 @@ extension NativeEmitter {
                         typeSystem: typeSystem,
                         hasStringLowering: typeLowering != nil
                     )
-                try emitFunctionBody(
+                try FunctionEmissionContext(
+                    emitter: self,
                     function: function,
                     llvmFunction: llvmFunction,
                     llvmModule: llvmModule,
@@ -420,7 +433,7 @@ extension NativeEmitter {
                     returnsRawStringRuntimeCallback: returnsRawStringRuntimeCallback,
                     nameCounter: nameCounter,
                     diContext: nil
-                )
+                ).emitBody()
                 try internalFunctions.rethrowFirstError()
             }
             return (context: context, module: llvmModule)

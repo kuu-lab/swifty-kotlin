@@ -200,6 +200,105 @@ mkdir "$tmp/extracted"
 tar -I zstd -xf "$tmp/recovered/kswiftc-release.tar.zst" -C "$tmp/extracted"
 "${cli[@]}" verify --directory "$tmp/recovered" --revision "$rev" --run-id 123 --run-attempt 2 \
     --payload "$tmp/extracted"
+# The packaged Stdlib root must not be an external directory alias even
+# when all external bytes match the recorded fixture identity.
+stdlib="$tmp/extracted/KSwiftK_CompilerCore.resources/Stdlib"
+mv "$stdlib" "$tmp/external-stdlib"
+ln -s "$tmp/external-stdlib" "$stdlib"
+mkdir "$tmp/symlink-download" "$tmp/symlink-extraction"
+symlink_archive="$tmp/symlink-download/kswiftc-release.tar.zst"
+tar -I zstd -cf "$symlink_archive" -C "$tmp/extracted" .
+tar -I zstd -tf "$symlink_archive" > "$tmp/symlink-entries"
+grep -Fx './KSwiftK_CompilerCore.resources/Stdlib' "$tmp/symlink-entries"
+if grep -F 'KSwiftK_CompilerCore.resources/Stdlib/source.kt' "$tmp/symlink-entries"; then
+    echo "symlink fixture unexpectedly packaged external source bytes" >&2
+    exit 1
+fi
+tar -I zstd -xf "$symlink_archive" -C "$tmp/symlink-extraction"
+test -L "$tmp/symlink-extraction/KSwiftK_CompilerCore.resources/Stdlib"
+reject "${cli[@]}" create "${common[@]}" --directory "$tmp/symlink-download" \
+    --payload "$tmp/symlink-extraction" "${environment[@]}"
+grep -F 'packaged Stdlib directory must not be a symlink' "$tmp/out"
+test ! -e "$symlink_archive.identity.json" && test ! -e "$symlink_archive.sha256"
+# Even an otherwise valid receipt and unchanged archive may not be
+# verified through a symlinked extracted Stdlib root.
+reject "${verify[@]}" --payload "$tmp/extracted"
+grep -F 'packaged Stdlib directory must not be a symlink' "$tmp/out"
+rm "$stdlib"
+mv "$tmp/external-stdlib" "$stdlib"
+"${verify[@]}" --payload "$tmp/extracted"
+"${verify[@]}"
+echo 'PASS packaged Stdlib root must be a directory, not external alias'
+# The selected LeanParserResources parent must also be packaged, not an
+# external alias to a matching regular library.
+lean_resources="$tmp/extracted/KSwiftK_CompilerCore.resources/LeanParserResources"
+mv "$lean_resources" "$tmp/external-lean-resources"
+ln -s "$tmp/external-lean-resources" "$lean_resources"
+mkdir "$tmp/lean-symlink-download" "$tmp/lean-symlink-extraction"
+lean_symlink_archive="$tmp/lean-symlink-download/kswiftc-release.tar.zst"
+tar -I zstd -cf "$lean_symlink_archive" -C "$tmp/extracted" .
+tar -I zstd -tf "$lean_symlink_archive" > "$tmp/lean-symlink-entries"
+grep -Fx './KSwiftK_CompilerCore.resources/LeanParserResources' "$tmp/lean-symlink-entries"
+if grep -F 'KSwiftK_CompilerCore.resources/LeanParserResources/liblean_parser.so' "$tmp/lean-symlink-entries"; then
+    echo "Lean resource alias fixture unexpectedly packaged external library bytes" >&2
+    exit 1
+fi
+tar -I zstd -xf "$lean_symlink_archive" -C "$tmp/lean-symlink-extraction"
+test -L "$tmp/lean-symlink-extraction/KSwiftK_CompilerCore.resources/LeanParserResources"
+reject "${cli[@]}" create "${common[@]}" --directory "$tmp/lean-symlink-download" \
+    --payload "$tmp/lean-symlink-extraction" "${environment[@]}"
+grep -F 'packaged LeanParserResources directory must not be a symlink' "$tmp/out"
+test ! -e "$lean_symlink_archive.identity.json" && test ! -e "$lean_symlink_archive.sha256"
+reject "${verify[@]}" --payload "$tmp/extracted"
+grep -F 'packaged LeanParserResources directory must not be a symlink' "$tmp/out"
+test "$(cat "$tmp/external-lean-resources/liblean_parser.so")" = lean
+# The same original archive remains valid without extracted-payload verification.
+"${verify[@]}"
+rm "$lean_resources"
+mv "$tmp/external-lean-resources" "$lean_resources"
+"${verify[@]}" --payload "$tmp/extracted"
+echo 'PASS packaged LeanParserResources parent must be a directory, not external alias'
+# The selected Wasm stdlib parent is packaged too; checking only its
+# KSwiftKStdlib.kklib leaf would allow an external tree via this parent.
+wasm_parent="$tmp/extracted/wasm-stdlib"
+mv "$wasm_parent" "$tmp/external-wasm"
+ln -s "$tmp/external-wasm" "$wasm_parent"
+mkdir "$tmp/wasm-symlink-download" "$tmp/wasm-symlink-extraction"
+wasm_symlink_archive="$tmp/wasm-symlink-download/kswiftc-release.tar.zst"
+tar -I zstd -cf "$wasm_symlink_archive" -C "$tmp/extracted" .
+tar -I zstd -tf "$wasm_symlink_archive" > "$tmp/wasm-symlink-entries"
+grep -Fx './wasm-stdlib' "$tmp/wasm-symlink-entries"
+if grep -F 'wasm-stdlib/KSwiftKStdlib.kklib/' "$tmp/wasm-symlink-entries"; then
+    echo "Wasm stdlib alias fixture unexpectedly packaged external artifact bytes" >&2
+    exit 1
+fi
+tar -I zstd -xf "$wasm_symlink_archive" -C "$tmp/wasm-symlink-extraction"
+test -L "$tmp/wasm-symlink-extraction/wasm-stdlib"
+reject "${cli[@]}" create "${common[@]}" --directory "$tmp/wasm-symlink-download" \
+    --payload "$tmp/wasm-symlink-extraction" "${environment[@]}"
+grep -F 'packaged wasm-stdlib directory must not be a symlink' "$tmp/out"
+test ! -e "$wasm_symlink_archive.identity.json" && test ! -e "$wasm_symlink_archive.sha256"
+reject "${verify[@]}" --payload "$tmp/extracted"
+grep -F 'packaged wasm-stdlib directory must not be a symlink' "$tmp/out"
+test "$(cat "$tmp/external-wasm/KSwiftKStdlib.kklib/object.o")" = wasm-payload
+# Archive-only verification of the unchanged original remains independent.
+"${verify[@]}"
+rm "$wasm_parent"
+mv "$tmp/external-wasm" "$wasm_parent"
+"${verify[@]}" --payload "$tmp/extracted"
+# Preserve the original leaf-directory and missing-path diagnostics when
+# the parent is not a symlink.
+wasm_leaf="$wasm_parent/KSwiftKStdlib.kklib"
+mv "$wasm_leaf" "$tmp/wasm-leaf"
+ln -s "$tmp/wasm-leaf" "$wasm_leaf"
+reject "${verify[@]}" --payload "$tmp/extracted"
+grep -F "invalid stdlib artifact directory: $wasm_leaf" "$tmp/out"
+rm "$wasm_leaf"
+reject "${verify[@]}" --payload "$tmp/extracted"
+grep -F "invalid stdlib artifact directory: $wasm_leaf" "$tmp/out"
+mv "$tmp/wasm-leaf" "$wasm_leaf"
+"${verify[@]}" --payload "$tmp/extracted"
+echo 'PASS packaged wasm-stdlib parent must be a directory, not external alias'
 reject "${verify[@]}" --revision 1123456789abcdef0123456789abcdef01234567
 reject "${verify[@]}" --run-id 124
 reject "${verify[@]}" --run-attempt 3

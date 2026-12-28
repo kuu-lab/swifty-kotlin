@@ -62,6 +62,47 @@ struct TypeSubstitutionNoOpTests {
     }
 
     @Test
+    func resolverTypeParameterSearchIncludesCapturedShapesWithoutChangingOrdinarySearch() {
+        let types = TypeSystem()
+        let parameter = SymbolID(rawValue: 5)
+        let nominal = SymbolID(rawValue: 6)
+        let free = types.make(.typeParam(TypeParamType(symbol: parameter)))
+        let captured = types.make(.typeParam(TypeParamType(
+            symbol: parameter, capture: CapturedTypeBounds(
+                identity: 7, lower: types.nothingType, upper: types.nullableAnyType
+            )
+        )))
+        func shapes(_ leaf: TypeID) -> [TypeID] {
+            [
+                leaf,
+                types.make(.classType(ClassType(classSymbol: nominal, args: [.invariant(leaf)]))),
+                types.make(.classType(ClassType(classSymbol: nominal, args: [.out(leaf)]))),
+                types.make(.classType(ClassType(classSymbol: nominal, args: [.star], enclosingTypeArgs: [.in(leaf)]))),
+                types.makeKClassType(argument: leaf),
+                types.make(.intersection([types.intType, leaf])),
+                types.make(.functionType(FunctionType(contextReceivers: [leaf], params: [], returnType: types.intType))),
+                types.make(.functionType(FunctionType(receiver: leaf, params: [], returnType: types.intType))),
+                types.make(.functionType(FunctionType(params: [leaf], returnType: types.intType))),
+                types.make(.functionType(FunctionType(params: [], returnType: leaf))),
+            ]
+        }
+        for type in shapes(free) {
+            #expect(types.typeContainsAnyTypeParam(type))
+            #expect(types.typeContainsTypeParam(type, symbol: parameter))
+            #expect(types.typeContainsAnyTypeParamIncludingCaptured(type))
+        }
+        for type in shapes(captured) {
+            #expect(!types.typeContainsAnyTypeParam(type))
+            #expect(!types.typeContainsTypeParam(type, symbol: parameter))
+            #expect(types.typeContainsAnyTypeParamIncludingCaptured(type))
+        }
+        let starOnly = types.make(.classType(ClassType(classSymbol: nominal, args: [.star])))
+        for type in [types.intType, starOnly] {
+            #expect(!types.typeContainsAnyTypeParamIncludingCaptured(type))
+        }
+    }
+
+    @Test
     func emptySubstitutionPreservesEveryCompositeAndNonemptyStillReplaces() {
         let types = TypeSystem()
         let parameter = SymbolID(rawValue: 5)

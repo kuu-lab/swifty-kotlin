@@ -6,6 +6,69 @@ import Testing
 @Suite
 struct PropertyReadRewriteContractTests {
     @Test
+    func externalReadDefaultAndExplicitInvocationKeepTheirDistinctBindingShapes() throws {
+        let fixture = makeKIRDirectLoweringFixture()
+        let interner = fixture.interner
+        let range = makeRange()
+        let lowerer = fixture.driver.callLowerer
+        let member = interner.intern("propertyProbe")
+        let property = defineSemanticSymbol(in: fixture, kind: .property, fqName: ["probe", "propertyProbe"])
+        let externalName = "fixture_property_probe"
+        fixture.symbols.setExternalLinkName(externalName, for: property)
+        fixture.symbols.setPropertyType(fixture.types.intType, for: property)
+        let receiver = appendTypedExpr(.intLiteral(0, range), type: fixture.types.anyType, fixture: fixture)
+        let receiverValue = fixture.kirArena.appendTemporary(type: fixture.types.anyType)
+        let argument = appendTypedExpr(.intLiteral(1, range), type: fixture.types.intType, fixture: fixture)
+        let args = [CallArgument(expr: argument)]
+        let read = appendTypedExpr(
+            .memberCall(receiver: receiver, callee: member, typeArgs: [], args: [], range: range),
+            type: fixture.types.intType, fixture: fixture
+        )
+        fixture.bindings.bindIdentifier(read, symbol: property)
+        let invocation = appendTypedExpr(
+            .memberCall(receiver: receiver, callee: member, typeArgs: [], args: args, range: range),
+            type: fixture.types.booleanType, fixture: fixture
+        )
+
+        func check(_ result: KIRExprID?, type: TypeID, instructions: [KIRInstruction]) throws {
+            let value = try #require(result)
+            #expect(fixture.kirArena.exprType(value) == type)
+            #expect(instructions == [
+                .call(symbol: property, callee: interner.intern(externalName),
+                      arguments: [receiverValue], result: value, canThrow: false),
+            ])
+        }
+        var ordinary: [KIRInstruction] = []
+        let ordinaryResult = lowerer.tryLowerExternalMemberPropertyRead(
+            read, loweredReceiverID: receiverValue, receiverExpr: receiver, calleeName: member, args: [],
+            ast: fixture.ast, sema: fixture.sema, arena: fixture.kirArena, interner: interner,
+            instructions: &ordinary
+        )
+        try check(ordinaryResult, type: fixture.types.intType, instructions: ordinary)
+        var explicitNil: [KIRInstruction] = []
+        let explicitNilResult = lowerer.tryLowerExternalMemberPropertyRead(
+            read, loweredReceiverID: receiverValue, receiverExpr: receiver, calleeName: member, args: [],
+            ast: fixture.ast, sema: fixture.sema, arena: fixture.kirArena, interner: interner,
+            instructions: &explicitNil, invocationProperty: nil
+        )
+        try check(explicitNilResult, type: fixture.types.intType, instructions: explicitNil)
+
+        var invocationRead: [KIRInstruction] = []
+        #expect(lowerer.tryLowerExternalMemberPropertyRead(
+            invocation, loweredReceiverID: receiverValue, receiverExpr: receiver, calleeName: member, args: args,
+            ast: fixture.ast, sema: fixture.sema, arena: fixture.kirArena, interner: interner,
+            instructions: &invocationRead
+        ) == nil)
+        #expect(invocationRead.isEmpty)
+        let invocationResult = lowerer.tryLowerExternalMemberPropertyRead(
+            invocation, loweredReceiverID: receiverValue, receiverExpr: receiver, calleeName: member, args: args,
+            ast: fixture.ast, sema: fixture.sema, arena: fixture.kirArena, interner: interner,
+            instructions: &invocationRead, invocationProperty: (property, fixture.types.stringType)
+        )
+        try check(invocationResult, type: fixture.types.stringType, instructions: invocationRead)
+    }
+
+    @Test
     func respectsReadShapePriorityAndAvoidsGetterSelfCalls() throws {
         let (sema, symbols, types, interner) = makeSemaModule()
         let arena = KIRArena()
@@ -22,11 +85,20 @@ struct PropertyReadRewriteContractTests {
         let constant = property("constant", flags: [.constValue])
         let constantWithGetter = property("constantWithGetter", flags: [.constValue])
         let computed = property("computed")
+        let receiverOnly = property("receiverOnly")
+        let writable = property("writable")
         symbols.setConstValueExprKind(.intLiteral(7), for: constant)
         symbols.setConstValueExprKind(.intLiteral(8), for: constantWithGetter)
         let constantGetter = SyntheticSymbolScheme.propertyGetterAccessorSymbol(for: constantWithGetter)
         let computedGetter = SyntheticSymbolScheme.propertyGetterAccessorSymbol(for: computed)
+        let receiverGetter = SyntheticSymbolScheme.propertyGetterAccessorSymbol(for: receiverOnly)
+        let writableSetter = SyntheticSymbolScheme.propertySetterAccessorSymbol(for: writable)
+        let fieldName = interner.intern("$backing_writable")
+        let field = symbols.define(kind: .backingField, name: fieldName, fqName: [fieldName],
+                                   declSite: nil, visibility: .private)
+        symbols.setBackingFieldSymbol(field, for: writable)
         let getterName = interner.intern("get")
+        let setterName = interner.intern("set")
 
         func reads(_ property: SymbolID) -> (load: KIRExprID, reference: KIRExprID, body: [KIRInstruction]) {
             let load = arena.appendTemporary(type: types.intType)
@@ -39,16 +111,30 @@ struct PropertyReadRewriteContractTests {
         let computedReads = reads(computed)
         let ownConstantReads = reads(constantWithGetter)
         let ownComputedReads = reads(computed)
-        func function(_ symbol: SymbolID, _ name: String, _ body: [KIRInstruction]) -> KIRDeclID {
+        let receiverReads = reads(receiverOnly)
+        let assigned = arena.appendExpr(.intLiteral(9), type: types.intType)
+        let backing = arena.appendExpr(.symbolRef(field), type: types.intType)
+        let assignment: [KIRInstruction] = [.constValue(result: assigned, value: .intLiteral(9)),
+                                           .copy(from: assigned, to: backing)]
+        func parameter(_ raw: Int32) -> KIRParameter {
+            KIRParameter(symbol: SymbolID(rawValue: raw), type: types.intType)
+        }
+        func function(_ symbol: SymbolID, _ name: String, _ body: [KIRInstruction],
+                      params: [KIRParameter] = []) -> KIRDeclID {
             arena.appendDecl(.function(KIRFunction(
-                symbol: symbol, name: interner.intern(name), params: [],
+                symbol: symbol, name: interner.intern(name), params: params,
                 returnType: types.unitType, body: body + [.returnUnit],
                 isSuspend: false, isInline: false
             )))
         }
-        let caller = function(SymbolID(rawValue: 100), "caller", plainReads.body + priorityReads.body + computedReads.body)
+        let caller = function(SymbolID(rawValue: 100), "caller", plainReads.body + priorityReads.body
+                              + computedReads.body + receiverReads.body + assignment)
         let ownConstant = function(constantGetter, "constantGetter", ownConstantReads.body)
         let ownComputed = function(computedGetter, "computedGetter", ownComputedReads.body)
+        _ = function(computedGetter, "duplicateWithReceiver", [], params: [parameter(101)])
+        _ = function(receiverGetter, "receiverGetter", [], params: [parameter(102)])
+        let setter = function(writableSetter, "setter", [], params: [parameter(103)])
+        _ = arena.appendDecl(.global(KIRGlobal(symbol: field, type: types.intType)))
         let module = KIRModule(files: [], arena: arena)
         try PropertyLoweringPass().run(module: module, ctx: makeKIRContext(interner: interner, sema: sema))
 
@@ -62,6 +148,9 @@ struct PropertyReadRewriteContractTests {
             .constValue(result: priorityReads.reference, value: .intLiteral(8)),
             getter(computedGetter, computedReads.load),
             getter(computedGetter, computedReads.reference),
+        ] + receiverReads.body + [
+            .constValue(result: assigned, value: .intLiteral(9)),
+            .call(symbol: writableSetter, callee: setterName, arguments: [assigned], result: nil, canThrow: false),
             .returnUnit,
         ]
         #expect(arena.decl(caller)?.function?.body == callerExpected)
@@ -71,6 +160,7 @@ struct PropertyReadRewriteContractTests {
             .returnUnit,
         ])
         #expect(arena.decl(ownComputed)?.function?.body == ownComputedReads.body + [.returnUnit])
+        #expect(arena.decl(setter)?.function?.body == [.returnUnit])
     }
 }
 #endif

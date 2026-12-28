@@ -136,6 +136,47 @@ struct OptInGetterAnnotationTests {
 
 @Suite
 struct OptInDiagnosticPrecedenceTests {
+
+    @Test
+    func repeatedAnnotationMarkersKeepFirstOrderAfterPartialConsent() {
+        let (sema, symbols, _, interner) = makeSemaModule()
+        let packageName = interner.intern("example")
+        let file = ASTFile(fileID: FileID(rawValue: 0), packageFQName: [packageName],
+                           imports: [], topLevelDecls: [], scriptBody: [])
+        let range = makeRange(file: file.fileID, start: 1, end: 2)
+
+        func annotation(_ name: String, metadata: [MetadataAnnotationRecord]) {
+            let interned = interner.intern(name)
+            let symbol = symbols.define(kind: .annotationClass, name: interned,
+                                        fqName: [packageName, interned], declSite: nil, visibility: .public)
+            symbols.setAnnotations(metadata, for: symbol)
+        }
+        for marker in ["First", "Second", "Third"] {
+            annotation(marker, metadata: [
+                MetadataAnnotationRecord(annotationFQName: "kotlin.RequiresOptIn"),
+            ])
+        }
+        annotation("Gated", metadata: ["Second", "First", "Second", "Third", "First", "Third"].map {
+            MetadataAnnotationRecord(annotationFQName: $0)
+        })
+
+        func diagnostics(optedIn: [String]) -> [Diagnostic] {
+            let engine = DiagnosticEngine()
+            DataFlowSemaPhase().validateExperimentalAnnotationOptIn(
+                for: AnnotationNode(name: "Gated"), in: file, scopeSymbol: nil, range: range,
+                symbols: symbols, bindings: sema.bindings, diagnostics: engine, interner: interner,
+                globalOptInMarkerNames: optedIn
+            )
+            return engine.diagnostics
+        }
+
+        let remaining = diagnostics(optedIn: ["Second", "Second"])
+        #expect(remaining.count == 2)
+        #expect(remaining.first?.message.contains("example.First") == true)
+        #expect(remaining.last?.message.contains("example.Third") == true)
+        #expect(remaining.allSatisfy { $0.code == "KSWIFTK-SEMA-OPT-IN" && $0.primaryRange == range })
+        #expect(diagnostics(optedIn: ["First", "Second", "Third"]).isEmpty)
+    }
     @Test
     func duplicateMarkerPathsReportOnlyFirstDiagnostic() throws {
         let source = """
@@ -182,6 +223,13 @@ struct OptInDiagnosticPrecedenceTests {
 
         @OptIn(WarningMarker::class)
         fun warningConsented() { restricted() }
+
+        @WarningMarker
+        @OptIn(ErrorMarker::class)
+        fun directlyConsented() { restricted() }
+
+        @OptIn(WarningMarker::class, WarningMarker::class, ErrorMarker::class)
+        fun repeatedConsented() { restricted() }
         """
         let ctx = makeNoStdlibContext(source)
         try runSema(ctx)
@@ -215,6 +263,72 @@ struct OptInDiagnosticPrecedenceTests {
         let diagnostics = ctx.diagnosticsWithCode("KSWIFTK-SEMA-OPT-IN")
         #expect(diagnostics.count == 1, "\(ctx.diagnostics.diagnostics)")
         #expect(diagnostics.first?.severity == .error)
+    }
+
+    @Test
+    func annotationOptInKeepsRequiredMarkerOrderAndEnclosingScopeConsent() {
+        let (_, symbols, _, interner) = makeSemaModule()
+        let bindings = BindingTable()
+        let packageName = interner.intern("example")
+        let file = ASTFile(fileID: FileID(rawValue: 0), packageFQName: [packageName],
+                           imports: [], topLevelDecls: [], scriptBody: [])
+        let range = makeRange(file: file.fileID, start: 1, end: 2)
+
+        func annotation(_ name: String, _ metadata: [MetadataAnnotationRecord]) -> SymbolID {
+            let interned = interner.intern(name)
+            let symbol = symbols.define(kind: .annotationClass, name: interned,
+                                        fqName: [packageName, interned], declSite: nil, visibility: .public)
+            symbols.setAnnotations(metadata, for: symbol)
+            return symbol
+        }
+
+        _ = annotation("WarningMarker", [
+            MetadataAnnotationRecord(annotationFQName: "kotlin.RequiresOptIn", arguments: ["WARNING"]),
+        ])
+        _ = annotation("ErrorMarker", [
+            MetadataAnnotationRecord(annotationFQName: "kotlin.RequiresOptIn"),
+        ])
+        _ = annotation("Plain", [])
+        _ = annotation("Gated", [
+            MetadataAnnotationRecord(annotationFQName: "WarningMarker"),
+            MetadataAnnotationRecord(annotationFQName: "Missing"),
+            MetadataAnnotationRecord(annotationFQName: "Plain"),
+            MetadataAnnotationRecord(annotationFQName: "ErrorMarker"),
+            MetadataAnnotationRecord(annotationFQName: "WarningMarker"),
+        ])
+        _ = annotation("Wrapper", [MetadataAnnotationRecord(annotationFQName: "ErrorMarker")])
+        let outerName = interner.intern("Outer")
+        let outer = symbols.define(kind: .class, name: outerName, fqName: [packageName, outerName],
+                                   declSite: nil, visibility: .public)
+        symbols.setAnnotations([
+            MetadataAnnotationRecord(annotationFQName: "WarningMarker"),
+            MetadataAnnotationRecord(annotationFQName: "Wrapper"),
+        ], for: outer)
+        let innerName = interner.intern("inner")
+        let inner = symbols.define(kind: .function, name: innerName, fqName: [packageName, outerName, innerName],
+                                   declSite: nil, visibility: .public)
+        symbols.setParentSymbol(outer, for: inner)
+
+        let phase = DataFlowSemaPhase()
+        func diagnostics(_ name: String, scope: SymbolID?) -> [Diagnostic] {
+            let engine = DiagnosticEngine()
+            phase.validateExperimentalAnnotationOptIn(
+                for: AnnotationNode(name: name), in: file, scopeSymbol: scope, range: range,
+                symbols: symbols, bindings: bindings, diagnostics: engine, interner: interner,
+                globalOptInMarkerNames: []
+            )
+            return engine.diagnostics
+        }
+
+        // An annotation's own scope is not inherited consent; its parent is.
+        let rejected = diagnostics("Gated", scope: outer)
+        #expect(rejected.map(\.severity) == [.warning, .error])
+        #expect(rejected.first?.message.contains("example.WarningMarker") == true)
+        #expect(rejected.last?.message.contains("example.ErrorMarker") == true)
+        #expect(rejected.allSatisfy { $0.code == "KSWIFTK-SEMA-OPT-IN" && $0.primaryRange == range })
+        #expect(diagnostics("Gated", scope: inner).isEmpty)
+        #expect(diagnostics("WarningMarker", scope: nil).isEmpty)
+        #expect(diagnostics("Plain", scope: nil).isEmpty)
     }
 
     private func makeNoStdlibContext(_ source: String) -> CompilationContext {

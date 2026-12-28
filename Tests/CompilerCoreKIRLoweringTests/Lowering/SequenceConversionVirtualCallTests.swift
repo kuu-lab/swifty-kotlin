@@ -155,37 +155,114 @@ struct SequenceConversionVirtualCallTests {
         #expect(!state.listExprIDs.contains(result.rawValue))
     }
 
-    @Test(arguments: [false, true])
-    func listZipStillLegalizesKnownDirectCalls(hasTransform: Bool) {
-        let interner = StringInterner()
-        let arena = KIRArena()
-        let module = KIRModule(files: [], arena: arena)
-        let context = makeKIRContext(interner: interner)
-        let lookup = CollectionLiteralLookupTables(interner: interner)
-        let pass = CollectionLiteralConstructionLoweringPass(
-            sourceBackedPreservation: SourceBackedCallPreservationPolicy()
-        )
-        let receiver = arena.appendTemporary(type: nil)
-        let other = arena.appendTemporary(type: nil)
-        let result = arena.appendTemporary(type: nil)
-        let thrown = arena.appendTemporary(type: nil)
-        let arguments = [receiver, other]
-            + (hasTransform ? [arena.appendTemporary(type: nil), arena.appendTemporary(type: nil)] : [])
-        var state = CollectionLiteralLoweringSupport.CollectionRewriteState()
-        state.listExprIDs.insert(receiver.rawValue)
-        var emitted = KIRLoweringEmitContext()
+    @Test(arguments: [false, true], [false, true])
+    func listZipStillLegalizesKnownDirectCalls(hasTransform: Bool, hasResult: Bool) throws {
+        for isZip in [false, true] {
+            for suppliedEnvironment in (hasTransform ? [false, true] : [false]) {
+                let interner = StringInterner()
+                let arena = KIRArena()
+                let module = KIRModule(files: [], arena: arena)
+                let context = makeKIRContext(interner: interner)
+                let lookup = CollectionLiteralLookupTables(interner: interner)
+                let pass = CollectionLiteralConstructionLoweringPass(
+                    sourceBackedPreservation: SourceBackedCallPreservationPolicy()
+                )
+                let receiver = arena.appendTemporary(type: nil)
+                var arguments = [receiver]
+                if isZip { arguments.append(arena.appendTemporary(type: nil)) }
+                if hasTransform { arguments.append(arena.appendTemporary(type: nil)) }
+                if suppliedEnvironment { arguments.append(arena.appendTemporary(type: nil)) }
+                let result = hasResult ? arena.appendTemporary(type: nil) : nil
+                let thrown = arena.appendTemporary(type: nil)
+                let inputCanThrow = hasTransform || !hasResult
+                var state = CollectionLiteralLoweringSupport.CollectionRewriteState()
+                state.listExprIDs.insert(receiver.rawValue)
+                var emitted = KIRLoweringEmitContext()
+                let location = makeRange()
+                emitted.currentSourceRange = location
 
-        #expect(pass.rewriteTransformHigherOrderCollectionCall(
-            callee: interner.intern("zip"), arguments: arguments, result: result,
-            canThrow: hasTransform, thrownResult: hasTransform ? thrown : nil,
-            module: module, ctx: context, lookup: lookup, state: &state, loweredBody: &emitted
-        ))
-        let target = hasTransform ? lookup.kkListZipTransformBridgeName : lookup.kkListZipBridgeName
-        #expect(emitted.contains { instruction in
-            guard case let .call(_, callee, args, _, canThrow, thrownResult, _, _) = instruction else { return false }
-            return callee == target && args == arguments && canThrow == hasTransform
-                && thrownResult == (hasTransform ? thrown : nil)
-        })
+                #expect(pass.rewriteTransformHigherOrderCollectionCall(
+                    callee: isZip ? lookup.zipName : lookup.zipWithNextName,
+                    arguments: arguments, result: result,
+                    canThrow: inputCanThrow, thrownResult: inputCanThrow ? thrown : nil,
+                    module: module, ctx: context, lookup: lookup, state: &state, loweredBody: &emitted
+                ))
+                let target = isZip
+                    ? (hasTransform ? lookup.kkListZipTransformBridgeName : lookup.kkListZipBridgeName)
+                    : (hasTransform ? lookup.kkListZipWithNextTransformBridgeName : lookup.kkListZipWithNextBridgeName)
+                var expectedArguments = arguments
+                var expectedBody: [KIRInstruction] = []
+                if hasTransform && !suppliedEnvironment {
+                    guard case let .constValue(environment, .intLiteral(0))? = emitted.first else {
+                        Issue.record("Expected synthesized closure environment")
+                        continue
+                    }
+                    expectedArguments.append(environment)
+                    expectedBody.append(.constValue(result: environment, value: .intLiteral(0)))
+                }
+                let call = try #require(kirCalls(in: emitted.instructions).first)
+                let temporary = try #require(call.result)
+                expectedBody.append(.call(
+                    callee: target, arguments: expectedArguments, result: temporary,
+                    canThrow: hasTransform, thrownResult: hasTransform ? thrown : nil
+                ))
+                if let result { expectedBody.append(.copy(from: temporary, to: result)) }
+                #expect(emitted.instructions == expectedBody)
+                #expect(emitted.instructionLocations == Array(repeating: Optional(location), count: expectedBody.count))
+                var expectedTags: Set<Int32> = [receiver.rawValue]
+                if let result { expectedTags.formUnion([result.rawValue, temporary.rawValue]) }
+                #expect(state.listExprIDs == expectedTags)
+            }
+        }
+    }
+
+    @Test(arguments: [false, true])
+    func rangeReverseTracksOnlyProducedRangeAndCharResults(hasResult: Bool) throws {
+        for route in ["ordinary", "character", "unsigned", "untracked", "asReversed"] {
+            let interner = StringInterner()
+            let arena = KIRArena()
+            let module = KIRModule(files: [], arena: arena)
+            let context = makeKIRContext(interner: interner)
+            let lookup = CollectionLiteralLookupTables(interner: interner)
+            let pass = CollectionLiteralConstructionLoweringPass(
+                sourceBackedPreservation: SourceBackedCallPreservationPolicy()
+            )
+            let receiver = arena.appendTemporary(type: nil)
+            let result = hasResult ? arena.appendTemporary(type: nil) : nil
+            let thrown = arena.appendTemporary(type: nil)
+            var state = CollectionLiteralLoweringSupport.CollectionRewriteState()
+            if route != "untracked" { state.rangeExprIDs.insert(receiver.rawValue) }
+            if route == "character" { state.charRangeExprIDs.insert(receiver.rawValue) }
+            if route == "unsigned" { state.ulongRangeExprIDs.insert(receiver.rawValue) }
+            var emitted = KIRLoweringEmitContext()
+            let location = makeRange()
+            emitted.currentSourceRange = location
+            let handled = pass.rewriteSequenceTerminalCall(
+                symbol: nil, callee: route == "asReversed" ? lookup.asReversedName : lookup.reversedName,
+                arguments: [receiver], result: result, canThrow: true, thrownResult: thrown,
+                module: module, ctx: context, lookup: lookup, state: &state, loweredBody: &emitted
+            )
+            let shouldHandle = route == "ordinary" || route == "character"
+            #expect(handled == shouldHandle)
+            if !shouldHandle {
+                #expect(emitted.isEmpty)
+                continue
+            }
+            let call = try #require(kirCalls(in: emitted.instructions).first)
+            let temporary = try #require(call.result)
+            var expectedBody: [KIRInstruction] = [
+                .call(callee: lookup.kkRangeReversedName, arguments: [receiver], result: temporary, canThrow: false)
+            ]
+            var rangeTags: Set<Int32> = [receiver.rawValue]
+            if let result {
+                expectedBody.append(.copy(from: temporary, to: result))
+                rangeTags.formUnion([result.rawValue, temporary.rawValue])
+            }
+            #expect(emitted.instructions == expectedBody)
+            #expect(emitted.instructionLocations == Array(repeating: Optional(location), count: expectedBody.count))
+            #expect(state.rangeExprIDs == rangeTags)
+            #expect(state.charRangeExprIDs == (route == "character" ? rangeTags : []))
+        }
     }
 
     @Test(arguments: ["map", "mapNotNull", "onEach", "flatMap", "flatMapIndexed",

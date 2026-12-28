@@ -1,6 +1,11 @@
 extension TypeSystem {
     func capturedReadableUpperBound(of type: TypeID) -> TypeID {
-        guard case let .typeParam(parameter) = kind(of: type), let capture = parameter.capture else { return type }
+        guard case let .typeParam(parameter) = kind(of: type) else { return type }
+        return capturedReadableUpperBound(of: type, parameter: parameter)
+    }
+
+    private func capturedReadableUpperBound(of type: TypeID, parameter: TypeParamType) -> TypeID {
+        guard let capture = parameter.capture else { return type }
         return withNullability(parameter.nullability, for: capture.upper)
     }
 
@@ -29,17 +34,21 @@ extension TypeSystem {
         case let .typeParam(parameter):
             return parameter.capture != nil
         case let .classType(nominal):
-            return allTypeArguments(for: nominal).contains { arg in
+            func containsCapture(_ arg: TypeArg) -> Bool {
                 switch arg {
                 case let .invariant(inner), let .in(inner), let .out(inner): containsCapturedTypes(inner)
                 case .star: false
                 }
             }
+            return nominal.enclosingTypeArgs.contains(where: containsCapture)
+                || nominal.args.contains(where: containsCapture)
         case let .kClassType(klass):
             return containsCapturedTypes(klass.argument)
         case let .functionType(function):
-            return (function.contextReceivers + function.params + (function.receiver.map { [$0] } ?? [])
-                + [function.returnType]).contains(where: containsCapturedTypes)
+            return function.contextReceivers.contains(where: containsCapturedTypes)
+                || function.params.contains(where: containsCapturedTypes)
+                || (function.receiver.map(containsCapturedTypes) ?? false)
+                || containsCapturedTypes(function.returnType)
         case let .intersection(parts):
             return parts.contains(where: containsCapturedTypes)
         default:
@@ -50,8 +59,7 @@ extension TypeSystem {
     func approximatingCapturedTypes(in type: TypeID) -> TypeID {
         switch kind(of: type) {
         case let .typeParam(parameter):
-            guard let capture = parameter.capture else { return type }
-            return withNullability(parameter.nullability, for: capture.upper)
+            return capturedReadableUpperBound(of: type, parameter: parameter)
         case let .classType(nominal):
             let arguments = allTypeArguments(for: nominal)
             let variances = allTypeParameterVariances(for: nominal.classSymbol)

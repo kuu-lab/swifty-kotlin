@@ -14,9 +14,9 @@ public class Preferences private constructor(
     public val name: String get() = nodeName
 
     public val absolutePath: String
-        get() = if (parentNode == null) "/" else {
-            val parentPath = parentNode?.absolutePath ?: "/"
-            if (parentPath == "/") "/$nodeName" else "$parentPath/$nodeName"
+        get() {
+            val parentPath = parentNode?.absolutePath ?: return "/"
+            return if (parentPath == "/") "/$nodeName" else "$parentPath/$nodeName"
         }
 
     public val isUserNode: Boolean get() = userNode
@@ -124,11 +124,7 @@ public class Preferences private constructor(
         children.clear()
     }
 
-    private fun rootForThisNode(): Preferences {
-        var current = this
-        while (current.parentNode != null) current = current.parentNode!!
-        return current
-    }
+    private fun rootForThisNode(): Preferences = if (userNode) userRootNode else systemRootNode
 
     private fun checkLive() {
         if (removed) throw IllegalStateException("Preferences node has been removed")

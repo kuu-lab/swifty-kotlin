@@ -48,19 +48,7 @@ private const val RADIX_DIGITS = "0123456789abcdefghijklmnopqrstuvwxyz"
 // Digits are produced in negative space (n stays <= 0 throughout) so
 // Int.MIN_VALUE / Long.MIN_VALUE never need to be negated.
 @PublishedApi
-internal fun intToString(value: Int, radix: Int): String {
-    checkRadix(radix)
-    if (value == 0) return "0"
-    val negative = value < 0
-    var n = if (value > 0) -value else value
-    var result = ""
-    while (n != 0) {
-        val digit = -(n % radix)
-        result = RADIX_DIGITS[digit].toString() + result
-        n /= radix
-    }
-    return if (negative) "-" + result else result
-}
+internal fun intToString(value: Int, radix: Int): String = longToString(value.toLong(), radix)
 
 @PublishedApi
 internal fun longToString(value: Long, radix: Int): String {

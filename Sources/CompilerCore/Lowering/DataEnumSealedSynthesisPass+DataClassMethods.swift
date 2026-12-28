@@ -572,61 +572,9 @@ extension DataEnumSealedSynthesisPass {
         guard owner.kind == .object, let functionSymbol = existingSymbol else {
             return
         }
-        if existingFunctionSymbols.contains(functionSymbol) {
-            return
-        }
-
-        let receiverType = nominalType(owner.id, types: sema.types)
-        let boolType = sema.types.make(.primitive(.boolean, .nonNull))
-        let nullableAnyType = sema.types.nullableAnyType
-        let equalsName = interner.intern("equals")
-        let paramName = interner.intern("other")
-        let fqName = owner.fqName + [equalsName]
-        let paramSymbol = defineDataClassSyntheticParameter(
-            symbols: sema.symbols, name: paramName,
-            fqName: fqName + [paramName], owner: owner
-        )
-        let receiverParam = KIRParameter(
-            symbol: defineDataClassSyntheticParameter(
-                symbols: sema.symbols, name: interner.intern("$self"),
-                fqName: fqName + [interner.intern("$self")], owner: owner
-            ),
-            type: receiverType
-        )
-        let otherParam = KIRParameter(symbol: paramSymbol, type: nullableAnyType)
-        let receiverRef = module.arena.appendExpr(.symbolRef(receiverParam.symbol), type: receiverType)
-        let otherRef = module.arena.appendExpr(.symbolRef(paramSymbol), type: nullableAnyType)
-        let resultExpr = module.arena.appendTemporary(type: boolType
-        )
-        let body: [KIRInstruction] = [
-            .constValue(result: receiverRef, value: .symbolRef(receiverParam.symbol)),
-            .constValue(result: otherRef, value: .symbolRef(paramSymbol)),
-            .call(
-                callee: interner.intern("kk_op_eq"),
-                arguments: [receiverRef, otherRef],
-                result: resultExpr,
-                canThrow: false
-            ),
-            .returnValue(resultExpr),
-        ]
-        let signature = FunctionSignature(
-            receiverType: receiverType,
-            parameterTypes: [nullableAnyType],
-            returnType: boolType,
-            isSuspend: false,
-            valueParameterSymbols: [paramSymbol],
-            valueParameterHasDefaultValues: [false],
-            valueParameterIsVararg: [false],
-            typeParameterSymbols: []
-        )
-        appendSyntheticFunctionWithSymbol(
-            functionSymbol: functionSymbol,
-            name: equalsName,
-            module: module,
-            sema: sema,
-            signature: signature,
-            params: [receiverParam, otherParam],
-            body: body
+        appendSyntheticEqualsMember(
+            owner: owner, properties: [], functionSymbol: functionSymbol,
+            module: module, sema: sema, existingFunctionSymbols: existingFunctionSymbols, interner: interner
         )
     }
 
@@ -927,12 +875,20 @@ extension DataEnumSealedSynthesisPass {
             canThrow: false
         ))
 
+        func appendToBuilder(_ value: KIRExprID) {
+            body.append(.call(
+                callee: interner.intern("__kk_string_builder_append_obj"),
+                arguments: [builderExpr, value],
+                result: builderExpr,
+                canThrow: false
+            ))
+        }
+
         // Annotation instances materialized through reflection
         // (`KClass.annotations`, `findAnnotation`) carry a runtime flag set by
         // their factory; the JVM renders String/Char members of such instances
         // quoted while directly constructed instances stay bare. Query it once.
-        var annotationMaterializedFlag: KIRExprID?
-        var annotationMaterializedZero: KIRExprID?
+        var annotationMaterialized: (flag: KIRExprID, zero: KIRExprID)?
         if owner.kind == .annotationClass {
             let selfRef = module.arena.appendExpr(.symbolRef(parameterSymbol), type: receiverType)
             body.append(.constValue(result: selfRef, value: .symbolRef(parameterSymbol)))
@@ -945,8 +901,7 @@ extension DataEnumSealedSynthesisPass {
             ))
             let zero = module.arena.appendExpr(.intLiteral(0), type: intType)
             body.append(.constValue(result: zero, value: .intLiteral(0)))
-            annotationMaterializedFlag = flag
-            annotationMaterializedZero = zero
+            annotationMaterialized = (flag: flag, zero: zero)
         }
 
         // JVM renders reflection-materialized annotation instances through
@@ -1011,12 +966,7 @@ extension DataEnumSealedSynthesisPass {
             )
             body.append(.constValue(result: labelExpr, value: .stringLiteral(labelInterned)))
 
-            body.append(.call(
-                callee: interner.intern("__kk_string_builder_append_obj"),
-                arguments: [builderExpr, labelExpr],
-                result: builderExpr,
-                canThrow: false
-            ))
+            appendToBuilder(labelExpr)
 
             let receiverRef = module.arena.appendExpr(.symbolRef(parameterSymbol), type: receiverType)
             body.append(.constValue(result: receiverRef, value: .symbolRef(parameterSymbol)))
@@ -1267,24 +1217,9 @@ extension DataEnumSealedSynthesisPass {
                 let quoteExpr = module.arena.appendTemporary(type: stringType)
                 body.append(.constValue(result: quoteExpr, value: .stringLiteral(proxyQuote)))
                 let appendQuoted = {
-                    body.append(.call(
-                        callee: interner.intern("__kk_string_builder_append_obj"),
-                        arguments: [builderExpr, quoteExpr],
-                        result: builderExpr,
-                        canThrow: false
-                    ))
-                    body.append(.call(
-                        callee: interner.intern("__kk_string_builder_append_obj"),
-                        arguments: [builderExpr, propStr],
-                        result: builderExpr,
-                        canThrow: false
-                    ))
-                    body.append(.call(
-                        callee: interner.intern("__kk_string_builder_append_obj"),
-                        arguments: [builderExpr, quoteExpr],
-                        result: builderExpr,
-                        canThrow: false
-                    ))
+                    appendToBuilder(quoteExpr)
+                    appendToBuilder(propStr)
+                    appendToBuilder(quoteExpr)
                 }
                 if propIsNullable {
                     let nonNullLabel = allocateLabel()
@@ -1293,12 +1228,7 @@ extension DataEnumSealedSynthesisPass {
                     let nullStrExpr = module.arena.appendTemporary(type: stringType)
                     body.append(.constValue(result: nullStrExpr, value: .stringLiteral(nullStr)))
                     body.append(.jumpIfNotNull(value: propValue, target: nonNullLabel))
-                    body.append(.call(
-                        callee: interner.intern("__kk_string_builder_append_obj"),
-                        arguments: [builderExpr, nullStrExpr],
-                        result: builderExpr,
-                        canThrow: false
-                    ))
+                    appendToBuilder(nullStrExpr)
                     body.append(.jump(endQuoteLabel))
                     body.append(.label(nonNullLabel))
                     appendQuoted()
@@ -1307,23 +1237,17 @@ extension DataEnumSealedSynthesisPass {
                     appendQuoted()
                 }
             } else {
-                body.append(.call(
-                    callee: interner.intern("__kk_string_builder_append_obj"),
-                    arguments: [builderExpr, propStr],
-                    result: builderExpr,
-                    canThrow: false
-                ))
+                appendToBuilder(propStr)
             }
             }
         }
 
         if owner.kind == .annotationClass,
-           let materializedFlag = annotationMaterializedFlag,
-           let materializedZero = annotationMaterializedZero
+           let annotationMaterialized
         {
             let directLabel = allocateLabel()
             let endLabel = allocateLabel()
-            body.append(.jumpIfEqual(lhs: materializedFlag, rhs: materializedZero, target: directLabel))
+            body.append(.jumpIfEqual(lhs: annotationMaterialized.flag, rhs: annotationMaterialized.zero, target: directLabel))
             emitToStringMembers(proxyFormat: true)
             body.append(.jump(endLabel))
             body.append(.label(directLabel))
@@ -1338,12 +1262,7 @@ extension DataEnumSealedSynthesisPass {
         )
         body.append(.constValue(result: suffixExpr, value: .stringLiteral(suffixStr)))
 
-        body.append(.call(
-            callee: interner.intern("__kk_string_builder_append_obj"),
-            arguments: [builderExpr, suffixExpr],
-            result: builderExpr,
-            canThrow: false
-        ))
+        appendToBuilder(suffixExpr)
 
         let resultExpr = module.arena.appendTemporary(type: stringType
         )
@@ -1383,6 +1302,21 @@ extension DataEnumSealedSynthesisPass {
         guard owner.kind == .class || owner.kind == .annotationClass, let functionSymbol = existingSymbol else {
             return
         }
+        appendSyntheticEqualsMember(
+            owner: owner, properties: properties, functionSymbol: functionSymbol,
+            module: module, sema: sema, existingFunctionSymbols: existingFunctionSymbols, interner: interner
+        )
+    }
+
+    private func appendSyntheticEqualsMember(
+        owner: SemanticSymbol,
+        properties: [SemanticSymbol],
+        functionSymbol: SymbolID,
+        module: KIRModule,
+        sema: SemaModule,
+        existingFunctionSymbols: Set<SymbolID>,
+        interner: StringInterner
+    ) {
         if existingFunctionSymbols.contains(functionSymbol) {
             return
         }
@@ -1390,7 +1324,8 @@ extension DataEnumSealedSynthesisPass {
         let receiverType = nominalType(owner.id, types: sema.types)
         let boolType = sema.types.make(.primitive(.boolean, .nonNull))
         let nullableAnyType = sema.types.nullableAnyType
-        let layout = sema.symbols.nominalLayout(for: owner.id)
+        // Object equality never reads a nominal layout; class and annotation equality retain that lookup.
+        let layout = owner.kind == .object ? nil : sema.symbols.nominalLayout(for: owner.id)
         let equalsName = interner.intern("equals")
         let paramName = interner.intern("other")
         let fqName = owner.fqName + [equalsName]

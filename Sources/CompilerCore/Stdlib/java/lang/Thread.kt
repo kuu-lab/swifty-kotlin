@@ -3,6 +3,7 @@ package java.lang
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.CountDownLatch
 import kotlinx.atomicfu.locks.SynchronizedObject
+import kotlinx.atomicfu.locks.synchronized
 import platform.Foundation.NSThread
 import kotlin.internal.KsSymbolName
 
@@ -53,15 +54,9 @@ public open class Thread private constructor(
     private var started: kotlin.Boolean = currentThread
     private var alive: kotlin.Boolean = currentThread
     public val isAlive: kotlin.Boolean
-        get() {
-            stateLock.lock()
-            try { return alive } finally { stateLock.unlock() }
-        }
+        get() = synchronized(stateLock) { alive }
 
-    private fun hasStarted(): kotlin.Boolean {
-        stateLock.lock()
-        try { return started } finally { stateLock.unlock() }
-    }
+    private fun hasStarted(): kotlin.Boolean = synchronized(stateLock) { started }
 
     init {
         if (!currentThread) {
@@ -90,16 +85,12 @@ public open class Thread private constructor(
     }
 
     public fun start() {
-        stateLock.lock()
-        try {
+        synchronized(stateLock) {
             if (started) throw IllegalThreadStateException("Thread has already been started")
             started = true
             alive = true
-        } finally {
-            stateLock.unlock()
         }
-        countLock.lock()
-        try { activeThreadCount += 1 } finally { countLock.unlock() }
+        synchronized(countLock) { activeThreadCount += 1 }
         val nonDaemon = !isDaemon
         if (nonDaemon) threadNonDaemonStart()
         val thread = NSThread {
@@ -152,22 +143,16 @@ public open class Thread private constructor(
         private val currentKey = threadCurrentKey()
         private val current = Thread(null, "main", true)
 
-        private fun allocateId(): kotlin.Long {
-            countLock.lock()
-            try {
-                val result = nextId
-                nextId += 1L
-                return result
-            } finally { countLock.unlock() }
+        private fun allocateId(): kotlin.Long = synchronized(countLock) {
+            val result = nextId
+            nextId += 1L
+            result
         }
 
-        private fun allocateName(): String {
-            countLock.lock()
-            try {
-                val result = "Thread-${nextName}"
-                nextName += 1
-                return result
-            } finally { countLock.unlock() }
+        private fun allocateName(): String = synchronized(countLock) {
+            val result = "Thread-${nextName}"
+            nextName += 1
+            result
         }
 
         public fun currentThread(): Thread {
@@ -199,10 +184,7 @@ public open class Thread private constructor(
 
         public fun yield() {}
 
-        public fun activeCount(): Int {
-            countLock.lock()
-            try { return activeThreadCount } finally { countLock.unlock() }
-        }
+        public fun activeCount(): Int = synchronized(countLock) { activeThreadCount }
     }
 
     public enum class State {

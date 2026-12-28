@@ -43,6 +43,8 @@ extension JVMBackendTests {
         suspend fun outside() {}
         inline fun inPlace(body: () -> Unit) { body() }
         fun build() = sequence<Int> outer@ {
+            this@outer.yield(5)
+            inPlace { this@outer.yield(6) }
             inPlace { yield(1); outside() }
             val separate: suspend () -> Unit = { yield(2) }
             yieldAll(sequence<Int> { this@outer.yield(3); yield(4) })

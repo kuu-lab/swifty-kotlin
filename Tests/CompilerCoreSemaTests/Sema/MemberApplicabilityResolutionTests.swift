@@ -23,6 +23,9 @@ extension MemberCandidateSelectionTests {
         let binding = try selectedBinding("withDefault", in: ctx)
         let sema = try #require(ctx.sema)
         #expect(sema.symbols.isSourceBackedSymbol(binding.chosenCallee))
+        #expect(binding.parameterMapping == [0: 0])
+        #expect(binding.substitutedTypeArguments == [sema.types.stringType, sema.types.intType])
+        #expect(sema.symbols.symbol(binding.chosenCallee)?.fqName.map(ctx.interner.resolve) == ["kotlin", "collections", "withDefault"])
     }
 
     @Test
@@ -52,6 +55,9 @@ extension MemberCandidateSelectionTests {
         let (_, receiverSymbol) = try #require(resolveClassTypeSymbol(receiver, sema: sema))
         #expect(receiverSymbol.name == ctx.interner.intern("UserBox"))
         #expect(sema.symbols.isSourceBackedSymbol(binding.chosenCallee))
+        #expect(binding.parameterMapping == [0: 0])
+        #expect(binding.substitutedTypeArguments == [sema.types.doubleType])
+        #expect(signature.parameterTypes.count == 1)
     }
 
     @Test
@@ -67,6 +73,8 @@ extension MemberCandidateSelectionTests {
         let sema = try #require(ctx.sema)
         let signature = try #require(sema.symbols.functionSignature(for: binding.chosenCallee))
         #expect(signature.parameterTypes == [sema.types.intType])
+        #expect(binding.parameterMapping == [0: 0])
+        #expect(binding.substitutedTypeArguments == [sema.types.doubleType])
     }
 
     private func selectedBinding(_ name: String, in ctx: CompilationContext) throws -> CallBinding {

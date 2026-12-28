@@ -126,6 +126,50 @@ extension ComparableCharLoweringTests {
     }
 
     @Test
+    func safeNonnullMutableReceiverIsSavedBeforeArgumentOverwrite() throws {
+        let (context, instructions) = try compileProbe("""
+        fun probe(flag: Boolean) {
+            var receiver: Comparable<Char> = 'a'
+            receiver?.compareTo(if (flag) { receiver = 'z'; 'm' } else 'm')
+        }
+        """)
+        let sema = try #require(context.sema)
+        let module = try #require(context.kir)
+        let symbol = try #require(sema.bindings.nonEscapingComparableCharLocals.first {
+            sema.symbols.name(of: $0).map(context.interner.resolve) == "receiver"
+        })
+        let receiverType = try #require(sema.symbols.propertyType(for: symbol))
+        let comparisons = kirCalls(in: instructions).filter { call in
+            call.symbol == nil && !call.canThrow && call.arguments.count == 2
+                && call.arguments.first.flatMap(module.arena.exprType) == receiverType
+                && call.arguments.last.flatMap(module.arena.exprType) == sema.types.charType
+                && call.result.flatMap(module.arena.exprType) == sema.types.intType
+        }
+        #expect(comparisons.count == 1)
+        let comparison = try #require(comparisons.first)
+        let saved = comparison.arguments[0]
+        guard let jumpIndex = instructions.firstIndex(where: {
+            if case .jumpIfNotNull = $0 { return true }
+            return false
+        }), case let .jumpIfNotNull(storage, nonNullLabel) = instructions[jumpIndex],
+              let labelIndex = instructions.firstIndex(of: .label(nonNullLabel)),
+              jumpIndex < labelIndex, labelIndex < comparison.index
+        else {
+            Issue.record("Expected safe-call branch before comparison")
+            return
+        }
+        #expect(storage != saved)
+        let snapshotIndex = try #require(instructions[(labelIndex + 1)..<comparison.index].firstIndex {
+            if case let .copy(from, to) = $0 { return from == storage && to == saved }
+            return false
+        })
+        #expect(instructions[(snapshotIndex + 1)..<comparison.index].contains {
+            if case let .copy(_, to) = $0 { return to == storage }
+            return false
+        })
+    }
+
+    @Test
     func normalNullAssertedReceiverRewritesAndEvaluatesSideEffectingArgumentOnce() throws {
         let (context, instructions) = try compileProbe("""
         fun sideEffect(): Char = 'a'
@@ -210,6 +254,45 @@ extension ComparableCharLoweringTests {
     }
 
     @Test
+    func directMutableReceiverIsSavedBeforeArgumentOverwrite() throws {
+        let (context, instructions) = try compileProbe("""
+        fun probe(flag: Boolean) {
+            var receiver: Comparable<Char> = 'a'
+            receiver.compareTo(if (flag) { receiver = 'z'; 'm' } else 'm')
+        }
+        """)
+        let sema = try #require(context.sema)
+        let module = try #require(context.kir)
+        let symbol = try #require(sema.bindings.nonEscapingComparableCharLocals.first {
+            sema.symbols.name(of: $0).map(context.interner.resolve) == "receiver"
+        })
+        let receiverType = try #require(sema.symbols.propertyType(for: symbol))
+        let comparisons = kirCalls(in: instructions).filter { call in
+            call.symbol == nil && !call.canThrow && call.arguments.count == 2
+                && call.arguments.first.flatMap(module.arena.exprType) == receiverType
+                && call.arguments.last.flatMap(module.arena.exprType) == sema.types.charType
+                && call.result.flatMap(module.arena.exprType) == sema.types.intType
+        }
+        #expect(comparisons.count == 1)
+        let comparison = try #require(comparisons.first)
+        let saved = comparison.arguments[0]
+        let snapshotIndex = try #require(instructions[..<comparison.index].lastIndex {
+            if case let .copy(_, to) = $0 { return to == saved }
+            return false
+        })
+        guard case let .copy(storage, _) = instructions[snapshotIndex] else {
+            Issue.record("Expected saved receiver")
+            return
+        }
+        #expect(storage != saved)
+        #expect(module.arena.exprType(storage) == receiverType)
+        #expect(instructions[(snapshotIndex + 1)..<comparison.index].contains {
+            if case let .copy(_, to) = $0 { return to == storage }
+            return false
+        })
+    }
+
+    @Test
     func sameNamedUserCalleeFallsBackToResolvedFunction() throws {
         let (context, instructions) = try compileProbe("""
         fun probe() {
@@ -280,6 +363,20 @@ extension ComparableCharLoweringTests {
             var charProbeCharWrite: Comparable<Char> = 'z'
             charProbeCharWrite = 'b'
             charProbeCharWrite.compareTo('a')
+            val charProbeObjectInit: Comparable<Char> = 'z'
+            val charProbeObjectMember: Comparable<Char> = 'z'
+            val charProbeLocalNominal: Comparable<Char> = 'z'
+            val objectCapture = object {
+                init { charProbeObjectInit.compareTo('a') }
+                fun run() {
+                    charProbeObjectMember.compareTo('a')
+                    val charProbeInsideMember: Comparable<Char> = 'z'
+                    charProbeInsideMember.compareTo('a')
+                }
+            }
+            class Local {
+                fun run() { charProbeLocalNominal.compareTo('a') }
+            }
             val charProbeIdentity: Comparable<Char> = 'z'
             val same = charProbeIdentity === 'z'
             val charProbeMember: Comparable<Char> = 'z'
@@ -293,6 +390,13 @@ extension ComparableCharLoweringTests {
             var charProbeCopyTarget: Comparable<Char> = 'z'
             charProbeCopyTarget = charProbeCopySource
             consumeComparable(charProbeCopyTarget)
+            val charProbeCopyTail: Comparable<Char> = charProbeCopySource
+            charProbeCopyTail.compareTo('a')
+            val charProbeCleanHead: Comparable<Char> = 'z'
+            val charProbeCleanMiddle: Comparable<Char> = charProbeCleanHead
+            var charProbeCleanTail: Comparable<Char> = 'z'
+            charProbeCleanTail = charProbeCleanMiddle
+            charProbeCleanTail.compareTo('a')
         }
         """, includeStdlib: false)
         let sema = try #require(context.sema)
@@ -301,7 +405,9 @@ extension ComparableCharLoweringTests {
         }
         #expect(Set(accepted.filter { $0.hasPrefix("charProbe") }) == Set([
             "charProbeStatement", "charProbeEqual", "charProbeTypeSubject",
+            "charProbeInsideMember",
             "charProbeSafeReceiver", "charProbeAssertedReceiver", "charProbeCharWrite",
+            "charProbeCleanHead", "charProbeCleanMiddle", "charProbeCleanTail",
         ]))
     }
 }

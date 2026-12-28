@@ -59,31 +59,36 @@ extension CallTypeChecker {
         // Skip interception when the receiver type defines a real member
         // with the same name (user-defined members take precedence).
         if request.args.count == 1 {
-            let cinteropIntrinsic = visibleCInteropScopeIntrinsic(request, receiverType: receiverType, locals: locals)
-            let scopeKind = cinteropIntrinsic?.kind
-            let hasUserDefinedMember = if scopeKind != nil {
-                !driver.helpers.collectMemberFunctionCandidates(
-                    named: request.calleeName,
-                    receiverType: receiverType,
-                    sema: request.sema,
-                    interner: request.interner
-                ).isEmpty
-            } else {
-                false
-            }
-            if let scopeKind, !hasUserDefinedMember {
+            if let (scopeKind, intrinsicSymbol) = visibleCInteropScopeIntrinsic(
+                request, receiverType: receiverType, locals: locals
+            ), driver.helpers.collectMemberFunctionCandidates(
+                named: request.calleeName,
+                receiverType: receiverType,
+                sema: request.sema,
+                interner: request.interner
+            ).isEmpty {
                 let nonNullReceiverType = request.safeCall
                     ? request.sema.types.makeNonNullable(receiverType)
                     : receiverType
+
+                func scopeLambdaReturnType(_ lambdaType: TypeID) -> TypeID {
+                    if case let .functionType(fnType) = request.sema.types.kind(of: lambdaType) {
+                        return fnType.returnType
+                    }
+                    return request.sema.bindings.exprTypes[request.args[0].expr].flatMap { typeID in
+                        if case let .functionType(fnType) = request.sema.types.kind(of: typeID) {
+                            return fnType.returnType
+                        }
+                        return nil
+                    } ?? request.sema.types.nullableAnyType
+                }
 
                 switch scopeKind {
                 case .scopeUsePinned:
                     let pinnedFQName: [InternedString] = [
                         request.interner.intern("kotlinx"), request.interner.intern("cinterop"), request.interner.intern("Pinned"),
                     ]
-                    guard let pinnedClassSymbol = request.sema.symbols.lookup(fqName: pinnedFQName),
-                          let usePinnedSymbol = cinteropIntrinsic?.symbol
-                    else {
+                    guard let pinnedClassSymbol = request.sema.symbols.lookup(fqName: pinnedFQName) else {
                         break
                     }
                     let pinnedOfReceiverType = request.sema.types.make(.classType(ClassType(
@@ -99,19 +104,10 @@ extension CallTypeChecker {
                         request.args[0].expr, ctx: request.ctx, locals: &locals,
                         expectedType: lambdaExpectedType
                     )
-                    let returnType: TypeID = if case let .functionType(fnType) = request.sema.types.kind(of: lambdaType) {
-                        fnType.returnType
-                    } else {
-                        request.sema.bindings.exprTypes[request.args[0].expr].flatMap { typeID in
-                            if case let .functionType(fnType) = request.sema.types.kind(of: typeID) {
-                                return fnType.returnType
-                            }
-                            return nil
-                        } ?? request.sema.types.nullableAnyType
-                    }
+                    let returnType = scopeLambdaReturnType(lambdaType)
                     let finalType = request.safeCall ? request.sema.types.makeNullable(returnType) : returnType
                     request.sema.bindings.bindCall(request.id, binding: CallBinding(
-                        chosenCallee: usePinnedSymbol,
+                        chosenCallee: intrinsicSymbol,
                         substitutedTypeArguments: [nonNullReceiverType, returnType],
                         parameterMapping: [0: 0]
                     ))
@@ -138,16 +134,7 @@ extension CallTypeChecker {
                         request.args[0].expr, ctx: receiverCtx, locals: &locals,
                         expectedType: lambdaExpectedType
                     )
-                    let returnType: TypeID = if case let .functionType(fnType) = request.sema.types.kind(of: lambdaType) {
-                        fnType.returnType
-                    } else {
-                        request.sema.bindings.exprTypes[request.args[0].expr].flatMap { typeID in
-                            if case let .functionType(fnType) = request.sema.types.kind(of: typeID) {
-                                return fnType.returnType
-                            }
-                            return nil
-                        } ?? request.sema.types.nullableAnyType
-                    }
+                    let returnType = scopeLambdaReturnType(lambdaType)
                     let finalType = request.safeCall ? request.sema.types.makeNullable(returnType) : returnType
                     request.sema.bindings.markScopeFunctionExpr(request.id, kind: scopeKind)
                     request.sema.bindings.bindExprType(request.id, type: finalType)

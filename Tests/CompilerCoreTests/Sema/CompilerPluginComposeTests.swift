@@ -163,6 +163,12 @@ struct CompilerPluginComposeTests {
             Greeting()
         }
 
+        @Suppress("UNUSED_PARAMETER", "COMPOSABLE_INVOCATION")
+        fun suppressedCaller() { Greeting() }
+
+        @Suppress("UNUSED_PARAMETER")
+        fun unsuppressedCaller() { Greeting() }
+
         @Composable
         @ReadOnlyComposable
         fun readOnlyCaller() {
@@ -191,6 +197,22 @@ struct CompilerPluginComposeTests {
             #expect(codes.contains("KSWIFTK-SEMA-0492")) // @Composable var / backing field
             #expect(codes.contains("KSWIFTK-SEMA-0493")) // non-composable / @DisallowComposableCalls invocation
             #expect(codes.contains("KSWIFTK-SEMA-0494")) // non-readonly call inside @ReadOnlyComposable
+
+            let suppressed = try #require(badSource.range(of: "fun suppressedCaller() { Greeting() }"))
+            let unsuppressed = try #require(badSource.range(of: "fun unsuppressedCaller() { Greeting() }"))
+            func invocationErrors(in sourceRange: Range<String.Index>) -> [Diagnostic] {
+                let lower = badSource.utf8.distance(from: badSource.startIndex, to: sourceRange.lowerBound)
+                let upper = badSource.utf8.distance(from: badSource.startIndex, to: sourceRange.upperBound)
+                return ctx.diagnostics.diagnostics.filter { diagnostic in
+                    guard diagnostic.code == "KSWIFTK-SEMA-0493",
+                          let range = diagnostic.primaryRange,
+                          ctx.sourceManager.path(of: range.start.file) == paths[1]
+                    else { return false }
+                    return range.start.offset >= lower && range.start.offset < upper
+                }
+            }
+            #expect(invocationErrors(in: suppressed).isEmpty)
+            #expect(!invocationErrors(in: unsuppressed).isEmpty)
         }
     }
 

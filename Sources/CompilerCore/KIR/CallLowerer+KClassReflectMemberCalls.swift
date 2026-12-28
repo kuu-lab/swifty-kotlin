@@ -42,8 +42,7 @@ extension CallLowerer {
             ?? typeArg.map { sema.types.renderType($0) }
             ?? ""
         let internedName = interner.intern(name)
-        let result = arena.appendExpr(.stringLiteral(internedName), type: sema.types.stringType)
-        instructions.append(.constValue(result: result, value: .stringLiteral(internedName)))
+        let result = emitConstant(.stringLiteral(internedName), type: sema.types.stringType, arena: arena, into: &instructions)
         return result
     }
 
@@ -144,13 +143,9 @@ extension CallLowerer {
 
         let tokenExpr: KIRExprID
         if case let .typeParam(typeParam) = sema.types.kind(of: classRefTargetType) {
-            let tokenSymbol = SyntheticSymbolScheme.reifiedTypeTokenSymbol(for: typeParam.symbol)
-            if let capturedToken = driver.ctx.localValue(for: tokenSymbol) {
-                tokenExpr = capturedToken
-            } else {
-                tokenExpr = arena.appendExpr(.symbolRef(tokenSymbol), type: intType)
-                instructions.append(.constValue(result: tokenExpr, value: .symbolRef(tokenSymbol)))
-            }
+            tokenExpr = lowerReifiedTypeToken(
+                typeParam.symbol, tokenType: intType, arena: arena, instructions: &instructions
+            )
         } else {
             let encoded = RuntimeTypeCheckToken.encode(type: classRefTargetType, sema: sema, interner: interner)
             tokenExpr = arena.appendExpr(.intLiteral(encoded), type: intType)
@@ -290,8 +285,7 @@ extension CallLowerer {
                     RuntimeTypeCheckToken.encode(type: $0, sema: sema, interner: interner)
                 } ?? 0)
             }
-            let searchToken = arena.appendExpr(token, type: sema.types.intType)
-            instructions.append(.constValue(result: searchToken, value: token))
+            let searchToken = emitConstant(token, type: sema.types.intType, arena: arena, into: &instructions)
             return emitRuntimeCall(
                 callee: "__kk_kclass_find_annotation_typed",
                 arguments: [kclassExpr, searchToken],
@@ -313,8 +307,7 @@ extension CallLowerer {
             )
 
         default:
-            let result = arena.appendExpr(.intLiteral(0), type: intType)
-            instructions.append(.constValue(result: result, value: .intLiteral(0)))
+            let result = emitConstant(.intLiteral(0), type: intType, arena: arena, into: &instructions)
             return result
         }
     }
@@ -331,12 +324,42 @@ extension CallLowerer {
         propertyConstantInitializers: [SymbolID: KIRExprKind],
         instructions: inout [KIRInstruction]
     ) -> KIRExprID {
-        let kclassExpr = driver.lowerExpr(
+        let rawKClassExpr = driver.lowerExpr(
             receiverExpr,
             ast: ast, sema: sema, arena: arena, interner: interner,
             propertyConstantInitializers: propertyConstantInitializers,
             instructions: &instructions
         )
+        // The selected isInstance route consumes the receiver after evaluating
+        // its argument. Retain an earlier mutable KClass local's value.
+        let kclassExpr: KIRExprID
+        if memberName == "isInstance",
+           args.count == 1, args[0].label == nil, !args[0].isSpread,
+           !sema.symbols.isRecordingOverloadReads,
+           needsEvaluationOrderFreeze(receiverExpr, ast: ast, sema: sema),
+           expressionMayMutateState(args[0].expr, ast: ast),
+           let symbol = sema.bindings.identifierSymbol(for: receiverExpr),
+           driver.ctx.localValue(for: symbol) == rawKClassExpr,
+           let receiverType = sema.bindings.exprTypes[receiverExpr],
+           driver.ctx.localDeclaredType(for: symbol) == receiverType,
+           arena.exprType(rawKClassExpr) == receiverType,
+           sema.types.nullability(of: receiverType) == .nonNull,
+           { () -> Bool in
+               switch sema.types.kind(of: receiverType) {
+               case .kClassType: return true
+               case let .classType(type): return type.classSymbol == sema.types.kClassInterfaceSymbol
+               default: return false
+               }
+           }(),
+           driver.ctx.callableValueInfo(for: rawKClassExpr) == nil,
+           arena.callableValueInfo(for: rawKClassExpr) == nil,
+           arena.platformNullAssertMessages[rawKClassExpr] == nil,
+           !driver.ctx.runtimeCoroutineScopeReceiverExprIDs.contains(rawKClassExpr)
+        {
+            kclassExpr = freezeEvaluationOrderOperand(rawKClassExpr, arena: arena, instructions: &instructions)
+        } else {
+            kclassExpr = rawKClassExpr
+        }
 
         return lowerKClassMemberWithArguments(
             exprID, kclassExpr: kclassExpr, memberName: memberName, args: args,
@@ -501,15 +524,12 @@ extension CallLowerer {
 
         func register(name: String, signature: String, flags: Int64 = 0) {
             let internedName = interner.intern(name)
-            let nameExpr = arena.appendExpr(.stringLiteral(internedName), type: stringType)
-            instructions.append(.constValue(result: nameExpr, value: .stringLiteral(internedName)))
+            let nameExpr = emitConstant(.stringLiteral(internedName), type: stringType, arena: arena, into: &instructions)
 
             let internedSignature = interner.intern(signature)
-            let signatureExpr = arena.appendExpr(.stringLiteral(internedSignature), type: stringType)
-            instructions.append(.constValue(result: signatureExpr, value: .stringLiteral(internedSignature)))
+            let signatureExpr = emitConstant(.stringLiteral(internedSignature), type: stringType, arena: arena, into: &instructions)
 
-            let flagsExpr = arena.appendExpr(.intLiteral(flags), type: intType)
-            instructions.append(.constValue(result: flagsExpr, value: .intLiteral(flags)))
+            let flagsExpr = emitConstant(.intLiteral(flags), type: intType, arena: arena, into: &instructions)
 
             instructions.append(.call(
                 callee: interner.intern("__kk_java_class_register_declared_method"),
@@ -705,13 +725,15 @@ extension CallLowerer {
             return best?.0
         }
 
-        func namedEnclosingClass() -> SemanticSymbol? {
+        func namedEnclosingClass() -> (symbol: SemanticSymbol, isDirect: Bool)? {
             if sema.types.nominalFunctionInterfaceShape(of: classSymbol) != nil {
                 return nil
             }
             var owner = directOwner
+            var isDirect = true
             while let candidate = owner, let info = sema.symbols.symbol(candidate) {
-                if nominalKinds.contains(info.kind) { return info }
+                if nominalKinds.contains(info.kind) { return (info, isDirect) }
+                isDirect = false
                 owner = sema.symbols.parentSymbol(for: candidate)
             }
             guard let fqName = classInfo?.fqName, fqName.count > 1 else { return nil }
@@ -720,14 +742,16 @@ extension CallLowerer {
                 if let candidate = sema.symbols.lookup(fqName: prefix),
                    let info = sema.symbols.symbol(candidate),
                    nominalKinds.contains(info.kind) {
-                    return info
+                    return (info, false)
                 }
             }
             return nil
         }
 
-        var enclosingClassName = namedEnclosingClass()
-            .map { $0.fqName.map(interner.resolve).joined(separator: ".") }
+        let namedOwner = namedEnclosingClass()
+        let namedEnclosingClassName = namedOwner
+            .map { $0.symbol.fqName.map(interner.resolve).joined(separator: ".") }
+        var enclosingClassName = namedEnclosingClassName
         if enclosingClassName == nil, isLocalOrAnonymous {
             enclosingClassName = lexicallyContainingSymbol(matching: { nominalKinds.contains($0.kind) })?.fqName
                 .map(interner.resolve).joined(separator: ".")
@@ -738,10 +762,17 @@ extension CallLowerer {
         }
 
         let declaringClassName: String?
-        if !isLocalOrAnonymous, let owner = namedEnclosingClass() {
-            declaringClassName = owner.fqName.map(interner.resolve).joined(separator: ".")
-        } else {
+        if isLocalOrAnonymous {
             declaringClassName = nil
+        } else if !sema.symbols.isRecordingOverloadReads,
+                  namedOwner?.isDirect == true
+        {
+            // The direct nominal owner needs no lazy parent or FQN lookup.
+            // Keep the second traversal for all other paths and recorders.
+            declaringClassName = namedEnclosingClassName
+        } else {
+            declaringClassName = namedEnclosingClass()
+                .map { $0.symbol.fqName.map(interner.resolve).joined(separator: ".") }
         }
 
         var enclosingMember: SemanticSymbol?
@@ -805,21 +836,18 @@ extension CallLowerer {
 
         func stringExpression(_ value: String?) -> KIRExprID {
             guard let value else {
-                let zero = arena.appendExpr(.intLiteral(0), type: intType)
-                instructions.append(.constValue(result: zero, value: .intLiteral(0)))
+                let zero = emitConstant(.intLiteral(0), type: intType, arena: arena, into: &instructions)
                 return zero
             }
             let literal = interner.intern(value)
-            let expression = arena.appendExpr(.stringLiteral(literal), type: intType)
-            instructions.append(.constValue(result: expression, value: .stringLiteral(literal)))
+            let expression = emitConstant(.stringLiteral(literal), type: intType, arena: arena, into: &instructions)
             return expression
         }
 
         let enclosingClassExpr = stringExpression(enclosingClassName)
         let declaringClassExpr = stringExpression(declaringClassName)
         let memberKind = memberMetadata?.kind ?? 0
-        let memberKindExpr = arena.appendExpr(.intLiteral(memberKind), type: intType)
-        instructions.append(.constValue(result: memberKindExpr, value: .intLiteral(memberKind)))
+        let memberKindExpr = emitConstant(.intLiteral(memberKind), type: intType, arena: arena, into: &instructions)
         let memberNameExpr = stringExpression(memberMetadata?.name)
         let memberSignatureExpr = stringExpression(memberMetadata?.signature)
         instructions.append(.call(
@@ -883,8 +911,7 @@ extension CallLowerer {
 
             let fieldName = interner.resolve(field.name)
             let fieldNameInterned = interner.intern(fieldName)
-            let fieldNameExpr = arena.appendExpr(.stringLiteral(fieldNameInterned), type: stringType)
-            instructions.append(.constValue(result: fieldNameExpr, value: .stringLiteral(fieldNameInterned)))
+            let fieldNameExpr = emitConstant(.stringLiteral(fieldNameInterned), type: stringType, arena: arena, into: &instructions)
             instructions.append(.call(
                 callee: interner.intern("__kk_java_class_register_declared_field"),
                 arguments: [typeTokenExpr, fieldNameExpr],

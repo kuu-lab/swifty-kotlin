@@ -145,6 +145,21 @@ extension WasmCodegenTests {
         for(const [off,n] of [[-1n,0n],[0n,-1n],[6n,0n],[1n,5n],[2147483647n,1n]]) {
          e.readRange(s,b,off,n);const err=e.lastError();check(err && e.typeID(err)===e.type5(),'bounds type');console.log('IndexOutOfBoundsException:'+text(e.message(err)));
         }
+        // A live concatenated exception message is a heap String. Treat
+        // its numeric handle as an invalid Int offset/length, not as text.
+        e.readRange(s,b,-1n,0n);
+        const collision=e.message(e.lastError());
+        check(collision>5n && collision<=2147483647n && (collision&7n)===0n,'test needs an aligned Int-valued string handle');
+        const original=values(b);
+        for(const [off,n] of [[collision,0n],[0n,collision]]) {
+         e.readRange(s,b,off,n);
+         let err=e.lastError();check(err && e.typeID(err)===e.type5(),'collision read bounds type');
+         check(text(e.message(err))===`Range [${off}, ${off} + ${n}) out of bounds for length 5`,'collision read bounds message');
+         check(values(b)===original && e.available(s)===0n,'invalid collision read changed state');
+         e.rangeStream(a,off,n);
+         err=e.lastError();check(err && e.typeID(err)===e.type5(),'collision constructor bounds type');
+         check(text(e.message(err))===`offset=${off} length=${n} size=5`,'collision constructor bounds message');
+        }
         const t=e.rangeStream(a,1n,3n);noError();console.log('rangeinit='+e.available(t)+':'+e.read(t));
         e.reset(t);console.log('initialmark='+e.read(t));
         e.mark(t,-5n);console.log('skipnegative='+e.skip(t,-9223372036854775808n)+':'+e.available(t));

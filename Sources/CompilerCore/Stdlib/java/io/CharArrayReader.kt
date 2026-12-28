@@ -17,12 +17,12 @@ public class CharArrayReader : Reader {
     }
 
     public constructor(buffer: CharArray, offset: Int, length: Int) {
-        if (offset < 0 || length < 0 || offset > buffer.size - length) {
-            throw IndexOutOfBoundsException()
+        if (offset < 0 || offset > buffer.size || length < 0 || offset > Int.MAX_VALUE - length) {
+            throw IllegalArgumentException()
         }
         this.buffer = buffer
         this.start = offset
-        this.length = length
+        this.length = minOf(length, buffer.size - offset)
         this.pos = offset
         this.markPos = offset
     }
@@ -35,17 +35,23 @@ public class CharArrayReader : Reader {
 
     public override fun read(buffer: CharArray, offset: Int, length: Int): Int {
         checkOpen()
-        if (offset < 0 || length < 0 || offset > buffer.size - length) {
-            throw IndexOutOfBoundsException()
-        }
+        checkReaderWriterRange(offset, length, buffer)
         if (length == 0) return 0
         val remaining = start + this.length - pos
         if (remaining <= 0) return -1
         val copied = minOf(length, remaining)
-        var i = 0
-        while (i < copied) {
-            buffer[offset + i] = this.buffer[pos + i]
-            i += 1
+        if (offset > pos && offset < pos + copied) {
+            var i = copied - 1
+            while (i >= 0) {
+                buffer[offset + i] = this.buffer[pos + i]
+                i -= 1
+            }
+        } else {
+            var i = 0
+            while (i < copied) {
+                buffer[offset + i] = this.buffer[pos + i]
+                i += 1
+            }
         }
         pos += copied
         return copied
@@ -70,7 +76,7 @@ public class CharArrayReader : Reader {
 
     public fun skip(count: Long): Long {
         checkOpen()
-        if (count < 0L) throw IllegalArgumentException()
+        if (count < 0L) return 0L
         val remaining = (start + length - pos).toLong()
         val skipped = if (count > remaining) remaining else count
         pos += skipped.toInt()
@@ -82,6 +88,6 @@ public class CharArrayReader : Reader {
     }
 
     private fun checkOpen(): Unit {
-        if (closed) throw IOException()
+        if (closed) throw IOException("Stream closed")
     }
 }

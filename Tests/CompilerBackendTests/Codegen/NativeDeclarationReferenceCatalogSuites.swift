@@ -1,6 +1,7 @@
 @testable import CompilerBackend
 @testable import CompilerCore
 import Foundation
+import RuntimeABI
 import Testing
 
 @Suite
@@ -53,6 +54,9 @@ struct NativeFunctionDemandDeclarationTests {
                 .call(symbol: directTarget.symbol, callee: directTarget.name, arguments: [], result: nil, canThrow: false),
                 .constValue(result: input, value: .intLiteral(7)),
                 .call(callee: overloadName, arguments: [input], result: result, canThrow: false),
+                // A deliberately unresolved external ABI probe exercises the untyped declaration cache.
+                .call(callee: interner.intern("fixture_external_probe"), arguments: [input], result: nil, canThrow: false),
+                .call(callee: interner.intern("fixture_external_probe"), arguments: [input], result: nil, canThrow: false),
                 .constValue(result: symbolAddress, value: .symbolRef(addressTarget.symbol)),
                 .constValue(result: namedAddress, value: .externSymbolAddress(interner.intern(rawLinkName))),
                 .returnValue(result),
@@ -87,6 +91,21 @@ struct NativeFunctionDemandDeclarationTests {
         #expect(bindings.getNamedFunction(module: partition.module, name: unrelatedEntry.linkName) == nil)
         let demandIR = try #require(bindings.printModule(partition.module))
         #expect(demandIR.contains("declare i64 @\(rawLinkName)(i64, ptr)"))
+        #expect(demandIR.components(separatedBy: "declare i64 @fixture_external_probe(i64)").count - 1 == 1)
+        #expect(demandIR.components(separatedBy: "call i64 @fixture_external_probe(i64 ").count - 1 == 2)
+        // Derive the traced frame entry's export from the existing ABI registry.
+        let tracedFrameEntries = RuntimeABISpec.gcFunctions.filter {
+            $0.parameters.map(\.name) == [
+                "rootSlots", "rootCount", "classNameRaw", "methodNameRaw", "fileNameRaw", "line",
+            ]
+        }
+        try #require(tracedFrameEntries.count == 1)
+        let tracedFrameEntry = try #require(tracedFrameEntries.first)
+        let frameEntry = try #require(demandIR.split(separator: "\n").first {
+            $0.hasPrefix("declare i64 @\(tracedFrameEntry.name)(")
+        })
+        #expect(frameEntry.contains("(ptr, i64, i64, i64, i64, i64)")
+            || frameEntry.contains("(i8*, i64, i64, i64, i64, i64)"))
         #expect(demandIR.components(separatedBy: "\n").contains {
             $0.contains("call i64 @\(selectedEntry.linkName)(")
         })
@@ -195,6 +214,59 @@ struct NativeFunctionDemandDeclarationTests {
         ) == nil)
         #expect(bindings.getNamedFunction(module: module, name: "kk_fn_unused") == nil)
         #expect(throws: DeclarationFailure.self) { try failing.rethrowFirstError() }
+    }
+}
+
+@Suite
+struct NativeIteratorResultDiscardTests {
+    @Test
+    func unusedAndNilIteratorResultsDiscardButLiveAndDeadTailReadsRetainValue() throws {
+        let bindings = try #require(LLVMCAPIBindings.loadUsable())
+        let interner = StringInterner()
+        let types = TypeSystem()
+        let arena = KIRArena()
+        let next = try runtimeABICallee("iterator_next")
+        let discard = try runtimeABICallee("iterator_next_discard")
+        let callee = interner.intern(next)
+        let iterator = arena.appendTemporary(type: types.intType)
+        let unused = arena.appendTemporary(type: types.intType)
+        let live = arena.appendTemporary(type: types.intType)
+        let tailRead = arena.appendTemporary(type: types.intType)
+        let tailCopy = arena.appendTemporary(type: types.intType)
+        let caller = KIRFunction(
+            symbol: SymbolID(rawValue: 1), name: interner.intern("consume"),
+            params: [], returnType: types.intType,
+            body: [
+                .constValue(result: iterator, value: .intLiteral(0)),
+                .call(callee: callee, arguments: [iterator], result: unused, canThrow: true),
+                .call(callee: callee, arguments: [iterator], result: live, canThrow: true),
+                .call(callee: callee, arguments: [iterator], result: nil, canThrow: true),
+                .call(callee: callee, arguments: [iterator], result: tailRead, canThrow: true),
+                .returnValue(live),
+                .copy(from: tailRead, to: tailCopy),
+            ], isSuspend: false, isInline: false
+        )
+        _ = arena.appendDecl(.function(caller))
+        let emitter = NativeEmitter(
+            target: .hostDefault(), optLevel: .O0, debugInfo: false, bindings: bindings,
+            module: KIRModule(files: [], arena: arena), interner: interner,
+            moduleName: "IteratorDiscard", typeSystem: types
+        )
+        let partition = try emitter.emitFunctionPartitionModule(
+            functions: ArraySlice(emitter.emittableFunctionNames()), runtimeCallbackRawABISymbols: []
+        )
+        defer {
+            bindings.disposeModule(partition.module)
+            bindings.disposeContext(partition.context)
+        }
+        let ir = try #require(bindings.printModule(partition.module))
+        let callLines = ir.components(separatedBy: "\n").filter { $0.contains("call ") }
+        let routes = callLines.compactMap { line -> String? in
+            if line.contains("@\(next)(") { return next }
+            if line.contains("@\(discard)(") { return discard }
+            return nil
+        }
+        #expect(routes == [discard, next, discard, next])
     }
 }
 

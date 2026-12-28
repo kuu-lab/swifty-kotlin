@@ -19,8 +19,7 @@ internal class SerialDescriptorForNullable(
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
         if (other !is SerialDescriptorForNullable) return false
-        if (original != other.original) return false
-        return true
+        return original == other.original
     }
 
     override fun toString(): String {

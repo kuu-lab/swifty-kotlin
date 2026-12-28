@@ -27,10 +27,7 @@ extension JVMFunctionBuilder {
         }
         if result == nil, !discarded, !terminated, (try? program.expressionType(id)) == .unit {
             program.functionArities.insert(0)
-            let unit: JVMValueType = .reference("kotlin/Unit", nullable: false)
-            let boxed = try value(unit)
-            instructions.append(.getStatic(JVMField(owner: "kotlin/Unit", name: "INSTANCE", type: unit, access: 0x19), boxed))
-            result = boxed
+            result = try loadUnit()
         }
         let target = program.sema.bindings.samInterfaceType(for: id) ?? (program.sema.bindings.samUnderlyingFunctionType(for: id) != nil ? program.sema.bindings.exprType(for: id) : nil)
         guard !terminated, let result, let target, case .classType = program.sema.types.kind(of: target) else { return result }
@@ -64,7 +61,7 @@ extension JVMFunctionBuilder {
         let object = try value(.reference(name, nullable: false))
         let callable = try convert(function, to: .reference("kotlin/jvm/functions/Function" + String(method.parameters.count + (method.isSuspend && !immediateSuspend ? 1 : 0)), nullable: false))
         instructions.append(.allocate(name, object))
-        let ctor = JVMForeignMethod(owner: name, name: "<init>", descriptor: "(" + callable.type.descriptor + ")V", parameters: [callable.type], result: object.type, isStatic: false, isInterface: false, isAbstract: false)
+        let ctor = JVMForeignMethod.constructor(of: name, parameters: [callable.type])
         instructions.append(.foreignCall(ctor, receiver: object, arguments: [callable], result: nil))
         if let nullableResult {
             instructions.append(.copy(try convert(object, to: type), nullableResult)); jump(end)

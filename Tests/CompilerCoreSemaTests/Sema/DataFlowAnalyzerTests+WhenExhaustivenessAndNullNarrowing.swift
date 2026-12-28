@@ -507,11 +507,21 @@ extension DataFlowAnalyzerTests {
 
     @Test func testWhenNonNullBranchStateNarrowsToNonNull() {
         let analyzer = DataFlowAnalyzer()
-        let (sema, _, types, _) = makeSemaModule()
-        let sym = SymbolID(rawValue: 0)
+        let (sema, symbols, types, interner) = makeSemaModule()
+        let name = interner.intern("value")
+        let sym = symbols.define(kind: .local, name: name, fqName: [name], declSite: nil, visibility: .private)
+        let memberName = interner.intern("member")
+        let member = symbols.define(kind: .property, name: memberName, fqName: [memberName], declSite: nil, visibility: .private)
+        let reference = DataFlowReference(root: sym, properties: [member])
         let nullableString = types.makeNullable(types.stringType)
         let nonNullString = types.stringType
-        let base = DataFlowState()
+        let facts = DataFlowValueFacts(excludedValues: [.null], excludedTypes: [types.intType])
+        let original = VariableFlowState(possibleTypes: [nullableString], nullability: .nullable,
+                                         isStable: false, valueFacts: facts)
+        var memberOriginal = original
+        memberOriginal.valueFacts.excludedTypes = [types.booleanType]
+        var base = DataFlowState(variables: [sym: original])
+        base[reference] = memberOriginal
 
         let result = analyzer.whenNonNullBranchState(
             subjectSymbol: sym,
@@ -521,6 +531,19 @@ extension DataFlowAnalyzerTests {
         )
         #expect(result.variables[sym]?.possibleTypes == [nonNullString])
         #expect(result.variables[sym]?.nullability == .nonNull)
+        #expect(result.variables[sym]?.isStable == true)
+        #expect(result.variables[sym]?.valueFacts == facts)
+        #expect(result[reference] == memberOriginal)
+
+        let memberResult = analyzer.whenNonNullBranchState(
+            subjectSymbol: reference, subjectType: nullableString, base: base, sema: sema
+        )
+        #expect(memberResult[reference]?.possibleTypes == [nonNullString])
+        #expect(memberResult[reference]?.nullability == .nonNull)
+        #expect(memberResult[reference]?.isStable == true)
+        #expect(memberResult[reference]?.valueFacts == memberOriginal.valueFacts)
+        #expect(memberResult.variables[sym] == original)
+        #expect(base[reference] == memberOriginal)
     }
 
     @Test func testWhenNonNullBranchStateAlreadyNonNull() {

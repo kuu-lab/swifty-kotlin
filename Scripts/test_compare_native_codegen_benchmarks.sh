@@ -92,6 +92,36 @@ assert report["top_level_phase_seconds"]["Codegen"]["serial"] == 9
 assert "nested overlap" not in report["top_level_phase_seconds"]
 assert report["top_level_phase_seconds"]["TOTAL"]["capped"] == 7.8
 
+# Distinct receipts/caches must also have distinct phase log identities.
+# Copied equal bytes are still legitimate separate files; the pair is not
+# intended to prove that independently recorded content is authentic.
+serial_log = before.parent / "stderr.log"
+capped_log = after.parent / "stderr.log"
+saved_log = capped_log.read_bytes()
+for kind in ("symlink", "hardlink"):
+    capped_log.unlink()
+    if kind == "symlink":
+        capped_log.symlink_to(serial_log)
+    else:
+        os.link(serial_log, capped_log)
+    rejected = run()
+    assert rejected.returncode != 0 and not rejected.stdout, (kind, rejected)
+    assert "reused phase log" in rejected.stderr, rejected.stderr
+    # Existing earlier validation retains its diagnostic priority.
+    before.write_text(json.dumps(dict(baseline, receipt_stage="started")))
+    earlier = run()
+    assert earlier.returncode != 0 and "incomplete or changed-input producer receipt" in earlier.stderr, earlier
+    before.write_text(json.dumps(baseline))
+capped_log.unlink()
+capped_log.write_bytes(serial_log.read_bytes())
+assert not serial_log.samefile(capped_log)
+copied = run()
+assert copied.returncode == 0, copied.stderr
+assert json.loads(copied.stdout)["top_level_phase_seconds"]["TOTAL"]["change_percent"] == 0
+capped_log.write_bytes(saved_log)
+accepted = run()
+assert accepted.returncode == 0 and json.loads(accepted.stdout) == report, accepted.stderr
+
 # Single-pair fresh cache identity must match the aggregate check.
 # Distinct archived (absent) paths were already accepted above.
 serial_cache = before.parent / "runtime-cache"
@@ -247,6 +277,45 @@ for opt in ("O0", "O1", "O2", "O3"):
 write(before, baseline, summary(9000))
 write(after, candidate, summary(7000))
 print("PASS producer optimization/boolean control contract")
+
+# The Native recorder refuses non-Native targets before invoking the producer.
+# Even if every supplied target and argv field agrees, the pair cannot be valid.
+def with_target(receipt, target):
+    value = copy.deepcopy(receipt)
+    value["target"] = target
+    index = value["argv"].index("--stdlib-only")
+    value["argv"][index:index] = ["--target", target]
+    return value
+
+for target in ("wasm32-unknown-wasi", "wasm32-unknown-js", "WASM64-unknown-WASI", "jvm", 7):
+    write(before, with_target(baseline, target), summary(9000))
+    write(after, with_target(candidate, target), summary(7000))
+    rejected = run()
+    assert rejected.returncode == 1 and not rejected.stdout, (target, rejected)
+    assert "invalid producer Native target" in rejected.stderr, (target, rejected.stderr)
+    assert "Traceback" not in rejected.stderr
+# Retain the earlier physical log identity and receipt finalization diagnostics.
+write(before, with_target(baseline, "jvm"), summary(9000))
+write(after, with_target(candidate, "jvm"), summary(7000))
+capped_log.unlink()
+os.link(serial_log, capped_log)
+rejected = run()
+assert rejected.returncode != 0 and "reused phase log file/directory identity" in rejected.stderr
+capped_log.unlink()
+write(after, with_target(candidate, "jvm"), summary(7000))
+write(before, dict(with_target(baseline, "jvm"), receipt_stage="started"), summary(9000))
+rejected = run()
+assert rejected.returncode != 0 and "incomplete or changed-input producer receipt" in rejected.stderr
+for target in ("x86_64-unknown-linux-gnu", "arm64-apple-macosx"):
+    write(before, with_target(baseline, target), summary(9000))
+    write(after, with_target(candidate, target), summary(7000))
+    accepted = run()
+    assert accepted.returncode == 0 and json.loads(accepted.stdout) == report, accepted.stderr
+write(before, baseline, summary(9000))
+write(after, candidate, summary(7000))
+accepted = run()
+assert accepted.returncode == 0 and json.loads(accepted.stdout) == report, accepted.stderr
+print("PASS producer Native target contract and earlier diagnostic precedence")
 
 # If a contradictory receipt also violates an existing checker, retain
 # that earlier diagnostic rather than moving the new guard ahead of it.
@@ -432,8 +501,10 @@ class ObservedLog(str):
         return super().splitlines(*args, **kwargs)
 
 log = ObservedLog(("warning: payload\n" * 10000) + summary(7000) + "tail\n")
+fake_path = scratch / "fake"
+fake_path.touch()
 with patch.object(Path, "read_text", return_value=log):
-    assert read_phases(scratch / "fake")["TOTAL"] == 7.8
+    assert read_phases(fake_path)["TOTAL"] == 7.8
 assert log.split_calls == 0, log.split_calls
 
 phase_log = scratch / "phase.log"

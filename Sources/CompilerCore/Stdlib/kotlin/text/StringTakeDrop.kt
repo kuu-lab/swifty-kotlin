@@ -28,7 +28,7 @@ public fun String.dropLast(n: Int): String {
     return this.substring(0, count - n)
 }
 
-public fun String.takeWhile(predicate: (Char) -> Boolean): String {
+public inline fun String.takeWhile(predicate: (Char) -> Boolean): String {
     val chars = this.toString().toList()
     var index = 0
     while (index < chars.size) {
@@ -38,7 +38,7 @@ public fun String.takeWhile(predicate: (Char) -> Boolean): String {
     return this
 }
 
-public fun String.takeLastWhile(predicate: (Char) -> Boolean): String {
+public inline fun String.takeLastWhile(predicate: (Char) -> Boolean): String {
     val chars = this.toString().toList()
     var index = chars.size - 1
     while (index >= 0) {
@@ -48,7 +48,7 @@ public fun String.takeLastWhile(predicate: (Char) -> Boolean): String {
     return this
 }
 
-public fun String.dropWhile(predicate: (Char) -> Boolean): String {
+public inline fun String.dropWhile(predicate: (Char) -> Boolean): String {
     val chars = this.toString().toList()
     var index = 0
     while (index < chars.size) {
@@ -58,7 +58,7 @@ public fun String.dropWhile(predicate: (Char) -> Boolean): String {
     return ""
 }
 
-public fun String.dropLastWhile(predicate: (Char) -> Boolean): String {
+public inline fun String.dropLastWhile(predicate: (Char) -> Boolean): String {
     val chars = this.toString().toList()
     var index = chars.size - 1
     while (index >= 0) {

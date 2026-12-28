@@ -27,8 +27,8 @@ struct TailrecLoweringTests {
         return lowered
     }
 
-    @Test
-    func testTailrecRewritesSelfRecursiveCallToLoop() throws {
+    @Test(arguments: [Int32(1), -7, 8999, 9000, 20_000, Int32.max - 2])
+    func testTailrecRewritesSelfRecursiveCallToLoop(branchLabel: Int32) throws {
         let interner = StringInterner()
         let arena = KIRArena()
         let types = TypeSystem()
@@ -53,7 +53,7 @@ struct TailrecLoweringTests {
             returnType: intType,
             body: [
                 .beginBlock,
-                .jumpIfEqual(lhs: nExpr, rhs: zeroExpr, target: 1),
+                .jumpIfEqual(lhs: nExpr, rhs: zeroExpr, target: branchLabel),
                 .binary(op: .subtract, lhs: nExpr, rhs: oneExpr, result: subResult),
                 .binary(op: .multiply, lhs: nExpr, rhs: accExpr, result: mulResult),
                 .call(
@@ -64,13 +64,11 @@ struct TailrecLoweringTests {
                     canThrow: false
                 ),
                 .returnValue(callResult),
-                .label(1),
+                .label(branchLabel),
                 .returnValue(accExpr),
                 .endBlock,
             ],
-            isSuspend: false,
-            isInline: false,
-            isTailrec: true
+            isSuspend: false, isInline: false, isTailrec: true
         )
 
         let lowered = try runTailrecPass(
@@ -78,17 +76,18 @@ struct TailrecLoweringTests {
             moduleName: "TailrecTest", interner: interner
         )
 
+        let expectedLoopLabel = max(tailrecLoopLabelBase, branchLabel + 1)
         let hasLoopLabel = lowered.body.contains { instruction in
             if case let .label(id) = instruction {
-                return id == tailrecLoopLabelBase
+                return id == expectedLoopLabel
             }
             return false
         }
-        #expect(hasLoopLabel, "Expected loop-head label L\(tailrecLoopLabelBase)")
+        #expect(hasLoopLabel, "Expected loop-head label L\(expectedLoopLabel)")
 
         let hasJumpBack = lowered.body.contains { instruction in
             if case let .jump(target) = instruction {
-                return target == tailrecLoopLabelBase
+                return target == expectedLoopLabel
             }
             return false
         }

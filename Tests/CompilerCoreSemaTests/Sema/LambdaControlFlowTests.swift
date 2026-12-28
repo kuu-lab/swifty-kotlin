@@ -211,6 +211,24 @@ struct LambdaBreakContinueScopeTests {
                 }
             }
 
+            """,
+            // 16: a missing break label inside a loop is not an out-of-loop error
+            """
+            package sample16
+            fun g(cond: Boolean) {
+                outer@ while (cond) {
+                    break@missing
+                }
+            }
+            """,
+            // 17: a missing continue label inside a loop has its own diagnostic
+            """
+            package sample17
+            fun g(cond: Boolean) {
+                outer@ while (cond) {
+                    continue@missing
+                }
+            }
             """
         ]
 
@@ -289,6 +307,16 @@ struct LambdaBreakContinueScopeTests {
                     !diags.contains(where: { $0.severity == .error }),
                     "non-local loop jumps through an inline anonymous function must compile: \(diags.map { "\($0.code): \($0.message)" })"
                 )
+            }
+            for (index, code, keyword) in [
+                (16, "KSWIFTK-SEMA-0097", "break"),
+                (17, "KSWIFTK-SEMA-0098", "continue"),
+            ] {
+                let diags = diagnosticsForPath(paths[index], in: ctx)
+                #expect(diags.contains {
+                    $0.code == code && $0.severity == .error
+                        && $0.message == "'\(keyword)' with label '@missing' does not reference a valid enclosing loop."
+                })
             }
             // 14-15: restricted or non-inline anonymous function arguments reject the jump.
             for index in 14 ... 15 {

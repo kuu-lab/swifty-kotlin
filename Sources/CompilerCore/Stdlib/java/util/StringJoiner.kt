@@ -29,7 +29,24 @@ public class StringJoiner(
         return this
     }
 
-    public fun length(): Int = toString().length
+    public fun length(): Int {
+        val isEmpty = elements.isEmpty()
+        if (isEmpty) {
+            val empty = emptyValue
+            if (empty != null) return empty.length
+        }
+        var total = prefix.length.toLong()
+        if (!isEmpty) {
+            var first = true
+            for (element in elements) {
+                if (!first) total += delimiter.length.toLong()
+                first = false
+                total += element.length.toLong()
+            }
+        }
+        total += suffix.length.toLong()
+        return if (total <= Int.MAX_VALUE.toLong()) total.toInt() else toString().length
+    }
 
     override fun toString(): String {
         if (elements.isEmpty()) return emptyValue ?: prefix + suffix

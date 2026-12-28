@@ -84,6 +84,14 @@ struct DataFlowState: Equatable {
         }
     }
 
+    mutating func narrow(_ reference: DataFlowReference, to type: TypeID, nullability: Nullability) {
+        let valueFacts = self[reference]?.valueFacts ?? DataFlowValueFacts()
+        self[reference] = VariableFlowState(
+            possibleTypes: [type], nullability: nullability, isStable: true,
+            valueFacts: valueFacts
+        )
+    }
+
     func includingMembers(from locals: LocalBindings) -> DataFlowState {
         var state = self
         state.members = locals.memberFlow
@@ -152,6 +160,10 @@ struct WhenBranchSummary {
 struct ConditionBranch: Equatable {
     let trueState: DataFlowState
     let falseState: DataFlowState
+
+    var negated: Self {
+        Self(trueState: falseState, falseState: trueState)
+    }
 }
 
 final class DataFlowAnalyzer {
@@ -201,7 +213,7 @@ final class DataFlowAnalyzer {
                 operandID, base: base, locals: locals,
                 ast: ast, sema: sema, interner: interner, scope: scope
             )
-            return ConditionBranch(trueState: inner.falseState, falseState: inner.trueState)
+            return inner.negated
         case let .isCheck(exprID, typeRefID, negated, _):
             let branch = branchOnIsCheck(
                 exprID: exprID, typeRefID: typeRefID,
@@ -209,7 +221,7 @@ final class DataFlowAnalyzer {
                 ast: ast, sema: sema, interner: interner, scope: scope
             )
             if negated {
-                return ConditionBranch(trueState: branch.falseState, falseState: branch.trueState)
+                return branch.negated
             }
             return branch
         default:
@@ -247,61 +259,66 @@ final class DataFlowAnalyzer {
         visit: (ExprID) -> Void
     ) {
         guard let expr = ast.arena.expr(id) else { return }
+        if case let .nullAssert(operand, _) = expr {
+            visit(operand)
+        }
+        forEachUnconditionallyEvaluatedChild(of: expr) { child in
+            forEachUnconditionallyEvaluatedNullAssertOperand(in: child, ast: ast, visit: visit)
+        }
+    }
+
+    private func forEachUnconditionallyEvaluatedChild(of expr: Expr, visit: (ExprID) -> Void) {
         switch expr {
         case let .nullAssert(operand, _):
             visit(operand)
-            forEachUnconditionallyEvaluatedNullAssertOperand(in: operand, ast: ast, visit: visit)
-        case let .memberCall(receiver, _, _, args, _):
-            forEachUnconditionallyEvaluatedNullAssertOperand(in: receiver, ast: ast, visit: visit)
+        case let .memberCall(receiver, _, _, args, _), let .call(receiver, _, args, _):
+            visit(receiver)
             for arg in args {
-                forEachUnconditionallyEvaluatedNullAssertOperand(in: arg.expr, ast: ast, visit: visit)
+                visit(arg.expr)
             }
         case let .safeMemberCall(receiver, _, _, _, _):
-            forEachUnconditionallyEvaluatedNullAssertOperand(in: receiver, ast: ast, visit: visit)
-        case let .call(callee, _, args, _):
-            forEachUnconditionallyEvaluatedNullAssertOperand(in: callee, ast: ast, visit: visit)
-            for arg in args {
-                forEachUnconditionallyEvaluatedNullAssertOperand(in: arg.expr, ast: ast, visit: visit)
-            }
+            visit(receiver)
         case let .indexedAccess(receiver, indices, _):
-            forEachUnconditionallyEvaluatedNullAssertOperand(in: receiver, ast: ast, visit: visit)
+            visit(receiver)
             for index in indices {
-                forEachUnconditionallyEvaluatedNullAssertOperand(in: index, ast: ast, visit: visit)
+                visit(index)
             }
         case let .binary(op, lhsID, rhsID, _):
             switch op {
             case .logicalAnd, .logicalOr:
                 break
             case .elvis:
-                forEachUnconditionallyEvaluatedNullAssertOperand(in: lhsID, ast: ast, visit: visit)
+                visit(lhsID)
             default:
-                forEachUnconditionallyEvaluatedNullAssertOperand(in: lhsID, ast: ast, visit: visit)
-                forEachUnconditionallyEvaluatedNullAssertOperand(in: rhsID, ast: ast, visit: visit)
+                visit(lhsID)
+                visit(rhsID)
             }
-        case let .unaryExpr(_, operand, _):
-            forEachUnconditionallyEvaluatedNullAssertOperand(in: operand, ast: ast, visit: visit)
-        case let .isCheck(operand, _, _, _), let .asCast(operand, _, _, _):
-            forEachUnconditionallyEvaluatedNullAssertOperand(in: operand, ast: ast, visit: visit)
+        case let .unaryExpr(_, operand, _),
+             let .isCheck(operand, _, _, _), let .asCast(operand, _, _, _):
+            visit(operand)
         case let .inExpr(lhsID, rhsID, _), let .notInExpr(lhsID, rhsID, _):
-            forEachUnconditionallyEvaluatedNullAssertOperand(in: lhsID, ast: ast, visit: visit)
-            forEachUnconditionallyEvaluatedNullAssertOperand(in: rhsID, ast: ast, visit: visit)
+            visit(lhsID)
+            visit(rhsID)
         case let .stringTemplate(parts, _):
             for part in parts {
                 if case let .expression(partID) = part {
-                    forEachUnconditionallyEvaluatedNullAssertOperand(in: partID, ast: ast, visit: visit)
+                    visit(partID)
                 }
             }
-        case let .whenExpr(subject, _, _, _):
+        case let .whenExpr(subject, _, _, _), let .callableRef(subject, _, _):
             if let subject {
-                forEachUnconditionallyEvaluatedNullAssertOperand(in: subject, ast: ast, visit: visit)
+                visit(subject)
             }
         case let .ifExpr(nestedCondition, _, _, _):
-            forEachUnconditionallyEvaluatedNullAssertOperand(in: nestedCondition, ast: ast, visit: visit)
-        case let .callableRef(receiver, _, _):
-            if let receiver {
-                forEachUnconditionallyEvaluatedNullAssertOperand(in: receiver, ast: ast, visit: visit)
-            }
-        default:
+            visit(nestedCondition)
+        case .intLiteral, .longLiteral, .uintLiteral, .ulongLiteral,
+             .floatLiteral, .doubleLiteral, .charLiteral, .nullLiteral,
+             .boolLiteral, .stringLiteral, .nameRef, .forExpr, .whileExpr,
+             .doWhileExpr, .breakExpr, .continueExpr, .localDecl, .localAssign,
+             .memberAssign, .safeMemberAssign, .indexedAssign, .returnExpr,
+             .tryExpr, .compoundAssign, .indexedCompoundAssign, .memberCompoundAssign,
+             .throwExpr, .lambdaLiteral, .objectLiteral, .localFunDecl, .localNominalDecl,
+             .blockExpr, .superRef, .thisRef, .destructuringDecl, .forDestructuringExpr:
             break
         }
     }
@@ -398,12 +415,7 @@ final class DataFlowAnalyzer {
             currentType
         }
         var variables = base
-        variables[symbol] = VariableFlowState(
-            possibleTypes: [makeTypeNonNullable(effectiveType, types: sema.types)],
-            nullability: .nonNull,
-            isStable: true,
-            valueFacts: base[symbol]?.valueFacts ?? DataFlowValueFacts()
-        )
+        variables.narrow(symbol, to: makeTypeNonNullable(effectiveType, types: sema.types), nullability: .nonNull)
         return variables
     }
 
@@ -502,12 +514,7 @@ final class DataFlowAnalyzer {
             return base
         }
         var variables = base
-        variables[symbol] = VariableFlowState(
-            possibleTypes: [refinedType],
-            nullability: .nonNull,
-            isStable: true,
-            valueFacts: base[symbol]?.valueFacts ?? DataFlowValueFacts()
-        )
+        variables.narrow(symbol, to: refinedType, nullability: .nonNull)
         return variables
     }
 
@@ -531,12 +538,7 @@ final class DataFlowAnalyzer {
             else {
                 continue
             }
-            state[symbol] = VariableFlowState(
-                possibleTypes: [otherType],
-                nullability: sema.types.nullability(of: otherType),
-                isStable: true,
-                valueFacts: state[symbol]?.valueFacts ?? DataFlowValueFacts()
-            )
+            state.narrow(symbol, to: otherType, nullability: sema.types.nullability(of: otherType))
         }
         return state
     }
@@ -582,16 +584,11 @@ final class DataFlowAnalyzer {
                 op: op, lhsID: lhsID, rhsID: rhsID,
                 base: base, locals: locals, ast: ast, sema: sema, interner: interner
             )
-            let equalityTrueBase: DataFlowState = if let safeCallBranch {
-                op == .equal || op == .identityEqual ? safeCallBranch.trueState : safeCallBranch.falseState
-            } else {
-                base
+            let equalityBranch = safeCallBranch.map {
+                op == .equal || op == .identityEqual ? $0 : $0.negated
             }
-            let equalityFalseBase: DataFlowState = if let safeCallBranch {
-                op == .equal || op == .identityEqual ? safeCallBranch.falseState : safeCallBranch.trueState
-            } else {
-                base
-            }
+            let equalityTrueBase = equalityBranch?.trueState ?? base
+            let equalityFalseBase = equalityBranch?.falseState ?? base
             let testedCall: ExprID?
             let trueResult: ContractReturnCondition
             var falseResult: ContractReturnCondition
@@ -631,7 +628,7 @@ final class DataFlowAnalyzer {
                     )
                 )
                 if op == .notEqual || op == .notIdentityEqual {
-                    return ConditionBranch(trueState: branch.falseState, falseState: branch.trueState)
+                    return branch.negated
                 }
                 return branch
             }
@@ -642,7 +639,7 @@ final class DataFlowAnalyzer {
             )
             if let nullResult {
                 if op == .notEqual || op == .notIdentityEqual {
-                    return ConditionBranch(trueState: nullResult.falseState, falseState: nullResult.trueState)
+                    return nullResult.negated
                 }
                 return nullResult
             }
@@ -654,10 +651,8 @@ final class DataFlowAnalyzer {
                 base: base, locals: locals,
                 ast: ast, sema: sema, interner: interner
             )
-            if op == .notEqual || op == .notIdentityEqual {
-                return ConditionBranch(trueState: base, falseState: typedEqualityTrueState)
-            }
-            return ConditionBranch(trueState: typedEqualityTrueState, falseState: base)
+            let branch = ConditionBranch(trueState: typedEqualityTrueState, falseState: base)
+            return op == .notEqual || op == .notIdentityEqual ? branch.negated : branch
         case .logicalAnd:
             let left = branchOnCondition(
                 lhsID, base: base, locals: locals,
@@ -736,10 +731,8 @@ final class DataFlowAnalyzer {
             }
             unequalState[reference] = unequalVariable
 
-            if op == .notEqual || op == .notIdentityEqual {
-                return ConditionBranch(trueState: unequalState, falseState: equalState)
-            }
-            return ConditionBranch(trueState: equalState, falseState: unequalState)
+            let branch = ConditionBranch(trueState: equalState, falseState: unequalState)
+            return op == .notEqual || op == .notIdentityEqual ? branch.negated : branch
         }
         return nil
     }
@@ -759,12 +752,8 @@ final class DataFlowAnalyzer {
             expressionID, base: base, locals: locals,
             ast: ast, sema: sema, interner: interner, scope: scope
         )
-        let equalTrueState = value ? inner.trueState : inner.falseState
-        let equalFalseState = value ? inner.falseState : inner.trueState
-        if op == .notEqual || op == .notIdentityEqual {
-            return ConditionBranch(trueState: equalFalseState, falseState: equalTrueState)
-        }
-        return ConditionBranch(trueState: equalTrueState, falseState: equalFalseState)
+        let isNegated = op == .notEqual || op == .notIdentityEqual
+        return value == isNegated ? inner.negated : inner
     }
 
     func dataFlowValue(
@@ -935,22 +924,12 @@ final class DataFlowAnalyzer {
 
         var trueVars = base
         if nullStable {
-            trueVars[symbol] = VariableFlowState(
-                possibleTypes: [nullType],
-                nullability: .nullable,
-                isStable: true,
-                valueFacts: base[symbol]?.valueFacts ?? DataFlowValueFacts()
-            )
+            trueVars.narrow(symbol, to: nullType, nullability: .nullable)
             trueVars[symbol]?.valueFacts.possibleValues = [.null]
         }
         var falseVars = base
         if nonNullStable {
-            falseVars[symbol] = VariableFlowState(
-                possibleTypes: [nonNullType],
-                nullability: .nonNull,
-                isStable: true,
-                valueFacts: base[symbol]?.valueFacts ?? DataFlowValueFacts()
-            )
+            falseVars.narrow(symbol, to: nonNullType, nullability: .nonNull)
             if var possibleValues = falseVars[symbol]?.valueFacts.possibleValues {
                 possibleValues.remove(.null)
                 falseVars[symbol]?.valueFacts.possibleValues = possibleValues
@@ -1027,11 +1006,9 @@ final class DataFlowAnalyzer {
             narrowedType = sema.types.make(.intersection(parts + [targetType]))
         }
         var trueVars = base
-        trueVars[symbol] = VariableFlowState(
-            possibleTypes: [narrowedType],
-            nullability: isKnownNonNullForIsCheck(narrowedType, sema: sema) ? .nonNull : targetNullability,
-            isStable: true,
-            valueFacts: base[symbol]?.valueFacts ?? DataFlowValueFacts()
+        trueVars.narrow(
+            symbol, to: narrowedType,
+            nullability: isKnownNonNullForIsCheck(narrowedType, sema: sema) ? .nonNull : targetNullability
         )
         let falseType: TypeID = if let baseState = base[symbol], baseState.possibleTypes.count == 1,
                                    let baseType = baseState.possibleTypes.first
@@ -1041,11 +1018,9 @@ final class DataFlowAnalyzer {
             currentType
         }
         var falseVars = base
-        falseVars[symbol] = VariableFlowState(
-            possibleTypes: [falseType],
-            nullability: base[symbol]?.nullability ?? (makeTypeNonNullable(falseType, types: sema.types) != falseType ? .nullable : .nonNull),
-            isStable: true,
-            valueFacts: base[symbol]?.valueFacts ?? DataFlowValueFacts()
+        falseVars.narrow(
+            symbol, to: falseType,
+            nullability: base[symbol]?.nullability ?? (makeTypeNonNullable(falseType, types: sema.types) != falseType ? .nullable : .nonNull)
         )
         falseVars[symbol]?.valueFacts.excludedTypes.insert(refinedTargetType)
         return ConditionBranch(
@@ -1097,12 +1072,7 @@ final class DataFlowAnalyzer {
             } else {
                 nullType = sema.types.nullableNothingType
             }
-            vars[subjectSymbol] = VariableFlowState(
-                possibleTypes: [nullType],
-                nullability: .nullable,
-                isStable: true,
-                valueFacts: base[subjectSymbol]?.valueFacts ?? DataFlowValueFacts()
-            )
+            vars.narrow(subjectSymbol, to: nullType, nullability: .nullable)
             return vars
         case .nameRef:
             guard let conditionSymbolID = sema.bindings.identifierSymbols[conditionID] else {
@@ -1128,12 +1098,7 @@ final class DataFlowAnalyzer {
             if case .primitive(.boolean, _) = sema.types.kind(of: subjectType) {
                 let narrowed = sema.types.make(.primitive(.boolean, .nonNull))
                 var vars = base
-                vars[subjectSymbol] = VariableFlowState(
-                    possibleTypes: [narrowed],
-                    nullability: .nonNull,
-                    isStable: true,
-                    valueFacts: base[subjectSymbol]?.valueFacts ?? DataFlowValueFacts()
-                )
+                vars.narrow(subjectSymbol, to: narrowed, nullability: .nonNull)
                 return vars
             }
             return base
@@ -1169,10 +1134,7 @@ final class DataFlowAnalyzer {
                 classSymbol: ownerID, args: [], nullability: .nonNull
             )))
             var vars = base
-            vars[subjectSymbol] = VariableFlowState(
-                possibleTypes: [narrowed], nullability: .nonNull, isStable: true,
-                valueFacts: base[subjectSymbol]?.valueFacts ?? DataFlowValueFacts()
-            )
+            vars.narrow(subjectSymbol, to: narrowed, nullability: .nonNull)
             return vars
         case .class, .interface, .object, .enumClass, .annotationClass, .typeAlias:
             guard let subjectNominal = nominalSymbolID(of: subjectType, types: sema.types),
@@ -1185,10 +1147,7 @@ final class DataFlowAnalyzer {
             )))
             let narrowed = refineIsCheckTargetType(rawNarrowed, priorType: subjectType, sema: sema)
             var vars = base
-            vars[subjectSymbol] = VariableFlowState(
-                possibleTypes: [narrowed], nullability: .nonNull, isStable: true,
-                valueFacts: base[subjectSymbol]?.valueFacts ?? DataFlowValueFacts()
-            )
+            vars.narrow(subjectSymbol, to: narrowed, nullability: .nonNull)
             return vars
         default:
             return base
@@ -1228,10 +1187,7 @@ final class DataFlowAnalyzer {
         let narrowed = refineIsCheckTargetType(rawNarrowed, priorType: subjectType, sema: sema)
         let narrowedNullability = sema.types.nullability(of: narrowed)
         var vars = base
-        vars[subjectSymbol] = VariableFlowState(
-            possibleTypes: [narrowed], nullability: narrowedNullability, isStable: true,
-            valueFacts: base[subjectSymbol]?.valueFacts ?? DataFlowValueFacts()
-        )
+        vars.narrow(subjectSymbol, to: narrowed, nullability: narrowedNullability)
         return vars
     }
 
@@ -1264,12 +1220,7 @@ final class DataFlowAnalyzer {
     ) -> DataFlowState {
         let nonNullType = makeTypeNonNullable(subjectType, types: sema.types)
         var vars = base
-        vars[subjectSymbol] = VariableFlowState(
-            possibleTypes: [nonNullType],
-            nullability: .nonNull,
-            isStable: true,
-            valueFacts: base[subjectSymbol]?.valueFacts ?? DataFlowValueFacts()
-        )
+        vars.narrow(subjectSymbol, to: nonNullType, nullability: .nonNull)
         return vars
     }
 
@@ -1376,29 +1327,22 @@ final class DataFlowAnalyzer {
         }
         if let possibleValues = valueFacts?.possibleValues {
             let candidates = Array(possibleValues.filter { valueMayReach($0, facts: valueFacts) })
-            let covered = candidates.filter { isWhenBranchCovered($0, branches: branches, sema: sema) }
-            if isWhenCoverageExhaustive(candidates: candidates, covered: covered, hasElse: false) {
+            if coversAllWhenCandidates(candidates, coveredBy: {
+                isWhenBranchCovered($0, branches: branches, sema: sema)
+            }) {
                 return true
             }
         }
         let kind = sema.types.kind(of: subjectType)
         switch kind {
-        case .primitive(.boolean, .nonNull):
-            let candidates = [DataFlowValue.boolean(true), .boolean(false)]
-                .filter { valueMayReach($0, facts: valueFacts) }
-            return isWhenCoverageExhaustive(
-                candidates: candidates,
-                covered: candidates.filter { isWhenBranchCovered($0, branches: branches, sema: sema) },
-                hasElse: false
-            )
-        case .primitive(.boolean, .nullable):
-            let candidates = [DataFlowValue.boolean(true), .boolean(false), .null]
-                .filter { valueMayReach($0, facts: valueFacts) }
-            return isWhenCoverageExhaustive(
-                candidates: candidates,
-                covered: candidates.filter { isWhenBranchCovered($0, branches: branches, sema: sema) },
-                hasElse: false
-            )
+        case let .primitive(.boolean, nullability) where nullability != .platformType:
+            let values: [DataFlowValue] = nullability == .nullable
+                ? [.boolean(true), .boolean(false), .null]
+                : [.boolean(true), .boolean(false)]
+            let candidates = values.filter { valueMayReach($0, facts: valueFacts) }
+            return coversAllWhenCandidates(candidates) {
+                isWhenBranchCovered($0, branches: branches, sema: sema)
+            }
         case let .classType(classType):
             return isClassWhenExhaustive(
                 classType: classType,
@@ -1644,12 +1588,11 @@ final class DataFlowAnalyzer {
             } + (classType.nullability == .nullable && valueMayReach(.null, facts: valueFacts) ? [.null] : [])
             let nullIsReachable = classType.nullability == .nullable
                 && valueMayReach(.null, facts: valueFacts)
-            let covered = candidates.filter { value in
+            let exhaustive = coversAllWhenCandidates(candidates) { value in
                 if case .null = value { return branches.hasNullCase }
                 return isWhenBranchCovered(value, branches: branches, sema: sema)
             }
-            return isWhenCoverageExhaustive(candidates: candidates, covered: covered, hasElse: false)
-                && (!nullIsReachable || branches.hasNullCase)
+            return exhaustive && (!nullIsReachable || branches.hasNullCase)
 
         default:
             if classSymbol.flags.contains(.sealedType) {
@@ -1761,6 +1704,14 @@ final class DataFlowAnalyzer {
             return false
         }
         return !facts.excludedValues.contains(value)
+    }
+
+    private func coversAllWhenCandidates(
+        _ candidates: [DataFlowValue],
+        coveredBy: (DataFlowValue) -> Bool
+    ) -> Bool {
+        let covered = candidates.filter(coveredBy)
+        return isWhenCoverageExhaustive(candidates: candidates, covered: covered, hasElse: false)
     }
 
     private func isWhenCoverageExhaustive(

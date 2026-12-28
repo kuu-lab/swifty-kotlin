@@ -5,6 +5,90 @@ import Testing
 @Suite
 struct CoroutineJobSourceOwnershipTests {
     @Test
+    func syntheticJobMembersKeepExactBundledArityGates() throws {
+        let previousIndex = BundledSyntheticStubRegistration.bundledIndex
+        let previousTypes = BundledSyntheticStubRegistration.types
+        let previousSkippedCount = BundledSyntheticStubRegistration.skippedCount
+        defer {
+            BundledSyntheticStubRegistration.bundledIndex = previousIndex
+            BundledSyntheticStubRegistration.types = previousTypes
+            BundledSyntheticStubRegistration.skippedCount = previousSkippedCount
+        }
+        let blockedRows: [[(String, Int)]] = [
+            [],
+            [("start", 0), ("cancel", 0), ("join", 0), ("complete", 0)],
+            [("cancel", 1), ("complete", 1), ("awaitCompletion", 0), ("completeExceptionally", 1)],
+            [("start", 0), ("cancel", 0), ("cancel", 1), ("join", 0),
+             ("awaitCompletion", 0), ("complete", 0), ("completeExceptionally", 1)],
+        ]
+        for blocked in blockedRows {
+            let phase = DataFlowSemaPhase()
+            let symbols = SymbolTable()
+            let types = TypeSystem()
+            let interner = StringInterner()
+            types.symbolTable = symbols
+            let ownerPath = ["kotlinx", "coroutines", "Job"].map(interner.intern)
+            let keys = Set(blocked.map { name, arity in
+                BundledMemberKey(ownerFQName: ownerPath, name: interner.intern(name), arity: arity)
+            })
+            let bundledIndex = BundledDeclarationIndex(keys: keys)
+            BundledSyntheticStubRegistration.bundledIndex = bundledIndex
+            BundledSyntheticStubRegistration.types = types
+            BundledSyntheticStubRegistration.skippedCount = 0
+            var context = SyntheticCoroutineRegistryContext(
+                symbols: symbols, types: types, interner: interner,
+                bundledIndex: bundledIndex, projectsCoroutineContextIsActive: false
+            )
+            phase.registerCoroutinePackageTree(context: &context)
+            phase.registerChannelAndFlowPackages(context: &context)
+            phase.registerCoreCoroutineTypes(context: &context)
+            phase.registerCoroutineNominalTypes(context: &context)
+            phase.registerCoroutineContextHierarchy(context: &context)
+            let job = try #require(context.jobSymbol)
+            let jobType = try #require(context.jobType)
+            let rows: [(name: String, gateArity: Int, params: [TypeID], result: TypeID)] = [
+                ("start", 0, [], types.booleanType),
+                ("cancel", 0, [], types.unitType),
+                ("cancel", 1, [types.nullableAnyType], types.unitType),
+                ("join", 0, [], types.unitType),
+                ("awaitCompletion", 0, [], types.unitType),
+                ("complete", 0, [types.anyType], types.booleanType),
+                ("completeExceptionally", 1, [types.nullableAnyType], types.booleanType),
+            ]
+            var previousIDs: [SymbolID] = []
+            for _ in 0 ..< 2 {
+                phase.registerCoroutineJobChannelStubs(context: &context)
+                var ids: [SymbolID] = []
+                for name in ["start", "cancel", "join", "awaitCompletion", "complete", "completeExceptionally"] {
+                    let nameID = interner.intern(name)
+                    let expected = rows.filter {
+                        $0.name == name && !keys.contains(BundledMemberKey(
+                            ownerFQName: ownerPath, name: nameID, arity: $0.gateArity
+                        ))
+                    }
+                    let candidates = symbols.lookupAll(fqName: ownerPath + [nameID])
+                    try #require(candidates.count == expected.count)
+                    for (member, row) in zip(candidates, expected) {
+                        let signature = try #require(symbols.functionSignature(for: member))
+                        #expect(symbols.parentSymbol(for: member) == job)
+                        #expect(signature.receiverType == jobType)
+                        #expect(signature.parameterTypes == row.params)
+                        #expect(signature.returnType == row.result)
+                        #expect(signature.valueParameterHasDefaultValues == Array(repeating: false, count: row.params.count))
+                        #expect(signature.valueParameterIsVararg == Array(repeating: false, count: row.params.count))
+                        ids.append(member)
+                    }
+                }
+                #expect(ids.map(\.rawValue) == ids.map(\.rawValue).sorted())
+                if !previousIDs.isEmpty {
+                    #expect(ids == previousIDs)
+                }
+                previousIDs = ids
+            }
+        }
+    }
+
+    @Test
     func explicitJobImportResolvesFactoryAlongsideInterface() throws {
         let ctx = try semaContext(from: """
         import kotlinx.coroutines.Job

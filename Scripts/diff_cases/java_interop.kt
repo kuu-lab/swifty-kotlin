@@ -18,7 +18,46 @@ import kotlin.uuid.toKotlinUuid
 import kotlin.uuid.getUuid
 import kotlin.uuid.putUuid
 import java.nio.ByteBuffer
+import java.nio.CharBuffer
 import kotlin.reflect.KClass
+
+@OptIn(kotlin.uuid.ExperimentalUuidApi::class)
+private fun caseUuidParseDiagnostics() {
+    val validHex = "550E8400E29B41D4A716446655440000"
+    val validDash = "550E8400-E29B-41D4-A716-446655440000"
+    println(Uuid.parse(validHex))
+    println(Uuid.parseHex(validHex))
+    println(Uuid.parseHexDash(validDash))
+    val inputs = listOf(
+        "", "short", "x".repeat(65),
+        "g50E8400E29B41D4A71644665544000z",
+        "g50E8400+E29B-41D4-A716-446655440000",
+        "550E8400+E29B-41D4-A716-446655440000",
+        "550E8400-E29B-41D4-A716-44665544000z",
+        "５50E8400E29B41D4A716446655440000",
+        validHex, validDash
+    )
+    for (input in inputs) {
+        try {
+            println(Uuid.parse(input))
+        } catch (e: IllegalArgumentException) {
+            println(e.message)
+        }
+        try {
+            println(Uuid.parseHex(input))
+        } catch (e: IllegalArgumentException) {
+            println(e.message)
+        }
+        try {
+            println(Uuid.parseHexDash(input))
+        } catch (e: IllegalArgumentException) {
+            println(e.message)
+        }
+        println(Uuid.parseOrNull(input))
+        println(Uuid.parseHexOrNull(input))
+        println(Uuid.parseHexDashOrNull(input))
+    }
+}
 
 @OptIn(kotlin.uuid.ExperimentalUuidApi::class)
 private fun caseMigratedJavaUuidToKotlinUuidPreservesBothHalvesAndNil() {
@@ -28,6 +67,18 @@ private fun caseMigratedJavaUuidToKotlinUuidPreservesBothHalvesAndNil() {
     println(high.toHexString())
     println(low.toHexString())
     println(nil == Uuid.NIL)
+}
+
+private fun casePeriodBetweenReverseMonth() {
+    val start = java.time.LocalDate.of(2023, 4, 29)
+    val end = java.time.LocalDate.of(2023, 1, 31)
+    println(java.time.Period.between(start, end).toString())
+    println(java.time.Period.between(end, start).toString())
+    println(java.time.Period.between(java.time.LocalDate.of(2024, 4, 30), java.time.LocalDate.of(2024, 1, 31)).toString())
+    println(java.time.Period.between(java.time.LocalDate.of(2024, 3, 1), java.time.LocalDate.of(2024, 2, 29)).toString())
+    println(java.time.Period.between(java.time.LocalDate.of(-1, 4, 29), java.time.LocalDate.of(-1, 1, 31)).toString())
+    println(java.time.Period.between(java.time.LocalDate.of(999_999_999, 12, 31), java.time.LocalDate.of(-999_999_999, 1, 1)).toString())
+    println(java.time.Period.between(start, start).toString())
 }
 
 @OptIn(kotlin.uuid.ExperimentalUuidApi::class)
@@ -47,6 +98,24 @@ private fun caseMigratedUuidPutUuidRoundTripPreservesValue() {
     println(readback.toString())
 }
 
+@OptIn(kotlin.uuid.ExperimentalUuidApi::class, ExperimentalUnsignedTypes::class)
+private fun caseUuidByteArraySizeDiagnostics() {
+    for (size in listOf(0, 1, 15, 16, 17, 31, 32, 33, 65)) {
+        val bytes = ByteArray(size) { (it * 37 + 128).toByte() }
+        val unsigned = bytes.asUByteArray()
+        try {
+            println(Uuid.fromByteArray(bytes))
+        } catch (e: IllegalArgumentException) {
+            println(e.message)
+        }
+        try {
+            println(Uuid.fromUByteArray(unsigned))
+        } catch (e: IllegalArgumentException) {
+            println(e.message)
+        }
+    }
+}
+
 @OptIn(kotlin.uuid.ExperimentalUuidApi::class)
 private fun caseMigratedUuidPutUuidOverwritesBuffer() {
     val uuid = Uuid.fromLongs(0x0102030405060708L, 0x090a0b0c0d0e0f10L)
@@ -56,6 +125,28 @@ private fun caseMigratedUuidPutUuidOverwritesBuffer() {
     println(buf.get(15))
     val readback = buf.getUuid(0)
     println(readback.toString())
+}
+
+private fun caseScannerLineAndTokenEof() {
+    for (fromStream in listOf(false, true)) {
+        val text = "alpha\r\nbeta\nlast"
+        val lines = if (fromStream) java.util.Scanner(java.io.ByteArrayInputStream(text.encodeToByteArray())) else java.util.Scanner(text)
+        println("${lines.hasNextLine()}:${lines.hasNextLine()}:${lines.nextLine()}")
+        println("${lines.nextLine()}:${lines.nextLine()}:${lines.hasNextLine()}")
+        try { lines.nextLine(); println("unexpected") } catch (_: NoSuchElementException) { println("line EOF") }
+        lines.close()
+        try { lines.hasNextLine(); println("unexpected") } catch (_: IllegalStateException) { println("closed") }
+
+        val input = "a,,b,c,,"
+        val tokens = if (fromStream) java.util.Scanner(java.io.ByteArrayInputStream(input.encodeToByteArray())) else java.util.Scanner(input)
+        tokens.useDelimiter(",+")
+        println("${tokens.hasNext("a")}:${tokens.next("a")}:${tokens.next()}:${tokens.next()}:${tokens.hasNext()}")
+        try { tokens.next(); println("unexpected") } catch (_: NoSuchElementException) { println("token EOF") }
+        tokens.close()
+        val empty = if (fromStream) java.util.Scanner(java.io.ByteArrayInputStream(byteArrayOf())) else java.util.Scanner("")
+        println("${empty.hasNextLine()}:${empty.hasNext()}")
+        empty.close()
+    }
 }
 
 private class AtomicArrayBoundsToken(val value: Int)
@@ -144,12 +235,32 @@ private fun caseJavaAtomicReferenceArrayUpdates() {
     println(b.getAndAccumulate(0, -4294967297L) { old, x -> x } == 4294967298L)
     println(b.accumulateAndGet(0, null) { old, x -> x } == null)
 }
+private fun caseMessageFormatQuotedLiteralAppend() {
+    val locale = java.util.Locale("en", "US")
+    for (pattern in listOf("it''s '{0}' {0} 'open", "'a''b' {0}", "''{0}''", "'%‰;{x}' {0}")) {
+        println(java.text.MessageFormat(pattern, locale).format(arrayOf<Any?>("x")))
+    }
+    val format = java.text.MessageFormat("''{0,number,'%'0.0}''", locale)
+    println(format.format(arrayOf<Any?>(12)))
+    println(format.format(arrayOf<Any?>(-12)))
+}
+
 private fun caseJavaAtomicIntegerDirectConstruction() {
     val counter = AtomicInteger(0)
     counter.incrementAndGet()
     counter.incrementAndGet()
     counter.addAndGet(3)
     println(counter.get())
+}
+
+private fun caseLocalTimeMinusExtremes() {
+    val time = java.time.LocalTime.of(23, 59, 59, 999_999_999)
+    for (amount in longArrayOf(Long.MIN_VALUE, Long.MAX_VALUE, -1L, 0L, 1L)) {
+        println(time.minusHours(amount).toNanoOfDay())
+        println(time.minusMinutes(amount).toNanoOfDay())
+        println(time.minusSeconds(amount).toNanoOfDay())
+        println(time.minusNanos(amount).toNanoOfDay())
+    }
 }
 
 fun caseJavaCollectionSort(): String {
@@ -166,6 +277,30 @@ private class CopyLinkedSet<E>(initial: Collection<E>) : LinkedHashSet<E>(initia
 private class CopyTreeSet<E : Comparable<E>>(initial: Collection<E>) : java.util.TreeSet<E>(initial)
 private class CopyHashMap<K, V>(initial: Map<K, V>) : HashMap<K, V>(initial)
 private class CopyLinkedMap<K, V>(initial: Map<K, V>) : LinkedHashMap<K, V>(initial)
+
+private fun printLocalDateShift(date: java.time.LocalDate, amount: Long, years: Boolean) {
+    try {
+        val shifted = if (years) date.plusYears(amount) else date.plusMonths(amount)
+        println(shifted.toString())
+    } catch (e: java.time.DateTimeException) {
+        println(e.message)
+    }
+}
+
+private fun caseLocalDateMonthYearBounds() {
+    val date = java.time.LocalDate.of(2024, 2, 29)
+    val currentMonth = 2024L * 12L + 1L
+    val minMonth = -999_999_999L * 12L - currentMonth
+    val maxMonth = 999_999_999L * 12L + 11L - currentMonth
+    for (amount in longArrayOf(0L, 1L, -1L, 51_539_607_552L, Long.MIN_VALUE, Long.MAX_VALUE, minMonth - 1L, minMonth, maxMonth, maxMonth + 1L)) {
+        printLocalDateShift(date, amount, false)
+    }
+    val minYear = -999_999_999L - 2024L
+    val maxYear = 999_999_999L - 2024L
+    for (amount in longArrayOf(0L, 1L, -1L, 4_294_967_296L, Long.MIN_VALUE, Long.MAX_VALUE, minYear - 1L, minYear, maxYear, maxYear + 1L)) {
+        printLocalDateShift(date, amount, true)
+    }
+}
 
 private fun caseCollectionCopyConstructorDelegation() {
     val list = CopyList(listOf("a", "b"))
@@ -191,6 +326,17 @@ private fun caseCollectionCopyConstructorDelegation() {
     val linkedMap = CopyLinkedMap(mapOf("m" to 4))
     println(linkedMap.size)
     println(linkedMap["m"])
+}
+
+private fun caseMessageFormatQuotedNumberPatterns() {
+    val locale = java.util.Locale("en", "US")
+    for (style in listOf("0.00", "'0;'0.00", "'#'0;('0;'0)", "''0", "'%'0.0", "0.0;'neg;'0.0")) {
+        val format = java.text.MessageFormat("{0,number," + style + "}", locale)
+        println(format.format(arrayOf<Any?>(12)))
+        println(format.format(arrayOf<Any?>(-12)))
+    }
+    try { java.text.MessageFormat("{0,number,0;0;0}", locale); println("accepted") }
+    catch (e: IllegalArgumentException) { println("rejected") }
 }
 
 private fun caseJavaSystemOutputFormatting() {
@@ -228,12 +374,36 @@ private fun hasJavaClassMethod(methods: Array<java.lang.reflect.Method>, name: S
     return false
 }
 
+private fun printIsoOffsetDateTime(year: Int, second: Int, nano: Int, offsetSeconds: Int) {
+    val local = java.time.LocalDateTime.of(year, 1, 1, 0, 0, second, nano)
+    val offset = java.time.ZoneOffset.ofTotalSeconds(offsetSeconds)
+    val formatter = java.time.format.DateTimeFormatter.ISO_OFFSET_DATE_TIME
+    println(formatter.format(java.time.OffsetDateTime.of(local, offset)))
+    println(formatter.format(java.time.ZonedDateTime.of(local, offset)))
+}
+
+private fun caseIsoOffsetDateTime() {
+    printIsoOffsetDateTime(2024, 0, 0, 0)
+    printIsoOffsetDateTime(2024, 1, 0, -64_800)
+    printIsoOffsetDateTime(2024, 0, 100_000_000, 3_661)
+    printIsoOffsetDateTime(2024, 0, 1_000, -3_661)
+    printIsoOffsetDateTime(2024, 59, 1, 64_800)
+    printIsoOffsetDateTime(-1, 0, 120_000_000, 0)
+    printIsoOffsetDateTime(10_000, 0, 123_456_789, 1)
+}
+
 private fun caseJavaClassAssignabilityAndInheritedMethods() {
     println(JavaClassBase::class.java.isAssignableFrom(JavaClassDerived::class.java))
     println(JavaClassDerived::class.java.isAssignableFrom(JavaClassBase::class.java))
     println(JavaClassDerived::class.java.isAssignableFrom(JavaClassDerived::class.java))
     println(JavaClassBase::class.java.isAssignableFrom(JavaClassUnrelated::class.java))
     println(Any::class.java.isAssignableFrom(JavaClassDerived::class.java))
+    println(Int::class.java.name)
+    println(Double::class.java.name)
+    println(String::class.java.name)
+    println(IntArray::class.java.name)
+    val output: Any = System.out
+    println(output === System.out)
 
     val methods = JavaClassDerived::class.java.getMethods()
     println(hasJavaClassMethod(methods, "declaredVisible"))
@@ -251,6 +421,31 @@ private class JavaClassAssignabilityShadow {
 }
 private fun typedJavaClassAssignable(base: java.lang.Class<*>, derived: java.lang.Class<*>): kotlin.Boolean = base.isAssignableFrom(derived)
 private fun nullableJavaClassAssignable(base: java.lang.Class<*>?, derived: java.lang.Class<*>): kotlin.Boolean? = base?.isAssignableFrom(derived)
+private fun printPeriodCheckedArithmetic(p: java.time.Period, other: java.time.Period, scalar: Int, weeks: Int) {
+    for (op in 0..5) {
+        try {
+            val value = when (op) {
+                0 -> p.plus(other)
+                1 -> p.minus(other)
+                2 -> p.multipliedBy(scalar)
+                3 -> java.time.Period.ofWeeks(weeks)
+                4 -> p.normalized()
+                else -> p.negated()
+            }
+            println(value.toString())
+            println(value.isZero())
+        } catch (e: ArithmeticException) {
+            println(e.message)
+        }
+    }
+}
+
+private fun casePeriodCheckedArithmetic() {
+    printPeriodCheckedArithmetic(java.time.Period.of(1, -13, 3), java.time.Period.of(-1, 13, -3), 2, -2)
+    printPeriodCheckedArithmetic(java.time.Period.of(Int.MAX_VALUE, 12, Int.MIN_VALUE), java.time.Period.of(1, 1, 1), 2, Int.MAX_VALUE)
+    printPeriodCheckedArithmetic(java.time.Period.of(Int.MIN_VALUE, -12, Int.MAX_VALUE), java.time.Period.of(-1, -1, -1), -1, Int.MIN_VALUE)
+}
+
 private fun caseJavaClassAssignabilityBooleanType() {
     val a: kotlin.Boolean = JavaClassBase::class.java.isAssignableFrom(JavaClassDerived::class.java)
     val b: kotlin.Boolean = JavaClassDerived::class.java.isAssignableFrom(JavaClassBase::class.java)
@@ -269,6 +464,24 @@ private fun caseJavaClassAssignabilityBooleanType() {
     println(shadow.isAssignableFrom(JavaClassAssignabilityShadow()))
 }
 
+
+private fun printOffsetDateTimeComparison(a: java.time.OffsetDateTime, b: java.time.OffsetDateTime) {
+    println(a.isBefore(b))
+    println(a.isAfter(b))
+    println(a.isEqual(b))
+    println(a == b)
+}
+
+private fun caseOffsetDateTimeInstantComparison() {
+    val a = java.time.OffsetDateTime.of(2024, 2, 29, 23, 59, 59, 123_456_789, java.time.ZoneOffset.UTC)
+    val b = a.withOffsetSameInstant(java.time.ZoneOffset.ofTotalSeconds(3_661))
+    printOffsetDateTimeComparison(a, a)
+    printOffsetDateTimeComparison(a, b)
+    printOffsetDateTimeComparison(b, a)
+    printOffsetDateTimeComparison(a, a.plusNanos(1L))
+    printOffsetDateTimeComparison(a, b.plusNanos(-1L))
+    printOffsetDateTimeComparison(java.time.OffsetDateTime.MIN, java.time.OffsetDateTime.MAX)
+}
 
 private fun caseKUU2296JavaNoSuchElementException() {
     val noArgument = NoSuchElementException()
@@ -293,6 +506,26 @@ private fun ClassMappingProbeprimitive(type: KClass<Int>): java.lang.Class<Int>?
 private fun <T : Any> ClassMappingProbegeneric(type: java.lang.Class<T>): KClass<T> = type.kotlin
 
 private class ClassMappingProbeMappingSample
+
+private fun printInstantEpochMillis(seconds: Long, nanos: Long) {
+    try {
+        println(java.time.Instant.ofEpochSecond(seconds, nanos).toEpochMilli())
+    } catch (_: ArithmeticException) {
+        println("instant epoch milliseconds overflow")
+    }
+}
+
+private fun caseInstantEpochMillisBoundaries() {
+    printInstantEpochMillis(-1L, 999_999_999L)
+    printInstantEpochMillis(-1L, 1L)
+    printInstantEpochMillis(0L, 999_999L)
+    printInstantEpochMillis(Long.MIN_VALUE / 1_000L - 1L, 191_999_999L)
+    printInstantEpochMillis(Long.MIN_VALUE / 1_000L - 1L, 192_000_000L)
+    printInstantEpochMillis(Long.MIN_VALUE / 1_000L - 1L, 192_000_001L)
+    printInstantEpochMillis(Long.MAX_VALUE / 1_000L, 807_999_999L)
+    printInstantEpochMillis(Long.MAX_VALUE / 1_000L, 808_000_000L)
+    printInstantEpochMillis(Long.MAX_VALUE / 1_000L + 1L, 0L)
+}
 
 private fun caseJvmClassMappingIssue2062() {
     println(ClassMappingProbemapped("value".javaClass) == String::class)
@@ -328,6 +561,28 @@ private fun caseJvmClassMappingIssue2062() {
 
 private class ClassMappingProbeJavaClassIdentityBox(val value: Int)
 
+private fun caseJavaDurationUnitFactoryOverflow() {
+    for (unit in longArrayOf(86_400L, 3_600L, 60L)) {
+        for (count in longArrayOf(
+            Long.MIN_VALUE, Long.MIN_VALUE / unit - 1L, Long.MIN_VALUE / unit,
+            -1L, 0L, 1L, Long.MAX_VALUE / unit, Long.MAX_VALUE / unit + 1L, Long.MAX_VALUE
+        )) {
+            try {
+                val value = when (unit) {
+                    86_400L -> java.time.Duration.ofDays(count)
+                    3_600L -> java.time.Duration.ofHours(count)
+                    else -> java.time.Duration.ofMinutes(count)
+                }
+                println(value.getSeconds())
+                println(value.getNano())
+                println(value.isZero())
+            } catch (_: ArithmeticException) {
+                println("unit factory overflow")
+            }
+        }
+    }
+}
+
 private fun caseJavaClassHandlesAreInternedForSameRuntimeType() {
     println(ClassMappingProbeJavaClassIdentityBox(5).javaClass == ClassMappingProbeJavaClassIdentityBox(6).javaClass)
     println(ClassMappingProbeJavaClassIdentityBox(5).javaClass === ClassMappingProbeJavaClassIdentityBox(6).javaClass)
@@ -349,11 +604,44 @@ private fun ClassMappingProbebox(): String {
     }
 }
 
+private fun caseLocalDateEpochDayBounds() {
+    for (epochDay in longArrayOf(
+        Long.MIN_VALUE, -1_568_704_592_609L, -365_243_219_163L,
+        -365_243_219_162L, -365_243_219_161L, -1L, 0L, 1L,
+        365_241_780_470L, 365_241_780_471L, 365_241_780_472L,
+        1_568_704_592_610L, Long.MAX_VALUE
+    )) {
+        try {
+            val date = java.time.LocalDate.ofEpochDay(epochDay)
+            println(date.toEpochDay())
+            println(date.toString())
+        } catch (e: java.time.DateTimeException) {
+            println(e.message)
+        }
+    }
+}
+
 private fun caseJvmClassMappingIssue2391() {
     println(ClassMappingProbebox())
 }
 
 private fun digestContractHexSha1(bytes: ByteArray): String = bytes.joinToString("") { (it.toInt() and 0xFF).toString(16).padStart(2, '0') }
+
+private fun caseJavaDurationCheckedConversions() {
+    val values = listOf(
+        java.time.Duration.ofNanos(-1L), java.time.Duration.ofNanos(-1_000_001L),
+        java.time.Duration.ofNanos(1_000_001L), java.time.Duration.ofNanos(Long.MIN_VALUE),
+        java.time.Duration.ofNanos(Long.MAX_VALUE),
+        java.time.Duration.ofMillis(Long.MIN_VALUE), java.time.Duration.ofMillis(Long.MAX_VALUE),
+        java.time.Duration.ofSeconds(-9_223_372_036_854_776L, 191_000_000L),
+        java.time.Duration.ofSeconds(9_223_372_036_854_775L, 808_000_000L),
+        java.time.Duration.ofSeconds(Long.MIN_VALUE), java.time.Duration.ofSeconds(Long.MAX_VALUE)
+    )
+    for (value in values) {
+        try { println(value.toMillis()) } catch (e: ArithmeticException) { println("millis overflow") }
+        try { println(value.toNanos()) } catch (e: ArithmeticException) { println("nanos overflow") }
+    }
+}
 
 private fun caseDigestSha1() {
     val md = MessageDigest.getInstance("SHA-1")
@@ -410,6 +698,19 @@ private fun caseDigestSha1() {
 
 private fun digestContractHexSha256(bytes: ByteArray): String = bytes.joinToString("") { (it.toInt() and 0xFF).toString(16).padStart(2, '0') }
 
+private fun caseMessageFormatNumberDigitRendering() {
+    for (locale in listOf(java.util.Locale("en", "US"), java.util.Locale("de", "DE"))) {
+        for (style in listOf("#,##0.00", "0000.00", "¤0.00")) {
+            val format = java.text.MessageFormat("{0,number," + style + "}", locale)
+            println(format.format(arrayOf<Any?>(1234.5)))
+            println(format.format(arrayOf<Any?>(-12.5)))
+        }
+        val scientific = java.text.MessageFormat("{0,number,0.00E0}", locale)
+        println(scientific.format(arrayOf<Any?>(1234.5)))
+        println(scientific.format(arrayOf<Any?>(0.125)))
+    }
+}
+
 private fun caseDigestSha256() {
     val md = MessageDigest.getInstance("SHA-256")
     println(md.algorithm)
@@ -447,6 +748,55 @@ private fun caseDigestSha256() {
     } catch (e: NoSuchAlgorithmException) {
         println(e.message)
     }
+}
+
+private fun printDurationNormalization(seconds: Long, adjustment: Long) {
+    try {
+        val value = java.time.Duration.ofSeconds(seconds, adjustment)
+        println(value.getSeconds())
+        println(value.getNano())
+        println(value.isZero())
+    } catch (e: ArithmeticException) { println("normalization overflow") }
+}
+
+private fun printDurationNanoShift(value: java.time.Duration, amount: Long, subtract: Boolean) {
+    try {
+        val shifted = if (subtract) value.minusNanos(amount) else value.plusNanos(amount)
+        println(shifted.getSeconds())
+        println(shifted.getNano())
+        println(shifted.isZero())
+    } catch (e: ArithmeticException) {
+        println(e.message)
+    }
+}
+
+private fun caseJavaDurationNormalizationOverflow() {
+    printDurationNormalization(1L, -1_000_000_000L)
+    printDurationNormalization(0L, -1L)
+    printDurationNormalization(0L, Long.MIN_VALUE)
+    printDurationNormalization(0L, Long.MAX_VALUE)
+    printDurationNormalization(Long.MAX_VALUE, 999_999_999L)
+    printDurationNormalization(Long.MAX_VALUE, 1_000_000_000L)
+    printDurationNormalization(Long.MAX_VALUE - 1L, 1_999_999_999L)
+    printDurationNormalization(Long.MIN_VALUE, 0L)
+    printDurationNormalization(Long.MIN_VALUE, -1L)
+    printDurationNormalization(Long.MIN_VALUE + 1L, -1_000_000_000L)
+    printDurationNormalization(Long.MIN_VALUE + 1L, -1_000_000_001L)
+
+    println("[DurationNanoShifts]")
+    val value = java.time.Duration.ofSeconds(0L, 1L)
+    for (amount in longArrayOf(Long.MIN_VALUE, Long.MAX_VALUE, -1L, 0L, 1L)) {
+        printDurationNanoShift(value, amount, false)
+        printDurationNanoShift(value, amount, true)
+    }
+    val minDuration = java.time.Duration.ofSeconds(Long.MIN_VALUE, 0L)
+    val maxDuration = java.time.Duration.ofSeconds(Long.MAX_VALUE, 999_999_999L)
+    printDurationNanoShift(minDuration, -1L, false)
+    printDurationNanoShift(minDuration, 1L, true)
+    printDurationNanoShift(maxDuration, 1L, false)
+    printDurationNanoShift(maxDuration, -1L, true)
+    printDurationNanoShift(maxDuration, 1_000_000_000L, false)
+    printDurationNanoShift(minDuration, 1_000_000_000L, true)
 }
 
 private fun digestContractHexMessageDigestSha2(bytes: ByteArray): String = bytes.joinToString("") { (it.toInt() and 0xFF).toString(16).padStart(2, '0') }
@@ -517,6 +867,21 @@ private fun caseDigestMessageDigestSha2() {
     }
 }
 
+private fun caseZonedDateTimeIsoInstant() {
+    for (offset in intArrayOf(-64_800, -19_800, -3_661, 0, 3_661, 19_800, 64_800)) {
+        for (nano in intArrayOf(0, 1, 1_000, 1_000_000, 123_456_789)) {
+            val value = java.time.ZonedDateTime.of(
+                2024, 2, 29, 23, 59, 59, nano, java.time.ZoneOffset.ofTotalSeconds(offset)
+            )
+            println(java.time.format.DateTimeFormatter.ISO_INSTANT.format(value))
+        }
+    }
+    val midnight = java.time.ZonedDateTime.of(
+        2024, 3, 1, 0, 0, 0, 0, java.time.ZoneOffset.ofTotalSeconds(64_800)
+    )
+    println(java.time.format.DateTimeFormatter.ISO_INSTANT.format(midnight))
+}
+
 private fun caseMessageDigestIsEqualComparisonContract() {
     val digest = java.security.MessageDigest.getInstance("MD5").digest("test".encodeToByteArray())
     val copy = digest.copyOf()
@@ -539,6 +904,28 @@ private fun caseMessageDigestIsEqualComparisonContract() {
     println(java.security.MessageDigest.isEqual(ByteArray(0), ByteArray(0)))
 }
 
+private fun caseLineNumberReaderRepeatedReset() {
+    val reader = java.io.LineNumberReader(java.io.StringReader("prefix\nA\u0000B\uD800C\nsuffix"))
+    println(reader.readLine())
+    reader.mark(32)
+    val data = CharArray(6)
+    for (round in 0..2) {
+        if (round > 0) reader.reset()
+        println(reader.read(data, 0, data.size))
+        println(data[0].code)
+        println(data[1].code)
+        println(data[2].code)
+        println(data[3].code)
+        println(data[4].code)
+        println(data[5].code)
+        println(reader.getLineNumber())
+    }
+    println(reader.readLine())
+    reader.close()
+    try { reader.reset(); println("reset accepted") }
+    catch (e: java.io.IOException) { println("closed reset") }
+}
+
 class TrackingReader : Reader() {
     private var next = 0
     var closed = false
@@ -558,11 +945,81 @@ class TrackingReader : Reader() {
     override fun close() { closed = true }
 }
 
+private fun caseFilePathComponentHelpers() {
+    val target = java.io.File("/alpha//beta/")
+    println(target.absolutePath)
+    println(target.toRelativeString(java.io.File("/alpha/gamma")))
+    println(target.toRelativeString(java.io.File("/alpha")))
+    println("same:${target.toRelativeString(java.io.File("/alpha/beta"))}")
+    println(java.io.File("/alpha//beta/../gamma/.").normalize().path)
+    println(java.io.File("/").normalize().path)
+    println(java.io.File("alpha/beta/../gamma").normalize().path)
+    try { target.toRelativeString(java.io.File("alpha")); println("roots accepted") }
+    catch (_: IllegalArgumentException) { println("roots rejected") }
+}
+
 private fun caseReaderUseLinesContracts() {
+    val markerReader = java.io.StringReader("abc")
+    markerReader.mark(0)
+    markerReader.read()
+    try {
+        markerReader.mark(-1)
+        println("accepted")
+    } catch (e: IllegalArgumentException) {
+        println(e.message)
+    }
+    markerReader.reset()
+    println(markerReader.read())
+    markerReader.mark(Int.MAX_VALUE)
+    println(markerReader.read())
+    markerReader.reset()
+    println(markerReader.read())
+    markerReader.close()
+    try {
+        markerReader.mark(Int.MIN_VALUE)
+        println("accepted")
+    } catch (e: IllegalArgumentException) {
+        println(e.message)
+    }
+    try {
+        markerReader.mark(0)
+        println("accepted")
+    } catch (e: java.io.IOException) {
+        println(e.javaClass.simpleName)
+    }
     val success = TrackingReader()
+    val closedChars = java.io.CharArrayReader(charArrayOf('a'))
+    closedChars.close()
+    for (operation in 0..6) {
+        try {
+            when (operation) {
+                0 -> closedChars.read()
+                1 -> closedChars.read(CharArray(1), 0, 1)
+                2 -> closedChars.read(CharArray(1), -1, 1)
+                3 -> closedChars.skip(-1L)
+                4 -> closedChars.ready()
+                5 -> closedChars.mark(0)
+                else -> closedChars.reset()
+            }
+            println("accepted")
+        } catch (e: java.io.IOException) {
+            println("$operation:${e.javaClass.simpleName}:${e.message}")
+        }
+    }
     val raw: Reader = success
     val lines = raw.useLines { values: Sequence<String> -> values.toList().joinToString("|") }
     println("$lines/${success.closed}")
+    val readiness = java.io.StringReader("x")
+    println(readiness.ready())
+    readiness.read()
+    println(readiness.ready())
+    println(java.io.StringReader("").ready())
+    readiness.close()
+    try {
+        println(readiness.ready())
+    } catch (e: java.io.IOException) {
+        println(e.javaClass.simpleName)
+    }
     val failure = TrackingReader()
     val buffered = BufferedReader(failure)
     try {
@@ -571,65 +1028,233 @@ private fun caseReaderUseLinesContracts() {
             throw IllegalArgumentException("callback")
         }
     } catch (problem: IllegalArgumentException) { println("${problem.message}/${failure.closed}") }
+    val closedReader = java.io.StringReader("x")
+    closedReader.close()
+    for (operation in 0..6) {
+        try {
+            when (operation) {
+                0 -> closedReader.read()
+                1 -> closedReader.read(CharArray(1), 0, 1)
+                2 -> closedReader.read(CharArray(1), -1, 1)
+                3 -> closedReader.skip(Long.MIN_VALUE)
+                4 -> closedReader.ready()
+                5 -> closedReader.mark(0)
+                else -> closedReader.reset()
+            }
+            println("accepted")
+        } catch (e: java.io.IOException) {
+            println("$operation:${e.javaClass.simpleName}:${e.message}")
+        }
+    }
     val once = TrackingReader()
     println(once.useLines { values ->
         val first = values.first()
         val second = try { values.first(); "reused" } catch (_: IllegalStateException) { "once" }
         "$first/$second"
     })
+    val charRewind = java.io.CharArrayReader("abcdef".toCharArray(), 1, 4)
+    println("${charRewind.skip(-1L)}:${charRewind.read()}")
+    charRewind.mark(0)
+    println("${charRewind.skip(Long.MIN_VALUE)}:${charRewind.read()}")
+    charRewind.reset()
+    println(charRewind.read())
+    println("${charRewind.skip(Long.MAX_VALUE)}:${charRewind.skip(-1L)}:${charRewind.read()}")
+    val emptyChars = java.io.CharArrayReader(CharArray(0))
+    println("${emptyChars.skip(Long.MIN_VALUE)}:${emptyChars.read()}")
+    charRewind.close()
+    try {
+        println(charRewind.skip(-1L))
+    } catch (e: java.io.IOException) {
+        println(e.javaClass.simpleName)
+    }
     val absent: Reader? = null
     println(absent?.useLines { println("unexpected") })
+    val rightOverlap = "abcde".toCharArray()
+    val rightReader = java.io.CharArrayReader(rightOverlap)
+    println("${rightReader.read(rightOverlap, 1, 3)}:${rightOverlap.concatToString()}:${rightReader.read()}")
+    val leftOverlap = "abcde".toCharArray()
+    val leftReader = java.io.CharArrayReader(leftOverlap)
+    leftReader.skip(1L)
+    println("${leftReader.read(leftOverlap, 0, 3)}:${leftOverlap.concatToString()}:${leftReader.read()}")
+    val distinctSource = "abcde".toCharArray()
+    val distinctDestination = "XXXXX".toCharArray()
+    val distinctReader = java.io.CharArrayReader(distinctSource, 1, 3)
+    println("${distinctReader.read(distinctDestination, 2, 3)}:${distinctSource.concatToString()}:${distinctDestination.concatToString()}")
+    println("${distinctReader.read(distinctDestination, 0, 0)}:${distinctReader.read()}")
+    val overlapUnits = charArrayOf('\uD800', '\u0000', '\uDC00', 'Z')
+    val unitsReader = java.io.CharArrayReader(overlapUnits)
+    println("${unitsReader.read(overlapUnits, 1, 3)}:${overlapUnits[0].code},${overlapUnits[1].code},${overlapUnits[2].code},${overlapUnits[3].code}")
+    try {
+        println(unitsReader.read(overlapUnits, -1, 1))
+    } catch (e: IndexOutOfBoundsException) {
+        println(e.javaClass.simpleName)
+    }
+    println(unitsReader.read())
     println(once.closed)
+    val rewind = java.io.StringReader("abcd")
+    println("${rewind.skip(-1L)}:${rewind.read()}")
+    println(rewind.skip(1L))
+    rewind.mark(0)
+    println("${rewind.skip(Long.MIN_VALUE)}:${rewind.read()}")
+    rewind.reset()
+    println("${rewind.skip(-1L)}:${rewind.read()}")
+    println("${rewind.skip(Long.MAX_VALUE)}:${rewind.skip(-1L)}:${rewind.read()}")
+    val empty = java.io.StringReader("")
+    println("${empty.skip(Long.MIN_VALUE)}:${empty.skip(0L)}:${empty.read()}")
+    val units = java.io.StringReader("A\uD83D\uDE00B")
+    println("${units.skip(3L)}:${units.skip(-1L)}:${units.read()}")
+    rewind.close()
+    try {
+        println(rewind.skip(Long.MIN_VALUE))
+    } catch (e: java.io.IOException) {
+        println(e.javaClass.simpleName)
+    }
+}
+
+private fun caseCharBufferLiveSubsequence() {
+    val backing = charArrayOf('a', 'b', 'c', 'd')
+    val parent = CharBuffer.wrap(backing).position(1).mark().limit(3)
+    val sub = parent.subSequence(0, 1) as CharBuffer
+    println("${sub.toString()}:${sub.position()}:${sub.limit()}:${sub.capacity()}:${sub.isReadOnly}")
+    backing[1] = 'z'
+    println(sub.toString())
+    try { sub.reset(); println("unexpected mark") }
+    catch (_: java.nio.InvalidMarkException) { println("sub-mark-unset") }
+    sub.position(2)
+    println(parent.reset().position())
+    println(parent.limit())
+    val empty = parent.subSequence(2, 2) as CharBuffer
+    println("${empty.toString()}:${empty.position()}:${empty.limit()}:${empty.capacity()}")
+
+    val sliced = parent.slice().position(1)
+    val slicedSub = sliced.subSequence(0, 1) as CharBuffer
+    println("${slicedSub.toString()}:${slicedSub.position()}:${slicedSub.limit()}:${slicedSub.capacity()}")
+    slicedSub.put(1, 'y')
+    println(backing[2])
+    println(parent.toString())
+
+    val readOnly = parent.asReadOnlyBuffer()
+    val readOnlySub = readOnly.subSequence(1, 2) as CharBuffer
+    println("${readOnlySub.toString()}:${readOnlySub.isReadOnly}:${readOnlySub.position()}:${readOnlySub.limit()}")
+    backing[2] = 'w'
+    println(readOnlySub.toString())
+    try { readOnlySub.put(2, 'q'); println("unexpected write") }
+    catch (_: java.nio.ReadOnlyBufferException) { println("sub-readonly") }
+    for ((from, to) in listOf(-1 to 0, 1 to 0, 0 to 3)) {
+        try { parent.subSequence(from, to); println("unexpected bounds") }
+        catch (_: IndexOutOfBoundsException) { println("sub-bounds") }
+    }
 }
 
 fun main() {
+    println("[char_buffer_live_subsequence]")
+    caseCharBufferLiveSubsequence()
     println("[checked_sorted_navigation]")
     caseCheckedSortedNavigation()
+    println("[PeriodBetweenReverseMonth]")
+    casePeriodBetweenReverseMonth()
     println("[jvm_class_mapping]")
     caseJvmClassMappingIssue2062()
+    println("[LocalDateMonthYearBounds]")
+    caseLocalDateMonthYearBounds()
     println("[java_class_identity]")
     caseJavaClassHandlesAreInternedForSameRuntimeType()
+    println("[scanner_line_token_eof]")
+    caseScannerLineAndTokenEof()
     println("[java_void_primitive_type]")
     caseJvmClassMappingIssue2391()
+    println("[JavaDurationUnitFactoryOverflow]")
+    caseJavaDurationUnitFactoryOverflow()
     println("[sha1_message_digest_contract]")
     caseDigestSha1()
+    println("[java_duration_checked_conversions]")
+    caseJavaDurationCheckedConversions()
     println("[sha256_message_digest_contract]")
     caseDigestSha256()
+    println("[message_format_number_digit_rendering]")
+    caseMessageFormatNumberDigitRendering()
     println("[sha2_family_message_digest_contract]")
     caseDigestMessageDigestSha2()
+    println("[java_duration_normalization_overflow]")
+    caseJavaDurationNormalizationOverflow()
 
+    println("[DateTimeMinusNanosExtremes]")
+    caseDateTimeMinusNanosExtremes()
     println("[kuu_2296_java_no_such_element_exception]")
     caseKUU2296JavaNoSuchElementException()
+    println("[uuid_parse_diagnostics]")
+    caseUuidParseDiagnostics()
     println("[migrated_java_uuid_to_kotlin_uuid_preserves_both_halves_and_nil]")
     caseMigratedJavaUuidToKotlinUuidPreservesBothHalvesAndNil()
+    println("[IsoOffsetDateTime]")
+    caseIsoOffsetDateTime()
     println("[migrated_uuid_at_reads_nil_uuid_from_byte_buffer]")
     caseMigratedUuidAtReadsNilUuidFromByteBuffer()
+    println("[LocalTimeMinusExtremes]")
+    caseLocalTimeMinusExtremes()
     println("[migrated_uuid_put_uuid_round_trip_preserves_value]")
     caseMigratedUuidPutUuidRoundTripPreservesValue()
+    println("[uuid_byte_array_size_diagnostics]")
+    caseUuidByteArraySizeDiagnostics()
     println("[migrated_uuid_put_uuid_overwrites_buffer]")
     caseMigratedUuidPutUuidOverwritesBuffer()
+    println("[LocalDateEpochDayBounds]")
+    caseLocalDateEpochDayBounds()
     println("[JavaAtomicIntegerDirectConstruction]")
     caseJavaAtomicIntegerDirectConstruction()
+    println("[OffsetDateTimeInstantComparison]")
+    caseOffsetDateTimeInstantComparison()
     caseJavaAtomicReferenceArrayCheckedBounds()
+    println("[PeriodCheckedArithmetic]")
+    casePeriodCheckedArithmetic()
     caseJavaAtomicReferenceArrayUpdates()
+    println("[line_number_reader_repeated_reset]")
+    caseLineNumberReaderRepeatedReset()
     println("[java_collection_sort] ${caseJavaCollectionSort()}")
+    println("[LocalDateTimeDayCarry]")
+    caseLocalDateTimeDayCarry()
     println("[java_system_output_formatting]")
     caseJavaSystemOutputFormatting()
+    println("[java_url_relative_path_query_boundaries]")
+    caseURLRelativePathAndQueryBoundaries()
     println("[java_class_assignability_and_inherited_methods]")
     caseJavaClassAssignabilityAndInheritedMethods()
+    println("[message_format_quoted_literal_append]")
+    caseMessageFormatQuotedLiteralAppend()
     println("[java_class_assignability_boolean_type]")
     caseJavaClassAssignabilityBooleanType()
+    println("[message_format_quoted_number_patterns]")
+    caseMessageFormatQuotedNumberPatterns()
     println("[collection_copy_constructor_delegation]")
     caseCollectionCopyConstructorDelegation()
+    println("[java_uri_raw_component_path_boundaries]")
+    caseURIRawComponentAndPathBoundaries()
     println("[artifact_java_illegal_argument_alias]")
     caseArtifactJavaIllegalArgumentAlias()
+    println("[ZonedDateTimeIsoInstant]")
+    caseZonedDateTimeIsoInstant()
     println("[message_digest_is_equal]")
     caseMessageDigestIsEqualComparisonContract()
+    println("[file_path_component_helpers]")
+    caseFilePathComponentHelpers()
     println("[reader_use_lines_contracts]")
     caseReaderUseLinesContracts()
+    println("[InstantEpochMillisBoundaries]")
+    caseInstantEpochMillisBoundaries()
 }
 
 
+
+private fun caseURLRelativePathAndQueryBoundaries() {
+    val base = java.net.URL("http://user@h:81/a/b?old")
+    for (spec in listOf("", "#f", "/x?new", "/x?", "c", "../c?d#e", "c?x?y", "//other/x", "https://z/x")) {
+        println(java.net.URL(base, spec).toExternalForm())
+    }
+    val directory = java.net.URL("http://h/a/?old")
+    for (spec in listOf("?q", "?", "?#f")) {
+        println(java.net.URL(directory, spec).toExternalForm())
+    }
+}
 
 private fun caseArtifactJavaIllegalArgumentAlias() {
     val cause = Throwable("cause")
@@ -656,6 +1281,20 @@ private fun caseArtifactJavaIllegalArgumentAlias() {
     catch (e: IllegalArgumentException) { println(e.message) }
 }
 
+private fun caseURIRawComponentAndPathBoundaries() {
+    for (text in listOf("http://h/a/b?x=1#f", "mailto:x@y", "/p?q#f", "a/b", "#only", "//h")) {
+        val uri = java.net.URI(text)
+        println("${uri.rawPath}|${uri.rawQuery}|${uri.rawSchemeSpecificPart}|${uri.rawFragment}")
+    }
+    val base = java.net.URI("http://h/a/b?x=1")
+    println(base.resolve("c?d#e"))
+    println(base.resolve("#f"))
+    println(java.net.URI("http://h/a/").relativize(java.net.URI("http://h/a/c?d")))
+    println(java.net.URI("http", "h", "/p", "q", "f"))
+    println(java.net.URI(null, null, "a", "", null))
+    println(java.net.URI("http", "h", "", null, null))
+}
+
 private class FailBoundComparator : Comparator<Int> {
     var fail = false
     override fun compare(a: Int, b: Int): Int {
@@ -663,6 +1302,29 @@ private class FailBoundComparator : Comparator<Int> {
         return a.compareTo(b)
     }
 }
+private fun printLocalDateTimeCarry(value: java.time.LocalDateTime, amount: Long) {
+    for (unit in 0..3) {
+        try {
+            val shifted = when (unit) {
+                0 -> value.plusHours(amount)
+                1 -> value.plusMinutes(amount)
+                2 -> value.plusSeconds(amount)
+                else -> value.plusNanos(amount)
+            }
+            println(shifted.toString())
+        } catch (_: java.time.DateTimeException) {
+            println("date-time range rejection")
+        }
+    }
+}
+
+private fun caseLocalDateTimeDayCarry() {
+    printLocalDateTimeCarry(java.time.LocalDateTime.of(-999_999_999, 1, 1, 12, 0, 0, 0), -1L)
+    printLocalDateTimeCarry(java.time.LocalDateTime.of(-999_999_999, 1, 1, 0, 0, 0, 0), -1L)
+    printLocalDateTimeCarry(java.time.LocalDateTime.of(999_999_999, 12, 31, 23, 59, 59, 999_999_999), 1L)
+    printLocalDateTimeCarry(java.time.LocalDateTime.of(2024, 2, 29, 23, 59, 59, 999_999_999), 1L)
+}
+
 private fun caseCheckedSortedNavigation() {
     val cmp = FailBoundComparator()
     val set = java.util.TreeSet<Int>(cmp)
@@ -679,4 +1341,30 @@ private fun caseCheckedSortedNavigation() {
     for (op in listOf<()->Any?>({set.lower(3)},{map.floorKey(3)},{sv.ceiling(3)},{mv.higherKey(3)})){
         try { println(op()) } catch(e: IllegalStateException){println(e.message)}
     }
+}
+
+private fun printDateTimeMinusNanos(value: java.time.LocalDateTime, amount: Long) {
+    try {
+        println(value.minusNanos(amount).toString())
+    } catch (_: java.time.DateTimeException) {
+        println("date-time range rejection")
+    }
+    val offset = java.time.ZoneOffset.ofTotalSeconds(3_661)
+    try {
+        println(java.time.OffsetDateTime.of(value, offset).minusNanos(amount).toString())
+    } catch (_: java.time.DateTimeException) {
+        println("offset date-time range rejection")
+    }
+}
+
+private fun caseDateTimeMinusNanosExtremes() {
+    val date = java.time.LocalDateTime.of(2024, 2, 29, 0, 0, 0, 1)
+    for (amount in longArrayOf(Long.MIN_VALUE, Long.MAX_VALUE, -1L, 0L, 1L)) {
+        printDateTimeMinusNanos(date, amount)
+    }
+    val minimum = java.time.LocalDateTime.of(-999_999_999, 1, 1, 0, 0, 0, 0)
+    val maximum = java.time.LocalDateTime.of(999_999_999, 12, 31, 23, 59, 59, 999_999_999)
+    printDateTimeMinusNanos(minimum, Long.MIN_VALUE)
+    printDateTimeMinusNanos(minimum, Long.MAX_VALUE)
+    printDateTimeMinusNanos(maximum, Long.MIN_VALUE)
 }

@@ -8,22 +8,17 @@ private external fun objectsEquals(a: Any, b: Any?): Boolean
 
 public object Objects {
     public fun <T> compare(a: T, b: T, comparator: Comparator<in T>?): Int {
+        if (a === b) return 0
         return (comparator ?: throw NullPointerException()).compare(a, b)
     }
 
     public fun equals(a: Any?, b: Any?): Boolean {
         if (a === b) return true
-        if (a == null || b == null) return false
+        if (a == null) return false
         return objectsEquals(a, b)
     }
 
-    public fun hash(vararg values: Any?): Int {
-        var result = 1
-        for (value in values) {
-            result = 31 * result + (value?.hashCode() ?: 0)
-        }
-        return result
-    }
+    public fun hash(vararg values: Any?): Int = values.contentHashCode<Any?>()
 
     public fun toString(value: Any?): String = value?.toString() ?: "null"
 

@@ -5,7 +5,11 @@ extension MemberLowerer {
         memberProperties: [DeclID],
         nestedClasses: [DeclID],
         nestedObjects: [DeclID],
-        shared: KIRLoweringSharedContext,
+        ast: ASTModule,
+        sema: SemaModule,
+        arena: KIRArena,
+        interner: StringInterner,
+        propertyConstantInitializers: [SymbolID: KIRExprKind],
         compilationCtx: CompilationContext? = nil,
         isInterfaceContext: Bool = false
     ) -> (directMembers: [KIRDeclID], allDecls: [KIRDeclID]) {
@@ -14,11 +18,10 @@ extension MemberLowerer {
             memberProperties: memberProperties,
             nestedClasses: nestedClasses,
             nestedObjects: nestedObjects,
-            ast: shared.ast,
-            sema: shared.sema,
-            arena: shared.arena,
-            interner: shared.interner,
-            propertyConstantInitializers: shared.propertyConstantInitializers,
+            shared: KIRLoweringSharedContext(
+                ast: ast, sema: sema, arena: arena, interner: interner,
+                propertyConstantInitializers: propertyConstantInitializers
+            ),
             compilationCtx: compilationCtx,
             isInterfaceContext: isInterfaceContext
         )
@@ -282,7 +285,6 @@ extension MemberLowerer {
         )
         allDecls.append(kirID)
         allDecls.append(contentsOf: driver.ctx.drainGeneratedCallableDecls())
-        driver.ctx.clearImplicitReceiver()
     }
 
     func dispatchedDelegateMemberCall(
@@ -398,43 +400,35 @@ extension MemberLowerer {
             hasImplicitReceiver: implicitReceiverExprID != nil,
             hasEnumStorageName: storageName != nil
         ))
-        if plan == .enumPropertyHelper,
-           let ownerSymbol,
-           let receiverExprID = implicitReceiverExprID,
-           let storageName
-        {
-            let helperName = EnumPropertyHelperNames.placeholder(
-                prefix: EnumPropertyHelperNames.getterPrefix,
-                ownerSymbol: ownerSymbol,
-                propertyName: storageName,
-                interner: interner
-            )
-            let result = arena.appendTemporary(type: delegateType)
-            body.append(.call(callee: helperName, arguments: [receiverExprID], result: result, canThrow: false))
-            return result
-        }
-        let receiverValue: KIRExprID?
         switch plan {
-        case .dispatchReceiverField:
-            receiverValue = dispatchReceiverExprID
-        case .implicitReceiverField:
-            receiverValue = implicitReceiverExprID
-        case .global, .enumPropertyHelper:
-            receiverValue = nil
-        }
-        if let fieldOffset, let receiverValue,
-           plan == .dispatchReceiverField || plan == .implicitReceiverField
-        {
-            let offsetExpr = arena.appendExpr(.intLiteral(Int64(fieldOffset)), type: sema.types.intType)
-            body.append(.constValue(result: offsetExpr, value: .intLiteral(Int64(fieldOffset))))
-            let result = arena.appendTemporary(type: delegateType)
-            body.append(.call(
-                callee: interner.intern("kk_array_get_inbounds"),
-                arguments: [receiverValue, offsetExpr],
-                result: result,
-                canThrow: false
-            ))
-            return result
+        case .enumPropertyHelper:
+            if let ownerSymbol, let receiverExprID = implicitReceiverExprID, let storageName {
+                let helperName = EnumPropertyHelperNames.placeholder(
+                    prefix: EnumPropertyHelperNames.getterPrefix,
+                    ownerSymbol: ownerSymbol,
+                    propertyName: storageName,
+                    interner: interner
+                )
+                let result = arena.appendTemporary(type: delegateType)
+                body.append(.call(callee: helperName, arguments: [receiverExprID], result: result, canThrow: false))
+                return result
+            }
+        case .dispatchReceiverField, .implicitReceiverField:
+            let receiverValue = plan == .dispatchReceiverField ? dispatchReceiverExprID : implicitReceiverExprID
+            if let fieldOffset, let receiverValue {
+                let offsetExpr = arena.appendExpr(.intLiteral(Int64(fieldOffset)), type: sema.types.intType)
+                body.append(.constValue(result: offsetExpr, value: .intLiteral(Int64(fieldOffset))))
+                let result = arena.appendTemporary(type: delegateType)
+                body.append(.call(
+                    callee: interner.intern("kk_array_get_inbounds"),
+                    arguments: [receiverValue, offsetExpr],
+                    result: result,
+                    canThrow: false
+                ))
+                return result
+            }
+        case .global:
+            break
         }
         let result = arena.appendTemporary(type: delegateType)
         body.append(.loadGlobal(result: result, symbol: delegateStorageSymbol))
@@ -765,7 +759,6 @@ extension MemberLowerer {
         )
         allDecls.append(kirID)
         allDecls.append(contentsOf: driver.ctx.drainGeneratedCallableDecls())
-        driver.ctx.clearImplicitReceiver()
     }
 
     private func appendSynthesizedAccessorDecl(

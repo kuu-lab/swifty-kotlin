@@ -158,15 +158,15 @@ extension CollectionLiteralConstructionLoweringPass {
     let isSequenceLimitCandidate = symbolOperation != nil || (symbol == nil && calleeOperation != nil)
     let receiverID = arguments.first
     let limitPlan: LeanSequencePipelineRewritePlanner.Plan?
+    let originalThrownResult: KIRExprID?
     if isSequenceLimitCandidate {
         let lambdaHasCapture = arguments.dropFirst().first.map {
             module.arena.callableValueInfo(for: $0)?.captureArguments.first != nil
         } ?? false
-        let hasThrownResult: Bool
         if case let .call(_, _, _, _, _, thrownResult, _, _) = instruction {
-            hasThrownResult = thrownResult != nil
+            originalThrownResult = thrownResult
         } else {
-            hasThrownResult = false
+            originalThrownResult = nil
         }
         limitPlan = LeanSequencePipelineRewritePlanner.plan(.init(
             symbolOperation: symbolOperation,
@@ -177,29 +177,23 @@ extension CollectionLiteralConstructionLoweringPass {
             receiverIsArray: receiverID.map { state.arrayExprIDs.contains($0.rawValue) } ?? false,
             argumentCount: UInt8(clamping: arguments.count),
             lambdaHasCapture: lambdaHasCapture,
-            hasThrownResult: hasThrownResult
+            hasThrownResult: originalThrownResult != nil
         ))
     } else {
         limitPlan = nil
+        originalThrownResult = nil
     }
     if let limitPlan, let operation = limitPlan.operation {
         guard limitPlan.usesRuntimeBridge, let receiverID else { return false }
         switch operation {
         case .take, .drop:
             let kkName = operation == .take ? lookup.kkSequenceTakeName : lookup.kkSequenceDropName
-            let thrownResult: KIRExprID?
-            if limitPlan.forwardsThrownResult,
-               case let .call(_, _, _, _, _, originalThrownResult, _, _) = instruction {
-                thrownResult = originalThrownResult
-            } else {
-                thrownResult = nil
-            }
             loweredBody.append(.call(
                 callee: kkName,
                 arguments: [receiverID, arguments[1]],
                 result: result,
                 canThrow: true,
-                thrownResult: thrownResult
+                thrownResult: limitPlan.forwardsThrownResult ? originalThrownResult : nil
             ))
         case .takeWhile, .dropWhile:
             guard arguments.count > 1, limitPlan.lambdaContext != .unused else { return false }
@@ -288,8 +282,6 @@ extension CollectionLiteralConstructionLoweringPass {
                 interner: ctx.interner
             )
         )
-        guard plan.action != .preserve else { return false }
-
         let fnPtr: KIRExprID
         let closureRaw: KIRExprID
         switch plan.action {
@@ -327,13 +319,9 @@ extension CollectionLiteralConstructionLoweringPass {
             }
         }
 
-        let runtimeCallee = lookup.collectionHOFRuntimeName(
-            ownerKind: .sequence,
-            callee: operation == .flatMap ? lookup.flatMapName : lookup.flatMapIndexedName,
-            arity: operation == .flatMapIndexed ? 2 : 1
-        ) ?? (operation == .flatMap
+        let runtimeCallee = operation == .flatMap
             ? lookup.kkSequenceFlatMapName
-            : lookup.kkSequenceFlatMapIndexedName)
+            : lookup.kkSequenceFlatMapIndexedName
         loweredBody.append(.call(
             callee: runtimeCallee,
             arguments: [receiverID, fnPtr, closureRaw],

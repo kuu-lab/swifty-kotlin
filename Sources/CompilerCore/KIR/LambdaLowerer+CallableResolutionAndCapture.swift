@@ -138,6 +138,21 @@ extension LambdaLowerer {
             return bound
         }
 
+        func isReceiverFunction(_ symbolID: SymbolID) -> Bool {
+            guard let symbol = sema.symbols.symbol(symbolID),
+                  symbol.kind == .function,
+                  let signature = sema.symbols.functionSignature(for: symbolID)
+            else {
+                return false
+            }
+            return signature.receiverType != nil
+        }
+
+        func isFunctionOrConstructor(_ symbolID: SymbolID) -> Bool {
+            guard let symbol = sema.symbols.symbol(symbolID) else { return false }
+            return symbol.kind == .function || symbol.kind == .constructor
+        }
+
         var candidates: [SymbolID] = []
         if let receiverExpr,
            let receiverType = sema.bindings.exprTypes[receiverExpr],
@@ -153,51 +168,26 @@ extension LambdaLowerer {
                     continue
                 }
                 let fqName = ownerSymbol.fqName + [memberName]
-                let ownerCandidates = sema.symbols.lookupAll(fqName: fqName).filter { symbolID in
-                    guard let symbol = sema.symbols.symbol(symbolID),
-                          symbol.kind == .function,
-                          let signature = sema.symbols.functionSignature(for: symbolID)
-                    else {
-                        return false
-                    }
-                    return signature.receiverType != nil
-                }
+                let ownerCandidates = sema.symbols.lookupAll(fqName: fqName).filter(isReceiverFunction)
                 candidates.append(contentsOf: ownerCandidates)
                 ownerQueue.append(contentsOf: sema.symbols.directSupertypes(for: owner))
             }
 
             if candidates.isEmpty {
-                let extensionCandidates = sema.symbols.lookupAll(fqName: [memberName]).filter { symbolID in
-                    guard let symbol = sema.symbols.symbol(symbolID),
-                          symbol.kind == .function,
-                          let signature = sema.symbols.functionSignature(for: symbolID),
-                          signature.receiverType != nil
-                    else {
-                        return false
-                    }
-                    return true
-                }
+                let extensionCandidates = sema.symbols.lookupAll(fqName: [memberName]).filter(isReceiverFunction)
                 candidates.append(contentsOf: extensionCandidates)
             }
         } else {
-            candidates = sema.symbols.lookupAll(fqName: [memberName]).filter { symbolID in
-                guard let symbol = sema.symbols.symbol(symbolID) else {
-                    return false
-                }
-                return symbol.kind == .function || symbol.kind == .constructor
-            }
+            candidates = sema.symbols.lookupAll(fqName: [memberName]).filter(isFunctionOrConstructor)
         }
 
         if candidates.isEmpty {
-            candidates = sema.symbols.lookupByShortName(memberName).filter { symbolID in
-                guard let symbol = sema.symbols.symbol(symbolID) else { return false }
-                return symbol.kind == .function || symbol.kind == .constructor
-            }
+            candidates = sema.symbols.lookupByShortName(memberName).filter(isFunctionOrConstructor)
         }
 
-        return candidates.sorted(by: { lhs, rhs in
+        return candidates.min(by: { lhs, rhs in
             lhs.rawValue < rhs.rawValue
-        }).first
+        })
     }
 
     func nominalSymbol(for typeID: TypeID, types: TypeSystem) -> SymbolID? {
@@ -620,6 +610,27 @@ extension LambdaLowerer {
             || elseBody.map(check) ?? false
     }
 
+    func localFunctionCaptureValues(
+        for function: SymbolID,
+        missingCaptureKind: String,
+        sema: SemaModule,
+        arena: KIRArena,
+        interner: StringInterner,
+        instructions: inout [KIRInstruction]
+    ) -> [KIRExprID] {
+        var values: [KIRExprID] = []
+        for capturedSymbol in sema.bindings.localFunctionCaptureSymbols(for: function) {
+            guard let value = captureValueExpr(
+                for: capturedSymbol, sema: sema, arena: arena, interner: interner, instructions: &instructions
+            ) else {
+                assertionFailure("BuildKIRPhase: missing \(missingCaptureKind) capture '\(capturedSymbol)'")
+                continue
+            }
+            values.append(value)
+        }
+        return values
+    }
+
     func captureValueExpr(
         for symbol: SymbolID,
         sema: SemaModule,
@@ -822,8 +833,9 @@ extension LambdaLowerer {
                 instructions: &instructions
             ) ?? receiverExprID
             let symbolType = typeForSymbolReference(symbol, sema: sema)
-            let offsetExpr = arena.appendExpr(.intLiteral(Int64(fieldOffset)), type: sema.types.intType)
-            instructions.append(.constValue(result: offsetExpr, value: .intLiteral(Int64(fieldOffset))))
+            let offsetExpr = emitConstant(
+                .intLiteral(Int64(fieldOffset)), type: sema.types.intType, arena: arena, into: &instructions
+            )
             let valueExpr = arena.appendTemporary(type: symbolType)
             instructions.append(.call(
                 callee: interner.intern("kk_array_get_inbounds"),

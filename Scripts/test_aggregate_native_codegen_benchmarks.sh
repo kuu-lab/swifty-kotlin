@@ -141,6 +141,28 @@ for path, raw in originals.items():
 accepted = invoke()
 assert accepted.returncode == 0 and json.loads(accepted.stdout) == r, accepted.stderr
 
+# A consistent target/argv contradiction is still not a Native producer.
+for target in ("wasm32-unknown-wasi", "wasm32-unknown-js", "WASM64-unknown-WASI", "jvm", 7,
+               "x86_64-unknown-linux-gnu", "arm64-apple-macosx"):
+    for path, raw in originals.items():
+        data = json.loads(raw)
+        data["target"] = target
+        index = data["argv"].index("--stdlib-only")
+        data["argv"][index:index] = ["--target", target]
+        path.write_text(json.dumps(data))
+    if target in ("x86_64-unknown-linux-gnu", "arm64-apple-macosx"):
+        valid = invoke()
+        assert valid.returncode == 0, valid.stderr
+        report = json.loads(valid.stdout)
+        assert report["pairs"] == r["pairs"] and report["process"] == r["process"]
+        assert report["top_level_phase_seconds"] == r["top_level_phase_seconds"]
+    else:
+        reject("non-Native or non-string producer target", expected="invalid producer Native target")
+for path, raw in originals.items():
+    path.write_bytes(raw)
+accepted = invoke()
+assert accepted.returncode == 0 and json.loads(accepted.stdout) == r, accepted.stderr
+
 reject("declared nonalternation", [(pairs[0][0], *pairs[0][1:]), (pairs[0][0], *pairs[1][1:]), pairs[2]], "alternating")
 reject("invalid declared order", [("unknown", *pairs[0][1:]),*pairs[1:]],"invalid declared")
 reject("duplicate receipt", [pairs[0],pairs[1],("serial-first",pairs[0][1],pairs[2][2])], "reused receipt")
@@ -163,6 +185,27 @@ cache.symlink_to(pairs[0][1].parent/"runtime-cache", target_is_directory=True)
 reject("aliased fresh cache", expected="reused fresh runtime cache")
 cache.unlink()
 cache.mkdir()
+# Independent fresh caches must not overlap in either claim order.
+outer = pairs[0][1].parent/"runtime-cache"
+inner = outer/"nested"
+inner.mkdir()
+cache.rmdir()
+cache.symlink_to(inner, target_is_directory=True)
+reject("later cache nested under earlier cache", expected="overlapping recorded fresh runtime caches")
+cache.unlink()
+cache.mkdir()
+inner.rmdir()
+
+inner = cache/"nested"
+inner.mkdir()
+outer.rmdir()
+outer.symlink_to(inner, target_is_directory=True)
+reject("later cache contains earlier cache", expected="overlapping recorded fresh runtime caches")
+outer.unlink()
+outer.mkdir()
+inner.rmdir()
+accepted = invoke()
+assert accepted.returncode == 0 and json.loads(accepted.stdout) == r, accepted.stderr
 log = pairs[2][1].parent/"stderr.log"
 saved = log.read_text()
 log.unlink()
@@ -206,4 +249,81 @@ reject("different phase set across otherwise matched pairs", expected="different
 reset()
 assert invoke().returncode==0
 print("PASS all original three observations still compare")
+
+# Both comparison CLIs read receipt and phase-log files. A named pipe must
+# fail before any read rather than block the verifier. The child process is
+# the owned Python CLI only; subprocess.run kills and waits on timeout.
+pair_script = script.parent/"compare_native_codegen_benchmarks.py"
+pair_argv = [sys.executable, str(pair_script), str(pairs[0][1]), str(pairs[0][2])]
+aggregate_argv = [sys.executable, str(script)]
+for order, a, b in pairs:
+    aggregate_argv += ["--pair", order, str(a), str(b)]
+
+def checked(argv):
+    try:
+        return subprocess.run(argv, capture_output=True, text=True, timeout=5)
+    except subprocess.TimeoutExpired:
+        raise AssertionError("comparison blocked reading a non-regular input") from None
+
+for label, argv, paths in (
+    ("pair", pair_argv, pairs[0][1:]),
+    ("aggregate", aggregate_argv, (pairs[0][1], pairs[-1][2])),
+):
+    baseline = checked(argv)
+    assert baseline.returncode == 0, baseline.stderr
+    for path in paths:
+        for target in (path, path.parent/"stderr.log"):
+            moved = target.with_name(target.name + ".regular")
+            pipe = target.with_name(target.name + ".fifo")
+            target.rename(moved)
+            try:
+                missing = checked(argv)
+                assert missing.returncode == 1 and not missing.stdout, missing
+                assert "No such file or directory" in missing.stderr, missing.stderr
+
+                target.mkdir()
+                directory = checked(argv)
+                assert directory.returncode == 1 and not directory.stdout, directory
+                assert "Is a directory" in directory.stderr, directory.stderr
+                target.rmdir()
+
+                os.mkfifo(target)
+                direct = checked(argv)
+                assert direct.returncode == 1 and not direct.stdout, direct
+                assert "Native benchmark input must be a regular file" in direct.stderr, direct.stderr
+                target.unlink()
+
+                os.mkfifo(pipe)
+                target.symlink_to(pipe)
+                linked = checked(argv)
+                assert linked.returncode == 1 and not linked.stdout, linked
+                assert "Native benchmark input must be a regular file" in linked.stderr, linked.stderr
+                target.unlink()
+                pipe.unlink()
+
+                target.symlink_to(moved)
+                control = checked(argv)
+                assert control.returncode == 0, control.stderr
+                expected = json.loads(baseline.stdout)
+                # The aggregate deliberately records the resolved receipt path.
+                if label == "aggregate" and target == path:
+                    for trial in expected["trials"]:
+                        for leg in ("serial", "capped"):
+                            if trial[leg]["receipt"] == str(target):
+                                trial[leg]["receipt"] = str(moved)
+                assert json.loads(control.stdout) == expected, (label, target)
+                target.unlink()
+            finally:
+                if target.is_symlink():
+                    target.unlink()
+                elif target.is_dir():
+                    target.rmdir()
+                elif target.exists():
+                    target.unlink()
+                if pipe.exists():
+                    pipe.unlink()
+                moved.rename(target)
+            restored = checked(argv)
+            assert restored.returncode == 0 and restored.stdout == baseline.stdout, restored
+print("PASS pair/aggregate receipt and phase-log regular-file validation, aliases and error controls")
 PY

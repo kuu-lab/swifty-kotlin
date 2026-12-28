@@ -140,7 +140,7 @@ extension KotlinLexer {
             if ch == 0x24,
                offset + 1 < byteCount(),
                byte(at: offset + 1) == 0x60
-                   || templateIdentifierScalarByteLength(at: offset + 1, isStart: true) != nil
+                   || isTemplateIdentifierStart(at: offset + 1)
             {
                 appendSegment(to: &tokens, from: segmentStart, to: offset, leadingTrivia: [])
                 tokens.append(
@@ -190,6 +190,7 @@ extension KotlinLexer {
             range: makeRange(start: start, end: byteCount())
         )
         appendSegment(to: &tokens, from: segmentStart, to: byteCount(), leadingTrivia: [])
+        offset = byteCount()
         return tokens
     }
 
@@ -227,7 +228,7 @@ extension KotlinLexer {
             }
             if ch == 0x24,
                byte(at: offset + 1) == 0x60
-                   || templateIdentifierScalarByteLength(at: offset + 1, isStart: true) != nil
+                   || isTemplateIdentifierStart(at: offset + 1)
             {
                 appendSegment(to: &tokens, from: segmentStart, to: offset, leadingTrivia: [])
                 tokens.append(
@@ -259,6 +260,7 @@ extension KotlinLexer {
             range: makeRange(start: start, end: byteCount())
         )
         appendSegment(to: &tokens, from: segmentStart, to: byteCount(), leadingTrivia: [])
+        offset = byteCount()
         return tokens
     }
 
@@ -276,12 +278,14 @@ extension KotlinLexer {
         while true {
             if stoppedForUnavailableScanner { return nil }
             guard byteCount() - scanPos <= scanCap else { return nil }
-            var input: [UInt64] = [UInt64(byteCount() - scanPos), UInt64(scanPos), UInt64(depth)]
-            input.reserveCapacity(3 + (byteCount() - scanPos))
+            let position = UInt64(scanPos)
+            let scanDepth = UInt64(depth)
+            var bodyBytes: [UInt8] = []
+            bodyBytes.reserveCapacity(byteCount() - scanPos)
             for index in scanPos ..< byteCount() {
-                input.append(UInt64(byte(at: index)))
+                bodyBytes.append(byte(at: index))
             }
-            guard let outcome = LeanParser.templateScan(input) else { return nil }
+            guard let outcome = LeanParser.templateScan(bytes: bodyBytes, pos: position, depth: scanDepth) else { return nil }
             guard !outcome.events.isEmpty else { return nil }
 
             var completed: (tokens: [Token], closeRange: SourceRange)?
@@ -299,9 +303,11 @@ extension KotlinLexer {
                         pendingTrivia = trivia
                         break
                     }
+                    let beforeScan = offset
                     let scanned = scanNextTokens(leadingTrivia: trivia)
                     if scanned.isEmpty {
                         if stoppedForUnavailableScanner { return nil }
+                        if offset > beforeScan { continue }
                         diagnostics.error(
                             "KSWIFTK-LEX-0001",
                             "Invalid character in template expression.",
@@ -311,7 +317,28 @@ extension KotlinLexer {
                         continue
                     }
                     tokens.append(contentsOf: scanned)
+                    // The gap lexer may have consumed a whole multi-dollar string
+                    // whose quote is the Lean scanner's paused event.
+                    if offset >= event.end, isLast, !outcome.terminal,
+                       !stoppedForUnavailableScanner,
+                       let opener = scanned.first, let closer = scanned.last,
+                       opener.range.start.offset <= event.start,
+                       opener.range.end.offset == event.end,
+                       closer.kind == opener.kind,
+                       closer.range.start.offset >= opener.range.end.offset,
+                       closer.range.end.offset == offset
+                    {
+                        switch (event.type, opener.kind) {
+                        case (5, .multiDollarStringQuote(let width)), (6, .multiDollarRawStringQuote(let width)):
+                            if width >= 2, event.start - opener.range.start.offset == width {
+                                resume = true
+                            }
+                        default: break
+                        }
+                        if resume { break }
+                    }
                 }
+                if resume { break }
                 guard offset == event.start else { return nil }
 
                 switch event.type {
@@ -463,9 +490,11 @@ extension KotlinLexer {
                 continue
             }
 
+            let beforeScan = offset
             let scanned = scanNextTokens(leadingTrivia: leadingTrivia)
             if stoppedForUnavailableScanner { break }
             if scanned.isEmpty {
+                if offset > beforeScan { continue }
                 diagnostics.error(
                     "KSWIFTK-LEX-0001",
                     "Invalid character in template expression.",
@@ -592,6 +621,7 @@ extension KotlinLexer {
             range: makeRange(start: start, end: byteCount())
         )
         appendSegment(to: &tokens, from: segmentStart, to: byteCount(), leadingTrivia: [])
+        offset = byteCount()
         return tokens
     }
 
@@ -606,7 +636,7 @@ extension KotlinLexer {
             followingByteKind = .braced
         } else if byte(at: afterDollars) == 0x60 {
             followingByteKind = .backticked
-        } else if templateIdentifierScalarByteLength(at: afterDollars, isStart: true) != nil {
+        } else if isTemplateIdentifierStart(at: afterDollars) {
             followingByteKind = .identifierStart
         } else {
             followingByteKind = .other
@@ -671,7 +701,6 @@ extension KotlinLexer {
         }
     }
 
-    @discardableResult
     private func scanStringEscape(segmentStart: inout Int) -> Bool {
         if offset + 1 >= byteCount() {
             diagnostics.error(
@@ -694,25 +723,18 @@ extension KotlinLexer {
                     "Invalid unicode escape sequence in string literal.",
                     range: makeRange(start: offset, end: missingEnd)
                 )
-                if offset + 6 <= byteCount() {
-                    offset += 6
-                } else {
-                    offset += 2
-                }
-                segmentStart = offset
-                return true
             case .unavailable:
                 reportUnavailableLeanLexer(at: makeRange(start: offset, end: min(offset + 6, byteCount())))
-                if offset + 6 <= byteCount() {
-                    offset += 6
-                } else {
-                    offset += 2
-                }
-                segmentStart = offset
-                return true
             }
+            if offset + 6 <= byteCount() {
+                offset += 6
+            } else {
+                offset += 2
+            }
+            segmentStart = offset
+            return true
         }
-        if scalarValue(forEscape: escaped) == nil {
+        if !"ntr\"'\\$b".utf8.contains(escaped) {
             diagnostics.error(
                 "KSWIFTK-LEX-0003",
                 "Invalid escape sequence in string literal.",
@@ -764,6 +786,7 @@ extension KotlinLexer {
             range: makeRange(start: start, end: byteCount())
         )
         appendSegment(to: &tokens, from: segmentStart, to: byteCount(), leadingTrivia: [])
+        offset = byteCount()
         return tokens
     }
 

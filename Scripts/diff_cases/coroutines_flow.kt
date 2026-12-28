@@ -26,6 +26,7 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.channels.produce
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.buffer
 import kotlinx.coroutines.coroutineScope
@@ -38,6 +39,8 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.collect
 import kotlin.time.Duration.Companion.milliseconds
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.toCollection
 import kotlinx.coroutines.flow.dropWhile
 import kotlinx.coroutines.flow.takeWhile
 import kotlinx.coroutines.flow.retry
@@ -317,6 +320,50 @@ suspend fun flowParityRunFlowOf() {
 private fun caseLoweringFlowOfVararg() {
     runBlocking { flowParityRunFlowOf() }
     return
+}
+
+// KUU-4133 regression: Boolean elements sent through channelFlow/produce must
+// keep their Any-erased BoolBox identity at the channel-receive element
+// boundary. runtimeFlowMaybeUnbox previously collapsed BoolBox to a raw 0/1
+// before the value reached the collector's erased list, so `send(true)`
+// printed `[1]` instead of JVM's `[true]`. Operator arguments (take counts,
+// predicate decisions) still collapse to scalars.
+fun caseKuu4133FlowBoolErasedElements() = runBlocking {
+    // channelFlow / callbackFlow producer sends
+    println(channelFlow { send(true) }.toList())
+    println(channelFlow { send(false) }.toList())
+    println(channelFlow { send(true); send(false) }.toList())
+    println(channelFlow { trySend(true) }.toList())
+    println(callbackFlow { trySend(true); close() }.toList())
+    println(channelFlow { send(true) }.toList() == listOf(true))
+
+    // Other erased send element types were already preserved
+    println(channelFlow { send(1) }.toList())
+    println(channelFlow { send('y') }.toList())
+    println(channelFlow { send(2.5) }.toList())
+
+    // Elements keep their box through operator chains and typed collectors
+    println(channelFlow { send(true); send(false) }.filter { it }.toList())
+    println(channelFlow { send(true); send(false) }.take(2).toList())
+    println(channelFlow { send(true); send(false) }.takeWhile { it }.toList())
+    println(channelFlow { send(false); send(true) }.dropWhile { !it }.toList())
+    println(channelFlow { send(true) }.map { !it }.toList())
+    channelFlow { send(true) }.collect { println("collected:$it") }
+    channelFlow { send(false) }.collect { println("collected:$it") }
+    println(channelFlow { send(false) }.first())
+    println(channelFlow { send(true) }.single())
+
+    // Typed channel send/receive still round-trips through the box
+    val produced = produce<Boolean> { send(true); close() }
+    println(produced.receive())
+    val channel = Channel<Boolean>(4)
+    channel.send(false)
+    println(channel.receiveCatching().getOrNull())
+
+    // flow { } emit and flowOf were already correct (KUU-4123 path)
+    println(flow { emit(true) }.toList())
+    println(flowOf(true, false).toList())
+    println(flow { emit(false) }.toList() == listOf(false))
 }
 
 // Former testEmptyFlowExecutableEmitsNothing output contract.
@@ -646,6 +693,23 @@ private fun caseLoweringFailedBlockingCoroutine() {
         }
         child.join()
     }
+}
+
+fun lookupName(context: CoroutineContext): CoroutineName? = context[CoroutineName]
+
+fun caseKuu3700CoroutineNameErasedType() {
+    val first = CoroutineName("first")
+    val erased: Any = first
+    println(erased is CoroutineName)
+    println(erased is CoroutineContext.Element)
+    println(erased is CoroutineContext)
+    println(erased is String)
+    println(lookupName(first)?.name)
+    println(first[CoroutineName]?.name)
+    println(lookupName(EmptyCoroutineContext)?.name)
+    val combined: CoroutineContext = Dispatchers.Default + first
+    println(lookupName(combined)?.name)
+    println(lookupName(combined) === first)
 }
 
 private fun caseCoroutineContextGetQueriesRightmostElementFirst() {
@@ -1086,6 +1150,42 @@ private fun caseCoroutineStartUndispatched() = runBlocking {
     job.join()
 }
 
+// KUU-4123 regression: enum elements crossing erased flow/channel storage must
+// keep their enum identity. A suspend-builder `emit`/`send` previously arrived
+// at `toList` as a raw ordinal, so the collected list printed `[0]` and failed
+// `==` against `listOf(Color.RED)` while `flowOf` stayed correct.
+enum class Color { RED, GREEN, BLUE }
+
+fun caseKuu4123FlowEnumErasedElements() = runBlocking {
+    // flow { } suspend-builder emission
+    println(flow { emit(Color.RED) }.toList())
+    println(flow { emit(Color.RED); emit(Color.GREEN) }.toList())
+    println(flow { emit(Color.RED) }.toList() == listOf(Color.RED))
+    println(flow { emit(Color.RED) }.toList() == flowOf(Color.RED).toList())
+
+    // channelFlow / callbackFlow producer sends
+    println(channelFlow { send(Color.GREEN) }.toList())
+    println(channelFlow { send(Color.RED) }.toList() == listOf(Color.RED))
+    println(channelFlow { trySend(Color.BLUE) }.toList())
+    println(callbackFlow { trySend(Color.BLUE); close() }.toList())
+
+    // Typed channel send/receive still round-trips through the box
+    val produced = produce<Color> { send(Color.RED); close() }
+    println(produced.receive())
+    val channel = Channel<Color>(4)
+    channel.send(Color.GREEN)
+    println(channel.receiveCatching().getOrNull())
+
+    // Unaffected paths stay correct
+    println(flow { emit(Color.BLUE) }.first())
+    val manual = mutableListOf<Color>()
+    flow { emit(Color.GREEN) }.collect { manual.add(it) }
+    println(manual == listOf(Color.GREEN))
+    println(flow<Color?> { emit(null) }.toList())
+    println(flow { emit(42) }.toList())
+    println(flow { emit(Unit) }.toList())
+}
+
 private fun caseFlowFlattenAndMergeOperators() = runBlocking {
     println(flowOf(flowOf(1, 2), flowOf(3, 4)).flattenConcat().toList())
     println(flowOf(flowOf(1), emptyFlow<Int>(), flowOf(2)).flattenConcat().toList())
@@ -1286,6 +1386,78 @@ private fun caseFlowBufferCapacityValidation() = runBlocking {
     println(userFlowBuffer())
 }
 
+
+fun caseKuu1295FlowMissingOperators() = runBlocking {
+    val f = flowOf(1, 2, 3)
+    val dropped = f.drop(1)
+    println(dropped.toList())
+    println(dropped.toList())
+    println(f.drop(0).toList())
+    println(f.drop(5).toList())
+    println(emptyFlow<Int>().drop(1).toList())
+    try {
+        f.drop(-1)
+    } catch (e: IllegalArgumentException) {
+        println("negative drop")
+    }
+
+    val started = flow<Int> {
+        println("upstream")
+        emit(1)
+    }.onStart {
+        println("start")
+        emit(0)
+    }
+    println("constructed")
+    println(started.toList())
+    println(started.toList())
+    println(emptyFlow<Int>().onStart { emit(4) }.toList())
+    try {
+        f.onStart { throw IllegalStateException("start failed") }.toList()
+    } catch (e: IllegalStateException) {
+        println(e.message)
+    }
+
+    println(f.buffer().toList())
+    println(f.buffer(0).toList())
+    println(f.buffer(2).toList())
+    try {
+        f.buffer(-3)
+    } catch (e: IllegalArgumentException) {
+        println("negative buffer")
+    }
+
+    println(f.first { it > 1 })
+    println(flow<Int> {
+        emit(1)
+        emit(2)
+        throw IllegalStateException("must not reach")
+    }.first { it == 2 })
+    println(flowOf<Int?>(1, null, 3).first { it == null })
+    try {
+        f.first { it > 3 }
+    } catch (e: NoSuchElementException) {
+        println("no match")
+    }
+    try {
+        emptyFlow<Int>().first { true }
+    } catch (e: NoSuchElementException) {
+        println("empty")
+    }
+    try {
+        f.first { throw IllegalStateException("predicate failed") }
+    } catch (e: IllegalStateException) {
+        println(e.message)
+    }
+
+    println(f.toCollection(mutableListOf()))
+    val destination = mutableListOf(9)
+    println(f.toCollection(destination) === destination)
+    println(destination)
+    println(flowOf(1, 1, 2).toCollection(linkedSetOf(9)))
+    println(emptyFlow<Int>().toCollection(destination) === destination)
+    println(flowOf<Int?>(1, null).toCollection(mutableListOf<Int?>()))
+}
 
 private var genericUnitSaved: Continuation<*>? = null
 private object GenericUnitDummy
@@ -1559,6 +1731,58 @@ private fun caseFlowFirstAndFirstOrNullStopAtTheMatchingElement() = runBlocking<
     } catch (caught: CancellationException) {
         println(caught === cancellation)
     }
+}
+
+// KUU-1224: validate take eagerly and stop upstream at the requested element.
+fun caseKuu1224FlowTakeFirstAbort() = runBlocking {
+    for (count in listOf(0, -1)) {
+        try {
+            flowOf(1).take(count)
+            println("invalid accepted")
+        } catch (e: IllegalArgumentException) {
+            println(e.message)
+        }
+    }
+    val source = flow<Int> {
+        try {
+            println("start")
+            emit(1)
+            println("second")
+            emit(2)
+            throw IllegalStateException("unreachable")
+        } finally {
+            println("cleanup")
+        }
+    }
+    val one = source.take(1)
+    println(one.toList())
+    println(one.toList())
+    println(source.take(2).toList())
+    println(source.first())
+    println(source.take(2).take(1).toList())
+    println(source.take(2).first())
+    println(flowOf(1, 2).take(5).toList())
+    println(emptyFlow<Int>().take(1).toList())
+    println(flow<Int?> {
+        emit(null)
+        throw IllegalStateException("unreachable")
+    }.first())
+    try {
+        emptyFlow<Int>().first()
+    } catch (e: NoSuchElementException) {
+        println("empty")
+    }
+    try {
+        source.take(1).collect { throw IllegalArgumentException("downstream") }
+    } catch (e: IllegalArgumentException) {
+        println(e.message)
+    }
+    try {
+        flow<Int> { throw IllegalStateException("upstream") }.first()
+    } catch (e: IllegalStateException) {
+        println(e.message)
+    }
+    Unit
 }
 
 private suspend fun publicMergeWideProbe(iterable: Boolean): Boolean {
@@ -2371,11 +2595,15 @@ fun main() {
     caseVirtualYieldContinuation()
     println("[async_iterator_stored_continuation]")
     caseAsyncIteratorStoredContinuation()
+    println("[kuu3700_coroutine_name_erased_type]")
+    caseKuu3700CoroutineNameErasedType()
     runFlowCases()
     println("[lowering_flow_retry_validation]")
     caseLoweringFlowRetryValidation()
     println("[lowering_flow_of_vararg]")
     caseLoweringFlowOfVararg()
+    println("[kuu4133_flow_bool_erased_elements]")
+    caseKuu4133FlowBoolErasedElements()
     println("[lowering_empty_flow]")
     caseLoweringEmptyFlow()
     println("[lowering_as_flow]")
@@ -2424,12 +2652,16 @@ fun main() {
     caseGenericCallbackOverridesDispatchThroughInterfaces()
     println("[suspend_delivered_value_class_null_assert]")
     caseNullAssertOnSuspendDeliveredValueClassChecksBox()
+    println("[kuu4123_flow_enum_erased_elements]")
+    caseKuu4123FlowEnumErasedElements()
     println("[flow_flatten_and_merge_operators]")
     caseFlowFlattenAndMergeOperators()
     println("[flow_combine_transform_operators]")
     caseFlowCombineTransformOperators()
     println("[flow_first_terminal_controls]")
     caseFlowFirstAndFirstOrNullStopAtTheMatchingElement()
+    println("[kuu1224_flow_take_first_abort]")
+    caseKuu1224FlowTakeFirstAbort()
     println("[public_merge_starts_all_sources]")
     casePublicMergeStartsAllSourcesWithoutFlattenMergeLimit()
     println("[flow_flat_map_operators]")
@@ -2453,6 +2685,8 @@ fun main() {
     caseSuspendUnitAfterResume()
     println("[generic_unit_result_coercion]")
     caseGenericUnitResultCoercion()
+    println("[kuu1295_flow_missing_operators]")
+    caseKuu1295FlowMissingOperators()
     println("[flow_buffer_capacity_validation]")
     caseFlowBufferCapacityValidation()
     caseCompletionHandler()

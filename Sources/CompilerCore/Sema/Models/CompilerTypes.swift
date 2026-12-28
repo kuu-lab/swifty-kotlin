@@ -159,6 +159,8 @@ public struct AndroidOptions: Equatable, Sendable {
     /// Repositories searched for `dependencies` (`--maven-repository`).
     /// Empty means Google's Maven repository, then Maven Central.
     public var mavenRepositories: [String] = []
+    /// Internal opt-in for local Maven repository fixtures; not exposed by the CLI.
+    package var allowLocalMavenRepositories: Bool = false
     /// Download cache (`--maven-cache`); defaults to `~/.kswiftk/maven`.
     public var mavenCachePath: String?
     /// Resolve only from the cache (`--offline`).
@@ -256,6 +258,19 @@ public enum DiagnosticsFormat: String, Equatable {
 
 public struct CompilerOptions: Equatable {
     public var moduleName: String
+
+    package static let invalidModuleNameMessage = "Module name must be nonempty and contain no path separators, '..', leading dot or control characters."
+
+    package static func isValidModuleName(_ name: String) -> Bool {
+        // Check path delimiters as UTF-8 bytes, not grapheme clusters: a
+        // combining mark after a delimiter must not hide it from validation.
+        let bytes = name.utf8
+        return !bytes.isEmpty && bytes.first != 0x2E
+            && !bytes.contains(0x2F) && !bytes.contains(0x5C)
+            && !zip(bytes, bytes.dropFirst()).contains { $0.0 == 0x2E && $0.1 == 0x2E }
+            && !name.unicodeScalars.contains { CharacterSet.controlCharacters.contains($0) }
+    }
+
     public var inputs: [String]
     public var outputPath: String
     public var emit: EmitMode
@@ -266,6 +281,12 @@ public struct CompilerOptions: Equatable {
     public var optLevel: OptimizationLevel
     public var debugInfo: Bool
     public var frontendFlags: [String]
+    /// Trusted embedding host/operator opt-in; never inferred from frontend flags.
+    public var allowDynamicJVMPlugins: Bool
+
+    public var requestsDynamicJVMPlugins: Bool {
+        frontendFlags.contains { $0.hasPrefix("-Xplugin=") }
+    }
     public var irFlags: [String]
     public var runtimeFlags: [String]
     public var diagnosticsFormat: DiagnosticsFormat
@@ -314,6 +335,11 @@ public struct CompilerOptions: Equatable {
     /// workspace. When enabled and an authenticated cache is available, exact
     /// no-op builds restore the previous output artifact.
     public var incrementalCachePath: String?
+
+    // An internal, per-driver-run snapshot, never a user-supplied option.
+    // Equatable includes the stored SHA-256 fingerprint parts, so cache hash
+    // memoization cannot equate different accepted input byte sequences.
+    var lombokConfigSnapshot: LombokConfigSnapshot? = nil
 
     /// When true, compile only the bundled/residual stdlib into a .kklib.
     public var stdlibOnly: Bool
@@ -424,7 +450,8 @@ public struct CompilerOptions: Equatable {
         javaParameters: Bool = false,
         includeJVMRuntime: Bool = false,
         stdlibProfile: StdlibProfile = .full,
-        android: AndroidOptions = AndroidOptions()
+        android: AndroidOptions = AndroidOptions(),
+        allowDynamicJVMPlugins: Bool = false
     ) {
         self.moduleName = moduleName
         self.inputs = inputs
@@ -437,6 +464,7 @@ public struct CompilerOptions: Equatable {
         self.optLevel = optLevel
         self.debugInfo = debugInfo
         self.frontendFlags = frontendFlags
+        self.allowDynamicJVMPlugins = allowDynamicJVMPlugins
         self.irFlags = irFlags
         self.runtimeFlags = runtimeFlags
         self.stdlibSearchPaths = stdlibSearchPaths
@@ -522,6 +550,15 @@ public struct CompilerOptions: Equatable {
         return names
     }
 
+    private func positiveIntFlag(_ prefix: String) -> Int? {
+        for flag in frontendFlags where flag.hasPrefix(prefix) {
+            if let value = Int(flag.dropFirst(prefix.count)), value >= 1 {
+                return value
+            }
+        }
+        return nil
+    }
+
     /// Default frontend worker count when `-Xfrontend jobs=N` is absent.
     /// Matches the stdlib artifact builder's default for each frontend phase.
     public static let defaultFrontendJobs = min(max(ProcessInfo.processInfo.activeProcessorCount, 1), 8)
@@ -532,15 +569,7 @@ public struct CompilerOptions: Equatable {
     /// Returns `defaultFrontendJobs` when no valid jobs flag is present;
     /// `jobs=1` forces sequential frontend execution.
     public var frontendJobs: Int {
-        for flag in frontendFlags {
-            if flag.hasPrefix("jobs="),
-               let n = Int(flag.dropFirst(5)),
-               n >= 1
-            {
-                return n
-            }
-        }
-        return Self.defaultFrontendJobs
+        positiveIntFlag("jobs=") ?? Self.defaultFrontendJobs
     }
 
     /// Maximum Native function-body workers when parallel Codegen is explicitly
@@ -549,10 +578,8 @@ public struct CompilerOptions: Equatable {
     /// separate primary-globals task; the cap is not a total-context limit.
     public var codegenWorkers: Int {
         guard frontendFlags.contains("codegen-parallel") else { return 1 }
-        for flag in frontendFlags where flag.hasPrefix("codegen-jobs=") {
-            if let n = Int(flag.dropFirst("codegen-jobs=".count)), n >= 1 {
-                return min(frontendJobs, n)
-            }
+        if let limit = positiveIntFlag("codegen-jobs=") {
+            return min(frontendJobs, limit)
         }
         return frontendJobs
     }
@@ -560,12 +587,7 @@ public struct CompilerOptions: Equatable {
     public static let defaultCodegenPartitionInstructions = 131_072
 
     public var codegenPartitionInstructions: Int {
-        for flag in frontendFlags where flag.hasPrefix("codegen-partition-instructions=") {
-            if let n = Int(flag.dropFirst("codegen-partition-instructions=".count)), n >= 1 {
-                return n
-            }
-        }
-        return Self.defaultCodegenPartitionInstructions
+        positiveIntFlag("codegen-partition-instructions=") ?? Self.defaultCodegenPartitionInstructions
     }
 
     /// Whether Sema may use independent preparation/body workers. Enabled by

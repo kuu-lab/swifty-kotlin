@@ -144,6 +144,18 @@ extension WasmCodegenTests {
         const z=e.read(r,chars(0));check(e.lastError()===0n,'zero unexpected throw');console.log('empty='+z+':'+e.calls());
         const f=e.read(r,chars(2)),err=e.lastError();check(f===-1n&&err!==0n&&err===e.firstError()&&e.typeID(err)===e.type5(),'exact error object');console.log(text(e.message(err))+':'+e.calls());
         for(const [off,len] of [[-1n,0n],[0n,-1n],[5n,0n],[2n,3n]]){let before=e.calls();let result=e.readRange(r,b,off,len),x=e.lastError();check(result===-1n&&x!==0n&&e.typeID(x)===e.type4()&&e.calls()===before,'range check before virtual');check(text(e.message(x))===`offset=${off} length=${len} size=4`,'exact bounds message')}
+        // A live concatenated message can have the same aligned word as
+        // an invalid numeric Int offset/length. Formatting must stay numeric.
+        e.readRange(r,b,-1n,0n);
+        const collision=e.message(e.lastError());
+        check(collision>4n && collision<=2147483647n && (collision&7n)===0n,'test needs an aligned Int-valued string handle');
+        const beforeCollision=values(b), callsBeforeCollision=e.calls();
+        for(const [off,len] of [[collision,0n],[0n,collision]]) {
+          const result=e.readRange(r,b,off,len), error=e.lastError();
+          check(result===-1n && error!==0n && e.typeID(error)===e.type4(),'collision range type');
+          check(text(e.message(error))===`offset=${off} length=${len} size=4`,'collision bounds message');
+          check(values(b)===beforeCollision && e.calls()===callsBeforeCollision,'collision bounds changed buffer or invoked source');
+        }
         let wrong=e.reserveObject(2n,e.type1()),other=e.reserveObject(2n,42n);for(const obj of [wrong,other,0n,-9223372036854775808n]){try{e.read(obj,b);throw Error('invalid reader accepted')}catch(x){check(x instanceof WebAssembly.RuntimeError,'missing slot or non-Reader trap')}}
         const malformed=e.reserveObject(2n,44n);let v=e.read(r,malformed),x=e.lastError();check(v===-1n&&x!==0n&&e.typeID(x)===e.type3(),'invalid buffer');
         """)

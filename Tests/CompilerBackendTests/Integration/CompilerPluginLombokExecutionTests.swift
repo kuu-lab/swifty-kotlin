@@ -6,6 +6,35 @@ import Testing
 struct CompilerPluginLombokExecutionTests {
 
     @Test
+    func lombokFrameDecodingPreservesConfigAndAccessorUnicode() throws {
+        let defaults = try #require(LeanParser.lombokConfig(files: []))
+        #expect(defaults.accessorsPrefix.isEmpty)
+        #expect(defaults.builderClassName == "*Builder")
+        #expect(defaults.logFieldName == "log")
+
+        let config = try #require(LeanParser.lombokConfig(files: [[
+            "lombok.accessors.prefix += m_",
+            "lombok.builder.className = *構築",
+        ], [
+            "lombok.accessors.prefix += 前_",
+            "lombok.log.fieldName = ログ",
+            "lombok.accessors.chain = true",
+        ]]))
+        #expect(config.accessorsPrefix == ["m_", "前_"])
+        #expect(config.builderClassName == "*構築")
+        #expect(config.logFieldName == "ログ")
+        #expect(config.accessorsChain)
+
+        let names = try #require(LeanParser.lombokAccessorNames(
+            propertyName: "m_Éclair", prefixes: config.accessorsPrefix,
+            isBoolean: false, fluent: false, noIsPrefix: false
+        ))
+        #expect(names.base == "éclair")
+        #expect(names.getter == "getÉclair")
+        #expect(names.setter == "setÉclair")
+    }
+
+    @Test
     func lombokAccessorsConstructorsBuilderToStringEqualsAndHashCodeExecuteAtRuntime() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)

@@ -2,6 +2,26 @@ import Foundation
 import CompilerCore
 
 extension WasmRuntimeHelpers {
+    private static let setNominalNames = [
+        "kotlin.collections.Set",
+        "kotlin.collections.HashSet",
+        "kotlin.collections.LinkedHashSet",
+    ]
+    private static let mapNominalNames = [
+        "kotlin.collections.Map",
+        "kotlin.collections.HashMap",
+        "kotlin.collections.LinkedHashMap",
+    ]
+
+    private static func emitNominalMembership(_ code: inout WasmCode, local: Int, names: [String]) {
+        for (i, fqName) in names.enumerated() {
+            code.localGet(local)
+            code.i64Const(Self.stableNominalTypeID(fqName))
+            code.op(WasmOpcode.i64Eq)
+            if i > 0 { code.op(WasmOpcode.i32Or) }
+        }
+    }
+
     static func emitOverrideConsult(
         _ code: inout WasmCode,
         ctx: WasmModuleContext,
@@ -31,6 +51,13 @@ extension WasmRuntimeHelpers {
         code.op(WasmOpcode.return)
         code.end()
         code.end()
+    }
+
+    private static var structuralTupleOffsets: [(String, [Int64])] {
+        [
+            ("kotlin.Pair", [L.pairFirstOffset, L.pairSecondOffset]),
+            ("kotlin.Triple", [L.tripleFirstOffset, L.tripleSecondOffset, L.tripleThirdOffset]),
+        ]
     }
 
     static func emitElemEqBody(_ code: inout WasmCode, ctx: WasmModuleContext) {
@@ -171,6 +198,44 @@ extension WasmRuntimeHelpers {
         code.localGet(paL)
         code.op(WasmOpcode.i64Eq)
         code.openIf()
+        // Concrete mutable map entries use live value getters, not the
+        // cached pair slot. Snapshot lhs then rhs before comparing keys.
+        code.localGet(paL)
+        code.i64Const(Self.stableNominalTypeID("kotlin.collections.MutableMap.MutableEntry"))
+        code.op(WasmOpcode.i64Eq)
+        code.openIf()
+        for (entry, key, value) in [(0, lenL, iL), (1, paL, pbL)] {
+            emitLoadAt(&code, baseLocal: entry, byteOffset: L.pairFirstOffset)
+            code.localSet(key)
+            code.localGet(entry)
+            emitHelperCall(&code, ctx: ctx, "__kk_pair_second", 1)
+            code.globalGet(ctx.thrownGlobal)
+            code.i64Truthy()
+            code.openIf()
+            code.i64Const(0)
+            code.op(WasmOpcode.return)
+            code.end()
+            code.localSet(value)
+        }
+        for (left, right) in [(lenL, paL), (iL, pbL)] {
+            code.localGet(left)
+            code.localGet(right)
+            emitHelperCall(&code, ctx: ctx, "__kk_wasm_elem_eq", 2)
+            code.globalGet(ctx.thrownGlobal)
+            code.i64Truthy()
+            code.openIf()
+            code.i64Const(0)
+            code.op(WasmOpcode.return)
+            code.end()
+            code.op(WasmOpcode.i64Eqz)
+            code.openIf()
+            code.i64Const(0)
+            code.op(WasmOpcode.return)
+            code.end()
+        }
+        code.i64Const(1)
+        code.op(WasmOpcode.return)
+        code.end()
         emitLoadAt(&code, baseLocal: 0, byteOffset: L.valueClassBoxMarkerOffset)
         code.i64Const(L.valueClassBoxMarker)
         code.op(WasmOpcode.i64Eq)
@@ -198,6 +263,33 @@ extension WasmRuntimeHelpers {
         emitHelperCall(&code, ctx: ctx, "__kk_wasm_elem_eq", 2)
         code.op(WasmOpcode.return)
         code.end()
+        // Nominal tuple constructors carry distinct tags. Compare their
+        // fields in source order through the existing erased ABI.
+        for (nominal, offsets) in Self.structuralTupleOffsets {
+            code.localGet(paL)
+            code.i64Const(Self.stableNominalTypeID(nominal))
+            code.op(WasmOpcode.i64Eq)
+            code.openIf()
+            for offset in offsets {
+                emitLoadAt(&code, baseLocal: 0, byteOffset: offset)
+                emitLoadAt(&code, baseLocal: 1, byteOffset: offset)
+                emitHelperCall(&code, ctx: ctx, "__kk_wasm_elem_eq", 2)
+                code.globalGet(ctx.thrownGlobal)
+                code.i64Truthy()
+                code.openIf()
+                code.i64Const(0)
+                code.op(WasmOpcode.return)
+                code.end()
+                code.op(WasmOpcode.i64Eqz)
+                code.openIf()
+                code.i64Const(0)
+                code.op(WasmOpcode.return)
+                code.end()
+            }
+            code.i64Const(1)
+            code.op(WasmOpcode.return)
+            code.end()
+        }
         code.localGet(paL)
         code.i64Const(Self.stableNominalTypeID("kotlin.Long"))
         code.op(WasmOpcode.i64Eq)
@@ -212,6 +304,28 @@ extension WasmRuntimeHelpers {
         code.i64ExtendFromComparison()
         code.op(WasmOpcode.return)
         code.end()
+        // IntRange's nominal gate is already shared by both operands.
+        // Empty ranges of this family compare equal despite their bounds.
+        code.localGet(paL)
+        code.i64Const(Self.stableNominalTypeID("kotlin.ranges.IntRange"))
+        code.op(WasmOpcode.i64Eq)
+        code.openIf()
+        emitIntRangeEmpty(&code, receiver: 0)
+        emitIntRangeEmpty(&code, receiver: 1)
+        code.op(WasmOpcode.i32And)
+        code.openIf()
+        code.i64Const(1)
+        code.op(WasmOpcode.return)
+        code.end()
+        for offset in [Int64(16), 24] {
+            emitLoadAt(&code, baseLocal: 0, byteOffset: offset)
+            emitLoadAt(&code, baseLocal: 1, byteOffset: offset)
+            code.op(WasmOpcode.i64Eq)
+        }
+        code.op(WasmOpcode.i32And)
+        code.i64ExtendFromComparison()
+        code.op(WasmOpcode.return)
+        code.end()
         code.localGet(paL)
         code.i64Const(Self.stableNominalTypeID("kotlin.Double"))
         code.op(WasmOpcode.i64Eq)
@@ -219,11 +333,45 @@ extension WasmRuntimeHelpers {
         emitBoxedFloatingEquality(&code, isFloat: false)
         code.op(WasmOpcode.return)
         code.end()
+        // Both heap operands already have the same nominal type. Reuse the
+        // Result helper so erased equality compares the active payload only.
+        code.localGet(paL)
+        code.i64Const(Self.stableNominalTypeID("kotlin.Result"))
+        code.op(WasmOpcode.i64Eq)
+        code.openIf()
+        code.localGet(0)
+        code.localGet(1)
+        emitHelperCall(&code, ctx: ctx, "kk_runtime_result_equals", 2)
+        code.op(WasmOpcode.return)
+        code.end()
         code.localGet(paL)
         code.i64Const(Self.stableNominalTypeID("kotlin.Float"))
         code.op(WasmOpcode.i64Eq)
         code.openIf()
         emitBoxedFloatingEquality(&code, isFloat: true)
+        code.op(WasmOpcode.return)
+        code.end()
+        // LongRange carriers have step one; compare only matching nominal
+        // ranges and keep the existing identity/override routes above.
+        code.localGet(paL)
+        code.i64Const(Self.stableNominalTypeID("kotlin.ranges.LongRange"))
+        code.op(WasmOpcode.i64Eq)
+        code.openIf()
+        code.localGet(0)
+        emitHelperCall(&code, ctx: ctx, "__kk_range_isEmpty", 1)
+        code.i64Truthy()
+        code.openIf(result: .i64)
+        code.localGet(1)
+        emitHelperCall(&code, ctx: ctx, "__kk_range_isEmpty", 1)
+        code.elseBranch()
+        for offset in [Int64(16), 24] {
+            emitLoadAt(&code, baseLocal: 0, byteOffset: offset)
+            emitLoadAt(&code, baseLocal: 1, byteOffset: offset)
+            code.op(WasmOpcode.i64Eq)
+        }
+        code.op(WasmOpcode.i32And)
+        code.i64ExtendFromComparison()
+        code.end()
         code.op(WasmOpcode.return)
         code.end()
         code.end()
@@ -239,6 +387,10 @@ extension WasmRuntimeHelpers {
         code.i64Const(L.arrayListTypeID)
         code.op(WasmOpcode.i64Eq)
         code.op(WasmOpcode.i32Or)
+        code.localGet(paL)
+        code.i64Const(L.listViewTypeID)
+        code.op(WasmOpcode.i64Eq)
+        code.op(WasmOpcode.i32Or)
         code.localGet(pbL)
         code.i64Const(L.listTypeID)
         code.op(WasmOpcode.i64Eq)
@@ -246,8 +398,14 @@ extension WasmRuntimeHelpers {
         code.i64Const(L.arrayListTypeID)
         code.op(WasmOpcode.i64Eq)
         code.op(WasmOpcode.i32Or)
+        code.localGet(pbL)
+        code.i64Const(L.listViewTypeID)
+        code.op(WasmOpcode.i64Eq)
+        code.op(WasmOpcode.i32Or)
         code.op(WasmOpcode.i32And)
         code.openIf()
+        emitStructuralListViewCheck(&code, ctx: ctx, typeLocal: paL, receiverLocal: 0)
+        emitStructuralListViewCheck(&code, ctx: ctx, typeLocal: pbL, receiverLocal: 1)
         emitLoadAt(&code, baseLocal: 0, byteOffset: L.listCountOffset)
         emitLoadAt(&code, baseLocal: 1, byteOffset: L.listCountOffset)
         code.op(WasmOpcode.i64Ne)
@@ -307,18 +465,8 @@ extension WasmRuntimeHelpers {
         // `setOf == linkedSetOf` works across sibling type IDs.
         let jL = 7, foundL = 8
         do {
-            let setTypeIDs = [
-                "kotlin.collections.Set",
-                "kotlin.collections.HashSet",
-                "kotlin.collections.LinkedHashSet",
-            ]
             for side in [paL, pbL] {
-                for (i, fqName) in setTypeIDs.enumerated() {
-                    code.localGet(side)
-                    code.i64Const(Self.stableNominalTypeID(fqName))
-                    code.op(WasmOpcode.i64Eq)
-                    if i > 0 { code.op(WasmOpcode.i32Or) }
-                }
+                emitNominalMembership(&code, local: side, names: setNominalNames)
             }
             code.op(WasmOpcode.i32And)
             code.openIf()
@@ -376,6 +524,12 @@ extension WasmRuntimeHelpers {
             code.op(WasmOpcode.i32Add)
             code.i64Load(offset: 0)
             emitHelperCall(&code, ctx: ctx, "__kk_wasm_elem_eq", 2)
+            code.globalGet(ctx.thrownGlobal)
+            code.i64Truthy()
+            code.openIf()
+            code.i64Const(0)
+            code.op(WasmOpcode.return)
+            code.end()
             code.localSet(foundL)
             code.localGet(jL)
             code.i64Const(1)
@@ -406,18 +560,8 @@ extension WasmRuntimeHelpers {
         // missing key and a present-null value are distinguished via
         // `__kk_map_contains_key` exactly like the JVM's get+containsKey pair.
         do {
-            let mapTypeIDs = [
-                "kotlin.collections.Map",
-                "kotlin.collections.HashMap",
-                "kotlin.collections.LinkedHashMap",
-            ]
             for side in [paL, pbL] {
-                for (i, fqName) in mapTypeIDs.enumerated() {
-                    code.localGet(side)
-                    code.i64Const(Self.stableNominalTypeID(fqName))
-                    code.op(WasmOpcode.i64Eq)
-                    if i > 0 { code.op(WasmOpcode.i32Or) }
-                }
+                emitNominalMembership(&code, local: side, names: mapNominalNames)
             }
             code.op(WasmOpcode.i32And)
             code.openIf()
@@ -463,6 +607,12 @@ extension WasmRuntimeHelpers {
             code.localGet(1)
             code.localGet(jL)
             emitHelperCall(&code, ctx: ctx, "__kk_map_get", 2)
+            code.globalGet(ctx.thrownGlobal)
+            code.i64Truthy()
+            code.openIf()
+            code.i64Const(0)
+            code.op(WasmOpcode.return)
+            code.end()
             code.localSet(paL)
             code.localGet(paL)
             code.i64Const(L.nullSentinel)
@@ -478,6 +628,12 @@ extension WasmRuntimeHelpers {
             code.localGet(1)
             code.localGet(jL)
             emitHelperCall(&code, ctx: ctx, "__kk_map_contains_key", 2)
+            code.globalGet(ctx.thrownGlobal)
+            code.i64Truthy()
+            code.openIf()
+            code.i64Const(0)
+            code.op(WasmOpcode.return)
+            code.end()
             code.op(WasmOpcode.i64Eqz)
             code.openIf()
             code.i64Const(0)
@@ -487,6 +643,12 @@ extension WasmRuntimeHelpers {
             code.localGet(foundL)
             code.localGet(paL)
             emitHelperCall(&code, ctx: ctx, "__kk_wasm_elem_eq", 2)
+            code.globalGet(ctx.thrownGlobal)
+            code.i64Truthy()
+            code.openIf()
+            code.i64Const(0)
+            code.op(WasmOpcode.return)
+            code.end()
             code.op(WasmOpcode.i64Eqz)
             code.openIf()
             code.i64Const(0)
@@ -537,45 +699,33 @@ extension WasmRuntimeHelpers {
         code.end()
     }
 
+    // The only IntRange box constructors (rangeTo and rangeUntil)
+    // store signed Int endpoints and a step of exactly one.
+    private static func emitIntRangeEmpty(_ code: inout WasmCode, receiver: Int) {
+        emitLoadAt(&code, baseLocal: receiver, byteOffset: 16)
+        emitLoadAt(&code, baseLocal: receiver, byteOffset: 24)
+        code.op(WasmOpcode.i64GtS)
+    }
+
     private static func emitBoxedFloatingEquality(
         _ code: inout WasmCode,
         isFloat: Bool
     ) {
-        if isFloat {
-            emitLoadAt(&code, baseLocal: 0, byteOffset: 16)
-            code.op(WasmOpcode.i32WrapI64)
-            emitLoadAt(&code, baseLocal: 1, byteOffset: 16)
-            code.op(WasmOpcode.i32WrapI64)
-            code.op(WasmOpcode.i32Eq)
-            emitLoadAt(&code, baseLocal: 0, byteOffset: 16)
-            code.op(WasmOpcode.i32WrapI64)
-            code.op(WasmOpcode.f32ReinterpretI32)
-            emitLoadAt(&code, baseLocal: 0, byteOffset: 16)
-            code.op(WasmOpcode.i32WrapI64)
-            code.op(WasmOpcode.f32ReinterpretI32)
-            code.op(WasmOpcode.f32Ne)
-            emitLoadAt(&code, baseLocal: 1, byteOffset: 16)
-            code.op(WasmOpcode.i32WrapI64)
-            code.op(WasmOpcode.f32ReinterpretI32)
-            emitLoadAt(&code, baseLocal: 1, byteOffset: 16)
-            code.op(WasmOpcode.i32WrapI64)
-            code.op(WasmOpcode.f32ReinterpretI32)
-            code.op(WasmOpcode.f32Ne)
-        } else {
-            emitLoadAt(&code, baseLocal: 0, byteOffset: 16)
-            emitLoadAt(&code, baseLocal: 1, byteOffset: 16)
-            code.op(WasmOpcode.i64Eq)
-            emitLoadAt(&code, baseLocal: 0, byteOffset: 16)
-            code.op(WasmOpcode.f64ReinterpretI64)
-            emitLoadAt(&code, baseLocal: 0, byteOffset: 16)
-            code.op(WasmOpcode.f64ReinterpretI64)
-            code.op(WasmOpcode.f64Ne)
-            emitLoadAt(&code, baseLocal: 1, byteOffset: 16)
-            code.op(WasmOpcode.f64ReinterpretI64)
-            emitLoadAt(&code, baseLocal: 1, byteOffset: 16)
-            code.op(WasmOpcode.f64ReinterpretI64)
-            code.op(WasmOpcode.f64Ne)
-        }
+        emitLoadAt(&code, baseLocal: 0, byteOffset: 16)
+        if isFloat { code.op(WasmOpcode.i32WrapI64) }
+        emitLoadAt(&code, baseLocal: 1, byteOffset: 16)
+        if isFloat { code.op(WasmOpcode.i32WrapI64) }
+        code.op(isFloat ? WasmOpcode.i32Eq : WasmOpcode.i64Eq)
+        emitLoadAt(&code, baseLocal: 0, byteOffset: 16)
+        code.bitsToFloatingPoint(isFloat: isFloat)
+        emitLoadAt(&code, baseLocal: 0, byteOffset: 16)
+        code.bitsToFloatingPoint(isFloat: isFloat)
+        code.op(isFloat ? WasmOpcode.f32Ne : WasmOpcode.f64Ne)
+        emitLoadAt(&code, baseLocal: 1, byteOffset: 16)
+        code.bitsToFloatingPoint(isFloat: isFloat)
+        emitLoadAt(&code, baseLocal: 1, byteOffset: 16)
+        code.bitsToFloatingPoint(isFloat: isFloat)
+        code.op(isFloat ? WasmOpcode.f32Ne : WasmOpcode.f64Ne)
         code.op(WasmOpcode.i32And)
         code.op(WasmOpcode.i32Or)
         code.i64ExtendFromComparison()
@@ -586,18 +736,18 @@ extension WasmRuntimeHelpers {
         boxLocal: Int,
         rawLocal: Int
     ) {
+        // Keep the Long-first header check: the ULong check is only reached
+        // after a miss. Both accepted nominal kinds compare the same payload.
         emitLoadAt(&code, baseLocal: boxLocal, byteOffset: L.typeIDOffset)
         code.i64Const(Self.stableNominalTypeID("kotlin.Long"))
         code.op(WasmOpcode.i64Eq)
-        code.openIf(result: .i64)
-        emitLoadAt(&code, baseLocal: boxLocal, byteOffset: 16)
-        code.localGet(rawLocal)
-        code.op(WasmOpcode.i64Eq)
-        code.i64ExtendFromComparison()
+        code.openIf(result: .i32)
+        code.i32Const(1)
         code.elseBranch()
         emitLoadAt(&code, baseLocal: boxLocal, byteOffset: L.typeIDOffset)
         code.i64Const(Self.stableNominalTypeID("kotlin.ULong"))
         code.op(WasmOpcode.i64Eq)
+        code.end()
         code.openIf(result: .i64)
         emitLoadAt(&code, baseLocal: boxLocal, byteOffset: 16)
         code.localGet(rawLocal)
@@ -605,7 +755,6 @@ extension WasmRuntimeHelpers {
         code.i64ExtendFromComparison()
         code.elseBranch()
         code.i64Const(0)
-        code.end()
         code.end()
     }
 
@@ -624,12 +773,7 @@ extension WasmRuntimeHelpers {
     /// native identityHashCode ABI additionally maps both null representations
     /// to zero. No heap-address guessing or structural hashing is needed.
     static func emitNativeIdentityHashBody(_ code: inout WasmCode) {
-        code.localGet(0)
-        code.op(WasmOpcode.i64Eqz)
-        code.localGet(0)
-        code.i64Const(L.nullSentinel)
-        code.op(WasmOpcode.i64Eq)
-        code.op(WasmOpcode.i32Or)
+        emitIsNullish(&code, local: 0)
         code.openIf(result: .i64)
         code.i64Const(0)
         code.elseBranch()
@@ -686,6 +830,37 @@ extension WasmRuntimeHelpers {
             callArgs: [0], recL: argumentCount + 5, fnL: argumentCount + 6
         )
         code.end()
+        // Hash the same live entry snapshot with Kotlin's key/value XOR.
+        code.localGet(tidL)
+        code.i64Const(Self.stableNominalTypeID("kotlin.collections.MutableMap.MutableEntry"))
+        code.op(WasmOpcode.i64Eq)
+        code.openIf()
+        emitLoadAt(&code, baseLocal: 0, byteOffset: L.pairFirstOffset)
+        code.localSet(hL)
+        code.localGet(0)
+        emitHelperCall(&code, ctx: ctx, "__kk_pair_second", 1)
+        code.globalGet(ctx.thrownGlobal)
+        code.i64Truthy()
+        code.openIf()
+        code.i64Const(0)
+        code.op(WasmOpcode.return)
+        code.end()
+        code.localSet(iL)
+        for field in [hL, iL] {
+            code.localGet(field)
+            emitHelperCall(&code, ctx: ctx, "__kk_wasm_elem_hash", 1)
+            code.globalGet(ctx.thrownGlobal)
+            code.i64Truthy()
+            code.openIf()
+            code.i64Const(0)
+            code.op(WasmOpcode.return)
+            code.end()
+        }
+        code.op(WasmOpcode.i64Xor)
+        code.op(WasmOpcode.i32WrapI64)
+        code.op(WasmOpcode.i64ExtendI32S)
+        code.op(WasmOpcode.return)
+        code.end()
         code.localGet(tidL)
         code.i64Const(0)
         code.op(WasmOpcode.i64GtS)
@@ -714,6 +889,34 @@ extension WasmRuntimeHelpers {
         emitHelperCall(&code, ctx: ctx, "__kk_wasm_elem_hash", 1)
         code.op(WasmOpcode.return)
         code.end()
+        // Nominal tuple hashes fold fields with Kotlin's wrapping Int formula.
+        for (nominal, offsets) in Self.structuralTupleOffsets {
+            code.localGet(tidL)
+            code.i64Const(Self.stableNominalTypeID(nominal))
+            code.op(WasmOpcode.i64Eq)
+            code.openIf()
+            for (index, offset) in offsets.enumerated() {
+                emitLoadAt(&code, baseLocal: 0, byteOffset: offset)
+                emitHelperCall(&code, ctx: ctx, "__kk_wasm_elem_hash", 1)
+                code.globalGet(ctx.thrownGlobal)
+                code.i64Truthy()
+                code.openIf()
+                code.i64Const(0)
+                code.op(WasmOpcode.return)
+                code.end()
+                if index > 0 {
+                    code.op(WasmOpcode.i64Add)
+                }
+                if index + 1 < offsets.count {
+                    code.i64Const(31)
+                    code.op(WasmOpcode.i64Mul)
+                }
+            }
+            code.op(WasmOpcode.i32WrapI64)
+            code.op(WasmOpcode.i64ExtendI32S)
+            code.op(WasmOpcode.return)
+            code.end()
+        }
         // Match the Kotlin String hash by folding UTF-16 code units and
         // narrowing the result to the signed Int ABI.
         code.localGet(tidL)
@@ -790,6 +993,24 @@ extension WasmRuntimeHelpers {
         code.op(WasmOpcode.return)
         code.end()
         code.localGet(tidL)
+        code.i64Const(Self.stableNominalTypeID("kotlin.ranges.IntRange"))
+        code.op(WasmOpcode.i64Eq)
+        code.openIf()
+        emitIntRangeEmpty(&code, receiver: 0)
+        code.openIf(result: .i64)
+        code.i64Const(-1)
+        code.elseBranch()
+        emitLoadAt(&code, baseLocal: 0, byteOffset: 16)
+        code.i64Const(31)
+        code.op(WasmOpcode.i64Mul)
+        emitLoadAt(&code, baseLocal: 0, byteOffset: 24)
+        code.op(WasmOpcode.i64Add)
+        code.op(WasmOpcode.i32WrapI64)
+        code.op(WasmOpcode.i64ExtendI32S)
+        code.end()
+        code.op(WasmOpcode.return)
+        code.end()
+        code.localGet(tidL)
         code.i64Const(Self.stableNominalTypeID("kotlin.Double"))
         code.op(WasmOpcode.i64Eq)
         code.openIf()
@@ -804,12 +1025,24 @@ extension WasmRuntimeHelpers {
         emitLoadAt(&code, baseLocal: 0, byteOffset: 16)
         code.localTee(hL)
         code.localGet(hL)
-        code.i64Const(32)
-        code.op(WasmOpcode.i64ShrU)
-        code.op(WasmOpcode.i64Xor)
-        code.op(WasmOpcode.i32WrapI64)
-        code.op(WasmOpcode.i64ExtendI32S)
+        emitFoldedI64Hash(&code)
         code.end()
+        code.op(WasmOpcode.return)
+        code.end()
+        // A nominal Result hashes the active success value or failure
+        // exception, just like the underlying Kotlin value class.
+        code.localGet(tidL)
+        code.i64Const(Self.stableNominalTypeID("kotlin.Result"))
+        code.op(WasmOpcode.i64Eq)
+        code.openIf()
+        emitLoadAt(&code, baseLocal: 0, byteOffset: 16)
+        code.op(WasmOpcode.i64Eqz)
+        code.openIf(result: .i64)
+        emitLoadAt(&code, baseLocal: 0, byteOffset: 32)
+        code.elseBranch()
+        emitLoadAt(&code, baseLocal: 0, byteOffset: 24)
+        code.end()
+        emitHelperCall(&code, ctx: ctx, "__kk_wasm_elem_hash", 1)
         code.op(WasmOpcode.return)
         code.end()
         for fqName in ["kotlin.Long", "kotlin.ULong"] {
@@ -819,54 +1052,53 @@ extension WasmRuntimeHelpers {
             code.openIf()
             emitLoadAt(&code, baseLocal: 0, byteOffset: 16)
             emitLoadAt(&code, baseLocal: 0, byteOffset: 16)
-            code.i64Const(32)
-            code.op(WasmOpcode.i64ShrU)
-            code.op(WasmOpcode.i64Xor)
-            code.op(WasmOpcode.i32WrapI64)
-            code.op(WasmOpcode.i64ExtendI32S)
+            emitFoldedI64Hash(&code)
             code.op(WasmOpcode.return)
             code.end()
         }
         code.localGet(tidL)
-        code.i64Const(Self.stableNominalTypeID("kotlin.Float"))
+        code.i64Const(Self.stableNominalTypeID("kotlin.ranges.LongRange"))
         code.op(WasmOpcode.i64Eq)
         code.openIf()
-        emitLoadAt(&code, baseLocal: 0, byteOffset: 16)
-        code.op(WasmOpcode.i32WrapI64)
-        code.op(WasmOpcode.f32ReinterpretI32)
-        emitLoadAt(&code, baseLocal: 0, byteOffset: 16)
-        code.op(WasmOpcode.i32WrapI64)
-        code.op(WasmOpcode.f32ReinterpretI32)
-        code.op(WasmOpcode.f32Ne)
+        code.localGet(0)
+        emitHelperCall(&code, ctx: ctx, "__kk_range_isEmpty", 1)
+        code.i64Truthy()
         code.openIf(result: .i64)
-        code.i64Const(0x7FC0_0000)
+        code.i64Const(-1)
         code.elseBranch()
         emitLoadAt(&code, baseLocal: 0, byteOffset: 16)
+        emitPrimitiveHashFromRawValue(&code, primitive: .long, valueLocal: hL)
+        code.i64Const(31)
+        code.op(WasmOpcode.i64Mul)
+        emitLoadAt(&code, baseLocal: 0, byteOffset: 24)
+        emitPrimitiveHashFromRawValue(&code, primitive: .long, valueLocal: hL)
+        code.op(WasmOpcode.i64Add)
         code.op(WasmOpcode.i32WrapI64)
         code.op(WasmOpcode.i64ExtendI32S)
         code.end()
         code.op(WasmOpcode.return)
         code.end()
-        for (i, fqName) in [
-            "kotlin.collections.List",
-            "kotlin.collections.Set",
-            "kotlin.collections.HashSet",
-            "kotlin.collections.LinkedHashSet",
-            "kotlin.collections.Map",
-            "kotlin.collections.HashMap",
-            "kotlin.collections.LinkedHashMap",
-        ].enumerated() {
-            code.localGet(tidL)
-            code.i64Const(Self.stableNominalTypeID(fqName))
-            code.op(WasmOpcode.i64Eq)
-            if i > 0 { code.op(WasmOpcode.i32Or) }
-        }
+        code.localGet(tidL)
+        code.i64Const(Self.stableNominalTypeID("kotlin.Float"))
+        code.op(WasmOpcode.i64Eq)
+        code.openIf()
+        emitLoadAt(&code, baseLocal: 0, byteOffset: 16)
+        emitPrimitiveHashFromRawValue(&code, primitive: .float, valueLocal: hL)
+        code.op(WasmOpcode.return)
+        code.end()
+        emitNominalMembership(
+            &code, local: tidL, names: ["kotlin.collections.List"] + setNominalNames + mapNominalNames
+        )
         code.localGet(tidL)
         code.i64Const(L.listTypeID)
         code.op(WasmOpcode.i64Eq)
         code.op(WasmOpcode.i32Or)
         code.localGet(tidL)
         code.i64Const(L.arrayListTypeID)
+        code.op(WasmOpcode.i64Eq)
+        code.op(WasmOpcode.i32Or)
+        code.localGet(tidL)
+        code.i64Const(L.listViewTypeID)
         code.op(WasmOpcode.i64Eq)
         code.op(WasmOpcode.i32Or)
         code.openIf()
@@ -877,6 +1109,28 @@ extension WasmRuntimeHelpers {
         code.localGet(0)
         code.elseBranch()
         code.localGet(0)
+        code.end()
+    }
+
+    // Reuse the ordinary view read check before a structural operation
+    // touches a concrete ListView's stored count or array window.
+    private static func emitStructuralListViewCheck(
+        _ code: inout WasmCode,
+        ctx: WasmModuleContext,
+        typeLocal: Int,
+        receiverLocal: Int
+    ) {
+        code.localGet(typeLocal)
+        code.i64Const(L.listViewTypeID)
+        code.op(WasmOpcode.i64Eq)
+        code.openIf()
+        code.localGet(receiverLocal)
+        emitHelperCall(&code, ctx: ctx, "__kk_wasm_view_check", 1)
+        code.op(WasmOpcode.i32WrapI64)
+        code.openIf()
+        code.i64Const(0)
+        code.op(WasmOpcode.return)
+        code.end()
         code.end()
     }
 
@@ -945,19 +1199,14 @@ extension WasmRuntimeHelpers {
         }
         emitLoadAt(&code, baseLocal: boxLocal, byteOffset: L.valueClassBoxPayloadOffset)
         code.localSet(pointerLocal)
+        func emitRawPointerHash() {
+            code.localGet(pointerLocal)
+            Self.emitPrimitiveHashFromRawValue(
+                &code, primitive: primitive, valueLocal: valueLocal
+            )
+        }
         if let boxedTypeID {
-            code.localGet(pointerLocal)
-            code.globalGet(ctx.dataEndGlobal)
-            code.op(WasmOpcode.i64GeU)
-            code.localGet(pointerLocal)
-            code.globalGet(ctx.heapGlobal)
-            code.op(WasmOpcode.i64LtU)
-            code.op(WasmOpcode.i32And)
-            code.localGet(pointerLocal)
-            code.i64Const(7)
-            code.op(WasmOpcode.i64And)
-            code.op(WasmOpcode.i64Eqz)
-            code.op(WasmOpcode.i32And)
+            emitIsHeapObject(&code, ctx: ctx, valueLocal: pointerLocal)
             code.openIf(result: .i64)
             emitLoadAt(&code, baseLocal: pointerLocal, byteOffset: L.typeIDOffset)
             code.i64Const(boxedTypeID)
@@ -966,23 +1215,23 @@ extension WasmRuntimeHelpers {
             code.localGet(pointerLocal)
             emitHelperCall(&code, ctx: ctx, "__kk_wasm_elem_hash", 1)
             code.elseBranch()
-            code.localGet(pointerLocal)
-            Self.emitPrimitiveHashFromRawValue(
-                &code, primitive: primitive, valueLocal: valueLocal
-            )
+            emitRawPointerHash()
             code.end()
             code.elseBranch()
-            code.localGet(pointerLocal)
-            Self.emitPrimitiveHashFromRawValue(
-                &code, primitive: primitive, valueLocal: valueLocal
-            )
+            emitRawPointerHash()
             code.end()
         } else {
-            code.localGet(pointerLocal)
-            Self.emitPrimitiveHashFromRawValue(
-                &code, primitive: primitive, valueLocal: valueLocal
-            )
+            emitRawPointerHash()
         }
+    }
+
+    // Two copies of the payload are already on the Wasm stack.
+    private static func emitFoldedI64Hash(_ code: inout WasmCode) {
+        code.i64Const(32)
+        code.op(WasmOpcode.i64ShrU)
+        code.op(WasmOpcode.i64Xor)
+        code.op(WasmOpcode.i32WrapI64)
+        code.op(WasmOpcode.i64ExtendI32S)
     }
 
     private static func emitPrimitiveHashFromRawValue(
@@ -995,11 +1244,7 @@ extension WasmRuntimeHelpers {
         case .long, .ulong:
             code.localGet(valueLocal)
             code.localGet(valueLocal)
-            code.i64Const(32)
-            code.op(WasmOpcode.i64ShrU)
-            code.op(WasmOpcode.i64Xor)
-            code.op(WasmOpcode.i32WrapI64)
-            code.op(WasmOpcode.i64ExtendI32S)
+            emitFoldedI64Hash(&code)
         case .double:
             code.localGet(valueLocal)
             code.op(WasmOpcode.f64ReinterpretI64)
@@ -1011,11 +1256,7 @@ extension WasmRuntimeHelpers {
             code.elseBranch()
             code.localGet(valueLocal)
             code.localGet(valueLocal)
-            code.i64Const(32)
-            code.op(WasmOpcode.i64ShrU)
-            code.op(WasmOpcode.i64Xor)
-            code.op(WasmOpcode.i32WrapI64)
-            code.op(WasmOpcode.i64ExtendI32S)
+            emitFoldedI64Hash(&code)
             code.end()
         case .float:
             code.localGet(valueLocal)
@@ -1053,16 +1294,8 @@ extension WasmRuntimeHelpers {
         emitLoadAt(&code, baseLocal: 0, byteOffset: L.typeIDOffset)
         code.localSet(tidL)
         let listTypeIDs = ["kotlin.collections.List"]
-        let setTypeIDs = [
-            "kotlin.collections.Set",
-            "kotlin.collections.HashSet",
-            "kotlin.collections.LinkedHashSet",
-        ]
-        let mapTypeIDs = [
-            "kotlin.collections.Map",
-            "kotlin.collections.HashMap",
-            "kotlin.collections.LinkedHashMap",
-        ]
+        let setTypeIDs = setNominalNames
+        let mapTypeIDs = mapNominalNames
         func pushElemLoad(_ fromVals: Bool) {
             code.localGet(fromVals ? valsL : arrL)
             code.op(WasmOpcode.i32WrapI64)
@@ -1076,6 +1309,70 @@ extension WasmRuntimeHelpers {
         func pushElemHash(_ fromVals: Bool) {
             pushElemLoad(fromVals)
             emitHelperCall(&code, ctx: ctx, "__kk_wasm_elem_hash", 1)
+            // A user hashCode override may throw. Return before any later
+            // element (including a map value) can replace that exception.
+            code.globalGet(ctx.thrownGlobal)
+            code.i64Truthy()
+            code.openIf()
+            code.i64Const(0)
+            code.op(WasmOpcode.return)
+            code.end()
+        }
+        enum CollectionKind: Equatable {
+            case list, set, map
+        }
+        func emitHashLoop(_ kind: CollectionKind) {
+            code.openIf()
+            if kind == .list {
+                emitStructuralListViewCheck(&code, ctx: ctx, typeLocal: tidL, receiverLocal: 0)
+            }
+            switch kind {
+            case .list, .set:
+                emitLoadAt(&code, baseLocal: 0, byteOffset: L.listArrayOffset)
+                code.localSet(arrL)
+                emitLoadAt(&code, baseLocal: 0, byteOffset: L.listCountOffset)
+            case .map:
+                emitLoadAt(&code, baseLocal: 0, byteOffset: L.mapKeysOffset)
+                code.localSet(arrL)
+                emitLoadAt(&code, baseLocal: 0, byteOffset: L.mapValuesOffset)
+                code.localSet(valsL)
+                emitLoadAt(&code, baseLocal: 0, byteOffset: L.mapCountOffset)
+            }
+            code.localSet(cntL)
+            code.i64Const(kind == .list ? 1 : 0)
+            code.localSet(hL)
+            code.i64Const(0)
+            code.localSet(iL)
+            code.openBlock()
+            code.openLoop()
+            code.localGet(iL)
+            code.localGet(cntL)
+            code.op(WasmOpcode.i64GeS)
+            code.brIf(1)
+            code.localGet(hL)
+            if kind == .list {
+                code.i64Const(31)
+                code.op(WasmOpcode.i64Mul)
+            }
+            pushElemHash(false)
+            if kind == .map {
+                pushElemHash(true)
+                code.op(WasmOpcode.i64Xor)
+            }
+            code.op(WasmOpcode.i64Add)
+            code.localSet(hL)
+            code.localGet(iL)
+            code.i64Const(1)
+            code.op(WasmOpcode.i64Add)
+            code.localSet(iL)
+            code.br(0)
+            code.end()
+            code.end()
+            code.localGet(hL)
+            code.op(WasmOpcode.i32WrapI64)
+            code.op(WasmOpcode.i64ExtendI32S)
+            code.op(WasmOpcode.return)
+            code.end()
         }
         code.localGet(tidL)
         code.i64Const(L.listTypeID)
@@ -1084,117 +1381,31 @@ extension WasmRuntimeHelpers {
         code.i64Const(L.arrayListTypeID)
         code.op(WasmOpcode.i64Eq)
         code.op(WasmOpcode.i32Or)
+        code.localGet(tidL)
+        code.i64Const(L.listViewTypeID)
+        code.op(WasmOpcode.i64Eq)
+        code.op(WasmOpcode.i32Or)
         for fqName in listTypeIDs {
             code.localGet(tidL)
             code.i64Const(Self.stableNominalTypeID(fqName))
             code.op(WasmOpcode.i64Eq)
             code.op(WasmOpcode.i32Or)
         }
-        code.openIf()
-        emitLoadAt(&code, baseLocal: 0, byteOffset: L.listArrayOffset)
-        code.localSet(arrL)
-        emitLoadAt(&code, baseLocal: 0, byteOffset: L.listCountOffset)
-        code.localSet(cntL)
-        code.i64Const(1)
-        code.localSet(hL)
-        code.i64Const(0)
-        code.localSet(iL)
-        code.openBlock()
-        code.openLoop()
-        code.localGet(iL)
-        code.localGet(cntL)
-        code.op(WasmOpcode.i64GeS)
-        code.brIf(1)
-        code.localGet(hL)
-        code.i64Const(31)
-        code.op(WasmOpcode.i64Mul)
-        pushElemHash(false)
-        code.op(WasmOpcode.i64Add)
-        code.localSet(hL)
-        code.localGet(iL)
-        code.i64Const(1)
-        code.op(WasmOpcode.i64Add)
-        code.localSet(iL)
-        code.br(0)
-        code.end()
-        code.end()
-        code.localGet(hL)
-        code.op(WasmOpcode.return)
-        code.end()
+        emitHashLoop(.list)
         for (i, fqName) in setTypeIDs.enumerated() {
             code.localGet(tidL)
             code.i64Const(Self.stableNominalTypeID(fqName))
             code.op(WasmOpcode.i64Eq)
             if i > 0 { code.op(WasmOpcode.i32Or) }
         }
-        code.openIf()
-        emitLoadAt(&code, baseLocal: 0, byteOffset: L.listArrayOffset)
-        code.localSet(arrL)
-        emitLoadAt(&code, baseLocal: 0, byteOffset: L.listCountOffset)
-        code.localSet(cntL)
-        code.i64Const(0)
-        code.localSet(hL)
-        code.i64Const(0)
-        code.localSet(iL)
-        code.openBlock()
-        code.openLoop()
-        code.localGet(iL)
-        code.localGet(cntL)
-        code.op(WasmOpcode.i64GeS)
-        code.brIf(1)
-        code.localGet(hL)
-        pushElemHash(false)
-        code.op(WasmOpcode.i64Add)
-        code.localSet(hL)
-        code.localGet(iL)
-        code.i64Const(1)
-        code.op(WasmOpcode.i64Add)
-        code.localSet(iL)
-        code.br(0)
-        code.end()
-        code.end()
-        code.localGet(hL)
-        code.op(WasmOpcode.return)
-        code.end()
+        emitHashLoop(.set)
         for (i, fqName) in mapTypeIDs.enumerated() {
             code.localGet(tidL)
             code.i64Const(Self.stableNominalTypeID(fqName))
             code.op(WasmOpcode.i64Eq)
             if i > 0 { code.op(WasmOpcode.i32Or) }
         }
-        code.openIf()
-        emitLoadAt(&code, baseLocal: 0, byteOffset: L.mapKeysOffset)
-        code.localSet(arrL)
-        emitLoadAt(&code, baseLocal: 0, byteOffset: L.mapValuesOffset)
-        code.localSet(valsL)
-        emitLoadAt(&code, baseLocal: 0, byteOffset: L.mapCountOffset)
-        code.localSet(cntL)
-        code.i64Const(0)
-        code.localSet(hL)
-        code.i64Const(0)
-        code.localSet(iL)
-        code.openBlock()
-        code.openLoop()
-        code.localGet(iL)
-        code.localGet(cntL)
-        code.op(WasmOpcode.i64GeS)
-        code.brIf(1)
-        code.localGet(hL)
-        pushElemHash(false)
-        pushElemHash(true)
-        code.op(WasmOpcode.i64Xor)
-        code.op(WasmOpcode.i64Add)
-        code.localSet(hL)
-        code.localGet(iL)
-        code.i64Const(1)
-        code.op(WasmOpcode.i64Add)
-        code.localSet(iL)
-        code.br(0)
-        code.end()
-        code.end()
-        code.localGet(hL)
-        code.op(WasmOpcode.return)
-        code.end()
+        emitHashLoop(.map)
         code.localGet(0)
     }
 }

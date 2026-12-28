@@ -51,14 +51,10 @@ final class TokenStream {
     }
 
     func peek(_ offset: Int = 0) -> Token {
-        if tokens.isEmpty || offset < 0 {
+        guard offset >= 0, offset < tokens.count - index else {
             return syntheticEOFToken
         }
-        let target = index + offset
-        if target < tokens.count {
-            return tokens[target]
-        }
-        return syntheticEOFToken
+        return tokens[index + offset]
     }
 
     func advance() -> Token {

@@ -6,6 +6,75 @@ import Testing
 @Suite(.serialized)
 struct DelegateHandleStorageContractTests {
     @Test
+    func delegateStoragePlanEmitsExactReceiverResultAndLocation() throws {
+        let cases: [(SymbolKind?, Bool, Bool, Bool, Bool, Bool, DelegateHandleStoragePlan)] = [
+            (.class, false, true, true, true, true, .dispatchReceiverField),
+            (.class, false, true, false, true, true, .implicitReceiverField),
+            (.interface, false, true, true, true, true, .dispatchReceiverField),
+            (.interface, false, true, false, true, true, .implicitReceiverField),
+            (.object, true, true, true, true, true, .dispatchReceiverField),
+            (.object, true, true, false, true, true, .implicitReceiverField),
+            (.object, false, true, true, true, true, .global),
+            (.enumClass, false, true, true, true, true, .enumPropertyHelper),
+            (.enumClass, false, false, false, true, true, .enumPropertyHelper),
+            (.enumClass, false, true, true, false, true, .global),
+            (.enumClass, false, true, true, true, false, .global),
+            (.class, false, false, true, true, true, .global),
+            (.class, false, true, false, false, true, .global),
+            (.package, false, true, true, true, true, .global),
+            (nil, false, false, true, true, true, .global),
+        ]
+        for (kind, objectLiteral, field, hasDispatch, hasImplicit, hasStorage, expected) in cases {
+            let fixture = makeKIRDirectLoweringFixture()
+            let symbols = fixture.symbols, arena = fixture.kirArena, types = fixture.types
+            let owner = kind.map { defineSemanticSymbol(in: fixture, kind: $0, fqName: ["Owner"]) }
+            let property = defineSemanticSymbol(in: fixture, kind: .property, fqName: ["Owner", "property"])
+            let storage = hasStorage
+                ? defineSemanticSymbol(in: fixture, kind: .field, fqName: ["Owner", "storage"])
+                : SymbolID(rawValue: Int32.max)
+            if objectLiteral { fixture.bindings.markObjectLiteralPropertySymbol(property) }
+            if field, let owner {
+                symbols.setNominalLayout(NominalLayout(objectHeaderWords: 2, instanceFieldCount: 1, instanceSizeWords: 6,
+                    fieldOffsets: [storage: 5], vtableSlots: [:], itableSlots: [:], superClass: nil), for: owner)
+            }
+            let dispatch = hasDispatch ? arena.appendTemporary(type: types.anyType) : nil
+            let implicit = hasImplicit ? arena.appendTemporary(type: types.anyType) : nil
+            var body = KIRLoweringEmitContext()
+            let location = makeRange()
+            body.currentSourceRange = location
+            let result = fixture.driver.memberLowerer.loadDelegateHandle(
+                delegateStorageSymbol: storage, propertySymbol: property, ownerSymbol: owner,
+                dispatchReceiverExprID: dispatch, implicitReceiverExprID: implicit,
+                sema: fixture.sema, arena: arena, interner: fixture.interner, body: &body
+            )
+            #expect(arena.exprType(result) == types.anyType)
+            #expect(body.instructionLocations == Array(repeating: location as SourceRange?, count: body.count))
+            switch expected {
+            case .global:
+                #expect(body.instructions == [.loadGlobal(result: result, symbol: storage)])
+            case .enumPropertyHelper:
+                let owner = try #require(owner)
+                let receiver = try #require(implicit)
+                let name = try #require(symbols.symbol(storage)?.name)
+                let callee = EnumPropertyHelperNames.placeholder(prefix: EnumPropertyHelperNames.getterPrefix,
+                    ownerSymbol: owner, propertyName: name, interner: fixture.interner)
+                #expect(body.instructions == [.call(callee: callee, arguments: [receiver], result: result, canThrow: false)])
+            case .dispatchReceiverField, .implicitReceiverField:
+                let receiver = try #require(expected == .dispatchReceiverField ? dispatch : implicit)
+                guard case let .constValue(offset, .intLiteral(5))? = body.instructions.first else {
+                    Issue.record("missing delegate field offset"); continue
+                }
+                #expect(arena.exprType(offset) == types.intType)
+                #expect(body.instructions == [
+                    .constValue(result: offset, value: .intLiteral(5)),
+                    .call(callee: KIRRuntimeFunction.arrayGetInbounds.name(in: fixture.interner),
+                          arguments: [receiver, offset], result: result, canThrow: false),
+                ])
+            }
+        }
+    }
+
+    @Test
     func topLevelDelegateAccessesKeepTheirOwnAccessorAcrossFunctions() throws {
         let ctx = try kirContext(from: """
         class Delegate {
@@ -184,6 +253,60 @@ struct LazyDelegateLockTests {
         #expect(select(Array(repeating: mode, count: 8) + [untyped, mode, initializer]) == untyped)
     }
 
+    @Test(arguments: [0, 1, 2, 3])
+    func delegateThunkForwardsReceiverAndCapturedParametersInOrder(captureMode: Int) throws {
+        let fixture = makeKIRDirectLoweringFixture()
+        let property = defineSemanticSymbol(in: fixture, kind: .property, fqName: ["delegateProperty"])
+        let receiverSymbol = defineSemanticSymbol(in: fixture, kind: .valueParameter, fqName: ["receiver"])
+        let capturedSymbol = defineSemanticSymbol(in: fixture, kind: .valueParameter, fqName: ["captured"])
+        let receiver = fixture.kirArena.appendExpr(.intLiteral(41), type: fixture.types.intType)
+        let captured = fixture.kirArena.appendExpr(.intLiteral(42), type: fixture.types.intType)
+        let hasReceiver = (captureMode & 1) != 0
+        let hasCapturedParameter = (captureMode & 2) != 0
+        if hasReceiver {
+            fixture.driver.ctx.setImplicitReceiver(symbol: receiverSymbol, exprID: receiver)
+        }
+        let delegateBody: FunctionBody?
+        if hasCapturedParameter {
+            fixture.driver.ctx.setLocalValue(captured, for: capturedSymbol)
+            let expr = appendTypedExpr(.nameRef(fixture.interner.intern("captured"), makeRange()),
+                                       type: fixture.types.intType, fixture: fixture)
+            fixture.bindings.bindIdentifier(expr, symbol: capturedSymbol)
+            delegateBody = .expr(expr, makeRange())
+        } else {
+            delegateBody = nil
+        }
+        let expectedCaptures = (hasReceiver ? [receiver] : []) + (hasCapturedParameter ? [captured] : [])
+        var emit = KIRLoweringEmitContext()
+        let result = fixture.driver.lowerDelegateLambdaBody(
+            delegateBody: delegateBody, propertySymbol: property, paramCount: 0,
+            shared: fixture.makeShared(), emit: &emit
+        )
+        let functions = fixture.driver.ctx.drainGeneratedCallableDecls().compactMap { fixture.kirArena.decl($0)?.function }
+        try #require(functions.count == 2)
+        let inner = functions[0]
+        let adapter = functions[1]
+        #expect(inner.params.count == expectedCaptures.count)
+        #expect(adapter.params.count == 1)
+        let call = try #require(kirCalls(to: inner.symbol, in: adapter.body).first)
+        #expect(call.arguments.count == expectedCaptures.count)
+        let stores = kirCalls(in: emit.instructions).filter { $0.canThrow }
+        #expect(stores.compactMap { $0.arguments.last } == expectedCaptures)
+        let create = try #require(kirCalls(in: emit.instructions).last)
+        #expect(create.result == result)
+        #expect(create.arguments.count == 2)
+        let pointer = try #require(create.arguments.first)
+        #expect(fixture.kirArena.expr(pointer) == .symbolRef(adapter.symbol))
+        if expectedCaptures.isEmpty {
+            let environment = try #require(create.arguments.last)
+            #expect(fixture.kirArena.expr(environment) == .intLiteral(0))
+        } else {
+            #expect(stores.allSatisfy { $0.arguments.first == create.arguments.last })
+        }
+        #expect(fixture.driver.ctx.activeImplicitReceiver()?.exprID == (hasReceiver ? receiver : nil))
+        #expect(fixture.driver.ctx.localValue(for: capturedSymbol) == (hasCapturedParameter ? captured : nil))
+    }
+
     @Test
     func passesLockToTopLevelAndMemberDelegateConstructors() throws {
         let source = """
@@ -247,7 +370,23 @@ struct LazyDelegateLockTests {
 struct ClassDelegationStorageContractTests {
     @Test(arguments: [false, true])
     func methodAndPropertyForwardersLoadTheSameDelegateStorage(isEnum: Bool) throws {
-        let owner = isEnum ? "enum class Choice : Payload by Impl { ZULU, ALPHA }" : "class Choice : Payload by Impl"
+        let owner = isEnum ? "enum class Choice : Payload by Impl { ZULU, ALPHA }" : """
+        class Choice : Payload by Impl
+        object Singleton : Payload by Impl
+        class Outer {
+            class Nested : Payload by Impl
+            object NestedObject : Payload by Impl
+        }
+        fun localChoice(): Payload {
+            class LocalChoice : Payload by Impl
+            return LocalChoice()
+        }
+        fun anonymousChoice(): Payload = object : Payload by Impl {}
+        fun main() {
+            localChoice()
+            anonymousChoice()
+        }
+        """
         let ctx = try kirContext(from: """
         interface Payload {
             fun payload(): Int
@@ -261,8 +400,23 @@ struct ClassDelegationStorageContractTests {
         """, includeStdlib: false)
         let sema = try #require(ctx.sema)
         let module = try #require(ctx.kir)
-        let choice = try #require(ctx.symbol("Choice"))
         let payload = try #require(ctx.symbol("Payload"))
+        let owners = sema.symbols.allSymbols().filter {
+            sema.symbols.classDelegationField(forClass: $0.id, interface: payload) != nil
+        }
+        try #require(owners.count == (isEnum ? 1 : 6))
+        for owner in owners {
+            try assertForwardersLoadDelegate(
+                choice: owner.id, payload: payload, isEnum: isEnum, ctx: ctx,
+                sema: sema, module: module
+            )
+        }
+    }
+
+    private func assertForwardersLoadDelegate(
+        choice: SymbolID, payload: SymbolID, isEnum: Bool,
+        ctx: CompilationContext, sema: SemaModule, module: KIRModule
+    ) throws {
         let field = try #require(sema.symbols.classDelegationField(forClass: choice, interface: payload))
         let methods = sema.symbols.classDelegationForwardingMethodSymbols(forClass: choice)
         let properties = sema.symbols.classDelegationForwardingPropertySymbols(forClass: choice)

@@ -5,64 +5,49 @@ import kotlin.internal.__kk_list_index_of
 import kotlin.internal.__kk_list_lastIndexOf
 
 public inline fun <T> List<T>.first(predicate: (T) -> Boolean): T {
-    var i = 0
-    val sz = size
-    while (i < sz) {
-        val element = this[i]
+    for (element in this) {
         if (predicate(element)) return element
-        i++
     }
     throw NoSuchElementException("Collection contains no element matching the predicate.")
 }
 
 public inline fun <T> List<T>.firstOrNull(predicate: (T) -> Boolean): T? {
-    var i = 0
-    val sz = size
-    while (i < sz) {
-        val element = this[i]
+    for (element in this) {
         if (predicate(element)) return element
-        i++
     }
     return null
 }
 
 public inline fun <T> List<T>.find(predicate: (T) -> Boolean): T? {
-    var i = 0
-    val sz = size
-    while (i < sz) {
-        val element = this[i]
+    for (element in this) {
         if (predicate(element)) return element
-        i++
     }
     return null
 }
 
 public inline fun <T> List<T>.last(predicate: (T) -> Boolean): T {
-    var i = size - 1
-    while (i >= 0) {
-        val element = this[i]
+    val elements = listIterator(size)
+    while (elements.hasPrevious()) {
+        val element = elements.previous()
         if (predicate(element)) return element
-        i--
     }
     throw NoSuchElementException("List contains no element matching the predicate.")
 }
 
-public fun <T> List<T>.lastOrNull(predicate: (T) -> Boolean): T? {
-    var i = size - 1
-    while (i >= 0) {
-        val element = this[i]
+public inline fun <T> List<T>.lastOrNull(predicate: (T) -> Boolean): T? {
+    val elements = listIterator(size)
+    while (elements.hasPrevious()) {
+        val element = elements.previous()
         if (predicate(element)) return element
-        i--
     }
     return null
 }
 
-public fun <T> List<T>.findLast(predicate: (T) -> Boolean): T? {
-    var i = size - 1
-    while (i >= 0) {
-        val element = this[i]
+public inline fun <T> List<T>.findLast(predicate: (T) -> Boolean): T? {
+    val elements = listIterator(size)
+    while (elements.hasPrevious()) {
+        val element = elements.previous()
         if (predicate(element)) return element
-        i--
     }
     return null
 }
@@ -89,19 +74,17 @@ public fun <@kotlin.internal.OnlyInputTypes T> List<T>.indexOf(element: T): Int 
 
 public inline fun <T> List<T>.indexOfFirst(predicate: (T) -> Boolean): Int {
     var i = 0
-    val sz = size
-    while (i < sz) {
-        if (predicate(this[i])) return i
+    for (element in this) {
+        if (predicate(element)) return i
         i++
     }
     return -1
 }
 
-public fun <T> List<T>.indexOfLast(predicate: (T) -> Boolean): Int {
-    var i = size - 1
-    while (i >= 0) {
-        if (predicate(this[i])) return i
-        i--
+public inline fun <T> List<T>.indexOfLast(predicate: (T) -> Boolean): Int {
+    val elements = listIterator(size)
+    while (elements.hasPrevious()) {
+        if (predicate(elements.previous())) return elements.nextIndex()
     }
     return -1
 }
@@ -119,47 +102,42 @@ public fun <@kotlin.internal.OnlyInputTypes T> List<T>.containsAll(elements: Col
 
 public fun <T> List<T>.count(): Int = size
 
-public fun <T> List<T>.any(): Boolean = size > 0
+public fun <T> List<T>.any(): Boolean = !isEmpty()
 
-public fun <T> List<T>.none(): Boolean = size == 0
+public fun <T> List<T>.none(): Boolean = isEmpty()
 
 public inline fun <T> List<T>.count(predicate: (T) -> Boolean): Int {
+    if (isEmpty()) return 0
     var count = 0
-    var i = 0
-    val sz = size
-    while (i < sz) {
-        if (predicate(this[i])) count += 1
-        i++
+    for (element in this) {
+        if (predicate(element)) {
+            count += 1
+            checkCountOverflow(count)
+        }
     }
     return count
 }
 
 public inline fun <T> List<T>.any(predicate: (T) -> Boolean): Boolean {
-    var i = 0
-    val sz = size
-    while (i < sz) {
-        if (predicate(this[i])) return true
-        i++
+    if (isEmpty()) return false
+    for (element in this) {
+        if (predicate(element)) return true
     }
     return false
 }
 
 public inline fun <T> List<T>.all(predicate: (T) -> Boolean): Boolean {
-    var i = 0
-    val sz = size
-    while (i < sz) {
-        if (!predicate(this[i])) return false
-        i++
+    if (isEmpty()) return true
+    for (element in this) {
+        if (!predicate(element)) return false
     }
     return true
 }
 
 public inline fun <T> List<T>.none(predicate: (T) -> Boolean): Boolean {
-    var i = 0
-    val sz = size
-    while (i < sz) {
-        if (predicate(this[i])) return false
-        i++
+    if (isEmpty()) return true
+    for (element in this) {
+        if (predicate(element)) return false
     }
     return true
 }

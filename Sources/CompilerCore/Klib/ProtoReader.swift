@@ -95,19 +95,17 @@ package struct ProtoFields {
         varint(field).map { $0 != 0 }
     }
 
+    private func bytes(_ field: Int) -> ArraySlice<UInt8>? {
+        guard case .bytes(let value)? = values[field]?.last else { return nil }
+        return value
+    }
+
     package func string(_ field: Int) -> String? {
-        values[field]?.last.flatMap {
-            guard case .bytes(let b) = $0 else { return nil }
-            return String(decoding: b, as: UTF8.self)
-        }
+        bytes(field).map { String(decoding: $0, as: UTF8.self) }
     }
 
     package func message(_ field: Int) throws -> ProtoFields? {
-        guard let bytes = values[field]?.last.flatMap({ value -> ArraySlice<UInt8>? in
-            guard case .bytes(let b) = value else { return nil }
-            return b
-        }) else { return nil }
-        return try ProtoFields(bytes)
+        try bytes(field).map { try ProtoFields($0) }
     }
 
     package func messages(_ field: Int) throws -> [ProtoFields] {
@@ -124,26 +122,26 @@ package struct ProtoFields {
     }
 
     package func int32List(_ field: Int) throws -> [Int32] {
-        try varintList(field).map { Int32(truncatingIfNeeded: $0) }
+        try varintList(field) { Int32(truncatingIfNeeded: $0) }
     }
 
     package func int64List(_ field: Int) throws -> [Int64] {
-        try varintList(field).map { Int64(bitPattern: $0) }
+        try varintList(field) { Int64(bitPattern: $0) }
     }
 
 
     /// Collects `field` accepting both unpacked varints and packed
     /// length-delimited runs (proto2 allows a mix on the wire).
-    private func varintList(_ field: Int) throws -> [UInt64] {
-        var result: [UInt64] = []
+    private func varintList<T>(_ field: Int, transform: (UInt64) -> T) throws -> [T] {
+        var result: [T] = []
         for value in wireValues(field) {
             switch value {
             case .varint(let v):
-                result.append(v)
+                result.append(transform(v))
             case .bytes(let b):
                 var cursor = ProtoCursor(b)
                 while !cursor.isAtEnd {
-                    result.append(try cursor.readVarint())
+                    result.append(transform(try cursor.readVarint()))
                 }
             default:
                 throw KlibFormatError.corruptProto("field \(field) is not a varint list")

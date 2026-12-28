@@ -38,6 +38,9 @@ extension KotlinParser {
         }
 
         if !closed {
+            if let lastConsumedToken {
+                range.append(lastConsumedToken.range)
+            }
             reportUnclosedBlock(lastRange: range.value)
         }
         return arena.appendNode(kind: .block, range: range.value ?? invalidRange, children)
@@ -138,6 +141,7 @@ extension KotlinParser {
                     ? parseWhenBody(inBlock: inBlock)
                     : parseBlock()
                 children.append(.node(blockID))
+                range.append(arena.node(blockID).range)
                 if isInitializerBlock {
                     if case .symbol(.semicolon) = stream.peek().kind {
                         _ = consumeToken(into: &children, range: &range)
@@ -229,28 +233,30 @@ extension KotlinParser {
 
         _ = consumeToken(into: &children, range: &range)
 
-        if case .symbol(.lParen) = stream.peek().kind {
+        let hasSubject = stream.peek().kind == .symbol(.lParen)
+        var subjectCompleted = true
+        if hasSubject {
             let (subjectGroup, completed) = parseBalancedGroupWithCompletion(
                 opening: .lParen, closing: .rParen, allowsWhenSubjectVariable: true
             )
             children.append(.node(subjectGroup))
             range.append(arena.node(subjectGroup).range)
-            if completed {
-                let next = stream.peek()
-                if next.kind == .eof || (inBlock && next.kind == .symbol(.rBrace)) {
-                    diagnostics.error(
-                        "KSWIFTK-PARSE-0004",
-                        "Expected '{' to start 'when' body.",
-                        range: next.rangeIfAvailable
-                    )
-                }
-            }
+            subjectCompleted = completed
         }
 
         if case .symbol(.lBrace) = stream.peek().kind {
             let body = parseWhenBody(inBlock: inBlock)
             children.append(.node(body))
             range.append(arena.node(body).range)
+        } else if subjectCompleted {
+            let next = stream.peek()
+            if next.kind == .eof || (inBlock && next.kind == .symbol(.rBrace)) {
+                diagnostics.error(
+                    "KSWIFTK-PARSE-0004",
+                    "Expected '{' to start 'when' body.",
+                    range: next.rangeIfAvailable
+                )
+            }
         }
 
         return arena.appendNode(kind: .whenExpr, range: range.value ?? invalidRange, children)
@@ -318,6 +324,14 @@ extension KotlinParser {
         into children: inout [SyntaxChild],
         range: inout RangeAccumulator
     ) {
+        let bodyStart = stream.peek()
+        if bodyStart.kind != .symbol(.lBrace) {
+            diagnostics.error(
+                "KSWIFTK-PARSE-0004",
+                "Expected a block body for 'try', 'catch', or 'finally'.",
+                range: bodyStart.rangeIfAvailable
+            )
+        }
         appendControlFlowBody(
             inBlock: inBlock,
             into: &children,
@@ -396,7 +410,7 @@ extension KotlinParser {
         if stopBeforeElse { flags |= 2 }
         if stopBeforeCatchFinally { flags |= 4 }
         if stopBeforeTopLevelComma { flags |= 8 }
-        var input: [UInt64] = [0, flags]
+        var words: [UInt64] = []
         var flatTokens: [Token] = []
         var count = 0
         var window = 16
@@ -404,8 +418,7 @@ extension KotlinParser {
         var stoppedAtUnsupportedToken = false
 
         func scanPrefix() -> Int? {
-            input[0] = UInt64(count)
-            guard let consumed = LeanParser.inlineBodyScan(input), consumed <= UInt64(count) else { return nil }
+            guard let consumed = LeanParser.inlineBodyScan(words: words, flags: flags), consumed <= UInt64(count) else { return nil }
             return Int(consumed)
         }
 
@@ -459,7 +472,7 @@ extension KotlinParser {
             // function-start is therefore never consulted by the Lean scan.
             flatTokens.append(token)
             depth.track(token.kind)
-            input.append(UInt64(word))
+            words.append(UInt64(word))
             count += 1
 
             // A strict stop is independent of any token beyond this window.
@@ -567,10 +580,12 @@ extension KotlinParser {
             return arena.appendNode(kind: .block, range: range.value ?? invalidRange, children)
         }
 
+        var closed = false
         while !stream.atEOF() {
             let token = stream.peek()
             if case .symbol(.rBrace) = token.kind {
                 _ = consumeToken(into: &children, range: &range)
+                closed = true
                 break
             }
             if token.kind == .symbol(.semicolon) || token.kind == .symbol(.comma) {
@@ -587,6 +602,9 @@ extension KotlinParser {
             }
         }
 
+        if !closed {
+            reportUnclosedBlock(lastRange: lastConsumedToken?.range ?? range.value)
+        }
         return arena.appendNode(kind: .block, range: range.value ?? invalidRange, children)
     }
 
@@ -610,6 +628,7 @@ extension KotlinParser {
             range.append(arena.node(conditionList).range)
         }
 
+        let hasArrow = stream.peek().kind == .symbol(.arrow)
         consumeIf(
             expected: .symbol(.arrow),
             into: &children,
@@ -617,6 +636,14 @@ extension KotlinParser {
             code: "KSWIFTK-PARSE-0010"
         )
 
+        let bodyStart = stream.peek()
+        if hasArrow, bodyStart.kind == .symbol(.rBrace) || bodyStart.kind == .eof {
+            diagnostics.error(
+                "KSWIFTK-PARSE-0004",
+                "Expected branch body after '->'.",
+                range: bodyStart.rangeIfAvailable
+            )
+        }
         appendControlFlowBody(
             inBlock: inBlock,
             into: &children,
@@ -653,7 +680,7 @@ extension KotlinParser {
             break
         }
 
-        return arena.appendNode(kind: .whenConditionList, range: range.value ?? invalidRange, children)
+        return arena.appendNode(kind: .whenConditionList, range: range.value ?? zeroWidthRange(at: stream.peek()), children)
     }
 
     private func consumedTokensEndWithContextClause(_ children: [SyntaxChild]) -> Bool {
@@ -732,8 +759,8 @@ extension KotlinParser {
         case .callExpr: leadClass = 4
         default: leadClass = 0
         }
-        var input: [UInt64] = [leadClass, UInt64(children.count)]
-        input.reserveCapacity(children.count + 2)
+        var words: [UInt64] = []
+        words.reserveCapacity(children.count)
         for child in children {
             var bits: UInt64 = 0
             if case let .node(childID) = child, arena.node(childID).kind == .block {
@@ -745,9 +772,9 @@ extension KotlinParser {
             {
                 bits |= 2
             }
-            input.append(bits)
+            words.append(bits)
         }
-        guard let encoded = LeanParser.statementKind(input) else { return nil }
+        guard let encoded = LeanParser.statementKind(leadClass: leadClass, children: words) else { return nil }
         switch encoded {
         case 0: return .statement
         case 1: return .ifExpr
@@ -825,6 +852,10 @@ extension KotlinParser {
         let before = stream.index
         let body = parseStatement(inBlock: true)
         children.append(.node(body))
+        if stream.index == before, stream.atEOF() || stream.peek().kind == .symbol(.rBrace) {
+            // The empty statement consumed nothing; keep the enclosing delimiter and loop header range.
+            return
+        }
         range.append(arena.node(body).range)
         if stream.index == before, !stream.atEOF() {
             _ = consumeToken(into: &children, range: &range)
@@ -853,6 +884,9 @@ extension KotlinParser {
             let before = stream.index
             let body = parseStatement(inBlock: true)
             children.append(.node(body))
+            if stream.index == before, stream.atEOF() || stream.peek().kind == .symbol(.rBrace) {
+                return
+            }
             range.append(arena.node(body).range)
             if stream.index == before, !stream.atEOF() {
                 _ = consumeToken(into: &children, range: &range)
@@ -885,7 +919,7 @@ extension KotlinParser {
 
     private func leanDoBodyScanCount() -> Int? {
         var window = 64
-        var input: [UInt64] = [0]
+        var words: [UInt64] = []
         var count = 0
         while true {
             let token = stream.peek(count)
@@ -898,17 +932,15 @@ extension KotlinParser {
             if facts.stops { word |= 32 }
             if leadingNewline { word |= 64 }
             if facts.splits { word |= 128 }
-            input.append(UInt64(word))
+            words.append(UInt64(word))
             count += 1
             if count == window {
-                input[0] = UInt64(count)
-                guard let consumed = LeanParser.doBodyScan(input), consumed <= UInt64(count) else { return nil }
+                guard let consumed = LeanParser.doBodyScan(tokens: words), consumed <= UInt64(count) else { return nil }
                 if consumed < UInt64(count) { return Int(consumed) }
                 window *= 2
             }
         }
-        input[0] = UInt64(count)
-        guard let consumed = LeanParser.doBodyScan(input), consumed <= UInt64(count) else { return nil }
+        guard let consumed = LeanParser.doBodyScan(tokens: words), consumed <= UInt64(count) else { return nil }
         return Int(consumed)
     }
 
@@ -966,6 +998,14 @@ extension KotlinParser {
         tailScanSetBit(13, when: token.kind == .keyword(.try), into: &bits)
         tailScanSetBit(14, when: token.kind == .eof, into: &bits)
         return bits
+    }
+
+    private func tailScanAction(_ input: TailScanInput) -> LeanBindings.PTSAction {
+        if let decoded = LeanParser.tailScanDecision(input) {
+            return decoded
+        }
+        reportUnavailableLeanParser()
+        return .break
     }
 
     func parseTail(
@@ -1104,12 +1144,7 @@ extension KotlinParser {
                     stateBits: resolvedState,
                     oracleBits: oracle
                 )
-                if let decoded = LeanParser.tailScanDecision(input) {
-                    action = decoded
-                } else {
-                    reportUnavailableLeanParser()
-                    action = .break
-                }
+                action = tailScanAction(input)
             }
 
             if stopsAtFunctionDelegation, atTopLevel, !sawAssignment, action != .consumeFunctionAnnotation {
@@ -1119,7 +1154,6 @@ extension KotlinParser {
             if atTopLevel, token.kind == .symbol(.colon) { sawSupertypeColon = true }
             if atTopLevel, token.kind == .softKeyword(.by) { sawByKeyword = true }
 
-            var consumeNormally = false
             switch action {
             case .break:
                 break tailLoop
@@ -1141,7 +1175,7 @@ extension KotlinParser {
                     progress = true
                     continue tailLoop
                 }
-                consumeNormally = true
+                break
             case .consumeDelegateBrace:
                 let braceToken = consumeToken(into: &children, range: &range)
                 delegateBraceTracker.note(braceToken.kind, atTopLevel: true)
@@ -1168,92 +1202,84 @@ extension KotlinParser {
                 }
                 break tailLoop
             case .consumeToken, .continue, .forceConsume, .none:
-                consumeNormally = true
+                break
             }
 
-            if consumeNormally {
-                if case .keyword(.try) = token.kind {
-                    sawTryKeyword = true
-                }
-                let consumedToken = consumeToken(into: &children, range: &range)
-                progress = true
-                delegateBraceTracker.note(consumedToken.kind, atTopLevel: atTopLevel)
-                depth.track(token.kind)
+            if case .keyword(.try) = token.kind {
+                sawTryKeyword = true
+            }
+            let consumedToken = consumeToken(into: &children, range: &range)
+            progress = true
+            delegateBraceTracker.note(consumedToken.kind, atTopLevel: atTopLevel)
+            depth.track(token.kind)
 
-                if let postAction = local?.postAction {
-                    if postAction == .break { break tailLoop }
-                    continue tailLoop
-                }
+            if let postAction = local?.postAction {
+                if postAction == .break { break tailLoop }
+                continue tailLoop
+            }
 
-                let stillGrouped = !depth.isTopLevel || depth.template > 0
-                var postOracle: UInt64 = 0
-                if !inBlock, hasLeadingNewline(stream.peek()), !stillGrouped {
-                    let afterConsumed = LeanParser.continuesExpressionAfterNewline(self, kind: consumedToken.kind)
-                    let consumedWhere = allowsFunctionWhereClause && !sawAssignment
-                        && consumedToken.kind == .softKeyword(.where)
-                    tailScanSetBit(9, when: afterConsumed, into: &postOracle)
-                    if afterConsumed || consumedWhere {
-                        let startsDeclaration = startsGenuineDeclaration(at: 0)
-                        tailScanSetBit(7, when: startsDeclaration, into: &postOracle)
-                        if startsDeclaration {
-                            tailScanSetBit(5, when: LeanParser.isObjectExpressionStart(self), into: &postOracle)
+            let stillGrouped = !depth.isTopLevel || depth.template > 0
+            var postOracle: UInt64 = 0
+            if !inBlock, hasLeadingNewline(stream.peek()), !stillGrouped {
+                let afterConsumed = LeanParser.continuesExpressionAfterNewline(self, kind: consumedToken.kind)
+                let consumedWhere = allowsFunctionWhereClause && !sawAssignment
+                    && consumedToken.kind == .softKeyword(.where)
+                tailScanSetBit(9, when: afterConsumed, into: &postOracle)
+                if afterConsumed || consumedWhere {
+                    let startsDeclaration = startsGenuineDeclaration(at: 0)
+                    tailScanSetBit(7, when: startsDeclaration, into: &postOracle)
+                    if startsDeclaration {
+                        tailScanSetBit(5, when: LeanParser.isObjectExpressionStart(self), into: &postOracle)
+                    }
+                } else {
+                    let beforeNext = LeanParser.continuesExpressionBeforeNewline(
+                        stream.peek(), diagnostics: diagnostics
+                    )
+                    tailScanSetBit(10, when: beforeNext, into: &postOracle)
+                    var nextContinues = beforeNext
+                        || (allowsDeclarationAssignment && !sawAssignment && stream.peek().kind == .symbol(.assign))
+                        || (allowsPropertyDelegation && !sawAssignment && stream.peek().kind == .softKeyword(.by))
+                        || (allowsFunctionWhereClause && !sawAssignment && stream.peek().kind == .softKeyword(.where))
+                        || (allowsClassHeaderColon && stream.peek().kind == .symbol(.colon))
+                        || (allowsDeclaredTypeColon && !sawAssignment
+                            && (!sawByKeyword || lastConsumedToken?.kind == .keyword(.object))
+                            && stream.peek().kind == .symbol(.colon))
+                        || (allowsClassDelegation && sawSupertypeColon && stream.peek().kind == .softKeyword(.by))
+                        || (allowsWhereClauseContinuation && stream.peek().kind == .softKeyword(.where))
+                    if !nextContinues {
+                        let pendingInfix = endsWithPendingInfixOperator(children)
+                        tailScanSetBit(2, when: pendingInfix, into: &postOracle)
+                        if pendingInfix {
+                            nextContinues = true
+                        } else {
+                            let controlFlowCondition = endsWithControlFlowCondition(children)
+                            tailScanSetBit(3, when: controlFlowCondition, into: &postOracle)
+                            nextContinues = controlFlowCondition
                         }
-                    } else {
-                        let beforeNext = LeanParser.continuesExpressionBeforeNewline(
-                            stream.peek(), diagnostics: diagnostics
-                        )
-                        tailScanSetBit(10, when: beforeNext, into: &postOracle)
-                        var nextContinues = beforeNext
-                            || (allowsDeclarationAssignment && !sawAssignment && stream.peek().kind == .symbol(.assign))
-                            || (allowsPropertyDelegation && !sawAssignment && stream.peek().kind == .softKeyword(.by))
-                            || (allowsFunctionWhereClause && !sawAssignment && stream.peek().kind == .softKeyword(.where))
-                            || (allowsClassHeaderColon && stream.peek().kind == .symbol(.colon))
-                            || (allowsDeclaredTypeColon && !sawAssignment
-                                && (!sawByKeyword || lastConsumedToken?.kind == .keyword(.object))
-                                && stream.peek().kind == .symbol(.colon))
-                            || (allowsClassDelegation && sawSupertypeColon && stream.peek().kind == .softKeyword(.by))
-                            || (allowsWhereClauseContinuation && stream.peek().kind == .softKeyword(.where))
-                        if !nextContinues {
-                            let pendingInfix = endsWithPendingInfixOperator(children)
-                            tailScanSetBit(2, when: pendingInfix, into: &postOracle)
-                            if pendingInfix {
-                                nextContinues = true
-                            } else {
-                                let controlFlowCondition = endsWithControlFlowCondition(children)
-                                tailScanSetBit(3, when: controlFlowCondition, into: &postOracle)
-                                nextContinues = controlFlowCondition
-                            }
-                        }
-                        if !nextContinues {
-                            let contextClause = consumedTokensEndWithContextClause(children)
-                            tailScanSetBit(11, when: contextClause, into: &postOracle)
-                            if contextClause {
-                                tailScanSetBit(12, when: isAnonymousFunctionExpressionStart(), into: &postOracle)
-                            }
+                    }
+                    if !nextContinues {
+                        let contextClause = consumedTokensEndWithContextClause(children)
+                        tailScanSetBit(11, when: contextClause, into: &postOracle)
+                        if contextClause {
+                            tailScanSetBit(12, when: isAnonymousFunctionExpressionStart(), into: &postOracle)
                         }
                     }
                 }
-                let postState = packedState(
-                    atTopLevel: atTopLevel,
-                    postConsumeStillGrouped: stillGrouped
-                )
-                let postInput = TailScanInput(
-                    mode: 1,
-                    tokenBits: tailScanTokenBits(consumedToken),
-                    nextTokenBits: tailScanTokenBits(stream.peek()),
-                    stateBits: postState,
-                    oracleBits: postOracle
-                )
-                let postAction: LeanBindings.PTSAction
-                if let decoded = LeanParser.tailScanDecision(postInput) {
-                    postAction = decoded
-                } else {
-                    reportUnavailableLeanParser()
-                    postAction = .break
-                }
-                if postAction == .break {
-                    break tailLoop
-                }
+            }
+            let postState = packedState(
+                atTopLevel: atTopLevel,
+                postConsumeStillGrouped: stillGrouped
+            )
+            let postInput = TailScanInput(
+                mode: 1,
+                tokenBits: tailScanTokenBits(consumedToken),
+                nextTokenBits: tailScanTokenBits(stream.peek()),
+                stateBits: postState,
+                oracleBits: postOracle
+            )
+            let postAction = tailScanAction(postInput)
+            if postAction == .break {
+                break tailLoop
             }
         }
 
@@ -1268,14 +1294,7 @@ extension KotlinParser {
             stateBits: finalState,
             oracleBits: finalOracle
         )
-        let forceConsume: Bool
-        if let decoded = LeanParser.tailScanDecision(finalInput) {
-            forceConsume = decoded == .forceConsume
-        } else {
-            reportUnavailableLeanParser()
-            forceConsume = false
-        }
-        if forceConsume {
+        if tailScanAction(finalInput) == .forceConsume {
             _ = consumeToken(into: &children, range: &range)
         }
     }

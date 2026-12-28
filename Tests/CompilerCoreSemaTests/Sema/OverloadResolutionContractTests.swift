@@ -57,10 +57,93 @@ struct OverloadCandidateBoundEvidenceTests {
         #expect(resolved.substitutedTypeArguments[resultVariable] == sema.types.stringType)
         #expect(resolved.substitutedTypeArguments[dependentVariable] == projected)
     }
+    @Test
+    func integerLiteralUsesOnlyOneDistinctPrimitiveUpperBound() throws {
+        let (sema, _, _, interner) = makeSemaModule()
+        let symbols = sema.symbols
+        let types = sema.types
+        let name = interner.intern("literal")
+        let function = symbols.define(
+            kind: .function, name: name, fqName: [name], declSite: nil, visibility: .public
+        )
+        let typeParameterName = interner.intern("T")
+        let typeParameter = symbols.define(
+            kind: .typeParameter, name: typeParameterName, fqName: [name, typeParameterName],
+            declSite: nil, visibility: .private
+        )
+        let parameterType = types.make(.typeParam(TypeParamType(symbol: typeParameter)))
+        let nullableByte = types.makeNullable(types.byteType)
+        let cases: [([TypeID], Bool)] = [
+            ([types.byteType], true),
+            ([nullableByte, types.byteType, nullableByte], true),
+            ([types.byteType, types.shortType, types.byteType], false),
+            ([types.shortType, types.byteType, types.shortType], false),
+        ]
+        let variable = try #require(types.makeTypeVarBySymbol([typeParameter])[typeParameter])
+        for (bounds, accepted) in cases {
+            symbols.setFunctionSignature(FunctionSignature(
+                parameterTypes: [parameterType], returnType: parameterType,
+                typeParameterSymbols: [typeParameter], typeParameterUpperBoundsList: [bounds]
+            ), for: function)
+            let result = OverloadResolver().resolveCall(
+                candidates: [function],
+                call: CallExpr(range: makeRange(start: 0, end: 1), calleeName: name,
+                               args: [CallArg(type: types.intType, signedIntegerLiteral: 1)]),
+                expectedType: nil, ctx: sema
+            )
+            if accepted {
+                #expect(result.chosenCallee == function)
+                #expect(result.diagnostic == nil)
+                #expect(result.substitutedTypeArguments[variable] == types.byteType)
+            } else {
+                #expect(result.chosenCallee == nil)
+                #expect(result.diagnostic != nil)
+            }
+        }
+    }
 }
 
 @Suite
 struct OverloadRankingTests {
+    @Test
+    func resolvesVarargElementsAndExplicitContextArgumentTogether() {
+        let (sema, _, _, interner) = makeSemaModule()
+        let symbols = sema.symbols
+        let types = sema.types
+        let name = interner.intern("pick")
+        let function = symbols.define(
+            kind: .function, name: name, fqName: [name], declSite: nil, visibility: .public
+        )
+        let valuesName = interner.intern("values")
+        let values = symbols.define(
+            kind: .valueParameter, name: valuesName, fqName: [name, valuesName],
+            declSite: nil, visibility: .private
+        )
+        let scopeName = interner.intern("scope")
+        let scope = symbols.define(
+            kind: .valueParameter, name: scopeName, fqName: [name, scopeName],
+            declSite: nil, visibility: .private
+        )
+        symbols.setFunctionSignature(FunctionSignature(
+            contextParameterSymbols: [scope], contextParameterTypes: [types.stringType],
+            parameterTypes: [types.intType], returnType: types.intType,
+            valueParameterSymbols: [values], valueParameterIsVararg: [true]
+        ), for: function)
+        let resolved = OverloadResolver().resolveCall(
+            candidates: [function],
+            call: CallExpr(range: makeRange(start: 0, end: 1), calleeName: name, args: [
+                CallArg(type: types.intType, signedIntegerLiteral: 1),
+                CallArg(type: types.intType, signedIntegerLiteral: 2),
+                CallArg(label: scopeName, type: types.stringType),
+            ]),
+            expectedType: nil, ctx: sema
+        )
+        #expect(resolved.chosenCallee == function)
+        #expect(resolved.diagnostic == nil)
+        #expect(resolved.parameterMapping == [0: 0, 1: 0])
+        #expect(resolved.contextParameterArgumentMapping == [2: 0])
+    }
+
     @Test func receiverAndArgumentsMustAgreeOnSpecificity() throws {
         _ = try semaContext(from: """
         open class Parent
@@ -217,6 +300,34 @@ struct SelectedCallResolutionContractTests {
     }
 
     @Test
+    func replacingArgumentTypesPreservesLambdaLiteralSyntax() {
+        let types = TypeSystem()
+        let interner = StringInterner()
+        let lambdaType = types.make(.functionType(FunctionType(
+            params: [], returnType: types.stringType
+        )))
+        let updatedLambdaType = types.make(.functionType(FunctionType(
+            params: [], returnType: types.anyType
+        )))
+        let call = CallExpr(
+            range: makeRange(start: 0, end: 1),
+            calleeName: interner.intern("choose"),
+            args: [
+                CallArg(type: lambdaType, isLambdaLiteral: true),
+                CallArg(type: lambdaType, isLambdaLiteral: true),
+                CallArg(type: types.intType),
+            ]
+        )
+        let replaced = call.replacingArgumentTypes([0: updatedLambdaType, 2: types.longType])
+        #expect(replaced.args.map(\.type) == [updatedLambdaType, lambdaType, types.longType])
+        #expect(replaced.args.map(\.isLambdaLiteral) == [true, true, false])
+
+        let unchanged = call.replacingArgumentTypes([:])
+        #expect(unchanged.args.map(\.type) == [lambdaType, lambdaType, types.intType])
+        #expect(unchanged.args.map(\.isLambdaLiteral) == [true, true, false])
+    }
+
+    @Test
     func probingDoesNotCommitRejectedDiagnosticsOrCandidateState() throws {
         let ctx = makeContextFromSource(Self.declarations, includeStdlib: false)
         try runSema(ctx)
@@ -250,6 +361,56 @@ struct SelectedCallResolutionContractTests {
         #expect(selected.parameterMapping == [0: 1, 1: 0])
         #expect(Array(selected.substitutedTypeArguments.values) == [sema.types.stringType])
         #expect(selected.diagnostic == nil)
+    }
+
+    @Test
+    func namedArgumentOrderDoesNotCreateAFalseNaturalOverloadWinner() {
+        let (sema, _, _, interner) = makeSemaModule()
+        let symbols = sema.symbols
+        let types = sema.types
+        let name = interner.intern("choose")
+        let x = interner.intern("x")
+        let y = interner.intern("y")
+
+        func defineCandidate(_ discriminator: String, labels: [InternedString], parameterTypes: [TypeID]) -> SymbolID {
+            let path = [interner.intern(discriminator), name]
+            let function = symbols.define(
+                kind: .function, name: name, fqName: path, declSite: nil, visibility: .public
+            )
+            let parameters = labels.map { label in
+                symbols.define(
+                    kind: .valueParameter, name: label, fqName: path + [label],
+                    declSite: nil, visibility: .private
+                )
+            }
+            symbols.setFunctionSignature(FunctionSignature(
+                parameterTypes: parameterTypes, returnType: types.unitType,
+                valueParameterSymbols: parameters, valueParameterIsVararg: [false, false]
+            ), for: function)
+            return function
+        }
+
+        let first = defineCandidate("first", labels: [x, y], parameterTypes: [types.intType, types.stringType])
+        let second = defineCandidate("second", labels: [y, x], parameterTypes: [types.stringType, types.intType])
+        let call = CallExpr(
+            range: makeRange(start: 0, end: 1), calleeName: name,
+            args: [CallArg(label: x, type: types.intType), CallArg(label: y, type: types.stringType)]
+        )
+        let resolver = OverloadResolver()
+        let identity = resolver.resolveCall(candidates: [first], call: call, expectedType: nil, ctx: sema)
+        let reversed = resolver.resolveCall(candidates: [second], call: call, expectedType: nil, ctx: sema)
+        #expect(identity.chosenCallee == first)
+        #expect(identity.diagnostic == nil)
+        #expect(identity.parameterMapping == [0: 0, 1: 1])
+        #expect(reversed.chosenCallee == second)
+        #expect(reversed.diagnostic == nil)
+        #expect(reversed.parameterMapping == [0: 1, 1: 0])
+
+        for candidates in [[first, second], [second, first]] {
+            let resolved = resolver.resolveCall(candidates: candidates, call: call, expectedType: nil, ctx: sema)
+            #expect(resolved.chosenCallee == nil)
+            #expect(resolved.diagnostic?.code == "KSWIFTK-SEMA-0003")
+        }
     }
 
     @Test

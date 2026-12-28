@@ -1,5 +1,8 @@
 @file:OptIn(kotlinx.io.bytestring.unsafe.UnsafeByteStringApi::class)
 
+import kotlinx.io.Buffer
+import kotlinx.io.EOFException
+import kotlinx.io.readByteString
 import kotlinx.io.bytestring.*
 import kotlinx.io.bytestring.unsafe.UnsafeByteStringOperations
 import kotlin.io.encoding.Base64
@@ -59,6 +62,42 @@ fun main() {
     println("unsigned-factory:" + ByteString(128U.toUByte(), 255U.toUByte()).toHexString())
     println("order-less:" + (ByteString(1) < ByteString(2)))
     println("order-unsigned:" + (ByteString(255.toByte()) > ByteString(0)))
+
+    val source = Buffer()
+    val payload = ByteArray(8194) { 7 }
+    payload[8192] = 42
+    payload[8193] = 99
+    source.write(payload)
+    val prefix = source.readByteString(8193)
+    println("read-counted:" + prefix.size + ":" + prefix[0] + ":" + prefix[8192] + ":" + source.size)
+    println("read-zero:" + source.readByteString(0).size + ":" + source.size)
+    try {
+        source.readByteString(-1)
+        println("read-negative:OK")
+    } catch (failure: IllegalArgumentException) {
+        println("read-negative:IAE:" + source.size)
+    }
+    try {
+        source.readByteString(2)
+        println("read-eof:OK")
+    } catch (failure: EOFException) {
+        println("read-eof:EOF:" + source.size)
+    }
+    println("read-tail:" + source.readByteString().toHexString() + ":" + source.size)
+    val closed = source.peek()
+    closed.close()
+    try {
+        closed.readByteString(-1)
+        println("read-closed-negative:OK")
+    } catch (failure: IllegalArgumentException) {
+        println("read-closed-negative:IAE")
+    }
+    try {
+        closed.readByteString(0)
+        println("read-closed-zero:OK")
+    } catch (failure: IllegalStateException) {
+        println("read-closed-zero:ISE")
+    }
 
     val format = HexFormat { bytes { bytesPerLine = 1 } }
     try {

@@ -171,9 +171,7 @@ struct InlineExpansionIndexTests {
     func testSymbolUnknownCallUsesOnlyAUniqueNameCandidate() {
         let interner = StringInterner()
         let types = TypeSystem()
-        let only = makeFunction(
-            "unique", symbol: 1, interner: interner, types: types, isInline: true
-        )
+        let only = makeFunction("unique", symbol: 1, interner: interner, types: types, isInline: true)
         let first = makeFunction(
             "overloaded", symbol: 2, interner: interner, types: types, isInline: true
         )
@@ -182,23 +180,21 @@ struct InlineExpansionIndexTests {
             params: [KIRParameter(symbol: SymbolID(rawValue: 30), type: types.intType)]
         )
         let index = InlineExpansionIndex(
-            module: makeModule([only, first, second]),
+            module: makeModule([only, second, first]),
             importedInlineFunctions: ImportedInlineFunctionStore()
         )
         let byName = index.inlineFunctionsByName
-
         #expect(index.inlineTarget(
             callSymbol: nil,
             callee: interner.intern("unique"),
             inlineFunctionsByName: byName,
         )?.symbol == only.symbol)
-        // Two candidates under one name is ambiguous: no fallback.
+        #expect(byName[first.name] == [first.symbol, second.symbol])
         #expect(index.inlineTarget(
             callSymbol: nil,
             callee: interner.intern("overloaded"),
             inlineFunctionsByName: byName,
         ) == nil)
-        // No candidates at all: no fallback.
         #expect(index.inlineTarget(
             callSymbol: nil,
             callee: interner.intern("missing"),
@@ -292,15 +288,19 @@ struct InlineExpansionIndexTests {
     func testNameCandidatesAreRefreshedAfterADeferredBodyFails() {
         let interner = StringInterner()
         let types = TypeSystem()
-        let available = makeFunction("shared", symbol: 1, interner: interner, types: types, isInline: true)
-        let unavailable = SymbolID(rawValue: 2)
+        let available = makeFunction("shared", symbol: 3, interner: interner, types: types, isInline: true)
+        let unavailable = SymbolID(rawValue: 2), earlier = SymbolID(rawValue: 1)
         let store = ImportedInlineFunctionStore()
-        store.register(.init(path: "unavailable.kirbin", signature: nil, name: available.name), for: unavailable)
+        for symbol in [unavailable, earlier, available.symbol] {
+            store.register(.init(path: "unavailable.kirbin", signature: nil, name: available.name), for: symbol)
+        }
         let index = InlineExpansionIndex(module: makeModule([available]), importedInlineFunctions: store)
         let before = index.inlineFunctionsByName
-        #expect(before[available.name]?.count == 2)
-        #expect(index.inlineTarget(callSymbol: unavailable, callee: available.name, inlineFunctionsByName: before) == nil)
-        #expect(store.failedSymbols == [unavailable])
+        #expect(before[available.name] == [available.symbol, earlier, unavailable])
+        for symbol in [unavailable, earlier] {
+            #expect(index.inlineTarget(callSymbol: symbol, callee: available.name, inlineFunctionsByName: before) == nil)
+        }
+        #expect(store.failedSymbols == [earlier, unavailable])
         let after = index.inlineFunctionsByName
         #expect(after[available.name] == [available.symbol])
         #expect(index.inlineTarget(callSymbol: nil, callee: available.name, inlineFunctionsByName: after)?.symbol == available.symbol)
@@ -348,37 +348,35 @@ struct InlineExpansionIndexTests {
         // Expected order: "alpha" 0-param (sym 10), "alpha" 1-param (sym 20),
         // "mid" (sym 40), "zeta" (sym 30) -- name, then param count, then
         // source range, then symbol.
-        let expected = [
-            SymbolID(rawValue: 10), SymbolID(rawValue: 20),
-            SymbolID(rawValue: 40), SymbolID(rawValue: 30),
-        ]
+        let expected = [SymbolID(rawValue: 10), SymbolID(rawValue: 20), SymbolID(rawValue: 40), SymbolID(rawValue: 30)]
         #expect(forwardIndex.pendingBodylessCallers(interner: interner) == expected)
         #expect(reversedIndex.pendingBodylessCallers(interner: interner) == expected)
+        let orderedRoots = [expected[0], expected[1], bodyless, expected[2], expected[3]]
+        #expect(forwardIndex.snapshotOrderedBodies(interner: interner).map(\.symbol) == orderedRoots)
+        #expect(reversedIndex.snapshotOrderedBodies(interner: interner).map(\.symbol) == orderedRoots)
     }
 
     @Test
     func testSnapshotExpansionOrderUsesSymbolAsFinalTiebreaker() {
         let interner = StringInterner()
         let types = TypeSystem()
-        // Same name, same param count, no source range: only the symbol
-        // distinguishes them, so the order is total regardless of input.
+        // Same name/arity/range: symbol is the total-order tiebreaker.
         let high = makeFunction("same", symbol: 50, interner: interner, types: types)
         let low = makeFunction("same", symbol: 40, interner: interner, types: types)
 
         #expect(InlineExpansionIndex.snapshotExpansionOrder(low, high, interner: interner))
         #expect(!InlineExpansionIndex.snapshotExpansionOrder(high, low, interner: interner))
 
-        // With name and param count tied, a range-less function sorts before
-        // a ranged one (the comparator prefers the body carrying no range).
-        let ranged = makeFunction(
-            "same", symbol: 60, interner: interner, types: types,
-            sourceRange: SourceRange(
-                start: SourceLocation(file: FileID(rawValue: 0), offset: 0),
-                end: SourceLocation(file: FileID(rawValue: 0), offset: 5)
-            )
-        )
+        // A range-less function precedes a ranged one when name/arity agree.
+        let ranged = makeFunction("same", symbol: 60, interner: interner, types: types,
+                                  sourceRange: SourceRange(start: SourceLocation(file: FileID(rawValue: 0), offset: 0),
+                                                           end: SourceLocation(file: FileID(rawValue: 0), offset: 5)))
         #expect(InlineExpansionIndex.snapshotExpansionOrder(low, ranged, interner: interner))
         #expect(!InlineExpansionIndex.snapshotExpansionOrder(ranged, low, interner: interner))
+        let invalid = KIRFunction(symbol: SymbolID(rawValue: 70), name: InternedString(rawValue: -1), params: [], returnType: types.unitType,
+                                  body: [.returnUnit], isSuspend: false, isInline: false)
+        let index = InlineExpansionIndex(module: makeModule([ranged, high, invalid, low]), importedInlineFunctions: ImportedInlineFunctionStore())
+        #expect(index.snapshotOrderedBodies(interner: interner).map(\.symbol) == [invalid.symbol, low.symbol, high.symbol, ranged.symbol])
     }
 
     // MARK: - Mandatory-expansion contract
@@ -597,22 +595,22 @@ struct InlineExpansionIndexTests {
     func testRecursiveBodylessCalleesIsEmptyWhenAcyclic() {
         let interner = StringInterner()
         let types = TypeSystem()
-        let inner = SymbolID(rawValue: 10)
-        let outer = SymbolID(rawValue: 11)
-        let innerDecl = makeFunction(
-            "inner", symbol: inner.rawValue, interner: interner, types: types,
-            isInline: true, isInlineOnly: true
-        )
-        let outerDecl = makeFunction(
-            "outer", symbol: outer.rawValue, interner: interner, types: types,
-            body: [call(to: inner, callee: "inner", interner: interner)],
-            isInline: true, isInlineOnly: true
-        )
-        let index = InlineExpansionIndex(
-            module: makeModule([innerDecl, outerDecl]),
-            importedInlineFunctions: ImportedInlineFunctionStore()
-        )
-
+        let ids = (10 ... 44).map { SymbolID(rawValue: Int32($0)) }
+        let chain = ids.prefix(32).enumerated().map { offset, symbol in
+            makeFunction("chain\(offset)", symbol: symbol.rawValue, interner: interner, types: types,
+                         body: [call(to: offset == 0 ? nil : ids[offset - 1],
+                                     callee: offset == 0 ? "$reifiedEnumValues" : "chain\(offset - 1)", interner: interner)],
+                         isInline: true, isInlineOnly: offset == 0)
+        }
+        let bodylessOnly = makeFunction("bodylessOnly", symbol: ids[32].rawValue, interner: interner, types: types, isInline: true, isInlineOnly: true)
+        let unrelated = makeFunction("unrelated", symbol: ids[33].rawValue, interner: interner, types: types,
+                                     body: [call(to: ids[32], callee: "bodylessOnly", interner: interner),
+                                            call(to: nil, callee: "chain31", interner: interner)], isInline: true)
+        let plain = makeFunction("plain", symbol: ids[34].rawValue, interner: interner, types: types,
+                                 body: [call(to: ids[0], callee: "chain0", interner: interner)])
+        let index = InlineExpansionIndex(module: makeModule(Array(chain.reversed()) + [bodylessOnly, unrelated, plain]),
+                                         importedInlineFunctions: ImportedInlineFunctionStore(), reifiedEnumValuesCallee: interner.intern("$reifiedEnumValues"))
+        #expect(index.bodylessInlineSymbols == Set(ids.prefix(33)))
         #expect(index.recursiveBodylessCallees().isEmpty)
     }
 

@@ -42,6 +42,9 @@ struct DeprecatedTempDirectorySourceOwnershipTests {
             let kir = try #require(ctx.kir)
             let fqName = ["kotlin", "io", "createTempDir"].map(ctx.interner.intern)
             #expect(sema.symbols.lookupAll(fqName: fqName).count == expected.count)
+            if !bundled {
+                try assertSyntheticTempRegistration(sema: sema, fqName: fqName, interner: ctx.interner)
+            }
 
             var calls: [String] = []
             for declaration in kir.arena.declarations {
@@ -141,6 +144,9 @@ struct DeprecatedTempFileSourceOwnershipTests {
             let kir = try #require(ctx.kir)
             let fqName = ["kotlin", "io", "createTempFile"].map(ctx.interner.intern)
             #expect(sema.symbols.lookupAll(fqName: fqName).count == expected.count)
+            if !bundled {
+                try assertSyntheticTempRegistration(sema: sema, fqName: fqName, interner: ctx.interner)
+            }
 
             var calls: [String] = []
             for declaration in kir.arena.declarations {
@@ -197,5 +203,34 @@ struct DeprecatedTempFileSourceOwnershipTests {
             diagnostics: DiagnosticEngine(),
             interner: StringInterner()
         )
+    }
+}
+
+/// Check the actual bare registration rows, not just their later runtime calls.
+/// Both ownership fixtures already compile these contexts.
+private func assertSyntheticTempRegistration(
+    sema: SemaModule, fqName: [InternedString], interner: StringInterner
+) throws {
+    let overloads = sema.symbols.lookupAll(fqName: fqName).sorted { $0.rawValue < $1.rawValue }
+    try #require(overloads.count == 4)
+    let defaultSignature = try #require(sema.symbols.functionSignature(for: overloads[0]))
+    let expectedParameters = [
+        sema.types.stringType,
+        sema.types.makeNullable(sema.types.stringType),
+        sema.types.makeNullable(defaultSignature.returnType),
+    ]
+    let expectedNames = ["prefix", "suffix", "directory"]
+    for (arity, symbol) in overloads.enumerated() {
+        let signature = try #require(sema.symbols.functionSignature(for: symbol))
+        #expect(signature.parameterTypes == Array(expectedParameters.prefix(arity)))
+        #expect(signature.returnType == defaultSignature.returnType)
+        let names = try signature.valueParameterSymbols.map { parameter in
+            let info = try #require(sema.symbols.symbol(parameter))
+            return interner.resolve(info.name)
+        }
+        #expect(names == Array(expectedNames.prefix(arity)))
+        #expect(sema.symbols.annotations(for: symbol).contains {
+            $0.annotationFQName == "kotlin.Deprecated" && $0.arguments.contains("level = DeprecationLevel.ERROR")
+        })
     }
 }

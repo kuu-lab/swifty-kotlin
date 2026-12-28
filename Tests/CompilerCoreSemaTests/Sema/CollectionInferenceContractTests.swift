@@ -525,3 +525,82 @@ extension CollectionInferenceContractTests {
         #expect(averages == [sema.types.doubleType, sema.types.doubleType])
     }
 }
+
+extension CollectionInferenceContractTests {
+    @Test
+    func sequenceBootstrapKeepsNominalSourceGateAndLateIteratorRegistration() throws {
+        let previousIndex = BundledSyntheticStubRegistration.bundledIndex
+        defer { BundledSyntheticStubRegistration.bundledIndex = previousIndex }
+        BundledSyntheticStubRegistration.bundledIndex = .empty
+        for sourceBacked in [false, true] {
+            let phase = DataFlowSemaPhase()
+            let symbols = SymbolTable()
+            let types = TypeSystem()
+            let interner = StringInterner()
+            types.symbolTable = symbols
+            let packageFQName = ["kotlin", "sequences"].map(interner.intern)
+            let sequenceName = interner.intern("Sequence")
+            let sequencePath = packageFQName + [sequenceName]
+            let binderPath = sequencePath + [interner.intern("T")]
+            let iteratorPath = sequencePath + [interner.intern("iterator")]
+            var declaredNominal: SymbolID?
+            let location = SourceLocation(file: FileID(rawValue: 0), offset: 0)
+            let range = SourceRange(start: location, end: location)
+            if sourceBacked {
+                _ = symbols.define(
+                    kind: .function, name: sequenceName, fqName: sequencePath,
+                    declSite: range, visibility: .public
+                )
+                declaredNominal = symbols.define(
+                    kind: .interface, name: sequenceName, fqName: sequencePath,
+                    declSite: range, visibility: .public
+                )
+            }
+            let sequence = phase.registerSyntheticSequenceStub(
+                packageFQName: packageFQName, symbols: symbols, types: types, interner: interner
+            )
+            #expect(symbols.lookupNominal(fqName: sequencePath) == sequence)
+            #expect(symbols.symbol(sequence)?.kind == .interface)
+            #expect(symbols.isSourceBackedSymbol(sequence) == sourceBacked)
+            #expect(symbols.lookupAll(fqName: iteratorPath).isEmpty)
+            if let declaredNominal {
+                #expect(sequence == declaredNominal)
+                #expect(symbols.lookupAll(fqName: binderPath).isEmpty)
+                #expect(types.nominalTypeParameterSymbols(for: sequence).isEmpty)
+                continue
+            }
+
+            let binder = try #require(symbols.lookup(fqName: binderPath))
+            #expect(types.nominalTypeParameterSymbols(for: sequence) == [binder])
+            #expect(types.nominalTypeParameterVariances(for: sequence) == [.out])
+            let binderType = types.make(.typeParam(TypeParamType(symbol: binder, nullability: .nonNull)))
+            let collectionsPath = phase.ensurePackage(
+                path: ["kotlin", "collections"], symbols: symbols, interner: interner
+            )
+            let iterator = phase.ensureInterfaceSymbol(
+                named: "Iterator", in: collectionsPath, symbols: symbols, interner: interner
+            )
+            for _ in 0 ..< 2 {
+                #expect(phase.registerSyntheticSequenceStub(
+                    packageFQName: packageFQName, symbols: symbols, types: types, interner: interner
+                ) == sequence)
+                let entry = symbols.lookupAll(fqName: iteratorPath)
+                try #require(entry.count == 1)
+                let member = try #require(entry.first)
+                let signature = try #require(symbols.functionSignature(for: member))
+                #expect(symbols.parentSymbol(for: member) == sequence)
+                #expect(symbols.symbol(member)?.flags.contains(.operatorFunction) == true)
+                #expect(signature.typeParameterSymbols == [binder])
+                #expect(signature.parameterTypes.isEmpty)
+                #expect(signature.classTypeParameterCount == 1)
+                #expect(signature.returnType == types.make(.classType(ClassType(
+                    classSymbol: iterator, args: [.out(binderType)], nullability: .nonNull
+                ))))
+                #expect(signature.receiverType == types.make(.classType(ClassType(
+                    classSymbol: sequence, args: [.out(binderType)], nullability: .nonNull
+                ))))
+            }
+        }
+    }
+}
+

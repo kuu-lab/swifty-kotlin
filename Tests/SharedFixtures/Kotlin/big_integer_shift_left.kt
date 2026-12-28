@@ -20,6 +20,8 @@ fun main() {
     println(BigInteger.valueOf(8).shiftLeft(-3))
     println(BigInteger.valueOf(-199).shiftLeft(-1))
     println(BigInteger.valueOf(9).shiftLeft(-100))
+    check(BigInteger("9").shiftLeft(-100) === BigInteger.ZERO)
+    check(BigInteger("-1999").shiftLeft(-1) == BigInteger("-1000"))
     println(BigInteger.valueOf(-9).shiftLeft(-100))
     println(BigInteger.valueOf(9).shiftLeft(Int.MIN_VALUE))
     println(BigInteger.valueOf(-9).shiftLeft(Int.MIN_VALUE))

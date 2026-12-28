@@ -14,20 +14,20 @@ final class PropertyLoweringPass: LoweringPass {
         let interner = ctx.interner
         let sema = ctx.sema
 
-        let emittedFunctionSymbols: Set<SymbolID> = {
-            var result = Set<SymbolID>()
+        let (emittedFunctionSymbols, emittedReceiverFreeGetterSymbols): (Set<SymbolID>, Set<SymbolID>) = {
+            var emitted = Set<SymbolID>()
+            var receiverFree: [SymbolID] = []
             for decl in module.arena.declarations {
-                if case let .function(fn) = decl {
-                    result.insert(fn.symbol)
+                guard case let .function(fn) = decl else { continue }
+                emitted.insert(fn.symbol)
+                if fn.params.isEmpty {
+                    receiverFree.append(fn.symbol)
                 }
             }
-            return result
+            // Keep the original ordered array-to-Set construction; the
+            // subsequent metadata lookups consume that receiver-free set.
+            return (emitted, Set(receiverFree))
         }()
-
-        let emittedReceiverFreeGetterSymbols = Set(module.arena.declarations.compactMap { decl -> SymbolID? in
-            guard case let .function(fn) = decl, fn.params.isEmpty else { return nil }
-            return fn.symbol
-        })
 
         let receiverFreeGetterProperties: [SymbolID] = {
             guard let sema = ctx.sema else { return [] }

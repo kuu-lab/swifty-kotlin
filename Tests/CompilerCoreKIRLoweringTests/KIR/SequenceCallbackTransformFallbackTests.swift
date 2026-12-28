@@ -205,4 +205,64 @@ struct SequenceTransformFallbackTests {
             return symbol == source.symbol
         })
     }
+
+    @Test(arguments: [false, true], ["closure", "raw", "symbol", "opaque"])
+    func directCallbackExpansionPreservesMarkedAndKnownShapes(marked: Bool, shape: String) throws {
+        let fixture = makeKIRDirectLoweringFixture()
+        let interner = fixture.interner
+        let lowerer = fixture.driver.callLowerer
+        let functionType = fixture.types.make(.functionType(FunctionType(
+            params: [], returnType: fixture.types.unitType, isSuspend: false, nullability: .nonNull
+        )))
+        let source = appendTypedExpr(.nameRef(interner.intern("callback"), makeRange()), type: functionType, fixture: fixture)
+        if marked { fixture.bindings.markCollectionHOFLambdaExpr(source) }
+        let target = defineSemanticSymbol(in: fixture, kind: .function, fqName: ["probe", "callback"])
+        let lowered = shape == "symbol"
+            ? fixture.kirArena.appendExpr(.symbolRef(target), type: functionType)
+            : fixture.kirArena.appendTemporary(type: functionType)
+        let environment = fixture.kirArena.appendTemporary(type: fixture.types.intType)
+        if shape == "closure" || shape == "raw" {
+            fixture.driver.ctx.registerCallableValue(
+                lowered, symbol: target, callee: interner.intern("callback"),
+                captureArguments: [environment], hasClosureParam: shape == "closure"
+            )
+        }
+        var instructions: [KIRInstruction] = []
+        #expect(lowerer.addCollectionHOFClosureArguments(
+            loweredArgIDs: [lowered], argExprIDs: [], sema: fixture.sema,
+            arena: fixture.kirArena, interner: interner, instructions: &instructions
+        ) == [lowered])
+        #expect(instructions.isEmpty)
+        let expanded = lowerer.addCollectionHOFClosureArguments(
+            loweredArgIDs: [lowered], argExprIDs: [source], sema: fixture.sema,
+            arena: fixture.kirArena, interner: interner, instructions: &instructions
+        )
+        let shouldExpand = shape == "raw" || (marked && (shape == "closure" || shape == "symbol"))
+        guard shouldExpand else {
+            #expect(expanded == [lowered])
+            #expect(instructions.isEmpty)
+            return
+        }
+        try #require(expanded.count == 2)
+        guard case let .symbolRef(pointer)? = fixture.kirArena.expr(expanded[0]) else {
+            Issue.record("Expected a registered callback pointer")
+            return
+        }
+        let info = try #require(fixture.driver.ctx.callableValueInfo(for: expanded[0]))
+        #expect(info.symbol == pointer)
+        #expect(info.hasClosureParam)
+        if shape == "raw" {
+            #expect(pointer != target)
+            let adapter = try #require(fixture.kirArena.function(for: pointer))
+            #expect(kirCalls(in: adapter.body).contains { $0.symbol == target })
+            #expect(expanded[1] == environment)
+        } else if shape == "symbol" {
+            #expect(pointer == target)
+            #expect(interner.resolve(info.callee).isEmpty)
+            #expect(fixture.kirArena.expr(expanded[1]) == .intLiteral(0))
+        } else {
+            #expect(pointer == target)
+            #expect(expanded[1] == environment)
+        }
+    }
 }

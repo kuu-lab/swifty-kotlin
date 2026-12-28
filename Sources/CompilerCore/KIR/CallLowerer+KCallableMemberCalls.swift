@@ -11,6 +11,21 @@ extension CallLowerer {
         return false
     }
 
+    private static let kPropertyFamilyInterfaceNames: Set<String> = [
+        "KProperty", "KProperty0", "KProperty1", "KProperty2",
+        "KMutableProperty", "KMutableProperty0", "KMutableProperty1", "KMutableProperty2",
+    ]
+
+    private func reflectionInterfaceName(_ symbol: SemanticSymbol, interner: StringInterner) -> String? {
+        guard symbol.fqName.count == 3,
+              symbol.fqName[0] == interner.intern("kotlin"),
+              symbol.fqName[1] == interner.intern("reflect")
+        else {
+            return nil
+        }
+        return interner.resolve(symbol.name)
+    }
+
     private func isKCallableReceiverType(
         _ receiverType: TypeID,
         sema: SemaModule,
@@ -21,22 +36,13 @@ extension CallLowerer {
             return functionType.isCallableReference
         }
         guard let (_, symbol) = resolveClassTypeSymbol(nonNullType, sema: sema),
-              symbol.fqName.count == 3,
-              symbol.fqName[0] == interner.intern("kotlin"),
-              symbol.fqName[1] == interner.intern("reflect") else {
+              let resolvedName = reflectionInterfaceName(symbol, interner: interner)
+        else {
             return false
         }
-        let resolvedName = interner.resolve(symbol.name)
         return resolvedName == "KCallable"
             || isKFunctionFamilyInterfaceName(resolvedName)
-            || resolvedName == "KProperty"
-            || resolvedName == "KProperty0"
-            || resolvedName == "KProperty1"
-            || resolvedName == "KProperty2"
-            || resolvedName == "KMutableProperty"
-            || resolvedName == "KMutableProperty0"
-            || resolvedName == "KMutableProperty1"
-            || resolvedName == "KMutableProperty2"
+            || Self.kPropertyFamilyInterfaceNames.contains(resolvedName)
     }
 
     private func lowerReflectiveMemberRead(
@@ -97,7 +103,8 @@ extension CallLowerer {
         // This nominal bootstrap bridge owns only name and returnType.
         // Other reflective metadata belongs to the selected interface getter
         // or the existing KFunction member-specific runtime route below.
-        guard calleeStr == "name" || calleeStr == "returnType" else { return nil }
+        guard calleeStr == "name" || calleeStr == "returnType",
+              let runtimeCallee = Self.kFunctionMemberMap[calleeStr] else { return nil }
         guard isKCallableReceiverType(receiverType, sema: sema, interner: interner) else { return nil }
         guard let propertySymbol = sema.bindings.identifierSymbol(for: exprID),
               !sema.symbols.isSourceBackedSymbol(propertySymbol)
@@ -108,7 +115,7 @@ extension CallLowerer {
         return lowerReflectiveMemberRead(
             exprID,
             receiverExpr: receiverExpr,
-            runtimeCallee: calleeStr == "name" ? "__kk_kcallable_get_name" : "__kk_kcallable_get_return_type",
+            runtimeCallee: runtimeCallee,
             fallbackType: calleeStr == "name" ? sema.types.stringType : sema.types.anyType,
             ast: ast, sema: sema, arena: arena, interner: interner,
             propertyConstantInitializers: propertyConstantInitializers,
@@ -128,6 +135,7 @@ extension CallLowerer {
     ) -> Bool {
         let memberName = interner.resolve(calleeName)
         guard (memberName == "name" || memberName == "returnType"),
+              let runtimeCallee = Self.kFunctionMemberMap[memberName],
               let propertySymbol,
               !sema.symbols.isSourceBackedSymbol(propertySymbol),
               isKCallableReceiverType(receiverType, sema: sema, interner: interner)
@@ -135,9 +143,7 @@ extension CallLowerer {
             return false
         }
         emitNonThrowingCall(
-            callee: interner.intern(
-                memberName == "name" ? "__kk_kcallable_get_name" : "__kk_kcallable_get_return_type"
-            ),
+            callee: interner.intern(runtimeCallee),
             arg: receiverID,
             result: result,
             into: &instructions
@@ -153,10 +159,7 @@ extension CallLowerer {
         let nonNullType = sema.types.makeNonNullable(receiverType)
         if let (_, symbol) = resolveClassTypeSymbol(nonNullType, sema: sema)
         {
-            guard symbol.fqName.count == 3,
-                  symbol.fqName[0] == interner.intern("kotlin"),
-                  symbol.fqName[1] == interner.intern("reflect") else { return false }
-            let resolvedName = interner.resolve(symbol.name)
+            guard let resolvedName = reflectionInterfaceName(symbol, interner: interner) else { return false }
             return isKFunctionFamilyInterfaceName(resolvedName)
                 || resolvedName == "KCallable"
         }
@@ -319,10 +322,54 @@ extension CallLowerer {
                 propertyConstantInitializers: propertyConstantInitializers,
                 instructions: &instructions
             )
-            argExprs.append(spreadFlags[index] ? argExpr : boxValueForAnySlot(
+            let boxedArg = spreadFlags[index] ? argExpr : boxValueForAnySlot(
                 argExpr, sourceType: sema.bindings.exprTypes[arg.expr] ?? sema.types.anyType, types: sema.types,
                 symbols: sema.symbols, interner: interner, arena: arena, requireNonNull: true, sema: sema, into: &instructions
-            ))
+            )
+            // Boxing can leave an ordinary object handle in the original
+            // local slot. Packing follows all evaluations, so save that handle
+            // before a later argument can reassign the local.
+            if calleeStr == "call",
+               index + 1 < args.count,
+               !sema.symbols.isRecordingOverloadReads,
+               boxedArg == argExpr,
+               args.allSatisfy({ $0.label == nil && !$0.isSpread }),
+               spreadFlags.allSatisfy({ !$0 }),
+               case let .functionType(function) = sema.types.kind(of: receiverType),
+               function.isCallableReference,
+               function.nullability == .nonNull,
+               !function.isSuspend,
+               function.contextReceivers.isEmpty,
+               let callBinding,
+               callBinding.chosenCallee == selected,
+               callBinding.parameterMapping[index] == 0,
+               callBinding.contextParameterArgumentMapping.isEmpty,
+               callBinding.contextParameterReceiverSymbols.isEmpty,
+               callBinding.boundContextParameterTypes.isEmpty,
+               callBinding.dispatchReceiverSymbol == nil,
+               sema.symbols.functionSignature(for: selected)?.valueParameterIsVararg == [true],
+               needsEvaluationOrderFreeze(arg.expr, ast: ast, sema: sema),
+               anyExpressionMayMutateState(args.dropFirst(index + 1).lazy.map(\.expr), ast: ast),
+               let localSymbol = sema.bindings.identifierSymbol(for: arg.expr),
+               driver.ctx.localValue(for: localSymbol) == argExpr,
+               let argumentType = sema.bindings.exprTypes[arg.expr],
+               driver.ctx.localDeclaredType(for: localSymbol) == argumentType,
+               arena.exprType(argExpr) == argumentType,
+               case let .classType(nominal) = sema.types.kind(of: argumentType),
+               nominal.nullability == .nonNull,
+               nominal.args.isEmpty,
+               let declaration = sema.symbols.symbol(nominal.classSymbol),
+               declaration.kind == .class,
+               !declaration.flags.contains(.valueType),
+               driver.ctx.callableValueInfo(for: argExpr) == nil,
+               arena.callableValueInfo(for: argExpr) == nil,
+               arena.platformNullAssertMessages[argExpr] == nil,
+               !driver.ctx.runtimeCoroutineScopeReceiverExprIDs.contains(argExpr)
+            {
+                argExprs.append(freezeEvaluationOrderOperand(argExpr, arena: arena, instructions: &instructions))
+            } else {
+                argExprs.append(boxedArg)
+            }
         }
 
         let list = driver.callSupportLowerer.packVarargArguments(

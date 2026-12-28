@@ -1,6 +1,7 @@
 package java.util.concurrent
 
 import kotlinx.atomicfu.locks.SynchronizedObject
+import kotlinx.atomicfu.locks.synchronized
 
 // KUU-3059: java.util.concurrent.ConcurrentHashMap over a lock-guarded
 // kotlin.collections.HashMap. Views (keys/values/entries) are snapshots,
@@ -29,14 +30,9 @@ public class ConcurrentHashMap<K, V> private constructor(
 
     override fun get(key: K): V? = guard.guarded { storage[key] }
 
-    public fun getOrDefault(key: K, defaultValue: V): V {
-        guard.lock()
-        try {
-            val current = storage[key]
-            return if (current == null) defaultValue else current
-        } finally {
-            guard.unlock()
-        }
+    public fun getOrDefault(key: K, defaultValue: V): V = synchronized(guard) {
+        val current = storage[key]
+        if (current == null) defaultValue else current
     }
 
     override val keys: MutableSet<K>
@@ -93,18 +89,14 @@ public class ConcurrentHashMap<K, V> private constructor(
         if (storage.containsKey(key)) storage.put(key, value) else null
     }
 
-    public fun getOrPut(key: K, defaultValue: () -> V): V {
-        guard.lock()
-        try {
-            val current = storage[key]
-            if (current == null) {
-                val created = defaultValue()
-                storage[key] = created
-                return created
-            }
-            return current
-        } finally {
-            guard.unlock()
+    public fun getOrPut(key: K, defaultValue: () -> V): V = synchronized(guard) {
+        val current = storage[key]
+        if (current == null) {
+            val created = defaultValue()
+            storage[key] = created
+            created
+        } else {
+            current
         }
     }
 

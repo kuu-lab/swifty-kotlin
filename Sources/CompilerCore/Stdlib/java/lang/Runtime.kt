@@ -30,10 +30,7 @@ public object Runtime {
 
     public fun availableProcessors(): Int = __availableProcessors()
 
-    public fun exec(command: String): Process {
-        if (command.isEmpty()) throw IllegalArgumentException("Empty command")
-        return exec(tokenizeExecCommand(command), null, null)
-    }
+    public fun exec(command: String): Process = exec(command, null, null)
 
     public fun exec(command: String, envp: Array<String>?): Process =
         exec(command, envp, null)

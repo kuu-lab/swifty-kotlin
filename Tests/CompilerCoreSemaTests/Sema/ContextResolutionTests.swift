@@ -213,6 +213,14 @@ struct ContextualImplicitInvokeResolutionTests {
         operator fun Bar.invoke() {}
 
         fun use(foo: Bar) { with(1) { foo() } }
+
+        class C(val value: Int)
+        fun enclosing() {
+            val obj = object {
+                context(scope: C)
+                fun objectMember(count: Int, text: String): Int = count
+            }
+        }
         """)
 
         try runSema(ctx)
@@ -226,6 +234,29 @@ struct ContextualImplicitInvokeResolutionTests {
         #expect(binding.contextParameterReceiverSymbols.count == 1)
         #expect(binding.contextParameterReceiverSymbols.first.flatMap { $0 } != nil)
         #expect(sema.symbols.parentSymbol(for: chosen).flatMap(sema.symbols.symbol)?.name == ctx.interner.intern("Bar"))
+
+        do {
+            let memberName = ctx.interner.intern("objectMember")
+            let member = try #require(sema.bindings.declSymbols.values.first {
+                sema.symbols.symbol($0)?.name == memberName
+            })
+            let signature = try #require(sema.symbols.functionSignature(for: member))
+            #expect(signature.parameterTypes == [sema.types.intType, sema.types.stringType])
+            #expect(signature.contextParameterTypes.count == 1)
+            #expect(signature.contextParameterTypes == signature.contextReceiverTypes)
+            #expect(signature.valueParameterSymbols.count == 2)
+            #expect(signature.contextParameterSymbols.count == 1)
+            let expectedParameters = [
+                (signature.valueParameterSymbols.first, "count"),
+                (signature.valueParameterSymbols.last, "text"),
+                (signature.contextParameterSymbols.first, "scope"),
+            ]
+            for (optionalSymbol, name) in expectedParameters {
+                let symbol = try #require(optionalSymbol)
+                #expect(sema.symbols.parentSymbol(for: symbol) == member)
+                #expect(sema.symbols.symbol(symbol)?.name == ctx.interner.intern(name))
+            }
+        }
     }
 
     @Test func extensionInvokeUsesAvailableContextParameter() throws {

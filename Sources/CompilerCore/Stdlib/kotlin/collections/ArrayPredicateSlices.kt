@@ -3,12 +3,9 @@
 package kotlin.collections
 
 public inline fun <T> Array<out T>.takeWhile(predicate: (T) -> Boolean): List<T> {
-    val result = mutableListOf<T>()
-    for (element in this) {
-        if (!predicate(element)) break
-        result.add(element)
-    }
-    return result
+    var count = 0
+    while (count < size && predicate(this[count])) count++
+    return take(count)
 }
 
 public inline fun <T> Array<out T>.dropWhile(predicate: (T) -> Boolean): List<T> {

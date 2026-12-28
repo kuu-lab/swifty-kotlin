@@ -29,6 +29,79 @@ struct LazySymbolScanTests {
         #expect(loaded == [child])
     }
 
+    @Test func claimOnlyScansSkipClaimedAndRejectedRowsInOriginalOrder() throws {
+        let records = [
+            MetadataRecord(kind: .function, mangledName: "_", fqName: "scan.Owner.first"),
+            MetadataRecord(kind: .function, mangledName: "_", fqName: "scan.Owner.second"),
+            MetadataRecord(kind: .function, mangledName: "_", fqName: "scan.Owner.rejected"),
+            MetadataRecord(kind: .function, mangledName: "_", fqName: "scan.extension", receiverOwnerFQName: "scan.Owner"),
+            MetadataRecord(kind: .function, mangledName: "_", fqName: "scan.shared"),
+            MetadataRecord(kind: .function, mangledName: "_", fqName: "other.shared"),
+            MetadataRecord(kind: .function, mangledName: "_", fqName: "rejected.shared"),
+            MetadataRecord(kind: .typeParameter, mangledName: "_", fqName: "scan.generic.$owner.T"),
+            MetadataRecord(kind: .typeParameter, mangledName: "_", fqName: "scan.generic.$owner.U"),
+            MetadataRecord(kind: .typeParameter, mangledName: "_", fqName: "scan.generic.$owner.Rejected"),
+        ]
+        let indexed = try #require(IndexedMetadataFile(data: MetadataEncoder().serializeCompactIndexed(records)))
+        func row(_ name: String) throws -> Int {
+            try #require(indexed.entries.firstIndex { $0.compactRecord?.fqName == name })
+        }
+        let first = try row("scan.Owner.first")
+        let second = try row("scan.Owner.second")
+        let extensionRow = try row("scan.extension")
+        let shared = try row("scan.shared")
+        let otherShared = try row("other.shared")
+        let typeT = try row("scan.generic.$owner.T")
+        let typeU = try row("scan.generic.$owner.U")
+        let rejected: Set<Int> = [
+            try row("scan.Owner.rejected"), try row("rejected.shared"), try row("scan.generic.$owner.Rejected"),
+        ]
+
+        let interner = StringInterner()
+        let symbols = SymbolTable()
+        func fq(_ name: String) -> [InternedString] {
+            name.split(separator: ".").map { interner.intern(String($0)) }
+        }
+        let owner = fq("scan.Owner")
+        let remaining = [second, extensionRow].sorted()
+        var registered: [Int] = []
+        var provider: DataFlowSemaPhase.IndexedLibrarySource?
+        defer { provider = nil }
+        provider = DataFlowSemaPhase.IndexedLibrarySource(
+            importOrder: 0, indexedFile: indexed, interner: interner, moduleFQN: nil,
+            symbols: symbols, rejectedEntryIndices: rejected
+        ) { index, _ in
+            registered.append(index)
+            if index == remaining[0] {
+                // Claim the other pending child reentrantly; the outer scan
+                // must not register it again when it reaches the same row.
+                provider?.drainEntries(fqName: fq(remaining[1] == second ? "scan.Owner.second" : "scan.extension"))
+            }
+            return SymbolID(rawValue: Int32(index + 1))
+        }
+        let source = try #require(provider)
+        #expect(source.pendingCallableCount(fqName: fq("scan.Owner.rejected")) == 0)
+        #expect(source.pendingCallableCount(fqName: fq("scan.Owner.first")) == 1)
+        source.drainEntries(fqName: fq("scan.Owner.first"))
+        #expect(source.pendingCallableCount(fqName: fq("scan.Owner.first")) == 0)
+        source.drainChildren(parentFQName: owner)
+        source.drainChildren(parentFQName: owner)
+        #expect(registered == [first] + remaining)
+
+        source.drainEntries(fqName: fq("scan.shared"))
+        source.drainEntries(shortName: interner.intern("shared"))
+        source.drainEntries(shortName: interner.intern("shared"))
+        #expect(registered == [first] + remaining + [shared, otherShared])
+
+        source.drainEntries(fqName: fq("scan.generic.$owner.T"))
+        #expect(source.claimTypeParameterSymbols(forOwner: fq("scan.generic")) == [
+            SymbolID(rawValue: Int32(typeU + 1)),
+        ])
+        #expect(source.claimTypeParameterSymbols(forOwner: fq("scan.generic")).isEmpty)
+        #expect(registered == [first] + remaining + [shared, otherShared, typeT, typeU])
+        #expect(rejected.isDisjoint(with: registered))
+    }
+
     @Test func childrenIndexTracksReparentingAndRepeatedRegistration() {
         let interner = StringInterner()
         let symbols = SymbolTable()
@@ -335,31 +408,40 @@ struct LazySymbolScanTests {
         let a = define("A", kind: .class)
         let b = define("B", kind: .class)
         let c = define("C", kind: .class)
+        let d = define("D", kind: .class)
+        let isolated = define("Isolated", kind: .class)
         // Visit the most-derived override first to exercise deferred snapshots.
         let cFunction = define("C.f", kind: .function, flags: [.overrideMember])
         let bFunction = define("B.f", kind: .function, flags: [.overrideMember])
+        let dFunction = define("D.f", kind: .function, flags: [.overrideMember])
+        let isolatedFunction = define("Isolated.f", kind: .function, flags: [.overrideMember])
         let aFunction = define("A.f", kind: .function, flags: [.synthetic, .importedLibrary])
         let unused = define("unused", kind: .function, flags: [.synthetic, .importedLibrary])
         symbols.setParentSymbol(a, for: aFunction)
         symbols.setParentSymbol(b, for: bFunction)
         symbols.setParentSymbol(c, for: cFunction)
+        symbols.setParentSymbol(d, for: dFunction)
+        symbols.setParentSymbol(isolated, for: isolatedFunction)
         symbols.setDirectSupertypes([a], for: b)
-        symbols.setDirectSupertypes([b], for: c)
-        for function in [bFunction, cFunction] {
+        symbols.setDirectSupertypes([a], for: d)
+        symbols.setDirectSupertypes([b, d], for: c)
+        for function in [bFunction, cFunction, dFunction, isolatedFunction] {
             symbols.setFunctionSignature(FunctionSignature(parameterTypes: [types.intType], returnType: types.intType, valueParameterHasDefaultValues: [false]), for: function)
         }
         var loaded: [SymbolID] = []
-        symbols.setLazyImportedMetadataLoader(alreadyLoaded: [a, b, c, bFunction, cFunction]) { symbol in
+        symbols.setLazyImportedMetadataLoader(alreadyLoaded: [a, b, c, d, isolated, bFunction, cFunction, dFunction, isolatedFunction]) { symbol in
             loaded.append(symbol)
             if symbol == aFunction {
                 symbols.setFunctionSignature(FunctionSignature(parameterTypes: [types.intType], returnType: types.intType, valueParameterHasDefaultValues: [true]), for: symbol)
             }
         }
         DataFlowSemaPhase().inheritDefaultArgumentValuesForOverrides(symbols: symbols, types: types)
-        for function in [bFunction, cFunction] {
+        for function in [bFunction, cFunction, dFunction] {
             #expect(symbols.functionSignatureIfKnown(for: function)?.valueParameterHasDefaultValues == [true])
             #expect(symbols.overrideDefaultsBaseSymbol(for: function) == aFunction)
         }
+        #expect(symbols.overrideDefaultsBaseSymbol(for: isolatedFunction) == nil)
+        #expect(symbols.functionSignatureIfKnown(for: isolatedFunction)?.valueParameterHasDefaultValues == [false])
         #expect(loaded == [aFunction])
         #expect(symbols.functionSignatureIfKnown(for: unused) == nil)
     }

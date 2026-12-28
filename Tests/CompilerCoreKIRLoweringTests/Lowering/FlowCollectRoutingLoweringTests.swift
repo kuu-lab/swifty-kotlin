@@ -5,6 +5,48 @@ import Testing
 @Suite
 struct FlowCollectRoutingLoweringTests {
 
+    @Test(arguments: ["map", "filter", "take", "catch", "retry", "retryWhen"], [false, true], [false, true])
+    func flowAnalysisTracksOnlySupportedLambdaOperatorArities(
+        operation: String, isVirtual: Bool, extraArgument: Bool
+    ) throws {
+        let interner = StringInterner()
+        let names = FlowLoweringNames(interner: interner)
+        let arena = KIRArena()
+        let handle = arena.appendTemporary()
+        let output = arena.appendTemporary()
+        let payload = arena.appendExpr(.intLiteral(0))
+        let environment = arena.appendExpr(.intLiteral(0))
+        let args = extraArgument ? [payload, environment] : [payload]
+        let callee = interner.intern(operation)
+        let operatorCall: KIRInstruction = isVirtual
+            ? .virtualCall(callee: callee, receiver: handle, arguments: args, result: output,
+                           canThrow: false, dispatch: .vtable(slot: 0))
+            : .call(callee: callee, arguments: [handle] + args, result: output, canThrow: false)
+        let body: [KIRInstruction] = [
+            .call(callee: names.flow, arguments: [payload], result: handle, canThrow: false),
+            operatorCall,
+            .call(callee: names.toList, arguments: [output], result: nil, canThrow: false),
+            .returnUnit,
+        ]
+        let functionID = arena.appendDecl(.function(KIRFunction(
+            symbol: SymbolID(rawValue: 1), name: interner.intern("test"), params: [],
+            returnType: TypeSystem().unitType, body: body, isSuspend: true, isInline: false
+        )))
+        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: [functionID])], arena: arena)
+        CoroutineLoweringPass().lowerFlowExpressions(module: module, ctx: makeKIRContext(interner: interner))
+        let function = try #require(arena.decl(functionID)?.function)
+        let callees = function.body.compactMap { instruction -> InternedString? in
+            guard case let .call(_, callee, _, _, _, _, _, _) = instruction else { return nil }
+            return callee
+        }
+        // The direct three-argument analysis subset is intentionally narrower
+        // than the two-argument subset, and virtual operators need one argument.
+        let tracked = !extraArgument || (!isVirtual && operation != "take" && operation != "retry")
+        #expect(callees.contains(names.kkFlowToList) == tracked)
+        #expect(callees.contains(names.toList) == !tracked)
+        #expect(function.body.count == function.instructionLocations.count)
+    }
+
     @Test
     func rewritesDirectMemberAndExplicitBridgeCallsInKIR() throws {
         let interner = StringInterner()
@@ -129,6 +171,78 @@ struct FlowCollectRoutingLoweringTests {
         #expect(calls.contains { $0.0 == collect && $0.1.first == untrackedHandle && $0.1.count == 2 })
     }
 
+    @Test(arguments: [
+        ("toList", "direct"), ("first", "direct"), ("single", "direct"),
+        ("toList", "member"), ("first", "member"), ("single", "member"),
+        ("toList", "bridge"), ("first", "bridge"),
+    ], [false, true])
+    func terminalRoutesPreserveDeclarationAndConsumeContracts(route: (String, String), borrowed: Bool) throws {
+        let fixture = makeKIRDirectLoweringFixture()
+        let interner = fixture.interner
+        let arena = fixture.kirArena
+        let names = flowLoweringNames(interner: interner)
+        let source = interner.intern(route.0)
+        let runtime = route.0 == "toList" ? names.kkFlowToList
+            : route.0 == "first" ? names.kkFlowFirst : names.kkFlowSingle
+        let declared = defineSemanticSymbol(in: fixture, kind: .function, fqName: ["fixture", route.0])
+        let handle = borrowed ? arena.appendExpr(.symbolRef(declared)) : arena.appendTemporary()
+        let extra = arena.appendExpr(.intLiteral(99))
+        let result = arena.appendTemporary(), thrown = arena.appendTemporary()
+        let bridge = route.1 == "bridge", member = route.1 == "member"
+        func instruction(symbol: SymbolID?) -> KIRInstruction {
+            if member {
+                return .virtualCall(symbol: symbol, callee: source, receiver: handle, arguments: [],
+                                    result: result, canThrow: true, thrownResult: thrown, dispatch: .vtable(slot: 0))
+            }
+            return .call(symbol: symbol, callee: bridge ? runtime : source,
+                         arguments: bridge ? [handle, extra] : [handle], result: result, canThrow: true,
+                         thrownResult: thrown, isSuperCall: true, qualifiedSuperType: declared)
+        }
+        func rewrite(_ instruction: KIRInstruction) -> ([KIRInstruction], Set<Int32>, [Int32: Int]) {
+            var flows: Set<Int32> = [handle.rawValue]
+            var counts = [handle.rawValue: 1]
+            let output = CoroutineLoweringPass().rewriteFlowInstructions(
+                originalBody: [instruction], originalLocations: [], module: KIRModule(files: [], arena: arena),
+                ctx: makeKIRContext(interner: interner, sema: fixture.sema),
+                flowExprIDs: &flows, remainingConsumes: &counts, symbolByExprRaw: [:],
+                names: names, isFlowScopeFunction: false
+            )
+            return (output.instructions, flows, counts)
+        }
+        let (body, flows, counts) = rewrite(instruction(symbol: bridge ? declared : nil))
+        let calls = kirCalls(in: body)
+        let terminal = try #require(calls.first { $0.callee == runtime })
+        let release = try #require(calls.first { $0.callee == names.kkFlowRelease })
+        try #require(terminal.arguments.count == 2)
+        #expect(terminal.symbol == (bridge ? declared : nil))
+        #expect(terminal.result == result && terminal.canThrow == (route.0 == "single") && terminal.thrownResult == nil)
+        guard case let .call(_, _, _, _, _, _, isSuperCall, qualifiedSuper) = body[terminal.index] else {
+            Issue.record("expected terminal call")
+            return
+        }
+        #expect(isSuperCall == !member && qualifiedSuper == nil)
+        #expect(body[..<terminal.index].contains(.constValue(result: terminal.arguments[1], value: .intLiteral(0))))
+        #expect(terminal.index < release.index && release.arguments == [terminal.arguments[0]])
+        if borrowed {
+            let retain = try #require(calls.first { $0.callee == names.kkFlowRetain })
+            #expect(retain.index < terminal.index && retain.arguments == [handle] && retain.result == terminal.arguments[0])
+        } else {
+            #expect(terminal.arguments[0] == handle)
+            #expect(!calls.contains { $0.callee == names.kkFlowRetain })
+        }
+        #expect(counts[handle.rawValue] == (borrowed ? 1 : 0))
+        #expect(!flows.contains(result.rawValue))
+        if !bridge {
+            let original = instruction(symbol: declared)
+            let preserved = rewrite(original)
+            #expect(preserved.0 == [original] && preserved.2[handle.rawValue] == 1)
+        }
+        if route.0 == "single" && !member {
+            let rawSingle = KIRInstruction.call(callee: names.kkFlowSingle, arguments: [handle, extra], result: result, canThrow: true)
+            #expect(rewrite(rawSingle).0 == [rawSingle])
+        }
+    }
+
     @Test
     func preservesSourceDeclaredCollectCallInNormalKIR() throws {
         let ctx = try loweringContext(from: """
@@ -161,6 +275,83 @@ struct FlowCollectRoutingLoweringTests {
         #expect(!calls.contains { $0.1 == "kk_flow_collect" })
     }
 
+    @Test(arguments: [false, true])
+    func directAndMemberOperatorsRetainTheirGuardAndOperandContracts(member: Bool) throws {
+        let fixture = makeKIRDirectLoweringFixture()
+        let interner = fixture.interner, arena = fixture.kirArena
+        let names = flowLoweringNames(interner: interner)
+        let declared = defineSemanticSymbol(in: fixture, kind: .function, fqName: ["fixture", "operator"])
+        let handle = arena.appendExpr(.symbolRef(declared)), result = arena.appendTemporary()
+        let operands = [arena.appendExpr(.intLiteral(41)), arena.appendExpr(.intLiteral(82))]
+        let ctx = makeKIRContext(interner: interner, sema: fixture.sema)
+        let cases: [(InternedString, RuntimeFlowTag?, InternedString, Int)] = [
+            (names.map, .map, names.kkFlowEmit, 1), (names.filter, .filter, names.kkFlowEmit, 1),
+            (names.take, .take, names.kkFlowEmit, 1), (names.transform, .transform, names.kkFlowEmit, 1),
+            (names.takeWhile, .takeWhile, names.kkFlowEmit, 1), (names.dropWhile, .dropWhile, names.kkFlowEmit, 1),
+            (names.buffer, .buffer, names.kkFlowEmit, 1), (names.flowOn, .flowOn, names.kkFlowEmit, 1),
+            (names.debounce, .debounce, names.kkFlowEmit, 1), (names.sample, .sample, names.kkFlowEmit, 1),
+            (names.conflate, .conflate, names.kkFlowEmit, 0),
+            (names.flatMapConcat, nil, names.kkFlowFlatMapConcat, 1), (names.flatMapMerge, nil, names.kkFlowFlatMapMerge, 1),
+            (names.flatMapLatest, nil, names.kkFlowFlatMapLatest, 1), (names.zip, nil, names.kkFlowZip, 2),
+            (names.combine, nil, names.kkFlowCombine, 2), (names.merge, nil, names.kkFlowMerge, 1),
+            (names.catchHandler, .catchHandler, names.kkFlowEmit, 1), (names.retry, .retry, names.kkFlowEmit, 1),
+            (names.retryWhen, .retryWhen, names.kkFlowEmit, 1),
+        ]
+        func rewrite(_ instruction: KIRInstruction, tracked: Bool = true) -> ([KIRInstruction], Set<Int32>) {
+            var flows: Set<Int32> = tracked ? [handle.rawValue] : []
+            var counts = [handle.rawValue: 1]
+            let output = CoroutineLoweringPass().rewriteFlowInstructions(
+                originalBody: [instruction], originalLocations: [], module: KIRModule(files: [], arena: arena),
+                ctx: ctx, flowExprIDs: &flows, remainingConsumes: &counts,
+                symbolByExprRaw: [:], names: names, isFlowScopeFunction: false
+            )
+            return (output.instructions, flows)
+        }
+        for (name, tag, runtime, count) in cases {
+            let args = Array(operands.prefix(count))
+            func source(symbol: SymbolID? = nil, operands: [KIRExprID]) -> KIRInstruction {
+                if member {
+                    return .virtualCall(symbol: symbol, callee: name, receiver: handle, arguments: operands,
+                                        result: result, canThrow: true, dispatch: .vtable(slot: 0))
+                }
+                return .call(symbol: symbol, callee: name, arguments: [handle] + operands,
+                             result: result, canThrow: true, isSuperCall: true)
+            }
+            let original = source(operands: args)
+            let (body, flows) = rewrite(original)
+            let calls = kirCalls(in: body)
+            let launch = try #require(calls.first { $0.callee == runtime })
+            let retain = try #require(calls.first { $0.callee == names.kkFlowRetain })
+            let release = try #require(calls.first { $0.callee == names.kkFlowRelease })
+            let retained = try #require(retain.result)
+            #expect(retain.index < launch.index && launch.index < release.index)
+            #expect(retain.arguments == [handle] && release.arguments == [retained])
+            #expect(launch.arguments.first == retained && launch.result == result && !launch.canThrow)
+            #expect(flows.contains(result.rawValue))
+            guard case let .call(_, _, _, _, _, _, superCall, _) = body[launch.index] else {
+                Issue.record("expected operator runtime call")
+                return
+            }
+            #expect(superCall == (!member && tag != nil))
+            if let tag {
+                try #require(launch.arguments.count == 3)
+                #expect(body[..<launch.index].contains(.constValue(result: launch.arguments[2], value: .intLiteral(tag.rawValue))))
+                if count == 0 {
+                    #expect(body[..<retain.index].contains(.constValue(result: launch.arguments[1], value: .intLiteral(0))))
+                } else {
+                    #expect(launch.arguments[1] == args.first)
+                }
+            } else {
+                #expect(launch.arguments == [retained] + args)
+            }
+            let selected = source(symbol: declared, operands: args)
+            let malformed = source(operands: args + [operands[0]])
+            #expect(rewrite(selected).0 == [selected])
+            #expect(rewrite(malformed).0 == [malformed])
+            #expect(rewrite(original, tracked: false).0 == [original])
+        }
+    }
+
     private func flowLoweringNames(interner: StringInterner) -> FlowLoweringNames {
         FlowLoweringNames(
             flow: interner.intern("flow"), emit: interner.intern("emit"),
@@ -186,6 +377,69 @@ struct FlowCollectRoutingLoweringTests {
             kkFlowFlatMapLatest: interner.intern("__kk_flow_flat_map_latest")
         )
     }
+
+    @Test(arguments: [false, true])
+    func scopeWorklistFollowsSelectedAndNamedCallsAndSymbolReferences(virtual: Bool) throws {
+        let interner = StringInterner()
+        let arena = KIRArena()
+        let unitType = TypeSystem().unitType
+        let emissionBridge = interner.intern("kk_flow_emit")
+        let names = ["owner", "seed", "selected", "sharedName", "sharedName", "referenced", "outside"]
+            .map(interner.intern)
+        let symbols = names.indices.map { SymbolID(rawValue: Int32($0 + 1)) }
+        let seed = arena.appendTemporary()
+        let referenced = arena.appendTemporary()
+        let emitted = arena.appendExpr(.intLiteral(7))
+        let body: [KIRInstruction] = [
+            .call(callee: interner.intern("emit"), arguments: [emitted], result: nil, canThrow: false),
+            .returnUnit,
+        ]
+        let call: KIRInstruction = virtual
+            ? .virtualCall(symbol: symbols[2], callee: names[3], receiver: referenced,
+                           arguments: [referenced, referenced], result: nil, canThrow: false,
+                           dispatch: .vtable(slot: 0))
+            : .call(symbol: symbols[2], callee: names[3], arguments: [referenced, referenced],
+                    result: nil, canThrow: false)
+        let ownerBody: [KIRInstruction] = [
+            .constValue(result: seed, value: .symbolRef(symbols[1])),
+            .call(callee: interner.intern("flow"), arguments: [seed], result: nil, canThrow: false),
+            .returnUnit,
+        ]
+        let seedBody: [KIRInstruction] = [
+            .constValue(result: referenced, value: .symbolRef(symbols[5])),
+            call,
+            .call(symbol: SymbolID(rawValue: 99), callee: interner.intern("missing"),
+                  arguments: [], result: nil, canThrow: false),
+            .returnUnit,
+        ]
+        let recursiveBody = [
+            KIRInstruction.call(symbol: symbols[1], callee: names[1], arguments: [],
+                                result: nil, canThrow: false),
+        ] + body
+        let bodies = [ownerBody, seedBody, recursiveBody, body, body, body, body]
+        let declarations = names.indices.map { index in
+            arena.appendDecl(.function(KIRFunction(
+                symbol: symbols[index], name: names[index], params: [],
+                returnType: unitType, body: bodies[index], isSuspend: true, isInline: false
+            )))
+        }
+        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: declarations)], arena: arena)
+
+        CoroutineLoweringPass().lowerFlowExpressions(module: module, ctx: makeKIRContext(interner: interner))
+
+        for index in 2...6 {
+            guard case let .function(function)? = arena.decl(declarations[index]) else {
+                Issue.record("Expected a scope worklist function")
+                return
+            }
+            let rewritten = function.body.contains { instruction in
+                guard case let .call(_, callee, _, _, _, _, _, _) = instruction else { return false }
+                return callee == emissionBridge
+            }
+            #expect(rewritten == (index != 6))
+        }
+    }
+
 }
 
 private extension FlowCollectInvocationKind {

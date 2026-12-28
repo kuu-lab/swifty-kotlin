@@ -11,7 +11,7 @@ public fun <T> MutableList<T>.addLast(element: T) {
 @SinceKotlin("1.4")
 @IgnorableReturnValue
 public fun <T> MutableList<T>.removeFirst(): T {
-    if (isEmpty()) throw NoSuchElementException()
+    if (isEmpty()) throw NoSuchElementException("List is empty.")
     return removeAt(0)
 }
 
@@ -25,7 +25,7 @@ public fun <T> MutableList<T>.removeFirstOrNull(): T? {
 @SinceKotlin("1.4")
 @IgnorableReturnValue
 public fun <T> MutableList<T>.removeLast(): T {
-    if (isEmpty()) throw NoSuchElementException()
+    if (isEmpty()) throw NoSuchElementException("List is empty.")
     return removeAt(size - 1)
 }
 
@@ -42,15 +42,8 @@ public fun <T> MutableList<T>.removeLastOrNull(): T? {
 // through MutableIterator.remove, matching the JDK implementation.
 @IgnorableReturnValue
 public fun <T> MutableCollection<T>.removeIf(predicate: (T) -> Boolean): Boolean {
-    var changed = false
-    val iterator = iterator()
-    while (iterator.hasNext()) {
-        if (predicate(iterator.next())) {
-            iterator.remove()
-            changed = true
-        }
-    }
-    return changed
+    val source: MutableIterable<T> = this
+    return source.removeAll(predicate)
 }
 
 public fun <T> MutableList<T>.replaceAll(transform: (T) -> T) {

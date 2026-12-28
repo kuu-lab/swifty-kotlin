@@ -179,4 +179,45 @@ struct CoroutineOverloadDeclarationIdentityTests {
             })
         }
     }
+
+    @Test(arguments: [false, true])
+    func continuationFieldsKeepTypedLayoutAndSpillOrder(hasSpills: Bool) throws {
+        let fixture = makeKIRDirectLoweringFixture()
+        let owner = defineSemanticSymbol(in: fixture, kind: .function, fqName: ["pkg", "suspendOwner"])
+        let name = fixture.interner.intern("suspendOwner")
+        let original = KIRFunction(
+            symbol: owner, name: name, params: [], returnType: fixture.types.intType,
+            body: [.returnUnit], isSuspend: true, isInline: false
+        )
+        let first = fixture.kirArena.appendTemporary(type: fixture.types.intType)
+        let second = fixture.kirArena.appendTemporary(type: fixture.types.intType)
+        let third = fixture.kirArena.appendTemporary(type: fixture.types.intType)
+        let slots: [KIRExprID: Int64] = hasSpills ? [third: 0, second: 1, first: 1] : [:]
+        let plan = CoroutineLoweringPass.SuspendLoweringPlan(
+            stateBlocks: [], transitionsByResumeLabel: [:],
+            spillPlan: .init(slotByExpr: slots, exprsByTransitionSource: [:])
+        )
+        var existingNames: Set<[InternedString]> = []
+        let nominal = try #require(CoroutineLoweringPass().synthesizeContinuationNominalIfPossible(
+            original: original, loweredName: name, plan: plan, sema: fixture.sema,
+            interner: fixture.interner, existingSymbolFQNames: &existingNames
+        ))
+        let symbol = try #require(fixture.symbols.symbol(nominal.typeSymbol))
+        let layout = try #require(fixture.symbols.nominalLayout(for: nominal.typeSymbol))
+        let names = ["$label", "$completion"] + (hasSpills ? ["$spill0", "$spill1", "$spill2"] : [])
+        #expect(layout.objectHeaderWords == 2)
+        #expect(layout.instanceFieldCount == names.count)
+        #expect(layout.instanceSizeWords == names.count + 2)
+        for (index, fieldName) in names.enumerated() {
+            let id = try #require(fixture.symbols.lookup(fqName: symbol.fqName + [fixture.interner.intern(fieldName)]))
+            let field = try #require(fixture.symbols.symbol(id))
+            #expect(field.kind == .field)
+            #expect(field.visibility == .private)
+            #expect(field.flags.contains(.synthetic))
+            #expect(fixture.symbols.propertyType(for: id) == (index == 0 ? fixture.types.intType : fixture.types.nullableAnyType))
+            #expect(layout.fieldOffsets[id] == index + 2)
+        }
+        let expectedSlots: [KIRExprID: Int64] = hasSpills ? [third: 0, first: 1, second: 2] : [:]
+        #expect(nominal.spillSlotByExpr == expectedSlots)
+    }
 }

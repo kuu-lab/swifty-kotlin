@@ -328,6 +328,22 @@ struct WasmTypeImportFunctionEncodingTests {
 
 @Suite(.serialized)
 struct WasmTableSlotTests {
+    @Test
+    func packageWasmScanEntrypointsRetainTheirPlans() throws {
+        let classification = try #require(classifyWasmBoxUnboxNameWithLean("kk_box_double"))
+        #expect(classification.family == .box && classification.helper == "__kk_wasm_box_double_nullable")
+        let local = try #require(planWasmLocalSlotsWithLean(parameterCount: 2, bodyCount: 6, allowReuse: true,
+            definitions: [(10, 0), (11, 2), (12, 4)], uses: [(10, 1), (11, 3), (12, 5)], boundaries: [], loops: []))
+        #expect(local.localByExpression == [10: 2, 11: 2, 12: 2] && local.scratchLocal == 3 && local.nextLocal == 11)
+        #expect(planWasmLocalSlotsWithLean(parameterCount: -1, bodyCount: 0, allowReuse: false, definitions: [], uses: [], boundaries: [], loops: []) == nil)
+        let sections = try #require(encodeWasmModuleSectionsWithLean(exports: [], memoryName: nil, tableFunctions: []))
+        #expect(sections.exports == [0] && sections.elements == nil)
+        #expect(encodeWasmStorageSectionsWithLean(tableFunctionCount: 0, memoryMinPages: 1, globals: []) == [4, 4, 1, 0x70, 0, 1, 5, 3, 1, 0, 1])
+        let slot = try #require(registerWasmTableSlotWithLean(tableFunctions: [4, 2, 4], functionIndex: 4))
+        #expect(slot.slot == 0 && slot.tableFunctions == [4, 2, 4])
+        #expect(registerWasmTableSlotWithLean(tableFunctions: [-1], functionIndex: 2) == nil)
+    }
+
     private func readULEB(_ bytes: [UInt8], _ index: inout Int) -> UInt64 {
         var result: UInt64 = 0
         var shift: UInt64 = 0

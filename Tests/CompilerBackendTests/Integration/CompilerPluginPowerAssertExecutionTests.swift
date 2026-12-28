@@ -25,6 +25,14 @@ struct CompilerPluginPowerAssertExecutionTests {
             } catch (e: Throwable) {
                 println(e.message)
             }
+            var n = 17
+            val replacement = 18
+            val flag = true
+            try {
+                require(n == (if (flag) { n = replacement; replacement } else replacement))
+            } catch (e: Throwable) {
+                println(e.message)
+            }
         }
         """
 
@@ -54,6 +62,11 @@ struct CompilerPluginPowerAssertExecutionTests {
         #expect(output.contains("3"), "Expected intermediate sum (1 + 2 = 3) in output: \(output)")
         #expect(output.contains("5"), "Expected RHS value (5) in output: \(output)")
         #expect(output.contains("false"), "Expected comparison result (false) in output: \(output)")
+        let captureLines = output.split(separator: "\n").map {
+            String($0).trimmingCharacters(in: CharacterSet(charactersIn: " |"))
+        }
+        #expect(output.contains("require(n == (if (flag)"), "Expected second failing comparison: \(output)")
+        #expect(captureLines.contains("17"), "Expected the earlier n capture, not the overwritten local: \(output)")
     }
 
     @Test
@@ -87,6 +100,14 @@ struct CompilerPluginPowerAssertExecutionTests {
 
         fun require(value: Boolean) {
             if (!value) powerAssertPrintln("Failed requirement.")
+        }
+
+        fun require(value: Boolean, wrongMessage: Int) {
+            powerAssertPrintln("wrong message overload")
+        }
+
+        fun require(value: Int, lazyMessage: () -> String) {
+            powerAssertPrintln("wrong value overload")
         }
 
         fun require(value: Boolean, lazyMessage: () -> String) {
@@ -136,6 +157,8 @@ struct CompilerPluginPowerAssertExecutionTests {
         let output = result.stdout
         #expect(output.contains("require(lhs && markRhs())"), "Expected source call line in diagram: \(output)")
         #expect(output.contains("rhsEvaluated=false"), "The short-circuited RHS must not evaluate: \(output)")
+        #expect(!output.contains("wrong message overload"))
+        #expect(!output.contains("wrong value overload"))
         #expect(!output.contains("true"), "An unevaluated RHS must contribute no captured value: \(output)")
     }
 

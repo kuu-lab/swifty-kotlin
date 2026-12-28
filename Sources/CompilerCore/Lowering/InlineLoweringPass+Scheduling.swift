@@ -6,9 +6,7 @@ extension InlineLoweringPass {
         unitType: TypeID?
     ) {
         guard !index.bodylessInlineSymbols.isEmpty else { return }
-        let roots = index.originalBodies.values.sorted {
-            InlineExpansionIndex.snapshotExpansionOrder($0, $1, interner: ctx.interner)
-        }.map(\.symbol)
+        let roots = index.snapshotOrderedBodies(interner: ctx.interner).map(\.symbol)
 
         let order = requireLeanResult(LeanParser.inlineSnapshotSchedule(roots: roots) { [self] symbol in
             guard let original = index.originalBodies[symbol] else { return [] }

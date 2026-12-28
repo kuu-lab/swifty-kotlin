@@ -1252,6 +1252,94 @@ struct SemaCacheContextTests {
         #expect(cache.callResolutionHits == 2)
     }
 
+    @Test func overloadReadRecordingRetainsFirstFactsAndStoredNilDuringChanges() {
+        let setup = makeSemaModule()
+        let symbols = setup.symbols, types = setup.types
+        func symbol(_ text: String, kind: SymbolKind) -> SymbolID {
+            let name = setup.interner.intern(text)
+            return symbols.define(kind: kind, name: name, fqName: [name],
+                                  declSite: nil, visibility: .public, flags: [])
+        }
+        let owner = symbol("Owner", kind: .class)
+        let property = symbol("prop", kind: .property)
+        let implementation = symbol("impl", kind: .function)
+        let expect = symbol("expect", kind: .function)
+        let actual = symbol("actual", kind: .function)
+        let ownerFQName = [setup.interner.intern("Owner")]
+        let key = BundledMemberKey(ownerFQName: ownerFQName, name: setup.interner.intern("f"), arity: 1)
+        var bundledPresent = false
+
+        func readFacts() {
+            _ = symbols.symbol(owner)
+            _ = symbols.children(of: owner)
+            _ = symbols.lookup(fqName: ownerFQName)
+            symbols.recordOverloadBundledMemberRead(key, present: bundledPresent)
+            _ = symbols.isJVMJavaMethod(actual)
+            _ = symbols.inheritedDefaultsOwner(for: implementation, receiver: types.intType)
+            _ = symbols.expectActualDefaultArgumentOwner(for: actual)
+            _ = symbols.propertyType(for: property)
+            _ = symbols.extensionPropertyReceiverType(for: property)
+        }
+
+        let (_, stableReads) = symbols.collectOverloadReads {
+            readFacts()
+            readFacts()
+        }
+        #expect(!stableReads.changedDuringRead)
+        #expect(stableReads.symbolVersions[owner] != nil)
+        #expect(stableReads.memberVersions[owner] != nil)
+        #expect(stableReads.fqNameVersions[ownerFQName] != nil)
+        #expect(stableReads.bundledMemberFacts[key] == false)
+        #expect(stableReads.jvmJavaMethodFacts[actual] == false)
+        #expect(stableReads.inheritedDefaultsOwners.count == 1)
+        #expect(stableReads.inheritedDefaultsOwners.values.allSatisfy { $0 == nil })
+        #expect(stableReads.expectActualDefaultsOwners[actual] == .some(nil))
+        #expect(stableReads.propertyTypes[property] == .some(nil))
+        #expect(stableReads.extensionPropertyReceiverTypes[property] == .some(nil))
+
+        let (_, changingReads) = symbols.collectOverloadReads {
+            readFacts()
+            symbols.insertFlags(.abstractType, for: owner)
+            symbols.setParentSymbol(owner, for: property)
+            bundledPresent = true
+            symbols.markJVMJavaMethod(actual)
+            symbols.setInheritedDefaultsOwner(owner, for: implementation, receiver: types.intType)
+            symbols.setFunctionSignature(FunctionSignature(
+                parameterTypes: [types.intType], returnType: types.intType,
+                valueParameterHasDefaultValues: [true]
+            ), for: expect)
+            symbols.setExpectActualLink(expect: expect, actual: actual)
+            symbols.setPropertyType(types.stringType, for: property)
+            symbols.setExtensionPropertyReceiverType(types.intType, for: property)
+            readFacts()
+            bundledPresent = false
+            symbols.setInheritedDefaultsOwner(nil, for: implementation, receiver: types.intType)
+            readFacts()
+        }
+
+        #expect(changingReads.changedDuringRead)
+        #expect(!symbols.overloadReadsMatch(changingReads))
+        #expect(changingReads.symbolVersions == stableReads.symbolVersions)
+        #expect(changingReads.memberVersions == stableReads.memberVersions)
+        #expect(changingReads.fqNameVersions == stableReads.fqNameVersions)
+        #expect(changingReads.bundledMemberFacts == stableReads.bundledMemberFacts)
+        #expect(changingReads.jvmJavaMethodFacts == stableReads.jvmJavaMethodFacts)
+        #expect(changingReads.inheritedDefaultsOwners == stableReads.inheritedDefaultsOwners)
+        #expect(changingReads.expectActualDefaultsOwners == stableReads.expectActualDefaultsOwners)
+        #expect(changingReads.propertyTypes == stableReads.propertyTypes)
+        #expect(changingReads.extensionPropertyReceiverTypes == stableReads.extensionPropertyReceiverTypes)
+
+        symbols.setInheritedDefaultsOwner(owner, for: implementation, receiver: types.intType)
+        let (_, removedRead) = symbols.collectOverloadReads {
+            #expect(symbols.inheritedDefaultsOwner(for: implementation, receiver: types.intType) == owner)
+            symbols.setInheritedDefaultsOwner(nil, for: implementation, receiver: types.intType)
+            #expect(symbols.inheritedDefaultsOwner(for: implementation, receiver: types.intType) == nil)
+        }
+        #expect(removedRead.changedDuringRead)
+        #expect(removedRead.inheritedDefaultsOwners.count == 1)
+        #expect(removedRead.inheritedDefaultsOwners.values.allSatisfy { $0 == owner })
+    }
+
     @Test func callResolutionCacheTracksExactDefaultOwnerReads() {
         let setup = makeSemaModule()
         let symbols = setup.symbols, types = setup.types

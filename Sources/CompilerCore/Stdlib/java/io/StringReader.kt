@@ -13,9 +13,7 @@ public class StringReader(private val source: String) : Reader {
 
     public override fun read(buffer: CharArray, offset: Int, length: Int): Int {
         checkOpen()
-        if (offset < 0 || length < 0 || offset > buffer.size - length) {
-            throw IndexOutOfBoundsException()
-        }
+        checkReaderWriterRange(offset, length, buffer)
         if (length == 0) return 0
         if (nextIndex >= source.length) return -1
 
@@ -30,10 +28,11 @@ public class StringReader(private val source: String) : Reader {
 
     public fun ready(): Boolean {
         checkOpen()
-        return nextIndex < source.length
+        return true
     }
 
     public fun mark(readAheadLimit: Int): Unit {
+        if (readAheadLimit < 0) throw IllegalArgumentException("Read-ahead limit < 0")
         checkOpen()
         markIndex = nextIndex
     }
@@ -45,11 +44,13 @@ public class StringReader(private val source: String) : Reader {
 
     public fun skip(count: Long): Long {
         checkOpen()
-        if (count < 0L) throw IllegalArgumentException()
         val remaining = source.length - nextIndex
-        val skipped = if (count > remaining.toLong()) remaining else count.toInt()
-        nextIndex += skipped
-        return skipped.toLong()
+        if (remaining == 0) return 0L
+        val lower = -nextIndex.toLong()
+        val upper = remaining.toLong()
+        val skipped = if (count < lower) lower else if (count > upper) upper else count
+        nextIndex += skipped.toInt()
+        return skipped
     }
 
     public override fun close(): Unit {
@@ -57,6 +58,6 @@ public class StringReader(private val source: String) : Reader {
     }
 
     private fun checkOpen(): Unit {
-        if (closed) throw IOException()
+        if (closed) throw IOException("Stream closed")
     }
 }

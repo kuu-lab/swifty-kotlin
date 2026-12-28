@@ -38,12 +38,6 @@ public class Long(private val value: kotlin.Long) {
         public fun parseUnsignedLong(value: String, radix: Int): kotlin.Long =
             value.toULong(radix).toLong()
 
-        public fun valueOf(value: kotlin.Long): kotlin.Long = value
-
-        public fun valueOf(value: String): kotlin.Long = parseLong(value)
-
-        public fun valueOf(value: String, radix: Int): kotlin.Long = parseLong(value, radix)
-
         public fun toString(value: kotlin.Long): String = value.toString()
 
         public fun toString(value: kotlin.Long, radix: Int): String =

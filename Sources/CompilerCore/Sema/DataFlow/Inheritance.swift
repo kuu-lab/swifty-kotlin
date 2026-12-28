@@ -297,36 +297,31 @@ extension DataFlowSemaPhase {
                     symbols.setSupertypeTypeArgs(resolved.typeArgs, for: symbol, supertype: resolved.symbol)
                     types.setNominalSupertypeTypeArgs(resolved.typeArgs, for: symbol, supertype: resolved.symbol)
                 }
+                let receiver: (context: InnerSupertypeReceiverContext, range: SourceRange)?
                 switch decl {
                 case let .classDecl(classDecl):
-                    validateInnerClassSupertypeReceiver(
-                        resolvedSymbol: resolved.symbol,
-                        context: classDecl.isInner ? .memberInner : .memberNonInner,
-                        declRange: classDecl.range,
-                        declSymbol: symbol,
-                        enclosingClassScopes: enclosingClassScopes,
-                        symbols: symbols,
-                        types: types,
-                        diagnostics: diagnostics,
-                        sourceManager: sourceManager,
-                        interner: interner
-                    )
+                    receiver = (classDecl.isInner ? .memberInner : .memberNonInner, classDecl.range)
                 case let .objectDecl(objectDecl):
-                    validateInnerClassSupertypeReceiver(
-                        resolvedSymbol: resolved.symbol,
-                        context: objectDecl.modifiers.contains(.companion)
-                            ? .memberCompanion : .memberNonInner,
-                        declRange: objectDecl.range,
-                        declSymbol: symbol,
-                        enclosingClassScopes: enclosingClassScopes,
-                        symbols: symbols,
-                        types: types,
-                        diagnostics: diagnostics,
-                        sourceManager: sourceManager,
-                        interner: interner
+                    receiver = (
+                        objectDecl.modifiers.contains(.companion) ? .memberCompanion : .memberNonInner,
+                        objectDecl.range
                     )
                 default:
-                    break
+                    receiver = nil
+                }
+                if let receiver {
+                    validateInnerClassSupertypeReceiver(
+                        resolvedSymbol: resolved.symbol,
+                        context: receiver.context,
+                        declRange: receiver.range,
+                        declSymbol: symbol,
+                        enclosingClassScopes: enclosingClassScopes,
+                        symbols: symbols,
+                        types: types,
+                        diagnostics: diagnostics,
+                        sourceManager: sourceManager,
+                        interner: interner
+                    )
                 }
             }
         }
@@ -497,7 +492,7 @@ extension DataFlowSemaPhase {
         case .memberCompanion:
             provider = nil
         case .memberInner, .memberNonInner, .lexical:
-            provider = enclosing.reversed().first { !usable.contains($0) }
+            provider = enclosing.last { !usable.contains($0) }
         }
         if let provider, types.isNominalSubtypeSymbol(provider, of: outerID) {
             let name = interner.resolve(symbols.symbol(provider)?.name ?? superInfo.name)
@@ -618,12 +613,7 @@ extension DataFlowSemaPhase {
             // fallback so a user root-package declaration cannot shadow
             // default-imported classifiers such as
             // kotlin.collections.Map.Entry (KUU-4304).
-            if currentPackage.isEmpty {
-                append(path)
-            }
-            if !currentPackage.isEmpty {
-                append(currentPackage + path)
-            }
+            append(currentPackage + path)
 
             // A qualified supertype like `CoroutineContext.Key` resolves its
             // first segment through imports the same way simple names do:
@@ -631,14 +621,12 @@ extension DataFlowSemaPhase {
             // candidate `kotlin.coroutines.CoroutineContext.Key`. Without
             // this, user files outside the imported package silently drop
             // the supertype and fall back to kotlin.Any.
+            // Non-wildcard matches were appended in the explicit tier above;
+            // only matching wildcard paths can add a new candidate here.
             let rootSegment = path[0]
             let remainder = Array(path.dropFirst())
-            for importDecl in imports {
-                if let alias = importDecl.alias {
-                    if alias == rootSegment {
-                        append(importDecl.path + remainder)
-                    }
-                } else if importDecl.path.last == rootSegment {
+            for importDecl in imports where importDecl.isWildcard {
+                if (importDecl.alias ?? importDecl.path.last) == rootSegment {
                     append(importDecl.path + remainder)
                 }
             }
@@ -913,6 +901,11 @@ extension DataFlowSemaPhase {
         interner: StringInterner
     ) -> InternedString {
         guard path.count > 1 else { return path[0] }
+        func namesPackageOrNominal(_ candidatePath: [InternedString]) -> Bool {
+            symbols.lookupAll(fqName: candidatePath)
+                .compactMap({ symbols.symbol($0) })
+                .contains(where: { $0.kind == .package || self.isNominalTypeSymbol($0.kind) })
+        }
         let segmentResolves: ([InternedString]) -> Bool = { prefixPath in
             if prefixPath.count == 1, enclosingTypeParameters[prefixPath[0]] != nil {
                 return true
@@ -923,23 +916,15 @@ extension DataFlowSemaPhase {
                 imports: imports,
                 enclosingClassScopes: enclosingClassScopes,
                 symbols: symbols
-            ).contains { candidatePath in
-                symbols.lookupAll(fqName: candidatePath)
-                    .compactMap({ symbols.symbol($0) })
-                    .contains(where: { $0.kind == .package || self.isNominalTypeSymbol($0.kind) })
-            }
+            ).contains(where: namesPackageOrNominal)
             if symbolResolves { return true }
             let defaultImportResolves = TypeCheckScopeBuilder()
                 .makeDefaultImportPackages(interner: interner)
                 .contains { defaultPackage in
-                    symbols.lookupAll(fqName: defaultPackage + prefixPath)
-                        .compactMap({ symbols.symbol($0) })
-                        .contains(where: { $0.kind == .package || self.isNominalTypeSymbol($0.kind) })
+                    namesPackageOrNominal(defaultPackage + prefixPath)
                 }
             if defaultImportResolves { return true }
-            let rootFallbackResolves = symbols.lookupAll(fqName: prefixPath)
-                .compactMap({ symbols.symbol($0) })
-                .contains(where: { $0.kind == .package || self.isNominalTypeSymbol($0.kind) })
+            let rootFallbackResolves = namesPackageOrNominal(prefixPath)
             if rootFallbackResolves { return true }
             return enclosingClassScopes.contains { scope in
                 guard let scopeSymbol = symbols.lookupAll(fqName: scope)
@@ -975,23 +960,21 @@ extension DataFlowSemaPhase {
         while index < queue.count {
             let current = queue[index]
             index += 1
-            for child in symbols.children(of: current) {
+            candidateLoop: for child in symbols.children(of: current) {
                 guard let info = symbols.symbol(child), info.name == path[0],
                       isNominalTypeSymbol(info.kind)
                 else { continue }
                 var resolved = child
-                var resolvedOK = true
                 for component in path.dropFirst() {
                     guard let next = symbols.children(of: resolved).first(where: {
                         guard let nextInfo = symbols.symbol($0) else { return false }
                         return nextInfo.name == component && isNominalTypeSymbol(nextInfo.kind)
                     }) else {
-                        resolvedOK = false
-                        break
+                        continue candidateLoop
                     }
                     resolved = next
                 }
-                if resolvedOK { return resolved }
+                return resolved
             }
             for superSymbol in symbols.directSupertypes(for: current)
                 where seen.insert(superSymbol).inserted {
@@ -1061,8 +1044,7 @@ extension DataFlowSemaPhase {
         return symbols.lookupAll(fqName: expect.fqName)
             .compactMap { symbols.symbol($0) }
             .filter { $0.flags.contains(.actualDeclaration) && $0.kind == expect.kind }
-            .sorted(by: { $0.id.rawValue < $1.id.rawValue })
-            .first?.id ?? symbol
+            .min(by: { $0.id.rawValue < $1.id.rawValue })?.id ?? symbol
     }
 
     private func resolveTypeArgRefsForInheritance(
@@ -2329,32 +2311,25 @@ extension DataFlowSemaPhase {
                 let declID = declarations[index]
                 index += 1
                 guard let decl = ast.arena.decl(declID) else { continue }
+                let hasSuperTypes: Bool
                 switch decl {
                 case let .classDecl(value):
                     declarations += value.nestedClasses + value.nestedObjects
                     if let companion = value.companionObject { declarations.append(companion) }
+                    hasSuperTypes = !value.superTypeEntries.isEmpty
                 case let .interfaceDecl(value):
                     declarations += value.nestedClasses + value.nestedObjects
                     if let companion = value.companionObject { declarations.append(companion) }
+                    hasSuperTypes = !value.superTypes.isEmpty
                 case let .objectDecl(value):
                     declarations += value.nestedClasses + value.nestedObjects
+                    hasSuperTypes = !value.superTypes.isEmpty
                 default:
-                    break
+                    hasSuperTypes = false
                 }
                 guard let symbol = bindings.declSymbols[declID],
                       let symbolInfo = symbols.symbol(symbol)
                 else {
-                    continue
-                }
-                let hasSuperTypes: Bool
-                switch decl {
-                case let .classDecl(classDecl):
-                    hasSuperTypes = !classDecl.superTypeEntries.isEmpty
-                case let .interfaceDecl(interfaceDecl):
-                    hasSuperTypes = !interfaceDecl.superTypes.isEmpty
-                case let .objectDecl(objectDecl):
-                    hasSuperTypes = !objectDecl.superTypes.isEmpty
-                default:
                     continue
                 }
                 guard hasSuperTypes else { continue }

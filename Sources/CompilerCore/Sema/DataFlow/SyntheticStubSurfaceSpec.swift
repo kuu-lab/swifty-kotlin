@@ -1,6 +1,5 @@
 
 indirect enum SyntheticStubTypeRef: Hashable, Sendable {
-    case typeID(TypeID)
     case builtin(SyntheticStubBuiltinType)
     case nullable(SyntheticStubTypeRef)
     case classType(fqName: [String], args: [SyntheticStubTypeArg], nullability: Nullability)
@@ -11,7 +10,6 @@ indirect enum SyntheticStubTypeRef: Hashable, Sendable {
     static let char: SyntheticStubTypeRef = .builtin(.char)
     static let int: SyntheticStubTypeRef = .builtin(.int)
     static let double: SyntheticStubTypeRef = .builtin(.double)
-    static let string: SyntheticStubTypeRef = .builtin(.string)
 
     static func namedClass(
         _ fqName: [String],
@@ -30,28 +28,15 @@ indirect enum SyntheticStubTypeRef: Hashable, Sendable {
 }
 
 enum SyntheticStubBuiltinType: Hashable, Sendable {
-    case error
     case unit
-    case nothing
-    case any
     case boolean
     case char
     case int
-    case long
-    case float
     case double
-    case string
-    case uint
-    case ulong
-    case ubyte
-    case ushort
 }
 
 indirect enum SyntheticStubTypeArg: Hashable, Sendable {
     case invariant(SyntheticStubTypeRef)
-    case out(SyntheticStubTypeRef)
-    case `in`(SyntheticStubTypeRef)
-    case star
 }
 
 struct SyntheticStubParameterSpec: Hashable, Sendable {
@@ -75,11 +60,10 @@ struct SyntheticStubParameterSpec: Hashable, Sendable {
 
 struct SyntheticFunctionStubSpec: Sendable {
     let name: String
-    let externalLinkName: String?
+    let externalLinkName: String
     let receiverType: SyntheticStubTypeRef?
     let parameters: [SyntheticStubParameterSpec]
     let returnType: SyntheticStubTypeRef
-    let visibility: Visibility
     let flags: SymbolFlags
     let canThrow: Bool
     let typeParameterNames: [String]
@@ -88,11 +72,10 @@ struct SyntheticFunctionStubSpec: Sendable {
 
     init(
         name: String,
-        externalLinkName: String? = nil,
+        externalLinkName: String,
         receiverType: SyntheticStubTypeRef? = nil,
         parameters: [SyntheticStubParameterSpec] = [],
         returnType: SyntheticStubTypeRef,
-        visibility: Visibility = .public,
         flags: SymbolFlags = [.synthetic],
         canThrow: Bool = false,
         typeParameterNames: [String] = [],
@@ -104,7 +87,6 @@ struct SyntheticFunctionStubSpec: Sendable {
         self.receiverType = receiverType
         self.parameters = parameters
         self.returnType = returnType
-        self.visibility = visibility
         self.flags = flags
         self.canThrow = canThrow
         self.typeParameterNames = typeParameterNames
@@ -112,35 +94,6 @@ struct SyntheticFunctionStubSpec: Sendable {
         self.classTypeParameterCount = classTypeParameterCount
     }
 }
-
-struct SyntheticConstructorStubSpec: Sendable {
-    let externalLinkName: String?
-    let parameters: [SyntheticStubParameterSpec]
-    let visibility: Visibility
-    let flags: SymbolFlags
-    let typeParameterNames: [String]
-    let typeParameterUpperBounds: [[SyntheticStubTypeRef]]
-    let classTypeParameterCount: Int
-
-    init(
-        externalLinkName: String? = nil,
-        parameters: [SyntheticStubParameterSpec] = [],
-        visibility: Visibility = .public,
-        flags: SymbolFlags = [.synthetic],
-        typeParameterNames: [String] = [],
-        typeParameterUpperBounds: [[SyntheticStubTypeRef]] = [],
-        classTypeParameterCount: Int = 0
-    ) {
-        self.externalLinkName = externalLinkName
-        self.parameters = parameters
-        self.visibility = visibility
-        self.flags = flags
-        self.typeParameterNames = typeParameterNames
-        self.typeParameterUpperBounds = typeParameterUpperBounds
-        self.classTypeParameterCount = classTypeParameterCount
-    }
-}
-
 
 struct SyntheticStubRegistrationContext {
     let ownerFQName: [InternedString]
@@ -184,36 +137,13 @@ extension DataFlowSemaPhase {
         }
     }
 
-    @discardableResult
-    func registerSyntheticConstructorStubs(
-        _ specs: [SyntheticConstructorStubSpec],
-        ownerType: SyntheticStubTypeRef,
-        context: SyntheticStubRegistrationContext,
-        symbols: SymbolTable,
-        types: TypeSystem,
-        interner: StringInterner
-    ) -> [SymbolID] {
-        specs.compactMap { spec in
-            registerSyntheticConstructorStub(
-                spec,
-                ownerType: ownerType,
-                context: context,
-                symbols: symbols,
-                types: types,
-                interner: interner
-            )
-        }
-    }
-
-    @discardableResult
-    private func registerSyntheticConstructorStub(
-        _ spec: SyntheticConstructorStubSpec,
+    func registerSyntheticNoArgConstructorStub(
         ownerType ownerTypeRef: SyntheticStubTypeRef,
         context: SyntheticStubRegistrationContext,
         symbols: SymbolTable,
         types: TypeSystem,
         interner: StringInterner
-    ) -> SymbolID? {
+    ) {
         guard let ownerType = resolveSyntheticStubType(
             ownerTypeRef,
             context: context,
@@ -221,35 +151,13 @@ extension DataFlowSemaPhase {
             types: types,
             interner: interner
         ) else {
-            return nil
-        }
-
-        guard let parameters = resolveSyntheticStubParameters(
-            spec.parameters,
-            context: context,
-            symbols: symbols,
-            types: types,
-            interner: interner
-        ) else {
-            return nil
-        }
-        guard let (typeParameterSymbols, upperBounds) = resolveSyntheticStubTypeParameters(
-            names: spec.typeParameterNames,
-            upperBoundRefs: spec.typeParameterUpperBounds,
-            context: context,
-            symbols: symbols,
-            types: types,
-            interner: interner
-        ) else {
-            return nil
+            return
         }
 
         let constructorName = interner.intern("<init>")
         let constructorFQName = context.ownerFQName + [constructorName]
-        let parameterTypes = parameters.map(\.type)
         if symbols.deferWorkUntilImportedMemberMaterializes(at: constructorFQName, work: { [self] in
-            _ = registerSyntheticConstructorStub(
-                spec,
+            registerSyntheticNoArgConstructorStub(
                 ownerType: ownerTypeRef,
                 context: context,
                 symbols: symbols,
@@ -257,21 +165,18 @@ extension DataFlowSemaPhase {
                 interner: interner
             )
         }) {
-            return nil
+            return
         }
-        if let existing = symbols.lookupAll(fqName: constructorFQName).first(where: { symbolID in
+        if symbols.lookupAll(fqName: constructorFQName).contains(where: { symbolID in
             guard symbols.symbol(symbolID)?.kind == .constructor,
                   let signature = symbols.functionSignature(for: symbolID)
             else {
                 return false
             }
-            return signature.parameterTypes == parameterTypes
+            return signature.parameterTypes.isEmpty
                 && signature.returnType == ownerType
         }) {
-            if let externalLinkName = spec.externalLinkName {
-                symbols.setExternalLinkName(externalLinkName, for: existing)
-            }
-            return existing
+            return
         }
 
         let constructorSymbol = symbols.define(
@@ -279,38 +184,17 @@ extension DataFlowSemaPhase {
             name: constructorName,
             fqName: constructorFQName,
             declSite: nil,
-            visibility: spec.visibility,
-            flags: spec.flags
+            visibility: .public,
+            flags: [.synthetic]
         )
         if let parentSymbol = context.parentSymbol, parentSymbol != .invalid {
             symbols.setParentSymbol(parentSymbol, for: constructorSymbol)
         }
-        if let externalLinkName = spec.externalLinkName {
-            symbols.setExternalLinkName(externalLinkName, for: constructorSymbol)
-        }
-
-        let valueParameterSymbols = defineSyntheticStubValueParameters(
-            parameters,
-            ownerSymbol: constructorSymbol,
-            ownerFQName: constructorFQName,
-            symbols: symbols,
-            interner: interner
-        )
 
         symbols.setFunctionSignature(
-            FunctionSignature(
-                parameterTypes: parameterTypes,
-                returnType: ownerType,
-                valueParameterSymbols: valueParameterSymbols,
-                valueParameterHasDefaultValues: parameters.map(\.hasDefault),
-                valueParameterIsVararg: parameters.map(\.isVararg),
-                typeParameterSymbols: typeParameterSymbols,
-                typeParameterUpperBoundsList: upperBounds,
-                classTypeParameterCount: spec.classTypeParameterCount
-            ),
+            FunctionSignature(parameterTypes: [], returnType: ownerType),
             for: constructorSymbol
         )
-        return constructorSymbol
     }
 
     @discardableResult
@@ -367,143 +251,27 @@ extension DataFlowSemaPhase {
             return nil
         }
 
-        if let externalLinkName = spec.externalLinkName, spec.visibility == .public {
-            return CompilerCore.registerSyntheticFunctionStub(
-                named: spec.name,
-                ownerFQName: context.ownerFQName,
-                parentSymbol: context.parentSymbol,
-                receiverType: receiverType,
-                parameters: parameters,
-                returnType: returnType,
-                externalLinkName: externalLinkName,
-                flags: spec.flags,
-                canThrow: spec.canThrow,
-                typeParameterSymbols: typeParameterSymbols,
-                typeParameterUpperBoundsList: upperBounds,
-                classTypeParameterCount: spec.classTypeParameterCount,
-                matchReturnType: true,
-                bundledIndex: context.bundledIndex,
-                skipStats: context.skipStats,
-                types: types,
-                symbols: symbols,
-                interner: interner
-            )
-        }
-
-        return registerSyntheticFunctionDeclaration(
-            spec,
-            context: context,
+        return CompilerCore.registerSyntheticFunctionStub(
+            named: spec.name,
+            ownerFQName: context.ownerFQName,
+            parentSymbol: context.parentSymbol,
             receiverType: receiverType,
             parameters: parameters,
             returnType: returnType,
+            externalLinkName: spec.externalLinkName,
+            flags: spec.flags,
+            canThrow: spec.canThrow,
             typeParameterSymbols: typeParameterSymbols,
             typeParameterUpperBoundsList: upperBounds,
-            symbols: symbols,
-            interner: interner
-        )
-    }
-
-    @discardableResult
-    private func registerSyntheticFunctionDeclaration(
-        _ spec: SyntheticFunctionStubSpec,
-        context: SyntheticStubRegistrationContext,
-        receiverType: TypeID?,
-        parameters: [(name: String, type: TypeID, hasDefault: Bool, isVararg: Bool)],
-        returnType: TypeID,
-        typeParameterSymbols: [SymbolID],
-        typeParameterUpperBoundsList: [[TypeID]],
-        symbols: SymbolTable,
-        interner: StringInterner
-    ) -> SymbolID? {
-        let functionName = interner.intern(spec.name)
-        let functionFQName = context.ownerFQName + [functionName]
-        let parameterTypes = parameters.map(\.type)
-
-        if symbols.deferWorkUntilImportedMemberMaterializes(at: functionFQName, work: { [self] in
-            _ = registerSyntheticFunctionDeclaration(
-                spec,
-                context: context,
-                receiverType: receiverType,
-                parameters: parameters,
-                returnType: returnType,
-                typeParameterSymbols: typeParameterSymbols,
-                typeParameterUpperBoundsList: typeParameterUpperBoundsList,
-                symbols: symbols,
-                interner: interner
-            )
-        }) {
-            return nil
-        }
-        if let existing = symbols.lookupAll(fqName: functionFQName).first(where: { symbolID in
-            guard let signature = symbols.functionSignature(for: symbolID) else {
-                return false
-            }
-            return signature.receiverType == receiverType
-                && signature.parameterTypes == parameterTypes
-                && signature.returnType == returnType
-        }) {
-            if let externalLinkName = spec.externalLinkName {
-                symbols.setExternalLinkName(externalLinkName, for: existing)
-            }
-            return existing
-        }
-
-        if shouldSkipSyntheticStub(
+            classTypeParameterCount: spec.classTypeParameterCount,
+            matchReturnType: true,
             bundledIndex: context.bundledIndex,
-            ownerFQName: context.ownerFQName,
-            name: functionName,
-            arity: parameterTypes.count
-        ) {
-            context.skipStats?.recordSkip(
-                ownerFQName: context.ownerFQName,
-                name: functionName,
-                arity: parameterTypes.count,
-                interner: interner
-            )
-            return .invalid
-        }
-
-        let functionSymbol = symbols.define(
-            kind: .function,
-            name: functionName,
-            fqName: functionFQName,
-            declSite: nil,
-            visibility: spec.visibility,
-            flags: spec.flags
-        )
-        if let parentSymbol = context.parentSymbol, parentSymbol != .invalid {
-            symbols.setParentSymbol(parentSymbol, for: functionSymbol)
-        }
-        if let externalLinkName = spec.externalLinkName {
-            symbols.setExternalLinkName(externalLinkName, for: functionSymbol)
-        }
-
-        let valueParameterSymbols = defineSyntheticStubValueParameters(
-            parameters,
-            ownerSymbol: functionSymbol,
-            ownerFQName: functionFQName,
+            skipStats: context.skipStats,
+            types: types,
             symbols: symbols,
             interner: interner
         )
-
-        symbols.setFunctionSignature(
-            FunctionSignature(
-                receiverType: receiverType,
-                parameterTypes: parameterTypes,
-                returnType: returnType,
-                canThrow: spec.canThrow,
-                valueParameterSymbols: valueParameterSymbols,
-                valueParameterHasDefaultValues: parameters.map(\.hasDefault),
-                valueParameterIsVararg: parameters.map(\.isVararg),
-                typeParameterSymbols: typeParameterSymbols,
-                typeParameterUpperBoundsList: typeParameterUpperBoundsList,
-                classTypeParameterCount: spec.classTypeParameterCount
-            ),
-            for: functionSymbol
-        )
-        return functionSymbol
     }
-
 
     private func resolveSyntheticStubType(
         _ ref: SyntheticStubTypeRef,
@@ -513,8 +281,6 @@ extension DataFlowSemaPhase {
         interner: StringInterner
     ) -> TypeID? {
         switch ref {
-        case let .typeID(typeID):
-            return typeID
         case let .builtin(builtin):
             return resolveSyntheticStubBuiltinType(builtin, types: types)
         case let .nullable(inner):
@@ -530,19 +296,18 @@ extension DataFlowSemaPhase {
             guard let classSymbol = symbols.lookup(fqName: internedFQName) else {
                 return nil
             }
-            let resolvedArgs = resolveSyntheticStubTypeArgs(
+            guard let resolvedArgs = resolveSyntheticStubTypeArgs(
                 args,
                 context: context,
                 symbols: symbols,
                 types: types,
                 interner: interner
-            )
-            guard resolvedArgs != nil || args.isEmpty else {
+            ) else {
                 return nil
             }
             return types.make(.classType(ClassType(
                 classSymbol: classSymbol,
-                args: resolvedArgs ?? [],
+                args: resolvedArgs,
                 nullability: nullability
             )))
         case let .typeParameter(name, nullability):
@@ -561,36 +326,16 @@ extension DataFlowSemaPhase {
         types: TypeSystem
     ) -> TypeID {
         switch builtin {
-        case .error:
-            types.errorType
         case .unit:
             types.unitType
-        case .nothing:
-            types.nothingType
-        case .any:
-            types.anyType
         case .boolean:
             types.booleanType
         case .char:
             types.charType
         case .int:
             types.intType
-        case .long:
-            types.longType
-        case .float:
-            types.floatType
         case .double:
             types.doubleType
-        case .string:
-            types.stringType
-        case .uint:
-            types.uintType
-        case .ulong:
-            types.ulongType
-        case .ubyte:
-            types.ubyteType
-        case .ushort:
-            types.ushortType
         }
     }
 
@@ -616,30 +361,6 @@ extension DataFlowSemaPhase {
                     return nil
                 }
                 resolved.append(.invariant(type))
-            case let .out(ref):
-                guard let type = resolveSyntheticStubType(
-                    ref,
-                    context: context,
-                    symbols: symbols,
-                    types: types,
-                    interner: interner
-                ) else {
-                    return nil
-                }
-                resolved.append(.out(type))
-            case let .in(ref):
-                guard let type = resolveSyntheticStubType(
-                    ref,
-                    context: context,
-                    symbols: symbols,
-                    types: types,
-                    interner: interner
-                ) else {
-                    return nil
-                }
-                resolved.append(.in(type))
-            case .star:
-                resolved.append(.star)
             }
         }
         return resolved

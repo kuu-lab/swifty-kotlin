@@ -138,6 +138,65 @@ struct ValueClassUnboxingTests {
     }
 
     @Test
+    func registrationScanOnlyRemovesLocalElidableClassIDs() throws {
+        let interner = StringInterner()
+        let types = TypeSystem()
+        let symbols = SymbolTable()
+        let arena = KIRArena()
+        let valueName = interner.intern("Meter")
+        let valueSymbol = symbols.define(kind: .class, name: valueName, fqName: [valueName],
+                                         declSite: nil, visibility: .public, flags: [.valueType])
+        symbols.setValueClassUnderlyingType(types.intType, for: valueSymbol)
+        let valueType = types.make(.classType(ClassType(classSymbol: valueSymbol)))
+        let nominal = arena.appendDecl(.nominalType(KIRNominalType(symbol: valueSymbol)))
+        let objectNew = LoweringTestRuntime.callee("object_new", interner: interner)
+        let register = LoweringTestRuntime.callee("type_register_super", interner: interner)
+        func integer(_ value: Int64) -> KIRExprID { arena.appendExpr(.intLiteral(value), type: types.intType) }
+        let size = integer(2), classID = integer(41)
+        let child = integer(41), parent = integer(99)
+        let allocation = arena.appendTemporary(type: valueType)
+        let registered = arena.appendTemporary(type: types.intType)
+        let location: SourceRange? = makeRange()
+        let elidedBody: [KIRInstruction] = [
+            .constValue(result: size, value: .intLiteral(2)),
+            .constValue(result: classID, value: .intLiteral(41)),
+            .call(callee: objectNew, arguments: [size, classID], result: allocation, canThrow: false),
+            .constValue(result: child, value: .intLiteral(41)),
+            .constValue(result: parent, value: .intLiteral(99)),
+            .call(callee: register, arguments: [child, parent], result: registered, canThrow: false),
+            .returnUnit,
+        ]
+        let retainedChild = integer(41), retainedParent = integer(99)
+        let retainedRegistration = arena.appendTemporary(type: types.intType)
+        let retainedBody: [KIRInstruction] = [
+            .constValue(result: retainedChild, value: .intLiteral(41)),
+            .constValue(result: retainedParent, value: .intLiteral(99)),
+            .call(callee: register, arguments: [retainedChild, retainedParent],
+                  result: retainedRegistration, canThrow: false),
+            .returnUnit,
+        ]
+        func append(_ body: [KIRInstruction], symbol: Int32, name: String) -> KIRDeclID {
+            arena.appendDecl(.function(KIRFunction(
+                symbol: SymbolID(rawValue: symbol), name: interner.intern(name), params: [],
+                returnType: types.unitType, body: body, isSuspend: false, isInline: false,
+                instructionLocations: Array(repeating: location, count: body.count)
+            )))
+        }
+        let elided = append(elidedBody, symbol: 700, name: "elided")
+        let retained = append(retainedBody, symbol: 701, name: "retained")
+        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: [nominal, elided, retained])],
+                               arena: arena)
+        let sema = makeSemaModule(symbols: symbols, types: types).ctx
+        try ValueClassUnboxingPass().run(module: module, ctx: makeKIRContext(interner: interner, sema: sema))
+        let removed = try #require(arena.decl(elided)?.function)
+        let unchanged = try #require(arena.decl(retained)?.function)
+        #expect(removed.body == Array(repeating: KIRInstruction.nop, count: 6) + [.returnUnit])
+        #expect(unchanged.body == retainedBody)
+        #expect(removed.instructionLocations == Array(repeating: location, count: elidedBody.count))
+        #expect(unchanged.instructionLocations == Array(repeating: location, count: retainedBody.count))
+    }
+
+    @Test
     func testValueClassPropertyAccessRewrittenToCopy() throws {
         let source = """
         value class Meter(val amount: Int)

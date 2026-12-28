@@ -150,10 +150,6 @@ final class JvmOverloadsLoweringPass: LoweringPass {
         }
 
         let defaults = signature.valueParameterHasDefaultValues
-        guard !defaults.isEmpty, defaults.contains(true) else {
-            return nil
-        }
-
         var trailingDefaultCount = 0
         for hasDefault in defaults.reversed() {
             if hasDefault {
@@ -168,7 +164,7 @@ final class JvmOverloadsLoweringPass: LoweringPass {
 
         let totalParameters = signature.parameterTypes.count
         let requiredCount = totalParameters - trailingDefaultCount
-        let keepCounts = Array(Array(requiredCount..<totalParameters).reversed())
+        let keepCounts = Array((requiredCount..<totalParameters).reversed())
         guard !keepCounts.isEmpty else {
             return nil
         }

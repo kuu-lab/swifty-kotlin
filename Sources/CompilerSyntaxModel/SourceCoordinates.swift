@@ -58,7 +58,8 @@ public struct SourceRange: Hashable, Sendable, Codable {
     }
 
     public func contains(_ other: SourceRange) -> Bool {
-        guard start.file == other.start.file else { return false }
+        guard start.file == end.file, start.file == other.start.file,
+              start.file == other.end.file else { return false }
         return start.offset <= other.start.offset && other.end.offset <= end.offset
     }
 }

@@ -7,6 +7,89 @@ import java.util.TimeZone
 import kotlin.math.*
 
 
+// KUU-3902: a value class stringified through an `Any`/nullable slot must
+// print its synthesized rendering once — `IC(s=OK)` — not wrap the nominal
+// box again (`IC(s=IC(s=…))`, which used to recurse through the erased
+// `Any.toString` bridge). Every direct-call site — println, interpolation,
+// concat, `.toString()`, data-class fields — must unbox the slot back to the
+// payload the member ABI expects.
+@JvmInline value class IC(val s: Any)
+@JvmInline value class II(val i: Int)
+@JvmInline value class S(val s: String)
+@JvmInline value class N(val x: String?)
+@JvmInline value class D(val d: Double)
+class Holder(val name: String) { override fun toString() = "H($name)" }
+@JvmInline value class R(val c: Holder)
+@JvmInline value class W(val s: Any) { override fun toString() = "W<$s>" }
+data class DC(val v: IC?)
+
+private fun case_kuu3902_boxed_value_class_tostring() {
+    // Erased `Any` slots: the nominal/tagged box reaches kk_any_to_string.
+    val ic: Any = IC("OK")
+    println(ic)
+    val ii: Any = II(42)
+    println(ii)
+    val s: Any = S("str")
+    println(s)
+    val n: Any = N("nullable")
+    println(n)
+    val n2: Any = N(null)
+    println(n2)
+    val r: Any = R(Holder("h"))
+    println(r)
+    val d: Any = D(1.5)
+    println(d)
+    val w: Any = W("w")
+    println(w)
+
+    // Non-null `V` slots already carry the payload representation.
+    println(IC("direct"))
+    println(II(7))
+    println(S("ds"))
+    println(N("dn"))
+    println(R(Holder("dh")))
+    println(D(2.5))
+
+    // `V?` slots store the tagged/nominal box; println, interpolation,
+    // concat and member calls must unbox before dispatching to V's own
+    // toString.
+    val icn: IC? = IC("nullable-slot")
+    println(icn)
+    println("interp: $icn")
+    println("concat: " + icn)
+    println(icn.toString())
+    val i2: II? = II(9)
+    println(i2)
+    println("i2: $i2")
+    println(i2.toString())
+    val s2: S? = S("ns")
+    println(s2)
+    val n3: N? = N("nn")
+    println(n3)
+    val n4: N? = N(null)
+    println(n4)
+    val r2: R? = R(Holder("rh"))
+    println(r2)
+    println(DC(icn))
+    val d2: D? = D(3.5)
+    println(d2)
+
+    // Null slots still render "null" through the same paths.
+    val icnull: IC? = null
+    println(icnull)
+    val inull: II? = null
+    println(inull)
+
+    // Runtime-rendered containers hit the same nominal Any.toString bridge.
+    println(listOf(icn))
+    println(arrayOf(IC("e")).contentToString())
+
+    // Payload reads and nominal equality are unaffected by rendering.
+    println((ic as IC).s)
+    println(icn?.s)
+    println(ic == IC("OK"))
+}
+
 private fun Byte.keepSignedByte(): Byte = toByte()
 private fun Short.keepSignedShort(): Short = toShort()
 private fun Byte?.keepNullableByte(): Byte? = this?.toByte()
@@ -204,6 +287,28 @@ fun caseIntegerOverflowAndFormatting(): String {
     val values = listOf(overflow, -7, 12)
     return values.joinToString("|") { "%+d".format(it) }
 }
+
+fun <T : UByte> asUByte(value: T): String = "OK"
+fun <T : UShort> asUShort(value: T): String = "OK"
+fun box(): String {
+    if (asUByte(1u) != "OK") return "Fail UByte"
+    if (asUShort(1u) != "OK") return "Fail UShort"
+    return "OK"
+}
+private fun caseGenericUnsignedUpperBound() { println(box()) }
+
+fun <T : UByte> explicitUByte(value: T): String = "OK"
+fun <T : UShort> explicitUShort(value: T): String = "OK"
+fun <T : UInt> inferredUInt(value: T): String = "OK"
+fun concreteUByte(value: UByte): String = "OK"
+fun unsignedUpperBoundPositiveBox(): String {
+    if (explicitUByte<UByte>(1u) != "OK") return "Fail explicit UByte"
+    if (explicitUShort<UShort>(1u) != "OK") return "Fail explicit UShort"
+    if (inferredUInt(1u) != "OK") return "Fail UInt"
+    if (concreteUByte(1u) != "OK") return "Fail concrete UByte"
+    return "OK"
+}
+private fun caseGenericUnsignedUpperBoundPositive() { println(unsignedUpperBoundPositiveBox()) }
 
 private fun case_unsigned_scalar_narrowing_conversions() {
     println(UInt.MAX_VALUE.toByte())
@@ -734,6 +839,37 @@ private fun case_string_contains() {
     println("hello world".contains(""))
 }
 
+
+private var calls = 0
+private fun nextChars(): CharArray? {
+    calls++
+    return charArrayOf('x')
+}
+
+private class Named {
+    fun concatToString(): String = "custom"
+}
+
+fun caseKuu3702CharArrayConcatSafeCall() {
+    val chars: CharArray? = charArrayOf('h', 'i')
+    val missing: CharArray? = null
+    println(chars?.concatToString())
+    println(missing?.concatToString())
+    println(charArrayOf('o', 'k').concatToString())
+    val named: Named? = Named()
+    val absent: Named? = null
+    println(named?.concatToString())
+    println(absent?.concatToString())
+    println(nextChars()?.concatToString())
+    println(calls)
+    val unicode = CharArray(3)
+    unicode[0] = '\uD83D'
+    unicode[1] = '\uDE80'
+    unicode[2] = '界'
+    println(unicode.concatToString())
+    println(CharArray(0).concatToString())
+}
+
 private fun case_string_conversions() {
     println("true".toBooleanStrictOrNull())   // true
     println("false".toBooleanStrictOrNull())  // false
@@ -815,6 +951,37 @@ private fun case_string_fold() {
     println("".foldRightIndexed(-1) { index, c, acc -> acc + index })
 }
 
+// JVM source/artifact routing regression.
+private fun caseKuu1767BareHexFormatAssignment() {
+    val format = HexFormat {
+        bytes {
+            bytesPerLine = 5
+            bytesPerGroup = 2
+            bytePrefix = "["
+            byteSuffix = "]"
+            var lineRejected = false
+            try {
+                bytesPerLine = 0
+            } catch (failure: IllegalArgumentException) {
+                lineRejected = true
+            }
+            println(lineRejected)
+            println(bytesPerLine)
+            var prefixRejected = false
+            try {
+                bytePrefix = "\n"
+            } catch (failure: IllegalArgumentException) {
+                prefixRejected = true
+            }
+            println(prefixRejected)
+            println(bytePrefix)
+        }
+    }
+    println(format.bytes.bytesPerLine)
+    println(format.bytes.bytePrefix)
+    println(byteArrayOf(1, 2).toHexString(format))
+}
+
 private fun case_string_format_boolean() {
     println("%b %B".format(true, false))
     println("%b %b".format("", 0))
@@ -843,6 +1010,131 @@ private fun case_string_format_decimal_rounding() {
     println("%.20f".format(0.1))
     println("%.2e".format(1.005))
     println("%.17g".format(0.1))
+}
+
+private fun escaped(value: String): String = value.replace("\r", "\\r").replace("\n", "\\n")
+
+private fun getInt(builder: HexFormat.BytesHexFormat.Builder, name: String): Int =
+    if (name == "bytesPerLine") builder.bytesPerLine else builder.bytesPerGroup
+
+private fun setInt(builder: HexFormat.BytesHexFormat.Builder, name: String, value: Int) {
+    if (name == "bytesPerLine") builder.bytesPerLine = value else builder.bytesPerGroup = value
+}
+
+private fun rejectInt(builder: HexFormat.BytesHexFormat.Builder, name: String, value: Int) {
+    val previous = getInt(builder, name)
+    var rejected = false
+    try {
+        setInt(builder, name, value)
+    } catch (failure: IllegalArgumentException) {
+        rejected = true
+        check(failure.message == "Non-positive values are prohibited for $name, but was $value")
+    }
+    check(rejected)
+    check(getInt(builder, name) == previous)
+    println("$name=$value|IllegalArgumentException|unchanged")
+}
+
+private fun getToken(builder: HexFormat.BytesHexFormat.Builder, name: String): String = when (name) {
+    "byteSeparator" -> builder.byteSeparator
+    "bytePrefix" -> builder.bytePrefix
+    else -> builder.byteSuffix
+}
+
+private fun setToken(builder: HexFormat.BytesHexFormat.Builder, name: String, value: String) {
+    when (name) {
+        "byteSeparator" -> builder.byteSeparator = value
+        "bytePrefix" -> builder.bytePrefix = value
+        else -> builder.byteSuffix = value
+    }
+}
+
+private fun rejectToken(builder: HexFormat.BytesHexFormat.Builder, name: String, value: String) {
+    val previous = getToken(builder, name)
+    var rejected = false
+    try {
+        setToken(builder, name, value)
+    } catch (failure: IllegalArgumentException) {
+        rejected = true
+        check(failure.message == "LF and CR characters are prohibited in $name, but was $value")
+    }
+    check(rejected)
+    check(getToken(builder, name) == previous)
+    println("$name=${escaped(value)}|IllegalArgumentException|unchanged")
+}
+
+private fun hexFormatEarlyReturn(): String {
+    HexFormat { return "early" }
+    return "late"
+}
+
+private fun caseKuu1767HexValidation() {
+    val format = HexFormat {
+        bytes {
+            check(bytesPerLine == Int.MAX_VALUE && bytesPerGroup == Int.MAX_VALUE)
+            check(groupSeparator == "  " && byteSeparator == "" && bytePrefix == "" && byteSuffix == "")
+            println("defaults=ok")
+            bytesPerLine = 1
+            bytesPerGroup = 1
+            bytesPerLine = Int.MAX_VALUE
+            bytesPerGroup = Int.MAX_VALUE
+            bytesPerLine = 5
+            bytesPerGroup = 2
+            println("positive=ok")
+
+            // Explicit-receiver assignments in helpers complement bare-name DSL assignments.
+            rejectInt(this, "bytesPerLine", 0)
+            rejectInt(this, "bytesPerLine", -1)
+            rejectInt(this, "bytesPerGroup", 0)
+            rejectInt(this, "bytesPerGroup", -1)
+            byteSeparator = ":"
+            bytePrefix = "["
+            byteSuffix = "]"
+            for (name in arrayOf("byteSeparator", "bytePrefix", "byteSuffix")) {
+                for (value in arrayOf("\r", "\n", "x\rY", "x\nY", "x\r\nY")) {
+                    rejectToken(this, name, value)
+                }
+            }
+
+            // Kotlin 2.3.10 deliberately has no CR/LF validation on this property.
+            for (value in arrayOf("\r", "\n", "x\rY", "x\nY", "x\r\nY")) {
+                groupSeparator = value
+                check(groupSeparator == value)
+                println("groupSeparator=${escaped(value)}|accepted")
+            }
+            groupSeparator = " | "
+        }
+    }
+    check(format.bytes.bytesPerLine == 5 && format.bytes.bytesPerGroup == 2)
+    check(format.bytes.byteSeparator == ":" && format.bytes.bytePrefix == "[" && format.bytes.byteSuffix == "]")
+    val data = byteArrayOf(0, 1, 2, 3, 4, 5)
+    check(hexFormatEarlyReturn() == "early")
+    val encoded = data.toHexString(format)
+    check(encoded == "[00]:[01] | [02]:[03] | [04]\n[05]")
+    check(encoded.hexToByteArray(format).contentEquals(data))
+    check(encoded.replace("\n", "\r").hexToByteArray(format).contentEquals(data))
+    check(encoded.replace("\n", "\r\n").hexToByteArray(format).contentEquals(data))
+    println("grouped=${escaped(encoded)}|LF-CR-CRLF-roundtrip")
+
+    val newlineGroups = HexFormat { bytes { bytesPerGroup = 2; groupSeparator = "\r\n" } }
+    val withNewlineGroups = data.toHexString(newlineGroups)
+    check(withNewlineGroups == "0001\r\n0203\r\n0405")
+    check(withNewlineGroups.hexToByteArray(newlineGroups).contentEquals(data))
+    println("newlineGroups=${escaped(withNewlineGroups)}|roundtrip")
+
+    val caseInsensitiveTokens = HexFormat {
+        bytes {
+            bytesPerGroup = 2
+            groupSeparator = "r"
+            byteSeparator = "q"
+            bytePrefix = "a"
+            byteSuffix = "b"
+        }
+    }
+    check("A00BQA01BRA02BQA03BRA04BQA05B".hexToByteArray(caseInsensitiveTokens).contentEquals(data))
+
+    val numberTokens = HexFormat { number { prefix = "0x"; suffix = "h" } }
+    check("0XffH".hexToInt(numberTokens) == 255)
 }
 
 private fun case_string_format_integer_width() {
@@ -2425,6 +2717,16 @@ private fun caseIntegralVarargMinOfByteVararg() {
     val c: Byte = 8
     val d: Byte = 1
     println(minOf(a, b, c, d))
+    var n = 10
+    println(minOf(n, 30, if (n == 10) { n = 20; 15 } else 0, 40))
+    println(n)
+    n = 30
+    println(maxOf(n, 5, if (n == 30) { n = 10; 15 } else 0, 20))
+    println(n)
+    var f = 1.0f
+    println(minOf(f, 4.0f, if (f == 1.0f) { f = 2.0f; 1.5f } else 0.0f, 3.0f))
+    println(f)
+    println(minOf(f, 4.0f, 3.0f, 5.0f))
 }
 
 private fun case_raw_string_simple_name_templates() {
@@ -2920,7 +3222,79 @@ private fun case_declared_primitive_arithmetic_uses_promoted_operands() {
     println(safePrimitiveDistance(null, 'd'))
 }
 
+// KUU-2899: Any smartcasts must use IEEE primitive comparison semantics.
+fun eq5(a: Any?, b: Any?): Boolean? = if (a is Double && b is Double) a == b else null
+fun lt5(a: Any?, b: Any?): Boolean? = if (a is Double && b is Double) a < b else null
+
+fun doubleComparisons(a: Any?, b: Any?) {
+    if (a is Double && b is Double) {
+        println(a == b)
+        println(a != b)
+        println(a < b)
+        println(a > b)
+        println(a <= b)
+        println(a >= b)
+    } else {
+        println("not-double")
+    }
+}
+
+fun floatComparisons(a: Any?, b: Any?) {
+    if (a is Float && b is Float) {
+        println(a == b)
+        println(a != b)
+        println(a < b)
+        println(a > b)
+        println(a <= b)
+        println(a >= b)
+    } else {
+        println("not-float")
+    }
+}
+
+fun whenDouble(value: Any?): String = if (value is Double) when (value) {
+    -0.0 -> "zero"
+    Double.NaN -> "nan"
+    else -> "other"
+} else "not-double"
+
+fun whenFloat(value: Any?): String = if (value is Float) when (value) {
+    -0.0f -> "zero"
+    Float.NaN -> "nan"
+    else -> "other"
+} else "not-float"
+
+fun declaredDoubleEquals(a: Double?, b: Double?): Boolean = a!! == b!!
+fun boxedEquals(a: Any?, b: Any?): Boolean = a == b
+
+private fun caseAnySmartcastIEEEComparisons() {
+    println(eq5(-0.0, 0.0))
+    println(lt5(-0.0, 0.0))
+    doubleComparisons(-0.0, 0.0)
+    doubleComparisons(Double.NaN, Double.NaN)
+    doubleComparisons(Double.NaN, 0.0)
+    doubleComparisons(null, 0.0)
+    floatComparisons(-0.0f, 0.0f)
+    floatComparisons(Float.NaN, Float.NaN)
+    floatComparisons(Float.NaN, 0.0f)
+    floatComparisons(null, 0.0f)
+    println(whenDouble(-0.0))
+    println(whenDouble(0.0))
+    println(whenDouble(Double.NaN))
+    println(whenDouble(null))
+    println(whenFloat(-0.0f))
+    println(whenFloat(0.0f))
+    println(whenFloat(Float.NaN))
+    println(whenFloat(null))
+    println(declaredDoubleEquals(-0.0, 0.0))
+    println(declaredDoubleEquals(Double.NaN, Double.NaN))
+    println(boxedEquals(-0.0, 0.0))
+    println(boxedEquals(Double.NaN, Double.NaN))
+}
+
 fun main() {
+    println("[any_smartcast_ieee_comparisons]")
+    caseAnySmartcastIEEEComparisons()
     println("[generic_string_empty_blank_extensions]")
     caseGenericStringEmptyBlankExtensions()
     println("[edge_compiles_math_edge_cases]")
@@ -2992,6 +3366,10 @@ fun main() {
     println("[integer_overflow_format] ${caseIntegerOverflowAndFormatting()}")
     println("[unsigned_scalar_narrowing_conversions]")
     case_unsigned_scalar_narrowing_conversions()
+    println("[generic_unsigned_upper_bound]")
+    caseGenericUnsignedUpperBound()
+    println("[generic_unsigned_upper_bound_positive]")
+    caseGenericUnsignedUpperBoundPositive()
     println("[signed_unsigned_scalar_reinterpretation]")
     case_signed_unsigned_scalar_reinterpretation()
     println("[uint_companion_and_type_boundary_values]")
@@ -3029,8 +3407,12 @@ fun main() {
     case_string_compareto()
     println("[string_contains]")
     case_string_contains()
+    println("[kuu3702_chararray_concat_safe_call]")
+    caseKuu3702CharArrayConcatSafeCall()
     println("[string_conversions]")
     case_string_conversions()
+    println("[kuu3902_boxed_value_class_tostring]")
+    case_kuu3902_boxed_value_class_tostring()
     println("[string_decode_to_string_jvm]")
     case_string_decode_to_string_jvm()
     println("[string_equality_content]")
@@ -3039,12 +3421,16 @@ fun main() {
     case_string_find()
     println("[string_fold]")
     case_string_fold()
+    println("[hex_format_builder_bare_assignment]")
+    caseKuu1767BareHexFormatAssignment()
     println("[string_format_boolean]")
     case_string_format_boolean()
     println("[string_format_companion]")
     case_string_format_companion()
     println("[string_format_decimal_rounding]")
     case_string_format_decimal_rounding()
+    println("[hex_format_builder_validation]")
+    caseKuu1767HexValidation()
     println("[string_format_integer_width]")
     case_string_format_integer_width()
     println("[string_format_java_compat]")
@@ -3200,4 +3586,70 @@ fun main() {
     case_safe_cast_returns_null_for_mismatched_numeric_type()
     println("[cast_throws_class_cast_exception_for_mismatched_numeric_type]")
     case_cast_throws_class_cast_exception_for_mismatched_numeric_type()
+    println("[string_builder_append_code_point]")
+    caseStringBuilderAppendCodePoint()
+}
+
+// KUU-2040: preserve the independently typed reproducer and UTF-16 boundaries.
+fun append(builder: StringBuilder, cp: Int): StringBuilder = builder.appendCodePoint(cp)
+
+fun firstCodeUnit(text: String): Int = text[0].code
+fun clear(builder: StringBuilder) { builder.delete(0, builder.length) }
+fun resetLength(builder: StringBuilder) { builder.setLength(0) }
+
+private fun codes(text: CharSequence): String {
+    val result = StringBuilder()
+    var index = 0
+    while (index < text.length) {
+        if (index > 0) result.append(',')
+        result.append(text[index].code)
+        index++
+    }
+    return result.toString()
+}
+
+private fun caseStringBuilderAppendCodePoint() {
+    val points = intArrayOf(0, 1, 65, 0xE9, 0xD7FF, 0xD800, 0xDBFF, 0xDC00,
+                           0xDFFF, 0xE000, 0xFFFF, 0x10000, 0x1F600, 0x10FFFF)
+    for (cp in points) {
+        val builder = StringBuilder("p")
+        val returned = append(builder, cp)
+        println("$cp:${builder.length}:${returned === builder}:${codes(builder)}:${codes(builder.toString())}")
+    }
+
+    // Invalid input must throw the JVM exception type before mutating the buffer.
+    for (cp in intArrayOf(-1, 0x110000, Int.MIN_VALUE, Int.MAX_VALUE)) {
+        val builder = StringBuilder("unchanged")
+        val capacity = builder.capacity()
+        try {
+            append(builder, cp)
+            println("missing-exception:$cp")
+        } catch (e: IllegalArgumentException) {
+            println("invalid:$cp:$builder:${builder.length}:${builder.capacity() == capacity}")
+        }
+    }
+
+    val decimal = StringBuilder().append(65).appendCodePoint(65)
+    println("decimal:$decimal")
+    val chained = StringBuilder().appendCodePoint(65).appendCodePoint(0x1F600)
+    println("chained:$chained:${chained.length}")
+    println("implicit:" + buildString { appendCodePoint(0x1F600) })
+
+    // Match xenocom's two call shapes: sb.appendCodePoint(codePoint) and
+    // word.appendCodePoint(outputCodePoint), including the NBSP substitution.
+    // https://github.com/xenomachina/xenocom/blob/745f41619f2e230b2705fa50835bb85ea6532963/src/main/kotlin/TextTerm.kt#L43
+    // The second call is at line 123 of the same revision.
+    val sb = StringBuilder()
+    val word = StringBuilder()
+    for (codePoint in intArrayOf(65, 0x1F600, 0xA0)) {
+        sb.appendCodePoint(codePoint)
+        val outputCodePoint = if (codePoint == 0xA0) ' '.code else codePoint
+        word.appendCodePoint(outputCodePoint)
+    }
+    println("xenocom:${codes(sb)}:${codes(word)}")
+
+    println("control:${firstCodeUnit("A")}")
+    clear(sb)
+    resetLength(word)
+    println("cleared:${sb.length}:${word.length}")
 }

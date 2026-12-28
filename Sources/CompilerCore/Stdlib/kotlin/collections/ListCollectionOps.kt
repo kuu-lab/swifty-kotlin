@@ -41,7 +41,7 @@ public operator fun <T> Iterable<T>.plus(elements: Sequence<T>): List<T> {
 }
 
 public operator fun <T> Iterable<T>.minus(element: T): List<T> {
-    val result = mutableListOf<T>()
+    val result = ArrayList<T>(collectionSizeOrDefault(10))
     var removed = false
     for (item in this) {
         if (!removed && __valuesEqual(item, element)) {
@@ -54,19 +54,27 @@ public operator fun <T> Iterable<T>.minus(element: T): List<T> {
 }
 
 public operator fun <T> Iterable<T>.minus(elements: Iterable<T>): List<T> {
+    val membership = if (elements is Collection<*>) elements as Collection<T> else elements.toList()
+    if (membership.isEmpty()) return this.toList()
     val result = mutableListOf<T>()
     for (item in this) {
-        if (!listIterableContains(elements, item)) result.add(item)
+        if (!membership.contains(item)) result.add(item)
     }
     return result
 }
 
 public operator fun <T> Iterable<T>.minus(elements: Array<out T>): List<T> {
     if (elements.isEmpty()) return this.toList()
-    val other = elements.toList()
     val result = mutableListOf<T>()
     for (item in this) {
-        if (!listIterableContains(other, item)) result.add(item)
+        // Array membership reads the live array and compares the lookup value first.
+        var index = 0
+        var found = false
+        while (index < elements.size && !found) {
+            found = item == elements[index]
+            index++
+        }
+        if (!found) result.add(item)
     }
     return result
 }
@@ -82,9 +90,10 @@ public operator fun <T> Iterable<T>.minus(elements: Sequence<T>): List<T> {
 }
 
 public infix fun <T> Iterable<T>.intersect(other: Iterable<T>): Set<T> {
+    val membership = if (other is Collection<*>) other as Collection<T> else other.toList()
     val result = mutableSetOf<T>()
     for (element in this) {
-        if (listIterableContains(other, element)) result.add(element)
+        if (membership.contains(element)) result.add(element)
     }
     return result
 }
@@ -97,9 +106,10 @@ public infix fun <T> Iterable<T>.union(other: Iterable<T>): Set<T> {
 }
 
 public infix fun <T> Iterable<T>.subtract(other: Iterable<T>): Set<T> {
+    val membership = if (other is Collection<*>) other as Collection<T> else other.toList()
     val result = mutableSetOf<T>()
     for (element in this) {
-        if (!listIterableContains(other, element)) result.add(element)
+        if (!membership.contains(element)) result.add(element)
     }
     return result
 }
@@ -240,27 +250,36 @@ public inline fun <T> Iterable<T>.sumBy(selector: (T) -> Int): Int {
 }
 
 @Deprecated("Use sumOf instead.", ReplaceWith("sumOf(selector)"))
-public fun <T> Iterable<T>.sumByDouble(selector: (T) -> Double): Double {
+public inline fun <T> Iterable<T>.sumByDouble(selector: (T) -> Double): Double {
     var sum = 0.0
     for (element in this) sum += selector(element)
     return sum
 }
 
 public fun List<Int>.average(): Double {
-    if (size == 0) return Double.NaN
     var total = 0.0
-    for (element in this) total += element.toDouble()
-    return total / size.toDouble()
+    var count = 0
+    for (element in this) {
+        total += element.toDouble()
+        count += 1
+        checkCountOverflow(count)
+    }
+    return if (count == 0) Double.NaN else total / count.toDouble()
 }
 
 public fun List<Double>.average(): Double {
-    if (size == 0) return Double.NaN
     var total = 0.0
-    for (element in this) total += element
-    return total / size.toDouble()
+    var count = 0
+    for (element in this) {
+        total += element
+        count += 1
+        checkCountOverflow(count)
+    }
+    return if (count == 0) Double.NaN else total / count.toDouble()
 }
 
 public fun <T> Iterable<T>.reversed(): List<T> {
+    if (this is Collection<*> && size <= 1) return toList()
     val result = mutableListOf<T>()
     for (element in this) result.add(element)
     result.reverse()

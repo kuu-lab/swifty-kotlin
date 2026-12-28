@@ -223,6 +223,22 @@ extension BuildASTPhase {
             default: return nil
             }
             guard minPrecedence <= 85 else { return nil }
+            return parseIsCheck(lhs: lhs, token: token, negated: negated)
+        }
+
+        private func tryParseInCheck(lhs: ExprID, minPrecedence: Int) -> ExprID? {
+            guard let token = current() else { return nil }
+            let negated: Bool
+            switch (token.kind, peek(1)?.kind) {
+            case (.keyword(.in), _): negated = false
+            case (.symbol(.bang), .some(.keyword(.in))): negated = true
+            default: return nil
+            }
+            guard minPrecedence <= 85 else { return nil }
+            return parseInCheck(lhs: lhs, token: token, negated: negated, rhsPrecedence: 86)
+        }
+
+        func parseIsCheck(lhs: ExprID, token: Token, negated: Bool) -> ExprID? {
             _ = consume()
             if negated { _ = consume() }
             guard let typeRef = parseTypeReference(token.range, allowFunctionType: true) else {
@@ -237,18 +253,10 @@ extension BuildASTPhase {
             return astArena.appendExpr(.isCheck(expr: lhs, type: typeRef, negated: negated, range: range))
         }
 
-        private func tryParseInCheck(lhs: ExprID, minPrecedence: Int) -> ExprID? {
-            guard let token = current() else { return nil }
-            let negated: Bool
-            switch (token.kind, peek(1)?.kind) {
-            case (.keyword(.in), _): negated = false
-            case (.symbol(.bang), .some(.keyword(.in))): negated = true
-            default: return nil
-            }
-            guard minPrecedence <= 85 else { return nil }
+        func parseInCheck(lhs: ExprID, token: Token, negated: Bool, rhsPrecedence: Int) -> ExprID? {
             _ = consume()
             if negated { _ = consume() }
-            guard let rhs = parseExpression(minPrecedence: 86) else {
+            guard let rhs = parseExpression(minPrecedence: rhsPrecedence) else {
                 diagnostics?.error(
                     "KSWIFTK-PARSE-0001",
                     "Expected expression after 'in'.",

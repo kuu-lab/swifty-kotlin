@@ -333,6 +333,27 @@ struct IndexedMetadataFileTests {
         }
     }
 
+    @Test
+    func exactRangesKeepWideCanonicalOverloadsInOriginalOrder() throws {
+        let names = ["a"] + (0 ..< 96).map { $0.isMultiple(of: 2) ? "é" : "e\u{301}" } + ["z"]
+        let records = names.enumerated().map { index, name in
+            MetadataRecord(kind: .function, mangledName: "call_\(index)", fqName: "demo." + name,
+                           receiverOwnerFQName: "owner." + name)
+        }
+        let expected = Array(1 ... 96)
+        let encoder = MetadataEncoder()
+        for data in [Data(encoder.serializeIndexed(records).utf8), encoder.serializeCompactIndexed(records)] {
+            let file = try #require(IndexedMetadataFile(data: data))
+            for name in ["é", "e\u{301}"] {
+                #expect(file.fQNameRange(matching: "demo." + name).map { file.entryIndex(sortedByFQNameAt: $0) } == expected)
+                #expect(file.shortNameRange(matching: name).map { file.entryIndex(sortedByShortNameAt: $0) } == expected)
+                #expect(file.receiverOwnerRange(matching: "owner." + name).map { file.entryIndex(sortedByReceiverOwnerAt: $0) } == (file.metadataVersion == 3 ? expected : []))
+            }
+            #expect(file.fQNameRange(matching: "demo.zz").isEmpty)
+            #expect(file.shortNameRange(matching: "z").map { file.entryIndex(sortedByShortNameAt: $0) } == [97])
+        }
+    }
+
     @Test(arguments: [
         SymbolKind.package, .class, .interface, .object, .enumClass, .annotationClass,
         .typeAlias, .function, .constructor, .property, .field, .backingField,
@@ -371,10 +392,18 @@ struct IndexedMetadataFileTests {
         "property _ fq=demo.p visibility=internal recv=Ldemo.C; getterLink=get mutable=true link=external",
         "function _ fq=old fq=demo.call arity=bad arity=7 visibility=unknown visibility=private schema=bad schema=v1 inline=1 inline=0",
         "function _ fq=demo.call arity=9223372036854775808 receiverFq= link= defaultLink= unknown=future",
+        "function _ fq=demo.overflow arity=3 unsafeVarianceParams=0:3;\(Int.max):7;\(Int.min):9;bad:8;2:4;0:5",
         "class _ fq=demo.C fields=3 sig=I annotations=demo.Mark(a) valueUnderlying=I sealedSubs=demo.D",
         "class fq=demo.C",
         " \tclass _ fq=demo.C\t ",
         " \t\u{3000}class _ fq=demo.C\u{3000}\t ",
+        "function _first fq=demo.first arity=1\nfunction _second fq=demo.second arity=2",
+        "function _first fq=demo.first arity=1\r\nfunction _second fq=demo.second arity=2",
+        "function _first fq=demo.first arity=1\u{0085}function _second fq=demo.second arity=2",
+        "function _first fq=demo.first arity=1\u{2028}function _second fq=demo.second arity=2",
+        "function _first fq=demo.first arity=1\u{2029}function _second fq=demo.second arity=2",
+        "function _first fq=demo.first arity=1\r\n\t ",
+        "function _first fq=demo.caf\u{00E9} arity=1", // UTF-8 A9 is not a newline here
         "class _ fq=demo.C schema=v2",
         "unknown _ fq=demo.C",
         "class _ fq=",
@@ -385,12 +414,39 @@ struct IndexedMetadataFileTests {
             MetadataDecoder().decodeIndexRecordLine($0.bindMemory(to: UInt8.self))
         }
         #expect((actual == nil) == (expected == nil))
+        if line.contains("fq=demo.overflow") {
+            #expect(actual?.valueParameterUnsafeVarianceTypeParameterIndices == [[5], [], [4]])
+        }
         if let actual, let expected {
             #expect(MetadataEncoder().serialize([actual]) == MetadataEncoder().serialize([expected]))
             #expect(actual.arity == expected.arity)
             #expect(actual.mangledName == expected.mangledName)
             #expect(actual.visibility == expected.visibility)
         }
+    }
+
+    @Test(arguments: ["\n", "\r\n", "\u{2028}"])
+    func overlongIndexedBodyKeepsFirstOrdinaryRecord(newline: String) throws {
+        let first = "function _first fq=demo.first arity=1"
+        let second = "function _second fq=demo.second arity=2"
+        let body = first + newline + second + "\n"
+        let header = "kklib-metadata-v2\nrecords=1\nindex\n0\t\(body.utf8.count)\t\(first)\nbody\n"
+        let file = try #require(IndexedMetadataFile(data: Data((header + body).utf8)))
+        let record = try #require(file.record(for: file.entries[0]))
+        #expect(record.fqName == "demo.first")
+        #expect(record.mangledName == "_first")
+        #expect(record.arity == 1)
+
+        var invalid = Data((header + body).utf8)
+        invalid[invalid.count - 1] = 0xFF
+        let invalidFile = try #require(IndexedMetadataFile(data: invalid))
+        #expect(invalidFile.record(for: invalidFile.entries[0]) == nil)
+
+        let rejected = first + newline + second + " schema=v2"
+        let rejectedRecord = Data(rejected.utf8).withUnsafeBytes {
+            MetadataDecoder().decodeIndexRecordLine($0.bindMemory(to: UInt8.self))
+        }
+        #expect(rejectedRecord == nil)
     }
 
     @Test func readsCRLFAndUnicodeWithByteOffsetsAndSlicedData() throws {

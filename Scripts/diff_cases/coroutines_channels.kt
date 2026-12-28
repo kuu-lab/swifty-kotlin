@@ -1,3 +1,5 @@
+import kotlin.coroutines.ExperimentalStdlibCoroutineSupportApi
+import kotlin.coroutines.debug.StackTraceRecoverable
 import kotlin.time.DurationUnit
 import kotlin.time.toDuration
 import kotlinx.coroutines.*
@@ -21,6 +23,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.channels.ChannelResult
 import kotlinx.coroutines.channels.ticker
 import kotlinx.coroutines.ObsoleteCoroutinesApi
 import kotlinx.coroutines.sync.Mutex
@@ -48,6 +51,33 @@ import kotlin.coroutines.intrinsics.suspendCoroutineUninterceptedOrReturn
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.asExecutor
+import kotlinx.coroutines.selects.*
+
+private fun caseSelectReadyClausesPreserveRegistrationOrder() = runBlocking {
+    val first = Channel<Int>(2)
+    val second = Channel<Int>(2)
+    first.send(10)
+    second.send(20)
+    println(select<String> {
+        first.onReceive { "first:$it" }
+        second.onReceive { "second:$it" }
+    })
+    println(second.receive())
+    println(select<String> {
+        first.onReceive { "unexpected:$it" }
+        onTimeout(0L) { "timeout" }
+    })
+    println(select<String> {
+        first.onSend(30) { "sent" }
+        onTimeout(0L) { "unexpected" }
+    })
+    println(first.receive())
+    first.close()
+    println(select<String> {
+        first.onReceiveCatching { if (it.isClosed) "closed" else "unexpected" }
+    })
+    println("done")
+}
 
 private fun caseNonpositiveDurationTimeout() = runBlocking {
     println("[nonpositive_duration_timeout]")
@@ -125,6 +155,31 @@ private fun caseInterfaceDefaultMethodAssignsThroughCapturedReceiverFromSuspendL
     println(object : GenericHolder<String> { override var result = "Fail" }.test("OK"))
 }
 
+fun caseKuu1343ChannelSendChannelSubtype() {
+    val channel = Channel<Int>()
+    val sink: SendChannel<Int> = channel
+    println(sink.isClosedForSend)
+    channel.close()
+    println(sink.isClosedForSend)
+
+    runBlocking {
+        val buffered = Channel<Int>(2)
+        val sender: SendChannel<Int> = buffered
+        sender.send(7)
+        println(sender.trySend(9).isSuccess)
+        println(buffered.receive())
+        println(buffered.receive())
+        println(sender.close())
+        println(sender.trySend(11).isClosed)
+
+        val broad = Channel<Any>(1)
+        val narrow: SendChannel<String> = broad
+        println(narrow.trySend("value").isSuccess)
+        println(broad.receive())
+        println(narrow.close(null))
+    }
+}
+
 private fun caseDeepRecursiveTrampolineKeepsStoredCapturedEntry() {
     val step = 3
     val body: suspend DeepRecursiveScope<Int, Int>.(Int) -> Int = { n ->
@@ -199,6 +254,25 @@ private suspend fun caseMutexContention(): String = coroutineScope {
     }
     workers.forEach { it.join() }
     value.toString()
+}
+
+// NOTE: Requires kotlinx-coroutines on classpath.
+// KUU-971: terminal channel exceptions accept nullable messages.
+fun caseKuu971ChannelExceptionsNullableMessage() {
+    val send: IllegalStateException = ClosedSendChannelException("send closed")
+    val receive: NoSuchElementException = ClosedReceiveChannelException("receive closed")
+    println(send.message)
+    println(receive.message)
+    println(send.cause == null)
+    println(receive.cause == null)
+
+    val message: String? = null
+    val nullSend: IllegalStateException = ClosedSendChannelException(message)
+    val nullReceive: NoSuchElementException = ClosedReceiveChannelException(null)
+    println(nullSend.message == null)
+    println(nullReceive.message == null)
+    println(nullSend.cause == null)
+    println(nullReceive.cause == null)
 }
 
 private fun caseSemaphoreConstructorPermitValidation() {
@@ -330,6 +404,39 @@ fun checkIdentity(context: CoroutineContext) {
     println(empty.plus(context) === context)
 }
 
+// KUU-1980: runtime-backed key singletons retain their type after Any erasure.
+
+@OptIn(ExperimentalStdlibApi::class)
+private fun caseInterceptorKeyTypeChecks() {
+    val elementKey: Any = Dispatchers.Default.key
+    println(elementKey is CoroutineContext.Key<*>)
+    println(elementKey is ContinuationInterceptor.Key)
+    val interceptorKey = ContinuationInterceptor.Key
+    val dispatcherKey = CoroutineDispatcher.Key
+    println(interceptorKey is CoroutineContext.Key<*>)
+    println(dispatcherKey is CoroutineContext.Key<*>)
+
+    val erasedInterceptor: Any = interceptorKey
+    val erasedDispatcher: Any = dispatcherKey
+    println(erasedInterceptor is CoroutineContext.Key<*>)
+    println(erasedDispatcher is CoroutineContext.Key<*>)
+    println(erasedInterceptor is ContinuationInterceptor.Key)
+    println(erasedDispatcher is CoroutineDispatcher.Key)
+    println(erasedInterceptor is CoroutineDispatcher.Key)
+    println(erasedDispatcher is ContinuationInterceptor.Key)
+    println(erasedInterceptor is CoroutineContext.Element)
+    println(erasedDispatcher is ContinuationInterceptor)
+    println((erasedInterceptor as? CoroutineContext.Key<*>) === interceptorKey)
+    println((erasedDispatcher as? CoroutineContext.Key<*>) === dispatcherKey)
+    println((erasedInterceptor as CoroutineContext.Key<*>) === interceptorKey)
+    println((erasedDispatcher as CoroutineContext.Key<*>) === dispatcherKey)
+    println(ContinuationInterceptor === interceptorKey)
+    println(CoroutineDispatcher === dispatcherKey)
+    println(erasedInterceptor === erasedDispatcher)
+    println((Dispatchers.Default.key as Any) is CoroutineContext.Key<*>)
+    println(Dispatchers.Default.key === interceptorKey)
+}
+
 private fun caseCoroutineContextEmptyIdentity() {
     println("[coroutine_context_empty_identity]")
     println(EmptyCoroutineContext.get(MyKey))
@@ -391,6 +498,79 @@ private fun caseProduceConsumeEachAndCasts() = runBlocking {
     println("done")
 }
 
+private fun caseCoroutineProduceNestedLambda() = runBlocking {
+    val source = flowOf(4, 5, 6)
+    val v = "outer"
+    val ch = produce {
+        source.collect { v -> send(v) }
+    }
+    println(ch.receive())
+    println(ch.receive())
+    println(ch.receive())
+    println(v)
+
+    val offset = 10
+    val implicit = produce {
+        source.collect { send(it + offset) }
+    }
+    println(implicit.receive())
+    println(implicit.receive())
+    println(implicit.receive())
+    println("done")
+}
+
+fun <T> Flow<T>.myLaunchIn(scope: CoroutineScope): Job {
+    val source = this
+    return scope.launch { source.collect { println(it) } }
+}
+
+fun String.probeScope() = runBlocking {
+    val scope: CoroutineScope = this
+    println(this@probeScope)
+    listOf(9).forEach {
+        flowOf(it).myLaunchIn(this@runBlocking).join()
+    }
+    flowOf(10).myLaunchIn(scope).join()
+}
+
+private fun caseCoroutineRunBlockingThis() {
+    runBlocking {
+        flowOf(7, 8).myLaunchIn(this).join()
+        delay(1)
+        flowOf(11).myLaunchIn(this).join()
+        println("done")
+    }
+    "outer".probeScope()
+}
+
+// KUU-4072: `Channel<E>` is an interface upstream
+// (`interface Channel<E> : SendChannel<E>, ReceiveChannel<E>`), so
+// Turbine-style wrappers can delegate to it and override its members.
+
+private class TurbineChannel<T>(private val channel: Channel<T>) : Channel<T> by channel {
+    override fun tryReceive(): ChannelResult<T> =
+        channel.tryReceive()
+
+    override suspend fun receiveCatching(): ChannelResult<T> =
+        channel.receiveCatching()
+}
+
+private fun caseCoroutineChannelInterfaceDelegation() {
+    runBlocking {
+        val ch = Channel<Int>(Channel.UNLIMITED)
+        ch.trySend(41)
+        val wrapped = TurbineChannel(ch)
+        println(wrapped.tryReceive().getOrNull())
+        ch.trySend(1)
+        println(wrapped.receiveCatching().getOrNull())
+        println(ch.isClosedForSend)
+        println(ch.isEmpty)
+        ch.close()
+        println(ch.isClosedForReceive)
+        println(wrapped.isClosedForSend)
+    }
+}
+
 private fun caseProduceRetainsCapturedFlow() = runBlocking {
     val source = flowOf(4)
     val channel = produce<Int> { source.collect { send(it) } }
@@ -426,6 +606,37 @@ private fun caseCallbackFlowProducerIsActive() = runBlocking {
         awaitClose { }
     }.collect { }
     println("done")
+}
+
+// KUU-1133: the Channel and SendChannel extensions must coexist without
+// shadowing ProducerScope's explicit or implicit receiver in bundled stdlib.
+fun caseKuu1133ProducerScopeClosedForSend() = runBlocking {
+    val channel = Channel<Int>()
+    println("channel open: ${channel.isClosedForSend}")
+    channel.close()
+    println("channel closed: ${channel.isClosedForSend}")
+
+    callbackFlow<Int> {
+        val sink: SendChannel<Int> = this
+        println("callbackFlow open: ${this.isClosedForSend},${isClosedForSend},${sink.isClosedForSend}")
+        this.close()
+        println("callbackFlow closed: ${this.isClosedForSend},${isClosedForSend},${sink.isClosedForSend}")
+    }.collect { }
+
+    channelFlow<Int> {
+        val sink: SendChannel<Int> = this
+        println("channelFlow open: ${this.isClosedForSend},${isClosedForSend},${sink.isClosedForSend}")
+        this.close()
+        println("channelFlow closed: ${this.isClosedForSend},${isClosedForSend},${sink.isClosedForSend}")
+    }.collect { }
+
+    val produced = produce<Int> {
+        val sink: SendChannel<Int> = this
+        println("produce open: ${this.isClosedForSend},${isClosedForSend},${sink.isClosedForSend}")
+        this.close()
+        println("produce closed: ${this.isClosedForSend},${isClosedForSend},${sink.isClosedForSend}")
+    }
+    for (value in produced) { }
 }
 
 private fun caseChannelFlowAndProduceProducerIsActive() = runBlocking {
@@ -513,6 +724,62 @@ private fun caseCoroutineThisSurvivesSuspension() = runBlocking {
 private fun <T> Flow<T>.receiverScopedLaunchIn(scope: CoroutineScope): Job {
     val source = this
     return scope.launch { source.collect { println(it) } }
+}
+
+suspend fun throughCoroutine(block: suspend CoroutineScope.() -> Int): Any =
+    coroutineScope(block = block)
+
+suspend fun throughSupervisor(block: suspend CoroutineScope.() -> Int): Any =
+    supervisorScope(block)
+
+private fun caseScopeBuilderReceiverFunctionValues() = runBlocking {
+    val block: suspend CoroutineScope.() -> Int = { 23 }
+    println(coroutineScope(block = block))
+    println(supervisorScope(block = block))
+    val nullable: suspend CoroutineScope.() -> Int? = { null }
+    println(coroutineScope(block = nullable))
+    println(supervisorScope(block = nullable))
+
+    val label = "captured"
+    val increment = 4
+    val offset = 19
+    var state = 3
+    val captured: suspend CoroutineScope.() -> Int = {
+        delay(1)
+        println(label)
+        this.ensureActive()
+        println(this.coroutineContext.job === currentCoroutineContext().job)
+        state += increment
+        state + offset
+    }
+    println(throughCoroutine(captured))
+    println(throughSupervisor(captured))
+    println(state)
+
+    println(coroutineScope {
+        val scope: CoroutineScope = this
+        scope.async { delay(1); 7 }.await()
+    })
+    println(supervisorScope {
+        val scope: CoroutineScope = this
+        scope.async { delay(1); 11 }.await()
+    })
+
+    val throwing: suspend CoroutineScope.() -> Int = {
+        delay(1)
+        throw IllegalArgumentException(label)
+    }
+    try {
+        throughCoroutine(throwing)
+    } catch (e: IllegalArgumentException) {
+        println(e.message)
+    }
+    try {
+        throughSupervisor(throwing)
+    } catch (e: IllegalArgumentException) {
+        println(e.message)
+    }
+    Unit
 }
 
 private fun caseCoroutineScopeMemberLaunchCollects() = runBlocking {
@@ -730,7 +997,32 @@ private fun caseInterceptedSourceBodyIdentity() {
     pending.intercepted().resume(Unit)
 }
 
+@OptIn(ExperimentalStdlibCoroutineSupportApi::class)
+private class CodedException(val code: Int) : Exception(), StackTraceRecoverable<CodedException> {
+    override fun copyForStackTraceRecovery(): CodedException = CodedException(code)
+}
+
+@OptIn(ExperimentalStdlibCoroutineSupportApi::class)
+private class UncopyableException : Exception(), StackTraceRecoverable<UncopyableException> {
+    override fun copyForStackTraceRecovery(): UncopyableException? = null
+}
+
+@OptIn(ExperimentalStdlibCoroutineSupportApi::class)
+private fun <T> copy(exception: StackTraceRecoverable<T>): T?
+    where T : Throwable, T : StackTraceRecoverable<T> =
+    exception.copyForStackTraceRecovery()
+
+@OptIn(ExperimentalStdlibCoroutineSupportApi::class)
+private fun caseCoroutineStackTraceRecoverable() {
+    val copied: CodedException? = copy(CodedException(42))
+    val declined: UncopyableException? = copy(UncopyableException())
+    println(copied?.code)
+    println(declined)
+}
+
 fun main() {
+    println("[coroutine_stack_trace_recoverable]")
+    caseCoroutineStackTraceRecoverable()
     println("[intercepted_source_body_identity]")
     caseInterceptedSourceBodyIdentity()
     println("[generated_coroutine_interception]")
@@ -740,6 +1032,8 @@ fun main() {
 
     println("[artifact_final_suspend_lambda_setter]")
     caseArtifactFinalSuspendLambdaSetter()
+    println("[select_ready_clauses_preserve_registration_order]")
+    caseSelectReadyClausesPreserveRegistrationOrder()
 
     println("[nested_dispatcher_results]")
     caseNestedDispatcherResults()
@@ -748,37 +1042,57 @@ fun main() {
     caseLaunchThisIsCoroutineScope()
     caseCoroutineThisSurvivesSuspension()
     caseCoroutineScopeMemberLaunchCollects()
+    println("[coroutine_scope_receiver_function_values]")
+    caseScopeBuilderReceiverFunctionValues()
     caseCallbackFlowProducerIsActive()
+    println("[kuu1133_producer_scope_closed_for_send]")
+    caseKuu1133ProducerScopeClosedForSend()
     caseChannelFlowAndProduceProducerIsActive()
     caseCallbackFlowAwaitCloseLaunch()
     caseProduceConsumeEachAndCasts()
     caseProduceLaunchInsideBlock()
     println("[produce_retains_captured_flow]")
     caseProduceRetainsCapturedFlow()
+    println("[coroutine_produce_nested_lambda]")
+    caseCoroutineProduceNestedLambda()
+    println("[coroutine_run_blocking_this]")
+    caseCoroutineRunBlockingThis()
+    println("[coroutine_channel_interface_delegation]")
+    caseCoroutineChannelInterfaceDelegation()
     println("[lowering_suspend_producer_actor]")
     caseLoweringSuspendProducerActor()
     caseProducerFlowFromSuspendStateMachine()
     caseStoredSuspendReceiverTimeout()
     println("[interface_default_method_assigns_through_captured_receiver_from_suspend_lambda]")
     caseInterfaceDefaultMethodAssignsThroughCapturedReceiverFromSuspendLambda()
+    println("[kuu1343_channel_send_channel_subtype]")
+    caseKuu1343ChannelSendChannelSubtype()
     println("[deep_recursive_trampoline_keeps_stored_captured_entry]")
     caseDeepRecursiveTrampolineKeepsStoredCapturedEntry()
     println("[stored_receiver_value_retains_captures_through_suspend_parameter]")
     caseStoredReceiverValueRetainsCapturesThroughSuspendParameter()
     caseNonpositiveDurationTimeout()
     caseCoroutineContextEmptyIdentity()
+    println("[coroutine_interceptor_key_type_checks]")
+    caseInterceptorKeyTypeChecks()
     runChannelCases()
     println("[migrated_mutex_unlock_on_unlocked_mutex_is_catchable_illegal_state_exception]")
     caseMigratedMutexUnlockOnUnlockedMutexIsCatchableIllegalStateException()
     println("[migrated_semaphore_release_beyond_permits_is_catchable_illegal_state_exception]")
     caseMigratedSemaphoreReleaseBeyondPermitsIsCatchableIllegalStateException()
+    println("[kuu971_channel_exceptions_nullable_message]")
+    caseKuu971ChannelExceptionsNullableMessage()
     println("[semaphore_constructor_permit_validation]")
     caseSemaphoreConstructorPermitValidation()
     println("[llvm_boxed_channel_close_callback]")
     caseLLVMBoxedChannelCloseCallback()
+    println("[kuu3641_channel_receive_element_type]")
+    caseKuu3641ChannelReceiveElementType()
     println("[llvm_channel_receive_pointer]")
     caseLLVMChannelReceivePointer()
     caseSelectedSafeContextCancellation()
+    println("[kuu1353_failed_deferred_job_state]")
+    case_kuu1353_failed_deferred_job_state()
 }
 
 
@@ -792,6 +1106,55 @@ private fun caseLLVMBoxedChannelCloseCallback() {
     channel.invokeOnClose(callback)
     println(channel.close())
     println(calls)
+}
+
+// KUU-3641: explicit Channel.receive() retains the element type, projections,
+// nullable elements, safe-call nullability, and the existing runtime behavior.
+suspend fun get(ch: Channel<Int>): Int = ch.receive()
+suspend fun nullable(ch: Channel<String?>): String? = ch.receive()
+suspend fun outProjected(ch: Channel<out String?>): String? = ch.receive()
+suspend fun inProjected(ch: Channel<in String>): Any? = ch.receive()
+suspend fun starProjected(ch: Channel<*>): Any? = ch.receive()
+suspend fun safeNullable(ch: Channel<String?>?): String? = ch?.receive()
+suspend fun safeNonNull(ch: Channel<Int>?): Int? = ch?.receive()
+
+fun caseKuu3641ChannelReceiveElementType() = runBlocking {
+    val intChannel = Channel<Int>(1)
+    intChannel.send(42)
+    println(get(intChannel))
+
+    val nullableChannel = Channel<String?>(1)
+    nullableChannel.send(null)
+    println(nullable(nullableChannel) == null)
+
+    val outChannel = Channel<String?>(1)
+    outChannel.send("out")
+    println(outProjected(outChannel))
+
+    val inChannel = Channel<Any?>(1)
+    inChannel.send(9)
+    println(inProjected(inChannel))
+
+    val starChannel = Channel<Int>(1)
+    starChannel.send(11)
+    println(starProjected(starChannel))
+
+    println(safeNullable(null))
+    println(safeNonNull(null))
+
+    val rendezvousChannel = Channel<Int>(0)
+    val sender = launch { rendezvousChannel.send(13) }
+    println(get(rendezvousChannel))
+    sender.join()
+
+    val closedChannel = Channel<Int>(1)
+    closedChannel.close()
+    try {
+        closedChannel.receive()
+        println("missing")
+    } catch (_: ClosedReceiveChannelException) {
+        println("closed")
+    }
 }
 
 private fun caseLLVMChannelReceivePointer() = runBlocking {
@@ -821,4 +1184,56 @@ private fun caseSelectedSafeContextCancellation() {
     }
     probe(EmptyCoroutineContext)
     probe(null)
+}
+
+// KUU-1353: a failed async/Deferred must reach terminal job state —
+// isCompleted=true, isCancelled=true, getCompleted() rethrows the failure
+// exception, getCompletionExceptionOrNull() returns it. The state machine
+// used to leave the deferred "not completed" after await() surfaced the
+// exception, so every Job state accessor lied and getCompleted() /
+// getCompletionExceptionOrNull() threw "This job has not completed yet".
+@OptIn(ExperimentalCoroutinesApi::class)
+private fun case_kuu1353_failed_deferred_job_state() {
+    try {
+        runBlocking {
+            // Successful deferred: terminal-completed, not cancelled.
+            val ok = async { 7 }
+            println("ok.await=" + ok.await())
+            println("ok.isCompleted=" + ok.isCompleted)
+            println("ok.isActive=" + ok.isActive)
+            println("ok.isCancelled=" + ok.isCancelled)
+            println("ok.getCompleted=" + ok.getCompleted())
+            println("ok.ex=" + ok.getCompletionExceptionOrNull())
+
+            // Explicitly cancelled deferred: terminal-cancelled; join() is a
+            // no-op because the *caller* is still healthy. CancellationException
+            // messages differ from kotlinx ("DeferredCoroutine was cancelled"),
+            // so only the exception type is asserted.
+            val c = async { 1 }
+            c.cancel()
+            try { c.await() } catch (e: Throwable) { println("c.await threw isCE=" + (e is CancellationException)) }
+            println("c.isCompleted=" + c.isCompleted)
+            println("c.isActive=" + c.isActive)
+            println("c.isCancelled=" + c.isCancelled)
+            try { c.getCompleted(); println("c.gc-ok") } catch (e: Throwable) { println("c.gc threw isCE=" + (e is CancellationException)) }
+            println("c.ex isCE=" + (c.getCompletionExceptionOrNull() is CancellationException))
+            try { c.join(); println("c.join-ok") } catch (e: Throwable) { println("c.join threw") }
+
+            // Failed deferred: await surfaces the failure, and afterwards the
+            // job must still report terminal state. join() throws because the
+            // failure propagated upward and cancelled the caller — the kotlinx
+            // message ("BlockingCoroutine is cancelling") differs, so assert
+            // the type only. The scope rethrows the child failure at the end.
+            val f = async { throw IllegalStateException("x") }
+            try { f.await() } catch (e: Throwable) { println("f.await threw ise=" + (e is IllegalStateException) + " msg=" + e.message) }
+            println("f.isCompleted=" + f.isCompleted)
+            println("f.isActive=" + f.isActive)
+            println("f.isCancelled=" + f.isCancelled)
+            try { f.getCompleted(); println("f.gc-ok") } catch (e: Throwable) { println("f.gc threw ise=" + (e is IllegalStateException) + " msg=" + e.message) }
+            val fex = f.getCompletionExceptionOrNull()
+            println("f.ex ise=" + (fex is IllegalStateException) + " msg=" + fex?.message)
+            try { f.join(); println("f.join-ok") } catch (e: Throwable) { println("f.join threw isCE=" + (e is CancellationException)) }
+            println("done")
+        }
+    } catch (e: IllegalStateException) { println("scope rethrew " + e.message) }
 }

@@ -211,9 +211,7 @@ extension TypeSystem {
             guard case let .classType(classType) = kind(of: source) else {
                 return nil
             }
-            let arity = targetFunction.contextReceivers.count
-                + targetFunction.params.count
-                + (targetFunction.receiver == nil ? 0 : 1)
+            let arity = targetFunction.inputCount
             guard let inheritedFunction = inheritedFunctionInterfaceClassType(
                 of: classType,
                 arity: arity,
