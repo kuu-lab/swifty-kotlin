@@ -741,78 +741,27 @@ extension NativeEmitter.FunctionEmissionContext {
         if let result, let callValue {
             rawResultValues[result.rawValue] = callValue
         }
-        let storedCallValue: LLVMCAPIBindings.LLVMValueRef?
-        if isInternalCall,
-           let effectiveSymbol,
-           runtimeCallbackRawReturnSymbols.contains(effectiveSymbol),
-           let result,
-           isStringAggregateExpr(result),
-           let callValue
-        {
-            storedCallValue = stringAggregateBridge.bridgeRuntimeRawToStringAggregate(
-                callValue,
-                suffix: "\(instructionIndex)_runtime_callback_result"
-            ) ?? callValue
-        } else if isInternalCall,
-                  let effectiveSymbol,
-                  runtimeCallbackRawReturnSymbols.contains(effectiveSymbol)
-        {
-            storedCallValue = callValue
-        } else if isInternalCall,
-           let result,
-           let returnType = internalSignature?.returnType,
-           stringAggregateBridge.isStringAggregateType(returnType),
-           !isStringAggregateExpr(result),
-           let callValue
-        {
-            storedCallValue = stringAggregateBridge.bridgeStringAggregateToRuntimeRaw(
-                callValue,
-                suffix: "\(instructionIndex)_internal_result"
-            ) ?? callValue
-        } else if isInternalCall,
-                  let result,
-                  let returnType = internalSignature?.returnType,
-                  !stringAggregateBridge.isStringAggregateType(returnType),
-                  isStringAggregateExpr(result),
-                  let callValue
-        {
-            storedCallValue = stringAggregateBridge.bridgeRuntimeRawToStringAggregate(
-                callValue,
-                suffix: "\(instructionIndex)_internal_result"
-            ) ?? callValue
-        } else if sourceExternalCallSignature != nil,
-                  let result,
-                  let returnType = sourceExternalCallSignature?.returnType,
-                  stringAggregateBridge.isStringAggregateType(returnType),
-                  !isStringAggregateExpr(result),
-                  let callValue
-        {
-            storedCallValue = stringAggregateBridge.bridgeStringAggregateToRuntimeRaw(
-                callValue,
-                suffix: "\(instructionIndex)_source_external_result"
-            ) ?? callValue
-        } else if sourceExternalCallSignature != nil,
-                  let result,
-                  let returnType = sourceExternalCallSignature?.returnType,
-                  !stringAggregateBridge.isStringAggregateType(returnType),
-                  isStringAggregateExpr(result),
-                  let callValue
-        {
-            storedCallValue = stringAggregateBridge.bridgeRuntimeRawToStringAggregate(
-                callValue,
-                suffix: "\(instructionIndex)_source_external_result"
-            ) ?? callValue
-        } else if shouldBridgeExternalStringABI,
-           let result,
-           isStringAggregateExpr(result),
-           let callValue
-        {
-            storedCallValue = stringAggregateBridge.bridgeRuntimeRawToStringAggregate(
-                callValue,
-                suffix: "\(instructionIndex)_result"
-            ) ?? callValue
-        } else {
-            storedCallValue = callValue
+        var storedCallValue = callValue
+        if let result, let callValue {
+            func coerceResult(from type: TypeID?, suffix: String) -> LLVMCAPIBindings.LLVMValueRef {
+                coerceStringValueForType(
+                    callValue,
+                    from: type,
+                    to: module.arena.exprType(result),
+                    suffix: "\(instructionIndex)_\(suffix)"
+                )
+            }
+            if isRuntimeCallbackRawABIInternalCall {
+                storedCallValue = coerceResult(from: nil, suffix: "runtime_callback_result")
+            } else if isInternalCall {
+                if let internalSignature {
+                    storedCallValue = coerceResult(from: internalSignature.returnType, suffix: "internal_result")
+                }
+            } else if let sourceExternalCallSignature {
+                storedCallValue = coerceResult(from: sourceExternalCallSignature.returnType, suffix: "source_external_result")
+            } else if shouldBridgeExternalStringABI {
+                storedCallValue = coerceResult(from: nil, suffix: "result")
+            }
         }
         storeResult(result, storedCallValue)
         if !hasGCRootSlot(for: result) {
