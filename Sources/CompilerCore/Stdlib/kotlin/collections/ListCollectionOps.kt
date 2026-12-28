@@ -63,10 +63,16 @@ public operator fun <T> Iterable<T>.minus(elements: Iterable<T>): List<T> {
 
 public operator fun <T> Iterable<T>.minus(elements: Array<out T>): List<T> {
     if (elements.isEmpty()) return this.toList()
-    val other = elements.toList()
     val result = mutableListOf<T>()
     for (item in this) {
-        if (!listIterableContains(other, item)) result.add(item)
+        // Array membership reads the live array and compares the lookup value first.
+        var index = 0
+        var found = false
+        while (index < elements.size && !found) {
+            found = item == elements[index]
+            index++
+        }
+        if (!found) result.add(item)
     }
     return result
 }

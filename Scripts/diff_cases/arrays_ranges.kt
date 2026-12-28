@@ -1850,6 +1850,70 @@ private fun caseCollectionPlusMinusRangeReceiver() {
     println((1..5).minus(listOf(1, 2)))
 }
 
+private class IterableArrayMinusKey(
+    val id: Int,
+    private val trace: MutableList<String>,
+    private val fail: Boolean = false
+) {
+    override fun equals(other: Any?): Boolean {
+        trace.add("eq:$id:" + (if (other is IterableArrayMinusKey) other.id.toString() else "null"))
+        if (fail) error("equals:$id")
+        return other is IterableArrayMinusKey && id <= other.id
+    }
+    override fun hashCode(): Int = id
+    override fun toString(): String = id.toString()
+}
+
+private fun caseIterableMinusLiveArray() {
+    for (mode in listOf("plain", "iterator-mutation", "next-mutation", "null-mutation", "source-throws", "empty-array")) {
+        val trace = mutableListOf<String>()
+        val values = listOf<String?>("a", null, "b", "a")
+        val rhs = if (mode == "empty-array") emptyArray<String?>() else arrayOf<String?>("z", "b")
+        var used = false
+        val source: Iterable<String?> = Iterable {
+            trace.add("iterator")
+            if (used) error("second iterator")
+            used = true
+            if (mode == "iterator-mutation") rhs[0] = "a"
+            val cursor = values.iterator()
+            object : Iterator<String?> {
+                var count = 0
+                override fun hasNext(): Boolean {
+                    trace.add("hasNext")
+                    return cursor.hasNext()
+                }
+                override fun next(): String? {
+                    trace.add("next")
+                    val value = cursor.next()
+                    if (mode == "next-mutation") rhs[count % rhs.size] = value
+                    if (mode == "null-mutation" && count == 0) rhs[0] = null
+                    if (mode == "source-throws" && count == 1) error("source failed")
+                    count++
+                    return value
+                }
+            }
+        }
+        try {
+            println(source.minus(elements = rhs))
+        } catch (failure: IllegalStateException) {
+            println(failure.message)
+        }
+        println(rhs.toList())
+        println(trace)
+    }
+    for (fail in listOf(false, true)) {
+        val trace = mutableListOf<String>()
+        val left: Iterable<IterableArrayMinusKey?> = listOf(IterableArrayMinusKey(1, trace, fail), null, IterableArrayMinusKey(3, trace))
+        val rhs = arrayOf<IterableArrayMinusKey?>(IterableArrayMinusKey(2, trace), null)
+        try {
+            println(left.minus(elements = rhs))
+        } catch (failure: IllegalStateException) {
+            println(failure.message)
+        }
+        println(trace)
+    }
+}
+
 private fun caseArrayContainsSource() {
     val arr = arrayOf(1, 2, 3)
     println(arr.contains(2))
@@ -7120,6 +7184,8 @@ fun main() {
     unsignedArraySliceRange()
     println("[collection_plus_minus_range_receiver]")
     caseCollectionPlusMinusRangeReceiver()
+    println("[iterable_minus_live_array]")
+    caseIterableMinusLiveArray()
     println("[unsigned_array_slice_indices]")
     unsignedArraySliceIndices()
     println("[array_contains_source]")
