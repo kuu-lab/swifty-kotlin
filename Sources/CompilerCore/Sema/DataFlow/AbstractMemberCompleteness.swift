@@ -396,7 +396,6 @@ private func declaredMemberSatisfiesAbstractRequirement(
                 childMember: childID,
                 parentMember: abstractMember,
                 childOwner: classSymbol,
-                requireCovariantReturn: false,
                 symbols: symbols,
                 types: types
             ) {

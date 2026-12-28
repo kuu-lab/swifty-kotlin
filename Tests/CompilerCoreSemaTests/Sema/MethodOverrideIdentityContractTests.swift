@@ -72,6 +72,30 @@ struct MethodIdentityTests {
     }
 
     @Test
+    func overrideSignatureIdentityIgnoresReturnTypeButNotParameters() {
+        let (_, symbols, types, interner) = makeSemaModule()
+        func member(_ ownerName: String, result: TypeID, parameter: TypeID) -> (SymbolID, SymbolID) {
+            let name = interner.intern(ownerName)
+            let owner = symbols.define(kind: .class, name: name, fqName: [name], declSite: nil, visibility: .public)
+            let f = interner.intern("f")
+            let function = symbols.define(kind: .function, name: f, fqName: [name, f], declSite: nil, visibility: .public)
+            symbols.setParentSymbol(owner, for: function)
+            symbols.setFunctionSignature(FunctionSignature(parameterTypes: [parameter], returnType: result), for: function)
+            return (owner, function)
+        }
+        let (_, parent) = member("Parent", result: types.intType, parameter: types.intType)
+        let (owner, child) = member("Child", result: types.stringType, parameter: types.intType)
+        let (otherOwner, other) = member("Other", result: types.stringType, parameter: types.stringType)
+        let phase = DataFlowSemaPhase()
+        #expect(phase.overrideFunctionSignatureMatches(
+            childMember: child, parentMember: parent, childOwner: owner, symbols: symbols, types: types
+        ))
+        #expect(!phase.overrideFunctionSignatureMatches(
+            childMember: other, parentMember: parent, childOwner: otherOwner, symbols: symbols, types: types
+        ))
+    }
+
+    @Test
     func comparesFunctionChildrenInTheirOwnRoles() {
         let types = TypeSystem()
         let unit = types.unitType

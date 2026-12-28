@@ -260,7 +260,6 @@ extension DataFlowSemaPhase {
                childMember: memberSymbol,
                parentMember: parent.memberID,
                childOwner: ownerSymbol,
-               requireCovariantReturn: false,
                ctx: ctx
            ) {
             return
@@ -596,7 +595,6 @@ extension DataFlowSemaPhase {
                 childMember: member,
                 parentMember: abstractMember,
                 childOwner: ownerSymbol,
-                requireCovariantReturn: false,
                 ctx: ctx
             )
         case .property:
@@ -693,7 +691,6 @@ extension DataFlowSemaPhase {
                     childMember: memberSymbol,
                     parentMember: candidateID,
                     childOwner: ownerSymbol,
-                    requireCovariantReturn: false,
                     ctx: ctx
                 )
             }
@@ -829,7 +826,6 @@ extension DataFlowSemaPhase {
                       childMember: member,
                       parentMember: abstractMember,
                       childOwner: ownerSymbol,
-                      requireCovariantReturn: false,
                       ctx: ctx
                   )
             else {
@@ -1149,7 +1145,7 @@ extension DataFlowSemaPhase {
               !candidates.contains(where: {
                   overrideFunctionSignatureMatches(
                       childMember: memberSymbol, parentMember: $0.memberID,
-                      childOwner: ownerSymbol, requireCovariantReturn: false, ctx: ctx
+                      childOwner: ownerSymbol, ctx: ctx
                   )
               })
         else { return }
@@ -1919,7 +1915,6 @@ extension DataFlowSemaPhase {
                childMember: memberSymbol,
                parentMember: parent.memberID,
                childOwner: ownerSymbol,
-               requireCovariantReturn: false,
                ctx: ctx
            ) {
             let name = ctx.interner.resolve(memberName)
@@ -2673,7 +2668,6 @@ extension DataFlowSemaPhase {
                 childMember: childID,
                 parentMember: parentMember.id,
                 childOwner: ownerSymbol,
-                requireCovariantReturn: false,
                 ctx: ctx
             ) {
                 return childID
@@ -2712,7 +2706,6 @@ extension DataFlowSemaPhase {
                     childMember: childMember,
                     parentMember: resolvedCandidateID,
                     childOwner: childOwner,
-                    requireCovariantReturn: false,
                     ctx: ctx
                 ) {
                     return OFOInheritedMember(
@@ -2732,7 +2725,6 @@ extension DataFlowSemaPhase {
         childMember: SymbolID,
         parentMember: SymbolID,
         childOwner: SymbolID,
-        requireCovariantReturn: Bool,
         allowSuspendMismatchForHiding: Bool = false,
         ctx: OpenFinalOverrideContext
     ) -> Bool {
@@ -2740,7 +2732,6 @@ extension DataFlowSemaPhase {
             childMember: childMember,
             parentMember: parentMember,
             childOwner: childOwner,
-            requireCovariantReturn: requireCovariantReturn,
             allowSuspendMismatchForHiding: allowSuspendMismatchForHiding,
             symbols: ctx.symbols,
             types: ctx.types
@@ -2751,7 +2742,6 @@ extension DataFlowSemaPhase {
         childMember: SymbolID,
         parentMember: SymbolID,
         childOwner: SymbolID,
-        requireCovariantReturn: Bool,
         allowSuspendMismatchForHiding: Bool = false,
         symbols: SymbolTable,
         types: TypeSystem
@@ -2824,8 +2814,7 @@ extension DataFlowSemaPhase {
             allowJavaCollectionMutability: symbols.isJVMJavaMethod(parentMember)
         ) else { return false }
 
-        guard requireCovariantReturn else { return true }
-        return types.isSubtype(childSignature.returnType, alignParentType(parentSignature.returnType))
+        return true
     }
 
     private func validateVisibilityExpansion(
@@ -3012,7 +3001,6 @@ extension DataFlowSemaPhase {
                     childMember: memberSymbol,
                     parentMember: parent.memberID,
                     childOwner: ownerSymbol,
-                    requireCovariantReturn: false,
                     // A suspend mismatch still hides a source declaration. Keep
                     // strict signature identity everywhere else, including ABI
                     // matching. Varargs and named context parameters require
@@ -3239,7 +3227,6 @@ extension DataFlowSemaPhase {
                 childMember: childMember,
                 parentMember: parentMember,
                 childOwner: childOwner,
-                requireCovariantReturn: false,
                 symbols: symbols,
                 types: types
             )
