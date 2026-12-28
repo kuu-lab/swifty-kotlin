@@ -83,11 +83,11 @@ public inline fun <T> List<T>.dropLastWhile(predicate: (T) -> Boolean): List<T> 
 
 // KSP-1001: Keep the stdlib IntRange overload alongside the Iterable overload.
 // The List<Int> argument below remains an unambiguous match for Iterable<Int>.
-// The stdlib implementation delegates to `subList(start, endInclusive + 1)`,
-// which keeps both the view semantics and its bounds-error contract.
+// The stdlib snapshots `subList(start, endInclusive + 1)` with toList(),
+// preserving the bounds-error contract without exposing the live view.
 public fun <T> List<T>.slice(indices: IntRange): List<T> {
     if (indices.isEmpty()) return emptyList()
-    return this.subList(indices.start, indices.endInclusive + 1)
+    return this.subList(indices.start, indices.endInclusive + 1).toList()
 }
 
 public fun <T> List<T>.slice(indices: Iterable<Int>): List<T> {
