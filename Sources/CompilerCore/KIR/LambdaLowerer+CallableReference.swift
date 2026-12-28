@@ -2078,7 +2078,7 @@ extension LambdaLowerer {
         return receiver.classSymbol
     }
 
-    private func functionReferenceMemberScope(
+    func functionReferenceMemberScope(
         targetSymbol: SymbolID?,
         receiverClassSymbol: SymbolID?,
         sema: SemaModule
@@ -2106,13 +2106,10 @@ extension LambdaLowerer {
         }
 
         let typeVarBySymbol = sema.types.makeTypeVarBySymbol(declaringParameters)
-        var substitution: [TypeVarID: TypeID] = [:]
-        for (index, arg) in lifted.enumerated() where declaringParameters.indices.contains(index) {
-            guard let typeVar = typeVarBySymbol[declaringParameters[index]] else { continue }
-            if let type = arg.projectionComponents.type {
-                substitution[typeVar] = type
-            }
-        }
+        let substitution = requireLeanResult(LeanParser.liftedTypeArgumentSubstitution(
+            variables: declaringParameters.map { typeVarBySymbol[$0] },
+            arguments: lifted
+        ))
         guard !substitution.isEmpty else { return nil }
         return (substitution, typeVarBySymbol)
     }
