@@ -764,8 +764,7 @@ extension CallLowerer {
             // property bridges; keep the read on the interface itable path so
             // the override's getter runs instead of kk_channel_* (KUU-4376).
             let isBroadcastChannelBridgeRead =
-                (externalLinkName.hasPrefix("kk_channel_")
-                    || externalLinkName.hasPrefix("__kk_channel_"))
+                isChannelRuntimeBridgeName(externalLinkName)
                 && isBroadcastChannelReceiverType(
                     receiverType, sema: sema, interner: interner
                 )
@@ -898,9 +897,7 @@ extension CallLowerer {
                 ?? SyntheticSymbolScheme.propertyGetterAccessorSymbol(for: propertySymbol)
             let getterUsesRuntimeBridge = kirIsRuntimeBridgedCallee(getterSymbol, sema: sema)
             let isBroadcastChannelBridgeRead = getterUsesRuntimeBridge
-                && sema.symbols.externalLinkName(for: propertySymbol).map {
-                    $0.hasPrefix("kk_channel_") || $0.hasPrefix("__kk_channel_")
-                } == true
+                && isChannelRuntimeBridgeCallee(propertySymbol, sema: sema)
                 && isBroadcastChannelReceiverType(receiverType, sema: sema, interner: interner)
             if isSuperQualifiedReceiver || ownerInfo.kind != .interface
                 || (getterUsesRuntimeBridge && !isBroadcastChannelBridgeRead)
@@ -1488,9 +1485,7 @@ extension CallLowerer {
         }
 
         if kirIsRuntimeBridgedCallee(getterSymbol, sema: sema),
-           (sema.symbols.externalLinkName(for: propertySymbol).map {
-               $0.hasPrefix("kk_channel_") || $0.hasPrefix("__kk_channel_")
-           } == true),
+           isChannelRuntimeBridgeCallee(propertySymbol, sema: sema),
            isBroadcastChannelReceiverType(
                sema.bindings.exprTypes[receiverExpr] ?? sema.types.anyType,
                sema: sema,
@@ -1788,7 +1783,7 @@ extension CallLowerer {
             return nil
         }
 
-        if (externalLinkName.hasPrefix("kk_channel_") || externalLinkName.hasPrefix("__kk_channel_")),
+        if isChannelRuntimeBridgeName(externalLinkName),
            isBroadcastChannelReceiverType(
                sema.bindings.exprTypes[receiverExpr] ?? sema.types.anyType,
                sema: sema,

@@ -121,4 +121,36 @@ struct BroadcastChannelPropertyGetterDispatchTests {
             prepareTestStdlibCache: false
         )
     }
+
+    @Test
+    func channelBridgeRecognitionUsesExactPrefixesForNamesAndSymbols() {
+        let fixture = makeSemaModule()
+        let lowerer = CallLowerer(driver: KIRLoweringDriver(ctx: KIRLoweringContext()))
+        let name = fixture.interner.intern("bridgeProbe")
+        let symbol = fixture.symbols.define(
+            kind: .function, name: name, fqName: [name], declSite: nil, visibility: .public
+        )
+        let cases: [(String?, Bool)] = [
+            (nil, false),
+            ("", false),
+            ("kk_channel_", true),
+            ("__kk_channel_", true),
+            ("kk_channel_probe", true),
+            ("__kk_channel_probe", true),
+            ("kk_channel", false),
+            ("__kk_channel", false),
+            ("___kk_channel_probe", false),
+            ("prefix_kk_channel_probe", false),
+            ("KK_channel_probe", false),
+        ]
+        for (link, expected) in cases {
+            if let link {
+                fixture.symbols.setExternalLinkName(link, for: symbol)
+            } else {
+                fixture.symbols.clearExternalLinkName(for: symbol)
+            }
+            #expect(lowerer.isChannelRuntimeBridgeName(link) == expected)
+            #expect(lowerer.isChannelRuntimeBridgeCallee(symbol, sema: fixture.ctx) == expected)
+        }
+    }
 }
