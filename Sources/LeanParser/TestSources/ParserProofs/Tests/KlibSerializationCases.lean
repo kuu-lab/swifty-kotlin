@@ -338,15 +338,10 @@ end ParserProofs.Tests.KlibFunctionTypeShape
 namespace ParserProofs.KlibIrFlags
 
 private theorem mask7_fin : ∀ j : Fin 64, (7#64)[j.val] = decide (j.val < 3) := by decide
-private theorem mask3_fin : ∀ j : Fin 64, (3#64)[j.val] = decide (j.val < 2) := by decide
 
 private theorem mask7_getElem (i : Nat) (hi : i < 64) :
     (7#64)[i] = decide (i < 3) :=
   mask7_fin ⟨i, hi⟩
-
-private theorem mask3_getElem (i : Nat) (hi : i < 64) :
-    (3#64)[i] = decide (i < 2) :=
-  mask3_fin ⟨i, hi⟩
 
 /-- A three-bit field starting at bit 1 exactly recovers values encoded by
     shifting them into that field. -/
@@ -370,7 +365,7 @@ theorem modality_field_roundtrip (x : UInt64) :
   ext i hi
   have hi' := congrArg (fun v : UInt64 => v.toBitVec[i]) h
   simp only [UInt64.toBitVec_and, UInt64.toBitVec_ofNat, BitVec.getElem_and,
-    mask3_getElem, Bool.and_eq_left_iff_imp, decide_eq_true_eq, UInt64.toBitVec_shiftRight,
+    _root_.ParserProofs.KlibBinaryEncoding.mask3_getElem, Bool.and_eq_left_iff_imp, decide_eq_true_eq, UInt64.toBitVec_shiftRight,
     UInt64.toBitVec_shiftLeft, BitVec.ofNat_eq_ofNat, BitVec.ushiftRight_eq',
     BitVec.getElem_ushiftRight] at hi' ⊢
   grind
@@ -396,7 +391,7 @@ theorem member_kind_field_roundtrip (x : UInt64) :
   ext i hi
   have hi' := congrArg (fun v : UInt64 => v.toBitVec[i]) h
   simp only [UInt64.toBitVec_and, UInt64.toBitVec_ofNat, BitVec.getElem_and,
-    mask3_getElem, Bool.and_eq_left_iff_imp, decide_eq_true_eq, UInt64.toBitVec_shiftRight,
+    _root_.ParserProofs.KlibBinaryEncoding.mask3_getElem, Bool.and_eq_left_iff_imp, decide_eq_true_eq, UInt64.toBitVec_shiftRight,
     UInt64.toBitVec_shiftLeft, BitVec.ofNat_eq_ofNat, BitVec.ushiftRight_eq',
     BitVec.getElem_ushiftRight] at hi' ⊢
   grind
@@ -409,7 +404,7 @@ theorem variance_field_roundtrip (x : UInt64) :
   ext i hi
   have hi' := congrArg (fun v : UInt64 => v.toBitVec[i]) h
   simp only [UInt64.toBitVec_and, UInt64.toBitVec_ofNat, BitVec.getElem_and,
-    mask3_getElem, Bool.and_eq_left_iff_imp, decide_eq_true_eq, UInt64.toBitVec_shiftRight,
+    _root_.ParserProofs.KlibBinaryEncoding.mask3_getElem, Bool.and_eq_left_iff_imp, decide_eq_true_eq, UInt64.toBitVec_shiftRight,
     UInt64.toBitVec_shiftLeft, BitVec.ofNat_eq_ofNat, BitVec.ushiftRight_eq',
     BitVec.getElem_ushiftRight] at hi' ⊢
   grind
