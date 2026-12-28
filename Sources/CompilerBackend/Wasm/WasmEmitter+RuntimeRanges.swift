@@ -486,10 +486,7 @@ extension WasmRuntimeHelpers {
             code.op(WasmOpcode.i64Eq)
             code.openIf()
             emitLiteralString(&code, ctx: ctx, message)
-            emitHelperCall(&code, ctx: ctx, "__kk_illegal_argument_exception_new_message", 1)
-            code.globalSet(ctx.thrownGlobal)
-            code.i64Const(0)
-            code.op(WasmOpcode.return)
+            emitThrow(&code, ctx: ctx, ctorName: "__kk_illegal_argument_exception_new_message")
             code.end()
         }
         emitAlignedProgressionLast(

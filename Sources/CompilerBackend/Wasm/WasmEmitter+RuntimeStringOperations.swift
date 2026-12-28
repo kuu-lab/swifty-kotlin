@@ -559,10 +559,7 @@ extension WasmRuntimeHelpers {
 
     private static func emitStringIndexFailure(_ code: inout WasmCode, ctx: WasmModuleContext) {
         emitLiteralString(&code, ctx: ctx, "String index out of range")
-        emitHelperCall(&code, ctx: ctx, "__kk_string_index_out_of_bounds_exception_new_message", 1)
-        code.globalSet(ctx.thrownGlobal)
-        code.i64Const(0)
-        code.op(WasmOpcode.return)
+        emitThrow(&code, ctx: ctx, ctorName: "__kk_string_index_out_of_bounds_exception_new_message")
     }
 
     static func emitStringUTF16SubstringBody(
@@ -1786,10 +1783,7 @@ extension WasmRuntimeHelpers {
         code.op(WasmOpcode.i32Or)
         code.openIf()
         emitLiteralString(&code, ctx: ctx, "String index out of range")
-        emitHelperCall(&code, ctx: ctx, "__kk_string_index_out_of_bounds_exception_new_message", 1)
-        code.globalSet(ctx.thrownGlobal)
-        code.i64Const(0)
-        code.op(WasmOpcode.return)
+        emitThrow(&code, ctx: ctx, ctorName: "__kk_string_index_out_of_bounds_exception_new_message")
         code.end()
         code.localGet(d)
         code.localGet(1)
@@ -1819,10 +1813,7 @@ extension WasmRuntimeHelpers {
         emitHelperCall(&code, ctx: ctx, "__kk_string_concat_flat", 2)
         emitLiteralString(&code, ctx: ctx, ".")
         emitHelperCall(&code, ctx: ctx, "__kk_string_concat_flat", 2)
-        emitHelperCall(&code, ctx: ctx, "__kk_illegal_argument_exception_new_message", 1)
-        code.globalSet(ctx.thrownGlobal)
-        code.i64Const(0)
-        code.op(WasmOpcode.return)
+        emitThrow(&code, ctx: ctx, ctorName: "__kk_illegal_argument_exception_new_message")
         code.end()
         emitLoadAt(&code, baseLocal: 0, byteOffset: 0)
         code.localSet(data)

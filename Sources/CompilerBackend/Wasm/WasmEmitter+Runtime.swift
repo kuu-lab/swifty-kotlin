@@ -2836,10 +2836,7 @@ enum WasmRuntimeHelpers {
             code.op(WasmOpcode.i64Eq)
             code.openIf()
             code.i64Const(L.nullSentinel)
-            emitHelperCall(&code, ctx: ctx, "__kk_null_pointer_exception_new", 1)
-            code.globalSet(ctx.thrownGlobal)
-            code.i64Const(0)
-            code.op(WasmOpcode.return)
+            emitThrow(&code, ctx: ctx, ctorName: "__kk_null_pointer_exception_new")
             code.end()
             code.localGet(0)
         case "kk_op_notnull_msg":
@@ -2849,10 +2846,7 @@ enum WasmRuntimeHelpers {
             code.op(WasmOpcode.i64Eq)
             code.openIf()
             code.localGet(1)
-            emitHelperCall(&code, ctx: ctx, "__kk_null_pointer_exception_new_message", 1)
-            code.globalSet(ctx.thrownGlobal)
-            code.i64Const(0)
-            code.op(WasmOpcode.return)
+            emitThrow(&code, ctx: ctx, ctorName: "__kk_null_pointer_exception_new_message")
             code.end()
             code.localGet(0)
         case "kk_op_elvis":
@@ -3532,10 +3526,7 @@ enum WasmRuntimeHelpers {
         code.op(WasmOpcode.i64Eqz)
         code.openIf()
         emitLiteralString(&code, ctx: ctx, "/ by zero")
-        emitHelperCall(&code, ctx: ctx, "__kk_arithmetic_exception_new_message", 1)
-        code.globalSet(ctx.thrownGlobal)
-        code.i64Const(0)
-        code.op(WasmOpcode.return)
+        emitThrow(&code, ctx: ctx, ctorName: "__kk_arithmetic_exception_new_message")
         code.end()
 
         // rem_s handles MIN/-1 (returns zero), but div_s traps.
@@ -3786,10 +3777,7 @@ enum WasmRuntimeHelpers {
         code.op(WasmOpcode.f64Ne)
         code.openIf()
         emitLiteralString(&code, ctx: ctx, "Cannot round NaN value.")
-        emitHelperCall(&code, ctx: ctx, "__kk_illegal_argument_exception_new_message", 1)
-        code.globalSet(ctx.thrownGlobal)
-        code.i64Const(0)
-        code.op(WasmOpcode.return)
+        emitThrow(&code, ctx: ctx, ctorName: "__kk_illegal_argument_exception_new_message")
         code.end()
 
         // Do not floor(value + 0.5): the addition can round a representable
