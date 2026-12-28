@@ -5314,6 +5314,7 @@ private fun caseOrdinaryIterableWithIndex() {
     val ys: Iterable<String?> = listOf("a", null); for ((index, value) in ys.withIndex()) println("$index:$value")
 }
 
+@OptIn(ExperimentalStdlibApi::class, ExperimentalUnsignedTypes::class)
 private fun caseArrayAllEqual() {
     println(emptyArray<String>().allEqual())
     println(arrayOf<String?>(null).allEqual())
@@ -5332,6 +5333,24 @@ private fun caseArrayAllEqual() {
     println(mutable.allEqualBy { if (it == 1) mutable[1] = 1; it })
     println(mutable.toList())
     println(firstPositiveArrayEquality(arrayOf(-1, 4, 8)))
+    println(byteArrayOf(1, 3).allEqualBy { it.toInt() % 2 })
+    println(shortArrayOf(1, 3).allEqualBy { it.toInt() % 2 })
+    println(intArrayOf(1, 3, 2).allEqualBy { it % 2 })
+    println(longArrayOf(Long.MIN_VALUE, 0L).allEqualBy { it % 2L })
+    println(floatArrayOf(1f, 3f).allEqualBy { it.toInt() % 2 })
+    println(doubleArrayOf(1.0, 3.0).allEqualBy { it.toInt() % 2 })
+    println(booleanArrayOf(true, false).allEqualBy { null })
+    println(charArrayOf('a', 'c').allEqualBy { it.code % 2 })
+    println(ubyteArrayOf(1u, 3u).allEqualBy { it.toInt() % 2 })
+    println(ushortArrayOf(1u, 3u).allEqualBy { it.toInt() % 2 })
+    println(uintArrayOf(1u, 3u).allEqualBy { it % 2u })
+    println(ulongArrayOf(1uL, 3uL).allEqualBy { it % 2uL })
+    val primitiveTrace = mutableListOf<Int>()
+    val primitive = intArrayOf(1, 2, 3)
+    println(primitive.allEqualBy { primitiveTrace.add(it); primitive[1] = 1; it % 2 })
+    println(primitiveTrace)
+    println(intArrayOf().allEqualBy { error("unexpected") })
+    println(intArrayOf(1).allEqualBy { error("unexpected") })
 }
 
 private class ElementAccessObservedList : AbstractList<String?>() {
