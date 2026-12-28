@@ -513,16 +513,8 @@ extension JVMFunctionBuilder {
             let result = try value(property.type)
             instructions.append(.getStatic(field, result)); return result
         }
-        if property.isImportedField, let field = property.field {
-            let result = try value(field.type)
-            if field.access & 8 != 0 {
-                instructions.append(.getStatic(field, result))
-            } else {
-                instructions.append(.getField(field, receiver, result))
-            }
-            return result
-        }
-        if property.accessesForeignField || property.usesPrivateBackingField, let field = property.field {
+        if property.isImportedField || property.accessesForeignField || property.usesPrivateBackingField,
+           let field = property.field {
             let result = try value(field.type)
             instructions.append(field.access & 8 != 0 ? .getStatic(field, result) : .getField(field, receiver, result))
             return result
@@ -633,16 +625,8 @@ extension JVMFunctionBuilder {
         let right = try compoundOperand(rhs, target: left.type)
         if terminated { return nil }
         guard try permitsCompound(left.type, right.type) else { throw fail("Unsupported JVM property compound conversion.", id) }
-        let converted = right, result = try value(left.type)
-        let binary: BinaryOp
-        switch op {
-        case .plusAssign: binary = .add
-        case .minusAssign: binary = .subtract
-        case .timesAssign: binary = .multiply
-        case .divAssign: binary = .divide
-        case .modAssign: binary = .modulo
-        }
-        try compoundInstruction(binary, left, converted, result)
+        let result = try value(left.type)
+        try compoundInstruction(TypeCheckHelpers().compoundAssignToBinaryOp(op), left, right, result)
         try writeProperty(property, receiver: receiver, value: result, at: id, special: special, superReceiver: superReceiver)
         return arena.incrementDecrementReturnsValue(id) ? result : nil
     }
