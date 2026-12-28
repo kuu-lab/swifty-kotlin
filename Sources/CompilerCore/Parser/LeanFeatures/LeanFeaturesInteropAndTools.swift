@@ -196,12 +196,8 @@ extension LeanParser {
 typealias JVMVarargElementAction = LeanBindings.JVMVarargElement.ElementAction
 
 extension LeanParser {
-    private static let jvmVarargElementSelectionScalarBinding: JVMVarargElementSelectionScalar? = {
-        JVMVarargElementSelectionScalar(resolve: resolveFeatureSymbol)
-    }()
-    private static let jvmVarargSpreadPlanScalarBinding: JVMVarargSpreadPlanScalar? = {
-        JVMVarargSpreadPlanScalar(resolve: resolveFeatureSymbol)
-    }()
+    private static let jvmVarargElementSelectionScalarBinding: JVMVarargElementSelectionScalar? = JVMVarargElementSelectionScalar(resolve: resolveFeatureSymbol)
+    private static let jvmVarargSpreadPlanScalarBinding: JVMVarargSpreadPlanScalar? = JVMVarargSpreadPlanScalar(resolve: resolveFeatureSymbol)
 
     static func jvmVarargElementAction(_ input: JVMVarargElementSelectionInput) -> JVMVarargElementAction? {
         jvmVarargElementSelectionScalarBinding?.call(input)?.action

@@ -853,9 +853,7 @@ extension LeanParser {
 }
 
 extension LeanParser {
-    private static let jvmNullableFloatingEqualityScalarBinding: JVMNullableFloatingEqualityScalar? = {
-        JVMNullableFloatingEqualityScalar(resolve: resolveFeatureSymbol)
-    }()
+    private static let jvmNullableFloatingEqualityScalarBinding: JVMNullableFloatingEqualityScalar? = JVMNullableFloatingEqualityScalar(resolve: resolveFeatureSymbol)
 
     static func jvmNullableFloatingEquality(
         equalityOperator: LeanBindings.JVMNullableFloatingEquality.EqualityOperator,
@@ -871,9 +869,7 @@ extension LeanParser {
 }
 
 extension LeanParser {
-    private static let jvmRangeStepPlanScalarBinding: JVMRangeStepPlanScalar? = {
-        JVMRangeStepPlanScalar(resolve: resolveFeatureSymbol)
-    }()
+    private static let jvmRangeStepPlanScalarBinding: JVMRangeStepPlanScalar? = JVMRangeStepPlanScalar(resolve: resolveFeatureSymbol)
 
     static func jvmRangeStepPlan(_ input: JVMRangeStepPlanInput) -> JVMRangeStepPlanResult? {
         jvmRangeStepPlanScalarBinding?.call(input)

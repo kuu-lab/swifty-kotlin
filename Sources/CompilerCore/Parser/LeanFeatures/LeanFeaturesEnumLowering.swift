@@ -252,9 +252,7 @@ enum EnumLazyInitGuardChoice: Equatable {
 }
 
 extension LeanParser {
-    private static let enumLazyInitGuardBinding: EnumLazyInitGuardDecisionScalar? = {
-        EnumLazyInitGuardDecisionScalar(resolve: resolveFeatureSymbol)
-    }()
+    private static let enumLazyInitGuardBinding: EnumLazyInitGuardDecisionScalar? = EnumLazyInitGuardDecisionScalar(resolve: resolveFeatureSymbol)
 
     static func enumLazyInitGuardChoice(
         enumEnsureInit: SymbolID?,
@@ -352,9 +350,7 @@ enum ImportedEnumEnsureInitChoice: Equatable {
 }
 
 extension LeanParser {
-    private static let importedEnumEnsureInitBinding: ImportedEnumEnsureInitScalar? = {
-        ImportedEnumEnsureInitScalar(resolve: resolveFeatureSymbol)
-    }()
+    private static let importedEnumEnsureInitBinding: ImportedEnumEnsureInitScalar? = ImportedEnumEnsureInitScalar(resolve: resolveFeatureSymbol)
 
     static func importedEnumEnsureInitChoice(
         enumEnsureInit: SymbolID?,
