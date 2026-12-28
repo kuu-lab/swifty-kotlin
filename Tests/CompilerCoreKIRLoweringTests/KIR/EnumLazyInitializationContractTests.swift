@@ -208,9 +208,43 @@ struct EnumLazyInitGuardTests {
         let fixture = makeFixture()
         let localName = fixture.interner.intern("__companion_lazy_init_\(fixture.companionSymbol.rawValue)")
         let localInit = defineFunction(fixture, name: localName)
+        let otherName = fixture.interner.intern("otherLocalInit")
+        let other = defineFunction(fixture, name: otherName)
+        _ = fixture.arena.appendDecl(.global(KIRGlobal(symbol: fixture.entrySymbol, type: fixture.types.intType)))
+        addLocalFunction(fixture, symbol: other, name: otherName)
         addLocalFunction(fixture, symbol: localInit, name: localName)
+        addLocalFunction(fixture, symbol: other, name: localName)
 
         #expect(selectedCallSymbol(emittedInstructions(fixture)) == localInit)
+    }
+
+    @Test(arguments: [false, true])
+    func enumCollectionsKeepNominalOwnerAndResultType(entries: Bool) throws {
+        let fixture = makeFixture()
+        let owner = try #require(fixture.symbols.symbol(fixture.enumSymbol))
+        let runtime: BuildKIRRuntimeOperation = entries ? .enumMakeEntriesListCached : .enumMakeValuesArray
+        let runtimeName = runtimeCallee(runtime)
+        let enumType = fixture.types.make(.classType(ClassType(classSymbol: fixture.enumSymbol)))
+        let resultFQName = (entries ? ["kotlin", "enums", "EnumEntries"] : ["kotlin", "Array"]).map(fixture.interner.intern)
+        let resultNominal = fixture.symbols.define(kind: entries ? .interface : .class,
+            name: resultFQName.last!, fqName: resultFQName, declSite: nil, visibility: .public)
+        let boundType = fixture.types.make(.classType(ClassType(classSymbol: resultNominal, args: [.invariant(enumType)])))
+        var instructions: [KIRInstruction] = []
+        let result = emitEnumEntryCollection(nominalSymbol: owner, boundType: boundType,
+            runtimeCalleeName: runtimeName, sema: fixture.sema,
+            arena: fixture.arena, interner: fixture.interner, instructions: &instructions)
+        #expect(fixture.arena.exprType(result) == boundType)
+        let call = try #require(kirCalls(in: instructions).last { fixture.interner.resolve($0.callee) == runtimeName })
+        #expect(call.result == result && !call.canThrow)
+        try #require(call.arguments.count == 3)
+        #expect(fixture.arena.expr(call.arguments[1]) == .intLiteral(1))
+        let ownerID = RuntimeTypeCheckToken.stableNominalTypeID(symbol: fixture.enumSymbol,
+            symbols: fixture.symbols, interner: fixture.interner)
+        #expect(fixture.arena.expr(call.arguments[2]) == .intLiteral(ownerID))
+        #expect(instructions.contains {
+            if case let .constValue(_, .symbolRef(symbol)) = $0 { return symbol == fixture.entrySymbol }
+            return false
+        })
     }
 
     @Test
