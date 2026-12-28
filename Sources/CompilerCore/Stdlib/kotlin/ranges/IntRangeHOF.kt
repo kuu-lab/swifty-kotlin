@@ -114,10 +114,21 @@ public fun IntRange.take(n: Int): List<Int> {
 public fun IntRange.drop(n: Int): List<Int> {
     require(n >= 0) { "Requested element count $n is less than zero." }
     val result = mutableListOf<Int>()
-    var count = 0
-    for (element in this) {
-        if (count < n) { count++; continue }
-        result.add(element)
+    val stride = step.toLong()
+    if (stride == 0L) return result
+    var current = first.toLong() + n.toLong() * stride
+    val end = last.toLong()
+    // Widen the skipped offset and stepping so crossing an Int endpoint cannot wrap.
+    if (stride > 0L) {
+        while (current <= end) {
+            result.add(current.toInt())
+            current += stride
+        }
+    } else {
+        while (current >= end) {
+            result.add(current.toInt())
+            current += stride
+        }
     }
     return result
 }
