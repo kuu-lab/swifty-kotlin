@@ -712,6 +712,7 @@ extension WasmRuntimeHelpers {
         code.localSet(mask)
         for (arg, bit, fallback, dstL) in [
             (1, 0, ", ", sepObj), (3, 2, "", postObj), (5, 4, "...", truncObj),
+            (2, 1, "", res),
         ] {
             code.localGet(mask)
             code.i64Const(Int64(1 << bit))
@@ -724,16 +725,6 @@ extension WasmRuntimeHelpers {
             code.end()
             code.localSet(dstL)
         }
-        code.localGet(mask)
-        code.i64Const(2)
-        code.op(WasmOpcode.i64And)
-        code.i64Truthy()
-        code.openIf(result: .i64)
-        emitLiteralString(&code, ctx: ctx, "")
-        code.elseBranch()
-        code.localGet(2)
-        code.end()
-        code.localSet(res)
         code.localGet(mask)
         code.i64Const(8)
         code.op(WasmOpcode.i64And)
@@ -845,13 +836,11 @@ extension WasmRuntimeHelpers {
                                   "An operation is not implemented: ")
                 code.localGet(0)
                 emitHelperCall(&code, ctx: ctx, "__kk_string_concat_flat", 2)
-                emitThrow(&code, ctx: ctx,
-                          ctorName: "__kk_not_implemented_error_new_message")
             } else {
                 code.i64Const(0)
-                emitThrow(&code, ctx: ctx,
-                          ctorName: "__kk_not_implemented_error_new_message")
             }
+            emitThrow(&code, ctx: ctx,
+                      ctorName: "__kk_not_implemented_error_new_message")
         } else {
             code.localGet(0)
             code.op(WasmOpcode.i64Eqz)

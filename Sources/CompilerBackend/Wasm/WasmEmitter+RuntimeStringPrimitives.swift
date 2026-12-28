@@ -5,15 +5,7 @@ extension WasmRuntimeHelpers {
     /// `ptr, len -> i64`: flat String {data, length, byteCount, hash} with the
     /// string type tag in the header slot.
     static func emitStringLiteralBody(_ code: inout WasmCode, ctx: WasmModuleContext) {
-        code.i64Const(32) // {data, length, byteCount, hash}
-        emitHelperCall(&code, ctx: ctx, "$__kk_wasm_alloc", 1)
-        code.localSet(2)
-        emitStoreAtConst(&code, baseLocal: 2, byteOffset: L.typeIDOffset, value: L.stringTypeID)
-        emitStoreAtConst(&code, baseLocal: 2, byteOffset: L.stringUTF16CacheOffset, value: 0)
-        emitStoreAt(&code, baseLocal: 2, byteOffset: 0, valueLocal: 0)
-        emitStoreAt(&code, baseLocal: 2, byteOffset: 8, valueLocal: 1)
-        emitStoreAt(&code, baseLocal: 2, byteOffset: 16, valueLocal: 1)
-        code.localGet(2)
+        emitWrapString(&code, ctx: ctx, dataLocal: 0, charLenLocal: 1, byteLenLocal: 1, scratchLocal: 2)
     }
 
     /// Module-local canonical String identities. Hash UTF-16 units rather
@@ -143,12 +135,7 @@ extension WasmRuntimeHelpers {
         code.op(WasmOpcode.drop)
     }
 
-    static func emitPrintBody(
-        _ code: inout WasmCode,
-        ctx: WasmModuleContext,
-        newline: Bool,
-        fd: Int32 = 1
-    ) {
+    static func emitConsoleClosedGuard(_ code: inout WasmCode, ctx: WasmModuleContext, fd: Int32) {
         let closedGlobal = ctx.module.addGlobal(
             initialValue: 0, name: consoleClosedGlobalName(fd: fd)
         )
@@ -158,6 +145,25 @@ extension WasmRuntimeHelpers {
         code.i64Const(0)
         code.op(WasmOpcode.return)
         code.end()
+    }
+
+    static func emitNewlineWrite(_ code: inout WasmCode, ctx: WasmModuleContext, fd: Int32) {
+        code.i32Const(Int32(L.iovecAddress))
+        code.i32Const(Int32(L.newlineAddress))
+        code.i32Store()
+        code.i32Const(Int32(L.iovecAddress + 4))
+        code.i32Const(1)
+        code.i32Store()
+        emitFDWrite(&code, ctx: ctx, fd: fd)
+    }
+
+    static func emitPrintBody(
+        _ code: inout WasmCode,
+        ctx: WasmModuleContext,
+        newline: Bool,
+        fd: Int32 = 1
+    ) {
+        emitConsoleClosedGuard(&code, ctx: ctx, fd: fd)
         code.localGet(0)
         code.op(WasmOpcode.i64Eqz)
         code.openIf()
@@ -178,13 +184,7 @@ extension WasmRuntimeHelpers {
         code.i32Store()
         emitFDWrite(&code, ctx: ctx, fd: fd)
         if newline {
-            code.i32Const(Int32(L.iovecAddress))
-            code.i32Const(Int32(L.newlineAddress))
-            code.i32Store()
-            code.i32Const(Int32(L.iovecAddress + 4))
-            code.i32Const(1)
-            code.i32Store()
-            emitFDWrite(&code, ctx: ctx, fd: fd)
+            emitNewlineWrite(&code, ctx: ctx, fd: fd)
         }
         code.i64Const(0)
     }
