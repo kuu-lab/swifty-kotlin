@@ -5358,6 +5358,32 @@ private fun caseDeclaredMapToList() {
     val optional: Map<out Number, String?>? = null
     println(optional?.toList())
     println(emptyMap<Int, String>().toList())
+    for (empty in listOf(false, true)) {
+        for (failure in 0..2) {
+            // The ordinary successful nonempty conversions above remain unchanged.
+            if (!empty && failure == 0) continue
+            val trace = StringBuilder()
+            val backing: Map<Int, String?> = if (empty) emptyMap() else linkedMapOf(1 to null, 2 to "two")
+            val observed: Map<Int, String?> = object : Map<Int, String?> by backing {
+                override val size: Int get() {
+                    trace.append("S;")
+                    if (failure == 1) throw IllegalStateException("toList size")
+                    return backing.size
+                }
+                override val entries: Set<Map.Entry<Int, String?>> get() {
+                    trace.append("E;")
+                    if (failure == 2) throw IllegalStateException("toList entries")
+                    return backing.entries
+                }
+            }
+            try {
+                println(observed.toList())
+            } catch (e: IllegalStateException) {
+                println(e.message)
+            }
+            println(trace.toString())
+        }
+    }
     println(lexicalMapToListControl(input))
     println(listOf(2, 7).toList())
 }
