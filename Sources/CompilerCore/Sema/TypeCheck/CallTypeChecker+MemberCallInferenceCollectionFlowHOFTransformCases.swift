@@ -187,7 +187,6 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                     return nil
                 }
                 let lambdaReturnType: TypeID = switch calleeName {
-                case knownNames.filter: sema.types.booleanType
                 case knownNames.forEach: sema.types.unitType
                 case knownNames.count: sema.types.booleanType
                 default: sema.types.anyType
@@ -266,14 +265,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                         lambdaArgExpr: args[0].expr,
                         returnType: lambdaBodyType
                     )
-                    if isSequenceReceiver {
-                        resultType = makeSyntheticSequenceType(
-                            symbols: sema.symbols,
-                            types: sema.types,
-                            interner: interner,
-                            elementType: innerElementType
-                        )
-                    } else if let listSymbol = lookupStdlibSymbol("List", symbols: sema.symbols, interner: interner) {
+                    if let listSymbol = lookupStdlibSymbol("List", symbols: sema.symbols, interner: interner) {
                         resultType = sema.types.make(.classType(ClassType(
                             classSymbol: listSymbol,
                             args: [.invariant(innerElementType)],
