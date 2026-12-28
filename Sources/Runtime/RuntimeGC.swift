@@ -1315,7 +1315,7 @@ public func kk_gc_push_root_frame(_ rootSlots: UnsafeMutableRawPointer?, _ rootC
     guard let rootSlots, rootCount > 0 else { return 0 }
     runtimeGCSafepoints.enterFrame()
     let cache = runtimeGCThreadFrameCache()
-    if runtimeGCMutatorTLSState() > 0,
+    if runtimeGCMutatorTLSState().isActiveUnparkedMutator,
        let stack = cache.activeStack,
        !stack.records.isEmpty
     {
@@ -1354,7 +1354,7 @@ public func kk_gc_root_store(_ slot: UnsafeMutablePointer<Int>?, _ value: Int) -
 @_cdecl("kk_gc_frame_leave")
 public func kk_gc_frame_leave(_ returnValue: Int, _ hasRootFrame: Int) -> Int {
     if hasRootFrame != 0,
-       runtimeGCMutatorTLSState() > 0,
+       runtimeGCMutatorTLSState().isActiveUnparkedMutator,
        let stack = runtimeGCThreadFrameCache().activeStack,
        stack.records.count > 1
     {
@@ -1447,7 +1447,7 @@ private func runtimeGCShadowPush(
 ) {
     runtimeGCSafepoints.enterFrame()
     let cache = runtimeGCThreadFrameCache()
-    if runtimeGCMutatorTLSState() > 0,
+    if runtimeGCMutatorTLSState().isActiveUnparkedMutator,
        let stack = cache.shadowStack,
        stack.depth > 0
     {
@@ -1481,7 +1481,7 @@ func clearTransientReturnHandoffsLocked(threadID: ObjectIdentifier, state: inout
 @_cdecl("kk_gc_shadow_set")
 @discardableResult
 public func kk_gc_shadow_set(_ slot: Int, _ value: Int) -> Int {
-    if runtimeGCMutatorTLSState() > 0,
+    if runtimeGCMutatorTLSState().isActiveUnparkedMutator,
        let frame = runtimeGCThreadFrameCache().shadowStack?.top,
        slot >= -1
     {
@@ -1550,7 +1550,7 @@ func runtimeClearTransientReturnHandoffs() {
     let epoch = kkrt_atomic_word_load(runtimeGCTransientEpoch)
     let cleared = Int(bitPattern: pthread_getspecific(runtimeGCTransientClearedEpochKey))
     guard epoch != cleared else { return }
-    if runtimeGCMutatorTLSState() > 0,
+    if runtimeGCMutatorTLSState().isActiveUnparkedMutator,
        let frame = runtimeGCThreadFrameCache().shadowStack?.top,
        kkrt_atomic_word_load(runtimeGCPendingRootTotal) == 0
     {
@@ -1587,7 +1587,7 @@ func runtimePopNativeGCShadowFrame(_ result: Int, _ thrown: Int) -> Int {
 private func runtimePopGCShadowFrame(
     _ result: Int, _ thrown: Int, preservingParentHandoffs: Bool, pendingRoot: Int = 0
 ) {
-    if runtimeGCMutatorTLSState() > 0,
+    if runtimeGCMutatorTLSState().isActiveUnparkedMutator,
        let stack = runtimeGCThreadFrameCache().shadowStack,
        stack.depth > 1,
        pendingRoot == 0 || stack.top?.rootCount == 0 || stack.rootFrameCount > 1
