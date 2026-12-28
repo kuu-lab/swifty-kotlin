@@ -382,7 +382,11 @@ main_class_selects_source_file() {
 }
 
 main_class() {
+  # Only the main manifest section names the application launcher. Keep
+  # consuming later sections so CRC/read errors still reach pipefail.
   unzip -p "$1" META-INF/MANIFEST.MF 2>/dev/null | tr -d '\r' | awk '
+    past_main { next }
+    /^$/ { if (reading) print value; reading = 0; past_main = 1; next }
     /^Main-Class: / { value = substr($0, 13); reading = 1; next }
     reading && /^ / { value = value substr($0, 2); next }
     reading { print value; reading = 0 }

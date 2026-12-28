@@ -28,10 +28,19 @@ body = (b"\xca\xfe\xba\xbe" + u2(0) + u2(52) + u2(8) + cp
         + u2(7) + u4(13) + u2(0) + u2(1) + u4(1) + b"\xb1"
         + u2(0) + u2(0) + u2(0))
 valid = "Manifest-Version: 1.0\nMain-Class: HelloKt\nComment: CORRUPT-ME-UNIQUE\n\n"
+# Long valid trailing sections must be drained even though they do not
+# contribute a launcher; corrupt the last stored section only.
+trailer = "".join(f"Name: entry-{i}\nComment: {'x' * 50}\n\n" for i in range(5000))
+large = "Manifest-Version: 1.0\nMain-Class: HelloKt\n\n" + trailer + "Name: HelloKt.class\nComment: TRAILER-CRC-UNIQUE\n\n"
 for name, manifest in (
     ("good", valid), ("bad", valid),
     ("folded", "Manifest-Version: 1.0\r\nMain-Class: Hello\r\n Kt\r\n\r\n"),
     ("no-main", "Manifest-Version: 1.0\n\n"), ("no-manifest", None),
+    ("entry-only", "Manifest-Version: 1.0\n\nName: HelloKt.class\nMain-Class: HelloKt\n\n"),
+    ("entry-folded", "Manifest-Version: 1.0\r\n\r\nName: HelloKt.class\r\nMain-Class: Hello\r\n Kt\r\n\r\n"),
+    ("global-folded-entry", "Manifest-Version: 1.0\r\nMain-Class: Hello\r\n Kt\r\n\r\nName: HelloKt.class\r\nMain-Class: NoSuchClass\r\n\r\n"),
+    ("global-empty-entry", "Manifest-Version: 1.0\nMain-Class: \n\nName: HelloKt.class\nMain-Class: HelloKt\n\n"),
+    ("large-trailer", large), ("bad-trailer", large),
 ):
     jar = root / (name + ".jar")
     with zipfile.ZipFile(jar, "w") as archive:
@@ -42,12 +51,22 @@ for name, manifest in (
         raw = jar.read_bytes()
         assert raw.count(b"CORRUPT-ME-UNIQUE") == 1
         jar.write_bytes(raw.replace(b"CORRUPT-ME-UNIQUE", b"CORRUPT-ME-BROKEN"))
+    elif name == "bad-trailer":
+        raw = jar.read_bytes()
+        assert raw.count(b"TRAILER-CRC-UNIQUE") == 1
+        jar.write_bytes(raw.replace(b"TRAILER-CRC-UNIQUE", b"TRAILER-CRC-BROKEN"))
 PY
 # The corrupt file still emits a valid class name before unzip reports CRC.
 status=0
 unzip -p "$repo/bad.jar" META-INF/MANIFEST.MF > "$repo/manifest" 2> "$repo/unzip-error" || status=$?
 [[ "$status" != 0 ]]
 grep -Fq 'Main-Class: HelloKt' "$repo/manifest"
+grep -Fq 'CRC' "$repo/unzip-error"
+status=0
+unzip -p "$repo/bad-trailer.jar" META-INF/MANIFEST.MF > "$repo/manifest" 2> "$repo/unzip-error" || status=$?
+[[ "$status" != 0 ]]
+grep -Fq 'Main-Class: HelloKt' "$repo/manifest"
+grep -Fq 'TRAILER-CRC-BROKEN' "$repo/manifest"
 grep -Fq 'CRC' "$repo/unzip-error"
 export TRACE="$repo/trace"
 cat > "$repo/bin/kotlinc" <<'TOOL'
@@ -113,4 +132,25 @@ check no-main good 1 stock 'kotlinc jar has no Main-Class'
 check good no-main 1 $'stock\nreference-run\ncandidate' 'compile kotlinc=0 kswiftc=1'
 check good good 0 "$full" 'Summary: total=1 failed=0 passed=1'
 check folded folded 0 "$full" 'Summary: total=1 failed=0 passed=1'
-echo 'Kotlin differential Main-Class manifest read status preserved'
+# A named-entry attribute (even folded) is not an application Main-Class.
+for named in entry-only entry-folded global-empty-entry; do
+    check "$named" good 1 stock 'kotlinc jar has no Main-Class'
+    check good "$named" 1 $'stock\nreference-run\ncandidate' 'compile kotlinc=0 kswiftc=1'
+done
+check global-folded-entry global-folded-entry 0 "$full" 'Summary: total=1 failed=0 passed=1'
+check large-trailer large-trailer 0 "$full" 'Summary: total=1 failed=0 passed=1'
+check bad-trailer good 1 stock 'could not read kotlinc jar manifest'
+check good bad-trailer 1 $'stock\nreference-run\ncandidate' 'could not read candidate JVM jar manifest'
+# Optional real Java proves the difference between a named-entry attribute
+# and a launchable global folded one, without requiring a compiler/JRE in CI.
+if [[ -n "${DIFF_MANIFEST_REAL_JAVA:-}" ]]; then
+    for named in entry-only entry-folded; do
+        rc=0
+        LC_ALL=C "$DIFF_MANIFEST_REAL_JAVA" -jar "$repo/$named.jar" > "$repo/direct.out" 2> "$repo/direct.err" || rc=$?
+        [[ "$rc" == 1 ]]
+        grep -F 'no main manifest attribute' "$repo/direct.err"
+    done
+    "$DIFF_MANIFEST_REAL_JAVA" -jar "$repo/global-folded-entry.jar"
+    "$DIFF_MANIFEST_REAL_JAVA" -jar "$repo/large-trailer.jar"
+fi
+echo 'Kotlin differential Main-Class main section and full manifest read status preserved'
