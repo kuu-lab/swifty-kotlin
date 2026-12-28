@@ -1001,11 +1001,8 @@ extension ControlFlowLowerer {
         return unit
     }
 
-    private func lowerCustomForExpr(
-        _ exprID: ExprID,
+    private func beginBoundIteration(
         iterableExpr: ExprID,
-        bodyExpr: ExprID,
-        label: InternedString?,
         loopBinding: LoopIterationBinding,
         ast: ASTModule,
         sema: SemaModule,
@@ -1013,7 +1010,7 @@ extension ControlFlowLowerer {
         interner: StringInterner,
         propertyConstantInitializers: [SymbolID: KIRExprKind],
         instructions: inout [KIRInstruction]
-    ) -> KIRExprID {
+    ) -> (iteratorID: KIRExprID, nextOverride: String?, continueLabel: Int32, breakLabel: Int32) {
         let boolType = sema.types.make(.primitive(.boolean, .nonNull))
         let iterableID = driver.lowerExpr(
             iterableExpr,
@@ -1070,6 +1067,29 @@ extension ControlFlowLowerer {
         instructions.append(.constValue(result: falseID, value: .boolLiteral(false)))
         instructions.append(.jumpIfEqual(lhs: hasNextID, rhs: falseID, target: breakLabel))
 
+        return (iteratorID, listIteratorFastPath?.next, continueLabel, breakLabel)
+    }
+
+    private func lowerCustomForExpr(
+        _ exprID: ExprID,
+        iterableExpr: ExprID,
+        bodyExpr: ExprID,
+        label: InternedString?,
+        loopBinding: LoopIterationBinding,
+        ast: ASTModule,
+        sema: SemaModule,
+        arena: KIRArena,
+        interner: StringInterner,
+        propertyConstantInitializers: [SymbolID: KIRExprKind],
+        instructions: inout [KIRInstruction]
+    ) -> KIRExprID {
+        let (iteratorID, nextOverride, continueLabel, breakLabel) = beginBoundIteration(
+            iterableExpr: iterableExpr, loopBinding: loopBinding,
+            ast: ast, sema: sema, arena: arena, interner: interner,
+            propertyConstantInitializers: propertyConstantInitializers,
+            instructions: &instructions
+        )
+
         let loopVariableSymbol = sema.bindings.identifierSymbols[exprID]
         let previousLoopValue = loopVariableSymbol.flatMap { driver.ctx.localValue(for: $0) }
         // A non-reified generic `next()` result crosses the erased ABI boundary,
@@ -1101,7 +1121,7 @@ extension ControlFlowLowerer {
             fallback: "next",
             receiverExpr: nil,
             receiverID: iteratorID,
-            runtimeCalleeOverride: listIteratorFastPath?.next,
+            runtimeCalleeOverride: nextOverride,
             result: nextValueID,
             sema: sema,
             arena: arena,
@@ -1480,61 +1500,12 @@ extension ControlFlowLowerer {
         propertyConstantInitializers: [SymbolID: KIRExprKind],
         instructions: inout [KIRInstruction]
     ) -> KIRExprID {
-        let boolType = sema.types.make(.primitive(.boolean, .nonNull))
-        let iterableID = driver.lowerExpr(
-            iterableExpr,
-            ast: ast,
-            sema: sema,
-            arena: arena,
-            interner: interner,
+        let (iteratorID, nextOverride, continueLabel, breakLabel) = beginBoundIteration(
+            iterableExpr: iterableExpr, loopBinding: loopBinding,
+            ast: ast, sema: sema, arena: arena, interner: interner,
             propertyConstantInitializers: propertyConstantInitializers,
             instructions: &instructions
         )
-        let iteratorID: KIRExprID
-        if let iteratorCall = loopBinding.iteratorCall {
-            let iteratorTemp = arena.appendTemporary(type: loopBinding.iteratorType)
-            emitForLoopMemberCall(
-                callBinding: iteratorCall,
-                fallback: "iterator",
-                receiverExpr: iterableExpr,
-                receiverID: iterableID,
-                result: iteratorTemp,
-                sema: sema,
-                arena: arena,
-                interner: interner,
-                instructions: &instructions
-            )
-            iteratorID = iteratorTemp
-        } else {
-            iteratorID = iterableID
-        }
-        let listIteratorFastPath = concreteListIteratorFastPath(
-            loopBinding: loopBinding,
-            iterableType: sema.bindings.exprTypes[iterableExpr] ?? sema.types.anyType,
-            sema: sema,
-            interner: interner
-        )
-
-        let continueLabel = driver.ctx.makeLoopLabel()
-        let breakLabel = driver.ctx.makeLoopLabel()
-        instructions.append(.label(continueLabel))
-
-        let hasNextID = arena.appendTemporary(type: boolType)
-        emitForLoopMemberCall(
-            callBinding: loopBinding.hasNextCall,
-            fallback: "hasNext",
-            receiverExpr: nil,
-            receiverID: iteratorID,
-            runtimeCalleeOverride: listIteratorFastPath?.hasNext,
-            result: hasNextID,
-            sema: sema,
-            arena: arena,
-            interner: interner,
-            instructions: &instructions
-        )
-        let falseID = arena.appendExpr(.boolLiteral(false), type: boolType)
-        instructions.append(.constValue(result: falseID, value: .boolLiteral(false)))
-        instructions.append(.jumpIfEqual(lhs: hasNextID, rhs: falseID, target: breakLabel))
 
         let nextValueID = arena.appendTemporary(type: loopBinding.elementType)
         emitForLoopMemberCall(
@@ -1542,7 +1513,7 @@ extension ControlFlowLowerer {
             fallback: "next",
             receiverExpr: nil,
             receiverID: iteratorID,
-            runtimeCalleeOverride: listIteratorFastPath?.next,
+            runtimeCalleeOverride: nextOverride,
             result: nextValueID,
             sema: sema,
             arena: arena,

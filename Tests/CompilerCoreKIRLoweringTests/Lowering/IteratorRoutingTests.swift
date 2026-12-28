@@ -47,6 +47,28 @@ struct CustomIteratorSelectionTests {
         fun extensionLoop(values: Extensions<Int>) {
             for (unused in values) { break }
         }
+
+        class BoundSource {
+            operator fun iterator(): BoundCursor = BoundCursor()
+        }
+
+        class BoundCursor {
+            operator fun hasNext(): Boolean = false
+            operator fun next(): BoundPair = BoundPair()
+        }
+
+        class BoundPair {
+            operator fun component1(): Int = 1
+            operator fun component2(): Int = 2
+        }
+
+        fun boundLoop(values: BoundSource) {
+            for (unused in values) { break }
+        }
+
+        fun boundDestructuringLoop(values: BoundSource) {
+            for ((first, second) in values) { break }
+        }
         """, includeStdlib: false)
 
         let sema = try #require(ctx.sema)
@@ -79,6 +101,38 @@ struct CustomIteratorSelectionTests {
             #expect(calls.map { $0.0 } == [iterator, binding.hasNextCall.chosenCallee, binding.nextCall.chosenCallee])
             let iteratorResult = try #require(calls.first?.1)
             #expect(module.arena.exprType(iteratorResult) == binding.iteratorType)
+        }
+
+        // Keep the two new binding entries intact so these loops take the
+        // bound iterator path (including destructuring) rather than fallback.
+        let boundIterator = try #require(sema.symbols.lookupAll(fqName: ["loopselection", "BoundSource", "iterator"].map(interner.intern)).first)
+        let boundBindings = loopBindings.values.filter { $0.iteratorCall?.chosenCallee == boundIterator }
+        #expect(boundBindings.count == 2)
+        let bound = try #require(boundBindings.first)
+        for name in ["boundLoop", "boundDestructuringLoop"] {
+            let body = try findKIRFunctionBody(named: name, in: module, interner: interner)
+            let calls = body.compactMap { instruction -> (SymbolID, KIRExprID?)? in
+                switch instruction {
+                case let .call(symbol?, _, _, result, _, _, _, _),
+                     let .virtualCall(symbol?, _, _, _, result, _, _, _):
+                    (symbol, result)
+                default:
+                    nil
+                }
+            }
+            #expect(calls.prefix(3).map { $0.0 } == [
+                boundIterator, bound.hasNextCall.chosenCallee, bound.nextCall.chosenCallee,
+            ])
+            let iteratorResult = try #require(calls.first?.1)
+            #expect(module.arena.exprType(iteratorResult) == bound.iteratorType)
+            let hasNextResult = try #require(calls.dropFirst().first?.1)
+            let exitLabel = try #require(body.compactMap { instruction -> Int32? in
+                if case let .jumpIfEqual(lhs, _, target) = instruction, lhs == hasNextResult {
+                    return target
+                }
+                return nil
+            }.first)
+            #expect(body.contains(.label(exitLabel)))
         }
     }
 }
