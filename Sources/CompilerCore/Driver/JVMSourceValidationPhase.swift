@@ -69,8 +69,11 @@ private struct JVMSourceGrammar {
         while kind == .symbol(.dot), tokens[min(index + 1, tokens.count - 1)].kind != .symbol(.lParen) { index += 1; try name() }
         try typeArgumentsIfPresent()
         if take(.symbol(.amp)) {
-            guard case let .identifier(marker) = kind,
-                  context.interner.resolve(marker) == "Any" else { throw Unsupported() }
+            let marker: InternedString? = switch kind {
+            case let .identifier(name), let .backtickedIdentifier(name): name
+            default: nil
+            }
+            guard let marker, context.interner.resolve(marker) == "Any" else { throw Unsupported() }
             index += 1
         }
         if nullable, receiverSuffix, take(.symbol(.questionDot)) { try type(); return }
