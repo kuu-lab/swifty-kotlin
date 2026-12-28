@@ -263,8 +263,7 @@ extension LambdaLowerer {
             guard index < captureFields.count,
                   let fieldOffset = fieldOffsets[captureFields[index]]
             else { continue }
-            let offsetExpr = arena.appendExpr(.intLiteral(Int64(fieldOffset)), type: intType)
-            instructions.append(.constValue(result: offsetExpr, value: .intLiteral(Int64(fieldOffset))))
+            let offsetExpr = emitConstant(.intLiteral(Int64(fieldOffset)), type: intType, arena: arena, into: &instructions)
             let storeResult = arena.appendTemporary(type: sema.types.anyType)
             instructions.append(.call(
                 callee: interner.intern("kk_array_set"),
@@ -608,8 +607,7 @@ extension LambdaLowerer {
         )
         var body: [KIRInstruction] = [.beginBlock]
         let arguments = params.map { param in
-            let value = arena.appendExpr(.symbolRef(param.symbol), type: param.type)
-            body.append(.constValue(result: value, value: .symbolRef(param.symbol)))
+            let value = emitConstant(.symbolRef(param.symbol), type: param.type, arena: arena, into: &body)
             return value
         }
         let result = arena.appendTemporary(type: accessor.propertyType)
@@ -857,8 +855,7 @@ extension LambdaLowerer {
         var body: [KIRInstruction] = [.beginBlock]
         let receiverExpr = receiverSymbol.flatMap { symbol -> KIRExprID? in
             guard let ownerType else { return nil }
-            let expr = arena.appendExpr(.symbolRef(symbol), type: ownerType)
-            body.append(.constValue(result: expr, value: .symbolRef(symbol)))
+            let expr = emitConstant(.symbolRef(symbol), type: ownerType, arena: arena, into: &body)
             return expr
         }
         let enumPropertyInfo = sema.symbols.symbol(propertySymbol)
@@ -930,8 +927,7 @@ extension LambdaLowerer {
                 body.append(.call(callee: enumHelperCallee, arguments: [receiverExpr], result: result, canThrow: false))
                 body.append(.returnValue(result))
             } else if let valueSymbol {
-                let valueExpr = arena.appendExpr(.symbolRef(valueSymbol), type: propertyType)
-                body.append(.constValue(result: valueExpr, value: .symbolRef(valueSymbol)))
+                let valueExpr = emitConstant(.symbolRef(valueSymbol), type: propertyType, arena: arena, into: &body)
                 let result = arena.appendTemporary(type: sema.types.unitType)
                 body.append(.call(callee: enumHelperCallee, arguments: [receiverExpr, valueExpr], result: result, canThrow: false))
                 body.append(.returnUnit)
@@ -939,8 +935,7 @@ extension LambdaLowerer {
         } else if let fieldOffset,
            let receiverExpr
         {
-            let offsetExpr = arena.appendExpr(.intLiteral(Int64(fieldOffset)), type: sema.types.intType)
-            body.append(.constValue(result: offsetExpr, value: .intLiteral(Int64(fieldOffset))))
+            let offsetExpr = emitConstant(.intLiteral(Int64(fieldOffset)), type: sema.types.intType, arena: arena, into: &body)
             if kind == .getter {
                 let result = arena.appendTemporary(type: propertyType)
                 body.append(.call(
@@ -951,8 +946,7 @@ extension LambdaLowerer {
                 ))
                 body.append(.returnValue(result))
             } else if let valueSymbol {
-                let valueExpr = arena.appendExpr(.symbolRef(valueSymbol), type: propertyType)
-                body.append(.constValue(result: valueExpr, value: .symbolRef(valueSymbol)))
+                let valueExpr = emitConstant(.symbolRef(valueSymbol), type: propertyType, arena: arena, into: &body)
                 let result = arena.appendTemporary(type: sema.types.anyType)
                 body.append(.call(
                     callee: interner.intern("kk_array_set"),
@@ -976,8 +970,7 @@ extension LambdaLowerer {
             if let constant = propertyConstantInitializers[propertySymbol] ?? sema.symbols.constValueExprKind(for: propertySymbol),
                propertyInfo?.flags.contains(.mutable) != true
             {
-                let result = arena.appendExpr(constant, type: propertyType)
-                body.append(.constValue(result: result, value: constant))
+                let result = emitConstant(constant, type: propertyType, arena: arena, into: &body)
                 body.append(.returnValue(result))
             } else {
                 let result = arena.appendTemporary(type: propertyType)
@@ -985,13 +978,11 @@ extension LambdaLowerer {
                 body.append(.returnValue(result))
             }
         } else if let valueSymbol {
-            let valueExpr = arena.appendExpr(.symbolRef(valueSymbol), type: propertyType)
-            body.append(.constValue(result: valueExpr, value: .symbolRef(valueSymbol)))
+            let valueExpr = emitConstant(.symbolRef(valueSymbol), type: propertyType, arena: arena, into: &body)
             body.append(.storeGlobal(value: valueExpr, symbol: fieldKey))
             body.append(.returnUnit)
         } else {
-            let result = arena.appendExpr(.null, type: propertyType)
-            body.append(.constValue(result: result, value: .null))
+            let result = emitConstant(.null, type: propertyType, arena: arena, into: &body)
             body.append(.returnValue(result))
         }
         body.append(.endBlock)
@@ -1088,8 +1079,7 @@ extension LambdaLowerer {
         var captures: [KIRExprID] = []
         for (index, field) in captureFields.enumerated() {
             guard let offset = fieldOffsets[field] else { continue }
-            let offsetExpr = arena.appendExpr(.intLiteral(Int64(offset)), type: sema.types.intType)
-            body.append(.constValue(result: offsetExpr, value: .intLiteral(Int64(offset))))
+            let offsetExpr = emitConstant(.intLiteral(Int64(offset)), type: sema.types.intType, arena: arena, into: &body)
             let captureType = params.dropFirst().first?.type ?? accessor.ownerType ?? sema.types.anyType
             let capture = arena.appendTemporary(type: captureType)
             body.append(.call(callee: interner.intern("kk_array_get_inbounds"), arguments: [receiverExpr, offsetExpr], result: capture, canThrow: false))
@@ -1098,8 +1088,7 @@ extension LambdaLowerer {
         }
         var callArgs = captures
         for parameter in params.dropFirst() {
-            let parameterExpr = arena.appendExpr(.symbolRef(parameter.symbol), type: parameter.type)
-            body.append(.constValue(result: parameterExpr, value: .symbolRef(parameter.symbol)))
+            let parameterExpr = emitConstant(.symbolRef(parameter.symbol), type: parameter.type, arena: arena, into: &body)
             callArgs.append(parameterExpr)
         }
         if let boundOwner = emitPropertyReferenceSingletonOwnerReceiver(
@@ -1296,8 +1285,7 @@ extension LambdaLowerer {
         var captures: [KIRExprID] = []
         for field in captureFields {
             guard let offset = fieldOffsets[field] else { continue }
-            let offsetExpr = arena.appendExpr(.intLiteral(Int64(offset)), type: sema.types.intType)
-            body.append(.constValue(result: offsetExpr, value: .intLiteral(Int64(offset))))
+            let offsetExpr = emitConstant(.intLiteral(Int64(offset)), type: sema.types.intType, arena: arena, into: &body)
             let captureType = accessor.ownerType ?? sema.types.anyType
             let capture = arena.appendTemporary(type: captureType)
             body.append(.call(callee: interner.intern("kk_array_get_inbounds"), arguments: [receiverExpr, offsetExpr], result: capture, canThrow: false))
@@ -1305,8 +1293,7 @@ extension LambdaLowerer {
         }
         var callArgs = captures
         for parameter in params.dropFirst() {
-            let parameterExpr = arena.appendExpr(.symbolRef(parameter.symbol), type: parameter.type)
-            body.append(.constValue(result: parameterExpr, value: .symbolRef(parameter.symbol)))
+            let parameterExpr = emitConstant(.symbolRef(parameter.symbol), type: parameter.type, arena: arena, into: &body)
             callArgs.append(parameterExpr)
         }
         if let boundOwner = emitPropertyReferenceSingletonOwnerReceiver(
@@ -1371,8 +1358,7 @@ extension LambdaLowerer {
         let ownerType = sema.types.make(.classType(ClassType(
             classSymbol: ownerSymbol, args: [], nullability: .nonNull
         )))
-        let receiverExpr = arena.appendExpr(.symbolRef(ownerSymbol), type: ownerType)
-        instructions.append(.constValue(result: receiverExpr, value: .symbolRef(ownerSymbol)))
+        let receiverExpr = emitConstant(.symbolRef(ownerSymbol), type: ownerType, arena: arena, into: &instructions)
         return receiverExpr
     }
 
@@ -1434,15 +1420,13 @@ extension LambdaLowerer {
             guard let parameter = parameterReceiver else {
                 preconditionFailure("Lean property-reference delegate plan requires a receiver parameter")
             }
-            let parameterExpr = arena.appendExpr(.symbolRef(parameter.symbol), type: parameter.type)
-            body.append(.constValue(result: parameterExpr, value: .symbolRef(parameter.symbol)))
+            let parameterExpr = emitConstant(.symbolRef(parameter.symbol), type: parameter.type, arena: arena, into: &body)
             memberReceiverExpr = parameterExpr
         case .capture:
             guard let boundOffset = capturedReceiverOffset else {
                 preconditionFailure("Lean property-reference delegate plan requires a captured receiver field")
             }
-            let offsetExpr = arena.appendExpr(.intLiteral(Int64(boundOffset)), type: sema.types.intType)
-            body.append(.constValue(result: offsetExpr, value: .intLiteral(Int64(boundOffset))))
+            let offsetExpr = emitConstant(.intLiteral(Int64(boundOffset)), type: sema.types.intType, arena: arena, into: &body)
             let boundReceiver = arena.appendTemporary(type: accessor.ownerType ?? sema.types.anyType)
             body.append(.call(
                 callee: interner.intern("kk_array_get_inbounds"),
@@ -1455,15 +1439,13 @@ extension LambdaLowerer {
 
         switch plan.delegateSource {
         case .null:
-            let nullExpr = arena.appendExpr(.null, type: sema.types.nullableAnyType)
-            body.append(.constValue(result: nullExpr, value: .null))
+            let nullExpr = emitConstant(.null, type: sema.types.nullableAnyType, arena: arena, into: &body)
             body.append(.returnValue(nullExpr))
         case .memberField:
             guard let memberFieldOffset, let memberReceiverExpr else {
                 preconditionFailure("Lean property-reference delegate plan requires member storage and receiver")
             }
-            let offsetExpr = arena.appendExpr(.intLiteral(Int64(memberFieldOffset)), type: sema.types.intType)
-            body.append(.constValue(result: offsetExpr, value: .intLiteral(Int64(memberFieldOffset))))
+            let offsetExpr = emitConstant(.intLiteral(Int64(memberFieldOffset)), type: sema.types.intType, arena: arena, into: &body)
             let result = arena.appendTemporary(type: sema.types.anyType)
             body.append(.call(
                 callee: interner.intern("kk_array_get_inbounds"),
@@ -1557,19 +1539,16 @@ extension LambdaLowerer {
     ) {
         let intType = sema.types.intType
         let classID = RuntimeTypeCheckToken.stableNominalTypeID(symbol: wrapperSymbol, sema: sema, interner: interner)
-        let classIDExpr = arena.appendExpr(.intLiteral(classID), type: intType)
-        instructions.append(.constValue(result: classIDExpr, value: .intLiteral(classID)))
+        let classIDExpr = emitConstant(.intLiteral(classID), type: intType, arena: arena, into: &instructions)
         let layout = sema.symbols.nominalLayout(for: wrapperSymbol)
         for interfaceSymbol in interfaceSymbols {
             let interfaceID = RuntimeTypeCheckToken.stableNominalTypeID(symbol: interfaceSymbol, sema: sema, interner: interner)
-            let interfaceExpr = arena.appendExpr(.intLiteral(interfaceID), type: intType)
-            instructions.append(.constValue(result: interfaceExpr, value: .intLiteral(interfaceID)))
+            let interfaceExpr = emitConstant(.intLiteral(interfaceID), type: intType, arena: arena, into: &instructions)
             let edgeResult = arena.appendTemporary(type: intType)
             instructions.append(.call(callee: interner.intern("kk_type_register_iface"), arguments: [classIDExpr, interfaceExpr], result: edgeResult, canThrow: false))
 
             guard let ifaceSlot = layout?.itableSlots[interfaceSymbol] else { continue }
-            let ifaceSlotExpr = arena.appendExpr(.intLiteral(Int64(ifaceSlot)), type: intType)
-            instructions.append(.constValue(result: ifaceSlotExpr, value: .intLiteral(Int64(ifaceSlot))))
+            let ifaceSlotExpr = emitConstant(.intLiteral(Int64(ifaceSlot)), type: intType, arena: arena, into: &instructions)
             let registerIfaceResult = arena.appendTemporary(type: intType)
             instructions.append(.call(callee: interner.intern("kk_object_register_itable_iface"), arguments: [wrapperValue, interfaceExpr, ifaceSlotExpr], result: registerIfaceResult, canThrow: false))
 
@@ -1602,8 +1581,7 @@ extension LambdaLowerer {
                 case .getDelegateItableBridge:
                     implementation = getDelegateMethodSymbol
                 }
-                let methodSlotExpr = arena.appendExpr(.intLiteral(Int64(methodSlot)), type: intType)
-                instructions.append(.constValue(result: methodSlotExpr, value: .intLiteral(Int64(methodSlot))))
+                let methodSlotExpr = emitConstant(.intLiteral(Int64(methodSlot)), type: intType, arena: arena, into: &instructions)
                 let registeredImplementation: SymbolID
                 if route == .getterErasedStringBridge,
                    let getterFunction,
@@ -1630,8 +1608,7 @@ extension LambdaLowerer {
                         interner: interner
                     )
                 }
-                let methodFnExpr = arena.appendExpr(.symbolRef(registeredImplementation), type: intType)
-                instructions.append(.constValue(result: methodFnExpr, value: .symbolRef(registeredImplementation)))
+                let methodFnExpr = emitConstant(.symbolRef(registeredImplementation), type: intType, arena: arena, into: &instructions)
                 let registerMethodResult = arena.appendTemporary(type: intType)
                 instructions.append(.call(callee: interner.intern("kk_object_register_itable_method"), arguments: [wrapperValue, ifaceSlotExpr, methodSlotExpr, methodFnExpr], result: registerMethodResult, canThrow: false))
             }
@@ -1679,8 +1656,7 @@ extension LambdaLowerer {
         var body: [KIRInstruction] = [.beginBlock]
         var args: [KIRExprID] = []
         for parameter in bridgeParams {
-            let expr = arena.appendExpr(.symbolRef(parameter.symbol), type: parameter.type)
-            body.append(.constValue(result: expr, value: .symbolRef(parameter.symbol)))
+            let expr = emitConstant(.symbolRef(parameter.symbol), type: parameter.type, arena: arena, into: &body)
             args.append(expr)
         }
         let result = arena.appendTemporary(type: implementationFunction.returnType)
