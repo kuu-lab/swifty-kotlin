@@ -10,15 +10,22 @@ if (!wasmPath) {
   process.exit(2);
 }
 
-const wasi = new WASI({
-  version: "preview1",
-  args: [wasmPath],
-  env: {},
-  returnOnExit: true,
-});
+try {
+  const wasi = new WASI({
+    version: "preview1",
+    args: [wasmPath],
+    env: {},
+    returnOnExit: true,
+  });
 
-const { instance } = await WebAssembly.instantiate(readFileSync(wasmPath), {
-  wasi_snapshot_preview1: wasi.wasiImport,
-});
+  const { instance } = await WebAssembly.instantiate(readFileSync(wasmPath), {
+    wasi_snapshot_preview1: wasi.wasiImport,
+  });
 
-process.exitCode = wasi.start(instance);
+  process.exitCode = wasi.start(instance);
+} catch (error) {
+  // A runner failure or guest trap is not a deliberate WASI proc_exit.
+  // The differential harness reserves statuses above 123 for failures.
+  console.error(error);
+  process.exitCode = 125;
+}
