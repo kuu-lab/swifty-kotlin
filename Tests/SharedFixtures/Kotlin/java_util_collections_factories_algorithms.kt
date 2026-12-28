@@ -63,6 +63,14 @@ fun main() {
     val emptyEnumeration = Collections.emptyEnumeration<Int>()
     println("empty-iterators:${emptyIterator.hasNext()}:${emptyListIterator.nextIndex()}:${emptyEnumeration.hasMoreElements()}")
 
+    println("empty-iterator-errors:${iteratorError { emptyIterator.remove() }}:${iteratorError { emptyIterator.next() }}:${iteratorError { emptyIterator.remove() }}")
+    println("empty-list-iterator-errors:${iteratorError { emptyListIterator.remove() }}:${iteratorError { emptyListIterator.set(7) }}:${iteratorError { emptyListIterator.add(7) }}:${iteratorError { emptyListIterator.next() }}:${iteratorError { emptyListIterator.previous() }}:${iteratorError { emptyListIterator.remove() }}:${iteratorError { emptyListIterator.set(7) }}")
+    println("empty-list-iterator-state:${emptyListIterator.hasNext()}:${emptyListIterator.hasPrevious()}:${emptyListIterator.nextIndex()}:${emptyListIterator.previousIndex()}")
+    val unmodifiableEmpty = Collections.unmodifiableList(emptyList<Int>())
+    val unmodifiableIterator = unmodifiableEmpty.iterator()
+    val unmodifiableListIterator = unmodifiableEmpty.listIterator()
+    println("unmodifiable-empty-errors:${iteratorError { unmodifiableIterator.remove() }}:${iteratorError { unmodifiableListIterator.remove() }}:${iteratorError { unmodifiableListIterator.set(7) }}:${iteratorError { unmodifiableListIterator.add(7) }}")
+
     val checked = Collections.checkedList(mutableListOf<String>(), String::class.java)
     checked.add("ok")
     val rawChecked = checked as MutableList<Any?>
@@ -82,4 +90,17 @@ fun main() {
     backing.add(3)
     println("updated-sizes:${synchronizedSize.size}:${unmodifiableSize.size}")
     println("bounded-size:${checkedSize(listOf(1, 2))}")
+}
+
+private fun iteratorError(operation: () -> Unit): String {
+    return try {
+        operation()
+        "none"
+    } catch (_: IllegalStateException) {
+        "IllegalStateException"
+    } catch (_: UnsupportedOperationException) {
+        "UnsupportedOperationException"
+    } catch (_: NoSuchElementException) {
+        "NoSuchElementException"
+    }
 }

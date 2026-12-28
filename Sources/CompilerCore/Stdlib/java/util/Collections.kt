@@ -27,10 +27,10 @@ public object Collections {
     }
 
     public fun <T> emptyIterator(): MutableIterator<T> =
-        CollectionsUnmodifiableIterator(kotlin.collections.emptyList<T>().iterator())
+        CollectionsEmptyIterator<T>()
 
     public fun <T> emptyListIterator(): MutableListIterator<T> =
-        CollectionsUnmodifiableListIterator(kotlin.collections.emptyList<T>().listIterator())
+        CollectionsEmptyListIterator<T>()
 
     public fun <T> emptyEnumeration(): Enumeration<T> = object : Enumeration<T> {
         override fun hasMoreElements(): Boolean = false
@@ -443,6 +443,24 @@ private class CollectionsSynchronizedListIterator<E>(
 }
 
 private fun collectionsRejectMutation(): Nothing = throw UnsupportedOperationException()
+
+private class CollectionsEmptyIterator<E> : MutableIterator<E> {
+    override fun hasNext(): Boolean = false
+    override fun next(): E = throw NoSuchElementException()
+    override fun remove(): Unit = throw IllegalStateException()
+}
+
+private class CollectionsEmptyListIterator<E> : MutableListIterator<E> {
+    override fun hasNext(): Boolean = false
+    override fun next(): E = throw NoSuchElementException()
+    override fun hasPrevious(): Boolean = false
+    override fun previous(): E = throw NoSuchElementException()
+    override fun nextIndex(): Int = 0
+    override fun previousIndex(): Int = -1
+    override fun remove(): Unit = throw IllegalStateException()
+    override fun set(element: E): Unit = throw IllegalStateException()
+    override fun add(element: E): Unit = collectionsRejectMutation()
+}
 
 private class CollectionsUnmodifiableIterator<E>(private val backing: Iterator<E>) : MutableIterator<E> {
     override fun hasNext(): Boolean = backing.hasNext()
