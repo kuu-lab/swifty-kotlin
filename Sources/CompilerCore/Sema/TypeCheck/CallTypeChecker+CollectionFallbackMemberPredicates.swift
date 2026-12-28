@@ -317,9 +317,8 @@ extension CallTypeChecker {
             // parameter and generic return type through ordinary resolution.
             return argCount == 0
         case knownNames.iterator, knownNames.asSequence,
-             knownNames.asIterable,
              knownNames.toList,
-            knownNames.asReversed, knownNames.sorted,
+            knownNames.sorted,
              knownNames.min, knownNames.maxOrNull, knownNames.minOrNull, knownNames.sortedDescending,
              knownNames.firstOrNull, knownNames.lastOrNull,
              knownNames.toMutableList,
@@ -329,27 +328,16 @@ extension CallTypeChecker {
             return (0 ... 4).contains(argCount)
         case knownNames.shuffled:
             return argCount == 0 || argCount == 1
-        case knownNames.unzip, knownNames.eachCount:
+        case knownNames.unzip:
             return argCount == 0
         case knownNames.get,
              knownNames.containsAll, knownNames.indexOf, knownNames.lastIndexOf, knownNames.indexOfFirst, knownNames.indexOfLast,
              knownNames.sortedBy, knownNames.reduce, knownNames.reduceOrNull, knownNames.reduceIndexedOrNull,
              knownNames.sortedByDescending, knownNames.sortedWith,
-             knownNames.sortBy, knownNames.sortByDescending,
-             knownNames.maxBy, knownNames.minBy, knownNames.maxByOrNull, knownNames.minByOrNull,
-             knownNames.maxOfOrNull, knownNames.minOfOrNull,
-             knownNames.maxOf, knownNames.minOf,
-             knownNames.maxWith, knownNames.maxWithOrNull,
-             knownNames.minWith, knownNames.minWithOrNull:
+             knownNames.sortBy, knownNames.sortByDescending:
             return argCount == 1
         case knownNames.toCollection:
             return argCount == 1
-        case knownNames.reduceTo:
-            return argCount == 2
-        case knownNames.getValue:
-            return isMapReceiver && argCount == 1
-        case knownNames.getOrElse:
-            return argCount == 2
         case knownNames.elementAtOrElse:
             return argCount == 2
         case knownNames.add, knownNames.addAll, knownNames.remove, knownNames.removeAll,
@@ -366,8 +354,6 @@ extension CallTypeChecker {
             ) && argCount == 1
         case knownNames.clear:
             return (isMutableListReceiver || isMutableSetReceiver) && argCount == 0
-        case knownNames.putAll:
-            return isMutableMapReceiver && argCount == 1
         case knownNames.minus:
             return (isListReceiver || isSetReceiver) && argCount == 1
         case knownNames.reduceIndexed:
