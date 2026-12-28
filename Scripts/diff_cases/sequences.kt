@@ -4146,6 +4146,8 @@ fun main() {
     caseIndexedObservationRetries()
     println("[SequenceIdentityLazyIterator]")
     caseSequenceIdentityLazyIterator()
+    println("[indexed_lookahead_retries]")
+    caseIndexedLookaheadRetries()
     println("[SequenceAsIterableConsumer]")
     caseSequenceAsIterableConsumer()
     println("[ConstrainOnce]")
@@ -4874,6 +4876,61 @@ private fun caseEdgeSequenceTerminalOps() {
     val grouped = seq.groupBy { if (it % 2 == 0) "even" else "odd" }
     println(grouped["odd"])
     println(grouped["even"])
+}
+
+
+private class IndexedLookaheadProbe(val trace: MutableList<String>) : Sequence<Int> {
+    override fun iterator(): Iterator<Int> {
+        trace.add("iterator")
+        return object : Iterator<Int> {
+            var pulls = 0
+            override fun hasNext(): Boolean {
+                trace.add("hasNext")
+                return pulls < 6
+            }
+            override fun next(): Int {
+                pulls++
+                trace.add("next:" + pulls)
+                if (pulls == 1) throw IllegalStateException("source")
+                if (pulls > 6) throw NoSuchElementException()
+                return pulls
+            }
+        }
+    }
+}
+
+private fun caseIndexedLookaheadRetries() {
+    for (mapping in listOf(false, true)) {
+        val trace = mutableListOf<String>()
+        val source = IndexedLookaheadProbe(trace)
+        val selected = if (mapping) source.mapIndexedNotNull { index, value ->
+            trace.add("transform:" + index + ":" + value)
+            if (value == 2) throw IllegalArgumentException("transform")
+            if (value % 2 == 0) index else null
+        } else source.filterIndexed { index, value ->
+            trace.add("predicate:" + index + ":" + value)
+            if (value == 2) throw IllegalArgumentException("predicate")
+            value % 2 == 0
+        }
+        println(trace.joinToString())
+        repeat(2) {
+            val iterator = selected.iterator()
+            try { println(iterator.hasNext()) }
+            catch (e: IllegalStateException) { println(e.message) }
+            try { println(iterator.next()) }
+            catch (e: IllegalArgumentException) { println(e.message) }
+            println(iterator.hasNext())
+            println(iterator.hasNext())
+            println(iterator.next())
+            println(iterator.next())
+            println(iterator.hasNext())
+            println(iterator.hasNext())
+            try { println(iterator.next()) }
+            catch (e: NoSuchElementException) { println("exhausted") }
+            println(trace.joinToString())
+            trace.clear()
+        }
+    }
 }
 
 private fun caseEdgeSequenceFirstVariantsUnbounded() {

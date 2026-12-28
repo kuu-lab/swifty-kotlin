@@ -98,14 +98,13 @@ public fun <T> Sequence<T>.filterIndexed(predicate: (Int, T) -> Boolean): Sequen
                 if (nextState == -1) return false
                 if (nextState == 0) return true
                 while (sourceIterator.hasNext()) {
+                    val currentIndex = checkIndexOverflow(index++)
                     val item = sourceIterator.next()
-                    if (predicate(index, item)) {
+                    if (predicate(currentIndex, item)) {
                         nextItem = item
                         nextState = 0
-                        index = index + 1
                         return true
                     }
-                    index = index + 1
                 }
                 nextState = -1
                 return false
@@ -167,9 +166,9 @@ public fun <T, R : Any> Sequence<T>.mapIndexedNotNull(transform: (Int, T) -> R?)
             fun compute() {
                 if (nextState == 0 || nextState == -1) return
                 while (sourceIterator.hasNext()) {
+                    val currentIndex = checkIndexOverflow(index++)
                     val item = sourceIterator.next()
-                    val transformed = transform(index, item)
-                    index = index + 1
+                    val transformed = transform(currentIndex, item)
                     if (transformed != null) {
                         nextItem = transformed
                         nextState = 0
