@@ -79,8 +79,7 @@ extension DataFlowSemaPhase {
                 to: restrictsSuspensionSymbol,
                 symbols: symbols
             )
-            registerSyntheticConstructorStubs(
-                [SyntheticConstructorStubSpec()],
+            registerSyntheticNoArgConstructorStub(
                 ownerType: .classType(
                     fqName: ["kotlin", "coroutines", "RestrictsSuspension"],
                     args: [],
