@@ -88,6 +88,10 @@ struct DataClassComponentNTests {
                 let componentSymbol = try #require(sema.symbols.symbol(componentSymbolID))
 
                 #expect(componentSymbol.visibility == .private)
+                let owner = try #require(sema.symbols.lookup(fqName: Array(componentFQName.dropLast())))
+                #expect(sema.symbols.symbol(owner)?.visibility == componentSymbol.visibility)
+                #expect(sema.symbols.parentSymbol(for: componentSymbolID) == owner)
+                #expect(sema.symbols.functionSignature(for: componentSymbolID)?.returnType == sema.types.intType)
                 #expect(
                     !(sample1Diagnostics.contains { $0.severity == .error }),
                     "Unexpected diagnostics: \(sample1Diagnostics.map(\.message))"
