@@ -213,16 +213,7 @@ public class BigInteger : Number(), Comparable<BigInteger> {
                     length++
                 }
             }
-            if (length == 0) {
-                return ZERO
-            }
-            var result = if (negative) "-" else ""
-            var index = length - 1
-            while (index >= 0) {
-                result += digits[index].toString()
-                index--
-            }
-            return BigInteger(result)
+            return signedInteger(negative, digitsToMagnitude(digits, length))
         }
 
         if (n.toLong() + (decimalValue.length - start).toLong() * 4L > Int.MAX_VALUE.toLong()) {
