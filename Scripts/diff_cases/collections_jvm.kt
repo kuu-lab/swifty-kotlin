@@ -3275,6 +3275,25 @@ private fun caseIterableFilterNotNullDestination() {
     val nulls = listOf<Int?>(null, null)
     val untouched = nulls.filterNotNullTo(dest)
     println("untouched=$untouched:${untouched === dest}")
+    val marker = Any()
+    for (fail in listOf(false, true)) {
+        val events = mutableListOf<String>()
+        val values = arrayOf<Any?>(marker, null, Long.MIN_VALUE, "stop", "tail")
+        val input: Iterable<Any?> = iterableNaturalSortedTrace(values, events)
+        val stored = mutableListOf<Any>()
+        val output: MutableList<Any> = object : MutableList<Any> by stored {
+            override fun add(element: Any): Boolean {
+                events.add(if (element === marker) "add:marker" else "add:$element")
+                if (fail && element == "stop") error("add")
+                return stored.add(element)
+            }
+        }
+        try {
+            val answer = input.filterNotNullTo<MutableList<Any>, Any>(output)
+            println(answer === output)
+        } catch (e: IllegalStateException) { println(e.message) }
+        println("${stored[0] === marker}:${stored.size}:${stored[1]}:$events")
+    }
 }
 
 private fun caseCollectionScalarCount() {
