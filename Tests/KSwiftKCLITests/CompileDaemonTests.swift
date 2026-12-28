@@ -312,6 +312,55 @@ struct CompileDaemonTests {
         }
     }
 
+    @Test
+    func daemonRejectsSymlinkParentWithoutChangingTargetPermissions() throws {
+        let (_, root) = try makeTemporarySocketPath()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let target = root.appendingPathComponent("target", isDirectory: true)
+        let link = root.appendingPathComponent("link", isDirectory: true)
+        let fm = FileManager.default
+        try fm.createDirectory(at: target, withIntermediateDirectories: false)
+        try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: target.path)
+        try fm.createSymbolicLink(at: link, withDestinationURL: target)
+        let server = CompileDaemonServer(socketPath: link.appendingPathComponent("daemon.sock").path) { _ in nil }
+        defer { server.stop() }
+        do {
+            try server.start()
+            Issue.record("Daemon unexpectedly accepted a symbolic-link parent")
+        } catch {
+            // Expected rejection before a socket is created or the target is chmod'ed.
+        }
+        let attributes = try fm.attributesOfItem(atPath: target.path)
+        #expect((attributes[.posixPermissions] as? NSNumber)?.intValue == 0o755)
+        #expect(try fm.contentsOfDirectory(atPath: target.path).isEmpty)
+    }
+
+    @Test
+    func daemonSecuresDirectoryAndSocketAndDoesNotUnlinkReplacement() throws {
+        let (socketPath, directory) = try makeTemporarySocketPath()
+        let fm = FileManager.default
+        defer { try? fm.removeItem(at: directory) }
+        try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: directory.path)
+        let server = CompileDaemonServer(socketPath: socketPath) { _ in nil }
+        defer { server.stop() }
+        try server.start()
+        let directoryAttributes = try fm.attributesOfItem(atPath: directory.path)
+        #expect((directoryAttributes[.posixPermissions] as? NSNumber)?.intValue == 0o700)
+        let socketAttributes = try fm.attributesOfItem(atPath: socketPath)
+        #expect((socketAttributes[.posixPermissions] as? NSNumber)?.intValue == 0o600)
+
+        server.stop()
+        #expect(!fm.fileExists(atPath: socketPath))
+
+        // A pathname replacement is not the socket this server bound.
+        try server.start()
+        try fm.removeItem(atPath: socketPath)
+        let replacement = Data([1, 2, 3])
+        try replacement.write(to: URL(fileURLWithPath: socketPath))
+        server.stop()
+        #expect(try Data(contentsOf: URL(fileURLWithPath: socketPath)) == replacement)
+    }
+
     private func makeTemporaryDirectory() throws -> URL {
         let url = FileManager.default.temporaryDirectory
             .appendingPathComponent("kswiftk-cli-daemon-tests-\(UUID().uuidString)", isDirectory: true)

@@ -237,13 +237,60 @@ private enum CompileDaemonError: Error, LocalizedError {
     }
 }
 
+// Keep the verified parent descriptor alive across bind and cleanup. The final
+// component is never followed during metadata lookup or mode changes.
+private struct CompileDaemonSocketDirectory {
+    let descriptor: Int32
+    let path: String
+    let name: String
+    let identity: stat
+
+    static func sameInode(_ lhs: stat, _ rhs: stat) -> Bool {
+        lhs.st_dev == rhs.st_dev && lhs.st_ino == rhs.st_ino
+    }
+
+    static func isOwnedSocket(_ info: stat) -> Bool {
+        info.st_mode & mode_t(S_IFMT) == mode_t(S_IFSOCK) && info.st_uid == geteuid()
+    }
+
+    func matchesPrivatePath() -> Bool {
+        var current = stat()
+        return lstat(path, &current) == 0
+            && Self.sameInode(identity, current)
+            && current.st_mode & mode_t(S_IFMT) == mode_t(S_IFDIR)
+            && current.st_uid == geteuid()
+            && current.st_mode & 0o7777 == 0o700
+    }
+
+    func socketInfo() -> (stat?, Int32) {
+        var info = stat()
+        let result = name.withCString {
+            let result = fstatat(descriptor, $0, &info, AT_SYMLINK_NOFOLLOW)
+            return (result, errno)
+        }
+        return result.0 == 0 ? (info, 0) : (nil, result.1)
+    }
+
+    func unlinkIfSame(_ expected: stat) -> Bool {
+        let (current, errorCode) = socketInfo()
+        guard let current else { return errorCode == ENOENT }
+        guard Self.sameInode(expected, current), Self.isOwnedSocket(current) else { return false }
+        let (result, error) = name.withCString {
+            let result = unlinkat(descriptor, $0, 0)
+            return (result, errno)
+        }
+        return result == 0 || error == ENOENT
+    }
+}
+
 final class CompileDaemonServer: @unchecked Sendable {
     private let socketPath: String
     private let clientTimeoutMilliseconds: Int32
     private let handler: (CompileDaemonRequest) -> CompileDaemonResponse?
     private let lock = NSLock()
     private var listener = Int32(-1)
-    private var ownsSocketPath = false
+    private var socketDirectory: CompileDaemonSocketDirectory?
+    private var socketIdentity: stat?
 
     init(
         socketPath: String? = nil,
@@ -276,27 +323,51 @@ final class CompileDaemonServer: @unchecked Sendable {
         defer { lock.unlock() }
         guard listener < 0 else { return }
 
-        try prepareSocketDirectory()
-        try removeStaleSocket()
+        let directory = try prepareSocketDirectory()
+        var keepDirectory = false
+        defer { if !keepDirectory { close(directory.descriptor) } }
+        try removeStaleSocket(in: directory)
 
         let descriptor = CompileDaemonSocket.create()
         guard descriptor >= 0 else {
             throw CompileDaemonError.message("Could not create daemon socket: \(String(cString: strerror(errno)))")
         }
+        var createdSocket: stat?
         do {
+            guard directory.matchesPrivatePath() else {
+                throw CompileDaemonError.message("Daemon socket directory changed before bind.")
+            }
             try CompileDaemonSocket.bind(descriptor, path: socketPath)
-            ownsSocketPath = true
-            guard chmod(socketPath, 0o600) == 0 else {
+            let (created, _) = directory.socketInfo()
+            guard let created, CompileDaemonSocketDirectory.isOwnedSocket(created) else {
+                throw CompileDaemonError.message("Could not verify created daemon socket.")
+            }
+            createdSocket = created
+            // A new pathname socket honors the current umask until chmod.
+            // Its owned 0700 parent prevents other users traversing it, and it
+            // must not listen until its own permissions and inode are verified.
+            // Do not change the process-global umask in an embedded server.
+            guard directory.matchesPrivatePath(),
+                  directory.name.withCString({
+                      fchmodat(directory.descriptor, $0, mode_t(0o600), AT_SYMLINK_NOFOLLOW)
+                  }) == 0,
+                  let secured = directory.socketInfo().0,
+                  CompileDaemonSocketDirectory.sameInode(created, secured),
+                  CompileDaemonSocketDirectory.isOwnedSocket(secured),
+                  secured.st_mode & 0o7777 == 0o600,
+                  directory.matchesPrivatePath() else {
                 throw CompileDaemonError.message("Could not secure daemon socket '\(socketPath)'.")
             }
             guard listen(descriptor, 16) == 0 else {
                 throw CompileDaemonError.message("Could not listen on daemon socket '\(socketPath)'.")
             }
+            socketDirectory = directory
+            socketIdentity = created
+            keepDirectory = true
             listener = descriptor
         } catch {
             close(descriptor)
-            if ownsSocketPath { unlink(socketPath) }
-            ownsSocketPath = false
+            if let createdSocket { _ = directory.unlinkIfSame(createdSocket) }
             throw error
         }
     }
@@ -329,43 +400,66 @@ final class CompileDaemonServer: @unchecked Sendable {
         lock.lock()
         let descriptor = listener
         listener = -1
-        let shouldUnlink = ownsSocketPath
-        ownsSocketPath = false
-        lock.unlock()
+        let directory = socketDirectory
+        let identity = socketIdentity
+        socketDirectory = nil
+        socketIdentity = nil
 
         if descriptor >= 0 {
             _ = shutdown(descriptor, Int32(SHUT_RDWR))
             close(descriptor)
         }
-        if shouldUnlink { _ = unlink(socketPath) }
+        if let directory {
+            if let identity { _ = directory.unlinkIfSame(identity) }
+            close(directory.descriptor)
+        }
+        lock.unlock()
     }
 
-    private func prepareSocketDirectory() throws {
-        let directory = URL(fileURLWithPath: socketPath).deletingLastPathComponent().path
+    private func prepareSocketDirectory() throws -> CompileDaemonSocketDirectory {
+        guard !socketPath.utf8.contains(0) else {
+            throw CompileDaemonError.message("Invalid daemon socket path.")
+        }
+        let url = URL(fileURLWithPath: socketPath)
+        let path = url.deletingLastPathComponent().path
+        let name = url.lastPathComponent
+        guard !name.isEmpty, name != ".", name != "..", !name.contains("/") else {
+            throw CompileDaemonError.message("Invalid daemon socket filename.")
+        }
         try FileManager.default.createDirectory(
-            atPath: directory,
-            withIntermediateDirectories: true,
-            attributes: [.posixPermissions: 0o700]
+            atPath: path, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700]
         )
+        let descriptor = path.withCString { open($0, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC) }
+        guard descriptor >= 0 else {
+            throw CompileDaemonError.message("Could not open daemon socket directory without following a symlink: \(path)")
+        }
+        var keep = false
+        defer { if !keep { close(descriptor) } }
         var info = stat()
-        guard lstat(directory, &info) == 0,
+        guard fstat(descriptor, &info) == 0,
               info.st_mode & mode_t(S_IFMT) == mode_t(S_IFDIR),
-              info.st_uid == geteuid()
-        else {
-            throw CompileDaemonError.message("Daemon socket directory is not a private directory owned by the current user: \(directory)")
+              info.st_uid == geteuid(),
+              fchmod(descriptor, mode_t(0o700)) == 0 else {
+            throw CompileDaemonError.message("Daemon socket directory is not a private directory owned by the current user: \(path)")
         }
-        guard chmod(directory, 0o700) == 0 else {
-            throw CompileDaemonError.message("Could not secure daemon socket directory '\(directory)'.")
+        let directory = CompileDaemonSocketDirectory(descriptor: descriptor, path: path, name: name, identity: info)
+        guard directory.matchesPrivatePath() else {
+            throw CompileDaemonError.message("Daemon socket directory changed while it was secured.")
         }
+        keep = true
+        return directory
     }
 
-    private func removeStaleSocket() throws {
-        var info = stat()
-        guard lstat(socketPath, &info) == 0 else {
-            if errno == ENOENT { return }
+    private func removeStaleSocket(in directory: CompileDaemonSocketDirectory) throws {
+        guard directory.matchesPrivatePath() else {
+            throw CompileDaemonError.message("Daemon socket directory changed before stale-socket inspection.")
+        }
+        let (info, errorCode) = directory.socketInfo()
+        guard let info else {
+            if errorCode == ENOENT { return }
             throw CompileDaemonError.message("Could not inspect daemon socket '\(socketPath)'.")
         }
-        guard info.st_mode & mode_t(S_IFMT) == mode_t(S_IFSOCK), info.st_uid == geteuid() else {
+        guard CompileDaemonSocketDirectory.isOwnedSocket(info) else {
             throw CompileDaemonError.message("Refusing to replace a non-owned daemon socket path: \(socketPath)")
         }
 
@@ -382,8 +476,8 @@ final class CompileDaemonServer: @unchecked Sendable {
         if isListening {
             throw CompileDaemonError.message("A kswiftc daemon is already listening at \(socketPath)")
         }
-        guard unlink(socketPath) == 0 || errno == ENOENT else {
-            throw CompileDaemonError.message("Could not remove stale daemon socket '\(socketPath)'.")
+        guard directory.matchesPrivatePath(), directory.unlinkIfSame(info) else {
+            throw CompileDaemonError.message("Could not remove unchanged stale daemon socket '\(socketPath)'.")
         }
     }
 
