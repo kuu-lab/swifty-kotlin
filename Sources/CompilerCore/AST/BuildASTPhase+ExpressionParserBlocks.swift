@@ -375,21 +375,18 @@ extension BuildASTPhase.ExpressionParser {
         )
     }
 
-    func skipBalancedParenthesisIfNeeded() {
-        guard matches(.symbol(.lParen)) else {
+    func skipBalanced(open: Symbol, close: Symbol) {
+        guard matches(.symbol(open)) else {
             return
         }
         _ = consume()
         var depth = 1
         while let token = current(), depth > 0 {
             _ = consume()
-            switch token.kind {
-            case .symbol(.lParen):
+            if token.kind == .symbol(open) {
                 depth += 1
-            case .symbol(.rParen):
+            } else if token.kind == .symbol(close) {
                 depth -= 1
-            default:
-                continue
             }
         }
     }
