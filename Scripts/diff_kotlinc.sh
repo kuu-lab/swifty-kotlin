@@ -744,6 +744,12 @@ run_jvm_runtime_parity() {
   case "$mode" in class|jar) ;; *) echo "FAIL $file (invalid JVM runtime parity emit mode: $mode)"; return 1 ;; esac
   official="$(official_jvm_runtime "$file" libexec)" || return 1
   reference="$dir/reference.jar"
+  # The four-way contract requires an independent own runtime, not another
+  # path name for either selected official runtime file.
+  if [[ "$JVM_STDLIB" -ef "${official%%:*}" || "$JVM_STDLIB" -ef "${official#*:}" ]]; then
+    echo "FAIL $file (JVM four-way parity requires distinct own and official runtimes)"
+    return 1
+  fi
   # The opt-in suites are single default-package sources with a single main,
   # exactly the source layout of the Swift parity harness.
   cp "$file" "$dir/hello.kt" || return 1
