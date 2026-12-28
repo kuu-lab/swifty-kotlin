@@ -44,21 +44,40 @@ struct ListFlatMapTransformReturnValidationTests {
         fun e(s: List<Int>) = s.flatMap { Custom(it) }
         fun f(s: List<Int>) = s.flatMap { emptyList<Int>() }
         fun g(s: List<Int>) = s.flatMap { if (it < 0) error("bad") else listOf(it) }
+        fun h(s: Collection<Int>): List<Int> = s.flatMap { setOf(it, it + 1) }
+        fun i(s: Collection<Int>): List<Int> = s.flatMapIndexed { index, value -> listOf(index + value) }
+        fun j(s: List<Int>): List<Int> = s.flatMapIndexed { index, value -> sequenceOf(index + value) }
+        fun k(s: Set<Int>): List<Int> = s.flatMapIndexed { index, value -> listOf(index + value) }
         """, includeStdlib: true)
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
         var count = 0
+        var indexedCount = 0
         for index in ast.arena.exprs.indices {
             let id = ExprID(rawValue: Int32(index))
-            guard case let .memberCall(_, name, _, _, range) = ast.arena.expr(id),
+            guard case let .memberCall(_, name, _, args, range) = ast.arena.expr(id),
                   ctx.sourceManager.origin(of: range.start.file) == .user,
-                  ctx.interner.resolve(name) == "flatMap"
+                  ["flatMap", "flatMapIndexed"].contains(ctx.interner.resolve(name))
             else { continue }
             let binding = try #require(sema.bindings.callBinding(for: id))
             let symbol = try #require(sema.symbols.symbol(binding.chosenCallee))
-            #expect(symbol.fqName == ["kotlin", "collections", "flatMap"].map(ctx.interner.intern))
-            count += 1
+            let member = ctx.interner.resolve(name)
+            #expect(symbol.fqName == ["kotlin", "collections", member].map(ctx.interner.intern))
+            if member == "flatMapIndexed" {
+                let lambda = try #require(args.first?.expr)
+                let type = try #require(sema.bindings.exprType(for: lambda))
+                guard case let .functionType(function) = sema.types.kind(of: type) else {
+                    Issue.record("Expected indexed flatMap lambda function type")
+                    continue
+                }
+                #expect(function.params == [sema.types.intType, sema.types.intType])
+                #expect(binding.parameterMapping == [0: 0])
+                indexedCount += 1
+            } else {
+                count += 1
+            }
         }
-        #expect(count == 7)
+        #expect(count == 8)
+        #expect(indexedCount == 3)
     }
 }
