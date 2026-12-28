@@ -46,14 +46,24 @@ public class LocalDate private constructor(
 
     public fun plusMonths(months: Long): LocalDate {
         val monthCount = year.toLong() * 12L + (monthValue - 1L) + months
-        val newYear = javaTimeFloorDiv(monthCount, 12L).toInt()
+        val yearValue = javaTimeFloorDiv(monthCount, 12L)
+        if (yearValue < -999_999_999L || yearValue > 999_999_999L) {
+            throw DateTimeException("Invalid value for Year (valid values -999999999 - 999999999): " + yearValue)
+        }
+        val newYear = yearValue.toInt()
         val newMonth = javaTimeFloorMod(monthCount, 12L).toInt() + 1
         return of(newYear, newMonth, minOf(dayOfMonth, javaTimeLengthOfMonth(newYear, newMonth)))
     }
 
     public fun minusMonths(months: Long): LocalDate = plusMonths(-months)
 
-    public fun plusYears(years: Long): LocalDate = plusMonths(years * 12L)
+    public fun plusYears(years: Long): LocalDate {
+        val yearValue = year.toLong() + years
+        if (yearValue < -999_999_999L || yearValue > 999_999_999L) {
+            throw DateTimeException("Invalid value for Year (valid values -999999999 - 999999999): " + yearValue)
+        }
+        return plusMonths(years * 12L)
+    }
 
     public fun minusYears(years: Long): LocalDate = plusYears(-years)
 
