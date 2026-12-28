@@ -182,16 +182,7 @@ extension JVMFunctionBuilder {
                 else {
                     let position = maskLayout.positions[i]
                     masks[position.word] |= UInt32(1) << UInt32(position.bit)
-                    let zero: JVMConstant
-                    switch property.type {
-                    case .long, .ulong: zero = .long(0)
-                    case .float: zero = .float(0)
-                    case .double: zero = .double(0)
-                    case .string, .reference, .unsignedArray: zero = .null
-                    case .boolean: zero = .boolean(false)
-                    default: zero = .int(0)
-                    }
-                    values.append(try constant(zero, property.type))
+                    values.append(try zero(property.type))
                 }
             }
             if masks.contains(where: { $0 != 0 }) {
