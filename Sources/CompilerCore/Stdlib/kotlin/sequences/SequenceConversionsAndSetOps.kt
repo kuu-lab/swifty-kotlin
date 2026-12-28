@@ -503,7 +503,7 @@ public fun <T> Sequence<T>.constrainOnce(): Sequence<T> {
     var used = false
     return object : Sequence<T> {
         override fun iterator(): Iterator<T> {
-            if (used) throw IllegalStateException("Sequence can be consumed only once.")
+            if (used) throw IllegalStateException("This sequence can be consumed only once.")
             used = true
             return source.iterator()
         }
