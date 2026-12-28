@@ -264,17 +264,6 @@ final class JVMProgramBuilder {
         }
         var facade = String(stem.prefix(1)).uppercased() + stem.dropFirst() + "Kt"
         let jvmNameFQName = ["kotlin", "jvm", "JvmName"].map(context.interner.intern)
-        var jvmNameSpellings: Set<String> = ["kotlin.jvm.JvmName", "JvmName"]
-        for imported in file.imports {
-            let importPath = imported.path.map(context.interner.resolve).joined(separator: ".")
-            if importPath == "kotlin.jvm.JvmName", let name = imported.alias ?? imported.path.last {
-                jvmNameSpellings.insert(context.interner.resolve(name))
-            } else if importPath == "kotlin.jvm", imported.isWildcard {
-                jvmNameSpellings.insert("JvmName")
-            } else if importPath == "kotlin.jvm", let alias = imported.alias {
-                jvmNameSpellings.insert(context.interner.resolve(alias) + ".JvmName")
-            }
-        }
         var jvmMultifileSpellings: Set<String> = ["kotlin.jvm.JvmMultifileClass", "JvmMultifileClass"]
         for imported in file.imports {
             let importPath = imported.path.map(context.interner.resolve).joined(separator: ".")
@@ -1171,21 +1160,8 @@ final class JVMFunctionBuilder {
                   context.sourceManager.path(of: site.start.file) == JVMPreparationPhase.consolePath else { throw fail("JVM M6 can call only source functions and print/println.", id) }
             let name = context.interner.resolve(symbol.name)
             guard ["print", "println"].contains(name), args.count <= 1 else { throw fail("Unsupported JVM console call.", id) }
-            let argument = try args.first.map { arg in
-                let raw = try requireValue(arg.expr)
-                // The blank-classpath JVM route uses the physical long carrier
-                // for non-null Duration, but Kotlin's console API prints the
-                // logical value. Reuse the existing value-class boxing route;
-                // ordinary Long and already boxed nullable values are unchanged.
-                if program.usesLegacyDurationLongMapping(), raw.type == .long,
-                   let semantic = program.sema.bindings.exprType(for: arg.expr),
-                   case let .classType(duration) = program.sema.types.kind(of: program.specialized(semantic)),
-                   program.sema.symbols.symbol(duration.classSymbol)?.fqName
-                       == KnownCompilerNames(interner: context.interner).kotlinTimeDurationFQName {
-                    return try convert(raw, to: .reference("kotlin/time/Duration", nullable: false))
-                }
-                return raw
-            }
+            // Print the logical Kotlin value, not the erased JVM carrier.
+            let argument = try args.first.map { try logicalTextValue(requireValue($0.expr), expression: $0.expr) }
             instructions.append(.print(argument, newline: name == "println")); return nil
         case let .memberAssign(receiver, _, rhs, _):
             guard let property = propertyBinding(id) else { throw fail("Missing JVM property assignment binding.", id) }
