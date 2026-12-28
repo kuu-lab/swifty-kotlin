@@ -252,3 +252,31 @@ for profile in m22-own-class m22-own-stock-only; do
   rejects 'strict JVM runtime parity cannot use XFAIL'
 done
 echo 'PASS: official-only and M22 repository-runtime JVM differential parity'
+
+# The official helper resolves the actual compiler home, so a colon in that
+# home cannot be represented in the two-entry Java classpath. Reject before
+# either producer, including stdlib-only profiles that otherwise truncate it.
+colon_home="$repo/distribution:colon"
+mkdir -p "$colon_home/bin" "$colon_home/lib" "$colon_home/libexec/lib"
+cp "$repo/bin/kotlinc" "$colon_home/bin/kotlinc"
+for dir in "$colon_home/lib" "$colon_home/libexec/lib"; do
+  touch "$dir/kotlin-stdlib.jar" "$dir/kotlin-reflect.jar"
+done
+for profile in standalone-class official-class-with-stdlib official-class-stdlib-runtime \
+    official-class official-class-with-classpath official-jar official-jar-with-classpath class jar; do
+  write_case "$profile"
+  rejects 'ambiguous official JVM runtime classpath' KOTLINC="$colon_home/bin/kotlinc"
+  test ! -s "$DIFF_TEST_ARGS"
+done
+# Preserve the earlier missing-artifact diagnostic on an incomplete home.
+rm "$colon_home/lib/kotlin-reflect.jar" "$colon_home/libexec/lib/kotlin-reflect.jar"
+write_case official-class
+rejects 'official kotlin-stdlib.jar or kotlin-reflect.jar missing' KOTLINC="$colon_home/bin/kotlinc"
+test ! -s "$DIFF_TEST_ARGS"
+# A colon in the tool alias itself is fine when the resolved home is ordinary.
+ln -sf "$repo/bin/kotlinc" "$repo/kotlinc:alias"
+write_case official-class
+KOTLINC="$repo/kotlinc:alias" run
+grep '^reference ' "$DIFF_TEST_ARGS" | grep -Fq -- "-cp $runtime"
+test "$(grep '^java ' "$DIFF_TEST_ARGS" | grep -Fc -- ":$runtime HelloKt")" -eq 2
+echo 'PASS: literal official JVM runtime path identity'

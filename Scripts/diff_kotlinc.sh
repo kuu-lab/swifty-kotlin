@@ -517,6 +517,12 @@ run_jvm_official_runtime_parity() {
     return 1
   fi
   official="$(official_jvm_runtime "$file")" || return 1
+  # Each official JAR path shares the same home; a second delimiter
+  # therefore means a literal path would be split into other classpath entries.
+  if [[ "$official" == *:*:* ]]; then
+    echo "FAIL $file (ambiguous official JVM runtime classpath)"
+    return 1
+  fi
   # Historical stdlib-only probes deliberately omit kotlin-reflect at both
   # compilation and execution and use stock kotlinc without context flags.
   if [[ "$profile" == official-class-with-stdlib || "$profile" == official-class-stdlib-runtime ]]; then
@@ -748,6 +754,12 @@ run_jvm_runtime_parity() {
   local official candidate reference pairing artifact runtime tag
   case "$mode" in class|jar) ;; *) echo "FAIL $file (invalid JVM runtime parity emit mode: $mode)"; return 1 ;; esac
   official="$(official_jvm_runtime "$file" libexec)" || return 1
+  # Each official JAR path shares the same home; a second delimiter
+  # therefore means a literal path would be split into other classpath entries.
+  if [[ "$official" == *:*:* ]]; then
+    echo "FAIL $file (ambiguous official JVM runtime classpath)"
+    return 1
+  fi
   reference="$dir/reference.jar"
   # The opt-in suites are single default-package sources with a single main,
   # exactly the source layout of the Swift parity harness.
