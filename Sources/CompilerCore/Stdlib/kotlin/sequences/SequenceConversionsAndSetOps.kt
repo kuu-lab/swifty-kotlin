@@ -261,32 +261,8 @@ public operator fun <T> Sequence<T>.plus(element: T): Sequence<T> {
 
 public fun <T> Sequence<T>.plusElement(element: T): Sequence<T> = plus(element)
 
-public operator fun <T> Sequence<T>.plus(elements: Iterable<T>): Sequence<T> {
-    val source = this
-    return object : Sequence<T> {
-        override fun iterator(): Iterator<T> = object : Iterator<T> {
-            val sourceIterator = source.iterator()
-            var otherIterator: Iterator<T>? = null
-
-            fun ensureOtherIterator() {
-                if (otherIterator == null) otherIterator = elements.iterator()
-            }
-
-            override fun hasNext(): Boolean {
-                if (sourceIterator.hasNext()) return true
-                ensureOtherIterator()
-                return otherIterator!!.hasNext()
-            }
-
-            override fun next(): T {
-                if (sourceIterator.hasNext()) return sourceIterator.next()
-                ensureOtherIterator()
-                if (!otherIterator!!.hasNext()) throw NoSuchElementException()
-                return otherIterator!!.next()
-            }
-        }
-    }
-}
+public operator fun <T> Sequence<T>.plus(elements: Iterable<T>): Sequence<T> =
+    sequenceOf<Sequence<T>>(this, elements.asSequence()).flatten()
 
 public operator fun <T> Sequence<T>.plus(elements: Sequence<T>): Sequence<T> {
     val source = this

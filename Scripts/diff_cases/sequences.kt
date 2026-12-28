@@ -3046,6 +3046,90 @@ private fun case_sequence_sumof() {
     println(sequenceOf(-3, 5, -2).sumOf { value -> value * value })
 }
 
+
+private class PlusIterableProbe(
+    val label: String, val values: List<Int?>, val record: (String) -> Unit
+) : Iterable<Int?> {
+    override fun iterator(): Iterator<Int?> {
+        record(label + ":iterator")
+        return object : Iterator<Int?> {
+            var index = 0
+            override fun hasNext(): Boolean {
+                record(label + ":has:" + index)
+                return index < values.size
+            }
+
+            override fun next(): Int? {
+                val current = index++
+                record(label + ":next:" + current)
+                if (current >= values.size) throw NoSuchElementException()
+                return values[current]
+            }
+        }
+    }
+}
+
+private fun casePlusIterableDeferredCursor() {
+    for (leftEmpty in listOf(false, true)) {
+        for (failAt in listOf("none", "L:iterator", "L:has:0", "R:iterator", "R:has:0", "R:next:0")) {
+            val trace = mutableListOf<String>()
+            var failed = false
+            val record: (String) -> Unit = { event ->
+                trace.add(event)
+                if (!failed && event == failAt) {
+                    failed = true
+                    throw IllegalStateException(event)
+                }
+            }
+            val leftValues = if (leftEmpty) emptyList<Int?>() else listOf<Int?>(null, 1)
+            val left = object : Sequence<Int?> {
+                override fun iterator(): Iterator<Int?> = PlusIterableProbe("L", leftValues, record).iterator()
+            }
+            val right: Iterable<Int?> = PlusIterableProbe("R", listOf<Int?>(null, 3), record)
+            val combined: Sequence<Int?> = left.plus(right)
+            trace.add("selected")
+            try {
+                val unused = combined.iterator()
+                val cursor = combined.iterator()
+                trace.add("created")
+                for (op in "hhnhnnhhhnhnnh") {
+                    try {
+                        if (op == 'h') trace.add("has-result:" + cursor.hasNext())
+                        else trace.add("next-result:" + cursor.next())
+                    } catch (e: IllegalStateException) {
+                        trace.add("failure:" + e.message)
+                    } catch (e: NoSuchElementException) {
+                        trace.add("end")
+                    }
+                }
+                trace.add("other:" + unused.next())
+            } catch (e: IllegalStateException) {
+                trace.add("creation-or-other:" + e.message)
+            }
+            println(trace.joinToString())
+        }
+    }
+    val trace = mutableListOf<String>()
+    var acquired = false
+    val right = object : Iterable<Int?> {
+        override fun iterator(): Iterator<Int?> {
+            if (acquired) throw IllegalStateException("right already acquired")
+            acquired = true
+            return PlusIterableProbe("once", listOf<Int?>(2)) { trace.add(it) }.iterator()
+        }
+    }
+    val combined: Sequence<Int?> = sequenceOf<Int?>(1).plus(right)
+    val unused = combined.iterator()
+    val cursor = combined.iterator()
+    println(trace.joinToString())
+    println(cursor.next())
+    println(cursor.next())
+    println(unused.next())
+    try { println(unused.next()) }
+    catch (e: IllegalStateException) { println(e.message) }
+    println(trace.joinToString())
+}
+
 private fun case_sequence_tocollection() {
     val listDestination = mutableListOf(0)
     val listResult = sequenceOf(1, 2, 3).toCollection(listDestination)
@@ -3703,6 +3787,8 @@ fun main() {
     case_sequence_sumof()
     println("[SequenceFilter]")
     caseSequenceFilter()
+    println("[plus_iterable_deferred_cursor]")
+    casePlusIterableDeferredCursor()
     println("[SequenceFilterIndexed]")
     caseSequenceFilterIndexed()
     println("[SequenceFilterIndexedTo]")
