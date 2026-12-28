@@ -266,7 +266,8 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 return nil
             }
             guard args.count == 1 else {
-                if (calleeName == knownNames.minWith || calleeName == knownNames.minWithOrNull),
+                if (calleeName == knownNames.minWith || calleeName == knownNames.minWithOrNull
+                       || (isSetReceiver && receiverClassification.isMutableSetReceiver)),
                    hasDeclaredCollectionComparatorOverload(parameterCount: 1)
                 {
                     didReturnNil = true
@@ -278,7 +279,8 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 sema.bindings.bindExprType(id, type: failedType)
                 return failedType
             }
-            if (calleeName == knownNames.minWith || calleeName == knownNames.minWithOrNull),
+            if (calleeName == knownNames.minWith || calleeName == knownNames.minWithOrNull
+                || (isSetReceiver && receiverClassification.isMutableSetReceiver)),
                hasDeclaredCollectionComparatorOverload(parameterCount: 1, requiresNonContextualComparator: true)
             {
                 didReturnNil = true
@@ -445,7 +447,10 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
         parameterCount: Int,
         requiresNonContextualComparator: Bool = false
     ) -> Bool {
-        guard isCollectionReceiver, !isListReceiver, !isSetReceiver,
+        // MutableSet inherits comparator-only Iterable overloads; keep selector
+        // extrema and other set-like receiver families on their existing paths.
+        let allowsMutableSet = parameterCount == 1 && isSetReceiver && receiverClassification.isMutableSetReceiver
+        guard isCollectionReceiver, !isListReceiver, (!isSetReceiver || allowsMutableSet),
               !isSequenceReceiver, !isMapReceiver, !isArrayReceiver, !isRangeReceiver
         else { return false }
         if requiresNonContextualComparator {
@@ -454,7 +459,9 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             else { return false }
         }
         guard let (receiver, owner) = resolveClassTypeSymbol(receiverType, sema: sema),
-              receiver.args.count == 1, owner.fqName == knownNames.kotlinCollectionsCollectionFQName
+              receiver.args.count == 1,
+              ((!isSetReceiver && owner.fqName == knownNames.kotlinCollectionsCollectionFQName)
+                  || (allowsMutableSet && owner.fqName == knownNames.kotlinCollectionsMutableSetFQName))
         else { return false }
         return sema.symbols.lookupAll(fqName: knownNames.kotlinCollectionsPackage + [calleeName]).contains { candidate in
             guard sema.symbols.isSourceBackedSymbol(candidate),
