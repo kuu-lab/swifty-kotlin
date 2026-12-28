@@ -382,6 +382,20 @@ extension WasmCodegenTests {
         printInt(call("kk_any_member_hashCode", [pair]))
         printInt(call("kk_any_member_equals", [nested, nestedEqual]))
         printInt(call("kk_any_member_hashCode", [nested]))
+
+        let triple = call("__kk_triple_new", [integer(1), integer(2), integer(3)])
+        let equalTriple = call("__kk_triple_new", [integer(1), integer(2), integer(3)])
+        let differentTriple = call("__kk_triple_new", [integer(1), integer(2), integer(4)])
+        let tripleOfPair = call("__kk_triple_new", [pair, integer(13), integer(17)])
+        let equalTripleOfPair = call("__kk_triple_new", [equal, integer(13), integer(17)])
+        printInt(call("kk_any_member_equals", [triple, equalTriple]))
+        printInt(call("kk_any_member_equals", [triple, differentTriple]))
+        printInt(call("kk_any_member_equals", [triple, pair]))
+        printInt(call("kk_any_member_equals", [pair, triple]))
+        printInt(call("__kk_wasm_identity_eq", [triple, equalTriple]))
+        printInt(call("kk_any_member_hashCode", [triple]))
+        printInt(call("kk_any_member_equals", [tripleOfPair, equalTripleOfPair]))
+        printInt(call("kk_any_member_hashCode", [tripleOfPair]))
         body.append(.returnUnit)
 
         let main = makeFunction(symbol: entry, name: "main", params: [], body: body)
@@ -391,7 +405,7 @@ extension WasmCodegenTests {
         )
         let run = try #require(runUnderNode(try emit(module, entry: entry)))
         #expect(run.status == 0, Comment(rawValue: run.stderr))
-        #expect(run.stdout == "1\n1\n1\n0\n0\n0\n1\na\n1\n0\n0\n0\n228\n1\n7081\n")
+        #expect(run.stdout == "1\n1\n1\n0\n0\n0\n1\na\n1\n0\n0\n0\n228\n1\n7081\n1\n0\n0\n0\n0\n1026\n1\n219528\n")
     }
 
     @Test(arguments: [false, true], [false, true])
