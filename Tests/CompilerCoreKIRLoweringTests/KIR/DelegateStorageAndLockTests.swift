@@ -6,6 +6,75 @@ import Testing
 @Suite(.serialized)
 struct DelegateHandleStorageContractTests {
     @Test
+    func delegateStoragePlanEmitsExactReceiverResultAndLocation() throws {
+        let cases: [(SymbolKind?, Bool, Bool, Bool, Bool, Bool, DelegateHandleStoragePlan)] = [
+            (.class, false, true, true, true, true, .dispatchReceiverField),
+            (.class, false, true, false, true, true, .implicitReceiverField),
+            (.interface, false, true, true, true, true, .dispatchReceiverField),
+            (.interface, false, true, false, true, true, .implicitReceiverField),
+            (.object, true, true, true, true, true, .dispatchReceiverField),
+            (.object, true, true, false, true, true, .implicitReceiverField),
+            (.object, false, true, true, true, true, .global),
+            (.enumClass, false, true, true, true, true, .enumPropertyHelper),
+            (.enumClass, false, false, false, true, true, .enumPropertyHelper),
+            (.enumClass, false, true, true, false, true, .global),
+            (.enumClass, false, true, true, true, false, .global),
+            (.class, false, false, true, true, true, .global),
+            (.class, false, true, false, false, true, .global),
+            (.package, false, true, true, true, true, .global),
+            (nil, false, false, true, true, true, .global),
+        ]
+        for (kind, objectLiteral, field, hasDispatch, hasImplicit, hasStorage, expected) in cases {
+            let fixture = makeKIRDirectLoweringFixture()
+            let symbols = fixture.symbols, arena = fixture.kirArena, types = fixture.types
+            let owner = kind.map { defineSemanticSymbol(in: fixture, kind: $0, fqName: ["Owner"]) }
+            let property = defineSemanticSymbol(in: fixture, kind: .property, fqName: ["Owner", "property"])
+            let storage = hasStorage
+                ? defineSemanticSymbol(in: fixture, kind: .field, fqName: ["Owner", "storage"])
+                : SymbolID(rawValue: Int32.max)
+            if objectLiteral { fixture.bindings.markObjectLiteralPropertySymbol(property) }
+            if field, let owner {
+                symbols.setNominalLayout(NominalLayout(objectHeaderWords: 2, instanceFieldCount: 1, instanceSizeWords: 6,
+                    fieldOffsets: [storage: 5], vtableSlots: [:], itableSlots: [:], superClass: nil), for: owner)
+            }
+            let dispatch = hasDispatch ? arena.appendTemporary(type: types.anyType) : nil
+            let implicit = hasImplicit ? arena.appendTemporary(type: types.anyType) : nil
+            var body = KIRLoweringEmitContext()
+            let location = makeRange()
+            body.currentSourceRange = location
+            let result = fixture.driver.memberLowerer.loadDelegateHandle(
+                delegateStorageSymbol: storage, propertySymbol: property, ownerSymbol: owner,
+                dispatchReceiverExprID: dispatch, implicitReceiverExprID: implicit,
+                sema: fixture.sema, arena: arena, interner: fixture.interner, body: &body
+            )
+            #expect(arena.exprType(result) == types.anyType)
+            #expect(body.instructionLocations == Array(repeating: location as SourceRange?, count: body.count))
+            switch expected {
+            case .global:
+                #expect(body.instructions == [.loadGlobal(result: result, symbol: storage)])
+            case .enumPropertyHelper:
+                let owner = try #require(owner)
+                let receiver = try #require(implicit)
+                let name = try #require(symbols.symbol(storage)?.name)
+                let callee = EnumPropertyHelperNames.placeholder(prefix: EnumPropertyHelperNames.getterPrefix,
+                    ownerSymbol: owner, propertyName: name, interner: fixture.interner)
+                #expect(body.instructions == [.call(callee: callee, arguments: [receiver], result: result, canThrow: false)])
+            case .dispatchReceiverField, .implicitReceiverField:
+                let receiver = try #require(expected == .dispatchReceiverField ? dispatch : implicit)
+                guard case let .constValue(offset, .intLiteral(5))? = body.instructions.first else {
+                    Issue.record("missing delegate field offset"); continue
+                }
+                #expect(arena.exprType(offset) == types.intType)
+                #expect(body.instructions == [
+                    .constValue(result: offset, value: .intLiteral(5)),
+                    .call(callee: KIRRuntimeFunction.arrayGetInbounds.name(in: fixture.interner),
+                          arguments: [receiver, offset], result: result, canThrow: false),
+                ])
+            }
+        }
+    }
+
+    @Test
     func topLevelDelegateAccessesKeepTheirOwnAccessorAcrossFunctions() throws {
         let ctx = try kirContext(from: """
         class Delegate {
