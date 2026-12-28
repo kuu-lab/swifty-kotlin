@@ -133,7 +133,7 @@ public inline fun <T, K, V> List<T>.groupBy(
     return result as Map<K, List<V>>
 }
 
-public fun <T, K, M : MutableMap<in K, MutableList<T>>> List<T>.groupByTo(
+public inline fun <T, K, M : MutableMap<in K, MutableList<T>>> List<T>.groupByTo(
     destination: M,
     keySelector: (T) -> K
 ): M {
@@ -152,7 +152,7 @@ public fun <T, K, M : MutableMap<in K, MutableList<T>>> List<T>.groupByTo(
     return destination
 }
 
-public fun <T, K, V, M : MutableMap<in K, MutableList<V>>> List<T>.groupByTo(
+public inline fun <T, K, V, M : MutableMap<in K, MutableList<V>>> List<T>.groupByTo(
     destination: M,
     keySelector: (T) -> K,
     valueTransform: (T) -> V
