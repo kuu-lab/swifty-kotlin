@@ -603,10 +603,27 @@ public class StringBuilder : Appendable, CharSequence, Comparable<StringBuilder>
     }
 
     fun setRange(startIndex: Int, endIndex: Int, value: String): StringBuilder =
-        replaceString(startIndex, endIndex, value)
+        replace(startIndex, endIndex, value)
 
-    fun replace(start: Int, end: Int, str: String): StringBuilder =
-        replaceString(start, end, str)
+    fun replace(start: Int, end: Int, str: String): StringBuilder {
+        val builderLength = count
+        val effectiveEnd = if (end > builderLength) builderLength else end
+        if (start < 0 || effectiveEnd < start) {
+            throw java.lang.StringIndexOutOfBoundsException(
+                "Range [$start, $effectiveEnd) out of bounds for length $builderLength"
+            )
+        }
+        val removed = effectiveEnd - start
+        val added = str.length
+        val newCount = builderLength - removed + added
+        ensureCapacityInternal(newCount)
+        if (added != removed) {
+            moveTail(effectiveEnd, start + added)
+        }
+        __kk_string_copy_into_chararray(str, 0, added, buffer, start)
+        count = newCount
+        return this
+    }
 
     fun setCharAt(index: Int, value: Char): Unit {
         checkElementIndex(index)
@@ -666,26 +683,6 @@ public class StringBuilder : Appendable, CharSequence, Comparable<StringBuilder>
             buffer[index + offset] = value[startIndex + offset]
             offset++
         }
-        return this
-    }
-
-    private fun replaceString(startIndex: Int, endIndex: Int, value: String): StringBuilder {
-        val builderLength = count
-        val effectiveEnd = if (endIndex > builderLength) builderLength else endIndex
-        if (startIndex < 0 || effectiveEnd < startIndex) {
-            throw java.lang.StringIndexOutOfBoundsException(
-                "Range [$startIndex, $effectiveEnd) out of bounds for length $builderLength"
-            )
-        }
-        val removed = effectiveEnd - startIndex
-        val added = value.length
-        val newCount = builderLength - removed + added
-        ensureCapacityInternal(newCount)
-        if (added != removed) {
-            moveTail(effectiveEnd, startIndex + added)
-        }
-        __kk_string_copy_into_chararray(value, 0, added, buffer, startIndex)
-        count = newCount
         return this
     }
 
