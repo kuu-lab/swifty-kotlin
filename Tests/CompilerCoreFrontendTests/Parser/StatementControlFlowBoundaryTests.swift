@@ -8,6 +8,42 @@ struct ParserControlFlowBoundaryTests {}
 extension ParserControlFlowBoundaryTests {
 
     @Test(arguments: [
+        "try |1 finally {}",
+        "try {} catch(e: Exception) |1",
+        "try {} finally |1",
+        "try {} finally|",
+        "try {} finally {}",
+        "try {} catch(e: Exception) {} finally {}",
+        "try {}",
+    ])
+    func tryClausesRequireBlockBodies(markedSource: String) throws {
+        let marker = markedSource.firstIndex(of: "|")
+        let expectedOffset = marker.map { markedSource[..<$0].utf8.count }
+        var source = markedSource
+        if let marker { source.remove(at: marker) }
+        let lexed = lex(source)
+        let parser = KotlinParser(tokens: lexed.tokens, interner: lexed.interner, diagnostics: lexed.diagnostics)
+        let node = parser.parseTryStatement(inBlock: true)
+        #expect(parser.arena.node(node).kind == .tryExpr)
+        #expect(parser.stream.peek().kind == .eof)
+
+        let blockDiagnostics = lexed.diagnostics.diagnostics.filter {
+            $0.code == "KSWIFTK-PARSE-0004" &&
+                $0.message == "Expected a block body for 'try', 'catch', or 'finally'."
+        }
+        #expect(blockDiagnostics.count == (expectedOffset == nil ? 0 : 1))
+        if let expectedOffset {
+            let diagnostic = try #require(blockDiagnostics.first)
+            #expect(diagnostic.severity == .error)
+            #expect(diagnostic.primaryRange?.start.offset == expectedOffset)
+        } else if source == "try {}" {
+            #expect(lexed.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-PARSE-0016" })
+        } else {
+            #expect(lexed.diagnostics.diagnostics.isEmpty)
+        }
+    }
+
+    @Test(arguments: [
         ("while (ready())\n    work()\n    after()", true),
         ("do { work() } while (ready())\n    after()", false),
         ("loop@ do { work() } while (ready())\n    after()", false),
