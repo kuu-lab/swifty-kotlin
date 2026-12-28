@@ -484,9 +484,30 @@ struct SamTypeAliasConstructorTests {
         fun consumer(): String = StringConsumer { it }.accept("OK")
         fun explicitConsumerAlias(): String = ConsumerAlias<String> { it }.accept("OK")
         fun inferredConsumerAlias(): String = ConsumerAlias { value: String -> value }.accept("OK")
+
+        class Holder { fun interface Nested<T> { fun accept(value: T): T } }
+        fun explicitValue(block: (String) -> String): String = KConsumer<String>(block).accept("OK")
+        fun contextualValue(block: (String) -> String): KConsumer<String> = KConsumer(block)
+        fun qualifiedValue(block: (String) -> String): String = Holder.Nested<String>(block).accept("OK")
         """)
 
         #expect(!ctx.diagnostics.hasError, "Expected fun-interface aliases to provide SAM context: \(ctx.diagnostics.diagnostics)")
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let blockName = ctx.interner.intern("block")
+        let convertedBlocks = sema.bindings.samConversionExprs.filter { id in
+            guard case let .nameRef(name, _) = ast.arena.expr(id) else { return false }
+            return name == blockName
+        }
+        #expect(convertedBlocks.count == 3)
+        for id in convertedBlocks {
+            let interfaceType = try #require(sema.bindings.samInterfaceType(for: id))
+            guard case let .classType(classType) = sema.types.kind(of: interfaceType) else {
+                Issue.record("Expected a concrete SAM interface type")
+                continue
+            }
+            #expect(classType.args == [.invariant(sema.types.stringType)])
+        }
     }
 }
 #endif
