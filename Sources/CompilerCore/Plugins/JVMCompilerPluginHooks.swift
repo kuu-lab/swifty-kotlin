@@ -16,3 +16,20 @@ struct JVMClasspathCapability: Equatable, Sendable {
         !requiredProbes.isEmpty && requiredProbes.allSatisfy(matches)
     }
 }
+
+/// A stateless, ordered classpath exclusion. A method probe must match the
+/// original descriptor and any explicit owner/static/metadata requirements.
+struct JVMClasspathExposureRule: Equatable, Sendable {
+    let methodProbe: JVMClasspathCapabilityProbe
+    let requiresKotlinMetadata: Bool
+}
+
+/// Only the two migrated framework exclusions are dispatched here. Keep this
+/// independent of the dynamic plugin registry until classpath hook lifecycle
+/// integration can preserve its existing authorization and per-context state.
+enum JVMFrameworkClasspathExposureRules {
+    static let ordered: [JVMClasspathExposureRule] = {
+        let plugins: [any CompilerPlugin] = [GlancePlugin(), WorkManagerPlugin()]
+        return plugins.flatMap { $0.jvmClasspathExposureRules }
+    }()
+}
