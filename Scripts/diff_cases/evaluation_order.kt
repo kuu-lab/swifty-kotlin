@@ -825,6 +825,21 @@ private fun caseMultiIndexGetSet() {
     println(ints[1,1])
     ints[0,1] = 21
     println(ints[0,1])
+
+    val original = intArrayOf(41, 42)
+    val replacement = intArrayOf(51, 52)
+    var selected = original
+    val read = selected[if (replacement.size == 2) { selected = replacement; 1 } else 0]
+    println("indexed_receiver=$read:${selected === replacement}")
+
+    selected = original
+    val multi = selected[0, if (replacement.size == 2) { selected = replacement; 1 } else 0]
+    println("multi_index_receiver=$multi:${selected === replacement}")
+    println("indexed_receiver_control=${selected[1]}")
+
+    var text = "ab"
+    val char = text[if (text.length == 2) { text = "xy"; 1 } else 0]
+    println("string_receiver=$char:$text")
 }
 
 private fun caseObjectQualifiedCompoundAssignment() {
