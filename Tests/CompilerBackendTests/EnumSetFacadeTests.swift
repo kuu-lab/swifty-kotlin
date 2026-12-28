@@ -57,6 +57,10 @@ struct EnumSetFacadeTests {
         one
         one
         null
+        enum-copy-empty:true:true:true:TWO
+        enum-copy-nonempty:ONE,THREE:true
+        enum-copy-list:ONE,TWO
+        enum-copy-empty-list:Collection is empty
 
         """
         let accepted = [
