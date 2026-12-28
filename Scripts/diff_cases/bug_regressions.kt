@@ -12,6 +12,7 @@ import kotlin.ranges.UIntRange
 import kotlin.ranges.ULongRange
 import kotlin.time.Instant
 import kotlin.time.Duration
+import kotlin.time.TimeSource
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -1671,6 +1672,18 @@ private fun kuDurationDivideCaptured(duration: Duration, scale: Double): Duratio
     return operation()
 }
 
+private fun caseMonotonicTimeSourceToString() {
+    println(TimeSource.Monotonic)
+    println(TimeSource.Monotonic.toString())
+    val source: TimeSource = TimeSource.Monotonic
+    println(source)
+    println(source.toString())
+    val erased: Any = TimeSource.Monotonic
+    println(erased)
+    println(erased.toString())
+    println("$erased")
+}
+
 private fun caseDurationCapturedNegativeZero() {
     for (duration in listOf(Duration.INFINITE, -Duration.INFINITE, 1.seconds, (-1).seconds)) {
         for (scale in listOf(-0.0, 0.0)) {
@@ -2921,6 +2934,8 @@ fun main() {
     case_kuu_753_fqn_kotlin_members()
     println("[duration_captured_negative_zero]")
     caseDurationCapturedNegativeZero()
+    println("[time_source_monotonic_to_string]")
+    caseMonotonicTimeSourceToString()
     println("[duration_infinity_arithmetic]")
     caseDurationInfinityArithmetic()
     println("[duration_infinity_undefined_arithmetic]")
