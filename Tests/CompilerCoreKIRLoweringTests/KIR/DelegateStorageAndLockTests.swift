@@ -247,7 +247,23 @@ struct LazyDelegateLockTests {
 struct ClassDelegationStorageContractTests {
     @Test(arguments: [false, true])
     func methodAndPropertyForwardersLoadTheSameDelegateStorage(isEnum: Bool) throws {
-        let owner = isEnum ? "enum class Choice : Payload by Impl { ZULU, ALPHA }" : "class Choice : Payload by Impl"
+        let owner = isEnum ? "enum class Choice : Payload by Impl { ZULU, ALPHA }" : """
+        class Choice : Payload by Impl
+        object Singleton : Payload by Impl
+        class Outer {
+            class Nested : Payload by Impl
+            object NestedObject : Payload by Impl
+        }
+        fun localChoice(): Payload {
+            class LocalChoice : Payload by Impl
+            return LocalChoice()
+        }
+        fun anonymousChoice(): Payload = object : Payload by Impl {}
+        fun main() {
+            localChoice()
+            anonymousChoice()
+        }
+        """
         let ctx = try kirContext(from: """
         interface Payload {
             fun payload(): Int
@@ -261,8 +277,23 @@ struct ClassDelegationStorageContractTests {
         """, includeStdlib: false)
         let sema = try #require(ctx.sema)
         let module = try #require(ctx.kir)
-        let choice = try #require(ctx.symbol("Choice"))
         let payload = try #require(ctx.symbol("Payload"))
+        let owners = sema.symbols.allSymbols().filter {
+            sema.symbols.classDelegationField(forClass: $0.id, interface: payload) != nil
+        }
+        try #require(owners.count == (isEnum ? 1 : 6))
+        for owner in owners {
+            try assertForwardersLoadDelegate(
+                choice: owner.id, payload: payload, isEnum: isEnum, ctx: ctx,
+                sema: sema, module: module
+            )
+        }
+    }
+
+    private func assertForwardersLoadDelegate(
+        choice: SymbolID, payload: SymbolID, isEnum: Bool,
+        ctx: CompilationContext, sema: SemaModule, module: KIRModule
+    ) throws {
         let field = try #require(sema.symbols.classDelegationField(forClass: choice, interface: payload))
         let methods = sema.symbols.classDelegationForwardingMethodSymbols(forClass: choice)
         let properties = sema.symbols.classDelegationForwardingPropertySymbols(forClass: choice)
