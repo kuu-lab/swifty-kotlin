@@ -491,6 +491,33 @@ struct SamTypeAliasConstructorTests {
         fun qualifiedValue(block: (String) -> String): String = Holder.Nested<String>(block).accept("OK")
         """)
 
+        let aliasSema = try #require(ctx.sema)
+        let aliasAST = try #require(ctx.ast)
+        let runnable = try #require(ctx.symbol("KRunnable"))
+        let consumer = try #require(ctx.symbol("KConsumer"))
+        var runnableCount = 0
+        var consumerCount = 0
+        for (index, expression) in aliasAST.arena.exprs.enumerated() {
+            guard case .lambdaLiteral = expression else { continue }
+            let id = ExprID(rawValue: Int32(index))
+            #expect(aliasSema.bindings.isSamConversion(id))
+            let type = try #require(aliasSema.bindings.samInterfaceType(for: id))
+            guard case let .classType(interfaceType) = aliasSema.types.kind(of: type) else {
+                Issue.record("Expected an expanded SAM interface type")
+                continue
+            }
+            if interfaceType.classSymbol == runnable {
+                #expect(interfaceType.args.isEmpty)
+                runnableCount += 1
+            } else if interfaceType.classSymbol == consumer {
+                #expect(interfaceType.args == [.invariant(aliasSema.types.stringType)])
+                consumerCount += 1
+            } else {
+                Issue.record("Unexpected interface for SAM alias construction")
+            }
+        }
+        #expect(runnableCount == 1)
+        #expect(consumerCount == 3)
         #expect(!ctx.diagnostics.hasError, "Expected fun-interface aliases to provide SAM context: \(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
