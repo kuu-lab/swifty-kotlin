@@ -113,6 +113,38 @@ struct BlockCommentScanLeanTests {
 struct UnicodeByteScanLeanTests {
 
     @Test
+    func slicedSourceUsesTheSameRelativeTokensAndDiagnostics() {
+        for source in [
+            #"/* hi */ val `odd name` = 123; val raw = """$日本語"""; val text = $$"$$name"; // tail"#,
+            #"val broken = "\u12""#,
+        ] {
+            let plain = Data(source.utf8)
+            let interner = StringInterner()
+            for padding in [1, 17, 64] {
+                var storage = Data(repeating: 0xFF, count: padding)
+                storage.append(plain)
+                storage.append(0xFF)
+                let slice = storage[padding ..< padding + plain.count]
+                let manager = SourceManager()
+                let file = manager.addFile(path: "sliced.kt", contents: slice)
+                let stored = manager.contents(of: file)
+                #expect(stored.startIndex == padding)
+                #expect(stored.count == plain.count)
+
+                let expectedDiagnostics = DiagnosticEngine()
+                let expected = KotlinLexer(file: file, source: plain, interner: interner, diagnostics: expectedDiagnostics)
+                let actualDiagnostics = DiagnosticEngine()
+                let actual = KotlinLexer(file: file, source: stored, interner: interner, diagnostics: actualDiagnostics)
+                #expect(actual.bytes.startIndex == 0)
+                #expect(actual.bytes == plain)
+                #expect(actual.lexAll() == expected.lexAll())
+                #expect(actualDiagnostics.diagnostics == expectedDiagnostics.diagnostics)
+                #expect(expectedDiagnostics.hasError == source.contains("broken"))
+            }
+        }
+    }
+
+    @Test
     func characterLiteralValuesRangesAndDiagnosticsRemainStable() {
         let escapedSurrogate = lexBytes([0x27, 0x5C, 0x75, 0x44, 0x38, 0x30, 0x30, 0x27])
         #expect(escapedSurrogate.tokens.map(\.kind) == [.charLiteral(0xD800), .eof])
