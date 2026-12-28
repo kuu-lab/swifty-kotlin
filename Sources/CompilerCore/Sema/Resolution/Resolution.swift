@@ -2403,7 +2403,6 @@ extension OverloadResolver {
             }
             return symbols
         }
-        var processedAll = true
         for argIndex in call.args.indices {
             if ignoredIntegerLiteralArgumentIndices.contains(argIndex) { continue }
             let paramType: TypeID
@@ -2420,8 +2419,7 @@ extension OverloadResolver {
                 isVarargParameter = false
             } else {
                 constraints.removeAll(keepingCapacity: false)
-                processedAll = false
-                break
+                return false
             }
             let arg = call.args[argIndex]
             // Explicit bindings and concrete non-literal inputs supply the
@@ -2460,8 +2458,12 @@ extension OverloadResolver {
                 argType = converted
             }
 
-            if arg.label != nil, isVarargParameter {
-                // A named vararg argument supplies the whole array, even without `*`.
+            // A named vararg supplies the whole array even without '*'.
+            // An unnamed spread also supplies an array, but retains error recovery.
+            if isVarargParameter, arg.label != nil || arg.isSpread {
+                if arg.label == nil, argType == typeSystem.errorType {
+                    continue
+                }
                 guard let elementType = varargArrayArgumentElementType(
                     argType, parameterType: paramType, sema: sema
                 ) else {
@@ -2477,32 +2479,6 @@ extension OverloadResolver {
                         of: elementType, against: paramType, argument: arg
                     )
                 ).map { $0.withOrigin(.callArgument) })
-                continue
-            }
-            // A spread argument supplies an array, so reject candidate types
-            // whose array element type cannot be recovered.
-            if arg.isSpread, isVarargParameter {
-                // Preserve error recovery for a spread expression that already
-                // has a root diagnostic; it has no meaningful type to check.
-                if argType == typeSystem.errorType {
-                    continue
-                }
-                guard let elementType = varargArrayArgumentElementType(
-                    argType, parameterType: paramType, sema: sema
-                ) else {
-                    return false
-                }
-                let decomposed = decomposeSubtypeConstraint(
-                    subtype: elementType,
-                    supertype: paramType,
-                    typeVarBySymbol: typeVarBySymbol,
-                    typeSystem: typeSystem,
-                    blameRange: call.range,
-                    rigidSubtypeTypeParameters: rigidSubtypeTypeParameters(
-                        of: elementType, against: paramType, argument: arg
-                    )
-                )
-                constraints.append(contentsOf: decomposed.map { $0.withOrigin(.callArgument) })
                 continue
             }
 
@@ -2584,9 +2560,6 @@ extension OverloadResolver {
                 }
                 return constraint
             })
-        }
-        if !processedAll {
-            return !(constraints.isEmpty && !call.args.isEmpty)
         }
         return true
     }
