@@ -87,7 +87,7 @@ public class Period private constructor(
                 days = (endDateExclusive.toEpochDay() - startDateInclusive.plusMonths(totalMonths).toEpochDay()).toInt()
             } else if (totalMonths < 0L && days > 0) {
                 totalMonths += 1L
-                days = (endDateExclusive.toEpochDay() - startDateInclusive.plusMonths(totalMonths).toEpochDay()).toInt()
+                days -= endDateExclusive.lengthOfMonth()
             }
             return of((totalMonths / 12L).toInt(), (totalMonths % 12L).toInt(), days)
         }
