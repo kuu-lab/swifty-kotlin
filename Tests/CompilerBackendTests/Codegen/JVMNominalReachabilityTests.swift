@@ -20,6 +20,152 @@ struct JVMNominalReachabilityTests {
     }
 
     @Test
+    func catalogNominalSelectionUsesFileOwnershipAndResolvedNamesAfterRename() throws {
+        let fixtures: [(source: String, fqName: [String])] = [
+            ("package kotlin.coroutines\ninternal class SafeContinuation<in T> {}", ["kotlin", "coroutines", "SafeContinuation"]),
+            ("package kotlin.time\nclass Instant {}", ["kotlin", "time", "Instant"]),
+            ("package kotlin.random\nabstract class Random {}", ["kotlin", "random", "Random"]),
+            ("package kotlin\nclass Result<out T> {}", ["kotlin", "Result"]),
+            ("package kotlin.collections\ninterface Grouping<T, out K> {}", ["kotlin", "collections", "Grouping"]),
+            ("package kotlin.text\nobject Charsets {}", ["kotlin", "text", "Charsets"]),
+            ("package java.util\nclass AbstractList<T> {}", ["java", "util", "AbstractList"]),
+            ("package java.util\nclass AbstractSet<T> {}", ["java", "util", "AbstractSet"]),
+            ("package java.util\nclass AbstractMap<K, V> {}", ["java", "util", "AbstractMap"]),
+            ("package java.util\nclass AbstractCollection<T> {}", ["java", "util", "AbstractCollection"]),
+            ("package kotlin.collections\nclass IndexedValue<out T> {}", ["kotlin", "collections", "IndexedValue"]),
+            ("package kotlin.coroutines\nclass AbstractCoroutineContextElement {}", ["kotlin", "coroutines", "AbstractCoroutineContextElement"]),
+            ("package kotlin.coroutines\nclass AbstractCoroutineContextKey<B, E> {}", ["kotlin", "coroutines", "AbstractCoroutineContextKey"]),
+            ("package java.util\ninterface ListIterator<T> {}", ["java", "util", "ListIterator"]),
+            ("package java.util\ninterface RandomAccess {}", ["java", "util", "RandomAccess"]),
+            ("package java.util\ninterface MapEntry<K, V> {}", ["java", "util", "MapEntry"]),
+            ("package kotlin.coroutines\ninterface CoroutineContext {}", ["kotlin", "coroutines", "CoroutineContext"]),
+            ("package kotlin.coroutines\ninterface ContinuationInterceptor {}", ["kotlin", "coroutines", "ContinuationInterceptor"]),
+            ("package kotlin.coroutines\nobject EmptyCoroutineContext {}", ["kotlin", "coroutines", "EmptyCoroutineContext"]),
+            ("package kotlin\ninterface Lazy<out T> {}", ["kotlin", "Lazy"]),
+            ("package kotlin\nenum class LazyThreadSafetyMode { SYNCHRONIZED }", ["kotlin", "LazyThreadSafetyMode"]),
+        ]
+        let sources = SourceManager()
+        let paths = fixtures.indices.map { "RenamedCatalog\($0).kt" }
+        let files = zip(paths, fixtures).map { entry in
+            sources.addFile(path: entry.0, contents: Data(entry.1.source.utf8), origin: .residualStdlib)
+        }
+        let lookalikePath = "UserLookalikes.kt"
+        let lookalike = sources.addFile(path: lookalikePath, contents: Data("""
+            package lookalike
+            class Result {}
+            class SafeContinuation {}
+            """.utf8), origin: .user)
+        let options = CompilerOptions(
+            moduleName: "CatalogProvenance", inputs: paths + [lookalikePath],
+            outputPath: "/virtual/classes", emit: .jvmClass,
+            target: .hostDefault(), includeStdlib: false
+        )
+        let context = CompilationContext(options: options, sourceManager: sources,
+            diagnostics: DiagnosticEngine(), interner: StringInterner())
+        context.jvmStdlibDeclarationFiles.formUnion(files)
+        try LexPhase().run(context)
+        try ParsePhase().run(context)
+        try BuildASTPhase().run(context)
+        try SemaPhase().run(context)
+        try #require(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
+        let ast = try #require(context.ast)
+        let builder = try JVMProgramBuilder(context: context)
+        let names = fixtures.map { $0.fqName }
+        for (index, fileID) in files.enumerated() {
+            let file = try #require(ast.files.first { $0.fileID == fileID })
+            try #require(file.topLevelDecls.count == 1)
+            let id = file.topLevelDecls[0]
+            let name = fixtures[index].fqName
+            #expect(builder.catalogNominalMatches(id, fileID: fileID, names: [name]))
+            #expect(!builder.catalogNominalMatches(id, fileID: fileID, names: [["lookalike", name.last!]]))
+            // Even an exact resolved symbol from a residual-source origin is
+            // not catalog-owned once its FileID is absent from the registration.
+            context.jvmStdlibDeclarationFiles.remove(fileID)
+            #expect(!builder.catalogNominalMatches(id, fileID: fileID, names: [name]))
+            context.jvmStdlibDeclarationFiles.insert(fileID)
+        }
+        let userFile = try #require(ast.files.first { $0.fileID == lookalike })
+        for id in userFile.topLevelDecls {
+            #expect(!builder.catalogNominalMatches(id, fileID: lookalike, names: names))
+        }
+    }
+
+    @Test
+    func lazyCatalogRegistersFacadeFunctionsButNotGetValue() throws {
+        let result = frontend("fun answer(): Int = 42")
+        let ast = try #require(result.context.ast)
+        let sema = try #require(result.context.sema)
+        let builder = try JVMProgramBuilder(context: result.context)
+        try builder.prepareTextLibrary()
+        let file = try #require(ast.files.first { file in
+            file.topLevelDecls.contains { id in
+                guard case .interfaceDecl = ast.arena.decl(id) else { return false }
+                return builder.catalogNominalMatches(id, fileID: file.fileID, names: [["kotlin", "Lazy"]])
+            }
+        })
+        let functions: [(String, SymbolID)] = file.topLevelDecls.compactMap { id in
+            guard case let .funDecl(function) = ast.arena.decl(id),
+                  let symbol = sema.bindings.declSymbol(for: id)
+            else { return nil }
+            return (result.context.interner.resolve(function.name), symbol)
+        }
+        #expect(functions.map { $0.0 }.sorted() == ["getValue", "lazy", "lazy", "lazy", "lazyOf"])
+        for (name, symbol) in functions {
+            if name == "getValue" {
+                #expect(builder.textLibraryMethods[symbol] == nil)
+            } else {
+                #expect(builder.textLibraryMethods[symbol]?.method.owner == "kotlin/LazyKt")
+            }
+        }
+    }
+
+    @Test
+    func stringConstructorsStayDistinctFromInlineUtf8FacadeFunctions() throws {
+        let result = frontend("fun answer(): Int = 42")
+        let ast = try #require(result.context.ast)
+        let sema = try #require(result.context.sema)
+        let builder = try JVMProgramBuilder(context: result.context)
+        try builder.prepareTextLibrary()
+        var constructors = 0
+        var utf8Functions = 0
+        var constructorDescriptors: Set<String> = []
+        var utf8Descriptors: Set<String> = []
+        for file in ast.files where result.context.jvmStdlibDeclarationFiles.contains(file.fileID) {
+            for id in file.topLevelDecls {
+                guard case let .funDecl(function) = ast.arena.decl(id),
+                      let symbol = sema.bindings.declSymbol(for: id),
+                      sema.symbols.symbol(symbol)?.fqName.map(result.context.interner.resolve) == ["kotlin", "String"]
+                else { continue }
+                let signature = try #require(sema.symbols.functionSignature(for: symbol))
+                #expect(signature.receiverType == nil)
+                #expect(signature.returnType == sema.types.stringType)
+                let method = try #require(builder.textLibraryMethods[symbol]?.method)
+                if function.isInline {
+                    utf8Functions += 1
+                    utf8Descriptors.insert(method.descriptor)
+                    #expect(method.owner == "kotlin/text/StringsKt")
+                    #expect(method.name == "String")
+                    #expect(builder.inlineDeclarations[symbol] != nil)
+                } else {
+                    constructors += 1
+                    constructorDescriptors.insert(method.descriptor)
+                    #expect(method.owner == "java/lang/String")
+                    #expect(method.name == "<init>")
+                    #expect(builder.inlineDeclarations[symbol] == nil)
+                }
+            }
+        }
+        #expect(constructors == 8)
+        #expect(utf8Functions == 2)
+        #expect(constructorDescriptors == [
+            "()V", "([C)V", "([CII)V", "([III)V",
+            "([BLjava/nio/charset/Charset;)V", "([BIILjava/nio/charset/Charset;)V",
+            "(Ljava/lang/StringBuilder;)V", "(Ljava/lang/StringBuffer;)V",
+        ])
+        #expect(utf8Descriptors == ["([B)Ljava/lang/String;", "([BII)Ljava/lang/String;"])
+    }
+
+    @Test
     func unusedCatalogInlineObjectsDoNotPoisonNoStdlibJVMEmission() throws {
         let result = frontend("fun answer(): Int = 42")
         try #require(!result.context.diagnostics.hasError, "\(result.diagnostics)")

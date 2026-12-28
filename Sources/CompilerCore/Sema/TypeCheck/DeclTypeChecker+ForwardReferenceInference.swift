@@ -97,15 +97,10 @@ extension DeclTypeChecker {
             ctx: ctx
         )
 
-        for declID in nestedObjects {
-            guard case let .objectDecl(objectDecl)? = ctx.ast.arena.decl(declID),
-                  let objectSymbol = ctx.sema.bindings.declSymbols[declID]
-            else { continue }
-            precheckIndependentObjectMemberProperties(
-                objectDecl, symbol: objectSymbol, ctx: classContext,
-                solver: solver, diagnostics: diagnostics
-            )
-        }
+        precheckIndependentNestedObjectProperties(
+            nestedObjects, lookupContext: ctx, objectContext: classContext,
+            solver: solver, diagnostics: diagnostics
+        )
         precheckIndependentNestedClassProperties(
             classDecl.nestedClasses, ctx: classContext,
             solver: solver, diagnostics: diagnostics
@@ -133,15 +128,10 @@ extension DeclTypeChecker {
             symbol: symbol,
             ctx: ctx
         )
-        for declID in nestedObjects {
-            guard case let .objectDecl(objectDecl)? = ctx.ast.arena.decl(declID),
-                  let objectSymbol = ctx.sema.bindings.declSymbols[declID]
-            else { continue }
-            precheckIndependentObjectMemberProperties(
-                objectDecl, symbol: objectSymbol, ctx: interfaceContext,
-                solver: solver, diagnostics: diagnostics
-            )
-        }
+        precheckIndependentNestedObjectProperties(
+            nestedObjects, lookupContext: ctx, objectContext: interfaceContext,
+            solver: solver, diagnostics: diagnostics
+        )
         precheckIndependentNestedClassProperties(
             interfaceDecl.nestedClasses, ctx: interfaceContext,
             solver: solver, diagnostics: diagnostics
@@ -196,12 +186,25 @@ extension DeclTypeChecker {
             objectDecl.nestedClasses, ctx: objectContext,
             solver: solver, diagnostics: diagnostics
         )
-        for declID in objectDecl.nestedObjects {
-            guard case let .objectDecl(nestedObject)? = ctx.ast.arena.decl(declID),
-                  let nestedSymbol = ctx.sema.bindings.declSymbols[declID]
+        precheckIndependentNestedObjectProperties(
+            objectDecl.nestedObjects, lookupContext: ctx, objectContext: objectContext,
+            solver: solver, diagnostics: diagnostics
+        )
+    }
+
+    private func precheckIndependentNestedObjectProperties(
+        _ declIDs: [DeclID],
+        lookupContext: TypeInferenceContext,
+        objectContext: TypeInferenceContext,
+        solver: ConstraintSolver,
+        diagnostics: DiagnosticEngine
+    ) {
+        for declID in declIDs {
+            guard case let .objectDecl(objectDecl)? = lookupContext.ast.arena.decl(declID),
+                  let objectSymbol = lookupContext.sema.bindings.declSymbols[declID]
             else { continue }
             precheckIndependentObjectMemberProperties(
-                nestedObject, symbol: nestedSymbol, ctx: objectContext,
+                objectDecl, symbol: objectSymbol, ctx: objectContext,
                 solver: solver, diagnostics: diagnostics
             )
         }
@@ -970,19 +973,8 @@ extension DeclTypeChecker {
         ) {
             return arrayType
         }
-        var effectiveClassSymbol: SymbolID?
-        var candidatesShareOneClass = true
-        for candidate in namedCandidates {
-            guard let resolved = precheckEffectiveClassSymbol(for: candidate, in: ctx),
-                  effectiveClassSymbol == nil || effectiveClassSymbol == resolved
-            else {
-                candidatesShareOneClass = false
-                break
-            }
-            effectiveClassSymbol = resolved
-        }
-        if candidatesShareOneClass,
-           let classSymbolID = effectiveClassSymbol,
+        if let classSymbolID = namedCandidates.first.flatMap({ precheckEffectiveClassSymbol(for: $0, in: ctx) }),
+           namedCandidates.dropFirst().allSatisfy({ precheckEffectiveClassSymbol(for: $0, in: ctx) == classSymbolID }),
            let symbol = ctx.sema.symbols.symbol(classSymbolID),
            symbol.kind == .class || symbol.kind == .enumClass
         {
@@ -1018,7 +1010,6 @@ extension DeclTypeChecker {
                     argumentTypes.append(argumentType)
                 }
                 var resolvedClassArgs: [TypeArg]? = nil
-                var sawApplicableConstructor = false
                 for ctor in constructorSymbols {
                     guard let signature = ctx.sema.symbols.functionSignature(for: ctor),
                           let bindings = precheckArgumentFitsSignature(
@@ -1032,23 +1023,17 @@ extension DeclTypeChecker {
                     else {
                         continue
                     }
-                    sawApplicableConstructor = true
                     var ctorArgs: [TypeArg] = []
-                    var allBound = true
                     for typeParameter in typeParameters {
-                        guard let bound = bindings.bindings[typeParameter] else {
-                            allBound = false
-                            break
-                        }
+                        guard let bound = bindings.bindings[typeParameter] else { return nil }
                         ctorArgs.append(.invariant(bound))
                     }
-                    guard allBound else { return nil }
                     if let resolvedClassArgs, resolvedClassArgs != ctorArgs {
                         return nil
                     }
                     resolvedClassArgs = ctorArgs
                 }
-                guard sawApplicableConstructor, let resolvedClassArgs else { return nil }
+                guard let resolvedClassArgs else { return nil }
                 return ctx.sema.types.make(.classType(ClassType(
                     classSymbol: symbol.id, args: resolvedClassArgs, nullability: .nonNull
                 )))
@@ -1142,25 +1127,12 @@ extension DeclTypeChecker {
                     scopeLevel = level.parent as? BaseScope
                     continue
                 }
-                var memberFunctions: [SymbolID] = []
-                var bindsOtherDeclaration = false
-                for candidate in bound {
-                    guard let symbol = ctx.cachedSymbol(candidate),
-                          symbol.kind == .function,
-                          let signature = ctx.sema.symbols.functionSignature(for: candidate),
-                          signature.receiverType != nil
-                    else {
-                        bindsOtherDeclaration = true
-                        break
-                    }
-                    memberFunctions.append(candidate)
-                }
-                if bindsOtherDeclaration {
+                guard allPrecheckReceiverFunctions(bound, in: ctx) else {
                     scopeCandidates = bound
                     break
                 }
                 var applicableMembers: [(candidate: SymbolID, receiverType: TypeID)] = []
-                for candidate in memberFunctions {
+                for candidate in bound {
                     guard let signature = ctx.sema.symbols.functionSignature(for: candidate),
                           signature.contextReceiverTypes.isEmpty,
                           let declaredReceiver = signature.receiverType,
@@ -1292,24 +1264,11 @@ extension DeclTypeChecker {
                 scopeLevel = level.parent as? BaseScope
                 continue
             }
-            var memberFunctions: [SymbolID] = []
-            var bindsOtherDeclaration = false
-            for candidate in bound {
-                guard let symbol = ctx.cachedSymbol(candidate),
-                      symbol.kind == .function,
-                      let signature = ctx.sema.symbols.functionSignature(for: candidate),
-                      signature.receiverType != nil
-                else {
-                    bindsOtherDeclaration = true
-                    break
-                }
-                memberFunctions.append(candidate)
-            }
-            if bindsOtherDeclaration {
+            guard allPrecheckReceiverFunctions(bound, in: ctx) else {
                 scopeCandidates = bound
                 break
             }
-            let applicableMembers = memberFunctions.filter { candidate in
+            let applicableMembers = bound.filter { candidate in
                 guard let signature = ctx.sema.symbols.functionSignature(for: candidate),
                       signature.contextReceiverTypes.isEmpty,
                       canBeCalledWithoutArguments(signature),
@@ -1763,6 +1722,19 @@ extension DeclTypeChecker {
         return narrowedType
     }
 
+    private func allPrecheckReceiverFunctions(_ candidates: [SymbolID], in ctx: TypeInferenceContext) -> Bool {
+        candidates.allSatisfy { candidate in
+            guard let symbol = ctx.cachedSymbol(candidate),
+                  symbol.kind == .function,
+                  let signature = ctx.sema.symbols.functionSignature(for: candidate),
+                  signature.receiverType != nil
+            else {
+                return false
+            }
+            return true
+        }
+    }
+
     private func canBeCalledWithoutArguments(_ signature: FunctionSignature) -> Bool {
         signature.parameterTypes.indices.allSatisfy { index in
             (index < signature.valueParameterHasDefaultValues.count
@@ -1974,28 +1946,17 @@ extension DeclTypeChecker {
         {
             let lhsCount = lhs.signature.parameterTypes.count
             let rhsCount = rhs.signature.parameterTypes.count
-            if lhsCount < rhsCount {
-                let boundParameters = precheckBoundParameterIndices(
-                    for: rhs,
-                    argumentCount: lhs.argumentParameterTypes.count
-                )
-                var sawUnbound = false
-                var extrasOptional = true
-                for index in 0..<rhsCount {
-                    if boundParameters.contains(index) { continue }
-                    sawUnbound = true
-                    let isVararg = rhs.signature.valueParameterIsVararg.indices.contains(index)
-                        && rhs.signature.valueParameterIsVararg[index]
-                    let isDefaulted = rhs.signature.valueParameterHasDefaultValues.indices.contains(index)
-                        && rhs.signature.valueParameterHasDefaultValues[index]
-                    if !isVararg && !isDefaulted {
-                        extrasOptional = false
-                        break
-                    }
-                }
-                if sawUnbound && extrasOptional {
-                    return true
-                }
+            let boundCount = lhs.argumentParameterTypes.count
+            if lhsCount < rhsCount, boundCount < rhsCount,
+               (boundCount..<rhsCount).allSatisfy({ index in
+                   let isVararg = rhs.signature.valueParameterIsVararg.indices.contains(index)
+                       && rhs.signature.valueParameterIsVararg[index]
+                   let isDefaulted = rhs.signature.valueParameterHasDefaultValues.indices.contains(index)
+                       && rhs.signature.valueParameterHasDefaultValues[index]
+                   return isVararg || isDefaulted
+               })
+            {
+                return true
             }
         }
         if precheckDeclaredShapePreferred(lhs, over: rhs, in: ctx) {
@@ -2024,20 +1985,6 @@ extension DeclTypeChecker {
             return !lhs.usesVararg && rhs.usesVararg
         }
         return false
-    }
-
-    private func precheckBoundParameterIndices(
-        for candidate: PrecheckApplicableCallCandidate,
-        argumentCount: Int
-    ) -> Set<Int> {
-        let parameterCount = candidate.signature.parameterTypes.count
-        guard parameterCount > 0 else { return [] }
-        var indices: Set<Int> = []
-        indices.reserveCapacity(min(argumentCount, parameterCount))
-        for index in 0..<argumentCount {
-            indices.insert(min(index, parameterCount - 1))
-        }
-        return indices
     }
 
     private func precheckParameterListMoreSpecific(
@@ -2409,9 +2356,9 @@ extension DeclTypeChecker {
             if lhsType == types.stringType {
                 return isSafePrecheckValueType(rhsType, in: ctx) ? types.stringType : nil
             }
-            return safePrecheckNumericBinaryType(op, lhs: lhsType, rhs: rhsType, in: ctx)
+            return safePrecheckNumericBinaryType(lhs: lhsType, rhs: rhsType, in: ctx)
         case .subtract, .multiply, .divide, .modulo:
-            return safePrecheckNumericBinaryType(op, lhs: lhsType, rhs: rhsType, in: ctx)
+            return safePrecheckNumericBinaryType(lhs: lhsType, rhs: rhsType, in: ctx)
         case .elvis:
             let result = types.lub([
                 types.definitelyNonNullForm(of: lhsType),
@@ -2518,7 +2465,6 @@ extension DeclTypeChecker {
     }
 
     private func safePrecheckNumericBinaryType(
-        _ op: BinaryOp,
         lhs: TypeID,
         rhs: TypeID,
         in ctx: TypeInferenceContext
@@ -2533,26 +2479,21 @@ extension DeclTypeChecker {
             return nil
         }
 
-        switch op {
-        case .add, .subtract, .multiply, .divide, .modulo:
-            if lhs == types.doubleType || rhs == types.doubleType {
-                return types.doubleType
-            }
-            if lhs == types.floatType || rhs == types.floatType {
-                return types.floatType
-            }
-            if lhs == types.longType || rhs == types.longType {
-                return types.longType
-            }
-            if lhs == types.ulongType || rhs == types.ulongType {
-                return types.ulongType
-            }
-            if unsignedTypes.contains(lhs) || unsignedTypes.contains(rhs) {
-                return types.uintType
-            }
-            return types.intType
-        default:
-            return nil
+        if lhs == types.doubleType || rhs == types.doubleType {
+            return types.doubleType
         }
+        if lhs == types.floatType || rhs == types.floatType {
+            return types.floatType
+        }
+        if lhs == types.longType || rhs == types.longType {
+            return types.longType
+        }
+        if lhs == types.ulongType || rhs == types.ulongType {
+            return types.ulongType
+        }
+        if unsignedTypes.contains(lhs) || unsignedTypes.contains(rhs) {
+            return types.uintType
+        }
+        return types.intType
     }
 }

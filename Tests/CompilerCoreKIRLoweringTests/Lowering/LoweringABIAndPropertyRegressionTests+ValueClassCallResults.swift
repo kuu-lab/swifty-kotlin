@@ -65,14 +65,33 @@ extension LoweringABIAndPropertyRegressionTests {
             arena.appendExpr(.intLiteral(0), type: types.intType),
         ] : []
         let result = arena.appendTemporary(type: resultType)
+        let thrown = arena.appendTemporary(type: types.nullableAnyType)
         let callerName = interner.intern("caller")
         let caller = arena.appendDecl(.function(KIRFunction(
             symbol: SymbolID(rawValue: 8103), name: callerName, params: [], returnType: types.unitType,
-            body: [.call(symbol: callSymbol, callee: callee, arguments: arguments, result: result, canThrow: false),
-                   .returnUnit],
+            body: [.call(symbol: callSymbol, callee: callee, arguments: arguments,
+                         result: result, canThrow: true, thrownResult: thrown),
+                   .jumpIfNotNull(value: thrown, target: 1), .label(1), .returnUnit],
             isSuspend: false, isInline: false
         )))
-        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: [caller])], arena: arena)
+        var declarations = [caller]
+        var virtualResult: (value: KIRExprID, thrown: KIRExprID)?
+        if testCase == .symbolSignature {
+            let receiver = arena.appendTemporary(type: types.anyType)
+            let value = arena.appendTemporary(type: resultType)
+            let virtualThrown = arena.appendTemporary(type: types.nullableAnyType)
+            virtualResult = (value, virtualThrown)
+            declarations.append(arena.appendDecl(.function(KIRFunction(
+                symbol: SymbolID(rawValue: 8104), name: interner.intern("virtualCaller"),
+                params: [], returnType: types.unitType,
+                body: [.virtualCall(symbol: callSymbol, callee: callee, receiver: receiver,
+                                    arguments: [], result: value, canThrow: true, thrownResult: virtualThrown,
+                                    dispatch: .vtable(slot: 0)),
+                       .jumpIfNotNull(value: virtualThrown, target: 2), .label(2), .returnUnit],
+                isSuspend: false, isInline: false
+            ))))
+        }
+        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: declarations)], arena: arena)
         let sema = makeSemaModule(symbols: symbols, types: types).ctx
         try ABILoweringPass().run(module: module, ctx: makeKIRContext(interner: interner, sema: sema))
 
@@ -80,6 +99,31 @@ extension LoweringABIAndPropertyRegressionTests {
         let calls = loweringCalls(in: lowered.body)
         let call = try #require(calls.first)
         #expect(call.callee == callee)
+        let callIndex = try #require(lowered.body.firstIndex(where: { instruction in
+            guard case let .call(_, name, _, _, _, _, _, _) = instruction else { return false }
+            return name == callee
+        }))
+        #expect(lowered.body.dropFirst(callIndex + 1).first == .jumpIfNotNull(value: thrown, target: 1))
+        #expect(lowered.body.filter { $0 == .jumpIfNotNull(value: thrown, target: 1) }.count == 1)
+        if let virtualResult {
+            let virtual = try findKIRFunction(named: "virtualCaller", in: module, interner: interner)
+            guard case let .virtualCall(_, actualCallee, _, args, raw?, _, actualThrown, dispatch)? = virtual.body.first,
+                  case .vtable(slot: 0) = dispatch
+            else {
+                Issue.record("Expected virtual getter result conversion")
+                return
+            }
+            #expect(actualCallee == callee)
+            #expect(args.isEmpty)
+            #expect(raw != virtualResult.value)
+            #expect(arena.exprType(raw) == nullableValue)
+            #expect(actualThrown == virtualResult.thrown)
+            #expect(virtual.body.dropFirst().first == .jumpIfNotNull(value: virtualResult.thrown, target: 2))
+            #expect(virtual.body.filter { $0 == .jumpIfNotNull(value: virtualResult.thrown, target: 2) }.count == 1)
+            let boxed = try requireLoweringRuntimeCall(try loweringRuntimeABI("value_class_box"), in: virtual.body, interner: interner)
+            #expect(boxed.arguments.first == raw)
+            #expect(boxed.result == virtualResult.value)
+        }
         let rawResult = try #require(call.result)
         let expected: (operation: String, returnType: TypeID, classSymbol: SymbolID, rawPayload: Bool)?
         switch testCase {

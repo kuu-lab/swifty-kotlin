@@ -77,10 +77,8 @@ extension JVMFunctionBuilder {
                try program.type(function.returnType) != .unit || method.result == .unit {
                 return .facade(method, entry.declarations)
             }
-            var requiresVarargAdaptation = entry.declarations.contains(where: \.isVararg)
-            if requiresVarargAdaptation, try isExactPackedVarargReference(id, entry: entry, unbound: unbound) {
-                requiresVarargAdaptation = false
-            }
+            let requiresVarargAdaptation = try entry.declarations.contains(where: \.isVararg)
+                && !isExactPackedVarargReference(id, entry: entry, unbound: unbound)
             let facts = LeanTextReferenceTargetPlanner.LibraryFacts(
                 adaptation: entry.adaptation == nil ? 0 : (entry.adaptation == "charIteratorNext" ? 1 : 2),
                 hasExtensionReceiver: entry.extensionReceiver != nil,
@@ -92,7 +90,7 @@ extension JVMFunctionBuilder {
                 anyVarargDeclarations: requiresVarargAdaptation
             )
             let query = LeanTextReferenceTargetPlanner.Query(
-                sourcePath: nil, receiverReferenceName: nil, receiverIsNullable: false,
+                isTextOperationEligible: false, receiverReferenceName: nil, receiverIsNullable: false,
                 functionName: "", parameterDescriptors: []
             )
             switch LeanTextReferenceTargetPlanner.authoritativeSelect(library: facts, query: query) {
@@ -104,11 +102,13 @@ extension JVMFunctionBuilder {
         // Input preparation keeps the original ordering: the declaration-site
         // gate runs before any type resolution, so foreign receivers never
         // resolve types (or note their function arities) on this path.
-        guard let site = declared.declSite, context.sourceManager.path(of: site.start.file).hasPrefix("<kswiftk-jvm>/text") else { return nil }
+        guard let site = declared.declSite else { return nil }
+        let isTextOperationEligible = context.jvmTextOperationFallbackFiles.contains(site.start.file)
+        guard isTextOperationEligible else { return nil }
         let receiver = try program.type(semanticReceiver)
         let parameterTypes = try signature.parameterTypes.map(program.type)
         let query = LeanTextReferenceTargetPlanner.Query(
-            sourcePath: context.sourceManager.path(of: site.start.file),
+            isTextOperationEligible: isTextOperationEligible,
             receiverReferenceName: receiver.referenceName,
             receiverIsNullable: receiver.isNullable,
             functionName: context.interner.resolve(declared.name),

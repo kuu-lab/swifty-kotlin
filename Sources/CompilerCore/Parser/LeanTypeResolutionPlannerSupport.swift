@@ -518,20 +518,20 @@ package enum LeanTextReferenceTargetPlanner {
     }
 
     package struct Query {
-        var sourcePath: String?
+        var isTextOperationEligible: Bool
         var receiverReferenceName: String?
         var receiverIsNullable: Bool
         var functionName: String
         var parameterDescriptors: [String]
 
         package init(
-            sourcePath: String?,
+            isTextOperationEligible: Bool,
             receiverReferenceName: String?,
             receiverIsNullable: Bool,
             functionName: String,
             parameterDescriptors: [String]
         ) {
-            self.sourcePath = sourcePath
+            self.isTextOperationEligible = isTextOperationEligible
             self.receiverReferenceName = receiverReferenceName
             self.receiverIsNullable = receiverIsNullable
             self.functionName = functionName
@@ -605,7 +605,7 @@ package enum LeanTextReferenceTargetPlanner {
         } else {
             appendU64(&bytes, 0)
         }
-        appendOptionalString(&bytes, query.sourcePath)
+        appendFlag(&bytes, query.isTextOperationEligible)
         appendOptionalString(&bytes, query.receiverReferenceName)
         appendFlag(&bytes, query.receiverIsNullable)
         appendString(&bytes, query.functionName)

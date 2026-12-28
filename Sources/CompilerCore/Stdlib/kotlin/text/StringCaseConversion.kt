@@ -102,7 +102,7 @@ public fun String.replaceFirstChar(transform: (Char) -> Char): String {
 public fun String.replaceFirstChar(transform: (Char) -> CharSequence): String {
     if (this.length == 0) return this
     val sb = StringBuilder()
-    sb.append(transform(this[0]))
+    sb.append(transform(this[0]).toString())
     var i = 1
     while (i < length) {
         sb.append(this[i])

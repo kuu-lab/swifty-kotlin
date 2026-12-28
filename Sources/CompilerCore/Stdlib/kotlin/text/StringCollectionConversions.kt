@@ -1,6 +1,7 @@
 package kotlin.text
 
 import kswiftk.internal.*
+import kotlin.collections.ArrayList
 import kotlin.collections.HashSet
 import kotlin.collections.IndexedValue
 import kotlin.collections.Iterable
@@ -9,7 +10,9 @@ import kotlin.collections.MutableCollection
 import kotlin.collections.MutableList
 import kotlin.collections.MutableSet
 import kotlin.collections.Set
+import kotlin.collections.checkIndexOverflow
 import kotlin.collections.emptyList
+import kotlin.collections.listOf
 import kotlin.collections.mutableListOf
 import kotlin.collections.mutableSetOf
 import kotlin.sequences.Sequence
@@ -19,23 +22,18 @@ import kotlin.sequences.emptySequence
 // CharSequence implementation supplied by the compiler.
 
 public fun CharSequence.toList(): List<Char> {
-    val length = __kk_string_struct_get_length(this)
-    if (length == 0) return emptyList()
-
-    val result = mutableListOf<Char>()
-    var index = 0
-    while (index < length) {
-        result.add(this[index])
-        index++
+    return when (length) {
+        0 -> emptyList()
+        1 -> listOf(this[0])
+        else -> this.toMutableList()
     }
-    return result
 }
 
 public fun CharSequence.toMutableList(): MutableList<Char> {
-    val result = mutableListOf<Char>()
+    val result = ArrayList<Char>(this.length)
     var index = 0
-    val length = __kk_string_struct_get_length(this)
-    while (index < length) {
+    // CharSequence.iterator probes the live length before each get.
+    while (index < this.length) {
         result.add(this[index])
         index++
     }
@@ -95,15 +93,15 @@ public fun CharSequence.toTypedArray(): Array<Char> {
 
 public fun <C : MutableCollection<in Char>> CharSequence.toCollection(destination: C): C {
     var index = 0
-    val length = this.length
-    while (index < length) {
+    while (index < this.length) {
         destination.add(this[index])
         index++
     }
     return destination
 }
 
-public fun CharSequence.toHashSet(): HashSet<Char> = asIterable().toHashSet()
+public fun CharSequence.toHashSet(): HashSet<Char> =
+    toCollection(HashSet<Char>(kotlin.collections.mapCapacity(length.coerceAtMost(128))))
 
 public fun CharSequence.toSet(): Set<Char> {
     val result = mutableSetOf<Char>()
@@ -144,9 +142,9 @@ public fun CharSequence.withIndex(): Iterable<IndexedValue<Char>> {
                 override fun hasNext(): Boolean = iterator.hasNext()
 
                 override fun next(): IndexedValue<Char> {
-                    val result = IndexedValue(index, iterator.next())
+                    val current = index
                     index++
-                    return result
+                    return IndexedValue(checkIndexOverflow(current), iterator.next())
                 }
             }
         }

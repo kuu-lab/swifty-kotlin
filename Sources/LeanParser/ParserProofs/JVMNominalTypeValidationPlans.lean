@@ -650,13 +650,15 @@ def superOffset (paramCount index : Nat) : Nat :=
 def propertyOffset (paramCount superCount index : Nat) : Nat :=
   headerWidth + paramCount * paramWidth + superCount * superWidth + index
 
+private def parameterStep (bytes : List UInt8) (paramCount : Nat) (acc : List Nat) (index : Nat) : List Nat :=
+  let offset := paramOffset index
+  let mutable := flagAt bytes offset
+  let vararg := flagAt bytes (offset + 1)
+  let afterMutable := if mutable then appendDiag acc diagMutableConstructorProperty 0 else acc
+  if vararg && index + 1 != paramCount then appendDiag afterMutable diagNonFinalVararg 0 else afterMutable
+
 def parameterDiagnostics (bytes : List UInt8) (paramCount : Nat) : List Nat :=
-  (List.range paramCount).foldl (fun acc index =>
-    let offset := paramOffset index
-    let mutable := flagAt bytes offset
-    let vararg := flagAt bytes (offset + 1)
-    let afterMutable := if mutable then appendDiag acc diagMutableConstructorProperty 0 else acc
-    if vararg && index + 1 != paramCount then appendDiag afterMutable diagNonFinalVararg 0 else afterMutable) []
+  (List.range paramCount).foldl (parameterStep bytes paramCount) []
 
 def supertypeDiagnostics (bytes : List UInt8) (paramCount superCount : Nat) : List Nat :=
   (List.range superCount).foldl (fun acc index =>
@@ -753,13 +755,6 @@ theorem post_gate_order_is_parameters_then_supertypes_then_properties
         supertypeDiagnostics bytes paramCount superCount ++
         propertyDiagnostics bytes paramCount superCount propertyCount := by
   simp [diagnostics, hValid, h0, h1, h2, h3, h4]
-
-private def parameterStep (bytes : List UInt8) (paramCount : Nat) (acc : List Nat) (index : Nat) : List Nat :=
-  let offset := paramOffset index
-  let mutable := flagAt bytes offset
-  let vararg := flagAt bytes (offset + 1)
-  let afterMutable := if mutable then appendDiag acc diagMutableConstructorProperty 0 else acc
-  if vararg && index + 1 != paramCount then appendDiag afterMutable diagNonFinalVararg 0 else afterMutable
 
 theorem final_parameter_vararg_is_allowed
     (bytes : List UInt8) (n : Nat) (acc : List Nat) :

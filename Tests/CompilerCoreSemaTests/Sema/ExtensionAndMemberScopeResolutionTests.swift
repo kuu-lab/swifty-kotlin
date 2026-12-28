@@ -154,6 +154,24 @@ import Foundation
 struct MemberApplicabilityScopeTests {
 
     @Test
+    func increasingIndexDecoderPreservesStrictBoundsAndSliceOffsets() {
+        let cases: [([UInt64], Int, [Int]?)] = [
+            ([], 0, []), ([], -1, []), ([0], 0, nil), ([0], -1, nil),
+            ([0], 1, [0]), ([0, 2, 3], 4, [0, 2, 3]),
+            ([0, 1, 1], 4, nil), ([2, 1], 4, nil), ([0, 4], 4, nil),
+            ([UInt64(Int.max) - 1], Int.max, [Int.max - 1]),
+            ([UInt64(Int.max)], Int.max, nil),
+            ([UInt64(Int.max) + 1], Int.max, nil),
+            ([0, UInt64.max], Int.max, nil),
+        ]
+        for (words, bound, expected) in cases {
+            let slice = ([UInt64.max] + words + [UInt64.max]).dropFirst().dropLast()
+            #expect(LeanParser.decodeIncreasingIndices(slice, upperBound: bound) == expected)
+            #expect(LeanParser.decodeIncreasingIndices(words[...], upperBound: bound) == expected)
+        }
+    }
+
+    @Test
     func unresolvedArgumentDefersWithoutMarkingMemberApplicable() throws {
         let interner = StringInterner()
         let symbols = SymbolTable()

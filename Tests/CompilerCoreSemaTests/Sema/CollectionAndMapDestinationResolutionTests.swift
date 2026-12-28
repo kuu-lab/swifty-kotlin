@@ -95,6 +95,8 @@ extension CollectionDestinationResolutionTests {
         let member = indexed ? "flatMapIndexedTo" : "flatMapTo"
         let params = indexed ? "Int,Int" : "Int"
         let invoke = indexed ? "f(1,3)" : "f(3)"
+        let lambdaParams = indexed ? "i, value" : "value"
+        let lambdaValue = indexed ? "i + value" : "value"
         let ctx = try semaContext(from: """
             package probe
             fun List<Int>.\(member)(dest: MutableList<Int>, a:Int): String = "list:"+a
@@ -105,6 +107,10 @@ extension CollectionDestinationResolutionTests {
                 xs.\(member)(dest,f)
             fun l(xs: List<Int>, dest: MutableList<Int>): String = xs.\(member)(dest,3)
             fun s(xs: Set<Int>, dest: MutableList<Int>, f:(\(params))->Int): String = xs.\(member)(dest,f)
+            fun lambdaList(xs: List<Int>, dest: MutableList<Int>): MutableList<Int> =
+                xs.\(member)(dest) { \(lambdaParams) -> listOf(\(lambdaValue)) }
+            fun lambdaSet(xs: Set<Int>, dest: MutableList<Int>): MutableList<Int> =
+                xs.\(member)(dest) { \(lambdaParams) -> listOf(\(lambdaValue)) }
             """, includeStdlib: true)
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -113,12 +119,27 @@ extension CollectionDestinationResolutionTests {
             return ctx.interner.resolve(name) == member
         }
         var targets: [String] = []
+        var literalCount = 0
         for call in calls {
             let binding = try #require(sema.bindings.callBinding(for: call))
             let callee = try #require(sema.symbols.symbol(binding.chosenCallee))
             targets.append(callee.fqName.map(ctx.interner.resolve).joined(separator: "."))
+            if case let .memberCall(_, _, _, args, _) = ast.arena.expr(call),
+               let lambda = args.last?.expr, case .lambdaLiteral = ast.arena.expr(lambda)
+            {
+                let type = try #require(sema.bindings.exprType(for: lambda))
+                guard case let .functionType(function) = sema.types.kind(of: type) else {
+                    Issue.record("Expected destination lambda function type")
+                    continue
+                }
+                #expect(function.params == Array(repeating: sema.types.intType, count: indexed ? 2 : 1))
+                #expect(binding.parameterMapping == [0: 0, 1: 1])
+                literalCount += 1
+            }
         }
+        #expect(literalCount == 2)
         #expect(targets.sorted() == [
+            "kotlin.collections.\(member)", "kotlin.collections.\(member)",
             "kotlin.collections.\(member)", "kotlin.collections.\(member)",
             "probe.\(member)", "probe.\(member)",
         ])
@@ -183,6 +204,8 @@ extension CollectionDestinationResolutionTests {
         let filter = indexed ? "filterIndexedTo" : "filterTo"
         let nullableMap = indexed ? "mapIndexedNotNullTo" : "mapNotNullTo"
         let params = indexed ? "Int,Int" : "Int"
+        let lambdaParams = indexed ? "i, value" : "value"
+        let lambdaValue = indexed ? "i + value" : "value"
         let ctx = try semaContext(from: """
             package probe
             fun List<Int>.\(map)(dest: MutableList<Int>, a:Int): String = "listMap:"+a
@@ -197,6 +220,16 @@ extension CollectionDestinationResolutionTests {
             fun l(xs:List<Int>, dest:MutableList<Int>): String = xs.\(map)(dest,3)
             fun s(xs:Set<Int>, dest:MutableList<Int>): String = xs.\(filter)(dest,4)
             fun n(xs:List<Int>, dest:MutableList<Int>): String = xs.\(nullableMap)(dest,5)
+            fun listLambda(xs: List<Int>, dest: MutableList<Int>) {
+                val mapped: MutableList<Int> = xs.\(map)(dest) { \(lambdaParams) -> \(lambdaValue) }
+                val filtered: MutableList<Int> = xs.\(filter)(dest) { \(lambdaParams) -> \(lambdaValue) > 0 }
+                val nonNull: MutableList<Int> = xs.\(nullableMap)(dest) { \(lambdaParams) -> if (value > 0) \(lambdaValue) else null }
+            }
+            fun setLambda(xs: Set<Int>, dest: MutableList<Int>) {
+                val mapped: MutableList<Int> = xs.\(map)(dest) { \(lambdaParams) -> \(lambdaValue) }
+                val filtered: MutableList<Int> = xs.\(filter)(dest) { \(lambdaParams) -> \(lambdaValue) > 0 }
+                val nonNull: MutableList<Int> = xs.\(nullableMap)(dest) { \(lambdaParams) -> if (value > 0) \(lambdaValue) else null }
+            }
             """, includeStdlib: true)
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -205,14 +238,34 @@ extension CollectionDestinationResolutionTests {
             return [map, filter, nullableMap].contains(ctx.interner.resolve(name))
         }
         var names: [String] = []
+        var literalCount = 0
         for call in calls {
             let binding = try #require(sema.bindings.callBinding(for: call))
             let callee = try #require(sema.symbols.symbol(binding.chosenCallee))
             names.append(callee.fqName.map(ctx.interner.resolve).joined(separator: "."))
+            if case let .memberCall(_, _, _, args, _) = ast.arena.expr(call),
+               let lambda = args.last?.expr, case .lambdaLiteral = ast.arena.expr(lambda)
+            {
+                let type = try #require(sema.bindings.exprType(for: lambda))
+                guard case let .functionType(function) = sema.types.kind(of: type) else {
+                    Issue.record("Expected destination lambda function type")
+                    continue
+                }
+                #expect(function.params == Array(repeating: sema.types.intType, count: indexed ? 2 : 1))
+                #expect(binding.parameterMapping == [0: 0, 1: 1])
+                if callee.name == ctx.interner.intern(filter) {
+                    #expect(function.returnType == sema.types.booleanType)
+                }
+                literalCount += 1
+            }
         }
+        #expect(literalCount == 6)
         #expect(names.sorted() == [
             "kotlin.collections.\(filter)", "kotlin.collections.\(filter)",
+            "kotlin.collections.\(filter)", "kotlin.collections.\(filter)",
             "kotlin.collections.\(nullableMap)", "kotlin.collections.\(nullableMap)",
+            "kotlin.collections.\(nullableMap)", "kotlin.collections.\(nullableMap)",
+            "kotlin.collections.\(map)", "kotlin.collections.\(map)",
             "kotlin.collections.\(map)", "kotlin.collections.\(map)",
             "probe.\(filter)", "probe.\(nullableMap)", "probe.\(map)",
         ])

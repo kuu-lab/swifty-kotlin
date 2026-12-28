@@ -148,6 +148,23 @@ private fun caseAbstractSetContainsAllUsesInheritedAndOverriddenImplementations(
     observeAbstractSetContainsAllUsesInheritedAndOverriddenImplementations((overridden as ContainsAllParityRejectingSet).containsTwoViaImplicitReceiver())
 }
 
+private fun caseCollectionDefaultAccessorFallbackOrder() {
+    var calls = 0
+    val values = mutableMapOf<String, Int?>("hit" to 7, "null" to null)
+    println(values.getOrElse("hit") { println("unexpected"); calls++; 11 })
+    println(values.getOrElse("null") { println("null-fallback"); calls++; 12 })
+    println(values.getOrElse("missing") { println("missing-fallback"); calls++; 13 })
+    println(values.getOrPut("null") { println("put-null"); calls++; 14 })
+    println(values.getOrPut("null") { println("unexpected"); calls++; 15 })
+    println(values.getOrPut("absent") { println("put-absent"); calls++; 16 })
+    println(values["null"])
+    println(values["absent"])
+    println(calls)
+    val list = listOf("present")
+    println(list.getOrElse(0) { println("unexpected"); "fallback" })
+    println(list.getOrElse(2) { println("list-fallback:$it"); "fallback" })
+}
+
 private fun caseCollectionMemberDispatch() {
     collectionAccessorOutput = StringBuilder()
     observeAccessorLine(listOf(1, 2, 3).reduce { a, b -> a + b })
@@ -655,7 +672,48 @@ private fun casePrecompiledMutableListSort() {
     println(values)
 }
 
+private fun indexedOrderArray(value: IntArray): IntArray {
+    println("array-receiver")
+    return value
+}
+private fun indexedOrderList(value: MutableList<Int>): MutableList<Int> {
+    println("list-receiver")
+    return value
+}
+private fun indexedOrderMap(value: ConcurrentHashMap<String, Int>): ConcurrentHashMap<String, Int> {
+    println("map-receiver")
+    return value
+}
+private fun indexedOrderIndex(): Int { println("index"); return 0 }
+private fun indexedOrderKey(): String { println("key"); return "k" }
+private fun indexedOrderValue(): Int { println("value"); return 7 }
+private fun indexedOrderThrow(): Int { println("throw"); throw IllegalStateException("stop") }
+
+private fun caseIndexedReceiverPreparationOrder() {
+    val array = intArrayOf(1)
+    indexedOrderArray(array)[indexedOrderIndex()] = indexedOrderValue()
+    indexedOrderArray(array)[indexedOrderIndex()] += indexedOrderValue()
+    println(indexedOrderArray(array)[indexedOrderIndex()])
+
+    val list = mutableListOf(2)
+    indexedOrderList(list)[indexedOrderIndex()] = indexedOrderValue()
+    indexedOrderList(list)[indexedOrderIndex()] += indexedOrderValue()
+    println(indexedOrderList(list)[indexedOrderIndex()])
+    try {
+        indexedOrderList(list)[indexedOrderIndex()] = indexedOrderThrow()
+    } catch (error: IllegalStateException) {
+        println(error.message)
+    }
+    println(list[0])
+
+    val map = ConcurrentHashMap<String, Int>()
+    indexedOrderMap(map)[indexedOrderKey()] = indexedOrderValue()
+    println(indexedOrderMap(map)[indexedOrderKey()])
+}
+
 fun main() {
+    println("[indexed_receiver_preparation_order]")
+    caseIndexedReceiverPreparationOrder()
     println("[mutable_collection_bulk_calls_preserve_user_extensions]")
     caseMutableCollectionBulkCallsPreserveUserExtensions()
     println("[collection_operators_preserve_copies_and_official_runtime_abi]")
@@ -740,6 +798,8 @@ fun main() {
     ))
     println("[collection_member_dispatch]")
     caseCollectionMemberDispatch()
+    println("[collection_default_accessor_fallback_order]")
+    caseCollectionDefaultAccessorFallbackOrder()
     println("[casePrecompiledMutableListSort]")
     casePrecompiledMutableListSort()
 }

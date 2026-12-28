@@ -23,16 +23,15 @@ extension KIRLoweringDriver {
             body.append(.returnValue(zeroExpr))
 
             let receiverType = signature.receiverType ?? sema.types.anyType
-            let kirFunc = KIRFunction(
+            let declID = appendPluginFunction(
                 symbol: describeContentsSymbol,
                 name: interner.intern("describeContents"),
                 params: [KIRParameter(symbol: classSymbol, type: receiverType)],
                 returnType: sema.types.intType,
                 body: body,
-                isSuspend: false,
-                isInline: false
+                arena: arena
             )
-            classMemberDecls.append(arena.appendDecl(.function(kirFunc)))
+            classMemberDecls.append(declID)
         }
 
         if let writeToParcelSymbol = info.writeToParcelMethod,
@@ -77,15 +76,10 @@ extension KIRLoweringDriver {
                         sema: sema
                     ) else { continue }
                     let propType = sema.symbols.propertyType(for: propID) ?? sema.types.anyType
-                    let offsetExpr = arena.appendExpr(.intLiteral(Int64(offset)), type: sema.types.intType)
-                    body.append(.constValue(result: offsetExpr, value: .intLiteral(Int64(offset))))
-                    let fieldVal = arena.appendTemporary(type: propType)
-                    body.append(.call(
-                        callee: interner.intern("kk_array_get_inbounds"),
-                        arguments: [selfRef, offsetExpr],
-                        result: fieldVal,
-                        canThrow: false
-                    ))
+                    let fieldVal = emitPluginFieldLoad(
+                        from: selfRef, offset: offset, offsetType: sema.types.intType, type: propType,
+                        arena: arena, interner: interner, instructions: &body
+                    )
                     emitParcelWriteField(
                         destRef: destRef,
                         parcelSymbol: parcelSymbol,
@@ -102,7 +96,7 @@ extension KIRLoweringDriver {
 
             body.append(.returnUnit)
 
-            let kirFunc = KIRFunction(
+            let declID = appendPluginFunction(
                 symbol: writeToParcelSymbol,
                 name: interner.intern("writeToParcel"),
                 params: [
@@ -112,10 +106,9 @@ extension KIRLoweringDriver {
                 ],
                 returnType: sema.types.unitType,
                 body: body,
-                isSuspend: false,
-                isInline: false
+                arena: arena
             )
-            classMemberDecls.append(arena.appendDecl(.function(kirFunc)))
+            classMemberDecls.append(declID)
         }
 
         if let creatorObjSym = info.creatorObjectSymbol {
@@ -167,21 +160,16 @@ extension KIRLoweringDriver {
                             interner: interner,
                             instructions: &body
                         ) {
-                            let offsetExpr = arena.appendExpr(.intLiteral(Int64(offset)), type: sema.types.intType)
-                            body.append(.constValue(result: offsetExpr, value: .intLiteral(Int64(offset))))
-                            let setRes = arena.appendTemporary(type: sema.types.anyType)
-                            body.append(.call(
-                                callee: interner.intern("kk_array_set"),
-                                arguments: [targetObj, offsetExpr, readVal],
-                                result: setRes,
-                                canThrow: false
-                            ))
+                            emitPluginFieldStore(
+                                to: targetObj, offset: offset, offsetType: sema.types.intType, value: readVal,
+                                resultType: sema.types.anyType, arena: arena, interner: interner, instructions: &body
+                            )
                         }
                     }
                 }
                 body.append(.returnValue(targetObj))
 
-                let kirFunc = KIRFunction(
+                let declID = appendPluginFunction(
                     symbol: createSym,
                     name: interner.intern("createFromParcel"),
                     params: [
@@ -190,10 +178,8 @@ extension KIRLoweringDriver {
                     ],
                     returnType: sig.returnType,
                     body: body,
-                    isSuspend: false,
-                    isInline: false
+                    arena: arena
                 )
-                let declID = arena.appendDecl(.function(kirFunc))
                 creatorMemberDecls.append(declID)
                 moduleExtraDecls.append(declID)
             }
@@ -224,7 +210,7 @@ extension KIRLoweringDriver {
                     ),
                     .returnValue(arrayExpr),
                 ]
-                let kirFunc = KIRFunction(
+                let declID = appendPluginFunction(
                     symbol: newArraySym,
                     name: interner.intern("newArray"),
                     params: [
@@ -233,10 +219,8 @@ extension KIRLoweringDriver {
                     ],
                     returnType: sig.returnType,
                     body: body,
-                    isSuspend: false,
-                    isInline: false
+                    arena: arena
                 )
-                let declID = arena.appendDecl(.function(kirFunc))
                 creatorMemberDecls.append(declID)
                 moduleExtraDecls.append(declID)
             }
@@ -275,19 +259,22 @@ extension KIRLoweringDriver {
         }
     }
 
+    // The one-based order is the method-tag ABI consumed by
+    // ParserProofs.ParcelMethodSelection. Keep the availability probe order.
+    private static let parcelMethods: [(name: String, arity: Int)] = [
+        ("writeString", 1), ("writeInt", 1), ("writeLong", 1),
+        ("writeFloat", 1), ("writeDouble", 1), ("writeParcelable", 2),
+        ("writeValue", 1), ("readString", 0), ("readInt", 0),
+        ("readLong", 0), ("readFloat", 0), ("readDouble", 0),
+        ("readParcelable", 1),
+    ]
+
     private func parcelAvailabilityBits(parcelSymbol: SymbolID, sema: SemaModule, interner: StringInterner) -> UInt64 {
-        let candidates: [(String, Int, UInt64)] = [
-            ("writeString", 1, 1), ("writeInt", 1, 2), ("writeLong", 1, 3),
-            ("writeFloat", 1, 4), ("writeDouble", 1, 5), ("writeParcelable", 2, 6),
-            ("writeValue", 1, 7), ("readString", 0, 8), ("readInt", 0, 9),
-            ("readLong", 0, 10), ("readFloat", 0, 11), ("readDouble", 0, 12),
-            ("readParcelable", 1, 13),
-        ]
         var bits: UInt64 = 0
-        for (name, arity, tag) in candidates where findPluginMethodSymbol(
-            on: parcelSymbol, named: name, arity: arity, sema: sema, interner: interner
+        for (index, candidate) in Self.parcelMethods.enumerated() where findPluginMethodSymbol(
+            on: parcelSymbol, named: candidate.name, arity: candidate.arity, sema: sema, interner: interner
         ) != nil {
-            bits |= 1 << tag
+            bits |= 1 << (index + 1)
         }
         return bits
     }
@@ -301,22 +288,8 @@ extension KIRLoweringDriver {
     }
 
     private func parcelMethodName(_ plan: UInt64) -> String? {
-        switch plan {
-        case 1: return "writeString"
-        case 2: return "writeInt"
-        case 3: return "writeLong"
-        case 4: return "writeFloat"
-        case 5: return "writeDouble"
-        case 6: return "writeParcelable"
-        case 7: return "writeValue"
-        case 8: return "readString"
-        case 9: return "readInt"
-        case 10: return "readLong"
-        case 11: return "readFloat"
-        case 12: return "readDouble"
-        case 13: return "readParcelable"
-        default: return nil
-        }
+        guard plan > 0, plan <= UInt64(Self.parcelMethods.count) else { return nil }
+        return Self.parcelMethods[Int(plan) - 1].name
     }
 
     private func emitParcelWriteField(

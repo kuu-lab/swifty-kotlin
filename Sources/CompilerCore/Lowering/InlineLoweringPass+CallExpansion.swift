@@ -55,8 +55,7 @@ extension InlineLoweringPass {
         var localExprMap: [KIRExprID: KIRExprID] = [:]
         var unitResultAliasExprs: Set<KIRExprID> = []
         var lowered = KIRLoweringEmitContext()
-        var callAncestries: [Int: [SymbolID]] = [:]
-        var callExternalLoopAliases: [Int: [InlineLoopLabelAliases]] = [:]
+        var pendingCalls: [Int: InlinePendingCall] = [:]
         var emittedDefinedExprs = InlineDefinedExprIndex(stats: stats)
         lowered.instructions.reserveCapacity(inlineTarget.body.count)
         for param in inlineTarget.params {
@@ -122,11 +121,10 @@ extension InlineLoweringPass {
             let outputStart = lowered.instructions.count
             defer {
                 for offset in outputStart ..< lowered.instructions.count {
-                    if case .call = lowered.instructions[offset], callAncestries[offset] == nil {
-                        callAncestries[offset] = budget.ancestry
-                    }
-                    if case .call = lowered.instructions[offset], callExternalLoopAliases[offset] == nil {
-                        callExternalLoopAliases[offset] = externalLoopAliases
+                    if case .call = lowered.instructions[offset], pendingCalls[offset] == nil {
+                        pendingCalls[offset] = InlinePendingCall(
+                            ancestry: budget.ancestry, externalLoopAliases: externalLoopAliases
+                        )
                     }
                 }
             }
@@ -213,8 +211,7 @@ extension InlineLoweringPass {
                         callThrownResult: thrownResult,
                         localExprMap: localExprMap,
                         labels: &labels,
-                        callAncestries: &callAncestries,
-                        callExternalLoopAliases: &callExternalLoopAliases,
+                        pendingCalls: &pendingCalls,
                         into: &lowered
                     )
                     if let result {
@@ -246,6 +243,37 @@ extension InlineLoweringPass {
                     }
                 }
 
+                func spliceLambda(
+                    _ lambdaFunction: KIRFunction,
+                    callable: KIRExprID,
+                    paramSymbol: SymbolID?,
+                    valueArguments: () -> [KIRExprID]
+                ) -> Bool {
+                    let captureArgs = lambdaCaptureArguments(
+                        for: callable, symbol: lambdaFunction.symbol,
+                        aliases: localExprMap, arena: module.arena, ctx: ctx, into: &lowered
+                    )
+                    let fullArgs = InlineErasedLambdaABI.unboxErasedLambdaArguments(
+                        arguments: captureArgs + valueArguments(),
+                        lambdaFunction: lambdaFunction,
+                        module: module,
+                        ctx: ctx,
+                        erasedCallConvention: erasedExpansionABI,
+                        into: &lowered
+                    )
+                    guard let rawLambdaExpansion = expandLambdaBody(
+                        lambdaFunction: lambdaFunction,
+                        arguments: fullArgs,
+                        module: module,
+                        ctx: ctx,
+                        labels: &labels,
+                        expansionBudget: budget,
+                        externalLoopAliases: externalLoopAliases
+                    ) else { return false }
+                    finishLambdaExpansion(rawLambdaExpansion, fullArgs: fullArgs, paramSymbol: paramSymbol)
+                    return true
+                }
+
                 let resolvedLambdaParamSymbol: SymbolID? = if let symbol, lambdaParamSymbols.contains(symbol) {
                     symbol
                 } else if symbol == nil, let matched = lambdaParamByCalleeName[callee] {
@@ -265,34 +293,12 @@ extension InlineLoweringPass {
                    )
                 {
                     let resolvedArgs = args.map { InlineExprAliasing.resolveAlias(of: $0, aliases: localExprMap) }
-                    let captureArgs = lambdaCaptureArguments(
-                        for: argExpr, symbol: lambdaFunction.symbol,
-                        aliases: localExprMap, arena: module.arena, ctx: ctx, into: &lowered
-                    )
-                    let valueArgs: [KIRExprID]
-                    if functionInvokeCallees.contains(callee) {
-                        valueArgs = Array(resolvedArgs.dropFirst())
-                    } else {
-                        valueArgs = resolvedArgs
-                    }
-                    let fullArgs = InlineErasedLambdaABI.unboxErasedLambdaArguments(
-                        arguments: captureArgs + valueArgs,
-                        lambdaFunction: lambdaFunction,
-                        module: module,
-                        ctx: ctx,
-                        erasedCallConvention: erasedExpansionABI,
-                        into: &lowered
-                    )
-                    if let rawLambdaExpansion = expandLambdaBody(
-                        lambdaFunction: lambdaFunction,
-                        arguments: fullArgs,
-                        module: module,
-                        ctx: ctx,
-                        labels: &labels,
-                        expansionBudget: budget,
-                        externalLoopAliases: externalLoopAliases
-                    ) {
-                        finishLambdaExpansion(rawLambdaExpansion, fullArgs: fullArgs, paramSymbol: lambdaParamSym)
+                    if spliceLambda(lambdaFunction, callable: argExpr, paramSymbol: lambdaParamSym, valueArguments: {
+                        if functionInvokeCallees.contains(callee) {
+                            return Array(resolvedArgs.dropFirst())
+                        }
+                        return resolvedArgs
+                    }) {
                         break
                     }
                 }
@@ -309,28 +315,9 @@ extension InlineLoweringPass {
                        ctx: ctx
                    )
                 {
-                    let captureArgs = lambdaCaptureArguments(
-                        for: callableExpr, symbol: lambdaFunction.symbol,
-                        aliases: localExprMap, arena: module.arena, ctx: ctx, into: &lowered
-                    )
-                    let fullArgs = InlineErasedLambdaABI.unboxErasedLambdaArguments(
-                        arguments: captureArgs + Array(resolvedArgs.dropFirst()),
-                        lambdaFunction: lambdaFunction,
-                        module: module,
-                        ctx: ctx,
-                        erasedCallConvention: erasedExpansionABI,
-                        into: &lowered
-                    )
-                    if let rawLambdaExpansion = expandLambdaBody(
-                        lambdaFunction: lambdaFunction,
-                        arguments: fullArgs,
-                        module: module,
-                        ctx: ctx,
-                        labels: &labels,
-                        expansionBudget: budget,
-                        externalLoopAliases: externalLoopAliases
-                    ) {
-                        finishLambdaExpansion(rawLambdaExpansion, fullArgs: fullArgs, paramSymbol: nil)
+                    if spliceLambda(lambdaFunction, callable: callableExpr, paramSymbol: nil, valueArguments: {
+                        Array(resolvedArgs.dropFirst())
+                    }) {
                         break
                     }
                 }
@@ -568,8 +555,7 @@ extension InlineLoweringPass {
             returnedExpr: returnedExpr,
             hasNonLocalReturn: hasNonLocalReturn,
             hasNormalReturn: hasNormalReturn,
-            callAncestries: callAncestries,
-            callExternalLoopAliases: callExternalLoopAliases
+            pendingCalls: pendingCalls
         )
     }
 

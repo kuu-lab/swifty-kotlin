@@ -114,6 +114,11 @@ struct MapTransformDeclarationTests {
             #expect(symbol.fqName.dropLast().map(context.interner.resolve) == ["kotlin", "collections"])
             #expect(signature.typeParameterSymbols.count == 3)
             #expect(binding.substitutedTypeArguments.count == 3)
+            if case .safeMemberCall = ast.arena.expr(call) {
+                #expect(binding.substitutedTypeArguments == [
+                    sema.types.intType, sema.types.stringType, sema.types.intType,
+                ])
+            }
             #expect(!sema.bindings.isCollectionHOFLambdaExpr(arguments[0].expr))
         }
     }

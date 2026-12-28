@@ -17,9 +17,10 @@ lean_object *kswiftk_lean_imported_method_read_signature(
     const imported_method_io *io = (const imported_method_io *)context;
     size_t count = 0;
     const uint8_t *bytes = io->read_signature(io->swift_context, source, index, &count);
-    lean_object *result = lean_alloc_sarray(1, count, count);
-    if (count != 0) {
-        memcpy(lean_sarray_cptr(result), bytes, count);
+    lean_object *result = kswiftk_lean_bridge_copy_bytes(bytes, count);
+    if (result == NULL) {
+        return lean_io_result_mk_error(lean_mk_io_user_error(
+            lean_mk_string("Invalid imported method signature byte buffer")));
     }
     return lean_io_result_mk_ok(result);
 }

@@ -6,7 +6,7 @@ struct LeanTextReferenceOperationTableTests {
 
     private func query(_ parameters: [String], receiver: String = "java/lang/String", nullable: Bool = false) -> Planner.Query {
         Planner.Query(
-            sourcePath: "<kswiftk-jvm>/text/test",
+            isTextOperationEligible: true,
             receiverReferenceName: receiver,
             receiverIsNullable: nullable,
             functionName: "probe",

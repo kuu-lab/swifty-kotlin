@@ -255,6 +255,12 @@ class OwnedSAMUnitSink : Continuation<Unit> {
     override fun resumeWith(result: Result<Unit>) { result.getOrThrow(); println("complete") }
 }
 private fun caseOwnedSuspendSAMAndSynchronousSafeContinuation() {
+    val empty: CoroutineContext = EmptyCoroutineContext
+    println(empty === EmptyCoroutineContext)
+    println(OwnedSAMUnitSink().context === empty)
+    val earlyReturn: () -> Unit = done@ { return@done }
+    val returned: Any = earlyReturn()
+    println(returned === Unit)
     val operation = AsyncOp { ownedSAMImmediate(it * 2) }
     val callback: (Int) -> Int = { it * 2 }
     val adapted = AsyncOp(callback)
@@ -266,7 +272,26 @@ private fun caseOwnedSuspendSAMAndSynchronousSafeContinuation() {
     work.startCoroutine(OwnedSAMUnitSink())
 }
 
+private interface AncestorContinuationProbe : Continuation<Int>
+private class AncestorContinuationSink : AncestorContinuationProbe {
+    override val context: CoroutineContext get() = EmptyCoroutineContext
+    override fun resumeWith(result: Result<Int>) { println(result.getOrThrow()) }
+}
+private fun <T : AncestorContinuationProbe> resumeAncestorContinuation(sink: T, value: Int) {
+    sink.resume(value)
+}
+private fun <T : AncestorContinuationProbe> resumeAncestorContinuationResult(sink: T, result: Result<Int>) {
+    sink.resumeWith(result)
+}
+private fun caseInheritedContinuationReceiver() {
+    val sink = AncestorContinuationSink()
+    resumeAncestorContinuation(sink, 41)
+    resumeAncestorContinuationResult(sink, Result.success(42))
+}
+
 fun main() {
+    println("[inherited_continuation_receiver]")
+    caseInheritedContinuationReceiver()
     println("[owned_m14_reference_suspend_results_and_delayed_resume]")
     caseOwnedM14ReferenceSuspendResultsAndDelayedResume()
     println("[owned_m15_inline_suspend_resumes_and_reifies]")
