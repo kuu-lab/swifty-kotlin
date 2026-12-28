@@ -1,4 +1,5 @@
 import ParserProofs.Runtime.BinaryWireEncodingRuntime
+import ParserProofs.Runtime.InlineAnalysisRuntime
 
 section
 
@@ -143,5 +144,35 @@ example : scan #[0] 2 = (2, 0, 0) := by decide
 example : scan #[] 0xffffffffffffffff = (2, 0, 0) := by decide
 
 end ParserProofs.Tests.ProtoFixed64
+
+end
+
+section
+
+namespace ParserProofs.Tests.InlineRecursiveCalleesWire
+
+open ParserProofs.Runtime.InlineRecursiveCallees
+
+private def scan (words : Array UInt64) : UInt64 × Array UInt64 :=
+  let result := run ⟨words⟩
+  (result.valid, result.positions)
+
+#guard scan #[0] == (1, #[])
+#guard scan #[1, 0] == (1, #[])
+#guard scan #[1, 1, 0] == (1, #[0])
+#guard scan #[1, 2, 0, 0] == (1, #[0])
+#guard scan #[5, 1, 1, 1, 0, 1, 1, 1, 4, 0] == (1, #[0, 1, 2])
+#guard scan #[3, 1, 1, 1, 2, 0] == (1, #[])
+#guard scan #[] == (0, #[])
+#guard scan #[0, 0] == (0, #[])
+#guard scan #[2, 0] == (0, #[])
+#guard scan #[1, 1] == (0, #[])
+#guard scan #[1, 1, 1] == (0, #[])
+#guard scan #[1, 0, 0] == (0, #[])
+#guard scan #[0xffffffffffffffff] == (0, #[])
+#guard scan #[1, 0xffffffffffffffff] == (0, #[])
+#guard scan #[1, 1, 0xffffffffffffffff] == (0, #[])
+
+end ParserProofs.Tests.InlineRecursiveCalleesWire
 
 end

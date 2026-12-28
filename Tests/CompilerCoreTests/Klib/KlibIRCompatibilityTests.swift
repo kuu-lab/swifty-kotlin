@@ -266,6 +266,33 @@ struct KlibLatestCompatibilityTests {
         #expect(try record("kliblatest.Base.number").modality == .open)
         #expect(try record("kliblatest.count").typeSignature == "F1<I,I>")
         #expect(try record("kliblatest.count").valueParameterIsVararg == [true])
+        #expect(try record("kliblatest.Counter.<init>").kind == .constructor)
+        #expect(try record("kliblatest.Counter.value").typeSignature == "I")
+        #expect(records.contains {
+            $0.kind == .backingField
+                && $0.fqName.dropLast().map(interner.resolve) == ["kliblatest", "Counter"]
+                && $0.typeSignature == "I"
+        })
+
+        let nullableFixture = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .appendingPathComponent("Fixtures/Kotlin2_4_21/TypeOperators/type-operators.klib").path
+        let nullableModule = try #require(phase.loadKlibModule(path: nullableFixture, diagnostics: diagnostics))
+        let nullableRecords = phase.materializeKlibRecords(
+            module: nullableModule, interner: interner, diagnostics: diagnostics
+        ).records
+        let expectedSignatures = [
+            "klibtypeops.erasedIs": "F1<Q<A>,Z>",
+            "klibtypeops.typedIs": "F1<Q<Lkotlin_String;>,Z>",
+            "klibtypeops.cast": "F1<Q<A>,Lkotlin_String;>",
+            "klibtypeops.castNullable": "F1<Q<A>,Q<Lkotlin_String;>>",
+            "klibtypeops.safeCast": "F1<Q<Lkotlin_String;>,Q<Lkotlin_String;>>",
+        ]
+        for (name, expected) in expectedSignatures {
+            let actual = try #require(nullableRecords.first {
+                $0.fqName.map { interner.resolve($0) }.joined(separator: ".") == name
+            })
+            #expect(actual.typeSignature == expected)
+        }
         #expect(diagnostics.diagnostics.isEmpty)
     }
 

@@ -2,6 +2,7 @@ import ParserProofs.JVMClassfile
 import BackendProofs.PhysicalValueClassPlans
 import ParserProofs.StdlibRuntimeSupport
 import ParserProofs.Runtime.DescriptionTransport
+import ParserProofs.Runtime.WordReader
 
 namespace ParserProofs.Runtime.BoxingDecision
 
@@ -373,75 +374,49 @@ opaque rdReadInput (context : USize) (index : UInt64) : UInt64
 @[extern "kswiftk_lean_word_plan_write_output"]
 opaque rdWriteOutput (context : USize) (index value : UInt64) : IO Unit
 
-private abbrev RDReader := ReaderT (Array UInt64) (StateT Nat Option)
-
-private def rdWord : RDReader UInt64 := do
-  let words ← read
-  let cursor ← get
-  let value ← words[cursor]?
-  set (cursor + 1)
-  return value
-
-private def rdBytes : RDReader RDPath := do
-  let count := (← rdWord).toNat
+private def rdBytes : WordReader.Reader RDPath := do
+  let count ← WordReader.nat
   let words ← read
   let cursor ← get
   guard (count ≤ words.size - cursor)
   let mut bytes := Array.mkEmpty count
   for _ in [0:count] do
-    let byteWord ← rdWord
+    let byteWord ← WordReader.word
     guard (byteWord.toNat <= 255)
     bytes := bytes.push byteWord.toUInt8
   return bytes.toList
 
-private def rdPaths : RDReader (List RDPath) := do
-  let count := (← rdWord).toNat
-  let mut reversed := []
-  for _ in [0:count] do
-    reversed := (← rdBytes) :: reversed
-  return reversed.reverse
+private def rdPaths : WordReader.Reader (List RDPath) :=
+  WordReader.counted rdBytes
 
-private def rdNamedPaths : RDReader (List RDNamedPath) := do
-  let count := (← rdWord).toNat
-  let mut reversed := []
-  for _ in [0:count] do
+private def rdNamedPaths : WordReader.Reader (List RDNamedPath) :=
+  WordReader.counted do
     let name ← rdBytes
     let path ← rdBytes
-    reversed := ⟨name, path⟩ :: reversed
-  return reversed.reverse
+    return ⟨name, path⟩
 
-private def rdABI : RDReader RDABIEvidence := do
+private def rdABI : WordReader.Reader RDABIEvidence := do
   let primary ← rdPaths
   let secondary ← rdPaths
   let flat ← rdNamedPaths
   return ⟨primary, secondary, flat⟩
 
-private def rdProductDirectories : RDReader (List RDProductDirectoryEvidence) := do
-  let count := (← rdWord).toNat
-  let mut reversed := []
-  for _ in [0:count] do
+private def rdProductDirectories : WordReader.Reader (List RDProductDirectoryEvidence) :=
+  WordReader.counted do
     let name ← rdBytes
     let objects ← rdPaths
     let abi ← rdABI
-    reversed := ⟨name, objects, abi⟩ :: reversed
-  return reversed.reverse
+    return ⟨name, objects, abi⟩
 
-private def rdRoot : RDReader RDSearchRootEvidence := do
+private def rdRoot : WordReader.Reader RDSearchRootEvidence := do
   let directObjects ← rdPaths
   let directABI ← rdABI
   let productDirectories ← rdProductDirectories
   return ⟨directObjects, directABI, productDirectories⟩
 
-private def rdRoots : RDReader (List RDSearchRootEvidence) := do
-  let count := (← rdWord).toNat
-  let mut reversed := []
-  for _ in [0:count] do
-    reversed := (← rdRoot) :: reversed
-  return reversed.reverse
-
-private def rdInputReader : RDReader RDInput := do
-  let roots ← rdRoots
-  let flag ← rdWord
+private def rdInputReader : WordReader.Reader RDInput := do
+  let roots ← WordReader.counted rdRoot
+  let flag ← WordReader.word
   if flag == 0 then
     return ⟨roots, false, [], ⟨[], [], []⟩⟩
   else if flag == 1 then
@@ -451,10 +426,8 @@ private def rdInputReader : RDReader RDInput := do
   else
     failure
 
-def rdParseInput (words : Array UInt64) : Option RDInput := do
-  let (parsed, cursor) ← (rdInputReader.run words).run 0
-  guard (cursor == words.size)
-  return parsed
+def rdParseInput (words : Array UInt64) : Option RDInput :=
+  WordReader.decodeAll rdInputReader words
 
 def rdEncodePath (path : RDPath) : List UInt64 :=
   UInt64.ofNat path.length :: path.map fun byte => UInt64.ofNat byte.toNat

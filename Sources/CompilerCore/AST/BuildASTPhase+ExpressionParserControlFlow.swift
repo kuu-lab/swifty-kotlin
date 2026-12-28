@@ -277,34 +277,13 @@ extension BuildASTPhase.ExpressionParser {
            let token = current()
         {
             if token.kind == .keyword(.is) {
-                _ = consume()
-                guard let typeRef = parseTypeReference(token.range, allowFunctionType: true) else {
-                    diagnostics?.error(
-                        "KSWIFTK-PARSE-0005",
-                        "Expected type after 'is'.",
-                        range: current()?.range ?? token.range
-                    )
-                    return nil
-                }
-                let conditionRange = mergeRanges(astArena.exprRange(subject), nil, fallback: token.range)
-                return astArena.appendExpr(.isCheck(expr: subject, type: typeRef, negated: false, range: conditionRange))
+                return parseIsCheck(lhs: subject, token: token, negated: false)
             }
             if token.kind == .symbol(.bang),
                let isToken = peek(1),
                isToken.kind == .keyword(.is)
             {
-                _ = consume()
-                _ = consume()
-                guard let typeRef = parseTypeReference(token.range, allowFunctionType: true) else {
-                    diagnostics?.error(
-                        "KSWIFTK-PARSE-0005",
-                        "Expected type after 'is'.",
-                        range: current()?.range ?? token.range
-                    )
-                    return nil
-                }
-                let conditionRange = mergeRanges(astArena.exprRange(subject), nil, fallback: token.range)
-                return astArena.appendExpr(.isCheck(expr: subject, type: typeRef, negated: true, range: conditionRange))
+                return parseIsCheck(lhs: subject, token: token, negated: true)
             }
             let negatedIn: Bool? = if token.kind == .keyword(.in) {
                 false
@@ -314,24 +293,7 @@ extension BuildASTPhase.ExpressionParser {
                 nil
             }
             if let negatedIn {
-                _ = consume()
-                if negatedIn { _ = consume() }
-                guard let rangeExpr = parseExpression(minPrecedence: 0) else {
-                    diagnostics?.error(
-                        "KSWIFTK-PARSE-0001",
-                        "Expected expression after 'in'.",
-                        range: current()?.range ?? token.range
-                    )
-                    return nil
-                }
-                let conditionRange = mergeRanges(
-                    astArena.exprRange(subject), astArena.exprRange(rangeExpr), fallback: token.range
-                )
-                return astArena.appendExpr(
-                    negatedIn
-                        ? .notInExpr(lhs: subject, rhs: rangeExpr, range: conditionRange)
-                        : .inExpr(lhs: subject, rhs: rangeExpr, range: conditionRange)
-                )
+                return parseInCheck(lhs: subject, token: token, negated: negatedIn, rhsPrecedence: 0)
             }
         }
         return parseExpression(minPrecedence: 0)
@@ -445,9 +407,8 @@ extension BuildASTPhase.ExpressionParser {
     func findWhenBranchBodyEnd(startIndex: Int) -> Int {
         guard startIndex < tokens.endIndex else { return startIndex }
         let suffix = Array(tokens[startIndex ..< tokens.endIndex])
-        var input: [UInt64] = [UInt64(suffix.count)]
-        input.append(contentsOf: suffix.map { whenBranchBodyEndTokenWord($0) })
-        let endOffset = requireLeanResult(LeanParser.whenBranchBodyEnd(input))
+        let words = suffix.map { whenBranchBodyEndTokenWord($0) }
+        let endOffset = requireLeanResult(LeanParser.whenBranchBodyEnd(words: words))
         precondition(endOffset <= UInt64(suffix.count), "Lean when-branch body scan returned an out-of-bounds end")
         return startIndex + Int(endOffset)
     }
@@ -588,134 +549,6 @@ extension BuildASTPhase.ExpressionParser {
         return bits
     }
 
-    private func whenBranchBodyTokenCanEndExpression(at index: Int, bodyStart: Int) -> Bool {
-        let token = tokens[index]
-        switch token.kind {
-        case .symbol(.bangBang), .symbol(.plusPlus), .symbol(.minusMinus):
-            return true
-        case .symbol(.greaterThan):
-            return isClosingTypeArgument(at: index, bodyStart: bodyStart)
-        case .symbol(.plus), .symbol(.minus), .symbol(.star), .symbol(.slash), .symbol(.percent),
-             .symbol(.ampAmp), .symbol(.barBar),
-             .symbol(.equalEqual), .symbol(.bangEqual), .symbol(.tripleEqual), .symbol(.notTripleEqual),
-             .symbol(.lessThan), .symbol(.lessOrEqual), .symbol(.greaterOrEqual),
-             .symbol(.questionColon), .symbol(.dotDot), .symbol(.dotDotLt),
-             .symbol(.dot), .symbol(.questionDot), .symbol(.bang), .symbol(.doubleColon),
-             .symbol(.assign), .symbol(.plusAssign), .symbol(.minusAssign), .symbol(.starAssign),
-             .symbol(.slashAssign), .symbol(.percentAssign),
-             .symbol(.comma), .symbol(.colon), .symbol(.arrow),
-             .symbol(.lParen), .symbol(.lBracket), .symbol(.lBrace):
-            return false
-        case .keyword(.is), .keyword(.as), .keyword(.in), .keyword(.else):
-            return false
-        case let .identifier(name):
-            let resolved = interner.resolve(name)
-            if resolved == "downTo" || resolved == "step" {
-                return whenBranchBodyDownToOrStepCanEnd(at: index, bodyStart: bodyStart)
-            }
-            return true
-        default:
-            return true
-        }
-    }
-
-    /// `downTo`/`step` are parsed as binary operators when they follow an
-    /// expression. Resolve a run of them iteratively so untrusted sources with
-    /// long runs cannot exhaust the stack before the expression parser's own
-    /// depth limit applies.
-    private func whenBranchBodyDownToOrStepCanEnd(at index: Int, bodyStart: Int) -> Bool {
-        var cursor = index
-        var operatorCount = 0
-        var reachedBodyStart = false
-        while cursor >= bodyStart {
-            guard case let .identifier(name) = tokens[cursor].kind else { break }
-            let resolved = interner.resolve(name)
-            guard resolved == "downTo" || resolved == "step" else { break }
-            operatorCount += 1
-            if cursor == bodyStart {
-                reachedBodyStart = true
-                break
-            }
-            cursor = tokens.index(before: cursor)
-        }
-        let baseCanEnd: Bool
-        if reachedBodyStart {
-            baseCanEnd = false
-        } else {
-            baseCanEnd = whenBranchBodyTokenCanEndExpression(at: cursor, bodyStart: bodyStart)
-        }
-        return operatorCount % 2 == 1 ? !baseCanEnd : baseCanEnd
-    }
-
-    private func isClosingTypeArgument(at index: Int, bodyStart: Int) -> Bool {
-        var angleDepth = 1
-        var parenDepth = 0
-        var bracketDepth = 0
-        var braceDepth = 0
-        var openIndex: Int?
-        var cursor = tokens.index(before: index)
-        scan: while cursor >= bodyStart {
-            let kind = tokens[cursor].kind
-            switch kind {
-            case .symbol(.rParen): parenDepth += 1
-            case .symbol(.lParen):
-                if parenDepth > 0 { parenDepth -= 1 }
-            case .symbol(.rBracket): bracketDepth += 1
-            case .symbol(.lBracket):
-                if bracketDepth > 0 { bracketDepth -= 1 }
-            case .symbol(.rBrace): braceDepth += 1
-            case .symbol(.lBrace):
-                if braceDepth > 0 { braceDepth -= 1 }
-            default:
-                break
-            }
-            if parenDepth == 0 && bracketDepth == 0 && braceDepth == 0 {
-                if kind == .symbol(.greaterThan) {
-                    angleDepth += 1
-                } else if kind == .symbol(.lessThan) {
-                    angleDepth -= 1
-                    if angleDepth == 0 {
-                        openIndex = cursor
-                        break scan
-                    }
-                }
-            }
-            if cursor == bodyStart { break }
-            cursor = tokens.index(before: cursor)
-        }
-        guard let open = openIndex else { return false }
-        return typeArgumentListHasCastOrCheck(before: open, bodyStart: bodyStart)
-    }
-
-    private func typeArgumentListHasCastOrCheck(before openIndex: Int, bodyStart: Int) -> Bool {
-        var cursor = tokens.index(before: openIndex)
-        guard cursor >= bodyStart else { return false }
-        guard case .identifier(_) = tokens[cursor].kind else { return false }
-        while cursor > bodyStart {
-            let kind = tokens[cursor].kind
-            let isTypeNamePart: Bool
-            switch kind {
-            case .identifier(_), .symbol(.dot), .symbol(.questionDot),
-                 .symbol(.doubleColon), .symbol(.question):
-                isTypeNamePart = true
-            default:
-                isTypeNamePart = false
-            }
-            if !isTypeNamePart {
-                if kind == .keyword(.as) || kind == .keyword(.is) {
-                    return true
-                }
-                if kind == .symbol(.question) {
-                    let before = tokens.index(before: cursor)
-                    return before >= bodyStart && tokens[before].kind == .keyword(.as)
-                }
-                return false
-            }
-            cursor = tokens.index(before: cursor)
-        }
-        return false
-    }
-
     private func hasLeadingNewline(_ token: Token) -> Bool {
         token.leadingTrivia.contains { piece in
             if case .newline = piece {
@@ -730,24 +563,15 @@ extension BuildASTPhase.ExpressionParser {
             return nil
         }
 
-        var label: InternedString?
-        var end = returnToken.range.end
-        if let atToken = current(), atToken.kind == .symbol(.at),
-           let labelToken = peek(1),
-           let labelName = labelNameFromToken(labelToken)
-        {
-            _ = consume()
-            _ = consume()
-            label = labelName
-            end = labelToken.range.end
-        }
+        let label = consumeAtLabel()
+        var end = label?.end ?? returnToken.range.end
 
         let value = matches(.keyword(.else)) ? nil : parseExpression(minPrecedence: 0)
         if let value, let valueEnd = astArena.exprRange(value)?.end {
             end = valueEnd
         }
         let range = SourceRange(start: returnToken.range.start, end: end)
-        return astArena.appendExpr(.returnExpr(value: value, label: label, range: range))
+        return astArena.appendExpr(.returnExpr(value: value, label: label?.name, range: range))
     }
 
     func parseThrowExpression() -> ExprID? {
@@ -778,148 +602,149 @@ extension BuildASTPhase.ExpressionParser {
 
         if matches(.symbol(.lParen)) || matches(.symbol(.lBracket)) {
             let savedIndex = index
-            let syntax: ForDestructuringSyntax = matches(.symbol(.lBracket)) ? .squareBrackets : .parentheses
-            let closingKind: TokenKind = syntax == .squareBrackets
-                ? .symbol(.rBracket)
-                : .symbol(.rParen)
-            _ = consume()
-
-            var destructuringNames: [InternedString?] = []
-            var destructuringProperties: [InternedString?] = []
-            var destructuringMutableFlags: [Bool] = []
-            var entryTypeRefs: [Int: TypeRefID] = [:]
-            var declaringEntryCount = 0
-            var foundClosingDelimiter = false
-            while let token = current() {
-                if token.kind == closingKind {
-                    _ = consume()
-                    foundClosingDelimiter = true
-                    break
-                }
-                if token.kind == .symbol(.comma) {
-                    _ = consume()
-                    continue
-                }
-                // Kotlin 2.4 full-form name-based destructuring prefixes each
-                // entry with `val` (`for ((val value) in it)`). `val` is not a
-                // label name, so `tokenText` below would silently skip it and
-                // flatten the entry to a bare positional name. Record the
-                // marker so Sema can tell the full form (name-based) from the
-                // bare short form (positional). `var` stays unmarked: kotlinc
-                // rejects it in for-headers outright, and swallowing it keeps
-                // the historical positional behavior of `for ((var i, ...)`
-                // instead of regressing it into a name-lookup error.
-                var entryDeclared = false
-                if token.kind == .keyword(.val) {
-                    entryDeclared = true
-                    _ = consume()
-                    guard let head = current(),
-                          head.kind != closingKind,
-                          head.kind != .symbol(.comma)
-                    else {
-                        continue
-                    }
-                }
-                if let nameToken = current(), let name = tokenText(nameToken) {
-                    // Only a bare `_` skips the entry; a backticked `` `_` `` is
-                    // a real variable named `_` that the loop body can use.
-                    if case .identifier = nameToken.kind, interner.resolve(name) == "_" {
-                        destructuringNames.append(nil)
-                    } else {
-                        destructuringNames.append(name)
-                    }
-                    _ = consume()
-                    var property: InternedString?
-                    if consumeIf(.symbol(.assign)) != nil,
-                       let propertyToken = current(),
-                       let propertyName = tokenText(propertyToken)
-                    {
-                        if case .identifier = propertyToken.kind,
-                           interner.resolve(propertyName) == "_"
-                        {
-                            property = nil
-                        } else {
-                            property = propertyName
-                        }
-                        _ = consume()
-                    }
-                    destructuringProperties.append(property)
-                    destructuringMutableFlags.append(false)
-                    if entryDeclared {
-                        declaringEntryCount += 1
-                    }
-                    if let colon = consumeIf(.symbol(.colon)) {
-                        if let typeRef = parseTypeReference(colon.range, allowFunctionType: true) {
-                            entryTypeRefs[destructuringNames.count - 1] = typeRef
-                        } else {
-                            diagnostics?.error(
-                                "KSWIFTK-PARSE-0020",
-                                "Expected type after ':'.",
-                                range: current()?.range ?? colon.range
-                            )
-                        }
-                    }
-                } else {
-                    _ = consume()
-                }
+            if let expression = tryParseForDestructuring(forToken: forToken, label: label, start: start) {
+                return expression
             }
-
-            if foundClosingDelimiter, !destructuringNames.isEmpty {
-                guard consumeIf(.keyword(.in)) != nil else {
-                    index = savedIndex
-                    return parseForExpressionFallback(forToken: forToken, label: label, start: start)
-                }
-                guard let iterable = parseExpression(minPrecedence: 0) else {
-                    index = savedIndex
-                    return parseForExpressionFallback(forToken: forToken, label: label, start: start)
-                }
-                diagnoseAssignmentOperatorAfterExpression()
-                if consumeIf(.symbol(.rParen)) == nil {
-                    diagnostics?.error(
-                        "KSWIFTK-PARSE-0004",
-                        "Expected ')' after 'for' loop header.",
-                        range: current()?.range ?? forToken.range
-                    )
-                }
-                guard let body = parseControlFlowBodyExpression() else {
-                    index = savedIndex
-                    return parseForExpressionFallback(forToken: forToken, label: label, start: start)
-                }
-                let end = astArena.exprRange(body)?.end ?? forToken.range.end
-                let range = SourceRange(start: start ?? forToken.range.start, end: end)
-                let exprID = astArena.appendExpr(.forDestructuringExpr(
-                    names: destructuringNames,
-                    iterable: iterable,
-                    body: body,
-                    syntax: syntax,
-                    range: range
-                ))
-                if declaringEntryCount > 0, declaringEntryCount != destructuringNames.count {
-                    diagnostics?.error(
-                        "KSWIFTK-PARSE-0029",
-                        "Expecting 'val' keyword in destructuring declaration.",
-                        range: forToken.range
-                    )
-                }
-                astArena.setDestructuringDeclLayout(
-                    DestructuringDeclLayout(
-                        syntax: syntax,
-                        properties: destructuringProperties,
-                        mutableFlags: declaringEntryCount > 0 ? destructuringMutableFlags : [],
-                        entryTypeRefs: entryTypeRefs
-                    ),
-                    for: exprID
-                )
-                if let label {
-                    astArena.setLoopLabel(label, for: exprID)
-                }
-                return exprID
-            } else {
-                index = savedIndex
-            }
+            index = savedIndex
         }
 
         return parseForExpressionFallback(forToken: forToken, label: label, start: start)
+    }
+
+    private func tryParseForDestructuring(forToken: Token, label: InternedString?, start: SourceLocation?) -> ExprID? {
+        let syntax: ForDestructuringSyntax = matches(.symbol(.lBracket)) ? .squareBrackets : .parentheses
+        let closingKind: TokenKind = syntax == .squareBrackets
+            ? .symbol(.rBracket)
+            : .symbol(.rParen)
+        _ = consume()
+
+        var destructuringNames: [InternedString?] = []
+        var destructuringProperties: [InternedString?] = []
+        var destructuringMutableFlags: [Bool] = []
+        var entryTypeRefs: [Int: TypeRefID] = [:]
+        var declaringEntryCount = 0
+        var foundClosingDelimiter = false
+        while let token = current() {
+            if token.kind == closingKind {
+                _ = consume()
+                foundClosingDelimiter = true
+                break
+            }
+            if token.kind == .symbol(.comma) {
+                _ = consume()
+                continue
+            }
+            // Kotlin 2.4 full-form name-based destructuring prefixes each
+            // entry with `val` (`for ((val value) in it)`). `val` is not a
+            // label name, so `tokenText` below would silently skip it and
+            // flatten the entry to a bare positional name. Record the
+            // marker so Sema can tell the full form (name-based) from the
+            // bare short form (positional). `var` stays unmarked: kotlinc
+            // rejects it in for-headers outright, and swallowing it keeps
+            // the historical positional behavior of `for ((var i, ...)`
+            // instead of regressing it into a name-lookup error.
+            var entryDeclared = false
+            if token.kind == .keyword(.val) {
+                entryDeclared = true
+                _ = consume()
+                guard let head = current(),
+                      head.kind != closingKind,
+                      head.kind != .symbol(.comma)
+                else {
+                    continue
+                }
+            }
+            if let nameToken = current(), let name = tokenText(nameToken) {
+                // Only a bare `_` skips the entry; a backticked `` `_` `` is
+                // a real variable named `_` that the loop body can use.
+                if case .identifier = nameToken.kind, interner.resolve(name) == "_" {
+                    destructuringNames.append(nil)
+                } else {
+                    destructuringNames.append(name)
+                }
+                _ = consume()
+                var property: InternedString?
+                if consumeIf(.symbol(.assign)) != nil,
+                   let propertyToken = current(),
+                   let propertyName = tokenText(propertyToken)
+                {
+                    if case .identifier = propertyToken.kind,
+                       interner.resolve(propertyName) == "_"
+                    {
+                        property = nil
+                    } else {
+                        property = propertyName
+                    }
+                    _ = consume()
+                }
+                destructuringProperties.append(property)
+                destructuringMutableFlags.append(false)
+                if entryDeclared {
+                    declaringEntryCount += 1
+                }
+                if let colon = consumeIf(.symbol(.colon)) {
+                    if let typeRef = parseTypeReference(colon.range, allowFunctionType: true) {
+                        entryTypeRefs[destructuringNames.count - 1] = typeRef
+                    } else {
+                        diagnostics?.error(
+                            "KSWIFTK-PARSE-0020",
+                            "Expected type after ':'.",
+                            range: current()?.range ?? colon.range
+                        )
+                    }
+                }
+            } else {
+                _ = consume()
+            }
+        }
+
+        guard foundClosingDelimiter, !destructuringNames.isEmpty else { return nil }
+        guard consumeIf(.keyword(.in)) != nil else {
+            return nil
+        }
+        guard let iterable = parseExpression(minPrecedence: 0) else {
+            return nil
+        }
+        diagnoseAssignmentOperatorAfterExpression()
+        if consumeIf(.symbol(.rParen)) == nil {
+            diagnostics?.error(
+                "KSWIFTK-PARSE-0004",
+                "Expected ')' after 'for' loop header.",
+                range: current()?.range ?? forToken.range
+            )
+        }
+        guard let body = parseControlFlowBodyExpression() else {
+            return nil
+        }
+        let end = astArena.exprRange(body)?.end ?? forToken.range.end
+        let range = SourceRange(start: start ?? forToken.range.start, end: end)
+        let exprID = astArena.appendExpr(.forDestructuringExpr(
+            names: destructuringNames,
+            iterable: iterable,
+            body: body,
+            syntax: syntax,
+            range: range
+        ))
+        if declaringEntryCount > 0, declaringEntryCount != destructuringNames.count {
+            diagnostics?.error(
+                "KSWIFTK-PARSE-0029",
+                "Expecting 'val' keyword in destructuring declaration.",
+                range: forToken.range
+            )
+        }
+        astArena.setDestructuringDeclLayout(
+            DestructuringDeclLayout(
+                syntax: syntax,
+                properties: destructuringProperties,
+                mutableFlags: declaringEntryCount > 0 ? destructuringMutableFlags : [],
+                entryTypeRefs: entryTypeRefs
+            ),
+            for: exprID
+        )
+        if let label {
+            astArena.setLoopLabel(label, for: exprID)
+        }
+        return exprID
     }
 
     private func forHeaderTokenWord(_ token: Token) -> UInt64 {
@@ -944,7 +769,7 @@ extension BuildASTPhase.ExpressionParser {
             words.append(forHeaderTokenWord(tokens[cursor]))
             cursor += 1
         }
-        return LeanParser.forHeaderBoundary([UInt64(words.count)] + words)
+        return LeanParser.forHeaderBoundary(tokens: words)
     }
 
     private func consumeForHeaderTokens(count: Int) -> [Token] {
@@ -1089,29 +914,8 @@ extension BuildASTPhase.ExpressionParser {
         guard let whileToken = consume() else {
             return nil
         }
-        guard consumeIf(.symbol(.lParen)) != nil else {
-            diagnostics?.error(
-                "KSWIFTK-PARSE-0004",
-                "Expected parenthesized condition after 'while'.",
-                range: current()?.range ?? whileToken.range
-            )
+        guard let condition = parseParenthesizedCondition(after: "while", fallback: whileToken) else {
             return nil
-        }
-        guard let condition = parseRequiredControlFlowCondition() else {
-            diagnostics?.error(
-                "KSWIFTK-PARSE-0001",
-                "Expected expression.",
-                range: current()?.range ?? whileToken.range
-            )
-            return nil
-        }
-        diagnoseAssignmentOperatorAfterExpression()
-        if consumeIf(.symbol(.rParen)) == nil {
-            diagnostics?.error(
-                "KSWIFTK-PARSE-0004",
-                "Expected ')' after 'while' condition.",
-                range: current()?.range ?? whileToken.range
-            )
         }
         guard let body = parseControlFlowBodyExpression() else {
             diagnostics?.error(
@@ -1183,29 +987,8 @@ extension BuildASTPhase.ExpressionParser {
             return nil
         }
         _ = consume()
-        guard consumeIf(.symbol(.lParen)) != nil else {
-            diagnostics?.error(
-                "KSWIFTK-PARSE-0004",
-                "Expected parenthesized condition after 'while'.",
-                range: current()?.range ?? doToken.range
-            )
+        guard let condition = parseParenthesizedCondition(after: "while", fallback: doToken) else {
             return nil
-        }
-        guard let condition = parseRequiredControlFlowCondition() else {
-            diagnostics?.error(
-                "KSWIFTK-PARSE-0001",
-                "Expected expression.",
-                range: current()?.range ?? doToken.range
-            )
-            return nil
-        }
-        diagnoseAssignmentOperatorAfterExpression()
-        if consumeIf(.symbol(.rParen)) == nil {
-            diagnostics?.error(
-                "KSWIFTK-PARSE-0004",
-                "Expected ')' after 'while' condition.",
-                range: current()?.range ?? doToken.range
-            )
         }
         recordStrayElseIfPresent()
         let end = astArena.exprRange(condition)?.end ?? astArena.exprRange(body)?.end ?? doToken.range.end
@@ -1239,12 +1022,13 @@ extension BuildASTPhase.ExpressionParser {
     private func leanFindDoWhileConditionKeyword(startingAt startIndex: Int) -> Int?? {
         guard (tokens.startIndex ... tokens.endIndex).contains(startIndex) else { return nil }
         let count = tokens.count
-        var input: [UInt64] = [UInt64(count), UInt64(startIndex - tokens.startIndex)]
-        input.reserveCapacity(count + 2)
+        let relativeStart = UInt64(startIndex - tokens.startIndex)
+        var words: [UInt64] = []
+        words.reserveCapacity(count)
         for token in tokens {
-            input.append(UInt64(doWhileScanClass(of: token.kind)))
+            words.append(UInt64(doWhileScanClass(of: token.kind)))
         }
-        guard let encoded = LeanParser.doWhileScan(input) else { return nil }
+        guard let encoded = LeanParser.doWhileScan(tokens: words, startIndex: relativeStart) else { return nil }
         if encoded == 0 { return .some(nil) }
         let index = Int(encoded) - 1
         guard index >= 0, index < count else { return nil }
@@ -1276,15 +1060,12 @@ extension BuildASTPhase.ExpressionParser {
         return result
     }
 
-    func parseIfExpression() -> ExprID? {
-        guard let ifToken = consume() else {
-            return nil
-        }
+    private func parseParenthesizedCondition(after keyword: String, fallback: Token) -> ExprID? {
         guard consumeIf(.symbol(.lParen)) != nil else {
             diagnostics?.error(
                 "KSWIFTK-PARSE-0004",
-                "Expected parenthesized condition after 'if'.",
-                range: current()?.range ?? ifToken.range
+                "Expected parenthesized condition after '\(keyword)'.",
+                range: current()?.range ?? fallback.range
             )
             return nil
         }
@@ -1292,7 +1073,7 @@ extension BuildASTPhase.ExpressionParser {
             diagnostics?.error(
                 "KSWIFTK-PARSE-0001",
                 "Expected expression.",
-                range: current()?.range ?? ifToken.range
+                range: current()?.range ?? fallback.range
             )
             return nil
         }
@@ -1300,9 +1081,19 @@ extension BuildASTPhase.ExpressionParser {
         if consumeIf(.symbol(.rParen)) == nil {
             diagnostics?.error(
                 "KSWIFTK-PARSE-0004",
-                "Expected ')' after 'if' condition.",
-                range: current()?.range ?? ifToken.range
+                "Expected ')' after '\(keyword)' condition.",
+                range: current()?.range ?? fallback.range
             )
+        }
+        return condition
+    }
+
+    func parseIfExpression() -> ExprID? {
+        guard let ifToken = consume() else {
+            return nil
+        }
+        guard let condition = parseParenthesizedCondition(after: "if", fallback: ifToken) else {
+            return nil
         }
 
         guard let thenExpr = parseControlFlowBodyExpression() else {
@@ -1356,7 +1147,7 @@ extension BuildASTPhase.ExpressionParser {
     private func tryHandlerAccepts() -> Bool {
         let cur = classifyTryHandlerToken(current()?.kind)
         let next = classifyTryHandlerToken(peek(1)?.kind)
-        return requireLeanResult(LeanParser.tryHandlerDecide(current: cur, next: next)).accepts
+        return requireLeanResult(LeanParser.tryHandlerDecide(current: cur, next: next))
     }
 
     func parseTryExpression() -> ExprID? {
@@ -1535,12 +1326,17 @@ extension BuildASTPhase.ExpressionParser {
     ) -> CatchParameterOutcome? {
         let remaining = tokens.endIndex - startIndex
         guard remaining >= 0 else { return nil }
-        var input: [UInt64] = [UInt64(remaining), UInt64(annotationWidth), UInt64(typeWidth), typeSuccess ? 1 : 0]
-        input.reserveCapacity(3 + remaining)
+        let annotationWords = UInt64(annotationWidth)
+        let typeWords = UInt64(typeWidth)
+        let typeSuccessWord: UInt64 = typeSuccess ? 1 : 0
+        var words: [UInt64] = []
+        words.reserveCapacity(remaining)
         for i in startIndex ..< tokens.endIndex {
-            input.append(classifyCatchParamToken(tokens[i].kind))
+            words.append(classifyCatchParamToken(tokens[i].kind))
         }
-        return LeanParser.catchParameterScan(input)
+        return LeanParser.catchParameterScan(
+            tokens: words, annotationWidth: annotationWords, typeWidth: typeWords, typeSuccess: typeSuccessWord
+        )
     }
 
 }

@@ -141,7 +141,7 @@ def inaccessiblePrivateIndexes (facts : List CandidateFact) : List Nat :=
     | none => false
 
 def firstInaccessiblePrivateIndex (facts : List CandidateFact) : Option Nat :=
-  (inaccessiblePrivateIndexes facts).head?
+  facts.findIdx? isInaccessiblePrivateCandidate
 
 /-- Resolution is reachable only when at least one accessible candidate exists.
     Otherwise the first inaccessible private candidate is reported, and only
@@ -1519,10 +1519,8 @@ def candidateMatchesTransform (lambdaReturnsSequence : Bool)
     && candidate.transformReturnsSequence == lambdaReturnsSequence
 
 def firstCandidateIndex (predicate : FlatMapCandidate → Bool) :
-    List FlatMapCandidate → Nat → Option Nat
-  | [], _ => none
-  | candidate :: rest, index =>
-      if predicate candidate then some index else firstCandidateIndex predicate rest (index + 1)
+    List FlatMapCandidate → Nat → Option Nat :=
+  List.findIdx?.go predicate
 
 def selectSourceBackedFlatMapOverload (lambdaReturnsSequence : Bool)
     (candidates : List FlatMapCandidate) : Option Nat :=

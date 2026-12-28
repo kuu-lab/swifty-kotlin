@@ -57,7 +57,7 @@ final class JVMMetroBindingEmitter {
         } else if candidates.isEmpty {
             binding = try implicitBinding(key)
         } else {
-            throw fail(candidates.isEmpty ? "cannot resolve binding for \(key)" : "has multiple bindings for \(key)")
+            throw fail("has multiple bindings for \(key)")
         }
         if let scope = binding.scope, !scopes.contains(scope) {
             throw fail("cannot resolve \(key) scoped to \(scope)")
@@ -199,21 +199,13 @@ final class JVMMetroBindingEmitter {
                         defer { slot += type.width }
                         return JVMValue(slot: slot, type: type)
                     }
-                    let instructions: [JVMInstruction]
                     var locals = [receiver] + arguments
-                    if body.result == .unit {
-                        instructions = [
-                            .foreignCall(body, receiver: nil, arguments: [receiver] + arguments, result: nil),
-                            .returnValue(nil),
-                        ]
-                    } else {
-                        let result = JVMValue(slot: slot, type: body.result)
-                        locals.append(result)
-                        instructions = [
-                            .foreignCall(body, receiver: nil, arguments: [receiver] + arguments, result: result),
-                            .returnValue(result),
-                        ]
-                    }
+                    let result = body.result == .unit ? nil : JVMValue(slot: slot, type: body.result)
+                    if let result { locals.append(result) }
+                    let instructions: [JVMInstruction] = [
+                        .foreignCall(body, receiver: nil, arguments: [receiver] + arguments, result: result),
+                        .returnValue(result),
+                    ]
                     functions.append(program.rawFunction(
                         name, name: body.name, parameters: Array(parameters), result: body.result,
                         access: 0x0011, locals: locals,

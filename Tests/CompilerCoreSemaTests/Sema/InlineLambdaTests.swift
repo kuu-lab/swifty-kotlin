@@ -86,12 +86,24 @@ struct InlineParameterUsageValidationTests {
     func inlineParameterForwardedToCrossinlineParameterIsRejected() throws {
         let ctx = try semaContext(from: """
         inline fun inner(crossinline b: () -> Unit) { b() }
-        inline fun use(block: () -> Unit) {
+        inline fun innerNo(noinline b: () -> Unit) { b() }
+        inline fun use(block: () -> Unit, crossinline guarded: () -> Unit, noinline stored: () -> Unit) {
             inner(block)
+            inner(guarded)
+            innerNo(block)
+            innerNo(guarded)
+            innerNo(stored)
         }
-        fun main() { use { } }
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-0450", atLeast: true)], includeStdlib: false, allowDefaultStdlibLibrary: false)
-        assertHasDiagnostic("KSWIFTK-SEMA-0450", in: ctx)
+        inline fun later(crossinline block: () -> Unit) { inner(block) }
+        fun main() { use({}, {}, {}); later { } }
+        """, expecting: [.error(atLeast: true)], includeStdlib: false, allowDefaultStdlibLibrary: false)
+        let illegal = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0449", severity: .error)
+        let nonlocal = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0450", severity: .error)
+        #expect(illegal.count == 2)
+        #expect(illegal.filter { $0.message.contains("'block:") }.count == 1)
+        #expect(illegal.filter { $0.message.contains("'crossinline guarded:") }.count == 1)
+        #expect(nonlocal.count == 1)
+        #expect(nonlocal.first?.message.contains("'block:") == true)
     }
 
     @Test

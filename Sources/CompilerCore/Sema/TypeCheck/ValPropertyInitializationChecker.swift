@@ -242,16 +242,8 @@ final class ValPropertyInitializationChecker {
         } else {
             isBundledStdlibOwner = false
         }
-        backedFields = isBundledStdlibOwner ? [] : Set(properties.compactMap { id -> SymbolID? in
-            guard case let .propertyDecl(property) = ast.arena.decl(id),
-                  let field = sema.bindings.declSymbol(for: id),
-                  !property.modifiers.contains(.abstract), !property.modifiers.contains(.lateinit),
-                  !property.modifiers.contains(.expect), !property.modifiers.contains(.const),
-                  !property.modifiers.contains(.external),
-                  property.receiverType == nil,
-                  !isFieldless(property, symbol: field)
-            else { return nil }
-            return field
+        backedFields = isBundledStdlibOwner ? [] : Set(properties.compactMap {
+            storedField($0, requiresUninitialized: false)
         })
         let hasPropertyInitializationExpression = !isBundledStdlibOwner && properties.contains { id in
             guard case let .propertyDecl(property) = ast.arena.decl(id) else { return false }
@@ -261,19 +253,7 @@ final class ValPropertyInitializationChecker {
         }
         let required = checksDefiniteInitialization
             && (!blocks.isEmpty || !constructors.isEmpty || hasPropertyInitializationExpression)
-            ? Set(properties.compactMap { id -> SymbolID? in
-                guard case let .propertyDecl(property) = ast.arena.decl(id),
-                      let field = sema.bindings.declSymbol(for: id),
-                      !property.isSynthesizedPrimaryConstructorProperty,
-                      !property.modifiers.contains(.abstract), !property.modifiers.contains(.lateinit),
-                      !property.modifiers.contains(.expect), !property.modifiers.contains(.const),
-                      !property.modifiers.contains(.external),
-                      property.receiverType == nil, property.initializer == nil,
-                      property.delegateExpression == nil, property.explicitBackingField?.initializer == nil,
-                      !isFieldless(property, symbol: field)
-                else { return nil }
-                return field
-            }) : []
+            ? Set(properties.compactMap { storedField($0, requiresUninitialized: true) }) : []
         let declaredFields = Set(properties.compactMap { sema.bindings.declSymbol(for: $0) })
         if !isBundledStdlibOwner {
             checkDelegationArguments(superConstructorArgs)
@@ -351,6 +331,21 @@ final class ValPropertyInitializationChecker {
         var scratch = Flow()
         for arg in args { walk(arg.expr, flow: &scratch) }
         checkingDelegationArguments = false
+    }
+
+    private func storedField(_ id: DeclID, requiresUninitialized: Bool) -> SymbolID? {
+        guard case let .propertyDecl(property) = ast.arena.decl(id),
+              let field = sema.bindings.declSymbol(for: id),
+              !requiresUninitialized || !property.isSynthesizedPrimaryConstructorProperty,
+              !property.modifiers.contains(.abstract), !property.modifiers.contains(.lateinit),
+              !property.modifiers.contains(.expect), !property.modifiers.contains(.const),
+              !property.modifiers.contains(.external),
+              property.receiverType == nil,
+              !requiresUninitialized || (property.initializer == nil
+                  && property.delegateExpression == nil && property.explicitBackingField?.initializer == nil),
+              !isFieldless(property, symbol: field)
+        else { return nil }
+        return field
     }
 
     private func isFieldless(_ property: PropertyDecl, symbol: SymbolID) -> Bool {
@@ -487,8 +482,7 @@ final class ValPropertyInitializationChecker {
     private func walk(_ id: ExprID, flow: inout Flow, permitsInitialization: Bool = true) {
         guard let expr = ast.arena.expr(id) else { return }
         guard let entry = flow.paths[.normal] else {
-            if flow.paths[.returned] != nil || flow.paths[.thrown] != nil {
-                var state = flow.paths[.returned] ?? flow.paths[.thrown] ?? State()
+            if var state = flow.paths[.returned] ?? flow.paths[.thrown] {
                 if let thrown = flow.paths[.thrown] { state.merge(thrown) }
                 var unreachable = Flow(state)
                 walk(id, flow: &unreachable, permitsInitialization: permitsInitialization)

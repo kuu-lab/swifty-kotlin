@@ -1,18 +1,8 @@
 import Foundation
 
 enum LeanPropertyReferenceGetDelegatePlanner {
-    enum ReceiverSource: UInt8 {
-        case none
-        case parameter
-        case capture
-    }
-
-    enum DelegateSource: UInt8 {
-        case null
-        case memberField
-        case enumAccessor
-        case globalStorage
-    }
+    typealias ReceiverSource = LeanBindings.PropertyReferenceReceiverSource
+    typealias DelegateSource = LeanBindings.PropertyReferenceDelegateSource
 
     enum OwnerKind: UInt8 {
         case other
@@ -49,11 +39,8 @@ enum LeanPropertyReferenceGetDelegatePlanner {
             hasMemberStorageOffset: hasMemberStorageOffset,
             hasStorageName: hasStorageName
         )
-        guard let result = binding?.call(input), result.valid,
-              let receiverSource = ReceiverSource(rawValue: result.receiverSource.rawValue),
-              let delegateSource = DelegateSource(rawValue: result.delegateSource.rawValue)
-        else { return nil }
-        return Decision(receiverSource: receiverSource, delegateSource: delegateSource)
+        guard let result = binding?.call(input), result.valid else { return nil }
+        return Decision(receiverSource: result.receiverSource, delegateSource: result.delegateSource)
     }
 
     static func authoritativeDecision(

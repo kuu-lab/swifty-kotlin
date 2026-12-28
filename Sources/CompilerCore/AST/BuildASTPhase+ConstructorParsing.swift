@@ -1,6 +1,6 @@
 
 extension BuildASTPhase {
-    private func blockChildren(of nodeID: NodeID, in arena: SyntaxArena) -> [NodeID] {
+    func blockChildren(of nodeID: NodeID, in arena: SyntaxArena) -> [NodeID] {
         arena.children(of: nodeID).compactMap { child in
             guard case let .node(id) = child, arena.node(id).kind == .block else { return nil }
             return id

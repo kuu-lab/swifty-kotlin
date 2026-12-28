@@ -1,6 +1,7 @@
 import ParserProofs.NativeLinker
 import ParserProofs.NominalLayoutOrder
 import ParserProofs.Runtime.DescriptionTransport
+import ParserProofs.Runtime.WordReader
 
 set_option warningAsError true
 
@@ -199,6 +200,17 @@ end ParserProofs.Runtime.LinkPhaseObjectSelectionFFI
 
 end
 
+namespace ParserProofs.Runtime
+
+private def readLinkerArgumentBytes : WordReader.Reader (List UInt8) := do
+  let length ← WordReader.nat
+  WordReader.times length do
+    let value ← WordReader.word
+    guard (value ≤ 255)
+    return value.toUInt8
+
+end ParserProofs.Runtime
+
 section
 /-
 Record-shaped linker argument-shape validation for the generated scan binding.
@@ -217,45 +229,19 @@ structure Result where
   valid : UInt64
   accepted : UInt64
 
-private def bytesAreValid (words : List UInt64) : Bool :=
-  words.all fun word => word.toNat <= 255
-
-private def parseArguments : Nat → List UInt64 → Nat → List LFArgument → Option (List LFArgument)
-  | 0, words, _, reversed =>
-    if words.isEmpty then some reversed.reverse else none
-  | count + 1, lengthWord :: rest, wordCount, reversed =>
-    let byteCount := lengthWord.toNat
-    let restCount := wordCount - 1
-    if restCount < byteCount then
-      none
-    else
-      let byteWords := rest.take byteCount
-      if bytesAreValid byteWords then
-        let bytes := byteWords.map fun word => word.toUInt8
-        parseArguments count (rest.drop byteCount) (restCount - byteCount) (bytes :: reversed)
-      else
-        none
-  | _ + 1, [], _, _ => none
-
-private def parseInput (words : List UInt64) : Option (List LFArgument) :=
-  match words with
-  | [] => none
-  | countWord :: rest => parseArguments countWord.toNat rest rest.length []
+private def readInput : WordReader.Reader (UInt64 × UInt64 × List LFArgument) := do
+  return (← WordReader.word, ← WordReader.word, ← WordReader.counted readLinkerArgumentBytes)
 
 -- @describe word ParserProofs.Runtime.LinkerArgumentShape.run
 def run (input : Input) : Result :=
-  let words := input.words.toList
-  match words with
-  | fromDriver :: executableInitial :: rest =>
-    match parseInput rest with
-    | some (pathComponent :: marker :: argumentInitials :: arguments) =>
-      if fromDriver > 1 || executableInitial > 127 || argumentInitials.length != arguments.length then
-        ⟨0, 0⟩
-      else
-        let accepted := ParserProofs.LinkerArgumentShape.accepts executableInitial.toUInt8 pathComponent marker
-          argumentInitials (fromDriver == 1) arguments
-        ⟨1, if accepted then 1 else 0⟩
-    | _ => ⟨0, 0⟩
+  match WordReader.decodeAll readInput input.words with
+  | some (fromDriver, executableInitial, pathComponent :: marker :: argumentInitials :: arguments) =>
+    if fromDriver > 1 || executableInitial > 127 || argumentInitials.length != arguments.length then
+      ⟨0, 0⟩
+    else
+      let accepted := ParserProofs.LinkerArgumentShape.accepts executableInitial.toUInt8 pathComponent marker
+        argumentInitials (fromDriver == 1) arguments
+      ⟨1, if accepted then 1 else 0⟩
   | _ => ⟨0, 0⟩
 
 end ParserProofs.Runtime.LinkerArgumentShape
@@ -320,34 +306,9 @@ private def lfEncodePlan (plan : LFPlan) : List UInt64 :=
   lfEncodeArguments plan.forceLoadedPaths ++
   lfEncodeArguments plan.keptArguments
 
-private def lfBytesAreValid (words : List UInt64) : Bool :=
-  words.all fun word => word.toNat <= 255
-
-private def lfParseArguments : Nat → List UInt64 → Nat → List LFArgument → Option (List LFArgument)
-  | 0, words, _, reversed =>
-    if words.isEmpty then some reversed.reverse else none
-  | count + 1, lengthWord :: rest, wordCount, reversed =>
-    let byteCount := lengthWord.toNat
-    let restCount := wordCount - 1
-    if restCount < byteCount then
-      none
-    else
-      let byteWords := rest.take byteCount
-      if lfBytesAreValid byteWords then
-        let bytes := byteWords.map fun word => word.toUInt8
-        lfParseArguments count (rest.drop byteCount) (restCount - byteCount) (bytes :: reversed)
-      else
-        none
-  | _ + 1, [], _, _ => none
-
-private def lfParseInput (words : List UInt64) : Option (List LFArgument) :=
-  match words with
-  | [] => none
-  | countWord :: rest => lfParseArguments countWord.toNat rest rest.length []
-
 -- @describe word ParserProofs.Runtime.LinkerForceLoadPlan.run
 def run (input : Input) : Result :=
-  match lfParseInput input.words.toList with
+  match WordReader.decodeAll (WordReader.counted readLinkerArgumentBytes) input.words with
   | none => ⟨0, #[]⟩
   | some arguments =>
     ⟨1, (lfEncodePlan (lfPlan arguments)).toArray⟩
@@ -578,63 +539,24 @@ structure Result where
   valid : UInt64
   bytes : Array UInt64
 
-private def readNatV (vals : Array UInt64) (total index : Nat) : Option Nat :=
-  if index >= total then none else some (vals.getD index 0).toNat
+private def readComponent : WordReader.Reader NMComponent := do
+  let characterCount ← WordReader.nat
+  return ⟨← readLinkerArgumentBytes, characterCount⟩
 
-private def readBytesV (vals : Array UInt64) (total start length : Nat) : Option (NMBytes × Nat) :=
-  if start > total || length > total - start then none
-  else
-    let bytes := (List.range length).map fun offset =>
-      (vals.getD (start + offset) 0)
-    if bytes.any (· > 255) then none
-    else some ((bytes.map (·.toUInt8)), start + length)
-
-private def readStringV (vals : Array UInt64) (total index : Nat) : Option (NMBytes × Nat) := do
-  let length ← readNatV vals total index
-  readBytesV vals total (index + 1) length
-
-private def readComponentV (vals : Array UInt64) (total index : Nat) : Option (NMComponent × Nat) :=
-  match readNatV vals total index, readNatV vals total (index + 1) with
-  | some characterCount, some byteCount => do
-    let (bytes, next) ← readBytesV vals total (index + 2) byteCount
-    some (⟨bytes, characterCount⟩, next)
-  | _, _ => none
+private def readInput : WordReader.Reader NMInput := do
+  let moduleName ← readLinkerArgumentBytes
+  let fqComponents ← WordReader.counted readComponent
+  let symbolKind ← WordReader.nat
+  let declKind ← WordReader.nat
+  let signature ← readLinkerArgumentBytes
+  return { moduleName, fqComponents, symbolKind, declKind, signature }
 
 -- @describe word ParserProofs.Runtime.NativeNameMangling.run
 def run (input : Input) : Result :=
-  let vals := input.words
-  let total := vals.size
-  match readStringV vals total 0 with
+  match WordReader.decodeAll readInput input.words with
   | none => ⟨0, #[]⟩
-  | some (moduleName, componentCountIndex) =>
-    match readNatV vals total componentCountIndex with
-    | none => ⟨0, #[]⟩
-    | some componentCount =>
-      let rec readComponents (index : Nat) (remaining : Nat) (acc : List NMComponent) : Option (List NMComponent × Nat) :=
-        match remaining with
-        | 0 => some (acc.reverse, index)
-        | n + 1 => do
-          let (component, next) ← readComponentV vals total index
-          readComponents next n (component :: acc)
-      termination_by remaining
-      match readComponents (componentCountIndex + 1) componentCount [] with
-      | none => ⟨0, #[]⟩
-      | some (components, index) =>
-        match readNatV vals total index, readNatV vals total (index + 1) with
-        | some symbolKind, some declKind =>
-          match readStringV vals total (index + 2) with
-          | none => ⟨0, #[]⟩
-          | some (signature, finalIndex) =>
-            if finalIndex != total then ⟨0, #[]⟩ else
-            let mangled := nmMangle {
-              moduleName := moduleName
-              fqComponents := components
-              symbolKind := symbolKind
-              declKind := declKind
-              signature := signature
-            }
-            ⟨1, (mangled.map fun byte => UInt64.ofNat byte.toNat).toArray⟩
-        | _, _ => ⟨0, #[]⟩
+  | some facts =>
+    ⟨1, ((nmMangle facts).map fun byte => UInt64.ofNat byte.toNat).toArray⟩
 
 end ParserProofs.Runtime.NativeNameMangling
 

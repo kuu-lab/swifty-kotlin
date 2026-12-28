@@ -28,9 +28,6 @@ extension TypeCheckDriver {
         {
             result.append(identSym)
         }
-        if let memberSym = sema.bindings.callBinding(for: id)?.chosenCallee {
-            _ = memberSym
-        }
         return result
     }
 
@@ -47,15 +44,12 @@ extension TypeCheckDriver {
 
         func isSuppressedInFunction(_ functionSymbol: SymbolID?) -> Bool {
             guard let functionSymbol else { return false }
-            for ann in sema.symbols.annotations(for: functionSymbol) {
+            return sema.symbols.annotations(for: functionSymbol).contains { ann in
                 let shortName = ann.annotationFQName.split(separator: ".").last.map(String.init) ?? ann.annotationFQName
-                if shortName == "Suppress" && ann.arguments.contains(where: {
+                return shortName == "Suppress" && ann.arguments.contains(where: {
                     $0 == "COMPOSABLE_INVOCATION" || $0 == "\"COMPOSABLE_INVOCATION\""
-                }) {
-                    return true
-                }
+                })
             }
-            return false
         }
 
         func expandInlineAnonymousFunctions(in context: SuspensionContext) -> SuspensionContext {
@@ -96,8 +90,7 @@ extension TypeCheckDriver {
             return (status.allowed, status.isReadOnly)
         }
 
-        for id in callComposableContexts.keys.sorted(by: { $0.rawValue < $1.rawValue }) {
-            guard let context = callComposableContexts[id] else { continue }
+        for (id, context) in callComposableContexts.sorted(by: { $0.key.rawValue < $1.key.rawValue }) {
             let targets = composableCallTargets(for: id)
             guard !targets.isEmpty else { continue }
 

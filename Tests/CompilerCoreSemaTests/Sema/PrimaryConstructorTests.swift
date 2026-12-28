@@ -256,12 +256,36 @@ struct PrimaryConstructorParameterScopeTests {
             init { initialized = x }
             fun get(): Int = copied + initialized
         }
+        class PrimaryVararg(vararg values: String) {
+            init { val captured = values }
+        }
+        class SecondaryVararg {
+            constructor(vararg values: String) { val captured = values }
+        }
+        fun functionVararg(vararg values: String) { val captured = values }
         """
 
         let ctx = try semaContext(from: source, includeStdlib: false)
 
         let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "\(errors)")
+        let sema = try #require(ctx.sema)
+        var signatures: [FunctionSignature] = []
+        for name in ["PrimaryVararg", "SecondaryVararg"] {
+            let owner = try #require(ctx.symbol(name))
+            let ctor = try #require(sema.symbols.lookupAll(fqName: [name, "<init>"].map(ctx.interner.intern)).first {
+                sema.symbols.symbol($0)?.kind == .constructor
+                    && sema.symbols.parentSymbol(for: $0) == owner
+            })
+            signatures.append(try #require(sema.symbols.functionSignature(for: ctor)))
+        }
+        let function = try #require(ctx.symbol("functionVararg"))
+        signatures.append(try #require(sema.symbols.functionSignature(for: function)))
+        for signature in signatures {
+            #expect(signature.valueParameterIsVararg == [true])
+            let parameter = try #require(signature.valueParameterSymbols.first)
+            #expect(sema.bindings.isCollectionSymbol(parameter))
+        }
     }
 
     @Test(arguments: ["val", "var"])

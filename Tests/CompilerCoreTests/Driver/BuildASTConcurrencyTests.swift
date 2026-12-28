@@ -6,6 +6,28 @@ import Testing
 
 @Suite(.serialized)
 struct BuildASTDeterminismTests {
+    @Test
+    func typedInnermostExpressionScanRetainsTriplesAndTieBreaks() throws {
+        let cases: [([UInt64], UInt64, UInt64?)] = [
+            ([10, 20, 1], 15, 1),
+            ([10, 40, 1, 12, 20, 2], 15, 2),
+            ([10, 20, 1], 25, nil),
+            ([10, 20, 1], 10, 1),
+            ([10, 20, 1], 20, 1),
+            ([10, 20, 5, 10, 20, 3], 15, 3),
+            ([10, 10, 1], 10, 1),
+            ([10, 10, 1], 11, nil),
+            ([10, 20, 1, 30, 40, 2], 15, 1),
+            ([0, 100, 1, 10, 20, 2, 50, 60, 3], 15, 2),
+            ([], 10, nil),
+        ]
+        for (entries, offset, expected) in cases {
+            let scan = try #require(LeanParser.innermostExpr(entries: entries, offset: offset))
+            #expect(scan == expected)
+        }
+        #expect(LeanParser.innermostExpr(entries: [10, 20], offset: 15) == nil)
+    }
+
     private func build(
         paths: [String], jobs: Int,
         cached: IncrementalFrontendState? = nil,
@@ -243,6 +265,35 @@ struct BuildASTDeterminismTests {
             #expect(!(try #require(baseline.ast).files[0].scriptBody.isEmpty))
             for jobs in [2, 4] {
                 try expectSameAST(build(paths: paths, jobs: jobs), baseline)
+            }
+        }
+    }
+
+    @Test(arguments: [1, 2, 4])
+    func mixedFilesKeepExactTopLevelDeclarationCounts(jobs: Int) throws {
+        try withTemporaryFiles(contents: [
+            "class C {}\ninterface I {}\nobject O {}\nfun f() {}\nval n = 1\ntypealias Alias = Int",
+            "package empty",
+        ]) { ordinaryPaths in
+            try withTemporaryFiles(contents: [
+                "fun first() {}\nval x = 1\nx + 2",
+            ], fileExtension: "kts") { scriptPaths in
+                let context = try build(paths: ordinaryPaths + scriptPaths, jobs: jobs)
+                let ast = try #require(context.ast)
+                #expect(!context.diagnostics.hasError)
+                #expect(ast.files.map { $0.topLevelDecls.count } == [6, 0, 2])
+                #expect(ast.declarationCount == 8)
+                #expect(ast.activeDeclsByFileRawID == Dictionary(uniqueKeysWithValues: ast.files.map {
+                    ($0.fileID.rawValue, $0.topLevelDecls)
+                }))
+                let script = try #require(ast.files.last)
+                #expect(!script.scriptBody.isEmpty)
+                let mainID = try #require(script.topLevelDecls.last)
+                guard case let .funDecl(main) = ast.arena.decl(mainID) else {
+                    Issue.record("Synthesized script main must remain a top-level declaration")
+                    return
+                }
+                #expect(main.isScriptEntryPoint)
             }
         }
     }

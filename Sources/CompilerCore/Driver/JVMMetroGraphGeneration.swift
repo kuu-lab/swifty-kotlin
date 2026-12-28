@@ -136,7 +136,7 @@ extension JVMProgramBuilder {
         let initialize = rawFunction(owner, name: "<clinit>", parameters: [], result: .unit, access: 0x0008,
                                      locals: [singleton], instructions: [
             .allocate(owner, singleton),
-            .foreignCall(metroConstructorTarget(owner, parameters: []), receiver: singleton, arguments: [], result: nil),
+            .foreignCall(JVMForeignMethod.constructor(of: owner), receiver: singleton, arguments: [], result: nil),
             .putStatic(instance, singleton),
             .returnValue(nil),
         ])
@@ -151,7 +151,7 @@ extension JVMProgramBuilder {
         var create = rawFunction(owner, name: method.name, parameters: method.parameters, result: method.result,
                                  access: 0x0011, locals: [receiver] + arguments + [graph], instructions: [
             .allocate(implementation, graph),
-            .foreignCall(metroConstructorTarget(implementation, parameters: method.parameters),
+            .foreignCall(JVMForeignMethod.constructor(of: implementation, parameters: method.parameters),
                          receiver: graph, arguments: arguments, result: nil),
             .returnValue(graph),
         ])
@@ -163,11 +163,5 @@ extension JVMProgramBuilder {
         output.innerName = "Impl"
         output.annotations = [JVMAnnotation(descriptor: JVMMetro.implementation)]
         return (output, instance)
-    }
-
-    private func metroConstructorTarget(_ owner: String, parameters: [JVMValueType]) -> JVMForeignMethod {
-        JVMForeignMethod(owner: owner, name: "<init>", descriptor: "(" + parameters.map(\.descriptor).joined() + ")V",
-                         parameters: parameters, result: .reference(owner, nullable: false), isStatic: false,
-                         isInterface: false, isAbstract: false)
     }
 }

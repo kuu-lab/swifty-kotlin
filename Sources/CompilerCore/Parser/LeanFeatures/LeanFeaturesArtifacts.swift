@@ -669,8 +669,8 @@ extension LeanParser {
 
     static func klibCompatibility(abiVersion: String?, irSignatureVersions: String?) -> KlibCompatibilityDecision {
         var input: [UInt64] = []
-        appendManifestString(abiVersion, to: &input)
-        appendManifestString(irSignatureVersions, to: &input)
+        LeanParser.appendManifestString(abiVersion, to: &input)
+        LeanParser.appendManifestString(irSignatureVersions, to: &input)
         guard let result = runScan(KlibCompatibilityInput(words: input)) else {
             preconditionFailure("Lean Klib compatibility evaluation is unavailable")
         }
@@ -683,18 +683,6 @@ extension LeanParser {
         default:
             preconditionFailure("Lean Klib compatibility evaluation returned an invalid decision")
         }
-    }
-
-    private static func appendManifestString(_ string: String?, to input: inout [UInt64]) {
-        guard let string else {
-            input.append(0)
-            input.append(0)
-            return
-        }
-        let units = string.utf16.map(UInt64.init)
-        input.append(1)
-        input.append(UInt64(units.count))
-        input.append(contentsOf: units)
     }
 }
 
@@ -984,12 +972,19 @@ extension LeanParser {
         outputLimit: Int,
         output: [UInt8]
     ) -> KlibOverlapCopyResult {
+        // A back-reference can only read the last distance bytes (at most
+        // the DEFLATE 32 KiB window) and the bytes appended by this copy.
+        // Translate the absolute output limit into the same suffix coordinates,
+        // using the saturated subtraction of the Lean ocPlan specification.
+        let window = output.suffix(min(max(0, distance), 32_768))
+        let omitted = output.count - window.count
+        let windowLimit = max(0, outputLimit - omitted)
         guard let result = runScan(
             KlibOverlapCopyInput(
-                words: output.map(UInt64.init),
+                words: window.map(UInt64.init),
                 length: UInt64(length),
                 distance: UInt64(distance),
-                outputLimit: UInt64(outputLimit)
+                outputLimit: UInt64(windowLimit)
             ),
             capacityBoost: length + 4
         ) else {
@@ -1046,25 +1041,9 @@ extension LeanParser {
 
 
 extension LeanParser {
-    static func klibStoredBlock(_ input: [UInt64], outputCapacity: Int = 6) -> [UInt64]? {
-        guard input.count == 8, outputCapacity >= 0 else { return nil }
-        guard let result = runWordBatch([KlibStoredBlockInput(
-            bitCount: input[0],
-            index: input[1],
-            inputCount: input[2],
-            outputRemaining: input[3],
-            lenLo: input[4],
-            lenHi: input[5],
-            nlenLo: input[6],
-            nlenHi: input[7]
-        )])?.first else { return nil }
-        if result.status == 0 {
-            let values = [result.status, result.alignedPosition, result.length, result.copyStart, result.copyEnd, result.nextPosition]
-            guard values.count <= outputCapacity else { return nil }
-            return values
-        }
-        guard result.status <= 3, 1 <= outputCapacity else { return nil }
-        return [result.status]
+    static func klibStoredBlock(_ input: KlibStoredBlockInput) -> KlibStoredBlockResult? {
+        guard let result = runWordBatch([input])?.first, result.status <= 3 else { return nil }
+        return result
     }
 }
 

@@ -170,19 +170,21 @@ final class ConsolePrintLoweringPass: LoweringPass {
             return false
         }
 
-        if sema.types.nullability(of: argType) != .nonNull {
+        let isNullable = sema.types.nullability(of: argType) != .nonNull
+        guard let stringExpr = Self.classToStringExpression(
+            argument: argument,
+            classSymbol: classSymbol,
+            receiverType: nonNullType,
+            arena: arena,
+            sema: sema,
+            interner: interner,
+            stringType: stringType
+        ) else {
+            return false
+        }
+
+        if isNullable {
             var nonNullBody = KIRLoweringEmitContext()
-            guard let stringExpr = Self.classToStringExpression(
-                argument: argument,
-                classSymbol: classSymbol,
-                receiverType: nonNullType,
-                arena: arena,
-                sema: sema,
-                interner: interner,
-                stringType: stringType
-            ) else {
-                return false
-            }
             nonNullBody.append(contentsOf: stringExpr.instructions)
             appendPrint(stringExpr.value, to: &nonNullBody)
 
@@ -200,17 +202,6 @@ final class ConsolePrintLoweringPass: LoweringPass {
             return true
         }
 
-        guard let stringExpr = Self.classToStringExpression(
-            argument: argument,
-            classSymbol: classSymbol,
-            receiverType: nonNullType,
-            arena: arena,
-            sema: sema,
-            interner: interner,
-            stringType: stringType
-        ) else {
-            return false
-        }
         newBody.append(contentsOf: stringExpr.instructions)
         appendPrint(stringExpr.value, to: &newBody)
         return true

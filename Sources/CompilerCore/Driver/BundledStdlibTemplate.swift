@@ -23,6 +23,10 @@ import Foundation
 internal enum BundledStdlibTemplate {
     static let fileSuffix = ".kt.tmpl"
     private static let placeholder = "{{T}}"
+    private static let directiveNames = ["file", "header", "body", "only", "except", "else", "end", "note"]
+    private static let directiveClasses = Dictionary(uniqueKeysWithValues: directiveNames.enumerated().map {
+        ($0.element, UInt64($0.offset + 1))
+    })
 
     /// Lean-driven expansion: the host pre-parses each line into a fixed
     /// record (directive class, interned type bit positions, validation
@@ -51,10 +55,11 @@ internal enum BundledStdlibTemplate {
         }
         struct ParsedLine {
             var cls: UInt64
-            var types: [Int]
-            var flags: UInt64
-            var fileName: String?
-            var fileTypes: [(name: String, position: Int)]
+            var types: [Int] = []
+            var flags: UInt64 = 0
+            var fileName: String? = nil
+            var fileTypes: [(name: String, position: Int)] = []
+            var unknownDirectiveName: String? = nil
         }
         var parsed: [ParsedLine] = []
         var fileNamesSeen: Set<String> = []
@@ -65,17 +70,18 @@ internal enum BundledStdlibTemplate {
                 if line.utf8.contains(0x7b),
                    line.replacingOccurrences(of: placeholder, with: "").contains("{{") { flags |= 1 }
                 if line.isEmpty || line.hasPrefix("//") { flags |= 2 }
-                parsed.append(ParsedLine(cls: 0, types: [], flags: flags, fileName: nil, fileTypes: []))
+                parsed.append(ParsedLine(cls: 0, flags: flags))
                 continue
             }
             let words = line.dropFirst(3).split(separator: " ").map(String.init)
             guard let directive = words.first else {
-                parsed.append(ParsedLine(cls: 9, types: [], flags: 0, fileName: nil, fileTypes: []))
+                parsed.append(ParsedLine(cls: 9))
                 continue
             }
             let arguments = Array(words.dropFirst())
-            switch directive {
-            case "file":
+            var record = ParsedLine(cls: directiveClasses[directive] ?? 10)
+            switch record.cls {
+            case 1:
                 var flags: UInt64 = 0
                 let name = arguments.first ?? ""
                 if fileNamesSeen.contains(name) { flags |= 8 }
@@ -83,20 +89,18 @@ internal enum BundledStdlibTemplate {
                 if !name.isEmpty { fileNamesSeen.insert(name) }
                 let typeNames = Array(arguments.dropFirst())
                 let pos = positions(for: typeNames)
-                parsed.append(ParsedLine(cls: 1, types: pos, flags: flags, fileName: name, fileTypes: zip(typeNames, pos).map { (name: $0.0, position: $0.1) }))
-            case "header": parsed.append(ParsedLine(cls: 2, types: [], flags: 0, fileName: nil, fileTypes: []))
-            case "body": parsed.append(ParsedLine(cls: 3, types: [], flags: 0, fileName: nil, fileTypes: []))
-            case "only":
-                let pos = positions(for: arguments)
-                parsed.append(ParsedLine(cls: 4, types: pos, flags: 0, fileName: nil, fileTypes: []))
-            case "except":
-                let pos = positions(for: arguments)
-                parsed.append(ParsedLine(cls: 5, types: pos, flags: 0, fileName: nil, fileTypes: []))
-            case "else": parsed.append(ParsedLine(cls: 6, types: [], flags: 0, fileName: nil, fileTypes: []))
-            case "end": parsed.append(ParsedLine(cls: 7, types: [], flags: 0, fileName: nil, fileTypes: []))
-            case "note": parsed.append(ParsedLine(cls: 8, types: [], flags: 0, fileName: nil, fileTypes: []))
-            default: parsed.append(ParsedLine(cls: 10, types: [], flags: 0, fileName: nil, fileTypes: []))
+                record.types = pos
+                record.flags = flags
+                record.fileName = name
+                record.fileTypes = zip(typeNames, pos).map { (name: $0.0, position: $0.1) }
+            case 4, 5:
+                record.types = positions(for: arguments)
+            case 10:
+                record.unknownDirectiveName = directive
+            default:
+                break
             }
+            parsed.append(record)
         }
         var input: [UInt64] = [UInt64(sourceLines.count)]
         input.reserveCapacity(1 + 19 * sourceLines.count)
@@ -122,17 +126,7 @@ internal enum BundledStdlibTemplate {
             }
             // Directive-specific wording is recovered from the error line's class.
             let errorCls = outcome.errorLine >= 1 && outcome.errorLine <= parsed.count ? parsed[outcome.errorLine - 1].cls : 0
-            let directiveName: String
-            switch errorCls {
-            case 1: directiveName = "file"
-            case 2: directiveName = "header"
-            case 3: directiveName = "body"
-            case 4: directiveName = "only"
-            case 5: directiveName = "except"
-            case 6: directiveName = "else"
-            case 7: directiveName = "end"
-            default: directiveName = ""
-            }
+            let directiveName = (1 ... 7).contains(errorCls) ? directiveNames[Int(errorCls) - 1] : ""
             let reason: String
             switch outcome.reason {
             case 1: reason = "unknown placeholder (only \(placeholder) is supported)"
@@ -149,8 +143,7 @@ internal enum BundledStdlibTemplate {
                 reason = "duplicate output \(name)"
             default:
                 if errorCls == 10, outcome.errorLine >= 1, outcome.errorLine <= sourceLines.count {
-                    let words = sourceLines[outcome.errorLine - 1].dropFirst(3).split(separator: " ").map(String.init)
-                    reason = "unexpected directive //@ \(words.first ?? "")"
+                    reason = "unexpected directive //@ \(parsed[outcome.errorLine - 1].unknownDirectiveName ?? "")"
                 } else {
                     reason = "unexpected directive //@ \(directiveName)"
                 }

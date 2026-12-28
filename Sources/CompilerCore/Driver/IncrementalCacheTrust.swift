@@ -34,6 +34,12 @@ enum IncrementalCacheTrust {
     static let integrityKeyName = "incremental-cache.key"
 
     private static let supportedIndexVersion = 1
+    // Resource policy, not a format change: oversized metadata is a cache
+    // miss. Normal keys are generated at 32 bytes; allow legacy keys up to
+    // 64 KiB (without truncation or replacement). The index budget applies
+    // to encoded JSON bytes, not decoder working memory.
+    static let maximumIntegrityKeyBytes = 64 * 1024
+    static let maximumIntegrityIndexBytes = 16 * 1024 * 1024
 
     private struct IntegrityIndex: Codable {
         struct Entry: Codable {
@@ -66,6 +72,7 @@ enum IncrementalCacheTrust {
     }
 
     static func ensureSecureLocation(cachePath: String, managedAncestorBase: String?) -> Bool {
+        guard !cachePath.utf8.contains(0), managedAncestorBase?.utf8.contains(0) != true else { return false }
         let fm = FileManager.default
         if let base = managedAncestorBase.map(normalize) {
             let parent = parentPath(of: base)
@@ -148,26 +155,31 @@ enum IncrementalCacheTrust {
             }
             _ = path.withCString { mkdir($0, directoryMode) }
         }
-        guard let info = lstatInfo(path),
-              info.isDirectory, !info.isSymlink, info.uid == geteuid()
-        else {
+        guard let descriptor = openOwnedItem(at: path, flags: O_DIRECTORY, kind: mode_t(S_IFDIR)) else {
             return false
         }
-        _ = chmod(path, directoryMode)
-        guard let secured = lstatInfo(path) else {
-            return false
-        }
-        return secured.isDirectory && !secured.isSymlink && (secured.mode & 0o077 == 0)
+        defer { close(descriptor) }
+        guard fchmod(descriptor, directoryMode) == 0 else { return false }
+        var secured = stat()
+        return fstat(descriptor, &secured) == 0
+            && (secured.st_mode & mode_t(S_IFMT)) == mode_t(S_IFDIR)
+            && secured.st_uid == geteuid() && (secured.st_mode & 0o077 == 0)
     }
 
 
     static func readIntegrityIndex(cachePath: String) -> [String: String]? {
-        guard let key = integrityKey(createIfMissing: false) else {
-            return nil
-        }
-        let indexPath = normalize(cachePath) + "/" + integrityIndexName
-        guard let info = lstatInfo(indexPath), info.isRegular,
-              let data = try? Data(contentsOf: URL(fileURLWithPath: indexPath)),
+        guard let key = integrityKey(createIfMissing: false) else { return nil }
+        return readIntegrityIndex(cachePath: cachePath, key: key)
+    }
+
+    // The explicit key also permits isolated, disposable authentication
+    // fixtures without reading or altering the real user's integrity key.
+    static func readIntegrityIndex(cachePath: String, key: Data) -> [String: String]? {
+        guard let data = readContainedRegularFile(
+                  cachePath: cachePath,
+                  relativePath: integrityIndexName,
+                  maximumBytes: maximumIntegrityIndexBytes
+              ),
               let index = try? JSONDecoder().decode(IntegrityIndex.self, from: data),
               index.version == supportedIndexVersion,
               secureCompare(index.mac, mac(for: index.entries, key: key))
@@ -179,31 +191,34 @@ enum IncrementalCacheTrust {
 
     @discardableResult
     static func writeIntegrityIndex(cachePath: String) -> [String: String]? {
-        guard let key = integrityKey(createIfMissing: true) else {
-            return nil
-        }
-        let fm = FileManager.default
-        let root = normalize(cachePath)
-        var entries: [IntegrityIndex.Entry] = []
-        if let enumerator = fm.enumerator(atPath: root) {
-            for case let rawPath as String in enumerator {
-                let relative = normalizeRelativePath(rawPath)
-                if relative == integrityIndexName {
-                    continue
-                }
-                let fullPath = root + "/" + relative
-                guard let info = lstatInfo(fullPath) else {
-                    continue
-                }
-                guard info.isRegular else {
-                    continue
-                }
-                guard let data = try? Data(contentsOf: URL(fileURLWithPath: fullPath)) else {
-                    return nil
-                }
-                entries.append(IntegrityIndex.Entry(path: relative, sha256: FileFingerprint.sha256Hex(data)))
-            }
-        }
+        guard let key = integrityKey(createIfMissing: true) else { return nil }
+        return writeIntegrityIndex(cachePath: cachePath, key: key)
+    }
+
+    // Explicit fixture key avoids touching the real user key in tests.
+    static func writeIntegrityIndex(cachePath: String, key: Data) -> [String: String]? {
+        guard let rootFD = openPrivateCacheRoot(cachePath) else { return nil }
+        defer { close(rootFD) }
+        return writeIntegrityIndex(in: rootFD, key: key)
+    }
+
+    static func writeIntegrityIndex(in rootFD: Int32) -> [String: String]? {
+        guard let key = integrityKey(createIfMissing: true) else { return nil }
+        return writeIntegrityIndex(in: rootFD, key: key)
+    }
+
+    static func writeIntegrityIndex(
+        in rootFD: Int32,
+        key: Data,
+        maximumIndexBytes: Int = IncrementalCacheTrust.maximumIntegrityIndexBytes
+    ) -> [String: String]? {
+        guard maximumIndexBytes >= 0, maximumIndexBytes <= maximumIntegrityIndexBytes,
+              isPrivateCacheRoot(rootFD),
+              var entries = collectIntegrityEntries(in: rootFD, maximumIndexBytes: maximumIndexBytes)
+        else { return nil }
+        // Do not publish an ambiguous dictionary (e.g. canonically equivalent
+        // Unicode names on a filesystem that distinguishes their byte forms).
+        guard Set(entries.map(\.path)).count == entries.count else { return nil }
         entries.sort { $0.path < $1.path }
         let index = IntegrityIndex(
             version: supportedIndexVersion,
@@ -212,15 +227,110 @@ enum IncrementalCacheTrust {
         )
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
-        guard let data = try? encoder.encode(index) else {
+        guard let data = try? encoder.encode(index), data.count <= maximumIndexBytes,
+              CacheSecurity.writeAtomicFile(in: rootFD, filename: integrityIndexName, data: data)
+        else { return nil }
+        return Dictionary(uniqueKeysWithValues: index.entries.map { ($0.path, $0.sha256) })
+    }
+
+    private struct IndexWalkFrame {
+        let fd: Int32
+        let prefix: String
+        let names: [String]
+        var nextIndex = 0
+    }
+
+    /// Use a fresh directory cursor instead of dup, which shares the caller's
+    /// directory offset. Reject malformed names and readdir errors rather than
+    /// publishing an incomplete authenticated index.
+    private static func entryNames(in directoryFD: Int32) -> [String]? {
+        let cursorFD = openat(directoryFD, ".", O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+        guard cursorFD >= 0 else { return nil }
+        guard let directory = fdopendir(cursorFD) else {
+            close(cursorFD)
             return nil
         }
-        do {
-            try data.write(to: URL(fileURLWithPath: root + "/" + integrityIndexName), options: .atomic)
-            return Dictionary(uniqueKeysWithValues: index.entries.map { ($0.path, $0.sha256) })
-        } catch {
-            return nil
+        defer { closedir(directory) }
+        var names: [String] = []
+        while true {
+            errno = 0
+            guard let entry = readdir(directory) else { return errno == 0 ? names : nil }
+            let name = withUnsafePointer(to: &entry.pointee.d_name) { pointer in
+                pointer.withMemoryRebound(to: CChar.self, capacity: 1) {
+                    String(validatingCString: $0)
+                }
+            }
+            guard let name, !name.isEmpty else { return nil }
+            if name != "." && name != ".." { names.append(name) }
         }
+    }
+
+    /// Enumerate only beneath the held root descriptor. Explicit DFS frames
+    /// avoid recursion on attacker-controlled directory depth and close each
+    /// owned subdirectory descriptor either on completion or early failure.
+    private static func collectIntegrityEntries(
+        in rootFD: Int32, maximumIndexBytes: Int
+    ) -> [IntegrityIndex.Entry]? {
+        guard let rootNames = entryNames(in: rootFD) else { return nil }
+        var stack = [IndexWalkFrame(fd: rootFD, prefix: "", names: rootNames)]
+        defer {
+            for frame in stack where frame.fd != rootFD { close(frame.fd) }
+        }
+        var entries: [IntegrityIndex.Entry] = []
+        var minimumEncodedBytes = 0
+        while let frame = stack.last {
+            if frame.nextIndex == frame.names.count {
+                _ = stack.removeLast()
+                if frame.fd != rootFD { close(frame.fd) }
+                continue
+            }
+            let name = frame.names[frame.nextIndex]
+            stack[stack.count - 1].nextIndex += 1
+            let relative = frame.prefix + name
+            if relative == integrityIndexName { continue }
+
+            var expected = stat()
+            guard fstatat(frame.fd, name, &expected, AT_SYMLINK_NOFOLLOW) == 0 else { return nil }
+            let kind = expected.st_mode & mode_t(S_IFMT)
+            // Keep existing enumeration semantics: symlinks and special
+            // files are not indexed and are never opened or followed.
+            guard kind == mode_t(S_IFDIR) || kind == mode_t(S_IFREG) else { continue }
+            guard CacheSecurity.isOwnerAndModeSecure(st: expected) else { return nil }
+            let flags = kind == mode_t(S_IFDIR) ? O_DIRECTORY : 0
+            let fd = openat(frame.fd, name, O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK | flags)
+            guard fd >= 0 else { return nil }
+            var actual = stat()
+            guard fstat(fd, &actual) == 0,
+                  (actual.st_mode & mode_t(S_IFMT)) == kind,
+                  CacheSecurity.isOwnerAndModeSecure(st: actual),
+                  actual.st_dev == expected.st_dev, actual.st_ino == expected.st_ino
+            else {
+                close(fd)
+                return nil
+            }
+            if kind == mode_t(S_IFDIR) {
+                guard let names = entryNames(in: fd) else {
+                    close(fd)
+                    return nil
+                }
+                stack.append(IndexWalkFrame(fd: fd, prefix: relative + "/", names: names))
+            } else {
+                // Each row necessarily contains its UTF-8 path and 64 digest
+                // hex bytes, even before JSON punctuation/escaping. Stop
+                // accumulating rows when that lower bound exceeds the budget.
+                let remaining = maximumIndexBytes - minimumEncodedBytes
+                guard remaining >= 64, relative.utf8.count <= remaining - 64 else {
+                    close(fd)
+                    return nil
+                }
+                minimumEncodedBytes += relative.utf8.count + 64
+                let data = readDescriptor(fd)
+                close(fd)
+                guard let data else { return nil }
+                entries.append(IntegrityIndex.Entry(path: relative, sha256: FileFingerprint.sha256Hex(data)))
+            }
+        }
+        return entries
     }
 
     static func authenticatedFileData(
@@ -231,14 +341,59 @@ enum IncrementalCacheTrust {
         guard let expectedDigest = index[relativePath] else {
             return nil
         }
-        let fullPath = normalize(cachePath) + "/" + relativePath
-        guard let info = lstatInfo(fullPath), info.isRegular,
-              let data = try? Data(contentsOf: URL(fileURLWithPath: fullPath)),
+        guard let data = readContainedRegularFile(cachePath: cachePath, relativePath: relativePath),
               FileFingerprint.sha256Hex(data) == expectedDigest
         else {
             return nil
         }
         return data
+    }
+
+    /// Traverse only beneath an opened private cache directory, rejecting
+    /// symlinks at every descendant component. Read the same regular file
+    /// descriptor whose ownership and mode were validated; no path reopen.
+    /// This does not pin later callers' independent path-based restore steps.
+    private static func readContainedRegularFile(
+        cachePath: String, relativePath: String, maximumBytes: Int? = nil
+    ) -> Data? {
+        guard !cachePath.utf8.contains(0), !relativePath.utf8.contains(0),
+              !relativePath.isEmpty, !relativePath.hasPrefix("/")
+        else { return nil }
+        let components = relativePath.components(separatedBy: "/")
+        guard components.allSatisfy({ !$0.isEmpty && $0 != "." && $0 != ".." }),
+              let filename = components.last,
+              let rootFD = openPrivateCacheRoot(cachePath)
+        else { return nil }
+        defer { close(rootFD) }
+
+        var currentFD = rootFD
+        defer {
+            if currentFD != rootFD { close(currentFD) }
+        }
+        for component in components.dropLast() {
+            let nextFD = openat(currentFD, component, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK)
+            guard nextFD >= 0 else { return nil }
+            var info = stat()
+            guard fstat(nextFD, &info) == 0,
+                  (info.st_mode & mode_t(S_IFMT)) == mode_t(S_IFDIR),
+                  CacheSecurity.isOwnerAndModeSecure(st: info)
+            else {
+                close(nextFD)
+                return nil
+            }
+            if currentFD != rootFD { close(currentFD) }
+            currentFD = nextFD
+        }
+
+        let fileFD = openat(currentFD, filename, O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK)
+        guard fileFD >= 0 else { return nil }
+        defer { close(fileFD) }
+        var info = stat()
+        guard fstat(fileFD, &info) == 0,
+              (info.st_mode & mode_t(S_IFMT)) == mode_t(S_IFREG),
+              CacheSecurity.isOwnerAndModeSecure(st: info)
+        else { return nil }
+        return readDescriptor(fileFD, maximumBytes: maximumBytes)
     }
 
     static func verifyArtifact(
@@ -289,18 +444,8 @@ enum IncrementalCacheTrust {
         guard let keyPath = integrityKeyFilePath() else {
             return nil
         }
-        if let info = lstatInfo(keyPath) {
-            guard info.isRegular, !info.isSymlink, info.uid == geteuid() else {
-                return nil
-            }
-            _ = chmod(keyPath, keyFileMode)
-            guard let secured = lstatInfo(keyPath), secured.mode & 0o077 == 0,
-                  let data = try? Data(contentsOf: URL(fileURLWithPath: keyPath)),
-                  data.count >= 32
-            else {
-                return nil
-            }
-            return data
+        if lstatInfo(keyPath) != nil {
+            return readIntegrityKey(at: keyPath)
         }
         guard createIfMissing else {
             return nil
@@ -314,7 +459,7 @@ enum IncrementalCacheTrust {
         // O_EXCL avoids clobbering a key created concurrently; the loser reads
         // the winner's key so every cache shares one MAC key.
         let descriptor = keyPath.withCString {
-            open($0, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, keyFileMode)
+            open($0, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, keyFileMode)
         }
         if descriptor >= 0 {
             defer { close(descriptor) }
@@ -330,6 +475,88 @@ enum IncrementalCacheTrust {
             return integrityKey(createIfMissing: false)
         }
         return nil
+    }
+
+    private static func isPrivateCacheRoot(_ descriptor: Int32) -> Bool {
+        var root = stat()
+        return fstat(descriptor, &root) == 0
+            && (root.st_mode & mode_t(S_IFMT)) == mode_t(S_IFDIR)
+            && root.st_uid == geteuid() && root.st_mode & 0o077 == 0
+    }
+
+    private static func openPrivateCacheRoot(_ path: String) -> Int32? {
+        guard !path.utf8.contains(0),
+              let fd = openOwnedItem(at: normalize(path), flags: O_DIRECTORY, kind: mode_t(S_IFDIR))
+        else { return nil }
+        guard isPrivateCacheRoot(fd) else {
+            close(fd)
+            return nil
+        }
+        return fd
+    }
+
+    /// Open the exact owned object seen by lstat, never a final-component
+    /// symlink. The descriptor remains the authority for all later operations.
+    private static func openOwnedItem(at path: String, flags: Int32, kind: mode_t) -> Int32? {
+        guard !path.utf8.contains(0) else { return nil }
+        var expected = stat()
+        guard lstat(path, &expected) == 0,
+              (expected.st_mode & mode_t(S_IFMT)) == kind, expected.st_uid == geteuid()
+        else { return nil }
+        let descriptor = open(path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK | flags)
+        guard descriptor >= 0 else { return nil }
+        var actual = stat()
+        guard fstat(descriptor, &actual) == 0,
+              (actual.st_mode & mode_t(S_IFMT)) == kind, actual.st_uid == geteuid(),
+              actual.st_dev == expected.st_dev, actual.st_ino == expected.st_ino
+        else {
+            close(descriptor)
+            return nil
+        }
+        return descriptor
+    }
+
+    /// Isolated path parameter also allows regression tests to use a disposable
+    /// owned key without touching the user's actual integrity key.
+    static func readIntegrityKey(at path: String) -> Data? {
+        guard let descriptor = openOwnedItem(at: path, flags: 0, kind: mode_t(S_IFREG)) else { return nil }
+        defer { close(descriptor) }
+        guard fchmod(descriptor, keyFileMode) == 0 else { return nil }
+        var secured = stat()
+        guard fstat(descriptor, &secured) == 0,
+              (secured.st_mode & mode_t(S_IFMT)) == mode_t(S_IFREG),
+              secured.st_uid == geteuid(), secured.st_mode & 0o077 == 0,
+              let data = readDescriptor(descriptor, maximumBytes: maximumIntegrityKeyBytes), data.count >= 32
+        else { return nil }
+        return data
+    }
+
+    private static func readDescriptor(_ descriptor: Int32, maximumBytes: Int? = nil) -> Data? {
+        if let maximumBytes {
+            var info = stat()
+            guard maximumBytes >= 0, fstat(descriptor, &info) == 0,
+                  info.st_size >= 0, info.st_size <= off_t(maximumBytes)
+            else { return nil }
+        }
+        var buffer = [UInt8](repeating: 0, count: 16 * 1024)
+        var data = Data()
+        while true {
+            // A final one-byte read distinguishes exact-limit EOF from an
+            // appended byte, including growth after the initial fstat.
+            let remaining = maximumBytes.map { $0 - data.count }
+            let request = remaining.map { max(1, min(buffer.count, $0)) } ?? buffer.count
+            let (count, readError) = buffer.withUnsafeMutableBytes { bytes -> (Int, Int32) in
+                let count = read(descriptor, bytes.baseAddress, request)
+                return (count, errno)
+            }
+            if count == 0 { return data }
+            if count < 0 {
+                if readError == EINTR { continue }
+                return nil
+            }
+            if let remaining, count > remaining { return nil }
+            data.append(contentsOf: buffer.prefix(count))
+        }
     }
 
     private static func integrityKeyFilePath() -> String? {
