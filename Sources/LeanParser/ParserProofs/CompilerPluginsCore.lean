@@ -33,11 +33,14 @@ def eligibleClass (triggers : List String) (entity : Entity) : Bool :=
   !hasFlag entity.flags flagPrecomputed &&
   hasTrigger triggers entity
 
-def classIndexes (triggers : List String) (entities : List Entity) : List Nat :=
+private def indexesWhere (accepts : Entity → Bool) (entities : List Entity) : List Nat :=
   (List.range entities.length).filter fun index =>
     match entities[index]? with
-    | some entity => eligibleClass triggers entity
+    | some entity => accepts entity
     | none => false
+
+def classIndexes (triggers : List String) (entities : List Entity) : List Nat :=
+  indexesWhere (eligibleClass triggers) entities
 
 def openableMemberKind (kind : Nat) : Bool :=
   kind == kindClass || kind == kindFunction || kind == kindProperty
@@ -54,10 +57,7 @@ def eligibleMember (classes : List Nat) (entity : Entity) : Bool :=
   !hasFlag entity.flags flagImported
 
 def memberIndexes (classes : List Nat) (entities : List Entity) : List Nat :=
-  (List.range entities.length).filter fun index =>
-    match entities[index]? with
-    | some entity => eligibleMember classes entity
-    | none => false
+  indexesWhere (eligibleMember classes) entities
 
 def selectOpen (triggers : List String) (entities : List Entity) : List Nat :=
   let classes := classIndexes triggers entities
@@ -66,10 +66,10 @@ def selectOpen (triggers : List String) (entities : List Entity) : List Nat :=
 def entity (kind parentPlusOne : Nat) (isPrivate : Bool) (flags : Nat) (annotations : List String) : Entity :=
   ⟨kind, parentPlusOne, isPrivate, flags, annotations⟩
 
-theorem mem_classIndexes_iff (triggers : List String) (entities : List Entity) (index : Nat) :
-    index ∈ classIndexes triggers entities ↔
-      ∃ e, entities[index]? = some e ∧ eligibleClass triggers e = true := by
-  unfold classIndexes
+private theorem mem_indexesWhere_iff (accepts : Entity → Bool) (entities : List Entity) (index : Nat) :
+    index ∈ indexesWhere accepts entities ↔
+      ∃ e, entities[index]? = some e ∧ accepts e = true := by
+  unfold indexesWhere
   simp only [List.mem_filter, List.mem_range]
   constructor
   · rintro ⟨hLt, hMatch⟩
@@ -83,22 +83,15 @@ theorem mem_classIndexes_iff (triggers : List String) (entities : List Entity) (
     refine ⟨hLt, ?_⟩
     simp [hAt, hElig]
 
+theorem mem_classIndexes_iff (triggers : List String) (entities : List Entity) (index : Nat) :
+    index ∈ classIndexes triggers entities ↔
+      ∃ e, entities[index]? = some e ∧ eligibleClass triggers e = true := by
+  exact mem_indexesWhere_iff (eligibleClass triggers) entities index
+
 theorem mem_memberIndexes_iff (classes : List Nat) (entities : List Entity) (index : Nat) :
     index ∈ memberIndexes classes entities ↔
       ∃ e, entities[index]? = some e ∧ eligibleMember classes e = true := by
-  unfold memberIndexes
-  simp only [List.mem_filter, List.mem_range]
-  constructor
-  · rintro ⟨hLt, hMatch⟩
-    refine ⟨entities[index], by simp [hLt], ?_⟩
-    simpa [hLt] using hMatch
-  · rintro ⟨e, hAt, hElig⟩
-    have hLt : index < entities.length := by
-      by_cases h : index < entities.length
-      · exact h
-      · simp [List.getElem?_eq_none (Nat.le_of_not_lt h)] at hAt
-    refine ⟨hLt, ?_⟩
-    simp [hAt, hElig]
+  exact mem_indexesWhere_iff (eligibleMember classes) entities index
 
 theorem eligibleClass_iff (triggers : List String) (e : Entity) :
     eligibleClass triggers e = true ↔

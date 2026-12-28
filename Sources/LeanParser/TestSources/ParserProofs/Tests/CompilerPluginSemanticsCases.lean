@@ -37,6 +37,26 @@ private def flags := pushStringFrame (pushU64LE ByteArray.empty 1) "plugin:a:b=c
 #guard (ParserProofs.Runtime.PluginOptions.run ⟨flags ++ ByteArray.mk #[0]⟩).words == #[0]
 #guard (ParserProofs.Runtime.PluginOptions.run ⟨pushU64LE (pushU64LE ByteArray.empty 1) 0xFFFFFFFFFFFFFFFF⟩).words == #[0]
 
+private def selectionEntities : List ParserProofs.AllOpenSelection.Entity := [
+  ⟨0, 0, false, 0, ["Ann"]⟩,
+  ⟨1, 1, false, 0, []⟩,
+  ⟨0, 1, false, 0, ["Ann"]⟩,
+  ⟨2, 3, true, 0, []⟩,
+  ⟨2, 3, false, 1, []⟩,
+  ⟨0, 0, false, 2, ["Ann"]⟩,
+  ⟨0, 0, false, 4, ["Ann"]⟩,
+  ⟨0, 0, false, 8, ["Ann"]⟩,
+  ⟨2, 3, false, 0, []⟩,
+  ⟨3, 1, false, 0, []⟩]
+
+#guard ParserProofs.AllOpenSelection.classIndexes ["Ann"] selectionEntities == [0,2]
+#guard ParserProofs.AllOpenSelection.memberIndexes [0,2] selectionEntities == [1,2,8]
+#guard ParserProofs.AllOpenSelection.selectOpen ["Ann"] selectionEntities == [0,2,1,2,8]
+#guard ParserProofs.AllOpenSelection.classIndexes ["Ann","Ann"] selectionEntities == [0,2]
+#guard ParserProofs.AllOpenSelection.memberIndexes [2,0,2] selectionEntities == [1,2,8]
+#guard ParserProofs.AllOpenSelection.selectOpen [] selectionEntities == []
+#guard ParserProofs.AllOpenSelection.selectOpen ["Ann"] [] == []
+
 end ParserProofs.Tests.PluginTransport
 
 end
