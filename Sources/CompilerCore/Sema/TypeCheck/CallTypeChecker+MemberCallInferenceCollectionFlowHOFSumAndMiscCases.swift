@@ -132,12 +132,9 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 }
                 guard explicitTypeArgs.count <= 1 else {
                     // The declared transform overload has both receiver and
-                    // result type parameters. A named function value needs
-                    // ordinary applicability, not a fabricated Any result.
-                    if explicitTypeArgs.count == 2,
-                       case .nameRef = ast.arena.expr(args[0].expr),
-                       hasDeclaredZipTransformOverload()
-                    {
+                    // result type parameters. Ordinary applicability owns
+                    // explicit type arguments, including invalid counts.
+                    if hasDeclaredZipTransformOverload(allowInheritedIterableReceiver: true) {
                         didReturnNil = true
                         return nil
                     }
@@ -168,8 +165,8 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                     false
                 }
                 if explicitTypeArgs.isEmpty,
-                   requiresDeclaredValueApplicability,
-                   hasDeclaredZipTransformOverload(allowNominalSet: true)
+                   (requiresDeclaredValueApplicability || requiresDeclaredZipFactoryApplicability(actualArgumentType)),
+                   hasDeclaredZipTransformOverload(allowNominalSet: true, allowInheritedIterableReceiver: true)
                 {
                     didReturnNil = true
                     return nil
@@ -355,7 +352,32 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
         return nil
     }
 
-    private func hasDeclaredZipTransformOverload(allowNominalSet: Bool = false) -> Bool {
+    // The argument was already inferred above. A direct concrete factory
+    // does not need the contextual binary transform's parameter shape.
+    private func requiresDeclaredZipFactoryApplicability(_ actualArgumentType: TypeID) -> Bool {
+        guard ctx.builderInference == nil,
+              case let .call(callee, typeArgs, factoryArgs, _) = ast.arena.expr(args[0].expr),
+              typeArgs.isEmpty, factoryArgs.isEmpty,
+              case .nameRef = ast.arena.expr(callee),
+              case let .functionType(transform) = sema.types.kind(of: actualArgumentType),
+              transform.nullability == .nonNull, !transform.isSuspend, !transform.isCallableReference,
+              transform.receiver == nil, transform.contextReceivers.isEmpty, transform.throws.isEmpty,
+              transform.params.count != 2,
+              let binding = sema.bindings.callBinding(for: args[0].expr),
+              sema.symbols.isSourceBackedSymbol(binding.chosenCallee),
+              !sema.symbols.isSyntheticStubSymbol(binding.chosenCallee),
+              let signature = sema.symbols.functionSignature(for: binding.chosenCallee),
+              signature.receiverType == nil, signature.contextReceiverTypes.isEmpty,
+              signature.contextParameterTypes.isEmpty, !signature.isSuspend,
+              signature.typeParameterSymbols.isEmpty, signature.parameterTypes.isEmpty
+        else { return false }
+        return signature.returnType == actualArgumentType
+    }
+
+    private func hasDeclaredZipTransformOverload(
+        allowNominalSet: Bool = false,
+        allowInheritedIterableReceiver: Bool = false
+    ) -> Bool {
         guard let (receiverClass, receiverSymbol) = resolveClassTypeSymbol(receiverType, sema: sema),
               receiverClass.args.count == 1
         else { return false }
@@ -364,8 +386,16 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
         let sequenceFQName = [kotlin, sequencePackage, interner.intern("Sequence")]
         let isNominalSequence = receiverSymbol.fqName == sequenceFQName
         let isNominalList = receiverSymbol.fqName == knownNames.kotlinCollectionsListFQName
-        let isNominalSet = allowNominalSet && receiverSymbol.fqName == knownNames.kotlinCollectionsSetFQName
-        guard isNominalList || isNominalSequence || isNominalSet else { return false }
+        let isNominalSet = (allowNominalSet || allowInheritedIterableReceiver)
+            && receiverSymbol.fqName == knownNames.kotlinCollectionsSetFQName
+        let isNominalCollection = allowInheritedIterableReceiver
+            && receiverSymbol.fqName == knownNames.kotlinCollectionsCollectionFQName
+        let isNominalMutableCollectionFamily = allowInheritedIterableReceiver
+            && (receiverSymbol.fqName == knownNames.kotlinCollectionsMutableListFQName
+                || receiverSymbol.fqName == knownNames.kotlinCollectionsMutableSetFQName
+                || receiverSymbol.fqName == knownNames.kotlinCollectionsMutableCollectionFQName)
+        guard isNominalList || isNominalSequence || isNominalSet || isNominalCollection || isNominalMutableCollectionFamily
+        else { return false }
         let package = isNominalSequence ? sequencePackage : interner.intern("collections")
         return sema.symbols.lookupAll(fqName: [kotlin, package, calleeName]).contains { candidate in
             guard sema.symbols.isSourceBackedSymbol(candidate),
@@ -375,7 +405,16 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                   signature.parameterTypes.count == 1,
                   case let .functionType(transform) = sema.types.kind(of: signature.parameterTypes[0])
             else { return false }
-            return transform.params.count == 2
+            guard transform.params.count == 2 else { return false }
+            if isNominalCollection || isNominalMutableCollectionFamily
+                || (allowInheritedIterableReceiver && isNominalSet && !allowNominalSet)
+            {
+                // New inherited receiver paths require the actual Iterable declaration.
+                guard let declaredReceiver = signature.receiverType,
+                      resolveClassTypeSymbol(declaredReceiver, sema: sema)?.symbol.fqName == knownNames.kotlinCollectionsIterableFQName
+                else { return false }
+            }
+            return true
         }
     }
 }
