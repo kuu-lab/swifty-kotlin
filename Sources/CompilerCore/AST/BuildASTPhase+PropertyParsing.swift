@@ -294,7 +294,7 @@ extension BuildASTPhase {
                 default:
                     break
                 }
-                if sawTypeSeparator {
+                if sawTypeSeparator, token.kind != .symbol(.colon) {
                     switch token.kind {
                     case .keyword(.public), .keyword(.private), .keyword(.internal),
                          .keyword(.protected), .keyword(.inline):
