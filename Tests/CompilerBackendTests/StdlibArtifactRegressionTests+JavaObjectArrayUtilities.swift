@@ -30,7 +30,7 @@ extension StdlibArtifactRegressionTests {
     func testJavaObjectsDeepEqualsAcrossSourceAndFreshArtifact(useArtifact: Bool) throws {
         let artifactPath = useArtifact ? try Self.buildStdlibArtifact() : nil
         let source = try diffCaseSource("java_util_objects_deep_equals.kt", file: #filePath)
-        let expected = "true\nfalse\nfalse\ntrue\ntrue\nfalse\ntrue\nfalse\ntrue\ntrue\ntrue\nfalse\ntrue\ntrue\nfalse\ntrue\ntrue\ntrue\nfalse\nfalse\nfalse\nfalse\nfalse\nfalse\ntrue\nfalse\ntrue\nfalse\ntrue\nfalse\ntrue\nfalse\ntrue\nfalse\ntrue\nfalse\ntrue\nfalse\ntrue\nfalse\nfalse\ntrue\ntrue\ntrue\ntrue\nfalse\nfalse\nfalse\ntrue\nfalse\nfalse\nequals\nnested: equals\n"
+        let expected = "true\nfalse\nfalse\ntrue\ntrue\nfalse\ntrue\nfalse\ntrue\ntrue\ntrue\nfalse\ntrue\ntrue\nfalse\ntrue\ntrue\ntrue\nfalse\nfalse\nfalse\nfalse\nfalse\nfalse\ntrue\nfalse\ntrue\nfalse\ntrue\nfalse\ntrue\nfalse\ntrue\nfalse\ntrue\nfalse\ntrue\nfalse\ntrue\nfalse\nfalse\ntrue\ntrue\ntrue\ntrue\nfalse\nfalse\nfalse\ntrue\nfalse\nfalse\nequals\nnested: equals\nequals-null-right:false:[a:null]\nequals-null-left:false:[]\nequals-identity:true:[]\ndeep-equals-null-right:false:[]\nequals-null-throw:equals\n"
         try withTemporaryFile(contents: source) { path in
             for level in [OptimizationLevel.O0, .O2] {
                 let output = FileManager.default.temporaryDirectory
