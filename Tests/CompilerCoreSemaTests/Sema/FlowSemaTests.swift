@@ -385,6 +385,12 @@ struct FlowSemaTests {
         for call in produceCalls {
             let binding = try #require(sema.bindings.callBinding(for: call))
             #expect(binding.substitutedTypeArguments == [sema.types.intType])
+            let resultType = try #require(sema.bindings.exprType(for: call))
+            guard case let .classType(channelType) = sema.types.kind(of: resultType) else {
+                Issue.record("Expected the inferred produce result to be a channel")
+                continue
+            }
+            #expect(channelType.args == [.invariant(sema.types.intType)])
         }
     }
 

@@ -825,20 +825,14 @@ extension CallTypeChecker {
             return produceBuilderChannelType(for: expectedElementType, sema: sema, interner: interner)
         }
 
-        guard case let .unary(argumentTypes) = produceBuilderArgumentTypes(
-            lambdaExprID: lambdaExprID,
-            ctx: ctx,
-            locals: locals,
-            sema: sema,
-            interner: interner
-        ),
-            !argumentTypes.isEmpty
-        else {
-            return produceBuilderChannelType(for: sema.types.anyType, sema: sema, interner: interner)
-        }
-
         return produceBuilderChannelType(
-            for: sema.types.lub(argumentTypes),
+            for: produceScannedElementType(
+                lambdaExprID: lambdaExprID,
+                ctx: ctx,
+                locals: locals,
+                sema: sema,
+                interner: interner
+            ),
             sema: sema,
             interner: interner
         )
@@ -1101,13 +1095,14 @@ extension CallTypeChecker {
         sema: SemaModule,
         interner: StringInterner
     ) -> TypeID {
-        guard case let .unary(argumentTypes) = produceBuilderArgumentTypes(
+        let argumentTypes = produceBuilderArgumentTypes(
             lambdaExprID: lambdaExprID,
             ctx: ctx,
             locals: locals,
             sema: sema,
             interner: interner
-        ), !argumentTypes.isEmpty else {
+        )
+        guard !argumentTypes.isEmpty else {
             return sema.types.anyType
         }
         return sema.types.lub(argumentTypes)
@@ -1342,9 +1337,9 @@ extension CallTypeChecker {
         locals: LocalBindings,
         sema: SemaModule,
         interner: StringInterner
-    ) -> BuilderDSLArgumentShape {
+    ) -> [TypeID] {
         guard case let .lambdaLiteral(_, bodyExprID, _, _) = ctx.ast.arena.expr(lambdaExprID) else {
-            return .unary([])
+            return []
         }
 
         let sendArgumentExprs = produceBuilderSendExprs(
@@ -1385,7 +1380,7 @@ extension CallTypeChecker {
             }
             return inferredType == sema.types.errorType ? nil : inferredType
         }
-        return .unary(argumentTypes)
+        return argumentTypes
     }
 
     private func produceBuilderSendExprs(
