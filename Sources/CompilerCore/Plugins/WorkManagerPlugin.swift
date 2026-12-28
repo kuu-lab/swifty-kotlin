@@ -30,7 +30,8 @@ enum WorkManagerJVMCapabilities {
 }
 
 struct WorkManagerPlugin: CompilerPlugin {
-    let id = "androidx.work"
+    static let syntheticFileKey = JVMPluginFileStateKey(pluginID: "androidx.work", declaration: "reified-builder")
+    var id: String { Self.syntheticFileKey.pluginID }
     var jvmClasspathCapabilities: [JVMClasspathCapability] { [WorkManagerJVMCapabilities.reifiedBuilder] }
     var jvmClasspathSuperclassRewriteRules: [JVMClasspathSuperclassRewriteRule] {
         [WorkManagerJVMCapabilities.superclassRewrite]

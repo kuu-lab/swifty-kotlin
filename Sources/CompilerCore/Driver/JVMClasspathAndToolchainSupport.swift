@@ -448,16 +448,17 @@ extension JVMClasspathIndex {
         package androidx.work
         inline fun <reified W : androidx.work.ListenableWorker> OneTimeWorkRequestBuilder(): androidx.work.OneTimeWorkRequest.Builder = null!!
         """
-        oneTimeWorkRequestBuilderFile = ctx.sourceManager.addFile(
+        let file = ctx.sourceManager.addFile(
             path: "<kswiftk-jvm-import>/workmanager-builder.kt",
             contents: Data(source.utf8), origin: .residualStdlib
         )
+        setPluginFile(file, for: WorkManagerPlugin.syntheticFileKey)
     }
 }
 
 extension JVMFunctionBuilder {
     func importedOneTimeWorkRequestBuilder(_ binding: CallBinding, id: ExprID) throws -> JVMIntrinsicResult? {
-        guard let imports = context.jvmImports, let file = imports.oneTimeWorkRequestBuilderFile,
+        guard let imports = context.jvmImports, let file = imports.pluginFile(for: WorkManagerPlugin.syntheticFileKey),
               program.sema.symbols.symbol(binding.chosenCallee)?.declSite?.start.file == file,
               let constructor = imports.oneTimeWorkRequestConstructor else { return nil }
         guard let type = binding.substitutedTypeArguments.first.map({ program.specialized($0) }),

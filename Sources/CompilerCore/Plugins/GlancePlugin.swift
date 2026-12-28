@@ -19,7 +19,8 @@ enum GlanceJVMCapabilities {
 }
 
 struct GlancePlugin: CompilerPlugin {
-    let id = "androidx.glance"
+    static let syntheticFileKey = JVMPluginFileStateKey(pluginID: "androidx.glance", declaration: "activity-action")
+    var id: String { Self.syntheticFileKey.pluginID }
     var jvmClasspathCapabilities: [JVMClasspathCapability] { [GlanceJVMCapabilities.facade] }
     var jvmClasspathExposureRules: [JVMClasspathExposureRule] {
         [JVMClasspathExposureRule(methodProbe: GlanceJVMCapabilities.reifiedMethod, requiresKotlinMetadata: true)]
