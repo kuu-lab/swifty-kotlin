@@ -489,7 +489,8 @@ private struct JVMSourceGrammar {
         } else if kindAfterModifiers() == .keyword(.fun) {
             try declaration(member: false)
         } else if take(.keyword(.while)) {
-            try condition(); try body()
+            try condition()
+            if kind != .symbol(.semicolon) { try body() }
         } else if take(.keyword(.do)) {
             try body(); try require(.keyword(.while)); try condition()
         } else if take(.keyword(.for)) {
@@ -507,7 +508,8 @@ private struct JVMSourceGrammar {
                 try loopVariable()
             }
             try require(.keyword(.in))
-            try expression(allowNewlines: true); try require(.symbol(.rParen)); try body()
+            try expression(allowNewlines: true); try require(.symbol(.rParen))
+            if kind != .symbol(.semicolon) { try body() }
         } else if take(.keyword(.return)) {
             if !newlineBeforeCurrent(), take(.symbol(.at)) { try name() }
             if kind != .symbol(.rBrace), kind != .symbol(.semicolon), !newlineBeforeCurrent() { try expression() }
