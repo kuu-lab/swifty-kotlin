@@ -121,7 +121,7 @@ public fun <T> Iterable<T>.toMutableSet(): MutableSet<T> {
 }
 
 public fun <T> Iterable<T>.toHashSet(): HashSet<T> {
-    val result = HashSet<T>()
+    val result = HashSet<T>(mapCapacity(collectionSizeOrDefault(12)))
     for (element in this) result.add(element)
     return result
 }

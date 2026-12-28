@@ -4906,6 +4906,70 @@ private fun case_stdlib_kotlin_collections_HashSet_HashSet_n() {
     println(set.isEmpty() && set.size == 0)
 }
 
+private class HashSetSizeSource(
+    private val advertised: Int,
+    private val values: List<Int?>,
+    private val trace: MutableList<String>,
+    private val failSize: Boolean,
+    private val failNext: Boolean
+) : AbstractCollection<Int?>() {
+    override val size: Int get() {
+        trace.add("size")
+        if (failSize) throw IllegalStateException("size-stop")
+        return advertised
+    }
+    override fun iterator(): Iterator<Int?> {
+        trace.add("iterator")
+        val cursor = values.iterator()
+        return object : Iterator<Int?> {
+            var index = 0
+            override fun hasNext(): Boolean {
+                trace.add("has:$index")
+                return cursor.hasNext()
+            }
+            override fun next(): Int? {
+                trace.add("next:$index")
+                if (failNext && index == 1) throw IllegalStateException("next-stop")
+                index += 1
+                return cursor.next()
+            }
+        }
+    }
+}
+
+private fun caseIterableHashSetCapacityDispatch() {
+    for (advertised in listOf(-1, 0, 1, 2, 12, 64)) {
+        for (failSize in listOf(false, true)) {
+            for (failNext in listOf(false, true)) {
+                val trace = mutableListOf<String>()
+                val source: Iterable<Int?> = HashSetSizeSource(
+                    advertised, listOf(1, null, 2, 1), trace, failSize, failNext
+                )
+                try {
+                    val result: HashSet<Int?> = source.toHashSet()
+                    println("${result.size}:${result.contains(null)}:${result.contains(1)}:${result.contains(2)}:${result.contains(3)}")
+                } catch (e: IllegalArgumentException) {
+                    // Capacity diagnostic wording is platform-specific.
+                    println("IllegalArgumentException")
+                } catch (e: IllegalStateException) {
+                    println(e.message)
+                }
+                println(trace)
+            }
+        }
+    }
+    val trace = mutableListOf<String>()
+    val source: Iterable<Int?> = object : Iterable<Int?> {
+        override fun iterator(): Iterator<Int?> {
+            trace.add("iterator")
+            return listOf(1, null, 1).iterator()
+        }
+    }
+    val result: HashSet<Int?> = source.toHashSet()
+    println("${result.size}:${result.contains(null)}:${result.contains(1)}:${result.contains(2)}")
+    println(trace)
+}
+
 private fun case_stdlib_kotlin_collections_HashSet_n_n() {
     val empty = HashSet<String>()
     println(empty.isEmpty())
@@ -8887,6 +8951,8 @@ fun main() {
     caseSetOverrideViaStaticSupertypes()
     println("[stdlib_kotlin_collections_HashSet_n_n]")
     case_stdlib_kotlin_collections_HashSet_n_n()
+    println("[iterable_hashset_capacity_dispatch]")
+    caseIterableHashSetCapacityDispatch()
     println("[codegen_set_sorted_by_direct_call]")
     caseCodegenSetSortedByDirectCall()
     println("[codegen_set_sorted_by_through_safe_call_chain]")
