@@ -201,6 +201,25 @@ private suspend fun caseMutexContention(): String = coroutineScope {
     value.toString()
 }
 
+// NOTE: Requires kotlinx-coroutines on classpath.
+// KUU-971: terminal channel exceptions accept nullable messages.
+fun caseKuu971ChannelExceptionsNullableMessage() {
+    val send: IllegalStateException = ClosedSendChannelException("send closed")
+    val receive: NoSuchElementException = ClosedReceiveChannelException("receive closed")
+    println(send.message)
+    println(receive.message)
+    println(send.cause == null)
+    println(receive.cause == null)
+
+    val message: String? = null
+    val nullSend: IllegalStateException = ClosedSendChannelException(message)
+    val nullReceive: NoSuchElementException = ClosedReceiveChannelException(null)
+    println(nullSend.message == null)
+    println(nullReceive.message == null)
+    println(nullSend.cause == null)
+    println(nullReceive.cause == null)
+}
+
 private fun caseSemaphoreConstructorPermitValidation() {
     for (permits in listOf(0, -1)) {
         try {
@@ -772,6 +791,8 @@ fun main() {
     caseMigratedMutexUnlockOnUnlockedMutexIsCatchableIllegalStateException()
     println("[migrated_semaphore_release_beyond_permits_is_catchable_illegal_state_exception]")
     caseMigratedSemaphoreReleaseBeyondPermitsIsCatchableIllegalStateException()
+    println("[kuu971_channel_exceptions_nullable_message]")
+    caseKuu971ChannelExceptionsNullableMessage()
     println("[semaphore_constructor_permit_validation]")
     caseSemaphoreConstructorPermitValidation()
     println("[llvm_boxed_channel_close_callback]")
