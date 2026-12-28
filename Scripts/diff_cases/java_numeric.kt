@@ -31,6 +31,12 @@ private fun caseJavaLangWrapperStaticSurface() {
     println(java.lang.Double.toHexString(-0.0))
     println(java.lang.Double.hashCode(1.5))
 
+    // Formatting extreme signed seconds must not negate Long.MIN_VALUE.
+    println(java.time.Duration.ofSeconds(Long.MIN_VALUE).toString())
+    println(java.time.Duration.ofSeconds(Long.MIN_VALUE, 1L).toString())
+    println(java.time.Duration.ofSeconds(Long.MAX_VALUE).toString())
+    println(java.time.Duration.ofSeconds(-1L, 500_000_000L).toString())
+
     println(java.lang.Long.toHexString(255L))
     println(java.lang.Long.toHexString(-1L))
     println(java.lang.Long.hashCode(-1L))
