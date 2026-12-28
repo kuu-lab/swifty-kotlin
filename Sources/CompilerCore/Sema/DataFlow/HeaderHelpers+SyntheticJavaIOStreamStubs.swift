@@ -1309,24 +1309,10 @@ extension DataFlowSemaPhase {
     ) -> SymbolID {
         let javaIOPkg = ensureJavaIOPackage(symbols: symbols, interner: interner)
         let closeableName = interner.intern("Closeable")
-        let closeableFQName = javaIOPkg + [closeableName]
-        if let existing = symbols.lookupAll(fqName: closeableFQName).first(where: {
-            symbols.symbol($0)?.kind == .interface
-        }) {
-            return existing
-        }
-        let symbol = symbols.define(
-            kind: .interface,
-            name: closeableName,
-            fqName: closeableFQName,
-            declSite: nil,
-            visibility: .public,
-            flags: [.synthetic]
+        return ensureJavaInterfaceAnchor(
+            fqName: javaIOPkg + [closeableName], packageFQName: javaIOPkg,
+            defineName: { closeableName }, symbols: symbols
         )
-        if let packageSymbol = symbols.lookup(fqName: javaIOPkg) {
-            symbols.setParentSymbol(packageSymbol, for: symbol)
-        }
-        return symbol
     }
 
     func ensureJavaLangAutoCloseableCompatibilityAnchor(
@@ -1339,20 +1325,32 @@ extension DataFlowSemaPhase {
             interner: interner
         )
         let closeableFQName = javaLangPkg + [interner.intern("AutoCloseable")]
-        if let existing = symbols.lookupAll(fqName: closeableFQName).first(where: {
+        return ensureJavaInterfaceAnchor(
+            fqName: closeableFQName, packageFQName: javaLangPkg,
+            defineName: { interner.intern("AutoCloseable") }, symbols: symbols
+        )
+    }
+
+    private func ensureJavaInterfaceAnchor(
+        fqName: [InternedString],
+        packageFQName: [InternedString],
+        defineName: () -> InternedString,
+        symbols: SymbolTable
+    ) -> SymbolID {
+        if let existing = symbols.lookupAll(fqName: fqName).first(where: {
             symbols.symbol($0)?.kind == .interface
         }) {
             return existing
         }
         let symbol = symbols.define(
             kind: .interface,
-            name: interner.intern("AutoCloseable"),
-            fqName: closeableFQName,
+            name: defineName(),
+            fqName: fqName,
             declSite: nil,
             visibility: .public,
             flags: [.synthetic]
         )
-        if let packageSymbol = symbols.lookup(fqName: javaLangPkg) {
+        if let packageSymbol = symbols.lookup(fqName: packageFQName) {
             symbols.setParentSymbol(packageSymbol, for: symbol)
         }
         return symbol
