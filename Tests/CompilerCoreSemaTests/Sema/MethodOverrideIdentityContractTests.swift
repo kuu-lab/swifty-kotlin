@@ -336,6 +336,31 @@ struct VtableOverrideMatchingTests {
 
         #expect(inherited.count == 2)
         #expect(symbols.nominalLayout(for: named)?.vtableSlots[overriding] == slot)
+
+        let types = sema.types
+        for method in inherited {
+            let source = try #require(symbols.functionSignature(for: method))
+            #expect(methodUpperBoundsMatch(
+                source: source, target: target, sourceOwner: base, targetOwner: named, types: types
+            ) == (method == matching))
+            #expect(alignedMethodParameterTypes(
+                source: source, target: target, sourceOwner: base, instanceOwner: named, types: types
+            ) == target.parameterTypes)
+            let projectionOwner = SymbolID(rawValue: 100_000)
+            let sourceType = try #require(source.parameterTypes.first)
+            let targetType = try #require(target.parameterTypes.first)
+            func projected(_ type: TypeID) -> TypeID {
+                types.make(.classType(ClassType(classSymbol: projectionOwner, args: [.out(type), .star])))
+            }
+            #expect(alignedMethodParameterTypes(
+                source: source, target: target, sourceOwner: base, instanceOwner: named, types: types,
+                parameterTypes: [projected(sourceType), types.intType]
+            ) == [projected(targetType), types.intType])
+            #expect(alignedMethodParameterTypes(
+                source: source, target: target, sourceOwner: base, instanceOwner: named, types: types,
+                parameterTypes: []
+            ).isEmpty)
+        }
     }
 }
 #endif
