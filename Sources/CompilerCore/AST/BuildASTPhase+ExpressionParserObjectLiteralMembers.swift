@@ -127,34 +127,26 @@ extension BuildASTPhase.ExpressionParser {
     }
 
     private func objectLiteralMemberStartsWithNestedDecl(_ tokens: [Token]) -> Bool {
-        var index = 0
-        while index < tokens.count {
-            switch tokens[index].kind {
-            case .symbol(.at):
-                guard let annotation = AnnotationParsingSupport.parseAnnotation(
-                    from: tokens,
-                    start: index,
-                    interner: interner,
-                    allowUseSiteTarget: true
-                ) else {
-                    return false
-                }
-                index = annotation.nextIndex
+        objectLiteralMemberHeadToken(in: tokens, matchesHead: { kind in
+            switch kind {
             case .keyword(.class), .keyword(.interface), .keyword(.object):
                 return true
-            case let .keyword(keyword) where KotlinParser.isDeclarationModifierKeyword(keyword):
-                index += 1
             default:
                 return false
             }
-        }
-        return false
+        }) != nil
     }
 
     private func objectLiteralCompanionModifierRange(
         in memberTokens: ArraySlice<Token>
     ) -> SourceRange? {
         let tokens = Array(memberTokens)
+        return objectLiteralMemberHeadToken(in: tokens, matchesHead: { $0 == .keyword(.companion) })?.range
+    }
+
+    private func objectLiteralMemberHeadToken(
+        in tokens: [Token], matchesHead: (TokenKind) -> Bool
+    ) -> Token? {
         var index = 0
         while index < tokens.count {
             switch tokens[index].kind {
@@ -168,8 +160,8 @@ extension BuildASTPhase.ExpressionParser {
                     return nil
                 }
                 index = annotation.nextIndex
-            case .keyword(.companion):
-                return tokens[index].range
+            case let kind where matchesHead(kind):
+                return tokens[index]
             case let .keyword(keyword) where KotlinParser.isDeclarationModifierKeyword(keyword):
                 index += 1
             default:
