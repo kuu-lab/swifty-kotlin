@@ -199,6 +199,47 @@ extension LoweringABIAndPropertyRegressionTests {
     }
 
     @Test
+    func boxedTemporaryAllocatesBeforeReadingKindAndRetainsEmitLocations() throws {
+        let interner = StringInterner()
+        let types = TypeSystem()
+        let arena = KIRArena()
+        let operand = arena.appendExpr(.intLiteral(7), type: types.intType)
+        let abi = try loweringBoxingABI(.box, for: .int, nonNull: true, staticPrimitive: true)
+        let callee = interner.intern(abi.name)
+        let pass = ABILoweringPass()
+        var expectedCount = arena.expressions.count + 1
+        var kindReads = 0
+        func readKind() -> TypeKind {
+            kindReads += 1
+            #expect(arena.expressions.count == expectedCount)
+            return types.kind(of: types.intType)
+        }
+
+        var instructions: [KIRInstruction] = []
+        let first = pass.emitBoxedTemporary(
+            boxCallee: callee, value: operand, rawSourceKind: readKind(),
+            resultType: types.anyType, types: types, symbols: nil,
+            interner: interner, arena: arena, sema: nil, cache: nil, into: &instructions
+        )
+        #expect(instructions == [.call(callee: callee, arguments: [operand], result: first, canThrow: false)])
+        #expect(arena.exprType(first) == types.anyType)
+
+        expectedCount = arena.expressions.count + 1
+        var located = KIRLoweringEmitContext()
+        let range = makeRange()
+        located.currentSourceRange = range
+        let second = pass.emitBoxedTemporary(
+            boxCallee: callee, value: operand, rawSourceKind: readKind(),
+            resultType: types.anyType, types: types, symbols: nil,
+            interner: interner, arena: arena, sema: nil, cache: nil, into: &located
+        )
+        #expect(located.instructions == [.call(callee: callee, arguments: [operand], result: second, canThrow: false)])
+        #expect(located.instructionLocations == [Optional(range)])
+        #expect(arena.exprType(second) == types.anyType)
+        #expect(kindReads == 2)
+    }
+
+    @Test
     func testABILoweringBoxesIntArgumentForAnyParameter() throws {
         let interner = StringInterner()
         let arena = KIRArena()
