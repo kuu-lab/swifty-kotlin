@@ -104,7 +104,7 @@ def mask_swift_comments(source):
     return "".join(parts)
 
 
-def parse_swift_enum_cases(source, name, max_value=255):
+def swift_enum_case_lines(source, name):
     source = mask_swift_comments(source)
     declaration = re.search(rf"\benum\s+{re.escape(name)}\b[^\{{]*\{{", source)
     if declaration is None:
@@ -134,6 +134,11 @@ def parse_swift_enum_cases(source, name, max_value=255):
                 depth += 1
             elif character == "}":
                 depth -= 1
+    return case_lines
+
+
+def parse_swift_enum_cases(source, name, max_value=255):
+    case_lines = swift_enum_case_lines(source, name)
     cases = []
     next_value = 0
     for line in case_lines:
@@ -155,35 +160,7 @@ def parse_swift_enum_cases(source, name, max_value=255):
 
 
 def parse_swift_enum_case_names(source, name):
-    source = mask_swift_comments(source)
-    declaration = re.search(rf"\benum\s+{re.escape(name)}\b[^\{{]*\{{", source)
-    if declaration is None:
-        raise ValueError(f"missing Swift enum {name}")
-    opening = source.find("{", declaration.start())
-    depth = 0
-    closing = None
-    for index in range(opening, len(source)):
-        if source[index] == "{":
-            depth += 1
-        elif source[index] == "}":
-            depth -= 1
-            if depth == 0:
-                closing = index
-                break
-    if closing is None:
-        raise ValueError(f"unterminated Swift enum {name}")
-    body = source[opening + 1:closing]
-    case_lines = []
-    depth = 0
-    for line in body.splitlines():
-        code = line
-        if depth == 0 and re.match(r"\s*case\b", code):
-            case_lines.append(code.strip()[len("case"):])
-        for character in code:
-            if character == "{":
-                depth += 1
-            elif character == "}":
-                depth -= 1
+    case_lines = [code.strip()[len("case"):] for code in swift_enum_case_lines(source, name)]
     names = []
     for line in case_lines:
         member_start = 0
