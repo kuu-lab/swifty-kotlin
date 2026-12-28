@@ -64,69 +64,23 @@ extension DataFlowSemaPhase {
         }
 
         if !hasSourceBackedAnnotationCore {
-            registerSyntheticAnnotationClass(
-                named: "Target",
-                packageFQName: kotlinAnnotationPkg,
-                packageSymbol: kotlinAnnotationPkgSymbol,
-                symbols: symbols,
-                interner: interner
-            )
-            attachAnnotationIfNeeded(
-                MetadataAnnotationRecord(
-                    annotationFQName: "kotlin.annotation.Target",
-                    arguments: ["AnnotationTarget.ANNOTATION_CLASS"]
-                ),
-                to: kotlinAnnotationPkg + [interner.intern("Target")],
-                symbols: symbols
-            )
-
-            registerSyntheticAnnotationClass(
-                named: "MustBeDocumented",
-                packageFQName: kotlinAnnotationPkg,
-                packageSymbol: kotlinAnnotationPkgSymbol,
-                symbols: symbols,
-                interner: interner
-            )
-            attachAnnotationIfNeeded(
-                MetadataAnnotationRecord(
-                    annotationFQName: "kotlin.annotation.Target",
-                    arguments: ["AnnotationTarget.ANNOTATION_CLASS"]
-                ),
-                to: kotlinAnnotationPkg + [interner.intern("MustBeDocumented")],
-                symbols: symbols
-            )
-
-            registerSyntheticAnnotationClass(
-                named: "Repeatable",
-                packageFQName: kotlinAnnotationPkg,
-                packageSymbol: kotlinAnnotationPkgSymbol,
-                symbols: symbols,
-                interner: interner
-            )
-            attachAnnotationIfNeeded(
-                MetadataAnnotationRecord(
-                    annotationFQName: "kotlin.annotation.Target",
-                    arguments: ["AnnotationTarget.ANNOTATION_CLASS"]
-                ),
-                to: kotlinAnnotationPkg + [interner.intern("Repeatable")],
-                symbols: symbols
-            )
-
-            registerSyntheticAnnotationClass(
-                named: "Retention",
-                packageFQName: kotlinAnnotationPkg,
-                packageSymbol: kotlinAnnotationPkgSymbol,
-                symbols: symbols,
-                interner: interner
-            )
-            attachAnnotationIfNeeded(
-                MetadataAnnotationRecord(
-                    annotationFQName: "kotlin.annotation.Target",
-                    arguments: ["AnnotationTarget.ANNOTATION_CLASS"]
-                ),
-                to: kotlinAnnotationPkg + [interner.intern("Retention")],
-                symbols: symbols
-            )
+            for name in ["Target", "MustBeDocumented", "Repeatable", "Retention"] {
+                registerSyntheticAnnotationClass(
+                    named: name,
+                    packageFQName: kotlinAnnotationPkg,
+                    packageSymbol: kotlinAnnotationPkgSymbol,
+                    symbols: symbols,
+                    interner: interner
+                )
+                attachAnnotationIfNeeded(
+                    MetadataAnnotationRecord(
+                        annotationFQName: "kotlin.annotation.Target",
+                        arguments: ["AnnotationTarget.ANNOTATION_CLASS"]
+                    ),
+                    to: kotlinAnnotationPkg + [interner.intern(name)],
+                    symbols: symbols
+                )
+            }
 
             registerSyntheticAnnotationTargetEnum(
                 packageFQName: kotlinAnnotationPkg,
