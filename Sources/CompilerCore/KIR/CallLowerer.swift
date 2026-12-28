@@ -240,12 +240,45 @@ extension CallLowerer {
         else {
             return nil
         }
+        let receiver: KIRExprID
+        // A lexical receiver-function call consumes the explicit receiver
+        // only after its later arguments have been evaluated.
+        if case .memberCall = shared.ast.arena.expr(exprID),
+           !sema.symbols.isRecordingOverloadReads,
+           case .nameRef = shared.ast.arena.expr(calleeExpr),
+           let calleeSymbol = sema.bindings.identifierSymbol(for: calleeExpr),
+           let calleeInfo = sema.symbols.symbol(calleeSymbol),
+           calleeInfo.kind == .local,
+           !calleeInfo.flags.contains(.mutable),
+           case let .functionType(functionType) = sema.types.kind(of: binding.functionType),
+           functionType.nullability == .nonNull,
+           !functionType.isSuspend,
+           functionType.contextReceivers.isEmpty,
+           binding.contextArgumentCount == 0,
+           binding.receiverArgumentOffset == 1,
+           binding.implicitInvokeReceiverExpr == nil,
+           needsEvaluationOrderFreeze(receiverExpr, ast: shared.ast, sema: sema),
+           anyExpressionMayMutateState(args.lazy.map(\.expr), ast: shared.ast),
+           let receiverType = sema.bindings.exprTypes[receiverExpr],
+           functionType.receiver == receiverType,
+           shared.arena.exprType(loweredReceiverID) == receiverType,
+           case .primitive(_, .nonNull) = sema.types.kind(of: receiverType),
+           driver.ctx.callableValueInfo(for: loweredReceiverID) == nil,
+           shared.arena.callableValueInfo(for: loweredReceiverID) == nil,
+           shared.arena.platformNullAssertMessages[loweredReceiverID] == nil,
+           !driver.ctx.runtimeCoroutineScopeReceiverExprIDs.contains(loweredReceiverID)
+        {
+            receiver = shared.arena.appendTemporary(type: shared.arena.exprType(loweredReceiverID))
+            instructions.append(.copy(from: loweredReceiverID, to: receiver))
+        } else {
+            receiver = loweredReceiverID
+        }
         let functionValue = driver.lowerExpr(calleeExpr, shared: shared, emit: &instructions)
         let loweredArgs = args.map { driver.lowerExpr($0.expr, shared: shared, emit: &instructions) }
         return lowerResolvedCallBody(
             exprID,
             args: [CallArgument(expr: receiverExpr)] + args,
-            loweredArgIDs: [loweredReceiverID] + loweredArgs,
+            loweredArgIDs: [receiver] + loweredArgs,
             chosen: nil,
             callBinding: nil,
             callableValueCallBinding: binding,

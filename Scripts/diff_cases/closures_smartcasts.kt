@@ -89,6 +89,11 @@ private fun caseUnitUpperboundLambdaReturnType() {
 private fun caseScopeLocalReceiverPropertyPrecedesSameNamedExtension() {
     println(ScopePropertyProbeA().test())
     println(ScopePropertyProbereceiverMismatchKeepsExtension())
+    val lexicalAction: Int.(Int) -> Int = { delta -> this * 100 + delta }
+    var n = 10
+    println(n.lexicalAction(if (n == 10) { n = 20; 15 } else 0))
+    println(n)
+    println(n.lexicalAction(1))
 }
 
 private class ScopePropertyProbeOuter(val seed: Int) { val apply: () -> Int = { 7 } }
