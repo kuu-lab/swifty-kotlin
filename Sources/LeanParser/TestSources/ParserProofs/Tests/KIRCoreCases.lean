@@ -313,3 +313,36 @@ example : needsCheckcast false false false false false = false := by decide
 end ParserProofs.Tests.ErasedVirtualReceiver
 
 end
+
+section
+namespace ParserProofs.Tests.KIRReadInputWire
+
+open ParserProofs.Runtime.KIRReadInput
+
+private def missing : UInt64 := 0xffffffffffffffff
+private def emptyFrame : Array UInt64 := #[1, 0, 1, 2, 3, 0, missing, 0, 0, 0]
+private def frame : Array UInt64 :=
+  #[1, 0, 1, 2, 3, 15, 4, 10, 4, 20, 1, 5, 6, 1, 0, missing, 0, missing, 1, 19, missing, 1, 0, 0, missing]
+
+#guard (decode emptyFrame).map encodeInput == some emptyFrame
+#guard (decode frame).map encodeInput == some frame
+#guard
+  let crossFile := (frame.setIfInBounds 8 5).setIfInBounds 9 1
+  (decode crossFile).map encodeInput == some crossFile
+#guard (run ⟨emptyFrame⟩).valid == 1 && (run ⟨emptyFrame⟩).output == emptyFrame.push 0
+#guard
+  let result := run ⟨frame⟩
+  result.valid == 1 && result.output == frame ++ #[1, missing, missing, 0]
+#guard (List.range frame.size).all fun n => (decode (frame.extract 0 n)).isNone
+#guard
+  ([#[], frame.push 0, frame.setIfInBounds 0 2, frame.setIfInBounds 1 0x80000000,
+    frame.setIfInBounds 2 0x100000000, frame.setIfInBounds 5 16, frame.setIfInBounds 7 0x8000000000000000,
+    frame.setIfInBounds 9 9, frame.setIfInBounds 10 missing, frame.setIfInBounds 11 0x100000000,
+    frame.setIfInBounds 13 missing, frame.setIfInBounds 14 0x80000000,
+    frame.setIfInBounds 15 0xfffffffffffffffe, frame.setIfInBounds 16 14, frame.setIfInBounds 18 missing,
+    frame.setIfInBounds 19 20, frame.setIfInBounds 20 0, frame.setIfInBounds 21 missing,
+    frame.setIfInBounds 22 missing, frame.setIfInBounds 23 1] : List (Array UInt64)).all
+    fun words => (decode words).isNone && (run ⟨words⟩).valid == 0
+
+end ParserProofs.Tests.KIRReadInputWire
+end
