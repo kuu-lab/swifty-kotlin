@@ -7474,6 +7474,8 @@ fun main() {
     caseFixtureCollectionsIteratorReassignment()
     println("[fixture_collections_ksp701_iterable_registry]")
     caseFixtureCollectionsKsp701IterableRegistry()
+    println("[iterable_drop_small_collection_dispatch]")
+    caseIterableDropSmallCollectionDispatch()
     println("[fixture_collections_list_index_of_first]")
     caseFixtureCollectionsListIndexOfFirst()
     println("[fixture_collections_list_is_not_empty]")
@@ -8488,6 +8490,95 @@ private fun caseFixtureCollectionsKsp701IterableRegistry() {
 
     val rangeValues: Iterable<Int> = 1..3
     println(rangeValues.reduceIndexed { index, acc, value -> acc * 10 + value + index })
+}
+
+private fun caseIterableDropSmallCollectionDispatch() {
+    for (listReceiver in listOf(false, true)) {
+        for (mode in listOf("negative", "size-throws", "empty-result", "negative-size", "single-result", "wrap-single", "last-empty", "last-size-throws", "last-isEmpty-throws")) {
+            for (emptyBacking in listOf(false, true)) {
+                val trace = mutableListOf<String>()
+                val backing = if (emptyBacking) emptyList<String?>() else listOf("a", null)
+                val n = when (mode) {
+                    "negative" -> -1
+                    "wrap-single" -> Int.MAX_VALUE
+                    else -> 2
+                }
+                var reads = 0
+                fun sizeProbe(): Int {
+                    trace.add("size")
+                    reads++
+                    if (mode == "negative" || mode == "size-throws" || (mode == "last-size-throws" && reads == 2)) {
+                        error("size failed")
+                    }
+                    if (reads != 1) return backing.size
+                    return when (mode) {
+                        "empty-result" -> 2
+                        "negative-size" -> -1
+                        "wrap-single" -> Int.MIN_VALUE
+                        else -> 3
+                    }
+                }
+                fun observedIterator(): Iterator<String?> {
+                    trace.add("iterator")
+                    val cursor = backing.iterator()
+                    return object : Iterator<String?> {
+                        override fun hasNext(): Boolean {
+                            trace.add("hasNext")
+                            return cursor.hasNext()
+                        }
+                        override fun next(): String? {
+                            trace.add("next")
+                            return cursor.next()
+                        }
+                    }
+                }
+                val source: Iterable<String?> = if (listReceiver) {
+                    object : List<String?> by backing {
+                        override val size: Int get() = sizeProbe()
+                        override fun isEmpty(): Boolean {
+                            trace.add("isEmpty")
+                            if (mode == "last-isEmpty-throws") error("isEmpty failed")
+                            return mode == "last-empty" || emptyBacking
+                        }
+                        override fun get(index: Int): String? {
+                            trace.add("get:$index")
+                            return backing[index]
+                        }
+                        override fun iterator(): Iterator<String?> = observedIterator()
+                    }
+                } else {
+                    object : Collection<String?> by backing {
+                        override val size: Int get() = sizeProbe()
+                        override fun iterator(): Iterator<String?> = observedIterator()
+                    }
+                }
+                try {
+                    val result = source.drop(n)
+                    println(result)
+                    if (result.isEmpty()) println(result === emptyList<String?>())
+                    if (result.size == 1) {
+                        try {
+                            (result as MutableList<String?>).removeAt(0)
+                            println("removed")
+                        } catch (_: UnsupportedOperationException) {
+                            println("read-only")
+                        } catch (_: ClassCastException) {
+                            println("not mutable")
+                        }
+                    }
+                } catch (failure: IllegalArgumentException) {
+                    println(failure.message)
+                } catch (failure: IllegalStateException) {
+                    println(failure.message)
+                } catch (_: IndexOutOfBoundsException) {
+                    println("index bounds")
+                } catch (_: NoSuchElementException) {
+                    println("iterator exhausted")
+                }
+                println(trace)
+            }
+        }
+    }
 }
 
 private fun caseFixtureCollectionsListIndexOfFirst() {

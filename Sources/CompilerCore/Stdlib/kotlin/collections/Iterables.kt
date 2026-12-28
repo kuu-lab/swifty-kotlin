@@ -56,6 +56,11 @@ public fun <T> Iterable<T>.toList(): List<T> {
 public fun <T> Iterable<T>.drop(n: Int): List<T> {
     require(n >= 0) { "Requested element count $n is less than zero." }
     if (n == 0) return toList()
+    if (this is Collection<*>) {
+        val resultSize = size - n
+        if (resultSize <= 0) return emptyList()
+        if (resultSize == 1) return listOf(last())
+    }
 
     val result = mutableListOf<T>()
     var count = 0
