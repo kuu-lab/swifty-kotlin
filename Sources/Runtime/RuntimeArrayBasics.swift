@@ -87,9 +87,13 @@ func runtimeArrayKClassQualifiedName(typeToken: Int) -> String? {
     return runtimeNominalTypeToken(arrayTypeID) == typeToken ? "kotlin.Array" : nil
 }
 
-func runtimeNominalTypeToken(_ typeID: Int64) -> Int {
+func runtimeNominalTypeTokenBits(_ typeID: Int64) -> Int64 {
     let payload = (typeID & RuntimeTypeTokenEncoding.payloadMask) << RuntimeTypeTokenEncoding.payloadShift
-    return Int(truncatingIfNeeded: payload | RuntimeTypeTokenEncoding.nominalBase)
+    return payload | RuntimeTypeTokenEncoding.nominalBase
+}
+
+func runtimeNominalTypeToken(_ typeID: Int64) -> Int {
+    Int(truncatingIfNeeded: runtimeNominalTypeTokenBits(typeID))
 }
 
 func runtimeArrayIdentityToString(_ raw: Int) -> String {

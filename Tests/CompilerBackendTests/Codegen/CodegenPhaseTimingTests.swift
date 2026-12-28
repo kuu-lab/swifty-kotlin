@@ -289,7 +289,9 @@ struct CodegenPhaseTimingTests {
         #expect(names.contains("entry/target machine"))
         #expect(names.contains("entry/object write"))
         #expect(names.contains("entry emission"))
-        #expect(try Data(contentsOf: URL(fileURLWithPath: timedPath)) == Data(contentsOf: URL(fileURLWithPath: untimedPath)))
+        let timedObject = try Data(contentsOf: URL(fileURLWithPath: timedPath))
+        #expect(!timedObject.isEmpty)
+        #expect(timedObject == (try Data(contentsOf: URL(fileURLWithPath: untimedPath))))
     }
 }
 #endif

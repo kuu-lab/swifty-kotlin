@@ -20,7 +20,22 @@ esac
 STUB
 cat > "$bin/uname" <<'STUB'
 #!/bin/bash
-case "${1:-}" in -sm) echo 'Linux x86_64';; *) echo Linux;; esac
+case "${1:-}" in
+  -sm) echo "${TEST_PLATFORM:-Linux} x86_64";;
+  *) echo "${TEST_PLATFORM:-Linux}";;
+esac
+STUB
+# Keep SDK selection explicit: only the version probe is under test.
+mkdir -p "$tmp/sdk/usr/include"
+touch "$tmp/sdk/usr/include/pthread.h"
+cat > "$bin/xcrun" <<'STUB'
+#!/bin/bash
+if [[ "$*" != '--sdk macosx --show-sdk-version' ]]; then exit 99; fi
+case "${TEST_FAIL:-}" in
+  sdk-partial) printf '15.0\n'; exit 9;;
+  sdk-empty) exit 9;;
+esac
+printf '15.0\n'
 STUB
 cat > "$bin/fixture-cc" <<'STUB'
 #!/bin/bash
@@ -46,7 +61,8 @@ STUB
 chmod +x "$prefix/bin/lean" "$bin/"*
 key() {
   PATH="$bin:$PATH" LEAN="$prefix/bin/lean" CC="$bin/fixture-cc" TEST_PREFIX="$prefix" \
-    TEST_FAIL="${TEST_FAIL:-}" bash "$repo/Scripts/build_lean.sh" --print-compile-config-key "$1"
+    TEST_FAIL="${TEST_FAIL:-}" TEST_PLATFORM="${TEST_PLATFORM:-Linux}" SDKROOT="$tmp/sdk" \
+    bash "$repo/Scripts/build_lean.sh" --print-compile-config-key "$1"
 }
 
 ir="$(key ir)"
@@ -87,4 +103,21 @@ for scope in ir bridge; do
 done
 # The bridge-specific header scan is intentionally excluded from IR keys.
 [[ "$(TEST_FAIL=bridge key ir)" == "$(key ir)" ]]
+# Darwin command fixtures exercise SDK version probe status on both cache
+# scopes, without requiring a real macOS SDK in the script regression.
+for scope in ir bridge; do
+  good="$(TEST_PLATFORM=Darwin key "$scope")"
+  [[ "$good" =~ ^[0-9a-f]{64}$ ]]
+  for failure in sdk-partial sdk-empty; do
+    status=0
+    TEST_PLATFORM=Darwin TEST_FAIL="$failure" key "$scope" > "$tmp/key" 2> "$tmp/error" || status=$?
+    if [[ "$status" == 0 || -s "$tmp/key" ]] || ! grep -Fq 'macOS SDK version probe failed' "$tmp/error"; then
+      echo "FAIL: failed SDK version probe emitted a $scope compile key" >&2
+      cat "$tmp/error" >&2
+      exit 1
+    fi
+  done
+  [[ "$(TEST_PLATFORM=Darwin key "$scope")" == "$good" ]]
+  [[ "$(TEST_FAIL=sdk-partial key "$scope")" == "$(key "$scope")" ]]
+done
 echo 'PASS: complete compile keys and fail-closed header discovery'

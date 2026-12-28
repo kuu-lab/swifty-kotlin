@@ -183,56 +183,42 @@ public final class DiagnosticEngine: @unchecked Sendable {
         )
     }
 
-    public func error(
-        _ code: String, _ message: String, range: SourceRange?, codeActions: [DiagnosticCodeAction] = []
+    private func emit(
+        _ severity: DiagnosticSeverity, _ code: String, _ message: String,
+        range: SourceRange?, codeActions: [DiagnosticCodeAction]
     ) {
         emit(Diagnostic(
-            severity: .error,
+            severity: severity,
             code: code,
             message: message,
             primaryRange: range,
             secondaryRanges: [],
             codeActions: codeActions
         ))
+    }
+
+    public func error(
+        _ code: String, _ message: String, range: SourceRange?, codeActions: [DiagnosticCodeAction] = []
+    ) {
+        emit(.error, code, message, range: range, codeActions: codeActions)
     }
 
     public func warning(
         _ code: String, _ message: String, range: SourceRange?, codeActions: [DiagnosticCodeAction] = []
     ) {
-        emit(Diagnostic(
-            severity: .warning,
-            code: code,
-            message: message,
-            primaryRange: range,
-            secondaryRanges: [],
-            codeActions: codeActions
-        ))
+        emit(.warning, code, message, range: range, codeActions: codeActions)
     }
 
     public func note(
         _ code: String, _ message: String, range: SourceRange?, codeActions: [DiagnosticCodeAction] = []
     ) {
-        emit(Diagnostic(
-            severity: .note,
-            code: code,
-            message: message,
-            primaryRange: range,
-            secondaryRanges: [],
-            codeActions: codeActions
-        ))
+        emit(.note, code, message, range: range, codeActions: codeActions)
     }
 
     public func info(
         _ code: String, _ message: String, range: SourceRange?, codeActions: [DiagnosticCodeAction] = []
     ) {
-        emit(Diagnostic(
-            severity: .info,
-            code: code,
-            message: message,
-            primaryRange: range,
-            secondaryRanges: [],
-            codeActions: codeActions
-        ))
+        emit(.info, code, message, range: range, codeActions: codeActions)
     }
 
     public var hasError: Bool { hasDiagnostic { $0.severity == .error } }
@@ -251,17 +237,23 @@ public final class DiagnosticEngine: @unchecked Sendable {
         return _diagnostics.count
     }
 
+    /// Caller must hold lock. Overflow notices occupy no diagnostic slot;
+    /// their removal only clears the notice so a later overflow can recreate it.
+    private func releaseBudget(for diagnostic: Diagnostic) {
+        let bucket = fileBucket(for: diagnostic)
+        if _truncationNoticeByFile[bucket] == diagnostic {
+            _truncationNoticeByFile.removeValue(forKey: bucket)
+        } else {
+            _diagnosticCountByFile[bucket, default: 0] -= 1
+        }
+    }
+
     public func truncate(to count: Int) {
         lock.lock()
         defer { lock.unlock() }
         guard count >= 0, count < _diagnostics.count else { return }
         for diagnostic in _diagnostics[count...] {
-            let bucket = fileBucket(for: diagnostic)
-            if _truncationNoticeByFile[bucket] == diagnostic {
-                _truncationNoticeByFile.removeValue(forKey: bucket)
-            } else {
-                _diagnosticCountByFile[bucket, default: 0] -= 1
-            }
+            releaseBudget(for: diagnostic)
         }
         _emittedDiagnostics.subtract(_diagnostics[count...])
         _diagnostics.removeSubrange(count...)
@@ -289,12 +281,7 @@ public final class DiagnosticEngine: @unchecked Sendable {
             else {
                 return false
             }
-            let bucket = fileBucket(for: diagnostic)
-            if _truncationNoticeByFile[bucket] == diagnostic {
-                _truncationNoticeByFile.removeValue(forKey: bucket)
-            } else {
-                _diagnosticCountByFile[bucket, default: 0] -= 1
-            }
+            releaseBudget(for: diagnostic)
             _emittedDiagnostics.remove(diagnostic)
             removed.append(diagnostic)
             return true
@@ -555,17 +542,15 @@ public final class DiagnosticEngine: @unchecked Sendable {
                 return header + " }"
             }
             let editsJSON = action.edits.map { edit in
-                let editStart = sourceManager.lspPosition(of: edit.range.start)
-                let editEnd = sourceManager.lspPosition(of: edit.range.end)
-                return "{ \"range\": { \"start\": { \"line\": \(editStart.line), \"character\": \(editStart.character) }, \"end\": { \"line\": \(editEnd.line), \"character\": \(editEnd.character) } }, \"newText\": \(escapeJSON(edit.newText)) }"
+                let range = rangeJSON(edit.range, sourceManager: sourceManager)
+                return "{ \"range\": \(range), \"newText\": \(escapeJSON(edit.newText)) }"
             }.joined(separator: ", ")
             return header + ", \"edits\": [\(editsJSON)] }"
         }.joined(separator: ", ")
 
         let relatedJSON = diagnostic.secondaryRanges.map { relatedRange in
-            let relatedStart = sourceManager.lspPosition(of: relatedRange.start)
-            let relatedEnd = sourceManager.lspPosition(of: relatedRange.end)
-            return "{ \"location\": { \"uri\": \(escapeJSON(sourceManager.path(of: relatedRange.start.file))), \"range\": { \"start\": { \"line\": \(relatedStart.line), \"character\": \(relatedStart.character) }, \"end\": { \"line\": \(relatedEnd.line), \"character\": \(relatedEnd.character) } } }, \"message\": \(escapeJSON(secondaryRangeLabel(for: diagnostic.code))) }"
+            let range = rangeJSON(relatedRange, sourceManager: sourceManager)
+            return "{ \"location\": { \"uri\": \(escapeJSON(sourceManager.path(of: relatedRange.start.file))), \"range\": \(range) }, \"message\": \(escapeJSON(secondaryRangeLabel(for: diagnostic.code))) }"
         }.joined(separator: ", ")
         let relatedField = diagnostic.secondaryRanges.isEmpty
             ? ""
@@ -586,6 +571,12 @@ public final class DiagnosticEngine: @unchecked Sendable {
               "codeActions": [\(actionsJSON)]\(relatedField)
             }
         """
+    }
+
+    private func rangeJSON(_ range: SourceRange, sourceManager: SourceManager) -> String {
+        let start = sourceManager.lspPosition(of: range.start)
+        let end = sourceManager.lspPosition(of: range.end)
+        return "{ \"start\": { \"line\": \(start.line), \"character\": \(start.character) }, \"end\": { \"line\": \(end.line), \"character\": \(end.character) } }"
     }
 
     private func escapeJSON(_ value: String) -> String {

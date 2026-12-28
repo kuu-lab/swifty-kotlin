@@ -70,6 +70,25 @@ private let runtimeKTypeParameterUpperBoundsGetter: @convention(c) (Int, UnsafeM
     }
 }
 
+// Kotlin KVariance uses INVARIANT, IN, OUT; the internal typeOf bridge uses
+// RuntimeKVariance's distinct IN, OUT, INVARIANT raw-value order.
+private func runtimeKotlinVariance(_ ordinal: Int) -> (variance: RuntimeKVariance, name: String, ordinal: Int) {
+    switch ordinal {
+    case 1: (.in, "IN", 1)
+    case 2: (.out, "OUT", 2)
+    default: (.invariant, "INVARIANT", 0)
+    }
+}
+
+private func runtimeBoxKotlinVariance(_ ordinal: Int) -> Int {
+    let decoded = runtimeKotlinVariance(ordinal)
+    return kk_enum_box_ordinal(
+        decoded.ordinal,
+        runtimeMakeStringRaw(decoded.name),
+        Int(runtimeStableNominalTypeID(fqName: "kotlin.reflect.KVariance"))
+    )
+}
+
 private let runtimeKTypeParameterVarianceGetter: @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int = {
     raw,
     outThrown in
@@ -77,13 +96,7 @@ private let runtimeKTypeParameterVarianceGetter: @convention(c) (Int, UnsafeMuta
         guard let box = runtimeReflectionObject(from: raw, as: RuntimeKTypeParameterBox.self) else {
             return runtimeNullSentinelInt
         }
-        let names = ["INVARIANT", "IN", "OUT"]
-        let ordinal = (0..<names.count).contains(box.varianceOrdinal) ? box.varianceOrdinal : 0
-        return kk_enum_box_ordinal(
-            ordinal,
-            runtimeMakeStringRaw(names[ordinal]),
-            Int(runtimeStableNominalTypeID(fqName: "kotlin.reflect.KVariance"))
-        )
+        return runtimeBoxKotlinVariance(box.varianceOrdinal)
     }
 }
 
@@ -194,15 +207,11 @@ private func runtimeKTypeCreate(
     _ isNullable: Int,
     typeNameRaw: Int = 0
 ) -> Int {
-    var argumentRaws: [Int] = []
-    if argsRaw != 0 && argsRaw != runtimeNullSentinelInt,
-       let ptr = UnsafeMutableRawPointer(bitPattern: argsRaw) {
-        let isObj = runtimeStorage.withGCLock { state in
-            state.objectPointers.contains(UInt(bitPattern: ptr))
-        }
-        if isObj, let listBox = tryCast(ptr, to: RuntimeListBox.self) {
-            argumentRaws = listBox.elements
-        }
+    let argumentRaws: [Int]
+    if argsRaw != 0 && argsRaw != runtimeNullSentinelInt {
+        argumentRaws = resolveRuntimeHandle(argsRaw, as: RuntimeListBox.self)?.elements ?? []
+    } else {
+        argumentRaws = []
     }
     return runtimeKTypeCreate(
         classifierRaw,
@@ -382,26 +391,13 @@ public func __kk_ktypeprojection_create_checked(
         // Nullable enum arguments cross the runtime ABI as boxed Int handles.
         // Preserve the null sentinel before unboxing; kk_unbox_int maps null to 0.
         let kotlinVarianceOrdinal = varianceIsNull ? -1 : kk_unbox_int(varianceOrdinal)
-        // KVariance declares INVARIANT, IN, OUT, while RuntimeKVariance keeps the
-        // existing typeOf bridge's internal order IN, OUT, INVARIANT.
-        let decodedVarianceOrdinal: Int = switch kotlinVarianceOrdinal {
-        case 0: 2
-        case 1: 0
-        case 2: 1
-        default: kotlinVarianceOrdinal
-        }
+        let decoded = runtimeKotlinVariance(kotlinVarianceOrdinal)
         guard varianceIsNull == typeIsNull else {
             let message: String
             if varianceIsNull {
                 message = "Star projection must have no type specified."
             } else {
-                let varianceName: String = switch RuntimeKVariance(rawValue: decodedVarianceOrdinal) {
-                case .in: "IN"
-                case .out: "OUT"
-                case .invariant: "INVARIANT"
-                case nil: "INVARIANT"
-                }
-                message = "The projection variance \(varianceName) requires type to be specified."
+                message = "The projection variance \(decoded.name) requires type to be specified."
             }
             outThrown?.pointee = runtimeAllocateIllegalArgumentException(message: message)
             return 0
@@ -412,7 +408,7 @@ public func __kk_ktypeprojection_create_checked(
         }
         return runtimeKTypeProjectionCreate(
             typeRaw: typeRaw,
-            variance: RuntimeKVariance(rawValue: decodedVarianceOrdinal) ?? .invariant
+            variance: decoded.variance
         )
     }
 }
@@ -422,7 +418,6 @@ public func __kk_ktypeprojection_get_variance(_ projectionRaw: Int) -> Int {
     guard let box = runtimeKTypeProjectionBox(from: projectionRaw), let variance = box.variance else {
         return runtimeNullSentinelInt
     }
-    let names = ["INVARIANT", "IN", "OUT"]
     let ordinal: Int = switch variance {
     case .invariant:
         0
@@ -431,11 +426,7 @@ public func __kk_ktypeprojection_get_variance(_ projectionRaw: Int) -> Int {
     case .out:
         2
     }
-    return kk_enum_box_ordinal(
-        ordinal,
-        runtimeMakeStringRaw(names[ordinal]),
-        Int(runtimeStableNominalTypeID(fqName: "kotlin.reflect.KVariance"))
-    )
+    return runtimeBoxKotlinVariance(ordinal)
 }
 
 @_cdecl("__kk_ktypeprojection_get_type")

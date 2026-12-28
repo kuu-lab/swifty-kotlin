@@ -47,6 +47,15 @@ extension StdlibArtifactRegressionTests {
 
             val chars = CharBuffer.allocate(3).put('A').put('B').flip()
             println(chars.toString())
+            val sharedChars = charArrayOf('a', 'b', 'c', 'd')
+            val positioned = CharBuffer.wrap(sharedChars).position(1).limit(3)
+            val subsequence = positioned.subSequence(0, 1) as CharBuffer
+            println(subsequence.toString())
+            sharedChars[1] = 'z'
+            println(subsequence.toString())
+            println(subsequence.position())
+            println(subsequence.limit())
+            println(subsequence.capacity())
             val ints = IntBuffer.allocate(2).put(8).put(9).flip()
             println(ints.get())
             println(ints.get())
@@ -101,6 +110,11 @@ extension StdlibArtifactRegressionTests {
         true
         true
         AB
+        b
+        z
+        1
+        2
+        4
         8
         9
         10

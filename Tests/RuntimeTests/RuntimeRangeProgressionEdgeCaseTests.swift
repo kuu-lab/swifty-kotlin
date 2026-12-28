@@ -79,6 +79,39 @@ struct RuntimeRangeProgressionEdgeCaseTests {
         _ = kk_range_last(range)
     }
 
+    @Test func containsAcrossSignedAndUnsignedBitBoundaries() {
+        // Direct boxes exercise the helper's full-width storage contract,
+        // including zero/Int.min steps rejected by public constructors.
+        let cases: [(RuntimeRangeKind, Int, Int, Int, Int, Int)] = [
+            (.longProgression, Int.min, Int.max, 2, Int.min, 1),
+            (.longProgression, Int.min, Int.max, 2, Int.max, 0),
+            (.longProgression, Int.min, Int.max, 2, 0, 1),
+            (.longProgression, Int.max, Int.min, -2, Int.min, 0),
+            (.longProgression, Int.max, Int.min, -2, -1, 1),
+            (.longProgression, 0, Int.min, Int.min, Int.min, 1),
+            (.longProgression, 0, Int.min, Int.min, -1, 0),
+            (.ulongProgression, Int.max, Int.min + 3, 2, Int.min + 1, 1),
+            (.ulongProgression, Int.max, Int.min + 3, 2, Int.min, 0),
+            (.ulongProgression, -1, 0, Int.min, Int.max, 1),
+            (.ulongProgression, -1, 0, Int.min, 0, 0),
+            (.ulongRange, -1, 0, 1, -1, 0),
+            (.longRange, 1, 1, 0, 1, 0),
+            (.ulongRange, 1, 1, 0, 1, 0),
+        ]
+        for (kind, first, last, step, element, expected) in cases {
+            let range = RuntimeRangeBox(first: first, last: last, step: step, kind: kind)
+            let boxed = registerRuntimeObject(RuntimeIntBox(element))
+            #expect(runtimeRangeContains(range, boxed) == expected)
+        }
+
+        let signed = __kk_op_step(kk_op_rangeTo(1, 7), 2, nil)
+        #expect(kk_range_contains(signed, kk_box_int(1)) == 1)
+        #expect(kk_range_contains(signed, kk_box_int(6)) == 0)
+        let unsigned = __kk_ulong_step(__kk_ulong_downTo(10, 1), 3)
+        #expect(kk_range_contains(unsigned, kk_box_ulong(7)) == 1)
+        #expect(kk_range_contains(unsigned, kk_box_ulong(8)) == 0)
+    }
+
     // MARK: - Step > 1 (IntProgression)
 
     @Test func intProgressionStepTwo() {
@@ -220,6 +253,51 @@ struct RuntimeRangeProgressionEdgeCaseTests {
         let empty = kk_op_rangeTo(10, 1)
         let rev = kk_range_reversed(empty)
         #expect(kk_range_count(rev) == 0)
+    }
+
+    @Test func allProgressionConstructorsKeepValidationAndAlignment() throws {
+        typealias Constructor = (Int, Int, Int, Int, UnsafeMutablePointer<Int>?) -> Int
+        let cases: [(Constructor, RuntimeRangeKind, Int, String)] = [
+            (__kk_int_progression_fromClosedRange, .intProgression, Int(Int32.min), "Int"),
+            (__kk_long_progression_fromClosedRange, .longProgression, Int.min, "Long"),
+            (__kk_uint_progression_fromClosedRange, .uintProgression, Int(Int32.min), "Int"),
+            (__kk_ulong_progression_fromClosedRange, .ulongProgression, Int.min, "Long"),
+            (__kk_char_progression_fromClosedRange, .charProgression, Int(Int32.min), "Int"),
+        ]
+        for (construct, kind, minimum, typeName) in cases {
+            let start = kind == .charProgression ? kk_box_char(65) : 65
+            let end = kind == .charProgression ? kk_box_char(72) : 72
+            var thrown = 123
+            let forward = try #require(runtimeRangeBox(from: construct(0, start, end, 3, &thrown)))
+            #expect(thrown == 0)
+            #expect(forward.kind == kind)
+            #expect(forward.first == 65)
+            #expect(forward.last == 71)
+            #expect(forward.step == 3)
+            let reverse = try #require(runtimeRangeBox(from: construct(0, end, start, -3, nil)))
+            #expect(reverse.kind == kind)
+            #expect(reverse.first == 72)
+            #expect(reverse.last == 66)
+            #expect(reverse.step == -3)
+
+            for (badStep, message) in [
+                (0, "Step must be non-zero."),
+                (minimum, "Step must be greater than \(typeName).MIN_VALUE to avoid overflow on negation."),
+            ] {
+                thrown = 123
+                #expect(construct(0, start, end, badStep, &thrown) == 0)
+                #expect(thrown != 0 && thrown != 123)
+                #expect(runtimeTestStringValue(__kk_throwable_message(thrown)) == message)
+                #expect(construct(0, start, end, badStep, nil) == 0)
+            }
+        }
+
+        let signed = try #require(runtimeRangeBox(from: __kk_long_progression_fromClosedRange(0, Int.min, Int.max, 2, nil)))
+        #expect(signed.first == Int.min)
+        #expect(signed.last == Int.max - 1)
+        let unsigned = try #require(runtimeRangeBox(from: __kk_ulong_progression_fromClosedRange(0, Int.max, Int.min + 3, 2, nil)))
+        #expect(unsigned.first == Int.max)
+        #expect(unsigned.last == Int.min + 3)
     }
 
     // MARK: - IntProgression fromClosedRange
@@ -407,6 +485,43 @@ struct RuntimeRangeProgressionEdgeCaseTests {
     }
 
     // MARK: - CharRange edge cases
+
+    @Test func charRangeListOperationsPreserveVisitOrderAndBoxedValues() {
+        let cases: [(first: Int, last: Int, step: Int, expected: [Int])] = [
+            (97, 103, 2, [97, 99, 101, 103]),
+            (103, 97, -2, [103, 101, 99, 97]),
+            (97, 106, 4, [97, 101, 105]),
+            (106, 97, -4, [106, 102, 98]),
+            (97, 103, 0, []),
+            (103, 97, 1, []),
+            (97, 103, -1, []),
+            (99, 99, Int.max, [99]),
+            (0xD7FF, 0xD801, 1, [0xD7FF, 0xD800, 0xD801]),
+        ]
+        func values(_ list: Int) -> [Int] {
+            (0 ..< kk_list_size(list)).map { kk_unbox_char(kk_list_get(list, $0)) }
+        }
+        for test in cases {
+            // Registered boxes also cover the legacy unaligned and zero-step
+            // cases without asking a public constructor to normalize them.
+            let range = registerRuntimeObject(RuntimeRangeBox(
+                first: kk_box_char(test.first), last: kk_box_char(test.last),
+                step: test.step, kind: .charProgression
+            ))
+            #expect(values(kk_char_range_toList(range)) == test.expected)
+            #expect(values(kk_char_range_sorted(range)) == test.expected.sorted())
+            for count in [0, 1, 2, 10] {
+                var thrown = 0
+                let dropped = kk_char_range_drop(range, count, &thrown)
+                #expect(thrown == 0)
+                #expect(values(dropped) == Array(test.expected.dropFirst(count)))
+            }
+            var thrown = 0
+            #expect(values(kk_char_range_drop(range, -1, &thrown)).isEmpty)
+            #expect(thrown != 0)
+        }
+        #expect(values(kk_char_range_toList(0)).isEmpty)
+    }
 
     @Test func charRange_toListAscending() {
         // ('a'..'e') -> ['a','b','c','d','e']

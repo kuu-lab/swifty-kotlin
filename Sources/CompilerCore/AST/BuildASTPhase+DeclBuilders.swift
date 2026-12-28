@@ -47,6 +47,14 @@ extension BuildASTPhase {
         return nil
     }
 
+    private func declarationTypeParametersWithWhereClauses(
+        from nodeID: NodeID, in arena: SyntaxArena, interner: StringInterner, astArena: ASTArena
+    ) -> [TypeParamDecl] {
+        let typeParams = declarationTypeParameters(from: nodeID, in: arena, interner: interner, astArena: astArena)
+        let whereClauses = declarationWhereClauses(from: nodeID, in: arena, interner: interner, astArena: astArena)
+        return applyWhereClauses(typeParams, whereClauses: whereClauses)
+    }
+
     func makeClassDecl(from nodeID: NodeID, in arena: SyntaxArena, interner: StringInterner, astArena: ASTArena) -> ClassDecl {
         let node = arena.node(nodeID)
         let primaryConstructorParams = declarationValueParameters(
@@ -62,9 +70,7 @@ extension BuildASTPhase {
             astArena: astArena,
             interner: interner
         )
-        let rawTypeParams = declarationTypeParameters(from: nodeID, in: arena, interner: interner, astArena: astArena)
-        let whereClauses = declarationWhereClauses(from: nodeID, in: arena, interner: interner, astArena: astArena)
-        let typeParams = applyWhereClauses(rawTypeParams, whereClauses: whereClauses)
+        let typeParams = declarationTypeParametersWithWhereClauses(from: nodeID, in: arena, interner: interner, astArena: astArena)
         let modifiers = declarationModifiers(from: nodeID, in: arena)
         let annotations = declarationAnnotations(from: nodeID, in: arena, interner: interner)
         let constructorHeader = primaryConstructorHeader(from: nodeID, in: arena, interner: interner)
@@ -135,9 +141,7 @@ extension BuildASTPhase {
 
     func makeInterfaceDecl(from nodeID: NodeID, in arena: SyntaxArena, interner: StringInterner, astArena: ASTArena) -> InterfaceDecl {
         let node = arena.node(nodeID)
-        let rawTypeParams = declarationTypeParameters(from: nodeID, in: arena, interner: interner, astArena: astArena)
-        let whereClauses = declarationWhereClauses(from: nodeID, in: arena, interner: interner, astArena: astArena)
-        let typeParams = applyWhereClauses(rawTypeParams, whereClauses: whereClauses)
+        let typeParams = declarationTypeParametersWithWhereClauses(from: nodeID, in: arena, interner: interner, astArena: astArena)
         let members = declarationMemberDecls(from: nodeID, in: arena, interner: interner, astArena: astArena)
         let modifiers = declarationModifiers(from: nodeID, in: arena)
         let annotations = declarationAnnotations(from: nodeID, in: arena, interner: interner)
@@ -326,17 +330,14 @@ extension BuildASTPhase {
         prefixedContextReceivers: [ContextReceiverDecl] = []
     ) -> PropertyDecl {
         let node = arena.node(nodeID)
-        let typeParams = applyWhereClauses(
-            declarationTypeParameters(from: nodeID, in: arena, interner: interner, astArena: astArena),
-            whereClauses: declarationWhereClauses(from: nodeID, in: arena, interner: interner, astArena: astArena)
-        )
+        let typeParams = declarationTypeParametersWithWhereClauses(from: nodeID, in: arena, interner: interner, astArena: astArena)
         let accessors = declarationPropertyAccessors(from: nodeID, in: arena, interner: interner, astArena: astArena)
         let delegateExpr = declarationDelegateExpression(from: nodeID, in: arena, interner: interner, astArena: astArena)
 
         var delegateBody: FunctionBody?
         var delegateBodyParams: [InternedString] = []
         if let delegateExpr {
-            if let parsed = delegateLambda(from: delegateExpr, astArena: astArena) {
+            if let parsed = Self.delegateLambda(from: delegateExpr, astArena: astArena) {
                 // Reuse the lambda body already parsed as a call argument for KIR
                 // lowering; reparsing the same block would create a second AST
                 // copy whose bindings are not visible to the lowering path.
@@ -422,7 +423,7 @@ extension BuildASTPhase {
         )
     }
 
-    private func delegateLambda(
+    static func delegateLambda(
         from delegateExpr: ExprID,
         astArena: ASTArena
     ) -> (params: [InternedString], body: FunctionBody)? {
@@ -436,12 +437,21 @@ extension BuildASTPhase {
             return nil
         }
 
-        guard let argument = args.last,
-              case let .lambdaLiteral(params, bodyExprID, _, _) = astArena.expr(argument.expr)
+        guard let argument = args.last else { return nil }
+        return lambdaFunctionBody(argument.expr, astArena: astArena)
+    }
+
+    private static func lambdaFunctionBody(
+        _ lambdaExprID: ExprID,
+        astArena: ASTArena,
+        requireNonEmptyParams: Bool = false
+    ) -> (params: [InternedString], body: FunctionBody)? {
+        guard case let .lambdaLiteral(params, bodyExprID, _, _) = astArena.expr(lambdaExprID),
+              !requireNonEmptyParams || !params.isEmpty,
+              let bodyExpr = astArena.expr(bodyExprID)
         else {
             return nil
         }
-        guard let bodyExpr = astArena.expr(bodyExprID) else { return nil }
         if case let .blockExpr(statements, trailingExpr, range) = bodyExpr {
             var expressions = statements
             if let trailingExpr {
@@ -472,32 +482,15 @@ extension BuildASTPhase {
             astArena: astArena,
             diagnostics: diagnostics
         )
-        guard let lambdaExprID = parser.parseLambdaLiteral(),
-              let lambdaExpr = astArena.expr(lambdaExprID),
-              case let .lambdaLiteral(params, bodyExprID, _, _) = lambdaExpr,
-              !params.isEmpty,
-              let bodyExpr = astArena.expr(bodyExprID)
-        else {
-            return nil
-        }
-        if case let .blockExpr(statements, trailingExpr, range) = bodyExpr {
-            var exprs = statements
-            if let trailingExpr {
-                exprs.append(trailingExpr)
-            }
-            return (params, .block(exprs, range))
-        }
-        guard let range = astArena.exprRange(bodyExprID) else {
-            return nil
-        }
-        return (params, .expr(bodyExprID, range))
+        guard let lambdaExprID = parser.parseLambdaLiteral() else { return nil }
+        return Self.lambdaFunctionBody(
+            lambdaExprID, astArena: astArena, requireNonEmptyParams: true
+        )
     }
 
     func makeTypeAliasDecl(from nodeID: NodeID, in arena: SyntaxArena, interner: StringInterner, astArena: ASTArena) -> TypeAliasDecl {
         let node = arena.node(nodeID)
-        let rawTypeParams = declarationTypeParameters(from: nodeID, in: arena, interner: interner, astArena: astArena)
-        let whereClauses = declarationWhereClauses(from: nodeID, in: arena, interner: interner, astArena: astArena)
-        let typeParams = applyWhereClauses(rawTypeParams, whereClauses: whereClauses)
+        let typeParams = declarationTypeParametersWithWhereClauses(from: nodeID, in: arena, interner: interner, astArena: astArena)
         return TypeAliasDecl(
             range: node.range,
             name: declarationName(from: nodeID, in: arena, interner: interner),
@@ -883,9 +876,17 @@ extension BuildASTPhase {
         // modifiers; scanning the full token list would misfire when the parameter
         // is simply named one of these keywords (e.g. `val override: Int`).
         let modifierPrefixTokens = withoutDefault[..<nameIndex]
-        let isPropertyParameter = modifierPrefixTokens.contains { token in
-            token.kind == .keyword(.val) || token.kind == .keyword(.var)
+        var isValProperty = false
+        var isVarProperty = false
+        for token in modifierPrefixTokens {
+            switch token.kind {
+            case .keyword(.val): isValProperty = true
+            case .keyword(.var): isVarProperty = true
+            default: continue
+            }
+            if isValProperty && isVarProperty { break }
         }
+        let isPropertyParameter = isValProperty || isVarProperty
         let modifierEntries = Self.tokensOutsideAnnotationArguments(modifierPrefixTokens).compactMap {
             ModifierOccurrence($0)
         }
@@ -905,8 +906,6 @@ extension BuildASTPhase {
         let isNoinline = candidateModifiers.contains(.noinline)
         let isOverrideProperty = candidateModifiers.contains(.override)
         let isOpenProperty = candidateModifiers.contains(.open)
-        let isValProperty = modifierPrefixTokens.contains(where: { $0.kind == .keyword(.val) })
-        let isVarProperty = modifierPrefixTokens.contains(where: { $0.kind == .keyword(.var) })
         let defaultValueExpr: ExprID?
         if let defaultTokens = split.defaultTokens,
             !defaultTokens.isEmpty
@@ -922,7 +921,7 @@ extension BuildASTPhase {
         parameters.append(ValueParamDecl(
             name: name,
             type: typeRef,
-            isProperty: isValProperty || isVarProperty,
+            isProperty: isPropertyParameter,
             isMutableProperty: isVarProperty,
             isOverrideProperty: isOverrideProperty,
             isOpenProperty: isOpenProperty,

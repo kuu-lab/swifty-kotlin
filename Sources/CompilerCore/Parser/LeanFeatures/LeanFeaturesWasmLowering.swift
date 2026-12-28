@@ -117,15 +117,20 @@ package enum LeanWasmPrimitiveOps {
     }
 }
 
+private func decodeNonemptyWasmText(_ words: [UInt64]) -> String? {
+    guard !words.isEmpty else { return nil }
+    return String(decoding: words.map(UInt8.init), as: UTF8.self)
+}
+
 // MARK: - WasmRangeBoxType
 
 package func wasmRangeBoxNominalNameWithLean(_ helper: String) -> String {
     guard let result = LeanParser.runScan(WasmRangeBoxTypeInput(helper: Array(helper.utf8))),
-          !result.bytes.isEmpty
+          let name = decodeNonemptyWasmText(result.bytes)
     else {
         preconditionFailure("Lean Wasm range box classification is unavailable")
     }
-    return String(decoding: result.bytes.map(UInt8.init), as: UTF8.self)
+    return name
 }
 
 // MARK: - WasmReceiverShim
@@ -144,8 +149,7 @@ package func selectWasmReceiverShimWithLean(
     guard let result = LeanParser.runScan(input, capacityBoost: 48) else {
         preconditionFailure("Lean Wasm receiver shim selection is unavailable")
     }
-    guard !result.words.isEmpty else { return nil }
-    return String(decoding: result.words.map(UInt8.init), as: UTF8.self)
+    return decodeNonemptyWasmText(result.words)
 }
 
 // MARK: - WasmStringShim
@@ -160,8 +164,7 @@ package func selectWasmStringShimWithLean(
     guard let result = LeanParser.runScan(input, capacityBoost: 64) else {
         preconditionFailure("Lean Wasm string shim selection is unavailable")
     }
-    guard !result.words.isEmpty else { return nil }
-    return String(decoding: result.words.map(UInt8.init), as: UTF8.self)
+    return decodeNonemptyWasmText(result.words)
 }
 
 // MARK: - WasmUnsignedRangeIntrinsic
@@ -205,6 +208,5 @@ package func selectWasmUnsignedRangeIntrinsicWithLean(
     )) else {
         preconditionFailure("Lean Wasm unsigned range intrinsic selection is unavailable")
     }
-    guard !result.words.isEmpty else { return nil }
-    return String(decoding: result.words.map(UInt8.init), as: UTF8.self)
+    return decodeNonemptyWasmText(result.words)
 }

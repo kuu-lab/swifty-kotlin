@@ -241,8 +241,7 @@ private func appendFunctionPointerRegistration<C: RangeReplaceableCollection>(
     arena: KIRArena,
     instructions: inout C
 ) where C.Element == KIRInstruction {
-    let functionExpr = arena.appendExpr(.symbolRef(function), type: intType)
-    instructions.append(.constValue(result: functionExpr, value: .symbolRef(function)))
+    let functionExpr = emitConstant(.symbolRef(function), type: intType, arena: arena, into: &instructions)
     let result = arena.appendTemporary(type: intType)
     let registrationCallee = callee()
     let arguments: [KIRExprID] = switch leading {
@@ -316,8 +315,7 @@ func appendObjectVtableMethodRegistrations<C: RangeReplaceableCollection>(
                     interner: interner
                 )
             }
-            let slotExpr = arena.appendExpr(.intLiteral(Int64(implementation.slot)), type: intType)
-            instructions.append(.constValue(result: slotExpr, value: .intLiteral(Int64(implementation.slot))))
+            let slotExpr = emitConstant(.intLiteral(Int64(implementation.slot)), type: intType, arena: arena, into: &instructions)
             appendFunctionPointerRegistration(
                 callee: registerCallee, leading: .two(objectValue, slotExpr), function: registeredSymbol,
                 intType: intType, arena: arena, instructions: &instructions
@@ -695,8 +693,7 @@ func appendValueClassAnyToStringRegistration<C: RangeReplaceableCollection>(
     }
 
     let intType = sema.types.intType
-    let classIDExpr = arena.appendExpr(.intLiteral(classID), type: intType)
-    instructions.append(.constValue(result: classIDExpr, value: .intLiteral(classID)))
+    let classIDExpr = emitConstant(.intLiteral(classID), type: intType, arena: arena, into: &instructions)
     appendFunctionPointerRegistration(
         callee: interner.intern("kk_value_class_register_any_to_string"), leading: .one(classIDExpr), function: bridge,
         intType: intType, arena: arena, instructions: &instructions
@@ -863,8 +860,7 @@ func appendObjectVtablePropertyAccessorRegistrations<C: RangeReplaceableCollecti
                 interner: interner
             )
         }
-        let slotExpr = arena.appendExpr(.intLiteral(Int64(implementation.slot)), type: intType)
-        instructions.append(.constValue(result: slotExpr, value: .intLiteral(Int64(implementation.slot))))
+        let slotExpr = emitConstant(.intLiteral(Int64(implementation.slot)), type: intType, arena: arena, into: &instructions)
         appendFunctionPointerRegistration(
             callee: registerCallee, leading: .two(objectValue, slotExpr), function: accessorFn,
             intType: intType, arena: arena, instructions: &instructions
@@ -961,6 +957,21 @@ public extension SymbolTable {
             return slot
         }
         return nil
+    }
+}
+
+private func kirBridgeValueParameterTypes(
+    of signature: FunctionSignature,
+    sema: SemaModule,
+    interner: StringInterner
+) -> [TypeID] {
+    signature.parameterTypes.enumerated().map { index, elementType in
+        guard signature.valueParameterIsVararg.indices.contains(index),
+              signature.valueParameterIsVararg[index]
+        else {
+            return elementType
+        }
+        return kirVarargParameterType(elementType: elementType, sema: sema, interner: interner)
     }
 }
 
@@ -1114,16 +1125,9 @@ func itableBridgeSymbolForMethod(
         dispatchReceiverType(owner: $0, signature: interfaceSig)
     }
     let interfaceReceiver = interfaceSig.receiverType
-    let interfaceValueParamTypes = interfaceSig.parameterTypes.enumerated().map { index, elementType in
-        guard interfaceSig.valueParameterIsVararg.indices.contains(index),
-              interfaceSig.valueParameterIsVararg[index]
-        else {
-            return elementType
-        }
-        return primitiveVarargArrayType(elementType: elementType, sema: sema, interner: interner)
-            ?? referenceVarargArrayType(elementType: elementType, sema: sema, interner: interner)
-            ?? elementType
-    }
+    let interfaceValueParamTypes = kirBridgeValueParameterTypes(
+        of: interfaceSig, sema: sema, interner: interner
+    )
     let interfaceParamTypes = [interfaceDispatchReceiver, interfaceReceiver].compactMap { $0 }
         + interfaceValueParamTypes
     let implementationDispatchOwner = sema.symbols.memberExtensionOwnerSymbol(for: implementation)
@@ -1131,16 +1135,9 @@ func itableBridgeSymbolForMethod(
         implementationFn?.params.first?.type
             ?? dispatchReceiverType(owner: owner, signature: implSig)
     }
-    let implementationValueParamTypes = implSig.parameterTypes.enumerated().map { index, elementType in
-        guard implSig.valueParameterIsVararg.indices.contains(index),
-              implSig.valueParameterIsVararg[index]
-        else {
-            return elementType
-        }
-        return primitiveVarargArrayType(elementType: elementType, sema: sema, interner: interner)
-            ?? referenceVarargArrayType(elementType: elementType, sema: sema, interner: interner)
-            ?? elementType
-    }
+    let implementationValueParamTypes = kirBridgeValueParameterTypes(
+        of: implSig, sema: sema, interner: interner
+    )
     let implementationParamTypes = implementationFn?.params.map(\.type)
         ?? ([implementationDispatchReceiver, implSig.receiverType].compactMap { $0 }
             + implementationValueParamTypes)
@@ -1204,32 +1201,25 @@ func itableBridgeSymbolForMethod(
     }
     let needsErasedValueReturnBoxing = isErasedValueSlot(interfaceSig.returnType)
         && hasBoxableValueRepresentation(implementationReturnType)
-    let needsErasedValueReturnUnboxing: Bool = {
-        guard isErasedValueSlot(implementationReturnType),
-              case .primitive(_, .nonNull) = sema.types.kind(of: interfaceSig.returnType)
+    func isErasedToNonNullPrimitive(erased: TypeID, primitive: TypeID) -> Bool {
+        guard isErasedValueSlot(erased),
+              case .primitive(_, .nonNull) = sema.types.kind(of: primitive)
         else {
             return false
         }
         return true
-    }()
+    }
+    let needsErasedValueReturnUnboxing = isErasedToNonNullPrimitive(
+        erased: implementationReturnType, primitive: interfaceSig.returnType
+    )
     if needsErasedValueReturnBoxing || needsErasedValueReturnUnboxing {
         needsBridge = true
     }
     func needsErasedValueParamUnboxing(implType: TypeID, ifaceType: TypeID) -> Bool {
-        guard isErasedValueSlot(ifaceType),
-              case .primitive(_, .nonNull) = sema.types.kind(of: implType)
-        else {
-            return false
-        }
-        return true
+        isErasedToNonNullPrimitive(erased: ifaceType, primitive: implType)
     }
     func needsErasedValueParamBoxing(implType: TypeID, ifaceType: TypeID) -> Bool {
-        guard isErasedValueSlot(implType),
-              case .primitive(_, .nonNull) = sema.types.kind(of: ifaceType)
-        else {
-            return false
-        }
-        return true
+        isErasedToNonNullPrimitive(erased: implType, primitive: ifaceType)
     }
     func needsErasedValueParamAdaptation(implType: TypeID, ifaceType: TypeID) -> Bool {
         needsErasedValueParamUnboxing(implType: implType, ifaceType: ifaceType)
@@ -1242,18 +1232,18 @@ func itableBridgeSymbolForMethod(
     // passed straight through would be boxed a second time. Itable dispatch
     // always hands over the box, so the bridge unboxes it (`kk_unbox_int`
     // passes a raw ordinal through unchanged) before forwarding.
-    let needsEnumReceiverUnboxing: Bool = {
+    let enumReceiverTypeToUnbox: TypeID? = {
         guard let interfaceReceiver,
               let implReceiver = implementationParamTypes.first,
               implReceiver != interfaceReceiver,
               case let .classType(receiverClass) = sema.types.kind(of: implReceiver),
               sema.symbols.symbol(receiverClass.classSymbol)?.kind == .enumClass
         else {
-            return false
+            return nil
         }
-        return true
+        return implReceiver
     }()
-    if needsEnumReceiverUnboxing {
+    if enumReceiverTypeToUnbox != nil {
         needsBridge = true
     }
     if !needsBridge {
@@ -1305,8 +1295,7 @@ func itableBridgeSymbolForMethod(
     var body: [KIRInstruction] = [.beginBlock]
     var bridgeParamExprs: [KIRExprID] = []
     for param in bridgeParams {
-        let expr = arena.appendExpr(.symbolRef(param.symbol), type: param.type)
-        body.append(.constValue(result: expr, value: .symbolRef(param.symbol)))
+        let expr = emitConstant(.symbolRef(param.symbol), type: param.type, arena: arena, into: &body)
         bridgeParamExprs.append(expr)
     }
     let unboxingTable = BoxingCalleeTable(interner: interner)
@@ -1324,8 +1313,7 @@ func itableBridgeSymbolForMethod(
         for (index, checkType) in barrierCheckTypes.enumerated() {
             guard let checkType else { continue }
             let token = RuntimeTypeCheckToken.encode(type: checkType, sema: sema, interner: interner)
-            let tokenExpr = arena.appendExpr(.intLiteral(token), type: sema.types.intType)
-            body.append(.constValue(result: tokenExpr, value: .intLiteral(token)))
+            let tokenExpr = emitConstant(.intLiteral(token), type: sema.types.intType, arena: arena, into: &body)
             let isResult = arena.appendTemporary(type: sema.types.booleanType)
             body.append(.call(
                 callee: interner.intern("kk_op_is"),
@@ -1333,8 +1321,7 @@ func itableBridgeSymbolForMethod(
                 result: isResult,
                 canThrow: false
             ))
-            let zeroExpr = arena.appendExpr(.intLiteral(0), type: sema.types.intType)
-            body.append(.constValue(result: zeroExpr, value: .intLiteral(0)))
+            let zeroExpr = emitConstant(.intLiteral(0), type: sema.types.intType, arena: arena, into: &body)
             body.append(.jumpIfEqual(lhs: isResult, rhs: zeroExpr, target: barrierFailLabel))
         }
     }
@@ -1346,8 +1333,7 @@ func itableBridgeSymbolForMethod(
             ? sema.types.withNullability(.nonNull, for: target)
             : target
         let token = RuntimeTypeCheckToken.encode(type: checkTarget, sema: sema, interner: interner)
-        let tokenExpr = arena.appendExpr(.intLiteral(token), type: sema.types.intType)
-        body.append(.constValue(result: tokenExpr, value: .intLiteral(token)))
+        let tokenExpr = emitConstant(.intLiteral(token), type: sema.types.intType, arena: arena, into: &body)
         if containsElementMismatch {
             let boolType = sema.types.make(.primitive(.boolean, .nonNull))
             let typeMatches = arena.appendTemporary(type: boolType)
@@ -1357,8 +1343,7 @@ func itableBridgeSymbolForMethod(
                 result: typeMatches,
                 canThrow: false
             ))
-            let falseValue = arena.appendExpr(.boolLiteral(false), type: boolType)
-            body.append(.constValue(result: falseValue, value: .boolLiteral(false)))
+            let falseValue = emitConstant(.boolLiteral(false), type: boolType, arena: arena, into: &body)
             body.append(.returnIfEqual(lhs: typeMatches, rhs: falseValue))
             continue
         }
@@ -1380,7 +1365,7 @@ func itableBridgeSymbolForMethod(
         body.append(.label(continueLabel))
         forwardedArgExprs[index] = checked
     }
-    if needsEnumReceiverUnboxing, let implReceiver = implementationParamTypes.first {
+    if let implReceiver = enumReceiverTypeToUnbox {
         let ordinal = arena.appendTemporary(type: implReceiver)
         body.append(.call(
             callee: ABILoweringPass.primitiveUnboxingCallee(for: .int, interner: interner),
@@ -1475,18 +1460,13 @@ func itableBridgeSymbolForMethod(
     body.append(.returnValue(bridgeResult))
     if let barrierFailLabel, let barrierDefault {
         body.append(.label(barrierFailLabel))
-        let defaultExpr: KIRExprID
-        switch barrierDefault {
-        case .booleanFalse:
-            defaultExpr = arena.appendExpr(.boolLiteral(false), type: interfaceSig.returnType)
-            body.append(.constValue(result: defaultExpr, value: .boolLiteral(false)))
-        case .indexNegativeOne:
-            defaultExpr = arena.appendExpr(.intLiteral(-1), type: interfaceSig.returnType)
-            body.append(.constValue(result: defaultExpr, value: .intLiteral(-1)))
-        case .nullValue:
-            defaultExpr = arena.appendExpr(.null, type: interfaceSig.returnType)
-            body.append(.constValue(result: defaultExpr, value: .null))
+        let literal: KIRExprKind = switch barrierDefault {
+        case .booleanFalse: .boolLiteral(false)
+        case .indexNegativeOne: .intLiteral(-1)
+        case .nullValue: .null
         }
+        let defaultExpr = arena.appendExpr(literal, type: interfaceSig.returnType)
+        body.append(.constValue(result: defaultExpr, value: literal))
         body.append(.returnValue(defaultExpr))
     }
     body.append(.endBlock)
@@ -1586,8 +1566,7 @@ func appendFactoryObjectVtableMethodRegistrations<C: RangeReplaceableCollection>
             sema: sema,
             interner: interner
         )
-        let slotExpr = arena.appendExpr(.intLiteral(Int64(slot)), type: intType)
-        instructions.append(.constValue(result: slotExpr, value: .intLiteral(Int64(slot))))
+        let slotExpr = emitConstant(.intLiteral(Int64(slot)), type: intType, arena: arena, into: &instructions)
         appendFunctionPointerRegistration(
             callee: registerCallee, leading: .two(objectValue, slotExpr), function: bridgeSymbol,
             intType: intType, arena: arena, instructions: &instructions
@@ -1624,8 +1603,7 @@ func appendNominalSupertypeEdgeRegistrations<C: RangeReplaceableCollection>(
             interner: interner
         )
         guard currentTypeID != 0 else { continue }
-        let currentExpr = arena.appendExpr(.intLiteral(currentTypeID), type: intType)
-        instructions.append(.constValue(result: currentExpr, value: .intLiteral(currentTypeID)))
+        let currentExpr = emitConstant(.intLiteral(currentTypeID), type: intType, arena: arena, into: &instructions)
 
         var registeredParents: Set<SymbolID> = []
         for parent in parents {
@@ -1636,8 +1614,7 @@ func appendNominalSupertypeEdgeRegistrations<C: RangeReplaceableCollection>(
                 interner: interner
             )
             guard parentTypeID != 0 else { continue }
-            let parentExpr = arena.appendExpr(.intLiteral(parentTypeID), type: intType)
-            instructions.append(.constValue(result: parentExpr, value: .intLiteral(parentTypeID)))
+            let parentExpr = emitConstant(.intLiteral(parentTypeID), type: intType, arena: arena, into: &instructions)
             let registerResult = arena.appendTemporary(type: intType)
             let superKind = sema.symbols.symbol(parent)?.kind
             let registerCallee: InternedString = if superKind == .interface {
@@ -1683,12 +1660,10 @@ func appendObjectItableMethodRegistrations<C: RangeReplaceableCollection>(
             sema: sema,
             interner: interner
         )
-        let interfaceTypeExpr = arena.appendExpr(.intLiteral(interfaceTypeID), type: intType)
-        instructions.append(.constValue(result: interfaceTypeExpr, value: .intLiteral(interfaceTypeID)))
+        let interfaceTypeExpr = emitConstant(.intLiteral(interfaceTypeID), type: intType, arena: arena, into: &instructions)
 
         let ifaceSlot = Int64(objectLayout.itableSlots[interfaceSymbol] ?? 0)
-        let ifaceSlotExpr = arena.appendExpr(.intLiteral(ifaceSlot), type: intType)
-        instructions.append(.constValue(result: ifaceSlotExpr, value: .intLiteral(ifaceSlot)))
+        let ifaceSlotExpr = emitConstant(.intLiteral(ifaceSlot), type: intType, arena: arena, into: &instructions)
 
         let registerIfaceResult = arena.appendTemporary(type: intType)
         instructions.append(.call(
@@ -1750,8 +1725,7 @@ func appendObjectItableMethodRegistrations<C: RangeReplaceableCollection>(
                 interner: interner
             )
             let methodSlot = Int64(methodSlotInt)
-            let methodSlotExpr = arena.appendExpr(.intLiteral(methodSlot), type: intType)
-            instructions.append(.constValue(result: methodSlotExpr, value: .intLiteral(methodSlot)))
+            let methodSlotExpr = emitConstant(.intLiteral(methodSlot), type: intType, arena: arena, into: &instructions)
 
             appendFunctionPointerRegistration(
                 callee: interner.intern("kk_object_register_itable_method"), leading: .three(objectValue, ifaceSlotExpr, methodSlotExpr), function: bridgeSymbol,
@@ -1795,21 +1769,15 @@ func kirItableMethodEntries(
         sema.symbols.symbol($0.key)?.kind == .function
     }
     let mutableIterableFQName = ["kotlin", "collections", "MutableIterable"].map(interner.intern)
-    guard let symbol = sema.symbols.symbol(interfaceSymbol),
-          symbol.fqName == mutableIterableFQName
-    else {
-        return methods
-            .sorted { lhs, rhs in
-                lhs.value == rhs.value ? lhs.key.rawValue < rhs.key.rawValue : lhs.value < rhs.value
-            }
-            .map { (methodSymbol: $0.key, methodSlot: $0.value) }
-    }
-
-    let iteratorFQName = mutableIterableFQName + [interner.intern("iterator")]
-    if let iteratorSymbol = sema.symbols.lookup(fqName: iteratorFQName),
-       methods[iteratorSymbol] == nil
+    if let symbol = sema.symbols.symbol(interfaceSymbol),
+       symbol.fqName == mutableIterableFQName
     {
-        methods[iteratorSymbol] = 0
+        let iteratorFQName = mutableIterableFQName + [interner.intern("iterator")]
+        if let iteratorSymbol = sema.symbols.lookup(fqName: iteratorFQName),
+           methods[iteratorSymbol] == nil
+        {
+            methods[iteratorSymbol] = 0
+        }
     }
     return methods
         .sorted { lhs, rhs in
@@ -1917,11 +1885,8 @@ private func kirFindMatchingMethod(
     }
 
     let interfaceSignature = sema.symbols.functionSignature(for: interfaceMethod)
-    let interfaceParameterTypes = interfaceSignature?.parameterTypes
-    let interfaceParamCount = interfaceParameterTypes?.count
     let children = sema.symbols.children(ofFQName: ownerSym.fqName)
     var firstCandidate: SymbolID?
-    var arityMatch: SymbolID?
     for candidate in children {
         guard let candidateSym = sema.symbols.symbol(candidate),
               candidateSym.kind == .function,
@@ -1950,7 +1915,6 @@ private func kirFindMatchingMethod(
         {
             continue
         }
-        let candidateParameterTypes = candidateSignature?.parameterTypes
         if let interfaceSignature, let candidateSignature,
            kirMethodSignatureMatches(source: interfaceSignature, target: candidateSignature,
                                      sourceOwner: sema.symbols.parentSymbol(for: interfaceMethod),
@@ -1961,20 +1925,14 @@ private func kirFindMatchingMethod(
         {
             return candidate
         }
-        if interfaceParameterTypes != nil, candidateParameterTypes != nil {
+        if interfaceSignature != nil, candidateSignature != nil {
             continue
         }
         if firstCandidate == nil {
             firstCandidate = candidate
         }
-        if arityMatch == nil,
-           let interfaceParamCount,
-           candidateParameterTypes?.count == interfaceParamCount
-        {
-            arityMatch = candidate
-        }
     }
-    return arityMatch ?? firstCandidate
+    return firstCandidate
 }
 
 func kirMethodSignatureMatches(

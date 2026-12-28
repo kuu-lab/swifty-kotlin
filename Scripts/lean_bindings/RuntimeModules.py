@@ -91,7 +91,10 @@ def expand_glob(source_dir: str, glob_spec: str) -> list:
             results.append(rel_prefix + ".lean")
         root_dir = os.path.join(source_dir, rel_prefix)
         if os.path.isdir(root_dir):
-            for dirpath, dirnames, filenames in os.walk(root_dir):
+            def fail_walk(error):
+                raise RuntimeImportError(f"cannot enumerate Lean target glob {glob_spec}: {error}") from error
+
+            for dirpath, dirnames, filenames in os.walk(root_dir, onerror=fail_walk):
                 dirnames.sort()
                 for filename in sorted(filenames):
                     if filename.endswith(".lean"):

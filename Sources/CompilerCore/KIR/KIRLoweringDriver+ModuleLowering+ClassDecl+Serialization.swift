@@ -23,12 +23,7 @@ extension KIRLoweringDriver {
                     type: receiverType
                 ))
             }
-            for (idx, paramType) in signature.parameterTypes.enumerated() {
-                let paramSym = signature.valueParameterSymbols.indices.contains(idx)
-                    ? signature.valueParameterSymbols[idx]
-                    : classSymbol
-                params.append(KIRParameter(symbol: paramSym, type: paramType))
-            }
+            appendPluginValueParameters(of: signature, fallback: classSymbol, to: &params)
 
             var body: [KIRInstruction] = []
             let emittedEnumSerializer = sema.symbols.symbol(classSymbol)?.kind == .enumClass
@@ -50,14 +45,10 @@ extension KIRLoweringDriver {
                         interner: interner,
                         instructions: &body
                     )
-                    let ctorRes = arena.appendTemporary(type: signature.returnType)
-                    body.append(.call(
-                        symbol: genCtor,
-                        callee: interner.intern("<init>"),
-                        arguments: [instanceExpr],
-                        result: ctorRes,
-                        canThrow: false
-                    ))
+                    _ = emitPluginDirectCall(
+                        symbol: genCtor, name: "<init>", arguments: [instanceExpr],
+                        resultType: signature.returnType, arena: arena, interner: interner, instructions: &body
+                    )
                     body.append(.returnValue(instanceExpr))
                 } else {
                     let dummyResult = arena.appendExpr(.null, type: signature.returnType)
@@ -66,16 +57,14 @@ extension KIRLoweringDriver {
                 }
             }
 
-            let kirFunc = KIRFunction(
+            let declID = appendPluginFunction(
                 symbol: serializerSym,
                 name: interner.intern("serializer"),
                 params: params,
                 returnType: signature.returnType,
                 body: body,
-                isSuspend: false,
-                isInline: false
+                arena: arena
             )
-            let declID = arena.appendDecl(.function(kirFunc))
             companionMemberDecls.append(declID)
             extraDecls.append(declID)
         }
@@ -111,7 +100,7 @@ extension KIRLoweringDriver {
                     shared: shared
                 )
                 let selfRef = arena.appendExpr(.symbolRef(selfParam), type: genType)
-                let kirFunc = KIRFunction(
+                let declID = appendPluginFunction(
                     symbol: ctorSym,
                     name: interner.intern("<init>"),
                     params: [KIRParameter(symbol: selfParam, type: genType)],
@@ -120,55 +109,54 @@ extension KIRLoweringDriver {
                         .constValue(result: selfRef, value: .symbolRef(selfParam)),
                         .returnValue(selfRef),
                     ],
-                    isSuspend: false,
-                    isInline: false
+                    arena: arena
                 )
-                extraDecls.append(arena.appendDecl(.function(kirFunc)))
+                extraDecls.append(declID)
             }
 
             if let descGetter = info.descriptorGetter,
                arena.function(for: descGetter) == nil,
-               let sig = sema.symbols.functionSignature(for: descGetter),
-               let declID = emitSerializerDescriptorGetter(
-                   getterSymbol: descGetter,
-                   targetClass: classSymbol,
-                   properties: info.serializableProperties,
-                   signature: sig,
-                   shared: shared
-               )
+               let sig = sema.symbols.functionSignature(for: descGetter)
             {
+                let declID = emitSerializerDescriptorGetter(
+                    getterSymbol: descGetter,
+                    targetClass: classSymbol,
+                    properties: info.serializableProperties,
+                    signature: sig,
+                    shared: shared
+                )
                 genMembers.append(declID)
                 extraDecls.append(declID)
             }
 
             if let serializeSym = info.serializeMethod,
                arena.function(for: serializeSym) == nil,
-               let sig = sema.symbols.functionSignature(for: serializeSym),
-               let declID = emitSerializerSerializeMethod(
-                   methodSymbol: serializeSym,
-                   targetClass: classSymbol,
-                   descriptorGetter: info.descriptorGetter,
-                   properties: info.serializableProperties,
-                   signature: sig,
-                   shared: shared
-               )
+               let sig = sema.symbols.functionSignature(for: serializeSym)
             {
+                let declID = emitSerializerSerializeMethod(
+                    methodSymbol: serializeSym,
+                    targetClass: classSymbol,
+                    descriptorGetter: info.descriptorGetter,
+                    properties: info.serializableProperties,
+                    signature: sig,
+                    shared: shared
+                )
                 genMembers.append(declID)
                 extraDecls.append(declID)
             }
 
             if let deserializeSym = info.deserializeMethod,
                arena.function(for: deserializeSym) == nil,
-               let sig = sema.symbols.functionSignature(for: deserializeSym),
-               let declID = emitSerializerDeserializeMethod(
-                   methodSymbol: deserializeSym,
-                   targetClass: classSymbol,
-                   descriptorGetter: info.descriptorGetter,
-                   properties: info.serializableProperties,
-                   signature: sig,
-                   shared: shared
-               )
+               let sig = sema.symbols.functionSignature(for: deserializeSym)
             {
+                let declID = emitSerializerDeserializeMethod(
+                    methodSymbol: deserializeSym,
+                    targetClass: classSymbol,
+                    descriptorGetter: info.descriptorGetter,
+                    properties: info.serializableProperties,
+                    signature: sig,
+                    shared: shared
+                )
                 genMembers.append(declID)
                 extraDecls.append(declID)
             }
@@ -245,7 +233,7 @@ extension KIRLoweringDriver {
         properties: [SerializationPropertyInfo],
         signature: FunctionSignature,
         shared: KIRLoweringSharedContext
-    ) -> KIRDeclID? {
+    ) -> KIRDeclID {
         let sema = shared.sema
         let arena = shared.arena
         let interner = shared.interner
@@ -286,14 +274,10 @@ extension KIRLoweringDriver {
                 interner: interner,
                 instructions: &body
             )
-            let builderCtorRes = arena.appendTemporary(type: builderType)
-            body.append(.call(
-                symbol: builderCtor,
-                callee: interner.intern("<init>"),
-                arguments: [builderObj, serialNameExpr],
-                result: builderCtorRes,
-                canThrow: false
-            ))
+            _ = emitPluginDirectCall(
+                symbol: builderCtor, name: "<init>", arguments: [builderObj, serialNameExpr],
+                resultType: builderType, arena: arena, interner: interner, instructions: &body
+            )
 
             let emptyListExpr = emitEmptyListCall(sema: sema, arena: arena, interner: interner, instructions: &body)
             let falseExpr = arena.appendExpr(.boolLiteral(false), type: sema.types.booleanType)
@@ -332,14 +316,10 @@ extension KIRLoweringDriver {
                     )
                     let primSerialExpr = arena.appendExpr(.stringLiteral(interner.intern(propInfo.serialName)), type: sema.types.stringType)
                     body.append(.constValue(result: primSerialExpr, value: .stringLiteral(interner.intern(propInfo.serialName))))
-                    let ctorRes = arena.appendTemporary(type: primDescType)
-                    body.append(.call(
-                        symbol: primDescCtor,
-                        callee: interner.intern("<init>"),
-                        arguments: [primObj, primSerialExpr, kindExpr],
-                        result: ctorRes,
-                        canThrow: false
-                    ))
+                    _ = emitPluginDirectCall(
+                        symbol: primDescCtor, name: "<init>", arguments: [primObj, primSerialExpr, kindExpr],
+                        resultType: primDescType, arena: arena, interner: interner, instructions: &body
+                    )
                     elemDescExpr = primObj
                 } else {
                     let nilDesc = arena.appendExpr(.null, type: signature.returnType)
@@ -380,14 +360,10 @@ extension KIRLoweringDriver {
                 interner: interner,
                 instructions: &body
             )
-            let descCtorRes = arena.appendTemporary(type: signature.returnType)
-            body.append(.call(
-                symbol: descImplCtor,
-                callee: interner.intern("<init>"),
-                arguments: [descImplObj, serialNameExpr, structKindExpr, countExpr, emptyListExpr, builderObj],
-                result: descCtorRes,
-                canThrow: false
-            ))
+            _ = emitPluginDirectCall(
+                symbol: descImplCtor, name: "<init>", arguments: [descImplObj, serialNameExpr, structKindExpr, countExpr, emptyListExpr, builderObj],
+                resultType: signature.returnType, arena: arena, interner: interner, instructions: &body
+            )
             body.append(.returnValue(descImplObj))
         } else {
             let nullDesc = arena.appendExpr(.null, type: signature.returnType)
@@ -395,16 +371,14 @@ extension KIRLoweringDriver {
             body.append(.returnValue(nullDesc))
         }
 
-        let kirFunc = KIRFunction(
+        return appendPluginFunction(
             symbol: getterSymbol,
             name: interner.intern("<get-descriptor>"),
             params: [KIRParameter(symbol: selfParam, type: genType)],
             returnType: signature.returnType,
             body: body,
-            isSuspend: false,
-            isInline: false
+            arena: arena
         )
-        return arena.appendDecl(.function(kirFunc))
     }
 
     private func emitSerializerSerializeMethod(
@@ -414,7 +388,7 @@ extension KIRLoweringDriver {
         properties: [SerializationPropertyInfo],
         signature: FunctionSignature,
         shared: KIRLoweringSharedContext
-    ) -> KIRDeclID? {
+    ) -> KIRDeclID {
         let sema = shared.sema
         let arena = shared.arena
         let interner = shared.interner
@@ -456,14 +430,10 @@ extension KIRLoweringDriver {
            let endStructureSym = findPluginMethodSymbol(on: compositeSym, named: "endStructure", arity: 1, sema: sema, interner: interner)
         {
             let descType = sema.symbols.functionSignature(for: descriptorGetter)?.returnType ?? sema.types.anyType
-            let descExpr = arena.appendTemporary(type: descType)
-            body.append(.call(
-                symbol: descriptorGetter,
-                callee: interner.intern("<get-descriptor>"),
-                arguments: [selfRef],
-                result: descExpr,
-                canThrow: false
-            ))
+            let descExpr = emitPluginDirectCall(
+                symbol: descriptorGetter, name: "<get-descriptor>", arguments: [selfRef],
+                resultType: descType, arena: arena, interner: interner, instructions: &body
+            )
 
             let compositeType = sema.types.make(.classType(ClassType(classSymbol: compositeSym, args: [], nullability: .nonNull)))
             if let compositeExpr = emitPluginMemberCall(
@@ -484,15 +454,10 @@ extension KIRLoweringDriver {
                         sema: sema
                     ) else { continue }
                     let propType = sema.symbols.propertyType(for: propInfo.symbol) ?? sema.types.anyType
-                    let offsetExpr = arena.appendExpr(.intLiteral(Int64(offset)), type: sema.types.intType)
-                    body.append(.constValue(result: offsetExpr, value: .intLiteral(Int64(offset))))
-                    let fieldVal = arena.appendTemporary(type: propType)
-                    body.append(.call(
-                        callee: interner.intern("kk_array_get_inbounds"),
-                        arguments: [valRef, offsetExpr],
-                        result: fieldVal,
-                        canThrow: false
-                    ))
+                    let fieldVal = emitPluginFieldLoad(
+                        from: valRef, offset: offset, offsetType: sema.types.intType, type: propType,
+                        arena: arena, interner: interner, instructions: &body
+                    )
                     let indexExpr = arena.appendExpr(.intLiteral(Int64(index)), type: sema.types.intType)
                     body.append(.constValue(result: indexExpr, value: .intLiteral(Int64(index))))
                     if let encodeMethodName = compositeEncodeMethodName(for: propType, sema: sema),
@@ -528,7 +493,7 @@ extension KIRLoweringDriver {
 
         body.append(.returnUnit)
 
-        let kirFunc = KIRFunction(
+        return appendPluginFunction(
             symbol: methodSymbol,
             name: interner.intern("serialize"),
             params: [
@@ -538,10 +503,8 @@ extension KIRLoweringDriver {
             ],
             returnType: sema.types.unitType,
             body: body,
-            isSuspend: false,
-            isInline: false
+            arena: arena
         )
-        return arena.appendDecl(.function(kirFunc))
     }
 
     private func emitSerializerDeserializeMethod(
@@ -551,7 +514,7 @@ extension KIRLoweringDriver {
         properties: [SerializationPropertyInfo],
         signature: FunctionSignature,
         shared: KIRLoweringSharedContext
-    ) -> KIRDeclID? {
+    ) -> KIRDeclID {
         let sema = shared.sema
         let arena = shared.arena
         let interner = shared.interner
@@ -593,14 +556,10 @@ extension KIRLoweringDriver {
            let endStructureSym = findPluginMethodSymbol(on: compositeSym, named: "endStructure", arity: 1, sema: sema, interner: interner)
         {
             let descType = sema.symbols.functionSignature(for: descriptorGetter)?.returnType ?? sema.types.anyType
-            let descExpr = arena.appendTemporary(type: descType)
-            body.append(.call(
-                symbol: descriptorGetter,
-                callee: interner.intern("<get-descriptor>"),
-                arguments: [selfRef],
-                result: descExpr,
-                canThrow: false
-            ))
+            let descExpr = emitPluginDirectCall(
+                symbol: descriptorGetter, name: "<get-descriptor>", arguments: [selfRef],
+                resultType: descType, arena: arena, interner: interner, instructions: &body
+            )
 
             let compositeType = sema.types.make(.classType(ClassType(classSymbol: compositeSym, args: [], nullability: .nonNull)))
             if let compositeExpr = emitPluginMemberCall(
@@ -664,15 +623,10 @@ extension KIRLoweringDriver {
                             interner: interner,
                             instructions: &body
                         ) {
-                            let offsetExpr = arena.appendExpr(.intLiteral(Int64(offset)), type: sema.types.intType)
-                            body.append(.constValue(result: offsetExpr, value: .intLiteral(Int64(offset))))
-                            let setRes = arena.appendTemporary(type: sema.types.anyType)
-                            body.append(.call(
-                                callee: interner.intern("kk_array_set"),
-                                arguments: [targetObj, offsetExpr, decodedVal],
-                                result: setRes,
-                                canThrow: false
-                            ))
+                            emitPluginFieldStore(
+                                to: targetObj, offset: offset, offsetType: sema.types.intType, value: decodedVal,
+                                resultType: sema.types.anyType, arena: arena, interner: interner, instructions: &body
+                            )
                         }
                         body.append(.jump(nextIterLabel))
                         body.append(.label(skipLabel))
@@ -698,7 +652,7 @@ extension KIRLoweringDriver {
 
         body.append(.returnValue(targetObj))
 
-        let kirFunc = KIRFunction(
+        return appendPluginFunction(
             symbol: methodSymbol,
             name: interner.intern("deserialize"),
             params: [
@@ -707,10 +661,8 @@ extension KIRLoweringDriver {
             ],
             returnType: signature.returnType,
             body: body,
-            isSuspend: false,
-            isInline: false
+            arena: arena
         )
-        return arena.appendDecl(.function(kirFunc))
     }
 
     private func lookupInitConstructor(
@@ -749,62 +701,38 @@ extension KIRLoweringDriver {
         return nullList
     }
 
+    private func serialPrimitiveName(for type: TypeID, sema: SemaModule) -> String? {
+        let nonNull = sema.types.makeNonNullable(type)
+        if nonNull == sema.types.stringType { return "String" }
+        switch sema.types.kind(of: nonNull) {
+        case .primitive(.boolean, _): return "Boolean"
+        case .primitive(.byte, _): return "Byte"
+        case .primitive(.char, _): return "Char"
+        case .primitive(.short, _): return "Short"
+        case .primitive(.int, _): return "Int"
+        case .primitive(.long, _): return "Long"
+        case .primitive(.float, _): return "Float"
+        case .primitive(.double, _): return "Double"
+        default: return nil
+        }
+    }
+
     private func resolvePrimitiveKindObject(
         for type: TypeID,
         sema: SemaModule,
         interner: StringInterner
     ) -> SymbolID? {
-        let nonNull = sema.types.makeNonNullable(type)
-        let kindName: String
-        if nonNull == sema.types.stringType {
-            kindName = "STRING"
-        } else {
-            switch sema.types.kind(of: nonNull) {
-            case .primitive(.boolean, _): kindName = "BOOLEAN"
-            case .primitive(.byte, _): kindName = "BYTE"
-            case .primitive(.char, _): kindName = "CHAR"
-            case .primitive(.short, _): kindName = "SHORT"
-            case .primitive(.int, _): kindName = "INT"
-            case .primitive(.long, _): kindName = "LONG"
-            case .primitive(.float, _): kindName = "FLOAT"
-            case .primitive(.double, _): kindName = "DOUBLE"
-            default: kindName = "STRING"
-            }
-        }
+        let kindName = (serialPrimitiveName(for: type, sema: sema) ?? "String").uppercased()
         return sema.symbols.lookup(
             fqName: ["kotlinx", "serialization", "descriptors", "PrimitiveKind", kindName].map { interner.intern($0) }
         )
     }
 
     private func compositeEncodeMethodName(for type: TypeID, sema: SemaModule) -> String? {
-        let nonNull = sema.types.makeNonNullable(type)
-        if nonNull == sema.types.stringType { return "encodeStringElement" }
-        switch sema.types.kind(of: nonNull) {
-        case .primitive(.boolean, _): return "encodeBooleanElement"
-        case .primitive(.byte, _): return "encodeByteElement"
-        case .primitive(.char, _): return "encodeCharElement"
-        case .primitive(.short, _): return "encodeShortElement"
-        case .primitive(.int, _): return "encodeIntElement"
-        case .primitive(.long, _): return "encodeLongElement"
-        case .primitive(.float, _): return "encodeFloatElement"
-        case .primitive(.double, _): return "encodeDoubleElement"
-        default: return nil
-        }
+        serialPrimitiveName(for: type, sema: sema).map { "encode\($0)Element" }
     }
 
     private func compositeDecodeMethodName(for type: TypeID, sema: SemaModule) -> String? {
-        let nonNull = sema.types.makeNonNullable(type)
-        if nonNull == sema.types.stringType { return "decodeStringElement" }
-        switch sema.types.kind(of: nonNull) {
-        case .primitive(.boolean, _): return "decodeBooleanElement"
-        case .primitive(.byte, _): return "decodeByteElement"
-        case .primitive(.char, _): return "decodeCharElement"
-        case .primitive(.short, _): return "decodeShortElement"
-        case .primitive(.int, _): return "decodeIntElement"
-        case .primitive(.long, _): return "decodeLongElement"
-        case .primitive(.float, _): return "decodeFloatElement"
-        case .primitive(.double, _): return "decodeDoubleElement"
-        default: return nil
-        }
+        serialPrimitiveName(for: type, sema: sema).map { "decode\($0)Element" }
     }
 }

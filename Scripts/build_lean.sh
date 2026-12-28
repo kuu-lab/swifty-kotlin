@@ -202,7 +202,12 @@ compile_config_key() {
         printf '\n'
         printf 'toolchain=%s\n' "$toolchain"
         if [[ $(uname -s) == Darwin ]]; then
-            printf 'sdk_version=%s\n' "$(xcrun --sdk macosx --show-sdk-version 2>/dev/null || true)"
+            local sdk_version
+            sdk_version=$(xcrun --sdk macosx --show-sdk-version 2>/dev/null) || {
+                echo 'error: macOS SDK version probe failed; refusing a partial compile key.' >&2
+                return 1
+            }
+            printf 'sdk_version=%s\n' "$sdk_version"
         fi
         printf 'lean_headers:\n'
         (
@@ -301,10 +306,21 @@ mkdir -p "$object_cache_root"
 python3 -B "$binding_tools/FFIHeader.py" --output "$ffi_header" "${generated[@]}"
 runtime_modules="$object_cache_root/runtime_modules.c"
 runtime_modules_tmp="$build_dir/runtime_modules.c"
+runtime_module_name() {
+    name=${1##*/}
+    if [[ "$name" =~ ^[A-Za-z][A-Za-z0-9]*\.lean$ ]]; then
+        # The common validated filename needs no external basename process.
+        name=${name%.lean}
+    else
+        # Retain basename and command-substitution behavior for unusual
+        # filenames, including the existing validation below.
+        name=$(basename "$1" .lean)
+    fi
+}
 {
     printf '#include "BridgeSupport.h"\n\n'
     for module in "$source_dir"/ParserProofs/Runtime/*.lean; do
-        name=$(basename "$module" .lean)
+        runtime_module_name "$module"
         if [[ ! "$name" =~ ^[A-Za-z][A-Za-z0-9]*$ ]]; then
             echo "error: Lean runtime module name must be alphanumeric: $module" >&2
             exit 1
@@ -313,7 +329,10 @@ runtime_modules_tmp="$build_dir/runtime_modules.c"
     done
     printf '\nint kswiftk_lean_bridge_initialize_runtime_modules(void) {\n    lean_object *result;\n'
     for module in "$source_dir"/ParserProofs/Runtime/*.lean; do
-        printf '    result = initialize_leanParserProofs_ParserProofs_Runtime_%s(1);\n' "$(basename "$module" .lean)"
+        # The original basename substitution was a printf argument: retain
+        # its output even if basename fails on this independent second pass.
+        runtime_module_name "$module" || :
+        printf '    result = initialize_leanParserProofs_ParserProofs_Runtime_%s(1);\n' "$name"
         printf '    if (!lean_io_result_is_ok(result)) {\n        lean_dec_ref(result);\n        return 0;\n    }\n'
         printf '    lean_dec_ref(result);\n'
     done

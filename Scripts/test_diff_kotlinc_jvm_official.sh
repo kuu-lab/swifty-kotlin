@@ -154,6 +154,30 @@ for mode in class jar; do
   test "$(grep -c '^java ' "$DIFF_TEST_ARGS")" -eq 4
   grep '^candidate ' "$DIFF_TEST_ARGS" | grep -Fq -- "--classpath $runtime"
   grep '^candidate ' "$DIFF_TEST_ARGS" | grep -Fq -- "--classpath $repo/own.jar"
+  # Both own-runtime legs must consume an independent file, including when
+  # the caller uses an alternate name for the exact official inode.
+  for official_jar in "$repo/lib/kotlin-stdlib.jar" "$repo/lib/kotlin-reflect.jar"; do
+    ln -sf "$official_jar" "$repo/four-way-symlink.jar"
+    rm -f "$repo/four-way-hardlink.jar"
+    ln "$official_jar" "$repo/four-way-hardlink.jar"
+    for alias in "$official_jar" "$repo/four-way-symlink.jar" "$repo/four-way-hardlink.jar"; do
+      write_case "$mode"
+      rejects 'JVM four-way parity requires distinct own and official runtimes' DIFF_JVM_STDLIB_JAR="$alias"
+      test ! -s "$DIFF_TEST_ARGS"
+    done
+  done
+  # Byte equality alone is not an inode alias. A physically separate copy
+  # and a symlink to that copy are both valid distinct runtime choices.
+  cp "$repo/lib/kotlin-stdlib.jar" "$repo/four-way-copy.jar"
+  ln -sf "$repo/four-way-copy.jar" "$repo/four-way-copy-symlink.jar"
+  for own_runtime in "$repo/four-way-copy.jar" "$repo/four-way-copy-symlink.jar"; do
+    write_case "$mode"
+    DIFF_JVM_STDLIB_JAR="$own_runtime" run
+    test "$(grep -c '^candidate ' "$DIFF_TEST_ARGS")" -eq 2
+    test "$(grep -c '^java ' "$DIFF_TEST_ARGS")" -eq 4
+    grep '^candidate ' "$DIFF_TEST_ARGS" | grep -Fq -- "--classpath $own_runtime"
+    test "$(grep '^java ' "$DIFF_TEST_ARGS" | grep -Fc -- ":$own_runtime HelloKt")" -eq 2
+  done
   for status in 1 42 137; do
     write_case "$mode"
     rejects "kswiftc producer, official runtime compilation; exit=$status" DIFF_TEST_COMPILER_EXIT="$status"
@@ -168,6 +192,25 @@ for mode in class jar; do
   write_case "$mode"
   rejects 'official producer compilation; exit=19' DIFF_TEST_REFERENCE_EXIT=19
   if grep -q '^candidate ' "$DIFF_TEST_ARGS"; then exit 1; fi
+done
+# A literal colon in the separate own-runtime filename would be a Java
+# classpath delimiter. A colon-free symlink to the real file remains valid.
+colon_own="$repo/own:runtime.jar"
+cp "$repo/own.jar" "$colon_own"
+ln -sf "$colon_own" "$repo/own-colon-free-link.jar"
+for mode in class jar; do
+  write_case "$mode"
+  rejects 'ambiguous JVM four-way own runtime classpath' DIFF_JVM_STDLIB_JAR="$colon_own"
+  test ! -s "$DIFF_TEST_ARGS"
+  write_case "$mode"
+  rejects 'JVM stdlib jar not found' DIFF_JVM_STDLIB_JAR="$repo/missing:runtime.jar"
+  test ! -s "$DIFF_TEST_ARGS"
+  write_case "$mode"
+  DIFF_JVM_STDLIB_JAR="$repo/own-colon-free-link.jar" run
+  test "$(grep -c '^candidate ' "$DIFF_TEST_ARGS")" -eq 2
+  test "$(grep -c '^java ' "$DIFF_TEST_ARGS")" -eq 4
+  grep '^candidate ' "$DIFF_TEST_ARGS" | grep -Fq -- "--classpath $repo/own-colon-free-link.jar"
+  test "$(grep '^java ' "$DIFF_TEST_ARGS" | grep -Fc -- ":$repo/own-colon-free-link.jar HelloKt")" -eq 2
 done
 if command -v timeout >/dev/null 2>&1 || command -v gtimeout >/dev/null 2>&1; then
   write_case class
@@ -252,3 +295,31 @@ for profile in m22-own-class m22-own-stock-only; do
   rejects 'strict JVM runtime parity cannot use XFAIL'
 done
 echo 'PASS: official-only and M22 repository-runtime JVM differential parity'
+
+# The official helper resolves the actual compiler home, so a colon in that
+# home cannot be represented in the two-entry Java classpath. Reject before
+# either producer, including stdlib-only profiles that otherwise truncate it.
+colon_home="$repo/distribution:colon"
+mkdir -p "$colon_home/bin" "$colon_home/lib" "$colon_home/libexec/lib"
+cp "$repo/bin/kotlinc" "$colon_home/bin/kotlinc"
+for dir in "$colon_home/lib" "$colon_home/libexec/lib"; do
+  touch "$dir/kotlin-stdlib.jar" "$dir/kotlin-reflect.jar"
+done
+for profile in standalone-class official-class-with-stdlib official-class-stdlib-runtime \
+    official-class official-class-with-classpath official-jar official-jar-with-classpath class jar; do
+  write_case "$profile"
+  rejects 'ambiguous official JVM runtime classpath' KOTLINC="$colon_home/bin/kotlinc"
+  test ! -s "$DIFF_TEST_ARGS"
+done
+# Preserve the earlier missing-artifact diagnostic on an incomplete home.
+rm "$colon_home/lib/kotlin-reflect.jar" "$colon_home/libexec/lib/kotlin-reflect.jar"
+write_case official-class
+rejects 'official kotlin-stdlib.jar or kotlin-reflect.jar missing' KOTLINC="$colon_home/bin/kotlinc"
+test ! -s "$DIFF_TEST_ARGS"
+# A colon in the tool alias itself is fine when the resolved home is ordinary.
+ln -sf "$repo/bin/kotlinc" "$repo/kotlinc:alias"
+write_case official-class
+KOTLINC="$repo/kotlinc:alias" run
+grep '^reference ' "$DIFF_TEST_ARGS" | grep -Fq -- "-cp $runtime"
+test "$(grep '^java ' "$DIFF_TEST_ARGS" | grep -Fc -- ":$runtime HelloKt")" -eq 2
+echo 'PASS: literal official JVM runtime path identity'

@@ -2,8 +2,12 @@
 """Read-only verification of the produced tree beside a Native benchmark receipt."""
 
 import argparse
+import errno
+import hashlib
 import json
+import os
 from pathlib import Path
+import stat
 import sys
 
 sys.dont_write_bytecode = True
@@ -22,6 +26,12 @@ def _unique_object(pairs):
 
 
 def verify(receipt_path):
+    mode = receipt_path.stat().st_mode
+    if stat.S_ISDIR(mode):
+        # Preserve the previous read_text directory diagnostic.
+        raise IsADirectoryError(errno.EISDIR, os.strerror(errno.EISDIR), str(receipt_path))
+    if not stat.S_ISREG(mode):
+        raise ValueError("receipt must be a regular file")
     receipt = json.loads(receipt_path.read_text(), object_pairs_hook=_unique_object)
     if (type(receipt.get("schema")) is not int or receipt.get("schema") != 1
             or receipt.get("mode") != "stdlib-producer"
@@ -52,6 +62,8 @@ def verify(receipt_path):
             or {k: v for k, v in actual.items() if k != "path"} != {
                 k: v for k, v in recorded.items() if k != "path"}):
         raise ValueError("artifact tree identity changed or does not match the receipt")
+    if actual["manifest_sha256"] == hashlib.sha256(b"").hexdigest():
+        raise ValueError("artifact manifest is empty")
     return actual
 
 

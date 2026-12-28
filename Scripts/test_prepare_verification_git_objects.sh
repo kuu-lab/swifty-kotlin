@@ -76,6 +76,35 @@ with tempfile.TemporaryDirectory() as td:
         assert not trace.exists() and not result.stdout
         assert subprocess.run(["git", "-C", str(bare), "cat-file", "-e", one],
                               capture_output=True).returncode != 0
+    # The actual audit consumer requires a nonempty list of nodes.
+    # Preparation must not claim readiness (or fetch raw missing pins)
+    # for an invalid container, even when its master commit is available.
+    audit = Path(script).with_name("audit_cumulative_pr_stack.py")
+    failures = []
+    for nodes in ([], {}, "", {"node": {}}, "not a list", None, True):
+        manifest.write_text(json.dumps({"master": anchor, "nodes": nodes}))
+        consumer = subprocess.run([sys.executable, str(audit), "--repo", str(bare),
+                                   "--manifest", str(manifest)], text=True, capture_output=True)
+        assert consumer.returncode == 2 and json.loads(consumer.stdout)["error"] == "nodes must be a nonempty list", consumer
+        trace.unlink(missing_ok=True)
+        result = subprocess.run([sys.executable, script, "--repo", str(bare),
+                                 "--minimum-free-mib", "0", "--manifest", str(manifest),
+                                 "--fetch-remote", "origin"], text=True, capture_output=True,
+                                env=dict(os.environ, GIT_TRACE=str(trace)))
+        if not (result.returncode == 2 and "nodes must be a nonempty list" in result.stderr
+                and not trace.exists() and not result.stdout):
+            failures.append((nodes, result.returncode, result.stdout, result.stderr))
+    assert not failures, failures
+    manifest.write_text(json.dumps({"master": anchor, "nodes": []}))
+    trace.unlink(missing_ok=True)
+    result = subprocess.run([sys.executable, script, "--repo", str(bare),
+                             "--minimum-free-mib", "0", "--manifest", str(manifest),
+                             "--oid", one, "--fetch-remote", "origin"], text=True, capture_output=True,
+                            env=dict(os.environ, GIT_TRACE=str(trace)))
+    assert result.returncode == 2 and "nodes must be a nonempty list" in result.stderr, result
+    assert not trace.exists() and not result.stdout
+    assert subprocess.run(["git", "-C", str(bare), "cat-file", "-e", one],
+                          capture_output=True).returncode != 0
     # Escaped spelling of a unique key is still ordinary valid JSON.
     manifest.write_text(valid_manifest.replace('"master":', '"m\\u0061ster":', 1))
     data, _ = run([], "--manifest", str(manifest), status=1)

@@ -130,22 +130,8 @@ public inline fun <K, V> Map<out K, V>.__kspMapIterator(): Iterator<Map.Entry<K,
 @kotlin.internal.InlineOnly
 public inline fun <K, V, R : Comparable<R>> Map<out K, V>.maxBy(
     selector: (Map.Entry<K, V>) -> R
-): Map.Entry<K, V> {
-    val iterator = this.entries.iterator()
-    if (!iterator.hasNext()) throw NoSuchElementException()
-    var maxEntry = iterator.next()
-    if (!iterator.hasNext()) return maxEntry
-    var maxValue = selector(maxEntry)
-    while (iterator.hasNext()) {
-        val entry = iterator.next()
-        val value = selector(entry)
-        if (maxValue < value) {
-            maxEntry = entry
-            maxValue = value
-        }
-    }
-    return maxEntry
-}
+): Map.Entry<K, V> =
+    (entries as Iterable<Map.Entry<K, V>>).maxBy(selector)
 
 @SinceKotlin("1.7")
 @kotlin.jvm.JvmName("minByOrThrow")
@@ -153,22 +139,8 @@ public inline fun <K, V, R : Comparable<R>> Map<out K, V>.maxBy(
 @Suppress("CONFLICTING_OVERLOADS")
 public inline fun <K, V, R : Comparable<R>> Map<out K, V>.minBy(
     selector: (Map.Entry<K, V>) -> R
-): Map.Entry<K, V> {
-    val iterator = this.entries.iterator()
-    if (!iterator.hasNext()) throw NoSuchElementException()
-    var minEntry = iterator.next()
-    if (!iterator.hasNext()) return minEntry
-    var minValue = selector(minEntry)
-    do {
-        val entry = iterator.next()
-        val value = selector(entry)
-        if (minValue > value) {
-            minEntry = entry
-            minValue = value
-        }
-    } while (iterator.hasNext())
-    return minEntry
-}
+): Map.Entry<K, V> =
+    (entries as Iterable<Map.Entry<K, V>>).minBy(selector)
 
 @SinceKotlin("1.4")
 @OptIn(kotlin.experimental.ExperimentalTypeInference::class)
@@ -204,16 +176,8 @@ public inline fun <K, V> Map<out K, V>.maxOf(selector: (Map.Entry<K, V>) -> Floa
 @OptIn(kotlin.experimental.ExperimentalTypeInference::class)
 @OverloadResolutionByLambdaReturnType
 @kotlin.internal.InlineOnly
-public inline fun <K, V, R : Comparable<R>> Map<out K, V>.maxOf(selector: (Map.Entry<K, V>) -> R): R {
-    val iterator = this.entries.iterator()
-    if (!iterator.hasNext()) throw NoSuchElementException()
-    var maxValue = selector(iterator.next())
-    while (iterator.hasNext()) {
-        val value = selector(iterator.next())
-        if (maxValue < value) maxValue = value
-    }
-    return maxValue
-}
+public inline fun <K, V, R : Comparable<R>> Map<out K, V>.maxOf(selector: (Map.Entry<K, V>) -> R): R =
+    (entries as Iterable<Map.Entry<K, V>>).maxOf<Map.Entry<K, V>, R>(selector)
 
 @SinceKotlin("1.4")
 @OptIn(kotlin.experimental.ExperimentalTypeInference::class)
@@ -249,16 +213,8 @@ public inline fun <K, V> Map<out K, V>.maxOfOrNull(selector: (Map.Entry<K, V>) -
 @OptIn(kotlin.experimental.ExperimentalTypeInference::class)
 @OverloadResolutionByLambdaReturnType
 @kotlin.internal.InlineOnly
-public inline fun <K, V, R : Comparable<R>> Map<out K, V>.maxOfOrNull(selector: (Map.Entry<K, V>) -> R): R? {
-    val iterator = this.entries.iterator()
-    if (!iterator.hasNext()) return null
-    var maxValue = selector(iterator.next())
-    while (iterator.hasNext()) {
-        val value = selector(iterator.next())
-        if (maxValue < value) maxValue = value
-    }
-    return maxValue
-}
+public inline fun <K, V, R : Comparable<R>> Map<out K, V>.maxOfOrNull(selector: (Map.Entry<K, V>) -> R): R? =
+    (entries as Iterable<Map.Entry<K, V>>).maxOfOrNull<Map.Entry<K, V>, R>(selector)
 
 @SinceKotlin("1.4")
 @OptIn(kotlin.experimental.ExperimentalTypeInference::class)
@@ -267,10 +223,8 @@ public inline fun <K, V, R : Comparable<R>> Map<out K, V>.maxOfOrNull(selector: 
 public inline fun <K, V> Map<out K, V>.minOf(selector: (Map.Entry<K, V>) -> Double): Double {
     val iterator = this.entries.iterator()
     if (!iterator.hasNext()) throw NoSuchElementException()
-    val firstEntry = iterator.next()
-    if (!iterator.hasNext()) return selector(firstEntry)
-    var minValue = selector(firstEntry)
-    do {
+    var minValue = selector(iterator.next())
+    while (iterator.hasNext()) {
         val value = selector(iterator.next())
         if (value.isNaN()) {
             minValue = value
@@ -281,7 +235,7 @@ public inline fun <K, V> Map<out K, V>.minOf(selector: (Map.Entry<K, V>) -> Doub
                 minValue = value
             }
         }
-    } while (iterator.hasNext())
+    }
     return minValue
 }
 
@@ -292,10 +246,8 @@ public inline fun <K, V> Map<out K, V>.minOf(selector: (Map.Entry<K, V>) -> Doub
 public inline fun <K, V> Map<out K, V>.minOf(selector: (Map.Entry<K, V>) -> Float): Float {
     val iterator = this.entries.iterator()
     if (!iterator.hasNext()) throw NoSuchElementException()
-    val firstEntry = iterator.next()
-    if (!iterator.hasNext()) return selector(firstEntry)
-    var minValue = selector(firstEntry)
-    do {
+    var minValue = selector(iterator.next())
+    while (iterator.hasNext()) {
         val value = selector(iterator.next())
         if (value.isNaN()) {
             minValue = value
@@ -306,7 +258,7 @@ public inline fun <K, V> Map<out K, V>.minOf(selector: (Map.Entry<K, V>) -> Floa
                 minValue = value
             }
         }
-    } while (iterator.hasNext())
+    }
     return minValue
 }
 
@@ -316,18 +268,8 @@ public inline fun <K, V> Map<out K, V>.minOf(selector: (Map.Entry<K, V>) -> Floa
 @kotlin.internal.InlineOnly
 public inline fun <K, V, R : Comparable<R>> Map<out K, V>.minOf(
     selector: (Map.Entry<K, V>) -> R
-): R {
-    val iterator = this.entries.iterator()
-    if (!iterator.hasNext()) throw NoSuchElementException()
-    val firstEntry = iterator.next()
-    if (!iterator.hasNext()) return selector(firstEntry)
-    var minValue = selector(firstEntry)
-    do {
-        val value = selector(iterator.next())
-        if (minValue > value) minValue = value
-    } while (iterator.hasNext())
-    return minValue
-}
+): R =
+    (entries as Iterable<Map.Entry<K, V>>).minOf<Map.Entry<K, V>, R>(selector)
 
 @SinceKotlin("1.4")
 @OptIn(kotlin.experimental.ExperimentalTypeInference::class)
@@ -336,10 +278,8 @@ public inline fun <K, V, R : Comparable<R>> Map<out K, V>.minOf(
 public inline fun <K, V> Map<out K, V>.minOfOrNull(selector: (Map.Entry<K, V>) -> Double): Double? {
     val iterator = this.entries.iterator()
     if (!iterator.hasNext()) return null
-    val firstEntry = iterator.next()
-    if (!iterator.hasNext()) return selector(firstEntry)
-    var minValue = selector(firstEntry)
-    do {
+    var minValue = selector(iterator.next())
+    while (iterator.hasNext()) {
         val value = selector(iterator.next())
         if (value.isNaN()) {
             minValue = value
@@ -350,7 +290,7 @@ public inline fun <K, V> Map<out K, V>.minOfOrNull(selector: (Map.Entry<K, V>) -
                 minValue = value
             }
         }
-    } while (iterator.hasNext())
+    }
     return minValue
 }
 
@@ -361,10 +301,8 @@ public inline fun <K, V> Map<out K, V>.minOfOrNull(selector: (Map.Entry<K, V>) -
 public inline fun <K, V> Map<out K, V>.minOfOrNull(selector: (Map.Entry<K, V>) -> Float): Float? {
     val iterator = this.entries.iterator()
     if (!iterator.hasNext()) return null
-    val firstEntry = iterator.next()
-    if (!iterator.hasNext()) return selector(firstEntry)
-    var minValue = selector(firstEntry)
-    do {
+    var minValue = selector(iterator.next())
+    while (iterator.hasNext()) {
         val value = selector(iterator.next())
         if (value.isNaN()) {
             minValue = value
@@ -375,7 +313,7 @@ public inline fun <K, V> Map<out K, V>.minOfOrNull(selector: (Map.Entry<K, V>) -
                 minValue = value
             }
         }
-    } while (iterator.hasNext())
+    }
     return minValue
 }
 
@@ -385,18 +323,8 @@ public inline fun <K, V> Map<out K, V>.minOfOrNull(selector: (Map.Entry<K, V>) -
 @kotlin.internal.InlineOnly
 public inline fun <K, V, R : Comparable<R>> Map<out K, V>.minOfOrNull(
     selector: (Map.Entry<K, V>) -> R
-): R? {
-    val iterator = this.entries.iterator()
-    if (!iterator.hasNext()) return null
-    val firstEntry = iterator.next()
-    if (!iterator.hasNext()) return selector(firstEntry)
-    var minValue = selector(firstEntry)
-    do {
-        val value = selector(iterator.next())
-        if (minValue > value) minValue = value
-    } while (iterator.hasNext())
-    return minValue
-}
+): R? =
+    (entries as Iterable<Map.Entry<K, V>>).minOfOrNull<Map.Entry<K, V>, R>(selector)
 
 @Suppress("UNCHECKED_CAST")
 public inline operator fun <K, V> Map<out K, V>.plus(pair: Pair<K, V>): Map<K, V> {
