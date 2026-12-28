@@ -43,13 +43,7 @@ public class BitSet(size: Int = BIT_SET_ELEMENT_SIZE) {
     private fun bitOffset(index: Int): Int = index % BIT_SET_ELEMENT_SIZE
 
     private fun maskBetween(fromOffset: Int, toOffset: Int): Long {
-        var result = 0L
-        var offset = fromOffset
-        while (offset <= toOffset) {
-            result = result or (1L shl offset)
-            offset += 1
-        }
-        return result
+        return (-1L shl fromOffset) and (-1L ushr (BIT_SET_ELEMENT_SIZE - 1 - toOffset))
     }
 
     private fun setBitsWithMask(elementIndex: Int, mask: Long, value: Boolean) {
