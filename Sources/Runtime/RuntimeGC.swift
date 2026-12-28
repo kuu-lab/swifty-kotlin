@@ -2335,11 +2335,16 @@ func appendObjectChildrenLocked(of object: HeapObjectRecord, into worklist: inou
         return
     }
 
+    let headerSize = MemoryLayout<KKObjHeader>.stride
+    let pointerAlignment = MemoryLayout<UnsafeMutableRawPointer?>.alignment
+    let pointerSize = MemoryLayout<UnsafeMutableRawPointer?>.size
     for index in 0 ..< fieldCount {
-        let offset = Int(descriptor.fieldOffsets[index])
-        if offset + MemoryLayout<UnsafeMutableRawPointer?>.size > object.byteCount {
-            continue
-        }
+        guard let offset = Int(exactly: descriptor.fieldOffsets[index]),
+              offset >= headerSize,
+              offset % pointerAlignment == 0
+        else { continue }
+        let (end, overflow) = offset.addingReportingOverflow(pointerSize)
+        guard !overflow, end <= object.byteCount else { continue }
         let fieldSlot = object.pointer.advanced(by: offset).assumingMemoryBound(to: UnsafeMutableRawPointer?.self)
         if let child = fieldSlot.pointee {
             worklist.append(child)
