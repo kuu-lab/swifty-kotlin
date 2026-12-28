@@ -656,6 +656,7 @@ public final class ASTArena: @unchecked Sendable {
     public func indexedInnermostExpr(at offset: Int, in fileID: FileID) -> ExprID? {
         lock.lock()
         defer { lock.unlock() }
+        guard offset >= 0 else { return nil }
         return expressionRangeIndexLocked().innermostExpr(at: offset, in: fileID)
     }
 

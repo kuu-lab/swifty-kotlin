@@ -344,6 +344,9 @@ struct BuildASTDeterminismTests {
         _ = arena.appendTypeRef(.named(path: [], args: [], nullable: false))
         // Prime the index before appending so a stale cache cannot hide the new file.
         #expect(arena.indexedInnermostExpr(at: 10, in: file) == nil)
+        #expect(arena.indexedInnermostExpr(at: -1, in: file) == nil)
+        #expect(arena.indexedInnermostExpr(at: Int.min, in: file) == nil)
+        #expect(arena.indexedInnermostExpr(at: 0, in: file) == prefixExpr)
         let remap = arena.appendFileSnapshot(snapshot, sharedStringCount: 1, addedStrings: [sharedName])
         let mergedExpr = ExprID(rawValue: 1)
         let mergedType = TypeRefID(rawValue: 1)
