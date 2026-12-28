@@ -87,19 +87,23 @@ extension DataFlowSemaPhase {
         }
         let javaIOPkgSymbol = symbols.lookup(fqName: javaIOPkg)
 
-        let fileSymbol = ensureClassSymbol(
-            named: "File",
-            in: javaIOPkg,
-            symbols: symbols,
-            interner: interner
-        )
-        if let javaIOPkgSymbol {
-            symbols.setParentSymbol(javaIOPkgSymbol, for: fileSymbol)
+        func declareClass(
+            named name: String, in packageFQName: [InternedString], parent: SymbolID?
+        ) -> (SymbolID, TypeID) {
+            let symbol = ensureClassSymbol(
+                named: name, in: packageFQName, symbols: symbols, interner: interner
+            )
+            if let parent {
+                symbols.setParentSymbol(parent, for: symbol)
+            }
+            let type = nominalType(symbol, types: types)
+            symbols.setPropertyType(type, for: symbol)
+            return (symbol, type)
         }
-        let fileType = types.make(.classType(ClassType(
-            classSymbol: fileSymbol, args: [], nullability: .nonNull
-        )))
-        symbols.setPropertyType(fileType, for: fileSymbol)
+
+        let (fileSymbol, fileType) = declareClass(
+            named: "File", in: javaIOPkg, parent: javaIOPkgSymbol
+        )
         let hasSourceBackedFileContract = symbols.symbol(fileSymbol).map { symbol in
             symbol.declSite != nil || !symbol.flags.contains(.synthetic)
         } ?? false
@@ -500,19 +504,9 @@ extension DataFlowSemaPhase {
             interner: interner
         )
         let javaLangPkgSymbol = symbols.lookup(fqName: javaLangPkg)
-        let classLoaderSymbol = ensureClassSymbol(
-            named: "ClassLoader",
-            in: javaLangPkg,
-            symbols: symbols,
-            interner: interner
+        let (classLoaderSymbol, classLoaderType) = declareClass(
+            named: "ClassLoader", in: javaLangPkg, parent: javaLangPkgSymbol
         )
-        if let javaLangPkgSymbol {
-            symbols.setParentSymbol(javaLangPkgSymbol, for: classLoaderSymbol)
-        }
-        let classLoaderType = types.make(.classType(ClassType(
-            classSymbol: classLoaderSymbol, args: [], nullability: .nonNull
-        )))
-        symbols.setPropertyType(classLoaderType, for: classLoaderSymbol)
         let inputStreamSymbol = ensureClassSymbol(
             named: "InputStream",
             in: javaIOPkg,
@@ -726,19 +720,9 @@ extension DataFlowSemaPhase {
             symbols.insertFlags(.openType, for: member)
         }
 
-        let bufferedInputStreamSymbol = ensureClassSymbol(
-            named: "BufferedInputStream",
-            in: javaIOPkg,
-            symbols: symbols,
-            interner: interner
+        let (bufferedInputStreamSymbol, bufferedInputStreamType) = declareClass(
+            named: "BufferedInputStream", in: javaIOPkg, parent: javaIOPkgSymbol
         )
-        if let javaIOPkgSymbol {
-            symbols.setParentSymbol(javaIOPkgSymbol, for: bufferedInputStreamSymbol)
-        }
-        let bufferedInputStreamType = types.make(.classType(ClassType(
-            classSymbol: bufferedInputStreamSymbol, args: [], nullability: .nonNull
-        )))
-        symbols.setPropertyType(bufferedInputStreamType, for: bufferedInputStreamSymbol)
 
         symbols.setDirectSupertypes([inputStreamSymbol], for: bufferedInputStreamSymbol)
         types.setNominalDirectSupertypes([inputStreamSymbol], for: bufferedInputStreamSymbol)
@@ -862,21 +846,9 @@ extension DataFlowSemaPhase {
             interner: interner
         )
         let kotlinTextPkgSymbol = symbols.lookup(fqName: kotlinTextPkgFQName)
-        let outputStreamCharsetSymbol = ensureClassSymbol(
-            named: "Charset",
-            in: kotlinTextPkgFQName,
-            symbols: symbols,
-            interner: interner
+        let (_, outputStreamCharsetType) = declareClass(
+            named: "Charset", in: kotlinTextPkgFQName, parent: kotlinTextPkgSymbol
         )
-        if let kotlinTextPkgSymbol {
-            symbols.setParentSymbol(kotlinTextPkgSymbol, for: outputStreamCharsetSymbol)
-        }
-        let outputStreamCharsetType = types.make(.classType(ClassType(
-            classSymbol: outputStreamCharsetSymbol,
-            args: [],
-            nullability: .nonNull
-        )))
-        symbols.setPropertyType(outputStreamCharsetType, for: outputStreamCharsetSymbol)
 
         registerKotlinIOExtensionFunction(
             named: "bufferedWriter",
