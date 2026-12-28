@@ -24,6 +24,14 @@ extension DataFlowSemaPhase {
         types.setNominalTypeParameterSymbols([mapKeySymbol, mapValueSymbol], for: mapSymbol)
         types.setNominalTypeParameterVariances([.invariant, .out], for: mapSymbol)
 
+        func readOnlyMapProperty(_ name: String, type: TypeID, link: String) {
+            registerSyntheticMapProperty(
+                symbols: symbols, interner: interner,
+                owner: mapSymbol, ownerFQName: mapFQName,
+                name: name, propertyType: type, externalLinkName: link
+            )
+        }
+
         let keyType = types.make(.typeParam(TypeParamType(symbol: mapKeySymbol, nullability: .nonNull)))
         let valueType = types.make(.typeParam(TypeParamType(symbol: mapValueSymbol, nullability: .nonNull)))
         let entrySymbol = symbols.lookup(
@@ -49,16 +57,7 @@ extension DataFlowSemaPhase {
                 args: [.out(entryType)],
                 nullability: .nonNull
             )))
-            registerSyntheticMapProperty(
-                symbols: symbols,
-                types: types,
-                interner: interner,
-                owner: mapSymbol,
-                ownerFQName: mapFQName,
-                name: "entries",
-                propertyType: entriesType,
-                externalLinkName: "__kk_map_entries"
-            )
+            readOnlyMapProperty("entries", type: entriesType, link: "__kk_map_entries")
         }
         if let setSymbol {
             let keysType = types.make(.classType(ClassType(
@@ -66,16 +65,7 @@ extension DataFlowSemaPhase {
                 args: [.out(keyType)],
                 nullability: .nonNull
             )))
-            registerSyntheticMapProperty(
-                symbols: symbols,
-                types: types,
-                interner: interner,
-                owner: mapSymbol,
-                ownerFQName: mapFQName,
-                name: "keys",
-                propertyType: keysType,
-                externalLinkName: "__kk_map_keys"
-            )
+            readOnlyMapProperty("keys", type: keysType, link: "__kk_map_keys")
         }
         if let collectionSymbol {
             let valuesType = types.make(.classType(ClassType(
@@ -83,31 +73,13 @@ extension DataFlowSemaPhase {
                 args: [.out(valueType)],
                 nullability: .nonNull
             )))
-            registerSyntheticMapProperty(
-                symbols: symbols,
-                types: types,
-                interner: interner,
-                owner: mapSymbol,
-                ownerFQName: mapFQName,
-                name: "values",
-                propertyType: valuesType,
-                externalLinkName: "__kk_map_values"
-            )
+            readOnlyMapProperty("values", type: valuesType, link: "__kk_map_values")
         }
         let sourceSizeLink = "__kk_map_size_checked"
         if !bundledIndex.containsSourceLinkedInterfaceProperty(
             owner: mapFQName, name: interner.intern("size"), link: sourceSizeLink
         ) {
-            registerSyntheticMapProperty(
-                symbols: symbols,
-                types: types,
-                interner: interner,
-                owner: mapSymbol,
-                ownerFQName: mapFQName,
-                name: "size",
-                propertyType: types.intType,
-                externalLinkName: "__kk_map_size"
-            )
+            readOnlyMapProperty("size", type: types.intType, link: "__kk_map_size")
         }
 
         let mutableMapFQName = kotlinCollectionsPkg + [interner.intern("MutableMap")]
@@ -144,6 +116,14 @@ extension DataFlowSemaPhase {
             for: mutableMapSymbol,
             supertype: mapSymbol
         )
+        func mutableMapProperty(_ name: String, type: TypeID, link: String) {
+            registerSyntheticMapProperty(
+                symbols: symbols, interner: interner,
+                owner: mutableMapSymbol, ownerFQName: mutableMapFQName,
+                name: name, propertyType: type, externalLinkName: link
+            )
+        }
+
         let mutableReceiverType = types.make(.classType(ClassType(
             classSymbol: mutableMapSymbol,
             args: [.invariant(mutableKeyType), .invariant(mutableValueType)],
@@ -174,16 +154,7 @@ extension DataFlowSemaPhase {
                 args: [.invariant(mutableEntryType)],
                 nullability: .nonNull
             )))
-            registerSyntheticMapProperty(
-                symbols: symbols,
-                types: types,
-                interner: interner,
-                owner: mutableMapSymbol,
-                ownerFQName: mutableMapFQName,
-                name: "entries",
-                propertyType: entriesType,
-                externalLinkName: "__kk_map_entries"
-            )
+            mutableMapProperty("entries", type: entriesType, link: "__kk_map_entries")
         }
 
         // `MutableMap` must override `keys`/`values` with the mutable
@@ -203,16 +174,7 @@ extension DataFlowSemaPhase {
                 args: [.invariant(mutableKeyType)],
                 nullability: .nonNull
             )))
-            registerSyntheticMapProperty(
-                symbols: symbols,
-                types: types,
-                interner: interner,
-                owner: mutableMapSymbol,
-                ownerFQName: mutableMapFQName,
-                name: "keys",
-                propertyType: keysType,
-                externalLinkName: "__kk_map_keys"
-            )
+            mutableMapProperty("keys", type: keysType, link: "__kk_map_keys")
         }
         if let mutableCollectionSymbol = symbols.lookup(
             fqName: kotlinCollectionsPkg + [interner.intern("MutableCollection")]
@@ -222,16 +184,7 @@ extension DataFlowSemaPhase {
                 args: [.invariant(mutableValueType)],
                 nullability: .nonNull
             )))
-            registerSyntheticMapProperty(
-                symbols: symbols,
-                types: types,
-                interner: interner,
-                owner: mutableMapSymbol,
-                ownerFQName: mutableMapFQName,
-                name: "values",
-                propertyType: valuesType,
-                externalLinkName: "__kk_map_values"
-            )
+            mutableMapProperty("values", type: valuesType, link: "__kk_map_values")
         }
 
         if !bundledIndex.contains(owner: mutableMapFQName, name: interner.intern("put"), arity: 2) {
@@ -269,7 +222,6 @@ extension DataFlowSemaPhase {
 
     private func registerSyntheticMapProperty(
         symbols: SymbolTable,
-        types _: TypeSystem,
         interner: StringInterner,
         owner: SymbolID,
         ownerFQName: [InternedString],
