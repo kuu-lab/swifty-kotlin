@@ -747,7 +747,6 @@ extension DataFlowSemaPhase {
             returnType: types.longType,
             externalLinkName: "__kk_input_stream_copyTo",
             valueParameterHasDefaultValues: [false, true],
-            valueParameterIsVararg: [false, false],
             symbols: symbols,
             interner: interner
         )
@@ -858,7 +857,6 @@ extension DataFlowSemaPhase {
             returnType: bufferedWriterType,
             externalLinkName: "__kk_output_stream_bufferedWriter",
             valueParameterHasDefaultValues: [true],
-            valueParameterIsVararg: [false],
             symbols: symbols,
             interner: interner
         )
@@ -885,7 +883,6 @@ extension DataFlowSemaPhase {
             returnType: types.longType,
             externalLinkName: "__kk_reader_copyTo",
             valueParameterHasDefaultValues: [false, false],
-            valueParameterIsVararg: [false, false],
             symbols: symbols,
             interner: interner
         )
@@ -1023,7 +1020,6 @@ extension DataFlowSemaPhase {
         returnType: TypeID,
         externalLinkName: String,
         valueParameterHasDefaultValues: [Bool]? = nil,
-        valueParameterIsVararg: [Bool]? = nil,
         symbols: SymbolTable,
         interner: StringInterner
     ) {
@@ -1040,8 +1036,7 @@ extension DataFlowSemaPhase {
         let parameterTypes = parameters.map(\.type)
         let defaults = valueParameterHasDefaultValues
             ?? Array(repeating: false, count: parameters.count)
-        let varargs = valueParameterIsVararg
-            ?? Array(repeating: false, count: parameters.count)
+        let varargs = Array(repeating: false, count: parameters.count)
 
         if symbols.deferWorkUntilImportedMemberMaterializes(at: functionFQName, work: { [self] in
             registerKotlinIOExtensionFunction(
@@ -1052,7 +1047,6 @@ extension DataFlowSemaPhase {
                 returnType: returnType,
                 externalLinkName: externalLinkName,
                 valueParameterHasDefaultValues: valueParameterHasDefaultValues,
-                valueParameterIsVararg: valueParameterIsVararg,
                 symbols: symbols,
                 interner: interner
             )
