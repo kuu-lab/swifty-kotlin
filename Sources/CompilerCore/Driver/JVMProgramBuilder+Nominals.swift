@@ -78,7 +78,7 @@ extension JVMClasspathIndex {
             return owner
         }
 
-        let functions = snapshot.declarations.enumerated().compactMap { index, declaration -> (range: SourceRange, name: String, owner: SymbolID?, parent: SymbolID?, symbol: SymbolID, topLevel: Bool)? in
+        let function = snapshot.declarations.enumerated().compactMap { index, declaration -> (range: SourceRange, name: String, owner: SymbolID?, parent: SymbolID?, symbol: SymbolID, topLevel: Bool)? in
             guard case let .funDecl(function) = declaration,
                   contains(function.range, objectRange)
             else {
@@ -96,8 +96,7 @@ extension JVMClasspathIndex {
                 functionSymbol,
                 topLevel
             )
-        }.sorted { span($0.range) < span($1.range) }
-        let function = functions.first
+        }.min { span($0.range) < span($1.range) }
         let overloadIndex: Int? = function.flatMap { selected in
             let sameName = snapshot.declarations.enumerated().compactMap { index, declaration -> (range: SourceRange, symbol: SymbolID)? in
                 guard case let .funDecl(candidate) = declaration,
@@ -128,7 +127,7 @@ extension JVMClasspathIndex {
             return index + 1
         }
 
-        let localNames = snapshot.expressions.compactMap { expression -> (range: SourceRange, name: String)? in
+        let localName = snapshot.expressions.compactMap { expression -> (range: SourceRange, name: String)? in
             guard case let .localDecl(name, _, _, initializer?, _, _, range) = expression,
                   let initializerRange = ast.arena.exprRange(initializer),
                   contains(initializerRange, objectRange)
@@ -136,8 +135,8 @@ extension JVMClasspathIndex {
                 return nil
             }
             return (range, ctx.interner.resolve(name))
-        }.sorted { span($0.range) < span($1.range) }
-        let propertyNames = snapshot.declarations.enumerated().compactMap { index, declaration -> (range: SourceRange, initializerRange: SourceRange, name: String, owner: SymbolID?)? in
+        }.min { span($0.range) < span($1.range) }?.name
+        let property = snapshot.declarations.enumerated().compactMap { index, declaration -> (range: SourceRange, initializerRange: SourceRange, name: String, owner: SymbolID?)? in
             guard case let .propertyDecl(property) = declaration,
                   let initializer = property.initializer,
                   let initializerRange = ast.arena.exprRange(initializer),
@@ -148,9 +147,7 @@ extension JVMClasspathIndex {
             let propertySymbol = sema.bindings.declSymbols[DeclID(rawValue: Int32(index))]
             let owner = propertySymbol.flatMap { nominalOwner(sema.symbols.parentSymbol(for: $0)) }
             return (property.range, initializerRange, ctx.interner.resolve(property.name), owner)
-        }.sorted { span($0.initializerRange) < span($1.initializerRange) }
-        let localName = localNames.first?.name
-        let property = propertyNames.first
+        }.min { span($0.initializerRange) < span($1.initializerRange) }
         let ownerSymbol = function?.owner ?? property?.owner
         let enclosingClassName: String
         if let ownerSymbol {
