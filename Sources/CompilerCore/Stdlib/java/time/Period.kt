@@ -18,24 +18,28 @@ public class Period private constructor(
     public fun toTotalMonths(): Long = years.toLong() * 12L + months
 
     public fun plus(other: Period): Period = of(
-        years + other.years,
-        months + other.months,
-        days + other.days
+        java.lang.Math.addExact(years, other.years),
+        java.lang.Math.addExact(months, other.months),
+        java.lang.Math.addExact(days, other.days)
     )
 
     public fun minus(other: Period): Period = of(
-        years - other.years,
-        months - other.months,
-        days - other.days
+        java.lang.Math.subtractExact(years, other.years),
+        java.lang.Math.subtractExact(months, other.months),
+        java.lang.Math.subtractExact(days, other.days)
     )
 
-    public fun multipliedBy(scalar: Int): Period = of(years * scalar, months * scalar, days * scalar)
+    public fun multipliedBy(scalar: Int): Period = of(
+        java.lang.Math.multiplyExact(years, scalar),
+        java.lang.Math.multiplyExact(months, scalar),
+        java.lang.Math.multiplyExact(days, scalar)
+    )
 
     public fun negated(): Period = multipliedBy(-1)
 
     public fun normalized(): Period {
         val totalMonths = toTotalMonths()
-        val normalizedYears = (totalMonths / 12L).toInt()
+        val normalizedYears = java.lang.Math.toIntExact(totalMonths / 12L)
         val normalizedMonths = (totalMonths % 12L).toInt()
         return of(normalizedYears, normalizedMonths, days)
     }
@@ -70,7 +74,7 @@ public class Period private constructor(
 
         public fun ofMonths(months: Int): Period = of(0, months, 0)
 
-        public fun ofWeeks(weeks: Int): Period = of(0, 0, weeks * 7)
+        public fun ofWeeks(weeks: Int): Period = of(0, 0, java.lang.Math.multiplyExact(weeks, 7))
 
         public fun ofDays(days: Int): Period = of(0, 0, days)
 

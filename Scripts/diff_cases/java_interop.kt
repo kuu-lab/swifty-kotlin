@@ -367,6 +367,31 @@ private class JavaClassAssignabilityShadow {
 }
 private fun typedJavaClassAssignable(base: java.lang.Class<*>, derived: java.lang.Class<*>): kotlin.Boolean = base.isAssignableFrom(derived)
 private fun nullableJavaClassAssignable(base: java.lang.Class<*>?, derived: java.lang.Class<*>): kotlin.Boolean? = base?.isAssignableFrom(derived)
+private fun printPeriodCheckedArithmetic(p: java.time.Period, other: java.time.Period, scalar: Int, weeks: Int) {
+    for (op in 0..5) {
+        try {
+            val value = when (op) {
+                0 -> p.plus(other)
+                1 -> p.minus(other)
+                2 -> p.multipliedBy(scalar)
+                3 -> java.time.Period.ofWeeks(weeks)
+                4 -> p.normalized()
+                else -> p.negated()
+            }
+            println(value.toString())
+            println(value.isZero())
+        } catch (e: ArithmeticException) {
+            println(e.message)
+        }
+    }
+}
+
+private fun casePeriodCheckedArithmetic() {
+    printPeriodCheckedArithmetic(java.time.Period.of(1, -13, 3), java.time.Period.of(-1, 13, -3), 2, -2)
+    printPeriodCheckedArithmetic(java.time.Period.of(Int.MAX_VALUE, 12, Int.MIN_VALUE), java.time.Period.of(1, 1, 1), 2, Int.MAX_VALUE)
+    printPeriodCheckedArithmetic(java.time.Period.of(Int.MIN_VALUE, -12, Int.MAX_VALUE), java.time.Period.of(-1, -1, -1), -1, Int.MIN_VALUE)
+}
+
 private fun caseJavaClassAssignabilityBooleanType() {
     val a: kotlin.Boolean = JavaClassBase::class.java.isAssignableFrom(JavaClassDerived::class.java)
     val b: kotlin.Boolean = JavaClassDerived::class.java.isAssignableFrom(JavaClassBase::class.java)
@@ -989,6 +1014,8 @@ fun main() {
     println("[OffsetDateTimeInstantComparison]")
     caseOffsetDateTimeInstantComparison()
     caseJavaAtomicReferenceArrayCheckedBounds()
+    println("[PeriodCheckedArithmetic]")
+    casePeriodCheckedArithmetic()
     caseJavaAtomicReferenceArrayUpdates()
     println("[line_number_reader_repeated_reset]")
     caseLineNumberReaderRepeatedReset()
