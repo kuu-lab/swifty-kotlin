@@ -1281,14 +1281,26 @@ public func kk_register_frame_map(_ functionID: UInt32, _ mapPtr: UnsafeRawPoint
             state.frameMaps.removeValue(forKey: functionID)
             return
         }
+        guard UInt(bitPattern: mapPtr).isMultiple(of: UInt(MemoryLayout<FrameMapDescriptorC>.alignment))
+        else { return }
         let descriptor = mapPtr.assumingMemoryBound(to: FrameMapDescriptorC.self).pointee
+        // Bound the count before converting to Int or reading/copying any
+        // offset. The legacy synthetic-map hook has no buffer extent field.
+        guard descriptor.rootCount <= 65_536 else { return }
         let count = Int(descriptor.rootCount)
-        guard count > 0, let offsetsPtr = descriptor.rootOffsets else {
+        guard count > 0 else {
             state.frameMaps[functionID] = []
             return
         }
-        let offsets = Array(UnsafeBufferPointer(start: offsetsPtr, count: count))
-        state.frameMaps[functionID] = offsets
+        guard let offsetsPtr = descriptor.rootOffsets,
+              UInt(bitPattern: offsetsPtr).isMultiple(of: UInt(MemoryLayout<Int32>.alignment))
+        else { return }
+        let offsets = UnsafeBufferPointer(start: offsetsPtr, count: count)
+        let slotAlignment = MemoryLayout<UnsafeMutableRawPointer?>.alignment
+        // Reject the whole malformed replacement, keeping any existing valid
+        // map. Signed aligned offsets on either side of the base are legal.
+        guard offsets.allSatisfy({ Int($0).isMultiple(of: slotAlignment) }) else { return }
+        state.frameMaps[functionID] = Array(offsets)
     }
 }
 
@@ -2281,7 +2293,8 @@ func collectRootPointersLocked(state: GCState, threadLocalValues: [UInt: [Object
                 continue
             }
             guard let frameBase = frame.frameBase,
-                  let offsets = state.frameMaps[frame.functionID]
+                  let offsets = state.frameMaps[frame.functionID],
+                  UInt(bitPattern: frameBase).isMultiple(of: UInt(MemoryLayout<UnsafeMutableRawPointer?>.alignment))
             else {
                 continue
             }

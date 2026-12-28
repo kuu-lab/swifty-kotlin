@@ -3664,6 +3664,98 @@ struct RuntimeGCTests {
         }
     }
 
+    @Test func frameMapRejectsOversizedAndUnalignedDescriptorsWithoutReplacingValidMap() {
+        let functionID: UInt32 = 80
+        defer { kk_register_frame_map(functionID, nil) }
+
+        func register(_ offsets: [Int32], count: UInt32? = nil) {
+            offsets.withUnsafeBufferPointer { buffer in
+                var descriptor = FrameMapDescriptorC(
+                    rootCount: count ?? UInt32(buffer.count), rootOffsets: buffer.baseAddress
+                )
+                withUnsafePointer(to: &descriptor) { kk_register_frame_map(functionID, UnsafeRawPointer($0)) }
+            }
+        }
+        func registered() -> [Int32]? {
+            runtimeStorage.withGCLock { $0.frameMaps[functionID] }
+        }
+
+        let stride = Int32(MemoryLayout<UnsafeMutableRawPointer?>.stride)
+        let valid = [-stride, 0, stride]
+        register(valid)
+        #expect(registered() == valid)
+
+        // Supply real backing storage even for the oversized case so the
+        // regression fails by assertion rather than allocating gigabytes or
+        // reading outside the caller's buffer on the old implementation.
+        let oversized = [Int32](repeating: 0, count: 65_537)
+        register(oversized, count: 65_537)
+        #expect(registered() == valid)
+        register(oversized, count: 65_536)
+        #expect(registered()?.count == 65_536)
+        register(valid)
+
+        var maximalCount = FrameMapDescriptorC(rootCount: UInt32.max, rootOffsets: nil)
+        withUnsafePointer(to: &maximalCount) { kk_register_frame_map(functionID, UnsafeRawPointer($0)) }
+        #expect(registered() == valid)
+        var missingOffsets = FrameMapDescriptorC(rootCount: 1, rootOffsets: nil)
+        withUnsafePointer(to: &missingOffsets) { kk_register_frame_map(functionID, UnsafeRawPointer($0)) }
+        #expect(registered() == valid)
+        register([0, 1])
+        #expect(registered() == valid)
+        register([-1, 0])
+        #expect(registered() == valid)
+
+        var empty = FrameMapDescriptorC(rootCount: 0, rootOffsets: nil)
+        withUnsafePointer(to: &empty) { kk_register_frame_map(functionID, UnsafeRawPointer($0)) }
+        #expect(registered() == [])
+        kk_register_frame_map(functionID, nil)
+        #expect(registered() == nil)
+    }
+
+    @Test func alignedSignedFrameMapOffsetsTraceRootsAndUnalignedBaseIsSkipped() {
+        let functionID: UInt32 = 81
+        let stride = MemoryLayout<UnsafeMutableRawPointer?>.stride
+        let offsets = [-Int32(stride), 0, Int32(stride)]
+        offsets.withUnsafeBufferPointer { buffer in
+            var descriptor = FrameMapDescriptorC(rootCount: UInt32(buffer.count), rootOffsets: buffer.baseAddress)
+            withUnsafePointer(to: &descriptor) { kk_register_frame_map(functionID, UnsafeRawPointer($0)) }
+        }
+        defer { kk_register_frame_map(functionID, nil) }
+
+        withDummyTypeInfo { typeInfo in
+            let slots = UnsafeMutablePointer<UnsafeMutableRawPointer?>.allocate(capacity: 4)
+            slots.initialize(repeating: nil, count: 4)
+            defer {
+                slots.deinitialize(count: 4)
+                slots.deallocate()
+            }
+            let first = kk_alloc(16, typeInfo)
+            let second = kk_alloc(16, typeInfo)
+            slots[0] = first
+            slots[2] = second
+            let base = UnsafeMutableRawPointer(slots.advanced(by: 1))
+            kk_push_frame(functionID, base)
+            kk_gc_collect()
+            #expect(kk_runtime_heap_object_count() == 2)
+            kk_pop_frame()
+
+            // Every mapped byte range stays in the allocated slot buffer,
+            // but the shifted frame base does not satisfy pointer alignment.
+            kk_push_frame(functionID, base.advanced(by: 1))
+            let rootCounts = runtimeStorage.withGCLock { state -> RuntimeGCRootSetCounts in
+                var counts = RuntimeGCRootSetCounts()
+                var roots: [UnsafeMutableRawPointer] = []
+                collectRootPointersLocked(state: state, threadLocalValues: [:], counts: &counts, into: &roots)
+                return counts
+            }
+            #expect(rootCounts.stackReferences == 0)
+            kk_pop_frame()
+            kk_gc_collect()
+            #expect(kk_runtime_heap_object_count() == 0)
+        }
+    }
+
     @Test func testFrameMapRootsProtectActiveFramePointers() {
         var rootOffset: Int32 = 0
         withUnsafePointer(to: &rootOffset) { offsetPtr in
