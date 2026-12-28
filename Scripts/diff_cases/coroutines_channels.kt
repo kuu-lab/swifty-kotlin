@@ -51,6 +51,33 @@ import kotlin.coroutines.intrinsics.suspendCoroutineUninterceptedOrReturn
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.asExecutor
+import kotlinx.coroutines.selects.*
+
+private fun caseSelectReadyClausesPreserveRegistrationOrder() = runBlocking {
+    val first = Channel<Int>(2)
+    val second = Channel<Int>(2)
+    first.send(10)
+    second.send(20)
+    println(select<String> {
+        first.onReceive { "first:$it" }
+        second.onReceive { "second:$it" }
+    })
+    println(second.receive())
+    println(select<String> {
+        first.onReceive { "unexpected:$it" }
+        onTimeout(0L) { "timeout" }
+    })
+    println(select<String> {
+        first.onSend(30) { "sent" }
+        onTimeout(0L) { "unexpected" }
+    })
+    println(first.receive())
+    first.close()
+    println(select<String> {
+        first.onReceiveCatching { if (it.isClosed) "closed" else "unexpected" }
+    })
+    println("done")
+}
 
 private fun caseNonpositiveDurationTimeout() = runBlocking {
     println("[nonpositive_duration_timeout]")
@@ -930,6 +957,8 @@ fun main() {
 
     println("[artifact_final_suspend_lambda_setter]")
     caseArtifactFinalSuspendLambdaSetter()
+    println("[select_ready_clauses_preserve_registration_order]")
+    caseSelectReadyClausesPreserveRegistrationOrder()
 
     println("[nested_dispatcher_results]")
     caseNestedDispatcherResults()
