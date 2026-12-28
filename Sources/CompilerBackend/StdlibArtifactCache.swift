@@ -17,6 +17,8 @@ public enum StdlibArtifactCache {
     public enum Error: Swift.Error, CustomStringConvertible {
         case explicitArtifactInvalid(path: String, reason: String)
         case cacheDirectoryUnavailable
+        case insecureCacheDirectory(path: String)
+        case insecureLockFile(path: String)
         case lockFileCreateFailed(path: String, errno: Int32)
         case lockFailed(path: String, errno: Int32)
         case artifactInvalid(path: String, reason: String)
@@ -28,6 +30,10 @@ public enum StdlibArtifactCache {
                 return "KSWIFTK_STDLIB_LIBRARY '\(path)' is not a compatible stdlib artifact: \(reason)"
             case .cacheDirectoryUnavailable:
                 return "The user's standard caches directory is unavailable"
+            case let .insecureCacheDirectory(path):
+                return "Refusing insecure stdlib cache directory '\(path)'"
+            case let .insecureLockFile(path):
+                return "Refusing insecure stdlib cache lock '\(path)'"
             case let .lockFileCreateFailed(path, errno):
                 return "Could not create stdlib cache lock '\(path)': errno \(errno)"
             case let .lockFailed(path, errno):
@@ -205,11 +211,13 @@ public enum StdlibArtifactCache {
         )
         let artifactPath = artifactURL.path
         let lockPath = artifactPath + ".lock"
-        try fileManager.createDirectory(
-            at: artifactURL.deletingLastPathComponent(),
-            withIntermediateDirectories: true,
-            attributes: nil
-        )
+        // Verify each managed directory before creating its children. A
+        // permissive or symlinked ancestor would otherwise undermine the lock.
+        let cacheRoot = cacheDirectory.appendingPathComponent("kswiftk", isDirectory: true)
+        let stdlibRoot = cacheRoot.appendingPathComponent("stdlib", isDirectory: true)
+        for directory in [cacheDirectory, cacheRoot, stdlibRoot, artifactURL.deletingLastPathComponent()] {
+            try prepareOwnedCacheDirectory(at: directory, fileManager: fileManager)
+        }
 
         return try withFileLock(at: lockPath) {
             func isReusable(_ path: String) -> Bool {
@@ -605,20 +613,44 @@ public enum StdlibArtifactCache {
         return Bundle.main.executableURL
     }
 
+    private static func prepareOwnedCacheDirectory(at directory: URL, fileManager: FileManager) throws {
+        var info = stat()
+        if lstat(directory.path, &info) != 0 {
+            guard errno == ENOENT else { throw Error.insecureCacheDirectory(path: directory.path) }
+            // Existing safe cache directories are not chmod'ed. Request a
+            // private mode for new directories; the umask may further restrict it.
+            try fileManager.createDirectory(
+                at: directory, withIntermediateDirectories: true,
+                attributes: [.posixPermissions: 0o700]
+            )
+        }
+        guard lstat(directory.path, &info) == 0,
+              (info.st_mode & mode_t(S_IFMT)) == mode_t(S_IFDIR),
+              info.st_uid == geteuid(),
+              (info.st_mode & mode_t(0o022)) == 0,
+              TrustedFileSystem.isTrustedDirectory(directory.path, fileManager: fileManager)
+        else { throw Error.insecureCacheDirectory(path: directory.path) }
+    }
+
     private static func withFileLock<Result>(at path: String, _ body: () throws -> Result) throws -> Result {
         let descriptor = path.withCString { pointer in
-            open(pointer, O_CREAT | O_RDWR | O_NOFOLLOW, S_IRUSR | S_IWUSR)
+            open(pointer, O_CREAT | O_RDWR | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK, S_IRUSR | S_IWUSR)
         }
         guard descriptor >= 0 else {
             throw Error.lockFileCreateFailed(path: path, errno: errno)
         }
-        defer {
-            _ = flock(descriptor, LOCK_UN)
-            close(descriptor)
-        }
+        defer { close(descriptor) }
+        var info = stat()
+        guard fstat(descriptor, &info) == 0,
+              (info.st_mode & mode_t(S_IFMT)) == mode_t(S_IFREG),
+              info.st_uid == geteuid(),
+              (info.st_mode & mode_t(0o022)) == 0
+        else { throw Error.insecureLockFile(path: path) }
+
         guard flock(descriptor, LOCK_EX) == 0 else {
             throw Error.lockFailed(path: path, errno: errno)
         }
+        defer { _ = flock(descriptor, LOCK_UN) }
         return try body()
     }
 }

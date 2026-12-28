@@ -681,6 +681,69 @@ struct StdlibArtifactCacheTests {
     }
 
     @Test
+    func cacheDirectoriesAndLocksRequireOwnedNonWritablePaths() throws {
+        let fm = FileManager.default
+        let root = makeTemporaryCacheDirectory()
+        defer { try? fm.removeItem(at: root) }
+        let target = TargetTriple.hostDefault()
+        let cache = root.appendingPathComponent("cache")
+        var builds = 0
+        func resolve(_ directory: URL) throws -> String {
+            try StdlibArtifactCache.resolveOrBuildCached(
+                target: target, cacheDirectory: directory, compilerFingerprint: "trust-test"
+            ) { base in
+                builds += 1
+                return try Self.writeFakeArtifact(at: base, target: target, inlineMangledNames: [])
+            }
+        }
+
+        let artifact = try resolve(cache)
+        #expect(try resolve(cache) == artifact)
+        #expect(builds == 1)
+        let cacheRoot = cache.appendingPathComponent("kswiftk")
+        let stdlibRoot = cacheRoot.appendingPathComponent("stdlib")
+        let keyDirectory = URL(fileURLWithPath: artifact).deletingLastPathComponent()
+        for directory in [cache, cacheRoot, stdlibRoot, keyDirectory] {
+            let attributes = try fm.attributesOfItem(atPath: directory.path)
+            let mode = try #require((attributes[.posixPermissions] as? NSNumber)?.intValue)
+            // A restrictive umask may remove owner bits, but must not grant
+            // any access to group/other. Successful cache use is tested above.
+            #expect(mode & 0o077 == 0)
+        }
+
+        // Reject an insecure existing ancestor before entering the builder.
+        try fm.setAttributes([.posixPermissions: 0o777], ofItemAtPath: stdlibRoot.path)
+        #expect(throws: StdlibArtifactCache.Error.self) { try resolve(cache) }
+        try fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: stdlibRoot.path)
+
+        let linkedRoot = root.appendingPathComponent("linked-cache")
+        try fm.createSymbolicLink(at: linkedRoot, withDestinationURL: cache)
+        #expect(throws: StdlibArtifactCache.Error.self) { try resolve(linkedRoot) }
+
+        let lock = URL(fileURLWithPath: artifact + ".lock")
+        try fm.setAttributes([.posixPermissions: 0o666], ofItemAtPath: lock.path)
+        #expect(throws: StdlibArtifactCache.Error.self) { try resolve(cache) }
+        try fm.removeItem(at: lock)
+
+        let outside = root.appendingPathComponent("outside")
+        try Data([9]).write(to: outside)
+        try fm.createSymbolicLink(at: lock, withDestinationURL: outside)
+        #expect(throws: StdlibArtifactCache.Error.self) { try resolve(cache) }
+        #expect(try Data(contentsOf: outside) == Data([9]))
+        try fm.removeItem(at: lock)
+        try fm.createDirectory(at: lock, withIntermediateDirectories: false)
+        #expect(throws: StdlibArtifactCache.Error.self) { try resolve(cache) }
+        try fm.removeItem(at: lock)
+
+        // Recreating a normal lock still allows the cached artifact to be used.
+        #expect(try resolve(cache) == artifact)
+        #expect(builds == 1)
+        let lockAttributes = try fm.attributesOfItem(atPath: lock.path)
+        let lockMode = try #require((lockAttributes[.posixPermissions] as? NSNumber)?.intValue)
+        #expect(lockMode & 0o177 == 0)
+    }
+
+    @Test
     func failedRebuildKeepsExistingArtifact() throws {
         let fm = FileManager.default
         let cacheDirectory = makeTemporaryCacheDirectory()
