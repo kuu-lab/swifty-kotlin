@@ -49,6 +49,30 @@ extension ParserControlFlowBoundaryTests {
 
 #if canImport(Testing)
 extension ParserControlFlowBoundaryTests {
+    @Test(arguments: [
+        ("run {}", ""),
+        ("run { work() }", ""),
+        ("init {}", ""),
+        ("run {};", ""),
+        ("run {}", " }"),
+    ])
+    func nestedBlockExtendsStatementRange(source: String, trailing: String) throws {
+        let lexed = lex(source + trailing)
+        let parser = KotlinParser(tokens: lexed.tokens, interner: lexed.interner, diagnostics: lexed.diagnostics)
+        let node = parser.parseStatement(inBlock: true)
+        let block = try #require(parser.arena.children(of: node).compactMap { child -> NodeID? in
+            guard case let .node(id) = child, parser.arena.node(id).kind == .block else { return nil }
+            return id
+        }.first)
+        let statementRange = parser.arena.node(node).range
+        let blockRange = parser.arena.node(block).range
+        #expect(statementRange.start.offset == 0)
+        #expect(statementRange.end.offset == source.utf8.count)
+        #expect(statementRange.end.offset >= blockRange.end.offset)
+        #expect(parser.stream.peek().kind == (trailing.isEmpty ? .eof : .symbol(.rBrace)))
+        #expect(lexed.diagnostics.diagnostics.isEmpty)
+    }
+
     @Test(arguments: ["for (i in xs) use(i)", "while (ready) work()", "do work() while (ready)"])
     func loopKeywordsStillDispatchToLoopStatements(source: String) {
         let lexed = lex(source)
