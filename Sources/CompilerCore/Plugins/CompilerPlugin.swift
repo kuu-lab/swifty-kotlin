@@ -18,6 +18,9 @@ protocol CompilerPlugin: Sendable {
     /// Exact classpath superclass rewrites; default is no rewrite.
     var jvmClasspathSuperclassRewriteRules: [JVMClasspathSuperclassRewriteRule] { get }
 
+    /// Synthetic JVM declarations from a stateless classpath hook; default is no-op.
+    func injectSyntheticJVMDeclarations(_ context: JVMPluginSyntheticDeclarationContext)
+
     /// Sema-phase transform, run after declaration annotations have been
     /// canonicalized to FQ names and before validation passes consume
     /// symbol flags (modality, overrides, inheritance checks).
@@ -38,6 +41,7 @@ extension CompilerPlugin {
     var jvmClasspathCapabilities: [JVMClasspathCapability] { [] }
     var jvmClasspathExposureRules: [JVMClasspathExposureRule] { [] }
     var jvmClasspathSuperclassRewriteRules: [JVMClasspathSuperclassRewriteRule] { [] }
+    func injectSyntheticJVMDeclarations(_ context: JVMPluginSyntheticDeclarationContext) {}
     func applySemaTransform(_ context: CompilerPluginSemaContext) {}
     func applyPostInheritanceSemaTransform(_ context: CompilerPluginSemaContext) {}
     var loweringPasses: [any LoweringPass] { [] }

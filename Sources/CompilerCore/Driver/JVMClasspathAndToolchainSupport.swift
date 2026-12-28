@@ -441,19 +441,6 @@ extension JVMClasspathIndex {
             $0.isConstructor && !$0.isProtected && $0.descriptor == "(Ljava/lang/Class;)V"
         }
     }
-
-    func injectOneTimeWorkRequestBuilder(into ctx: CompilationContext) {
-        guard oneTimeWorkRequestConstructor != nil else { return }
-        let source = """
-        package androidx.work
-        inline fun <reified W : androidx.work.ListenableWorker> OneTimeWorkRequestBuilder(): androidx.work.OneTimeWorkRequest.Builder = null!!
-        """
-        let file = ctx.sourceManager.addFile(
-            path: "<kswiftk-jvm-import>/workmanager-builder.kt",
-            contents: Data(source.utf8), origin: .residualStdlib
-        )
-        setPluginFile(file, for: WorkManagerPlugin.syntheticFileKey)
-    }
 }
 
 extension JVMFunctionBuilder {

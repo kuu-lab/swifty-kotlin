@@ -1,5 +1,5 @@
 /// WorkManager marker declarations used by the existing JVM classpath route.
-/// Full plugin registration and synthetic declaration dispatch are separate.
+/// Full dynamic plugin registration remains separate.
 enum WorkManagerJVMCapabilities {
     static let facadeName = "androidx/work/OneTimeWorkRequestKt"
     static let builderName = "androidx/work/OneTimeWorkRequest$Builder"
@@ -38,5 +38,14 @@ struct WorkManagerPlugin: CompilerPlugin {
     }
     var jvmClasspathExposureRules: [JVMClasspathExposureRule] {
         [JVMClasspathExposureRule(methodProbe: WorkManagerJVMCapabilities.reifiedMethod, requiresKotlinMetadata: true)]
+    }
+
+    func injectSyntheticJVMDeclarations(_ context: JVMPluginSyntheticDeclarationContext) {
+        guard context.classpath.oneTimeWorkRequestConstructor != nil else { return }
+        let source = """
+        package androidx.work
+        inline fun <reified W : androidx.work.ListenableWorker> OneTimeWorkRequestBuilder(): androidx.work.OneTimeWorkRequest.Builder = null!!
+        """
+        context.register(source, path: "<kswiftk-jvm-import>/workmanager-builder.kt", key: Self.syntheticFileKey)
     }
 }

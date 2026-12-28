@@ -25,4 +25,15 @@ struct GlancePlugin: CompilerPlugin {
     var jvmClasspathExposureRules: [JVMClasspathExposureRule] {
         [JVMClasspathExposureRule(methodProbe: GlanceJVMCapabilities.reifiedMethod, requiresKotlinMetadata: true)]
     }
+
+    func injectSyntheticJVMDeclarations(_ context: JVMPluginSyntheticDeclarationContext) {
+        guard context.classpath.glanceActivityAction != nil else { return }
+        let source = """
+        package androidx.glance.action
+        inline fun <reified T : android.app.Activity> actionStartActivity(
+            parameters: androidx.glance.action.ActionParameters = null!!
+        ): androidx.glance.action.Action = null!!
+        """
+        context.register(source, path: "<kswiftk-jvm-import>/glance-start-activity.kt", key: Self.syntheticFileKey)
+    }
 }
