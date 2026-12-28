@@ -5,6 +5,18 @@ set_option warningAsError true
 
 -- Each source is wrapped in `section` so a top-level `open` stays inside that source.
 
+namespace ParserProofs.Runtime
+open ParserProofs.Runtime.DescriptionTransport (readU64 readString) in
+private def parseAndroidXMethodIdentity (bytes : ByteArray) : Option (String × String × String × Bool) := do
+  let (schema, afterSchema) ← readU64 bytes 0
+  if schema != 1 then none
+  let (owner, afterOwner) ← readString bytes afterSchema
+  let (name, afterName) ← readString bytes afterOwner
+  let (descriptor, afterDescriptor) ← readString bytes afterName
+  let (flags, finish) ← readU64 bytes afterDescriptor
+  if finish == bytes.size then some (owner, name, descriptor, flags % 2 == 1) else none
+end ParserProofs.Runtime
+
 section
 /- Record-shaped AndroidX activity `viewModels` lowering plan for the
    generated word binding. -/
@@ -171,14 +183,8 @@ structure ScanResult where
 def hasBit (flags bit : Nat) : Bool :=
   bit != 0 && (flags / bit) % 2 == 1
 
-def parseInput (bytes : ByteArray) : Option (String × String × String × Bool) := do
-  let (schema, afterSchema) ← readU64 bytes 0
-  if schema != 1 then none
-  let (owner, afterOwner) ← readString bytes afterSchema
-  let (name, afterName) ← readString bytes afterOwner
-  let (descriptor, afterDescriptor) ← readString bytes afterName
-  let (flags, finish) ← readU64 bytes afterDescriptor
-  if finish == bytes.size then some (owner, name, descriptor, hasBit flags 1) else none
+def parseInput (bytes : ByteArray) : Option (String × String × String × Bool) :=
+  ParserProofs.Runtime.parseAndroidXMethodIdentity bytes
 
 -- @describe word ParserProofs.Runtime.AndroidXActivityViewModelMethodIdentity.run
 def run (input : ScanInput) : ScanResult :=
@@ -355,14 +361,8 @@ structure ScanResult where
 def hasBit (flags bit : Nat) : Bool :=
   bit != 0 && (flags / bit) % 2 == 1
 
-def parseInput (bytes : ByteArray) : Option (String × String × String × Bool) := do
-  let (schema, afterSchema) ← readU64 bytes 0
-  if schema != 1 then none
-  let (owner, afterOwner) ← readString bytes afterSchema
-  let (name, afterName) ← readString bytes afterOwner
-  let (descriptor, afterDescriptor) ← readString bytes afterName
-  let (flags, finish) ← readU64 bytes afterDescriptor
-  if finish == bytes.size then some (owner, name, descriptor, hasBit flags 1) else none
+def parseInput (bytes : ByteArray) : Option (String × String × String × Bool) :=
+  ParserProofs.Runtime.parseAndroidXMethodIdentity bytes
 
 -- @describe word ParserProofs.Runtime.AndroidXContextServiceMethodIdentity.run
 def run (input : ScanInput) : ScanResult :=
