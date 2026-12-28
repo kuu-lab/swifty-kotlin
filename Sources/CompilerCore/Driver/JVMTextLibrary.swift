@@ -22,7 +22,7 @@ enum JVMRangeGetterABI {
 }
 
 extension JVMProgramBuilder {
-    private func catalogNominalMatches(_ id: DeclID, fileID: FileID, names: [[String]]) -> Bool {
+    func catalogNominalMatches(_ id: DeclID, fileID: FileID, names: [[String]]) -> Bool {
         guard context.jvmStdlibDeclarationFiles.contains(fileID),
               let symbol = sema.bindings.declSymbol(for: id),
               let declaration = sema.symbols.symbol(symbol)
@@ -265,9 +265,14 @@ extension JVMProgramBuilder {
         let runtimeFacades = Dictionary(uniqueKeysWithValues: try JVMStdlibCatalog.manifest().declarations.compactMap { declaration in declaration.runtimeFacade.map { (declaration.virtualPath, $0) } })
         for file in ast.files {
             let path = context.sourceManager.path(of: file.fileID)
-            if path == "<kswiftk-jvm>/safe-continuation.kt" {
-                try visit(file.topLevelDecls, path: path)
-                for id in file.topLevelDecls {
+            let catalogDeclarations = context.jvmStdlibDeclarationFiles.contains(file.fileID) ? file.topLevelDecls : []
+            let safeContinuationDecls = catalogDeclarations.filter { id in
+                guard case .classDecl = ast.arena.decl(id) else { return false }
+                return catalogNominalMatches(id, fileID: file.fileID, names: [["kotlin", "coroutines", "SafeContinuation"]])
+            }
+            if !safeContinuationDecls.isEmpty {
+                try visit(safeContinuationDecls, path: path)
+                for id in safeContinuationDecls {
                     guard case .classDecl = ast.arena.decl(id),
                           let symbol = sema.bindings.declSymbol(for: id),
                           let declaration = sema.symbols.symbol(symbol) else { continue }
