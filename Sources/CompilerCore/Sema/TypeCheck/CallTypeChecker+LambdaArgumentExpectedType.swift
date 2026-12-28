@@ -209,11 +209,9 @@ extension CallTypeChecker {
             )
         guard let callSiteClass else { return parameterType }
 
-        let declaredClassArgs: [TypeArg]
         let concreteClassArgs: [TypeArg]
         if callSiteClass.classSymbol == declaredClass.classSymbol,
            callSiteClass.args.count == declaredClass.args.count {
-            declaredClassArgs = declaredClass.args
             concreteClassArgs = callSiteClass.args
         } else if sema.types.isNominalSubtypeSymbol(callSiteClass.classSymbol, of: declaredClass.classSymbol),
                   let lifted = sema.types.liftedNominalSupertypeArgs(
@@ -222,23 +220,22 @@ extension CallTypeChecker {
                       to: declaredClass.classSymbol
                   ),
                   lifted.count == declaredClass.args.count {
-            declaredClassArgs = declaredClass.args
             concreteClassArgs = lifted
         } else {
             return parameterType
         }
 
+        let declaredClassArgs = declaredClass.args
         let functionTypeParameterSymbols = Set(
             signature.typeParameterSymbols.dropFirst(signature.classTypeParameterCount)
         )
-        guard !functionTypeParameterSymbols.isEmpty else { return parameterType }
         let variances = sema.types.normalizedNominalVariances(
             for: declaredClass.classSymbol, arity: declaredClassArgs.count
         )
         let typeVarBySymbol = sema.types.makeTypeVarBySymbol(signature.typeParameterSymbols)
         var substitution: [TypeVarID: TypeID] = [:]
         for index in 0 ..< declaredClassArgs.count {
-            let declaredVariance = index < variances.count ? variances[index] : .invariant
+            let declaredVariance = variances[index]
             let projection = sema.types.composedProjection(
                 declarationVariance: declaredVariance, useSite: declaredClassArgs[index]
             )
