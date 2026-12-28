@@ -186,6 +186,48 @@ private fun caseCharSequenceStreamsRemainLazy() {
     try { once.count(); println("reuse=accepted") } catch (e: IllegalStateException) { println("reuse=rejected") }
 }
 
+private fun caseIntStreamTerminalTraversal() {
+    for (mode in 0..2) for (pattern in 0..3) {
+        val trace = mutableListOf<Int>()
+        val stream = when (pattern) {
+            0 -> IntStream.empty()
+            1 -> IntStream.of(Int.MIN_VALUE, 0, Int.MAX_VALUE)
+            2 -> IntStream.of(1, 2, 3)
+            else -> IntStream.of(1, -7, 3)
+        }
+        val predicate = java.util.function.IntPredicate { value ->
+            trace.add(value)
+            if (value == -7) error("int match stop")
+            if (mode == 1) value != 0 else value == 0
+        }
+        try {
+            val result = if (mode == 0) stream.anyMatch(predicate)
+                else if (mode == 1) stream.allMatch(predicate) else stream.noneMatch(predicate)
+            println("$mode:$pattern:$result:$trace")
+        } catch (e: IllegalStateException) { println("$mode:$pattern:${e.message}:$trace") }
+        try { stream.count(); println("reuse=accepted") }
+        catch (_: IllegalStateException) { println("reuse=rejected") }
+    }
+    for (pattern in 0..2) {
+        val trace = mutableListOf<String>()
+        val stream = when (pattern) {
+            0 -> IntStream.empty()
+            1 -> IntStream.of(Int.MIN_VALUE, 2, Int.MAX_VALUE)
+            else -> IntStream.of(1, -7, 3)
+        }
+        try {
+            val result = stream.reduce(7) { acc, value ->
+                trace.add("$acc:$value")
+                if (value == -7) error("int reduce stop")
+                acc - value
+            }
+            println("$pattern:$result:$trace")
+        } catch (e: IllegalStateException) { println("$pattern:${e.message}:$trace") }
+        try { stream.count(); println("reuse=accepted") }
+        catch (_: IllegalStateException) { println("reuse=rejected") }
+    }
+}
+
 private fun casePrimitiveStreamsAreSingleUse() {
     val longs = LongStream.of(1L, 2L, 3L)
     var calls = 0
@@ -248,4 +290,6 @@ fun main() {
     caseCharSequenceStreamsRemainLazy()
     println("[primitive_long_double_stream_single_use]")
     casePrimitiveStreamsAreSingleUse()
+    println("[int_stream_terminal_traversal]")
+    caseIntStreamTerminalTraversal()
 }
