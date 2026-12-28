@@ -666,20 +666,13 @@ struct JVMClassReader {
                 let isSuspend = method.kotlinSuspendFunction != nil
                 guard ((metadata.isFileFacade == true || hasValueAdapters) && method.isStatic) || Self.hasFunctionTypeDescriptor(method) || !method.isStatic,
                       let function = functions.first(where: { candidate in
-                          if let parameters = candidate.valueOperatorParameterDescriptors {
-                              return candidate.isSuspend == isSuspend && (candidate.jvmName ?? candidate.name) == method.name
-                                  && candidate.descriptor == method.descriptor && method.isStatic
-                                  && method.parameters.count == parameters.count + 1
-                                  && method.parameters.first?.descriptor == valueCarrier?.descriptor
-                          }
-                          if let parameters = candidate.valueMemberParameterDescriptors {
+                          if let parameters = candidate.valueOperatorParameterDescriptors ?? candidate.valueMemberParameterDescriptors {
                               return candidate.isSuspend == isSuspend && (candidate.jvmName ?? candidate.name) == method.name
                                   && candidate.descriptor == method.descriptor && method.isStatic
                                   && method.parameters.count == parameters.count + 1
                                   && method.parameters.first?.descriptor == valueCarrier?.descriptor
                           }
                           return candidate.isSuspend == isSuspend
-                              && candidate.valueOperatorParameterDescriptors == nil && candidate.valueMemberParameterDescriptors == nil
                               && (metadata.isFileFacade == true && method.isStatic || Self.hasFunctionTypeDescriptor(method)
                                   || method.composeABI(for: candidate) != nil
                                   || typedFlowMemberNames.contains(method.name) && candidate.descriptor == method.descriptor
@@ -708,14 +701,15 @@ struct JVMClassReader {
                 }
             }
         }
+        func parameterKey(_ method: JVMForeignMethod) -> String {
+            method.name + method.descriptor.prefix(through: method.descriptor.firstIndex(of: ")")!)
+        }
         if classAttributes.kotlinMetadata != nil, hasJvmOverloads {
-            let methodsByParameters = Dictionary(grouping: methods) { method in
-                method.name + method.descriptor.prefix(through: method.descriptor.firstIndex(of: ")")!)
-            }
+            let methodsByParameters = Dictionary(grouping: methods, by: parameterKey)
             methods.removeAll { method in
                 guard !method.isConstructor,
                       method.annotations.contains(where: { $0.descriptor == "Lkotlin/jvm/JvmOverloads;" }) else { return false }
-                let key = method.name + method.descriptor.prefix(through: method.descriptor.firstIndex(of: ")")!)
+                let key = parameterKey(method)
                 return methodsByParameters[key]?.contains { other in
                     other.descriptor != method.descriptor
                         && !other.annotations.contains { $0.descriptor == "Lkotlin/jvm/JvmOverloads;" }
@@ -723,9 +717,8 @@ struct JVMClassReader {
             }
         }
         if let metadata = classAttributes.kotlinMetadata, metadata.isFileFacade == false {
-            let duplicateGroups = Dictionary(grouping: methods.filter { !$0.isConstructor && !$0.isStatic }) {
-                $0.name + $0.descriptor.prefix(through: $0.descriptor.firstIndex(of: ")")!)
-            }.values.filter { $0.count > 1 }
+            let duplicateGroups = Dictionary(grouping: methods.filter { !$0.isConstructor && !$0.isStatic }, by: parameterKey)
+                .values.filter { $0.count > 1 }
             if !duplicateGroups.isEmpty,
                let sourceNames = try? metadata.collidingMemberSourceNames(byteLimit: bytes.count) {
                 var ignored: Set<String> = []
@@ -839,11 +832,14 @@ struct JVMClassReader {
         if isKotlinObject, let metadata = classAttributes.kotlinMetadata {
             info.isKotlinObject = (try? metadata.isObject(byteLimit: bytes.count)) == true
         }
+        func hasInheritableField() -> Bool {
+            fields.contains {
+                ($0.isPublic || $0.isProtected) && !$0.isStatic && $0.access & 0x1000 == 0
+            }
+        }
         if let metadata = classAttributes.kotlinMetadata,
            hasReadOnlyMapSupertype || isKotlinObject || flags & 0x0200 != 0 || name.hasSuffix("$Companion")
-               || fields.contains(where: {
-                   ($0.isPublic || $0.isProtected) && !$0.isStatic && $0.access & 0x1000 == 0
-               })
+               || hasInheritableField()
                || methods.contains(where: {
                    $0.isProtected && $0.parameters.isEmpty && $0.result != .unit
                })
@@ -941,9 +937,7 @@ struct JVMClassReader {
             }
         }
         if let metadata = classAttributes.kotlinMetadata,
-           fields.contains(where: {
-               ($0.isPublic || $0.isProtected) && !$0.isStatic && $0.access & 0x1000 == 0
-           }),
+           hasInheritableField(),
            let properties = try? metadata.classFieldPropertyCandidates(byteLimit: bytes.count) {
             for property in properties where property.isSourceVisible && !info.kotlinHiddenProperties.contains(property.name) {
                 let isAccessorlessMemberProperty = info.kotlinMemberProperties[property.name]?.getter.isAccessorlessField == true
