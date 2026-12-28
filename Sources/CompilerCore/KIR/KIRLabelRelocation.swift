@@ -14,17 +14,26 @@ enum KIRExternalLoopJump {
     }
 
     static func resolvingTargets(in instructions: [KIRInstruction]) -> [KIRInstruction] {
-        let definedLabels = Set(instructions.compactMap { instruction -> Int32? in
-            if case let .label(id) = instruction { return id }
-            return nil
-        })
-        return instructions.map { instruction in
-            guard case let .jump(marker) = instruction,
-                  let target = label(for: marker),
-                  definedLabels.contains(target)
-            else { return instruction }
-            return .jump(target)
+        var definedLabels: Set<Int32> = []
+        var externalJumps: [(index: Int, marker: Int32)] = []
+        for (index, instruction) in instructions.enumerated() {
+            switch instruction {
+            case let .label(id):
+                definedLabels.insert(id)
+            case let .jump(marker) where marker < 0:
+                externalJumps.append((index, marker))
+            default:
+                break
+            }
         }
+        // Replay only negative jumps, in their original order. Delay marker
+        // decoding until this phase, including the existing Int32.min trap.
+        var resolved = instructions
+        for (index, marker) in externalJumps {
+            guard let target = label(for: marker), definedLabels.contains(target) else { continue }
+            resolved[index] = .jump(target)
+        }
+        return resolved
     }
 
     static func remappingTargets(
