@@ -382,6 +382,31 @@ private fun caseIntShiftABI() {
     printShifts(Int.MIN_VALUE, 31)
     caseNullableScalarZeroABI()
     caseNullableScalarLiteralEquality()
+
+    println("[wasm_iterable_int_sum]")
+    val emptyInts: Iterable<Int> = emptyList<Int>()
+    println(emptyInts.sum() == 0)
+    println(listOf(Int.MAX_VALUE, 1).sum() == Int.MIN_VALUE)
+    println(listOf(Int.MIN_VALUE, -1).sum() == Int.MAX_VALUE)
+    println(listOf(Int.MAX_VALUE, Int.MAX_VALUE, 2).sum() == 0)
+    println(emptyList<Byte>().sum() == 0)
+    println(listOf<Byte>(-128, 127, 1).sum() == 0)
+    println(emptyList<Short>().sum() == 0)
+    println(listOf<Short>(-32768, 32767, 1).sum() == 0)
+    println(emptyList<Long>().sum() == 0L)
+    println(listOf(Int.MAX_VALUE.toLong(), 1L).sum() == 2147483648L)
+    val throwingInts: Iterable<Int> = object : Iterable<Int> {
+        override fun iterator(): Iterator<Int> = object : Iterator<Int> {
+            private var used = false
+            override fun hasNext(): Boolean = !used
+            override fun next(): Int {
+                used = true
+                throw IllegalStateException("int sum callback")
+            }
+        }
+    }
+    try { println(throwingInts.sum()) }
+    catch (e: IllegalStateException) { println(e.message) }
 }
 
 private fun printShifts(value: Long, count: Int) {

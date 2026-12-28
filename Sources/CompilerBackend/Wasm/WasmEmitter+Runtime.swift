@@ -522,6 +522,7 @@ enum WasmRuntimeHelpers {
         "__kk_wasm_iterable_sum_float",
         "__kk_wasm_iterable_min", "__kk_wasm_iterable_max",
         "__kk_wasm_iterable_min_or_null", "__kk_wasm_iterable_max_or_null",
+        "__kk_wasm_iterable_sum_int32",
         "__kk_wasm_iterable_count",
         "__kk_wasm_iterable_first", "__kk_wasm_iterable_first_or_null",
         "__kk_wasm_iterable_last", "__kk_wasm_iterable_last_or_null",
@@ -3322,6 +3323,12 @@ enum WasmRuntimeHelpers {
             code.localGet(2)
             code.localGet(1)
             emitHelperCall(&code, ctx: ctx, "__kk_wasm_compare_values", 2)
+        case "__kk_wasm_iterable_sum_int32":
+            extraLocals = 0
+            code.localGet(0)
+            emitHelperCall(&code, ctx: ctx, "__kk_wasm_iterable_sum_int", 1)
+            code.op(WasmOpcode.i32WrapI64)
+            code.op(WasmOpcode.i64ExtendI32S)
         case "__kk_wasm_stable_sort_with", "stableSortWith":
             extraLocals = 9
             emitStableSortBody(&code, ctx: ctx, mode: .comparator,

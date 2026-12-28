@@ -821,6 +821,27 @@ final class WasmModuleContext {
                     func listBoxShim(_ helper: String) -> String? {
                         hasListBoxReceiver ? helper : nil
                     }
+                    if member == "sum", argumentCount == 1, let sig, let receiver = sig.receiverType, let types,
+                       sig.returnType == types.intType,
+                       case let .classType(ct) = types.kind(of: receiver),
+                       ct.nullability == .nonNull,
+                       let receiverSymbol = symbols?.symbol(ct.classSymbol),
+                       receiverSymbol.fqName.map({ interner.resolve($0) }) == ["kotlin", "collections", "Iterable"],
+                       let arg = ct.args.first
+                    {
+                        let argType: TypeID?
+                        switch arg {
+                        case let .invariant(id), let .out(id), let .in(id): argType = id
+                        case .star: argType = nil
+                        }
+                        if let argType {
+                            switch types.kind(of: argType) {
+                            case .primitive(.int, .nonNull), .primitive(.byte, .nonNull), .primitive(.short, .nonNull):
+                                return "__kk_wasm_iterable_sum_int32"
+                            default: break
+                            }
+                        }
+                    }
                     switch member {
                     case "indexOf": return listBoxShim("__kk_list_index_of")
                     case "lastIndexOf": return listBoxShim("__kk_list_last_index_of")
