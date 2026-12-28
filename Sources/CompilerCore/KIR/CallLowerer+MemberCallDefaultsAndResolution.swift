@@ -792,7 +792,7 @@ extension CallLowerer {
         )
     }
 
-    private func isChannelRuntimeBridgeName(_ linkName: String?) -> Bool {
+    func isChannelRuntimeBridgeName(_ linkName: String?) -> Bool {
         guard let linkName else { return false }
         return linkName.hasPrefix("kk_channel_") || linkName.hasPrefix("__kk_channel_")
     }
