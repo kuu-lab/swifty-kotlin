@@ -364,6 +364,20 @@ private fun caseBoxedUnitIdentity() {
     println("OK")
 }
 
+fun <T> genericHash(value: T): Int = value.hashCode()
+
+private fun caseUnitHashCodeIdentity() {
+    val unitHash = Unit.hashCode()
+    val erased: Any = Unit
+    val erasedHash = erased.hashCode()
+
+    println(unitHash != 0)
+    println(unitHash == Unit.hashCode())
+    println(unitHash == erasedHash)
+    println(unitHash == genericHash(Unit))
+    println(0.hashCode() == 0)
+}
+
 private fun caseBoxedBooleanAndCharIdentity() {
     println("[boxed_boolean_and_char_identity]")
     fun boolCheck(x: Any) = x === true
@@ -1093,6 +1107,8 @@ fun main() {
     caseNestedForeachPreservesClassReceiver()
     println("[interface_default_dispatch] ${caseInterfaceDefaultDispatch()}")
     caseBoxedUnitIdentity()
+    println("[unit_hashcode_identity]")
+    caseUnitHashCodeIdentity()
     caseBoxedBooleanAndCharIdentity()
     caseBoxedEnumSingletonIdentity()
     caseBoxedEnumCollectionsAndWhen()
