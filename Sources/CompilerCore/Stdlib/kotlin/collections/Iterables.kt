@@ -60,6 +60,17 @@ public fun <T> Iterable<T>.drop(n: Int): List<T> {
         val resultSize = size - n
         if (resultSize <= 0) return emptyList()
         if (resultSize == 1) return listOf(last())
+        if (this is List<*>) {
+            val list = this as List<T>
+            val result = ArrayList<T>(resultSize)
+            if (list is RandomAccess) {
+                for (index in n until list.size) result.add(list[index])
+            } else {
+                val cursor = list.listIterator(n)
+                while (cursor.hasNext()) result.add(cursor.next())
+            }
+            return result
+        }
     }
 
     val result = mutableListOf<T>()

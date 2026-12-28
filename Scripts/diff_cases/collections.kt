@@ -7343,6 +7343,77 @@ private class CollectionMarkerPlain
 private fun acceptsCollectionMarker(value: RandomAccess): Boolean = value is CollectionMarkerImpl
 private fun isCollectionMarker(value: Any): Boolean = value is RandomAccess
 
+private open class IterableDropObservedList(
+    private val backing: List<String?>,
+    private val trace: MutableList<String>,
+    private val mode: String
+) : List<String?> by backing {
+    private var sizeReads = 0
+    override val size: Int
+        get() {
+            trace.add("size")
+            sizeReads++
+            if (sizeReads == 1) return 4
+            if (mode == "size-throws") error("size failed")
+            return when (mode) {
+                "shrunk" -> 3
+                "empty-after-size" -> 2
+                "grow" -> 5
+                else -> backing.size
+            }
+        }
+    override fun get(index: Int): String? {
+        trace.add("get:$index")
+        if (mode == "get-throws") error("get failed")
+        return backing[index]
+    }
+    override fun iterator(): Iterator<String?> = error("unexpected iterator")
+    override fun listIterator(index: Int): ListIterator<String?> {
+        trace.add("listIterator:$index")
+        if (mode == "iterator-throws") error("listIterator failed")
+        val cursor = backing.listIterator(index)
+        return object : ListIterator<String?> by cursor {
+            override fun hasNext(): Boolean {
+                trace.add("hasNext")
+                return cursor.hasNext()
+            }
+            override fun next(): String? {
+                trace.add("next")
+                if (mode == "next-throws") error("next failed")
+                return cursor.next()
+            }
+        }
+    }
+}
+
+private class IterableDropObservedRandomList(
+    backing: List<String?>,
+    trace: MutableList<String>,
+    mode: String
+) : IterableDropObservedList(backing, trace, mode), RandomAccess
+
+private fun caseIterableDropLargerListDispatch() {
+    for (randomAccess in listOf(false, true)) {
+        for (mode in listOf("plain", "shrunk", "empty-after-size", "grow", "size-throws", "get-throws", "iterator-throws", "next-throws")) {
+            val trace = mutableListOf<String>()
+            val backing = listOf("a", "b", null, "c")
+            val source: Iterable<String?> = if (randomAccess) IterableDropObservedRandomList(backing, trace, mode)
+                else IterableDropObservedList(backing, trace, mode)
+            try {
+                val result = source.drop(2)
+                println(result)
+                (result as MutableList<String?>).add("added")
+                println(result)
+            } catch (failure: IllegalStateException) {
+                println(failure.message)
+            } catch (_: IndexOutOfBoundsException) {
+                println("index bounds")
+            }
+            println(trace)
+        }
+    }
+}
+
 private fun caseRandomAccessMarkerNominalDeclaration() {
     println(acceptsCollectionMarker(CollectionMarkerImpl()))
     println(isCollectionMarker(CollectionMarkerImpl()))
@@ -7444,6 +7515,8 @@ fun main() {
 
     println("[random_access_marker_nominal_declaration]")
     caseRandomAccessMarkerNominalDeclaration()
+    println("[iterable_drop_larger_list_dispatch]")
+    caseIterableDropLargerListDispatch()
     println("[map_null_aware_lookup_2_4]")
     caseMapNullAwareNativeDirect()
     println("[list_binary_search_overloads]")
