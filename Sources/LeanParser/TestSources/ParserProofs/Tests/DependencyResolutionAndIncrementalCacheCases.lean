@@ -412,3 +412,26 @@ end ParserProofs.Tests.WatchIncremental
 
 end
 end
+
+section
+namespace ParserProofs.Tests.MavenManagedAndPOMWire
+#guard (ParserProofs.Runtime.MavenManagedVersions.run ⟨#[0, 0, 0]⟩).output == #[0]
+#guard
+  let result := ParserProofs.Runtime.MavenManagedVersions.run ⟨#[1, 1, 103, 1, 109, 1, 1, 1, 1, 103, 1, 109, 1, 2,
+    1, 2, 1, 103, 1, 109, 1, 3, 1, 255, 0, 1, 0]⟩
+  result.valid == 1 && result.output == #[2, 1, 103, 1, 109, 1, 2, 1, 255, 0, 1, 0]
+#guard
+  ([#[], #[18446744073709551615], #[1, 18446744073709551615], #[1, 1, 256],
+    #[0, 0, 18446744073709551615], #[0, 0, 1, 18446744073709551615], #[0, 0, 0, 0]] : List (Array UInt64)).all fun words =>
+    let result := ParserProofs.Runtime.MavenManagedVersions.run ⟨words⟩
+    result.valid == 0 && result.output.isEmpty
+#guard (ParserProofs.Runtime.MavenPOMExpansion.run ⟨#[0, 0]⟩).output == #[0]
+#guard (ParserProofs.Runtime.MavenPOMExpansion.run ⟨#[4, 0, 36, 123, 120, 125]⟩).output == #[4, 36, 123, 120, 125]
+#guard (ParserProofs.Runtime.MavenPOMExpansion.run ⟨#[4, 2, 36, 123, 120, 125, 1, 2, 120, 255, 0, 1, 1, 120, 1]⟩).output == #[2, 255, 0]
+#guard
+  ([#[], #[18446744073709551615, 0], #[0, 18446744073709551615], #[1, 0, 256],
+    #[0, 1, 18446744073709551615, 0], #[0, 1, 1, 1, 120], #[0, 0, 0]] : List (Array UInt64)).all fun words =>
+    let result := ParserProofs.Runtime.MavenPOMExpansion.run ⟨words⟩
+    result.valid == 0 && result.output.isEmpty
+end ParserProofs.Tests.MavenManagedAndPOMWire
+end
