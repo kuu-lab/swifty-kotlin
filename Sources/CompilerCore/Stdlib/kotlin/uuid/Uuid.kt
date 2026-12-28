@@ -47,8 +47,14 @@ public class Uuid private constructor(
 
         public fun random(): Uuid = __kk_uuid_random()
 
-        public fun parse(uuidString: String): Uuid =
-            parseOrNull(uuidString) ?: throw IllegalArgumentException("Invalid UUID string: $uuidString")
+        public fun parse(uuidString: String): Uuid = when (uuidString.length) {
+            36 -> parseHexDash(uuidString)
+            32 -> parseHex(uuidString)
+            else -> throw invalidUuidLength(
+                uuidString,
+                "either a 36-char string in the standard hex-and-dash UUID format or a 32-char hexadecimal string"
+            )
+        }
 
         public fun parseOrNull(uuidString: String): Uuid? = when (uuidString.length) {
             36 -> parseHexDashOrNull(uuidString)
@@ -56,8 +62,12 @@ public class Uuid private constructor(
             else -> null
         }
 
-        public fun parseHex(hexString: String): Uuid =
-            parseHexOrNull(hexString) ?: throw IllegalArgumentException("Invalid UUID hex string: $hexString")
+        public fun parseHex(hexString: String): Uuid {
+            if (hexString.length != 32) {
+                throw invalidUuidLength(hexString, "a 32-char hexadecimal string")
+            }
+            return parseHexOrNull(hexString) ?: throw invalidUuidCharacter(hexString, false)
+        }
 
         public fun parseHexOrNull(hexString: String): Uuid? {
             if (hexString.length != 32) return null
@@ -79,9 +89,37 @@ public class Uuid private constructor(
             return Uuid(msb, lsb)
         }
 
-        public fun parseHexDash(hexDashString: String): Uuid =
-            parseHexDashOrNull(hexDashString)
-                ?: throw IllegalArgumentException("Invalid UUID hex-and-dash string: $hexDashString")
+        public fun parseHexDash(hexDashString: String): Uuid {
+            if (hexDashString.length != 36) {
+                throw invalidUuidLength(hexDashString, "a 36-char string in the standard hex-and-dash UUID format")
+            }
+            return parseHexDashOrNull(hexDashString) ?: throw invalidUuidCharacter(hexDashString, true)
+        }
+
+        private fun invalidUuidLength(input: String, expected: String): IllegalArgumentException {
+            val preview = if (input.length <= 64) input else input.substring(0, 64) + "..."
+            return IllegalArgumentException("Expected $expected, but was \"$preview\" of length ${input.length}")
+        }
+
+        // The nullable parsers already validated the input. Only on failure,
+        // locate the first invalid UTF-16 code unit in the original spelling.
+        private fun invalidUuidCharacter(input: String, dashed: Boolean): IllegalArgumentException {
+            var i = 0
+            while (i < input.length) {
+                val ch = input[i]
+                if (dashed && (i == 8 || i == 13 || i == 18 || i == 23)) {
+                    if (ch != '-') {
+                        return IllegalArgumentException("Expected '-' (hyphen) at index $i, but was '$ch'")
+                    }
+                } else if (hexDigit(ch) < 0) {
+                    return IllegalArgumentException("Expected a hexadecimal digit at index $i, but was '$ch'")
+                }
+                i += 1
+            }
+            // Unreachable when parseHexOrNull/parseHexDashOrNull returned null
+            // for a string of the corresponding valid length.
+            return IllegalArgumentException("Invalid UUID string: $input")
+        }
 
         public fun parseHexDashOrNull(hexDashString: String): Uuid? {
             val hex = hexFromHexDashString(hexDashString) ?: return null

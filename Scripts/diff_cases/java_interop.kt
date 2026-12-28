@@ -22,6 +22,44 @@ import java.nio.CharBuffer
 import kotlin.reflect.KClass
 
 @OptIn(kotlin.uuid.ExperimentalUuidApi::class)
+private fun caseUuidParseDiagnostics() {
+    val validHex = "550E8400E29B41D4A716446655440000"
+    val validDash = "550E8400-E29B-41D4-A716-446655440000"
+    println(Uuid.parse(validHex))
+    println(Uuid.parseHex(validHex))
+    println(Uuid.parseHexDash(validDash))
+    val inputs = listOf(
+        "", "short", "x".repeat(65),
+        "g50E8400E29B41D4A71644665544000z",
+        "g50E8400+E29B-41D4-A716-446655440000",
+        "550E8400+E29B-41D4-A716-446655440000",
+        "550E8400-E29B-41D4-A716-44665544000z",
+        "５50E8400E29B41D4A716446655440000",
+        validHex, validDash
+    )
+    for (input in inputs) {
+        try {
+            println(Uuid.parse(input))
+        } catch (e: IllegalArgumentException) {
+            println(e.message)
+        }
+        try {
+            println(Uuid.parseHex(input))
+        } catch (e: IllegalArgumentException) {
+            println(e.message)
+        }
+        try {
+            println(Uuid.parseHexDash(input))
+        } catch (e: IllegalArgumentException) {
+            println(e.message)
+        }
+        println(Uuid.parseOrNull(input))
+        println(Uuid.parseHexOrNull(input))
+        println(Uuid.parseHexDashOrNull(input))
+    }
+}
+
+@OptIn(kotlin.uuid.ExperimentalUuidApi::class)
 private fun caseMigratedJavaUuidToKotlinUuidPreservesBothHalvesAndNil() {
     val high = UUID(Long.MIN_VALUE, -1L).toKotlinUuid()
     val low = UUID(0x0102030405060708L, Long.MIN_VALUE).toKotlinUuid()
@@ -689,6 +727,8 @@ fun main() {
 
     println("[kuu_2296_java_no_such_element_exception]")
     caseKUU2296JavaNoSuchElementException()
+    println("[uuid_parse_diagnostics]")
+    caseUuidParseDiagnostics()
     println("[migrated_java_uuid_to_kotlin_uuid_preserves_both_halves_and_nil]")
     caseMigratedJavaUuidToKotlinUuidPreservesBothHalvesAndNil()
     println("[migrated_uuid_at_reads_nil_uuid_from_byte_buffer]")
