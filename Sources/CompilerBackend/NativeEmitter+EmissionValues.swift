@@ -45,6 +45,22 @@ extension NativeEmitter.FunctionEmissionContext {
         return classType.classSymbol == charSequenceSymbol
     }
 
+    func storeCopyTarget(
+        _ id: KIRExprID, alloca: LLVMCAPIBindings.LLVMValueRef, value: LLVMCAPIBindings.LLVMValueRef
+    ) {
+        _ = bindings.buildStore(builder, value: value, pointer: alloca)
+        emitGCShadowSet(id, value: value)
+        storeGCRoot(for: id, value: value)
+    }
+
+    func storeAssignment(_ id: KIRExprID, _ value: LLVMCAPIBindings.LLVMValueRef) {
+        if let alloca = copyTargetAllocas[id.rawValue] {
+            storeCopyTarget(id, alloca: alloca, value: value)
+        } else {
+            storeResult(id, value)
+        }
+    }
+
     func coerceStringValueForType(
         _ value: LLVMCAPIBindings.LLVMValueRef,
         from fromType: TypeID?,

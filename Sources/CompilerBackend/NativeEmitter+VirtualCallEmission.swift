@@ -1051,13 +1051,7 @@ extension NativeEmitter.FunctionEmissionContext {
             return
         }
         if let thrownResult {
-            if let alloca = copyTargetAllocas[thrownResult.rawValue] {
-                _ = bindings.buildStore(builder, value: thrownValue, pointer: alloca)
-                emitGCShadowSet(thrownResult, value: thrownValue)
-                storeGCRoot(for: thrownResult, value: thrownValue)
-            } else {
-                storeResult(thrownResult, thrownValue)
-            }
+            storeAssignment(thrownResult, thrownValue)
             _ = bindings.buildBr(builder, destination: mergeBlock)
             return
         }
