@@ -1057,7 +1057,7 @@ extension ExprTypeChecker {
         capturedSymbols: Set<SymbolID>,
         directSuperSymbols: [SymbolID],
         declRange: SourceRange,
-        subjectDescription: String = "Object expression",
+        subjectDescription: String,
         ctx: TypeInferenceContext
     ) {
         let ast = ctx.ast
