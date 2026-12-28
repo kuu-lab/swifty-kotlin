@@ -3924,6 +3924,62 @@ private fun caseCodegenCollectionOnEachIndexedRunsActionAndReturnsReceiver() {
     println(localTrace)
     println(localReturned)
     portableConsume(values)
+    class OnEachObservedList(
+        val values: MutableList<Int>, val events: MutableList<String>, val fail: String?
+    ) : AbstractList<Int>() {
+        override val size: Int get() { events.add("size"); return values.size }
+        override fun get(index: Int): Int { events.add("get:$index"); return values[index] }
+        override fun iterator(): Iterator<Int> {
+            events.add("iterator")
+            if (fail == "iterator") error("iterator stop")
+            var index = 0
+            return object : Iterator<Int> {
+                override fun hasNext(): Boolean { events.add("has:$index"); return index < values.size }
+                override fun next(): Int {
+                    events.add("next:$index")
+                    if (fail == "next" && index == 1) error("next stop")
+                    return values[index++]
+                }
+            }
+        }
+    }
+    fun nonlocalPlain(source: List<Int>, events: MutableList<String>): String {
+        source.onEach { value -> events.add("action:$value"); if (value == 2) return "plain:$value" }
+        return "plain-miss"
+    }
+    fun nonlocalIndexed(source: List<Int>, events: MutableList<String>): String {
+        source.onEachIndexed { index, value ->
+            events.add("action:$index:$value")
+            if (value == 2) return "indexed:$index:$value"
+        }
+        return "indexed-miss"
+    }
+    for (indexed in listOf(false, true)) {
+        for (fail in listOf(null, "iterator", "next", "action")) {
+            val events = mutableListOf<String>()
+            val input = mutableListOf(1, 2, 3)
+            val source: List<Int> = OnEachObservedList(input, events, fail)
+            fun action(value: Int) {
+                events.add("action:$value")
+                if (value == 1) input[2] = 4
+                if (fail == "action" && value == 2) error("action stop")
+            }
+            try {
+                val returned = if (indexed) source.onEachIndexed { index, value ->
+                    events.add("index:$index"); action(value)
+                } else source.onEach { action(it) }
+                println(returned === source)
+            } catch (e: IllegalStateException) { println(e.message) }
+            println(input)
+            println(events)
+        }
+        for (input in listOf(mutableListOf(1, 2, 3), mutableListOf<Int>())) {
+            val events = mutableListOf<String>()
+            val source: List<Int> = OnEachObservedList(input, events, null)
+            println(if (indexed) nonlocalIndexed(source, events) else nonlocalPlain(source, events))
+            println(events)
+        }
+    }
 }
 
 private fun caseCodegenCollectionOrEmptyHandlesNullableListAndMapReceivers() {
