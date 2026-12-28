@@ -929,6 +929,24 @@ private fun printBuilderChars(chars: CharArray) {
     }
 }
 
+private fun caseCheckedArrayGetBounds() {
+    println("[wasm_checked_array_get_bounds]")
+    val generic = arrayOf("a", "b")
+    val ints = intArrayOf(11, 22)
+    for (index in intArrayOf(-1, 2, Int.MAX_VALUE)) {
+        try { println(generic[index]) } catch (e: ArrayIndexOutOfBoundsException) { println(e.message) }
+        try { println(ints[index]) } catch (e: ArrayIndexOutOfBoundsException) { println(e.message) }
+    }
+    println(generic[0] == "a" && generic[1] == "b")
+    println(ints[0] == 11 && ints[1] == 22)
+    generic[1] = "ok"
+    ints[1] = 33
+    println(generic[1] == "ok")
+    println(ints[1] == 33)
+    val empty = IntArray(0)
+    try { println(empty[0]) } catch (e: ArrayIndexOutOfBoundsException) { println(e.message) }
+}
+
 private fun caseCharArrayBulkCopyABI() {
     println("[chararray_bulk_copy_abi]")
     val builder = StringBuilder()
@@ -1283,6 +1301,7 @@ private fun runExistingNumericABIDomain() {
     println(floatArrayOf().sum().toRawBits())
     println(doubleArrayOf(1.0, 2.0).sum().toRawBits())
     caseLongShiftABI()
+    caseCheckedArrayGetBounds()
     caseCharArrayBulkCopyABI()
     caseIEEEremainder()
     caseCollectionHashIntWidth()

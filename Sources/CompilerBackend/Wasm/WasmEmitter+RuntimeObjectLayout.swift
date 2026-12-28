@@ -511,12 +511,12 @@ extension WasmRuntimeHelpers {
     }
 
     static func emitArrayGetBody(_ code: inout WasmCode, ctx: WasmModuleContext) {
-        emitBoundsCheck(&code, ctx: ctx, indexLocal: 1, baseLocal: 0)
+        emitBoundsCheck(&code, ctx: ctx, indexLocal: 1, baseLocal: 0, checked: true)
         emitArrayGetInboundsBody(&code)
     }
 
     static func emitArraySetBody(_ code: inout WasmCode, ctx: WasmModuleContext) {
-        emitBoundsCheck(&code, ctx: ctx, indexLocal: 1, baseLocal: 0)
+        emitBoundsCheck(&code, ctx: ctx, indexLocal: 1, baseLocal: 0, checked: false)
         code.localGet(0)
         code.op(WasmOpcode.i32WrapI64)
         code.localGet(1)
@@ -533,7 +533,8 @@ extension WasmRuntimeHelpers {
         _ code: inout WasmCode,
         ctx: WasmModuleContext,
         indexLocal: Int,
-        baseLocal: Int
+        baseLocal: Int,
+        checked: Bool
     ) {
         code.localGet(indexLocal)
         code.i64Const(0)
@@ -543,7 +544,25 @@ extension WasmRuntimeHelpers {
         code.op(WasmOpcode.i64GeS)
         code.op(WasmOpcode.i32Or)
         code.openIf()
-        code.i64Const(1)
+        if checked {
+            // The checked array getter throws the nominal exception with the
+            // signed Int index and logical length, not an untyped flag.
+            emitLiteralString(&code, ctx: ctx, "Index ")
+            code.localGet(indexLocal)
+            code.i64Const(14)
+            emitHelperCall(&code, ctx: ctx, "kk_any_to_string", 2)
+            emitHelperCall(&code, ctx: ctx, "__kk_string_concat_flat", 2)
+            emitLiteralString(&code, ctx: ctx, " out of bounds for length ")
+            emitHelperCall(&code, ctx: ctx, "__kk_string_concat_flat", 2)
+            emitLoadAt(&code, baseLocal: baseLocal, byteOffset: L.metaOffset)
+            code.i64Const(14)
+            emitHelperCall(&code, ctx: ctx, "kk_any_to_string", 2)
+            emitHelperCall(&code, ctx: ctx, "__kk_string_concat_flat", 2)
+            emitHelperCall(&code, ctx: ctx, "__kk_array_index_out_of_bounds_exception_new_message", 1)
+        } else {
+            // Both setter routes keep their existing failure behavior.
+            code.i64Const(1)
+        }
         code.globalSet(ctx.thrownGlobal)
         code.i64Const(0)
         code.op(WasmOpcode.return)
