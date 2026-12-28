@@ -56,41 +56,15 @@ public fun <K, V, M : MutableMap<in K, in V>> Sequence<Pair<K, V>>.toMap(destina
 // Map<K, List<…>> results and generic `M : MutableMap<in K, …>` destinations —
 // matching the Iterable counterparts in Iterables.kt.
 @Suppress("UNCHECKED_CAST")
-public inline fun <T, K> Sequence<T>.groupBy(keySelector: (T) -> K): Map<K, List<T>> {
-    val result = mutableMapOf<K, MutableList<T>>()
-    for (element in this) {
-        val key = keySelector(element)
-        val existing = result[key]
-        if (existing == null) {
-            val bucket = mutableListOf<T>()
-            bucket.add(element)
-            result[key] = bucket
-        } else {
-            existing.add(element)
-        }
-    }
-    return result as Map<K, List<T>>
-}
+public inline fun <T, K> Sequence<T>.groupBy(keySelector: (T) -> K): Map<K, List<T>> =
+    this.sequenceGroupByTo(mutableMapOf<K, MutableList<T>>(), keySelector) as Map<K, List<T>>
 
 @Suppress("UNCHECKED_CAST")
 public inline fun <T, K, V> Sequence<T>.groupBy(
     keySelector: (T) -> K,
     valueTransform: (T) -> V
-): Map<K, List<V>> {
-    val result = mutableMapOf<K, MutableList<V>>()
-    for (element in this) {
-        val key = keySelector(element)
-        val existing = result[key]
-        if (existing == null) {
-            val bucket = mutableListOf<V>()
-            bucket.add(valueTransform(element))
-            result[key] = bucket
-        } else {
-            existing.add(valueTransform(element))
-        }
-    }
-    return result as Map<K, List<V>>
-}
+): Map<K, List<V>> =
+    this.sequenceGroupByTo(mutableMapOf<K, MutableList<V>>(), keySelector, valueTransform) as Map<K, List<V>>
 
 public fun <T> Sequence<T>.sumOf(selector: (T) -> Int): Int {
     var sum = 0

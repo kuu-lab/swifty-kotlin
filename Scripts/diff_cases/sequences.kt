@@ -3291,6 +3291,65 @@ private fun caseSequenceFilterToRuntime() {
     println(destination)
 }
 
+private fun caseSequenceGroupByDelegationContract() {
+    val trace = mutableListOf<String>()
+    val source = sequenceOf<Int?>(1, null, 3, 2, null, 4).map { item ->
+        trace.add("source:" + item)
+        item
+    }
+    val grouped = source.groupBy { item ->
+        trace.add("key:" + item)
+        if (item == null) null else item % 2
+    }
+    println(grouped)
+    println(trace.joinToString())
+    trace.clear()
+    val mapped = source.groupBy(
+        keySelector = { item ->
+            trace.add("key:" + item)
+            if (item == null) null else item % 2
+        },
+        valueTransform = { item ->
+            trace.add("value:" + item)
+            if (item == null) null else item * 10
+        }
+    )
+    println(mapped)
+    println(trace.joinToString())
+    trace.clear()
+    try {
+        source.groupBy(
+            keySelector = { item ->
+                trace.add("key:" + item)
+                if (item == 3) throw IllegalStateException("key")
+                item
+            },
+            valueTransform = { item ->
+                trace.add("value:" + item)
+                item
+            }
+        )
+    } catch (e: IllegalStateException) { println(e.message) }
+    println(trace.joinToString())
+    trace.clear()
+    try {
+        source.groupBy(
+            keySelector = { item ->
+                trace.add("key:" + item)
+                item
+            },
+            valueTransform = { item ->
+                trace.add("value:" + item)
+                if (item == null) throw IllegalStateException("value")
+                item
+            }
+        )
+    } catch (e: IllegalStateException) { println(e.message) }
+    println(trace.joinToString())
+    println(emptySequence<Int>().groupBy { it })
+    println(emptySequence<Int>().groupBy({ it }, { it * 2 }))
+}
+
 private fun caseSequenceFilterNotToRuntime() {
     val values = sequenceOf(1, 2, 3, 4, 5)
     val destination = mutableListOf<Int>(99)
@@ -4430,6 +4489,8 @@ fun main() {
     caseFilterSharedCursorContract()
     println("[SequenceFilterNotToRuntime]")
     caseSequenceFilterNotToRuntime()
+    println("[sequence_groupby_delegation_contract]")
+    caseSequenceGroupByDelegationContract()
     println("[sequence_foreach_empty]")
     case_codegen_sequence_foreach_empty()
     println("[sequence_foreach_after_filter]")
