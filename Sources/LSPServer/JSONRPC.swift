@@ -43,6 +43,8 @@ public final class JSONRPCConnection {
 
     public static let defaultMaxHeaderBytes = 64 * 1024
 
+    private static let headerTerminator = Data([13, 10, 13, 10])
+
     private let input: ByteInputStream
     private let output: ByteOutputStream
     private let sendLock = NSLock()
@@ -64,23 +66,7 @@ public final class JSONRPCConnection {
 
     /// Returns `nil` at end of stream. Malformed frames are skipped.
     public func receive() -> [String: Any]? {
-        var pendingBody: (bodyStart: Int, contentLength: Int, totalNeeded: Int)?
         while true {
-            if let pending = pendingBody {
-                while buffer.count < pending.totalNeeded {
-                    if !readMore() { return nil }
-                }
-                pendingBody = nil
-                if let message = consumeFrameBody(
-                    bodyStart: pending.bodyStart,
-                    contentLength: pending.contentLength,
-                    totalNeeded: pending.totalNeeded
-                ) {
-                    return message
-                }
-                continue
-            }
-
             guard let plan = LeanJSONRPCFrame.plan(
                 for: buffer, maxBodyBytes: maxBodyBytes, maxHeaderBytes: maxHeaderBytes
             ) else {
@@ -89,7 +75,21 @@ public final class JSONRPCConnection {
 
             switch plan {
             case .needMoreHeader:
-                if !readMore() { return nil }
+                // The Lean plan established that no terminator is present and
+                // the current header is within its limit. Only newly possible
+                // matches (including the last three previous bytes) can change
+                // that decision. Lean still owns every completed/oversized plan.
+                var previousCount = buffer.count
+                while true {
+                    if !readMore() { return nil }
+                    let searchStart = buffer.startIndex + max(0, previousCount - 3)
+                    if buffer.count > maxHeaderBytes ||
+                        buffer.range(of: Self.headerTerminator, in: searchStart ..< buffer.endIndex) != nil
+                    {
+                        break
+                    }
+                    previousCount = buffer.count
+                }
             case .terminate(let reason):
                 if reason == 1 {
                     buffer.removeAll(keepingCapacity: false)
@@ -100,9 +100,11 @@ public final class JSONRPCConnection {
             case .discardFrame(let headerBytes, let bodyBytes):
                 if !discard(headerBytes) { return nil }
                 if !discard(bodyBytes) { return nil }
-            case .needBody(let totalNeeded, let bodyStart, let contentLength):
-                pendingBody = (bodyStart, contentLength, totalNeeded)
-            case .consumeFrame(let bodyStart, let contentLength, let totalNeeded):
+            case .needBody(let totalNeeded, let bodyStart, let contentLength),
+                 .consumeFrame(let bodyStart, let contentLength, let totalNeeded):
+                while buffer.count < totalNeeded {
+                    if !readMore() { return nil }
+                }
                 if let message = consumeFrameBody(
                     bodyStart: bodyStart,
                     contentLength: contentLength,

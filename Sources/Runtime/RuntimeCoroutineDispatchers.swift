@@ -350,16 +350,22 @@ private final class RuntimeThreadPoolExecutorBox: @unchecked Sendable {
     }
 }
 
-private let runtimeThreadPoolExecute: @convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int = {
-    executorRaw, runnableRaw, outThrown in
+private func runtimeWithThreadPool(
+    _ raw: Int, _ outThrown: UnsafeMutablePointer<Int>?,
+    _ body: (RuntimeThreadPoolExecutorBox) -> Int
+) -> Int {
     runtimeThrowingBridge(outThrown) {
-        guard isRegisteredRuntimeObjectPointer(executorRaw),
-              let pointer = UnsafeMutableRawPointer(bitPattern: executorRaw),
-              let executor = tryCast(pointer, to: RuntimeThreadPoolExecutorBox.self)
-        else {
+        guard let executor = runtimeThreadPool(from: raw) else {
             outThrown?.pointee = runtimeAllocateIllegalStateException(message: "Invalid thread pool Executor")
             return 0
         }
+        return body(executor)
+    }
+}
+
+private let runtimeThreadPoolExecute: @convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int = {
+    executorRaw, runnableRaw, outThrown in
+    runtimeWithThreadPool(executorRaw, outThrown) { executor in
         executor.execute(runnableRaw, outThrown: outThrown)
         return 0
     }
@@ -367,11 +373,7 @@ private let runtimeThreadPoolExecute: @convention(c) (Int, Int, UnsafeMutablePoi
 
 private let runtimeThreadPoolShutdown: @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int = {
     executorRaw, outThrown in
-    runtimeThrowingBridge(outThrown) {
-        guard let executor = runtimeThreadPool(from: executorRaw) else {
-            outThrown?.pointee = runtimeAllocateIllegalStateException(message: "Invalid thread pool Executor")
-            return 0
-        }
+    runtimeWithThreadPool(executorRaw, outThrown) { executor in
         executor.shutdown()
         return 0
     }
@@ -379,11 +381,7 @@ private let runtimeThreadPoolShutdown: @convention(c) (Int, UnsafeMutablePointer
 
 private let runtimeThreadPoolShutdownNow: @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int = {
     executorRaw, outThrown in
-    runtimeThrowingBridge(outThrown) {
-        guard let executor = runtimeThreadPool(from: executorRaw) else {
-            outThrown?.pointee = runtimeAllocateIllegalStateException(message: "Invalid thread pool Executor")
-            return 0
-        }
+    runtimeWithThreadPool(executorRaw, outThrown) { executor in
         executor.shutdown(cancelPending: true)
         return registerRuntimeObject(
             RuntimeListBox(elements: []),
@@ -394,33 +392,21 @@ private let runtimeThreadPoolShutdownNow: @convention(c) (Int, UnsafeMutablePoin
 
 private let runtimeThreadPoolIsShutdown: @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int = {
     executorRaw, outThrown in
-    runtimeThrowingBridge(outThrown) {
-        guard let executor = runtimeThreadPool(from: executorRaw) else {
-            outThrown?.pointee = runtimeAllocateIllegalStateException(message: "Invalid thread pool Executor")
-            return 0
-        }
+    runtimeWithThreadPool(executorRaw, outThrown) { executor in
         return executor.isShutdown ? 1 : 0
     }
 }
 
 private let runtimeThreadPoolIsTerminated: @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int = {
     executorRaw, outThrown in
-    runtimeThrowingBridge(outThrown) {
-        guard let executor = runtimeThreadPool(from: executorRaw) else {
-            outThrown?.pointee = runtimeAllocateIllegalStateException(message: "Invalid thread pool Executor")
-            return 0
-        }
+    runtimeWithThreadPool(executorRaw, outThrown) { executor in
         return executor.isTerminated ? 1 : 0
     }
 }
 
 private let runtimeThreadPoolClose: @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int = {
     executorRaw, outThrown in
-    runtimeThrowingBridge(outThrown) {
-        guard let executor = runtimeThreadPool(from: executorRaw) else {
-            outThrown?.pointee = runtimeAllocateIllegalStateException(message: "Invalid thread pool Executor")
-            return 0
-        }
+    runtimeWithThreadPool(executorRaw, outThrown) { executor in
         executor.shutdown()
         return 0
     }

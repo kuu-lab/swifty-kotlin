@@ -72,16 +72,7 @@ extension NativeEmitter {
         }
     }
 
-    struct FlatStringReturnCallSpec {
-        let flatName: String
-        let shape: FlatRuntimeCallShape
-        var stringArgumentCount: Int { shape.stringArgumentCount }
-        var extraArgumentCount: Int { shape.extraArgumentCount }
-        var stringArgumentPositions: [Int] { shape.stringArgumentPositions }
-        var canThrow: Bool { shape.hasThrownChannel }
-    }
-
-    struct FlatScalarReturnCallSpec {
+    struct FlatRuntimeCallSpec {
         let flatName: String
         let shape: FlatRuntimeCallShape
         var stringArgumentCount: Int { shape.stringArgumentCount }
@@ -102,7 +93,7 @@ extension NativeEmitter {
         return shape
     }
 
-    static let flatStringReturnCallSpecs: [String: FlatStringReturnCallSpec] = {
+    static let flatStringReturnCallSpecs: [String: FlatRuntimeCallSpec] = {
         let names = [
             "kk_string_to_flat",
             "__kk_locale_toString_flat",
@@ -120,14 +111,14 @@ extension NativeEmitter {
             "__kk_string_format_locale_flat",
         ]
         let specs = Dictionary(uniqueKeysWithValues: names.map { name in
-            (name, FlatStringReturnCallSpec(
+            (name, FlatRuntimeCallSpec(
                 flatName: name, shape: flatRuntimeCallShape(name, returnsString: true)
             ))
         })
         return specs
     }()
 
-    static let flatScalarReturnCallSpecs: [String: FlatScalarReturnCallSpec] = {
+    static let flatScalarReturnCallSpecs: [String: FlatRuntimeCallSpec] = {
         let names = [
             "kk_string_from_flat",
             "__kk_locale_new_flat",
@@ -189,18 +180,18 @@ extension NativeEmitter {
             "__kk_string_byteInputStream_flat",
         ]
         var specs = Dictionary(uniqueKeysWithValues: names.map { name in
-            (name, FlatScalarReturnCallSpec(
+            (name, FlatRuntimeCallSpec(
                 flatName: name, shape: flatRuntimeCallShape(name, returnsString: false)
             ))
         })
         // Preserve both the legacy source key and the actual flat export.
-        let groupIndex = FlatScalarReturnCallSpec(
+        let groupIndex = FlatRuntimeCallSpec(
             flatName: "__kk_match_result_group_index_of_name_flat",
             shape: flatRuntimeCallShape("__kk_match_result_group_index_of_name_flat", returnsString: false)
         )
         specs["__kk_match_result_group_index_of_name"] = groupIndex
         specs[groupIndex.flatName] = groupIndex
-        let appendObject = FlatScalarReturnCallSpec(
+        let appendObject = FlatRuntimeCallSpec(
             flatName: "__kk_string_builder_append_obj_flat",
             shape: flatRuntimeCallShape("__kk_string_builder_append_obj_flat", returnsString: false)
         )

@@ -107,99 +107,82 @@ extension CollectionVirtualCallRewriteLoweringPass {
             return true
         }
 
-        if callee == lookup.forEachName, arguments.count == 1 {
+        switch (callee, arguments.count) {
+        case (lookup.forEachName, 1):
             return emitRangeHOF(
                 isCharRange ? lookup.kkCharRangeForEachName
                     : (isUIntRange ? interner.intern("__kk_uint_range_forEach") : lookup.kkRangeForEachName)
             )
-        }
-
-        if callee == lookup.mapName, arguments.count == 1, !isUnsignedRange {
+        case (lookup.mapName, 1) where !isUnsignedRange:
             return emitRangeHOF(lookup.kkRangeMapName, tagsList: true)
-        }
-
-        if callee == lookup.mapIndexedName, arguments.count == 1, !isUnsignedRange {
+        case (lookup.mapIndexedName, 1) where !isUnsignedRange:
             return emitRangeHOF(lookup.kkRangeMapIndexedName, tagsList: true)
-        }
-        if callee == lookup.mapNotNullName, arguments.count == 1, !isUnsignedRange {
+        case (lookup.mapNotNullName, 1) where !isUnsignedRange:
             return emitRangeHOF(lookup.kkRangeMapNotNullName, tagsList: true)
-        }
-        if callee == lookup.filterName, arguments.count == 1, !isUnsignedRange {
+        case (lookup.filterName, 1) where !isUnsignedRange:
             return emitRangeHOF(lookup.kkRangeFilterName, tagsList: true)
-        }
-        if callee == lookup.filterIndexedName, arguments.count == 1, !isUnsignedRange {
+        case (lookup.filterIndexedName, 1) where !isUnsignedRange:
             return emitRangeHOF(lookup.kkRangeFilterIndexedName, tagsList: true)
-        }
-        if callee == lookup.filterNotName, arguments.count == 1, !isUnsignedRange {
+        case (lookup.filterNotName, 1) where !isUnsignedRange:
             return emitRangeHOF(lookup.kkRangeFilterNotName, tagsList: true)
-        }
-        if callee == lookup.reduceName, arguments.count == 1 {
+        case (lookup.reduceName, 1):
             return emitRangeHOF(
                 isUIntRange ? interner.intern("__kk_uint_range_reduce") : lookup.kkRangeReduceName
             )
-        }
-        if callee == lookup.reduceIndexedName, arguments.count == 1 {
+        case (lookup.reduceIndexedName, 1):
             return emitRangeHOF(
                 isUIntRange ? interner.intern("__kk_uint_range_reduceIndexed") : lookup.kkRangeReduceIndexedName
             )
-        }
-        if callee == lookup.foldName, arguments.count == 2 {
+        case (lookup.foldName, 2):
             return emitRangeHOF(
                 isUIntRange ? interner.intern("__kk_uint_range_fold") : lookup.kkRangeFoldName
             )
-        }
-        if callee == lookup.foldIndexedName, arguments.count == 2 {
+        case (lookup.foldIndexedName, 2):
             return emitRangeHOF(
                 isUIntRange ? interner.intern("__kk_uint_range_foldIndexed") : lookup.kkRangeFoldIndexedName
             )
-        }
-        if callee == lookup.findName, arguments.count == 1 {
+        case (lookup.findName, 1):
             return emitRangeHOF(
                 isUIntRange ? interner.intern("__kk_uint_range_find") : lookup.kkRangeFindName
             )
-        }
-        if callee == lookup.findLastName, arguments.count == 1 {
+        case (lookup.findLastName, 1):
             return emitRangeHOF(
                 isUIntRange ? interner.intern("__kk_uint_range_findLast") : lookup.kkRangeFindLastName
             )
-        }
-        if callee == lookup.firstName, arguments.count == 1 {
+        case (lookup.firstName, 1):
             return emitRangeHOF(
                 isUIntRange ? interner.intern("__kk_uint_range_first_predicate") : lookup.kkRangeFirstPredicateName
             )
-        }
-        if callee == lookup.firstOrNullName, arguments.isEmpty {
+        case (lookup.firstOrNullName, 0):
             let firstOrNullName = interner.intern("__kk_range_firstOrNull")
             loweredBody.append(.call(callee: firstOrNullName, arguments: [receiver], result: result, canThrow: false))
             return true
-        }
-        if callee == lookup.firstOrNullName, arguments.count == 1 {
+        case (lookup.firstOrNullName, 1):
             return emitRangeHOF(
                 isUIntRange ? interner.intern("__kk_uint_range_firstOrNull_predicate") : lookup.kkRangeFirstOrNullPredicateName
             )
-        }
-        if callee == lookup.lastName, arguments.count == 1 {
+        case (lookup.lastName, 1):
             return emitRangeHOF(
                 isUIntRange ? interner.intern("__kk_uint_range_last_predicate") : lookup.kkRangeLastPredicateName
             )
-        }
-        if callee == lookup.lastOrNullName, arguments.isEmpty {
+        case (lookup.lastOrNullName, 0):
             let lastOrNullName = interner.intern("__kk_range_lastOrNull")
             loweredBody.append(.call(callee: lastOrNullName, arguments: [receiver], result: result, canThrow: false))
             return true
-        }
-        if callee == lookup.lastOrNullName, arguments.count == 1 {
+        case (lookup.lastOrNullName, 1):
             return emitRangeHOF(
                 isUIntRange ? interner.intern("__kk_uint_range_lastOrNull_predicate") : lookup.kkRangeLastOrNullPredicateName
             )
-        }
-        if callee == lookup.anyName || callee == lookup.allName || callee == lookup.noneName, arguments.count == 1 {
+        case (lookup.anyName, 1), (lookup.allName, 1), (lookup.noneName, 1):
             return emitRangeHOF(
                 callee == lookup.anyName ? (isUIntRange ? interner.intern("__kk_uint_range_any") : lookup.kkRangeAnyName)
                     : callee == lookup.allName ? (isUIntRange ? interner.intern("__kk_uint_range_all") : lookup.kkRangeAllName)
                     : (isUIntRange ? interner.intern("__kk_uint_range_none") : lookup.kkRangeNoneName)
             )
+        default:
+            break
         }
+
         if callee == lookup.chunkedName, arguments.count == 1 {
             loweredBody.append(.call(
                 callee: isULongRange ? interner.intern("__kk_ulong_range_chunked")
@@ -289,7 +272,6 @@ extension CollectionVirtualCallRewriteLoweringPass {
             if let result {
                 state.insert(.range, result)
                 if isCharRange { state.insert(.charRange, result) }
-                if isULongRange { state.insert(.ulongRange, result) }
             }
             return true
         }

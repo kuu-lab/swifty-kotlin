@@ -17,6 +17,8 @@ public enum StdlibArtifactCache {
     public enum Error: Swift.Error, CustomStringConvertible {
         case explicitArtifactInvalid(path: String, reason: String)
         case cacheDirectoryUnavailable
+        case insecureCacheDirectory(path: String)
+        case insecureLockFile(path: String)
         case lockFileCreateFailed(path: String, errno: Int32)
         case lockFailed(path: String, errno: Int32)
         case artifactInvalid(path: String, reason: String)
@@ -28,6 +30,10 @@ public enum StdlibArtifactCache {
                 return "KSWIFTK_STDLIB_LIBRARY '\(path)' is not a compatible stdlib artifact: \(reason)"
             case .cacheDirectoryUnavailable:
                 return "The user's standard caches directory is unavailable"
+            case let .insecureCacheDirectory(path):
+                return "Refusing insecure stdlib cache directory '\(path)'"
+            case let .insecureLockFile(path):
+                return "Refusing insecure stdlib cache lock '\(path)'"
             case let .lockFileCreateFailed(path, errno):
                 return "Could not create stdlib cache lock '\(path)': errno \(errno)"
             case let .lockFailed(path, errno):
@@ -205,11 +211,13 @@ public enum StdlibArtifactCache {
         )
         let artifactPath = artifactURL.path
         let lockPath = artifactPath + ".lock"
-        try fileManager.createDirectory(
-            at: artifactURL.deletingLastPathComponent(),
-            withIntermediateDirectories: true,
-            attributes: nil
-        )
+        // Verify each managed directory before creating its children. A
+        // permissive or symlinked ancestor would otherwise undermine the lock.
+        let cacheRoot = cacheDirectory.appendingPathComponent("kswiftk", isDirectory: true)
+        let stdlibRoot = cacheRoot.appendingPathComponent("stdlib", isDirectory: true)
+        for directory in [cacheDirectory, cacheRoot, stdlibRoot, artifactURL.deletingLastPathComponent()] {
+            try prepareOwnedCacheDirectory(at: directory, fileManager: fileManager)
+        }
 
         return try withFileLock(at: lockPath) {
             func isReusable(_ path: String) -> Bool {
@@ -359,6 +367,46 @@ public enum StdlibArtifactCache {
         return "unknown validation failure"
     }
 
+    // Codegen's stdlib manifest contains fixed compatibility fields and
+    // relative object paths (not metadata bodies). Keep generous headroom for
+    // partitioned Native artifacts while bounding the JSON input itself.
+    static let maximumManifestBytes = 16 * 1024 * 1024
+
+    enum ManifestRead: Equatable {
+        case data(Data)
+        case unavailable
+        case tooLarge
+    }
+
+    static func readManifest(at url: URL, limit: Int = maximumManifestBytes) -> ManifestRead {
+        guard limit >= 0, limit < Int.max else { return .unavailable }
+        // The caller already resolves and checks containment. Use one
+        // descriptor for the size/type check and bounded reads.
+        let descriptor = open(url.path, O_RDONLY | O_CLOEXEC | O_NONBLOCK)
+        guard descriptor >= 0 else { return .unavailable }
+        defer { close(descriptor) }
+        var info = stat()
+        guard fstat(descriptor, &info) == 0,
+              (info.st_mode & mode_t(S_IFMT)) == mode_t(S_IFREG),
+              info.st_size >= 0
+        else { return .unavailable }
+        guard Int64(info.st_size) <= Int64(limit) else { return .tooLarge }
+
+        var data = Data()
+        var buffer = [UInt8](repeating: 0, count: 64 * 1024)
+        while true {
+            let requested = min(buffer.count, limit - data.count + 1)
+            let count = buffer.withUnsafeMutableBytes { read(descriptor, $0.baseAddress, requested) }
+            if count < 0 {
+                if errno == EINTR { continue }
+                return .unavailable
+            }
+            if count == 0 { return .data(data) }
+            guard count <= limit - data.count else { return .tooLarge }
+            data.append(contentsOf: buffer.prefix(count))
+        }
+    }
+
     private static func validateArtifact(
         at path: String,
         target: TargetTriple,
@@ -376,8 +424,14 @@ public enum StdlibArtifactCache {
         else {
             return .invalid("manifest.json is missing, not a regular file, or escapes the artifact")
         }
-        guard let data = try? Data(contentsOf: manifestURL) else {
+        let data: Data
+        switch readManifest(at: manifestURL) {
+        case let .data(bytes):
+            data = bytes
+        case .unavailable:
             return .invalid("manifest.json is missing")
+        case .tooLarge:
+            return .invalid("manifest.json exceeds \(maximumManifestBytes) bytes")
         }
         guard let object = try? JSONSerialization.jsonObject(with: data),
               let manifest = object as? [String: Any]
@@ -405,9 +459,15 @@ public enum StdlibArtifactCache {
             return .invalid(compatibility.reason ?? "unknown compatibility failure")
         }
 
+        // Keep containment resolution before the regular-file check; callers
+        // retain their role-specific diagnostics and failure ordering.
+        func regularFile(_ relativePath: String) -> URL? {
+            CompilerFileSystem.containedURL(relativePath: relativePath, under: rootURL)
+                .flatMap { CompilerFileSystem.isRegularFile(at: $0) ? $0 : nil }
+        }
+
         guard let metadata = manifest["metadata"] as? String,
-              let metadataURL = CompilerFileSystem.containedURL(relativePath: metadata, under: rootURL),
-              CompilerFileSystem.isRegularFile(at: metadataURL)
+              let metadataURL = regularFile(metadata)
         else {
             return .invalid("metadata file is missing or escapes the artifact")
         }
@@ -418,11 +478,7 @@ public enum StdlibArtifactCache {
         }
         let bundledMemberIndexURL: URL?
         if let bundledMemberIndex = manifest["bundledMemberIndex"] as? String {
-            guard let resolved = CompilerFileSystem.containedURL(
-                relativePath: bundledMemberIndex,
-                under: rootURL
-            ),
-                CompilerFileSystem.isRegularFile(at: resolved)
+            guard let resolved = regularFile(bundledMemberIndex)
             else {
                 return .invalid("bundled member index is missing or escapes the artifact")
             }
@@ -445,18 +501,14 @@ public enum StdlibArtifactCache {
             return .invalid("manifest objects are missing")
         }
         for objectPath in objects {
-            guard let objectURL = CompilerFileSystem.containedURL(relativePath: objectPath, under: rootURL),
-                  CompilerFileSystem.isRegularFile(at: objectURL)
+            guard regularFile(objectPath) != nil
             else {
                 return .invalid("an object path is missing or escapes the artifact")
             }
         }
 
         if let prelinkedObject = manifest["prelinkedObject"] as? String {
-            guard let prelinkedURL = CompilerFileSystem.containedURL(
-                relativePath: prelinkedObject,
-                under: rootURL
-            ), CompilerFileSystem.isRegularFile(at: prelinkedURL),
+            guard regularFile(prelinkedObject) != nil,
                manifest["prelinkedObjectIncludesRuntime"] as? Bool == true,
                manifest["prelinkedCompilerVersion"] as? String == compilerVersion,
                manifest["prelinkedFormatVersion"] as? Int == 1,
@@ -471,8 +523,7 @@ public enum StdlibArtifactCache {
 
         if let bitcode = manifest["bitcode"] as? [String] {
             for bitcodePath in bitcode {
-                guard let bitcodeURL = CompilerFileSystem.containedURL(relativePath: bitcodePath, under: rootURL),
-                      CompilerFileSystem.isRegularFile(at: bitcodeURL)
+                guard regularFile(bitcodePath) != nil
                 else {
                     return .invalid("a bitcode path is missing or escapes the artifact")
                 }
@@ -537,8 +588,7 @@ public enum StdlibArtifactCache {
                 )
             }
             let blobRelativePath = inlineKIRDir + "/" + fileName
-            guard let blobURL = CompilerFileSystem.containedURL(relativePath: blobRelativePath, under: rootURL),
-                  CompilerFileSystem.isRegularFile(at: blobURL)
+            guard regularFile(blobRelativePath) != nil
             else {
                 return .invalid(
                     "inline KIR blob for '\(mangledName)' is missing or is not a regular file"
@@ -605,20 +655,44 @@ public enum StdlibArtifactCache {
         return Bundle.main.executableURL
     }
 
+    private static func prepareOwnedCacheDirectory(at directory: URL, fileManager: FileManager) throws {
+        var info = stat()
+        if lstat(directory.path, &info) != 0 {
+            guard errno == ENOENT else { throw Error.insecureCacheDirectory(path: directory.path) }
+            // Existing safe cache directories are not chmod'ed. Request a
+            // private mode for new directories; the umask may further restrict it.
+            try fileManager.createDirectory(
+                at: directory, withIntermediateDirectories: true,
+                attributes: [.posixPermissions: 0o700]
+            )
+        }
+        guard lstat(directory.path, &info) == 0,
+              (info.st_mode & mode_t(S_IFMT)) == mode_t(S_IFDIR),
+              info.st_uid == geteuid(),
+              (info.st_mode & mode_t(0o022)) == 0,
+              TrustedFileSystem.isTrustedDirectory(directory.path, fileManager: fileManager)
+        else { throw Error.insecureCacheDirectory(path: directory.path) }
+    }
+
     private static func withFileLock<Result>(at path: String, _ body: () throws -> Result) throws -> Result {
         let descriptor = path.withCString { pointer in
-            open(pointer, O_CREAT | O_RDWR | O_NOFOLLOW, S_IRUSR | S_IWUSR)
+            open(pointer, O_CREAT | O_RDWR | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK, S_IRUSR | S_IWUSR)
         }
         guard descriptor >= 0 else {
             throw Error.lockFileCreateFailed(path: path, errno: errno)
         }
-        defer {
-            _ = flock(descriptor, LOCK_UN)
-            close(descriptor)
-        }
+        defer { close(descriptor) }
+        var info = stat()
+        guard fstat(descriptor, &info) == 0,
+              (info.st_mode & mode_t(S_IFMT)) == mode_t(S_IFREG),
+              info.st_uid == geteuid(),
+              (info.st_mode & mode_t(0o022)) == 0
+        else { throw Error.insecureLockFile(path: path) }
+
         guard flock(descriptor, LOCK_EX) == 0 else {
             throw Error.lockFailed(path: path, errno: errno)
         }
+        defer { _ = flock(descriptor, LOCK_UN) }
         return try body()
     }
 }

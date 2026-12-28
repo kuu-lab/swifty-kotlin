@@ -14,6 +14,14 @@ MARKER = re.compile(r"^[ \t]*//[ \t]*DIFF_WASM_JS_EXPORT(?:[ \t]*:|[ \t]|$)")
 EXPORT = re.compile(r"^[ \t]*//[ \t]*DIFF_WASM_JS_EXPORT:[ \t]*([A-Za-z_][A-Za-z0-9_]*)[ \t]*$")
 SKIP_NATIVE = re.compile(r"^[ \t]*//[ \t]*DIFF_SKIP_NATIVE(?:[ \t:]|$)")
 UNSUPPORTED = re.compile(r"^[ \t]*//[ \t]*(?:XFAIL\b|DIFF_(?!WASM_JS_EXPORT\b|SKIP_NATIVE\b|EXPECT_STDERR_EMPTY\b)[A-Z_]+\b)")
+# Match the exact warning code or dedicated JSON code field, as the WASI
+# differential lane does. A message/path mentioning a code is not that code.
+STUB_DIAGNOSTIC = re.compile(
+    rb'^(?:[ \t\r\v\f]*|.*:[0-9]+:[0-9]+:[ \t\r\v\f]+)warning[ \t\r\v\f]+'
+    rb'(?:KSWIFTK-WASM-0001|\[KSWIFTK-WASM-0001\])(?:[ \t\r\v\f:]|$)'
+    rb'|^[ \t\r\v\f]*"code"[ \t\r\v\f]*:[ \t\r\v\f]*"KSWIFTK-WASM-0001"[ \t\r\v\f]*,?[ \t\r\v\f]*$',
+    re.MULTILINE,
+)
 SCRIPT_DIR = Path(__file__).resolve().parent
 
 
@@ -83,7 +91,9 @@ def run(timeout, seconds, command):
 
 def require_success(result, description, stub_check=False, clean_stderr=False):
     if (result.returncode != 0
-            or (stub_check and b"KSWIFTK-WASM-0001" in result.stdout + result.stderr)
+            or (stub_check and any(b"KSWIFTK-WASM-0001" in output
+                                   and STUB_DIAGNOSTIC.search(output) is not None
+                                   for output in (result.stdout, result.stderr)))
             or (clean_stderr and result.stderr)):
         raise ValueError(f"{description}: exit={result.returncode}\n"
                          f"stdout: {result.stdout.decode(errors='replace')}\n"

@@ -12,11 +12,14 @@ older Linux receipts without it. Affinity does not establish CPU quota or load.
 """
 
 import argparse
+import errno
 import hashlib
 import json
 import math
+import os
 from pathlib import Path
 import re
+import stat
 import sys
 
 
@@ -29,7 +32,16 @@ def digest(value):
     return isinstance(value, str) and re.fullmatch(r"[0-9a-f]{64}", value)
 
 
+def require_regular_input(path):
+    mode = path.stat().st_mode
+    if stat.S_ISDIR(mode):
+        # Preserve the diagnostic of the original open/read operation.
+        raise IsADirectoryError(errno.EISDIR, os.strerror(errno.EISDIR), str(path))
+    check(stat.S_ISREG(mode), f"Native benchmark input must be a regular file: {path}")
+
+
 def read_phases(path):
+    require_regular_input(path)
     text = path.read_text()
     marker = "===== Phase Timing Summary ====="
     # Match exactly the boundaries recognized by str.splitlines(), without
@@ -71,8 +83,22 @@ def read_phases(path):
     return rows
 
 
+def _unique_receipt_object(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"duplicate Native producer receipt key: {key!r}")
+        result[key] = value
+    return result
+
+
+def decode_receipt(data):
+    return json.loads(data, object_pairs_hook=_unique_receipt_object)
+
+
 def load(path, parallel):
-    receipt = json.loads(path.read_text())
+    require_regular_input(path)
+    receipt = decode_receipt(path.read_text())
     check(type(receipt["schema"]) is int and receipt["schema"] == 1
           and receipt["mode"] == "stdlib-producer"
           and receipt["success"] is True and type(receipt["exit_code"]) is int and receipt["exit_code"] == 0
@@ -211,6 +237,24 @@ def compare(baseline_path, candidate_path):
               "invalid producer optimization level")
         check(type(receipt["sema_serial"]) is bool,
               "invalid producer sema_serial")
+    # The aggregate verifier already reserves each phase log by resolved
+    # path and inode. A single pair must not reuse one physical log either.
+    serial_log = baseline_path.parent / "stderr.log"
+    capped_log = candidate_path.parent / "stderr.log"
+    try:
+        resolved_serial, resolved_capped = serial_log.resolve(), capped_log.resolve()
+    except RuntimeError as error:
+        raise ValueError(f"unable to resolve phase log paths: {error}") from error
+    check(resolved_serial != resolved_capped, f"reused phase log path: {resolved_capped}")
+    check(not serial_log.samefile(capped_log),
+          f"reused phase log file/directory identity: {resolved_capped}")
+    # Match the recorder's explicit Native backend guard. Validate only after
+    # every previous check so malformed receipts retain their original errors.
+    for receipt in (baseline, candidate):
+        target = receipt["target"]
+        check(isinstance(target, str)
+              and not any(name in target.lower() for name in ("wasm", "jvm")),
+              "invalid producer Native target")
     return report
 
 

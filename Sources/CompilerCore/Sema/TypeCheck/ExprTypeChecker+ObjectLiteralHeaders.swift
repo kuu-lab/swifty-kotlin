@@ -33,15 +33,7 @@ extension ExprTypeChecker {
         let capturedTypeParameters = driver.helpers.lexicalTypeParameterSymbols(in: ctx)
             .sorted { $0.rawValue < $1.rawValue }
         sema.types.setNominalTypeParameterSymbols(capturedTypeParameters, for: objectSymbol)
-        var lexicalEnclosingFQNames: [[InternedString]] = []
-        var lexicalScope: Scope? = ctx.scope
-        while let scope = lexicalScope as? BaseScope {
-            if let memberScope = scope as? ClassMemberScope,
-               let owner = sema.symbols.symbol(memberScope.owner) {
-                lexicalEnclosingFQNames.append(owner.fqName)
-            }
-            lexicalScope = scope.parent
-        }
+        let lexicalEnclosingFQNames = localNominalLexicalEnclosingFQNames(ctx: ctx)
         sema.bindings.deferAnnotationTargets(declID, lexicalEnclosingFQNames: lexicalEnclosingFQNames)
         if let enclosingClassSymbol = ctx.enclosingClassSymbol {
             sema.symbols.setParentSymbol(enclosingClassSymbol, for: objectSymbol)
@@ -142,6 +134,68 @@ extension ExprTypeChecker {
 
         driver.predeclaredObjectLiteralDecls.insert(declID)
         return objectSymbol
+    }
+
+    // Keep lexical scopes in inner-to-outer order. Inheritance callers
+    // reverse this list explicitly; annotation target deferral uses it directly.
+    func localNominalLexicalEnclosingFQNames(ctx: TypeInferenceContext) -> [[InternedString]] {
+        let sema = ctx.sema
+        var lexicalEnclosingFQNames: [[InternedString]] = []
+        var lexicalScope: Scope? = ctx.scope
+        while let scope = lexicalScope as? BaseScope {
+            if let memberScope = scope as? ClassMemberScope,
+               let owner = sema.symbols.symbol(memberScope.owner) {
+                lexicalEnclosingFQNames.append(owner.fqName)
+            }
+            lexicalScope = scope.parent
+        }
+        return lexicalEnclosingFQNames
+    }
+
+    func localNominalLexicalReceiverSymbols(ctx: TypeInferenceContext) -> Set<SymbolID> {
+        let sema = ctx.sema
+        var lexicalReceiverSymbols = Set(ctx.outerReceiverTypes.compactMap(\.symbol))
+        lexicalReceiverSymbols.formUnion(ctx.implicitReceiverStack.map(\.symbol))
+        if let implicitReceiverType = ctx.implicitReceiverType,
+           let receiverSymbol = driver.helpers.nominalSymbol(
+               of: sema.types.makeNonNullable(implicitReceiverType),
+               types: sema.types
+           ) {
+            lexicalReceiverSymbols.insert(receiverSymbol)
+        }
+        return lexicalReceiverSymbols
+    }
+
+    func localNominalNestedSymbols(
+        _ roots: [DeclID], ast: ASTModule, sema: SemaModule
+    ) -> [SymbolID] {
+        var pendingNestedNominalDecls = roots
+        var nestedNominalSymbols: [SymbolID] = []
+        while let nestedDeclID = pendingNestedNominalDecls.popLast() {
+            guard let nestedSymbol = sema.bindings.declSymbols[nestedDeclID],
+                  let nestedDecl = ast.arena.decl(nestedDeclID)
+            else {
+                continue
+            }
+            nestedNominalSymbols.append(nestedSymbol)
+            switch nestedDecl {
+            case let .classDecl(nestedClass):
+                pendingNestedNominalDecls.append(contentsOf: nestedClass.nestedClasses + nestedClass.nestedObjects)
+                if let companionObject = nestedClass.companionObject {
+                    pendingNestedNominalDecls.append(companionObject)
+                }
+            case let .interfaceDecl(nestedInterface):
+                pendingNestedNominalDecls.append(contentsOf: nestedInterface.nestedClasses + nestedInterface.nestedObjects)
+                if let companionObject = nestedInterface.companionObject {
+                    pendingNestedNominalDecls.append(companionObject)
+                }
+            case let .objectDecl(nestedObject):
+                pendingNestedNominalDecls.append(contentsOf: nestedObject.nestedClasses + nestedObject.nestedObjects)
+            default:
+                break
+            }
+        }
+        return nestedNominalSymbols
     }
 
     func objectLiteralType(for symbol: SymbolID, sema: SemaModule) -> TypeID {

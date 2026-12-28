@@ -27,6 +27,7 @@ public fun <T, R> Sequence<T>.mapIndexed(transform: (Int, T) -> R): Sequence<R> 
             override fun next(): R {
                 val currentIndex = index
                 index = index + 1
+                if (currentIndex < 0) throw ArithmeticException("Index overflow has happened.")
                 return transform(currentIndex, sourceIterator.next())
             }
         }
@@ -155,6 +156,7 @@ public fun <T, R : Any> Sequence<T>.mapIndexedNotNull(transform: (Int, T) -> R?)
                 while (sourceIterator.hasNext()) {
                     val currentIndex = index
                     index = index + 1
+                    if (currentIndex < 0) throw ArithmeticException("Index overflow has happened.")
                     val item = sourceIterator.next()
                     val transformed = transform(currentIndex, item)
                     if (transformed != null) {

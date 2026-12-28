@@ -80,6 +80,25 @@ struct ReceiverClassifier {
         }
     }
 
+    func primitiveArrayElementType(className: InternedString) -> TypeID? {
+        let knownNames = KnownCompilerNames(interner: interner)
+        return switch className {
+        // Byte/Short use the wider fallback element type, not their storage type.
+        case knownNames.intArray, knownNames.shortArray, knownNames.byteArray:
+            sema.types.intType
+        case knownNames.longArray: sema.types.longType
+        case knownNames.ubyteArray: sema.types.ubyteType
+        case knownNames.ushortArray: sema.types.ushortType
+        case knownNames.uintArray: sema.types.uintType
+        case knownNames.ulongArray: sema.types.ulongType
+        case knownNames.doubleArray: sema.types.doubleType
+        case knownNames.floatArray: sema.types.floatType
+        case knownNames.booleanArray: sema.types.booleanType
+        case knownNames.charArray: sema.types.charType
+        default: nil
+        }
+    }
+
     func isConcreteArrayLikeType(_ type: TypeID) -> Bool {
         isArrayLikeType(type)
     }
@@ -123,49 +142,25 @@ struct ReceiverClassifier {
         isIterableLikeType(receiverType(for: receiverID))
     }
 
+    private enum IterableMatchMode {
+        case exact
+        case nominal
+        case excludingStdlibRange
+    }
+
     func isExactIterableType(_ type: TypeID) -> Bool {
-        guard let (_, symbol) = resolveClassTypeSymbol(type, sema: sema) else {
-            return false
-        }
-        let iterableFQName = [
-            interner.intern("kotlin"),
-            interner.intern("collections"),
-            interner.intern("Iterable"),
-        ]
-        return symbol.fqName == iterableFQName
+        matchesIterableType(type, mode: .exact)
     }
 
     func isIterableLikeType(_ type: TypeID) -> Bool {
-        guard let (classType, symbol) = resolveClassTypeSymbol(type, sema: sema) else {
-            return false
-        }
-        let iterableFQName = [
-                interner.intern("kotlin"),
-                interner.intern("collections"),
-                interner.intern("Iterable"),
-            ]
-        if symbol.fqName == iterableFQName {
-            return true
-        }
-        let kotlinRangesFQName = [
-            interner.intern("kotlin"),
-            interner.intern("ranges"),
-        ]
-        if KnownCompilerNames(interner: interner).rangeTypeNames.contains(symbol.name),
-           symbol.fqName.isEmpty || (
-               symbol.fqName.count == 3
-                   && Array(symbol.fqName.prefix(2)) == kotlinRangesFQName
-           )
-        {
-            return false
-        }
-        guard let iterableSymbol = sema.symbols.lookupNominal(fqName: iterableFQName) else {
-            return false
-        }
-        return sema.types.isNominalSubtypeSymbol(classType.classSymbol, of: iterableSymbol)
+        matchesIterableType(type, mode: .excludingStdlibRange)
     }
 
     func isNominalIterableType(_ type: TypeID) -> Bool {
+        matchesIterableType(type, mode: .nominal)
+    }
+
+    private func matchesIterableType(_ type: TypeID, mode: IterableMatchMode) -> Bool {
         guard let (classType, symbol) = resolveClassTypeSymbol(type, sema: sema) else {
             return false
         }
@@ -176,6 +171,25 @@ struct ReceiverClassifier {
         ]
         if symbol.fqName == iterableFQName {
             return true
+        }
+        switch mode {
+        case .exact:
+            return false
+        case .nominal:
+            break
+        case .excludingStdlibRange:
+            let kotlinRangesFQName = [
+                interner.intern("kotlin"),
+                interner.intern("ranges"),
+            ]
+            if KnownCompilerNames(interner: interner).rangeTypeNames.contains(symbol.name),
+               symbol.fqName.isEmpty || (
+                   symbol.fqName.count == 3
+                       && Array(symbol.fqName.prefix(2)) == kotlinRangesFQName
+               )
+            {
+                return false
+            }
         }
         guard let iterableSymbol = sema.symbols.lookupNominal(fqName: iterableFQName) else {
             return false
@@ -428,6 +442,14 @@ struct ReceiverClassifier {
 extension CallTypeChecker {
     func receiverClassifier(sema: SemaModule, interner: StringInterner) -> ReceiverClassifier {
         ReceiverClassifier(sema: sema, interner: interner)
+    }
+
+    func primitiveArrayElementType(
+        className: InternedString,
+        sema: SemaModule,
+        interner: StringInterner
+    ) -> TypeID? {
+        receiverClassifier(sema: sema, interner: interner).primitiveArrayElementType(className: className)
     }
 
     func isArrayLikeReceiver(

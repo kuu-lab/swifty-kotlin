@@ -21,10 +21,7 @@ final class LibraryMetadataCache {
     private var manifestCache: [String: ManifestCacheEntry] = [:]
 
     func cachedManifestInfo(libraryDir: String, target: TargetTriple) -> DataFlowSemaPhase.LibraryManifestInfo? {
-        let manifestPath = URL(fileURLWithPath: libraryDir)
-            .appendingPathComponent("manifest.json").path
-        let mtime = Self.fileMtimeNanos(path: manifestPath)
-        let targetStr = "\(target.arch)-\(target.vendor)-\(target.os)"
+        let (mtime, targetStr) = Self.manifestIdentity(libraryDir: libraryDir, target: target)
         guard let entry = manifestCache[libraryDir],
               entry.mtimeNanos == mtime,
               entry.targetString == targetStr
@@ -35,11 +32,16 @@ final class LibraryMetadataCache {
     }
 
     func cacheManifestInfo(_ info: DataFlowSemaPhase.LibraryManifestInfo, libraryDir: String, target: TargetTriple) {
+        let (mtime, targetStr) = Self.manifestIdentity(libraryDir: libraryDir, target: target)
+        manifestCache[libraryDir] = ManifestCacheEntry(mtimeNanos: mtime, targetString: targetStr, info: info)
+    }
+
+    private static func manifestIdentity(libraryDir: String, target: TargetTriple) -> (Int64, String) {
         let manifestPath = URL(fileURLWithPath: libraryDir)
             .appendingPathComponent("manifest.json").path
         let mtime = Self.fileMtimeNanos(path: manifestPath)
         let targetStr = "\(target.arch)-\(target.vendor)-\(target.os)"
-        manifestCache[libraryDir] = ManifestCacheEntry(mtimeNanos: mtime, targetString: targetStr, info: info)
+        return (mtime, targetStr)
     }
 
     private struct MetadataCacheEntry {
@@ -127,10 +129,7 @@ final class LibraryMetadataCache {
         if currentTypeSystemID != tsID || currentSymbolTableID != stID {
             return nil
         }
-        guard let entry = signatureCache[signature] else {
-            return nil
-        }
-        return entry
+        return signatureCache[signature]
     }
 
     func cacheSignature(_ result: TypeID?, for signature: String, types: TypeSystem, symbols: SymbolTable) {

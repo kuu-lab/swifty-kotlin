@@ -32,6 +32,8 @@ cp "$MOCK_DIR/${MOCK_MODULE:-valid}.wasm" "$7"
 if [[ "${MOCK_STUB:-0}" == 1 ]]; then
   echo "warning KSWIFTK-WASM-0001: runtime callee was stubbed" >&2
 fi
+if [[ -n "${MOCK_COMPILE_STDOUT:-}" ]]; then printf '%s\n' "$MOCK_COMPILE_STDOUT"; fi
+if [[ -n "${MOCK_COMPILE_STDERR:-}" ]]; then printf '%s\n' "$MOCK_COMPILE_STDERR" >&2; fi
 MOCK
 cat > "$KOTLINC" <<'MOCK'
 #!/usr/bin/env bash
@@ -66,7 +68,48 @@ grep -q -- '--target wasm32-js --no-stdlib -O2' "$tmp/compiler.log"
 [[ "$(wc -l < "$tmp/stock.log" | tr -d ' ')" == 1 ]]
 echo "PASS standalone JS O0/O2 and stock-only wrapper"
 
+# The actual text renderer gives the diagnostic its own code; a benign
+# diagnostic mentioning another code in its message or path is not a stub.
+for benign in \
+  'warning KSWIFTK-WASM-0002: unrelated diagnostic mentions KSWIFTK-WASM-0001' \
+  '/tmp/KSWIFTK-WASM-0001.kt:1:2: warning KSWIFTK-WASM-0002: unrelated diagnostic' \
+  'warning KSWIFTK-WASM-00010: unrelated diagnostic' \
+  $'{\n  "code": "KSWIFTK-WASM-0002",\n  "message": "quoted mention of KSWIFTK-WASM-0001"\n}'; do
+    MOCK_COMPILE_STDERR="$benign" run_js "$fixture" > "$tmp/benign.log"
+    grep -q 'total=1 failed=0 passed=1' "$tmp/benign.log"
+done
+MOCK_COMPILE_STDOUT='warning KSWIFTK-WASM-0002: mention KSWIFTK-WASM-0001' run_js "$fixture" > "$tmp/benign.log"
+grep -q 'total=1 failed=0 passed=1' "$tmp/benign.log"
+echo 'PASS benign compiler diagnostics remain ordinary JS parity'
+
 MOCK_STUB=1 expect_fail 'KSWIFTK-WASM-0001' run_js "$fixture"
+MOCK_COMPILE_STDOUT='warning KSWIFTK-WASM-0001: actual stub' expect_fail 'KSWIFTK-WASM-0001' run_js "$fixture"
+MOCK_COMPILE_STDERR='/tmp/probe.kt:1:2: warning [KSWIFTK-WASM-0001] actual stub' expect_fail 'KSWIFTK-WASM-0001' run_js "$fixture"
+MOCK_COMPILE_STDERR=$'{\n  "severityLabel": "warning",\n  "code": "KSWIFTK-WASM-0001",\n  "source": "kswiftk"\n}' expect_fail 'KSWIFTK-WASM-0001' run_js "$fixture"
+MOCK_COMPILE_STDOUT=$'{\n  "severityLabel": "warning",\n  "code": "KSWIFTK-WASM-0001"\n}' expect_fail 'KSWIFTK-WASM-0001' run_js "$fixture"
+echo 'PASS exact text, path-qualified legacy, JSON and both-stream stub diagnostics'
+# Marker-free compiler logs must not enter the diagnostic regex at all.
+python3 -B - "$SCRIPT_DIR" <<'PYSTUBGATE'
+from types import SimpleNamespace
+from unittest.mock import patch
+import sys
+sys.path.insert(0, sys.argv[1])
+import diff_wasm_js_exports as runner
+class UnexpectedScan:
+    def search(self, _):
+        raise AssertionError("scanned a marker-free compiler log")
+with patch.object(runner, "STUB_DIAGNOSTIC", UnexpectedScan()):
+    runner.require_success(SimpleNamespace(returncode=0, stdout=b" " * 65536,
+                                           stderr=b"unrelated warning"),
+                           "marker-free compiler log", stub_check=True)
+# A long indented line containing a benign mention still needs one precise
+# scan; a genuine diagnostic at the same indentation is not hidden.
+runner.require_success(SimpleNamespace(returncode=0,
+                       stdout=b" " * 65536 + b"warning KSWIFTK-WASM-0002: KSWIFTK-WASM-0001",
+                       stderr=b""),
+                       "indented benign compiler log", stub_check=True)
+assert runner.STUB_DIAGNOSTIC.search(b" " * 65536 + b"warning KSWIFTK-WASM-0001: stub")
+PYSTUBGATE
 MOCK_RESULT=7 expect_fail 'output differs' run_js "$fixture"
 MOCK_MODULE=arity expect_fail 'take zero arguments' run_js "$fixture"
 MOCK_MODULE=i32 expect_fail 'return an i64' run_js "$fixture"

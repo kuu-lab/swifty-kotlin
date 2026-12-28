@@ -3,6 +3,7 @@
 
 import argparse
 import errno
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -61,6 +62,8 @@ def verify(receipt_path):
             or {k: v for k, v in actual.items() if k != "path"} != {
                 k: v for k, v in recorded.items() if k != "path"}):
         raise ValueError("artifact tree identity changed or does not match the receipt")
+    if actual["manifest_sha256"] == hashlib.sha256(b"").hexdigest():
+        raise ValueError("artifact manifest is empty")
     return actual
 
 

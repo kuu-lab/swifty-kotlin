@@ -15,6 +15,26 @@ enum CodegenRuntimeSupport {
     }
 }
 
+extension KIRModule {
+    /// Inline artifacts select the earliest saved body, including an explicitly empty one.
+    func inlineArtifactBody(for function: KIRFunction) -> [KIRInstruction] {
+        inlineBodiesBeforeFinallyLowering[function.symbol]
+            ?? inlineBodiesBeforeCoroutineLowering[function.symbol]
+            ?? function.body
+    }
+
+    /// Snapshot the current declarations in arena order; duplicate symbols retain the last entry.
+    func inlineArtifactFunctionsBySymbol() -> [SymbolID: KIRFunction] {
+        var functions: [SymbolID: KIRFunction] = [:]
+        for declaration in arena.declarations {
+            if case let .function(function) = declaration {
+                functions[function.symbol] = function
+            }
+        }
+        return functions
+    }
+}
+
 enum InlineMetadataDependencies {
     static func collect(
         module: KIRModule,
@@ -26,9 +46,7 @@ enum InlineMetadataDependencies {
             guard case let .function(function) = declaration,
                   function.isInline || additionalBodySymbols.contains(function.symbol)
             else { continue }
-            let body = module.inlineBodiesBeforeFinallyLowering[function.symbol]
-                ?? module.inlineBodiesBeforeCoroutineLowering[function.symbol]
-                ?? function.body
+            let body = module.inlineArtifactBody(for: function)
             for instruction in body {
                 switch instruction {
                 case let .call(symbol?, _, _, _, _, _, _, _),

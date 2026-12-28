@@ -197,3 +197,25 @@ struct JVMMetadataAnnotationClassIDTests {
         return program
     }
 }
+
+struct JVMPropertySignatureScalarPlanTests {
+    @Test func allPropertyFactsPreserveFieldPrecedenceAndAccessorFlags() throws {
+        for mask in 0 ..< 128 {
+            let facts = (0 ..< 7).map { mask & (1 << $0) != 0 }
+            let plan = try #require(LeanJVMPropertySignature.plan(
+                hasDelegateField: facts[0],
+                hasBackingField: facts[1],
+                hasRelocatedField: facts[2],
+                isConst: facts[3],
+                hasAnnotationsMethod: facts[4],
+                hasGetter: facts[5],
+                hasSetterReference: facts[6]
+            ))
+            let expectedField = facts[0] ? 1 : facts[1] ? 2 : facts[2] ? 3 : facts[3] ? 4 : 0
+            #expect(Int(plan.fieldSource.rawValue) == expectedField)
+            #expect(plan.emitAnnotationsMethod == facts[4])
+            #expect(plan.emitGetter == (!facts[3] && facts[5]))
+            #expect(plan.emitSetter == facts[6])
+        }
+    }
+}

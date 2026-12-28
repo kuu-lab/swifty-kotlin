@@ -73,7 +73,7 @@ public final class LoweringPhase: CompilerPhase {
         )
         ctx.sema?.resolveDemandedImportedInlineBodies?(module)
         module.scanFeatures()
-        let pluginPasses = CompilerPluginRegistry.plugins(for: ctx.options).flatMap(\.loweringPasses)
+        let pluginPasses = ctx.compilerPlugins().flatMap(\.loweringPasses)
         // Parallel lowering is disabled: appendExpr assigns IDs under lock
         // in non-deterministic order, breaking KIR determinism tests.
         for pass in pluginPasses + passes {

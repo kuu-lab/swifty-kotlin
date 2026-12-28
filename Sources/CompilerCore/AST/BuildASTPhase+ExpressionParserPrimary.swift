@@ -171,47 +171,46 @@ extension BuildASTPhase.ExpressionParser {
 
         let hasAt = peek(1).map { $0.kind == .symbol(.at) } ?? false
         if hasAt, let nextToken = peek(2) {
+            let savedIndex = index
+            _ = consume()
+            _ = consume()
+            let start = token.range.start
+
             switch nextToken.kind {
-            case .keyword(.for), .keyword(.while), .keyword(.do), .keyword(.fun), .symbol(.lBrace):
-                let savedIndex = index
-                _ = consume()
-                _ = consume()
-                let start = token.range.start
-
-                if matches(.keyword(.for)) {
-                    return parseForExpression(label: name, start: start)
+            case .keyword(.for):
+                return parseForExpression(label: name, start: start)
+            case .keyword(.while):
+                return parseWhileExpression(label: name, start: start)
+            case .keyword(.do):
+                return parseDoWhileExpression(label: name, start: start)
+            case .keyword(.fun):
+                if isAnonymousFunctionLiteralStart(),
+                   let function = parseAnonymousFunctionLiteral(label: name)
+                {
+                    return function
                 }
-                if matches(.keyword(.while)) {
-                    return parseWhileExpression(label: name, start: start)
-                }
-                if matches(.keyword(.do)) {
-                    return parseDoWhileExpression(label: name, start: start)
-                }
-                if matches(.keyword(.fun)), isAnonymousFunctionLiteralStart() {
-                    if let function = parseAnonymousFunctionLiteral(label: name) {
-                        return function
-                    }
-                }
-                if matches(.symbol(.lBrace)) {
-                    let labelBindsToPostfixExpression = labeledLambdaBindsToPostfixExpression()
-                    if let lambda = parseLambdaLiteral(
-                        label: name,
-                        start: start
-                    ) {
-                        if labelBindsToPostfixExpression {
-                            astArena.markNonFunctionLambdaLabel(lambda)
-                        }
-                        return lambda
-                    }
-                }
-
-                index = savedIndex
-            default:
+            case .symbol(.lBrace):
                 break
+            default:
+                return parsePrefixUnary()
             }
-        }
 
-        if hasAt, peek(2) != nil {
+            // A failed anonymous-function attempt may have changed the
+            // cursor. Keep the existing current-token brace check here.
+            if matches(.symbol(.lBrace)) {
+                let labelBindsToPostfixExpression = labeledLambdaBindsToPostfixExpression()
+                if let lambda = parseLambdaLiteral(
+                    label: name,
+                    start: start
+                ) {
+                    if labelBindsToPostfixExpression {
+                        astArena.markNonFunctionLambdaLabel(lambda)
+                    }
+                    return lambda
+                }
+            }
+
+            index = savedIndex
             _ = consume()
             _ = consume()
             return parsePrefixUnary()
@@ -221,24 +220,26 @@ extension BuildASTPhase.ExpressionParser {
         return astArena.appendExpr(.nameRef(name, token.range))
     }
 
+    /// Consume an at-sign and a valid label together; leave both untouched on failure.
+    func consumeAtLabel() -> (name: InternedString, end: SourceLocation)? {
+        guard current()?.kind == .symbol(.at),
+              let labelToken = peek(1),
+              let labelName = labelNameFromToken(labelToken)
+        else { return nil }
+        _ = consume()
+        _ = consume()
+        return (labelName, labelToken.range.end)
+    }
+
     private func parsePrimaryBreakOrContinue(_ token: Token, isBreak: Bool) -> ExprID {
         _ = consume()
-        var label: InternedString?
-        var end = token.range.end
-        let isAtSymbol = current().map { $0.kind == .symbol(.at) } ?? false
-        let labelToken = isAtSymbol ? peek(1) : nil
-        let labelName = labelToken.flatMap { labelNameFromToken($0) }
-        if isAtSymbol, let resolvedToken = labelToken, labelName != nil {
-            _ = consume()
-            _ = consume()
-            label = labelName
-            end = resolvedToken.range.end
-        }
+        let label = consumeAtLabel()
+        let end = label?.end ?? token.range.end
         let range = SourceRange(start: token.range.start, end: end)
         if isBreak {
-            return astArena.appendExpr(.breakExpr(label: label, range: range))
+            return astArena.appendExpr(.breakExpr(label: label?.name, range: range))
         }
-        return astArena.appendExpr(.continueExpr(label: label, range: range))
+        return astArena.appendExpr(.continueExpr(label: label?.name, range: range))
     }
 
     private func parsePrimarySuper(_ token: Token) -> ExprID {
@@ -259,15 +260,7 @@ extension BuildASTPhase.ExpressionParser {
                 index = savedIdx
             }
         }
-        var label: InternedString?
-        if current()?.kind == .symbol(.at),
-           let labelToken = peek(1),
-           let labelName = labelNameFromToken(labelToken)
-        {
-            _ = consume()
-            _ = consume()
-            label = labelName
-        }
+        let label = consumeAtLabel()?.name
         let endPos = tokens[index - 1].range.end
         let superRange = SourceRange(start: token.range.start, end: endPos)
         return astArena.appendExpr(.superRef(interfaceQualifier: qualifier, label: label, superRange))
@@ -275,15 +268,9 @@ extension BuildASTPhase.ExpressionParser {
 
     private func parsePrimaryThis(_ token: Token) -> ExprID {
         _ = consume()
-        let isThisAtSymbol = current().map { $0.kind == .symbol(.at) } ?? false
-        let thisLabelToken = isThisAtSymbol ? peek(1) : nil
-        let thisLabelName = thisLabelToken.flatMap { labelNameFromToken($0) }
-        if isThisAtSymbol, let labelToken = thisLabelToken, let labelName = thisLabelName {
-            _ = consume()
-            _ = consume()
-            let endRange = labelToken.range
-            let range = SourceRange(start: token.range.start, end: endRange.end)
-            return astArena.appendExpr(.thisRef(label: labelName, range))
+        if let label = consumeAtLabel() {
+            let range = SourceRange(start: token.range.start, end: label.end)
+            return astArena.appendExpr(.thisRef(label: label.name, range))
         }
         return astArena.appendExpr(.thisRef(label: nil, token.range))
     }
@@ -298,6 +285,12 @@ extension BuildASTPhase.ExpressionParser {
             shouldDecodeEscapes = true
         default:
             shouldDecodeEscapes = false
+        }
+
+        func decodedSegment(_ raw: String) -> String {
+            shouldDecodeEscapes
+                ? decodeKotlinStringEscapes(raw)
+                : KotlinStringSurrogateEncoding.encode(normalizeKotlinRawStringLineEndings(raw))
         }
 
         guard let scan = LeanParser.scanStringLiteral(in: tokens, from: index, opening: closingKind) else {
@@ -315,8 +308,7 @@ extension BuildASTPhase.ExpressionParser {
                     break
                 }
                 if case let .stringSegment(segment) = token.kind {
-                    let segmentText = interner.resolve(segment)
-                    pieces.append(shouldDecodeEscapes ? decodeEscapedStringSegment(segmentText) : KotlinStringSurrogateEncoding.encode(normalizeKotlinRawStringLineEndings(segmentText)))
+                    pieces.append(decodedSegment(interner.resolve(segment)))
                 }
                 end = token.range.end
                 _ = consume()
@@ -336,11 +328,7 @@ extension BuildASTPhase.ExpressionParser {
             }
 
             if case let .stringSegment(segment) = token.kind {
-                let effectiveSegment: InternedString = if shouldDecodeEscapes {
-                    interner.intern(decodeEscapedStringSegment(interner.resolve(segment)))
-                } else {
-                    interner.intern(KotlinStringSurrogateEncoding.encode(normalizeKotlinRawStringLineEndings(interner.resolve(segment))))
-                }
+                let effectiveSegment = interner.intern(decodedSegment(interner.resolve(segment)))
                 parts.append(.literal(effectiveSegment))
                 end = token.range.end
                 _ = consume()
@@ -396,7 +384,4 @@ extension BuildASTPhase.ExpressionParser {
         return astArena.appendExpr(.stringTemplate(parts: parts, range: range))
     }
 
-    private func decodeEscapedStringSegment(_ segment: String) -> String {
-        decodeKotlinStringEscapes(segment)
-    }
 }

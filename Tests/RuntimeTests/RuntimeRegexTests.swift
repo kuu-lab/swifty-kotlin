@@ -47,6 +47,37 @@ struct RuntimeRegexTests {
     }
 
     @Test
+    func flatRegexBooleanExportsAgreeOnFullAndPartialMatches() {
+        for (pattern, input, full, partial) in [
+            ("a+", "aaa", true, true),
+            ("a+", "zaa", false, true),
+            ("a+", "zzz", false, false),
+            ("", "", true, true),
+            ("", "a", false, true),
+            ("😀+", "😀😀", true, true),
+            ("😀+", "x😀", false, true),
+            ("(?i)abc", "ABC", true, true),
+        ] {
+            let regex = withFlatString(pattern) { data, length, byteCount, hash in
+                kk_regex_create_flat(data, length, byteCount, hash, nil)
+            }
+            #expect(regex != 0 && regex != runtimeNullSentinelInt)
+            withFlatString(input) { data, length, byteCount, hash in
+                for (raw, expectedFull, expectedPartial) in [
+                    (regex, full, partial),
+                    (0, false, false),
+                    (runtimeNullSentinelInt, false, false),
+                ] {
+                    #expect((kk_unbox_bool(kk_string_matches_regex_flat(data, length, byteCount, hash, raw)) != 0) == expectedFull)
+                    #expect((kk_unbox_bool(kk_regex_matches_flat(raw, data, length, byteCount, hash)) != 0) == expectedFull)
+                    #expect((kk_unbox_bool(kk_string_contains_regex_flat(data, length, byteCount, hash, raw)) != 0) == expectedPartial)
+                    #expect((kk_unbox_bool(kk_regex_containsMatchIn_flat(raw, data, length, byteCount, hash)) != 0) == expectedPartial)
+                }
+            }
+        }
+    }
+
+    @Test
     func matchResultsRetainTheirNominalType() throws {
         let regex = withFlatString("a") { data, length, byteCount, hash in
             kk_regex_create_flat(data, length, byteCount, hash, nil)
