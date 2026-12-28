@@ -3499,6 +3499,59 @@ private fun caseEdgeStringHOFMap() {
         return "missed"
     }
     println(mapNonlocal())
+    class FlatMapDestination(private val failBulk: Boolean) : AbstractMutableCollection<Int>() {
+        val values = mutableListOf<Int>()
+        val trace = mutableListOf<String>()
+        override val size: Int get() = values.size
+        override fun iterator(): MutableIterator<Int> = values.toMutableList().iterator()
+        override fun add(element: Int): Boolean {
+            trace.add("add:$element")
+            return values.add(element)
+        }
+        override fun addAll(elements: Collection<Int>): Boolean {
+            trace.add("bulk:${elements.size}")
+            if (failBulk) error("flat-bulk-failure")
+            for (element in elements) values.add(element)
+            return false
+        }
+    }
+    for (indexed in listOf(false, true)) {
+        for (fail in listOf(false, true)) {
+            val destination = FlatMapDestination(fail)
+            val source: CharSequence = MapText("abc")
+            val trace = destination.trace
+            fun transformed(ch: Char): Iterable<Int> {
+                trace.add("transform:${ch.code}")
+                if (ch == 'a') return emptyList()
+                if (ch == 'b') return listOf(2, 3)
+                return object : Iterable<Int> {
+                    private var used = false
+                    override fun iterator(): Iterator<Int> {
+                        trace.add("one-shot")
+                        if (used) error("second iterator")
+                        used = true
+                        return listOf(4, 5).iterator()
+                    }
+                }
+            }
+            try {
+                val returned = if (indexed) source.flatMapIndexedTo(destination) { index, ch ->
+                    trace.add("index:$index")
+                    transformed(ch)
+                } else source.flatMapTo(destination) { ch -> transformed(ch) }
+                println(returned === destination)
+            } catch (error: IllegalStateException) { println(error.message) }
+            println(destination.values)
+            println(trace)
+        }
+        val alias = FlatMapDestination(false)
+        alias.values.add(7)
+        val source: CharSequence = "x"
+        if (indexed) source.flatMapIndexedTo(alias) { _, _ -> alias }
+        else source.flatMapTo(alias) { alias }
+        println(alias.values)
+        println(alias.trace)
+    }
     println("abc".mapIndexed { i, c -> i })
     class MapIndexedText(var value: String, private val firstLength: Int? = null) : CharSequence {
         val events = mutableListOf<String>()
