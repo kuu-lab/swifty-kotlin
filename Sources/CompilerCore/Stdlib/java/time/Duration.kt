@@ -89,18 +89,18 @@ public class Duration private constructor(
 
     override fun toString(): String {
         val negative = seconds < 0L
-        val absoluteSeconds: Long
+        val nonPositiveSeconds: Long
         val absoluteNano: Int
         if (negative && nano > 0) {
-            absoluteSeconds = -(seconds + 1L)
+            nonPositiveSeconds = seconds + 1L
             absoluteNano = 1_000_000_000 - nano
         } else {
-            absoluteSeconds = if (negative) -seconds else seconds
+            nonPositiveSeconds = if (negative) seconds else -seconds
             absoluteNano = nano
         }
-        val hours = absoluteSeconds / 3_600L
-        val minutes = absoluteSeconds % 3_600L / 60L
-        val secondPart = absoluteSeconds % 60L
+        val hours = -(nonPositiveSeconds / 3_600L)
+        val minutes = -(nonPositiveSeconds % 3_600L / 60L)
+        val secondPart = -(nonPositiveSeconds % 60L)
         val sign = if (negative) "-" else ""
         val builder = StringBuilder("PT")
         if (hours != 0L) builder.append(sign).append(hours).append('H')
