@@ -18,6 +18,7 @@ struct CompanionConstructorInitializationTests {
         fun companionMiddle(): Int = 6
         fun companionDelegate(): Int = 7
         fun companionLast(): Int = 8
+        enum class Choice(val code: Int) { A(7), B(8) }
         object Plain {
             val first = plainFirst()
             init { plainMiddle() }
@@ -35,6 +36,7 @@ struct CompanionConstructorInitializationTests {
         fun main() {
             val a = Plain.first + Plain.delegated + Plain.last
             val b = Holder.first + Holder.delegated + Holder.last
+            val c = Choice.A.code
         }
         """, includeStdlib: false)
         let module = try #require(context.kir)
@@ -103,6 +105,43 @@ struct CompanionConstructorInitializationTests {
             #expect(stores(firstResult, after: calls[0].index, before: calls[1].index))
             #expect(stores(lastResult, after: calls[3].index, before: initializer.body.count))
         }
+
+        let constantSema = try #require(context.sema)
+        let intType = constantSema.types.intType
+        let plain = try #require(context.symbol("Plain"))
+        let allocationBody = try #require(functions.first { function in
+            function.body.contains { instruction in
+                if case let .storeGlobal(_, symbol) = instruction { return symbol == plain }
+                return false
+            }
+        })
+        let allocation = try #require(kirCalls(in: allocationBody.body).first)
+        try #require(allocation.arguments.count == 2 && allocation.index >= 2)
+        for (offset, argument) in allocation.arguments.enumerated() {
+            let index = allocation.index - 2 + offset
+            guard case let .constValue(result, .intLiteral(bits)) = allocationBody.body[index] else {
+                Issue.record("Expected object allocation constant")
+                return
+            }
+            #expect(result == argument && module.arena.expr(result) == .intLiteral(bits))
+            #expect(module.arena.exprType(result) == intType)
+        }
+        #expect(allocation.arguments[1].rawValue == allocation.arguments[0].rawValue + 1)
+
+        let getterName = context.interner.intern(EnumPropertyHelperNames.getterPrefix + "code")
+        let getter = try #require(functions.first { $0.name == getterName })
+        var ordinals: [Int64] = []
+        for (index, instruction) in getter.body.enumerated() {
+            guard case let .jumpIfEqual(_, rhs, _) = instruction else { continue }
+            guard index > 0, case let .constValue(result, .intLiteral(ordinal)) = getter.body[index - 1] else {
+                Issue.record("Expected adjacent enum ordinal constant")
+                return
+            }
+            #expect(rhs == result && module.arena.expr(rhs) == .intLiteral(ordinal))
+            #expect(module.arena.exprType(rhs) == intType)
+            ordinals.append(ordinal)
+        }
+        #expect(ordinals == [0, 1])
     }
 
     @Test(arguments: [false, true], [false, true])
