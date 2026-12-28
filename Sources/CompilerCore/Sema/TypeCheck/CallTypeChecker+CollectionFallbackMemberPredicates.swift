@@ -674,7 +674,12 @@ extension CallTypeChecker {
                 || name == names.reduceIndexed || name == names.reduceIndexedOrNull
         else { return false }
         if args.count == 1 {
-            guard case .nameRef = ctx.ast.arena.expr(args[0].expr) else { return false }
+            switch ctx.ast.arena.expr(args[0].expr) {
+            case .nameRef, .intLiteral, .boolLiteral:
+                break
+            default:
+                return false
+            }
         }
         guard let (receiver, owner) = resolveClassTypeSymbol(sema.types.makeNonNullable(receiverType), sema: sema),
               receiver.args.count == 1
