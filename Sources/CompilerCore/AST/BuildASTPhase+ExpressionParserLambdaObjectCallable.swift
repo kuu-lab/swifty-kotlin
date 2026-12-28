@@ -274,10 +274,10 @@ extension BuildASTPhase.ExpressionParser {
     struct LambdaParam {
         let name: InternedString
         let typeRef: TypeRefID?
-        let destructuringNames: [InternedString?]?
-        let destructuringProperties: [InternedString?]?
-        let destructuringMutableFlags: [Bool]?
-        let destructuringSyntax: ForDestructuringSyntax?
+        let destructuring: (
+            names: [InternedString?], properties: [InternedString?],
+            mutableFlags: [Bool], syntax: ForDestructuringSyntax
+        )?
     }
 
     private func parseLambdaParams(
@@ -307,10 +307,7 @@ extension BuildASTPhase.ExpressionParser {
                 params.append(LambdaParam(
                     name: parameterName,
                     typeRef: parseLambdaParamTypeAnnotation(in: segment, after: closeIndex),
-                    destructuringNames: destructuring.names,
-                    destructuringProperties: destructuring.properties,
-                    destructuringMutableFlags: destructuring.mutableFlags,
-                    destructuringSyntax: destructuring.syntax
+                    destructuring: destructuring
                 ))
                 continue
             }
@@ -322,10 +319,7 @@ extension BuildASTPhase.ExpressionParser {
             params.append(LambdaParam(
                 name: name,
                 typeRef: parseLambdaParamTypeAnnotation(in: segment, after: nameIndex),
-                destructuringNames: nil,
-                destructuringProperties: nil,
-                destructuringMutableFlags: nil,
-                destructuringSyntax: nil
+                destructuring: nil
             ))
         }
         return params
@@ -391,19 +385,16 @@ extension BuildASTPhase.ExpressionParser {
         range: SourceRange
     ) -> ExprID {
         let declarations = params.compactMap { param -> ExprID? in
-            guard let names = param.destructuringNames,
-                  let syntax = param.destructuringSyntax
-            else { return nil }
+            guard let destructuring = param.destructuring else { return nil }
             let initializer = astArena.appendExpr(.nameRef(param.name, range))
             let declaration = astArena.appendExpr(.destructuringDecl(
-                names: names, isMutable: false, initializer: initializer, range: range
+                names: destructuring.names, isMutable: false, initializer: initializer, range: range
             ))
             astArena.setDestructuringDeclLayout(
                 DestructuringDeclLayout(
-                    syntax: syntax,
-                    properties: param.destructuringProperties
-                        ?? Array(repeating: nil, count: names.count),
-                    mutableFlags: param.destructuringMutableFlags ?? []
+                    syntax: destructuring.syntax,
+                    properties: destructuring.properties,
+                    mutableFlags: destructuring.mutableFlags
                 ),
                 for: declaration
             )
