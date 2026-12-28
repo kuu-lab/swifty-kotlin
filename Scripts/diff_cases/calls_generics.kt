@@ -15,6 +15,8 @@ import kotlin.reflect.KParameter
 import kotlin.reflect.KTypeParameter
 import kotlin.reflect.KVisibility
 import kotlin.reflect.typeOf
+import kotlinx.coroutines.CopyableThrowable
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 
 class CoercedCallableReceiver { fun target(): String = "" }
 
@@ -261,6 +263,23 @@ private fun caseDefinitelyNonNullTypeOfMetadata() {
     println(DefinitelyNonNullMetadata<Any>().nullableList())
     println(reifiedDefinitelyNonNullMetadataList<String>())
     println(reifiedDefinitelyNonNullMetadataList<String?>())
+}
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class CopyableError(val code: Int) : Exception("copy"), CopyableThrowable<CopyableError> {
+    override fun createCopy(): CopyableError? = CopyableError(code)
+}
+@OptIn(ExperimentalCoroutinesApi::class)
+class OptOutError : Exception(), CopyableThrowable<OptOutError> {
+    override fun createCopy(): OptOutError? = null
+}
+@OptIn(ExperimentalCoroutinesApi::class)
+private fun caseCopyableThrowableRecursiveBound() {
+    val error: Throwable = CopyableError(7)
+    if (error is CopyableThrowable<*>) {
+        println((error.createCopy() as CopyableError).code)
+    }
+    println(OptOutError().createCopy() == null)
 }
 
 private fun caseKTypeClassifierKClassCast() {
@@ -2312,6 +2331,8 @@ fun main() {
     caseDefinitelyNonNullTypeOfMetadata()
     println("[ktype_classifier_kclass_cast]")
     caseKTypeClassifierKClassCast()
+    println("[copyable_throwable_recursive_bound]")
+    caseCopyableThrowableRecursiveBound()
     println("[reflection_constructor_vararg_arrays]")
     caseReflectionConstructorVarargArrays()
     println("[list_unbound_property_reference]")
