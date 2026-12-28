@@ -126,6 +126,50 @@ extension ComparableCharLoweringTests {
     }
 
     @Test
+    func safeNonnullMutableReceiverIsSavedBeforeArgumentOverwrite() throws {
+        let (context, instructions) = try compileProbe("""
+        fun probe(flag: Boolean) {
+            var receiver: Comparable<Char> = 'a'
+            receiver?.compareTo(if (flag) { receiver = 'z'; 'm' } else 'm')
+        }
+        """)
+        let sema = try #require(context.sema)
+        let module = try #require(context.kir)
+        let symbol = try #require(sema.bindings.nonEscapingComparableCharLocals.first {
+            sema.symbols.name(of: $0).map(context.interner.resolve) == "receiver"
+        })
+        let receiverType = try #require(sema.symbols.propertyType(for: symbol))
+        let comparisons = kirCalls(in: instructions).filter { call in
+            call.symbol == nil && !call.canThrow && call.arguments.count == 2
+                && call.arguments.first.flatMap(module.arena.exprType) == receiverType
+                && call.arguments.last.flatMap(module.arena.exprType) == sema.types.charType
+                && call.result.flatMap(module.arena.exprType) == sema.types.intType
+        }
+        #expect(comparisons.count == 1)
+        let comparison = try #require(comparisons.first)
+        let saved = comparison.arguments[0]
+        guard let jumpIndex = instructions.firstIndex(where: {
+            if case .jumpIfNotNull = $0 { return true }
+            return false
+        }), case let .jumpIfNotNull(storage, nonNullLabel) = instructions[jumpIndex],
+              let labelIndex = instructions.firstIndex(of: .label(nonNullLabel)),
+              jumpIndex < labelIndex, labelIndex < comparison.index
+        else {
+            Issue.record("Expected safe-call branch before comparison")
+            return
+        }
+        #expect(storage != saved)
+        let snapshotIndex = try #require(instructions[(labelIndex + 1)..<comparison.index].firstIndex {
+            if case let .copy(from, to) = $0 { return from == storage && to == saved }
+            return false
+        })
+        #expect(instructions[(snapshotIndex + 1)..<comparison.index].contains {
+            if case let .copy(_, to) = $0 { return to == storage }
+            return false
+        })
+    }
+
+    @Test
     func normalNullAssertedReceiverRewritesAndEvaluatesSideEffectingArgumentOnce() throws {
         let (context, instructions) = try compileProbe("""
         fun sideEffect(): Char = 'a'
