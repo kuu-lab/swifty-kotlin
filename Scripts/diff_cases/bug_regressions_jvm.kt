@@ -1,6 +1,16 @@
 // DIFF_JVM
 // JVM-origin regressions also run in the native lane to preserve shared behavior coverage.
 
+import kotlin.reflect.KProperty
+
+class ValueDelegate
+operator fun ValueDelegate.getValue(thisRef: Any?, property: KProperty<*>): Int = 1
+private fun case_kuu2023_local_operator_priority() {
+    operator fun ValueDelegate.getValue(thisRef: Any?, property: KProperty<*>): Int = 2
+    val answer by ValueDelegate()
+    println(answer)
+}
+
 // KUU-1082: .next() on iterator {} builder results
 // (KIR verifier: expression read but never defined; exhaustion must throw
 // a catchable NoSuchElementException, not panic)
@@ -1194,6 +1204,8 @@ fun main() {
     case_kuu_1860_mutable_map_put_if_absent()
     println("[kuu_2207_minimal_local_generic_class]")
     case_kuu_2207_minimal_local_generic_class()
+    println("[kuu2023_local_operator_priority]")
+    case_kuu2023_local_operator_priority()
     println("[kuu_2790_lambda_postfix_increment]")
     case_kuu_2790_lambda_postfix_increment()
     println("[kuu_2851_jvm_collection_element_accessors]")
