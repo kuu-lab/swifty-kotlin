@@ -4198,6 +4198,8 @@ fun main() {
     caseDistinctSharedCursorContract()
     println("[SequenceZip]")
     caseSequenceZip()
+    println("[zip_with_next_deferred_failures]")
+    caseZipWithNextDeferredFailures()
     println("[SequenceDrop]")
     caseSequenceDrop()
     println("[SequenceElementAtOrElse]")
@@ -4866,6 +4868,66 @@ private fun caseSequenceNaturalSortFailures() {
         println(once.toList())
     } catch (_: IllegalStateException) {
         println("once-caught")
+    }
+}
+
+
+private fun caseZipWithNextDeferredFailures() {
+    for (transformed in listOf(false, true)) {
+        for (failAt in listOf("none", "source", "has:0", "next:0", "has:2", "next:2", "transform")) {
+            val trace = mutableListOf<String>()
+            var failed = false
+            val record: (String) -> Unit = { event ->
+                trace.add(event)
+                if (!failed && event == failAt) {
+                    failed = true
+                    throw IllegalStateException(event)
+                }
+            }
+            val source = object : Sequence<Int?> {
+                override fun iterator(): Iterator<Int?> {
+                    record("source")
+                    return object : Iterator<Int?> {
+                        var index = 0
+                        override fun hasNext(): Boolean {
+                            record("has:" + index)
+                            return index < 3
+                        }
+                        override fun next(): Int? {
+                            val current = index++
+                            record("next:" + current)
+                            return if (current == 0) null else current
+                        }
+                    }
+                }
+            }
+            val selected: Sequence<Any?> = if (transformed) source.zipWithNext { a, b ->
+                record("transform")
+                Pair(a, b)
+            } else source.zipWithNext()
+            println(trace.joinToString())
+            try {
+                val unused = selected.iterator()
+                val cursor = selected.iterator()
+                trace.add("created")
+                for (op in "hhnhnnh") {
+                    try {
+                        if (op == 'h') trace.add("has-result:" + cursor.hasNext())
+                        else trace.add("next-result:" + cursor.next())
+                    } catch (e: IllegalStateException) {
+                        trace.add("failure:" + e.message)
+                    } catch (e: NoSuchElementException) {
+                        trace.add("exhausted")
+                    }
+                }
+                trace.add("other:" + unused.next())
+                trace.add("other:" + unused.next())
+                trace.add("other-done:" + unused.hasNext())
+            } catch (e: IllegalStateException) {
+                trace.add("creation-or-other:" + e.message)
+            }
+            println(trace.joinToString())
+        }
     }
 }
 

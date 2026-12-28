@@ -493,25 +493,29 @@ public fun <T> Sequence<T>.zipWithNext(): Sequence<Pair<T, T>> {
     val source = this
     return object : Sequence<Pair<T, T>> {
         override fun iterator(): Iterator<Pair<T, T>> = object : Iterator<Pair<T, T>> {
-            val sourceIterator = source.iterator()
+            var sourceIterator: Iterator<T>? = null
             var first = true
             var previous: T? = null
             var nextPair: Pair<T, T>? = null
             var nextState = -2
 
             fun compute() {
+                if (nextState == -3) throw IllegalStateException("Iterator has failed.")
                 if (nextState == 0 || nextState == -1) return
+                nextState = -3
+                if (sourceIterator == null) sourceIterator = source.iterator()
+                val iterator = sourceIterator!!
                 if (first) {
-                    if (sourceIterator.hasNext()) {
-                        previous = sourceIterator.next()
+                    if (iterator.hasNext()) {
+                        previous = iterator.next()
                         first = false
                     } else {
                         nextState = -1
                         return
                     }
                 }
-                if (sourceIterator.hasNext()) {
-                    val current = sourceIterator.next()
+                if (iterator.hasNext()) {
+                    val current = iterator.next()
                     @Suppress("UNCHECKED_CAST")
                     val prev = previous as T
                     nextPair = Pair(prev, current)
@@ -543,25 +547,29 @@ public fun <T, R> Sequence<T>.zipWithNext(transform: (T, T) -> R): Sequence<R> {
     val source = this
     return object : Sequence<R> {
         override fun iterator(): Iterator<R> = object : Iterator<R> {
-            val sourceIterator = source.iterator()
+            var sourceIterator: Iterator<T>? = null
             var first = true
             var previous: T? = null
             var nextResult: R? = null
             var nextState = -2
 
             fun compute() {
+                if (nextState == -3) throw IllegalStateException("Iterator has failed.")
                 if (nextState == 0 || nextState == -1) return
+                nextState = -3
+                if (sourceIterator == null) sourceIterator = source.iterator()
+                val iterator = sourceIterator!!
                 if (first) {
-                    if (sourceIterator.hasNext()) {
-                        previous = sourceIterator.next()
+                    if (iterator.hasNext()) {
+                        previous = iterator.next()
                         first = false
                     } else {
                         nextState = -1
                         return
                     }
                 }
-                if (sourceIterator.hasNext()) {
-                    val current = sourceIterator.next()
+                if (iterator.hasNext()) {
+                    val current = iterator.next()
                     @Suppress("UNCHECKED_CAST")
                     val prev = previous as T
                     nextResult = transform(prev, current)
