@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """Regression controls for the JVM runtime linkage audit (requires a JDK)."""
 import pathlib
+import struct
 import subprocess
 import sys
 import tempfile
 import unittest
+import warnings
 import zipfile
 
 
@@ -390,6 +392,69 @@ public record RecordConsumer(@ComponentMarker String value) {}""")
         result = self.audit_artifacts(self.root, plain_jar)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("0 unresolved references", result.stdout)
+
+
+class DuplicateClassEntryTests(unittest.TestCase):
+    # These static-audit cases use a minimal JVM class-file structure and
+    # intentionally require no javac, java or javap.
+    entry = "kotlin/probe/Only.class"
+
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = pathlib.Path(temporary.name)
+        def utf8(value):
+            raw = value.encode("ascii")
+            return struct.pack(">BH", 1, len(raw)) + raw
+
+        self.class_bytes = (
+            struct.pack(">IHHH", 0xCAFEBABE, 0, 52, 5)
+            + utf8(self.entry[:-6]) + struct.pack(">BH", 7, 1)
+            + utf8("java/lang/Object") + struct.pack(">BH", 7, 3)
+            + struct.pack(">HHHHHHH", 0x0021, 2, 4, 0, 0, 0, 0)
+        )
+
+    def jar(self, name, entries):
+        path = self.root / name
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", UserWarning)
+            with zipfile.ZipFile(path, "w") as archive:
+                for entry, data in entries:
+                    archive.writestr(entry, data)
+        return path
+
+    def audit(self, *artifacts):
+        return subprocess.run([sys.executable, str(AUDIT), *map(str, artifacts)],
+                              capture_output=True, text=True)
+
+    def test_duplicate_class_entries_are_rejected_before_class_reads(self):
+        for first in (b"not a class", self.class_bytes):
+            with self.subTest(first=first):
+                artifact = self.jar("duplicate.jar", [
+                    (self.entry, first), (self.entry, self.class_bytes),
+                ])
+                result = self.audit(artifact)
+                self.assertNotEqual(result.returncode, 0, result.stdout)
+                self.assertIn("duplicate class entry " + repr(self.entry), result.stderr)
+                self.assertNotIn("unresolved references", result.stdout)
+
+    def test_unique_ignored_and_separate_artifacts_preserve_audit(self):
+        unique = self.jar("unique.jar", [(self.entry, self.class_bytes)])
+        ignored = self.jar("ignored.jar", [
+            (self.entry, self.class_bytes),
+            ("META-INF/versions/9/" + self.entry, b"ignored"),
+            ("META-INF/versions/9/" + self.entry, b"ignored"),
+            ("notes.txt", b"ignored"), ("notes.txt", b"ignored"),
+        ])
+        class_dir = self.root / "classes"
+        path = class_dir / self.entry
+        path.parent.mkdir(parents=True)
+        path.write_bytes(self.class_bytes)
+        for artifacts in ((unique,), (ignored,), (class_dir,), (unique, ignored), (class_dir, unique)):
+            with self.subTest(artifacts=artifacts):
+                result = self.audit(*artifacts)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn("Checked 1 classes and 0 member references; 0 unresolved references.", result.stdout)
 
 
 if __name__ == "__main__":
