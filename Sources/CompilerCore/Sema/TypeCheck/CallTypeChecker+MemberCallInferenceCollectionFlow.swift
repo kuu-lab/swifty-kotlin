@@ -200,6 +200,11 @@ extension CallTypeChecker {
             if isMapReceiver, !request.knownNames.mapCollectionHOFNames.contains(request.calleeName) {
                 return false
             }
+            // sortedArrayWith is declared only for arrays. Other receivers
+            // must resolve their own declaration rather than a collection HOF.
+            if request.calleeName == request.knownNames.sortedArrayWith, !isArrayReceiver {
+                return false
+            }
             return true
         }()
         let calleeStr = request.interner.resolve(request.calleeName)

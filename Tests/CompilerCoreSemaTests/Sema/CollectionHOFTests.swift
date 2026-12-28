@@ -475,6 +475,18 @@ struct DestinationHOFRequiredLambdaTests {
             val lexicalKeys: String = l.mapKeysTo(1)
             val lexicalValues: String = l.mapValuesTo(2)
         }
+
+        fun invalidSort(badList: List<Int>, badSet: Set<Int>, badSequence: Sequence<Int>) {
+            badList.sortedArrayWith { a: Int, b: Int -> a - b }
+            badSet.sortedArrayWith { a: Int, b: Int -> a - b }
+            badSequence.sortedArrayWith { a: Int, b: Int -> a - b }
+        }
+
+        fun List<String>.sortedArrayWith(order: (String, String) -> Int): String = "local"
+        fun lexicalSort(lexicalList: List<String>): String =
+            lexicalList.sortedArrayWith { a, b -> a.length - b.length }
+        fun arraySort(realArray: Array<Int>, comparator: Comparator<Int>): Array<out Int> =
+            realArray.sortedArrayWith(comparator)
         """
         try withTemporaryFile(contents: source) { path in
             let ctx = makeCompilationContext(inputs: [path], includeStdlib: true)
@@ -505,6 +517,48 @@ struct DestinationHOFRequiredLambdaTests {
                     #expect(symbol.fqName.map(ctx.interner.resolve) == ["probe", ctx.interner.resolve(name)])
                     #expect(binding.parameterMapping == [0: 0])
                     #expect(sema.bindings.exprType(for: call) == sema.types.stringType)
+                }
+            }
+
+            let sortCalls = allExprIDs(in: ast, path: path, ctx: ctx) { _, expression in
+                guard case let .memberCall(_, name, _, _, _) = expression else { return false }
+                return ctx.interner.resolve(name) == "sortedArrayWith"
+            }
+            #expect(sortCalls.count == 5)
+            for call in sortCalls {
+                guard case let .memberCall(receiver, _, _, _, range) = ast.arena.expr(call),
+                      case let .nameRef(receiverName, _) = ast.arena.expr(receiver)
+                else {
+                    Issue.record("Expected a named receiver for sortedArrayWith")
+                    continue
+                }
+                switch ctx.interner.resolve(receiverName) {
+                case "badList", "badSet", "badSequence":
+                    #expect(errors.contains { error in
+                        ["KSWIFTK-SEMA-0002", "KSWIFTK-SEMA-0024", "KSWIFTK-SEMA-0480"].contains(error.code)
+                            && error.primaryRange.map { range.contains($0.start.offset) } == true
+                    })
+                case "lexicalList":
+                    #expect(!errors.contains { error in
+                        error.primaryRange.map { range.contains($0.start.offset) } == true
+                    })
+                    let binding = try #require(sema.bindings.callBinding(for: call))
+                    let symbol = try #require(sema.symbols.symbol(binding.chosenCallee))
+                    #expect(symbol.fqName.map(ctx.interner.resolve) == ["probe", "sortedArrayWith"])
+                    #expect(binding.parameterMapping == [0: 0])
+                    #expect(sema.bindings.exprType(for: call) == sema.types.stringType)
+                case "realArray":
+                    #expect(!errors.contains { error in
+                        error.primaryRange.map { range.contains($0.start.offset) } == true
+                    })
+                    let binding = try #require(sema.bindings.callBinding(for: call))
+                    let symbol = try #require(sema.symbols.symbol(binding.chosenCallee))
+                    #expect(symbol.fqName.map(ctx.interner.resolve) == ["kotlin", "collections", "sortedArrayWith"])
+                    #expect(sema.symbols.isSourceBackedSymbol(binding.chosenCallee))
+                    #expect(!sema.symbols.isSyntheticStubSymbol(binding.chosenCallee))
+                    #expect(binding.parameterMapping == [0: 0])
+                default:
+                    Issue.record("Unexpected sortedArrayWith receiver")
                 }
             }
         }
