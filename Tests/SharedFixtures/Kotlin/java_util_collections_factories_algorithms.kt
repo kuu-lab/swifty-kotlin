@@ -4,6 +4,23 @@ import java.util.Random
 
 fun <L : List<Int>> checkedSize(values: L): Int = Collections.checkedList(values, Int::class.java).size
 
+private class SwapTraceList : AbstractMutableList<Int>() {
+    private val values = mutableListOf(10, 11, 12)
+    val events = mutableListOf<String>()
+    override val size: Int get() = values.size
+    override fun get(index: Int): Int {
+        events.add("G$index")
+        return values[index]
+    }
+    override fun set(index: Int, element: Int): Int {
+        events.add("S$index:$element")
+        return values.set(index, element)
+    }
+    override fun add(index: Int, element: Int) = values.add(index, element)
+    override fun removeAt(index: Int): Int = values.removeAt(index)
+    fun snapshot(): String = values.joinToString(",")
+}
+
 @Suppress("UNCHECKED_CAST")
 fun main() {
     val emptyList = Collections.emptyList<Int>()
@@ -43,6 +60,24 @@ fun main() {
     println("copy-widened:${widenedDestination.joinToString()}")
     Collections.swap(filled, 0, 2)
     println("swap:${filled.joinToString()}")
+
+    val swapTrace = SwapTraceList()
+    Collections.swap(swapTrace, 0, 2)
+    println("swap-trace:${swapTrace.events.joinToString(",")}:${swapTrace.snapshot()}")
+    swapTrace.events.clear()
+    Collections.swap(swapTrace, 1, 1)
+    println("swap-same-trace:${swapTrace.events.joinToString(",")}:${swapTrace.snapshot()}")
+    val swapNullable = mutableListOf<Int?>(null, 7)
+    Collections.swap(swapNullable, 0, 1)
+    println("swap-null:${swapNullable[0]},${swapNullable[1]}")
+    try {
+        Collections.swap(swapNullable, -1, -1)
+        println("swap-invalid:missing")
+    } catch (_: IndexOutOfBoundsException) { println("swap-invalid") }
+    try {
+        Collections.swap(Collections.unmodifiableList(listOf(1)), 0, 0)
+        println("swap-readonly:missing")
+    } catch (_: UnsupportedOperationException) { println("swap-readonly") }
     Collections.rotate(filled, -1)
     println("rotate:${filled.joinToString()}")
     Collections.reverse(filled)
