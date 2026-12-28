@@ -7801,6 +7801,20 @@ private fun sharedTakeLastExit(values: List<Int>): Int {
 }
 
 private fun case_codegen_list_slice_take_drop_family() {
+    for (last in listOf(false, true)) {
+        for (items in listOf(listOf<String?>(null, "tail"), listOf<String?>("head", null, null))) {
+            for (count in listOf(-1, 0, 1)) {
+                val observed = SharedNullableEndsList(items)
+                val source: List<String?> = observed
+                try {
+                    println(if (last) source.takeLast(count) else source.take(count))
+                } catch (e: IllegalArgumentException) {
+                    println(e.message)
+                }
+                println(observed.trace.toString())
+            }
+        }
+    }
     sharedTakeLastTraceProbe()
     println(sharedTakeLastExit(listOf(7, 3, 2, 1)))
     val list = listOf(1, 2, 3, 4, 5)
