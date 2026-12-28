@@ -119,6 +119,26 @@ struct CompilerPluginAllOpenTests {
     }
 
     @Test
+    func directAllOpenSelectionPreservesRawUnicodeAndEntityOrder() {
+        let decomposed = "e\u{301}"
+        let composed = "é"
+        let entities: [(kind: UInt64, parentPlusOne: UInt64, isPrivate: Bool, flags: UInt64, annotations: [String])] = [
+            (0, 0, false, 0, [decomposed, "日本😀"]),
+            (0, 0, false, 0, [composed]),
+            (1, 1, false, 0, []),
+            (1, 2, false, 0, []),
+            (1, 1, true, 0, []),
+            (0, 0, false, 0, [""]),
+            (2, 6, false, 0, []),
+        ]
+        #expect(LeanParser.allOpenSelection(triggers: [decomposed, "", decomposed], entities: entities) == [0, 5, 2, 6])
+        #expect(LeanParser.allOpenSelection(triggers: [composed], entities: entities) == [1, 3])
+        #expect(LeanParser.allOpenSelection(triggers: ["日本😀"], entities: entities) == [0, 2])
+        #expect(LeanParser.allOpenSelection(triggers: [], entities: entities) == [])
+        #expect(LeanParser.allOpenSelection(triggers: [decomposed], entities: []) == [])
+    }
+
+    @Test
     func testUnannotatedClassStaysFinalWithPluginEnabled() throws {
         let source = """
         package com.example
@@ -193,6 +213,11 @@ struct CompilerPluginAllOpenTests {
             class Nested {
                 fun nestedMember(): String = "nested"
             }
+
+            @Entity
+            class AnnotatedNested {
+                fun annotatedNestedMember(): String = "annotated"
+            }
         }
         """
         let ctx = try semaContext(
@@ -213,6 +238,8 @@ struct CompilerPluginAllOpenTests {
         #expect(symbol(named: "fixed")?.flags.contains(.openType) != true)
         #expect(symbol(named: "Nested")?.flags.contains(.openType) == true)
         #expect(symbol(named: "nestedMember")?.flags.contains(.openType) != true)
+        #expect(symbol(named: "AnnotatedNested")?.flags.contains(.openType) == true)
+        #expect(symbol(named: "annotatedNestedMember")?.flags.contains(.openType) == true)
     }
 }
 #endif

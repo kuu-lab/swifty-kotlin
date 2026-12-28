@@ -46,12 +46,10 @@ extension LeanParser {
             bytes: input, partCount: UInt64(parts.count)
         ), capacityBoost: parts.count * 3))
         guard result.valid, let count = Int(exactly: result.byteCount), count <= Int.max - 7,
-              result.packedBytes.count == (count + 7) / 8
+              let output = unpackBytes(result.packedBytes[...], count: count)
         else { preconditionFailure("Lean could not encode content-addressed key material") }
 
-        return Data((0 ..< count).map { index in
-            UInt8(truncatingIfNeeded: result.packedBytes[index / 8] >> (8 * (index % 8)))
-        })
+        return Data(output)
     }
 }
 
@@ -109,8 +107,7 @@ extension LeanParser {
             }
             // Lean compares UTF-8 bytes. Swift String equality recognizes canonical equivalents.
             let utf8 = text.precomposedStringWithCanonicalMapping.utf8
-            input.append(UInt64(utf8.count))
-            input.append(contentsOf: utf8.lazy.map(UInt64.init))
+            appendByteWords(utf8, to: &input)
         }
 
         var input: [UInt64] = [
@@ -234,8 +231,7 @@ extension LeanParser {
     }
 
     private static func appendManifestResolutionString(_ value: String, to words: inout [UInt64]) {
-        words.append(UInt64(value.utf8.count))
-        words.append(contentsOf: value.utf8.lazy.map(UInt64.init))
+        appendByteWords(value.utf8, to: &words)
     }
 
     private static func runManifestResolution(
@@ -270,8 +266,12 @@ extension LeanParser {
         guard input.count >= 2 else { return nil }
         let count = Int(input[0])
         guard input.count >= 2 + count else { return nil }
-        let bytes = Array(input[1 ... count])
+        let bytes = Array(input[1 ..< (1 + count)])
         let hasMain = input[1 + count]
+        return manifestWrap(bytes: bytes, hasMain: hasMain)
+    }
+
+    static func manifestWrap(bytes: [UInt64], hasMain: UInt64) -> [UInt64]? {
         guard let result = runScan(
             ManifestWrapInput(bytes: bytes, hasMain: hasMain),
             capacityBoost: 2 * bytes.count + 64
@@ -284,6 +284,10 @@ extension LeanParser {
 public enum LeanManifestWrap {
     public static func wrap(_ input: [UInt64]) -> [UInt64]? {
         LeanParser.manifestWrap(input)
+    }
+
+    public static func wrap(mainLine: [UInt8], hasMain: Bool) -> [UInt64]? {
+        LeanParser.manifestWrap(bytes: mainLine.map(UInt64.init), hasMain: hasMain ? 1 : 0)
     }
 }
 
@@ -311,79 +315,53 @@ extension LeanParser {
             input.append(0)
             input.append(0)
         }
-        appendManifestString(moduleName, to: &input)
-        appendManifestString(libraryKind, to: &input)
-        appendManifestString(kotlinLanguageVersion, to: &input)
-        appendManifestString(expectedKotlinLanguageVersion, to: &input)
-        appendManifestString(compilerVersion, to: &input)
-        appendManifestString(expectedCompilerVersion, to: &input)
-        appendManifestString(target, to: &input)
-        appendManifestString(expectedTarget, to: &input)
-        appendManifestString(profile, to: &input)
-        appendManifestString(requestedProfile, to: &input)
-        appendManifestString(stdlibManifestHash, to: &input)
-        appendManifestString(expectedManifestHash, to: &input)
+        LeanParser.appendManifestString(moduleName, to: &input)
+        LeanParser.appendManifestString(libraryKind, to: &input)
+        LeanParser.appendManifestString(kotlinLanguageVersion, to: &input)
+        LeanParser.appendManifestString(expectedKotlinLanguageVersion, to: &input)
+        LeanParser.appendManifestString(compilerVersion, to: &input)
+        LeanParser.appendManifestString(expectedCompilerVersion, to: &input)
+        LeanParser.appendManifestString(target, to: &input)
+        LeanParser.appendManifestString(expectedTarget, to: &input)
+        LeanParser.appendManifestString(profile, to: &input)
+        LeanParser.appendManifestString(requestedProfile, to: &input)
+        LeanParser.appendManifestString(stdlibManifestHash, to: &input)
+        LeanParser.appendManifestString(expectedManifestHash, to: &input)
         guard let result = runScan(StdlibArtifactCompatibilityFFIInput(words: input)),
               result.valid else {
             preconditionFailure("Lean stdlib artifact compatibility evaluation did not return a valid result")
         }
-        let output = [result.code, result.version, result.profile]
-        switch output[0] {
+        let code = result.code
+        let versionWord = result.version
+        let profileWord = result.profile
+        let reason: String
+        switch code {
         case 0, 1:
-            guard let version = Int(exactly: output[1]), version == 1 || version == 2 else {
+            guard let version = Int(exactly: versionWord), version == 1 || version == 2 else {
                 preconditionFailure("Lean stdlib artifact compatibility evaluation returned an invalid version")
             }
             return LeanStdlibArtifactCompatibility.Outcome(formatVersion: version, reason: nil)
         case 2:
-            return LeanStdlibArtifactCompatibility.Outcome(
-                formatVersion: nil,
-                reason: "manifest formatVersion must be 1 or 2"
-            )
+            reason = "manifest formatVersion must be 1 or 2"
         case 3:
-            return LeanStdlibArtifactCompatibility.Outcome(
-                formatVersion: nil,
-                reason: "manifest moduleName must be KSwiftKStdlib"
-            )
+            reason = "manifest moduleName must be KSwiftKStdlib"
         case 4:
-            return LeanStdlibArtifactCompatibility.Outcome(formatVersion: nil, reason: "manifest libraryKind must be stdlib")
+            reason = "manifest libraryKind must be stdlib"
         case 5:
-            return LeanStdlibArtifactCompatibility.Outcome(
-                formatVersion: nil,
-                reason: "manifest kotlinLanguageVersion is incompatible"
-            )
+            reason = "manifest kotlinLanguageVersion is incompatible"
         case 6:
-            return LeanStdlibArtifactCompatibility.Outcome(formatVersion: nil, reason: "manifest compilerVersion is incompatible")
+            reason = "manifest compilerVersion is incompatible"
         case 7:
-            return LeanStdlibArtifactCompatibility.Outcome(
-                formatVersion: nil,
-                reason: "manifest target does not match \(expectedTarget)"
-            )
+            reason = "manifest target does not match \(expectedTarget)"
         case 8:
-            let declaredProfile = output[2] == 1 ? "minimal" : "full"
-            return LeanStdlibArtifactCompatibility.Outcome(
-                formatVersion: nil,
-                reason: "manifest stdlibProfile '\(declaredProfile)' does not match requested '\(requestedProfile)'"
-            )
+            let declaredProfile = profileWord == 1 ? "minimal" : "full"
+            reason = "manifest stdlibProfile '\(declaredProfile)' does not match requested '\(requestedProfile)'"
         case 9:
-            return LeanStdlibArtifactCompatibility.Outcome(
-                formatVersion: nil,
-                reason: "manifest stdlibManifestHash does not match bundled sources"
-            )
+            reason = "manifest stdlibManifestHash does not match bundled sources"
         default:
             preconditionFailure("Lean stdlib artifact compatibility evaluation returned an invalid decision")
         }
-    }
-
-    private static func appendManifestString(_ string: String?, to input: inout [UInt64]) {
-        guard let string else {
-            input.append(0)
-            input.append(0)
-            return
-        }
-        let units = string.utf16.map(UInt64.init)
-        input.append(1)
-        input.append(UInt64(units.count))
-        input.append(contentsOf: units)
+        return LeanStdlibArtifactCompatibility.Outcome(formatVersion: nil, reason: reason)
     }
 }
 
@@ -431,23 +409,23 @@ public enum LeanStdlibArtifactCompatibility {
     }
 }
 
-package enum LeanStdlibExplicitArtifactStatus {
-    case absent
-    case pending
-    case valid
-    case invalid
+package enum LeanStdlibExplicitArtifactStatus: UInt64 {
+    case absent = 0
+    case pending = 1
+    case valid = 2
+    case invalid = 3
 }
 
-package enum LeanStdlibPackagedArtifactStatus {
-    case missing
-    case invalid
-    case valid
+package enum LeanStdlibPackagedArtifactStatus: UInt64 {
+    case missing = 0
+    case invalid = 1
+    case valid = 2
 }
 
-package enum LeanStdlibCacheDirectoryStatus {
-    case pending
-    case available
-    case unavailable
+package enum LeanStdlibCacheDirectoryStatus: UInt64 {
+    case pending = 0
+    case available = 1
+    case unavailable = 2
 }
 
 package enum LeanStdlibArtifactResolutionAction: Equatable {
@@ -476,10 +454,10 @@ package enum LeanStdlibArtifactResolutionPlanner {
         cacheStatus: LeanStdlibCacheDirectoryStatus
     ) -> LeanStdlibArtifactResolutionAction {
         let result = requireLeanResult(LeanParser.stdlibArtifactResolutionAction(
-            explicitStatus: statusCode(explicitStatus),
+            explicitStatus: explicitStatus.rawValue,
             candidateCount: candidateCount,
-            packageStatuses: packageStatuses.map(statusCode),
-            cacheStatus: statusCode(cacheStatus)
+            packageStatuses: packageStatuses.map(\.rawValue),
+            cacheStatus: cacheStatus.rawValue
         ))
         guard result.count == 2,
               result[0] <= 9,
@@ -500,31 +478,6 @@ package enum LeanStdlibArtifactResolutionPlanner {
         default: return .invalidInput
         }
     }
-
-    private static func statusCode(_ status: LeanStdlibExplicitArtifactStatus) -> UInt64 {
-        switch status {
-        case .absent: 0
-        case .pending: 1
-        case .valid: 2
-        case .invalid: 3
-        }
-    }
-
-    private static func statusCode(_ status: LeanStdlibPackagedArtifactStatus) -> UInt64 {
-        switch status {
-        case .missing: 0
-        case .invalid: 1
-        case .valid: 2
-        }
-    }
-
-    private static func statusCode(_ status: LeanStdlibCacheDirectoryStatus) -> UInt64 {
-        switch status {
-        case .pending: 0
-        case .available: 1
-        case .unavailable: 2
-        }
-    }
 }
 
 extension LeanParser {
@@ -539,18 +492,8 @@ extension LeanParser {
         var paths: [String] = []
         paths.reserveCapacity(6)
         for _ in 0 ..< 6 {
-            guard offset < count, output[offset] <= UInt64(Int.max) else { return nil }
-            let byteCount = Int(output[offset])
-            offset += 1
-            guard byteCount <= count - offset else { return nil }
-            var bytes: [UInt8] = []
-            bytes.reserveCapacity(byteCount)
-            for index in offset ..< offset + byteCount {
-                guard output[index] <= 255 else { return nil }
-                bytes.append(UInt8(output[index]))
-            }
-            offset += byteCount
-            paths.append(String(decoding: bytes, as: UTF8.self))
+            guard let path = readCountedUTF8(output, at: &offset) else { return nil }
+            paths.append(path)
         }
         guard offset == count else { return nil }
         return paths
@@ -803,10 +746,6 @@ struct LeanBundledPredeclareRowPlan: Equatable {
     let shellActions: [LeanBundledPredeclareShellAction]
 }
 
-struct LeanBundledPredeclarePlan: Equatable {
-    let rows: [LeanBundledPredeclareRowPlan]
-}
-
 extension LeanParser {
     private static func appendBundledPredeclareU32(_ bytes: inout [UInt8], _ value: Int) {
         precondition(value >= 0 && value <= UInt32.max)
@@ -884,15 +823,11 @@ extension LeanParser {
         }
     }
 
-    private static func bundledPredeclareInt(_ word: UInt64) -> Int? {
-        word <= UInt64(Int.max) ? Int(word) : nil
-    }
-
     private static func decodeBundledPredeclarePlan(
         words: [UInt64],
         rows: [LeanBundledPredeclareRowInput],
         files: [LeanBundledPredeclareFileInput]
-    ) -> LeanBundledPredeclarePlan? {
+    ) -> [LeanBundledPredeclareRowPlan]? {
         guard words.count >= 2, words[0] == 1, words[1] == UInt64(rows.count) else { return nil }
         var cursor = 2
         var rowPlans: [LeanBundledPredeclareRowPlan] = []
@@ -900,9 +835,9 @@ extension LeanParser {
         for row in rows {
             guard cursor + 4 <= words.count else { return nil }
             let hasSkipSweepQuery = words[cursor]
-            guard let fileActionCount = bundledPredeclareInt(words[cursor + 1]),
-                  let shellActionCount = bundledPredeclareInt(words[cursor + 2]),
-                  let basenameInternActionCount = bundledPredeclareInt(words[cursor + 3]),
+            guard let fileActionCount = Int(exactly: words[cursor + 1]),
+                  let shellActionCount = Int(exactly: words[cursor + 2]),
+                  let basenameInternActionCount = Int(exactly: words[cursor + 3]),
                   hasSkipSweepQuery <= 1,
                   (hasSkipSweepQuery == 1) == !row.skipSweepIfDefined.isEmpty
             else { return nil }
@@ -913,9 +848,9 @@ extension LeanParser {
             var previousInternFileIndex = -1
             for _ in 0 ..< basenameInternActionCount {
                 guard cursor + 2 <= words.count,
-                      let fileIndex = bundledPredeclareInt(words[cursor]),
-                      let basenameIndexPlusOne = bundledPredeclareInt(words[cursor + 1]),
-                      fileIndex >= 0, fileIndex < files.count, fileIndex > previousInternFileIndex,
+                      let fileIndex = Int(exactly: words[cursor]),
+                      let basenameIndexPlusOne = Int(exactly: words[cursor + 1]),
+                      fileIndex < files.count, fileIndex > previousInternFileIndex,
                       basenameIndexPlusOne > 0, basenameIndexPlusOne <= row.basenameNominals.count
                 else { return nil }
                 cursor += 2
@@ -931,10 +866,10 @@ extension LeanParser {
             var previousFileIndex = -1
             for _ in 0 ..< fileActionCount {
                 guard cursor + 3 <= words.count,
-                      let fileIndex = bundledPredeclareInt(words[cursor]),
+                      let fileIndex = Int(exactly: words[cursor]),
                       let ownerKind = LeanBundledPredeclareOwnerKind(rawValue: words[cursor + 1]),
-                      let basenameIndexPlusOne = bundledPredeclareInt(words[cursor + 2]),
-                      fileIndex >= 0, fileIndex < files.count, fileIndex > previousFileIndex
+                      let basenameIndexPlusOne = Int(exactly: words[cursor + 2]),
+                      fileIndex < files.count, fileIndex > previousFileIndex
                 else { return nil }
                 cursor += 3
                 previousFileIndex = fileIndex
@@ -960,7 +895,7 @@ extension LeanParser {
             shellActions.reserveCapacity(shellActionCount)
             for expectedShellIndex in 0 ..< shellActionCount {
                 guard cursor + 2 <= words.count,
-                      let shellIndex = bundledPredeclareInt(words[cursor]),
+                      let shellIndex = Int(exactly: words[cursor]),
                       shellIndex == expectedShellIndex,
                       words[cursor + 1] <= 1
                 else { return nil }
@@ -981,13 +916,13 @@ extension LeanParser {
             ))
         }
         guard cursor == words.count else { return nil }
-        return LeanBundledPredeclarePlan(rows: rowPlans)
+        return rowPlans
     }
 
     static func bundledPredeclarePlan(
         rows: [LeanBundledPredeclareRowInput],
         files: [LeanBundledPredeclareFileInput]
-    ) -> LeanBundledPredeclarePlan? {
+    ) -> [LeanBundledPredeclareRowPlan]? {
         let input = encodeBundledPredeclareInput(rows: rows, files: files)
         guard let result = runScan(
             BundledPredeclareInput(bytes: input),

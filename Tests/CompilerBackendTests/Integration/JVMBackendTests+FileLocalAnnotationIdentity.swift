@@ -73,12 +73,21 @@ extension JVMBackendTests {
             @file:JvmName("RenamedFacade")
             @file:Suppress("UNUSED_VARIABLE")
             fun renamedFacade() { println("renamed facade") }
-            """, root: root, mode: .jvmJar)
+            """, root: root, mode: .jvmJar, additionalSources: [
+                ("AliasSource.kt", """
+                @file:Alias("AliasedFacade")
+                @file:Suppress("UNUSED_VARIABLE")
+                import kotlin.jvm.JvmName as Alias
+                fun aliasedFacade() {}
+                """),
+            ])
             try #require(result.0 == 0, "\(result.1.map(\.message))")
             let artifact = root.appendingPathComponent("hello.jar")
             let archive = try ZipArchive(data: Data(contentsOf: artifact))
             #expect(archive.entries.contains { $0.name == "RenamedFacade.class" })
             #expect(!archive.entries.contains { $0.name == "HelloKt.class" })
+            #expect(archive.entries.contains { $0.name == "AliasedFacade.class" })
+            #expect(!archive.entries.contains { $0.name == "AliasSourceKt.class" })
         }
     }
 }

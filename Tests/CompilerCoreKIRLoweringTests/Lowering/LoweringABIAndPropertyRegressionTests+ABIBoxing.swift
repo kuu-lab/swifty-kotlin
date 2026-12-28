@@ -32,6 +32,64 @@ extension LoweringABIAndPropertyRegressionTests {
         #expect(boxed == insertion)
     }
 
+    @Test
+    func equalityAndMembershipKeepNominalOperandBoxesInOrder() throws {
+        let interner = StringInterner()
+        let types = TypeSystem()
+        let symbols = SymbolTable()
+        let arena = KIRArena()
+        let enumName = interner.intern("EnumOperand")
+        let enumSymbol = symbols.define(
+            kind: .enumClass, name: enumName, fqName: [enumName],
+            declSite: nil, visibility: .public
+        )
+        let enumType = types.make(.classType(ClassType(classSymbol: enumSymbol)))
+        let valueName = interner.intern("ValueOperand")
+        let valueSymbol = symbols.define(
+            kind: .class, name: valueName, fqName: [valueName],
+            declSite: nil, visibility: .public, flags: [.valueType]
+        )
+        let valueType = types.make(.classType(ClassType(classSymbol: valueSymbol)))
+        symbols.setValueClassUnderlyingType(types.makeNullable(types.intType), for: valueSymbol)
+        let enumOperand = arena.appendTemporary(type: enumType)
+        let valueOperand = arena.appendTemporary(type: valueType)
+        let container = arena.appendTemporary(type: types.anyType)
+        let eq = interner.intern(try loweringRuntimeABI("structural_eq").name)
+        let contains = interner.intern(try loweringRuntimeABI("op_contains").name)
+        let enumBox = interner.intern(try loweringRuntimeABI("enum_box_ordinal").name)
+        let valueBox = interner.intern(try loweringRuntimeABI("value_class_box").name)
+
+        let decl = arena.appendDecl(.function(KIRFunction(
+            symbol: SymbolID(rawValue: 8100), name: interner.intern("nominalOperands"),
+            params: [], returnType: types.unitType,
+            body: [
+                .call(callee: eq, arguments: [enumOperand, valueOperand], result: arena.appendTemporary(type: types.booleanType), canThrow: false),
+                .call(callee: contains, arguments: [container, enumOperand], result: arena.appendTemporary(type: types.booleanType), canThrow: false),
+                .call(callee: contains, arguments: [container, valueOperand], result: arena.appendTemporary(type: types.booleanType), canThrow: false),
+                .returnUnit,
+            ], isSuspend: false, isInline: false
+        )))
+        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: [decl])], arena: arena)
+        let sema = makeSemaModule(symbols: symbols, types: types).ctx
+        try ABILoweringPass().run(module: module, ctx: makeKIRContext(interner: interner, sema: sema))
+
+        let body = try findKIRFunctionBody(named: "nominalOperands", in: module, interner: interner)
+        let calls = loweringCalls(in: body).filter { [enumBox, valueBox, eq, contains].contains($0.callee) }
+        try #require(calls.map(\.callee) == [enumBox, valueBox, eq, enumBox, contains, valueBox, contains])
+        let enumEqBox = try #require(calls[0].result)
+        let valueEqBox = try #require(calls[1].result)
+        let enumContainsBox = try #require(calls[3].result)
+        let valueContainsBox = try #require(calls[5].result)
+        #expect(calls[2].arguments == [enumEqBox, valueEqBox])
+        #expect(calls[4].arguments == [container, enumContainsBox])
+        #expect(calls[6].arguments == [container, valueContainsBox])
+        #expect(calls[1].arguments.first == valueOperand)
+        #expect(calls[5].arguments.first == valueOperand)
+        for box in [enumEqBox, valueEqBox, enumContainsBox, valueContainsBox] {
+            #expect(arena.exprType(box) == types.anyType)
+        }
+    }
+
     @Test(arguments: [PrimitiveType.int, .long, .uint, .ulong, .float, .double], [false, true])
     func testABILoweringUnboxesErasedPrimitiveCallSlot(primitive: PrimitiveType, isReceiver: Bool) throws {
         let interner = StringInterner()
@@ -138,6 +196,47 @@ extension LoweringABIAndPropertyRegressionTests {
                 }
             }
         }
+    }
+
+    @Test
+    func boxedTemporaryAllocatesBeforeReadingKindAndRetainsEmitLocations() throws {
+        let interner = StringInterner()
+        let types = TypeSystem()
+        let arena = KIRArena()
+        let operand = arena.appendExpr(.intLiteral(7), type: types.intType)
+        let abi = try loweringBoxingABI(.box, for: .int, nonNull: true, staticPrimitive: true)
+        let callee = interner.intern(abi.name)
+        let pass = ABILoweringPass()
+        var expectedCount = arena.expressions.count + 1
+        var kindReads = 0
+        func readKind() -> TypeKind {
+            kindReads += 1
+            #expect(arena.expressions.count == expectedCount)
+            return types.kind(of: types.intType)
+        }
+
+        var instructions: [KIRInstruction] = []
+        let first = pass.emitBoxedTemporary(
+            boxCallee: callee, value: operand, rawSourceKind: readKind(),
+            resultType: types.anyType, types: types, symbols: nil,
+            interner: interner, arena: arena, sema: nil, cache: nil, into: &instructions
+        )
+        #expect(instructions == [.call(callee: callee, arguments: [operand], result: first, canThrow: false)])
+        #expect(arena.exprType(first) == types.anyType)
+
+        expectedCount = arena.expressions.count + 1
+        var located = KIRLoweringEmitContext()
+        let range = makeRange()
+        located.currentSourceRange = range
+        let second = pass.emitBoxedTemporary(
+            boxCallee: callee, value: operand, rawSourceKind: readKind(),
+            resultType: types.anyType, types: types, symbols: nil,
+            interner: interner, arena: arena, sema: nil, cache: nil, into: &located
+        )
+        #expect(located.instructions == [.call(callee: callee, arguments: [operand], result: second, canThrow: false)])
+        #expect(located.instructionLocations == [Optional(range)])
+        #expect(arena.exprType(second) == types.anyType)
+        #expect(kindReads == 2)
     }
 
     @Test

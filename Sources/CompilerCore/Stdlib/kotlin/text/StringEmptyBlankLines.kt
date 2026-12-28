@@ -96,7 +96,8 @@ private class LinesIterator(private val string: CharSequence) : Iterator<String>
         var nextDelimiterLength = -1
         var nextDelimiterStartIndex = string.length
         var index = tokenStartIndex
-        while (index < string.length) {
+        val scanEnd = string.length
+        while (index < scanEnd) {
             val character = string[index]
             if (character == '\n' || character == '\r') {
                 nextDelimiterLength = if (character == '\r' && index + 1 < string.length && string[index + 1] == '\n') 2 else 1

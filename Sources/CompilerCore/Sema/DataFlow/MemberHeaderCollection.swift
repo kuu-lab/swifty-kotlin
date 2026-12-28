@@ -386,10 +386,7 @@ extension DataFlowSemaPhase {
             }
 
             let allTypeParameterSymbols = classTypeParameterSymbols + typeParamResult.typeParameterSymbols
-            let classUpperBounds: [[TypeID]] = classTypeParameterSymbols.map {
-                symbols.typeParameterUpperBounds(for: $0)
-            }
-            let memberUpperBounds: [[TypeID]] = classUpperBounds + typeParamResult.typeParameterSymbols.map {
+            let memberUpperBounds: [[TypeID]] = allTypeParameterSymbols.map {
                 symbols.typeParameterUpperBounds(for: $0)
             }
             let classTPCount = classTypeParameterSymbols.count
@@ -926,16 +923,6 @@ extension DataFlowSemaPhase {
                 symbols: symbols
             )
         }()
-        if reusableSyntheticSymbol == nil {
-            checkAndReportDuplicateDeclaration(
-                newKind: kind,
-                fqName: fqName,
-                range: declSite,
-                symbols: symbols,
-                diagnostics: diagnostics,
-                newFlags: inheritedDuplicateCheckFlags
-            )
-        }
         let nestedSymbol: SymbolID
         if let reusableSyntheticSymbol {
             nestedSymbol = reusableSyntheticSymbol
@@ -945,6 +932,14 @@ extension DataFlowSemaPhase {
                 symbols.setDeclSite(declSite, for: nestedSymbol)
             }
         } else {
+            checkAndReportDuplicateDeclaration(
+                newKind: kind,
+                fqName: fqName,
+                range: declSite,
+                symbols: symbols,
+                diagnostics: diagnostics,
+                newFlags: inheritedDuplicateCheckFlags
+            )
             nestedSymbol = symbols.define(
                 kind: kind,
                 name: name,
@@ -1247,28 +1242,7 @@ extension DataFlowSemaPhase {
                     enabled: ctx.options.fullValueClassesEnabled,
                     interner: interner
                 )
-                if valParams.count > 1 {
-                    if isFullValueClass {
-                        // Multi-field value class (Kotlin 2.x MFVC): lowered
-                        // as a regular class. `@JvmInline` classes take the
-                        // strict path: kotlinc rejects them outright.
-                        symbols.removeFlags(.valueType, for: nestedSymbol)
-                    } else {
-                        diagnostics.error(
-                            "KSWIFTK-SEMA-0070",
-                            "Value class must have exactly one primary constructor parameter.",
-                            range: nestedClass.range
-                        )
-                    }
-                } else if valParams.isEmpty {
-                    if !isFullValueClass {
-                        diagnostics.error(
-                            "KSWIFTK-SEMA-0070",
-                            "Value class must have exactly one primary constructor parameter.",
-                            range: nestedClass.range
-                        )
-                    }
-                } else {
+                if valParams.count == 1 {
                     let singleParam = valParams[0]
                     let underlyingType = resolveTypeRef(
                         singleParam.type,
@@ -1284,6 +1258,17 @@ extension DataFlowSemaPhase {
                         diagnostics: diagnostics
                     ) ?? anyType
                     symbols.setValueClassUnderlyingType(underlyingType, for: nestedSymbol)
+                } else if !isFullValueClass {
+                    diagnostics.error(
+                        "KSWIFTK-SEMA-0070",
+                        "Value class must have exactly one primary constructor parameter.",
+                        range: nestedClass.range
+                    )
+                } else if !valParams.isEmpty {
+                    // Multi-field value class (Kotlin 2.x MFVC): lowered
+                    // as a regular class. `@JvmInline` classes take the
+                    // strict path: kotlinc rejects them outright.
+                    symbols.removeFlags(.valueType, for: nestedSymbol)
                 }
             }
 

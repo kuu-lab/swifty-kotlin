@@ -302,8 +302,12 @@ struct CompanionClassScopeTests {
         let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
         _ = ctx.sourceManager.addFile(path: path, contents: Data("""
         class D {
-            companion object { class Nested(val v: Int) }
-            fun f() = Nested(1)
+            companion object {
+                class Nested(val v: Int)
+                val initial = 1
+                fun increment(x: Int) = x + 1
+            }
+            fun f() = Nested(increment(initial))
         }
         """.utf8))
         try runSema(ctx)

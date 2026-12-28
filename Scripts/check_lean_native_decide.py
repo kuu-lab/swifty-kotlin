@@ -38,12 +38,19 @@ def code_tokens(source: str, *, include_line_comments: bool = False):
         line += source.count("\n", offset, match.start())
         start = match.start()
         end = match.end()
-        if match[0] == "--":
+        # The named alternatives are disjoint; the only unnamed matches
+        # are the two comment openers. Ordinary tokens cannot contain LF.
+        kind = match.lastgroup
+        if kind in ("word", "flag", "symbol"):
+            yield match[0], line
+            offset = end
+            continue
+        if kind is None and match[0] == "--":
             newline = source.find("\n", end)
             end = len(source) if newline == -1 else newline
             if include_line_comments:
                 yield source[start:end], line
-        elif match[0] == "/-":
+        elif kind is None and match[0] == "/-":
             depth = 1
             while depth:
                 marker = BLOCK_DELIMITER.search(source, end)
@@ -51,65 +58,79 @@ def code_tokens(source: str, *, include_line_comments: bool = False):
                     raise ValueError(f"line {line}: unterminated Lean block comment")
                 end = marker.end()
                 depth += 1 if marker[0] == "/-" else -1
-        elif match["raw"]:
+        elif kind == "raw":
             terminator = '"' + match["hashes"]
             close = source.find(terminator, end)
             if close == -1:
                 raise ValueError(f"line {line}: unterminated Lean raw string")
             end = close + len(terminator)
-        elif match["string"]:
-            close = QUOTED.match(source, end)
-            if close is None:
+        elif kind == "string":
+            quote = source.find('"', end)
+            if quote < 0:
                 raise ValueError(f"line {line}: unterminated Lean string")
-            end = close.end()
-        elif match["word"] or match["flag"] or match["symbol"]:
-            yield match[0], line
-            # These alternatives cannot contain a newline or overlap a literal.
-            offset = end
-            continue
-        if match["char"] or match["raw"] or match["string"]:
+            # Without an escape before the first quote, the regex would
+            # terminate there. Avoid its per-character repetition state.
+            if source.find("\\", end, quote) < 0:
+                end = quote + 1
+            else:
+                close = QUOTED.match(source, end)
+                if close is None:
+                    raise ValueError(f"line {line}: unterminated Lean string")
+                end = close.end()
+        if kind in ("char", "raw", "string"):
             yield "<literal>", line
         line += source.count("\n", start, end)
         offset = end
 
 
-def literal_true(tokens: list[str], start: int) -> bool:
+def literal_true(located: list[tuple[str, int]], start: int) -> bool:
     """Match a literal true or Bool.true, optionally parenthesized."""
     cursor = start
-    while cursor < len(tokens) and tokens[cursor] == "(":
+    size = len(located)
+    while cursor < size and located[cursor][0] == "(":
         cursor += 1
-    if tokens[cursor:cursor + 3] == ["Bool", ".", "true"]:
+    if (cursor + 2 < size and located[cursor][0] == "Bool"
+            and located[cursor + 1][0] == "." and located[cursor + 2][0] == "true"):
         end = cursor + 3
-    elif tokens[cursor:cursor + 1] == ["true"]:
+    elif cursor < size and located[cursor][0] == "true":
         end = cursor + 1
     else:
         return False
-    return (tokens[end:end + cursor - start] == [")"] * (cursor - start)
-            and tokens[end + cursor - start:end + cursor - start + 1] in ([","], ["}"]))
+    close = end + cursor - start
+    if close >= size:
+        return False
+    while end < close:
+        if located[end][0] != ")":
+            return False
+        end += 1
+    return located[close][0] in (",", "}")
 
 
-def native_decide_option(tokens: list[str], start: int) -> bool:
+def native_decide_option(located: list[tuple[str, int]], start: int) -> bool:
     """Recognize +native and explicit literal true in an inline decide config.
 
     This lexical guard does not elaborate arbitrary configuration expressions or macros.
     """
     cursor = start
+    size = len(located)
     closing = {"(": ")", "{": "}", "[": "]"}
-    while cursor < len(tokens):
-        if re.fullmatch(r"[+-][a-zA-Z]\w*", tokens[cursor]):
-            if tokens[cursor] == "+native":
+    while cursor < size:
+        token = located[cursor][0]
+        if re.fullmatch(r"[+-][a-zA-Z]\w*", token):
+            if token == "+native":
                 return True
             cursor += 1
             continue
-        if tokens[cursor:cursor + 4] != ["(", "config", ":=", "{"]:
+        if (cursor + 3 >= size or token != "(" or located[cursor + 1][0] != "config"
+                or located[cursor + 2][0] != ":=" or located[cursor + 3][0] != "{"):
             return False
         cursor += 4
         delimiters = [")", "}"]
-        while cursor < len(tokens) and delimiters:
-            token = tokens[cursor]
-            if (len(delimiters) == 2 and tokens[cursor - 1] in {"{", ","}
-                    and tokens[cursor:cursor + 2] == ["native", ":="]
-                    and literal_true(tokens, cursor + 2)):
+        while cursor < size and delimiters:
+            token = located[cursor][0]
+            if (len(delimiters) == 2 and located[cursor - 1][0] in {"{", ","}
+                    and token == "native" and cursor + 1 < size and located[cursor + 1][0] == ":="
+                    and literal_true(located, cursor + 2)):
                 return True
             if token in closing:
                 delimiters.append(closing[token])
@@ -120,13 +141,13 @@ def native_decide_option(tokens: list[str], start: int) -> bool:
 
 
 def inspect_production(located: list[tuple[str, int]]) -> tuple[list[int], list[tuple[int, str]]]:
-    tokens = [token for token, _ in located]
+    # Lookahead uses the existing token tuples; no second projection.
     violations = []
     lines = []
     quoted_identifier = False
     for index, (token, line) in enumerate(located):
         # Native inspection retains its own semantics inside quoted identifiers.
-        if token == "native_decide" or (token == "decide" and native_decide_option(tokens, index + 1)):
+        if token == "native_decide" or (token == "decide" and native_decide_option(located, index + 1)):
             lines.append(line)
         if token == "«":
             quoted_identifier = True
@@ -136,9 +157,10 @@ def inspect_production(located: list[tuple[str, int]]) -> tuple[list[int], list[
             continue
         if token == "example":
             violations.append((line, "production example; move concrete examples to TestSources/"))
-        elif token == "partial" and tokens[index + 1:index + 2] == ["def"]:
+        elif token == "partial" and index + 1 < len(located) and located[index + 1][0] == "def":
             violations.append((line, "production partial def; use a terminating definition"))
-        elif token == "import" and tokens[index + 1:index + 2] == ["Std"] and tokens[index + 2:index + 3] != ["."]:
+        elif (token == "import" and index + 1 < len(located) and located[index + 1][0] == "Std"
+              and (index + 2 >= len(located) or located[index + 2][0] != ".")):
             violations.append((line, "umbrella import Std; import only required submodules"))
     return lines, violations
 
@@ -197,6 +219,8 @@ def check(root: Path) -> list[str]:
                         f"the reviewed limit of {allowed} (lines {', '.join(map(str, lines))}). "
                         "Use kernel-checked decide or a structural proof."
                     )
+            elif path.suffix == ".lean" and not path.is_dir():
+                violations.append(f"{source / relative}: cannot check a non-regular proof source")
     return violations
 
 

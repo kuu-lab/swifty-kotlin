@@ -41,10 +41,13 @@ extension ControlFlowLowerer {
         // the virtual call receiver; extension functions receive it as the first
         // explicit argument, so tryEmitVirtualDispatch strips it. Pass the
         // argument list that matches this contract to avoid double receivers.
-        let isClassMember: Bool
         let chosenCallee = callBinding.chosenCallee
-        if sema.symbols.memberExtensionOwnerSymbol(for: chosenCallee) != nil {
-            guard let dispatchReceiverID = driver.callLowerer.memberExtensionDispatchReceiver(
+        let isMemberExtension = sema.symbols.memberExtensionOwnerSymbol(for: chosenCallee) != nil
+        let dispatchReceiverID: KIRExprID
+        let dispatchReceiverExpr: ExprID?
+        let virtualArguments: [KIRExprID]
+        if isMemberExtension {
+            guard let ownerReceiverID = driver.callLowerer.memberExtensionDispatchReceiver(
                 for: chosenCallee,
                 callExprID: nil,
                 dispatchReceiverSymbol: callBinding.dispatchReceiverSymbol,
@@ -55,42 +58,31 @@ extension ControlFlowLowerer {
             ) else {
                 preconditionFailure("Bound for-loop member extension has no dispatch receiver during lowering.")
             }
-            let arguments = [dispatchReceiverID, receiverID]
-            if let virtualInstruction = driver.callLowerer.tryEmitVirtualDispatch(
-                chosenCallee: chosenCallee,
-                calleeName: calleeName,
-                receiverExpr: nil,
-                loweredReceiverID: dispatchReceiverID,
-                isSuperCall: false,
-                finalArguments: arguments,
-                result: result,
-                sema: sema,
-                arena: arena,
-                interner: interner
-            ) {
-                instructions.append(virtualInstruction)
+            dispatchReceiverID = ownerReceiverID
+            dispatchReceiverExpr = nil
+            virtualArguments = [ownerReceiverID, receiverID]
+        } else {
+            let isClassMember: Bool
+            if let parentSymbolID = sema.symbols.parentSymbol(for: chosenCallee),
+               let parentSymbol = sema.symbols.symbol(parentSymbolID) {
+                switch parentSymbol.kind {
+                case .class, .interface, .object, .enumClass, .annotationClass:
+                    isClassMember = true
+                default:
+                    isClassMember = false
+                }
             } else {
-                instructions.append(.call(symbol: chosenCallee, callee: calleeName, arguments: arguments, result: result, canThrow: false))
-            }
-            return
-        }
-        if let parentSymbolID = sema.symbols.parentSymbol(for: chosenCallee),
-           let parentSymbol = sema.symbols.symbol(parentSymbolID) {
-            switch parentSymbol.kind {
-            case .class, .interface, .object, .enumClass, .annotationClass:
-                isClassMember = true
-            default:
                 isClassMember = false
             }
-        } else {
-            isClassMember = false
+            dispatchReceiverID = receiverID
+            dispatchReceiverExpr = receiverExpr
+            virtualArguments = isClassMember ? [] : [receiverID]
         }
-        let virtualArguments: [KIRExprID] = isClassMember ? [] : [receiverID]
         if let virtualInstruction = driver.callLowerer.tryEmitVirtualDispatch(
-            chosenCallee: callBinding.chosenCallee,
+            chosenCallee: chosenCallee,
             calleeName: calleeName,
-            receiverExpr: receiverExpr,
-            loweredReceiverID: receiverID,
+            receiverExpr: dispatchReceiverExpr,
+            loweredReceiverID: dispatchReceiverID,
             isSuperCall: false,
             finalArguments: virtualArguments,
             result: result,
@@ -100,7 +92,8 @@ extension ControlFlowLowerer {
         ) {
             instructions.append(virtualInstruction)
         } else {
-            instructions.append(.call(symbol: callBinding.chosenCallee, callee: calleeName, arguments: [receiverID], result: result, canThrow: false))
+            let arguments = isMemberExtension ? virtualArguments : [receiverID]
+            instructions.append(.call(symbol: chosenCallee, callee: calleeName, arguments: arguments, result: result, canThrow: false))
         }
     }
 
@@ -365,6 +358,29 @@ extension ControlFlowLowerer {
             driver.ctx.setLocalValue(nextValueID, for: loopVariableSymbol)
         }
 
+        return lowerSingleBindingLoopBody(
+            bodyExpr, continueLabel: continueLabel, breakLabel: breakLabel, label: label,
+            loopVariableSymbol: loopVariableSymbol, previousLoopValue: previousLoopValue,
+            ast: ast, sema: sema, arena: arena, interner: interner,
+            propertyConstantInitializers: propertyConstantInitializers,
+            instructions: &instructions
+        )
+    }
+
+    private func lowerSingleBindingLoopBody(
+        _ bodyExpr: ExprID,
+        continueLabel: Int32,
+        breakLabel: Int32,
+        label: InternedString?,
+        loopVariableSymbol: SymbolID?,
+        previousLoopValue: KIRExprID?,
+        ast: ASTModule,
+        sema: SemaModule,
+        arena: KIRArena,
+        interner: StringInterner,
+        propertyConstantInitializers: [SymbolID: KIRExprKind],
+        instructions: inout [KIRInstruction]
+    ) -> KIRExprID {
         driver.ctx.pushLoopControl(continueLabel: continueLabel, breakLabel: breakLabel, name: label)
         _ = driver.lowerExpr(
             bodyExpr,
@@ -598,31 +614,13 @@ extension ControlFlowLowerer {
         if let loopVariableSymbol {
             driver.ctx.setLocalValue(elementID, for: loopVariableSymbol)
         }
-        driver.ctx.pushLoopControl(continueLabel: continueLabel, breakLabel: breakLabel, name: label)
-        _ = driver.lowerExpr(
-            bodyExpr,
-            ast: ast,
-            sema: sema,
-            arena: arena,
-            interner: interner,
+        return lowerSingleBindingLoopBody(
+            bodyExpr, continueLabel: continueLabel, breakLabel: breakLabel, label: label,
+            loopVariableSymbol: loopVariableSymbol, previousLoopValue: previousLoopValue,
+            ast: ast, sema: sema, arena: arena, interner: interner,
             propertyConstantInitializers: propertyConstantInitializers,
             instructions: &instructions
         )
-        _ = driver.ctx.popLoopControl()
-        instructions.append(.jump(continueLabel))
-        instructions.append(.label(breakLabel))
-
-        if let loopVariableSymbol {
-            if let previousLoopValue {
-                driver.ctx.setLocalValue(previousLoopValue, for: loopVariableSymbol)
-            } else {
-                driver.ctx.clearLocalValue(for: loopVariableSymbol)
-            }
-        }
-
-        let unit = arena.appendExpr(.unit, type: sema.types.unitType)
-        instructions.append(.constValue(result: unit, value: .unit))
-        return unit
     }
 
     private func lowerBuiltInSignedRangeForExpr(
@@ -687,31 +685,13 @@ extension ControlFlowLowerer {
             driver.ctx.setLocalValue(nextValueID, for: loopVariableSymbol)
         }
 
-        driver.ctx.pushLoopControl(continueLabel: continueLabel, breakLabel: breakLabel, name: label)
-        _ = driver.lowerExpr(
-            bodyExpr,
-            ast: ast,
-            sema: sema,
-            arena: arena,
-            interner: interner,
+        return lowerSingleBindingLoopBody(
+            bodyExpr, continueLabel: continueLabel, breakLabel: breakLabel, label: label,
+            loopVariableSymbol: loopVariableSymbol, previousLoopValue: previousLoopValue,
+            ast: ast, sema: sema, arena: arena, interner: interner,
             propertyConstantInitializers: propertyConstantInitializers,
             instructions: &instructions
         )
-        _ = driver.ctx.popLoopControl()
-        instructions.append(.jump(continueLabel))
-        instructions.append(.label(breakLabel))
-
-        if let loopVariableSymbol {
-            if let previousLoopValue {
-                driver.ctx.setLocalValue(previousLoopValue, for: loopVariableSymbol)
-            } else {
-                driver.ctx.clearLocalValue(for: loopVariableSymbol)
-            }
-        }
-
-        let unit = arena.appendExpr(.unit, type: sema.types.unitType)
-        instructions.append(.constValue(result: unit, value: .unit))
-        return unit
     }
 
     /// The index is advanced before the body runs (mirroring how the
@@ -817,31 +797,13 @@ extension ControlFlowLowerer {
             driver.ctx.setLocalValue(elementID, for: loopVariableSymbol)
         }
 
-        driver.ctx.pushLoopControl(continueLabel: continueLabel, breakLabel: breakLabel, name: label)
-        _ = driver.lowerExpr(
-            bodyExpr,
-            ast: ast,
-            sema: sema,
-            arena: arena,
-            interner: interner,
+        return lowerSingleBindingLoopBody(
+            bodyExpr, continueLabel: continueLabel, breakLabel: breakLabel, label: label,
+            loopVariableSymbol: loopVariableSymbol, previousLoopValue: previousLoopValue,
+            ast: ast, sema: sema, arena: arena, interner: interner,
             propertyConstantInitializers: propertyConstantInitializers,
             instructions: &instructions
         )
-        _ = driver.ctx.popLoopControl()
-        instructions.append(.jump(continueLabel))
-        instructions.append(.label(breakLabel))
-
-        if let loopVariableSymbol {
-            if let previousLoopValue {
-                driver.ctx.setLocalValue(previousLoopValue, for: loopVariableSymbol)
-            } else {
-                driver.ctx.clearLocalValue(for: loopVariableSymbol)
-            }
-        }
-
-        let unit = arena.appendExpr(.unit, type: sema.types.unitType)
-        instructions.append(.constValue(result: unit, value: .unit))
-        return unit
     }
 
     private func usesDynamicIteratorDispatch(
@@ -974,38 +936,17 @@ extension ControlFlowLowerer {
             driver.ctx.setLocalValue(nextValueID, for: loopVariableSymbol)
         }
 
-        driver.ctx.pushLoopControl(continueLabel: continueLabel, breakLabel: breakLabel, name: label)
-        _ = driver.lowerExpr(
-            bodyExpr,
-            ast: ast,
-            sema: sema,
-            arena: arena,
-            interner: interner,
+        return lowerSingleBindingLoopBody(
+            bodyExpr, continueLabel: continueLabel, breakLabel: breakLabel, label: label,
+            loopVariableSymbol: loopVariableSymbol, previousLoopValue: previousLoopValue,
+            ast: ast, sema: sema, arena: arena, interner: interner,
             propertyConstantInitializers: propertyConstantInitializers,
             instructions: &instructions
         )
-        _ = driver.ctx.popLoopControl()
-        instructions.append(.jump(continueLabel))
-        instructions.append(.label(breakLabel))
-
-        if let loopVariableSymbol {
-            if let previousLoopValue {
-                driver.ctx.setLocalValue(previousLoopValue, for: loopVariableSymbol)
-            } else {
-                driver.ctx.clearLocalValue(for: loopVariableSymbol)
-            }
-        }
-
-        let unit = arena.appendExpr(.unit, type: sema.types.unitType)
-        instructions.append(.constValue(result: unit, value: .unit))
-        return unit
     }
 
-    private func lowerCustomForExpr(
-        _ exprID: ExprID,
+    private func beginBoundIteration(
         iterableExpr: ExprID,
-        bodyExpr: ExprID,
-        label: InternedString?,
         loopBinding: LoopIterationBinding,
         ast: ASTModule,
         sema: SemaModule,
@@ -1013,7 +954,7 @@ extension ControlFlowLowerer {
         interner: StringInterner,
         propertyConstantInitializers: [SymbolID: KIRExprKind],
         instructions: inout [KIRInstruction]
-    ) -> KIRExprID {
+    ) -> (iteratorID: KIRExprID, nextOverride: String?, continueLabel: Int32, breakLabel: Int32) {
         let boolType = sema.types.make(.primitive(.boolean, .nonNull))
         let iterableID = driver.lowerExpr(
             iterableExpr,
@@ -1070,6 +1011,29 @@ extension ControlFlowLowerer {
         instructions.append(.constValue(result: falseID, value: .boolLiteral(false)))
         instructions.append(.jumpIfEqual(lhs: hasNextID, rhs: falseID, target: breakLabel))
 
+        return (iteratorID, listIteratorFastPath?.next, continueLabel, breakLabel)
+    }
+
+    private func lowerCustomForExpr(
+        _ exprID: ExprID,
+        iterableExpr: ExprID,
+        bodyExpr: ExprID,
+        label: InternedString?,
+        loopBinding: LoopIterationBinding,
+        ast: ASTModule,
+        sema: SemaModule,
+        arena: KIRArena,
+        interner: StringInterner,
+        propertyConstantInitializers: [SymbolID: KIRExprKind],
+        instructions: inout [KIRInstruction]
+    ) -> KIRExprID {
+        let (iteratorID, nextOverride, continueLabel, breakLabel) = beginBoundIteration(
+            iterableExpr: iterableExpr, loopBinding: loopBinding,
+            ast: ast, sema: sema, arena: arena, interner: interner,
+            propertyConstantInitializers: propertyConstantInitializers,
+            instructions: &instructions
+        )
+
         let loopVariableSymbol = sema.bindings.identifierSymbols[exprID]
         let previousLoopValue = loopVariableSymbol.flatMap { driver.ctx.localValue(for: $0) }
         // A non-reified generic `next()` result crosses the erased ABI boundary,
@@ -1101,7 +1065,7 @@ extension ControlFlowLowerer {
             fallback: "next",
             receiverExpr: nil,
             receiverID: iteratorID,
-            runtimeCalleeOverride: listIteratorFastPath?.next,
+            runtimeCalleeOverride: nextOverride,
             result: nextValueID,
             sema: sema,
             arena: arena,
@@ -1150,31 +1114,13 @@ extension ControlFlowLowerer {
             driver.ctx.setLocalValue(loopElementID, for: loopVariableSymbol)
         }
 
-        driver.ctx.pushLoopControl(continueLabel: continueLabel, breakLabel: breakLabel, name: label)
-        _ = driver.lowerExpr(
-            bodyExpr,
-            ast: ast,
-            sema: sema,
-            arena: arena,
-            interner: interner,
+        return lowerSingleBindingLoopBody(
+            bodyExpr, continueLabel: continueLabel, breakLabel: breakLabel, label: label,
+            loopVariableSymbol: loopVariableSymbol, previousLoopValue: previousLoopValue,
+            ast: ast, sema: sema, arena: arena, interner: interner,
             propertyConstantInitializers: propertyConstantInitializers,
             instructions: &instructions
         )
-        _ = driver.ctx.popLoopControl()
-        instructions.append(.jump(continueLabel))
-        instructions.append(.label(breakLabel))
-
-        if let loopVariableSymbol {
-            if let previousLoopValue {
-                driver.ctx.setLocalValue(previousLoopValue, for: loopVariableSymbol)
-            } else {
-                driver.ctx.clearLocalValue(for: loopVariableSymbol)
-            }
-        }
-
-        let unit = arena.appendExpr(.unit, type: sema.types.unitType)
-        instructions.append(.constValue(result: unit, value: .unit))
-        return unit
     }
 
     /// Preserve the concrete List for-loop fast path after Collection.iterator
@@ -1350,6 +1296,132 @@ extension ControlFlowLowerer {
             return true
         }()
 
+        let previousValues = bindForDestructuringComponents(
+            exprID: exprID, names: names, iterableExpr: iterableExpr, syntax: syntax,
+            nextValueID: nextValueID, nonNullElementType: nonNullElementType,
+            inspectMapPropertyName: true, mapID: isMapIteration ? iterableID : nil,
+            ast: ast, sema: sema, arena: arena, interner: interner,
+            propertyConstantInitializers: propertyConstantInitializers,
+            instructions: &instructions
+        )
+
+        let loopLabel = ast.arena.loopLabel(for: exprID)
+        driver.ctx.pushLoopControl(continueLabel: continueLabel, breakLabel: breakLabel, name: loopLabel)
+        _ = driver.lowerExpr(
+            bodyExpr,
+            ast: ast,
+            sema: sema,
+            arena: arena,
+            interner: interner,
+            propertyConstantInitializers: propertyConstantInitializers,
+            instructions: &instructions
+        )
+        _ = driver.ctx.popLoopControl()
+        instructions.append(.jump(continueLabel))
+        instructions.append(.label(breakLabel))
+
+        for (symbol, previous) in previousValues {
+            if let previous {
+                driver.ctx.setLocalValue(previous, for: symbol)
+            } else {
+                driver.ctx.clearLocalValue(for: symbol)
+            }
+        }
+
+        let unit = arena.appendExpr(.unit, type: sema.types.unitType)
+        instructions.append(.constValue(result: unit, value: .unit))
+        return unit
+    }
+
+    private func lowerCustomForDestructuringExpr(
+        _ exprID: ExprID,
+        names: [InternedString?],
+        iterableExpr: ExprID,
+        bodyExpr: ExprID,
+        syntax: ForDestructuringSyntax,
+        loopBinding: LoopIterationBinding,
+        ast: ASTModule,
+        sema: SemaModule,
+        arena: KIRArena,
+        interner: StringInterner,
+        propertyConstantInitializers: [SymbolID: KIRExprKind],
+        instructions: inout [KIRInstruction]
+    ) -> KIRExprID {
+        let (iteratorID, nextOverride, continueLabel, breakLabel) = beginBoundIteration(
+            iterableExpr: iterableExpr, loopBinding: loopBinding,
+            ast: ast, sema: sema, arena: arena, interner: interner,
+            propertyConstantInitializers: propertyConstantInitializers,
+            instructions: &instructions
+        )
+
+        let nextValueID = arena.appendTemporary(type: loopBinding.elementType)
+        emitForLoopMemberCall(
+            callBinding: loopBinding.nextCall,
+            fallback: "next",
+            receiverExpr: nil,
+            receiverID: iteratorID,
+            runtimeCalleeOverride: nextOverride,
+            result: nextValueID,
+            sema: sema,
+            arena: arena,
+            interner: interner,
+            instructions: &instructions
+        )
+
+        let nonNullElementType = sema.types.makeNonNullable(loopBinding.elementType)
+        let previousValues = bindForDestructuringComponents(
+            exprID: exprID, names: names, iterableExpr: iterableExpr, syntax: syntax,
+            nextValueID: nextValueID, nonNullElementType: nonNullElementType,
+            inspectMapPropertyName: false, mapID: nil,
+            ast: ast, sema: sema, arena: arena, interner: interner,
+            propertyConstantInitializers: propertyConstantInitializers,
+            instructions: &instructions
+        )
+
+        let loopLabel = ast.arena.loopLabel(for: exprID)
+        driver.ctx.pushLoopControl(continueLabel: continueLabel, breakLabel: breakLabel, name: loopLabel)
+        _ = driver.lowerExpr(
+            bodyExpr,
+            ast: ast,
+            sema: sema,
+            arena: arena,
+            interner: interner,
+            propertyConstantInitializers: propertyConstantInitializers,
+            instructions: &instructions
+        )
+        _ = driver.ctx.popLoopControl()
+        instructions.append(.jump(continueLabel))
+        instructions.append(.label(breakLabel))
+
+        for (symbol, previous) in previousValues {
+            if let previous {
+                driver.ctx.setLocalValue(previous, for: symbol)
+            } else {
+                driver.ctx.clearLocalValue(for: symbol)
+            }
+        }
+
+        let unit = arena.appendExpr(.unit, type: sema.types.unitType)
+        instructions.append(.constValue(result: unit, value: .unit))
+        return unit
+    }
+
+    private func bindForDestructuringComponents(
+        exprID: ExprID,
+        names: [InternedString?],
+        iterableExpr: ExprID,
+        syntax: ForDestructuringSyntax,
+        nextValueID: KIRExprID,
+        nonNullElementType: TypeID,
+        inspectMapPropertyName: Bool,
+        mapID: KIRExprID?,
+        ast: ASTModule,
+        sema: SemaModule,
+        arena: KIRArena,
+        interner: StringInterner,
+        propertyConstantInitializers: [SymbolID: KIRExprKind],
+        instructions: inout [KIRInstruction]
+    ) -> [(SymbolID, KIRExprID?)] {
         var previousValues: [(SymbolID, KIRExprID?)] = []
         for (index, name) in names.enumerated() {
             guard let name else {
@@ -1371,24 +1443,26 @@ extension ControlFlowLowerer {
                 ?? sema.types.anyType
             let componentResult = arena.appendTemporary(type: componentType)
 
-            let namedMapProperty = propertyBinding.flatMap { binding in
+            // Ordinary iteration originally reads the property name even
+            // for a non-Map receiver. Bound iteration must not add that query.
+            let namedMapProperty = inspectMapPropertyName ? propertyBinding.flatMap { binding in
                 sema.symbols.symbol(binding.propertySymbol)?.name
-            }
-            if isMapIteration, namedMapProperty == interner.intern("key") {
+            } : nil
+            if mapID != nil, namedMapProperty == interner.intern("key") {
                 instructions.append(.copy(from: nextValueID, to: componentResult))
-            } else if isMapIteration, namedMapProperty == interner.intern("value") {
+            } else if let mapID, namedMapProperty == interner.intern("value") {
                 instructions.append(.call(
                     callee: interner.intern("__kk_map_get"),
-                    arguments: [iterableID, nextValueID],
+                    arguments: [mapID, nextValueID],
                     result: componentResult,
                     canThrow: false
                 ))
-            } else if isMapIteration, propertyBinding == nil, componentIndex == 1 {
+            } else if mapID != nil, propertyBinding == nil, componentIndex == 1 {
                 instructions.append(.copy(from: nextValueID, to: componentResult))
-            } else if isMapIteration, propertyBinding == nil, componentIndex == 2 {
+            } else if let mapID, propertyBinding == nil, componentIndex == 2 {
                 instructions.append(.call(
                     callee: interner.intern("__kk_map_get"),
-                    arguments: [iterableID, nextValueID],
+                    arguments: [mapID, nextValueID],
                     result: componentResult,
                     canThrow: false
                 ))
@@ -1437,212 +1511,7 @@ extension ControlFlowLowerer {
                 driver.ctx.setLocalValue(local, for: symbol)
             }
         }
-
-        let loopLabel = ast.arena.loopLabel(for: exprID)
-        driver.ctx.pushLoopControl(continueLabel: continueLabel, breakLabel: breakLabel, name: loopLabel)
-        _ = driver.lowerExpr(
-            bodyExpr,
-            ast: ast,
-            sema: sema,
-            arena: arena,
-            interner: interner,
-            propertyConstantInitializers: propertyConstantInitializers,
-            instructions: &instructions
-        )
-        _ = driver.ctx.popLoopControl()
-        instructions.append(.jump(continueLabel))
-        instructions.append(.label(breakLabel))
-
-        for (symbol, previous) in previousValues {
-            if let previous {
-                driver.ctx.setLocalValue(previous, for: symbol)
-            } else {
-                driver.ctx.clearLocalValue(for: symbol)
-            }
-        }
-
-        let unit = arena.appendExpr(.unit, type: sema.types.unitType)
-        instructions.append(.constValue(result: unit, value: .unit))
-        return unit
-    }
-
-    private func lowerCustomForDestructuringExpr(
-        _ exprID: ExprID,
-        names: [InternedString?],
-        iterableExpr: ExprID,
-        bodyExpr: ExprID,
-        syntax: ForDestructuringSyntax,
-        loopBinding: LoopIterationBinding,
-        ast: ASTModule,
-        sema: SemaModule,
-        arena: KIRArena,
-        interner: StringInterner,
-        propertyConstantInitializers: [SymbolID: KIRExprKind],
-        instructions: inout [KIRInstruction]
-    ) -> KIRExprID {
-        let boolType = sema.types.make(.primitive(.boolean, .nonNull))
-        let iterableID = driver.lowerExpr(
-            iterableExpr,
-            ast: ast,
-            sema: sema,
-            arena: arena,
-            interner: interner,
-            propertyConstantInitializers: propertyConstantInitializers,
-            instructions: &instructions
-        )
-        let iteratorID: KIRExprID
-        if let iteratorCall = loopBinding.iteratorCall {
-            let iteratorTemp = arena.appendTemporary(type: loopBinding.iteratorType)
-            emitForLoopMemberCall(
-                callBinding: iteratorCall,
-                fallback: "iterator",
-                receiverExpr: iterableExpr,
-                receiverID: iterableID,
-                result: iteratorTemp,
-                sema: sema,
-                arena: arena,
-                interner: interner,
-                instructions: &instructions
-            )
-            iteratorID = iteratorTemp
-        } else {
-            iteratorID = iterableID
-        }
-        let listIteratorFastPath = concreteListIteratorFastPath(
-            loopBinding: loopBinding,
-            iterableType: sema.bindings.exprTypes[iterableExpr] ?? sema.types.anyType,
-            sema: sema,
-            interner: interner
-        )
-
-        let continueLabel = driver.ctx.makeLoopLabel()
-        let breakLabel = driver.ctx.makeLoopLabel()
-        instructions.append(.label(continueLabel))
-
-        let hasNextID = arena.appendTemporary(type: boolType)
-        emitForLoopMemberCall(
-            callBinding: loopBinding.hasNextCall,
-            fallback: "hasNext",
-            receiverExpr: nil,
-            receiverID: iteratorID,
-            runtimeCalleeOverride: listIteratorFastPath?.hasNext,
-            result: hasNextID,
-            sema: sema,
-            arena: arena,
-            interner: interner,
-            instructions: &instructions
-        )
-        let falseID = arena.appendExpr(.boolLiteral(false), type: boolType)
-        instructions.append(.constValue(result: falseID, value: .boolLiteral(false)))
-        instructions.append(.jumpIfEqual(lhs: hasNextID, rhs: falseID, target: breakLabel))
-
-        let nextValueID = arena.appendTemporary(type: loopBinding.elementType)
-        emitForLoopMemberCall(
-            callBinding: loopBinding.nextCall,
-            fallback: "next",
-            receiverExpr: nil,
-            receiverID: iteratorID,
-            runtimeCalleeOverride: listIteratorFastPath?.next,
-            result: nextValueID,
-            sema: sema,
-            arena: arena,
-            interner: interner,
-            instructions: &instructions
-        )
-
-        let nonNullElementType = sema.types.makeNonNullable(loopBinding.elementType)
-        var previousValues: [(SymbolID, KIRExprID?)] = []
-        for (index, name) in names.enumerated() {
-            guard let name else {
-                continue
-            }
-            let componentIndex = index + 1
-            let componentName = interner.intern("component\(componentIndex)")
-            let candidates = sema.symbols.lookupAll(fqName: [
-                interner.intern("__for_destructuring_\(exprID.rawValue)"),
-                name,
-            ])
-            let propertyBinding = syntax == .parentheses
-                ? sema.bindings.destructuringProperty(for: exprID, index: index)
-                : nil
-            let typedEntry = sema.bindings.typedForDestructuringEntry(for: exprID, index: index)
-            let componentType = typedEntry?.component ?? propertyBinding?.type
-                ?? candidates.first.flatMap { sema.symbols.propertyType(for: $0) }
-                ?? sema.types.anyType
-            let componentResult = arena.appendTemporary(type: componentType)
-
-            if let propertyBinding {
-                let propertyResult = driver.callLowerer.lowerDestructuringPropertyRead(
-                    propertyBinding,
-                    receiverExpr: iterableExpr,
-                    receiverType: nonNullElementType,
-                    loweredReceiverID: nextValueID,
-                    ast: ast,
-                    sema: sema,
-                    arena: arena,
-                    interner: interner,
-                    propertyConstantInitializers: propertyConstantInitializers,
-                    instructions: &instructions
-                )
-                instructions.append(.copy(from: propertyResult, to: componentResult))
-            } else {
-                let resolved = resolveDestructuringComponentCallee(
-                    componentName: componentName,
-                    receiverType: nonNullElementType,
-                    semaChosen: sema.bindings.destructuringComponentCallee(for: exprID, index: index),
-                    sema: sema,
-                    interner: interner
-                )
-                driver.callLowerer.emitDestructuringComponentCall(
-                    candidate: resolved.candidate,
-                    symbol: resolved.symbol,
-                    callee: resolved.callee,
-                    receiverExpr: nil,
-                    receiverID: nextValueID,
-                    result: componentResult,
-                    sema: sema,
-                    arena: arena,
-                    interner: interner,
-                    instructions: &instructions
-                )
-            }
-
-            if let symbol = candidates.first {
-                previousValues.append((symbol, driver.ctx.localValue(for: symbol)))
-                let local = convertForDestructuringLocal(
-                    componentResult, from: componentType, to: typedEntry?.declared,
-                    arena: arena, instructions: &instructions
-                )
-                driver.ctx.setLocalValue(local, for: symbol)
-            }
-        }
-
-        let loopLabel = ast.arena.loopLabel(for: exprID)
-        driver.ctx.pushLoopControl(continueLabel: continueLabel, breakLabel: breakLabel, name: loopLabel)
-        _ = driver.lowerExpr(
-            bodyExpr,
-            ast: ast,
-            sema: sema,
-            arena: arena,
-            interner: interner,
-            propertyConstantInitializers: propertyConstantInitializers,
-            instructions: &instructions
-        )
-        _ = driver.ctx.popLoopControl()
-        instructions.append(.jump(continueLabel))
-        instructions.append(.label(breakLabel))
-
-        for (symbol, previous) in previousValues {
-            if let previous {
-                driver.ctx.setLocalValue(previous, for: symbol)
-            } else {
-                driver.ctx.clearLocalValue(for: symbol)
-            }
-        }
-
-        let unit = arena.appendExpr(.unit, type: sema.types.unitType)
-        instructions.append(.constValue(result: unit, value: .unit))
-        return unit
+        return previousValues
     }
 
     private func convertForDestructuringLocal(

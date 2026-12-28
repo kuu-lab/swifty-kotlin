@@ -3,7 +3,7 @@
 package kotlin.collections
 
 public operator fun <T> Iterable<T>.minus(element: T): List<T> {
-    val result = mutableListOf<T>()
+    val result = java.util.ArrayList<T>(if (this is Collection<*>) this.size else 10)
     var removed = false
     for (item in this) {
         if (!removed && item == element) removed = true else result.add(item)

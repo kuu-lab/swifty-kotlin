@@ -243,41 +243,10 @@ final class DeclTypeChecker {
                 && inferredPropertyType.map {
                     nominalRangeElementType(for: $0, sema: sema, interner: ctx.interner) == nil
                 } ?? false
-            if !mutableNonBoxedRangeHolder, sema.bindings.isRangeExpr(initializer) || declaredOpenEndRange {
-                sema.bindings.markRangeSymbol(symbol)
-                if sema.bindings.isCharRangeExpr(initializer) {
-                    sema.bindings.markCharRangeSymbol(symbol)
-                }
-                if sema.bindings.isUIntRangeExpr(initializer) {
-                    sema.bindings.markUIntRangeSymbol(symbol)
-                }
-                if sema.bindings.isULongRangeExpr(initializer) {
-                    sema.bindings.markULongRangeSymbol(symbol)
-                }
-                if sema.bindings.isFloatingPointRangeExpr(initializer) {
-                    sema.bindings.markFloatingPointRangeSymbol(symbol)
-                    if let elementType = sema.bindings.floatingPointRangeElementType(forExpr: initializer) {
-                        sema.bindings.bindFloatingPointRangeElementType(
-                            elementType,
-                            forSymbol: symbol,
-                            endExclusive: sema.bindings.isOpenFloatingPointRangeExpr(initializer)
-                        )
-                    }
-                }
-            }
             if !mutableNonBoxedRangeHolder {
-                if sema.bindings.isCollectionExpr(initializer) {
-                    sema.bindings.markCollectionSymbol(symbol)
-                }
-                if sema.bindings.isFlowExpr(initializer) {
-                    sema.bindings.markFlowSymbol(symbol)
-                    if let flowElementType = sema.bindings.flowElementType(forExpr: initializer) {
-                        sema.bindings.bindFlowElementType(flowElementType, forSymbol: symbol)
-                    }
-                }
-                if let deferredElementType = sema.bindings.deferredElementType(forExpr: initializer) {
-                    sema.bindings.bindDeferredElementType(deferredElementType, forSymbol: symbol)
-                }
+                sema.bindings.propagateValueMarks(
+                    from: initializer, to: symbol, treatAsRange: declaredOpenEndRange
+                )
             }
         }
 

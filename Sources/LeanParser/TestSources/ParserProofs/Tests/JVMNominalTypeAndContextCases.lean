@@ -1,6 +1,7 @@
 import ParserProofs.JVMNominalTypeValidationPlans
 import ParserProofs.Runtime.JVMCallsContextRuntime
 import ParserProofs.Runtime.JVMJavaToKotlinClassMap
+import ParserProofs.Runtime.JVMCastToClasspath
 
 section
 
@@ -193,4 +194,27 @@ private def candidateB : ParserProofs.JVMStaticMembers.Candidate :=
 
 end ParserProofs.Tests.JVMStaticMemberWire
 
+end
+
+section
+namespace ParserProofs.Tests.JvmRecordParameterDiagnostics
+
+private def diagnosticsWords (bytes : Array UInt8) (params supers properties : UInt64) : Array UInt64 :=
+  (ParserProofs.Runtime.JvmRecordValidation.run
+    ⟨ByteArray.mk bytes, params, supers, properties⟩).words
+
+#guard diagnosticsWords #[1,0,0,0,1] 0 0 0 == #[1,4,0]
+#guard diagnosticsWords #[1,0,0,0,1,0,1] 1 0 0 == #[0]
+#guard diagnosticsWords #[1,0,0,0,1,1,1] 1 0 0 == #[1,5,0]
+#guard diagnosticsWords #[1,0,0,0,1,1,1,0,1] 2 0 0 == #[2,5,0,6,0]
+#guard diagnosticsWords #[1,0,0,0,1,0,1,1,0,2,3] 3 0 0 == #[3,6,0,5,0,5,0]
+-- Parameter diagnostics precede delegated/class-supertype and additional-field diagnostics.
+#guard diagnosticsWords #[1,0,0,0,1,1,1,0,1,1,1,1,0,0,1,1,0] 2 2 2 ==
+  #[5,5,0,6,0,7,0,8,1,9,0]
+#guard diagnosticsWords #[1,1,0,0,1,1,1,0,1] 2 0 0 == #[1,0,0]
+#guard diagnosticsWords #[1,0,0,0,1,1] 1 0 0 == #[0]
+#guard diagnosticsWords #[1,0,0,0,1,1,1,0] 1 0 0 == #[0]
+#guard diagnosticsWords #[1,0,0,0,1] 18446744073709551615 0 0 == #[0]
+
+end ParserProofs.Tests.JvmRecordParameterDiagnostics
 end

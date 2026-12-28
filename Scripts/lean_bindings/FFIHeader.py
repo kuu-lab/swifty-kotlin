@@ -27,7 +27,12 @@ OBJECT_ALIASES = {"lean_obj_res", "lean_obj_arg", "b_lean_obj_arg", "b_lean_obj_
 
 
 def normalize(type_text, where):
-    text = re.sub(r"\s+", " ", type_text).strip().replace(" *", "*")
+    # Trimmed canonical types need no whitespace regex or pointer rewrite.
+    text = type_text.strip()
+    if text == "lean_object *":
+        return "lean_object *"
+    if text not in CALLING_TYPES:
+        text = re.sub(r"\s+", " ", type_text).strip().replace(" *", "*")
     if text not in CALLING_TYPES:
         raise ValueError(f"{where}: unsupported C type '{type_text.strip()}' at the Lean FFI boundary")
     return "lean_object *" if text == "lean_object*" else text
@@ -57,9 +62,23 @@ def merge_signatures(previous, signature, where):
             [merge_type(left, right) for left, right in zip(old_params, new_params)])
 
 
+def source_lines(text):
+    """Split complete decoded source in LF-ended chunks."""
+    offset = 0
+    while offset < len(text):
+        # A cut after LF cannot split CRLF. splitlines still recognizes
+        # every other Unicode separator inside each chunk. LF-free runs
+        # remain whole rather than imposing a line-size limit.
+        newline = text.find("\n", offset + 65536)
+        end = newline + 1 if newline >= 0 else len(text)
+        yield from text[offset:end].splitlines()
+        offset = end
+
+
 def prototypes(ir_file):
     found = {}
-    for line in Path(ir_file).read_text().splitlines():
+    # Decode the entire file before processing any prototype, as before.
+    for line in source_lines(Path(ir_file).read_text()):
         if PREFIX not in line:
             continue
         match = PROTOTYPE.match(line.strip())

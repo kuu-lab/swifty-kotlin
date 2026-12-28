@@ -168,6 +168,20 @@ example : scan [ascii '1', ascii 'e'] =
 
 example : scan [ascii '4', ascii '.'] = (.intLiteral, 1, []) := by decide
 
+-- Preserve the public cursor/fuel contract and complete numeric-literal results.
+#guard ParserProofs.NumericLiteralScan.numScanOctalRun (inputOf [49, 95, 55]) 0 0 == 0
+#guard ParserProofs.NumericLiteralScan.numScanOctalRun (inputOf [49, 95, 55]) 0 2 == 2
+#guard ParserProofs.NumericLiteralScan.numScanOctalRun (inputOf [49, 95, 55]) 1 10 == 3
+#guard ParserProofs.NumericLiteralScan.numScanOctalRun (inputOf [49, 95, 55]) 3 10 == 3
+#guard ParserProofs.NumericLiteralScan.numScanOctalRun (inputOf [49, 95, 55]) 100 10 == 100
+#guard ParserProofs.NumericLiteralScan.numScanOctalRun (inputOf [49, 95, 56, 55]) 0 10 == 2
+#guard ParserProofs.NumericLiteralScan.numScanOctalRun (inputOf [256 + 49]) 0 1 == 0
+
+example : scan [ascii '0', ascii 'O', ascii '1', ascii '_', ascii '7', ascii 'L'] =
+    (.longLiteral, 6, [{ code := 3, variant := 11, rangeStart := 0, rangeEnd := 2 }]) := by decide
+example : scan [ascii '1', ascii '_', ascii '2', ascii '.', ascii '3', ascii '_', ascii '4',
+    ascii 'e', ascii '-', ascii '5'] = (.doubleLiteral, 10, []) := by decide
+
 end ParserProofs.Tests.NumericLiteralScan
 
 end

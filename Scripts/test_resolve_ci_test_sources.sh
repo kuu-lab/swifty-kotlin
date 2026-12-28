@@ -306,6 +306,34 @@ with patch.object(selector_module, "list", ObservedTokens, create=True):
         assert info.extensions["A"].required is required, tail
     assert ObservedTokens.full_prefix_copies == 0, ObservedTokens.full_prefix_copies
 
+# Locate annotation positions with strictly advancing list searches; retain
+# exact lookahead results for trailing, malformed, nested and XCTest tokens.
+class ObservedAnnotations(list):
+    def __init__(self, values):
+        super().__init__(values)
+        self.starts = []
+
+    def index(self, value, start=0):
+        assert value == "@Test"
+        self.starts.append(start)
+        return super().index(value, start)
+
+for tokens, expected in (
+    ([], (set(), True)),
+    (["@Test"], (set(), False)),
+    (["@Test", "func", "real", "(", ")"], ({1}, True)),
+    (["x", "@Test", "(", "name", ")", "func", "first", "(", ")",
+      "@Test", "func", "second", "(", ")"], ({5, 10}, True)),
+    (["@Test", "(", "[", "x", "]", ")", "func", "ok", "(", ")", "@Test"], ({6}, False)),
+    (["@Test", "(", "[", ")", "]", "func", "bad", "(", ")"], (set(), False)),
+    (["@Test", "(", "@Test", ")", "func", "nested", "(", ")"], ({4}, False)),
+    (["@Test", "var", "bad", "@Test", "func", "ok", "(", ")"], ({4}, False)),
+    (["XCTestCase", "@Test", "func", "test", "(", ")"], ({2}, False)),
+):
+    observed_tokens = ObservedAnnotations(tokens)
+    assert selector_module.test_method_declarations(observed_tokens) == expected, tokens
+    assert observed_tokens.starts == [0] + [i + 1 for i, token in enumerate(tokens) if token == "@Test"], observed_tokens.starts
+
 # A method filter keeps the primary suite and only matching extensions, while
 # retaining test-free or referenced helper extensions and conservative fallbacks.
 assert matches_method(r"^ExampleTests\.FooTests/(works|more)", "FooTests", "moreCases")

@@ -201,6 +201,13 @@ struct AnnotationFactoryResolvedClassifierTests {
         class Forbidden @hidden.Hidden constructor(value: Int) {
             @hidden.Hidden constructor() : this(1)
         }
+        @Suppress("INVISIBLE_MEMBER", "INVISIBLE_MEMBER", "")
+        fun rangeProbe(): Int =
+            1
+        @Suppress("INVISIBLE_MEMBER")
+        val getterProbe: Int
+            get() = 1
+        fun unsuppressedProbe(): Int = 1
         """
         let ctx = try semaContext(from: [definition, usage], expecting: [.anySeverity("KSWIFTK-SEMA-0040", atLeast: true)], includeStdlib: true, stdlibLibraryPath: artifact, allowDefaultStdlibLibrary: false)
         let usageFile = try #require(ctx.sourceManager.fileID(forPath: ctx.inputPath(1)))
@@ -216,6 +223,32 @@ struct AnnotationFactoryResolvedClassifierTests {
                 && !$0.message.contains("$annotationResolved")
                 && $0.primaryRange?.start.file == usageFile
         }, "\(errors)")
+
+        let ast = try #require(ctx.ast)
+        var checked: Set<String> = []
+        for rawID in 0 ..< ast.arena.declCount {
+            guard let declaration = ast.arena.decl(DeclID(rawValue: Int32(rawID))) else { continue }
+            let name: String
+            let body: FunctionBody
+            switch declaration {
+            case let .funDecl(function) where function.range.start.file == usageFile:
+                name = ctx.interner.resolve(function.name)
+                body = function.body
+            case let .propertyDecl(property) where property.range.start.file == usageFile:
+                guard let getter = property.getter else { continue }
+                name = ctx.interner.resolve(property.name)
+                body = getter.body
+            default:
+                continue
+            }
+            guard ["rangeProbe", "getterProbe", "unsuppressedProbe"].contains(name),
+                  case let .expr(_, bodyRange) = body else { continue }
+            #expect(ctx.diagnostics.isSuppressed(
+                code: "KSWIFTK-SEMA-0040", range: bodyRange, severity: .error
+            ) == (name != "unsuppressedProbe"))
+            checked.insert(name)
+        }
+        #expect(checked == ["rangeProbe", "getterProbe", "unsuppressedProbe"])
     }
 }
 

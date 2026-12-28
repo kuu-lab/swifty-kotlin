@@ -116,6 +116,38 @@ uint64_t kswiftk_lean_call(void) { return 0; }
         result = subprocess.run(command, capture_output=True, text=True)
         assert result.returncode != 0 and "conflicting prototypes" in result.stderr
         assert out.read_bytes() == before
+    # Keep original splitlines semantics including CRLF and Unicode
+    # separators. Full decode must still precede any prototype error.
+    import tracemalloc
+    split = getattr(module, "source_lines", str.splitlines)
+    for sep in ("\n", "\r", "\r\n", "\v", "\f", "\x1c", "\x1d", "\x1e", "\x85", "\u2028", "\u2029"):
+        for prefix in (65534, 65535, 65536, 65537):
+            text = "x" * prefix + sep + "\r\n" + sep + "tail"
+            assert list(split(text)) == text.splitlines()
+        mixed = "ordinary\r\n" + sep + annotated.replace("\n", sep) + raw
+        ir.write_text(mixed)
+        assert module.prototypes(ir) == expected
+    assert list(split("")) == []
+    long_line = "x" * 300000
+    assert list(split(long_line)) == [long_line]
+    ir.write_bytes(b"extern unsupported_type kswiftk_lean_invalid(void);\n" + b"x" * 100000 + b"\xff")
+    try:
+        module.prototypes(ir)
+    except UnicodeDecodeError:
+        pass
+    else:
+        raise AssertionError("UTF-8 decoding must precede prototype validation")
+
+    # A generated-C-sized sparse fixture; the decoded source itself is
+    # retained, but the ordinary lines must not remain in a full list.
+    ir.write_text(("int ordinary = 0; /* generated ordinary code */\n" * 100000) + annotated + raw)
+    tracemalloc.start()
+    result = module.prototypes(ir)
+    _, peak = tracemalloc.get_traced_memory()
+    tracemalloc.stop()
+    assert result == expected
+    assert peak < 12 * 1024 * 1024, peak
+
     ir.write_text("extern unsupported_type kswiftk_lean_invalid(void);\n")
     try:
         module.prototypes(ir)

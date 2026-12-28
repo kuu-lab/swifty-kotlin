@@ -18,6 +18,7 @@ struct CompanionConstructorInitializationTests {
         fun companionMiddle(): Int = 6
         fun companionDelegate(): Int = 7
         fun companionLast(): Int = 8
+        enum class Choice(val code: Int) { A(7), B(8) }
         object Plain {
             val first = plainFirst()
             init { plainMiddle() }
@@ -35,10 +36,42 @@ struct CompanionConstructorInitializationTests {
         fun main() {
             val a = Plain.first + Plain.delegated + Plain.last
             val b = Holder.first + Holder.delegated + Holder.last
+            val c = Choice.A.code
         }
         """, includeStdlib: false)
         let module = try #require(context.kir)
         let functions = findAllKIRFunctions(in: module)
+        let sema = try #require(context.sema)
+        let delegate = try #require(context.symbol("Delegate"))
+        let property = try #require(sema.symbols.lookup(fqName: [
+            context.interner.intern("Delegate"), context.interner.intern("value"),
+        ]))
+        let target = sema.symbols.backingFieldSymbol(for: property) ?? property
+        let offset = try #require(sema.symbols.nominalLayout(for: delegate)?.fieldOffsets[target])
+        let constructor = try #require(functions.first {
+            sema.symbols.symbol($0.symbol)?.kind == .constructor
+                && sema.symbols.parentSymbol(for: $0.symbol) == delegate
+        })
+        let signature = try #require(sema.symbols.functionSignature(for: constructor.symbol))
+        let parameter = try #require(signature.valueParameterSymbols.first)
+        let index = try #require(constructor.body.indices.dropLast(2).first { index in
+            guard case let .constValue(value, .symbolRef(symbol)) = constructor.body[index],
+                  symbol == parameter,
+                  case let .constValue(offsetExpr, .intLiteral(bits)) = constructor.body[index + 1],
+                  bits == Int64(offset),
+                  case let .call(_, _, args, _, canThrow, _, _, _) = constructor.body[index + 2]
+            else { return false }
+            return !canThrow && args.count == 3 && args[1] == offsetExpr && args[2] == value
+        })
+        if case let .constValue(value, _) = constructor.body[index],
+           case let .constValue(offsetExpr, _) = constructor.body[index + 1] {
+            #expect(module.arena.expr(value) == .symbolRef(parameter))
+            #expect(module.arena.exprType(value) == sema.types.intType)
+            #expect(module.arena.expr(offsetExpr) == .intLiteral(Int64(offset)))
+            #expect(module.arena.exprType(offsetExpr) == sema.types.intType)
+            #expect(offsetExpr.rawValue == value.rawValue + 1)
+            #expect(constructor.instructionLocations[index] == constructor.instructionLocations[index + 1])
+        }
         for prefix in ["plain", "companion"] {
             let names = ["First", "Middle", "Delegate", "Last"].map { prefix + $0 }
             let symbols = try names.map { try #require(context.symbol($0)) }
@@ -50,6 +83,17 @@ struct CompanionConstructorInitializationTests {
             }
             #expect(calls.compactMap(\.symbol) == symbols)
             try #require(calls.count == 4)
+            if prefix == "companion" {
+                let sema = try #require(context.sema)
+                let holder = try #require(context.symbol("Holder"))
+                let companion = try #require(sema.symbols.companionObjectSymbol(for: holder))
+                let receivers = initializer.body.prefix(calls[0].index).compactMap { instruction -> KIRExprID? in
+                    guard case let .loadGlobal(value, symbol) = instruction, symbol == companion else { return nil }
+                    return value
+                }
+                let receiver = try #require(receivers.first)
+                #expect(module.arena.expr(receiver) == .symbolRef(companion))
+            }
             let firstResult = try #require(calls[0].result)
             let lastResult = try #require(calls[3].result)
             func stores(_ value: KIRExprID, after call: Int, before limit: Int) -> Bool {
@@ -61,6 +105,43 @@ struct CompanionConstructorInitializationTests {
             #expect(stores(firstResult, after: calls[0].index, before: calls[1].index))
             #expect(stores(lastResult, after: calls[3].index, before: initializer.body.count))
         }
+
+        let constantSema = try #require(context.sema)
+        let intType = constantSema.types.intType
+        let plain = try #require(context.symbol("Plain"))
+        let allocationBody = try #require(functions.first { function in
+            function.body.contains { instruction in
+                if case let .storeGlobal(_, symbol) = instruction { return symbol == plain }
+                return false
+            }
+        })
+        let allocation = try #require(kirCalls(in: allocationBody.body).first)
+        try #require(allocation.arguments.count == 2 && allocation.index >= 2)
+        for (offset, argument) in allocation.arguments.enumerated() {
+            let index = allocation.index - 2 + offset
+            guard case let .constValue(result, .intLiteral(bits)) = allocationBody.body[index] else {
+                Issue.record("Expected object allocation constant")
+                return
+            }
+            #expect(result == argument && module.arena.expr(result) == .intLiteral(bits))
+            #expect(module.arena.exprType(result) == intType)
+        }
+        #expect(allocation.arguments[1].rawValue == allocation.arguments[0].rawValue + 1)
+
+        let getterName = context.interner.intern(EnumPropertyHelperNames.getterPrefix + "code")
+        let getter = try #require(functions.first { $0.name == getterName })
+        var ordinals: [Int64] = []
+        for (index, instruction) in getter.body.enumerated() {
+            guard case let .jumpIfEqual(_, rhs, _) = instruction else { continue }
+            guard index > 0, case let .constValue(result, .intLiteral(ordinal)) = getter.body[index - 1] else {
+                Issue.record("Expected adjacent enum ordinal constant")
+                return
+            }
+            #expect(rhs == result && module.arena.expr(rhs) == .intLiteral(ordinal))
+            #expect(module.arena.exprType(rhs) == intType)
+            ordinals.append(ordinal)
+        }
+        #expect(ordinals == [0, 1])
     }
 
     @Test(arguments: [false, true], [false, true])
@@ -169,15 +250,22 @@ struct SyntheticCompanionInitializationTests {
         let zCompanion = defineCompanion(in: fixture, ownerName: "ZOwner")
         let aCompanion = defineCompanion(in: fixture, ownerName: "AOwner", ownerKind: .interface)
         let mCompanion = defineCompanion(in: fixture, ownerName: "MEnum", ownerKind: .enumClass)
+        let accentCompanion = defineCompanion(in: fixture, ownerName: "e\u{301}Owner")
 
+        _ = fixture.kirArena.appendExpr(.symbolRef(accentCompanion), type: fixture.types.intType)
         _ = fixture.kirArena.appendExpr(.symbolRef(zCompanion), type: fixture.types.intType)
         _ = fixture.kirArena.appendExpr(.symbolRef(zCompanion), type: fixture.types.intType)
         _ = fixture.kirArena.appendExpr(.symbolRef(mCompanion), type: fixture.types.intType)
         _ = fixture.kirArena.appendExpr(.symbolRef(aCompanion), type: fixture.types.intType)
 
+        let expectedCompanions = [aCompanion, mCompanion, zCompanion, accentCompanion]
+        let plan = LeanParser.referencedSyntheticCompanionPlan(
+            sema: fixture.sema, arena: fixture.kirArena, interner: fixture.interner
+        )
+        #expect(plan.map(\.symbol) == expectedCompanions)
+        #expect(plan.allSatisfy(\.emitNominalType))
         let declIDs = fixture.driver.synthesizeReferencedSyntheticCompanions(shared: fixture.makeShared())
         let decls = declarations(declIDs, in: fixture.kirArena)
-        let expectedCompanions = [aCompanion, mCompanion, zCompanion]
         #expect(decls.count == expectedCompanions.count * 3)
 
         for (index, companion) in expectedCompanions.enumerated() {
@@ -236,6 +324,9 @@ struct SyntheticCompanionInitializationTests {
             _ = fixture.kirArena.appendExpr(.symbolRef(candidate), type: fixture.types.intType)
         }
 
+        #expect(LeanParser.referencedSyntheticCompanionPlan(
+            sema: fixture.sema, arena: fixture.kirArena, interner: fixture.interner
+        ).isEmpty)
         let declIDs = fixture.driver.synthesizeReferencedSyntheticCompanions(shared: fixture.makeShared())
         #expect(declIDs.isEmpty)
     }
@@ -251,6 +342,10 @@ struct SyntheticCompanionInitializationTests {
         _ = fixture.kirArena.appendExpr(.symbolRef(existingGlobal), type: fixture.types.intType)
         _ = fixture.kirArena.appendExpr(.symbolRef(reusedNominal), type: fixture.types.intType)
 
+        let plan = LeanParser.referencedSyntheticCompanionPlan(
+            sema: fixture.sema, arena: fixture.kirArena, interner: fixture.interner
+        )
+        #expect(plan == [.init(symbol: reusedNominal, emitNominalType: false)])
         let declIDs = fixture.driver.synthesizeReferencedSyntheticCompanions(shared: fixture.makeShared())
         let decls = declarations(declIDs, in: fixture.kirArena)
         #expect(decls.count == 2)
