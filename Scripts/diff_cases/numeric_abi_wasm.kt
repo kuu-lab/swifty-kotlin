@@ -1329,4 +1329,7 @@ fun main() {
     runPublicTextUTF16Domain()
     runStringCompareUTF16Domain()
     runGenericStringOrderingDomain()
+    println(setOfNotNull<Int>(null).size)
+    println(setOfNotNull<Any>(null, 0, Long.MIN_VALUE).size)
+    println(setOf<Int?>(null, 0).size)
 }
