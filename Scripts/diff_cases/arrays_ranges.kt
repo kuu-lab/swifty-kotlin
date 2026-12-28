@@ -3643,6 +3643,62 @@ private object FloatArrayDisplayTypes {
     data class NullableArrays(val d: DoubleArray?, val f: FloatArray?)
 }
 fun render(value: Any?): String = value.toString()
+// KUU-1937: UIntArray views retain signed storage but render unsigned elements.
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun caseUIntArrayViewSignedPrint() {
+    val view = intArrayOf(-1, 4).asUIntArray()
+    println("view=${view.joinToString()}")
+    println("elem=${view[0]}")
+    println("elemToInt=${view[0].toInt()}")
+    println("elemPlus=${view[0] + 0u}")
+    val copied = intArrayOf(-1, 4).toUIntArray()
+    println("copy=${copied.joinToString()}")
+    println("copyElem=${copied[0]}")
+
+    val signed = intArrayOf(-1, -2147483648, 0, 2147483647)
+    val unsigned = signed.asUIntArray()
+    println(unsigned.joinToString())
+    println(unsigned.joinToString(";") { it.toString() })
+    println(unsigned[0])
+    println(unsigned[1].toString())
+    val erased: Any = unsigned[0]
+    val nullable: UInt? = unsigned[1]
+    println(erased)
+    println(nullable)
+    println(listOf(unsigned[0], unsigned[1]))
+    println(unsigned.toList())
+    println(unsigned[0].hashCode())
+    println(unsigned[1].hashCode())
+    signed[0] = -2
+    println(unsigned[0].toString())
+    unsigned[1] = 7u
+    println(signed.joinToString())
+    println(unsigned.joinToString())
+    println(longArrayOf(-1L).asULongArray().joinToString())
+}
+
+@OptIn(kotlin.ExperimentalUnsignedTypes::class)
+private fun caseUnsignedArrayToString() {
+    val ulong = ulongArrayOf(0uL, 9223372036854775808uL, ULong.MAX_VALUE)
+    val uint = uintArrayOf(0u, 2147483648u, UInt.MAX_VALUE)
+    val ubyte = ubyteArrayOf(0u, 128u.toUByte(), UByte.MAX_VALUE)
+    val ushort = ushortArrayOf(0u, 32768u.toUShort(), UShort.MAX_VALUE)
+
+    println(ulongArrayOf().toString())
+    println(ulong)
+    println(ulong.toString())
+    println(uint)
+    println(uint.toString())
+    println(ubyte)
+    println(ubyte.toString())
+    println(ushort)
+    println(ushort.toString())
+    println(render(ulong))
+    println(render(uint))
+    println(render(ubyte))
+    println(render(ushort))
+}
+
 private fun caseEdgeFloatingPointArrayToString() {
     val d = doubleArrayOf(1.0, 2.5, -0.5)
     val f = floatArrayOf(1.0f, 2.5f)
@@ -6589,6 +6645,10 @@ fun main() {
     caseEdgeArrayCloneShallowAndKinds()
     println("[edge_floating_point_array_to_string]")
     caseEdgeFloatingPointArrayToString()
+    println("[uint_array_view_signed_print]")
+    caseUIntArrayViewSignedPrint()
+    println("[unsigned_array_to_string]")
+    caseUnsignedArrayToString()
     println("[edge_data_class_array_property_to_string]")
     caseEdgeDataClassArrayPropertyToString()
     println("[edge_array_copy_contract_boundaries_and_overlap]")
