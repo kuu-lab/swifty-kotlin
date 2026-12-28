@@ -87,6 +87,33 @@ struct GCRootFramePlannerTests {
     }
 
     @Test
+    func packedSlotsPreserveInputOrderAndIdentifierBits() throws {
+        let empty = try #require(LeanGCRootFramePlanner.slots(parameterIndices: [], expressionIDs: []))
+        #expect(empty.parameterSlots.isEmpty)
+        #expect(empty.expressionSlots.isEmpty)
+
+        let mixed = try #require(LeanGCRootFramePlanner.slots(
+            parameterIndices: [2, 0, 2], expressionIDs: [.min, -1, .max, -1]
+        ))
+        #expect(mixed.parameterSlots == [0, 1, 2])
+        #expect(mixed.expressionSlots == [3, 4, 5, 6])
+
+        let expressions = try #require(LeanGCRootFramePlanner.slots(parameterIndices: [], expressionIDs: [-1]))
+        #expect(expressions.parameterSlots.isEmpty)
+        #expect(expressions.expressionSlots == [0])
+
+        if let maximum = Int(exactly: UInt32.max) {
+            let parameters = try #require(LeanGCRootFramePlanner.slots(parameterIndices: [maximum], expressionIDs: []))
+            #expect(parameters.parameterSlots == [0])
+            #expect(parameters.expressionSlots.isEmpty)
+        }
+        #expect(LeanGCRootFramePlanner.slots(parameterIndices: [-1], expressionIDs: []) == nil)
+        if let oversized = Int(exactly: UInt64(UInt32.max) + 1) {
+            #expect(LeanGCRootFramePlanner.slots(parameterIndices: [oversized], expressionIDs: []) == nil)
+        }
+    }
+
+    @Test
     func emittedCallFrameIncludesArgumentsResultAndThrownResult() throws {
         let interner = StringInterner()
         let types = TypeSystem()
