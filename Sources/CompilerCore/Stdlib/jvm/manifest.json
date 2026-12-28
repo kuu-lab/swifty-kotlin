@@ -1482,7 +1482,8 @@
     {
       "path": "declarations/ArrayUtilities.kt",
       "virtualPath": "<kswiftk-jvm>/m20-arrays-utility-runtime.kt",
-      "excludeFromStdlibBuild": true
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/collections/ArraysKt"
     },
     {
       "path": "kotlin/collections/ArrayReverse.kt",

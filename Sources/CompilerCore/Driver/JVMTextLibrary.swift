@@ -200,6 +200,14 @@ extension JVMProgramBuilder {
                 textLibraryProperties[symbol] = JVMForeignMethod(owner: owner, name: jvmName, descriptor: "()" + result.descriptor, parameters: [], result: result, isStatic: false, isInterface: interface, isAbstract: false)
             }
         }
+        let runtimeFacades = Dictionary(uniqueKeysWithValues: try JVMStdlibCatalog.manifest().declarations.compactMap { declaration in declaration.runtimeFacade.map { (declaration.virtualPath, $0) } })
+        // These declarations use the Java overload for signed and reference
+        // arrays. Unsigned arrays still bind through the Kotlin facade/mangling.
+        func usesJavaArrayToString(facade: String?, name: String, receiver: JVMValueType?) -> Bool {
+            facade == "kotlin/collections/ArraysKt"
+                && name == "contentToString" && receiver != nil && receiver?.unsignedName == nil
+        }
+
         func visit(_ ids: [DeclID], path: String) throws {
             for id in ids {
                 switch ast.arena.decl(id) {
@@ -211,19 +219,21 @@ extension JVMProgramBuilder {
                     var receiverType = try signature.receiverType.map(type)
                     let legacyFacade = legacyFunctionFacades[path]
                     var owner = legacyFacade ?? (source == "get" ? "kotlin/text/jdk8/RegexExtensionsJDK8Kt" : "kotlin/text/StringsKt")
+                    let declaredFacade = runtimeFacades[path]
+                    // The manifest registration above already bound this facade,
+                    // including its typed Java contentToString substitution.
+                    if declaredFacade == "kotlin/collections/ArraysKt", textLibraryMethods[symbol] != nil { continue }
                     if path.contains("m20-") {
                         if let legacyFacade { owner = legacyFacade }
+                        else if let declaredFacade { owner = declaredFacade }
                         else if path.contains("arrays-") { owner = "kotlin/collections/ArraysKt" }
                         else { owner = "kotlin/collections/CollectionsKt" }
-                        if case .unsignedArray? = receiverType, !path.contains("arrays-utility-"), !path.contains("unsigned-array-operations") {
+                        if case .unsignedArray? = receiverType, declaredFacade == nil {
                             receiverType = .reference("java/lang/Iterable", nullable: false)
                             owner = "kotlin/collections/CollectionsKt"
                         }
                     }
-                    let arrayContentToString = path.contains("m20-arrays-utility")
-                        && source == "contentToString"
-                        && receiverType != nil
-                        && receiverType?.unsignedName == nil
+                    let arrayContentToString = usesJavaArrayToString(facade: declaredFacade, name: source, receiver: receiverType)
                     if arrayContentToString {
                         owner = "java/util/Arrays"
                     }
@@ -297,7 +307,6 @@ extension JVMProgramBuilder {
             textLibraryMethods[symbol] = JVMTextLibraryMethod(method: method, declarations: declaration.valueParams)
         }
 
-        let runtimeFacades = Dictionary(uniqueKeysWithValues: try JVMStdlibCatalog.manifest().declarations.compactMap { declaration in declaration.runtimeFacade.map { (declaration.virtualPath, $0) } })
         for file in ast.files {
             let path = context.sourceManager.path(of: file.fileID)
             let catalogDeclarations = context.jvmStdlibDeclarationFiles.contains(file.fileID) ? file.topLevelDecls : []
@@ -360,7 +369,11 @@ extension JVMProgramBuilder {
                         guard let symbol = sema.bindings.declSymbol(for: id), let signature = sema.symbols.functionSignature(for: symbol) else { continue }
                         let source = context.interner.resolve(function.name)
                         if path == "<kswiftk-jvm>/delegates.kt", source == "getValue" { continue }
-                        try method(symbol, owner: owner, name: source, declarations: function.valueParams, extensionReceiver: try signature.receiverType.map(type), staticMember: true)
+                        let receiver = try signature.receiverType.map(type)
+                        let javaArrayToString = usesJavaArrayToString(facade: owner, name: source, receiver: receiver)
+                        try method(symbol, owner: javaArrayToString ? "java/util/Arrays" : owner,
+                                   name: javaArrayToString ? "toString" : source,
+                                   declarations: function.valueParams, extensionReceiver: receiver, staticMember: true)
                         if function.isInline { inlineDeclarations[symbol] = function }
                     case let .propertyDecl(property):
                         guard let symbol = sema.bindings.declSymbol(for: id), let valueType = sema.symbols.propertyType(for: symbol) else { continue }

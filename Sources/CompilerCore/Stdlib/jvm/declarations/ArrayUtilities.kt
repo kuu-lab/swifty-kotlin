@@ -1,3 +1,5 @@
+@file:kotlin.jvm.JvmName("ArraysKt")
+
 package kotlin.collections
 
 public operator fun <T> Array<out T>.plus(element: T): Array<T> = null!!
