@@ -63,7 +63,9 @@ struct KIRBuildClassLoweringTests {
             fun localWrite(newValue: Int) { value = newValue }
         }
         class Outer {
-            object Nested : Parent by Impl()
+            class NestedClass { fun marker(): Int = 1 }
+            interface NestedInterface { fun marker(): Int = 2 }
+            object Nested : Parent by Impl() { fun marker(): Int = value }
             companion object : Parent by Impl()
         }
         fun main() {
@@ -100,6 +102,15 @@ struct KIRBuildClassLoweringTests {
             findAllKIRFunctions(in: module).contains { $0.symbol == accessor }
         })
         #expect(!forwardingProperties.isEmpty)
+        for name in ["Outer.NestedClass.marker", "Outer.NestedInterface.marker", "Outer.Nested.marker"] {
+            let marker = try #require(ctx.symbol(name))
+            let functions = findAllKIRFunctions(in: module).filter { $0.symbol == marker }
+            try #require(functions.count == 1)
+            #expect(!functions[0].body.isEmpty)
+        }
+        let nestedMarker = try #require(ctx.symbol("Outer.Nested.marker"))
+        let nestedBody = try #require(findAllKIRFunctions(in: module).first { $0.symbol == nestedMarker })
+        #expect(kirCalls(in: nestedBody.body).contains { $0.symbol.map { getterSymbols.contains($0) } == true })
         for (functionName, accessorName) in [("localRead", "get"), ("localWrite", "set")] {
             let function = try findKIRFunction(named: functionName, in: module, interner: ctx.interner)
             let accessors = accessorName == "get" ? getterSymbols : setterSymbols
