@@ -330,6 +330,14 @@ func runtimeCoroutineIsCancellationResult(_ result: Int) -> Bool {
     kk_is_cancellation_exception(result) != 0
 }
 
+/// Keep a failure already observed in a child; otherwise prefer a child's
+/// failure over the body's cancellation (or success).
+func runtimeResolveScopeFailure(body: Int, priorChild: Int, child: Int) -> Int {
+    if priorChild != 0 { return priorChild }
+    if child != 0, body == 0 || runtimeCoroutineIsCancellationResult(body) { return child }
+    return body
+}
+
 
 /// Enters `scope` as the ambient scope for the coroutine running right now.
 ///
@@ -651,9 +659,7 @@ private func runtimeFinishScopedAsyncTask(
         childScope.cancel(message: "async failed", cause: thrown)
     }
     let childFailure = childScope.waitForChildren()
-    let failure = priorChildFailure != 0 ? priorChildFailure
-        : (childFailure != 0 && (thrown == 0 || runtimeCoroutineIsCancellationResult(thrown))
-            ? childFailure : thrown)
+    let failure = runtimeResolveScopeFailure(body: thrown, priorChild: priorChildFailure, child: childFailure)
     runtimeAsyncTaskCompletion(task)(result, failure)
 }
 
@@ -749,9 +755,7 @@ private func runtimeScopeLaunch(
         let childFailure = childScope.waitForChildren()
         // A descendant failure can cancel the body before its completion.
         // Report the original failure rather than the resulting cancellation.
-        let failure = priorChildFailure != 0 ? priorChildFailure
-            : (childFailure != 0 && (thrown == 0 || runtimeCoroutineIsCancellationResult(thrown))
-                ? childFailure : thrown)
+        let failure = runtimeResolveScopeFailure(body: thrown, priorChild: priorChildFailure, child: childFailure)
         if failure != 0 && !runtimeCoroutineIsCancellationResult(failure) {
             if let parent, runtimeJobAbsorbsChildFailure(parent) {
                 _ = parent.cancel(cause: failure)
