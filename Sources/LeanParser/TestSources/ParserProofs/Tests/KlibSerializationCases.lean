@@ -4,6 +4,7 @@ import ParserProofs.BinaryWireEncoding
 import ParserProofs.KlibBinary
 import Batteries.Tactic.OpenPrivate
 import ParserProofs.KlibIr
+import ParserProofs.Runtime.KlibIrPlanToRuntime
 
 /- Original module: KlibChunkInt32. -/
 
@@ -250,6 +251,29 @@ example :
     ParserProofs.CoroutineReachability.blockOrder, ParserProofs.CoroutineReachability.reachableMask,
     ParserProofs.CoroutineReachability.initial, ParserProofs.CoroutineReachability.visit,
     ParserProofs.CoroutineReachability.successors]
+
+private def wire (words : Array UInt64) : UInt64 × Array UInt64 :=
+  let result := ParserProofs.Runtime.KlibLambdaCaptures.run ⟨words⟩
+  (result.valid, result.captures)
+
+private def cycleWire : Array UInt64 :=
+  #[1, 0, 4, 2, 3, 4, 0, 1, 1, 0, 1, 7, 1, 3, 0, 5, 3, 5, 7, 9]
+
+#guard wire cycleWire == (1, #[3, 5, 7])
+#guard wire #[1, 0, 2, 0, 0, 0] == (1, #[])
+#guard wire #[1, 0, 2, 0, 2, 1, 0, 0xffffffffffffffff, 0, 0xffffffffffffffff, 0xffffffffffffffff] ==
+  (1, #[0xffffffffffffffff])
+#guard wire #[0, 0xffffffffffffffff, 0xffffffffffffffff, 0, 0, 0] == (1, #[])
+#guard wire ((cycleWire.setIfInBounds 0 0).setIfInBounds 1 0xffffffffffffffff) == (1, #[])
+#guard
+  ([#[], #[1, 0, 1, 0, 0, 0], cycleWire.push 0, cycleWire.extract 0 19,
+    cycleWire.setIfInBounds 0 2, cycleWire.setIfInBounds 1 3, cycleWire.setIfInBounds 2 0,
+    cycleWire.setIfInBounds 3 0xffffffffffffffff, cycleWire.setIfInBounds 4 0xffffffffffffffff,
+    cycleWire.setIfInBounds 5 0xffffffffffffffff, cycleWire.setIfInBounds 6 3,
+    cycleWire.setIfInBounds 7 3, (cycleWire.setIfInBounds 8 0).setIfInBounds 9 1,
+    cycleWire.setIfInBounds 10 3, cycleWire.setIfInBounds 17 3, cycleWire.setIfInBounds 17 2,
+    (cycleWire.setIfInBounds 0 0).setIfInBounds 17 3, (cycleWire.setIfInBounds 0 0).push 0] :
+    List (Array UInt64)).all fun words => wire words == (0, #[])
 
 end ParserProofs.Tests.KlibLambdaCaptures
 
