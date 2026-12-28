@@ -103,7 +103,7 @@ extension JVMFunctionBuilder {
         case .none:
             return nil
         case .runtimeJavaClass:
-            return try runtimeJavaClass(receiver)
+            return try runtimeClass(of: receiver)
         case .textLength, .arraySize:
             return try textLength(receiver)
         case .characterCode:
