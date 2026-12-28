@@ -723,6 +723,21 @@ private fun caseDigestMessageDigestSha2() {
     }
 }
 
+private fun caseZonedDateTimeIsoInstant() {
+    for (offset in intArrayOf(-64_800, -19_800, -3_661, 0, 3_661, 19_800, 64_800)) {
+        for (nano in intArrayOf(0, 1, 1_000, 1_000_000, 123_456_789)) {
+            val value = java.time.ZonedDateTime.of(
+                2024, 2, 29, 23, 59, 59, nano, java.time.ZoneOffset.ofTotalSeconds(offset)
+            )
+            println(java.time.format.DateTimeFormatter.ISO_INSTANT.format(value))
+        }
+    }
+    val midnight = java.time.ZonedDateTime.of(
+        2024, 3, 1, 0, 0, 0, 0, java.time.ZoneOffset.ofTotalSeconds(64_800)
+    )
+    println(java.time.format.DateTimeFormatter.ISO_INSTANT.format(midnight))
+}
+
 private fun caseMessageDigestIsEqualComparisonContract() {
     val digest = java.security.MessageDigest.getInstance("MD5").digest("test".encodeToByteArray())
     val copy = digest.copyOf()
@@ -925,6 +940,8 @@ fun main() {
     caseURIRawComponentAndPathBoundaries()
     println("[artifact_java_illegal_argument_alias]")
     caseArtifactJavaIllegalArgumentAlias()
+    println("[ZonedDateTimeIsoInstant]")
+    caseZonedDateTimeIsoInstant()
     println("[message_digest_is_equal]")
     caseMessageDigestIsEqualComparisonContract()
     println("[file_path_component_helpers]")
