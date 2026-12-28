@@ -729,6 +729,16 @@ extension JVMFunctionBuilder {
         return CallBinding(chosenCallee: accessor, substitutedTypeArguments: [], parameterMapping: [:])
     }
 
+    private func isCatalogTextLengthReceiver(_ type: TypeID) -> Bool {
+        let sema = program.sema
+        if type == sema.types.stringType { return true }
+        guard case let .classType(receiver) = sema.types.kind(of: type),
+              receiver.args.isEmpty, receiver.nullability == .nonNull,
+              let symbol = sema.symbols.symbol(receiver.classSymbol) else { return false }
+        let name = symbol.fqName.map(context.interner.resolve)
+        return name == ["kotlin", "String"] || name == ["kotlin", "CharSequence"]
+    }
+
     func textLibraryProperty(_ id: ExprID, receiver: ExprID? = nil) throws -> JVMValue? {
         let bindings = program.sema.bindings
         let call = bindings.callBinding(for: id)?.chosenCallee
@@ -801,8 +811,11 @@ extension JVMFunctionBuilder {
         }
         if program.textLibraryProperties[symbol] == nil,
            let property = program.sema.symbols.symbol(symbol),
-           let site = property.declSite, context.sourceManager.path(of: site.start.file).hasPrefix("<kswiftk-jvm>/text"),
-           context.interner.resolve(property.name) == "length" {
+           let site = property.declSite,
+           context.jvmStdlibDeclarationFiles.contains(site.start.file),
+           property.fqName.map(context.interner.resolve) == ["kotlin", "text", "length"],
+           let declaredReceiver = program.sema.symbols.extensionPropertyReceiverType(for: symbol),
+           isCatalogTextLengthReceiver(declaredReceiver) {
             let object = try receiver.map(requireValue) ?? instance(id)
             return try textLength(object)
         }
