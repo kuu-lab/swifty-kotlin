@@ -82,12 +82,9 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 }
                 guard explicitTypeArgs.count <= 1 else {
                     // The declared transform overload has both receiver and
-                    // result type parameters. A named function value needs
-                    // ordinary applicability, not a fabricated Any result.
-                    if explicitTypeArgs.count == 2,
-                       case .nameRef = ast.arena.expr(args[0].expr),
-                       hasDeclaredZipTransformOverload()
-                    {
+                    // result type parameters. Ordinary applicability owns
+                    // explicit type arguments, including invalid counts.
+                    if hasDeclaredZipTransformOverload() {
                         didReturnNil = true
                         return nil
                     }
