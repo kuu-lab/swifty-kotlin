@@ -944,7 +944,8 @@ public inline fun CharSequence.minOf(selector: (Char) -> Double): Double {
     if (this.length == 0) throw NoSuchElementException()
     var minValue = selector(this[0])
     var i = 1
-    while (i < this.length) {
+    val end = this.length
+    while (i < end) {
         minValue = comparisonMinOf(minValue, selector(this[i]))
         i++
     }
@@ -959,7 +960,8 @@ public inline fun CharSequence.minOf(selector: (Char) -> Float): Float {
     if (this.length == 0) throw NoSuchElementException()
     var minValue = selector(this[0])
     var i = 1
-    while (i < this.length) {
+    val end = this.length
+    while (i < end) {
         minValue = comparisonMinOf(minValue, selector(this[i]))
         i++
     }
@@ -974,7 +976,8 @@ public inline fun <R : Comparable<R>> CharSequence.minOf(selector: (Char) -> R):
     if (this.length == 0) throw NoSuchElementException()
     var minValue = selector(this[0])
     var i = 1
-    while (i < this.length) {
+    val end = this.length
+    while (i < end) {
         val value = selector(this[i])
         if (minValue > value) minValue = value
         i++
@@ -990,7 +993,8 @@ public inline fun CharSequence.minOfOrNull(selector: (Char) -> Double): Double? 
     if (this.length == 0) return null
     var minValue = selector(this[0])
     var i = 1
-    while (i < this.length) {
+    val end = this.length
+    while (i < end) {
         minValue = comparisonMinOf(minValue, selector(this[i]))
         i++
     }
@@ -1005,7 +1009,8 @@ public inline fun CharSequence.minOfOrNull(selector: (Char) -> Float): Float? {
     if (this.length == 0) return null
     var minValue = selector(this[0])
     var i = 1
-    while (i < this.length) {
+    val end = this.length
+    while (i < end) {
         minValue = comparisonMinOf(minValue, selector(this[i]))
         i++
     }
@@ -1020,7 +1025,8 @@ public inline fun <R : Comparable<R>> CharSequence.minOfOrNull(selector: (Char) 
     if (this.length == 0) return null
     var minValue = selector(this[0])
     var i = 1
-    while (i < this.length) {
+    val end = this.length
+    while (i < end) {
         val value = selector(this[i])
         if (minValue > value) minValue = value
         i++
@@ -1039,7 +1045,8 @@ public inline fun <R> CharSequence.minOfWith(
     if (this.length == 0) throw NoSuchElementException()
     var minValue = selector(this[0])
     var i = 1
-    while (i < this.length) {
+    val end = this.length
+    while (i < end) {
         val value = selector(this[i])
         if (comparator.compare(minValue, value) > 0) minValue = value
         i++
@@ -1058,7 +1065,8 @@ public inline fun <R> CharSequence.minOfWithOrNull(
     if (this.length == 0) return null
     var minValue = selector(this[0])
     var i = 1
-    while (i < this.length) {
+    val end = this.length
+    while (i < end) {
         val value = selector(this[i])
         if (comparator.compare(minValue, value) > 0) minValue = value
         i++

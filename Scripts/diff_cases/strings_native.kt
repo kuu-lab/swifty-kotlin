@@ -3679,6 +3679,81 @@ private fun caseEdgeStringHOFAggregates() {
     println("hello".count { it == 'l' })
     println("hello".count { it == 'z' })
     println("".count { it == 'a' })
+    class SelectorMinText(var value: String, private val replacement: String?, private val mutateAt: Int) : CharSequence {
+        val visits = mutableListOf<String>()
+        private var calls = 0
+        override val length: Int
+            get() { visits.add("length:${value.length}"); return value.length }
+        override fun get(index: Int): Char {
+            visits.add("get:$index")
+            return value[index]
+        }
+        override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = error("unused")
+        fun selected(ch: Char) {
+            visits.add("selector:${ch.code}")
+            calls++
+            if (calls == mutateAt && replacement != null) value = replacement
+        }
+    }
+    val minScenarios = listOf(
+        Triple("", null, 0), Triple("\u0000", null, 0),
+        Triple("ab", "abc", 1), Triple("ab", "abc", 2),
+        Triple("abc", "a", 2), Triple("\u0000ab", null, 0)
+    )
+    for ((initial, replacement, at) in minScenarios) {
+        for (kind in 0..3) {
+            for (nullable in listOf(false, true)) {
+                val receiver: CharSequence = SelectorMinText(initial, replacement, at)
+                val trace = receiver as SelectorMinText
+                try {
+                    when (kind) {
+                        0 -> {
+                            val selector: (Char) -> Double = { ch -> trace.selected(ch); if (ch == '\u0000') -0.0 else if (ch == 'b') Double.NaN else ch.code.toDouble() }
+                            val minimum = if (nullable) receiver.minOfOrNull(selector) else receiver.minOf(selector)
+                            println(minimum?.toBits())
+                        }
+                        1 -> {
+                            val selector: (Char) -> Float = { ch -> trace.selected(ch); if (ch == '\u0000') -0.0f else if (ch == 'b') Float.NaN else ch.code.toFloat() }
+                            val minimum = if (nullable) receiver.minOfOrNull(selector) else receiver.minOf(selector)
+                            println(minimum?.toBits())
+                        }
+                        2 -> {
+                            val selector: (Char) -> String = { ch -> trace.selected(ch); ch.code.toString() }
+                            println(if (nullable) receiver.minOfOrNull<String>(selector) else receiver.minOf<String>(selector))
+                        }
+                        else -> {
+                            val selector: (Char) -> String? = { ch -> trace.selected(ch); if (ch == '\u0000') null else ch.code.toString() }
+                            val order = Comparator<String?> { lhs, rhs ->
+                                trace.visits.add("compare:$lhs:$rhs")
+                                if (lhs == null) { if (rhs == null) 0 else -1 }
+                                else if (rhs == null) 1 else lhs.compareTo(rhs)
+                            }
+                            println(if (nullable) receiver.minOfWithOrNull(order, selector) else receiver.minOfWith(order, selector))
+                        }
+                    }
+                } catch (_: IndexOutOfBoundsException) { println("selector-min:index-error") }
+                catch (error: NoSuchElementException) { println("selector-min:empty:${error.message}") }
+                println(trace.visits)
+            }
+        }
+    }
+    val minFailure = SelectorMinText("abc", null, 0)
+    val failingSelector: (Char) -> Double = { ch ->
+        minFailure.selected(ch)
+        if (ch == 'b') error("minimum-selector-failure")
+        ch.code.toDouble()
+    }
+    try { minFailure.minOf(failingSelector) }
+    catch (error: IllegalStateException) { println(error.message) }
+    println(minFailure.visits)
+    val compareFailure = SelectorMinText("abc", null, 0)
+    val failingOrder = Comparator<String> { lhs, rhs ->
+        compareFailure.visits.add("compare:$lhs:$rhs")
+        error("minimum-compare-failure")
+    }
+    try { compareFailure.minOfWith(failingOrder) { ch -> compareFailure.selected(ch); ch.code.toString() } }
+    catch (error: IllegalStateException) { println(error.message) }
+    println(compareFailure.visits)
     val nulOnly: CharSequence = "\u0000"
     val nulMixed: CharSequence = "\u0000a\u0000"
     println(nulOnly.max().code)
