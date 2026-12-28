@@ -357,6 +357,43 @@ extension CallTypeChecker {
         }
     }
 
+    func reportUnresolvedMemberCallAfterNullProbe(
+        _ request: MemberCallInferenceRequest,
+        argTypes: [TypeID],
+        lookupReceiverType: TypeID,
+        locals: LocalBindings,
+        unresolvedName: @autoclosure () -> String
+    ) -> TypeID {
+        switch probeDefinitelyNullReceiverDeclaredMember(
+            request,
+            argumentTypes: argTypes,
+            lookupReceiverType: lookupReceiverType,
+            locals: locals
+        ) {
+        case .unsafeCall:
+            request.ctx.sema.diagnostics.error(
+                "KSWIFTK-SEMA-0026",
+                "Only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver.",
+                range: request.range
+            )
+            return driver.helpers.bindAndReturnErrorType(request.id, sema: request.sema)
+        case .inaccessiblePrivate(let symbolID):
+            if let symbol = request.sema.symbols.symbol(symbolID) {
+                driver.helpers.emitVisibilityError(
+                    for: symbol,
+                    name: request.calleeStr,
+                    range: request.range,
+                    diagnostics: request.ctx.sema.diagnostics
+                )
+                return driver.helpers.bindAndReturnErrorType(request.id, sema: request.sema)
+            }
+        case .none:
+            break
+        }
+        request.ctx.sema.diagnostics.error("KSWIFTK-SEMA-0024", "Unresolved member function '\(unresolvedName())'.", range: request.range)
+        return driver.helpers.bindAndReturnErrorType(request.id, sema: request.sema)
+    }
+
     private func definitelyNullReceiverDeclaredType(
         _ request: MemberCallInferenceRequest,
         locals: LocalBindings
@@ -547,34 +584,10 @@ extension CallTypeChecker {
                 request, memberLookupType: memberLookupType, argTypes: argTypes,
                 isClassNameReceiver: isClassNameReceiver, locals: &locals
             ) { return propertyType }
-            switch probeDefinitelyNullReceiverDeclaredMember(
-                request,
-                argumentTypes: argTypes,
-                lookupReceiverType: lookupReceiverType,
-                locals: locals
-            ) {
-            case .unsafeCall:
-                request.ctx.sema.diagnostics.error(
-                    "KSWIFTK-SEMA-0026",
-                    "Only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver.",
-                    range: request.range
-                )
-                return driver.helpers.bindAndReturnErrorType(request.id, sema: request.sema)
-            case .inaccessiblePrivate(let symbolID):
-                if let symbol = request.sema.symbols.symbol(symbolID) {
-                    driver.helpers.emitVisibilityError(
-                        for: symbol,
-                        name: request.calleeStr,
-                        range: request.range,
-                        diagnostics: request.ctx.sema.diagnostics
-                    )
-                    return driver.helpers.bindAndReturnErrorType(request.id, sema: request.sema)
-                }
-            case .none:
-                break
-            }
-            request.ctx.sema.diagnostics.error("KSWIFTK-SEMA-0024", "Unresolved member function '\(request.interner.resolve(request.calleeName))'.", range: request.range)
-            return driver.helpers.bindAndReturnErrorType(request.id, sema: request.sema)
+            return reportUnresolvedMemberCallAfterNullProbe(
+                request, argTypes: argTypes, lookupReceiverType: lookupReceiverType,
+                locals: locals, unresolvedName: request.interner.resolve(request.calleeName)
+            )
         }
         if request.sema.symbols.symbol(chosen)?.flags.contains(.localFunction) == true {
             request.sema.bindings.bindIdentifier(request.id, symbol: chosen)
