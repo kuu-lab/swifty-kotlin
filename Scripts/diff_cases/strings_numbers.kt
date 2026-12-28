@@ -920,6 +920,37 @@ private fun case_string_fold() {
     println("".foldRightIndexed(-1) { index, c, acc -> acc + index })
 }
 
+// JVM source/artifact routing regression.
+private fun caseKuu1767BareHexFormatAssignment() {
+    val format = HexFormat {
+        bytes {
+            bytesPerLine = 5
+            bytesPerGroup = 2
+            bytePrefix = "["
+            byteSuffix = "]"
+            var lineRejected = false
+            try {
+                bytesPerLine = 0
+            } catch (failure: IllegalArgumentException) {
+                lineRejected = true
+            }
+            println(lineRejected)
+            println(bytesPerLine)
+            var prefixRejected = false
+            try {
+                bytePrefix = "\n"
+            } catch (failure: IllegalArgumentException) {
+                prefixRejected = true
+            }
+            println(prefixRejected)
+            println(bytePrefix)
+        }
+    }
+    println(format.bytes.bytesPerLine)
+    println(format.bytes.bytePrefix)
+    println(byteArrayOf(1, 2).toHexString(format))
+}
+
 private fun case_string_format_boolean() {
     println("%b %B".format(true, false))
     println("%b %b".format("", 0))
@@ -3232,6 +3263,8 @@ fun main() {
     case_string_find()
     println("[string_fold]")
     case_string_fold()
+    println("[hex_format_builder_bare_assignment]")
+    caseKuu1767BareHexFormatAssignment()
     println("[string_format_boolean]")
     case_string_format_boolean()
     println("[string_format_companion]")
