@@ -1561,6 +1561,58 @@ private fun caseFlowFirstAndFirstOrNullStopAtTheMatchingElement() = runBlocking<
     }
 }
 
+// KUU-1224: validate take eagerly and stop upstream at the requested element.
+fun caseKuu1224FlowTakeFirstAbort() = runBlocking {
+    for (count in listOf(0, -1)) {
+        try {
+            flowOf(1).take(count)
+            println("invalid accepted")
+        } catch (e: IllegalArgumentException) {
+            println(e.message)
+        }
+    }
+    val source = flow<Int> {
+        try {
+            println("start")
+            emit(1)
+            println("second")
+            emit(2)
+            throw IllegalStateException("unreachable")
+        } finally {
+            println("cleanup")
+        }
+    }
+    val one = source.take(1)
+    println(one.toList())
+    println(one.toList())
+    println(source.take(2).toList())
+    println(source.first())
+    println(source.take(2).take(1).toList())
+    println(source.take(2).first())
+    println(flowOf(1, 2).take(5).toList())
+    println(emptyFlow<Int>().take(1).toList())
+    println(flow<Int?> {
+        emit(null)
+        throw IllegalStateException("unreachable")
+    }.first())
+    try {
+        emptyFlow<Int>().first()
+    } catch (e: NoSuchElementException) {
+        println("empty")
+    }
+    try {
+        source.take(1).collect { throw IllegalArgumentException("downstream") }
+    } catch (e: IllegalArgumentException) {
+        println(e.message)
+    }
+    try {
+        flow<Int> { throw IllegalStateException("upstream") }.first()
+    } catch (e: IllegalStateException) {
+        println(e.message)
+    }
+    Unit
+}
+
 private suspend fun publicMergeWideProbe(iterable: Boolean): Boolean {
     val early = Channel<Unit>(16)
     val release = CompletableDeferred<Unit>()
@@ -2430,6 +2482,8 @@ fun main() {
     caseFlowCombineTransformOperators()
     println("[flow_first_terminal_controls]")
     caseFlowFirstAndFirstOrNullStopAtTheMatchingElement()
+    println("[kuu1224_flow_take_first_abort]")
+    caseKuu1224FlowTakeFirstAbort()
     println("[public_merge_starts_all_sources]")
     casePublicMergeStartsAllSourcesWithoutFlattenMergeLimit()
     println("[flow_flat_map_operators]")
