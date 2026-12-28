@@ -778,6 +778,9 @@ extension JVMProgramBuilder {
         }
         return decorated
     }
+    func constructorDelegationMethod(_ symbol: SymbolID) -> JVMForeignMethod? {
+        methods[symbol] ?? context.jvmImports?.method(for: symbol) ?? builtinMethod(symbol)
+    }
     func emitConstructor(_ plan: JVMClassPlan, _ symbol: SymbolID, _ declaration: ConstructorDecl, primary: Bool) throws -> JVMFunction {
         let method = methods[symbol]!
         let hidden = plan.captures.map { ValueParamDecl(name: context.interner.intern($0.field.name), type: nil) }
@@ -804,11 +807,11 @@ extension JVMProgramBuilder {
         let delegate: JVMForeignMethod
         if initializesEnumBase {
             delegate = JVMForeignMethod(owner: "java/lang/Enum", name: "<init>", descriptor: "(Ljava/lang/String;I)V", parameters: [.string, .int], result: .reference("java/lang/Enum", nullable: false), isStatic: false, isInterface: false, isAbstract: false)
-        } else if plan.isJvmRecord, let target, let method = methods[target] ?? context.jvmImports?.method(for: target) ?? builtinMethod(target), method.owner == plan.name {
+        } else if plan.isJvmRecord, let target, let method = constructorDelegationMethod(target), method.owner == plan.name {
             delegate = method
         } else if plan.isJvmRecord {
             delegate = JVMForeignMethod(owner: "java/lang/Record", name: "<init>", descriptor: "()V", parameters: [], result: .reference("java/lang/Record", nullable: false), isStatic: false, isInterface: false, isAbstract: false)
-        } else if let target, let method = methods[target] ?? context.jvmImports?.method(for: target) ?? builtinMethod(target) { delegate = method }
+        } else if let target, let method = constructorDelegationMethod(target) { delegate = method }
         else if arguments.isEmpty, let target, sema.symbols.symbol(target)?.flags.contains(.synthetic) == true,
                 let parent = sema.symbols.parentSymbol(for: target), let base = classes[parent], base.name == plan.superclass,
                 let emitted = base.constructors.compactMap({ methods[$0.0] }).first(where: { $0.parameters.isEmpty }) {
@@ -816,7 +819,7 @@ extension JVMProgramBuilder {
         }
         else {
             guard arguments.isEmpty, plan.superclass == "java/lang/Object" else { throw JVMFrontendError(message: "Missing JVM superclass constructor binding.", range: declaration.range) }
-            delegate = JVMForeignMethod(owner: "java/lang/Object", name: "<init>", descriptor: "()V", parameters: [], result: .reference("java/lang/Object", nullable: false), isStatic: false, isInterface: false, isAbstract: false)
+            delegate = objectConstructor()
         }
         guard delegate.isConstructor else { throw JVMFrontendError(message: "Invalid JVM constructor delegation.") }
         var selected = delegate
