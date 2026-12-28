@@ -20,6 +20,8 @@ import kotlin.time.Duration
 import kotlin.time.TimeSource
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Duration.Companion.milliseconds
+import java.util.StringJoiner
+import java.util.Properties
 
 // KUU-3400: primitive numeric conversions to BigDecimal.
 private fun case_kuu3400_primitive_to_big_decimal() {
@@ -937,6 +939,74 @@ private fun caseImplicitAndNullableUnsignedNarrowing() {
         "${highBits.narrowUnsignedImplicitly()}|${ULong.MAX_VALUE.narrowUnsignedImplicitly()}|" +
         "${(-1L).narrowSignedImplicitly()}|${narrowNullableUnsigned(highBits)}|" +
         "${narrowNullableUnsigned(null)}")
+}
+
+private fun caseKuu4450StringJoinerMerge() {
+    // ticket repro: different delimiters -> other's content joins with ITS delimiter
+    val sj = StringJoiner(", ")
+    sj.add("a"); sj.add("b")
+    val sj2 = StringJoiner(",", "[", "]")
+    sj2.add("x"); sj2.add("y")
+    println(sj.merge(sj2).toString())
+
+    // same delimiter still collapses to one element
+    val s1 = StringJoiner("|").add("p").add("q")
+    val s2 = StringJoiner("|").add("r").add("s")
+    println(s1.merge(s2).toString())
+
+    // single-element other merges as that element
+    val t1 = StringJoiner("-").add("m")
+    val t2 = StringJoiner("-").add("n")
+    println(t1.merge(t2).toString())
+
+    // empty other is a no-op, even with emptyValue set
+    val e1 = StringJoiner(",").add("keep")
+    val e2 = StringJoiner(",").setEmptyValue("EMPTY")
+    println(e1.merge(e2).toString())
+
+    // merging into an empty jointer with emptyValue: content wins over emptyValue
+    val v1 = StringJoiner(",").setEmptyValue("EMPTY")
+    val v2 = StringJoiner("+", "<", ">").add("i").add("j")
+    println(v1.merge(v2).toString())
+
+    // other remains usable and its toString is unchanged after merge
+    println(sj2.toString())
+    sj2.add("z")
+    println(sj2.toString())
+
+    // length() reflects merged content
+    val l1 = StringJoiner(", ")
+    l1.merge(StringJoiner(",", "[", "]").add("x").add("y"))
+    println(l1.length())
+
+    // three-way merge chains
+    val c1 = StringJoiner(";").add("1")
+    c1.merge(StringJoiner(".").add("2").add("3"))
+    c1.merge(StringJoiner("/").add("4"))
+    println(c1.toString())
+}
+
+fun pick(p: Properties, key: String, fallback: String): String = p.getProperty(key) ?: fallback
+
+private fun caseKuu4451PropertiesGetProperty() {
+    val p = Properties()
+    p.setProperty("k", "v")
+    // Missing key with default: JVM returns the default, not NPE (KUU-4451).
+    println(p.getProperty("x", "d"))
+    println(p.getProperty("x"))
+    println(p.getProperty("k", "d"))
+    // Defaults chain: key absent from both maps still yields the default.
+    val p3 = Properties()
+    val p2 = Properties(p3)
+    println(p2.getProperty("x", "d"))
+    p3.setProperty("x", "inherited")
+    println(p2.getProperty("x", "d"))
+    println(p.getOrDefault("x", "d"))
+    // Same platform-typed elvis LHS shape on another java.util surface.
+    val q = java.util.ArrayDeque<String>()
+    val s: String = q.poll() ?: "empty"
+    println(s)
+    println(pick(p, "x", "fb"))
 }
 
 private fun case_kuu_2869_unsigned_small_ranges() {
@@ -3018,6 +3088,10 @@ fun main() {
     caseDataClassEqualsOverSuperclass()
     println("[kuu_2852_boxed_nan_equals]")
     case_kuu_2852_boxed_nan_equals()
+    println("[kuu4450_stringjoiner_merge]")
+    caseKuu4450StringJoinerMerge()
+    println("[kuu4451_properties_getproperty]")
+    caseKuu4451PropertiesGetProperty()
     println("[kuu_2869_unsigned_small_ranges]")
     case_kuu_2869_unsigned_small_ranges()
     caseImplicitAndNullableUnsignedNarrowing()
