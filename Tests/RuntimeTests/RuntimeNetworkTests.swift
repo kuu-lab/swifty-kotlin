@@ -563,6 +563,56 @@ with ThreadedTCPServer(("127.0.0.1", 0), Handler) as httpd:
         #expect(thrown != 0)
     }
 
+    @Test func httpRequestBuildRejectsInvalidHeaders() {
+        var thrown = 0
+        let uri = runtimeNetworkURI(from: runtimeString("http://127.0.0.1:1/"), &thrown)
+        #expect(thrown == 0)
+
+        let invalid: [(String, String)] = [
+            ("", "value"), ("Bad Name", "value"), ("Bad:Name", "value"),
+            ("Bad\rName", "value"), ("Bad\nName", "value"), ("Bad\0Name", "value"),
+            ("Bad\tName", "value"), ("名前", "value"),
+            ("X-Test", "bad\rvalue"), ("X-Test", "bad\nvalue"), ("X-Test", "bad\0value"),
+            ("X-Test", "bad\u{01}value"), ("X-Test", "bad\u{7F}value"),
+        ]
+        for (name, value) in invalid {
+            let builder = kk_http_request_newBuilder_uri(uri)
+            #expect(kk_http_request_builder_header(builder, runtimeString(name), runtimeString(value)) == builder)
+            #expect(kk_http_request_builder_build(builder, &thrown) == 0)
+            #expect(runtimeThrowableBox(from: thrown)?.exceptionFQName == "kotlin.IllegalArgumentException")
+        }
+
+        let builder = kk_http_request_newBuilder_uri(uri)
+        for (name, value) in [("X-Test", ""), ("!#$%&'*+-.^_`|~", "a\tb"), ("X-Text", "日本語")] {
+            _ = kk_http_request_builder_header(builder, runtimeString(name), runtimeString(value))
+        }
+        #expect(kk_http_request_builder_build(builder, &thrown) != 0)
+        #expect(thrown == 0)
+    }
+
+    @Test func httpClientRejectsInvalidBearerAndAcceptsReplacement() throws {
+        let server = try HTTPTestServer()
+        defer { server.stop() }
+        var thrown = 0
+        let uri = runtimeNetworkURI(from: runtimeString("http://127.0.0.1:\(server.port)/headers"), &thrown)
+        #expect(thrown == 0)
+        let request = kk_http_request_builder_build(kk_http_request_newBuilder_uri(uri), &thrown)
+        #expect(thrown == 0)
+        let client = kk_http_client_newHttpClient()
+        let handler = kk_http_body_handlers_ofString(0)
+
+        for token in ["bad\rvalue", "bad\nvalue", "bad\0value", "bad\u{7F}value"] {
+            #expect(kk_http_client_setBearerToken(client, runtimeString(token)) == 0)
+            #expect(kk_http_client_send(client, request, handler, &thrown) == 0)
+            #expect(runtimeThrowableBox(from: thrown)?.exceptionFQName == "kotlin.IllegalArgumentException")
+        }
+        _ = kk_http_client_setBearerToken(client, runtimeString("replacement-token"))
+        let response = kk_http_client_send(client, request, handler, &thrown)
+        #expect(thrown == 0)
+        try #require(response != 0)
+        #expect(echoedHeader(stringValue(kk_http_response_body(response)), name: "authorization") == "Bearer replacement-token")
+    }
+
     @Test func httpClientAcceptsExactLimitResponse() throws {
         let server = try HTTPTestServer()
         defer { server.stop() }

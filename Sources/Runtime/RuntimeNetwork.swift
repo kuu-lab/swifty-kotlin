@@ -581,6 +581,11 @@ public func kk_http_request_builder_build(_ builderRaw: Int, _ outThrown: Unsafe
             outThrown?.pointee = runtimeAllocateIllegalStateException(message: "HTTP request URI is not set")
             return 0
         }
+        // The header setter has a nonthrowing ABI; reject at the throwing build boundary.
+        guard builder.headers.allSatisfy({ runtimeHTTPHeaderIsValid(name: $0.0, value: $0.1) }) else {
+            outThrown?.pointee = runtimeAllocateIllegalArgumentException(message: "Invalid HTTP request header")
+            return 0
+        }
         return registerRuntimeObject(RuntimeHttpRequestBox(url: url, method: builder.method, headers: builder.headers, body: builder.body))
     }
 }
@@ -609,6 +614,15 @@ public func kk_http_client_send(_ clientRaw: Int, _ requestRaw: Int, _ bodyHandl
         }
 
         let config = client.snapshot()
+        // The bearer setter is also nonthrowing. Validate the snapshot before
+        // constructing a Foundation request, including headers not set by the builder.
+        guard request.headers.allSatisfy({ runtimeHTTPHeaderIsValid(name: $0.0, value: $0.1) }),
+              config.defaultHeaders.allSatisfy({ runtimeHTTPHeaderIsValid(name: $0.key, value: $0.value) }),
+              config.authHeader.map({ runtimeHTTPHeaderIsValid(name: "Authorization", value: $0) }) ?? true
+        else {
+            outThrown?.pointee = runtimeAllocateIllegalArgumentException(message: "Invalid HTTP request header")
+            return 0
+        }
         let readTimeout = config.readTimeoutMillis > 0 ? Double(config.readTimeoutMillis) / 1000 : Double.infinity
 
         var urlRequest = URLRequest(url: request.url)

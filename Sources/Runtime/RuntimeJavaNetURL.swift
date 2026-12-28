@@ -221,18 +221,24 @@ private func javaNetSocketTimeout() -> Int {
     )
 }
 
+// Shared byte-level HTTP field validation for URLConnection and HTTP client requests.
+func runtimeHTTPHeaderIsValid(name: String, value: String) -> Bool {
+    let namePunctuation = Set("!#$%&'*+-.^_`|~".utf8)
+    return !name.isEmpty
+        && name.utf8.allSatisfy({
+            (48...57).contains($0) || (65...90).contains($0) || (97...122).contains($0)
+                || namePunctuation.contains($0)
+        })
+        && value.utf8.allSatisfy({ $0 == 9 || ($0 >= 32 && $0 != 127) })
+}
+
 func javaNetRequestHeaders(_ elements: [Int]) -> [(String, String)]? {
     guard elements.count.isMultiple(of: 2) else { return nil }
-    let namePunctuation = Set("!#$%&'*+-.^_`|~".utf8)
     var headers: [(String, String)] = []
     for index in stride(from: 0, to: elements.count, by: 2) {
-        guard let name = javaNetString(elements[index]), !name.isEmpty,
-              name.utf8.allSatisfy({
-                  (48...57).contains($0) || (65...90).contains($0) || (97...122).contains($0)
-                      || namePunctuation.contains($0)
-              }),
+        guard let name = javaNetString(elements[index]),
               let value = javaNetString(elements[index + 1]),
-              value.utf8.allSatisfy({ $0 == 9 || ($0 >= 32 && $0 != 127) })
+              runtimeHTTPHeaderIsValid(name: name, value: value)
         else { return nil }
         headers.append((name, value))
     }
