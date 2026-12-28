@@ -60,7 +60,7 @@ extension WasmRuntimeHelpers {
         code.localGet(scratchLocal)
     }
 
-    private static func emitCharToUtf8(_ code: inout WasmCode, charLocal: Int, bufLocal: Int, lenLocal: Int) {
+    static func emitCharToUtf8(_ code: inout WasmCode, charLocal: Int, bufLocal: Int, lenLocal: Int) {
         code.localGet(charLocal)
         code.i64Const(0x80)
         code.op(WasmOpcode.i64LtU)
