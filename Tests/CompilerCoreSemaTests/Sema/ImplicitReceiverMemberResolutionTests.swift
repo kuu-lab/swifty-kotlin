@@ -130,6 +130,16 @@ import Testing
         fun pick(value: String): String = value
         fun S.read(): Int = pick("ok")
         fun S.readName(value: String): Int = pick(value)
+
+        class Inner
+        class Outer {
+            fun regular(n: Int): Int = n
+            fun Inner.extensionMember(n: Int): Int = n
+        }
+        fun <R> withOuter(block: Outer.() -> R): R = Outer().block()
+        fun <R> withInner(block: Inner.() -> R): R = Inner().block()
+        fun outerRegular(): Int = withOuter { withInner { regular(1) } }
+        fun outerExtension(): Int = withOuter { withInner { extensionMember(2) } }
         """)
         try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
@@ -145,6 +155,13 @@ import Testing
             let chosen = try #require(sema.bindings.callBinding(for: call)?.chosenCallee)
             #expect(sema.symbols.symbol(chosen)?.fqName.map { ctx.interner.resolve($0) } == ["S", "pick"])
             #expect(sema.bindings.implicitReceiverMemberNames[call] != nil)
+        }
+        for name in ["regular", "extensionMember"] {
+            let ref = try #require(nameRefCallExprID(named: name, in: ast, interner: ctx.interner))
+            let callee = try #require(sema.bindings.callBinding(for: ref)?.chosenCallee)
+            #expect(sema.symbols.symbol(callee)?.fqName.map { ctx.interner.resolve($0) } == ["Outer", name])
+            #expect(sema.bindings.implicitReceiverMemberNames[ref] == ctx.interner.intern(name))
+            #expect(sema.bindings.exprType(for: ref) == sema.types.intType)
         }
     }
 
