@@ -118,7 +118,7 @@ extension DataFlowSemaPhase {
             let parsed = names.map { name in
                 name.split(separator: ".").map { interner.intern(String($0)) }
             }
-            return parsed.isEmpty || parsed.contains(where: { $0.isEmpty }) ? nil : parsed
+            return parsed.contains(where: { $0.isEmpty }) ? nil : parsed
         }
         let companionObjectFQName: [InternedString]? = metadataRecord.companionObjectFQName.flatMap { value in
             let parsed = value.split(separator: ".").map { interner.intern(String($0)) }
@@ -305,7 +305,7 @@ extension DataFlowSemaPhase {
         }
         let platformAny = types.withNullability(.platformType, for: types.anyType)
         let fallback = FunctionSignature(
-            parameterTypes: Array(repeating: platformAny, count: max(0, record.arity)),
+            parameterTypes: Array(repeating: platformAny, count: record.arity),
             returnType: platformAny,
             isSuspend: record.isSuspend,
             hasExplicitInlineParameterMetadata: false
@@ -824,7 +824,6 @@ extension DataFlowSemaPhase {
                 "Inconsistent typealias metadata at \(metadataPath): underlying type for '\(renderFQName(record.fqName, interner: interner))' resolved to error type.",
                 range: nil
             )
-            return decoded
         }
         return decoded
     }
@@ -1348,14 +1347,10 @@ extension DataFlowSemaPhase {
         }
 
         private mutating func consume(prefix: String) -> Bool {
-            let chars = Array(prefix)
-            guard index + chars.count <= source.count else {
+            guard source[index ..< source.count].starts(with: prefix) else {
                 return false
             }
-            for (offset, ch) in chars.enumerated() where source[index + offset] != ch {
-                return false
-            }
-            index += chars.count
+            index += prefix.count
             return true
         }
 

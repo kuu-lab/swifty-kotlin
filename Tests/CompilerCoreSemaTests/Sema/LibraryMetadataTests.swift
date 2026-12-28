@@ -370,6 +370,64 @@ struct LibraryMetadataSignatureParsingTests {
         }
     }
 
+    @Test func testMetadataPrefixProbesPreservePartialAndCompleteTokens() throws {
+        let phase = DataFlowSemaPhase()
+        let symbols = SymbolTable()
+        let types = TypeSystem()
+        let interner = StringInterner()
+        let owner = ["prefix", "Owner"].map(interner.intern)
+
+        let primitives: [(String, TypeID)] = [
+            ("F", types.floatType), ("S", types.shortType), ("U", types.unitType),
+            ("UB", types.ubyteType), ("US", types.ushortType),
+            ("UI", types.uintType), ("UJ", types.ulongType),
+            ("Q<UI>", types.makeNullable(types.uintType)),
+            ("P<S>", types.withNullability(.platformType, for: types.shortType)),
+        ]
+        for (token, expected) in primitives {
+            let diagnostics = DiagnosticEngine()
+            let parsed = phase.decodeImportedTypeSignature(
+                token: token, symbols: symbols, types: types, interner: interner,
+                diagnostics: diagnostics, metadataPath: "prefix.meta", ownerFQName: owner
+            )
+            #expect(parsed == expected)
+            #expect(diagnostics.diagnostics.isEmpty)
+        }
+
+        for (prefix, suspend, reference) in [
+            ("F", false, false), ("SF", true, false),
+            ("KF", false, true), ("KSF", true, true),
+        ] {
+            let diagnostics = DiagnosticEngine()
+            let parsed = try #require(phase.decodeImportedTypeSignature(
+                token: "\(prefix)0<UI>", symbols: symbols, types: types, interner: interner,
+                diagnostics: diagnostics, metadataPath: "prefix.meta", ownerFQName: owner
+            ))
+            if case let .functionType(function) = types.kind(of: parsed) {
+                #expect(function.isSuspend == suspend)
+                #expect(function.isCallableReference == reference)
+                #expect(function.params.isEmpty)
+                #expect(function.returnType == types.uintType)
+            } else {
+                Issue.record("Expected function type for \(prefix)")
+            }
+            #expect(diagnostics.diagnostics.isEmpty)
+        }
+
+        for token in [
+            "Q", "Q<", "P", "P<", "K", "KS", "KSF", "KF", "SF", "KC", "KC<",
+            "X", "X<", "UX", "KSF0<UI", "U\u{301}B",
+        ] {
+            let diagnostics = DiagnosticEngine()
+            let parsed = phase.decodeImportedTypeSignature(
+                token: token, symbols: symbols, types: types, interner: interner,
+                diagnostics: diagnostics, metadataPath: "prefix.meta", ownerFQName: owner
+            )
+            #expect(parsed == nil)
+            #expect(diagnostics.diagnostics.map(\.code) == ["KSWIFTK-LIB-0003"])
+        }
+    }
+
     @Test func testByteAndShortSignaturesParseWithoutWarning() throws {
         let fm = FileManager.default
         let baseDir = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
