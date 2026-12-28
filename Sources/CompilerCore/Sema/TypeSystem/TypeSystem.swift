@@ -103,12 +103,7 @@ public final class TypeSystem {
             return nullableAnyType
         }
 
-        let upperBound: TypeID
-        if upperBounds.count == 1 {
-            upperBound = upperBounds[0]
-        } else {
-            upperBound = make(.intersection(upperBounds))
-        }
+        let upperBound = effectiveUpperBound(of: upperBounds)
         return makeCapturedType(parameter: parameter, lower: nothingType, upper: upperBound, origin: origin)
     }
     private var kindToID: [TypeKind: TypeID] = [:]

@@ -73,6 +73,71 @@ struct VarianceCheckTests {
     }
 
     @Test
+    func projectionSubstitutionsAndStarCapturesPreserveEffectiveUpperBounds() throws {
+        let types = TypeSystem()
+        let symbols = SymbolTable()
+        let interner = StringInterner()
+        types.symbolTable = symbols
+        let ownerName = interner.intern("Owner")
+        let owner = symbols.define(kind: .class, name: ownerName, fqName: [ownerName], declSite: nil, visibility: .public)
+        let parameters = ["A", "B", "C", "D"].map { name in
+            let id = interner.intern(name)
+            return symbols.define(
+                kind: .typeParameter, name: id, fqName: [ownerName, id], declSite: nil, visibility: .public
+            )
+        }
+        types.setNominalTypeParameterSymbols(parameters, for: owner)
+        let multipleBounds = [types.stringType, types.intType]
+        symbols.setTypeParameterUpperBounds([types.stringType], for: parameters[2])
+        symbols.setTypeParameterUpperBounds(multipleBounds, for: parameters[3])
+        let signature = FunctionSignature(
+            parameterTypes: [], returnType: types.unitType, typeParameterSymbols: parameters
+        )
+        let variables = types.makeTypeVarBySymbol(parameters)
+        let first = try #require(variables[parameters[0]])
+        let second = try #require(variables[parameters[1]])
+        let third = try #require(variables[parameters[2]])
+        let fourth = try #require(variables[parameters[3]])
+        func receiver(_ arguments: [TypeArg]) -> TypeID {
+            types.make(.classType(ClassType(classSymbol: owner, args: arguments)))
+        }
+        let intersection = types.make(.intersection(multipleBounds))
+        let fullArguments: [TypeArg] = [.invariant(types.booleanType), .out(types.intType), .in(types.longType), .star]
+        let full = try #require(types.buildVarianceProjectionSubstitutions(
+            receiverType: receiver(fullArguments), signature: signature, symbols: symbols
+        ))
+        #expect(full.covariantSubstitution == [
+            first: types.booleanType, second: types.intType, third: types.stringType, fourth: intersection,
+        ])
+        #expect(full.writeForbiddenSymbols == Set([parameters[1], parameters[3]]))
+        let short = try #require(types.buildVarianceProjectionSubstitutions(
+            receiverType: receiver([.star]), signature: signature, symbols: symbols
+        ))
+        #expect(short.covariantSubstitution == [first: types.nullableAnyType])
+        #expect(short.writeForbiddenSymbols == Set([parameters[0]]))
+        let extra = try #require(types.buildVarianceProjectionSubstitutions(
+            receiverType: receiver(fullArguments + [.out(types.longType)]), signature: signature, symbols: symbols
+        ))
+        #expect(extra.covariantSubstitution == full.covariantSubstitution)
+        #expect(extra.writeForbiddenSymbols == full.writeForbiddenSymbols)
+
+        let before = types.captureAllocationCount
+        #expect(types.capturedTypeForStarProjection(parameter: parameters[0], ownerTypeParameters: parameters) == types.nullableAnyType)
+        #expect(types.captureAllocationCount == before)
+        let single = types.capturedTypeForStarProjection(parameter: parameters[2], ownerTypeParameters: parameters)
+        let multiple = types.capturedTypeForStarProjection(parameter: parameters[3], ownerTypeParameters: parameters)
+        guard case let .typeParam(singleParameter) = types.kind(of: single),
+              case let .typeParam(multipleParameter) = types.kind(of: multiple)
+        else {
+            Issue.record("Expected concrete upper bounds to produce captures")
+            return
+        }
+        #expect(singleParameter.capture?.upper == types.stringType)
+        #expect(multipleParameter.capture?.upper == intersection)
+        #expect(types.captureAllocationCount == before + 2)
+    }
+
+    @Test
     func resultCovarianceComposesInCoroutineMemberSignatures() throws {
         let source = """
         interface Producer<out T> {
