@@ -1890,14 +1890,14 @@ public final class SymbolTable {
     }
 
     public func setDirectSupertypes(_ supertypes: [SymbolID], for symbol: SymbolID) {
+        var unseen = Set(supertypes)
         if let previous = directSupertypes[symbol] {
-            for removedSupertype in previous where !supertypes.contains(removedSupertype) {
+            for removedSupertype in previous where !unseen.contains(removedSupertype) {
                 directSubtypesIndex[removedSupertype]?.removeAll { $0 == symbol }
             }
         }
         directSupertypes[symbol] = supertypes
-        var seen: Set<SymbolID> = []
-        for supertype in supertypes where seen.insert(supertype).inserted {
+        for supertype in supertypes where unseen.remove(supertype) != nil {
             if directSubtypesIndex[supertype]?.contains(symbol) != true {
                 directSubtypesIndex[supertype, default: []].append(symbol)
             }
@@ -2380,7 +2380,8 @@ public final class SymbolTable {
     public func setTypeParameterUpperBounds(_ bounds: [TypeID], for symbol: SymbolID) {
         var uniqueBounds: [TypeID] = []
         uniqueBounds.reserveCapacity(bounds.count)
-        for bound in bounds where !uniqueBounds.contains(bound) {
+        var seen: Set<TypeID> = []
+        for bound in bounds where seen.insert(bound).inserted {
             uniqueBounds.append(bound)
         }
         lock.lock()
