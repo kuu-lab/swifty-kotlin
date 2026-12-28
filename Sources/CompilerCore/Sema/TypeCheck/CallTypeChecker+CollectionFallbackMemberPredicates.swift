@@ -19,7 +19,7 @@ extension CallTypeChecker {
         let isNominalSet = hasSingleElement && nominalReceiver?.symbol.fqName == names.kotlinCollectionsSetFQName
         let isNominalSequenceForEach = name == names.forEach && hasSingleElement
             && nominalReceiver?.symbol.fqName == names.kotlinSequenceFQName
-        let isNominalCollectionUnusualArity = hasSingleElement
+        let isNominalCollectionUnusualArity = name == names.forEach && hasSingleElement
             && nominalReceiver?.symbol.fqName == names.kotlinCollectionsCollectionFQName
             && args.count != 1
         guard ReceiverClassifier(sema: sema, interner: interner).isConcreteListLikeType(receiverType)
@@ -31,8 +31,8 @@ extension CallTypeChecker {
         {
             return false
         }
-        // Collection<T> inherits the Iterable callback declarations. Let them
-        // decide unusual arities, including lexical overloads.
+        // Collection<T> inherits Iterable.forEach. Let its declaration decide
+        // unusual arities, including lexical overloads.
         if isNominalSequenceForEach || isNominalCollectionUnusualArity {
             let declaredOwner = isNominalSequenceForEach ? names.kotlinSequenceFQName : names.kotlinCollectionsIterableFQName
             return sema.symbols.lookupAll(fqName: Array(declaredOwner.dropLast()) + [name]).contains { candidate in
