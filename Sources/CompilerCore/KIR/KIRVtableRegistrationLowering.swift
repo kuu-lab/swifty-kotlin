@@ -1795,21 +1795,15 @@ func kirItableMethodEntries(
         sema.symbols.symbol($0.key)?.kind == .function
     }
     let mutableIterableFQName = ["kotlin", "collections", "MutableIterable"].map(interner.intern)
-    guard let symbol = sema.symbols.symbol(interfaceSymbol),
-          symbol.fqName == mutableIterableFQName
-    else {
-        return methods
-            .sorted { lhs, rhs in
-                lhs.value == rhs.value ? lhs.key.rawValue < rhs.key.rawValue : lhs.value < rhs.value
-            }
-            .map { (methodSymbol: $0.key, methodSlot: $0.value) }
-    }
-
-    let iteratorFQName = mutableIterableFQName + [interner.intern("iterator")]
-    if let iteratorSymbol = sema.symbols.lookup(fqName: iteratorFQName),
-       methods[iteratorSymbol] == nil
+    if let symbol = sema.symbols.symbol(interfaceSymbol),
+       symbol.fqName == mutableIterableFQName
     {
-        methods[iteratorSymbol] = 0
+        let iteratorFQName = mutableIterableFQName + [interner.intern("iterator")]
+        if let iteratorSymbol = sema.symbols.lookup(fqName: iteratorFQName),
+           methods[iteratorSymbol] == nil
+        {
+            methods[iteratorSymbol] = 0
+        }
     }
     return methods
         .sorted { lhs, rhs in
@@ -1917,11 +1911,8 @@ private func kirFindMatchingMethod(
     }
 
     let interfaceSignature = sema.symbols.functionSignature(for: interfaceMethod)
-    let interfaceParameterTypes = interfaceSignature?.parameterTypes
-    let interfaceParamCount = interfaceParameterTypes?.count
     let children = sema.symbols.children(ofFQName: ownerSym.fqName)
     var firstCandidate: SymbolID?
-    var arityMatch: SymbolID?
     for candidate in children {
         guard let candidateSym = sema.symbols.symbol(candidate),
               candidateSym.kind == .function,
@@ -1950,7 +1941,6 @@ private func kirFindMatchingMethod(
         {
             continue
         }
-        let candidateParameterTypes = candidateSignature?.parameterTypes
         if let interfaceSignature, let candidateSignature,
            kirMethodSignatureMatches(source: interfaceSignature, target: candidateSignature,
                                      sourceOwner: sema.symbols.parentSymbol(for: interfaceMethod),
@@ -1961,20 +1951,14 @@ private func kirFindMatchingMethod(
         {
             return candidate
         }
-        if interfaceParameterTypes != nil, candidateParameterTypes != nil {
+        if interfaceSignature != nil, candidateSignature != nil {
             continue
         }
         if firstCandidate == nil {
             firstCandidate = candidate
         }
-        if arityMatch == nil,
-           let interfaceParamCount,
-           candidateParameterTypes?.count == interfaceParamCount
-        {
-            arityMatch = candidate
-        }
     }
-    return arityMatch ?? firstCandidate
+    return firstCandidate
 }
 
 func kirMethodSignatureMatches(

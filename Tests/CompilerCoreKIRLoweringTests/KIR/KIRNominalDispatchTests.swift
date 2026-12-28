@@ -5,6 +5,83 @@ import Testing
 @Suite
 struct KIRInterfacePropertyDispatchTests {
     @Test
+    func matchingMethodUsesFallbackOnlyWhenSignatureInformationIsMissing() {
+        let fixture = makeKIRDirectLoweringFixture()
+        fixture.types.symbolTable = fixture.symbols
+        let iface = defineSemanticSymbol(in: fixture, kind: .interface, fqName: ["Contract"])
+        let owner = defineSemanticSymbol(in: fixture, kind: .class, fqName: ["Owner"])
+        fixture.symbols.setDirectSupertypes([iface], for: owner)
+
+        func method(_ parent: SymbolID, _ path: [String], parameters: [TypeID]?) -> SymbolID {
+            let symbol = defineSemanticSymbol(in: fixture, kind: .function, fqName: path)
+            fixture.symbols.setParentSymbol(parent, for: symbol)
+            if let parameters {
+                fixture.symbols.setFunctionSignature(
+                    FunctionSignature(parameterTypes: parameters, returnType: fixture.types.unitType),
+                    for: symbol
+                )
+            }
+            return symbol
+        }
+
+        let requirement = method(iface, ["Contract", "run"], parameters: [fixture.types.intType])
+        _ = method(owner, ["Owner", "run"], parameters: [fixture.types.stringType])
+        func match(_ requirement: SymbolID) -> SymbolID? {
+            // Exercise just the class search through the module-visible
+            // entry: the owner has no superclass and default-interface
+            // candidates are explicitly disabled in this fixture.
+            kirFindOverrideMethod(
+                for: requirement, in: owner, sema: fixture.sema,
+                interner: fixture.interner, transitiveInterfaces: []
+            )
+        }
+        // Equal arity must not make two incompatible complete signatures a fallback.
+        #expect(match(requirement) == nil)
+        let missing = method(owner, ["Owner", "run"], parameters: nil)
+        #expect(match(requirement) == missing)
+        let exact = method(owner, ["Owner", "run"], parameters: [fixture.types.intType])
+        #expect(match(requirement) == exact)
+
+        let incompleteRequirement = method(iface, ["Contract", "other"], parameters: nil)
+        let completeCandidate = method(owner, ["Owner", "other"], parameters: [])
+        #expect(match(incompleteRequirement) == completeCandidate)
+    }
+
+    @Test
+    func itableMethodEntriesKeepSortedSlotsAndMutableIterableIteratorFallback() {
+        let fixture = makeKIRDirectLoweringFixture()
+        let iterablePath = ["kotlin", "collections", "MutableIterable"]
+        let mutable = defineSemanticSymbol(in: fixture, kind: .interface, fqName: iterablePath)
+        let ordinary = defineSemanticSymbol(in: fixture, kind: .interface, fqName: ["Ordinary"])
+        let iterator = defineSemanticSymbol(in: fixture, kind: .function, fqName: iterablePath + ["iterator"])
+        let first = defineSemanticSymbol(in: fixture, kind: .function, fqName: iterablePath + ["first"])
+        let second = defineSemanticSymbol(in: fixture, kind: .function, fqName: iterablePath + ["second"])
+        let property = defineSemanticSymbol(in: fixture, kind: .property, fqName: iterablePath + ["value"])
+
+        func entries(_ owner: SymbolID, _ slots: [SymbolID: Int]) -> [(methodSymbol: SymbolID, methodSlot: Int)] {
+            let layout = NominalLayout(
+                objectHeaderWords: 1, instanceFieldCount: 0, instanceSizeWords: 1,
+                vtableSlots: slots, itableSlots: [:], superClass: nil
+            )
+            return kirItableMethodEntries(
+                for: owner, interfaceLayout: layout, sema: fixture.sema, interner: fixture.interner
+            )
+        }
+        let slots = [second: 3, first: 3, property: 1]
+        let plain = entries(ordinary, slots)
+        #expect(plain.map(\.methodSymbol) == [first, second])
+        #expect(plain.map(\.methodSlot) == [3, 3])
+        let synthesized = entries(mutable, slots)
+        #expect(synthesized.map(\.methodSymbol) == [iterator, first, second])
+        #expect(synthesized.map(\.methodSlot) == [0, 3, 3])
+        var existing = slots
+        existing[iterator] = 7
+        let preserved = entries(mutable, existing)
+        #expect(preserved.map(\.methodSymbol) == [first, second, iterator])
+        #expect(preserved.map(\.methodSlot) == [3, 3, 7])
+    }
+
+    @Test
     func bothAccessorsSkipPrivateAndStaticDirectProperties() throws {
         let fixture = makeKIRDirectLoweringFixture()
         let symbols = fixture.symbols
