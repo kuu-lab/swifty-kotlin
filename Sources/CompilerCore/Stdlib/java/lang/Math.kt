@@ -378,8 +378,8 @@ public object Math {
     public fun ceil(value: kotlin.Double): kotlin.Double = kotlinCeil(value)
     public fun floor(value: kotlin.Double): kotlin.Double = kotlinFloor(value)
     public fun rint(value: kotlin.Double): kotlin.Double = kotlinRound(value)
-    public fun round(value: kotlin.Double): kotlin.Long = value.roundToLong()
-    public fun round(value: kotlin.Float): kotlin.Int = value.roundToInt()
+    public fun round(value: kotlin.Double): kotlin.Long = if (value.isNaN()) 0L else value.roundToLong()
+    public fun round(value: kotlin.Float): kotlin.Int = if (value.isNaN()) 0 else value.roundToInt()
 
     public fun sqrt(value: kotlin.Double): kotlin.Double = kotlinSqrt(value)
     public fun cbrt(value: kotlin.Double): kotlin.Double = kotlinCbrt(value)
