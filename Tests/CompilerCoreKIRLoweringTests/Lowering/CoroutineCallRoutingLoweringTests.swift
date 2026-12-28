@@ -543,5 +543,28 @@ struct CoroutineSymbolPropagationOrderTests {
             callableRefTagFunctionCallee: marker
         )
         #expect(seedless.isEmpty)
+
+        // Force the deeper fallback with reverse edges, a late conflict,
+        // and a cycle. Both copy-only Flow and callable-wrapper modes agree
+        // on these copy edges; wrapper eligibility above stays covered.
+        let chain = (Int32(20)..<Int32(52)).reversed().map {
+            KIRInstruction.copy(from: expr($0), to: expr($0 + 1))
+        }
+        let deep = chain + [
+            .copy(from: expr(52), to: expr(30)),
+            .copy(from: expr(52), to: expr(54)),
+            .copy(from: expr(53), to: expr(48)),
+            .constValue(result: expr(20), value: .symbolRef(first)),
+            .constValue(result: expr(53), value: .symbolRef(second)),
+            .constValue(result: expr(54), value: .symbolRef(first)),
+        ]
+        let expected = Dictionary(uniqueKeysWithValues:
+            (Int32(20)..<Int32(30)).map { ($0, first) } + [(Int32(53), second)]
+        )
+        for wrapper in [Optional(marker), nil] {
+            #expect(pass.propagatedSymbolReferences(
+                for: function(deep), interner: interner, callableRefTagFunctionCallee: wrapper
+            ) == expected)
+        }
     }
 }
