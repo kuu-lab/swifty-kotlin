@@ -1163,7 +1163,7 @@ enum WasmRuntimeHelpers {
         case "kk_array_get":
             extraLocals = 0
             emitArrayGetBody(&code, ctx: ctx)
-        case "kk_array_set":
+        case "kk_array_set", "kk_array_set_typed":
             extraLocals = 0
             emitArraySetBody(&code, ctx: ctx)
         case "kk_array_length", "kk_array_size",
@@ -1506,7 +1506,7 @@ enum WasmRuntimeHelpers {
         case "__kk_builder_list_freeze", "__kk_array_list_is_read_only":
             extraLocals = 0
             emitListFreezeOrReadOnlyBody(&code, ctx: ctx, freeze: name == "__kk_builder_list_freeze")
-        case "__kk_list_size":
+        case "__kk_list_size", "__kk_set_size":
             extraLocals = 0
             emitViewStaleCheck(&code, ctx: ctx, thrownReturn: 0)
             emitLoadAt(&code, baseLocal: 0, byteOffset: L.listCountOffset)
@@ -1661,7 +1661,7 @@ enum WasmRuntimeHelpers {
         case "__kk_wasm_elem_eq":
             extraLocals = 12
             emitElemEqBody(&code, ctx: ctx)
-        case "kk_any_member_hashCode":
+        case "kk_any_member_hashCode", "kk_any_hashCode":
             extraLocals = 0
             code.localGet(0)
             emitHelperCall(&code, ctx: ctx, "__kk_wasm_elem_hash", 1)
@@ -1753,16 +1753,6 @@ enum WasmRuntimeHelpers {
             code.i64Const(0)
             code.i64Const(0)
             emitHelperCall(&code, ctx: ctx, "__kk_set_of", 2)
-        case "__kk_set_size":
-            extraLocals = 0
-            emitViewStaleCheck(&code, ctx: ctx, thrownReturn: 0)
-            emitLoadAt(&code, baseLocal: 0, byteOffset: L.listCountOffset)
-        case "__kk_set_is_empty":
-            extraLocals = 0
-            emitViewStaleCheck(&code, ctx: ctx, thrownReturn: 0)
-            emitLoadAt(&code, baseLocal: 0, byteOffset: L.listCountOffset)
-            code.op(WasmOpcode.i64Eqz)
-            code.i64ExtendFromComparison()
         case "__kk_set_contains":
             extraLocals = 3
             emitSetContainsBody(&code, ctx: ctx, argumentCount: argumentCount)
@@ -1791,10 +1781,7 @@ enum WasmRuntimeHelpers {
         case "__kk_map_set_access_order":
             extraLocals = 0
             code.i64Const(0)
-        case "__kk_set_freeze":
-            extraLocals = 0
-            code.localGet(0)
-        case "__kk_builder_set_freeze":
+        case "__kk_set_freeze", "__kk_builder_set_freeze":
             extraLocals = 0
             code.localGet(0)
         case "__kk_map_size":
@@ -2272,13 +2259,6 @@ enum WasmRuntimeHelpers {
             default: WasmOpcode.i64Xor
             }
             code.op(opcode)
-        case "kk_any_hashCode":
-            extraLocals = 0
-            code.localGet(0)
-            emitHelperCall(&code, ctx: ctx, "__kk_wasm_elem_hash", 1)
-        case "kk_array_set_typed":
-            extraLocals = 0
-            emitArraySetBody(&code, ctx: ctx)
         case "__kk_string_builder_new_from_string_flat":
             extraLocals = 1
             emitStringBuilderNewBody(&code, ctx: ctx, withInitial: true)
@@ -2767,7 +2747,7 @@ enum WasmRuntimeHelpers {
             code.i64Const(1)
             code.op(WasmOpcode.i64Sub)
             emitHelperCall(&code, ctx: ctx, "__kk_list_get", 2)
-        case "kk_list_is_empty", "__kk_list_is_empty":
+        case "kk_list_is_empty", "__kk_list_is_empty", "__kk_set_is_empty":
             extraLocals = 0
             emitViewStaleCheck(&code, ctx: ctx, thrownReturn: 0)
             emitLoadAt(&code, baseLocal: 0, byteOffset: L.listCountOffset)
@@ -2962,14 +2942,9 @@ enum WasmRuntimeHelpers {
             // for callable-reference adapters that still use this bridge.
             extraLocals = 0
             code.localGet(0)
-        case "kk_char_toDouble":
+        case "kk_char_toDouble", "kk_long_to_double":
             // Native bridge converts the raw UTF-16 code unit to Double.
             // Keep the i64 bit-pattern ABI rather than returning an integer.
-            extraLocals = 0
-            code.localGet(0)
-            code.op(WasmOpcode.f64ConvertI64S)
-            code.op(WasmOpcode.i64ReinterpretF64)
-        case "kk_long_to_double":
             extraLocals = 0
             code.localGet(0)
             code.op(WasmOpcode.f64ConvertI64S)
