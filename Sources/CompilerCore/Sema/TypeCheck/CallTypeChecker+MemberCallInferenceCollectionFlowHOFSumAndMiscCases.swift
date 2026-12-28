@@ -84,7 +84,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                     // The declared transform overload has both receiver and
                     // result type parameters. Ordinary applicability owns
                     // explicit type arguments, including invalid counts.
-                    if hasDeclaredZipTransformOverload() {
+                    if hasDeclaredZipTransformOverload(allowInheritedIterableReceiver: true) {
                         didReturnNil = true
                         return nil
                     }
@@ -338,7 +338,10 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
         return nil
     }
 
-    private func hasDeclaredZipTransformOverload(allowNominalSet: Bool = false) -> Bool {
+    private func hasDeclaredZipTransformOverload(
+        allowNominalSet: Bool = false,
+        allowInheritedIterableReceiver: Bool = false
+    ) -> Bool {
         guard let (receiverClass, receiverSymbol) = resolveClassTypeSymbol(receiverType, sema: sema),
               receiverClass.args.count == 1
         else { return false }
@@ -347,8 +350,11 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
         let sequenceFQName = [kotlin, sequencePackage, interner.intern("Sequence")]
         let isNominalSequence = receiverSymbol.fqName == sequenceFQName
         let isNominalList = receiverSymbol.fqName == knownNames.kotlinCollectionsListFQName
-        let isNominalSet = allowNominalSet && receiverSymbol.fqName == knownNames.kotlinCollectionsSetFQName
-        guard isNominalList || isNominalSequence || isNominalSet else { return false }
+        let isNominalSet = (allowNominalSet || allowInheritedIterableReceiver)
+            && receiverSymbol.fqName == knownNames.kotlinCollectionsSetFQName
+        let isNominalCollection = allowInheritedIterableReceiver
+            && receiverSymbol.fqName == knownNames.kotlinCollectionsCollectionFQName
+        guard isNominalList || isNominalSequence || isNominalSet || isNominalCollection else { return false }
         let package = isNominalSequence ? sequencePackage : interner.intern("collections")
         return sema.symbols.lookupAll(fqName: [kotlin, package, calleeName]).contains { candidate in
             guard sema.symbols.isSourceBackedSymbol(candidate),
@@ -358,7 +364,14 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                   signature.parameterTypes.count == 1,
                   case let .functionType(transform) = sema.types.kind(of: signature.parameterTypes[0])
             else { return false }
-            return transform.params.count == 2
+            guard transform.params.count == 2 else { return false }
+            if allowInheritedIterableReceiver && (isNominalSet || isNominalCollection) {
+                // The explicit transform is inherited from the declared Iterable.
+                guard let declaredReceiver = signature.receiverType,
+                      resolveClassTypeSymbol(declaredReceiver, sema: sema)?.symbol.fqName == knownNames.kotlinCollectionsIterableFQName
+                else { return false }
+            }
+            return true
         }
     }
 }

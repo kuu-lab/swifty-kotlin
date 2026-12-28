@@ -95,6 +95,22 @@ struct CollectionIndexedHOFResolutionTests {
                 xs.zipWithNext<Int,String>(::combine)
             fun lazyReference(xs: Sequence<Int>): Sequence<String> =
                 xs.zipWithNext<Int,String>(::combine)
+            fun collectionValue(xs: Collection<Int>, f: (Int,Int)->String): List<String> =
+                xs.zipWithNext<Int,String>(f)
+            fun setValue(xs: Set<Int>, f: (Int,Int)->String): List<String> =
+                xs.zipWithNext<Int,String>(f)
+            fun collectionLambda(xs: Collection<Int>): List<String> =
+                xs.zipWithNext<Int,String> { a, b -> combine(a, b) }
+            fun setLambda(xs: Set<Int>): List<String> =
+                xs.zipWithNext<Int,String> { a, b -> combine(a, b) }
+            fun collectionReference(xs: Collection<Int>): List<String> =
+                xs.zipWithNext<Int,String>(::combine)
+            fun setReference(xs: Set<Int>): List<String> =
+                xs.zipWithNext<Int,String>(::combine)
+            fun badCollection(badValues: Collection<Int>, f: (Int,Int)->String) =
+                badValues.zipWithNext<Int,String,Int>(f)
+            fun badSet(badValues: Set<Int>, f: (Int,Int)->String) =
+                badValues.zipWithNext<Int,String,Int>(f)
             fun badEager(badValues: List<Int>, f: (Int,Int)->String) =
                 badValues.zipWithNext<Int,String,Int>(f)
             fun badLazy(badValues: Sequence<Int>, f: (Int,Int)->String) =
@@ -122,16 +138,19 @@ struct CollectionIndexedHOFResolutionTests {
             let binding = try #require(sema.bindings.callBinding(for: call))
             let callee = try #require(sema.symbols.symbol(binding.chosenCallee))
             #expect(sema.symbols.isSourceBackedSymbol(binding.chosenCallee))
+            #expect(!sema.symbols.isSyntheticStubSymbol(binding.chosenCallee))
             #expect(binding.substitutedTypeArguments == [sema.types.intType, sema.types.stringType])
             #expect(binding.parameterMapping == [0: 0])
             names.append(callee.fqName.map(ctx.interner.resolve).joined(separator: "."))
         }
-        #expect(invalidRanges.count == 2)
+        #expect(invalidRanges.count == 4)
         #expect(ctx.errorDiagnostics.allSatisfy { error in
             guard let range = error.primaryRange else { return false }
             return invalidRanges.contains { $0.contains(range.start.offset) }
         })
         #expect(names.sorted() == [
+            "kotlin.collections.zipWithNext", "kotlin.collections.zipWithNext", "kotlin.collections.zipWithNext",
+            "kotlin.collections.zipWithNext", "kotlin.collections.zipWithNext", "kotlin.collections.zipWithNext",
             "kotlin.collections.zipWithNext", "kotlin.collections.zipWithNext", "kotlin.collections.zipWithNext",
             "kotlin.sequences.zipWithNext", "kotlin.sequences.zipWithNext", "kotlin.sequences.zipWithNext",
         ])
