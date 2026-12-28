@@ -272,8 +272,46 @@ private def cyclicFiles : Array DGFile :=
 
 #guard dgAffectedPositions cyclicFiles 2 1 [0] #[0, 1] == [0, 1]
 
+private def wire (words : Array UInt64) : UInt64 × Array UInt64 :=
+  let result := ParserProofs.Runtime.DependencyRecompilation.run ⟨words⟩
+  (result.valid, result.positions)
+
+private def chainWire : Array UInt64 := #[4, 2, 1, 1, 4, 0, 0, 1, 2, 3,
+  1, 0, 0, 0, 0, 1, 1, 1, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0]
+
+#guard wire chainWire == (1, #[0, 1, 2])
+#guard wire #[0, 0, 1, 0, 0] == (1, #[])
+#guard wire #[3, 0, 2, 1, 3, 0, 2, 1, 0, 0, 0, 1, 1, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0] == (1, #[1, 2])
+#guard
+  ([#[], #[0, 0, 0, 0, 0], chainWire.push 0, chainWire.extract 0 29,
+    chainWire.setIfInBounds 0 0xffffffffffffffff, chainWire.setIfInBounds 3 0xffffffffffffffff,
+    chainWire.setIfInBounds 4 0xffffffffffffffff, chainWire.setIfInBounds 5 4,
+    chainWire.setIfInBounds 6 4, chainWire.setIfInBounds 10 0xffffffffffffffff,
+    chainWire.setIfInBounds 11 2, chainWire.setIfInBounds 18 2, chainWire.setIfInBounds 13 2,
+    #[1, 0, 1, 0, 0, 0, 0, 1, 1, 0], #[1, 0, 1, 0, 0, 0, 0, 0, 1, 1]] : List (Array UInt64)).all
+    fun words => wire words == (0, #[])
+
 end ParserProofs.Tests.DependencyRecompilation
 
+end
+
+section
+namespace ParserProofs.Tests.DeclarationReferenceEdgesWire
+
+private def wire (words : Array UInt64) : UInt64 × Array UInt64 :=
+  let result := ParserProofs.Runtime.DeclarationReferenceEdges.run ⟨words⟩
+  (result.valid, result.output)
+
+#guard wire #[0, 0] == (1, #[])
+#guard wire #[3, 1, 10, 2, 20, 20, 2, 20, 0, 2, 20, 0, 1, 10] == (1, #[2, 2, 2, 1, 1, 1, 1])
+#guard wire #[2, 0, 0, 1, 0xffffffffffffffff, 0xffffffffffffffff, 0xffffffffffffffff, 0, 0] ==
+  (1, #[1, 0xffffffffffffffff, 0])
+#guard
+  ([#[], #[0], #[0, 1], #[0, 0, 0], #[1, 0, 0], #[0xffffffffffffffff],
+    #[1, 0, 0, 0xffffffffffffffff], #[1, 0, 0, 0, 0xffffffffffffffff]] : List (Array UInt64)).all
+    fun words => wire words == (0, #[])
+
+end ParserProofs.Tests.DeclarationReferenceEdgesWire
 end
 
 section
