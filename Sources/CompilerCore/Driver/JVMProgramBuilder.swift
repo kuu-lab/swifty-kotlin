@@ -700,9 +700,7 @@ final class JVMFunctionBuilder {
         if result == nil,
            program.sema.bindings.exprType(for: id) == program.sema.types.unitType || (try? program.expressionType(id)) == .unit {
             program.functionArities.insert(0)
-            let unit: JVMValueType = .reference("kotlin/Unit", nullable: false), result = try value(unit)
-            instructions.append(.getStatic(JVMField(owner: "kotlin/Unit", name: "INSTANCE", type: unit, access: 0x19), result))
-            return result
+            return try loadUnit()
         }
         guard let result else {
             throw fail("JVM value expression does not produce a supported value.", id)
@@ -954,15 +952,12 @@ final class JVMFunctionBuilder {
             if let symbol = program.sema.bindings.identifierSymbol(for: id),
                program.sema.symbols.symbol(symbol)?.fqName == KnownCompilerNames(interner: context.interner).kotlinUnitFQName {
                 program.functionArities.insert(0)
-                let type: JVMValueType = .reference("kotlin/Unit", nullable: false), result = try value(type)
-                instructions.append(.getStatic(JVMField(owner: "kotlin/Unit", name: "INSTANCE", type: type, access: 0x19), result))
-                return result
+                return try loadUnit()
             }
             if let symbol = program.sema.bindings.identifierSymbol(for: id),
                program.sema.symbols.symbol(symbol)?.fqName == KnownCompilerNames(interner: context.interner).kotlinCoroutinesEmptyCoroutineContextFQName {
-                let type: JVMValueType = .reference("kotlin/coroutines/EmptyCoroutineContext", nullable: false), result = try value(type)
-                instructions.append(.getStatic(JVMField(owner: "kotlin/coroutines/EmptyCoroutineContext", name: "INSTANCE", type: type, access: 0x19), result))
-                return result
+                let type: JVMValueType = .reference("kotlin/coroutines/EmptyCoroutineContext", nullable: false)
+                return try loadStatic(JVMField(owner: "kotlin/coroutines/EmptyCoroutineContext", name: "INSTANCE", type: type, access: 0x19))
             }
             if !scopes.contains(where: { $0[name] != nil }),
                let property = reflectionHierarchyPropertyName(at: id, spelling: name) {
@@ -1354,8 +1349,7 @@ final class JVMFunctionBuilder {
                     try emitFinalizers()
                     if !terminated { instructions.append(.returnValue(nil)) }
                 } else {
-                    let unit = try value(.reference("kotlin/Unit", nullable: false))
-                    instructions.append(.getStatic(JVMField(owner: "kotlin/Unit", name: "INSTANCE", type: unit.type, access: 0x19), unit))
+                    let unit = try loadUnit()
                     let result = try convert(unit, to: reference.result)
                     try emitFinalizers()
                     if !terminated { instructions.append(.returnValue(result)) }
