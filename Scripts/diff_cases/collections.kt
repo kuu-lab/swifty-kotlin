@@ -8754,6 +8754,65 @@ private fun case_codegen_list_slice_take_drop_family() {
     println(list.dropLast(2))
     println(list.takeWhile { it < 3 })
     println(list.dropWhile { it < 3 })
+    class ForwardWhileObservedList(
+        val values: MutableList<Int>, val trace: MutableList<String>, val fail: String?
+    ) : AbstractList<Int>() {
+        override val size: Int get() { trace.add("size"); return values.size }
+        override fun get(index: Int): Int { trace.add("get:$index"); return values[index] }
+        override fun subList(fromIndex: Int, toIndex: Int): List<Int> {
+            trace.add("subList:$fromIndex:$toIndex")
+            if (fail == "subList") error("subList stop")
+            return values.subList(fromIndex, toIndex)
+        }
+        override fun iterator(): Iterator<Int> {
+            trace.add("iterator")
+            if (fail == "iterator") error("iterator stop")
+            var index = 0
+            return object : Iterator<Int> {
+                override fun hasNext(): Boolean { trace.add("has:$index"); return index < values.size }
+                override fun next(): Int {
+                    trace.add("next:$index")
+                    if (fail == "next" && index == 2) error("next stop")
+                    return values[index++]
+                }
+            }
+        }
+    }
+    fun exitPrefix(source: List<Int>, dropping: Boolean, trace: MutableList<String>): String {
+        if (dropping) source.dropWhile {
+            trace.add("exit:$it"); if (it == 2) return "drop:$it"; true
+        } else source.takeWhile {
+            trace.add("exit:$it"); if (it == 2) return "take:$it"; true
+        }
+        return "miss"
+    }
+    for (dropping in listOf(false, true)) {
+        for (fail in listOf(null, "iterator", "next", "predicate", "subList")) {
+            for (mode in 0..2) {
+                val input = if (mode == 2) mutableListOf<Int>() else mutableListOf(1, 2, 3, 4)
+                val trace = mutableListOf<String>()
+                val source: List<Int> = ForwardWhileObservedList(input, trace, fail)
+                fun predicate(value: Int): Boolean {
+                    trace.add("predicate:$value")
+                    if (value == 1 && input.size == 4) input[3] = 5
+                    if (fail == "predicate" && value == 2) error("predicate stop")
+                    return mode == 1 || value < 3
+                }
+                try {
+                    val result = if (dropping) source.dropWhile { predicate(it) }
+                        else source.takeWhile { predicate(it) }
+                    println(result)
+                    if (input.isNotEmpty()) input[input.size - 1] = 99
+                    println(result)
+                } catch (e: IllegalStateException) { println(e.message) }
+                println(trace)
+            }
+        }
+        val trace = mutableListOf<String>()
+        val source: List<Int> = ForwardWhileObservedList(mutableListOf(1, 2, 3), trace, null)
+        println(exitPrefix(source, dropping, trace))
+        println(trace)
+    }
     println(list.takeLastWhile { it > 3 })
     println(list.dropLastWhile { it > 3 })
     println(list.slice(1..3))

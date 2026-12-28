@@ -34,12 +34,9 @@ public fun <T> List<T>.takeLast(n: Int): List<T> {
 
 public inline fun <T> List<T>.takeWhile(predicate: (T) -> Boolean): List<T> {
     val result = mutableListOf<T>()
-    var i = 0
-    val sz = size
-    while (i < sz) {
-        val element = this[i]
-        if (predicate(element)) result.add(element) else return result
-        i++
+    for (element in this) {
+        if (!predicate(element)) break
+        result.add(element)
     }
     return result
 }
@@ -59,14 +56,17 @@ public fun <T> List<T>.dropLast(n: Int): List<T> {
 }
 
 public inline fun <T> List<T>.dropWhile(predicate: (T) -> Boolean): List<T> {
-    var i = 0
-    while (i < size) {
-        if (!predicate(this[i])) {
-            return subList(i, size)
+    var yielding = false
+    val result = mutableListOf<T>()
+    for (element in this) {
+        if (yielding) {
+            result.add(element)
+        } else if (!predicate(element)) {
+            result.add(element)
+            yielding = true
         }
-        i++
     }
-    return emptyList()
+    return result
 }
 
 public inline fun <T> List<T>.dropLastWhile(predicate: (T) -> Boolean): List<T> {
