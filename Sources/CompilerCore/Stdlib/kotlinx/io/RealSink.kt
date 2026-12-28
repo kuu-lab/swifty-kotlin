@@ -100,10 +100,7 @@ internal class RealSink(
     }
 
     override fun flush() {
-        checkNotClosed()
-        if (bufferField.size > 0L) {
-            sink.write(bufferField, bufferField.size)
-        }
+        emit()
         sink.flush()
     }
 
@@ -114,9 +111,7 @@ internal class RealSink(
         // to close the sink; otherwise we risk leaking resources.
         var thrown: Throwable? = null
         try {
-            if (bufferField.size > 0) {
-                sink.write(bufferField, bufferField.size)
-            }
+            emit()
         } catch (e: Throwable) {
             thrown = e
         }
