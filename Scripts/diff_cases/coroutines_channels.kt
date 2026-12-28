@@ -23,6 +23,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.channels.ChannelResult
 import kotlinx.coroutines.channels.ticker
 import kotlinx.coroutines.ObsoleteCoroutinesApi
 import kotlinx.coroutines.sync.Mutex
@@ -391,6 +392,79 @@ private fun caseProduceConsumeEachAndCasts() = runBlocking {
     println(a is ReceiveChannel<*>)
     (a as Channel<*>).cancel()
     println("done")
+}
+
+private fun caseCoroutineProduceNestedLambda() = runBlocking {
+    val source = flowOf(4, 5, 6)
+    val v = "outer"
+    val ch = produce {
+        source.collect { v -> send(v) }
+    }
+    println(ch.receive())
+    println(ch.receive())
+    println(ch.receive())
+    println(v)
+
+    val offset = 10
+    val implicit = produce {
+        source.collect { send(it + offset) }
+    }
+    println(implicit.receive())
+    println(implicit.receive())
+    println(implicit.receive())
+    println("done")
+}
+
+fun <T> Flow<T>.myLaunchIn(scope: CoroutineScope): Job {
+    val source = this
+    return scope.launch { source.collect { println(it) } }
+}
+
+fun String.probeScope() = runBlocking {
+    val scope: CoroutineScope = this
+    println(this@probeScope)
+    listOf(9).forEach {
+        flowOf(it).myLaunchIn(this@runBlocking).join()
+    }
+    flowOf(10).myLaunchIn(scope).join()
+}
+
+private fun caseCoroutineRunBlockingThis() {
+    runBlocking {
+        flowOf(7, 8).myLaunchIn(this).join()
+        delay(1)
+        flowOf(11).myLaunchIn(this).join()
+        println("done")
+    }
+    "outer".probeScope()
+}
+
+// KUU-4072: `Channel<E>` is an interface upstream
+// (`interface Channel<E> : SendChannel<E>, ReceiveChannel<E>`), so
+// Turbine-style wrappers can delegate to it and override its members.
+
+private class TurbineChannel<T>(private val channel: Channel<T>) : Channel<T> by channel {
+    override fun tryReceive(): ChannelResult<T> =
+        channel.tryReceive()
+
+    override suspend fun receiveCatching(): ChannelResult<T> =
+        channel.receiveCatching()
+}
+
+private fun caseCoroutineChannelInterfaceDelegation() {
+    runBlocking {
+        val ch = Channel<Int>(Channel.UNLIMITED)
+        ch.trySend(41)
+        val wrapped = TurbineChannel(ch)
+        println(wrapped.tryReceive().getOrNull())
+        ch.trySend(1)
+        println(wrapped.receiveCatching().getOrNull())
+        println(ch.isClosedForSend)
+        println(ch.isEmpty)
+        ch.close()
+        println(ch.isClosedForReceive)
+        println(wrapped.isClosedForSend)
+    }
 }
 
 private fun caseProduceRetainsCapturedFlow() = runBlocking {
@@ -782,6 +856,12 @@ fun main() {
     caseProduceLaunchInsideBlock()
     println("[produce_retains_captured_flow]")
     caseProduceRetainsCapturedFlow()
+    println("[coroutine_produce_nested_lambda]")
+    caseCoroutineProduceNestedLambda()
+    println("[coroutine_run_blocking_this]")
+    caseCoroutineRunBlockingThis()
+    println("[coroutine_channel_interface_delegation]")
+    caseCoroutineChannelInterfaceDelegation()
     println("[lowering_suspend_producer_actor]")
     caseLoweringSuspendProducerActor()
     caseProducerFlowFromSuspendStateMachine()
