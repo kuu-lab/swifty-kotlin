@@ -48,6 +48,38 @@ struct TypeSystemTests {
         #expect(uniqueIDs.count == 5)
     }
 
+    @Test
+    func testNarrowedSubtypeArgsKeepsLastConcreteProjectionAndSkipsStars() {
+        let types = TypeSystem()
+        let child = SymbolID(rawValue: 50)
+        let parent = SymbolID(rawValue: 51)
+        let first = SymbolID(rawValue: 52)
+        let second = SymbolID(rawValue: 53)
+        let firstType = types.make(.typeParam(TypeParamType(symbol: first)))
+        let secondType = types.make(.typeParam(TypeParamType(symbol: second)))
+        types.setNominalTypeParameterSymbols([first, second], for: child)
+        types.setNominalDirectSupertypes([parent], for: child)
+        types.setNominalSupertypeTypeArgs([
+            .invariant(firstType), .out(firstType), .in(firstType),
+            .invariant(secondType), .star,
+        ], for: child, supertype: parent)
+
+        #expect(types.narrowedSubtypeArgs(
+            forSubtype: child, givenSupertype: parent,
+            supertypeArgs: [
+                .invariant(types.intType), .out(types.stringType), .in(types.booleanType),
+                .star, .invariant(types.unitType),
+            ]
+        ) == [.invariant(types.booleanType), .star])
+        #expect(types.narrowedSubtypeArgs(
+            forSubtype: child, givenSupertype: parent,
+            supertypeArgs: [.star, .star, .star, .star, .invariant(types.unitType)]
+        ) == nil)
+        #expect(types.narrowedSubtypeArgs(
+            forSubtype: child, givenSupertype: parent, supertypeArgs: [.star]
+        ) == nil)
+    }
+
     // MARK: - make / kind
 
     @Test
