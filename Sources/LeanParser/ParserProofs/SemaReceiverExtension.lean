@@ -141,7 +141,7 @@ def inaccessiblePrivateIndexes (facts : List CandidateFact) : List Nat :=
     | none => false
 
 def firstInaccessiblePrivateIndex (facts : List CandidateFact) : Option Nat :=
-  (inaccessiblePrivateIndexes facts).head?
+  facts.findIdx? isInaccessiblePrivateCandidate
 
 /-- Resolution is reachable only when at least one accessible candidate exists.
     Otherwise the first inaccessible private candidate is reported, and only

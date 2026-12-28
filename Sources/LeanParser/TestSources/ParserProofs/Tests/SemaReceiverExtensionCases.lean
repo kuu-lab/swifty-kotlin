@@ -56,6 +56,30 @@ example : resolverOutcome true true = .unsafeCall := by decide
 example : resolverOutcome false true = .unsafeCall := by decide
 example : resolverOutcome false false = .none := by decide
 
+private def selectionWords (words : Array UInt64) : Bool × UInt64 × UInt64 × Array UInt64 :=
+  let selected := ParserProofs.Runtime.DefinitelyNullReceiverCandidateSelection.run ⟨words⟩
+  (selected.valid, selected.action, selected.inaccessiblePrivateIndexPlusOne, selected.accessibleIndexes)
+
+#guard selectionWords #[0] == (true,0,0,#[])
+#guard selectionWords #[1,1,0,1] == (true,2,1,#[])
+#guard selectionWords #[4,0,0,1,1,0,0,1,0,1,1,0,1] == (true,2,3,#[])
+#guard selectionWords #[3,1,0,1,1,1,1,1,1,0] == (true,1,0,#[1,2])
+#guard selectionWords #[3,0,1,1,1,0,0,0,0,1] == (true,0,0,#[])
+#guard selectionWords #[2,2,0,3,1,0,1] == (true,2,1,#[])
+#guard selectionWords #[] == (false,0,0,#[])
+#guard selectionWords #[1,1,0] == (false,0,0,#[])
+#guard selectionWords #[1,1,0,1,0] == (false,0,0,#[])
+#guard selectionWords #[18446744073709551615] == (false,0,0,#[])
+
+#guard ParserProofs.DefinitelyNullReceiverMemberProbe.firstInaccessiblePrivateIndex
+    [missingSymbol, internalInaccessible, privateInaccessible, privateInaccessible] ==
+  (ParserProofs.DefinitelyNullReceiverMemberProbe.inaccessiblePrivateIndexes
+    [missingSymbol, internalInaccessible, privateInaccessible, privateInaccessible]).head?
+#guard ParserProofs.DefinitelyNullReceiverMemberProbe.firstInaccessiblePrivateIndex
+    [internalInaccessible, accessible, missingSymbol] ==
+  (ParserProofs.DefinitelyNullReceiverMemberProbe.inaccessiblePrivateIndexes
+    [internalInaccessible, accessible, missingSymbol]).head?
+
 end ParserProofs.Tests.DefinitelyNullReceiverMemberProbe
 
 end
