@@ -11,6 +11,7 @@ extension CallTypeChecker {
     ) {
         let sema = ctx.sema
         var regular: [SymbolID] = []
+        var extensionGroupIndices: [TypeID: Int] = [:]
         var extensions: [(
             symbols: [SymbolID], receiverType: TypeID, extensionSymbol: SymbolID?
         )] = []
@@ -26,11 +27,10 @@ extension CallTypeChecker {
                 implicitMemberExtensionReceiverMatches(entry.type, declared: declaredReceiver, sema: sema)
             })
             else { continue }
-            if let groupIndex = extensions.firstIndex(where: {
-                $0.receiverType == picked.type
-            }) {
+            if let groupIndex = extensionGroupIndices[picked.type] {
                 extensions[groupIndex].symbols.append(candidate)
             } else {
+                extensionGroupIndices[picked.type] = extensions.count
                 extensions.append(([candidate], picked.type, picked.symbol))
             }
         }
