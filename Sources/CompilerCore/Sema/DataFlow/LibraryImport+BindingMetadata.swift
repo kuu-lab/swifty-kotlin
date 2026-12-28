@@ -3,66 +3,43 @@ import Foundation
 extension DataFlowSemaPhase {
     private func collectSyntheticTypeParameters(_ typeID: TypeID, types: TypeSystem) -> [SymbolID] {
         var collected: Set<SymbolID> = []
-        collectSyntheticTypeParamsRecursive(typeID, types: types, base: Self.syntheticTypeParameterBase, into: &collected)
-        return collected.sorted { $0.rawValue > $1.rawValue }
-    }
-
-    private func collectSyntheticTypeParamsRecursive(
-        _ typeID: TypeID,
-        types: TypeSystem,
-        base: Int32,
-        into collected: inout Set<SymbolID>
-    ) {
-        switch types.kind(of: typeID) {
-        case let .typeParam(tp):
-            if tp.symbol.rawValue <= base { collected.insert(tp.symbol) }
-        case let .classType(ct):
-            collectSyntheticParamsFromClassArgs(ct.args, types: types, base: base, into: &collected)
-        case let .functionType(ft):
-            collectSyntheticParamsFromFunctionType(ft, types: types, base: base, into: &collected)
-        case let .intersection(parts):
-            for part in parts {
-                collectSyntheticTypeParamsRecursive(part, types: types, base: base, into: &collected)
-            }
-        case let .kClassType(kc):
-            collectSyntheticTypeParamsRecursive(kc.argument, types: types, base: base, into: &collected)
-        case .stringStruct, .primitive, .any, .unit, .nullableUnit, .platformUnit, .nothing, .error:
-            break
-        }
-    }
-
-    private func collectSyntheticParamsFromClassArgs(
-        _ args: [TypeArg],
-        types: TypeSystem,
-        base: Int32,
-        into collected: inout Set<SymbolID>
-    ) {
-        for arg in args {
-            switch arg {
-            case let .invariant(inner), let .out(inner), let .in(inner):
-                collectSyntheticTypeParamsRecursive(inner, types: types, base: base, into: &collected)
-            case .star:
+        func visit(_ typeID: TypeID) {
+            switch types.kind(of: typeID) {
+            case let .typeParam(tp):
+                if tp.symbol.rawValue <= Self.syntheticTypeParameterBase { collected.insert(tp.symbol) }
+            case let .classType(ct):
+                for arg in ct.args {
+                    switch arg {
+                    case let .invariant(inner), let .out(inner), let .in(inner):
+                        visit(inner)
+                    case .star:
+                        break
+                    }
+                }
+            case let .functionType(ft):
+                for contextReceiver in ft.contextReceivers {
+                    visit(contextReceiver)
+                }
+                if let receiver = ft.receiver {
+                    visit(receiver)
+                }
+                for param in ft.params {
+                    visit(param)
+                }
+                visit(ft.returnType)
+            case let .intersection(parts):
+                for part in parts {
+                    visit(part)
+                }
+            case let .kClassType(kc):
+                visit(kc.argument)
+            case .stringStruct, .primitive, .any, .unit, .nullableUnit, .platformUnit, .nothing, .error:
                 break
             }
         }
-    }
 
-    private func collectSyntheticParamsFromFunctionType(
-        _ ft: FunctionType,
-        types: TypeSystem,
-        base: Int32,
-        into collected: inout Set<SymbolID>
-    ) {
-        for contextReceiver in ft.contextReceivers {
-            collectSyntheticTypeParamsRecursive(contextReceiver, types: types, base: base, into: &collected)
-        }
-        if let receiver = ft.receiver {
-            collectSyntheticTypeParamsRecursive(receiver, types: types, base: base, into: &collected)
-        }
-        for param in ft.params {
-            collectSyntheticTypeParamsRecursive(param, types: types, base: base, into: &collected)
-        }
-        collectSyntheticTypeParamsRecursive(ft.returnType, types: types, base: base, into: &collected)
+        visit(typeID)
+        return collected.sorted { $0.rawValue > $1.rawValue }
     }
 
     func applyImportedBinding(
