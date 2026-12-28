@@ -57,6 +57,17 @@ private def call (safe kind : UInt64) : Input :=
 #guard !(run ⟨#[0, 18446744073709551615]⟩).valid
 #guard !(run ⟨#[0, 0, 0, 0, 1, 2, 9]⟩).valid
 
+#guard (run ⟨#[0, 0, 0, 0, 0]⟩).valid && (run ⟨#[0, 0, 0, 0, 0]⟩).symbols.isEmpty
+#guard (run ⟨#[0, 0, 0, 0, 2, 0, 0]⟩).valid && (run ⟨#[0, 0, 0, 0, 2, 0, 0]⟩).symbols.isEmpty
+#guard (run ⟨(((call 0 3).words.setIfInBounds 13 0xffffffffffffffff).setIfInBounds 14 0xffffffffffffffff)⟩).symbols ==
+  #[0xffffffffffffffff]
+#guard (List.range (call 0 3).words.size).all fun n => !(run ⟨(call 0 3).words.extract 0 n⟩).valid
+#guard
+  ([#[0, 0, 0xffffffffffffffff], #[0, 0, 0, 0xffffffffffffffff],
+    #[0, 0, 0, 0, 0xffffffffffffffff], #[0, 0, 0, 0, 1, 0xffffffffffffffff],
+    #[0, 0, 1, 0], #[0, 0, 0, 1, 0], #[0, 0, 0, 0, 1, 1]] : List (Array UInt64)).all
+    fun words => !(run ⟨words⟩).valid
+
 end ParserProofs.Tests.CallsInPlacePromotionWordPlan
 
 end
