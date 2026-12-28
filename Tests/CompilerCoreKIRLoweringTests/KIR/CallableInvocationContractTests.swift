@@ -235,6 +235,49 @@ struct CallableValueArgumentOrderTests {
         ])
     }
 
+    @Test(arguments: [-1, 0, 4, 7, 11, 15, 17, 20, 23, 24])
+    func ordinaryCaptureChildrenKeepOrderAndImplicitReceiverDetection(implicitIndex: Int) {
+        let fixture = makeKIRDirectLoweringFixture()
+        let range = makeRange()
+        let name = fixture.interner.intern("child")
+        let symbols = (0..<25).map { defineSemanticSymbol(in: fixture, kind: .local, fqName: ["child\($0)"]) }
+        let leaves = symbols.enumerated().map { index, symbol in
+            let expr: Expr = index == implicitIndex
+                ? .thisRef(label: nil, range)
+                : .nameRef(fixture.interner.intern("child\(index)"), range)
+            let id = fixture.astArena.appendExpr(expr)
+            fixture.bindings.bindIdentifier(id, symbol: symbol)
+            return id
+        }
+        func append(_ expr: Expr) -> ExprID { fixture.astArena.appendExpr(expr) }
+        let roots = [
+            append(.forExpr(loopVariable: name, iterable: leaves[0], body: leaves[1], range: range)),
+            append(.doWhileExpr(body: leaves[2], condition: leaves[3], range: range)),
+            append(.indexedAssign(receiver: leaves[4], indices: [leaves[5], leaves[6]], value: leaves[7], range: range)),
+            append(.whenExpr(subject: leaves[8], branches: [
+                WhenBranch(conditions: [leaves[9], leaves[10]], guard: leaves[11], body: leaves[12], range: range),
+            ], elseExpr: leaves[13], range: range)),
+            append(.tryExpr(body: leaves[14], catchClauses: [CatchClause(body: leaves[15], range: range)],
+                            finallyExpr: leaves[16], range: range)),
+            append(.localFunDecl(name: name, valueParams: [
+                ValueParamDecl(name: name, type: nil, hasDefaultValue: true, defaultValue: leaves[17]),
+            ], returnType: nil, body: .expr(leaves[18], range), isSuspend: false, range: range)),
+            append(.stringTemplate(parts: [.literal(name), .expression(leaves[19]), .expression(leaves[20])], range: range)),
+            append(.ifExpr(condition: leaves[21], thenExpr: leaves[22], elseExpr: leaves[23], range: range)),
+            append(.returnExpr(value: nil, range: range)),
+            append(.localDecl(name: name, isMutable: false, typeAnnotation: nil, initializer: nil, range: range)),
+        ]
+        let root = append(.blockExpr(statements: roots, trailingExpr: leaves[24], range: range))
+        var referenced: [SymbolID] = []
+        var seen: Set<SymbolID> = []
+        fixture.driver.lambdaLowerer.collectBoundIdentifierSymbols(
+            in: root, ast: fixture.ast, sema: fixture.sema, referenced: &referenced, seen: &seen
+        )
+        #expect(referenced == symbols)
+        #expect(seen == Set(symbols))
+        #expect(fixture.driver.lambdaLowerer.containsImplicitReceiverReference(in: root, ast: fixture.ast) == (implicitIndex >= 0))
+    }
+
     @Test func normalizationRequiresACompleteBijectionAndValidArguments() throws {
         let ctx = try semaContext(from: Self.source, includeStdlib: false)
         let sema = try #require(ctx.sema)
