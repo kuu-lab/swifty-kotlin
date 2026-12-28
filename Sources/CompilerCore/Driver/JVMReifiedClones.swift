@@ -146,34 +146,6 @@ extension JVMFunctionBuilder {
 
     private typealias ReifiedPatchAction = LeanBindings.ReifiedPatchPlan.PatchAction
 
-    private struct ReifiedPatchFacts {
-        let operation: UInt8
-        let placeholderOpcode: UInt8
-        let dimensions: UInt8
-        let hasTypeArgument: Bool
-        let typeNullable: Bool
-        let markerNullable: Bool
-        let classCheckSupported: Bool
-        let stackMapHasNull: Bool
-
-        var nullable: Bool {
-            markerNullable || (dimensions == 0 && typeNullable)
-        }
-
-        var leanInput: ReifiedPatchPlanInput {
-            ReifiedPatchPlanInput(
-                operation: operation,
-                placeholderOpcode: placeholderOpcode,
-                dimensions: dimensions,
-                hasTypeArgument: hasTypeArgument,
-                typeNullable: typeNullable,
-                markerNullable: markerNullable,
-                classCheckSupported: classCheckSupported,
-                stackMapHasNull: stackMapHasNull
-            )
-        }
-    }
-
     /// Non-throwing form of the class-check support test in
     /// `reifiedClassName`; the throwing function remains the source of the
     /// detailed diagnostic after Lean rejects the type shape.
@@ -203,18 +175,22 @@ extension JVMFunctionBuilder {
             ReifiedUnsupported(message: "Cannot inline the reified classpath function \(display): \(detail).")
         }
         let type = arguments[identifier]
-        let facts = ReifiedPatchFacts(
-            operation: UInt8(clamping: site.operation),
-            placeholderOpcode: site.placeholderOpcode,
-            dimensions: UInt8(min(dimensions, Int(UInt8.max))),
-            hasTypeArgument: type != nil,
-            typeNullable: type.map { program.sema.types.nullability(of: $0) != .nonNull } ?? false,
+        let operation = UInt8(clamping: site.operation)
+        let placeholderOpcode = site.placeholderOpcode
+        let encodedDimensions = UInt8(min(dimensions, Int(UInt8.max)))
+        let hasTypeArgument = type != nil
+        let typeNullable = type.map { program.sema.types.nullability(of: $0) != .nonNull } ?? false
+        let action = requireLeanResult(LeanParser.reifiedPatchPlanAction(ReifiedPatchPlanInput(
+            operation: operation,
+            placeholderOpcode: placeholderOpcode,
+            dimensions: encodedDimensions,
+            hasTypeArgument: hasTypeArgument,
+            typeNullable: typeNullable,
             markerNullable: markerNullable,
             classCheckSupported: type.map(supportsReifiedClassCheck) ?? false,
             stackMapHasNull: analysis.code.stackMapHasNull
-        )
-        let action = requireLeanResult(LeanParser.reifiedPatchPlanAction(facts.leanInput))
-        let nullable = facts.nullable
+        )))
+        let nullable = markerNullable || (encodedDimensions == 0 && typeNullable)
         func patch(_ operation: JVMReifiedClone.Operation) -> JVMReifiedClone.Patch {
             JVMReifiedClone.Patch(start: site.start, end: site.end, operation: operation)
         }

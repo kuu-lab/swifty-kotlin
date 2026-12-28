@@ -46,6 +46,7 @@ extension JVMBackendTests {
     fun main() {
         println(reifiedTypeName<Secret>()); println(isT<Secret>(Secret())); println(isT<Secret>("x"))
         println(arr2<String>(2)::class.java.simpleName); println(arr2<Int>(1).size); println(castArr<String>(arrayOf("a")).size)
+        println(arr2<String?>(1).size); println(castArr<String?>(arrayOf<String?>(null)).size)
         println(plainLambda()()); println(template(3))
         println(wrap<String>("a")); println(wrap<Int>("a"))
         println(Box().takeIf { true }?.member<String>("a"))
