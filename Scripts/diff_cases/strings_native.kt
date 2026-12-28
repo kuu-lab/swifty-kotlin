@@ -11,6 +11,7 @@ import java.util.regex.Matcher
 import kotlin.io.encoding.Base64
 import kotlin.io.encoding.ExperimentalEncodingApi
 import kotlin.text.Appendable
+import java.util.Locale
 
 import kotlin.math.*
 
@@ -1680,6 +1681,22 @@ private fun case_string_format_byte_short_hex() {
     println("%x %<X".format(bm))
     println("%02x %04x %08x %016x".format(bm, sm, im, -1L))
     println("%5.3s-%02x".format("abcdef", b))
+}
+
+private fun caseKuu2020StringFormatLocaleExtension() {
+    val locale = Locale("en", "US")
+    val nullableLocale: Locale? = null
+    println("literal".format(Locale("en")))
+    println("%s".format(Locale("en"), "x"))
+    println("%s".format(nullableLocale, "nullable"))
+    println("%s|%s".format(locale, "a", "b"))
+    println("%s".format(null, "null"))
+    println("%s".format("a"))
+    println("%s|%s".format("a", "b"))
+    println(String.format(locale, "%s", "companion"))
+    println('a'.uppercase(locale))
+    val erased: Any = locale
+    println(erased === locale)
 }
 
 private fun caseLocaleToStringRepresentations() {
@@ -8061,6 +8078,8 @@ fun main() {
     case_string_format_byte_short_hex()
     println("[string_format_hash_hex_datetime]")
     case_string_format_hash_hex_datetime()
+    println("[string_format_locale_extension]")
+    caseKuu2020StringFormatLocaleExtension()
     println("[locale_to_string_representations]")
     caseLocaleToStringRepresentations()
     println("[string_format_previous_arg]")
