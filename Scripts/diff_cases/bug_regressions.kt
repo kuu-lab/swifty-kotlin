@@ -673,6 +673,17 @@ private fun case_kuu_2072_result_equals_hashcode() {
     println(Result.success("abc").hashCode())
     println(Result.success<Int?>(null).hashCode())
     println(failure.hashCode() == exception.hashCode())
+    val failedAsAny: Any = failure
+    val equalFailedAsAny: Any = equalFailure
+    val differentFailedAsAny: Any = differentFailure
+    println(successAsAny != failedAsAny)
+    println(failedAsAny == equalFailedAsAny)
+    println(failedAsAny != differentFailedAsAny)
+    val emptySuccess: Any = Result.success<Int?>(null)
+    val equalEmptySuccess: Any = Result.success<Int?>(null)
+    println(emptySuccess == equalEmptySuccess)
+    println(emptySuccess != failedAsAny)
+    println(listOf(successAsAny).contains(equalSuccessAsAny))
 }
 
 // KUU-2852: boxed floating-point equality treats NaN payload variants as equal.
