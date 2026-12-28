@@ -376,9 +376,8 @@ extension NativeEmitter.FunctionEmissionContext {
             || isInternalCall
             || sourceExternalCallSignature != nil
             || virtualSourceCallSignature != nil
-        let sourceExternalFunction: NativeEmitter.LLVMFunction? = if let sourceCallSignature =
-            virtualSourceCallSignature ?? sourceExternalCallSignature
-        {
+        let sourceCallSignature = virtualSourceCallSignature ?? sourceExternalCallSignature
+        let sourceExternalFunction: NativeEmitter.LLVMFunction? = if let sourceCallSignature {
             {
                 let parameterTypes = externalParameterTypes(
                     for: sourceCallSignature,
@@ -440,7 +439,7 @@ extension NativeEmitter.FunctionEmissionContext {
         // above; treating those as flat would miscall Kotlin overrides
         // (KUU-3230).
         let sourceExternalFunctionConflictsWithDeclaredABI = virtualCallReturnsAggregate
-            && (virtualSourceCallSignature ?? sourceExternalCallSignature)
+            && sourceCallSignature
                 .map { !stringAggregateBridge.isStringAggregateType($0.returnType) }
                 ?? false
 
@@ -573,7 +572,7 @@ extension NativeEmitter.FunctionEmissionContext {
                     suffix: "\(instructionIndex)_virtual_internal_arg\(index)"
                 )
             }
-        } else if let sourceCallSignature = virtualSourceCallSignature ?? sourceExternalCallSignature {
+        } else if let sourceCallSignature {
             virtualCallArguments = zip(argumentValues, sourceCallSignature.parameters).enumerated().map { index, pair in
                 let (argumentValue, parameterType) = pair
                 let argumentType = argumentTypes.indices.contains(index) ? argumentTypes[index] : nil
