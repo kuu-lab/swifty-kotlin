@@ -843,19 +843,14 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                         extrasForParam.append(sema.types.anyType)
                     }
                 }
-                if extrasForParam.count == extraParamSymbols.count {
-                    inferredExtras = extrasForParam.map(Optional.some)
-                    inferredLambdaArgExpr = actualArgExpr
-                    break
-                }
+                inferredExtras = extrasForParam.map(Optional.some)
+                inferredLambdaArgExpr = actualArgExpr
+                break
             }
             if let inferredLambdaArgExpr {
                 sema.bindings.unmarkCollectionHOFLambdaExpr(inferredLambdaArgExpr)
             }
             typeArguments.append(contentsOf: inferredExtras.map { $0 ?? sema.types.anyType })
-            if typeArguments.count < signature.typeParameterSymbols.count {
-                typeArguments.append(contentsOf: Array(repeating: sema.types.anyType, count: signature.typeParameterSymbols.count - typeArguments.count))
-            }
         }
         bindSelectedBundledSource(
             chosenCallee,
