@@ -1297,25 +1297,21 @@ final class ControlFlowTypeChecker {
         var joined: [DataFlowReference: VariableFlowState] = [:]
         let firstBranch = branches[0]
         for (reference, firstState) in firstBranch.memberFlow {
-            var allStates = [firstState]
+            var combinedTypes: Set<TypeID> = []
+            combinedTypes.formUnion(firstState.possibleTypes)
+            var isNullable = firstState.nullability == .nullable
+            var isStable = firstState.isStable
             var presentInAll = true
             for otherBranch in branches.dropFirst() {
-                if let otherState = otherBranch.memberFlow[reference] {
-                    allStates.append(otherState)
-                } else {
+                guard let otherState = otherBranch.memberFlow[reference] else {
                     presentInAll = false
                     break
                 }
+                combinedTypes.formUnion(otherState.possibleTypes)
+                if otherState.nullability == .nullable { isNullable = true }
+                if !otherState.isStable { isStable = false }
             }
             guard presentInAll else { continue }
-            var combinedTypes: Set<TypeID> = []
-            var isNullable = false
-            var isStable = true
-            for s in allStates {
-                combinedTypes.formUnion(s.possibleTypes)
-                if s.nullability == .nullable { isNullable = true }
-                if !s.isStable { isStable = false }
-            }
             joined[reference] = VariableFlowState(
                 possibleTypes: combinedTypes,
                 nullability: isNullable ? .nullable : .nonNull,
