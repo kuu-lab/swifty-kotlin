@@ -315,7 +315,24 @@ public class BigInteger : Number(), Comparable<BigInteger> {
         if (decimalValue == "0") {
             return -1
         }
-        val bits = magnitudeToBits(magnitudeOf(decimalValue))
+        val magnitude = magnitudeOf(decimalValue)
+        // Keep the full prior conversion for lengths whose bits allocation
+        // bound would overflow Int; ordinary magnitudes need only the low bit.
+        if (magnitude.length <= Int.MAX_VALUE / 4) {
+            if (((magnitude[magnitude.length - 1].code - '0'.code) and 1) != 0) {
+                return 0
+            }
+            val digits = decimalMagnitudeDigits(magnitude, 0)
+            var length = magnitude.length
+            var index = 0
+            while (length > 0) {
+                if ((digits[0] and 1) != 0) return index
+                length = halveDecimalMagnitude(digits, length)
+                index++
+            }
+            return -1
+        }
+        val bits = magnitudeToBits(magnitude)
         var index = 0
         while (index < bits.size) {
             if (bits[index] == 1) {
