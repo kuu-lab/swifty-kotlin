@@ -752,6 +752,7 @@ enum WasmRuntimeHelpers {
         "kk_native_identityHashCode": 1,
         "__kk_bytearray_decodeToString_charset": 2,
         "__kk_ktypeprojection_get_type": 1,
+        "__kk_wasm_char_title": 1,
         "kk_char_toIntOrNull": 1,
         "kk_char_compareTo": 2,
         "__kk_auto_closeable_create": 2,
@@ -3272,10 +3273,12 @@ enum WasmRuntimeHelpers {
         case "__kk_char_titlecase_code":
             extraLocals = 5
             emitCharSimpleCaseBody(&code, ctx: ctx, kind: .title)
-        case "__kk_wasm_char_upper", "__kk_wasm_char_lower":
+        case "__kk_wasm_char_upper", "__kk_wasm_char_lower", "__kk_wasm_char_title":
             extraLocals = 1
             emitCharSimpleCaseAliasBody(
-                &code, ctx: ctx, argumentCount: argumentCount, upper: name == "__kk_wasm_char_upper"
+                &code, ctx: ctx, argumentCount: argumentCount,
+                kind: name == "__kk_wasm_char_title" ? .title
+                    : name == "__kk_wasm_char_upper" ? .upper : .lower
             )
         case "__kk_wasm_char_upper_str", "__kk_char_uppercase_string", "__kk_char_titlecase_string":
             extraLocals = 5
