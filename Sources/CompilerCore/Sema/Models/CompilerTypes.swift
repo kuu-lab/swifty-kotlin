@@ -159,6 +159,8 @@ public struct AndroidOptions: Equatable, Sendable {
     /// Repositories searched for `dependencies` (`--maven-repository`).
     /// Empty means Google's Maven repository, then Maven Central.
     public var mavenRepositories: [String] = []
+    /// Internal opt-in for local Maven repository fixtures; not exposed by the CLI.
+    package var allowLocalMavenRepositories: Bool = false
     /// Download cache (`--maven-cache`); defaults to `~/.kswiftk/maven`.
     public var mavenCachePath: String?
     /// Resolve only from the cache (`--offline`).
