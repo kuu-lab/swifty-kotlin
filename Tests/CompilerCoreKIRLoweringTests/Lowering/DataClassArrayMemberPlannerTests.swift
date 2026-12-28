@@ -78,6 +78,65 @@ extension LoweringPassRegressionTests {
         }
     }
 
+    @Test(arguments: [false, true])
+    func syntheticStringRenderingPreservesBuilderAndAnnotationQuoteOrder(annotation: Bool) throws {
+        let fixture = makeKIRDirectLoweringFixture()
+        let ownerID = defineSemanticSymbol(in: fixture, kind: annotation ? .annotationClass : .class, fqName: ["Owner"])
+        let owner = try #require(fixture.symbols.symbol(ownerID))
+        let nameID = defineSemanticSymbol(in: fixture, kind: .property, fqName: ["Owner", "name"])
+        let letterID = defineSemanticSymbol(in: fixture, kind: .property, fqName: ["Owner", "letter"])
+        let properties = [try #require(fixture.symbols.symbol(nameID)), try #require(fixture.symbols.symbol(letterID))]
+        fixture.symbols.setParentSymbol(ownerID, for: nameID)
+        fixture.symbols.setParentSymbol(ownerID, for: letterID)
+        fixture.symbols.setPropertyType(fixture.types.stringType, for: nameID)
+        fixture.symbols.setPropertyType(fixture.types.charType, for: letterID)
+        fixture.symbols.setNominalLayout(
+            NominalLayout(objectHeaderWords: 2, instanceFieldCount: 2, instanceSizeWords: 4,
+                          fieldOffsets: [nameID: 2, letterID: 3], vtableSlots: [:], itableSlots: [:],
+                          vtableSize: 0, itableSize: 0, superClass: nil),
+            for: ownerID
+        )
+        let symbol = defineSemanticSymbol(in: fixture, kind: .function, fqName: ["Owner", "toString"], flags: [.synthetic])
+        let module = KIRModule(files: [], arena: fixture.kirArena)
+        let interner = fixture.interner
+        DataEnumSealedSynthesisPass().appendSyntheticDataClassToStringIfNeeded(
+            name: interner.intern("toString"), owner: owner, properties: properties, existingSymbol: symbol,
+            module: module, sema: fixture.sema, existingFunctionSymbols: [], interner: interner
+        )
+        let function = try #require(module.arena.function(for: symbol))
+        let calls = kirCalls(in: function.body)
+        func runtime(_ operation: String) -> InternedString {
+            LoweringTestRuntime.callee(operation, interner: interner)
+        }
+        let creation = try #require(calls.first { $0.callee == runtime("string_builder_new_from_string_flat") })
+        let builder = try #require(creation.result)
+        let appendCalls = calls.filter { $0.callee == runtime("string_builder_append_obj") }
+        try #require(appendCalls.allSatisfy { $0.arguments.count == 2 })
+        #expect(appendCalls.allSatisfy { $0.arguments[0] == builder && $0.result == builder && !$0.canThrow })
+        var literals: [KIRExprID: String] = [:]
+        for case let .constValue(result, .stringLiteral(value)) in function.body {
+            literals[result] = interner.resolve(value)
+        }
+        let appendedLiterals = appendCalls.compactMap { literals[$0.arguments[1]] }
+        let expected = annotation
+            ? ["name=", "\"", "\"", ", letter=", "'", "'", "name=", ", letter=", ")"]
+            : ["name=", ", letter=", ")"]
+        #expect(appendedLiterals == expected)
+        let flagCalls = calls.filter { $0.callee == runtime("annotation_reflection_materialized") }
+        #expect(flagCalls.count == (annotation ? 1 : 0))
+        if annotation {
+            let flag = try #require(flagCalls.first?.result)
+            #expect(function.body.contains { instruction in
+                guard case let .jumpIfEqual(lhs, rhs, _) = instruction, lhs == flag else { return false }
+                return module.arena.expr(rhs) == .intLiteral(0)
+            })
+        }
+        let finish = try #require(calls.first { $0.callee == runtime("string_builder_toString") })
+        #expect(finish.arguments == [builder] && appendCalls.allSatisfy { creation.index < $0.index && $0.index < finish.index })
+        let result = try #require(finish.result)
+        #expect(function.body.last == .returnValue(result))
+    }
+
     @Test
     func synthesizedArrayMembersUsePlannedKIRRoutes() throws {
         let source = """
