@@ -325,11 +325,7 @@ extension JVMProgramBuilder {
         var function = b.finish(constructor: true); function.isPrivate = true; function.access = plan.companionOwner == nil || interfaceCompanionStorage(plan) != nil ? 2 : 0; return function
     }
 
-    func objectInitializer(_ plan: JVMClassPlan, includeInitializers: Bool = true) throws -> JVMFunction {
-        let b = try nominalBuilder(plan, name: "<clinit>", staticBody: true)
-        let field = interfaceCompanionStorage(plan) ?? singletonField(plan), object = try b.value(field.type)
-        let ctor = JVMForeignMethod(owner: plan.name, name: "<init>", descriptor: "()V", parameters: [], result: field.type, isStatic: false, isInterface: false, isAbstract: false)
-        b.instructions += [.allocate(plan.name, object), .foreignCall(ctor, receiver: object, arguments: [], result: nil), .putStatic(field, object)]
+    private func emitSingletonState(_ plan: JVMClassPlan, builder b: JVMFunctionBuilder, object: JVMValue, includeInitializers: Bool) throws {
         b.thisValue = object; b.initializingObject = true
         b.contextualReceivers[plan.symbol] = object
         b.contextualReceivers[SyntheticSymbolScheme.receiverParameterSymbol(for: plan.symbol)] = object
@@ -337,6 +333,14 @@ extension JVMProgramBuilder {
             try emitClassDelegates(plan, builder: b, object: object)
             try emitInitializers(plan, builder: b, object: object)
         }
+    }
+
+    func objectInitializer(_ plan: JVMClassPlan, includeInitializers: Bool = true) throws -> JVMFunction {
+        let b = try nominalBuilder(plan, name: "<clinit>", staticBody: true)
+        let field = interfaceCompanionStorage(plan) ?? singletonField(plan), object = try b.value(field.type)
+        let ctor = JVMForeignMethod(owner: plan.name, name: "<init>", descriptor: "()V", parameters: [], result: field.type, isStatic: false, isInterface: false, isAbstract: false)
+        b.instructions += [.allocate(plan.name, object), .foreignCall(ctor, receiver: object, arguments: [], result: nil), .putStatic(field, object)]
+        try emitSingletonState(plan, builder: b, object: object, includeInitializers: includeInitializers)
         if !b.terminated { b.instructions.append(.returnValue(nil)) }
         var f = b.finish(); f.access = 8; return f
     }
@@ -364,11 +368,7 @@ extension JVMProgramBuilder {
                 let object = try b.value(storage.type)
                 b.instructions += [.getStatic(storage, object), .putStatic(singletonField(companion), object)]
                 if usesOwnerInitializedInterfaceCompanionFields(companion) {
-                    b.thisValue = object; b.initializingObject = true
-                    b.contextualReceivers[companion.symbol] = object
-                    b.contextualReceivers[SyntheticSymbolScheme.receiverParameterSymbol(for: companion.symbol)] = object
-                    try emitClassDelegates(companion, builder: b, object: object)
-                    try emitInitializers(companion, builder: b, object: object)
+                    try emitSingletonState(companion, builder: b, object: object, includeInitializers: true)
                 }
                 if !b.terminated { b.instructions.append(.returnValue(nil)) }
                 var function = b.finish(); function.access = 8; functions.append(function)
@@ -387,16 +387,8 @@ extension JVMProgramBuilder {
                 slot = locals.last.map { $0.slot + $0.type.width } ?? slot
                 for instruction in function.instructions {
                     if case .returnValue(nil) = instruction { continue }
-                    let mapped = instruction.mappingValues { JVMValue(slot: $0.slot + offset, type: $0.type) }
-                    switch mapped {
-                    case let .label(n): code.append(.label(n + labelOffset))
-                    case let .regionBoundary(n): code.append(.regionBoundary(n + labelOffset))
-                    case let .jump(n): code.append(.jump(n + labelOffset))
-                    case let .jumpIfFalse(v, n): code.append(.jumpIfFalse(v, n + labelOffset))
-                    case let .defaultArgument(v, bit, n): code.append(.defaultArgument(v, bit, n + labelOffset))
-                    case let .exceptionHandler(n, v, preserved): code.append(.exceptionHandler(n + labelOffset, v, preserving: preserved))
-                    default: code.append(mapped)
-                    }
+                    code.append(instruction.mappingValues { JVMValue(slot: $0.slot + offset, type: $0.type) }
+                        .offsettingLabels(by: labelOffset))
                 }
                 handlers += function.handlers.map { JVMExceptionHandler(start: $0.start + labelOffset, end: $0.end + labelOffset, handler: $0.handler + labelOffset, type: $0.type) }
                 labelOffset += (function.instructions.compactMap(\.labelNumber).max() ?? -1) + 1

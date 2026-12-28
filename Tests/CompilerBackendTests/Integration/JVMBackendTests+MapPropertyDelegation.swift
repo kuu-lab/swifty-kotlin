@@ -35,6 +35,16 @@ extension JVMBackendTests {
                 var value: Int by standardDelegate()
             }
 
+            fun initializationSeed(): Int = 1
+            object MergedInitializerProbe {
+                val label: String by readOnlyDelegate()
+                val guarded: Int = try {
+                    if (initializationSeed() > 0) 7 else throw IllegalStateException()
+                } catch (error: IllegalStateException) {
+                    9
+                }
+            }
+
             class ExtensionDelegate<T>(var stored: T)
             operator fun <T> ExtensionDelegate<T>.getValue(thisRef: Any?, property: KProperty<*>): T = stored
             operator fun <T> ExtensionDelegate<T>.setValue(thisRef: Any?, property: KProperty<*>, value: T) { stored = value }
@@ -55,6 +65,9 @@ extension JVMBackendTests {
                 println(count)
                 count = 2
                 println(mutable["count"])
+
+                MergedInitializerProbe.label
+                MergedInitializerProbe.guarded
 
                 val box = Box()
                 println(box.label)
@@ -92,6 +105,13 @@ extension JVMBackendTests {
             #expect(facade.stdout.contains("kotlin/reflect/KCallable.getName:()Ljava/lang/String;"))
             #expect(facade.stdout.contains("Method getValue:(LExtensionDelegate;"))
             #expect(!facade.stdout.contains("MapAccessorsKt"))
+
+            let merged = try javap(["-c", "-p", "-classpath", artifact, "MergedInitializerProbe"])
+            try #require(merged.exitCode == 0, "\(merged.stderr)")
+            #expect(merged.stdout.contains("static {};"))
+            #expect(merged.stdout.contains("Field $property$label:Lkotlin/reflect/KProperty;"))
+            #expect(merged.stdout.contains("Exception table:"))
+            #expect(merged.stdout.contains("Field INSTANCE:LMergedInitializerProbe;"))
 
             let box = try javap(["-c", "-p", "-classpath", artifact, "Box"])
             try #require(box.exitCode == 0, "\(box.stderr)")
