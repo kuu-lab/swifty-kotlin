@@ -6,6 +6,9 @@ public fun <T> List<T>?.orEmpty(): List<T> {
 }
 
 public fun <T> List<T>.toSet(): Set<T> {
+    val count = size
+    if (count == 0) return emptySet()
+    if (count == 1) return setOf(this[0])
     val result = mutableSetOf<T>()
     for (element in this) result.add(element)
     return result
