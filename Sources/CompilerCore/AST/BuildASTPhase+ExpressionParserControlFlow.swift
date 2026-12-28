@@ -1147,7 +1147,7 @@ extension BuildASTPhase.ExpressionParser {
     private func tryHandlerAccepts() -> Bool {
         let cur = classifyTryHandlerToken(current()?.kind)
         let next = classifyTryHandlerToken(peek(1)?.kind)
-        return requireLeanResult(LeanParser.tryHandlerDecide(current: cur, next: next)).accepts
+        return requireLeanResult(LeanParser.tryHandlerDecide(current: cur, next: next))
     }
 
     func parseTryExpression() -> ExprID? {
