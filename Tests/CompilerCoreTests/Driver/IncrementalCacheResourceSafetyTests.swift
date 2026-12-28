@@ -247,6 +247,88 @@ struct IncrementalCacheSecurityTests {
         return value.intValue & 0o777
     }
 
+    @Test
+    func integrityIndexReadRejectsSymlinkAndInsecureModesWithoutRealKeyAccess() throws {
+        let fm = FileManager.default
+        let root = tempDir + "/index-read-fixture"
+        try fm.createDirectory(atPath: root, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(atPath: root) }
+        try fm.setAttributes([.posixPermissions: NSNumber(value: 0o700)], ofItemAtPath: root)
+
+        // Fixed disposable test key and independently modeled HMAC of sorted
+        // JSON payload {entries:[{path,sha256}],version:1}.
+        let key = Data((0..<32).map { UInt8($0) })
+        let digest = "f16d05ec6b29248d2c61adb1e9263f78e4f7bace1b955014a2d17872cfe4064d"
+        let mac = "02d591ff81c5bd6bfd9cf05027a32c63a7cb75b422a503be9dc1100dff3405d2"
+        let bytes = Data("fixture".utf8)
+        let indexPath = root + "/" + IncrementalCacheTrust.integrityIndexName
+        let index = """
+        {"entries":[{"path":"artifact.bin","sha256":"\(digest)"}],"version":1,"mac":"\(mac)"}
+        """
+        try Data(index.utf8).write(to: URL(fileURLWithPath: indexPath))
+        try bytes.write(to: URL(fileURLWithPath: root + "/artifact.bin"))
+        let expected = ["artifact.bin": digest]
+        #expect(IncrementalCacheTrust.readIntegrityIndex(cachePath: root, key: key) == expected)
+        #expect(IncrementalCacheTrust.authenticatedFileData(cachePath: root, relativePath: "artifact.bin", index: expected) == bytes)
+
+        try fm.setAttributes([.posixPermissions: NSNumber(value: 0o666)], ofItemAtPath: indexPath)
+        #expect(IncrementalCacheTrust.readIntegrityIndex(cachePath: root, key: key) == nil)
+        #expect(try permissions(at: indexPath) == 0o666)
+        try fm.setAttributes([.posixPermissions: NSNumber(value: 0o600)], ofItemAtPath: indexPath)
+        let saved = root + "/valid-index.json"
+        try fm.moveItem(atPath: indexPath, toPath: saved)
+        try fm.createSymbolicLink(atPath: indexPath, withDestinationPath: saved)
+        #expect(IncrementalCacheTrust.readIntegrityIndex(cachePath: root, key: key) == nil)
+        #expect(try permissions(at: saved) == 0o600)
+    }
+
+    @Test
+    func authenticatedArtifactReadRejectsEscapingLinksAndUnsafeEntries() throws {
+        let fm = FileManager.default
+        let root = tempDir + "/artifact-read-fixture"
+        let nested = root + "/nested"
+        try fm.createDirectory(atPath: nested, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(atPath: root) }
+        try fm.setAttributes([.posixPermissions: NSNumber(value: 0o700)], ofItemAtPath: root)
+        try fm.setAttributes([.posixPermissions: NSNumber(value: 0o755)], ofItemAtPath: nested)
+        let bytes = Data("fixture".utf8)
+        let digest = FileFingerprint.sha256Hex(bytes)
+        let path = nested + "/artifact.bin"
+        try bytes.write(to: URL(fileURLWithPath: path))
+        try fm.setAttributes([.posixPermissions: NSNumber(value: 0o644)], ofItemAtPath: path)
+        func read(_ relative: String, cache: String? = nil) -> Data? {
+            IncrementalCacheTrust.authenticatedFileData(cachePath: cache ?? root, relativePath: relative, index: [relative: digest])
+        }
+        #expect(read("nested/artifact.bin") == bytes)
+        let rootAlias = tempDir + "/artifact-root-alias"
+        try fm.createSymbolicLink(atPath: rootAlias, withDestinationPath: root)
+        defer { try? fm.removeItem(atPath: rootAlias) }
+        #expect(read("nested/artifact.bin", cache: rootAlias) == nil)
+
+        try fm.createSymbolicLink(atPath: root + "/file-link", withDestinationPath: path)
+        try fm.createSymbolicLink(atPath: root + "/dir-link", withDestinationPath: nested)
+        for relative in ["file-link", "dir-link/artifact.bin", "nested", "./nested/artifact.bin",
+                         "nested/../nested/artifact.bin", "nested//artifact.bin", path,
+                         "nested/artifact.bin\u{0000}.suffix", "", "missing.bin"] {
+            #expect(read(relative) == nil)
+        }
+        try fm.setAttributes([.posixPermissions: NSNumber(value: 0o666)], ofItemAtPath: path)
+        #expect(read("nested/artifact.bin") == nil)
+        #expect(try permissions(at: path) == 0o666)
+        try fm.setAttributes([.posixPermissions: NSNumber(value: 0o644)], ofItemAtPath: path)
+        try fm.setAttributes([.posixPermissions: NSNumber(value: 0o777)], ofItemAtPath: nested)
+        #expect(read("nested/artifact.bin") == nil)
+        #expect(try permissions(at: nested) == 0o777)
+        try fm.setAttributes([.posixPermissions: NSNumber(value: 0o755)], ofItemAtPath: nested)
+        try fm.setAttributes([.posixPermissions: NSNumber(value: 0o755)], ofItemAtPath: root)
+        #expect(read("nested/artifact.bin") == nil)
+        #expect(try permissions(at: root) == 0o755)
+        try fm.setAttributes([.posixPermissions: NSNumber(value: 0o700)], ofItemAtPath: root)
+        #expect(read("nested/artifact.bin") == bytes)
+        try Data("tampered".utf8).write(to: URL(fileURLWithPath: path))
+        #expect(read("nested/artifact.bin") == nil)
+    }
+
     // MARK: - Integrity
 
     @Test

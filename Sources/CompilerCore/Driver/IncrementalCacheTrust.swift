@@ -162,12 +162,14 @@ enum IncrementalCacheTrust {
 
 
     static func readIntegrityIndex(cachePath: String) -> [String: String]? {
-        guard let key = integrityKey(createIfMissing: false) else {
-            return nil
-        }
-        let indexPath = normalize(cachePath) + "/" + integrityIndexName
-        guard let info = lstatInfo(indexPath), info.isRegular,
-              let data = try? Data(contentsOf: URL(fileURLWithPath: indexPath)),
+        guard let key = integrityKey(createIfMissing: false) else { return nil }
+        return readIntegrityIndex(cachePath: cachePath, key: key)
+    }
+
+    // The explicit key also permits isolated, disposable authentication
+    // fixtures without reading or altering the real user's integrity key.
+    static func readIntegrityIndex(cachePath: String, key: Data) -> [String: String]? {
+        guard let data = readContainedRegularFile(cachePath: cachePath, relativePath: integrityIndexName),
               let index = try? JSONDecoder().decode(IntegrityIndex.self, from: data),
               index.version == supportedIndexVersion,
               secureCompare(index.mac, mac(for: index.entries, key: key))
@@ -231,14 +233,62 @@ enum IncrementalCacheTrust {
         guard let expectedDigest = index[relativePath] else {
             return nil
         }
-        let fullPath = normalize(cachePath) + "/" + relativePath
-        guard let info = lstatInfo(fullPath), info.isRegular,
-              let data = try? Data(contentsOf: URL(fileURLWithPath: fullPath)),
+        guard let data = readContainedRegularFile(cachePath: cachePath, relativePath: relativePath),
               FileFingerprint.sha256Hex(data) == expectedDigest
         else {
             return nil
         }
         return data
+    }
+
+    /// Traverse only beneath an opened private cache directory, rejecting
+    /// symlinks at every descendant component. Read the same regular file
+    /// descriptor whose ownership and mode were validated; no path reopen.
+    /// This does not pin later callers' independent path-based restore steps.
+    private static func readContainedRegularFile(cachePath: String, relativePath: String) -> Data? {
+        guard !cachePath.utf8.contains(0), !relativePath.utf8.contains(0),
+              !relativePath.isEmpty, !relativePath.hasPrefix("/")
+        else { return nil }
+        let components = relativePath.components(separatedBy: "/")
+        guard components.allSatisfy({ !$0.isEmpty && $0 != "." && $0 != ".." }),
+              let filename = components.last,
+              let rootFD = openOwnedItem(at: normalize(cachePath), flags: O_DIRECTORY, kind: mode_t(S_IFDIR))
+        else { return nil }
+        defer { close(rootFD) }
+        var root = stat()
+        guard fstat(rootFD, &root) == 0,
+              (root.st_mode & mode_t(S_IFMT)) == mode_t(S_IFDIR),
+              root.st_uid == geteuid(), root.st_mode & 0o077 == 0
+        else { return nil }
+
+        var currentFD = rootFD
+        defer {
+            if currentFD != rootFD { close(currentFD) }
+        }
+        for component in components.dropLast() {
+            let nextFD = openat(currentFD, component, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK)
+            guard nextFD >= 0 else { return nil }
+            var info = stat()
+            guard fstat(nextFD, &info) == 0,
+                  (info.st_mode & mode_t(S_IFMT)) == mode_t(S_IFDIR),
+                  CacheSecurity.isOwnerAndModeSecure(st: info)
+            else {
+                close(nextFD)
+                return nil
+            }
+            if currentFD != rootFD { close(currentFD) }
+            currentFD = nextFD
+        }
+
+        let fileFD = openat(currentFD, filename, O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK)
+        guard fileFD >= 0 else { return nil }
+        defer { close(fileFD) }
+        var info = stat()
+        guard fstat(fileFD, &info) == 0,
+              (info.st_mode & mode_t(S_IFMT)) == mode_t(S_IFREG),
+              CacheSecurity.isOwnerAndModeSecure(st: info)
+        else { return nil }
+        return readDescriptor(fileFD)
     }
 
     static func verifyArtifact(
