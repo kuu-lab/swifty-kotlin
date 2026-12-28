@@ -68,7 +68,7 @@ public class CharArrayReader : Reader {
 
     public fun skip(count: Long): Long {
         checkOpen()
-        if (count < 0L) throw IllegalArgumentException()
+        if (count < 0L) return 0L
         val remaining = (start + length - pos).toLong()
         val skipped = if (count > remaining) remaining else count
         pos += skipped.toInt()
