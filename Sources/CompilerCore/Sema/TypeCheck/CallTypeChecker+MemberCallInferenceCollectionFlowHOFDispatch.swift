@@ -46,13 +46,24 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 } else if sema.symbols.lookupAll(fqName: [
                     interner.intern("kotlin"), interner.intern("collections"), calleeName,
                 ]).contains(where: { sema.symbols.isSourceBackedSymbol($0) }) {
-                    let knownNonnumericSum = calleeName == knownNames.sum
+                    let knownNonnumericAggregate = (calleeName == knownNames.sum || args.isEmpty)
                         && collectionElementType != sema.types.anyType
                         && collectionElementType != sema.types.nullableAnyType
                         && !checker.typeContainsErrorType(collectionElementType, sema: sema)
                         && !checker.typeMentionsTypeParameter(collectionElementType, sema: sema)
                         && checker.collectionSumResultType(elementType: collectionElementType, sema: sema) == nil
-                    if !args.isEmpty || knownNonnumericSum {
+                    if !args.isEmpty || (knownNonnumericAggregate && (
+                        calleeName == knownNames.sum
+                            || sema.symbols.lookupAll(fqName: knownNames.kotlinCollectionsPackage + [calleeName]).contains(where: { candidate in
+                                guard sema.symbols.isSourceBackedSymbol(candidate),
+                                      !sema.symbols.isSyntheticStubSymbol(candidate),
+                                      let signature = sema.symbols.functionSignature(for: candidate),
+                                      signature.parameterTypes.isEmpty,
+                                      let declaredReceiver = signature.receiverType
+                                else { return false }
+                                return resolveClassTypeSymbol(declaredReceiver, sema: sema)?.symbol.fqName == knownNames.kotlinCollectionsIterableFQName
+                            })
+                    )) {
                         didReturnNil = true
                         return nil
                     }

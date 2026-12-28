@@ -62,6 +62,10 @@ struct IterableSetOperationDeclarationTests {
             fun ownWordAverage(words: MutableSet<Boolean>): String = words.average()
             fun badWordSum(badValues: MutableSet<Boolean>) = badValues.sum()
             fun badWordAverage(badValues: MutableSet<String>) = badValues.average()
+            fun Set<Boolean>.average(): String = "set flags"
+            fun ownSetAverage(flags: Set<Boolean>): String = flags.average()
+            fun standardSetAverage(values: Set<Double>): Double = values.average()
+            fun badSetAverage(badValues: Set<String>) = badValues.average()
             fun check(list: List<Int>, set: Set<Number?>, optional: Set<Number?>?) {
                 val joined: Set<Number?> = list.union(other = set)
                 val common: Set<Number?> = list intersect set
@@ -97,7 +101,7 @@ struct IterableSetOperationDeclarationTests {
                     ["KSWIFTK-SEMA-0002", "KSWIFTK-SEMA-0024", "KSWIFTK-SEMA-0480"].contains(error.code)
                         && error.primaryRange.map { range.contains($0.start.offset) } == true
                 })
-            } else if ctx.interner.resolve(receiverName) == "words" {
+            } else if ["words", "flags"].contains(ctx.interner.resolve(receiverName)) {
                 let binding = try #require(sema.bindings.callBinding(for: id))
                 let symbol = try #require(sema.symbols.symbol(binding.chosenCallee))
                 lexicalTargets.append(symbol.fqName.map(ctx.interner.resolve).joined(separator: "."))
@@ -106,11 +110,12 @@ struct IterableSetOperationDeclarationTests {
                 let signature = try #require(sema.symbols.functionSignature(for: binding.chosenCallee))
                 let receiverType = try #require(signature.receiverType)
                 guard case let .classType(classType) = sema.types.kind(of: receiverType) else {
-                    Issue.record("Expected nominal MutableSet extension receiver")
+                    Issue.record("Expected nominal Set or MutableSet extension receiver")
                     continue
                 }
                 let owner = try #require(sema.symbols.symbol(classType.classSymbol))
-                #expect(owner.fqName.map(ctx.interner.resolve) == ["kotlin", "collections", "MutableSet"])
+                let ownerName = ctx.interner.resolve(receiverName) == "flags" ? "Set" : "MutableSet"
+                #expect(owner.fqName.map(ctx.interner.resolve) == ["kotlin", "collections", ownerName])
             } else if arguments.isEmpty {
                 let expected = ctx.interner.resolve(name) == "sum" ? sema.types.intType : sema.types.doubleType
                 #expect(sema.bindings.exprType(for: id) == expected)
@@ -123,9 +128,9 @@ struct IterableSetOperationDeclarationTests {
                 #expect(sema.bindings.exprType(for: id) == sema.types.stringType)
             }
         }
-        #expect(lexicalTargets.sorted() == ["average", "average", "sum", "sum"])
-        #expect(zeroArgumentCalls == 2)
-        #expect(invalidRanges.count == 4)
+        #expect(lexicalTargets.sorted() == ["average", "average", "average", "sum", "sum"])
+        #expect(zeroArgumentCalls == 3)
+        #expect(invalidRanges.count == 5)
         #expect(ctx.errorDiagnostics.allSatisfy { error in
             guard let range = error.primaryRange else { return false }
             return invalidRanges.contains { $0.contains(range.start.offset) }
