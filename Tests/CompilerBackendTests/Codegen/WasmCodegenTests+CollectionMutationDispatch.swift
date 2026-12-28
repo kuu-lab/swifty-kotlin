@@ -1410,6 +1410,34 @@ extension WasmCodegenTests {
         _ = insert(nullable, index: 0, value: arena.appendExpr(.stringLiteral(interner.intern("kept"))))
         printInt(call("kk_op_eq", [call("__kk_list_get", [nullable, one]), null]))
         body.append(println(printlnRaw, call("__kk_list_get", [nullable, zero])))
+
+        // Map builders freeze the same storage; an escaped mutable alias
+        // must reject clear without changing contents or iterator epoch.
+        func map() -> KIRExprID {
+            let keys = call("kk_array_new", [one])
+            let values = call("kk_array_new", [one])
+            _ = call("kk_array_set", [keys, zero, int(7)])
+            _ = call("kk_array_set", [values, zero, int(42)])
+            return call("__kk_hash_map_of", [keys, values, one])
+        }
+        let mutableMap = map()
+        let mutableThrown = arena.appendExpr(.unit)
+        _ = call("__kk_mutable_map_clear", [mutableMap], thrown: mutableThrown)
+        printInt(call("kk_op_eq", [mutableThrown, zero]))
+        printInt(call("__kk_map_size", [mutableMap]))
+
+        let frozenMap = map()
+        _ = call("__kk_map_freeze", [frozenMap])
+        let mapIterator = call("__kk_mutable_map_iterator", [frozenMap])
+        let frozenThrown = arena.appendExpr(.unit)
+        _ = call("__kk_mutable_map_clear", [frozenMap], thrown: frozenThrown)
+        reports(frozenThrown, "UnsupportedOperationException")
+        printInt(call("__kk_map_size", [frozenMap]))
+        printInt(call("__kk_map_get", [frozenMap, int(7)]))
+        printInt(call("__kk_mutable_map_iterator_hasNext", [mapIterator]))
+        let iteratorThrown = arena.appendExpr(.unit)
+        _ = call("__kk_mutable_map_iterator_next", [mapIterator], thrown: iteratorThrown)
+        printInt(call("kk_op_eq", [iteratorThrown, zero]))
         body.append(.returnUnit)
 
         let entry = arena.appendDecl(.function(makeFunction(symbol: main, name: "main", params: [], body: body)))
@@ -1423,7 +1451,7 @@ extension WasmCodegenTests {
         #expect(result.status == 0, Comment(rawValue: result.stderr))
         #expect(result.stdout == [
             "0", "1", "1", "9", "5", "7", "10", "20", "30", "40", "50", "60", "70", "1", "1",
-            "1", "Index: -1, Size: 9", "1", "Index: 10, Size: 9", "1", "1", "1", "5", "1", "kept", "",
+            "1", "Index: -1, Size: 9", "1", "Index: 10, Size: 9", "1", "1", "1", "5", "1", "kept", "1", "0", "1", "1", "42", "1", "1", "",
         ].joined(separator: "\n"))
     }
     @Test
