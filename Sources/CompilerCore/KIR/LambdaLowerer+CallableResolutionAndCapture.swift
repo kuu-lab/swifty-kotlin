@@ -833,8 +833,9 @@ extension LambdaLowerer {
                 instructions: &instructions
             ) ?? receiverExprID
             let symbolType = typeForSymbolReference(symbol, sema: sema)
-            let offsetExpr = arena.appendExpr(.intLiteral(Int64(fieldOffset)), type: sema.types.intType)
-            instructions.append(.constValue(result: offsetExpr, value: .intLiteral(Int64(fieldOffset))))
+            let offsetExpr = emitConstant(
+                .intLiteral(Int64(fieldOffset)), type: sema.types.intType, arena: arena, into: &instructions
+            )
             let valueExpr = arena.appendTemporary(type: symbolType)
             instructions.append(.call(
                 callee: interner.intern("kk_array_get_inbounds"),
