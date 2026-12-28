@@ -166,6 +166,51 @@ struct LibraryMetadataSignatureParsingTests {
         }
     }
 
+    @Test func testTypeParameterSignatureRejectsUnrepresentableIndices() throws {
+        let phase = DataFlowSemaPhase()
+        let symbols = SymbolTable()
+        let types = TypeSystem()
+        let interner = StringInterner()
+        let owner = ["metadata", "Owner"].map(interner.intern)
+
+        let valid: [(String, Int32)] = [
+            ("T0", -1_000_000),
+            ("T1", -1_000_001),
+            ("T2146483647", Int32.min + 1),
+            ("T2146483648", Int32.min),
+        ]
+        for (token, expected) in valid {
+            let diagnostics = DiagnosticEngine()
+            let parsed = try #require(phase.decodeImportedTypeSignature(
+                token: token, symbols: symbols, types: types, interner: interner,
+                diagnostics: diagnostics, metadataPath: "type-parameters.meta", ownerFQName: owner
+            ))
+            if case let .typeParam(parameter) = types.kind(of: parsed) {
+                #expect(parameter.symbol.rawValue == expected)
+                #expect(parameter.nullability == .nonNull)
+            } else {
+                Issue.record("Expected type parameter for \(token)")
+            }
+            #expect(diagnostics.diagnostics.isEmpty)
+        }
+
+        for token in ["T2146483649", "T2147483647", "T2147483648", "T4294967296", "T9223372036854775808"] {
+            let diagnostics = DiagnosticEngine()
+            let typeCount = types.internedTypeCount
+            let parsed = phase.decodeImportedTypeSignature(
+                token: token, symbols: symbols, types: types, interner: interner,
+                diagnostics: diagnostics, metadataPath: "type-parameters.meta", ownerFQName: owner
+            )
+            #expect(parsed == nil)
+            #expect(types.internedTypeCount == typeCount)
+            #expect(diagnostics.diagnostics.count == 1)
+            let warning = try #require(diagnostics.diagnostics.first)
+            #expect(warning.code == "KSWIFTK-LIB-0003")
+            #expect(warning.severity == .warning)
+            #expect(warning.message == "Malformed type signature in metadata at type-parameters.meta: \(token) (metadata.Owner)")
+        }
+    }
+
     @Test func testDeeplyNestedNullableSignatureDoesNotCrashAndEmitsWarning() throws {
         let fm = FileManager.default
         let baseDir = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
