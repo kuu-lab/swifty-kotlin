@@ -21,11 +21,7 @@ private def wbuASCII (text : String) : WBUBytes := text.toUTF8.data.toList
 def wbuBoxPrefix : WBUBytes := [107, 107, 95, 98, 111, 120, 95]
 def wbuUnboxPrefix : WBUBytes := [107, 107, 95, 117, 110, 98, 111, 120, 95]
 
-def wbuHasPrefix : WBUBytes → WBUBytes → Bool
-  | [], _ => true
-  | _ :: _, [] => false
-  | prefixHead :: prefixTail, inputHead :: inputTail =>
-      prefixHead == inputHead && wbuHasPrefix prefixTail inputTail
+def wbuHasPrefix : WBUBytes → WBUBytes → Bool := List.isPrefixOf
 
 def wbuFamily (name : WBUBytes) : WBUNameFamily :=
   if wbuHasPrefix wbuBoxPrefix name then
@@ -110,11 +106,8 @@ def wbuHelperFor (family : WBUNameFamily) (name : WBUBytes) : Option WBUBytes :=
   | .none => none
 
 theorem wbuHasPrefix_self_append (pfx suffix : WBUBytes) :
-    wbuHasPrefix pfx (pfx ++ suffix) = true := by
-  induction pfx with
-  | nil => rfl
-  | cons head tail ih =>
-      simp [List.cons_append, wbuHasPrefix, ih]
+    wbuHasPrefix pfx (pfx ++ suffix) = true :=
+  List.isPrefixOf_iff_prefix.mpr (List.prefix_append pfx suffix)
 
 theorem box_prefix_extension_is_box_family (suffix : WBUBytes) :
     wbuFamily (wbuBoxPrefix ++ suffix) = .box := by
@@ -122,7 +115,7 @@ theorem box_prefix_extension_is_box_family (suffix : WBUBytes) :
 
 theorem box_prefix_is_not_unbox_prefix_extension (suffix : WBUBytes) :
     wbuHasPrefix wbuBoxPrefix (wbuUnboxPrefix ++ suffix) = false := by
-  simp [wbuHasPrefix, wbuBoxPrefix, wbuUnboxPrefix]
+  simp [wbuHasPrefix, List.isPrefixOf, wbuBoxPrefix, wbuUnboxPrefix]
 
 theorem unbox_prefix_extension_is_unbox_family (suffix : WBUBytes) :
     wbuFamily (wbuUnboxPrefix ++ suffix) = .unbox := by
