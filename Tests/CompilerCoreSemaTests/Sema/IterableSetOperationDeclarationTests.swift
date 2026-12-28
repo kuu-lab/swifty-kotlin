@@ -64,6 +64,30 @@ struct IterableSetOperationDeclarationTests {
             fun contextualList(contextualValues: List<Int>): Int = contextualValues.sumOf { it }
             fun contextualMutableList(contextualValues: MutableList<Int>): Int = contextualValues.sumOf { it }
             fun contextualSet(contextualValues: Set<Int>): Int = contextualValues.sumOf { it }
+            fun Collection<Int>.sumOf(operation: (Int, Int) -> Int): String = operation(1, 2).toString()
+            fun namedCollection(collectionValues: Collection<Int>, operation: (Int, Int) -> Int): String = collectionValues.sumOf(operation)
+            fun badNamedCollection(badValues: Collection<Int>, operation: () -> Int) = badValues.sumOf(operation)
+            fun unaryNamedCollection(contextualValues: Collection<Int>, operation: (Int) -> Int): Int = contextualValues.sumOf(operation)
+            fun MutableCollection<Int>.sumOf(operation: (Int, Int) -> Int): String = operation(1, 2).toString()
+            fun namedMutableCollection(mutableCollectionValues: MutableCollection<Int>, operation: (Int, Int) -> Int): String = mutableCollectionValues.sumOf(operation)
+            fun badNamedMutableCollection(badValues: MutableCollection<Int>, operation: () -> Int) = badValues.sumOf(operation)
+            fun unaryNamedMutableCollection(contextualValues: MutableCollection<Int>, operation: (Int) -> Int): Int = contextualValues.sumOf(operation)
+            fun MutableSet<Int>.sumOf(operation: (Int, Int) -> Int): String = operation(1, 2).toString()
+            fun namedMutableSet(mutableSetValues: MutableSet<Int>, operation: (Int, Int) -> Int): String = mutableSetValues.sumOf(operation)
+            fun badNamedMutableSet(badValues: MutableSet<Int>, operation: () -> Int) = badValues.sumOf(operation)
+            fun unaryNamedMutableSet(contextualValues: MutableSet<Int>, operation: (Int) -> Int): Int = contextualValues.sumOf(operation)
+            fun List<Int>.sumOf(operation: (Int, Int) -> Int): String = operation(1, 2).toString()
+            fun namedList(listValues: List<Int>, operation: (Int, Int) -> Int): String = listValues.sumOf(operation)
+            fun badNamedList(badValues: List<Int>, operation: () -> Int) = badValues.sumOf(operation)
+            fun unaryNamedList(contextualValues: List<Int>, operation: (Int) -> Int): Int = contextualValues.sumOf(operation)
+            fun MutableList<Int>.sumOf(operation: (Int, Int) -> Int): String = operation(1, 2).toString()
+            fun namedMutableList(mutableListValues: MutableList<Int>, operation: (Int, Int) -> Int): String = mutableListValues.sumOf(operation)
+            fun badNamedMutableList(badValues: MutableList<Int>, operation: () -> Int) = badValues.sumOf(operation)
+            fun unaryNamedMutableList(contextualValues: MutableList<Int>, operation: (Int) -> Int): Int = contextualValues.sumOf(operation)
+            fun Set<Int>.sumOf(operation: (Int, Int) -> Int): String = operation(1, 2).toString()
+            fun namedSet(setValues: Set<Int>, operation: (Int, Int) -> Int): String = setValues.sumOf(operation)
+            fun badNamedSet(badValues: Set<Int>, operation: () -> Int) = badValues.sumOf(operation)
+            fun unaryNamedSet(contextualValues: Set<Int>, operation: (Int) -> Int): Int = contextualValues.sumOf(operation)
             """, expecting: [.error(atLeast: true)], includeStdlib: true, allowDefaultStdlibLibrary: true)
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -126,9 +150,12 @@ struct IterableSetOperationDeclarationTests {
         #expect(ctx.errorDiagnostics.filter { diagnostic in
             diagnostic.primaryRange.map { site in originalRanges.contains { $0.contains(site.start.offset) } } == true
         }.count == 3)
-        #expect(lexicalOwners.sorted() == ["Collection", "List", "MutableCollection", "MutableList", "MutableSet", "Set"])
-        #expect(contextualCalls == 6)
-        #expect(invalidRanges.count == 6)
+        #expect(lexicalOwners.sorted() == [
+            "Collection", "Collection", "List", "List", "MutableCollection", "MutableCollection",
+            "MutableList", "MutableList", "MutableSet", "MutableSet", "Set", "Set",
+        ])
+        #expect(contextualCalls == 12)
+        #expect(invalidRanges.count == 12)
         #expect(ctx.errorDiagnostics.allSatisfy { diagnostic in
             diagnostic.primaryRange.map { site in
                 (originalRanges + invalidRanges).contains { $0.contains(site.start.offset) }
