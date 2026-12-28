@@ -944,23 +944,23 @@ private func applyRegexReplacementTemplate(
 }
 
 private func makeMatchResult(from result: NSTextCheckingResult, in subject: RegexSubject, regexBox: RuntimeRegexBox? = nil, inputUTF16Count: Int? = nil) -> RuntimeMatchResultBox {
-    func groupString(_ range: NSRange) -> String? {
-        guard let unitRange = subject.unitRange(range) else { return nil }
-        return runtimeKotlinStringFromUTF16CodeUnits(
+    func groupString(_ unitRange: Range<Int>) -> String {
+        runtimeKotlinStringFromUTF16CodeUnits(
             Array(subject.units[unitRange])
         )
     }
-    guard let value = groupString(result.range) else {
+    guard let matchUnitRange = subject.unitRange(result.range) else {
         return RuntimeMatchResultBox(value: "", groupValues: [])
     }
+    let value = groupString(matchUnitRange)
     let utf16Count = inputUTF16Count ?? subject.units.count
 
     var groupValues: [String] = []
     var groups: [RuntimeMatchGroupBox?] = []
     for i in 0 ..< result.numberOfRanges {
         let groupRange = result.range(at: i)
-        if let groupValue = groupString(groupRange), let unitRange = subject.unitRange(groupRange) {
-            groupValues.append(groupValue)
+        if let unitRange = subject.unitRange(groupRange) {
+            groupValues.append(groupString(unitRange))
             let startIndex = unitRange.lowerBound
             let endIndex = unitRange.upperBound - 1
             groups.append(RuntimeMatchGroupBox(rangeStart: startIndex, rangeEnd: endIndex))
@@ -977,8 +977,6 @@ private func makeMatchResult(from result: NSTextCheckingResult, in subject: Rege
         namedGroups = namedCaptureGroupIndexMap(from: result, regexBox: regexBox)
     }
 
-    let matchEnd = subject.unitRange(result.range)?.upperBound ?? 0
-
     return RuntimeMatchResultBox(
         value: value,
         groupValues: groupValues,
@@ -987,7 +985,7 @@ private func makeMatchResult(from result: NSTextCheckingResult, in subject: Rege
         namedGroupNames: namedGroupNames,
         inputString: subject.icu,
         inputUTF16Count: utf16Count,
-        matchEndOffset: matchEnd,
+        matchEndOffset: matchUnitRange.upperBound,
         regexBox: regexBox
     )
 }
