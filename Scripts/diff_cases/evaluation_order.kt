@@ -906,6 +906,9 @@ fun main() {
     println("[object_companion_custom_accessor_incdec]")
     caseObjectCompanionCustomAccessorIncDec()
     caseNonNullIdentityNullFold()
+    println("[safe_member_receiver_snapshot]")
+    caseSafeMemberReceiverSnapshot(true)
+    caseSafeMemberReceiverSnapshot(false)
     println("[object_qualified_compound_assignment]")
     caseObjectQualifiedCompoundAssignment()
     println("[bitwise_operator_call_derived_operand]")
@@ -1317,6 +1320,28 @@ private fun caseUserDefinedIteratorOverInstanceFieldIntArray() {
     println("intarray=" + sum)
 }
 
+
+private open class SafeMemberReceiverSnapshot(val value: Int) {
+    fun addDirect(operand: Int): Int = value + operand
+    open fun addVirtual(operand: Int): Int = value + operand
+}
+
+private class DerivedSafeMemberReceiverSnapshot(value: Int) : SafeMemberReceiverSnapshot(value) {
+    override fun addVirtual(operand: Int): Int = value + operand + 100
+}
+
+private fun caseSafeMemberReceiverSnapshot(present: Boolean) {
+    val first = SafeMemberReceiverSnapshot(10)
+    val second = DerivedSafeMemberReceiverSnapshot(20)
+    var selected: SafeMemberReceiverSnapshot? = if (present) first else null
+    val direct = selected?.addDirect(if (first !== second) { selected = second; 5 } else 0)
+    println("safe_direct=$direct:${selected === second}")
+
+    selected = if (present) first else null
+    val virtual = selected?.addVirtual(if (first !== second) { selected = second; 5 } else 0)
+    println("safe_virtual=$virtual:${selected === second}")
+    println("safe_receiver_control=${selected?.addVirtual(1)}")
+}
 
 private class IdentityNullFoldBox
 private var identityNullFoldCalls = 0

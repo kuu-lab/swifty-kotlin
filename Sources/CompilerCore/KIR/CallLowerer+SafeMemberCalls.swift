@@ -133,7 +133,7 @@ extension CallLowerer {
             return id
         }
 
-        let loweredReceiverID = precomputedReceiverID ?? driver.lowerExpr(
+        var loweredReceiverID = precomputedReceiverID ?? driver.lowerExpr(
             receiverExpr,
             shared: shared, emit: &instructions
         )
@@ -965,6 +965,36 @@ extension CallLowerer {
             instructions: &instructions.instructions
         ) {
             return finishSafeMemberCall(storedRead, emit: &instructions)
+        }
+
+        // The null guard has already selected the non-null path. Snapshot
+        // an ordinary mutable class receiver before its arguments can
+        // reassign the slot; specialized and metadata-bearing paths stay put.
+        if callLabel != nil,
+           precomputedReceiverID == nil,
+           let chosen,
+           sema.bindings.callBindings[exprID]?.chosenCallee == chosen,
+           sema.bindings.callableValueCalls[exprID] == nil,
+           !sema.symbols.isRecordingOverloadReads,
+           needsEvaluationOrderFreeze(receiverExpr, ast: ast, sema: sema),
+           anyExpressionMayMutateState(args.lazy.map(\.expr), ast: ast),
+           sema.symbols.symbol(chosen)?.kind == .function,
+           sema.symbols.isSourceBackedSymbol(chosen),
+           !sema.symbols.isSyntheticStubSymbol(chosen),
+           let receiverType = arena.exprType(loweredReceiverID),
+           case let .classType(receiverClass) = sema.types.kind(of: receiverType),
+           receiverClass.nullability == .nullable || receiverClass.nullability == .nonNull,
+           let receiverSymbol = sema.symbols.symbol(receiverClass.classSymbol),
+           receiverSymbol.kind == .class,
+           !receiverSymbol.flags.contains(.valueType),
+           driver.ctx.callableValueInfo(for: loweredReceiverID) == nil,
+           arena.callableValueInfo(for: loweredReceiverID) == nil,
+           arena.platformNullAssertMessages[loweredReceiverID] == nil,
+           !driver.ctx.runtimeCoroutineScopeReceiverExprIDs.contains(loweredReceiverID)
+        {
+            let snapshot = arena.appendTemporary(type: arena.exprType(loweredReceiverID))
+            instructions.append(.copy(from: loweredReceiverID, to: snapshot))
+            loweredReceiverID = snapshot
         }
 
         let loweredArgIDs = args.enumerated().map { argumentIndex, argument in
