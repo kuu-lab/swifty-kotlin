@@ -243,30 +243,7 @@ extension BuildASTPhase.ExpressionParser {
     /// zero-depth points, so every prefix-sensitive sub-check sees the same
     /// effective state.
     private func leanStatementRanges(_ tokens: [Token]) -> [(Int, Int)]? {
-        func hasLeadingNewline(_ token: Token) -> Bool {
-            token.leadingTrivia.contains { piece in
-                if case .newline = piece { return true }
-                return false
-            }
-        }
-        var input: [UInt64] = [UInt64(tokens.count)]
-        input.reserveCapacity(1 + tokens.count)
-        for (idx, token) in tokens.enumerated() {
-            var word = classifyStatementRangeToken(token.kind)
-            if hasLeadingNewline(token) {
-                word += 256
-                if idx > 0,
-                   BuildASTPhase.isContinuationBoundary(
-                       previousTail: tokens[0 ... (idx - 1)],
-                       nextHead: tokens[idx...],
-                       diagnostics: diagnostics
-                   )
-                {
-                    word += 512
-                }
-            }
-            input.append(word)
-        }
+        let input = BuildASTPhase.statementScanInput(tokens, diagnostics: diagnostics, classify: classifyStatementRangeToken)
         return LeanParser.lambdaBodyRangesScan(input)
     }
 
