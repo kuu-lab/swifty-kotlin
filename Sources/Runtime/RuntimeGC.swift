@@ -883,30 +883,50 @@ final class RuntimeFastLock: @unchecked Sendable {
     #endif
 }
 
+/// Owns one initialized Swift state value and the lock protecting its stable
+/// heap address. Independent fixtures may use a domain-local table without
+/// registering handles or touching the process singleton. Deinitialization
+/// releases the Swift value only; it does not destroy raw pointer referents.
+/// Callers must establish quiescence and any domain-specific raw ownership
+/// cleanup before dropping the last reference.
+final class RuntimeStateTable<State>: @unchecked Sendable {
+    fileprivate let lock = RuntimeFastLock()
+    fileprivate let pointer: UnsafeMutablePointer<State>
+
+    init(_ initial: State) {
+        pointer = UnsafeMutablePointer<State>.allocate(capacity: 1)
+        pointer.initialize(to: initial)
+    }
+
+    deinit {
+        pointer.deinitialize(count: 1)
+        pointer.deallocate()
+    }
+
+    @discardableResult
+    @inline(__always)
+    func withLock<R>(_ body: (inout State) -> R) -> R {
+        lock.lock()
+        defer { lock.unlock() }
+        return body(&pointer.pointee)
+    }
+}
+
 final class RuntimeStorageBox: @unchecked Sendable {
-    private let gcLock = RuntimeFastLock()
-    private let metadataLock = RuntimeFastLock()
-    private let flowLock = RuntimeFastLock()
-    private let threadLocalLock = RuntimeFastLock()
-    private let delegateLock = RuntimeFastLock()
     private let delegatedPropertyStubLock = NSLock()
 
-    // Each state table is guarded by its lock above and lives behind a stable
-    // heap pointer. Reaching a table through a class stored property would make
-    // every `body(&state)` call pay `swift_beginAccess`/`swift_endAccess`
-    // (dynamic exclusivity enforcement); the lock already provides the
-    // exclusivity, so the pointer indirection removes that overhead (KUU-3018).
-    private let gcState = RuntimeStorageBox.makeState(GCState())
-    private let metadataState = RuntimeStorageBox.makeState(MetadataState())
-    private let flowState = RuntimeStorageBox.makeState(FlowState())
-    private let threadLocalState = RuntimeStorageBox.makeState(ThreadLocalState())
-    private let delegateState = RuntimeStorageBox.makeState(DelegateState())
+    // Each table remains at a stable heap address. Reaching state through a
+    // class stored property would make every body(&state) call pay dynamic
+    // exclusivity enforcement; its lock already provides exclusivity (KUU-3018).
+    private let gcState = RuntimeStateTable(GCState())
+    private let metadataState = RuntimeStateTable(MetadataState())
+    private let flowState = RuntimeStateTable(FlowState())
+    private let threadLocalState = RuntimeStateTable(ThreadLocalState())
+    private let delegateState = RuntimeStateTable(DelegateState())
 
-    private static func makeState<State>(_ initial: State) -> UnsafeMutablePointer<State> {
-        let pointer = UnsafeMutablePointer<State>.allocate(capacity: 1)
-        pointer.initialize(to: initial)
-        return pointer
-    }
+    // Full GC heap destruction is not a supported independent fixture operation.
+    // Keep the full box construction in this file for the process singleton.
+    fileprivate init() {}
 
     let coroutineSuspendedBox = RuntimeStringBox("COROUTINE_SUSPENDED")
     let flowStopSentinelBox = RuntimeStringBox("FLOW_STOP_SENTINEL")
@@ -915,65 +935,55 @@ final class RuntimeStorageBox: @unchecked Sendable {
     @discardableResult
     @inline(__always)
     func withGCLock<R>(_ body: (inout GCState) -> R) -> R {
-        gcLock.lock()
-        defer { gcLock.unlock() }
-        return body(&gcState.pointee)
+        gcState.withLock(body)
     }
 
     @discardableResult
     @inline(__always)
     func withMetadataLock<R>(_ body: (inout MetadataState) -> R) -> R {
-        metadataLock.lock()
-        defer { metadataLock.unlock() }
-        return body(&metadataState.pointee)
+        metadataState.withLock(body)
     }
 
     @discardableResult
     @inline(__always)
     func withFlowLock<R>(_ body: (inout FlowState) -> R) -> R {
-        flowLock.lock()
-        defer { flowLock.unlock() }
-        return body(&flowState.pointee)
+        flowState.withLock(body)
     }
 
     @discardableResult
     @inline(__always)
     func withFlowAndGCLocks<R>(_ body: (inout FlowState, inout GCState) -> R) -> R {
-        flowLock.lock()
-        gcLock.lock()
+        flowState.lock.lock()
+        gcState.lock.lock()
         defer {
-            gcLock.unlock()
-            flowLock.unlock()
+            gcState.lock.unlock()
+            flowState.lock.unlock()
         }
-        return body(&flowState.pointee, &gcState.pointee)
+        return body(&flowState.pointer.pointee, &gcState.pointer.pointee)
     }
 
     @discardableResult
     @inline(__always)
     func withThreadLocalLock<R>(_ body: (inout ThreadLocalState) -> R) -> R {
-        threadLocalLock.lock()
-        defer { threadLocalLock.unlock() }
-        return body(&threadLocalState.pointee)
+        threadLocalState.withLock(body)
     }
 
     @discardableResult
     @inline(__always)
     func withThreadLocalAndGCLocks<R>(_ body: (inout ThreadLocalState, inout GCState) -> R) -> R {
-        threadLocalLock.lock()
-        gcLock.lock()
+        threadLocalState.lock.lock()
+        gcState.lock.lock()
         defer {
-            gcLock.unlock()
-            threadLocalLock.unlock()
+            gcState.lock.unlock()
+            threadLocalState.lock.unlock()
         }
-        return body(&threadLocalState.pointee, &gcState.pointee)
+        return body(&threadLocalState.pointer.pointee, &gcState.pointer.pointee)
     }
 
     @discardableResult
     @inline(__always)
     func withDelegateLock<R>(_ body: (inout DelegateState) -> R) -> R {
-        delegateLock.lock()
-        defer { delegateLock.unlock() }
-        return body(&delegateState.pointee)
+        delegateState.withLock(body)
     }
 
     @discardableResult
