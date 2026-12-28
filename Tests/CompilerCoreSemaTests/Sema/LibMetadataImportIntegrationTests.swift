@@ -36,16 +36,30 @@ struct LibMetadataImportIntegrationTests {
         let manifest = """
         {"formatVersion": 1, "moduleName": "InlineParameters", "metadata": "metadata.bin"}
         """
-        let records = [MetadataRecord(
-            kind: .function,
-            mangledName: "_KK_inlineParameters",
-            fqName: "test.inlineParameters",
-            arity: 3,
-            isInline: true,
-            typeSignature: "F3<F0<Z>,F0<Z>,F0<Z>,Z>",
-            valueParameterAllowsNonLocalReturn: [true, false, false],
-            valueParameterNames: ["block", "crossinlineBlock", "noinlineBlock"]
-        )]
+        let records = [
+            MetadataRecord(
+                kind: .function,
+                mangledName: "_KK_inlineParameters",
+                fqName: "test.inlineParameters",
+                arity: 3,
+                isInline: true,
+                typeSignature: "F3<F0<Z>,F0<Z>,F0<Z>,Z>",
+                valueParameterAllowsNonLocalReturn: [true, false, false],
+                valueParameterNames: ["block", "crossinlineBlock", "noinlineBlock"]
+            ),
+            MetadataRecord(
+                kind: .class, mangledName: "_KK_CompanionOwner",
+                fqName: "test.CompanionOwner", companionObjectFQName: "test.CompanionOwner.Companion"
+            ),
+            MetadataRecord(
+                kind: .object, mangledName: "_KK_CompanionOwner_Companion",
+                fqName: "test.CompanionOwner.Companion"
+            ),
+            MetadataRecord(
+                kind: .class, mangledName: "_KK_NoCompanion",
+                fqName: "test.NoCompanion"
+            )
+        ]
         let encoder = MetadataEncoder()
         let metadata = indexed ? encoder.serializeIndexed(records) : encoder.serialize(records)
         try manifest.write(to: libDir.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
@@ -61,6 +75,13 @@ struct LibMetadataImportIntegrationTests {
             let signature = try #require(sema.symbols.functionSignature(for: function))
             #expect(signature.parameterTypes.count == 3)
             #expect(signature.valueParameterAllowsNonLocalReturn == [true, false, false])
+            let owner = try #require(ctx.symbol("test.CompanionOwner"))
+            let linkedCompanion = try #require(sema.symbols.companionObjectSymbol(for: owner))
+            let companion = try #require(ctx.symbol("test.CompanionOwner.Companion"))
+            #expect(linkedCompanion == companion)
+            #expect(sema.symbols.symbol(companion)?.kind == .object)
+            let noCompanion = try #require(ctx.symbol("test.NoCompanion"))
+            #expect(sema.symbols.companionObjectSymbol(for: noCompanion) == nil)
         }
     }
 
