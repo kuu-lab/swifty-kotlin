@@ -270,8 +270,6 @@ extension CallTypeChecker {
         }
 
         let rangeKind = receiverKind ?? .intRange
-        let isCharRange = rangeKind.isCharRangeLike
-        let isLongRange = rangeKind.isLongRangeLike
         // STDLIB-523: UIntRange / ULongRange support
         // Note on lowering: UIntRange/ULongRange do not require separate lowering
         // passes or runtime helpers. All numeric ranges (Int, Long, UInt, ULong)
@@ -288,8 +286,6 @@ extension CallTypeChecker {
         // or comparison results. This is a known limitation; full ULong support
         // would require unsigned comparison helpers in the runtime.
         // Only CharRange needs separate helpers (__kk_char_range_*) due to box/unbox.
-        let isUIntRange = rangeKind.isUIntRangeLike
-        let isULongRange = rangeKind.isULongRangeLike
 
         if args.isEmpty, !ctx.ast.arena.isExplicitCall(id),
            [knownNames.step, knownNames.start, knownNames.end, knownNames.endInclusive,
@@ -309,10 +305,7 @@ extension CallTypeChecker {
             knownNames: knownNames,
             argCount: args.count,
             sema: sema,
-            isCharRange: isCharRange,
-            isLongRange: isLongRange,
-            isUIntRange: isUIntRange,
-            isULongRange: isULongRange
+            rangeKind: rangeKind
         ),
             args.indices.contains(expectation.argumentIndex)
         {
@@ -363,14 +356,10 @@ extension CallTypeChecker {
         let resultType = rangeMemberResultType(
             calleeName: calleeName,
             knownNames: knownNames,
-            argCount: args.count,
             sema: sema,
             interner: interner,
             receiverType: receiverType,
-            isCharRange: isCharRange,
-            isLongRange: isLongRange,
-            isUIntRange: isUIntRange,
-            isULongRange: isULongRange,
+            rangeKind: rangeKind,
             mappedElementType: mappedElementType
         )
         let finalType = safeCall ? sema.types.makeNullable(resultType) : resultType
@@ -991,21 +980,18 @@ extension CallTypeChecker {
 
     private func rangeMemberElementType(
         sema: SemaModule,
-        isCharRange: Bool,
-        isLongRange: Bool,
-        isUIntRange: Bool,
-        isULongRange: Bool
+        rangeKind: MemberDispatchReceiverKind
     ) -> TypeID {
-        if isCharRange {
+        if rangeKind.isCharRangeLike {
             return sema.types.charType
         }
-        if isLongRange {
+        if rangeKind.isLongRangeLike {
             return sema.types.longType
         }
-        if isUIntRange {
+        if rangeKind.isUIntRangeLike {
             return sema.types.uintType
         }
-        if isULongRange {
+        if rangeKind.isULongRangeLike {
             return sema.types.ulongType
         }
         return sema.types.intType
@@ -1014,48 +1000,34 @@ extension CallTypeChecker {
     private func rangeMemberResultType(
         calleeName: InternedString,
         knownNames: KnownCompilerNames,
-        argCount: Int,
         sema: SemaModule,
         interner: StringInterner,
         receiverType: TypeID? = nil,
-        isCharRange: Bool = false,
-        isLongRange: Bool = false,
-        isUIntRange: Bool = false,
-        isULongRange: Bool = false,
+        rangeKind: MemberDispatchReceiverKind,
         mappedElementType: TypeID? = nil
     ) -> TypeID {
-        let elementType = rangeMemberElementType(
-            sema: sema,
-            isCharRange: isCharRange,
-            isLongRange: isLongRange,
-            isUIntRange: isUIntRange,
-            isULongRange: isULongRange
-        )
+        let elementType = rangeMemberElementType(sema: sema, rangeKind: rangeKind)
         switch calleeName {
         case knownNames.first, knownNames.last, knownNames.start, knownNames.end,
-             knownNames.endInclusive, knownNames.endExclusive:
+             knownNames.endInclusive, knownNames.endExclusive, knownNames.sum,
+             knownNames.reduce, knownNames.reduceIndexed:
             return elementType
         case knownNames.firstOrNull, knownNames.lastOrNull,
              knownNames.find, knownNames.findLast:
             return sema.types.makeNullable(elementType)
-        case knownNames.count:
+        case knownNames.count, knownNames.step:
             return sema.types.intType
-        case knownNames.sum:
-            return elementType
         case knownNames.anyMember, knownNames.allMember, knownNames.noneMember:
             return sema.types.booleanType
         case knownNames.forEach:
             return sema.types.unitType
-        case knownNames.toList:
-            return rangeMemberListType(elementType: elementType, sema: sema, interner: interner)
-        case knownNames.filter, knownNames.filterIndexed, knownNames.filterNot:
+        case knownNames.toList, knownNames.filter, knownNames.filterIndexed, knownNames.filterNot,
+             knownNames.take, knownNames.drop, knownNames.sorted:
             return rangeMemberListType(elementType: elementType, sema: sema, interner: interner)
         case knownNames.mapMember:
             return rangeMemberListType(elementType: mappedElementType ?? sema.types.anyType, sema: sema, interner: interner)
         case knownNames.mapIndexed, knownNames.mapNotNull:
             return rangeMemberListType(elementType: sema.types.anyType, sema: sema, interner: interner)
-        case knownNames.reduce, knownNames.reduceIndexed:
-            return elementType
         case knownNames.fold, knownNames.foldIndexed:
             return sema.types.anyType
         case knownNames.chunked, knownNames.windowed:
@@ -1064,21 +1036,14 @@ extension CallTypeChecker {
                 sema: sema,
                 interner: interner
             )
-        case knownNames.take, knownNames.drop, knownNames.sorted:
-            return rangeMemberListType(elementType: elementType, sema: sema, interner: interner)
         case knownNames.reversed:
             return rangeMemberRangeType(
                 receiverType: receiverType,
                 elementType: elementType,
                 sema: sema,
                 interner: interner,
-                isLongRange: isLongRange,
-                isUIntRange: isUIntRange,
-                isULongRange: isULongRange,
-                returnsProgression: true
+                rangeKind: rangeKind
             )
-        case knownNames.step:
-            return sema.types.intType
         default:
             return sema.types.anyType
         }
@@ -1109,36 +1074,31 @@ extension CallTypeChecker {
         elementType: TypeID,
         sema: SemaModule,
         interner: StringInterner,
-        isLongRange: Bool,
-        isUIntRange: Bool,
-        isULongRange: Bool,
-        returnsProgression: Bool = false
+        rangeKind: MemberDispatchReceiverKind
     ) -> TypeID {
-        if returnsProgression {
-            let progressionName: String
-            if isLongRange {
-                progressionName = "LongProgression"
-            } else if isUIntRange {
-                progressionName = "UIntProgression"
-            } else if isULongRange {
-                progressionName = "ULongProgression"
-            } else if elementType == sema.types.charType {
-                progressionName = "CharProgression"
-            } else {
-                progressionName = "IntProgression"
-            }
-            let progressionFQName: [InternedString] = [
-                interner.intern("kotlin"),
-                interner.intern("ranges"),
-                interner.intern(progressionName),
-            ]
-            if let progressionSymbol = sema.symbols.lookup(fqName: progressionFQName) {
-                return sema.types.make(.classType(ClassType(
-                    classSymbol: progressionSymbol,
-                    args: [],
-                    nullability: .nonNull
-                )))
-            }
+        let progressionName: String
+        if rangeKind.isLongRangeLike {
+            progressionName = "LongProgression"
+        } else if rangeKind.isUIntRangeLike {
+            progressionName = "UIntProgression"
+        } else if rangeKind.isULongRangeLike {
+            progressionName = "ULongProgression"
+        } else if elementType == sema.types.charType {
+            progressionName = "CharProgression"
+        } else {
+            progressionName = "IntProgression"
+        }
+        let progressionFQName: [InternedString] = [
+            interner.intern("kotlin"),
+            interner.intern("ranges"),
+            interner.intern(progressionName),
+        ]
+        if let progressionSymbol = sema.symbols.lookup(fqName: progressionFQName) {
+            return sema.types.make(.classType(ClassType(
+                classSymbol: progressionSymbol,
+                args: [],
+                nullability: .nonNull
+            )))
         }
 
         if let receiverType,
@@ -1147,13 +1107,13 @@ extension CallTypeChecker {
             return sema.types.makeNonNullable(receiverType)
         }
 
-        if isULongRange {
+        if rangeKind.isULongRangeLike {
             return sema.types.ulongType
         }
-        if isUIntRange {
+        if rangeKind.isUIntRangeLike {
             return sema.types.uintType
         }
-        if isLongRange {
+        if rangeKind.isLongRangeLike {
             return sema.types.longType
         }
         if elementType == sema.types.charType {
@@ -1175,18 +1135,9 @@ extension CallTypeChecker {
         knownNames: KnownCompilerNames,
         argCount: Int,
         sema: SemaModule,
-        isCharRange: Bool = false,
-        isLongRange: Bool = false,
-        isUIntRange: Bool = false,
-        isULongRange: Bool = false
+        rangeKind: MemberDispatchReceiverKind
     ) -> (argumentIndex: Int, expectedType: TypeID)? {
-        let elementType = rangeMemberElementType(
-            sema: sema,
-            isCharRange: isCharRange,
-            isLongRange: isLongRange,
-            isUIntRange: isUIntRange,
-            isULongRange: isULongRange
-        )
+        let elementType = rangeMemberElementType(sema: sema, rangeKind: rangeKind)
         let expectation: (Int, [TypeID], TypeID)?
         switch calleeName {
         case knownNames.forEach:
@@ -1265,8 +1216,7 @@ extension CallTypeChecker {
 
         let result = rangeMemberRangeType(
             receiverType: receiverType, elementType: elementType,
-            sema: sema, interner: ctx.interner, isLongRange: receiverKind.isLongRangeLike,
-            isUIntRange: false, isULongRange: false, returnsProgression: true
+            sema: sema, interner: ctx.interner, rangeKind: receiverKind
         )
         sema.bindings.markRangeExpr(id)
         if receiverKind.isCharRangeLike { sema.bindings.markCharRangeExpr(id) }
