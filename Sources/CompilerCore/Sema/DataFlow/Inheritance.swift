@@ -497,7 +497,7 @@ extension DataFlowSemaPhase {
         case .memberCompanion:
             provider = nil
         case .memberInner, .memberNonInner, .lexical:
-            provider = enclosing.reversed().first { !usable.contains($0) }
+            provider = enclosing.last { !usable.contains($0) }
         }
         if let provider, types.isNominalSubtypeSymbol(provider, of: outerID) {
             let name = interner.resolve(symbols.symbol(provider)?.name ?? superInfo.name)
@@ -965,23 +965,21 @@ extension DataFlowSemaPhase {
         while index < queue.count {
             let current = queue[index]
             index += 1
-            for child in symbols.children(of: current) {
+            candidateLoop: for child in symbols.children(of: current) {
                 guard let info = symbols.symbol(child), info.name == path[0],
                       isNominalTypeSymbol(info.kind)
                 else { continue }
                 var resolved = child
-                var resolvedOK = true
                 for component in path.dropFirst() {
                     guard let next = symbols.children(of: resolved).first(where: {
                         guard let nextInfo = symbols.symbol($0) else { return false }
                         return nextInfo.name == component && isNominalTypeSymbol(nextInfo.kind)
                     }) else {
-                        resolvedOK = false
-                        break
+                        continue candidateLoop
                     }
                     resolved = next
                 }
-                if resolvedOK { return resolved }
+                return resolved
             }
             for superSymbol in symbols.directSupertypes(for: current)
                 where seen.insert(superSymbol).inserted {
@@ -1051,8 +1049,7 @@ extension DataFlowSemaPhase {
         return symbols.lookupAll(fqName: expect.fqName)
             .compactMap { symbols.symbol($0) }
             .filter { $0.flags.contains(.actualDeclaration) && $0.kind == expect.kind }
-            .sorted(by: { $0.id.rawValue < $1.id.rawValue })
-            .first?.id ?? symbol
+            .min(by: { $0.id.rawValue < $1.id.rawValue })?.id ?? symbol
     }
 
     private func resolveTypeArgRefsForInheritance(

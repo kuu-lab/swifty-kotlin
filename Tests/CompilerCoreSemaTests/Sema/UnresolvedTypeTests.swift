@@ -188,13 +188,24 @@ struct UnresolvedSupertypeDiagnosticTests {
 
     @Test func inheritedMemberClassifierResolvesInTypePositions() throws {
         try withSemaContext("""
-        open class Outer { interface I }
+        open class Outer {
+            interface I
+            open class Group { open class Nested }
+        }
         class Sub : Outer() {
-            class M { fun f(i: I): I = i }
+            class M {
+                fun f(i: I): I = i
+                class Child : Group.Nested()
+                fun asNested(c: Child): Group.Nested = c
+            }
         }
         """) { ctx in
             #expect(errorCodes(ctx).isEmpty,
                     "Expected no errors, got: \(ctx.diagnostics.diagnostics)")
+            let sema = try #require(ctx.sema)
+            let child = try #require(ctx.symbol("Sub.M.Child"))
+            let parent = try #require(ctx.symbol("Outer.Group.Nested"))
+            #expect(sema.symbols.directSupertypes(for: child).contains(parent))
         }
     }
 
