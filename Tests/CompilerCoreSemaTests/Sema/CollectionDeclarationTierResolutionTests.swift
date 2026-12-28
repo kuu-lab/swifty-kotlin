@@ -225,6 +225,11 @@ struct CollectionDeclarationPrecedenceTests {
         fun standardSequenceAverage(values: Sequence<Int>): Double = values.average()
         fun badSequenceSum(badValues: Sequence<Int>) = badValues.sum(1)
         fun badSequenceAverage(badValues: Sequence<Int>) = badValues.average(1)
+        fun Sequence<Int>.sumOf(marker: Int, selector: (Int)->Int): String = "sumOf:" + selector(marker)
+        fun ownSequenceSumOf(values: Sequence<Int>): String = values.sumOf(2) { it*2 }
+        fun standardSequenceSumOf(values: Sequence<Int>): Int = values.sumOf { it*2 }
+        fun badSequenceSumOfEmpty(badValues: Sequence<Int>) = badValues.sumOf()
+        fun badSequenceSumOfMany(badValues: Sequence<Int>) = badValues.sumOf(1, 2)
         """, expecting: [.error(atLeast: true)], includeStdlib: true)
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -234,7 +239,7 @@ struct CollectionDeclarationPrecedenceTests {
             let id = ExprID(rawValue: Int32(index))
             guard case let .memberCall(receiver, name, _, arguments, range) = ast.arena.expr(id),
                   ctx.sourceManager.origin(of: range.start.file) == .user,
-                  ["sum", "average"].contains(ctx.interner.resolve(name))
+                  ["sum", "average", "sumOf"].contains(ctx.interner.resolve(name))
             else { continue }
             if case let .nameRef(receiverName, _) = ast.arena.expr(receiver),
                ctx.interner.resolve(receiverName) == "badValues" {
@@ -250,19 +255,29 @@ struct CollectionDeclarationPrecedenceTests {
             targets.append(symbol.fqName.map(ctx.interner.resolve).joined(separator: "."))
             if case let .nameRef(receiverName, _) = ast.arena.expr(receiver),
                ctx.interner.resolve(receiverName) == "values", !arguments.isEmpty {
-                #expect(binding.parameterMapping == [0: 0])
-                #expect(sema.bindings.exprType(for: id) == sema.types.stringType)
+                if ctx.interner.resolve(name) == "sumOf" {
+                    if arguments.count == 1 {
+                        #expect(binding.parameterMapping == [0: 0])
+                        #expect(sema.bindings.exprType(for: id) == sema.types.intType)
+                    } else {
+                        #expect(binding.parameterMapping == [0: 0, 1: 1])
+                        #expect(sema.bindings.exprType(for: id) == sema.types.stringType)
+                    }
+                } else {
+                    #expect(binding.parameterMapping == [0: 0])
+                    #expect(sema.bindings.exprType(for: id) == sema.types.stringType)
+                }
             }
         }
-        #expect(invalidRanges.count == 2)
+        #expect(invalidRanges.count == 4)
         #expect(ctx.errorDiagnostics.allSatisfy { error in
             guard let range = error.primaryRange else { return false }
             return invalidRanges.contains { $0.contains(range.start.offset) }
         })
         #expect(targets.sorted() == [
             "kotlin.collections.average", "kotlin.collections.sum",
-            "kotlin.sequences.average", "kotlin.sequences.sum",
-            "probe.average", "probe.average", "probe.sum", "probe.sum", "probe.sum",
+            "kotlin.sequences.average", "kotlin.sequences.sum", "kotlin.sequences.sumOf",
+            "probe.average", "probe.average", "probe.sum", "probe.sum", "probe.sum", "probe.sumOf",
         ])
     }
 }

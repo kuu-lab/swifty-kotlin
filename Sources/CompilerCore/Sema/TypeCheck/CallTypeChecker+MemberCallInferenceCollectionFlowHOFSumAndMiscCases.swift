@@ -2,11 +2,26 @@
 
 extension CallTypeChecker.MemberCallCollectionFlowContext {
     private func requiresDeclaredCollectionSelectorAggregateShape() -> Bool {
-        let isNominalSet: Bool = {
-            guard let (classType, symbol) = resolveClassTypeSymbol(receiverType, sema: sema)
-            else { return false }
-            return classType.args.count == 1 && symbol.fqName == knownNames.kotlinCollectionsSetFQName
-        }()
+        let nominalReceiver = resolveClassTypeSymbol(receiverType, sema: sema)
+        let isNominalSet = nominalReceiver?.classType.args.count == 1
+            && nominalReceiver?.symbol.fqName == knownNames.kotlinCollectionsSetFQName
+        if calleeName == knownNames.sumOf, args.count != 1, isSequenceReceiver,
+           nominalReceiver?.classType.args.count == 1,
+           nominalReceiver?.symbol.fqName == knownNames.kotlinSequenceFQName,
+           sema.symbols.lookupAll(
+               fqName: Array(knownNames.kotlinSequenceFQName.dropLast()) + [calleeName]
+           ).contains(where: { candidate in
+               guard sema.symbols.isSourceBackedSymbol(candidate), !sema.symbols.isSyntheticStubSymbol(candidate),
+                     let signature = sema.symbols.functionSignature(for: candidate),
+                     signature.parameterTypes.count == 1,
+                     let declaredReceiver = signature.receiverType
+               else { return false }
+               return resolveClassTypeSymbol(declaredReceiver, sema: sema)?.symbol.fqName
+                   == knownNames.kotlinSequenceFQName
+           })
+        {
+            return true
+        }
         guard receiverClassifier.isConcreteListLikeType(receiverType) || isNominalSet
         else { return false }
         // sumOf has return-type overloads needing existing selector inference.
