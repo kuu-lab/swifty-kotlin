@@ -604,15 +604,9 @@ extension LeanParser {
 
 extension LeanParser {
 
-    private static let binaryOperatorScalarBinding: BinaryOperatorScalar? = {
-        BinaryOperatorScalar(resolve: resolveFeatureSymbol)
-    }()
-    private static let binaryPrecedenceScalarBinding: BinaryPrecedenceScalar? = {
-        BinaryPrecedenceScalar(resolve: resolveFeatureSymbol)
-    }()
-    private static let binaryRightAssociativeScalarBinding: BinaryRightAssociativeScalar? = {
-        BinaryRightAssociativeScalar(resolve: resolveFeatureSymbol)
-    }()
+    private static let binaryOperatorScalarBinding: BinaryOperatorScalar? = BinaryOperatorScalar(resolve: resolveFeatureSymbol)
+    private static let binaryPrecedenceScalarBinding: BinaryPrecedenceScalar? = BinaryPrecedenceScalar(resolve: resolveFeatureSymbol)
+    private static let binaryRightAssociativeScalarBinding: BinaryRightAssociativeScalar? = BinaryRightAssociativeScalar(resolve: resolveFeatureSymbol)
 
     private static func binaryInputCode(_ token: Token?) -> (UInt8, UInt8) {
         guard let token else { return (20, 0) }
