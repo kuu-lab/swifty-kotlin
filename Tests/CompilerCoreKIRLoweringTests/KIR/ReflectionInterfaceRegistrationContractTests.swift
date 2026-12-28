@@ -22,6 +22,21 @@ struct PropertyReferenceInterfaceRegistrationLeanTests {
         let sema = try #require(ctx.sema)
         func registeredImplementations(in name: String) throws -> [KIRFunction] {
             let function = try findKIRFunction(named: name, in: module, interner: ctx.interner)
+            let tag = try #require(kirCalls(to: .tagKProperty, in: function.body, interner: ctx.interner).first)
+            try #require(tag.arguments.count == 4)
+            let allocation = try #require(kirCalls(to: .objectNew, in: function.body, interner: ctx.interner).first {
+                $0.result == tag.arguments[0]
+            })
+            try #require(allocation.arguments.count == 2)
+            // The two header words plus the bound receiver form a three-word wrapper.
+            #expect(module.arena.expr(allocation.arguments[0]) == .intLiteral(3))
+            #expect(module.arena.expr(tag.arguments[1]) == .stringLiteral(ctx.interner.intern("value")))
+            #expect(module.arena.expr(tag.arguments[3]) == .intLiteral(0))
+            #expect(allocation.index < tag.index)
+            let tagged = try #require(tag.result)
+            #expect(kirCalls(to: .callableRefSetIdentity, in: function.body, interner: ctx.interner).contains {
+                $0.index > tag.index && $0.arguments.first == tagged
+            })
             return kirCalls(to: .registerITableMethod, in: function.body, interner: ctx.interner).compactMap { call in
                 guard call.arguments.count == 4,
                       let functionExpression = call.arguments.last,
