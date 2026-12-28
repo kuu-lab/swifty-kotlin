@@ -670,7 +670,10 @@ extension CallTypeChecker {
                 if memberName == "toString" {
                     guard !request.args.isEmpty else { return [] }
                 } else if memberName == "replace" {
-                    guard request.args.count == 2,
+                    // An empty member tier needs no contextual source injection.
+                    // The ordinary scoped extension collector can supply it.
+                    guard !standardMemberCandidates.isEmpty,
+                          request.args.count == 2,
                           request.ast.arena.expr(request.args[1].expr)?.isLambdaOrCallableRef == true
                     else {
                         return []
