@@ -588,6 +588,7 @@ enum WasmRuntimeHelpers {
         "$__kk_wasm_trunc_remainder": 2,
         "__kk_string_codePointCount": 1,
         "__kk_system_exitProcess": 1,
+        "__kk_wasm_prim_array_sum_uint": 1,
         "__kk_string_codePointCount_from": 2,
         "__kk_string_codePointCount_range": 3,
         "__kk_wasm_prim_array_sum_long": 1,
@@ -2918,6 +2919,13 @@ enum WasmRuntimeHelpers {
             code.op(WasmOpcode.i32WrapI64)
             code.op(WasmOpcode.f32ReinterpretI32)
             code.truncSat(WasmOpcode.i64TruncSatF32S)
+        case "__kk_wasm_prim_array_sum_uint":
+            extraLocals = 0
+            code.localGet(0)
+            emitHelperCall(&code, ctx: ctx, "__kk_wasm_prim_array_sum_int", 1)
+            // Kotlin UInt sums wrap to 32 bits and carry a zero-extended word.
+            code.op(WasmOpcode.i32WrapI64)
+            code.op(WasmOpcode.i64ExtendI32U)
         case "kk_int_to_double", "kk_int_to_double_bits":
             extraLocals = 0
             code.localGet(0)
