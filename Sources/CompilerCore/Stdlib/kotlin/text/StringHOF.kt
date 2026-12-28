@@ -750,22 +750,8 @@ public fun CharSequence.max(): Char = maxOrNull() ?: throw NoSuchElementExceptio
 @SinceKotlin("1.7")
 @kotlin.jvm.JvmName("maxByOrThrow")
 @Suppress("CONFLICTING_OVERLOADS")
-public inline fun <R : Comparable<R>> CharSequence.maxBy(selector: (Char) -> R): Char {
-    if (isEmpty()) throw NoSuchElementException()
-    var maxElem = this[0]
-    val lastIndex = this.length - 1
-    if (lastIndex == 0) return maxElem
-    var maxValue = selector(maxElem)
-    for (i in 1..lastIndex) {
-        val e = this[i]
-        val v = selector(e)
-        if (maxValue < v) {
-            maxElem = e
-            maxValue = v
-        }
-    }
-    return maxElem
-}
+public inline fun <R : Comparable<R>> CharSequence.maxBy(selector: (Char) -> R): Char =
+    maxByOrNull(selector) ?: throw NoSuchElementException()
 
 @SinceKotlin("1.4")
 public inline fun <R : Comparable<R>> CharSequence.maxByOrNull(selector: (Char) -> R): Char? {
@@ -955,24 +941,8 @@ public fun CharSequence.min(): Char =
 @SinceKotlin("1.7")
 @kotlin.jvm.JvmName("minByOrThrow")
 @Suppress("CONFLICTING_OVERLOADS")
-public inline fun <R : Comparable<R>> CharSequence.minBy(selector: (Char) -> R): Char {
-    if (this.length == 0) throw NoSuchElementException()
-    var minElement = this[0]
-    val lastIndex = this.length - 1
-    if (lastIndex == 0) return minElement
-    var minValue = selector(minElement)
-    var i = 1
-    while (i <= lastIndex) {
-        val value = this[i]
-        val key = selector(value)
-        if (minValue > key) {
-            minElement = value
-            minValue = key
-        }
-        i++
-    }
-    return minElement
-}
+public inline fun <R : Comparable<R>> CharSequence.minBy(selector: (Char) -> R): Char =
+    minByOrNull(selector) ?: throw NoSuchElementException()
 
 @SinceKotlin("1.4")
 public inline fun <R : Comparable<R>> CharSequence.minByOrNull(selector: (Char) -> R): Char? {
