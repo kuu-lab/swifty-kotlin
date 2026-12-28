@@ -148,6 +148,25 @@ struct WhenBranchBodyConsumedCountLeanTests {
 @Suite
 struct WhenBranchBodyEndLeanTests {
 
+    @Test(arguments: [
+        ("value as Box<Int>", true),
+        ("value >", false),
+        ("downTo", true),
+        ("value downTo", false),
+        ("value step downTo", true),
+    ])
+    func authoritativeScannerPreservesCastAndInfixBoundaries(body: String, stopsAtElse: Bool) throws {
+        let lexed = lex(body + "\nelse ->")
+        let tokens = lexed.tokens.dropLast()
+        let scanner = BuildASTPhase.ExpressionParser(
+            tokens: tokens, interner: lexed.interner, astArena: ASTArena(),
+            diagnostics: lexed.diagnostics
+        )
+        let elseIndex = try #require(tokens.firstIndex { $0.kind == .keyword(.else) })
+        #expect(scanner.findWhenBranchBodyEnd(startIndex: tokens.startIndex)
+                == (stopsAtElse ? elseIndex : tokens.endIndex))
+    }
+
     @Test
     func nestedWhenBranchesStillParse() throws {
         let source = """
