@@ -557,3 +557,68 @@ struct FactoryClassifierResolutionTests {
         )
     }
 }
+
+extension FactoryClassifierResolutionTests {
+    @Test
+    func relativeNominalFallbackAndInvisibleAccessKeepTheirOriginalPriority() {
+        let (sema, symbols, _, interner) = makeSemaModule()
+        let arena = ASTArena()
+        let packageName = interner.intern("client")
+        let normalFile = FileID(rawValue: 0)
+        let suppressedFile = FileID(rawValue: 1)
+        let files = [
+            ASTFile(fileID: normalFile, packageFQName: [packageName], imports: [],
+                    topLevelDecls: [], scriptBody: []),
+            ASTFile(fileID: suppressedFile, packageFQName: [packageName], imports: [],
+                    topLevelDecls: [], scriptBody: [],
+                    annotations: [AnnotationNode(name: "Suppress", arguments: ["INVISIBLE_REFERENCE"])]),
+        ]
+        let ast = ASTModule(files: files, arena: arena, declarationCount: 0, tokenCount: 0)
+        func define(_ path: [String], visibility: Visibility = .public, flags: SymbolFlags = []) -> SymbolID {
+            let fqName = path.map(interner.intern)
+            return symbols.define(kind: .class, name: fqName[fqName.count - 1], fqName: fqName,
+                                  declSite: nil, visibility: visibility, flags: flags)
+        }
+        let own = define(["client", "Owner", "Local"])
+        let importedLocal = define(["lib", "Local"])
+        let importedFallback = define(["lib", "Fallback"])
+        let hidden = define(["lib", "Hidden"], visibility: .internal, flags: [.importedLibrary])
+        let visible = define(["client", "Hidden"])
+        _ = define(["lib", "OnlyHidden"], visibility: .internal, flags: [.importedLibrary])
+        let range = makeRange(file: normalFile, start: 1, end: 2)
+        let imports = ["Local", "Fallback", "Hidden", "OnlyHidden"].map {
+            ImportDecl(range: range, path: ["lib", $0].map(interner.intern))
+        }
+        let owner = ["client", "Owner"].map(interner.intern)
+        let phase = DataFlowSemaPhase()
+        func resolve(_ path: [String], relative: [InternedString]?, file: FileID,
+                     diagnostics: DiagnosticEngine) -> TypeID? {
+            let ref = arena.appendTypeRef(.named(path: path.map(interner.intern), args: [], nullable: false))
+            return phase.resolveTypeRef(
+                ref, ast: ast, symbols: symbols, types: sema.types, interner: interner,
+                relativeOwnerFQName: relative, currentPackageFQName: [packageName], imports: imports,
+                diagnostics: diagnostics, usageRange: makeRange(file: file, start: 1, end: 2)
+            )
+        }
+        func selected(_ path: [String], relative: [InternedString]?, file: FileID = FileID(rawValue: 0)) -> SymbolID? {
+            guard let type = resolve(path, relative: relative, file: file, diagnostics: DiagnosticEngine()),
+                  case let .classType(nominal) = sema.types.kind(of: type) else { return nil }
+            return nominal.classSymbol
+        }
+
+        #expect(selected(["Local"], relative: owner) == own)
+        #expect(selected(["Local"], relative: nil) == importedLocal)
+        #expect(selected(["Fallback"], relative: owner) == importedFallback)
+        #expect(selected(["Fallback"], relative: nil) == importedFallback)
+        #expect(selected(["Hidden"], relative: owner, file: normalFile) == visible)
+        #expect(selected(["Hidden"], relative: owner, file: suppressedFile) == hidden)
+
+        let inaccessible = DiagnosticEngine()
+        #expect(resolve(["OnlyHidden"], relative: owner, file: normalFile, diagnostics: inaccessible) == sema.types.errorType)
+        #expect(inaccessible.diagnostics.map(\.code) == ["KSWIFTK-SEMA-0044"])
+        let qualifiedMiss = DiagnosticEngine()
+        #expect(resolve(["MissingOwner", "Fallback"], relative: owner, file: normalFile,
+                        diagnostics: qualifiedMiss) == sema.types.errorType)
+        #expect(qualifiedMiss.diagnostics.map(\.code) == ["KSWIFTK-SEMA-0025"])
+    }
+}
