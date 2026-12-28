@@ -444,14 +444,13 @@ public class MessageFormat {
         val negative: NumberPatternBody?,
     )
 
-    private fun parseNumberPattern(pattern: String): NumberPattern {
-        var semi = -1
+    private fun indexOfUnquoted(text: String, first: Char, second: Char): Int {
         var inQuote = false
         var i = 0
-        while (i < pattern.length) {
-            val ch = pattern[i]
+        while (i < text.length) {
+            val ch = text[i]
             if (ch == '\'') {
-                if (i + 1 < pattern.length && pattern[i + 1] == '\'') {
+                if (i + 1 < text.length && text[i + 1] == '\'') {
                     i += 2
                     continue
                 }
@@ -459,36 +458,18 @@ public class MessageFormat {
                 i++
                 continue
             }
-            if (ch == ';' && !inQuote) {
-                semi = i
-                break
-            }
+            if (!inQuote && (ch == first || ch == second)) return i
             i++
         }
+        return -1
+    }
+
+    private fun parseNumberPattern(pattern: String): NumberPattern {
+        val semi = indexOfUnquoted(pattern, ';', ';')
         val positiveText = if (semi >= 0) pattern.substring(0, semi) else pattern
         val negativeText = if (semi >= 0) pattern.substring(semi + 1) else null
         val negativeBody = negativeText?.let {
-            var nestedQuote = false
-            var k = 0
-            var found = false
-            while (k < it.length) {
-                val ch = it[k]
-                if (ch == '\'') {
-                    if (k + 1 < it.length && it[k + 1] == '\'') {
-                        k += 2
-                        continue
-                    }
-                    nestedQuote = !nestedQuote
-                    k++
-                    continue
-                }
-                if (ch == ';' && !nestedQuote) {
-                    found = true
-                    break
-                }
-                k++
-            }
-            if (found) {
+            if (indexOfUnquoted(it, ';', ';') >= 0) {
                 throw IllegalArgumentException("Unparseable number pattern \"$pattern\"")
             }
             parseNumberPatternBody(it)
@@ -500,26 +481,7 @@ public class MessageFormat {
         if (text.isEmpty()) {
             throw IllegalArgumentException("Unparseable number pattern \"\"")
         }
-        var coreStart = -1
-        var quote = false
-        var scan = 0
-        while (scan < text.length) {
-            val ch = text[scan]
-            if (ch == '\'') {
-                if (scan + 1 < text.length && text[scan + 1] == '\'') {
-                    scan += 2
-                    continue
-                }
-                quote = !quote
-                scan++
-                continue
-            }
-            if (!quote && (ch == '0' || ch == '#')) {
-                coreStart = scan
-                break
-            }
-            scan++
-        }
+        val coreStart = indexOfUnquoted(text, '0', '#')
         if (coreStart < 0) {
             throw IllegalArgumentException("Unparseable number pattern \"$text\"")
         }
