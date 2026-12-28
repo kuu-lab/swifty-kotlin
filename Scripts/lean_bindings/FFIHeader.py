@@ -21,21 +21,64 @@ CALLING_TYPES = {
     "uint8_t", "uint16_t", "uint32_t", "uint64_t", "size_t", "double", "float", "void",
     "lean_object*", "lean_obj_res", "lean_obj_arg", "b_lean_obj_arg", "b_lean_obj_res",
 }
-# lean.h declares these as `lean_object *` typedefs; spell them out so both
-# sides compare equal without relying on which alias a bridge happened to use.
+# lean.h declares these as `lean_object *` typedefs. Keep their ownership
+# annotations in the generated header instead of erasing them.
 OBJECT_ALIASES = {"lean_obj_res", "lean_obj_arg", "b_lean_obj_arg", "b_lean_obj_res"}
 
 
 def normalize(type_text, where):
-    text = re.sub(r"\s+", " ", type_text).strip().replace(" *", "*")
+    # Trimmed canonical types need no whitespace regex or pointer rewrite.
+    text = type_text.strip()
+    if text == "lean_object *":
+        return "lean_object *"
+    if text not in CALLING_TYPES:
+        text = re.sub(r"\s+", " ", type_text).strip().replace(" *", "*")
     if text not in CALLING_TYPES:
         raise ValueError(f"{where}: unsupported C type '{type_text.strip()}' at the Lean FFI boundary")
-    return "lean_object *" if text in OBJECT_ALIASES or text == "lean_object*" else text
+    return "lean_object *" if text == "lean_object*" else text
+
+
+def merge_signatures(previous, signature, where):
+    """Combine ABI-compatible declarations without discarding ownership.
+
+    An unannotated lean_object pointer can be refined by an explicit typedef.
+    Conflicting explicit typedefs are not safe ownership information, even
+    though their C ABI is identical. Reject them instead of choosing by order.
+    """
+    def merge_type(left, right):
+        if left == right:
+            return left
+        if left == "lean_object *" and right in OBJECT_ALIASES:
+            return right
+        if right == "lean_object *" and left in OBJECT_ALIASES:
+            return left
+        raise ValueError(f"{where}: {previous} vs {signature}")
+
+    old_result, old_params = previous
+    new_result, new_params = signature
+    if len(old_params) != len(new_params):
+        raise ValueError(f"{where}: {previous} vs {signature}")
+    return (merge_type(old_result, new_result),
+            [merge_type(left, right) for left, right in zip(old_params, new_params)])
+
+
+def source_lines(text):
+    """Split complete decoded source in LF-ended chunks."""
+    offset = 0
+    while offset < len(text):
+        # A cut after LF cannot split CRLF. splitlines still recognizes
+        # every other Unicode separator inside each chunk. LF-free runs
+        # remain whole rather than imposing a line-size limit.
+        newline = text.find("\n", offset + 65536)
+        end = newline + 1 if newline >= 0 else len(text)
+        yield from text[offset:end].splitlines()
+        offset = end
 
 
 def prototypes(ir_file):
     found = {}
-    for line in Path(ir_file).read_text().splitlines():
+    # Decode the entire file before processing any prototype, as before.
+    for line in source_lines(Path(ir_file).read_text()):
         if PREFIX not in line:
             continue
         match = PROTOTYPE.match(line.strip())
@@ -47,9 +90,8 @@ def prototypes(ir_file):
         params = [part for part in match.group("params").split(",") if part.strip()]
         params = [normalize(param, where) for param in params if param.strip() != "void"]
         signature = (result, params)
-        previous = found.setdefault(name, signature)
-        if previous != signature:
-            raise ValueError(f"{where}: conflicting prototypes within Lean module: {previous} vs {signature}")
+        found[name] = merge_signatures(found.get(name, signature), signature,
+                                       f"{where}: conflicting prototypes within Lean module")
     return found
 
 
@@ -107,9 +149,8 @@ def main():
     signatures = {}
     for ir_file in args.ir_files:
         for name, signature in prototypes(ir_file).items():
-            previous = signatures.setdefault(name, signature)
-            if previous != signature:
-                raise ValueError(f"{name} has conflicting prototypes across Lean modules: {previous} vs {signature}")
+            signatures[name] = merge_signatures(signatures.get(name, signature), signature,
+                                                f"{name} has conflicting prototypes across Lean modules")
     if not signatures:
         raise ValueError(f"no {PREFIX}* prototypes found in the Lean IR")
     output = Path(args.output)

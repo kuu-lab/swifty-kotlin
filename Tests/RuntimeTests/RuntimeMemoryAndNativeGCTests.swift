@@ -5,6 +5,22 @@ import Testing
 @Suite(.runtimeIsolation(.gcOnly))
 struct RuntimeMemoryTests {
     @Test
+    func testResidentPageBytesClampOverflowAndPreserveValidCounts() {
+        let pageSize: Int64 = 4096
+        let maximumWholePages = Int64.max / pageSize
+        #expect(runtimeResidentPageBytes(0, pageSize: pageSize) == 0)
+        #expect(runtimeResidentPageBytes(2, pageSize: pageSize) == 8192)
+        #expect(runtimeResidentPageBytes(maximumWholePages, pageSize: pageSize) == maximumWholePages * pageSize)
+        #expect(runtimeResidentPageBytes(maximumWholePages + 1, pageSize: pageSize) == Int64.max)
+        #expect(runtimeResidentPageBytes(Int64.max, pageSize: Int64.max) == Int64.max)
+        #expect(runtimeResidentPageBytes(Int64.max, pageSize: 1) == Int64.max)
+        #expect(runtimeResidentPageBytes(7, pageSize: 0) == 7)
+        #expect(runtimeResidentPageBytes(7, pageSize: -1) == 7)
+        #expect(runtimeResidentPageBytes(-1, pageSize: pageSize) == 0)
+        #expect(runtimeResidentPageBytes(Int64.min, pageSize: pageSize) == 0)
+    }
+
+    @Test
     func testMemoryMetricsStayWithinExpectedBounds() {
         let runtimeHandle = __kk_runtime_getRuntime()
         #expect(runtimeHandle != 0)

@@ -1,7 +1,7 @@
 import CompilerCore
 
 extension NativeEmitter.FunctionEmissionContext {
-    func prepareGCRootFrame(allocaBuilder: LLVMCAPIBindings.LLVMBuilderRef?) throws {
+    func prepareGCRootFrame() throws {
         let parameterIndices = function.params.indices.filter {
             usesRuntimeCallbackRawABI || isGCRootReferenceType(function.params[$0].type)
         }
@@ -72,7 +72,7 @@ extension NativeEmitter.FunctionEmissionContext {
                   type: arrayType,
                   name: "gc_root_slots",
                   entryBlock: builderState.entryBlock,
-                  allocaBuilder: allocaBuilder,
+                  allocaBuilder: builderState.allocaBuilder,
                   fallbackBuilder: builder
               )
         else {
@@ -237,12 +237,11 @@ extension NativeEmitter.FunctionEmissionContext {
     }
 
     func emitGCFrameExit(
-        handoff: LLVMCAPIBindings.LLVMValueRef?,
         result: LLVMCAPIBindings.LLVMValueRef? = nil,
         thrown: LLVMCAPIBindings.LLVMValueRef? = nil,
         returnValue: LLVMCAPIBindings.LLVMValueRef
     ) {
-        let hasHandoff = handoff.map { !bindings.isAggregateStructValue($0) } ?? false
+        let hasHandoff = (thrown ?? result).map { !bindings.isAggregateStructValue($0) } ?? false
         let plan = requireLeanResult(LeanGCFrameExitPlanner.plan(
             rootFrameInstalled: gcRootFrameActive,
             handoffReturn: hasHandoff,
@@ -259,6 +258,11 @@ extension NativeEmitter.FunctionEmissionContext {
         }
     }
 
+    func emitThrowingReturn(_ thrown: LLVMCAPIBindings.LLVMValueRef, suffix: String) {
+        storeOutThrownIfNonNull(thrown, suffix: suffix)
+        emitGCFrameExit(thrown: thrown, returnValue: zeroReturnValue)
+    }
+
     private func isGCRootReferenceType(_ type: TypeID?) -> Bool {
         if let cached = gcTypeRootEligibility[type] { return cached }
         let isRoot = LeanGCRootFramePlanner.isReferenceType(type.flatMap { typeSystem?.kind(of: $0) })
@@ -272,9 +276,7 @@ extension NativeEmitter.FunctionEmissionContext {
             declaredGlobal: emitter.declaredGlobalsBySymbol[symbol],
             typeSystem: typeSystem,
             importedThreadLocal: {
-                symbols?.annotations(for: symbol).contains {
-                    KnownCompilerAnnotation.nativeThreadLocal.matches($0.annotationFQName)
-                } == true
+                emitter.hasNativeThreadLocalAnnotation(symbol)
             },
             importedKind: { symbols?.symbol(symbol)?.kind }
         )

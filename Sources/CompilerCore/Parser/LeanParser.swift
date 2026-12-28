@@ -216,12 +216,6 @@ enum LeanParser {
         return tokens.indices.contains(index) ? tokens[index] : TokenCode.eof.rawValue
     }
 
-    private static let readEmptyLambdaParamTypeToken: ReadToken = { state, index in
-        let tokens = state.assumingMemoryBound(to: UnsafeBufferPointer<Token>.self).pointee
-        guard tokens.indices.contains(index) else { return TokenCode.eof.rawValue }
-        return tokenCode(tokens[index].kind).rawValue
-    }
-
     private static let readFunctionParameterToken: ReadToken = { state, index in
         let tokens = state.assumingMemoryBound(to: UnsafeBufferPointer<Token>.self).pointee
         guard tokens.indices.contains(index) else { return TokenCode.eof.rawValue }
@@ -971,25 +965,15 @@ enum LeanParser {
         requireLeanResult(jvmTailrecDefaultsScalarBinding?.call(input)).eligible
     }
 
-    private static let jvmNumericConversionScalarBinding: JVMNumericConversionScalar? = {
-        JVMNumericConversionScalar(resolve: resolveFeatureSymbol)
-    }()
+    private static let jvmNumericConversionScalarBinding: JVMNumericConversionScalar? = JVMNumericConversionScalar(resolve: resolveFeatureSymbol)
 
-    private static let jvmImplicitReceiverSelectionScalarBinding: JVMImplicitReceiverSelectionScalar? = {
-        JVMImplicitReceiverSelectionScalar(resolve: resolveFeatureSymbol)
-    }()
+    private static let jvmImplicitReceiverSelectionScalarBinding: JVMImplicitReceiverSelectionScalar? = JVMImplicitReceiverSelectionScalar(resolve: resolveFeatureSymbol)
 
-    private static let jvmImplicitPropertyActionScalarBinding: JVMImplicitPropertyActionScalar? = {
-        JVMImplicitPropertyActionScalar(resolve: resolveFeatureSymbol)
-    }()
+    private static let jvmImplicitPropertyActionScalarBinding: JVMImplicitPropertyActionScalar? = JVMImplicitPropertyActionScalar(resolve: resolveFeatureSymbol)
 
-    private static let jvmNarrowingOpcodeScalarBinding: JVMNarrowingOpcodeScalar? = {
-        JVMNarrowingOpcodeScalar(resolve: resolveFeatureSymbol)
-    }()
+    private static let jvmNarrowingOpcodeScalarBinding: JVMNarrowingOpcodeScalar? = JVMNarrowingOpcodeScalar(resolve: resolveFeatureSymbol)
 
-    private static let integerNarrowingScalarBinding: IntegerNarrowingScalar? = {
-        IntegerNarrowingScalar(resolve: resolveFeatureSymbol)
-    }()
+    private static let integerNarrowingScalarBinding: IntegerNarrowingScalar? = IntegerNarrowingScalar(resolve: resolveFeatureSymbol)
 
     static func jvmNumericConversion(source: UInt8, target: UInt8) -> UInt32? {
         jvmNumericConversionScalarBinding?.call(JVMNumericConversionInput(sourceTag: source, targetTag: target))?.plan
@@ -1373,17 +1357,11 @@ static func deflateHuffman(_ lengths: [Int], outputCapacity: Int) -> [UInt64]? {
         bindings?.scalars.nullableAnyExtensionFallback.call(input)
     }
 
-    private static let accessorVisibilityScalarBinding: AccessorVisibilityScalar? = {
-        AccessorVisibilityScalar(resolve: resolveFeatureSymbol)
-    }()
+    private static let accessorVisibilityScalarBinding: AccessorVisibilityScalar? = AccessorVisibilityScalar(resolve: resolveFeatureSymbol)
 
-    private static let overrideVisibilityScalarBinding: OverrideVisibilityScalar? = {
-        OverrideVisibilityScalar(resolve: resolveFeatureSymbol)
-    }()
+    private static let overrideVisibilityScalarBinding: OverrideVisibilityScalar? = OverrideVisibilityScalar(resolve: resolveFeatureSymbol)
 
-    private static let annotationUseSiteTargetScalarBinding: AnnotationUseSiteTargetScalar? = {
-        AnnotationUseSiteTargetScalar(resolve: resolveFeatureSymbol)
-    }()
+    private static let annotationUseSiteTargetScalarBinding: AnnotationUseSiteTargetScalar? = AnnotationUseSiteTargetScalar(resolve: resolveFeatureSymbol)
 
     static func compareOverrideVisibility(
         _ child: LeanBindings.OverrideVisibility.Visibility,
@@ -1536,7 +1514,7 @@ static func deflateHuffman(_ lengths: [Int], outputCapacity: Int) -> [UInt64]? {
         let result = tokens.withUnsafeBufferPointer { buffer in
             withUnsafePointer(to: buffer) { state in
                 bindings.lookahead(
-                    UnsafeMutableRawPointer(mutating: state), readEmptyLambdaParamTypeToken,
+                    UnsafeMutableRawPointer(mutating: state), readBalancedDelimiterToken,
                     buffer.count, 0, LookaheadOperation.emptyLambdaParamTypeArrow.rawValue, 0
                 )
             }

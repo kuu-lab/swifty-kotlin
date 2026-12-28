@@ -21,7 +21,8 @@ struct MavenDependencyResolverTests {
 
         func resolve(_ roots: [String], offline: Bool = false) throws -> [String] {
             let repositories = MavenRepositorySet(
-                repositories: [root.absoluteString], cacheDirectory: cache.path, offline: offline
+                repositories: [root.absoluteString], cacheDirectory: cache.path, offline: offline,
+                allowLocalRepositories: true
             )
             return try MavenDependencyResolver(repositories: repositories)
                 .resolve(roots.map { try #require(MavenCoordinate(parsing: $0)) })
@@ -162,6 +163,12 @@ struct MavenDependencyResolverTests {
 
     @Test
     func runtimeVariantSelectionPrefersAndroidAndKeepsTieOrder() throws {
+        let empty = try #require(LeanParser.runtimeVariantSelection(words: []))
+        #expect(!empty.found && empty.position == 0)
+        let defaulted = try #require(LeanParser.runtimeVariantSelection(words: [0, 1, 0, 0, 0]))
+        #expect(defaulted.found && defaulted.position == 0)
+        let ranked = try #require(LeanParser.runtimeVariantSelection(words: [1, 1, 2, 0, 1, 1, 1, 1, 1, 2]))
+        #expect(ranked.found && ranked.position == 1)
         try withRepository { repo in
             let android = variantJSON("android", platform: "androidJvm", environment: "android", elements: "aar", file: "core-1.0-android.aar")
             let jvm = variantJSON("jvm", platform: "jvm", environment: "standard-jvm", elements: "jar", file: "core-1.0-jvm.jar")
@@ -373,6 +380,28 @@ struct MavenDependencyResolverTests {
     }
 
     @Test
+    func bomImportsStopAtFirstFailureWithoutLoadingLaterBOMs() throws {
+        try withRepository { repo in
+            try repo.publish("g:widget:1", files: [".pom": """
+                <project><dependencyManagement><dependencies>
+                  <dependency><groupId>g</groupId><artifactId>missing</artifactId><version>1</version><type>pom</type><scope>import</scope></dependency>
+                  <dependency><groupId>g</groupId><artifactId>later</artifactId><version>1</version><type>pom</type><scope>import</scope></dependency>
+                </dependencies></dependencyManagement></project>
+                """, ".jar": "widget"])
+            try repo.publish("g:later:1", files: [".pom": "<project><artifactId>later</artifactId><packaging>pom</packaging></project>"])
+            do {
+                _ = try repo.resolve(["g:widget:1"])
+                Issue.record("Expected missing first imported BOM to fail")
+            } catch let MavenResolutionError.notFound(file, _) {
+                #expect(file == "missing-1.pom")
+            }
+            let later = try #require(MavenCoordinate(parsing: "g:later:1"))
+            let cached = repo.cache.appendingPathComponent(later.directory).appendingPathComponent(later.fileName(".pom"))
+            #expect(!FileManager.default.fileExists(atPath: cached.path))
+        }
+    }
+
+    @Test
     func unfetchableMetadataOfALosingVersionIsNotFatal() throws {
         try withRepository { repo in
             try repo.publish("g:app:1", files: [
@@ -404,7 +433,8 @@ struct MavenDependencyResolverTests {
             try repo.publish("g:evil:1", files: [".module": try module("g:evil:1", file: ".jar", dependencies: [("../../g:escape", "1")])])
             #expect(isInvalidCoordinate { _ = try repo.resolve(["g:evil:1"]) })
             let resolver = MavenDependencyResolver(repositories: MavenRepositorySet(
-                repositories: [repo.root.absoluteString], cacheDirectory: repo.cache.path, offline: false
+                repositories: [repo.root.absoluteString], cacheDirectory: repo.cache.path, offline: false,
+                allowLocalRepositories: true
             ))
             let escaping = MavenCoordinate(module: MavenModuleID(group: "g", artifact: "x"), version: "../../1")
             #expect(isInvalidCoordinate { _ = try resolver.resolve([escaping]) })

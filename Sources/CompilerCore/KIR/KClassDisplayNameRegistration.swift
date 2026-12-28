@@ -66,8 +66,7 @@ func emitKClassCastNameRegistration(
         return
     }
     let name = interner.intern(castName)
-    let nameExpr = arena.appendExpr(.stringLiteral(name), type: sema.types.intType)
-    instructions.append(.constValue(result: nameExpr, value: .stringLiteral(name)))
+    let nameExpr = emitConstant(.stringLiteral(name), type: sema.types.intType, arena: arena, into: &instructions)
     instructions.append(.call(
         callee: interner.intern("__kk_kclass_register_cast_name"),
         arguments: [typeTokenExpr, nameExpr],
@@ -85,8 +84,7 @@ func emitKClassDisplayNameRegistration(
     instructions: inout [KIRInstruction]
 ) {
     let name = interner.intern(kclassDisplayName(for: symbol, sema: sema, interner: interner))
-    let nameExpr = arena.appendExpr(.stringLiteral(name), type: sema.types.intType)
-    instructions.append(.constValue(result: nameExpr, value: .stringLiteral(name)))
+    let nameExpr = emitConstant(.stringLiteral(name), type: sema.types.intType, arena: arena, into: &instructions)
     instructions.append(.call(
         callee: interner.intern("__kk_kclass_register_display_name"),
         arguments: [typeTokenExpr, nameExpr],

@@ -71,3 +71,39 @@ if python3 -B "$REPO_ROOT/Scripts/lean_bindings/Discover.py" --runtime-dir "$fix
     exit 1
 fi
 echo 'PASS: binding discovery ordering and invalid-directive checks'
+
+# Multi-line lexer spans leave their starting line active, exclude the
+# subsequent lines (including the closing line), and may be adjacent.
+python3 -B - "$REPO_ROOT/Scripts/lean_bindings/Discover.py" <<'PYRANGE'
+import importlib.util, sys, tracemalloc
+spec=importlib.util.spec_from_file_location("discover",sys.argv[1])
+m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)
+for source, expected in (
+    ("",[""]),
+    ("one\ntwo\n",["one","two",""]),
+    ("before /- a\nx -/ /- b\ny -/\nafter\n",["before /- a","after",""]),
+    ("before /- a\n/- nested\n-/\nend -/\nafter",["before /- a","after"]),
+    ('r#"\nline\n"# /- other\n-/\n-- @describe word\n',['r#"',"-- @describe word",""]),
+    ('"a\nline\\\nend"\n-- @describe scalar',['"a',"-- @describe scalar"]),
+    ("-- ordinary\n/- a\nlast -/",["-- ordinary","/- a"]),
+    ("a\r\n/- a\r\nb -/\r\nafter\r\n",["a\r","/- a\r","after\r",""]),
+):
+    assert m.active_source_lines(source)==expected,(repr(source),m.active_source_lines(source))
+for source, expected in (
+    ("/- incomplete\n","unterminated Lean block comment"),
+    ('r#"incomplete\n',"unterminated Lean raw string"),
+    ('"incomplete\n',"unterminated Lean string"),
+):
+    try:m.active_source_lines(source)
+    except ValueError as error:assert str(error)==expected
+    else:raise AssertionError("accepted unterminated text")
+# A single inactive range should not allocate one Python integer/set entry
+# per line. Full splitline semantics and final empty line are still required.
+source='r#"\n'+'word\n'*100000+' "#\n-- @describe word\n'
+tracemalloc.start()
+assert m.active_source_lines(source)==['r#"',"-- @describe word",""]
+_,peak=tracemalloc.get_traced_memory()
+tracemalloc.stop()
+assert peak<8*1024*1024,peak
+print("PASS disjoint inactive ranges, adjacent spans, trailing lines and bounded allocation")
+PYRANGE

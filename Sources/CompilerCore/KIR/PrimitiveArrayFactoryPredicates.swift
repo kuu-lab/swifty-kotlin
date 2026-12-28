@@ -81,6 +81,16 @@ func referenceVarargArrayType(
     )))
 }
 
+func kirVarargParameterType(
+    elementType: TypeID,
+    sema: SemaModule,
+    interner: StringInterner
+) -> TypeID {
+    primitiveVarargArrayType(elementType: elementType, sema: sema, interner: interner)
+        ?? referenceVarargArrayType(elementType: elementType, sema: sema, interner: interner)
+        ?? elementType
+}
+
 func runtimeArrayNominalTypeID(
     _ type: TypeID?,
     sema: SemaModule,

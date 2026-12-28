@@ -8,6 +8,24 @@ import Testing
 struct BundledPredeclarationTests {
 
     @Test
+    func leanPredeclareReturnsRowsInInputOrder() throws {
+        let rows = [
+            LeanBundledPredeclareRowInput(shells: ["First", "Second"], firstShellTypeParameter: "T"),
+            LeanBundledPredeclareRowInput(skipSweepIfDefined: ["kotlin", "Anchor"]),
+        ]
+        let plan = try #require(LeanParser.bundledPredeclarePlan(rows: rows, files: []))
+        #expect(plan.count == 2)
+        #expect(plan.map(\.hasSkipSweepQuery) == [false, true])
+        #expect(plan.allSatisfy { $0.fileActions.isEmpty && $0.basenameNominalInternActions.isEmpty })
+        #expect(plan.map(\.shellActions) == [
+            [LeanBundledPredeclareShellAction(shellIndex: 0, hasTypeParameter: true),
+             LeanBundledPredeclareShellAction(shellIndex: 1, hasTypeParameter: false)],
+            [],
+        ])
+        #expect(LeanParser.bundledPredeclarePlan(rows: [], files: []) == [])
+    }
+
+    @Test
     func bundledHeaderCollectionPredeclaresSiblingAndInternsPartialBasenameCandidate() throws {
         let comparatorPath = "__bundled_kotlin/Comparator.kt"
         let partialSetPath = "__bundled_kotlin/collections/Set.kt"

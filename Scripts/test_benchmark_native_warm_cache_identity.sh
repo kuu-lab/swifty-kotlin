@@ -145,6 +145,88 @@ with patch.object(m.os,"fdopen",MutatingStream):
     except ValueError as error:assert "changed while hashing" in str(error)
     else:raise AssertionError("cache mutation during capture accepted")
 print("PASS copied relative-link tree identity and mutation during snapshot rejection")
+# Independently reproduce the original byte ordering and type/path/content
+# framing for a contained tree; unusual names must round-trip unchanged.
+import hashlib, stat
+byte_root=d/"byte-root"
+byte_root.mkdir()
+(byte_root/"a!").write_bytes(b"first")
+(byte_root/"a").mkdir()
+(byte_root/"a"/"z").write_bytes(b"last")
+(byte_root/"empty").mkdir()
+(byte_root/"é").write_bytes(b"utf8")
+(byte_root/"line\nbreak").write_bytes(b"newline")
+if sys.platform=="linux":
+    (byte_root/os.fsdecode(b"raw-\xff")).write_bytes(b"bytes")
+def reference(root):
+    paths=[Path(directory)/name for directory,dirs,files in os.walk(root)
+           for name in dirs+files]
+    digest=hashlib.sha256()
+    counts={"files":0,"directories":0,"symlinks":0}
+    for path in sorted(paths,key=lambda p:os.fsencode(p.relative_to(root).as_posix())):
+        relative=os.fsencode(path.relative_to(root).as_posix())
+        info=path.lstat()
+        if stat.S_ISLNK(info.st_mode):
+            kind=b"L";counts["symlinks"]+=1
+            target=os.fsencode(os.readlink(path))
+            payload=len(target).to_bytes(8,"big")+target
+        elif stat.S_ISDIR(info.st_mode):
+            kind=b"D";counts["directories"]+=1;payload=b""
+        else:
+            kind=b"F";counts["files"]+=1
+            payload=hashlib.sha256(path.read_bytes()).digest()
+        digest.update(kind);digest.update(len(relative).to_bytes(8,"big"))
+        digest.update(relative);digest.update(payload)
+    return {"algorithm":"sha256-framed-type-path-content-link-v1",
+            "sha256":digest.hexdigest(),**counts,
+            "state":"populated" if counts["files"] or counts["symlinks"] else "empty"}
+expected=reference(byte_root)
+original_relative=Path.relative_to
+original_walk=os.walk
+calls=[0,0]
+def observed_relative(path,*args,**kwargs):
+    calls[0]+=1
+    return original_relative(path,*args,**kwargs)
+def observed_walk(*args,**kwargs):
+    calls[1]+=1
+    return original_walk(*args,**kwargs)
+with patch.object(Path,"relative_to",observed_relative), patch.object(m.os,"walk",observed_walk):
+    assert m.runtime_cache_identity(byte_root)==expected
+assert calls[1]==2,calls
+if os.sep=="/":
+    assert calls[0]==0,calls
+assert m.runtime_cache_identity(byte_root/".."/byte_root.name)==expected
+# Add relative directory/file links only after measuring path conversion.
+(byte_root/"dir-link").symlink_to("a")
+(byte_root/"file-link").symlink_to("a/z")
+assert m.runtime_cache_identity(byte_root)==reference(byte_root)
+# Alter membership between the two full walks. It must still be rejected.
+walks=[0]
+def mutating_walk(*args,**kwargs):
+    walks[0]+=1
+    if walks[0]==2:
+        (byte_root/"new-member").write_bytes(b"unexpected")
+    return original_walk(*args,**kwargs)
+with patch.object(m.os,"walk",mutating_walk):
+    try:m.runtime_cache_identity(byte_root)
+    except ValueError as error:assert str(error)=="runtime cache changed while hashing"
+    else:raise AssertionError("cache membership drift accepted")
+assert walks[0]==2
+(byte_root/"new-member").unlink()
+# Replace a regular file after its lstat but before opening. The original
+# fstat identity check must reject this, not merely the final membership.
+real_open=os.open
+def replacing_open(path,*args,**kwargs):
+    if Path(path)==byte_root/"a!":
+        replacement=byte_root/"replacement"
+        replacement.write_bytes(b"changed")
+        replacement.replace(path)
+    return real_open(path,*args,**kwargs)
+with patch.object(m.os,"open",replacing_open):
+    try:m.runtime_cache_identity(byte_root)
+    except ValueError as error:assert str(error)==f"runtime cache changed while opening: {byte_root/'a!'}"
+    else:raise AssertionError("cache file replacement accepted")
+print("PASS exact warm-cache byte framing, two full walks, membership and open identity rechecks")
 real=m.runtime_cache_identity
 calls=[]
 def slow_snapshot(path):

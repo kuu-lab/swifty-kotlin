@@ -555,6 +555,36 @@ extension TypeCheckHelpers {
         return markers
     }
 
+    private func insertOptInMarkers(
+        annotationName: String,
+        arguments: [String],
+        file: ASTFile?,
+        ctx: TypeInferenceContext,
+        into markers: inout Set<SymbolID>
+    ) {
+        if KnownCompilerAnnotation.optIn.matches(annotationName) {
+            for markerName in parseOptInMarkerNames(arguments) {
+                if let markerSymbol = resolveAnnotationClassSymbol(
+                    named: markerName,
+                    file: file,
+                    ctx: ctx
+                ) {
+                    markers.insert(markerSymbol)
+                }
+            }
+        }
+
+        if let annotationSymbol = resolveAnnotationClassSymbol(
+            named: annotationName,
+            file: file,
+            ctx: ctx
+        ),
+           optInRequirement(forMarkerAnnotation: annotationSymbol, ctx: ctx) != nil
+        {
+            markers.insert(annotationSymbol)
+        }
+    }
+
     private func collectOptInMarkers(
         from annotations: [MetadataAnnotationRecord],
         file: ASTFile?,
@@ -562,27 +592,10 @@ extension TypeCheckHelpers {
         into markers: inout Set<SymbolID>
     ) {
         for annotation in annotations {
-            if KnownCompilerAnnotation.optIn.matches(annotation.annotationFQName) {
-                for markerName in parseOptInMarkerNames(annotation.arguments) {
-                    if let markerSymbol = resolveAnnotationClassSymbol(
-                        named: markerName,
-                        file: file,
-                        ctx: ctx
-                    ) {
-                        markers.insert(markerSymbol)
-                    }
-                }
-            }
-
-            if let annotationSymbol = resolveAnnotationClassSymbol(
-                named: annotation.annotationFQName,
-                file: file,
-                ctx: ctx
-            ),
-               optInRequirement(forMarkerAnnotation: annotationSymbol, ctx: ctx) != nil
-            {
-                markers.insert(annotationSymbol)
-            }
+            insertOptInMarkers(
+                annotationName: annotation.annotationFQName, arguments: annotation.arguments,
+                file: file, ctx: ctx, into: &markers
+            )
         }
 
         for annotation in annotations {
@@ -606,27 +619,10 @@ extension TypeCheckHelpers {
         into markers: inout Set<SymbolID>
     ) {
         for annotation in annotations {
-            if KnownCompilerAnnotation.optIn.matches(annotation.name) {
-                for markerName in parseOptInMarkerNames(annotation.arguments) {
-                    if let markerSymbol = resolveAnnotationClassSymbol(
-                        named: markerName,
-                        file: file,
-                        ctx: ctx
-                    ) {
-                        markers.insert(markerSymbol)
-                    }
-                }
-            }
-
-            if let annotationSymbol = resolveAnnotationClassSymbol(
-                named: annotation.name,
-                file: file,
-                ctx: ctx
-            ),
-               optInRequirement(forMarkerAnnotation: annotationSymbol, ctx: ctx) != nil
-            {
-                markers.insert(annotationSymbol)
-            }
+            insertOptInMarkers(
+                annotationName: annotation.name, arguments: annotation.arguments,
+                file: file, ctx: ctx, into: &markers
+            )
         }
     }
 
@@ -790,6 +786,13 @@ extension TypeCheckHelpers {
         file: ASTFile?,
         ctx: TypeInferenceContext
     ) -> SymbolID? {
+        func annotationClassSymbol(at fqName: [InternedString]) -> SymbolID? {
+            guard let symbol = ctx.sema.symbols.lookup(fqName: fqName),
+                  ctx.sema.symbols.symbol(symbol)?.kind == .annotationClass
+            else { return nil }
+            return symbol
+        }
+
         let parts = rawName
             .split(separator: ".")
             .map(String.init)
@@ -797,9 +800,7 @@ extension TypeCheckHelpers {
 
         if parts.count > 1 {
             let fqName = parts.map { ctx.interner.intern($0) }
-            if let symbol = ctx.sema.symbols.lookup(fqName: fqName),
-               ctx.sema.symbols.symbol(symbol)?.kind == .annotationClass
-            {
+            if let symbol = annotationClassSymbol(at: fqName) {
                 return symbol
             }
         }
@@ -811,30 +812,25 @@ extension TypeCheckHelpers {
 
         if let file {
             let samePackageFQName = file.packageFQName + [shortName]
-            if let symbol = ctx.sema.symbols.lookup(fqName: samePackageFQName),
-               ctx.sema.symbols.symbol(symbol)?.kind == .annotationClass
-            {
+            if let symbol = annotationClassSymbol(at: samePackageFQName) {
                 return symbol
             }
 
             for importDecl in file.imports {
                 if let alias = importDecl.alias, alias == shortName,
-                   let symbol = ctx.sema.symbols.lookup(fqName: importDecl.path),
-                   ctx.sema.symbols.symbol(symbol)?.kind == .annotationClass
+                   let symbol = annotationClassSymbol(at: importDecl.path)
                 {
                     return symbol
                 }
 
                 if importDecl.path.last == shortName,
-                   let symbol = ctx.sema.symbols.lookup(fqName: importDecl.path),
-                   ctx.sema.symbols.symbol(symbol)?.kind == .annotationClass
+                   let symbol = annotationClassSymbol(at: importDecl.path)
                 {
                     return symbol
                 }
 
                 if importDecl.isWildcard,
-                   let symbol = ctx.sema.symbols.lookup(fqName: importDecl.path + [shortName]),
-                   ctx.sema.symbols.symbol(symbol)?.kind == .annotationClass
+                   let symbol = annotationClassSymbol(at: importDecl.path + [shortName])
                 {
                     return symbol
                 }

@@ -67,6 +67,19 @@ extension JVMFunctionBuilder {
         instructions.append(.foreignCall(method, receiver: receiver, arguments: args, result: result))
         return try result.map { try convert($0, to: logical) }
     }
+    func jdkIterableIterator(_ iterable: JVMValue?) throws -> JVMValue? {
+        try jdkCall("java/lang/Iterable", "iterator", [], .reference("java/util/Iterator", nullable: false), receiver: iterable, interface: true)
+    }
+    func jdkMapEntryIterator(_ map: JVMValue) throws -> JVMValue {
+        let entries = try jdkCall("java/util/Map", "entrySet", [], .reference("java/util/Set", nullable: false), receiver: map, interface: true)!
+        return try jdkIterableIterator(entries)!
+    }
+    func jdkIteratorHasNext(_ iterator: JVMValue?) throws -> JVMValue? {
+        try jdkCall("java/util/Iterator", "hasNext", [], .boolean, receiver: iterator, interface: true)
+    }
+    func jdkIteratorNext(_ iterator: JVMValue?, resolved: JVMValueType? = nil) throws -> JVMValue? {
+        try jdkCall("java/util/Iterator", "next", [], .reference("java/lang/Object", nullable: true), receiver: iterator, interface: true, resolved: resolved)
+    }
     func constructJDK(_ name: String, parameters: [JVMValueType] = [], arguments: [JVMValue] = []) throws -> JVMValue {
         let object = try value(.reference(name, nullable: false))
         instructions.append(.allocate(name, object))
@@ -80,7 +93,7 @@ extension JVMFunctionBuilder {
             return JVMIntrinsicResult(value: try foreign(method, receiver: receiver, args: args, id: id))
         }
         guard let symbol = program.sema.symbols.symbol(symbolID), symbol.declSite.map({ context.sourceManager.origin(of: $0.start.file) != .user }) ?? true else { return nil }
-        if let result = try implicitCompilerDefinedScalarCall(symbolID, args: args, id: id) { return result }
+        if let result = try implicitSelectedScalarCall(symbolID, args: args, id: id) { return result }
         if let result = try resultCompanionCall(symbolID, args: args, id: id) { return result }
         if let result = try stringCompanionFormatCall(symbolID, receiver: nil, args: args, id: id) { return result }
         if let delegate = try delegationIntrinsic(symbol, args: args, id: id) { return delegate }
@@ -685,13 +698,12 @@ extension JVMFunctionBuilder {
                     return InlineLambda(id: args[0].expr, scopes: scopes, dispatch: thisValue, receiver: extensionValue, contexts: contextualReceivers, returns: inlineReturns, arguments: inlineArguments, lexicalLambda: lambdaID, stack: inlineStack)
                 }()
                 let callback = inlined == nil ? try requireValue(args[0].expr) : nil
-                let entries = try jdkCall("java/util/Map", "entrySet", [], .reference("java/util/Set", nullable: false), receiver: source, interface: true)!
-                let iterator = try jdkCall("java/lang/Iterable", "iterator", [], .reference("java/util/Iterator", nullable: false), receiver: entries, interface: true)!
+                let iterator = try jdkMapEntryIterator(source)
                 let test = label(), end = label()
                 mark(test)
-                let hasNext = try jdkCall("java/util/Iterator", "hasNext", [], .boolean, receiver: iterator, interface: true)!
+                let hasNext = try jdkIteratorHasNext(iterator)!
                 instructions.append(.jumpIfFalse(hasNext, end))
-                let entry = try jdkCall("java/util/Iterator", "next", [], object, receiver: iterator, interface: true)!
+                let entry = try jdkIteratorNext(iterator)!
                 if signature.params.count == 2 {
                     let key = try jdkCall("java/util/Map$Entry", "getKey", [], object, receiver: entry, interface: true)!
                     let value = try jdkCall("java/util/Map$Entry", "getValue", [], object, receiver: entry, interface: true)!
@@ -726,13 +738,12 @@ extension JVMFunctionBuilder {
                       let signature = functionType(args[0].expr), signature.params.count == 1
                 else { throw fail("JVM Map transforms require a one-argument callback.", id) }
                 let destination = try constructJDK("java/util/LinkedHashMap")
-                let entries = try jdkCall("java/util/Map", "entrySet", [], .reference("java/util/Set", nullable: false), receiver: source, interface: true)!
-                let iterator = try jdkCall("java/lang/Iterable", "iterator", [], .reference("java/util/Iterator", nullable: false), receiver: entries, interface: true)!
+                let iterator = try jdkMapEntryIterator(source)
                 let test = label(), advance = label(), end = label()
                 mark(test)
-                let hasNext = try jdkCall("java/util/Iterator", "hasNext", [], .boolean, receiver: iterator, interface: true)!
+                let hasNext = try jdkIteratorHasNext(iterator)!
                 instructions.append(.jumpIfFalse(hasNext, end))
-                let entry = try jdkCall("java/util/Iterator", "next", [], object, receiver: iterator, interface: true)!
+                let entry = try jdkIteratorNext(iterator)!
                 let key = try jdkCall("java/util/Map$Entry", "getKey", [], object, receiver: entry, interface: true)!
                 let value = try jdkCall("java/util/Map$Entry", "getValue", [], object, receiver: entry, interface: true)!
                 var outputKey = key
@@ -756,26 +767,7 @@ extension JVMFunctionBuilder {
                 mark(end)
                 return JVMIntrinsicResult(value: try convert(destination, to: result))
             case "getOrElse", "getOrPut":
-                guard owner == "java/util/Map", values.count == 2,
-                      let signature = functionType(args[1].expr), signature.params.isEmpty
-                else { throw fail("JVM Map default accessors require a zero-argument fallback.", id) }
-                let stored = try jdkCall("java/util/Map", "get", [object], object, receiver: source, arguments: [values[0]], interface: true)!
-                let answer = try value(result), fallback = label(), end = label()
-                let null = try constant(.null, object), present = try value(.boolean)
-                instructions.append(.referenceCompare(.notEqual, stored, null, present))
-                instructions.append(.jumpIfFalse(present, fallback))
-                instructions.append(.copy(try convert(stored, to: result), answer))
-                jump(end)
-                mark(fallback)
-                let defaultValue = try invoke(values[1], signature: signature, arguments: [], resultType: result)
-                guard let defaultValue else { throw fail("JVM Map fallback must produce a value.", id) }
-                if member == "getOrPut" {
-                    try requireMutableCollection(receiverID, at: id)
-                    _ = try jdkCall("java/util/Map", "put", [object, object], object, receiver: source, arguments: [values[0], defaultValue], interface: true)
-                }
-                instructions.append(.copy(try convert(defaultValue, to: result), answer))
-                mark(end)
-                return JVMIntrinsicResult(value: answer)
+                throw fail("JVM Map default accessors require a zero-argument fallback.", id)
             case "containsAll": actual = member; parameters = [.reference("java/util/Collection", nullable: false)]; returns = .boolean
             case "isEmpty" where owner == "java/lang/Iterable":
                 let collectionOwners: Set<String> = [
@@ -786,8 +778,8 @@ extension JVMFunctionBuilder {
                 if let receiverOwner = source.type.referenceName, collectionOwners.contains(receiverOwner) {
                     return JVMIntrinsicResult(value: try jdkCall("java/util/Collection", "isEmpty", [], .boolean, receiver: source, interface: true))
                 }
-                let iterator = try jdkCall("java/lang/Iterable", "iterator", [], .reference("java/util/Iterator", nullable: false), receiver: source, interface: true)!
-                let hasNext = try jdkCall("java/util/Iterator", "hasNext", [], .boolean, receiver: iterator, interface: true)!
+                let iterator = try jdkIterableIterator(source)!
+                let hasNext = try jdkIteratorHasNext(iterator)!
                 let empty = try value(.boolean)
                 instructions.append(.binary(.equal, hasNext, try constant(.boolean(false), .boolean), empty))
                 return JVMIntrinsicResult(value: empty)
@@ -1012,6 +1004,30 @@ extension JVMFunctionBuilder {
         }
     }
 
+    private func prepareIndexedReceiver(_ receiver: ExprID, _ id: ExprID) throws -> JVMValue {
+        var object = try requireValue(receiver)
+        if let owner = try mappedIndexedJavaOwner(id) {
+            object = try convert(object, to: .reference(owner, nullable: false))
+        }
+        return object
+    }
+
+    private func validateIndexedWrite(_ receiver: ExprID, object: JVMValue, id: ExprID) throws {
+        try requireWritableArguments(receiver, at: id)
+        if object.type.referenceName?.hasPrefix("[") != true && object.type.referenceName != "java/lang/StringBuilder" { try requireMutableCollection(receiver, at: id) }
+    }
+
+    private func indexedCollectionReceiver(_ object: JVMValue) throws -> (String, JVMValue) {
+        guard var owner = object.type.referenceName else { throw fail("Unsupported JVM indexed receiver.") }
+        var receiver = object
+        if context.jvmImports?.isJavaConcurrentMapClass(owner) == true {
+            owner = "java/util/Map"
+            receiver = try convert(object, to: .reference("java/util/Map", nullable: false))
+        }
+        guard ["java/util/List", "kotlin/enums/EnumEntries", "java/util/Map"].contains(owner) else { throw fail("Unsupported JVM indexed receiver.") }
+        return (owner, receiver)
+    }
+
     func indexedGet(_ receiver: ExprID, _ indices: [ExprID], _ id: ExprID, precomputedReceiverValue: JVMValue? = nil) throws -> JVMValue? {
         if precomputedReceiverValue == nil, isSafeChainIndexedReceiver(receiver) {
             return try safeChainIndexedGet(receiver, indices, id)
@@ -1035,10 +1051,7 @@ extension JVMFunctionBuilder {
         if let call = try sourceCall(arguments, receiver: receiver, receiverValue: precomputedReceiverValue, id: id), let value = call.value {
             return try convert(value, to: program.expressionType(id))
         }
-        var object = try requireValue(receiver)
-        if let owner = try mappedIndexedJavaOwner(id) {
-            object = try convert(object, to: .reference(owner, nullable: false))
-        }
+        let object = try prepareIndexedReceiver(receiver, id)
         return try indexedRead(object, index: requireValue(indices[0]), type: program.expressionType(id))
     }
     func indexedRead(_ object: JVMValue, index: JVMValue, type: JVMValueType) throws -> JVMValue {
@@ -1055,13 +1068,7 @@ extension JVMFunctionBuilder {
             let result = try value(elementType)
             instructions.append(.arrayGet(object, index, result)); return result
         }
-        guard var owner = object.type.referenceName else { throw fail("Unsupported JVM indexed receiver.") }
-        var receiver = object
-        if context.jvmImports?.isJavaConcurrentMapClass(owner) == true {
-            owner = "java/util/Map"
-            receiver = try convert(object, to: .reference("java/util/Map", nullable: false))
-        }
-        guard ["java/util/List", "kotlin/enums/EnumEntries", "java/util/Map"].contains(owner) else { throw fail("Unsupported JVM indexed receiver.") }
+        let (owner, receiver) = try indexedCollectionReceiver(object)
         return try jdkCall(owner, "get", [["java/util/List", "kotlin/enums/EnumEntries"].contains(owner) ? .int : .reference("java/lang/Object", nullable: true)], .reference("java/lang/Object", nullable: true), receiver: receiver, arguments: [index], interface: true, resolved: type)!
     }
 
@@ -1142,13 +1149,9 @@ extension JVMFunctionBuilder {
         if let _ = try inlineCall(args, receiver: receiver, id: id)
             ?? sourceCall(args, receiver: receiver, id: id) { return }
         guard indices.count == 1 else { throw fail("JVM indexing requires one index.", id) }
-        var object = try requireValue(receiver)
-        if let owner = try mappedIndexedJavaOwner(id) {
-            object = try convert(object, to: .reference(owner, nullable: false))
-        }
+        let object = try prepareIndexedReceiver(receiver, id)
         let index = try requireValue(indices[0]), value = try requireValue(source)
-        try requireWritableArguments(receiver, at: id)
-        if object.type.referenceName?.hasPrefix("[") != true && object.type.referenceName != "java/lang/StringBuilder" { try requireMutableCollection(receiver, at: id) }
+        try validateIndexedWrite(receiver, object: object, id: id)
         try indexedWrite(object, index: index, source: value)
     }
     func indexedWrite(_ object: JVMValue, index: JVMValue, source: JVMValue) throws {
@@ -1162,25 +1165,15 @@ extension JVMFunctionBuilder {
             let index = try convert(index, to: .int), source = try convert(source, to: arrayComponent(object.type))
             instructions.append(.arraySet(object, index, source)); return
         }
-        guard var owner = object.type.referenceName else { throw fail("Unsupported JVM indexed receiver.") }
-        var receiver = object
-        if context.jvmImports?.isJavaConcurrentMapClass(owner) == true {
-            owner = "java/util/Map"
-            receiver = try convert(object, to: .reference("java/util/Map", nullable: false))
-        }
-        guard ["java/util/List", "kotlin/enums/EnumEntries", "java/util/Map"].contains(owner) else { throw fail("Unsupported JVM indexed receiver.") }
+        let (owner, receiver) = try indexedCollectionReceiver(object)
         let any: JVMValueType = .reference("java/lang/Object", nullable: true)
         _ = try jdkCall(owner, ["java/util/List", "kotlin/enums/EnumEntries"].contains(owner) ? "set" : "put", [["java/util/List", "kotlin/enums/EnumEntries"].contains(owner) ? .int : any, any], any, receiver: receiver, arguments: [index, source], interface: true)
     }
     func indexedCompound(_ op: CompoundAssignOp, _ receiver: ExprID, _ indices: [ExprID], _ source: ExprID, _ id: ExprID) throws -> JVMValue? {
         guard indices.count == 1 else { throw fail("JVM indexing requires one index.", id) }
-        var object = try requireValue(receiver)
-        if let owner = try mappedIndexedJavaOwner(id) {
-            object = try convert(object, to: .reference(owner, nullable: false))
-        }
+        let object = try prepareIndexedReceiver(receiver, id)
         let index = try requireValue(indices[0])
-        try requireWritableArguments(receiver, at: id)
-        if object.type.referenceName?.hasPrefix("[") != true && object.type.referenceName != "java/lang/StringBuilder" { try requireMutableCollection(receiver, at: id) }
+        try validateIndexedWrite(receiver, object: object, id: id)
         let type: JVMValueType
         if object.type.referenceName?.hasPrefix("[") == true { type = try arrayComponent(object.type) }
         else if let semantic = program.sema.bindings.exprType(for: receiver), case let .classType(t) = program.sema.types.kind(of: semantic), let arg = object.type.referenceName == "java/util/Map" ? t.args.last : t.args.first,
@@ -1208,19 +1201,24 @@ extension JVMFunctionBuilder {
         let isExtension = program.extensionSymbols.contains(symbol)
             || context.jvmImports?.isExtension(symbol) == true
 
-        if let reference = program.references[symbol] {
+        func conventionArguments(_ parameters: [JVMValueType]) throws -> [JVMValue] {
             let arguments: [JVMValue]
             if isExtension {
-                guard let receiverType = reference.parameters.first else {
+                guard let receiverType = parameters.first else {
                     throw fail("JVM for-loop extension \(name)() has no receiver parameter.", id)
                 }
                 arguments = [try convert(receiver, to: receiverType)]
             } else {
                 arguments = []
             }
-            guard arguments.count == reference.parameters.count else {
+            guard arguments.count == parameters.count else {
                 throw fail("JVM for-loop \(name)() argument count mismatch.", id)
             }
+            return arguments
+        }
+
+        if let reference = program.references[symbol] {
+            let arguments = try conventionArguments(reference.parameters)
             let result = reference.result == .unit ? nil : try value(resultType)
             instructions.append(.call(reference, arguments, result))
             return result
@@ -1233,18 +1231,7 @@ extension JVMFunctionBuilder {
             return nil
         }
 
-        let arguments: [JVMValue]
-        if isExtension {
-            guard let receiverType = method.parameters.first else {
-                throw fail("JVM for-loop extension \(name)() has no receiver parameter.", id)
-            }
-            arguments = [try convert(receiver, to: receiverType)]
-        } else {
-            arguments = []
-        }
-        guard arguments.count == method.parameters.count else {
-            throw fail("JVM for-loop \(name)() argument count mismatch.", id)
-        }
+        let arguments = try conventionArguments(method.parameters)
 
         let dispatchReceiver: JVMValue?
         if method.isStatic {
@@ -1292,6 +1279,17 @@ extension JVMFunctionBuilder {
         let one = try constant(.int(1), .int), next = try value(.int)
         instructions.append(.binary(.add, counter, one, next))
         instructions.append(.copy(next, counter))
+    }
+
+    private func firstLoopTypeArgument(of expression: ExprID) -> TypeArg? {
+        guard let semantic = program.sema.bindings.exprType(for: expression),
+              case let .classType(type) = program.sema.types.kind(of: semantic) else { return nil }
+        return type.args.first
+    }
+
+    private func loweredLoopElement(_ argument: TypeArg) throws -> JVMValueType {
+        if let type = argument.projectionComponents.type { return try program.type(type) }
+        return .reference("java/lang/Object", nullable: true)
     }
 
     func sequenceLoop(
@@ -1352,26 +1350,12 @@ extension JVMFunctionBuilder {
             try mapEntryLoop(name, source, body, id, destructuringNames: destructuringNames, label: loopLabel)
             return
         }
-        let explicitElementType: TypeID? = {
-            guard let semantic = program.sema.bindings.exprType(for: iterable),
-                  case let .classType(type) = program.sema.types.kind(of: semantic),
-                  let argument = type.args.first else { return nil }
-            switch argument {
-            case let .invariant(type), let .out(type), let .in(type): return type
-            case .star: return nil
-            }
-        }()
+        let explicitElementType = firstLoopTypeArgument(of: iterable)?.projectionComponents.type
         let semanticElementType = loopBinding?.elementType ?? explicitElementType ?? jvmIterableElementType
         let elementType: JVMValueType
         if withIndexReceiver != nil, let loopBinding { elementType = try program.type(loopBinding.elementType) }
-        else if withIndexReceiver != nil,
-                let semantic = program.sema.bindings.exprType(for: iterable),
-                case let .classType(type) = program.sema.types.kind(of: semantic),
-                let argument = type.args.first {
-            switch argument {
-            case let .invariant(type), let .out(type), let .in(type): elementType = try program.type(type)
-            case .star: elementType = .reference("java/lang/Object", nullable: true)
-            }
+        else if withIndexReceiver != nil, let argument = firstLoopTypeArgument(of: iterable) {
+            elementType = try loweredLoopElement(argument)
         }
         else if source.type.isCharSequence { elementType = .char }
         else if source.type.referenceName == "kotlin/ranges/IntRange" || source.type.referenceName == "kotlin/ranges/IntProgression" { elementType = .int }
@@ -1380,11 +1364,8 @@ extension JVMFunctionBuilder {
         // A map's first type argument is its key type, not the element type
         // produced by a user-declared iterator(); use Sema's next() type.
         else if usesUserIterator, iterableIsMap, let loopBinding { elementType = try program.type(loopBinding.elementType) }
-        else if let semantic = program.sema.bindings.exprType(for: iterable), case let .classType(t) = program.sema.types.kind(of: semantic), let arg = t.args.first {
-            switch arg {
-            case let .invariant(t), let .out(t), let .in(t): elementType = try program.type(t)
-            case .star: elementType = .reference("java/lang/Object", nullable: true)
-            }
+        else if let argument = firstLoopTypeArgument(of: iterable) {
+            elementType = try loweredLoopElement(argument)
         } else if let loopBinding { elementType = try program.type(loopBinding.elementType) }
         else if let jvmIterableElementType { elementType = try program.type(jvmIterableElementType) }
         else if let iterableElementType = iterableElementTypeFromSemanticType(iterable) {
@@ -1413,13 +1394,8 @@ extension JVMFunctionBuilder {
             if source.type.isCharSequence { indexedElementType = .char }
             else if source.type.referenceName == "kotlin/ranges/IntRange" { indexedElementType = .int }
             else if source.type.referenceName?.hasPrefix("[") == true { indexedElementType = try arrayComponent(source.type) }
-            else if let semantic = program.sema.bindings.exprType(for: withIndexReceiver),
-                    case let .classType(type) = program.sema.types.kind(of: semantic),
-                    let argument = type.args.first {
-                switch argument {
-                case let .invariant(type), let .out(type), let .in(type): indexedElementType = try program.type(type)
-                case .star: indexedElementType = .reference("java/lang/Object", nullable: true)
-                }
+            else if let argument = firstLoopTypeArgument(of: withIndexReceiver) {
+                indexedElementType = try loweredLoopElement(argument)
             } else { throw fail("JVM withIndex requires an iterable receiver.", id) }
         } else { indexedElementType = nil }
 
@@ -1441,6 +1417,18 @@ extension JVMFunctionBuilder {
             _ = try expression(body, discarded: true)
             loops.removeLast()
         }
+        func storeLoopElement(_ element: JVMValue, counter: JVMValue?) throws {
+            if let counter {
+                let item = try makeIndexedValue(counter, element, as: elementType)
+                instructions.append(.copy(item, local))
+                try incrementWithIndexCounter(counter)
+            } else {
+                let stored: JVMValue
+                if let loopElementBoxType { stored = try convert(element, to: loopElementBoxType) }
+                else { stored = element }
+                instructions.append(.copy(stored, local))
+            }
+        }
         if source.type.referenceName?.hasPrefix("[") == true || source.type.isCharSequence {
             let index = try value(.int), withIndexCounter = indexedElementType == nil ? nil : try value(.int)
             let fixedSize = source.type.referenceName != "java/lang/String" && source.type.referenceName?.hasPrefix("[") != true ? nil : try textLength(source)
@@ -1450,17 +1438,8 @@ extension JVMFunctionBuilder {
             let size = try fixedSize ?? textLength(source)
             let check = try value(.boolean); instructions.append(.binary(.lessThan, index, size, check)); instructions.append(.jumpIfFalse(check, exit))
             let element = try indexedRead(source, index: index, type: indexedElementType ?? elementType)
-            if let withIndexCounter {
-                try checkWithIndexCounter(withIndexCounter)
-                let item = try makeIndexedValue(withIndexCounter, element, as: elementType)
-                instructions.append(.copy(item, local))
-                try incrementWithIndexCounter(withIndexCounter)
-            } else {
-                let storedElement: JVMValue
-                if let loopElementBoxType { storedElement = try convert(element, to: loopElementBoxType) }
-                else { storedElement = element }
-                instructions.append(.copy(storedElement, local))
-            }
+            if let withIndexCounter { try checkWithIndexCounter(withIndexCounter) }
+            try storeLoopElement(element, counter: withIndexCounter)
             try emitBody()
             mark(advance)
             let one = try constant(.int(1), .int)
@@ -1516,7 +1495,7 @@ extension JVMFunctionBuilder {
                ) {
                 check = resolved
             } else {
-                check = try jdkCall("java/util/Iterator", "hasNext", [], .boolean, receiver: iterator, interface: true)!
+                check = try jdkIteratorHasNext(iterator)!
             }
             instructions.append(.jumpIfFalse(check, exit))
             if let withIndexCounter { try checkWithIndexCounter(withIndexCounter) }
@@ -1531,26 +1510,9 @@ extension JVMFunctionBuilder {
                ) {
                 next = resolved
             } else {
-                next = try jdkCall(
-                    "java/util/Iterator",
-                    "next",
-                    [],
-                    .reference("java/lang/Object", nullable: true),
-                    receiver: iterator,
-                    interface: true,
-                    resolved: indexedElementType ?? elementType
-                )!
+                next = try jdkIteratorNext(iterator, resolved: indexedElementType ?? elementType)!
             }
-            if let withIndexCounter {
-                let item = try makeIndexedValue(withIndexCounter, next, as: elementType)
-                instructions.append(.copy(item, local))
-                try incrementWithIndexCounter(withIndexCounter)
-            } else {
-                let storedNext: JVMValue
-                if let loopElementBoxType { storedNext = try convert(next, to: loopElementBoxType) }
-                else { storedNext = next }
-                instructions.append(.copy(storedNext, local))
-            }
+            try storeLoopElement(next, counter: withIndexCounter)
             try emitBody()
             mark(advance); jump(test)
         }
@@ -1577,11 +1539,6 @@ extension JVMFunctionBuilder {
             return nil
         }
 
-        switch elementArgument {
-        case let .invariant(type), let .out(type), let .in(type):
-            return type
-        case .star:
-            return program.sema.types.anyType
-        }
+        return elementArgument.projectionComponents.type ?? program.sema.types.anyType
     }
 }

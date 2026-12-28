@@ -667,6 +667,46 @@ public final class BindingTable {
         }
     }
 
+    /// Copy expression value marks onto a declaration's symbol. Callers retain
+    /// eligibility checks for mutable holders; each mark is transferred in the
+    /// same order as the declaration's original propagation.
+    func propagateValueMarks(from expr: ExprID, to symbol: SymbolID, treatAsRange: Bool = false) {
+        if isRangeExpr(expr) || treatAsRange {
+            markRangeSymbol(symbol)
+            if isCharRangeExpr(expr) {
+                markCharRangeSymbol(symbol)
+            }
+            if isUIntRangeExpr(expr) {
+                markUIntRangeSymbol(symbol)
+            }
+            if isULongRangeExpr(expr) {
+                markULongRangeSymbol(symbol)
+            }
+            if isFloatingPointRangeExpr(expr) {
+                markFloatingPointRangeSymbol(symbol)
+                if let elementType = floatingPointRangeElementType(forExpr: expr) {
+                    bindFloatingPointRangeElementType(
+                        elementType,
+                        forSymbol: symbol,
+                        endExclusive: isOpenFloatingPointRangeExpr(expr)
+                    )
+                }
+            }
+        }
+        if isCollectionExpr(expr) {
+            markCollectionSymbol(symbol)
+        }
+        if isFlowExpr(expr) {
+            markFlowSymbol(symbol)
+            if let flowElementType = flowElementType(forExpr: expr) {
+                bindFlowElementType(flowElementType, forSymbol: symbol)
+            }
+        }
+        if let deferredElementType = deferredElementType(forExpr: expr) {
+            bindDeferredElementType(deferredElementType, forSymbol: symbol)
+        }
+    }
+
     public func markWorkerExecuteCallee(_ symbol: SymbolID) {
         workerExecuteCallees.insert(symbol)
     }

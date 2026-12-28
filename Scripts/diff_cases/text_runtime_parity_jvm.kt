@@ -1446,6 +1446,8 @@ fun main() {
     caseOwnedM18TemplatesPreserveSuspensionAndReifiedCaptures()
     println("[named_code_point_string_constructor]")
     caseNamedCodePointStringConstructor()
+    println("[catalog_text_length_provenance]")
+    caseCatalogTextLengthProvenance()
 }
 
 private fun caseByteArrayDecodeToStringUtf8() {
@@ -1460,4 +1462,18 @@ private fun caseNamedCodePointStringConstructor() {
     val cps = intArrayOf(65, 128512, 90)
     println(String(codePoints = cps, offset = 1, length = 1))
     println(String(codePoints = cps, offset = 0, length = 3))
+}
+
+private class CatalogLengthProbeBox(val value: Int)
+private val CatalogLengthProbeBox.length: Int get() = value + 10
+
+private fun catalogStringLength(value: String): Int = value.length
+private fun catalogSequenceLength(value: CharSequence): Int = value.length
+
+private fun caseCatalogTextLengthProvenance() {
+    println(catalogStringLength(""))
+    println(catalogStringLength("a😀"))
+    println(catalogSequenceLength("a😀"))
+    println(catalogSequenceLength(StringBuilder("four")))
+    println(CatalogLengthProbeBox(7).length)
 }

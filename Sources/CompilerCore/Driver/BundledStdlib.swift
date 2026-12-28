@@ -24,6 +24,14 @@ package enum BundledStdlib {
         }
     }
 
+    /// The Stdlib directory belongs to the CompilerCore resource bundle.
+    package static func stdlibResourceRoot() throws -> URL {
+        guard let resources = Bundle.module.resourcePath else {
+            throw LoadError.resourcePathMissing
+        }
+        return URL(fileURLWithPath: resources).appendingPathComponent("Stdlib")
+    }
+
     internal static func collectBundledStdlibSources(
         resourcePath: String? = Bundle.module.resourcePath,
         profile: StdlibProfile = .full,

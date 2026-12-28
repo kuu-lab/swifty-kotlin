@@ -20,14 +20,7 @@ package struct KlibLambdaCaptureAnalysis {
         return try analysis.leanCaptures(root: root)
     }
 
-    private func word(_ value: Int32, _ label: String) throws -> UInt64 {
-        guard let word = UInt64(exactly: value) else {
-            throw KlibFormatError.corruptChunk("negative lambda capture \(label)")
-        }
-        return word
-    }
-
-    private func word(_ value: Int, _ label: String) throws -> UInt64 {
+    private func word(_ value: some BinaryInteger, _ label: String) throws -> UInt64 {
         guard let word = UInt64(exactly: value) else {
             throw KlibFormatError.corruptChunk("negative lambda capture \(label)")
         }
@@ -39,8 +32,8 @@ package struct KlibLambdaCaptureAnalysis {
             if left.source != right.source { return left.source < right.source }
             return left.target < right.target
         }
-        let referenceRows: [(body: Int32, signature: Int)] = referencesByBody.keys.sorted().flatMap { body in
-            (referencesByBody[body] ?? []).sorted().map { (body: body, signature: $0) }
+        let referenceRows: [(body: Int32, signature: Int)] = referencesByBody.sorted { $0.key < $1.key }.flatMap { entry in
+            entry.value.sorted().map { (body: entry.key, signature: $0) }
         }
         let maxBody = max(
             root,

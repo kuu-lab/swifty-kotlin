@@ -62,3 +62,35 @@ assert not list(header.parent.glob(f".{header.name}.*"))
 PY
 cmp "$tmp/staging-expected" "$header.tmp"
 echo 'PASS: private atomic replacement preserves other staging files and unchanged header identity'
+
+# Preserve the original normalization and exact unsupported-type diagnostics
+# for every Unicode whitespace code point and mixed pointer spelling.
+python3 -B - "$tool" <<'PYTYPE'
+import importlib.util, re, sys
+from unittest.mock import patch
+spec=importlib.util.spec_from_file_location("ffi_header",sys.argv[1])
+m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)
+def original(value):
+    text=re.sub(r"\s+", " ", value).strip().replace(" *","*")
+    if text not in m.CALLING_TYPES:
+        raise ValueError(f"fixture: unsupported C type '{value.strip()}' at the Lean FFI boundary")
+    return "lean_object *" if text=="lean_object*" else text
+def outcome(f):
+    try:return f()
+    except ValueError as error:return type(error), str(error)
+whitespace=[chr(c) for c in range(0x110000) if chr(c).isspace()]
+for ch in whitespace:
+    assert re.fullmatch(r"\s",ch)
+    for value in sorted(m.CALLING_TYPES | {"lean_object *","unsupported","lean_object **","uint64_t name"}):
+        for spelling in (ch+value+ch, ch+value, value+ch, value.replace(" ",ch), value.replace("*",ch+"*")):
+            assert outcome(lambda: m.normalize(spelling,"fixture"))==outcome(lambda: original(spelling)), repr(spelling)
+for value in ("", "  ", "lean_object\t\n *", "lean_object * *", "uint64_t\u200b", "☃", "lean_obj_res*"):
+    assert outcome(lambda: m.normalize(value,"fixture"))==outcome(lambda: original(value)), repr(value)
+# Canonical arguments should skip regex normalization entirely, even when
+# surrounding whitespace was removed.
+with patch.object(m.re,"sub",side_effect=AssertionError("canonical type entered regex")):
+    for value in sorted(m.CALLING_TYPES | {"lean_object *"}):
+        for spelling in (value,"  "+value+"\t"):
+            assert m.normalize(spelling,"fixture")==("lean_object *" if value=="lean_object*" else value)
+print("PASS exact canonical and irregular C type normalization, no regex on canonical types")
+PYTYPE

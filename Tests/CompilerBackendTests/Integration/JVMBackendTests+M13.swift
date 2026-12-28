@@ -12,6 +12,7 @@ extension JVMBackendTests {
             package abi
             @JvmInline value class I(val value: Int = 11) { constructor(s: String, offset: Int = 1): this((if (s == "abc") 3 else 4) + offset) }
             @JvmInline value class Outer(val value: I = I())
+            class Carrier(var first: I, var second: Outer)
             @JvmInline value class Numbers(val value: IntArray = intArrayOf(4, 5))
             @JvmInline value class Items<T>(val value: Array<T>) { fun first(): T = value[0] }
             @JvmInline value class Values<T>(val value: List<T>)
@@ -31,6 +32,10 @@ extension JVMBackendTests {
                 val ctor = I::class.constructors.first { it.parameters.size == 2 }
                 println(ctor.parameters[1].isOptional); println(ctor.call("abcd", 3))
                 println(Outer::class.constructors.first().call(I(42)))
+                val carrier = Carrier(I(3), Outer(I(4)))
+                carrier.first = I(7)
+                carrier.second = Outer(I(9))
+                check(carrier.first.value == 7 && carrier.second.value.value == 9)
             }
             """.write(to: root.appendingPathComponent("consumer.kt"), atomically: true, encoding: .utf8)
             _ = try jvmTool("kotlinc", ["consumer.kt", "-cp", jar + ":" + runtime, "-d", "consumer.jar"], root: root)
@@ -40,6 +45,7 @@ extension JVMBackendTests {
             try """
             public class Consumer {
                 public static void main(String[] args) throws Exception {
+                    if (!java.lang.reflect.Modifier.isPublic(abi.Carrier.class.getDeclaredConstructor(int.class, int.class, kotlin.jvm.internal.DefaultConstructorMarker.class).getModifiers())) throw new AssertionError("missing value-class marker constructor");
                     System.out.println(abi.HelloKt.javaEcho(21));
                     System.out.println(abi.Outer.class.getDeclaredField("value").getType().getName());
                     System.out.println(abi.I.class.getMethod("constructor-impl$default", int.class, int.class, kotlin.jvm.internal.DefaultConstructorMarker.class).invoke(null, 0, 1, null));
