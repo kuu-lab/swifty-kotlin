@@ -4720,6 +4720,29 @@ private fun caseCodegenCollectionRemoveAllMutatesListsAndSets() {
 
 private fun case_list_slice() {
     val list = listOf(0, 1, 2, 3, 4, 5)
+    for (count in listOf(0, 2)) {
+        for (failure in 0..2) {
+            val probe = ForwardFoldDispatchProbe(count, failure)
+            val indices: Iterable<Int> = probe
+            try {
+                println(list.slice(indices))
+            } catch (e: IllegalStateException) {
+                println(e.message)
+            }
+            println(probe.calls)
+        }
+    }
+    for (elements in listOf(emptyList<Int>(), listOf(3, 0, 3), listOf(1, 9, 2))) {
+        val probe = FixtureProbeIterable(elements)
+        val indices: Iterable<Int> = probe
+        try {
+            println(list.slice(indices))
+        } catch (e: IndexOutOfBoundsException) {
+            println("slice indices bounds")
+        }
+        println(probe.iteratorCalls)
+        println(probe.iteratorValue.nextCalls)
+    }
     println(list.slice(1..3))   // [1, 2, 3]
     println(list.slice(0..0))   // [0]
     println(list.slice(2..5))   // [2, 3, 4, 5]
