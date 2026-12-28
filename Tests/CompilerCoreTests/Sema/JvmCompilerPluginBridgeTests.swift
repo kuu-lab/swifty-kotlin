@@ -77,7 +77,7 @@ struct JvmCompilerPluginBridgeTests {
                 inputs: paths,
                 emit: .kirDump,
                 frontendFlags: flags,
-                includeStdlib: true
+                includeStdlib: true, allowDynamicJVMPlugins: true
             )
             try runSema(ctx)
             let warnings = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-PLUGIN-0001" }
@@ -111,7 +111,7 @@ struct JvmCompilerPluginBridgeTests {
                 inputs: paths,
                 emit: .kirDump,
                 frontendFlags: flags,
-                includeStdlib: true
+                includeStdlib: true, allowDynamicJVMPlugins: true
             )
             try runSema(ctx)
             let sema = try #require(ctx.sema)
@@ -150,7 +150,7 @@ struct JvmCompilerPluginBridgeTests {
                 inputs: paths,
                 emit: .kirDump,
                 frontendFlags: flags,
-                includeStdlib: true
+                includeStdlib: true, allowDynamicJVMPlugins: true
             )
             try runToKIR(ctx)
             let sema = try #require(ctx.sema)
@@ -206,7 +206,7 @@ struct JvmCompilerPluginBridgeTests {
                 inputs: paths,
                 emit: .kirDump,
                 frontendFlags: flags,
-                includeStdlib: true
+                includeStdlib: true, allowDynamicJVMPlugins: true
             )
             try runToKIR(ctx)
             let sema = try #require(ctx.sema)
@@ -246,7 +246,7 @@ struct JvmCompilerPluginBridgeTests {
                 inputs: paths,
                 emit: .kirDump,
                 frontendFlags: flags,
-                includeStdlib: true
+                includeStdlib: true, allowDynamicJVMPlugins: true
             )
             try runSema(ctx)
             let sema = try #require(ctx.sema)
@@ -357,7 +357,7 @@ struct JvmCompilerPluginBridgeTests {
                 inputs: paths,
                 emit: .kirDump,
                 frontendFlags: flags,
-                includeStdlib: true
+                includeStdlib: true, allowDynamicJVMPlugins: true
             )
             try runSema(ctx)
             let sema = try #require(ctx.sema)

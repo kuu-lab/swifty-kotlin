@@ -606,8 +606,16 @@ struct CLIParserTests {
 
     @Test
     func parsesXpluginFlagVariants() throws {
-        let single = try CLIParser.parse(args: ["-Xplugin=/tmp/allopen.jar", "main.kt"])
+        let single = try CLIParser.parse(args: ["-Xplugin=/tmp/allopen.jar", "main.kt"], environment: [:])
         #expect(single.frontendFlags.contains("-Xplugin=/tmp/allopen.jar"))
+        #expect(!single.allowDynamicJVMPlugins)
+        let trusted = try CLIParser.parse(args: ["-Xplugin=/tmp/allopen.jar", "main.kt"],
+                                          environment: ["KSWIFTK_ALLOW_DYNAMIC_JVM_PLUGINS": "1"])
+        #expect(trusted.allowDynamicJVMPlugins)
+        let daemon = try CLIParser.parse(args: ["-Xplugin=/tmp/allopen.jar", "main.kt"],
+                                         environment: ["KSWIFTK_ALLOW_DYNAMIC_JVM_PLUGINS": "1"],
+                                         allowOperatorPluginOptIn: false)
+        #expect(!daemon.allowDynamicJVMPlugins)
 
         let multi = try CLIParser.parse(args: ["-Xplugin=/tmp/a.jar,/tmp/b.jar", "main.kt"])
         #expect(multi.frontendFlags.contains("-Xplugin=/tmp/a.jar"))

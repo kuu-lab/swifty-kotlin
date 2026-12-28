@@ -268,6 +268,12 @@ public struct CompilerOptions: Equatable {
     public var optLevel: OptimizationLevel
     public var debugInfo: Bool
     public var frontendFlags: [String]
+    /// Trusted embedding host/operator opt-in; never inferred from frontend flags.
+    public var allowDynamicJVMPlugins: Bool
+
+    public var requestsDynamicJVMPlugins: Bool {
+        frontendFlags.contains { $0.hasPrefix("-Xplugin=") }
+    }
     public var irFlags: [String]
     public var runtimeFlags: [String]
     public var diagnosticsFormat: DiagnosticsFormat
@@ -426,7 +432,8 @@ public struct CompilerOptions: Equatable {
         javaParameters: Bool = false,
         includeJVMRuntime: Bool = false,
         stdlibProfile: StdlibProfile = .full,
-        android: AndroidOptions = AndroidOptions()
+        android: AndroidOptions = AndroidOptions(),
+        allowDynamicJVMPlugins: Bool = false
     ) {
         self.moduleName = moduleName
         self.inputs = inputs
@@ -439,6 +446,7 @@ public struct CompilerOptions: Equatable {
         self.optLevel = optLevel
         self.debugInfo = debugInfo
         self.frontendFlags = frontendFlags
+        self.allowDynamicJVMPlugins = allowDynamicJVMPlugins
         self.irFlags = irFlags
         self.runtimeFlags = runtimeFlags
         self.stdlibSearchPaths = stdlibSearchPaths

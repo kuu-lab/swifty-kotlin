@@ -147,13 +147,13 @@ final class CLICompilerService: @unchecked Sendable {
         )
     }
 
-    func run(args: [String], reuseJVMClasspath: Bool = false) -> Int32 {
+    func run(args: [String], reuseJVMClasspath: Bool = false, allowOperatorPluginOptIn: Bool = true) -> Int32 {
         lock.lock()
         defer { lock.unlock() }
         if reuseJVMClasspath { driver.enableJVMClasspathCache() }
 
         do {
-            let parsedOptions = try CLIParser.parse(args: args)
+            let parsedOptions = try CLIParser.parse(args: args, allowOperatorPluginOptIn: allowOperatorPluginOptIn)
             if CompilerOptions.shouldUseDefaultStdlib(
                 allowDefaultStdlibLibrary: parsedOptions.allowDefaultStdlibLibrary,
                 includeStdlib: parsedOptions.includeStdlib,
@@ -173,7 +173,7 @@ final class CLICompilerService: @unchecked Sendable {
                 }
             }
 
-            let options = try CLIParser.parse(args: args)
+            let options = try CLIParser.parse(args: args, allowOperatorPluginOptIn: allowOperatorPluginOptIn)
             IncrementalCompilationCache.environmentFingerprintProvider = { options in
                 incrementalEnvironmentFingerprint(for: options)
             }

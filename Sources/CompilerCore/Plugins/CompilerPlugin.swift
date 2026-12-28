@@ -120,6 +120,9 @@ enum CompilerPluginRegistry {
     private nonisolated(unsafe) static var dynamicPluginsCache: [String: [any CompilerPlugin]] = [:]
 
     static func plugins(for options: CompilerOptions) -> [any CompilerPlugin] {
+        // A request flag is not authority to execute a JVM plugin. Guard here
+        // even for direct registry callers outside the normal diagnostic path.
+        guard !options.requestsDynamicJVMPlugins || options.allowDynamicJVMPlugins else { return builtins }
         let pluginFlags = options.frontendFlags.filter { $0.hasPrefix("-Xplugin=") || $0.hasPrefix("plugin:") }
         guard !pluginFlags.isEmpty else {
             return builtins

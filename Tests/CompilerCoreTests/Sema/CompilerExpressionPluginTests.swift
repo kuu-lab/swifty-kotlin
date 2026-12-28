@@ -141,7 +141,7 @@ struct CompilerPluginAssignmentTests {
                 inputs: paths,
                 emit: .kirDump,
                 frontendFlags: flags,
-                includeStdlib: true
+                includeStdlib: true, allowDynamicJVMPlugins: true
             )
             try runSema(ctx)
             let errors = diagnosticsForPath(paths[0], in: ctx).filter { $0.severity == .error }
@@ -245,7 +245,7 @@ struct CompilerPluginPowerAssertTests {
                 inputs: paths,
                 emit: .kirDump,
                 frontendFlags: flags,
-                includeStdlib: true
+                includeStdlib: true, allowDynamicJVMPlugins: true
             )
             try runToLowering(ctx)
             let errors = diagnosticsForPath(paths[0], in: ctx).filter { $0.severity == .error }
@@ -256,4 +256,31 @@ struct CompilerPluginPowerAssertTests {
         }
     }
 }
+
+// The default-denial path is intentionally stdlib-free and uses no real
+// plugin installation, JAVA_HOME, or process-global environment mutation.
+@Suite
+struct DynamicJvmPluginPolicyTests {
+    @Test
+    func externalPluginRequestIsRejectedBeforeRegistryLookup() {
+        let ctx = makeCompilationContext(
+            inputs: [], frontendFlags: ["-Xplugin=/nonexistent/example.jar"],
+            includeStdlib: false
+        )
+        #expect(ctx.diagnostics.hasError)
+        #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-PLUGIN-0002" })
+        #expect(!CompilerPluginRegistry.plugins(for: ctx.options).contains { $0 is JvmCompilerPlugin })
+    }
+
+    @Test
+    func builtInPluginOptionsDoNotRequireExternalPluginOptIn() {
+        let ctx = makeCompilationContext(
+            inputs: [], frontendFlags: ["plugin:org.jetbrains.kotlin.allopen:annotation=example.Open"],
+            includeStdlib: false
+        )
+        #expect(!ctx.diagnostics.hasError)
+        #expect(CompilerPluginRegistry.plugins(for: ctx.options).contains { $0.id == "org.jetbrains.kotlin.allopen" })
+    }
+}
+
 #endif
