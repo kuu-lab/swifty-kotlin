@@ -2180,6 +2180,23 @@ private fun caseMigratedUIntRangeMapFilterHOFExecution() {
 private fun caseMigratedUIntRangeIteratorStepAndWindowingExecution() {
     println((1u..5u).take(3))
     println((1u..5u).drop(2))
+    println(UInt.MAX_VALUE.toLong())
+    println(0x80000000u.toLong())
+    for (n in listOf(0, 1, 2, 5, 9, Int.MAX_VALUE)) {
+        println((UInt.MAX_VALUE - 4u..UInt.MAX_VALUE).drop(n))
+        println((0u..4u).drop(n))
+        println((0x7FFFFFFEu..0x80000002u).drop(n))
+        println((4u downTo 0u step 2).drop(n))
+        println((UInt.MAX_VALUE downTo UInt.MAX_VALUE - 4u step 2).drop(n))
+        println((0u..UInt.MAX_VALUE step Int.MAX_VALUE).drop(n))
+        println((UInt.MAX_VALUE downTo 0u step Int.MAX_VALUE).drop(n))
+        println((1u..0u).drop(n))
+        println((1u downTo 2u).drop(n))
+        println((0u until 0u).drop(n))
+        println((1u..9u step 3).drop(n))
+    }
+    try { (1u..0u).drop(-1) } catch (e: IllegalArgumentException) { println(e.message) }
+    try { (1u downTo 2u).drop(-1) } catch (e: IllegalArgumentException) { println(e.message) }
     println((1u..5u).chunked(2))
     println((1u..5u).windowed(3))
     println((1u..5u).windowed(3, 2, true))
