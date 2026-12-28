@@ -1350,13 +1350,8 @@ extension CallTypeChecker {
             return .unary([])
         }
 
-        var sendArgumentExprs: [(expr: ExprID, shadowedNames: Set<InternedString>)] = []
-        collectProduceBuilderSendExprs(
-            in: bodyExprID,
-            ast: ctx.ast,
-            interner: interner,
-            shadowedNames: [],
-            sendArgumentExprs: &sendArgumentExprs
+        let sendArgumentExprs = produceBuilderSendExprs(
+            in: bodyExprID, ast: ctx.ast, interner: interner
         )
 
         // Speculative scan: on the pre-check pass the lambda body hasn't been
@@ -1396,125 +1391,128 @@ extension CallTypeChecker {
         return .unary(argumentTypes)
     }
 
-    private func collectProduceBuilderSendExprs(
+    private func produceBuilderSendExprs(
         in exprID: ExprID,
         ast: ASTModule,
-        interner: StringInterner,
-        shadowedNames: Set<InternedString>,
-        sendArgumentExprs: inout [(expr: ExprID, shadowedNames: Set<InternedString>)]
-    ) {
-        let knownNames = KnownCompilerNames(interner: interner)
-        guard let expr = ast.arena.expr(exprID) else {
-            return
-        }
+        interner: StringInterner
+    ) -> [(expr: ExprID, shadowedNames: Set<InternedString>)] {
+        var sendArgumentExprs: [(expr: ExprID, shadowedNames: Set<InternedString>)] = []
+        func visit(_ exprID: ExprID, _ shadowedNames: Set<InternedString>) {
+            let knownNames = KnownCompilerNames(interner: interner)
+            guard let expr = ast.arena.expr(exprID) else {
+                return
+            }
 
-        switch expr {
-        case let .call(callee, _, args, _):
-            if case let .nameRef(name, _) = ast.arena.expr(callee),
-               name == knownNames.send,
-               let first = args.first
-            {
-                sendArgumentExprs.append((expr: first.expr, shadowedNames: shadowedNames))
-            }
-            collectProduceBuilderSendExprs(in: callee, ast: ast, interner: interner, shadowedNames: shadowedNames, sendArgumentExprs: &sendArgumentExprs)
-            for argument in args {
-                collectProduceBuilderSendExprs(in: argument.expr, ast: ast, interner: interner, shadowedNames: shadowedNames, sendArgumentExprs: &sendArgumentExprs)
-            }
-        case let .memberCall(receiver, callee, _, args, _):
-            if callee == knownNames.send,
-               let first = args.first
-            {
-                sendArgumentExprs.append((expr: first.expr, shadowedNames: shadowedNames))
-            }
-            collectProduceBuilderSendExprs(in: receiver, ast: ast, interner: interner, shadowedNames: shadowedNames, sendArgumentExprs: &sendArgumentExprs)
-            for argument in args {
-                collectProduceBuilderSendExprs(in: argument.expr, ast: ast, interner: interner, shadowedNames: shadowedNames, sendArgumentExprs: &sendArgumentExprs)
-            }
-        case let .blockExpr(statements, trailingExpr, _):
-            var scoped = shadowedNames
-            for statementExprID in statements {
-                collectProduceBuilderSendExprs(in: statementExprID, ast: ast, interner: interner, shadowedNames: scoped, sendArgumentExprs: &sendArgumentExprs)
-                if let statement = ast.arena.expr(statementExprID),
-                   case let .localDecl(name, _, _, _, _, _, _) = statement {
-                    scoped.insert(name)
+            switch expr {
+            case let .call(callee, _, args, _):
+                if case let .nameRef(name, _) = ast.arena.expr(callee),
+                   name == knownNames.send,
+                   let first = args.first
+                {
+                    sendArgumentExprs.append((expr: first.expr, shadowedNames: shadowedNames))
                 }
-            }
-            if let trailingExpr {
-                collectProduceBuilderSendExprs(in: trailingExpr, ast: ast, interner: interner, shadowedNames: scoped, sendArgumentExprs: &sendArgumentExprs)
-            }
-        case let .ifExpr(condition, thenExpr, elseExpr, _):
-            collectProduceBuilderSendExprs(in: condition, ast: ast, interner: interner, shadowedNames: shadowedNames, sendArgumentExprs: &sendArgumentExprs)
-            collectProduceBuilderSendExprs(in: thenExpr, ast: ast, interner: interner, shadowedNames: shadowedNames, sendArgumentExprs: &sendArgumentExprs)
-            if let elseExpr {
-                collectProduceBuilderSendExprs(in: elseExpr, ast: ast, interner: interner, shadowedNames: shadowedNames, sendArgumentExprs: &sendArgumentExprs)
-            }
-        case let .whenExpr(subject, branches, elseBody, _):
-            if let subject {
-                collectProduceBuilderSendExprs(in: subject, ast: ast, interner: interner, shadowedNames: shadowedNames, sendArgumentExprs: &sendArgumentExprs)
-            }
-            for branch in branches {
-                for condition in branch.conditions {
-                    collectProduceBuilderSendExprs(in: condition, ast: ast, interner: interner, shadowedNames: shadowedNames, sendArgumentExprs: &sendArgumentExprs)
+                visit(callee, shadowedNames)
+                for argument in args {
+                    visit(argument.expr, shadowedNames)
                 }
-                if let branchGuard = branch.guard_ {
-                    collectProduceBuilderSendExprs(in: branchGuard, ast: ast, interner: interner, shadowedNames: shadowedNames, sendArgumentExprs: &sendArgumentExprs)
+            case let .memberCall(receiver, callee, _, args, _):
+                if callee == knownNames.send,
+                   let first = args.first
+                {
+                    sendArgumentExprs.append((expr: first.expr, shadowedNames: shadowedNames))
                 }
-                collectProduceBuilderSendExprs(in: branch.body, ast: ast, interner: interner, shadowedNames: shadowedNames, sendArgumentExprs: &sendArgumentExprs)
-            }
-            if let elseBody {
-                collectProduceBuilderSendExprs(in: elseBody, ast: ast, interner: interner, shadowedNames: shadowedNames, sendArgumentExprs: &sendArgumentExprs)
-            }
-        case let .forExpr(loopVariable, iterableExpr, bodyExpr, _, _):
-            collectProduceBuilderSendExprs(in: iterableExpr, ast: ast, interner: interner, shadowedNames: shadowedNames, sendArgumentExprs: &sendArgumentExprs)
-            var bodyShadowed = shadowedNames
-            if let loopVariable {
-                bodyShadowed.insert(loopVariable)
-            }
-            collectProduceBuilderSendExprs(in: bodyExpr, ast: ast, interner: interner, shadowedNames: bodyShadowed, sendArgumentExprs: &sendArgumentExprs)
-        case let .forDestructuringExpr(names, iterableExpr, bodyExpr, _, _):
-            collectProduceBuilderSendExprs(in: iterableExpr, ast: ast, interner: interner, shadowedNames: shadowedNames, sendArgumentExprs: &sendArgumentExprs)
-            collectProduceBuilderSendExprs(in: bodyExpr, ast: ast, interner: interner, shadowedNames: shadowedNames.union(names.compactMap { $0 }), sendArgumentExprs: &sendArgumentExprs)
-        case let .returnExpr(value, _, _):
-            if let value {
-                collectProduceBuilderSendExprs(in: value, ast: ast, interner: interner, shadowedNames: shadowedNames, sendArgumentExprs: &sendArgumentExprs)
-            }
-        case let .tryExpr(body, catchClauses, finallyBody, _):
-            collectProduceBuilderSendExprs(in: body, ast: ast, interner: interner, shadowedNames: shadowedNames, sendArgumentExprs: &sendArgumentExprs)
-            for clause in catchClauses {
-                collectProduceBuilderSendExprs(in: clause.body, ast: ast, interner: interner, shadowedNames: shadowedNames, sendArgumentExprs: &sendArgumentExprs)
-            }
-            if let finallyBody {
-                collectProduceBuilderSendExprs(in: finallyBody, ast: ast, interner: interner, shadowedNames: shadowedNames, sendArgumentExprs: &sendArgumentExprs)
-            }
-        case let .lambdaLiteral(params, bodyExpr, _, _):
-            var nestedShadowed = shadowedNames.union(params)
-            if params.isEmpty {
-                nestedShadowed.insert(interner.intern("it"))
-            }
-            collectProduceBuilderSendExprs(in: bodyExpr, ast: ast, interner: interner, shadowedNames: nestedShadowed, sendArgumentExprs: &sendArgumentExprs)
-        case let .indexedAccess(receiver, indices, _):
-            collectProduceBuilderSendExprs(in: receiver, ast: ast, interner: interner, shadowedNames: shadowedNames, sendArgumentExprs: &sendArgumentExprs)
-            for indexExpr in indices {
-                collectProduceBuilderSendExprs(in: indexExpr, ast: ast, interner: interner, shadowedNames: shadowedNames, sendArgumentExprs: &sendArgumentExprs)
-            }
-        case let .stringTemplate(parts, _):
-            for part in parts {
-                switch part {
-                case let .expression(exprID):
-                    collectProduceBuilderSendExprs(in: exprID, ast: ast, interner: interner, shadowedNames: shadowedNames, sendArgumentExprs: &sendArgumentExprs)
-                default:
-                    break
+                visit(receiver, shadowedNames)
+                for argument in args {
+                    visit(argument.expr, shadowedNames)
                 }
+            case let .blockExpr(statements, trailingExpr, _):
+                var scoped = shadowedNames
+                for statementExprID in statements {
+                    visit(statementExprID, scoped)
+                    if let statement = ast.arena.expr(statementExprID),
+                       case let .localDecl(name, _, _, _, _, _, _) = statement {
+                        scoped.insert(name)
+                    }
+                }
+                if let trailingExpr {
+                    visit(trailingExpr, scoped)
+                }
+            case let .ifExpr(condition, thenExpr, elseExpr, _):
+                visit(condition, shadowedNames)
+                visit(thenExpr, shadowedNames)
+                if let elseExpr {
+                    visit(elseExpr, shadowedNames)
+                }
+            case let .whenExpr(subject, branches, elseBody, _):
+                if let subject {
+                    visit(subject, shadowedNames)
+                }
+                for branch in branches {
+                    for condition in branch.conditions {
+                        visit(condition, shadowedNames)
+                    }
+                    if let branchGuard = branch.guard_ {
+                        visit(branchGuard, shadowedNames)
+                    }
+                    visit(branch.body, shadowedNames)
+                }
+                if let elseBody {
+                    visit(elseBody, shadowedNames)
+                }
+            case let .forExpr(loopVariable, iterableExpr, bodyExpr, _, _):
+                visit(iterableExpr, shadowedNames)
+                var bodyShadowed = shadowedNames
+                if let loopVariable {
+                    bodyShadowed.insert(loopVariable)
+                }
+                visit(bodyExpr, bodyShadowed)
+            case let .forDestructuringExpr(names, iterableExpr, bodyExpr, _, _):
+                visit(iterableExpr, shadowedNames)
+                visit(bodyExpr, shadowedNames.union(names.compactMap { $0 }))
+            case let .returnExpr(value, _, _):
+                if let value {
+                    visit(value, shadowedNames)
+                }
+            case let .tryExpr(body, catchClauses, finallyBody, _):
+                visit(body, shadowedNames)
+                for clause in catchClauses {
+                    visit(clause.body, shadowedNames)
+                }
+                if let finallyBody {
+                    visit(finallyBody, shadowedNames)
+                }
+            case let .lambdaLiteral(params, bodyExpr, _, _):
+                var nestedShadowed = shadowedNames.union(params)
+                if params.isEmpty {
+                    nestedShadowed.insert(interner.intern("it"))
+                }
+                visit(bodyExpr, nestedShadowed)
+            case let .indexedAccess(receiver, indices, _):
+                visit(receiver, shadowedNames)
+                for indexExpr in indices {
+                    visit(indexExpr, shadowedNames)
+                }
+            case let .stringTemplate(parts, _):
+                for part in parts {
+                    switch part {
+                    case let .expression(exprID):
+                        visit(exprID, shadowedNames)
+                    default:
+                        break
+                    }
+                }
+            case let .localDecl(_, _, _, initializer, _, _, _):
+                if let initializer {
+                    visit(initializer, shadowedNames)
+                }
+            case .localAssign, .compoundAssign, .memberAssign, .safeMemberAssign, .indexedAssign, .indexedCompoundAssign, .memberCompoundAssign:
+                break
+            default:
+                break
             }
-        case let .localDecl(_, _, _, initializer, _, _, _):
-            if let initializer {
-                collectProduceBuilderSendExprs(in: initializer, ast: ast, interner: interner, shadowedNames: shadowedNames, sendArgumentExprs: &sendArgumentExprs)
-            }
-        case .localAssign, .compoundAssign, .memberAssign, .safeMemberAssign, .indexedAssign, .indexedCompoundAssign, .memberCompoundAssign:
-            break
-        default:
-            break
         }
+        visit(exprID, [])
+        return sendArgumentExprs
     }
 
 }
