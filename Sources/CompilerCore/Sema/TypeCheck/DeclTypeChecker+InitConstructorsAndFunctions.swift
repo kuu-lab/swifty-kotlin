@@ -460,25 +460,40 @@ extension DeclTypeChecker {
         for (index, param) in classDecl.primaryConstructorParams.enumerated() {
             guard !param.isProperty, index < signature.valueParameterSymbols.count else { continue }
             let paramSymbol = signature.valueParameterSymbols[index]
-            let type = localTypeForParameter(
-                at: index, signature: signature, sema: sema, interner: ctx.interner
+            bindParameterLocal(
+                param.name, symbol: paramSymbol, at: index, signature: signature,
+                sema: sema, interner: ctx.interner, locals: &locals
             )
-            locals[param.name] = (type, paramSymbol, false, true)
-            if driver.helpers.isOpenEndRangeType(type, sema: sema, interner: ctx.interner) {
-                sema.bindings.markRangeSymbol(paramSymbol)
-            }
-            if index < signature.valueParameterIsVararg.count,
-               signature.valueParameterIsVararg[index],
-               primitiveVarargArrayType(
-                   elementType: signature.parameterTypes[index],
-                   sema: sema,
-                   interner: ctx.interner
-               ) == nil
-            {
-                sema.bindings.markCollectionSymbol(paramSymbol)
-            }
         }
         return locals
+    }
+
+    private func bindParameterLocal(
+        _ name: InternedString,
+        symbol: SymbolID,
+        at index: Int,
+        signature: FunctionSignature,
+        sema: SemaModule,
+        interner: StringInterner,
+        locals: inout LocalBindings
+    ) {
+        let type = localTypeForParameter(
+            at: index, signature: signature, sema: sema, interner: interner
+        )
+        locals[name] = (type, symbol, false, true)
+        if driver.helpers.isOpenEndRangeType(type, sema: sema, interner: interner) {
+            sema.bindings.markRangeSymbol(symbol)
+        }
+        if index < signature.valueParameterIsVararg.count,
+           signature.valueParameterIsVararg[index],
+           primitiveVarargArrayType(
+               elementType: signature.parameterTypes[index],
+               sema: sema,
+               interner: interner
+           ) == nil
+        {
+            sema.bindings.markCollectionSymbol(symbol)
+        }
     }
 
     func typeCheckInitBlocks(
@@ -539,26 +554,10 @@ extension DeclTypeChecker {
                     }
                     for (index, paramSymbol) in signature.valueParameterSymbols.enumerated() {
                         guard let param = sema.symbols.symbol(paramSymbol) else { continue }
-                        let type = localTypeForParameter(
-                            at: index,
-                            signature: signature,
-                            sema: sema,
-                            interner: ctx.interner
+                        bindParameterLocal(
+                            param.name, symbol: paramSymbol, at: index, signature: signature,
+                            sema: sema, interner: ctx.interner, locals: &locals
                         )
-                        locals[param.name] = (type, paramSymbol, false, true)
-                        if driver.helpers.isOpenEndRangeType(type, sema: sema, interner: ctx.interner) {
-                            sema.bindings.markRangeSymbol(paramSymbol)
-                        }
-                        if index < signature.valueParameterIsVararg.count,
-                           signature.valueParameterIsVararg[index],
-                           primitiveVarargArrayType(
-                               elementType: signature.parameterTypes[index],
-                               sema: sema,
-                               interner: ctx.interner
-                           ) == nil
-                        {
-                            sema.bindings.markCollectionSymbol(paramSymbol)
-                        }
                     }
                     constructorCtx = ctx.copying(scope: constructorScope)
                     typeCheckParameterDefaultValues(
@@ -1002,26 +1001,10 @@ extension DeclTypeChecker {
             guard let param = sema.symbols.symbol(paramSymbol) else {
                 continue
             }
-            let type = localTypeForParameter(
-                at: index,
-                signature: signature,
-                sema: sema,
-                interner: ctx.interner
+            bindParameterLocal(
+                param.name, symbol: paramSymbol, at: index, signature: signature,
+                sema: sema, interner: ctx.interner, locals: &locals
             )
-            locals[param.name] = (type, paramSymbol, false, true)
-            if driver.helpers.isOpenEndRangeType(type, sema: sema, interner: ctx.interner) {
-                sema.bindings.markRangeSymbol(paramSymbol)
-            }
-            if index < signature.valueParameterIsVararg.count,
-               signature.valueParameterIsVararg[index],
-               primitiveVarargArrayType(
-                   elementType: signature.parameterTypes[index],
-                   sema: sema,
-                   interner: ctx.interner
-               ) == nil
-            {
-                sema.bindings.markCollectionSymbol(paramSymbol)
-            }
         }
         let effectiveReceiverType = signature.receiverType ?? ctx.implicitReceiverType
         if let receiverType = effectiveReceiverType {
