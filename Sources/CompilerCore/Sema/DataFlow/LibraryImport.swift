@@ -1,6 +1,18 @@
 import Foundation
 
 extension DataFlowSemaPhase {
+    private func importedReceiverOwnerCandidate(
+        _ fqName: [InternedString], forMember symbol: SymbolID, symbols: SymbolTable
+    ) -> SymbolID? {
+        preferredNominalOwnerSymbol(
+            among: symbols.lookupAll(fqName: fqName)
+                .compactMap { symbols.symbol($0) }
+                .filter { isNominalLayoutTargetSymbol($0.kind) },
+            forMember: symbol,
+            symbols: symbols
+        )
+    }
+
     struct LibraryManifestInfo {
         let metadataPath: String
         let inlineKIRDir: String?
@@ -751,12 +763,8 @@ extension DataFlowSemaPhase {
                         self.restoreImportedParentSymbol(shell, symbol: symbol, symbols: symbols)
                         if shell.kind == .function, !shell.isMemberExtension,
                            let receiverFQName = shell.receiverOwnerFQName,
-                           let receiver = preferredNominalOwnerSymbol(
-                               among: symbols.lookupAll(fqName: receiverFQName)
-                                   .compactMap { symbols.symbol($0) }
-                                   .filter { isNominalLayoutTargetSymbol($0.kind) },
-                               forMember: symbol,
-                               symbols: symbols
+                           let receiver = self.importedReceiverOwnerCandidate(
+                               receiverFQName, forMember: symbol, symbols: symbols
                            )
                         {
                             symbols.setParentSymbol(receiver, for: symbol)
@@ -991,12 +999,8 @@ extension DataFlowSemaPhase {
             restoreImportedParentSymbol(record, symbol: binding.symbol, symbols: symbols)
             if record.kind == .function, !record.isMemberExtension,
                let receiverFQName = record.receiverOwnerFQName,
-               let receiver = preferredNominalOwnerSymbol(
-                   among: symbols.lookupAll(fqName: receiverFQName)
-                       .compactMap { symbols.symbol($0) }
-                       .filter { isNominalLayoutTargetSymbol($0.kind) },
-                   forMember: binding.symbol,
-                   symbols: symbols
+               let receiver = importedReceiverOwnerCandidate(
+                   receiverFQName, forMember: binding.symbol, symbols: symbols
                ) {
                 symbols.setParentSymbol(receiver, for: binding.symbol)
             }

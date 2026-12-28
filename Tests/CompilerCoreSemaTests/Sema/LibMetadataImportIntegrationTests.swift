@@ -751,6 +751,12 @@ struct LibMetadataImportIntegrationTests {
             MetadataRecord(kind: .class, mangledName: "_Foo", fqName: "dup.Foo"),
             MetadataRecord(kind: .constructor, mangledName: "_Foo_init", fqName: "dup.Foo.<init>",
                            arity: 1, typeSignature: "F1<I,Ldup.Foo;>"),
+            MetadataRecord(kind: .class, mangledName: "_Other", fqName: "dup.Other"),
+            MetadataRecord(kind: .function, mangledName: "_extension", fqName: "dup.extension",
+                           arity: 0, receiverOwnerFQName: "dup.Foo", typeSignature: "F0<RLdup.Foo;,I>"),
+            MetadataRecord(kind: .function, mangledName: "_member_extension", fqName: "dup.Foo.memberExtension",
+                           arity: 0, isMemberExtension: true, receiverOwnerFQName: "dup.Other",
+                           typeSignature: "F0<RLdup.Other;,I>"),
         ])
         let factoryLibrary = try library("FactoryLib", records: [
             MetadataRecord(kind: .function, mangledName: "_Foo_factory", fqName: "dup.Foo",
@@ -767,6 +773,13 @@ struct LibMetadataImportIntegrationTests {
                 let kinds = candidates.compactMap { sema.symbols.symbol($0)?.kind }
                 #expect(kinds.contains(.class))
                 #expect(kinds.contains(.function))
+                let owner = try #require(candidates.first { sema.symbols.symbol($0)?.kind == .class })
+                let other = try #require(ctx.symbol("dup.Other"))
+                let extensionSymbol = try #require(ctx.symbol("dup.extension"))
+                let memberExtension = try #require(ctx.symbol("dup.Foo.memberExtension"))
+                #expect(sema.symbols.parentSymbol(for: extensionSymbol) == owner)
+                #expect(sema.symbols.parentSymbol(for: memberExtension) == owner)
+                #expect(sema.symbols.parentSymbol(for: memberExtension) != other)
             }
         }
     }
