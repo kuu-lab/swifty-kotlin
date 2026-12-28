@@ -441,6 +441,44 @@ extension BuildASTPhase.ExpressionParser {
     private func leanLambdaParamSegmentCheck(_ segment: ArraySlice<Token>) -> Bool? {
         let tokens = Array(segment)
         guard !tokens.isEmpty else { return false }
+        let (words, annotationEnds) = lambdaScanInput(tokens)
+        guard let scan = LeanParser.lambdaParamSegmentScan(tokenWords: words, annotationEnds: annotationEnds) else {
+            return nil
+        }
+        guard scan.structuralValid else { return false }
+        for range in scan.typeRanges {
+            guard range.start < range.end, range.end <= tokens.count else { return nil }
+            let typeTokens = Array(tokens[range.start ..< range.end])
+            guard isCompleteLambdaParameterType(typeTokens) else {
+                return false
+            }
+        }
+        return true
+    }
+
+    private func leanDestructuringScan(_ inner: ArraySlice<Token>) -> LeanParser.LambdaDestructuringScan? {
+        let tokens = Array(inner)
+        guard !tokens.isEmpty else { return nil }
+        let (words, annotationEnds) = lambdaScanInput(tokens)
+        let rowWidth = tokens.count + 1
+        var typeBits = [UInt64](repeating: 0, count: tokens.count * rowWidth)
+        let typeEnds = (0 ... tokens.count).filter { end in
+            end == tokens.count || tokens[end].kind == .symbol(.comma) || tokens[end].kind == .symbol(.assign)
+        }
+        for start in 1 ..< tokens.count where tokens[start - 1].kind == .symbol(.colon) {
+            for end in typeEnds where start < end {
+                let typeTokens = Array(tokens[start ..< end])
+                if isCompleteLambdaParameterType(typeTokens) {
+                    typeBits[start * rowWidth + end] = 1
+                }
+            }
+        }
+        return LeanParser.lambdaDestructuringScan(
+            tokenWords: words, annotationEnds: annotationEnds, typeBits: typeBits
+        )
+    }
+
+    private func lambdaScanInput(_ tokens: [Token]) -> (words: [UInt64], annotationEnds: [UInt64]) {
         var words: [UInt64] = []
         var annotationEnds: [UInt64] = []
         for (index, token) in tokens.enumerated() {
@@ -455,97 +493,21 @@ extension BuildASTPhase.ExpressionParser {
                 annotationEnds.append(0)
             }
         }
-        guard let scan = LeanParser.lambdaParamSegmentScan(tokenWords: words, annotationEnds: annotationEnds) else {
-            return nil
-        }
-        guard scan.structuralValid else { return false }
-        for range in scan.typeRanges {
-            guard range.start < range.end, range.end <= tokens.count else { return nil }
-            let typeTokens = Array(tokens[range.start ..< range.end])
-            var options = TypeRefParserCore.Options.expressionInline
-            options.allowFunctionType = true
-            guard let parsed = TypeRefParserCore.parseTypeRefPrefix(
-                typeTokens[...],
-                interner: interner,
-                astArena: astArena,
-                options: options,
-                diagnostics: nil,
-                recursionDepth: recursionDepth
-            ), parsed.consumed == typeTokens.count else {
-                return false
-            }
-        }
-        return true
+        return (words, annotationEnds)
     }
 
-    private func leanDestructuringScan(_ inner: ArraySlice<Token>) -> LeanParser.LambdaDestructuringScan? {
-        let tokens = Array(inner)
-        guard !tokens.isEmpty else { return nil }
-        var words: [UInt64] = []
-        var annotationEnds: [UInt64] = []
-        for (index, token) in tokens.enumerated() {
-            var word = lambdaDestructuringClassCode(of: token.kind)
-            if tokenText(token) != nil {
-                word |= 1 << 5
-            }
-            words.append(word)
-            if token.kind == .symbol(.at),
-               let annotation = AnnotationParsingSupport.parseAnnotation(
-                   from: tokens, start: index, interner: interner, allowUseSiteTarget: true
-               )
-            {
-                annotationEnds.append(UInt64(annotation.nextIndex + 1))
-            } else {
-                annotationEnds.append(0)
-            }
-        }
-        let rowWidth = tokens.count + 1
-        var typeBits = [UInt64](repeating: 0, count: tokens.count * rowWidth)
-        let typeEnds = (0 ... tokens.count).filter { end in
-            end == tokens.count || tokens[end].kind == .symbol(.comma) || tokens[end].kind == .symbol(.assign)
-        }
-        for start in 1 ..< tokens.count where tokens[start - 1].kind == .symbol(.colon) {
-            for end in typeEnds where start < end {
-                let typeTokens = Array(tokens[start ..< end])
-                var options = TypeRefParserCore.Options.expressionInline
-                options.allowFunctionType = true
-                if let parsed = TypeRefParserCore.parseTypeRefPrefix(
-                    typeTokens[...],
-                    interner: interner,
-                    astArena: astArena,
-                    options: options,
-                    diagnostics: nil,
-                    recursionDepth: recursionDepth
-                ), parsed.consumed == typeTokens.count {
-                    typeBits[start * rowWidth + end] = 1
-                }
-            }
-        }
-        return LeanParser.lambdaDestructuringScan(
-            tokenWords: words, annotationEnds: annotationEnds, typeBits: typeBits
-        )
-    }
-
-    private func lambdaDestructuringClassCode(of kind: TokenKind) -> UInt64 {
-        switch kind {
-        case .symbol(.comma): return 0
-        case .symbol(.assign): return 1
-        case .keyword(.val): return 2
-        case .keyword(.var): return 3
-        case .symbol(.lParen): return 4
-        case .symbol(.rParen): return 5
-        case .symbol(.lBracket): return 6
-        case .symbol(.rBracket): return 7
-        case .symbol(.lBrace): return 8
-        case .symbol(.rBrace): return 9
-        case .symbol(.lessThan): return 10
-        case .symbol(.greaterThan): return 11
-        case .symbol(.at): return 12
-        case .symbol(.colon): return 13
-        case .templateExprStart: return 14
-        case .templateExprEnd: return 15
-        default: return 16
-        }
+    private func isCompleteLambdaParameterType(_ tokens: [Token]) -> Bool {
+        var options = TypeRefParserCore.Options.expressionInline
+        options.allowFunctionType = true
+        guard let parsed = TypeRefParserCore.parseTypeRefPrefix(
+            tokens[...],
+            interner: interner,
+            astArena: astArena,
+            options: options,
+            diagnostics: nil,
+            recursionDepth: recursionDepth
+        ) else { return false }
+        return parsed.consumed == tokens.count
     }
 
     private func lambdaParameterWord(_ token: Token) -> UInt64 {
