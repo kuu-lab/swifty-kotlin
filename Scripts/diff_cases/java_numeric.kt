@@ -87,6 +87,35 @@ private fun caseJavaLangWrapperStaticSurface() {
     catch (_: NumberFormatException) { println("long overflow rejected") }
 }
 
+private fun printDurationSecondShift(value: java.time.Duration, amount: Long, subtract: Boolean) {
+    try {
+        val shifted = if (subtract) value.minusSeconds(amount) else value.plusSeconds(amount)
+        println(shifted.getSeconds())
+        println(shifted.getNano())
+        println(shifted.isZero())
+    } catch (e: ArithmeticException) {
+        println(e.message)
+    }
+}
+
+private fun caseDurationSecondShifts() {
+    val value = java.time.Duration.ofSeconds(0L, 1L)
+    for (amount in longArrayOf(Long.MIN_VALUE, Long.MAX_VALUE, -1L, 0L, 1L)) {
+        printDurationSecondShift(value, amount, false)
+        printDurationSecondShift(value, amount, true)
+    }
+    val minimum = java.time.Duration.ofSeconds(Long.MIN_VALUE, 1L)
+    val maximum = java.time.Duration.ofSeconds(Long.MAX_VALUE, 999_999_999L)
+    printDurationSecondShift(minimum, Long.MIN_VALUE, true)
+    printDurationSecondShift(maximum, Long.MIN_VALUE, false)
+    printDurationSecondShift(minimum, -1L, false)
+    printDurationSecondShift(minimum, 1L, true)
+    printDurationSecondShift(maximum, 1L, false)
+    printDurationSecondShift(maximum, Long.MIN_VALUE, true)
+    printDurationSecondShift(java.time.Duration.ofSeconds(Long.MIN_VALUE), Long.MIN_VALUE, true)
+    printDurationSecondShift(java.time.Duration.ZERO, 0L, false)
+}
+
 private fun caseJavaUtilRandomMembers() {
     println(Random().nextInt(100) in 0..99)
     val r = Random(42)
@@ -165,6 +194,8 @@ fun main() {
     caseInstantFactoryNormalization()
     println("[java_math_star_import]")
     caseMathStarImport()
+    println("[DurationSecondShifts]")
+    caseDurationSecondShifts()
 }
 
 private fun printInstantFactoryNormalization(seconds: Long, nanos: Long) {
