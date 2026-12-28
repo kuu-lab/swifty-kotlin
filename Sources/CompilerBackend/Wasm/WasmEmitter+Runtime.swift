@@ -608,6 +608,8 @@ enum WasmRuntimeHelpers {
         "__kk_thread_local_value": 1,
         "__kk_thread_local_store": 2,
         "__kk_thread_local_remove": 1,
+        "__kk_wasm_prim_array_sum_ubyte": 1,
+        "__kk_wasm_prim_array_sum_ushort": 1,
         "kk_native_byteArray_getFloatAt": 2,
         "kk_native_byteArray_setFloatAt": 3,
         "kk_native_byteArray_getDoubleAt": 2,
@@ -3060,6 +3062,13 @@ enum WasmRuntimeHelpers {
              "kk_nullable_double_equals", "kk_nullable_float_equals":
             extraLocals = 2
             emitFpEqualsBody(&code, ctx: ctx, name: name)
+        case "__kk_wasm_prim_array_sum_ubyte", "__kk_wasm_prim_array_sum_ushort":
+            extraLocals = 4
+            emitPrimArrayScanBody(&code, ctx: ctx,
+                                  unsignedElementMask: name == "__kk_wasm_prim_array_sum_ubyte" ? 0xFF : 0xFFFF,
+                                  mode: .sumInt, argumentCount: argumentCount)
+            code.op(WasmOpcode.i32WrapI64)
+            code.op(WasmOpcode.i64ExtendI32U)
         case "__kk_wasm_expand":
             extraLocals = 7
             emitExpandBody(&code)

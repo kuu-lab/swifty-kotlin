@@ -740,6 +740,7 @@ extension WasmRuntimeHelpers {
     static func emitPrimArrayScanBody(
         _ code: inout WasmCode,
         ctx: WasmModuleContext,
+        unsignedElementMask: Int64? = nil,
         mode: PrimArrayMode,
         argumentCount: Int,
         narrowIntResult: Bool = false
@@ -784,6 +785,10 @@ extension WasmRuntimeHelpers {
         code.op(WasmOpcode.i32Mul)
         code.op(WasmOpcode.i32Add)
         code.i64Load(offset: 0)
+        if let unsignedElementMask {
+            code.i64Const(unsignedElementMask)
+            code.op(WasmOpcode.i64And)
+        }
         if mode == .sumFp {
             code.op(WasmOpcode.f64ReinterpretI64)
             code.localGet(acc)
