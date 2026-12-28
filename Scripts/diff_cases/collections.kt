@@ -6265,6 +6265,63 @@ private fun case_set_hof_empty_edge_cases() {
     }
     println(empty.lastOrNull())
     println(empty.singleOrNull())
+
+    for (count in listOf(0, 1, 3)) {
+        for (mode in 0..4) {
+            for (failure in listOf("", "empty", "iterator", "H2", "N1", "predicate")) {
+                val backing = linkedSetOf<Int?>()
+                if (count > 0) backing.add(null)
+                if (count > 1) { backing.add(2); backing.add(3) }
+                val trace = mutableListOf<String>()
+                val source: Set<Int?> = object : Set<Int?> by backing {
+                    override val size: Int get() { trace.add("size"); return backing.size }
+                    override fun isEmpty(): Boolean {
+                        trace.add("empty")
+                        if (failure == "empty") error(failure)
+                        return backing.isEmpty()
+                    }
+                    override fun iterator(): Iterator<Int?> {
+                        trace.add("iterator")
+                        if (failure == "iterator") error(failure)
+                        val iterator = backing.iterator()
+                        var probes = 0
+                        var pulled = 0
+                        return object : Iterator<Int?> {
+                            override fun hasNext(): Boolean {
+                                probes++
+                                val event = "H$probes"
+                                trace.add(event)
+                                if (failure == event) error(event)
+                                return iterator.hasNext()
+                            }
+                            override fun next(): Int? {
+                                pulled++
+                                val event = "N$pulled"
+                                trace.add(event)
+                                if (failure == event) error(event)
+                                return iterator.next()
+                            }
+                        }
+                    }
+                }
+                val predicate: (Int?) -> Boolean = { value ->
+                    trace.add("P$value")
+                    if (failure == "predicate") error(failure)
+                    value == null
+                }
+                try {
+                    when (mode) {
+                        0 -> println(source.any(predicate))
+                        1 -> println(source.all(predicate))
+                        2 -> println(source.none(predicate))
+                        3 -> println(source.count(predicate))
+                        else -> println(source.none())
+                    }
+                } catch (e: IllegalStateException) { println(e.message) }
+                println("set-quantifier:$count:$mode:$failure:$trace")
+            }
+        }
+    }
 }
 
 private fun case_set_hof_single_edge_cases() {
