@@ -1,11 +1,5 @@
 import Foundation
 
-enum JVMForwardReceiver {
-    case none
-    case instance
-    case parameter(Int)
-}
-
 func jvmMemberKey(_ method: JVMForeignMethod) -> String {
     method.name + method.descriptor
 }
@@ -75,16 +69,14 @@ extension JVMProgramBuilder {
         return methods
     }
 
-    func forwarder(
+    private func forwarder(
         owner: String,
         name: String,
         parameters: [JVMValueType],
         result: JVMValueType,
         access: UInt16,
         target: JVMForeignMethod,
-        receiver: JVMForwardReceiver,
-        argumentOffset: Int,
-        includeInstanceInArguments: Bool = false,
+        firstLocalIsReceiver: Bool,
         ownerIsInterface: Bool = false
     ) -> JVMFunction {
         let hasInstance = access & 8 == 0
@@ -99,13 +91,8 @@ extension JVMProgramBuilder {
             locals.append(JVMValue(slot: slot, type: type))
             slot += type.width
         }
-        let explicitParameters = Array(locals.dropFirst(hasInstance ? 1 : 0))
-        let targetReceiver: JVMValue?
-        switch receiver {
-        case .none: targetReceiver = nil
-        case .instance: targetReceiver = locals.first
-        case let .parameter(index): targetReceiver = explicitParameters[index]
-        }
+        let targetReceiver = firstLocalIsReceiver ? locals.first : nil
+        let arguments = firstLocalIsReceiver ? Array(locals.dropFirst()) : locals
         let returned: JVMValue?
         if result == .unit {
             returned = nil
@@ -113,10 +100,6 @@ extension JVMProgramBuilder {
             let value = JVMValue(slot: slot, type: result)
             locals.append(value)
             returned = value
-        }
-        var arguments = Array(explicitParameters.dropFirst(argumentOffset))
-        if includeInstanceInArguments, let instance = locals.first {
-            arguments.insert(instance, at: 0)
         }
         var function = rawFunction(
             owner,
@@ -140,7 +123,7 @@ extension JVMProgramBuilder {
         "access$" + method.name + "$jd"
     }
 
-    func interfaceDefaultDispatchMethod(_ method: JVMForeignMethod, owner: String, special: Bool) -> JVMForeignMethod {
+    private func interfaceDefaultDispatchMethod(_ method: JVMForeignMethod, owner: String) -> JVMForeignMethod {
         var target = JVMForeignMethod(
             owner: owner,
             name: method.name,
@@ -150,7 +133,7 @@ extension JVMProgramBuilder {
             isStatic: false,
             isInterface: true,
             isAbstract: false,
-            isSpecial: special
+            isSpecial: true
         )
         target.isSuspend = method.isSuspend
         return target
@@ -159,8 +142,7 @@ extension JVMProgramBuilder {
     func interfaceDefaultAccessBridges(_ plan: JVMClassPlan, methods: [JVMForeignMethod]) -> [JVMFunction] {
         let interfaceType = JVMValueType.reference(plan.name, nullable: false)
         return methods.map { method in
-            var target = interfaceDefaultDispatchMethod(method, owner: plan.name, special: true)
-            target.isSuspend = method.isSuspend
+            let target = interfaceDefaultDispatchMethod(method, owner: plan.name)
             return forwarder(
                 owner: plan.name,
                 name: interfaceDefaultBridgeName(method),
@@ -168,8 +150,7 @@ extension JVMProgramBuilder {
                 result: method.result,
                 access: 0x1009,
                 target: target,
-                receiver: .parameter(0),
-                argumentOffset: 1,
+                firstLocalIsReceiver: true,
                 ownerIsInterface: true
             )
         }
@@ -200,8 +181,7 @@ extension JVMProgramBuilder {
                 result: method.result,
                 access: 0x0009,
                 target: accessMethod,
-                receiver: .none,
-                argumentOffset: 0
+                firstLocalIsReceiver: false
             )
             function.isSynthetic = false
             return function
@@ -435,22 +415,18 @@ extension JVMProgramBuilder {
             guard let selection else { return nil }
             let (candidate, legacyDefault) = candidates[groupIndex][selection.index]
             let target: JVMForeignMethod
-            let receiver: JVMForwardReceiver
-            let includeInstanceInArguments: Bool
+            let firstLocalIsReceiver: Bool
             switch selection.dispatch {
             case .source:
-                target = interfaceDefaultDispatchMethod(candidate.method, owner: candidate.owner, special: true)
-                receiver = .instance
-                includeInstanceInArguments = false
+                target = interfaceDefaultDispatchMethod(candidate.method, owner: candidate.owner)
+                firstLocalIsReceiver = true
             case .foreignSpecial:
                 let owner = (try? className(candidate.origin)) ?? candidate.owner
-                target = interfaceDefaultDispatchMethod(candidate.method, owner: owner, special: true)
-                receiver = .none
-                includeInstanceInArguments = true
+                target = interfaceDefaultDispatchMethod(candidate.method, owner: owner)
+                firstLocalIsReceiver = false
             case .foreignLegacy:
                 target = requireLeanResult(legacyDefault)
-                receiver = .none
-                includeInstanceInArguments = true
+                firstLocalIsReceiver = false
             }
             var function = forwarder(
                 owner: plan.name,
@@ -459,9 +435,7 @@ extension JVMProgramBuilder {
                 result: candidate.method.result,
                 access: 0x0041,
                 target: target,
-                receiver: receiver,
-                argumentOffset: 0,
-                includeInstanceInArguments: includeInstanceInArguments
+                firstLocalIsReceiver: firstLocalIsReceiver
             )
             function.isSynthetic = false
             return function
