@@ -313,7 +313,7 @@ final class IndexedMetadataFile {
 
     private let data: Data
     private let bodyStart: Int
-    private var decodedRecords: [Int: MetadataRecord] = [:]
+    private var decodedRecords: [Range<Int>: MetadataRecord] = [:]
     private lazy var entriesSortedByFQName = entries.indices.sorted {
         let left = entries[$0].fqName
         let right = entries[$1].fqName
@@ -529,18 +529,19 @@ final class IndexedMetadataFile {
         guard entry.offset >= 0, entry.offset <= data.count - bodyStart,
               entry.length > 0, entry.length <= data.count - bodyStart - entry.offset
         else { return nil }
-        if let cached = decodedRecords[entry.offset] {
-            return cached
-        }
         let start = bodyStart + entry.offset
         let end = start + entry.length
+        let extent = start ..< end
+        if let cached = decodedRecords[extent] {
+            return cached
+        }
         let record = data.withUnsafeBytes { rawBytes -> MetadataRecord? in
             let bytes = rawBytes.bindMemory(to: UInt8.self)
             let line = UnsafeBufferPointer(rebasing: bytes[start ..< end])
             return MetadataDecoder().decodeIndexRecordLine(line)
         }
         if let record {
-            decodedRecords[entry.offset] = record
+            decodedRecords[extent] = record
         }
         return record
     }
