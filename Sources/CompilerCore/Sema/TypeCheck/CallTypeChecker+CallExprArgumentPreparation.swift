@@ -504,14 +504,6 @@ extension CallTypeChecker {
            expectedType != sema.types.errorType,
            case let .classType(expectedClassType) = sema.types.kind(of: expectedType)
         {
-            func argType(_ arg: TypeArg) -> TypeID? {
-                switch arg {
-                case let .invariant(type), let .out(type), let .in(type):
-                    type
-                case .star:
-                    nil
-                }
-            }
             let expectedVariances = sema.types.normalizedNominalVariances(
                 for: expectedClassType.classSymbol, arity: expectedClassType.args.count
             )
@@ -593,7 +585,6 @@ extension CallTypeChecker {
                     for index in returnedClassType.args.indices {
                         let returnedArg = returnedClassType.args[index]
                         let expectedArg = expectedClassType.args[index]
-                        guard index < nestedVariances.count else { continue }
                         // Only use an expected output type as a seed when its
                         // projection carries information covariantly (or is
                         // invariant). A contravariant position supplies a lower
@@ -604,8 +595,8 @@ extension CallTypeChecker {
                         case .invariant, .out: break
                         case .in, .star, .invalid: continue
                         }
-                        guard let returnedArgType = argType(returnedArg),
-                              let expectedArgType = argType(expectedArg)
+                        guard let returnedArgType = returnedArg.projectionComponents.type,
+                              let expectedArgType = expectedArg.projectionComponents.type
                         else {
                             continue
                         }
@@ -633,8 +624,8 @@ extension CallTypeChecker {
                         case .in, .star, .invalid: continue
                         }
                     }
-                    guard let returnArgType = argType(returnArg),
-                          let expectedArgType = argType(expectedArg)
+                    guard let returnArgType = returnArg.projectionComponents.type,
+                          let expectedArgType = expectedArg.projectionComponents.type
                     else {
                         continue
                     }
@@ -823,7 +814,7 @@ extension CallTypeChecker {
         // argument for another (e.g. the `Map` overload's expected type
         // breaking `Int`-typed arguments for the `Int` overload).
         if !explicitTypeArgs.isEmpty {
-            var substitutedTypesByIndex: [Int: [TypeID]] = [:]
+            var substitutedTypesByIndex: [Int: Set<TypeID>] = [:]
             for candidate in candidates {
                 guard let signature = sema.symbols.functionSignature(for: candidate)
                 else {
@@ -833,14 +824,11 @@ extension CallTypeChecker {
                     continue
                 }
                 let isConstructor = sema.symbols.symbol(candidate)?.kind == .constructor
-                let typeArgOffset: Int = if isConstructor,
-                                            let owner = sema.symbols.parentSymbol(for: candidate) {
-                    sema.types.enclosingTypeParameterSymbols(for: owner).count
-                } else if isConstructor {
-                    0
-                } else {
-                    signature.classTypeParameterCount
-                }
+                let typeArgOffset = isConstructor
+                    ? sema.symbols.parentSymbol(for: candidate).map {
+                        sema.types.enclosingTypeParameterSymbols(for: $0).count
+                    } ?? 0
+                    : signature.classTypeParameterCount
                 guard signature.typeParameterSymbols.count >= typeArgOffset + explicitTypeArgs.count
                 else {
                     continue
@@ -882,10 +870,7 @@ extension CallTypeChecker {
                     else {
                         continue
                     }
-                    let seen = substitutedTypesByIndex[index] ?? []
-                    if !seen.contains(substitutedType) {
-                        substitutedTypesByIndex[index] = seen + [substitutedType]
-                    }
+                    substitutedTypesByIndex[index, default: []].insert(substitutedType)
                 }
             }
             for (index, types) in substitutedTypesByIndex {
