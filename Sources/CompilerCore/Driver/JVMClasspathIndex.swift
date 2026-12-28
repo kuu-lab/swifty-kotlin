@@ -368,6 +368,28 @@ final class JVMClasspathIndex {
         return companion
     }
 
+    // Top-level and nested projections keep their distinct Comparable
+    // eligibility; companion projections use narrower rules and stay separate.
+    private func nominalSupertypeClause(_ info: JVMClassInfo, permitsMetadataComparable: Bool) -> String {
+        var parents: [String] = []
+        if !info.isInterface, let base = info.superclass,
+           (classes[base] != nil || coveredSourceSupertype(base) || sourceClassNames.contains(base) || mappedJavaException(base) != nil),
+           let mapped = superclassReference(base, child: info) {
+            parents.append(mapped)
+        }
+        parents += info.interfaces.filter {
+            classes[$0] != nil || coveredSourceSupertype($0) || sourceClassNames.contains($0)
+                || info.kotlinReadOnlyCollectionSupertypes[$0] != nil
+                || permitsMetadataComparable && $0 == "java/lang/Comparable" && info.kotlinComparableSupertype != nil
+                || $0 == "java/util/List"
+        }.compactMap { supertypeReference($0, child: info) }
+        parents = uniqueSupertypes(parents)
+        var source = parents.isEmpty ? "" : " : " + parents.joined(separator: ", ")
+        let bounds = classTypeParameterBounds(info).bounds
+        if !bounds.isEmpty { source += " where " + bounds.joined(separator: ", ") }
+        return source
+    }
+
     private func nestedClassDeclarations(of owner: String, indentation: String = "    ") -> String {
         let children = (innerClassesByOwner[owner] ?? [])
             .filter { classes[$0.name] != nil }
@@ -434,20 +456,7 @@ final class JVMClasspathIndex {
                 } ? "()" : " private constructor()"
                 source += indentation + visibility + (isInner ? "inner " : "") + classKind + "`\(name)`\(typeParameters)" + constructor
             }
-            var parents: [String] = []
-            if !info.isInterface, let base = info.superclass,
-               (classes[base] != nil || coveredSourceSupertype(base) || sourceClassNames.contains(base) || mappedJavaException(base) != nil),
-               let mapped = superclassReference(base, child: info) {
-                parents.append(mapped)
-            }
-            parents += info.interfaces.filter {
-                classes[$0] != nil || coveredSourceSupertype($0) || sourceClassNames.contains($0)
-                    || info.kotlinReadOnlyCollectionSupertypes[$0] != nil || $0 == "java/util/List"
-            }.compactMap { supertypeReference($0, child: info) }
-            parents = uniqueSupertypes(parents)
-            if !parents.isEmpty { source += " : " + parents.joined(separator: ", ") }
-            let bounds = classTypeParameterBounds(info).bounds
-            if !bounds.isEmpty { source += " where " + bounds.joined(separator: ", ") }
+            source += nominalSupertypeClause(info, permitsMetadataComparable: false)
             source += " {\n"
             // Kotlin forbids companion objects inside inner (non-static
             // member) classes; their statics are unreachable anyway.
@@ -1830,21 +1839,10 @@ final class JVMClasspathIndex {
             } else {
                 if info.flags & 0x2000 != 0 {
                     source += annotationClassDeclaration(info, short: short)
-                } else if info.flags & 0x4000 != 0 {
-                    let entries = info.fields.compactMap { field -> String? in
-                        guard field.isPublic, field.isStatic, field.isFinal,
-                              field.access & 0x4000 != 0,
-                              field.descriptor == "L\(info.name);",
-                              JVMProgramBuilder.isIdentifier(field.name)
-                        else { return nil }
-                        return "`\(field.name)`"
-                    }
-                    let body = entries.isEmpty ? "{ }" : "{ " + entries.joined(separator: ", ") + " }"
-                    source += "enum class `\(short)`\(body)\n"
                 } else {
                 let isNonCancellable = info.name == "kotlinx/coroutines/NonCancellable" && info.isKotlinObject
                     && info.superclass == "kotlin/coroutines/AbstractCoroutineContextElement"
-                let isObjectStub = isNonCancellable || info.isKotlinObject
+                let isObjectStub = info.isKotlinObject
                 if isObjectStub {
                     source += "object `\(short)`"
                 } else if info.isInterface {
@@ -1859,22 +1857,7 @@ final class JVMClasspathIndex {
                     source += own.contains(where: { $0.isConstructor && $0.parameters.isEmpty && !$0.isProtected })
                         ? "()" : "protected constructor()"
                 }
-                var parents: [String] = []
-                if !info.isInterface, let base = info.superclass,
-                   (classes[base] != nil || coveredSourceSupertype(base) || sourceClassNames.contains(base) || mappedJavaException(base) != nil),
-                   let mapped = superclassReference(base, child: info) {
-                    parents.append(mapped)
-                }
-                parents += info.interfaces.filter {
-                    classes[$0] != nil || coveredSourceSupertype($0) || sourceClassNames.contains($0)
-                        || info.kotlinReadOnlyCollectionSupertypes[$0] != nil
-                        || $0 == "java/lang/Comparable" && info.kotlinComparableSupertype != nil
-                        || $0 == "java/util/List"
-                }.compactMap { supertypeReference($0, child: info) }
-                parents = uniqueSupertypes(parents)
-                if !parents.isEmpty { source += " : " + parents.joined(separator: ", ") }
-                let bounds = classTypeParameterBounds(info).bounds
-                if !bounds.isEmpty { source += " where " + bounds.joined(separator: ", ") }
+                source += nominalSupertypeClause(info, permitsMetadataComparable: true)
                 source += " {\n"
                 source += memberDeclarations(info: info, members: info.methods, allowsCompanion: !isNonCancellable, projectsKotlinObject: isObjectStub)
                 for alias in typeAliases {

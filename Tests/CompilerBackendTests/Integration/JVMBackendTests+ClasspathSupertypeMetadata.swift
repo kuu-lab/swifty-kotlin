@@ -11,7 +11,9 @@ extension JVMBackendTests {
             try """
                 package fixture
 
-                abstract class JsonArrayLike : List<String>
+                abstract class JsonArrayLike : List<String> {
+                    abstract class Nested<T : CharSequence> : List<T>
+                }
                 """.write(to: fixture, atomically: true, encoding: .utf8)
             let kotlinc = try jvmTool("kotlinc", ["Fixture.kt", "-d", "fixture.jar"], root: root)
             try #require(kotlinc.exitCode == 0, "\(kotlinc.stderr)")
@@ -25,6 +27,10 @@ extension JVMBackendTests {
                 fun probe(v: JsonArrayLike) {
                     v.forEach { println(it.length) }
                     println(Objects.requireNonNull("x"))
+                }
+
+                fun nestedProbe(v: JsonArrayLike.Nested<String>) {
+                    v.forEach { println(it.length) }
                 }
                 """
             let (_, exitCode, diagnostics) = try m22Build(
