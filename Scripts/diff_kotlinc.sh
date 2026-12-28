@@ -377,6 +377,26 @@ main_class() {
   ' | head -n 1
 }
 
+# The ordinary JVM candidate's generated launcher must be in its own JAR.
+# The Java classpath would otherwise find a matching name in the runtime,
+# or return a startup status that can look like the expected guest exit.
+candidate_main_entry() {
+  local entry="${2//.//}.class" matches
+  # Info-ZIP matches archive member patterns, not just literal names.
+  # Escape every wildcard and a leading dash before passing it to unzip.
+  entry="${entry//\\/\\\\}"
+  entry="${entry//\[/\\[}"
+  entry="${entry//\*/\\*}"
+  entry="${entry//\?/\\?}"
+  [[ "$entry" != -* ]] || entry="\\$entry"
+  if ! matches="$(UNZIP= UNZIPOPT= ZIPINFO= ZIPINFOOPT= unzip -Z1 "$1" "$entry" 2>/dev/null)"; then
+    return 1
+  fi
+  # The producer emits a unique member; reject a missing or ambiguous one.
+  [[ -n "$matches" && "$matches" != *$'\n'* ]] &&
+    UNZIP= UNZIPOPT= ZIPINFO= ZIPINFOOPT= unzip -tqq "$1" "$entry" >/dev/null 2>&1
+}
+
 official_jvm_runtime() {
   local file="$1" preference="${2:-lib}" tool home
   tool="$(command -v "$KOTLINC")" || return 1
@@ -949,6 +969,9 @@ run_case() {
           return 1
         fi
         if [[ -z "$candidate_main" ]]; then candidate_compile=1; echo "Candidate JVM jar has no Main-Class" >"$dir/candidate.err"
+        elif ! candidate_main_entry "$candidate_out" "$candidate_main"; then
+          echo "FAIL $file (candidate JVM jar lacks one readable Main-Class entry)"
+          return 1
         else
           if { run_with_timeout "$RUN_TIMEOUT" "$JAVA_BIN" -Xverify:all -cp "$candidate_out:$JVM_STDLIB" "$candidate_main" || candidate_run=$?; } \
             >"$dir/candidate.stdout" 2>"$dir/candidate.err"; then
