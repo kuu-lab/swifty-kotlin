@@ -330,6 +330,39 @@ fun checkIdentity(context: CoroutineContext) {
     println(empty.plus(context) === context)
 }
 
+// KUU-1980: runtime-backed key singletons retain their type after Any erasure.
+
+@OptIn(ExperimentalStdlibApi::class)
+private fun caseInterceptorKeyTypeChecks() {
+    val elementKey: Any = Dispatchers.Default.key
+    println(elementKey is CoroutineContext.Key<*>)
+    println(elementKey is ContinuationInterceptor.Key)
+    val interceptorKey = ContinuationInterceptor.Key
+    val dispatcherKey = CoroutineDispatcher.Key
+    println(interceptorKey is CoroutineContext.Key<*>)
+    println(dispatcherKey is CoroutineContext.Key<*>)
+
+    val erasedInterceptor: Any = interceptorKey
+    val erasedDispatcher: Any = dispatcherKey
+    println(erasedInterceptor is CoroutineContext.Key<*>)
+    println(erasedDispatcher is CoroutineContext.Key<*>)
+    println(erasedInterceptor is ContinuationInterceptor.Key)
+    println(erasedDispatcher is CoroutineDispatcher.Key)
+    println(erasedInterceptor is CoroutineDispatcher.Key)
+    println(erasedDispatcher is ContinuationInterceptor.Key)
+    println(erasedInterceptor is CoroutineContext.Element)
+    println(erasedDispatcher is ContinuationInterceptor)
+    println((erasedInterceptor as? CoroutineContext.Key<*>) === interceptorKey)
+    println((erasedDispatcher as? CoroutineContext.Key<*>) === dispatcherKey)
+    println((erasedInterceptor as CoroutineContext.Key<*>) === interceptorKey)
+    println((erasedDispatcher as CoroutineContext.Key<*>) === dispatcherKey)
+    println(ContinuationInterceptor === interceptorKey)
+    println(CoroutineDispatcher === dispatcherKey)
+    println(erasedInterceptor === erasedDispatcher)
+    println((Dispatchers.Default.key as Any) is CoroutineContext.Key<*>)
+    println(Dispatchers.Default.key === interceptorKey)
+}
+
 private fun caseCoroutineContextEmptyIdentity() {
     println("[coroutine_context_empty_identity]")
     println(EmptyCoroutineContext.get(MyKey))
@@ -767,6 +800,8 @@ fun main() {
     caseStoredReceiverValueRetainsCapturesThroughSuspendParameter()
     caseNonpositiveDurationTimeout()
     caseCoroutineContextEmptyIdentity()
+    println("[coroutine_interceptor_key_type_checks]")
+    caseInterceptorKeyTypeChecks()
     runChannelCases()
     println("[migrated_mutex_unlock_on_unlocked_mutex_is_catchable_illegal_state_exception]")
     caseMigratedMutexUnlockOnUnlockedMutexIsCatchableIllegalStateException()
