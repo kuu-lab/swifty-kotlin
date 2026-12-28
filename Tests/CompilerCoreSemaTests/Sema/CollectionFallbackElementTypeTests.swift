@@ -7,6 +7,43 @@ import Testing
 @Suite
 struct CollectionFallbackElementTypeTests {
     @Test
+    func catalogCallbackExpectationsPreserveReceiverElementAndResultTypes() throws {
+        let fixture = makeTypeCheckFixture()
+        let ctx = fixture.makeInferenceContext()
+        let types = fixture.types
+        let range = makeRange()
+        let callback = fixture.astArena.appendExpr(.nameRef(fixture.interner.intern("callback"), range))
+        let args = [CallArgument(expr: callback)]
+        let elementType = types.makeNullable(types.stringType)
+
+        for (name, sequence, callbackReturn, result) in [
+            ("forEach", false, types.unitType, types.unitType),
+            ("indexOfFirst", true, types.booleanType, types.intType),
+            ("indexOfLast", true, types.booleanType, types.intType),
+        ] {
+            let memberName = fixture.interner.intern(name)
+            let expectation = try #require(fixture.driver.callChecker.collectionFallbackLambdaExpectation(
+                memberName: memberName, argCount: args.count,
+                receiverElementType: elementType, isMapReceiver: false, isSetReceiver: false,
+                isMutableMapReceiver: false, args: args, ctx: ctx,
+                interner: fixture.interner, sema: fixture.sema
+            ))
+            let functionType = types.make(.functionType(FunctionType(
+                params: [elementType], returnType: callbackReturn, isSuspend: false, nullability: .nonNull
+            )))
+            #expect(expectation.argumentIndex == 0)
+            #expect(expectation.expectedType == functionType)
+            fixture.bindings.bindExprType(callback, type: functionType)
+            #expect(fixture.driver.callChecker.collectionFallbackResultType(
+                memberName: memberName, receiverElementType: elementType,
+                isMapReceiver: false, isListReceiver: !sequence, isSetReceiver: false,
+                isSequenceReceiver: sequence, args: args, ctx: ctx,
+                sema: fixture.sema, interner: fixture.interner
+            ) == result)
+        }
+    }
+
+    @Test
     func nullableAliasAndDeclaredUpperBoundPreserveTheElementType() throws {
         let context = try semaContext(from: """
         package fallback
