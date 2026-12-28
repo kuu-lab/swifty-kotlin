@@ -7,6 +7,63 @@ import Testing
 @Suite
 struct LibraryMetadataSignatureParsingTests {
 
+    @Test func importedNestedCallableParametersAndCallsInPlaceMasks() throws {
+        let cases: [([InvocationKind?], [(Int, InvocationKind)])] = [
+            ([.exactlyOnce, nil, .atLeastOnce], [(0, .exactlyOnce)]),
+            ([nil, .atMostOnce], [(1, .atMostOnce)]),
+            ([.unknown], [(0, .unknown)]),
+            ([], []),
+        ]
+        for (mask, expected) in cases {
+            let interner = StringInterner()
+            let symbols = SymbolTable()
+            let types = TypeSystem()
+            types.symbolTable = symbols
+            let diagnostics = DiagnosticEngine()
+            let name = interner.intern("probe")
+            let fqName = [interner.intern("fixture"), name]
+            let owner = symbols.define(
+                kind: .function, name: name, fqName: fqName,
+                declSite: nil, visibility: .public
+            )
+            let record = DataFlowSemaPhase.ImportedLibrarySymbolRecord(
+                kind: .function, fqName: fqName, arity: 2,
+                valueParameterCallsInPlaceKinds: mask,
+                typeSignature: "F2<C1<T3>,RT1,F1<C1<T4>,RT1,T2,T0>,F0<T3>,T5>"
+            )
+            let signature = DataFlowSemaPhase().importedFunctionSignature(
+                record: record, ownerSymbol: owner, symbols: symbols, types: types,
+                diagnostics: diagnostics, interner: interner, metadataPath: "fixture"
+            )
+            #expect(diagnostics.diagnostics.isEmpty)
+            #expect(signature.contextReceiverTypes.count == 1)
+            #expect(signature.receiverType != nil)
+            #expect(signature.parameterTypes.count == 2)
+            let first = try #require(signature.parameterTypes.first)
+            guard case let .functionType(nested) = types.kind(of: first),
+                  case let .typeParam(t0) = types.kind(of: nested.returnType) else {
+                Issue.record("Expected nested function with T0 return type")
+                return
+            }
+            #expect(nested.contextReceivers.count == 1)
+            #expect(nested.receiver != nil)
+            #expect(signature.typeParameterSymbols.map(\.rawValue) == (0 ..< 6).map {
+                t0.symbol.rawValue - Int32($0)
+            })
+            #expect(signature.valueParameterSymbols.count == 2)
+            let effects = symbols.contractCallsInPlaceEffects(for: owner)
+            #expect(effects.count == expected.count)
+            for (effect, row) in zip(effects, expected) {
+                guard signature.valueParameterSymbols.indices.contains(row.0) else {
+                    Issue.record("Missing imported value parameter at index \(row.0)")
+                    continue
+                }
+                #expect(effect.parameterSymbol == signature.valueParameterSymbols[row.0])
+                #expect(effect.kind == row.1)
+            }
+        }
+    }
+
     @Test func memberExtensionImportPreservesOwnerAndDefaultStubReceivers() throws {
         let fm = FileManager.default
         let libDir = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".kklib")
