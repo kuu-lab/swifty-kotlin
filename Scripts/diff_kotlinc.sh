@@ -761,6 +761,12 @@ run_jvm_runtime_parity() {
     return 1
   fi
   reference="$dir/reference.jar"
+  # The four-way contract requires an independent own runtime, not another
+  # path name for either selected official runtime file.
+  if [[ "$JVM_STDLIB" -ef "${official%%:*}" || "$JVM_STDLIB" -ef "${official#*:}" ]]; then
+    echo "FAIL $file (JVM four-way parity requires distinct own and official runtimes)"
+    return 1
+  fi
   # The opt-in suites are single default-package sources with a single main,
   # exactly the source layout of the Swift parity harness.
   cp "$file" "$dir/hello.kt" || return 1

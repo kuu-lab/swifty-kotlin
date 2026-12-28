@@ -154,6 +154,30 @@ for mode in class jar; do
   test "$(grep -c '^java ' "$DIFF_TEST_ARGS")" -eq 4
   grep '^candidate ' "$DIFF_TEST_ARGS" | grep -Fq -- "--classpath $runtime"
   grep '^candidate ' "$DIFF_TEST_ARGS" | grep -Fq -- "--classpath $repo/own.jar"
+  # Both own-runtime legs must consume an independent file, including when
+  # the caller uses an alternate name for the exact official inode.
+  for official_jar in "$repo/lib/kotlin-stdlib.jar" "$repo/lib/kotlin-reflect.jar"; do
+    ln -sf "$official_jar" "$repo/four-way-symlink.jar"
+    rm -f "$repo/four-way-hardlink.jar"
+    ln "$official_jar" "$repo/four-way-hardlink.jar"
+    for alias in "$official_jar" "$repo/four-way-symlink.jar" "$repo/four-way-hardlink.jar"; do
+      write_case "$mode"
+      rejects 'JVM four-way parity requires distinct own and official runtimes' DIFF_JVM_STDLIB_JAR="$alias"
+      test ! -s "$DIFF_TEST_ARGS"
+    done
+  done
+  # Byte equality alone is not an inode alias. A physically separate copy
+  # and a symlink to that copy are both valid distinct runtime choices.
+  cp "$repo/lib/kotlin-stdlib.jar" "$repo/four-way-copy.jar"
+  ln -sf "$repo/four-way-copy.jar" "$repo/four-way-copy-symlink.jar"
+  for own_runtime in "$repo/four-way-copy.jar" "$repo/four-way-copy-symlink.jar"; do
+    write_case "$mode"
+    DIFF_JVM_STDLIB_JAR="$own_runtime" run
+    test "$(grep -c '^candidate ' "$DIFF_TEST_ARGS")" -eq 2
+    test "$(grep -c '^java ' "$DIFF_TEST_ARGS")" -eq 4
+    grep '^candidate ' "$DIFF_TEST_ARGS" | grep -Fq -- "--classpath $own_runtime"
+    test "$(grep '^java ' "$DIFF_TEST_ARGS" | grep -Fc -- ":$own_runtime HelloKt")" -eq 2
+  done
   for status in 1 42 137; do
     write_case "$mode"
     rejects "kswiftc producer, official runtime compilation; exit=$status" DIFF_TEST_COMPILER_EXIT="$status"
