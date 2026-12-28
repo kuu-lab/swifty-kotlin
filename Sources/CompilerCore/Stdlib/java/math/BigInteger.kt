@@ -190,10 +190,15 @@ public class BigInteger : Number(), Comparable<BigInteger> {
         val negative = decimalValue[0] == '-'
         val start = if (negative) 1 else 0
         if (n < 0) {
+            // Widen before negating: Int.MIN_VALUE is a valid right-shift distance.
+            val distance = -n.toLong()
+            // A nonzero d-digit decimal magnitude is below 2^(4*d).
+            if (distance >= (decimalValue.length - start).toLong() * 4L) {
+                return if (negative) BigInteger("-1") else ZERO
+            }
             val digits = decimalMagnitudeDigits(decimalValue, start)
             var length = decimalValue.length - start
-            // Widen before negating: Int.MIN_VALUE is a valid right-shift distance.
-            var remaining = -n.toLong()
+            var remaining = distance
             var discarded = false
             while (remaining > 0L && length > 0) {
                 if (digits[0] % 2 != 0) {
