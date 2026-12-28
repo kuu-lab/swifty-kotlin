@@ -266,8 +266,10 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 return nil
             }
             // A real Sequence declaration has one Comparator parameter.
-            // Let ordinary resolution handle unusual arities and lexical overloads.
-            if args.count != 1, isSequenceReceiver,
+            // As for List/Set, ordinary applicability owns non-contextual
+            // comparator values and unusual arities, not direct SAM literals/references.
+            if isSequenceReceiver,
+               (args.count != 1 || ast.arena.expr(args[0].expr)?.isLambdaOrCallableRef != true),
                let (receiver, owner) = resolveClassTypeSymbol(receiverType, sema: sema),
                receiver.args.count == 1, owner.fqName == knownNames.kotlinSequenceFQName,
                sema.symbols.lookupAll(fqName: Array(knownNames.kotlinSequenceFQName.dropLast()) + [calleeName]).contains(where: { candidate in

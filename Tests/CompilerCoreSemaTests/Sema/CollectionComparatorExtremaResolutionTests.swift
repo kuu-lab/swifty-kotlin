@@ -70,6 +70,31 @@ struct CollectionComparatorExtremaResolutionTests {
             val c: String = values.maxWithOrNull(3) { it.toString() }
             val d: String = values.minWithOrNull(4) { it.toString() }
         }
+        fun intComparator(c: Comparator<Int>): Comparator<Int> = c
+        fun textComparator(c: Comparator<String>): Comparator<String> = c
+        fun doubleComparator(c: Comparator<Double>): Comparator<Double> = c
+        fun Sequence<Int>.maxWith(c: Comparator<String>): String = "own max"
+        fun Sequence<Int>.minWith(c: Comparator<String>): String = "own min"
+        fun Sequence<Int>.maxWithOrNull(c: Comparator<String>): String = "own max?"
+        fun Sequence<Int>.minWithOrNull(c: Comparator<String>): String = "own min?"
+        fun standard(standardValues: Sequence<Int>, comparator: Comparator<Int>) {
+            val a: Int = standardValues.maxWith(intComparator(comparator))
+            val b: Int = standardValues.minWith(intComparator(comparator))
+            val c: Int? = standardValues.maxWithOrNull(intComparator(comparator))
+            val d: Int? = standardValues.minWithOrNull(intComparator(comparator))
+        }
+        fun typed(typedValues: Sequence<Int>, comparator: Comparator<String>) {
+            val a: String = typedValues.maxWith(textComparator(comparator))
+            val b: String = typedValues.minWith(textComparator(comparator))
+            val c: String = typedValues.maxWithOrNull(textComparator(comparator))
+            val d: String = typedValues.minWithOrNull(textComparator(comparator))
+        }
+        fun badTypes(badValues: Sequence<Int>, comparator: Comparator<Double>) {
+            badValues.maxWith(doubleComparator(comparator))
+            badValues.minWith(doubleComparator(comparator))
+            badValues.maxWithOrNull(doubleComparator(comparator))
+            badValues.minWithOrNull(doubleComparator(comparator))
+        }
         fun bad(badValues: Sequence<Int>) {
             badValues.maxWith()
             badValues.minWith(1, 2, 3)
@@ -83,7 +108,7 @@ struct CollectionComparatorExtremaResolutionTests {
         var invalidRanges: [SourceRange] = []
         for index in ast.arena.exprs.indices {
             let id = ExprID(rawValue: Int32(index))
-            guard case let .memberCall(receiver, name, _, _, range) = ast.arena.expr(id),
+            guard case let .memberCall(receiver, name, _, arguments, range) = ast.arena.expr(id),
                   ctx.sourceManager.origin(of: range.start.file) == .user,
                   ["maxWith", "minWith", "maxWithOrNull", "minWithOrNull"].contains(ctx.interner.resolve(name))
             else { continue }
@@ -91,7 +116,7 @@ struct CollectionComparatorExtremaResolutionTests {
                ctx.interner.resolve(receiverName) == "badValues" {
                 invalidRanges.append(range)
                 #expect(ctx.errorDiagnostics.contains { error in
-                    ["KSWIFTK-SEMA-0002", "KSWIFTK-SEMA-0024", "KSWIFTK-SEMA-0480"].contains(error.code)
+                    ["KSWIFTK-SEMA-0002", "KSWIFTK-SEMA-0024", "KSWIFTK-SEMA-0480", "KSWIFTK-TYPE-0001"].contains(error.code)
                         && error.primaryRange.map { range.contains($0.start.offset) } == true
                 })
                 continue
@@ -99,11 +124,26 @@ struct CollectionComparatorExtremaResolutionTests {
             let binding = try #require(sema.bindings.callBinding(for: id))
             let symbol = try #require(sema.symbols.symbol(binding.chosenCallee))
             targets.append(symbol.fqName.map(ctx.interner.resolve).joined(separator: "."))
-            #expect(binding.parameterMapping == [0: 0, 1: 1])
-            #expect(sema.bindings.exprType(for: id) == sema.types.stringType)
+            #expect(binding.parameterMapping == Dictionary(uniqueKeysWithValues: arguments.indices.map { ($0, $0) }))
+            if case let .nameRef(receiverName, _) = ast.arena.expr(receiver),
+               ctx.interner.resolve(receiverName) == "standardValues" {
+                let returnType = ctx.interner.resolve(name).hasSuffix("OrNull")
+                    ? sema.types.makeNullable(sema.types.intType)
+                    : sema.types.intType
+                #expect(sema.bindings.exprType(for: id) == returnType)
+                #expect(sema.symbols.isSourceBackedSymbol(binding.chosenCallee))
+                #expect(!sema.symbols.isSyntheticStubSymbol(binding.chosenCallee))
+            } else {
+                #expect(sema.bindings.exprType(for: id) == sema.types.stringType)
+            }
         }
-        #expect(targets.sorted() == ["probe.maxWith", "probe.maxWithOrNull", "probe.minWith", "probe.minWithOrNull"])
-        #expect(invalidRanges.count == 4)
+        #expect(targets.sorted() == [
+            "kotlin.sequences.maxWith", "kotlin.sequences.maxWithOrNull",
+            "kotlin.sequences.minWith", "kotlin.sequences.minWithOrNull",
+            "probe.maxWith", "probe.maxWith", "probe.maxWithOrNull", "probe.maxWithOrNull",
+            "probe.minWith", "probe.minWith", "probe.minWithOrNull", "probe.minWithOrNull",
+        ])
+        #expect(invalidRanges.count == 8)
         #expect(ctx.errorDiagnostics.allSatisfy { error in
             guard let range = error.primaryRange else { return false }
             return invalidRanges.contains { $0.contains(range.start.offset) }
