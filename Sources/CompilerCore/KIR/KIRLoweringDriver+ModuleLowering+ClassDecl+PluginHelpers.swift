@@ -253,6 +253,16 @@ extension KIRLoweringDriver {
         return resultExpr
     }
 
+    func appendPluginFunction(
+        symbol: SymbolID, name: InternedString, params: [KIRParameter],
+        returnType: TypeID, body: [KIRInstruction], arena: KIRArena
+    ) -> KIRDeclID {
+        arena.appendDecl(.function(KIRFunction(
+            symbol: symbol, name: name, params: params, returnType: returnType,
+            body: body, isSuspend: false, isInline: false
+        )))
+    }
+
     func emitPluginSingletonInitializer(
         objectSymbol: SymbolID,
         objectType: TypeID,
@@ -277,14 +287,13 @@ extension KIRLoweringDriver {
         body.append(.returnUnit)
 
         ctx.registerCompanionInitializer(symbol: initializerSymbol, name: initializerName)
-        return arena.appendDecl(.function(KIRFunction(
+        return appendPluginFunction(
             symbol: initializerSymbol,
             name: initializerName,
             params: [],
             returnType: sema.types.unitType,
             body: body,
-            isSuspend: false,
-            isInline: false
-        )))
+            arena: arena
+        )
     }
 }
