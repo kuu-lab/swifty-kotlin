@@ -377,6 +377,69 @@ struct FlowCollectRoutingLoweringTests {
             kkFlowFlatMapLatest: interner.intern("__kk_flow_flat_map_latest")
         )
     }
+
+    @Test(arguments: [false, true])
+    func scopeWorklistFollowsSelectedAndNamedCallsAndSymbolReferences(virtual: Bool) throws {
+        let interner = StringInterner()
+        let arena = KIRArena()
+        let unitType = TypeSystem().unitType
+        let emissionBridge = interner.intern("kk_flow_emit")
+        let names = ["owner", "seed", "selected", "sharedName", "sharedName", "referenced", "outside"]
+            .map(interner.intern)
+        let symbols = names.indices.map { SymbolID(rawValue: Int32($0 + 1)) }
+        let seed = arena.appendTemporary()
+        let referenced = arena.appendTemporary()
+        let emitted = arena.appendExpr(.intLiteral(7))
+        let body: [KIRInstruction] = [
+            .call(callee: interner.intern("emit"), arguments: [emitted], result: nil, canThrow: false),
+            .returnUnit,
+        ]
+        let call: KIRInstruction = virtual
+            ? .virtualCall(symbol: symbols[2], callee: names[3], receiver: referenced,
+                           arguments: [referenced, referenced], result: nil, canThrow: false,
+                           dispatch: .vtable(slot: 0))
+            : .call(symbol: symbols[2], callee: names[3], arguments: [referenced, referenced],
+                    result: nil, canThrow: false)
+        let ownerBody: [KIRInstruction] = [
+            .constValue(result: seed, value: .symbolRef(symbols[1])),
+            .call(callee: interner.intern("flow"), arguments: [seed], result: nil, canThrow: false),
+            .returnUnit,
+        ]
+        let seedBody: [KIRInstruction] = [
+            .constValue(result: referenced, value: .symbolRef(symbols[5])),
+            call,
+            .call(symbol: SymbolID(rawValue: 99), callee: interner.intern("missing"),
+                  arguments: [], result: nil, canThrow: false),
+            .returnUnit,
+        ]
+        let recursiveBody = [
+            KIRInstruction.call(symbol: symbols[1], callee: names[1], arguments: [],
+                                result: nil, canThrow: false),
+        ] + body
+        let bodies = [ownerBody, seedBody, recursiveBody, body, body, body, body]
+        let declarations = names.indices.map { index in
+            arena.appendDecl(.function(KIRFunction(
+                symbol: symbols[index], name: names[index], params: [],
+                returnType: unitType, body: bodies[index], isSuspend: true, isInline: false
+            )))
+        }
+        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: declarations)], arena: arena)
+
+        CoroutineLoweringPass().lowerFlowExpressions(module: module, ctx: makeKIRContext(interner: interner))
+
+        for index in 2...6 {
+            guard case let .function(function)? = arena.decl(declarations[index]) else {
+                Issue.record("Expected a scope worklist function")
+                return
+            }
+            let rewritten = function.body.contains { instruction in
+                guard case let .call(_, callee, _, _, _, _, _, _) = instruction else { return false }
+                return callee == emissionBridge
+            }
+            #expect(rewritten == (index != 6))
+        }
+    }
+
 }
 
 private extension FlowCollectInvocationKind {

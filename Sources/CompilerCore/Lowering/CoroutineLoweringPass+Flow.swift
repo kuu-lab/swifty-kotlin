@@ -214,31 +214,32 @@ extension CoroutineLoweringPass {
         // Suspend machinery calls lowered copies through `$kk_coro_synthetic_*`
         // Sema symbols the arena cannot resolve, so the callee name is also
         // mapped back onto module declarations.
-        func referencedFunctionSymbols(
+        func forEachReferencedFunctionSymbol(
             in instruction: KIRInstruction,
-            symbolByExprRaw: [Int32: SymbolID]
-        ) -> [SymbolID] {
-            var symbols: [SymbolID] = []
+            symbolByExprRaw: [Int32: SymbolID],
+            _ visit: (SymbolID) -> Void
+        ) {
             switch instruction {
             case let .constValue(_, .symbolRef(symbol)):
-                symbols.append(symbol)
+                visit(symbol)
             case let .call(symbol, callee, arguments, _, _, _, _, _),
                  let .virtualCall(symbol, callee, _, arguments, _, _, _, _):
                 if let symbol {
-                    symbols.append(symbol)
+                    visit(symbol)
                 }
                 if let byName = functionSymbolsByName[callee] {
-                    symbols.append(contentsOf: byName)
+                    for symbol in byName {
+                        visit(symbol)
+                    }
                 }
                 for argument in arguments {
                     if let symbol = symbolByExprRaw[argument.rawValue] {
-                        symbols.append(symbol)
+                        visit(symbol)
                     }
                 }
             default:
                 break
             }
-            return symbols
         }
         let flowEmitScopeCalleeNames: Set<InternedString> = [
             names.flow, names.collect, names.collectLatest, names.map, names.filter,
@@ -419,12 +420,11 @@ extension CoroutineLoweringPass {
                 }
             }
             for instruction in function.body {
-                for symbol in referencedFunctionSymbols(in: instruction, symbolByExprRaw: symbolByExprRaw)
-                where functionNameBySymbol[symbol] != nil
-                    && flowScopeFunctionSymbols.insert(symbol).inserted {
-                    if let name = functionNameBySymbol[symbol] {
-                        flowScopeFunctionNames.insert(name)
-                    }
+                forEachReferencedFunctionSymbol(in: instruction, symbolByExprRaw: symbolByExprRaw) { symbol in
+                    guard let name = functionNameBySymbol[symbol],
+                          flowScopeFunctionSymbols.insert(symbol).inserted
+                    else { return }
+                    flowScopeFunctionNames.insert(name)
                     flowScopeWorklist.append(symbol)
                 }
             }
