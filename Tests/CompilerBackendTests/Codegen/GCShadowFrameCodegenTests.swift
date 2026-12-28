@@ -320,7 +320,21 @@ struct GCShadowFrameCodegenTests {
             ],
             isSuspend: false, isInline: false
         )
-        let declarations = [normal, exceptional].map { arena.appendDecl(.function($0)) }
+        let nullableType = types.makeNullable(types.anyType)
+        let nullableParameter = SymbolID(rawValue: 24)
+        let nullableReference = arena.appendExpr(.symbolRef(nullableParameter), type: nullableType)
+        let checkedReference = arena.appendTemporary(type: types.anyType)
+        let nullAssert = KIRFunction(
+            symbol: SymbolID(rawValue: 25), name: interner.intern("gcNullAssert"),
+            params: [KIRParameter(symbol: nullableParameter, type: nullableType)], returnType: types.anyType,
+            body: [
+                .constValue(result: nullableReference, value: .symbolRef(nullableParameter)),
+                .nullAssert(operand: nullableReference, result: checkedReference),
+                .returnValue(checkedReference),
+            ],
+            isSuspend: false, isInline: false
+        )
+        let declarations = [normal, exceptional, nullAssert].map { arena.appendDecl(.function($0)) }
         let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: declarations)], arena: arena)
         let backend = try LLVMBackend(
             target: TargetTriple.hostDefault(), optLevel: optimization == 0 ? .O0 : .O2, debugInfo: false,
@@ -331,22 +345,48 @@ struct GCShadowFrameCodegenTests {
         defer { try? FileManager.default.removeItem(atPath: irPath) }
         try backend.emitLLVMIR(module: module, outputIRPath: irPath, interner: interner, typeSystem: types)
         let ir = try String(contentsOfFile: irPath, encoding: .utf8)
-        #expect(ir.components(separatedBy: "call i64 @kk_gc_frame_enter_traced(").count - 1 == 2)
+        let functionSections = ir.components(separatedBy: "\ndefine ").dropFirst()
+        let nullAssertName = CodegenSymbolSupport.cFunctionSymbol(for: nullAssert, interner: interner)
+        let nullAssertSections = functionSections.filter {
+            $0.split(separator: "\n").first?.contains("@\(nullAssertName)(") == true
+        }
+        try #require(nullAssertSections.count == 1)
+        let nullAssertIR = try #require(nullAssertSections.first)
+        let originalSections = functionSections.filter { $0 != nullAssertIR }
+        let originalIR = originalSections.joined(separator: "\ndefine ")
         if optimization == 0 {
-            #expect(ir.components(separatedBy: "call i64 @kk_gc_frame_exit(").count - 1 == 4)
-            #expect(ir.components(separatedBy: "call i64 @kk_gc_frame_exit(i64 0, i64 %soe_handle)").count - 1 == 2)
-            let valueExits = ir.split(separator: "\n").filter {
+            // Preserve the original residual null-assert block names, not the
+            // regular thrown-channel continuation spelling.
+            let lines = nullAssertIR.split(separator: "\n")
+            let callIndex = try #require(lines.firstIndex { $0.contains("%notnull_") && $0.contains(" = call ") })
+            let loadIndex = try #require(lines.firstIndex { $0.contains("%notnull_thrown_val_") && $0.contains(" = load ") })
+            let conditionIndex = try #require(lines.firstIndex { $0.contains("%notnull_has_thrown_") && $0.contains(" = icmp ") })
+            #expect(callIndex < loadIndex)
+            #expect(loadIndex < conditionIndex)
+            #expect(lines.contains { $0.hasPrefix("notnull_cont_") })
+            #expect(lines.contains { $0.hasPrefix("notnull_thrown_") })
+            #expect(!nullAssertIR.contains("notnull_call_cont_"))
+            #expect(lines.contains {
+                $0.contains("call i64 @kk_gc_frame_exit(i64 0, i64 %notnull_thrown_val_")
+            })
+            #expect(lines.contains { $0.trimmingCharacters(in: .whitespaces) == "ret i64 0" })
+        }
+        #expect(originalIR.components(separatedBy: "call i64 @kk_gc_frame_enter_traced(").count - 1 == 2)
+        if optimization == 0 {
+            #expect(originalIR.components(separatedBy: "call i64 @kk_gc_frame_exit(").count - 1 == 4)
+            #expect(originalIR.components(separatedBy: "call i64 @kk_gc_frame_exit(i64 0, i64 %soe_handle)").count - 1 == 2)
+            let valueExits = originalIR.split(separator: "\n").filter {
                 $0.contains("call i64 @kk_gc_frame_exit(i64 %") && $0.contains(", i64 0)")
             }
-            let thrownExits = ir.split(separator: "\n").filter {
+            let thrownExits = originalIR.split(separator: "\n").filter {
                 $0.contains("call i64 @kk_gc_frame_exit(i64 0, i64 %") && !$0.contains("%soe_handle")
             }
             #expect(valueExits.count == 1)
             #expect(thrownExits.count == 1)
         } else {
-            #expect(ir.components(separatedBy: "call i64 @kk_gc_frame_exit(").count - 1 >= 2)
+            #expect(originalIR.components(separatedBy: "call i64 @kk_gc_frame_exit(").count - 1 >= 2)
         }
-        #expect(!ir.contains("call i64 @kk_gc_shadow_set("))
+        #expect(!originalIR.contains("call i64 @kk_gc_shadow_set("))
         for legacy in ["kk_gc_push_root_frame", "kk_gc_frame_leave", "kk_gc_shadow_push", "kk_gc_shadow_pop",
                        "__kk_gc_mutator_enter", "__kk_gc_mutator_leave"] {
             #expect(!ir.contains("@\(legacy)("))
@@ -358,7 +398,7 @@ struct GCShadowFrameCodegenTests {
             }
             return nil
         }
-        let exitSections = ir.components(separatedBy: "\ndefine ").dropFirst().filter {
+        let exitSections = originalSections.filter {
             $0.contains("call i64 @kk_gc_frame_exit(")
         }
         #expect(exitSections.count == 2)
@@ -376,7 +416,7 @@ struct GCShadowFrameCodegenTests {
         }
         #expect(!ir.contains("@kk_runtime_stack_trace_enter("))
         #expect(!ir.contains("@kk_runtime_stack_trace_exit("))
-        #expect(!ir.contains("call i64 @kk_gc_root_store("))
+        #expect(!originalIR.contains("call i64 @kk_gc_root_store("))
         #expect(ir.contains("declare i64 @kk_gc_frame_exit(i64, i64)"))
     }
 

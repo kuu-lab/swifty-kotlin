@@ -651,52 +651,27 @@ extension NativeEmitter.FunctionEmissionContext {
                     named: "kk_op_notnull",
                     argumentCount: 1,
                     appendThrownChannel: true
-                ) {
-                    let thrownSlot = stringAggregateBridge.buildEntrySlot(name: "notnull_thrown_\(instructionIndex)")
-                    if let thrownSlot {
-                        _ = bindings.buildStore(builder, value: zeroValue, pointer: thrownSlot)
-                        let callValue = bindings.buildCall(
-                            builder,
-                            functionType: notNullFunc.type,
-                            callee: notNullFunc.value,
-                            arguments: [operandValue, thrownSlot],
-                            name: "notnull_\(instructionIndex)"
+                ),
+                   let thrownSlot = allocateI64Slot(name: "notnull_thrown_\(instructionIndex)")
+                {
+                    let callValue = bindings.buildCall(
+                        builder,
+                        functionType: notNullFunc.type,
+                        callee: notNullFunc.value,
+                        arguments: [operandValue, thrownSlot],
+                        name: "notnull_\(instructionIndex)"
+                    )
+                    storeResult(result, callValue)
+                    if let thrownValue = bindings.buildLoad(
+                        builder,
+                        type: int64Type,
+                        pointer: thrownSlot,
+                        name: "notnull_thrown_val_\(instructionIndex)"
+                    ) {
+                        emitThrownSlotBranch(
+                            from: thrownValue, instructionIndex: instructionIndex,
+                            namePrefix: "notnull_", continuationName: "notnull_cont_\(instructionIndex)"
                         )
-                        storeResult(result, callValue)
-                        if let thrownValue = bindings.buildLoad(
-                            builder,
-                            type: int64Type,
-                            pointer: thrownSlot,
-                            name: "notnull_thrown_val_\(instructionIndex)"
-                        ),
-                            let hasThrown = buildThrownSlotCondition(
-                                from: thrownValue,
-                                name: "notnull_has_thrown_\(instructionIndex)"
-                            ),
-                            let thrownBlock = bindings.appendBasicBlock(
-                                context: context,
-                                function: llvmFunction.value,
-                                name: "notnull_thrown_\(instructionIndex)"
-                            ),
-                            let continueBlock = bindings.appendBasicBlock(
-                                context: context,
-                                function: llvmFunction.value,
-                                name: "notnull_cont_\(instructionIndex)"
-                            )
-                        {
-                            _ = bindings.buildCondBr(
-                                builder,
-                                condition: hasThrown,
-                                thenBlock: thrownBlock,
-                                elseBlock: continueBlock
-                            )
-                            bindings.positionBuilder(builder, at: thrownBlock)
-                            emitThrowingReturn(thrownValue, suffix: "notnull_throw_\(instructionIndex)")
-                            currentBlock = continueBlock
-                            bindings.positionBuilder(builder, at: continueBlock)
-                        }
-                    } else {
-                        storeResult(result, operandValue)
                     }
                 } else {
                     storeResult(result, operandValue)
