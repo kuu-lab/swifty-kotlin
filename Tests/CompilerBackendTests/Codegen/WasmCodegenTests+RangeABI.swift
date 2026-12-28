@@ -63,6 +63,35 @@ extension WasmCodegenTests {
             (call("__kk_ulong_progression_fromClosedRange", [literal(0), one, three, one]), "ULongProgression", "ULongRange"),
         ]
 
+        let intRange = boxes[0].0
+        let same = call("__kk_op_rangeTo", [one, three])
+        let different = call("__kk_op_rangeTo", [one, literal(4)])
+        let empty = call("__kk_op_rangeTo", [three, one])
+        let otherEmpty = call("__kk_op_rangeUntil", [literal(0), literal(Int64(Int32.min))])
+        let large = call("__kk_op_rangeTo", [literal(Int64(Int32.max) - 1), literal(Int64(Int32.max))])
+        let intProgression = call("__kk_int_progression_fromClosedRange", [one, three, one])
+        var nextCheckLabel: Int32 = 100
+        func requireRaw(_ value: KIRExprID, expected: Int64) {
+            let expectedValue = literal(expected)
+            body.append(.jumpIfEqual(lhs: value, rhs: expectedValue, target: nextCheckLabel))
+            body.append(.returnUnit)
+            body.append(.label(nextCheckLabel))
+            nextCheckLabel += 1
+        }
+        for (lhs, rhs, expected) in [
+            (intRange, intRange, Int64(1)), (intRange, same, 1), (intRange, different, 0),
+            (empty, otherEmpty, 1), (empty, intRange, 0),
+            (intRange, intProgression, 0), (intRange, boxes[1].0, 0),
+        ] {
+            let matches = call("kk_any_member_equals", [lhs, rhs])
+            let structural = call("kk_structural_eq", [lhs, rhs])
+            requireRaw(matches, expected: expected)
+            requireRaw(structural, expected: expected)
+        }
+        for (range, expected) in [(intRange, Int64(34)), (same, 34), (empty, -1), (otherEmpty, -1), (large, -63)] {
+            requireRaw(call("kk_any_member_hashCode", [range]), expected: expected)
+        }
+
         for (box, expectedType, differentType) in boxes {
             for type in [expectedType, differentType] {
                 let typeID = WasmRuntimeHelpers.stableNominalTypeID("kotlin.ranges.\(type)")

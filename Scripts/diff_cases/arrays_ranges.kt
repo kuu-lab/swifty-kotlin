@@ -327,6 +327,24 @@ private fun caseULongNarrowLiteralIncDecBoxing() {
 }
 
 private fun caseIntRangeStepReturnsProgression() {
+    val erasedRange: Any = 1..3
+    val equalRange: Any = 1..3
+    val emptyRange: Any = 3..1
+    val otherEmptyRange: Any = 0 until Int.MIN_VALUE
+    println(erasedRange == equalRange)
+    println(erasedRange.equals(equalRange))
+    println(erasedRange == (1..4))
+    println(emptyRange == otherEmptyRange)
+    println(emptyRange == erasedRange)
+    println(erasedRange == ((1..3) step 1))
+    println(erasedRange == (1L..3L))
+    println(erasedRange.hashCode())
+    println(equalRange.hashCode())
+    println(emptyRange.hashCode())
+    println(otherEmptyRange.hashCode())
+    val bigRange: Any = (Int.MAX_VALUE - 1)..Int.MAX_VALUE
+    println(bigRange.hashCode())
+    println(listOf(erasedRange).contains(equalRange))
     println((1..10).step(3))
     println((1..10) step 3)
     println((1..3).step(2))
