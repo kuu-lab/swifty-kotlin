@@ -6684,6 +6684,43 @@ private fun case_stdlib_kotlin_collections_Map_count() {
     println(values.count())
     println(values.count { it.key == null })
     println(values.count { it.value == null })
+
+    for (mode in 0..3) {
+        for (isEmpty in listOf(false, true)) {
+            for (failure in 0..3) {
+                val trace = StringBuilder()
+                val backing: Map<String, Int> = if (isEmpty) emptyMap() else linkedMapOf("a" to 1, "b" to 2)
+                val source: Map<String, Int> = object : Map<String, Int> by backing {
+                    override fun isEmpty(): Boolean {
+                        trace.append("E;")
+                        if (failure == 1) throw IllegalStateException("map empty")
+                        return backing.isEmpty()
+                    }
+                    override val entries: Set<Map.Entry<String, Int>> get() {
+                        trace.append("I;")
+                        if (failure == 2) throw IllegalStateException("map entries")
+                        return backing.entries
+                    }
+                }
+                val predicate: (Map.Entry<String, Int>) -> Boolean = { entry ->
+                    trace.append("P${entry.key};")
+                    if (failure == 3) throw IllegalStateException("map predicate")
+                    entry.value == 1
+                }
+                try {
+                    when (mode) {
+                        0 -> println(source.any(predicate))
+                        1 -> println(source.all(predicate))
+                        2 -> println(source.none(predicate))
+                        else -> println(source.count(predicate))
+                    }
+                } catch (e: IllegalStateException) {
+                    println(e.message)
+                }
+                println(trace.toString())
+            }
+        }
+    }
 }
 
 private fun case_stdlib_kotlin_collections_Map_filter() {
