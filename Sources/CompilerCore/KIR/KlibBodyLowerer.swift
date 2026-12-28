@@ -472,13 +472,9 @@ final class KlibBodyLowerer {
         body.append(.endBlock)
         let stubSymbol = driver.callSupportLowerer.defaultStubSymbol(for: symbol)
         let stubParams = params + maskSymbols.map { KIRParameter(symbol: $0, type: types.longType) }
-        func erased(_ type: TypeID) -> TypeID {
-            if case .typeParam = types.kind(of: type) { return types.anyType }
-            return type
-        }
         symbols.setFunctionSignature(FunctionSignature(
-            parameterTypes: stubParams.map { erased($0.type) },
-            returnType: erased(signature.returnType),
+            parameterTypes: stubParams.map { erasedKlibSignatureType($0.type) },
+            returnType: erasedKlibSignatureType(signature.returnType),
             isSuspend: signature.isSuspend,
             canThrow: true
         ), for: stubSymbol)
@@ -491,6 +487,11 @@ final class KlibBodyLowerer {
             isSuspend: signature.isSuspend,
             isInline: base.base.flags.isInline
         )))
+    }
+
+    private func erasedKlibSignatureType(_ type: TypeID) -> TypeID {
+        if case .typeParam = types.kind(of: type) { return types.anyType }
+        return type
     }
 
     private func defaultMaskBit(
@@ -658,12 +659,8 @@ final class KlibBodyLowerer {
                 kind: .function, name: name, fqName: [name], declSite: nil,
                 visibility: .private, flags: [.synthetic]
             )
-            func erased(_ type: TypeID) -> TypeID {
-                if case .typeParam = types.kind(of: type) { return types.anyType }
-                return type
-            }
             symbols.setFunctionSignature(FunctionSignature(
-                parameterTypes: parameters.map { erased($0.type) }, returnType: erased(returnType), canThrow: true
+                parameterTypes: parameters.map { erasedKlibSignatureType($0.type) }, returnType: erasedKlibSignatureType(returnType), canThrow: true
             ), for: symbol)
             lifted = LiftedLambda(symbol: symbol, name: name, returnType: returnType, captures: captures)
             liftedLambdas[key] = lifted
@@ -848,9 +845,8 @@ final class KlibBodyLowerer {
     private func emitGlobal(for ref: KlibSymbolRef, typeIndex: Int32?) {
         let key = KlibSignatureKey(fileIndex: fileIndex, signatureIndex: ref.signatureIndex)
         guard let globalSymbol = loaded.symbolBySignature[key],
-              !emittedGlobals.contains(globalSymbol)
+              emittedGlobals.insert(globalSymbol).inserted
         else { return }
-        emittedGlobals.insert(globalSymbol)
         let type = typeIndex.flatMap { decodeType($0) }
             ?? symbols.propertyType(for: globalSymbol)
             ?? types.anyType
@@ -1408,10 +1404,7 @@ final class KlibBodyLowerer {
         let signature = symbols.functionSignature(for: calleeSymbol)
         let split = LeanKlibCallArgumentPlan.plan(memberAccess, signature: signature)
 
-        var loweredReceivers: [KIRExprID] = []
-        for receiver in split.receivers {
-            loweredReceivers.append(translateExpression(receiver, into: &body))
-        }
+        let loweredReceivers = split.receivers.map { translateExpression($0, into: &body) }
         let lowered = lowerArguments(split.regular, signature: signature, into: &body)
         let loweredArguments = lowered.values
 
@@ -1786,13 +1779,12 @@ final class KlibBodyLowerer {
         if let loopBody = loop.body {
             _ = translateExpression(loopBody, into: &body)
         }
+        body.append(.label(continueLabel))
         if isDoWhile {
-            body.append(.label(continueLabel))
             let cond = translateExpression(loop.condition, into: &body)
             let trueExpr = emitConstant(.boolLiteral(true), type: boolType, arena: arena, into: &body)
             body.append(.jumpIfEqual(lhs: cond, rhs: trueExpr, target: headLabel))
         } else {
-            body.append(.label(continueLabel))
             body.append(.jump(headLabel))
         }
         body.append(.label(breakLabel))
@@ -2075,7 +2067,7 @@ final class KlibBodyLowerer {
             }
         }
 
-        if parts.count == 3, parts[0] == "kotlin", member == "size",
+        if parts.count == 3, member == "size",
            KnownCompilerNames(interner: interner).isArrayLikeName(interner.intern(parts[1])),
            let bridge = symbols.lookup(fqName: [
                interner.intern("kotlin"), interner.intern("__kk\(parts[1])Size"),

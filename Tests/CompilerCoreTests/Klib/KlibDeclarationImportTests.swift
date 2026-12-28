@@ -224,5 +224,14 @@ struct KlibPropertyLinkLeanTests {
         #expect(importDiagnostics.isEmpty, "\(importDiagnostics.map(\.message))")
         let kir = try #require(ctx.kir)
         #expect(!kir.arena.declarations.isEmpty)
+        let sema = try #require(ctx.sema)
+        let klibGlobals = kir.arena.declarations.compactMap { declaration -> SymbolID? in
+            guard case let .global(global) = declaration,
+                  sema.symbols.isKlibDefinedGlobal(global.symbol)
+            else { return nil }
+            return global.symbol
+        }
+        #expect(!klibGlobals.isEmpty)
+        #expect(klibGlobals.count == Set(klibGlobals).count)
     }
 }
