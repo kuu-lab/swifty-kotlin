@@ -51,10 +51,7 @@ extension LocalDeclTypeChecker {
         let getCall = CallExpr(
             range: range,
             calleeName: getName,
-            args: zip(indices, indexTypes).map { index, type in
-                let literal = driver.callChecker.integerLiteralValues(index, ast: ctx.ast)
-                return CallArg(type: type, signedIntegerLiteral: literal.signed, unsignedIntegerLiteral: literal.unsigned)
-            },
+            args: indexCallArguments(indices, types: indexTypes, ast: ctx.ast),
             dispatchReceiverTypes: ctx.implicitReceiverMemberLookupEntries().map(\.type),
             isOperatorCall: true
         )
@@ -538,10 +535,7 @@ extension LocalDeclTypeChecker {
         ).filter {
             ctx.cachedSymbol($0)?.flags.contains(.operatorFunction) == true
         } : []
-        var callArgs = zip(indexExprs, indexTypes).map { expr, type in
-            let literal = driver.callChecker.integerLiteralValues(expr, ast: ctx.ast)
-            return CallArg(type: type, signedIntegerLiteral: literal.signed, unsignedIntegerLiteral: literal.unsigned)
-        }
+        var callArgs = indexCallArguments(indexExprs, types: indexTypes, ast: ctx.ast)
         callArgs.append(CallArg(type: valueType, bindsToLastParameter: true))
         let setCall = CallExpr(
             range: range,
