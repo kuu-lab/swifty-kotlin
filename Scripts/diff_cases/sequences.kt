@@ -3799,6 +3799,54 @@ private fun caseRequireNoNullsDescription() {
         }
         println(iterator.hasNext())
     }
+
+    val trace = mutableListOf<String>()
+    val item = Pair(7, 9)
+    val source = object : Sequence<Pair<Int, Int>?> {
+        override fun iterator(): Iterator<Pair<Int, Int>?> {
+            trace.add("source")
+            return object : Iterator<Pair<Int, Int>?> {
+                var index = 0
+                override fun hasNext(): Boolean {
+                    trace.add("probe")
+                    throw IllegalStateException("probe")
+                }
+                override fun next(): Pair<Int, Int>? {
+                    val current = index++
+                    trace.add("pull:" + current)
+                    if (current >= 3) throw NoSuchElementException()
+                    return if (current == 1) null else item
+                }
+            }
+        }
+        override fun toString(): String {
+            trace.add("describe")
+            return "direct-source"
+        }
+    }
+    val checked = source.requireNoNulls()
+    println(trace.joinToString())
+    val first = checked.iterator()
+    val second = checked.iterator()
+    println(first.next() === item)
+    println(second.next() === item)
+    try { first.hasNext() }
+    catch (e: IllegalStateException) { println(e.message) }
+    try { first.next() }
+    catch (e: IllegalArgumentException) { println(e.message) }
+    println(first.next() === item)
+    try { first.next() }
+    catch (e: NoSuchElementException) { println("end") }
+    println(trace.joinToString())
+
+    val failingSource = object : Sequence<Int?> {
+        override fun iterator(): Iterator<Int?> {
+            throw IllegalStateException("acquire")
+        }
+    }
+    val failing = failingSource.requireNoNulls()
+    try { failing.iterator() }
+    catch (e: IllegalStateException) { println(e.message) }
 }
 
 private fun caseSequenceNaturalSortTraversal() {
