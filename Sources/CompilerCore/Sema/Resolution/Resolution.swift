@@ -3302,40 +3302,7 @@ extension OverloadResolver {
         if let receiver = signature.receiverType {
             typesToCheck.append(receiver)
         }
-        return typesToCheck.contains { typeContainsTypeParameter($0, typeSystem: typeSystem) }
-    }
-
-    private func typeContainsTypeParameter(
-        _ type: TypeID,
-        typeSystem: TypeSystem
-    ) -> Bool {
-        switch typeSystem.kind(of: type) {
-        case .typeParam:
-            return true
-        case let .classType(classType):
-            for arg in typeSystem.allTypeArguments(for: classType) {
-                let argType: TypeID? = switch arg {
-                case let .invariant(t), let .out(t), let .in(t): t
-                case .star: nil
-                }
-                if let argType, typeContainsTypeParameter(argType, typeSystem: typeSystem) {
-                    return true
-                }
-            }
-            return false
-        case let .functionType(functionType):
-            let allTypes = functionType.contextReceivers
-                + (functionType.receiver.map { [$0] } ?? [])
-                + functionType.params
-                + [functionType.returnType]
-            return allTypes.contains { typeContainsTypeParameter($0, typeSystem: typeSystem) }
-        case let .kClassType(kClassType):
-            return typeContainsTypeParameter(kClassType.argument, typeSystem: typeSystem)
-        case let .intersection(parts):
-            return parts.contains { typeContainsTypeParameter($0, typeSystem: typeSystem) }
-        default:
-            return false
-        }
+        return typesToCheck.contains { typeSystem.typeContainsAnyTypeParamIncludingCaptured($0) }
     }
 
     private func isMoreSpecific(

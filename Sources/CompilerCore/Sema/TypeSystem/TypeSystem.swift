@@ -853,34 +853,40 @@ public final class TypeSystem {
         typeContainsTypeParam(type) { _ in true }
     }
 
-    private func typeContainsTypeParam(_ type: TypeID, where predicate: (TypeParamType) -> Bool) -> Bool {
+    func typeContainsAnyTypeParamIncludingCaptured(_ type: TypeID) -> Bool {
+        typeContainsTypeParam(type, includeCaptured: true) { _ in true }
+    }
+
+    private func typeContainsTypeParam(
+        _ type: TypeID, includeCaptured: Bool = false, where predicate: (TypeParamType) -> Bool
+    ) -> Bool {
         switch kind(of: type) {
         case let .typeParam(tp):
-            return tp.capture == nil && predicate(tp)
+            return (includeCaptured || tp.capture == nil) && predicate(tp)
         case let .classType(ct):
             return allTypeArguments(for: ct).contains { arg in
                 switch arg {
                 case let .invariant(inner), let .out(inner), let .in(inner):
-                    typeContainsTypeParam(inner, where: predicate)
+                    typeContainsTypeParam(inner, includeCaptured: includeCaptured, where: predicate)
                 case .star:
                     false
                 }
             }
         case let .functionType(ft):
-            if ft.contextReceivers.contains(where: { typeContainsTypeParam($0, where: predicate) }) {
+            if ft.contextReceivers.contains(where: { typeContainsTypeParam($0, includeCaptured: includeCaptured, where: predicate) }) {
                 return true
             }
-            if let receiver = ft.receiver, typeContainsTypeParam(receiver, where: predicate) {
+            if let receiver = ft.receiver, typeContainsTypeParam(receiver, includeCaptured: includeCaptured, where: predicate) {
                 return true
             }
-            if ft.params.contains(where: { typeContainsTypeParam($0, where: predicate) }) {
+            if ft.params.contains(where: { typeContainsTypeParam($0, includeCaptured: includeCaptured, where: predicate) }) {
                 return true
             }
-            return typeContainsTypeParam(ft.returnType, where: predicate)
+            return typeContainsTypeParam(ft.returnType, includeCaptured: includeCaptured, where: predicate)
         case let .kClassType(kc):
-            return typeContainsTypeParam(kc.argument, where: predicate)
+            return typeContainsTypeParam(kc.argument, includeCaptured: includeCaptured, where: predicate)
         case let .intersection(parts):
-            return parts.contains { typeContainsTypeParam($0, where: predicate) }
+            return parts.contains { typeContainsTypeParam($0, includeCaptured: includeCaptured, where: predicate) }
         default:
             return false
         }
