@@ -251,17 +251,23 @@ public final class DiagnosticEngine: @unchecked Sendable {
         return _diagnostics.count
     }
 
+    /// Caller must hold lock. Overflow notices occupy no diagnostic slot;
+    /// their removal only clears the notice so a later overflow can recreate it.
+    private func releaseBudget(for diagnostic: Diagnostic) {
+        let bucket = fileBucket(for: diagnostic)
+        if _truncationNoticeByFile[bucket] == diagnostic {
+            _truncationNoticeByFile.removeValue(forKey: bucket)
+        } else {
+            _diagnosticCountByFile[bucket, default: 0] -= 1
+        }
+    }
+
     public func truncate(to count: Int) {
         lock.lock()
         defer { lock.unlock() }
         guard count >= 0, count < _diagnostics.count else { return }
         for diagnostic in _diagnostics[count...] {
-            let bucket = fileBucket(for: diagnostic)
-            if _truncationNoticeByFile[bucket] == diagnostic {
-                _truncationNoticeByFile.removeValue(forKey: bucket)
-            } else {
-                _diagnosticCountByFile[bucket, default: 0] -= 1
-            }
+            releaseBudget(for: diagnostic)
         }
         _emittedDiagnostics.subtract(_diagnostics[count...])
         _diagnostics.removeSubrange(count...)
@@ -289,12 +295,7 @@ public final class DiagnosticEngine: @unchecked Sendable {
             else {
                 return false
             }
-            let bucket = fileBucket(for: diagnostic)
-            if _truncationNoticeByFile[bucket] == diagnostic {
-                _truncationNoticeByFile.removeValue(forKey: bucket)
-            } else {
-                _diagnosticCountByFile[bucket, default: 0] -= 1
-            }
+            releaseBudget(for: diagnostic)
             _emittedDiagnostics.remove(diagnostic)
             removed.append(diagnostic)
             return true
