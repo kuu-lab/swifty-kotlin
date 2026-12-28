@@ -51,14 +51,6 @@ extension WasmRuntimeHelpers {
         let it = argumentCount, res = argumentCount + 1
         let i = argumentCount + 2, e = argumentCount + 3
         let isMap = mode == .map
-        func returnIfThrown() {
-            code.globalGet(ctx.thrownGlobal)
-            code.i64Truthy()
-            code.openIf()
-            code.i64Const(0)
-            code.op(WasmOpcode.return)
-            code.end()
-        }
         if isMap {
             code.localGet(0)
             emitHelperCall(&code, ctx: ctx, "__kk_mutable_map_iterator", 1)
@@ -67,7 +59,7 @@ extension WasmRuntimeHelpers {
         } else {
             code.localGet(0)
             emitHelperCall(&code, ctx: ctx, "kk_iterable_iterator", 1)
-            returnIfThrown()
+            emitReturnIfThrown(&code, ctx: ctx)
             code.localSet(it)
             emitLiteralString(&code, ctx: ctx, "[")
         }
@@ -81,7 +73,7 @@ extension WasmRuntimeHelpers {
             for: isMap ? "__kk_mutable_map_iterator_hasNext" : "kk_iterator_hasNext",
             argumentCount: 1
         ))
-        if !isMap { returnIfThrown() }
+        if !isMap { emitReturnIfThrown(&code, ctx: ctx) }
         code.op(WasmOpcode.i64Eqz)
         code.brIf(1)
         code.localGet(i)
@@ -98,45 +90,25 @@ extension WasmRuntimeHelpers {
             for: isMap ? "__kk_mutable_map_iterator_next" : "kk_iterator_next",
             argumentCount: 1
         ))
-        if !isMap { returnIfThrown() }
+        if !isMap { emitReturnIfThrown(&code, ctx: ctx) }
         code.localSet(e)
         if isMap {
-            code.globalGet(ctx.thrownGlobal)
-            code.i64Truthy()
-            code.openIf()
-            code.i64Const(0)
-            code.op(WasmOpcode.return)
-            code.end()
+            emitReturnIfThrown(&code, ctx: ctx)
             code.localGet(res)
             code.localGet(e)
             emitHelperCall(&code, ctx: ctx, "__kk_pair_first", 1)
             code.i64Const(1)
             emitHelperCall(&code, ctx: ctx, "kk_any_to_string", 2)
-            code.globalGet(ctx.thrownGlobal)
-            code.i64Truthy()
-            code.openIf()
-            code.i64Const(0)
-            code.op(WasmOpcode.return)
-            code.end()
+            emitReturnIfThrown(&code, ctx: ctx)
             emitHelperCall(&code, ctx: ctx, "__kk_string_concat_flat", 2)
             emitLiteralString(&code, ctx: ctx, "=")
             emitHelperCall(&code, ctx: ctx, "__kk_string_concat_flat", 2)
             code.localGet(e)
             emitHelperCall(&code, ctx: ctx, "__kk_pair_second", 1)
-            code.globalGet(ctx.thrownGlobal)
-            code.i64Truthy()
-            code.openIf()
-            code.i64Const(0)
-            code.op(WasmOpcode.return)
-            code.end()
+            emitReturnIfThrown(&code, ctx: ctx)
             code.i64Const(1)
             emitHelperCall(&code, ctx: ctx, "kk_any_to_string", 2)
-            code.globalGet(ctx.thrownGlobal)
-            code.i64Truthy()
-            code.openIf()
-            code.i64Const(0)
-            code.op(WasmOpcode.return)
-            code.end()
+            emitReturnIfThrown(&code, ctx: ctx)
             emitHelperCall(&code, ctx: ctx, "__kk_string_concat_flat", 2)
             code.localSet(res)
         } else {
@@ -144,7 +116,7 @@ extension WasmRuntimeHelpers {
             code.localGet(e)
             code.i64Const(1)
             emitHelperCall(&code, ctx: ctx, "kk_any_to_string", 2)
-            returnIfThrown()
+            emitReturnIfThrown(&code, ctx: ctx)
             emitHelperCall(&code, ctx: ctx, "__kk_string_concat_flat", 2)
             code.localSet(res)
         }
@@ -404,12 +376,7 @@ extension WasmRuntimeHelpers {
         code.i64Const(firstTag)
         emitHelperCall(&code, ctx: ctx, "kk_any_to_string", 2)
         if checkFirst {
-            code.globalGet(ctx.thrownGlobal)
-            code.i64Truthy()
-            code.openIf()
-            code.i64Const(0)
-            code.op(WasmOpcode.return)
-            code.end()
+            emitReturnIfThrown(&code, ctx: ctx)
         }
         emitHelperCall(&code, ctx: ctx, "__kk_string_concat_flat", 2)
         emitLiteralString(&code, ctx: ctx, separator)
@@ -418,12 +385,7 @@ extension WasmRuntimeHelpers {
         emitHelperCall(&code, ctx: ctx, "__kk_pair_second", 1)
         code.i64Const(1)
         emitHelperCall(&code, ctx: ctx, "kk_any_to_string", 2)
-        code.globalGet(ctx.thrownGlobal)
-        code.i64Truthy()
-        code.openIf()
-        code.i64Const(0)
-        code.op(WasmOpcode.return)
-        code.end()
+        emitReturnIfThrown(&code, ctx: ctx)
         emitHelperCall(&code, ctx: ctx, "__kk_string_concat_flat", 2)
         emitLiteralString(&code, ctx: ctx, ")")
         emitHelperCall(&code, ctx: ctx, "__kk_string_concat_flat", 2)
@@ -442,30 +404,15 @@ extension WasmRuntimeHelpers {
         emitHelperCall(&code, ctx: ctx, "__kk_pair_first", 1)
         code.i64Const(1)
         emitHelperCall(&code, ctx: ctx, "kk_any_to_string", 2)
-        code.globalGet(ctx.thrownGlobal)
-        code.i64Truthy()
-        code.openIf()
-        code.i64Const(0)
-        code.op(WasmOpcode.return)
-        code.end()
+        emitReturnIfThrown(&code, ctx: ctx)
         emitLiteralString(&code, ctx: ctx, "=")
         emitHelperCall(&code, ctx: ctx, "__kk_string_concat_flat", 2)
         code.localGet(0)
         emitHelperCall(&code, ctx: ctx, "__kk_pair_second", 1)
-        code.globalGet(ctx.thrownGlobal)
-        code.i64Truthy()
-        code.openIf()
-        code.i64Const(0)
-        code.op(WasmOpcode.return)
-        code.end()
+        emitReturnIfThrown(&code, ctx: ctx)
         code.i64Const(1)
         emitHelperCall(&code, ctx: ctx, "kk_any_to_string", 2)
-        code.globalGet(ctx.thrownGlobal)
-        code.i64Truthy()
-        code.openIf()
-        code.i64Const(0)
-        code.op(WasmOpcode.return)
-        code.end()
+        emitReturnIfThrown(&code, ctx: ctx)
         emitHelperCall(&code, ctx: ctx, "__kk_string_concat_flat", 2)
     }
 
@@ -719,12 +666,7 @@ extension WasmRuntimeHelpers {
             emitLoadAt(&code, baseLocal: 0, byteOffset: offset)
             code.i64Const(1)
             emitHelperCall(&code, ctx: ctx, "kk_any_to_string", 2)
-            code.globalGet(ctx.thrownGlobal)
-            code.i64Truthy()
-            code.openIf()
-            code.i64Const(0)
-            code.op(WasmOpcode.return)
-            code.end()
+            emitReturnIfThrown(&code, ctx: ctx)
             emitHelperCall(&code, ctx: ctx, "__kk_string_concat_flat", 2)
         }
         emitLiteralString(&code, ctx: ctx, ")")
