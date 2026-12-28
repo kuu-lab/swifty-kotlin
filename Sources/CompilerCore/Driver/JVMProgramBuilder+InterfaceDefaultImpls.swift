@@ -272,7 +272,7 @@ extension JVMProgramBuilder {
         return !method.isAbstract || imports.kotlinFunction(method)?.isAbstract == false
     }
 
-    func foreignInterfaceDefaultMethods(for symbol: SymbolID, visited: Set<SymbolID> = []) -> [String: (method: JVMForeignMethod, owner: String)] {
+    func foreignInterfaceDefaultMethods(for symbol: SymbolID, visited: Set<SymbolID> = []) -> [String: JVMForeignMethod] {
         if let cached = foreignInterfaceDefaultMethodsCache[symbol] { return cached }
         var visited = visited
         guard visited.insert(symbol).inserted,
@@ -284,7 +284,7 @@ extension JVMProgramBuilder {
             foreignInterfaceDefaultMethodsCache[symbol] = [:]
             return [:]
         }
-        var methods: [String: (method: JVMForeignMethod, owner: String)] = [:]
+        var methods: [String: JVMForeignMethod] = [:]
         for id in declaration.memberFunctions {
             guard case let .funDecl(function) = ast.arena.decl(id),
                   let functionSymbol = sema.bindings.declSymbol(for: id),
@@ -304,7 +304,7 @@ extension JVMProgramBuilder {
                 isAbstract: false
             )
             method.isSuspend = function.isSuspend
-            methods[jvmMemberKey(method)] = (method, owner)
+            methods[jvmMemberKey(method)] = method
         }
         if !declaration.memberProperties.isEmpty {
             let propertyPlan = JVMClassPlan(symbol: symbol, name: owner, interface: declaration)
@@ -313,7 +313,7 @@ extension JVMProgramBuilder {
                     let accessors = [property.getter] + (property.setter.map { [$0] } ?? [])
                     for accessor in accessors where !accessor.isAbstract && !accessor.isSpecial
                         && foreignInterfaceDefaultAccessorIsConcrete(accessor, owner: owner) {
-                        methods[jvmMemberKey(accessor)] = (accessor, owner)
+                        methods[jvmMemberKey(accessor)] = accessor
                     }
                 }
             }
@@ -373,16 +373,16 @@ extension JVMProgramBuilder {
                 }
                 let declarations = Set(declaredInterfaceMethods(interface).map(jvmMemberKey))
                 for parent in sema.symbols.directSupertypes(for: symbol) where classes[parent] == nil && sema.symbols.symbol(parent)?.kind == .interface {
-                    for (key, candidate) in foreignInterfaceDefaultMethods(for: parent) {
+                    for (key, method) in foreignInterfaceDefaultMethods(for: parent) {
                         candidatesByKey[key, default: []].append(
-                            JVMInterfaceDefaultCandidate(method: candidate.method, owner: candidate.owner, origin: symbol, isSource: false, isShadowed: declarations.contains(key))
+                            JVMInterfaceDefaultCandidate(method: method, owner: method.owner, origin: symbol, isSource: false, isShadowed: declarations.contains(key))
                         )
                     }
                 }
             } else {
-                for (key, candidate) in foreignInterfaceDefaultMethods(for: symbol) {
+                for (key, method) in foreignInterfaceDefaultMethods(for: symbol) {
                     candidatesByKey[key, default: []].append(
-                        JVMInterfaceDefaultCandidate(method: candidate.method, owner: candidate.owner, origin: symbol, isSource: false, isShadowed: false)
+                        JVMInterfaceDefaultCandidate(method: method, owner: method.owner, origin: symbol, isSource: false, isShadowed: false)
                     )
                 }
             }

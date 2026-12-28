@@ -26,6 +26,14 @@ extension JVMBackendTests {
             interface Sequence<E> {
                 interface Builder<E> : MutableList<E>, Group.Builder<E>
             }
+            interface ForeignDefaultRoot {
+                fun foreignLabel(): String = "root"
+                var foreignTag: String
+                    get() = "tag"
+                    set(value) { val ignored = value.length }
+            }
+            interface ForeignDefaultMiddle : ForeignDefaultRoot
+            interface ForeignDefaultLeaf : ForeignDefaultMiddle
             private class Rows : Sequence.Builder<String>, MutableList<String> by arrayListOf("session")
             fun builder(): Sequence.Builder<String> = Rows()
             """
@@ -37,6 +45,12 @@ extension JVMBackendTests {
 
             let source = """
             import fixture.builder
+            import fixture.ForeignDefaultLeaf
+            class ForeignDefaultConsumer : ForeignDefaultLeaf
+            fun verifyForeignDefaults(value: ForeignDefaultConsumer): String {
+                value.foreignTag = "updated"
+                return value.foreignLabel() + value.foreignTag
+            }
             fun main() { println(builder()[0]) }
             """
             let (app, exit, diagnostics) = try m22Build(
@@ -46,6 +60,10 @@ extension JVMBackendTests {
             let run = try java(["-Xverify:all", "-cp", ([app.path] + libraries).joined(separator: ":"), "ConsumerKt"])
             #expect(run.exitCode == 0, "\(run.stderr)")
             #expect(run.stdout == "session\n")
+            let defaults = try jvmTool("javap", ["-p", "-c", "-classpath", ([app.path] + libraries).joined(separator: ":"), "ForeignDefaultConsumer"], root: root).stdout
+            #expect(defaults.contains("java.lang.String foreignLabel()"))
+            #expect(defaults.contains("java.lang.String getForeignTag()"))
+            #expect(defaults.contains("void setForeignTag(java.lang.String)"))
 
             let conflict = """
             interface Left { fun count(): Int = 1 }
