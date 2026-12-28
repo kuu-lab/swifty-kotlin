@@ -486,6 +486,43 @@ struct RuntimeRangeProgressionEdgeCaseTests {
 
     // MARK: - CharRange edge cases
 
+    @Test func charRangeListOperationsPreserveVisitOrderAndBoxedValues() {
+        let cases: [(first: Int, last: Int, step: Int, expected: [Int])] = [
+            (97, 103, 2, [97, 99, 101, 103]),
+            (103, 97, -2, [103, 101, 99, 97]),
+            (97, 106, 4, [97, 101, 105]),
+            (106, 97, -4, [106, 102, 98]),
+            (97, 103, 0, []),
+            (103, 97, 1, []),
+            (97, 103, -1, []),
+            (99, 99, Int.max, [99]),
+            (0xD7FF, 0xD801, 1, [0xD7FF, 0xD800, 0xD801]),
+        ]
+        func values(_ list: Int) -> [Int] {
+            (0 ..< kk_list_size(list)).map { kk_unbox_char(kk_list_get(list, $0)) }
+        }
+        for test in cases {
+            // Registered boxes also cover the legacy unaligned and zero-step
+            // cases without asking a public constructor to normalize them.
+            let range = registerRuntimeObject(RuntimeRangeBox(
+                first: kk_box_char(test.first), last: kk_box_char(test.last),
+                step: test.step, kind: .charProgression
+            ))
+            #expect(values(kk_char_range_toList(range)) == test.expected)
+            #expect(values(kk_char_range_sorted(range)) == test.expected.sorted())
+            for count in [0, 1, 2, 10] {
+                var thrown = 0
+                let dropped = kk_char_range_drop(range, count, &thrown)
+                #expect(thrown == 0)
+                #expect(values(dropped) == Array(test.expected.dropFirst(count)))
+            }
+            var thrown = 0
+            #expect(values(kk_char_range_drop(range, -1, &thrown)).isEmpty)
+            #expect(thrown != 0)
+        }
+        #expect(values(kk_char_range_toList(0)).isEmpty)
+    }
+
     @Test func charRange_toListAscending() {
         // ('a'..'e') -> ['a','b','c','d','e']
         let aBoxed = kk_box_char(Int(Unicode.Scalar("a").value))

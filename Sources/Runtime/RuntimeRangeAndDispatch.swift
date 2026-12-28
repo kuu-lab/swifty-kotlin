@@ -1333,28 +1333,36 @@ public func __kk_char_range_step(_ rangeRaw: Int, _ stepValue: Int, _ outThrown:
         }
 }
 
-@_cdecl("__kk_char_range_toList")
-public func kk_char_range_toList(_ rangeRaw: Int) -> Int {
-    guard let range = runtimeRangeBox(from: rangeRaw) else {
-        return registerRuntimeObject(RuntimeListBox(elements: []))
-    }
+// Keep the Char-specific wrapping traversal and box each element at its
+// original visit, rather than materializing an intermediate raw-value list.
+private func runtimeTraverseCharRange(_ range: RuntimeRangeBox, _ visit: (Int) -> Void) {
     let first = kk_unbox_char(range.first)
     let last = kk_unbox_char(range.last)
-    var elements: [Int] = []
     if range.step > 0 {
         var current = first
         while current <= last {
-            elements.append(kk_box_char(current))
+            visit(current)
             if current == last { break }
             current &+= range.step
         }
     } else if range.step < 0 {
         var current = first
         while current >= last {
-            elements.append(kk_box_char(current))
+            visit(current)
             if current == last { break }
             current &+= range.step
         }
+    }
+}
+
+@_cdecl("__kk_char_range_toList")
+public func kk_char_range_toList(_ rangeRaw: Int) -> Int {
+    guard let range = runtimeRangeBox(from: rangeRaw) else {
+        return registerRuntimeObject(RuntimeListBox(elements: []))
+    }
+    var elements: [Int] = []
+    runtimeTraverseCharRange(range) { current in
+        elements.append(kk_box_char(current))
     }
     return registerRuntimeObject(RuntimeListBox(elements: elements))
 }
@@ -1441,24 +1449,10 @@ public func kk_char_range_drop(_ rangeRaw: Int, _ n: Int, _ outThrown: UnsafeMut
             )
             return registerRuntimeObject(RuntimeListBox(elements: []))
         }
-        let first = kk_unbox_char(range.first)
-        let last = kk_unbox_char(range.last)
         var elements: [Int] = []
         var skipped = 0
-        if range.step > 0 {
-            var current = first
-            while current <= last {
-                if skipped >= n { elements.append(kk_box_char(current)) } else { skipped += 1 }
-                if current == last { break }
-                current &+= range.step
-            }
-        } else if range.step < 0 {
-            var current = first
-            while current >= last {
-                if skipped >= n { elements.append(kk_box_char(current)) } else { skipped += 1 }
-                if current == last { break }
-                current &+= range.step
-            }
+        runtimeTraverseCharRange(range) { current in
+            if skipped >= n { elements.append(kk_box_char(current)) } else { skipped += 1 }
         }
         return registerRuntimeObject(RuntimeListBox(elements: elements))
         }
@@ -1469,23 +1463,9 @@ public func kk_char_range_sorted(_ rangeRaw: Int) -> Int {
     guard let range = runtimeRangeBox(from: rangeRaw) else {
         fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: invalid range handle in kk_char_range_sorted")
     }
-    let first = kk_unbox_char(range.first)
-    let last = kk_unbox_char(range.last)
     var elements: [Int] = []
-    if range.step > 0 {
-        var current = first
-        while current <= last {
-            elements.append(kk_box_char(current))
-            if current == last { break }
-            current &+= range.step
-        }
-    } else if range.step < 0 {
-        var current = first
-        while current >= last {
-            elements.append(kk_box_char(current))
-            if current == last { break }
-            current &+= range.step
-        }
+    runtimeTraverseCharRange(range) { current in
+        elements.append(kk_box_char(current))
     }
     elements.sort { kk_unbox_char($0) < kk_unbox_char($1) }
     return registerRuntimeObject(RuntimeListBox(elements: elements))
