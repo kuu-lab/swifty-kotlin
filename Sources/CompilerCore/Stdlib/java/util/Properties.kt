@@ -34,7 +34,10 @@ public class Properties : Hashtable<Any, Any>() {
         for (key in keys) names.add(key as String)
     }
 
-    public fun stringPropertyNames(): kotlin.collections.Set<String> {
+    public fun stringPropertyNames(): kotlin.collections.Set<String> =
+        Collections.unmodifiableSet(collectStringPropertyNames())
+
+    private fun collectStringPropertyNames(): kotlin.collections.Set<String> {
         val names = LinkedHashSet<String>()
         for (entry in entries) {
             val key = entry.key
@@ -42,7 +45,7 @@ public class Properties : Hashtable<Any, Any>() {
             if (key is String && value is String) names.add(key)
         }
         val inherited = defaults
-        if (inherited != null) names.addAll(inherited.stringPropertyNames())
+        if (inherited != null) names.addAll(inherited.collectStringPropertyNames())
         return names
     }
 }

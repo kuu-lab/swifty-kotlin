@@ -13,6 +13,9 @@ extension BundledStdlibExecutionTests {
             v
             d
             inherited
+            string-names-snapshot:[child, inherited, shadow]:[child, inherited, later, localLater, shadow]
+            string-names-readonly:UOE:UOE:UOE:UOE
+            string-names-retained:[child, inherited, shadow]:a
             d
             empty
             fb
