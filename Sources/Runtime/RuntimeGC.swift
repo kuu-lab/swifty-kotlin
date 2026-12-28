@@ -2232,11 +2232,9 @@ func collectRootPointersLocked(state: GCState, threadLocalValues: [UInt: [Object
 
     for slotAddress in state.globalWordRootSlots where !state.globalRootSlots.contains(slotAddress) {
         guard let slot = UnsafeMutablePointer<Int>(bitPattern: slotAddress),
-              slot.pointee != runtimeNullSentinelInt,
-              let value = UnsafeMutableRawPointer(bitPattern: slot.pointee)
+              slot.pointee != runtimeNullSentinelInt
         else { continue }
-        worklist.append(value)
-        counts.globalReferences += 1
+        counts.globalReferences += appendRootAddress(UInt(bitPattern: slot.pointee), into: &worklist)
     }
 
     for stack in state.activeFrames.values {
@@ -2245,11 +2243,8 @@ func collectRootPointersLocked(state: GCState, threadLocalValues: [UInt: [Object
                 let slots = frameBase.assumingMemoryBound(to: Int.self)
                 for index in 0 ..< rootCount {
                     let raw = slots[index]
-                    guard raw != 0, raw != runtimeNullSentinelInt,
-                          let value = UnsafeMutableRawPointer(bitPattern: raw)
-                    else { continue }
-                    worklist.append(value)
-                    counts.stackReferences += 1
+                    guard raw != 0, raw != runtimeNullSentinelInt else { continue }
+                    counts.stackReferences += appendRootAddress(UInt(bitPattern: raw), into: &worklist)
                 }
                 continue
             }
@@ -2274,37 +2269,28 @@ func collectRootPointersLocked(state: GCState, threadLocalValues: [UInt: [Object
                 let slots = rootSlots.assumingMemoryBound(to: Int.self)
                 for index in 0 ..< frame.rootCount {
                     let raw = slots[index]
-                    guard raw != 0, raw != runtimeNullSentinelInt,
-                          let value = UnsafeMutableRawPointer(bitPattern: raw)
-                    else { continue }
-                    worklist.append(value)
-                    counts.stackReferences += 1
+                    guard raw != 0, raw != runtimeNullSentinelInt else { continue }
+                    counts.stackReferences += appendRootAddress(UInt(bitPattern: raw), into: &worklist)
                 }
             }
             let handoffSlots = [frame.returnHandoff, frame.thrownHandoff].compactMap { $0 }
             for raw in frame.slots.values + handoffSlots {
                 guard raw != runtimeNullSentinelInt,
-                      (state.heapObjects[UInt(bitPattern: raw)] != nil || state.objectPointers.contains(UInt(bitPattern: raw))),
-                      let value = UnsafeMutableRawPointer(bitPattern: raw)
+                      (state.heapObjects[UInt(bitPattern: raw)] != nil || state.objectPointers.contains(UInt(bitPattern: raw)))
                 else { continue }
-                worklist.append(value)
-                counts.stackReferences += 1
+                counts.stackReferences += appendRootAddress(UInt(bitPattern: raw), into: &worklist)
             }
             for raw in frame.handoffs {
                 guard raw != runtimeNullSentinelInt,
-                      (state.heapObjects[UInt(bitPattern: raw)] != nil || state.objectPointers.contains(UInt(bitPattern: raw))),
-                      let value = UnsafeMutableRawPointer(bitPattern: raw)
+                      (state.heapObjects[UInt(bitPattern: raw)] != nil || state.objectPointers.contains(UInt(bitPattern: raw)))
                 else { continue }
-                worklist.append(value)
-                counts.stackReferences += 1
+                counts.stackReferences += appendRootAddress(UInt(bitPattern: raw), into: &worklist)
             }
             for raw in frame.pendingReturnHandoffs {
                 guard raw != runtimeNullSentinelInt,
-                      (state.heapObjects[UInt(bitPattern: raw)] != nil || state.objectPointers.contains(UInt(bitPattern: raw))),
-                      let value = UnsafeMutableRawPointer(bitPattern: raw)
+                      (state.heapObjects[UInt(bitPattern: raw)] != nil || state.objectPointers.contains(UInt(bitPattern: raw)))
                 else { continue }
-                worklist.append(value)
-                counts.stackReferences += 1
+                counts.stackReferences += appendRootAddress(UInt(bitPattern: raw), into: &worklist)
             }
         }
     }
