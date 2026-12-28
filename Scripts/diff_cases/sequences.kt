@@ -3143,6 +3143,74 @@ private fun case_sequence_sumbydouble() {
     println(emptySequence<Int>().sumByDouble { 5.0 })
 }
 
+private fun caseFilterSharedCursorContract() {
+    for (sendWhen in listOf(true, false)) {
+        for (mode in listOf("normal", "empty", "acquire", "probe", "pull", "predicate")) {
+            val trace = mutableListOf<String>()
+            var predicateCalls = 0
+            val source = object : Sequence<Int?> {
+                override fun iterator(): Iterator<Int?> {
+                    trace.add("source")
+                    if (mode == "acquire") throw IllegalStateException("acquire")
+                    return object : Iterator<Int?> {
+                        var index = 0
+                        var probes = 0
+                        override fun hasNext(): Boolean {
+                            probes++
+                            trace.add("has:" + index + ":" + probes)
+                            if (mode == "probe" && probes == 2) throw IllegalStateException("probe")
+                            if (mode == "empty") return false
+                            return index < 4
+                        }
+                        override fun next(): Int? {
+                            val current = index++
+                            trace.add("next:" + current)
+                            if (mode == "pull" && current == 1) throw IllegalStateException("pull")
+                            if (current >= 4) throw NoSuchElementException()
+                            return if (current % 2 == 0) null else current
+                        }
+                    }
+                }
+            }
+            val predicate: (Int?) -> Boolean = { item ->
+                predicateCalls++
+                trace.add("predicate:" + item + ":" + predicateCalls)
+                if (mode == "predicate" && predicateCalls == 2) throw IllegalStateException("predicate")
+                item == null
+            }
+            val selected = if (sendWhen) source.filter(predicate) else source.filterNot(predicate)
+            trace.add("selected")
+            try {
+                val cursor = selected.iterator()
+                trace.add("created")
+                for (op in "hhnhnnhhhnhnnh") {
+                    try {
+                        if (op == 'h') trace.add("has-result:" + cursor.hasNext())
+                        else trace.add("next-result:" + cursor.next())
+                    } catch (e: IllegalStateException) {
+                        trace.add("failure:" + e.message)
+                    } catch (e: NoSuchElementException) {
+                        trace.add("end")
+                    }
+                }
+            } catch (e: IllegalStateException) {
+                trace.add("creation:" + e.message)
+            }
+            println(trace.joinToString())
+        }
+    }
+    var calls = 0
+    val reusable = sequenceOf<Int?>(null, 1, null, 2).filterNot { item -> calls++; item == null }
+    println(calls)
+    val first = reusable.iterator()
+    val second = reusable.iterator()
+    println(first.next())
+    println(second.next())
+    println(first.next())
+    println(second.next())
+    println(calls)
+}
+
 private fun caseSequenceFilter() {
     val result = sequenceOf(1, 2, 3, 4, 5)
         .filter { value -> value % 2 == 0 }
@@ -3909,6 +3977,8 @@ fun main() {
     caseZipSharedCursorContract()
     println("[SequenceFilterToRuntime]")
     caseSequenceFilterToRuntime()
+    println("[filter_shared_cursor_contract]")
+    caseFilterSharedCursorContract()
     println("[SequenceFilterNotToRuntime]")
     caseSequenceFilterNotToRuntime()
     println("[sequence_foreach_empty]")

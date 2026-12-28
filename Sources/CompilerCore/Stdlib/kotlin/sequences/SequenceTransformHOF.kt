@@ -76,41 +76,14 @@ public fun <T, R : Any> Sequence<T>.mapNotNull(transform: (T) -> R?): Sequence<R
 }
 
 public fun <T> Sequence<T>.filter(predicate: (T) -> Boolean): Sequence<T> {
-    val source = this
-    return object : Sequence<T> {
-        override fun iterator(): Iterator<T> = object : Iterator<T> {
-            val sourceIterator = source.iterator()
-            var nextState = -2
-            var nextItem: T? = null
-
-            override fun hasNext(): Boolean {
-                if (nextState == -1) return false
-                if (nextState == 0) return true
-                while (sourceIterator.hasNext()) {
-                    val item = sourceIterator.next()
-                    if (predicate(item)) {
-                        nextItem = item
-                        nextState = 0
-                        return true
-                    }
-                }
-                nextState = -1
-                return false
-            }
-
-            override fun next(): T {
-                if (!hasNext()) throw NoSuchElementException()
-                nextState = -2
-                @Suppress("UNCHECKED_CAST")
-                val result = nextItem as T
-                nextItem = null
-                return result
-            }
-        }
-    }
+    return filterWithSendWhen(true, predicate)
 }
 
 public fun <T> Sequence<T>.filterNot(predicate: (T) -> Boolean): Sequence<T> {
+    return filterWithSendWhen(false, predicate)
+}
+
+private fun <T> Sequence<T>.filterWithSendWhen(sendWhen: Boolean, predicate: (T) -> Boolean): Sequence<T> {
     val source = this
     return object : Sequence<T> {
         override fun iterator(): Iterator<T> = object : Iterator<T> {
@@ -123,7 +96,7 @@ public fun <T> Sequence<T>.filterNot(predicate: (T) -> Boolean): Sequence<T> {
                 if (nextState == 0) return true
                 while (sourceIterator.hasNext()) {
                     val item = sourceIterator.next()
-                    if (!predicate(item)) {
+                    if (predicate(item) == sendWhen) {
                         nextItem = item
                         nextState = 0
                         return true
