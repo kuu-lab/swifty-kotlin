@@ -293,27 +293,10 @@ extension KIRLoweringDriver {
                 into: &body.instructions
             )
 
-            let branchLabels = dispatchTargets.map { _ in ctx.makeLoopLabel() }
-            let fallbackLabel = ctx.makeLoopLabel()
-            let endLabel = ctx.makeLoopLabel()
-            var resultExprID: KIRExprID?
-            if signature.returnType != sema.types.unitType {
-                // The result temp is assigned inside every dispatch branch
-                // below, so it must be a real temporary rather than a
-                // literal-kind default value. A `.null`/zero literal kind is
-                // read as a constant by NativeEmitter.isZeroConstant, and
-                // flat-string argument marshalling then substitutes a null
-                // aggregate -- which made suspend delegated forwards of
-                // String results exit their coroutine state with null.
-                resultExprID = arena.appendTemporary(type: signature.returnType)
-            }
-
-            for (target, label) in zip(dispatchTargets, branchLabels) {
-                let typeIDExpr = arena.appendExpr(.intLiteral(target.typeID), type: intType)
-                body.append(.constValue(result: typeIDExpr, value: .intLiteral(target.typeID)))
-                body.append(.jumpIfEqual(lhs: delegateTypeIDExpr, rhs: typeIDExpr, target: label))
-            }
-            body.append(.jump(fallbackLabel))
+            let (branchLabels, fallbackLabel, endLabel, resultExprID) = emitClassDelegationBranchTests(
+                targets: dispatchTargets, delegateTypeIDExpr: delegateTypeIDExpr,
+                returnType: signature.returnType, intType: intType, shared: shared, body: &body
+            )
 
             for (target, label) in zip(dispatchTargets, branchLabels) {
                 body.append(.label(label))
@@ -382,15 +365,7 @@ extension KIRLoweringDriver {
                     isSuperCall: false
                 ))
             }
-            body.append(.jump(endLabel))
-            body.append(.label(endLabel))
-
-            if let resultExprID {
-                body.append(.returnValue(resultExprID))
-            } else {
-                body.append(.returnUnit)
-            }
-            body.append(.endBlock)
+            finishClassDelegationBody(resultExprID: resultExprID, endLabel: endLabel, body: &body)
 
             let kirFunc = KIRFunction(
                 symbol: forwardingSymbol,
@@ -569,25 +544,10 @@ extension KIRLoweringDriver {
             sema: sema
         )
 
-        let branchLabels = dispatchTargets.map { _ in ctx.makeLoopLabel() }
-        let fallbackLabel = ctx.makeLoopLabel()
-        let endLabel = ctx.makeLoopLabel()
-
-        var resultExprID: KIRExprID?
-        if returnType != sema.types.unitType {
-            // Same as the method-forwarding path above: the dispatch
-            // branches assign this slot, so it must be a `.temporary` and
-            // not a literal-kind default value that codegen would misread
-            // as a constant.
-            resultExprID = arena.appendTemporary(type: returnType)
-        }
-
-        for (target, label) in zip(dispatchTargets, branchLabels) {
-            let typeIDExpr = arena.appendExpr(.intLiteral(target.typeID), type: intType)
-            body.append(.constValue(result: typeIDExpr, value: .intLiteral(target.typeID)))
-            body.append(.jumpIfEqual(lhs: delegateTypeIDExpr, rhs: typeIDExpr, target: label))
-        }
-        body.append(.jump(fallbackLabel))
+        let (branchLabels, fallbackLabel, endLabel, resultExprID) = emitClassDelegationBranchTests(
+            targets: dispatchTargets, delegateTypeIDExpr: delegateTypeIDExpr,
+            returnType: returnType, intType: intType, shared: shared, body: &body
+        )
 
         var accessorArguments = extensionReceiverExprID.map { [$0] } ?? []
         accessorArguments.append(contentsOf: contextParameters.map(\.value))
@@ -677,15 +637,7 @@ extension KIRLoweringDriver {
         } else {
             body.append(.call(callee: interner.intern("kk_abort_unreachable"), arguments: [], result: nil, canThrow: false, isSuperCall: false))
         }
-        body.append(.jump(endLabel))
-        body.append(.label(endLabel))
-
-        if let resultExprID {
-            body.append(.returnValue(resultExprID))
-        } else {
-            body.append(.returnUnit)
-        }
-        body.append(.endBlock)
+        finishClassDelegationBody(resultExprID: resultExprID, endLabel: endLabel, body: &body)
 
         let kirFunc = KIRFunction(
             symbol: accessorFunctionSymbol,
@@ -700,6 +652,54 @@ extension KIRLoweringDriver {
         let funcDeclID = arena.appendDecl(.function(kirFunc))
         ctx.clearImplicitReceiver()
         return [funcDeclID]
+    }
+
+    private func emitClassDelegationBranchTests(
+        targets: [ClassDelegationDispatchTarget],
+        delegateTypeIDExpr: KIRExprID,
+        returnType: TypeID,
+        intType: TypeID,
+        shared: KIRLoweringSharedContext,
+        body: inout KIRLoweringEmitContext
+    ) -> (branchLabels: [Int32], fallbackLabel: Int32, endLabel: Int32, resultExprID: KIRExprID?) {
+        let sema = shared.sema
+        let arena = shared.arena
+        let branchLabels = targets.map { _ in ctx.makeLoopLabel() }
+        let fallbackLabel = ctx.makeLoopLabel()
+        let endLabel = ctx.makeLoopLabel()
+        var resultExprID: KIRExprID?
+        if returnType != sema.types.unitType {
+            // The result temp is assigned inside every dispatch branch
+            // below, so it must be a real temporary rather than a
+            // literal-kind default value. A `.null`/zero literal kind is
+            // read as a constant by NativeEmitter.isZeroConstant, and
+            // flat-string argument marshalling then substitutes a null
+            // aggregate -- which made suspend delegated forwards of
+            // String results exit their coroutine state with null.
+            resultExprID = arena.appendTemporary(type: returnType)
+        }
+
+        for (target, label) in zip(targets, branchLabels) {
+            let typeIDExpr = arena.appendExpr(.intLiteral(target.typeID), type: intType)
+            body.append(.constValue(result: typeIDExpr, value: .intLiteral(target.typeID)))
+            body.append(.jumpIfEqual(lhs: delegateTypeIDExpr, rhs: typeIDExpr, target: label))
+        }
+        body.append(.jump(fallbackLabel))
+        return (branchLabels, fallbackLabel, endLabel, resultExprID)
+    }
+
+    private func finishClassDelegationBody(
+        resultExprID: KIRExprID?, endLabel: Int32, body: inout KIRLoweringEmitContext
+    ) {
+        body.append(.jump(endLabel))
+        body.append(.label(endLabel))
+
+        if let resultExprID {
+            body.append(.returnValue(resultExprID))
+        } else {
+            body.append(.returnUnit)
+        }
+        body.append(.endBlock)
     }
 
     private func emitClassDelegateLoad(
