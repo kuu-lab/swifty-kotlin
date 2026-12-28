@@ -190,15 +190,12 @@ public inline fun <T> List<T>.onEachIndexed(action: (Int, T) -> Unit): List<T> {
 public inline fun <T> List<T>.partition(predicate: (T) -> Boolean): Pair<List<T>, List<T>> {
     val first = mutableListOf<T>()
     val second = mutableListOf<T>()
-    var i = 0
-    while (i < size) {
-        val elem = this[i]
+    for (elem in this) {
         if (predicate(elem)) {
             first.add(elem)
         } else {
             second.add(elem)
         }
-        i += 1
     }
     return Pair(first as List<T>, second as List<T>)
 }

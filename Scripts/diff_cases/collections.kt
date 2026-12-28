@@ -4008,6 +4008,29 @@ private fun caseCodegenCollectionPartitionSplitsElementsAndHandlesEmptySources()
     val (allMatch, noneLeft) = listOf(2, 4, 6).partition { it % 2 == 0 }
     println(allMatch)
     println(noneLeft.size)
+    for (count in listOf(0, 2)) {
+        for (failure in 0..3) {
+            val probe = ForwardFoldDispatchProbe(count, failure)
+            val source: List<Int> = probe
+            try {
+                println(source.partition { value ->
+                    probe.calls += "C$value"
+                    if (failure == 3 && value == 2) error("partition predicate")
+                    value % 2 == 0
+                })
+            } catch (e: IllegalStateException) { println(e.message) }
+            println(probe.calls)
+        }
+    }
+    fun nonlocalPartition(source: List<Int>): String {
+        source.partition { value -> if (value == 2) return "partition:$value"; false }
+        return "partition-miss"
+    }
+    val probe = ForwardFoldDispatchProbe(2, 0)
+    println(nonlocalPartition(probe))
+    println(probe.calls)
+    println(nonlocalPartition(emptyList()))
+    println(listOf<Int?>(null, 1, null, 2).partition { it == null })
 }
 
 
