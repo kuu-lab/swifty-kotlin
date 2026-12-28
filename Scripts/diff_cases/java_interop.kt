@@ -579,6 +579,27 @@ private fun caseReaderUseLinesContracts() {
     })
     val absent: Reader? = null
     println(absent?.useLines { println("unexpected") })
+    val rightOverlap = "abcde".toCharArray()
+    val rightReader = java.io.CharArrayReader(rightOverlap)
+    println("${rightReader.read(rightOverlap, 1, 3)}:${rightOverlap.concatToString()}:${rightReader.read()}")
+    val leftOverlap = "abcde".toCharArray()
+    val leftReader = java.io.CharArrayReader(leftOverlap)
+    leftReader.skip(1L)
+    println("${leftReader.read(leftOverlap, 0, 3)}:${leftOverlap.concatToString()}:${leftReader.read()}")
+    val distinctSource = "abcde".toCharArray()
+    val distinctDestination = "XXXXX".toCharArray()
+    val distinctReader = java.io.CharArrayReader(distinctSource, 1, 3)
+    println("${distinctReader.read(distinctDestination, 2, 3)}:${distinctSource.concatToString()}:${distinctDestination.concatToString()}")
+    println("${distinctReader.read(distinctDestination, 0, 0)}:${distinctReader.read()}")
+    val overlapUnits = charArrayOf('\uD800', '\u0000', '\uDC00', 'Z')
+    val unitsReader = java.io.CharArrayReader(overlapUnits)
+    println("${unitsReader.read(overlapUnits, 1, 3)}:${overlapUnits[0].code},${overlapUnits[1].code},${overlapUnits[2].code},${overlapUnits[3].code}")
+    try {
+        println(unitsReader.read(overlapUnits, -1, 1))
+    } catch (e: IndexOutOfBoundsException) {
+        println(e.javaClass.simpleName)
+    }
+    println(unitsReader.read())
     println(once.closed)
 }
 

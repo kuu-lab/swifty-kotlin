@@ -42,10 +42,18 @@ public class CharArrayReader : Reader {
         val remaining = start + this.length - pos
         if (remaining <= 0) return -1
         val copied = minOf(length, remaining)
-        var i = 0
-        while (i < copied) {
-            buffer[offset + i] = this.buffer[pos + i]
-            i += 1
+        if (offset > pos && offset < pos + copied) {
+            var i = copied - 1
+            while (i >= 0) {
+                buffer[offset + i] = this.buffer[pos + i]
+                i -= 1
+            }
+        } else {
+            var i = 0
+            while (i < copied) {
+                buffer[offset + i] = this.buffer[pos + i]
+                i += 1
+            }
         }
         pos += copied
         return copied
