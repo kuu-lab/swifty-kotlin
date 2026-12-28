@@ -80,6 +80,13 @@ struct CollectionCallbackArgumentShapeTests {
             fun ownCount(values: Collection<Int>): String = values.count(1) { it.toString() }
             fun ownEach(values: Collection<Int>): String = values.forEach(1) { it.toString() }
             fun keepCount(values: Collection<Int>): Int = values.count()
+            fun Collection<Int>.forEach(action: (String) -> Unit): String { action("text"); return "own" }
+            fun Collection<Int>.forEach(marker: Int): String = marker.toString()
+            fun standardCollection(standardValues: Collection<Int>, action: (Int) -> Unit): Unit = standardValues.forEach(action)
+            fun ownTyped(typedValues: Collection<Int>, action: (String) -> Unit): String = typedValues.forEach(action)
+            fun ownScalar(scalarValues: Collection<Int>): String = scalarValues.forEach(7)
+            fun badFunction(badValues: Collection<Int>, action: (Int, Int) -> Unit) = badValues.forEach(action)
+            fun badScalar(badValues: Collection<Int>) = badValues.forEach(true)
             fun bad(badValues: Collection<Int>) {
                 badValues.count(1, 2, 3)
                 badValues.forEach()
@@ -103,6 +110,7 @@ struct CollectionCallbackArgumentShapeTests {
         var lexicalTargets: [String] = []
         var invalidRanges: [SourceRange] = []
         var zeroArgumentCountCalls = 0
+        var singleArgumentTargets: [String] = []
         for index in ast.arena.exprs.indices {
             let id = ExprID(rawValue: Int32(index))
             guard case let .memberCall(receiver, name, _, arguments, range) = ast.arena.expr(id),
@@ -117,6 +125,13 @@ struct CollectionCallbackArgumentShapeTests {
                     ["KSWIFTK-SEMA-0002", "KSWIFTK-SEMA-0024", "KSWIFTK-SEMA-0480"].contains(error.code)
                         && error.primaryRange.map { range.contains($0.start.offset) } == true
                 })
+            case "standardValues", "typedValues", "scalarValues":
+                let binding = try #require(sema.bindings.callBinding(for: id))
+                let symbol = try #require(sema.symbols.symbol(binding.chosenCallee))
+                singleArgumentTargets.append(symbol.fqName.map(ctx.interner.resolve).joined(separator: "."))
+                #expect(binding.parameterMapping == [0: 0])
+                let expected = ctx.interner.resolve(receiverName) == "standardValues" ? sema.types.unitType : sema.types.stringType
+                #expect(sema.bindings.exprType(for: id) == expected)
             case "values":
                 if arguments.isEmpty {
                     #expect(ctx.interner.resolve(name) == "count")
@@ -135,7 +150,8 @@ struct CollectionCallbackArgumentShapeTests {
         }
         #expect(lexicalTargets.sorted() == ["probe.count", "probe.forEach"])
         #expect(zeroArgumentCountCalls == 1)
-        #expect(invalidRanges.count == 3)
+        #expect(singleArgumentTargets.sorted() == ["kotlin.collections.forEach", "probe.forEach", "probe.forEach"])
+        #expect(invalidRanges.count == 5)
         #expect(ctx.errorDiagnostics.allSatisfy { error in
             guard let range = error.primaryRange else { return false }
             return invalidRanges.contains { $0.contains(range.start.offset) }
