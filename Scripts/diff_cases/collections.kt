@@ -9633,6 +9633,17 @@ private fun casePutIfAbsentPropagatesPutException() {
     }
 }
 
+// KUU-1860: Match Kotlin/JVM MutableMap.putIfAbsent for absent, present, and null mappings.
+// Pinned upstream program: https://github.com/DmitryTsyvtsyn/Kotlin-Algorithms-and-Design-Patterns/blob/1f89f062a056e24cc289ffdd0c6e23cadf8df887/src/main/kotlin/structures/Graph.kt
+
+private fun caseKuu1860MutableMapPutIfAbsentNative() {
+    val values = linkedMapOf<String, String?>("null" to null, "present" to "old")
+    println(values.putIfAbsent("new", "first"))
+    println(values.putIfAbsent("present", "replacement"))
+    println(values.putIfAbsent("null", "filled"))
+    println(values.entries.joinToString(",") { "${it.key}=${it.value}" })
+}
+
 private fun case_stdlib_kotlin_collections_n_MutableMap() {
     val map: MutableMap<String, Int?> = mutableMapOf("present" to 1, "nullable" to null)
     map["present"] = 2
@@ -11734,6 +11745,8 @@ fun main() {
     casePutIfAbsentUsesCustomDataClassKeyEquality()
     println("[PutIfAbsentPropagatesPutException]")
     casePutIfAbsentPropagatesPutException()
+    println("[kuu1860_mutable_map_put_if_absent_native]")
+    caseKuu1860MutableMapPutIfAbsentNative()
     println("[stdlib_kotlin_collections_n_MutableList]")
     case_stdlib_kotlin_collections_n_MutableList()
     println("[stdlib_kotlin_collections_n_MutableMap]")
