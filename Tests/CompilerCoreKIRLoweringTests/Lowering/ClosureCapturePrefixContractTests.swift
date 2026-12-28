@@ -206,5 +206,78 @@ struct LambdaClosureCapturePrefixTests {
 
         #expect(LambdaClosureConversionPass().shouldRun(module: module, ctx: ctx))
     }
+
+    @Test(arguments: [0, 2])
+    func closureWrapperKeepsCaptureTypesAndValueParameterOrder(captureCount: Int) throws {
+        let interner = StringInterner()
+        let arena = KIRArena()
+        let types = TypeSystem()
+        let lambdaSymbol = SymbolID(rawValue: 2)
+        let lambdaName = interner.intern("kk_lambda_7")
+        let captures = Array([
+            KIRParameter(symbol: SymbolID(rawValue: -2_000_007), type: types.intType),
+            KIRParameter(symbol: SymbolID(rawValue: -2_000_008), type: types.stringType),
+        ].prefix(captureCount))
+        let values = [
+            KIRParameter(symbol: SymbolID(rawValue: -1_000_007), type: types.intType),
+            KIRParameter(symbol: SymbolID(rawValue: -1_000_008), type: types.longType),
+        ]
+        let params = captures + values
+        let lambdaValue = arena.appendExpr(.symbolRef(values[0].symbol), type: types.intType)
+        let lambda = KIRFunction(
+            symbol: lambdaSymbol, name: lambdaName, params: params, returnType: types.intType,
+            body: [.returnValue(lambdaValue)], isSuspend: false, isInline: false
+        )
+        let captureArgs = captures.map { parameter in
+            let value: KIRExprKind = parameter.type == types.stringType
+                ? .stringLiteral(interner.intern("captured")) : .intLiteral(42)
+            return arena.appendExpr(value, type: parameter.type)
+        }
+        let valueArgs = values.map { arena.appendExpr(.intLiteral(7), type: $0.type) }
+        let result = arena.appendTemporary(type: types.intType)
+        let main = KIRFunction(
+            symbol: SymbolID(rawValue: 1), name: interner.intern("main"), params: [], returnType: types.intType,
+            body: [
+                .call(symbol: lambdaSymbol, callee: lambdaName, arguments: captureArgs + valueArgs,
+                      result: result, canThrow: false),
+                .returnValue(result),
+            ],
+            isSuspend: false, isInline: false
+        )
+        _ = arena.appendDecl(.function(main))
+        _ = arena.appendDecl(.function(lambda))
+        let module = KIRModule(files: [], arena: arena)
+        let ctx = makeKIRContext(interner: interner, sema: makeSemaModule(types: types).ctx)
+        let pass = LambdaClosureConversionPass()
+        #expect(pass.shouldRun(module: module, ctx: ctx) == (captureCount > 0))
+        try pass.run(module: module, ctx: ctx)
+        let wrappers = findAllKIRFunctions(in: module).filter { $0.symbol != main.symbol && $0.symbol != lambdaSymbol }
+        guard captureCount > 0 else {
+            #expect(wrappers.isEmpty)
+            #expect(arena.function(for: main.symbol)?.body == main.body)
+            return
+        }
+        #expect(wrappers.count == 1)
+        let wrapper = try #require(wrappers.first)
+        #expect(wrapper.params.dropFirst().map(\.symbol) == values.map(\.symbol))
+        #expect(wrapper.params.dropFirst().map(\.type) == values.map(\.type))
+        let environment = try #require(wrapper.params.first)
+        let loadedTypes = wrapper.body.compactMap { instruction -> TypeID? in
+            guard case let .call(_, _, args, result?, _, _, _, _) = instruction,
+                  args.count == 2, arena.expr(args[0]) == .symbolRef(environment.symbol),
+                  case .intLiteral(_)? = arena.expr(args[1]) else { return nil }
+            return arena.exprType(result)
+        }
+        #expect(loadedTypes == captures.map(\.type))
+        let forwarded = try #require(wrapper.body.compactMap { instruction -> [KIRExprID]? in
+            guard case let .call(symbol, _, arguments, _, _, _, _, _) = instruction,
+                  symbol == lambdaSymbol else { return nil }
+            return arguments
+        }.first)
+        #expect(forwarded.count == params.count)
+        #expect(forwarded.suffix(values.count).map { arena.expr($0) }
+                == values.map { Optional(KIRExprKind.symbolRef($0.symbol)) })
+    }
+
 }
 #endif
