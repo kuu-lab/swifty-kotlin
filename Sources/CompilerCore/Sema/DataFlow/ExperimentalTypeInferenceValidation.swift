@@ -5,47 +5,33 @@ extension DataFlowSemaPhase {
         bindings: BindingTable,
         diagnostics: DiagnosticEngine
     ) {
-        for file in ast.sortedFiles {
-            for declID in file.topLevelDecls {
-                validateExperimentalTypeInferenceOptIn(
-                    declID: declID,
-                    ast: ast,
-                    symbols: symbols,
-                    bindings: bindings,
-                    diagnostics: diagnostics
-                )
-            }
+        forEachBoundDeclaration(in: ast, bindings: bindings) { _, decl, symbol in
+            validateExperimentalTypeInferenceOptIn(
+                decl: decl, symbol: symbol, symbols: symbols, diagnostics: diagnostics
+            )
         }
     }
 
-    private func validateExperimentalTypeInferenceOptIn(
-        declID: DeclID,
-        ast: ASTModule,
-        symbols: SymbolTable,
+    private func forEachBoundDeclaration(
+        in ast: ASTModule,
         bindings: BindingTable,
-        diagnostics: DiagnosticEngine
+        _ body: (ASTFile, Decl, SymbolID) -> Void
     ) {
-        guard let decl = ast.arena.decl(declID) else {
-            return
+        func visit(_ declID: DeclID, in file: ASTFile) {
+            guard let decl = ast.arena.decl(declID) else {
+                return
+            }
+            if let symbol = bindings.declSymbols[declID] {
+                body(file, decl, symbol)
+            }
+            for childDeclID in nestedDeclarationIDs(in: decl) {
+                visit(childDeclID, in: file)
+            }
         }
-
-        if let symbol = bindings.declSymbols[declID] {
-            validateExperimentalTypeInferenceOptIn(
-                decl: decl,
-                symbol: symbol,
-                symbols: symbols,
-                diagnostics: diagnostics
-            )
-        }
-
-        for childDeclID in nestedDeclarationIDs(in: decl) {
-            validateExperimentalTypeInferenceOptIn(
-                declID: childDeclID,
-                ast: ast,
-                symbols: symbols,
-                bindings: bindings,
-                diagnostics: diagnostics
-            )
+        for file in ast.sortedFiles {
+            for declID in file.topLevelDecls {
+                visit(declID, in: file)
+            }
         }
     }
 
@@ -119,59 +105,10 @@ extension DataFlowSemaPhase {
         interner: StringInterner,
         options: CompilerOptions
     ) {
-        for file in ast.sortedFiles {
-            for declID in file.topLevelDecls {
-                validateExperimentalVersionOverloadingOptIn(
-                    declID: declID,
-                    file: file,
-                    ast: ast,
-                    symbols: symbols,
-                    bindings: bindings,
-                    diagnostics: diagnostics,
-                    interner: interner,
-                    options: options
-                )
-            }
-        }
-    }
-
-    private func validateExperimentalVersionOverloadingOptIn(
-        declID: DeclID,
-        file: ASTFile,
-        ast: ASTModule,
-        symbols: SymbolTable,
-        bindings: BindingTable,
-        diagnostics: DiagnosticEngine,
-        interner: StringInterner,
-        options: CompilerOptions
-    ) {
-        guard let decl = ast.arena.decl(declID) else {
-            return
-        }
-
-        if let symbol = bindings.declSymbols[declID] {
+        forEachBoundDeclaration(in: ast, bindings: bindings) { file, decl, symbol in
             validateExperimentalVersionOverloadingOptIn(
-                decl: decl,
-                symbol: symbol,
-                file: file,
-                symbols: symbols,
-                bindings: bindings,
-                diagnostics: diagnostics,
-                interner: interner,
-                options: options
-            )
-        }
-
-        for childDeclID in nestedDeclarationIDs(in: decl) {
-            validateExperimentalVersionOverloadingOptIn(
-                declID: childDeclID,
-                file: file,
-                ast: ast,
-                symbols: symbols,
-                bindings: bindings,
-                diagnostics: diagnostics,
-                interner: interner,
-                options: options
+                decl: decl, symbol: symbol, file: file, symbols: symbols,
+                bindings: bindings, diagnostics: diagnostics, interner: interner, options: options
             )
         }
     }
