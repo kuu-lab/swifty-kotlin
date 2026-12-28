@@ -416,6 +416,13 @@ private struct JVMSourceGrammar {
                     if take(.symbol(.colon)) { try type() }
                 } else if take(.softKeyword(.set)) {
                     if take(.symbol(.lParen)) {
+                        while kind == .symbol(.at) {
+                            guard let parsed = AnnotationParsingSupport.parseAnnotation(
+                                from: tokens, start: index, interner: context.interner,
+                                allowUseSiteTarget: false
+                            ), parsed.invalidUseSiteTargetRange == nil, parsed.nextIndex > index else { throw Unsupported() }
+                            index = parsed.nextIndex
+                        }
                         try name()
                         if take(.symbol(.colon)) { try type() }
                         if kind == .symbol(.comma), tokens[min(index + 1, tokens.count - 1)].kind == .symbol(.rParen) {
