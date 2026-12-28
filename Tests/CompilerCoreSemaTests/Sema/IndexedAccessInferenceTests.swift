@@ -333,6 +333,27 @@ struct IndexedMetadataFileTests {
         }
     }
 
+    @Test
+    func exactRangesKeepWideCanonicalOverloadsInOriginalOrder() throws {
+        let names = ["a"] + (0 ..< 96).map { $0.isMultiple(of: 2) ? "é" : "e\u{301}" } + ["z"]
+        let records = names.enumerated().map { index, name in
+            MetadataRecord(kind: .function, mangledName: "call_\(index)", fqName: "demo." + name,
+                           receiverOwnerFQName: "owner." + name)
+        }
+        let expected = Array(1 ... 96)
+        let encoder = MetadataEncoder()
+        for data in [Data(encoder.serializeIndexed(records).utf8), encoder.serializeCompactIndexed(records)] {
+            let file = try #require(IndexedMetadataFile(data: data))
+            for name in ["é", "e\u{301}"] {
+                #expect(file.fQNameRange(matching: "demo." + name).map { file.entryIndex(sortedByFQNameAt: $0) } == expected)
+                #expect(file.shortNameRange(matching: name).map { file.entryIndex(sortedByShortNameAt: $0) } == expected)
+                #expect(file.receiverOwnerRange(matching: "owner." + name).map { file.entryIndex(sortedByReceiverOwnerAt: $0) } == (file.metadataVersion == 3 ? expected : []))
+            }
+            #expect(file.fQNameRange(matching: "demo.zz").isEmpty)
+            #expect(file.shortNameRange(matching: "z").map { file.entryIndex(sortedByShortNameAt: $0) } == [97])
+        }
+    }
+
     @Test(arguments: [
         SymbolKind.package, .class, .interface, .object, .enumClass, .annotationClass,
         .typeAlias, .function, .constructor, .property, .field, .backingField,
