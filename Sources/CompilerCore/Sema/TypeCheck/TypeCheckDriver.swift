@@ -724,19 +724,6 @@ final class TypeCheckDriver {
 
         let independentBodies = try checkIndependentBodies(files: files, fileScopes: fileScopes, frontendJobs: frontendJobs)
 
-        // A normal JVM consumer uses the declared facade for these accessors.
-        // Its catalog does not include producer-only implementation dependencies.
-        let externalJVMFacadePaths: Set<String>
-        if let compilationContext, !compilationContext.options.stdlibOnly,
-           !compilationContext.jvmStdlibDeclarationFiles.isEmpty
-        {
-            externalJVMFacadePaths = Set(try JVMStdlibCatalog.manifest().declarations.compactMap {
-                $0.runtimeFacade != nil ? $0.virtualPath : nil
-            })
-        } else {
-            externalJVMFacadePaths = []
-        }
-
         var deferredJVMInlineBodies: [SymbolID: (declaration: DeclID, function: FunDecl, context: TypeInferenceContext)] = [:]
         isCheckingSourceOrderBodies = true
         for file in files {
@@ -746,9 +733,11 @@ final class TypeCheckDriver {
                     && $0.sourceManager.origin(of: file.fileID) == .residualStdlib
                     && !$0.jvmConsumerEmittedStdlibFiles.contains(file.fileID)
             } ?? false
+            // A normal JVM consumer uses the declared facade for these accessors.
+            // Its catalog does not include producer-only implementation dependencies.
             let usesExternalJVMFacade = skipResidualStdlibBodies && compilationContext.map {
                 $0.jvmStdlibDeclarationFiles.contains(file.fileID)
-                    && externalJVMFacadePaths.contains($0.sourceManager.path(of: file.fileID))
+                    && $0.externalJVMFacadeFiles.contains(file.fileID)
             } == true
             for declID in file.topLevelDecls {
                 guard let decl = ast.arena.decl(declID),

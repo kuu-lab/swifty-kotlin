@@ -25,6 +25,8 @@ public final class CompilationContext: @unchecked Sendable {
     var jvmImports: JVMClasspathIndex?
     var jvmClasspathArchiveCache: JVMClasspathArchiveCache?
     var jvmStdlibDeclarationFiles: Set<FileID> = []
+    /// Injected declaration files whose accessor bodies are owned by a runtime facade.
+    package var externalJVMFacadeFiles: Set<FileID> = []
     /// Manifest-owned JVM facade for each injected common producer file.
     var jvmStdlibProducerFacades: [FileID: String] = [:]
     /// Residual-stdlib declaration files excluded from the stdlib jar build

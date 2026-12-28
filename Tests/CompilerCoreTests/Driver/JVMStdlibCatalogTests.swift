@@ -449,6 +449,7 @@ struct JVMStdlibCatalogTests {
         case producer
         case consumerEmitted
         case catalogWithoutFacade
+        case facadePathWithoutInjectedOwnership
         case inlineProperty
         case inlineGetter
         case inferredPropertyType
@@ -503,6 +504,9 @@ struct JVMStdlibCatalogTests {
         )
         if !userFile {
             context.jvmStdlibDeclarationFiles.insert(file)
+            if location != .catalogWithoutFacade && location != .facadePathWithoutInjectedOwnership {
+                context.externalJVMFacadeFiles.insert(file)
+            }
         }
         if location == .consumerEmitted {
             context.jvmConsumerEmittedStdlibFiles.insert(file)
@@ -521,6 +525,35 @@ struct JVMStdlibCatalogTests {
                 $0.code == "KSWIFTK-SEMA-0023"
                     && $0.message.contains("unavailableProducerImplementation")
             }, "\(errors)")
+        }
+    }
+
+    @Test(arguments: [false, true])
+    func injectedFacadeMetadataTracksOnlyActualDeclarationFiles(stdlibOnly: Bool) throws {
+        let options = CompilerOptions(
+            moduleName: "CatalogFacadeMetadata", inputs: ["main.kt"], outputPath: "probe.jar",
+            emit: .jvmJar, target: .hostDefault(), includeStdlib: false, stdlibOnly: stdlibOnly
+        )
+        let sources = SourceManager()
+        let context = CompilationContext(
+            options: options, sourceManager: sources,
+            diagnostics: DiagnosticEngine(), interner: StringInterner()
+        )
+        let userFile = sources.addFile(
+            path: "main.kt", contents: Data("fun probe(): Int = 1".utf8), origin: .user
+        )
+        #expect(context.externalJVMFacadeFiles.isEmpty)
+        try JVMStdlibCatalog.injectDeclarations(into: context)
+        let facadePaths = Set(try JVMStdlibCatalog.manifest().declarations.compactMap {
+            $0.runtimeFacade != nil ? $0.virtualPath : nil
+        })
+        let expected = Set(context.jvmStdlibDeclarationFiles.filter {
+            facadePaths.contains(sources.path(of: $0))
+        })
+        #expect(context.externalJVMFacadeFiles == expected)
+        #expect(!context.externalJVMFacadeFiles.contains(userFile))
+        if !stdlibOnly {
+            #expect(!expected.isEmpty)
         }
     }
 
