@@ -725,13 +725,15 @@ extension CallLowerer {
             return best?.0
         }
 
-        func namedEnclosingClass() -> SemanticSymbol? {
+        func namedEnclosingClass() -> (symbol: SemanticSymbol, isDirect: Bool)? {
             if sema.types.nominalFunctionInterfaceShape(of: classSymbol) != nil {
                 return nil
             }
             var owner = directOwner
+            var isDirect = true
             while let candidate = owner, let info = sema.symbols.symbol(candidate) {
-                if nominalKinds.contains(info.kind) { return info }
+                if nominalKinds.contains(info.kind) { return (info, isDirect) }
+                isDirect = false
                 owner = sema.symbols.parentSymbol(for: candidate)
             }
             guard let fqName = classInfo?.fqName, fqName.count > 1 else { return nil }
@@ -740,14 +742,16 @@ extension CallLowerer {
                 if let candidate = sema.symbols.lookup(fqName: prefix),
                    let info = sema.symbols.symbol(candidate),
                    nominalKinds.contains(info.kind) {
-                    return info
+                    return (info, false)
                 }
             }
             return nil
         }
 
-        var enclosingClassName = namedEnclosingClass()
-            .map { $0.fqName.map(interner.resolve).joined(separator: ".") }
+        let namedOwner = namedEnclosingClass()
+        let namedEnclosingClassName = namedOwner
+            .map { $0.symbol.fqName.map(interner.resolve).joined(separator: ".") }
+        var enclosingClassName = namedEnclosingClassName
         if enclosingClassName == nil, isLocalOrAnonymous {
             enclosingClassName = lexicallyContainingSymbol(matching: { nominalKinds.contains($0.kind) })?.fqName
                 .map(interner.resolve).joined(separator: ".")
@@ -758,10 +762,17 @@ extension CallLowerer {
         }
 
         let declaringClassName: String?
-        if !isLocalOrAnonymous, let owner = namedEnclosingClass() {
-            declaringClassName = owner.fqName.map(interner.resolve).joined(separator: ".")
-        } else {
+        if isLocalOrAnonymous {
             declaringClassName = nil
+        } else if !sema.symbols.isRecordingOverloadReads,
+                  namedOwner?.isDirect == true
+        {
+            // The direct nominal owner needs no lazy parent or FQN lookup.
+            // Keep the second traversal for all other paths and recorders.
+            declaringClassName = namedEnclosingClassName
+        } else {
+            declaringClassName = namedEnclosingClass()
+                .map { $0.symbol.fqName.map(interner.resolve).joined(separator: ".") }
         }
 
         var enclosingMember: SemanticSymbol?
