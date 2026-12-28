@@ -24,14 +24,17 @@ enum InlineErasedLambdaABI {
         var normalized = arguments
         for index in arguments.indices {
             let argument = arguments[index]
-            let isErasedInvokeResult = body.reversed().contains { instruction in
+            // Keep the original scan-first order for explicit parallel transforms.
+            let erasedByType: Bool? = module.arena.isParallelTransformActive
+                ? nil : isErasedType(module.arena.exprType(argument), ctx: ctx)
+            let isErasedInvokeResult = erasedByType != true && body.reversed().contains { instruction in
                 guard case let .call(_, invokeCallee, _, callResult, _, _, _, _) = instruction else {
                     return false
                 }
                 return callResult == argument
                     && Self.erasedFunctionInvokeCallees.contains(ctx.interner.resolve(invokeCallee))
             }
-            guard isErasedType(module.arena.exprType(argument), ctx: ctx)
+            guard (erasedByType ?? isErasedType(module.arena.exprType(argument), ctx: ctx))
                 || isErasedInvokeResult else { continue }
             let targetType = types.make(.primitive(primitive, .nonNull))
             let unboxed = module.arena.appendTemporary(type: targetType)
