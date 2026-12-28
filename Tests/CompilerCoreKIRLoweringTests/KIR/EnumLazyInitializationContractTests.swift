@@ -272,6 +272,53 @@ struct EnumLazyInitGuardTests {
     }
 
     @Test
+    func enumValuesMarkerAloneAdmitsReifiedAndConcreteCallShapes() throws {
+        let f = makeKIRDirectLoweringFixture()
+        let selected = defineSemanticSymbol(in: f, kind: .function, fqName: ["probe"])
+        let parameter = defineSemanticSymbol(in: f, kind: .typeParameter, fqName: ["probe", "T"], flags: [.reifiedTypeParameter])
+        let parameterType = f.types.make(.typeParam(TypeParamType(symbol: parameter, nullability: .nonNull)))
+        let enumOwner = defineSemanticSymbol(in: f, kind: .enumClass, fqName: ["pkg", "E"])
+        let concrete = f.types.make(.classType(ClassType(classSymbol: enumOwner)))
+        let array = defineSemanticSymbol(in: f, kind: .class, fqName: ["kotlin", "Array"])
+        let resultType = f.types.make(.classType(ClassType(classSymbol: array, args: [.invariant(concrete)])))
+        let token = f.kirArena.appendTemporary(type: f.types.intType)
+        f.driver.ctx.setLocalValue(token, for: SyntheticSymbolScheme.reifiedTypeTokenSymbol(for: parameter))
+        let markers: [StdlibSpecialCallKind?] = [nil, .enumEntries, .enumValues]
+        let substitutions: [[TypeID]?] = [nil, [], [.invalid], [parameterType], [concrete]]
+        let range = makeRange()
+        let callee = appendTypedExpr(.nameRef(f.interner.intern("probe"), range), type: nil, fixture: f)
+        for marker in markers {
+            for substitution in substitutions {
+                let type = substitution?.first
+                let call = appendTypedExpr(.call(callee: callee, typeArgs: [], args: [], range: range),
+                    type: resultType, fixture: f)
+                if let substitution {
+                    f.bindings.bindCall(call, binding: CallBinding(chosenCallee: selected,
+                        substitutedTypeArguments: substitution, parameterMapping: [:]))
+                }
+                if let marker { f.bindings.markStdlibSpecialCallExpr(call, kind: marker) }
+                var instructions: [KIRInstruction] = []
+                let before = f.kirArena.expressions.count
+                let result = f.driver.callLowerer.lowerEnumValuesCallExpr(call, args: [], sema: f.sema,
+                    arena: f.kirArena, interner: f.interner, instructions: &instructions)
+                if marker == .enumValues, type == parameterType {
+                    let value = try #require(result)
+                    let calls = kirCalls(in: instructions)
+                    try #require(calls.count == 1)
+                    #expect(calls[0].symbol == selected && calls[0].arguments == [token] && calls[0].result == value)
+                    #expect(!calls[0].canThrow && f.kirArena.exprType(value) == resultType)
+                } else if marker == .enumValues, type == concrete {
+                    let value = try #require(result)
+                    #expect(f.kirArena.exprType(value) == resultType)
+                    #expect(kirCalls(in: instructions).last?.result == value)
+                } else {
+                    #expect(result == nil && instructions.isEmpty && f.kirArena.expressions.count == before)
+                }
+            }
+        }
+    }
+
+    @Test
     func missingInitializersAndEntriesEmitNoGuard() {
         let fixture = makeFixture()
 

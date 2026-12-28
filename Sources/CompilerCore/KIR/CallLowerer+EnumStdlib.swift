@@ -8,13 +8,13 @@ extension CallLowerer {
         interner: StringInterner,
         instructions: inout [KIRInstruction]
     ) -> KIRExprID? {
+        guard sema.bindings.stdlibSpecialCallKind(for: exprID) == .enumValues else { return nil }
         // Preserve the intrinsic and its hidden token until inline expansion
         // supplies the concrete enum. The marker is preserved in serialized
         // inline bodies; native template bodies cannot execute the intrinsic.
         if let binding = sema.bindings.callBindings[exprID],
            let type = binding.substitutedTypeArguments.first,
-           case let .typeParam(parameter) = sema.types.kind(of: type),
-           sema.bindings.stdlibSpecialCallKind(for: exprID) == .enumValues {
+           case let .typeParam(parameter) = sema.types.kind(of: type) {
             let token = lowerReifiedTypeToken(
                 parameter.symbol, tokenType: sema.types.intType, arena: arena, instructions: &instructions
             )
@@ -23,7 +23,6 @@ extension CallLowerer {
                                   interner: interner, instructions: &instructions)
             return result
         }
-        guard sema.bindings.stdlibSpecialCallKind(for: exprID) == .enumValues else { return nil }
         return lowerEnumEntryCollectionCallExpr(
             exprID,
             args: args,
