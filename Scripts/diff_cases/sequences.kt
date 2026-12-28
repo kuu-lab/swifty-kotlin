@@ -3367,6 +3367,8 @@ fun main() {
     caseSequenceAnyShortCircuit()
     println("[SequenceAllShortCircuit]")
     caseSequenceAllShortCircuit()
+    println("[flatten_observed_child_cache]")
+    caseFlattenObservedChildCache()
     println("[SequenceFindShortCircuit]")
     caseSequenceFindShortCircuit()
     println("[SequenceFindLastRuntime]")
@@ -3867,6 +3869,87 @@ private fun caseSequenceNaturalSortTraversal() {
     input.add(NaturalSequenceRank(0, "d"))
     println("changed:${asc.toList().map { it.name }}:$reads")
     println("empty:${emptySequence<Int>().sorted().toList()}:${emptySequence<Int>().sortedDescending().toList()}")
+}
+
+
+private fun flattenProbeCursor(id: Int, trace: MutableList<String>): Iterator<String?> {
+    trace.add("child-init:" + id)
+    if (id == 1) throw IllegalStateException("child init")
+    return object : Iterator<String?> {
+        var probes = 0
+        var pulls = 0
+        override fun hasNext(): Boolean {
+            probes++
+            trace.add("child-h:" + id)
+            if (id == 0 && probes == 1) throw IllegalStateException("child probe")
+            return id != 3 && pulls < 2
+        }
+
+        override fun next(): String? {
+            pulls++
+            trace.add("child-n:" + id)
+            if (id == 2 && pulls == 1) throw IllegalStateException("child next")
+            if (pulls > 2) throw NoSuchElementException()
+            return null
+        }
+    }
+}
+
+private fun caseFlattenObservedChildCache() {
+    for (sequenceChild in listOf(false, true)) {
+        val trace = mutableListOf<String>()
+        val outer = object : Sequence<Int> {
+            override fun iterator(): Iterator<Int> {
+                trace.add("outer-init")
+                return object : Iterator<Int> {
+                    var index = 0
+                    override fun hasNext(): Boolean {
+                        trace.add("outer-h:" + index)
+                        return index < 4
+                    }
+
+                    override fun next(): Int {
+                        trace.add("outer-n:" + index)
+                        return index++
+                    }
+                }
+            }
+        }
+        val flattened = if (sequenceChild) {
+            val children: Sequence<Sequence<String?>> = outer.map { id ->
+                trace.add("child:" + id)
+                object : Sequence<String?> {
+                    override fun iterator(): Iterator<String?> = flattenProbeCursor(id, trace)
+                }
+            }
+            children.flatten()
+        } else {
+            val children: Sequence<Iterable<String?>> = outer.map { id ->
+                trace.add("child:" + id)
+                object : Iterable<String?> {
+                    override fun iterator(): Iterator<String?> = flattenProbeCursor(id, trace)
+                }
+            }
+            children.flatten()
+        }
+        println(trace.joinToString())
+        val iterator = flattened.iterator()
+        repeat(2) {
+            try { println(iterator.hasNext()) }
+            catch (e: IllegalStateException) { println(e.message) }
+        }
+        println(iterator.hasNext())
+        println(iterator.hasNext())
+        try { println(iterator.next()) }
+        catch (e: IllegalStateException) { println(e.message) }
+        println(iterator.hasNext())
+        println(iterator.next())
+        println(iterator.hasNext())
+        println(iterator.hasNext())
+        try { println(iterator.next()) }
+        catch (e: NoSuchElementException) { println("end") }
+        println(trace.joinToString())
+    }
 }
 
 private fun caseSequenceNaturalSortFailures() {
