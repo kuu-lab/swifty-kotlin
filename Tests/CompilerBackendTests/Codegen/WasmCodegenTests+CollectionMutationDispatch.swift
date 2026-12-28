@@ -613,6 +613,7 @@ extension WasmCodegenTests {
         guard nodePath() != nil else { return }
         let arena = KIRArena()
         let main = SymbolID(rawValue: 1)
+        let throwingEquals = SymbolID(rawValue: 2)
         let printlnRaw = interner.intern("__kk_println_raw")
         var body: [KIRInstruction] = []
         func integer(_ value: Int64) -> KIRExprID { arena.appendExpr(.intLiteral(value)) }
@@ -654,13 +655,43 @@ extension WasmCodegenTests {
         printInt(call("__kk_array_list_is_read_only", [array])) // unrelated storage
         let untouched = call("__kk_builder_list_freeze", [array])
         printInt(call("kk_op_eq", [untouched, array]))
+        let firstKey = call("__kk_illegal_state_exception_new", [])
+        let two = integer(2), three = integer(3)
+        let keys = call("kk_array_new", [three])
+        let values = call("kk_array_new", [three])
+        for (index, key, value) in [(zero, firstKey, integer(11)), (one, two, integer(22)), (two, three, integer(33))] {
+            _ = call("kk_array_set", [keys, index, key])
+            _ = call("kk_array_set", [values, index, value])
+        }
+        let map = call("__kk_hash_map_of", [keys, values, three])
+        _ = call("kk_object_register_equals_override", [firstKey, arena.appendExpr(.symbolRef(throwingEquals))])
+        for (name, arguments) in [
+            ("__kk_wasm_map_entry", [map, two]),
+            ("__kk_map_entries", [map]),
+            ("__kk_map_entries_checked", [map]),
+        ] {
+            let thrown = arena.appendExpr(.unit)
+            let result = call(name, arguments, thrown: thrown)
+            printInt(call("kk_op_eq", [thrown, firstKey]))
+            printInt(call("kk_op_eq", [result, zero]))
+            printInt(call("__kk_map_size", [map]))
+        }
         body.append(.returnUnit)
 
         let entry = arena.appendDecl(.function(makeFunction(symbol: main, name: "main", params: [], body: body)))
-        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: [entry])], arena: arena)
+        let receiver = KIRParameter(symbol: SymbolID(rawValue: 10), type: TypeID(rawValue: 0))
+        let argument = KIRParameter(symbol: SymbolID(rawValue: 11), type: TypeID(rawValue: 0))
+        let throwingDecl = arena.appendDecl(.function(makeFunction(
+            symbol: throwingEquals, name: "throwingMapEntryKeyEquals", params: [receiver, argument],
+            body: [
+                println(printlnRaw, arena.appendExpr(.stringLiteral(interner.intern("map entry key equals")))),
+                .rethrow(value: arena.appendExpr(.symbolRef(receiver.symbol))),
+            ]
+        )))
+        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: [entry, throwingDecl])], arena: arena)
         let result = try #require(runUnderNode(try emit(module, entry: main)))
         #expect(result.status == 0, Comment(rawValue: result.stderr))
-        #expect(result.stdout == "0\n10\n1\n1\n0\n1\n1\n1\n1\n20\n0\n1\n")
+        #expect(result.stdout == "0\n10\n1\n1\n0\n1\n1\n1\n1\n20\n0\n1\nmap entry key equals\n1\n1\n3\nmap entry key equals\n1\n1\n3\nmap entry key equals\n1\n1\n3\n")
     }
 
 
