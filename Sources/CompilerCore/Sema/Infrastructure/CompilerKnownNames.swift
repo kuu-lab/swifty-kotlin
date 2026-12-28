@@ -1652,7 +1652,12 @@ package struct KnownCompilerNames {
             "average",
             "sortBy",
             "sortByDescending",
-        ].map { interner.intern($0) })
+        ].map { interner.intern($0) }).subtracting([
+            // These names are declaration-only. Keep their original interning
+            // order but do not admit them to legacy collection HOF inference.
+            interner.intern("mapKeysTo"),
+            interner.intern("mapValuesTo"),
+        ])
         mapCollectionHOFNames = Set([
             "contains",
             "maxBy",

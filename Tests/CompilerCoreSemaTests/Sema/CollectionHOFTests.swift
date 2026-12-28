@@ -464,9 +464,16 @@ struct DestinationHOFRequiredLambdaTests {
     @Test
     func zeroAndThreeArgumentCallsAreRejected() throws {
         let source = """
+        package probe
+        fun List<Int>.mapKeysTo(marker: Int): String = "keys:" + marker
+        fun List<Int>.mapValuesTo(marker: Int): String = "values:" + marker
         fun probe(l: List<Int>) {
             l.filterTo()
             l.filterNotTo(mutableListOf(), { it > 0 }, 5)
+            l.mapKeysTo(mutableMapOf<Int, Int>()) { it }
+            l.mapValuesTo(mutableMapOf<Int, Int>()) { it }
+            val lexicalKeys: String = l.mapKeysTo(1)
+            val lexicalValues: String = l.mapValuesTo(2)
         }
         """
         try withTemporaryFile(contents: source) { path in
@@ -478,6 +485,28 @@ struct DestinationHOFRequiredLambdaTests {
                 errors.contains { ["KSWIFTK-SEMA-0002", "KSWIFTK-SEMA-0024", "KSWIFTK-SEMA-0480"].contains($0.code) },
                 "Expected an overload rejection, got \(errors)"
             )
+            let ast = try #require(ctx.ast)
+            let sema = try #require(ctx.sema)
+            let calls = allExprIDs(in: ast, path: path, ctx: ctx) { _, expression in
+                guard case let .memberCall(_, name, _, _, _) = expression else { return false }
+                return ["mapKeysTo", "mapValuesTo"].contains(ctx.interner.resolve(name))
+            }
+            #expect(calls.count == 4)
+            for call in calls {
+                guard case let .memberCall(_, name, _, args, range) = ast.arena.expr(call) else { continue }
+                if args.count == 2 {
+                    #expect(errors.contains { error in
+                        ["KSWIFTK-SEMA-0002", "KSWIFTK-SEMA-0024", "KSWIFTK-SEMA-0480"].contains(error.code)
+                            && error.primaryRange.map { range.contains($0.start.offset) } == true
+                    })
+                } else {
+                    let binding = try #require(sema.bindings.callBinding(for: call))
+                    let symbol = try #require(sema.symbols.symbol(binding.chosenCallee))
+                    #expect(symbol.fqName.map(ctx.interner.resolve) == ["probe", ctx.interner.resolve(name)])
+                    #expect(binding.parameterMapping == [0: 0])
+                    #expect(sema.bindings.exprType(for: call) == sema.types.stringType)
+                }
+            }
         }
     }
 
