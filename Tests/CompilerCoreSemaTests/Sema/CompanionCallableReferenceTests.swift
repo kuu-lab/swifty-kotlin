@@ -151,8 +151,8 @@ struct CompanionCallableReferenceTests {
         let sema = try #require(ctx.sema)
         let bOwner = try #require(ctx.symbol("B"))
         let bCompanion = try #require(sema.symbols.companionObjectSymbol(for: bOwner))
-        var sawBoundCompanion = false
-        var sawUnboundExtension = false
+        var boundCompanionCount = 0
+        var unboundExtensionCount = 0
         for index in ast.arena.exprs.indices {
             let exprID = ExprID(rawValue: Int32(index))
             guard case let .callableRef(_, member, _) = ast.arena.expr(exprID),
@@ -164,18 +164,20 @@ struct CompanionCallableReferenceTests {
                 continue
             }
             if function.params.isEmpty {
-                sawBoundCompanion = true
+                boundCompanionCount += 1
+                #expect(!sema.bindings.isUnboundCallableRef(exprID))
                 #expect(sema.symbols.parentSymbol(for: target) == bCompanion)
             } else {
-                sawUnboundExtension = true
+                unboundExtensionCount += 1
+                #expect(sema.bindings.isUnboundCallableRef(exprID))
                 #expect(function.params.count == 1)
                 #expect(sema.symbols.parentSymbol(for: target) != bCompanion)
                 let targetSymbol = try #require(sema.symbols.symbol(target))
                 #expect(targetSymbol.fqName == [ctx.interner.intern("foo")])
             }
         }
-        #expect(sawBoundCompanion)
-        #expect(sawUnboundExtension)
+        #expect(boundCompanionCount == 1)
+        #expect(unboundExtensionCount == 1)
     }
 
     @Test
