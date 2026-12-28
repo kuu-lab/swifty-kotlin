@@ -44,6 +44,14 @@ extension StdlibArtifactRegressionTests {
             val clock = Clock.systemUTC()
             println(clock.zone == ZoneOffset.UTC)
             println(clock.instant().toEpochMilli() > 0)
+            val plusSecondClock = Clock.system(ZoneOffset.ofTotalSeconds(1))
+            val sameOffsetClock = Clock.system(ZoneOffset.ofTotalSeconds(1))
+            val minusSecondClock = Clock.system(ZoneOffset.ofTotalSeconds(-1))
+            val utcRegionClock = Clock.system(ZoneId.ofOffset("UTC", ZoneOffset.UTC))
+            println("clock-utc:${clock.equals(Clock.system(ZoneOffset.UTC))}:${clock.hashCode()}")
+            println("clock-offset:${plusSecondClock.equals(sameOffsetClock)}:${plusSecondClock.hashCode()}:${sameOffsetClock.hashCode()}:${minusSecondClock.hashCode()}:${plusSecondClock.equals(minusSecondClock)}")
+            println("clock-zone-id:${clock.equals(utcRegionClock)}:${utcRegionClock.equals(Clock.system(ZoneId.ofOffset("UTC", ZoneOffset.UTC)))}")
+            println("clock-null-other:${plusSecondClock.equals(null)}:${plusSecondClock.equals(ZoneOffset.UTC)}")
 
             val chars = CharBuffer.allocate(3).put('A').put('B').flip()
             println(chars.toString())
@@ -109,6 +117,10 @@ extension StdlibArtifactRegressionTests {
         20240229
         true
         true
+        clock-utc:true:1
+        clock-offset:true:2:2:0:false
+        clock-zone-id:false:true
+        clock-null-other:false:false
         AB
         b
         z
