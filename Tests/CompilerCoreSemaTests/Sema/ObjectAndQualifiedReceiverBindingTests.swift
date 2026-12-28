@@ -45,6 +45,27 @@ struct ObjectLiteralOuterReceiversLeanTests {
 struct QualifiedThisBindingLeanTests {
 
     @Test
+    func optionalIDWordsKeepAbsentAndSignedExtremesDistinct() throws {
+        let cases: [(Int32?, UInt64)] = [
+            (nil, UInt64.max), (0, 0), (1, 1),
+            (Int32.min, 0x8000_0000), (Int32.max, 0x7FFF_FFFF),
+            (-1, 0xFFFF_FFFF), (-2, 0xFFFF_FFFE),
+        ]
+        #expect(LeanParser.absentLateinitID == UInt64.max)
+        #expect(LeanParser.lateinitPackageOwner == UInt64.max - 1)
+        for (raw, expected) in cases {
+            #expect(LeanParser.idWord(raw) == expected)
+            let symbol = raw.map { SymbolID(rawValue: $0) }
+            let result = try #require(LeanParser.qualifiedThisBinding(
+                receiverParameter: nil, extensionReceiver: symbol,
+                objectSingleton: nil, localReceiver: symbol
+            ))
+            #expect(result.symbol == symbol)
+            #expect(result.useLocalType == (symbol != nil))
+        }
+    }
+
+    @Test
     func qualifiedExtensionThisUsesTheMatchingLocalSmartCast() throws {
         let ctx = try semaContext(from: """
             fun Any.asString(): String? =

@@ -189,9 +189,16 @@ struct ComparatorOverloadResolutionTests {
             else { return false }
             return name == names.compareBy
         })
-        let chosen = try #require(sema.bindings.callBindings[callID]?.chosenCallee)
+        let binding = try #require(sema.bindings.callBindings[callID])
+        let chosen = binding.chosenCallee
         let signature = try #require(sema.symbols.functionSignature(for: chosen))
         let hasComparatorArgument = call.contains("keyComparator")
+        #expect(binding.parameterMapping == Dictionary(uniqueKeysWithValues: signature.parameterTypes.indices.map { ($0, $0) }))
+        #expect(binding.substitutedTypeArguments.count == (hasComparatorArgument ? 2 : 1))
+        if hasComparatorArgument {
+            #expect(binding.substitutedTypeArguments.last == sema.types.intType)
+        }
+        #expect(sema.bindings.callableTarget(for: callID) == .symbol(chosen))
         for (index, type) in signature.parameterTypes.enumerated() {
             if index == 0 && hasComparatorArgument {
                 guard case .classType = sema.types.kind(of: type) else {
@@ -363,6 +370,10 @@ struct ComparatorOverloadResolutionTests {
                            let symbol = try #require(sema.symbols.symbol(chosenCallee))
                            #expect(symbol.fqName == [names.kotlin, names.comparisons, names.compareBy], "Expected compareBy<Int> { } to resolve to the bundled stdlib compareBy")
                            #expect(sema.symbols.externalLinkName(for: chosenCallee) == nil, "Expected compareBy<Int> { } to be source-backed without a runtime comparator link")
+                           let binding = try #require(sema.bindings.callBinding(for: callExpr))
+                           #expect(binding.parameterMapping == [0: 0])
+                           #expect(binding.substitutedTypeArguments == [sema.types.intType])
+                           #expect(sema.bindings.callableTarget(for: callExpr) == .symbol(chosenCallee))
 
             }
 
@@ -401,6 +412,10 @@ struct ComparatorOverloadResolutionTests {
                            let sig = try #require(sema.symbols.functionSignature(for: chosenCallee))
                            #expect(sig.parameterTypes.count == 2, "Expected 2-param signature for 2-selector compareBy")
                            #expect(sema.symbols.externalLinkName(for: chosenCallee) == nil, "Expected 2-selector compareBy to be bundled Kotlin source")
+                           let binding = try #require(sema.bindings.callBinding(for: callExpr))
+                           #expect(binding.parameterMapping == [0: 0, 1: 1])
+                           #expect(binding.substitutedTypeArguments == [sema.types.stringType])
+                           #expect(sema.bindings.callableTarget(for: callExpr) == .symbol(chosenCallee))
 
             }
 
@@ -419,6 +434,10 @@ struct ComparatorOverloadResolutionTests {
                            let sig = try #require(sema.symbols.functionSignature(for: chosenCallee))
                            #expect(sig.parameterTypes.count == 3, "Expected 3-param signature for 3-selector compareBy")
                            #expect(sema.symbols.externalLinkName(for: chosenCallee) == nil, "Expected 3-selector compareBy to be bundled Kotlin source")
+                           let binding = try #require(sema.bindings.callBinding(for: callExpr))
+                           #expect(binding.parameterMapping == [0: 0, 1: 1, 2: 2])
+                           #expect(binding.substitutedTypeArguments == [sema.types.stringType])
+                           #expect(sema.bindings.callableTarget(for: callExpr) == .symbol(chosenCallee))
 
             }
 
@@ -438,6 +457,10 @@ struct ComparatorOverloadResolutionTests {
                            #expect(sig.parameterTypes.count == 1, "Expected single vararg parameter for 4-selector compareBy")
                            #expect(sig.valueParameterIsVararg == [true])
                            #expect(sema.symbols.externalLinkName(for: chosenCallee) == nil, "Expected vararg compareBy to be bundled Kotlin source")
+                           let binding = try #require(sema.bindings.callBinding(for: callExpr))
+                           #expect(binding.parameterMapping == [0: 0, 1: 0, 2: 0, 3: 0])
+                           #expect(binding.substitutedTypeArguments == [sema.types.intType])
+                           #expect(sema.bindings.callableTarget(for: callExpr) == .symbol(chosenCallee))
                            let varargMapping = try #require(sema.bindings.callBinding(for: callExpr)?.parameterMapping)
                            #expect(
                                (0..<4).allSatisfy { varargMapping[$0] == 0 },
@@ -603,6 +626,10 @@ struct ComparatorOverloadResolutionTests {
 
                            let chosenCallee = try #require(sema.bindings.callBinding(for: callExpr)?.chosenCallee, "Expected naturalOrder() to resolve to a callee")
                            #expect(sema.symbols.externalLinkName(for: chosenCallee) == nil, "Expected naturalOrder() to be source-backed")
+                           let binding = try #require(sema.bindings.callBinding(for: callExpr))
+                           #expect(binding.parameterMapping == [:])
+                           #expect(binding.substitutedTypeArguments == [sema.types.intType])
+                           #expect(sema.bindings.callableTarget(for: callExpr) == .symbol(chosenCallee))
 
             }
 
@@ -619,6 +646,10 @@ struct ComparatorOverloadResolutionTests {
 
                            let chosenCallee = try #require(sema.bindings.callBinding(for: callExpr)?.chosenCallee, "Expected reverseOrder() to resolve to a callee")
                            #expect(sema.symbols.externalLinkName(for: chosenCallee) == nil, "Expected reverseOrder() to be source-backed")
+                           let binding = try #require(sema.bindings.callBinding(for: callExpr))
+                           #expect(binding.parameterMapping == [:])
+                           #expect(binding.substitutedTypeArguments == [sema.types.intType])
+                           #expect(sema.bindings.callableTarget(for: callExpr) == .symbol(chosenCallee))
 
             }
 
@@ -887,6 +918,8 @@ struct ComparatorOverloadResolutionTests {
         let source = """
         fun main() {
             compareValuesBy("a", "bb") { it.length }
+            val cmp = naturalOrder<Int>()
+            compareValuesBy("a", "bb", cmp) { it.length }
         }
         """
         let ctx = try semaContext(from: source, includeStdlib: true)
@@ -897,24 +930,30 @@ struct ComparatorOverloadResolutionTests {
         let sema = try #require(ctx.sema)
         let ast = try #require(ctx.ast)
         let names = KnownCompilerNames(interner: ctx.interner)
-        let callID = try #require(firstExprID(in: ast, path: ctx.inputPath(), ctx: ctx) { _, expr in
+        let callIDs = allExprIDs(in: ast, path: ctx.inputPath(), ctx: ctx) { _, expr in
             guard case let .call(callee, _, _, _) = expr,
                   case let .nameRef(name, _) = ast.arena.expr(callee)
             else { return false }
             return name == names.compareValuesBy
-        })
-        let binding = try #require(sema.bindings.callBinding(for: callID))
-        #expect(binding.substitutedTypeArguments == [sema.types.stringType])
-
-        guard case let .call(_, _, args, _) = ast.arena.expr(callID),
-              let selector = args.last?.expr,
-              let selectorType = sema.bindings.exprType(for: selector),
-              case let .functionType(functionType) = sema.types.kind(of: selectorType)
-        else {
-            Issue.record("Expected the trailing selector to have an inferred function type")
-            return
         }
-        #expect(functionType.params == [sema.types.stringType])
+        #expect(callIDs.count == 2)
+        for callID in callIDs {
+            let binding = try #require(sema.bindings.callBinding(for: callID))
+            guard case let .call(_, _, args, _) = ast.arena.expr(callID),
+                  let selector = args.last?.expr,
+                  let selectorType = sema.bindings.exprType(for: selector),
+                  case let .functionType(functionType) = sema.types.kind(of: selectorType)
+            else {
+                Issue.record("Expected the trailing selector to have an inferred function type")
+                return
+            }
+            #expect(functionType.params == [sema.types.stringType])
+            #expect(binding.substitutedTypeArguments == (args.count == 4
+                ? [sema.types.stringType, sema.types.intType] : [sema.types.stringType]))
+            #expect(binding.parameterMapping == (args.count == 4
+                ? [0: 0, 1: 1, 2: 2, 3: 3] : [0: 0, 1: 1, 2: 2]))
+            #expect(sema.bindings.exprType(for: callID) == sema.types.intType)
+        }
     }
 
     @Test func testCompareByDescendingGetsContextFromGenericConstructorArgument() throws {

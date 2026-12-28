@@ -6,6 +6,41 @@ import Testing
 @Suite
 struct LoopBreakDefiniteAssignmentTests {
     @Test
+    func loopEntryPreservesExistingStacksAndBothLabelReads() {
+        let fixture = makeTypeCheckFixture()
+        var ctx = fixture.makeInferenceContext()
+        let outer = fixture.interner.intern("outer")
+        let first = fixture.interner.intern("first")
+        let second = fixture.interner.intern("second")
+        let outerFlow = LoopControlFlowInferenceScope(label: outer)
+        ctx.loopLabelStack = [outer]
+        ctx.loopFlowScopes = [outerFlow]
+        var reads = 0
+        func readLabel() -> InternedString? {
+            reads += 1
+            return reads == 1 ? first : second
+        }
+        let (labels, flows, innerFlow) = fixture.driver.controlFlowChecker.loopEntryStacks(
+            label: readLabel(), ctx: ctx
+        )
+        #expect(reads == 2)
+        #expect(labels == [outer, first])
+        #expect(flows.count == 2)
+        #expect(flows.first === outerFlow)
+        #expect(flows.last === innerFlow)
+        #expect(innerFlow.label == second)
+        #expect(ctx.loopLabelStack == [outer])
+        #expect(ctx.loopFlowScopes.count == 1)
+
+        let (unlabeled, unlabeledFlows, unlabeledFlow) = fixture.driver.controlFlowChecker.loopEntryStacks(
+            label: nil, ctx: ctx
+        )
+        #expect(unlabeled == [outer])
+        #expect(unlabeledFlows.last === unlabeledFlow)
+        #expect(unlabeledFlow.label == nil)
+    }
+
+    @Test
     func acceptsAssignmentOnEveryBreakExitFromDoWhileTrue() throws {
         try check("""
         var field: Int = 0

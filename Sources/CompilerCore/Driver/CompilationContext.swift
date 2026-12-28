@@ -9,6 +9,9 @@ public final class CompilationContext: @unchecked Sendable {
     public let diagnostics: DiagnosticEngine
     public let interner: StringInterner
 
+    private let compilerPluginLock = NSLock()
+    private var activeCompilerPlugins: [any CompilerPlugin]?
+
     public internal(set) var tokens: [Token] = []
     public internal(set) var tokensByFile: [(FileID, [Token])] = []
     public internal(set) var syntaxTree: SyntaxArena?
@@ -21,7 +24,11 @@ public final class CompilationContext: @unchecked Sendable {
     var stdlibSemaSnapshot: StdlibSemaSnapshot?
     var jvmImports: JVMClasspathIndex?
     var jvmClasspathArchiveCache: JVMClasspathArchiveCache?
+    /// Injected JVM declarations eligible for the legacy text operation planner.
+    package var jvmTextOperationFallbackFiles: Set<FileID> = []
     var jvmStdlibDeclarationFiles: Set<FileID> = []
+    /// Injected declaration files whose accessor bodies are owned by a runtime facade.
+    package var externalJVMFacadeFiles: Set<FileID> = []
     /// Manifest-owned JVM facade for each injected common producer file.
     var jvmStdlibProducerFacades: [FileID: String] = [:]
     /// Residual-stdlib declaration files excluded from the stdlib jar build
@@ -29,6 +36,9 @@ public final class CompilationContext: @unchecked Sendable {
     var jvmConsumerEmittedStdlibFiles: Set<FileID> = []
     var deferredJVMInlineBodies: [DeclID: JVMInlineBodySyntax] = [:]
     var jvmRuntimeClassAliases: [String: String] = [:]
+    /// Synthetic JDK platform declarations registered before classpath import.
+    /// Kept separate from catalog ownership and ordinary imported stubs.
+    var jvmJDKPlatformDeclarationFiles: Set<FileID> = []
     package var androidResourceLink: AndroidResourceLink?
     package var androidBuildInputs: AndroidBuildInputs?
     /// `R` classes to dex: the app's (unless a classpath entry provides
@@ -83,6 +93,23 @@ public final class CompilationContext: @unchecked Sendable {
         self.sourceManager = sourceManager
         self.diagnostics = diagnostics
         self.interner = interner
+        if options.requestsDynamicJVMPlugins, !options.allowDynamicJVMPlugins {
+            diagnostics.error("KSWIFTK-PLUGIN-0002", "Dynamic JVM compiler plugins require explicit trusted-host opt-in.", range: nil)
+        }
+    }
+
+    /// One plugin instance/plan box per context, shared through Sema and lowering.
+    /// The loader is injected by local tests; normal callers use the immutable
+    /// descriptor cache and instantiate a fresh set once for this compilation.
+    func compilerPlugins(
+        using load: (CompilerOptions) -> [any CompilerPlugin] = { CompilerPluginRegistry.plugins(for: $0) }
+    ) -> [any CompilerPlugin] {
+        compilerPluginLock.lock()
+        defer { compilerPluginLock.unlock() }
+        if let activeCompilerPlugins { return activeCompilerPlugins }
+        let plugins = load(options)
+        activeCompilerPlugins = plugins
+        return plugins
     }
 
     public var isIncremental: Bool {

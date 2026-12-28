@@ -136,6 +136,10 @@ private fun case_migrated_interface_repeated_setter_dispatch() {
     second.value = 8
     println("${first.name}:${first.value}")
     println("${second.name}:${second.value}")
+    first.value = second.value + first.name.length
+    second.value = first.value - second.name.length
+    println(first.value)
+    println(second.value)
 }
 
 interface CompoundAssignmentRing<T> {

@@ -99,6 +99,27 @@ struct StaticArrayReceiverClassificationTests {
 
 @Suite
 struct BootstrapArrayWriteProjectionTests {
+    @Test
+    func uncheckedArrayViewPreservesAllGatesAndPrimitiveTags() {
+        typealias Planner = LeanIndexedLiteralExpectedTypePlanner
+        let narrowing: [PrimitiveType] = [.byte, .short, .int, .long]
+        let others: [PrimitiveType] = [.boolean, .char, .float, .double, .uint, .ulong, .ubyte, .ushort]
+        let cases: [(UInt8, UInt8)] = narrowing.map { (Planner.tag(of: $0), Planner.tag(of: $0)) }
+            + others.map { (Planner.tag(of: $0), 0) }
+            + [(0, 0), (255, 0)]
+        for (tag, narrowedTag) in cases {
+            for flags in 0 ..< 64 {
+                let expected = Planner.uncheckedViewExpectedTag(
+                    valueIsLiteral: flags & 1 != 0, receiverIsUnsafeCast: flags & 2 != 0,
+                    castOperandHasType: flags & 4 != 0, sourceIsKotlinArray: flags & 8 != 0,
+                    sourcePrimitiveTag: tag, viewIsKotlinArray: flags & 16 != 0,
+                    viewElementIsNonNullAny: flags & 32 != 0
+                )
+                #expect(expected == (flags == 63 ? narrowedTag : 0))
+            }
+        }
+    }
+
     @Test(arguments: [
         ("Array<out String>", "\"value\""),
         ("Array<out String?>", "null"),

@@ -232,6 +232,28 @@ private fun caseBitwiseOrAccumulatorLoop() {
     }
 }
 
+private open class MemberReceiverSnapshot(val value: Int) {
+    fun addDirect(operand: Int): Int = value + operand
+    open fun addVirtual(operand: Int): Int = value + operand
+}
+
+private class DerivedMemberReceiverSnapshot(value: Int) : MemberReceiverSnapshot(value) {
+    override fun addVirtual(operand: Int): Int = value + operand + 100
+}
+
+private fun caseMemberReceiverSnapshot() {
+    val first = MemberReceiverSnapshot(10)
+    val second = DerivedMemberReceiverSnapshot(20)
+    var selected: MemberReceiverSnapshot = first
+    val direct = selected.addDirect(if (first !== second) { selected = second; 5 } else 0)
+    println("direct_receiver=$direct:${selected === second}")
+
+    selected = first
+    val virtual = selected.addVirtual(if (first !== second) { selected = second; 5 } else 0)
+    println("virtual_receiver=$virtual:${selected === second}")
+    println("member_receiver_control=${selected.addVirtual(1)}")
+}
+
 private class EvaluationBox(initial: Int) {
     val events = mutableListOf<String>()
     var value = initial
@@ -290,6 +312,30 @@ fun caseElvisFallbackShortCircuit(): String {
     val first = present ?: fallback()
     val second = absent ?: fallback()
     return "$first|$second|$fallbackCalls"
+}
+
+private fun caseIndexedCompoundReceiverSnapshot() {
+    val original = intArrayOf(10)
+    val replacement = intArrayOf(20)
+    var selected = original
+    selected[0] += if (original[0] == 10) { selected = replacement; 5 } else 0
+    println("rhs=${original[0]}:${replacement[0]}:${selected === replacement}")
+
+    selected = original
+    selected[if (replacement.size == 1) { selected = replacement; 0 } else 0] += 2
+    println("index=${original[0]}:${replacement[0]}:${selected === replacement}")
+
+    selected = original
+    selected[0] += 3
+    println("control=${original[0]}:${replacement[0]}:${selected === original}")
+
+    val firstTrace = mutableListOf<String>()
+    val secondTrace = mutableListOf<String>()
+    val first = LoweredSlots(firstTrace)
+    val second = LoweredSlots(secondTrace)
+    var chosen = first
+    chosen[1] *= if (first !== second) { chosen = second; 2.0 } else 1.0
+    println("custom=${firstTrace.joinToString(",")}|${secondTrace.joinToString(",")}:${chosen === second}")
 }
 
 private fun caseIndexedCompoundMixedFloating() {
@@ -801,6 +847,21 @@ private fun caseMultiIndexGetSet() {
     println(ints[1,1])
     ints[0,1] = 21
     println(ints[0,1])
+
+    val original = intArrayOf(41, 42)
+    val replacement = intArrayOf(51, 52)
+    var selected = original
+    val read = selected[if (replacement.size == 2) { selected = replacement; 1 } else 0]
+    println("indexed_receiver=$read:${selected === replacement}")
+
+    selected = original
+    val multi = selected[0, if (replacement.size == 2) { selected = replacement; 1 } else 0]
+    println("multi_index_receiver=$multi:${selected === replacement}")
+    println("indexed_receiver_control=${selected[1]}")
+
+    var text = "ab"
+    val char = text[if (text.length == 2) { text = "xy"; 1 } else 0]
+    println("string_receiver=$char:$text")
 }
 
 private fun caseObjectQualifiedCompoundAssignment() {
@@ -845,6 +906,9 @@ fun main() {
     println("[object_companion_custom_accessor_incdec]")
     caseObjectCompanionCustomAccessorIncDec()
     caseNonNullIdentityNullFold()
+    println("[safe_member_receiver_snapshot]")
+    caseSafeMemberReceiverSnapshot(true)
+    caseSafeMemberReceiverSnapshot(false)
     println("[object_qualified_compound_assignment]")
     caseObjectQualifiedCompoundAssignment()
     println("[bitwise_operator_call_derived_operand]")
@@ -875,6 +939,8 @@ fun main() {
     println("[scoped_byte_short_bitwise_extensions]")
     caseScopedByteShortBitwiseExtensions()
     println("[compound_assignment_order] ${caseCompoundAssignmentEvaluationOrder()}")
+    println("[member_receiver_snapshot]")
+    caseMemberReceiverSnapshot()
     println("[CombinedMillisNanoTimeCompatibility]")
     caseCombinedMillisNanoTimeCompatibility()
     println("[TimedValueDurationAndInstantBoundaries]")
@@ -886,6 +952,8 @@ fun main() {
     println("[elvis_fallback_short_circuit] ${caseElvisFallbackShortCircuit()}")
     println("[indexed_compound_mixed_floating]")
     caseIndexedCompoundMixedFloating()
+    println("[indexed_compound_receiver_snapshot]")
+    caseIndexedCompoundReceiverSnapshot()
     caseIndexedMixedArithmetic()
     println("[MeasureTimeMillisBlockBodyExecutes]")
     caseMeasureTimeMillisBlockBodyExecutes()
@@ -1252,6 +1320,28 @@ private fun caseUserDefinedIteratorOverInstanceFieldIntArray() {
     println("intarray=" + sum)
 }
 
+
+private open class SafeMemberReceiverSnapshot(val value: Int) {
+    fun addDirect(operand: Int): Int = value + operand
+    open fun addVirtual(operand: Int): Int = value + operand
+}
+
+private class DerivedSafeMemberReceiverSnapshot(value: Int) : SafeMemberReceiverSnapshot(value) {
+    override fun addVirtual(operand: Int): Int = value + operand + 100
+}
+
+private fun caseSafeMemberReceiverSnapshot(present: Boolean) {
+    val first = SafeMemberReceiverSnapshot(10)
+    val second = DerivedSafeMemberReceiverSnapshot(20)
+    var selected: SafeMemberReceiverSnapshot? = if (present) first else null
+    val direct = selected?.addDirect(if (first !== second) { selected = second; 5 } else 0)
+    println("safe_direct=$direct:${selected === second}")
+
+    selected = if (present) first else null
+    val virtual = selected?.addVirtual(if (first !== second) { selected = second; 5 } else 0)
+    println("safe_virtual=$virtual:${selected === second}")
+    println("safe_receiver_control=${selected?.addVirtual(1)}")
+}
 
 private class IdentityNullFoldBox
 private var identityNullFoldCalls = 0

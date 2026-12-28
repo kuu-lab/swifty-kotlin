@@ -3,10 +3,12 @@
 
 from __future__ import annotations
 
+from bisect import bisect_left
 from dataclasses import dataclass
 import os
 from pathlib import Path
 import re
+import stat
 import subprocess
 import sys
 import tempfile
@@ -17,6 +19,10 @@ from lean_bindings.RuntimeModules import parse_header_imports
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_MANIFEST = REPO_ROOT / "Scripts" / "lean_checks.tsv"
 MODULE_RE = re.compile(r"^\^([A-Za-z_][A-Za-z0-9_]*)\\\.")
+# Only bare, anchored ASCII literal prefixes can bypass regex matching.
+# Escapes other than the module separator, flags, groups, alternation,
+# quantifiers, and anchors in the suffix stay on the regex path.
+LITERAL_DISCOVERY_PREFIX_RE = re.compile(r"\^([A-Za-z_][A-Za-z0-9_]*)\\\.([A-Za-z0-9_/]+)\Z")
 LOCAL_ORACLE_MODULE_ROOTS = {"ParserProofs", "BackendProofs", "SemaProofs", "KIRProofs"}
 
 
@@ -302,8 +308,23 @@ def verify_discovered_filters(
     if proc.returncode:
         return False
     tests = proc.stdout.splitlines()
-    missing = [check.test_filter for check in checks
-               if not any(map(re.compile(check.test_filter).search, tests))]
+    missing = []
+    ordered_tests = None
+    for check in checks:
+        # Avoid sorting the test list for small discovery checks (including
+        # the PR-gate FFI smoke). For larger batches, build it only if an
+        # exact literal-prefix filter actually needs it.
+        literal = LITERAL_DISCOVERY_PREFIX_RE.fullmatch(check.test_filter) if len(checks) >= 16 else None
+        if literal:
+            if ordered_tests is None:
+                ordered_tests = sorted(tests)
+            prefix = literal[1] + "." + literal[2]
+            pos = bisect_left(ordered_tests, prefix)
+            found = pos < len(ordered_tests) and ordered_tests[pos].startswith(prefix)
+        else:
+            found = any(map(re.compile(check.test_filter).search, tests))
+        if not found:
+            missing.append(check.test_filter)
     if missing:
         print("error: built test bundle does not cover these Lean regression filters:", file=sys.stderr)
         for test_filter in missing:
@@ -418,7 +439,10 @@ def main(argv: list[str] | None = None) -> int:
             directory = Path(oracle_input).resolve()
             oracle_paths = {fname: directory / oracle_relative_path(fname) for fname in needed_oracles}
             try:
-                if (directory / "commit").read_text(encoding="utf-8").strip() != head:
+                commit_path = directory / "commit"
+                if not stat.S_ISREG(commit_path.stat().st_mode):
+                    raise ValueError("expected a regular Lean oracle artifact commit marker")
+                if commit_path.read_text(encoding="utf-8").strip() != head:
                     raise ValueError("Lean oracle artifact does not match checkout HEAD")
                 for path in oracle_paths.values():
                     if not path.is_file() or not path.read_text(encoding="utf-8").strip():

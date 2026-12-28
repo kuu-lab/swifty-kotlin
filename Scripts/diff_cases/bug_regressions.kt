@@ -1219,6 +1219,20 @@ private fun caseMinOfFloatNaNMultiArg() {
     println(minOf(2.0f, Float.NaN, 1.0f))
     println(minOf(1.0f, Float.NaN, 2.0f, 3.0f))
     println(minOf(0.0f, -0.0f, 0.0f, 0.0f))
+
+    var operand = 10
+    val min = minOf(operand, if (operand == 10) { operand = 20; 15 } else 0)
+    println("fixed_min_snapshot=$min:$operand")
+
+    operand = 10
+    val max = maxOf(5, operand, if (operand == 10) { operand = 0; 7 } else 0)
+    println("fixed_max_snapshot=$max:$operand")
+    println("fixed_control=${minOf(operand, 5)}")
+
+    var first = 1.0f
+    var second = 2.0f
+    val floating = minOf(first, second, if (first == 1.0f) { first = 4.0f; second = 5.0f; 3.0f } else 0.0f)
+    println("fixed_float_snapshot=$floating:$first:$second")
 }
 
 private fun caseMinOfFloatVararg() {
@@ -2268,6 +2282,15 @@ private fun casePrimitiveCompareTo() {
     println(cmpFloat(1.0f, 9.0f))
     // Boolean (false < true)
     println(false.compareTo(true))
+
+    var receiver = 10
+    val direct = receiver.compareTo(if (receiver == 10) { receiver = 20; 15 } else 0)
+    println("compare_receiver=$direct:$receiver")
+
+    receiver = 10
+    val mixed = receiver.compareTo(if (receiver == 10) { receiver = 20; 15.5 } else 0.0)
+    println("mixed_compare_receiver=$mixed:$receiver")
+    println("compare_receiver_control=${receiver.compareTo(15)}")
 }
 
 private fun case_kuu_999_closed_floating_point_range_members() {

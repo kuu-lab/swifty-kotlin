@@ -151,9 +151,7 @@ private let runtimeSourceThrowableQualifiedNames: [Int64: String] = {
 }()
 
 func runtimeSourceThrowableQualifiedName(for classID: Int64) -> String {
-    let payloadMask: UInt64 = (1 << 55) - 1
-    let tokenBits = (UInt64(bitPattern: classID) & payloadMask) << 9 | 6
-    let typeToken = Int(truncatingIfNeeded: tokenBits)
+    let typeToken = runtimeNominalTypeToken(classID)
     return runtimeKClassMetadataRegistry.lookup(typeToken: typeToken)?.qualifiedName
         ?? runtimeSourceThrowableQualifiedNames[classID]
         ?? "kotlin.Throwable"
@@ -241,17 +239,6 @@ private func runtimeCopyThrowableStackTrace(_ stackTraceRaw: Int) -> Int {
         copy[index] = element
     }
     return copyRaw
-}
-
-private func runtimeAllocateArrayBox(length: Int) -> Int {
-    let arrayBox = RuntimeArrayBox(length: length)
-    let opaque = UnsafeMutableRawPointer(Unmanaged.passRetained(arrayBox).toOpaque())
-    runtimeStorage.withGCLock { state in
-        let key = UInt(bitPattern: opaque)
-        state.objectPointers.insert(key)
-        arrayBox.recordManagedHeapFieldsLocked(owner: key, state: &state)
-    }
-    return Int(bitPattern: opaque)
 }
 
 @_cdecl("__kk_throwable_new")
@@ -582,24 +569,20 @@ public func __kk_throwable_set_options(
     _ suppressionEnabledRaw: Int,
     _ writableStackTraceRaw: Int
 ) -> Int {
-    guard let ptr = UnsafeMutableRawPointer(bitPattern: throwableRaw),
-          runtimeStorage.withGCLock({ state in
-              state.objectPointers.contains(UInt(bitPattern: ptr))
-          })
-    else {
+    guard let object = resolveRuntimeObjectHandle(throwableRaw) else {
         return throwableRaw
     }
 
     let suppressionEnabled = suppressionEnabledRaw != 0
     let writableStackTrace = writableStackTraceRaw != 0
-    if let throwable = tryCast(ptr, to: RuntimeThrowableBox.self) {
+    if let throwable = object as? RuntimeThrowableBox {
         throwable.suppressionEnabled = suppressionEnabled
         throwable.writableStackTrace = writableStackTrace
         if !writableStackTrace {
             throwable.stackTraceAddresses = []
             throwable.stackTraceFrames = []
         }
-    } else if let throwable = tryCast(ptr, to: RuntimeObjectBox.self) {
+    } else if let throwable = object as? RuntimeObjectBox {
         throwable.throwableSuppressionEnabled = suppressionEnabled
         throwable.throwableWritableStackTrace = writableStackTrace
         if !writableStackTrace {
@@ -653,18 +636,8 @@ public func __kk_throwable_suppressedRaw(_ throwableRaw: Int) -> Int {
               let object = tryCast(ptr, to: RuntimeObjectBox.self) {
         suppressed = object.throwableSuppressionEnabled ? object.throwableSuppressed : []
     } else {
-        return runtimeAllocateArrayBox(length: 0)
+        return runtimeMakeArrayRaw([])
     }
 
-    let arrayBox = RuntimeArrayBox(length: suppressed.count)
-    for (i, elem) in suppressed.enumerated() {
-        arrayBox[i] = elem
-    }
-    let opaque = UnsafeMutableRawPointer(Unmanaged.passRetained(arrayBox).toOpaque())
-    runtimeStorage.withGCLock { state in
-        let key = UInt(bitPattern: opaque)
-        state.objectPointers.insert(key)
-        arrayBox.recordManagedHeapFieldsLocked(owner: key, state: &state)
-    }
-    return Int(bitPattern: opaque)
+    return runtimeMakeArrayRaw(suppressed)
 }

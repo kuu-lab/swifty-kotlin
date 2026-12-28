@@ -5,6 +5,22 @@ import Testing
 @Suite
 struct CoroutinePlannerMarkerIdentityTests {
     @Test
+    func resumeDecisionPreservesAllSixInputFlags() throws {
+        for flags in 0 ..< 64 {
+            let input = LeanCoroutineResumePlanner.Input(
+                isFirstBlock: flags & 1 != 0, hasTransition: flags & 2 != 0,
+                hasThrownResultSlot: flags & 4 != 0, isMutexAcquisition: flags & 8 != 0,
+                hasOverrideSlot: flags & 16 != 0, hasPlanSlot: flags & 32 != 0
+            )
+            let decision = try #require(LeanCoroutineResumePlanner.decision(input))
+            #expect(decision.needsDispatcherEntry == (input.isFirstBlock || input.hasTransition))
+            #expect(decision.exceptionRoute == (input.hasThrownResultSlot ? .copyIntoThrownSlot : .exitContinuationAndRethrow))
+            #expect(decision.skipCancellationCheck == input.isMutexAcquisition)
+            #expect(decision.slotSource == (input.hasOverrideSlot ? .override : (input.hasPlanSlot ? .plan : .none)))
+        }
+    }
+
+    @Test
     func ordinaryDeclarationInSuspendBodyDoesNotCreateSuspensionPoint() throws {
         let ctx = try kirContext(from: """
         package sample

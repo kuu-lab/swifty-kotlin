@@ -161,6 +161,7 @@ extension JVMBackendTests {
                 "org.example:widgetduplicate:1.0", "org.example:appnamespace:1.0",
             ]
             android.mavenRepositories = [root.appendingPathComponent("repo").absoluteString]
+            android.allowLocalMavenRepositories = true
             android.mavenCachePath = cacheDirectory
             android.namespace = "app"
             android.applicationID = "app.debug"
@@ -212,7 +213,8 @@ extension JVMBackendTests {
             // Stored, so `android:extractNativeLibs="false"` can map it in place.
             #expect(apk.entries.first { $0.name == "lib/arm64-v8a/libwidget.so" }?.compressionMethod == 0)
             let cache = MavenRepositorySet(
-                repositories: android.mavenRepositories, cacheDirectory: cacheDirectory, offline: true
+                repositories: android.mavenRepositories, cacheDirectory: cacheDirectory, offline: true,
+                allowLocalRepositories: true
             )
             let selected = try #require(MavenCoordinate(parsing: selectedDependency))
             let cachedArchive = try cache.require(selected, suffix: ".aar")

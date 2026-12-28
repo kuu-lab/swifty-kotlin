@@ -16,24 +16,36 @@ extension CallTypeChecker {
         let interner = ctx.interner
         let knownNames = KnownCompilerNames(interner: interner)
 
+        func typeArgs(from type: TypeID) -> [TypeID] {
+            guard case let .classType(classType) = sema.types.kind(of: type) else {
+                return []
+            }
+            return classType.args.map { arg in
+                switch arg {
+                case let .invariant(type), let .in(type), let .out(type):
+                    type
+                case .star:
+                    sema.types.anyType
+                }
+            }
+        }
+
+        func resolverArguments(useReboundTypes: Bool = false) -> [CallArg] {
+            zip(args, argTypes).map { argument, type in
+                let literal = integerLiteralValues(argument.expr, ast: ctx.ast)
+                return CallArg(
+                    label: argument.label, isSpread: argument.isSpread,
+                    type: useReboundTypes ? (sema.bindings.exprType(for: argument.expr) ?? type) : type,
+                    signedIntegerLiteral: literal.signed, unsignedIntegerLiteral: literal.unsigned,
+                    isTrailingLambda: argument.isTrailingLambda
+                )
+            }
+        }
+
         func sourceBackedCollectionFactoryType(
             name: InternedString,
             arity: Int
         ) -> (type: TypeID, typeArgs: [TypeID])? {
-            func typeArgs(from type: TypeID) -> [TypeID] {
-                guard case let .classType(classType) = sema.types.kind(of: type) else {
-                    return []
-                }
-                return classType.args.map { arg in
-                    switch arg {
-                    case let .invariant(type), let .in(type), let .out(type):
-                        type
-                    case .star:
-                        sema.types.anyType
-                    }
-                }
-            }
-
             func expectedCollectionType(withArity arity: Int) -> TypeID? {
                 guard let expectedType,
                       expectedType != sema.types.errorType,
@@ -45,9 +57,7 @@ extension CallTypeChecker {
                 return sema.types.makeNonNullable(expectedType)
             }
 
-            func producedFactoryReturnType(elements: [TypeID]) -> TypeID? {
-                guard let first = elements.first else { return nil }
-                let second = elements.count > 1 ? elements[1] : elements[0]
+            func factoryReturnType(first: TypeID, second: TypeID) -> TypeID? {
                 switch name {
                 case knownNames.emptyListFn, knownNames.listOf, knownNames.listOfNotNull:
                     return makeSyntheticListType(
@@ -107,6 +117,12 @@ extension CallTypeChecker {
                 default:
                     return nil
                 }
+            }
+
+            func producedFactoryReturnType(elements: [TypeID]) -> TypeID? {
+                guard let first = elements.first else { return nil }
+                let second = elements.count > 1 ? elements[1] : elements[0]
+                return factoryReturnType(first: first, second: second)
             }
 
             // A generic expected type supplies element hints; it does not
@@ -218,6 +234,43 @@ extension CallTypeChecker {
                     || symbol.name == knownNames.linkedHashMap
             }
 
+            func inferredFactoryElementType(
+                elementTypes: [TypeID],
+                explicitElementType: TypeID?,
+                dropsNulls: Bool,
+                whenEmpty: @autoclosure () -> TypeID
+            ) -> TypeID {
+                let integerConstantArguments = args.indices.filter { index in
+                    guard !args[index].isSpread else { return false }
+                    let literal = integerLiteralValues(args[index].expr, ast: ctx.ast)
+                    return literal.signed != nil || literal.unsigned != nil
+                }
+                let nonLiteralElementTypes = zip(args, argTypes).compactMap { argument, type -> TypeID? in
+                    guard !argument.isSpread else { return nil }
+                    let literal = integerLiteralValues(argument.expr, ast: ctx.ast)
+                    guard literal.signed == nil, literal.unsigned == nil else { return nil }
+                    if dropsNulls, type == sema.types.nullableNothingType {
+                        return nil
+                    }
+                    return dropsNulls ? sema.types.makeNonNullable(type) : type
+                }
+                let contextualIntegerType = explicitElementType
+                    ?? (nonLiteralElementTypes.isEmpty ? nil : sema.types.lub(nonLiteralElementTypes))
+                let canContextualizeIntegerConstants = !args.contains(where: \.isSpread)
+                    && !integerConstantArguments.isEmpty
+                    && contextualIntegerType.map { targetType in
+                        integerConstantArguments.allSatisfy { index in
+                            integerLiteralFitsParameter(args[index].expr, parameterType: targetType, ctx: ctx)
+                        }
+                    } == true
+                let fallbackElementType = elementTypes.isEmpty
+                    ? whenEmpty()
+                    : sema.types.lub(elementTypes)
+                return canContextualizeIntegerConstants
+                    ? contextualIntegerType ?? fallbackElementType
+                    : fallbackElementType
+            }
+
             switch name {
             case knownNames.emptyListFn, knownNames.listOf, knownNames.listOfNotNull, knownNames.mutableListOf, knownNames.arrayListOf:
                 let expectedType = expectedCollectionType(withArity: 1)
@@ -236,71 +289,23 @@ extension CallTypeChecker {
                     : argTypes
                 let contextualElementType = expectedType.flatMap { typeArgs(from: $0).first }
                 let explicitElementType = resolvedExplicitTypeArgument(at: 0, in: explicitTypeArgs)
-                let integerConstantArguments = args.indices.filter { index in
-                    guard !args[index].isSpread else { return false }
-                    let literal = integerLiteralValues(args[index].expr, ast: ctx.ast)
-                    return literal.signed != nil || literal.unsigned != nil
-                }
-                let nonLiteralElementTypes = zip(args, argTypes).compactMap { argument, type -> TypeID? in
-                    guard !argument.isSpread else { return nil }
-                    let literal = integerLiteralValues(argument.expr, ast: ctx.ast)
-                    guard literal.signed == nil, literal.unsigned == nil else { return nil }
-                    if name == knownNames.listOfNotNull, type == sema.types.nullableNothingType {
-                        return nil
-                    }
-                    return name == knownNames.listOfNotNull ? sema.types.makeNonNullable(type) : type
-                }
-                let contextualIntegerType = explicitElementType
-                    ?? (nonLiteralElementTypes.isEmpty ? nil : sema.types.lub(nonLiteralElementTypes))
-                let canContextualizeIntegerConstants = !args.contains(where: \.isSpread)
-                    && !integerConstantArguments.isEmpty
-                    && contextualIntegerType.map { targetType in
-                        integerConstantArguments.allSatisfy { index in
-                            integerLiteralFitsParameter(args[index].expr, parameterType: targetType, ctx: ctx)
-                        }
-                    } == true
-                let fallbackElementType = elementTypes.isEmpty
-                    ? contextualElementType ?? sema.types.nothingType
-                    : sema.types.lub(elementTypes)
-                let inferredElementType = canContextualizeIntegerConstants
-                    ? contextualIntegerType ?? fallbackElementType
-                    : fallbackElementType
-
-                func collectionType(elementType: TypeID) -> TypeID {
-                    if name == knownNames.arrayListOf {
-                        makeSyntheticListConstructorType(
-                            name: "ArrayList",
-                            symbols: sema.symbols,
-                            types: sema.types,
-                            interner: interner,
-                            elementType: elementType
-                        )
-                    } else if name == knownNames.mutableListOf {
-                        makeSyntheticMutableListType(
-                            symbols: sema.symbols,
-                            types: sema.types,
-                            interner: interner,
-                            elementType: elementType
-                        )
-                    } else {
-                        makeSyntheticListType(
-                            symbols: sema.symbols,
-                            types: sema.types,
-                            interner: interner,
-                            elementType: elementType
-                        )
-                    }
-                }
+                let inferredElementType = inferredFactoryElementType(
+                    elementTypes: elementTypes,
+                    explicitElementType: explicitElementType,
+                    dropsNulls: name == knownNames.listOfNotNull,
+                    whenEmpty: contextualElementType ?? sema.types.nothingType
+                )
 
                 var elementType = explicitElementType ?? inferredElementType
-                var resultType = collectionType(elementType: elementType)
+                guard var resultType = factoryReturnType(first: elementType, second: elementType) else { return nil }
                 if explicitElementType == nil, !elementTypes.isEmpty,
                    let expectedType, let contextualElementType,
                    !sema.types.isSubtype(resultType, expectedType),
                    elementTypes.allSatisfy({ sema.types.isSubtype($0, contextualElementType) })
                 {
-                    let contextualResultType = collectionType(elementType: contextualElementType)
-                    if sema.types.isSubtype(contextualResultType, expectedType) {
+                    if let contextualResultType = factoryReturnType(first: contextualElementType, second: contextualElementType),
+                       sema.types.isSubtype(contextualResultType, expectedType)
+                    {
                         elementType = contextualElementType
                         resultType = contextualResultType
                     }
@@ -309,41 +314,11 @@ extension CallTypeChecker {
 
             case knownNames.emptySet, knownNames.setOf, knownNames.setOfNotNull, knownNames.mutableSetOf, knownNames.hashSetOf, knownNames.linkedSetOf:
                 let expectedType = expectedCollectionType(withArity: 1)
-                func collectionType(elementType: TypeID) -> TypeID {
-                    if name == knownNames.linkedSetOf {
-                        makeSyntheticLinkedHashSetType(
-                            symbols: sema.symbols,
-                            types: sema.types,
-                            interner: interner,
-                            elementType: elementType
-                        )
-                    } else if name == knownNames.hashSetOf {
-                        makeSyntheticHashSetType(
-                            symbols: sema.symbols,
-                            types: sema.types,
-                            interner: interner,
-                            elementType: elementType
-                        )
-                    } else if name == knownNames.mutableSetOf {
-                        makeSyntheticMutableSetType(
-                            symbols: sema.symbols,
-                            types: sema.types,
-                            interner: interner,
-                            elementType: elementType
-                        )
-                    } else {
-                        makeSyntheticSetType(
-                            symbols: sema.symbols,
-                            types: sema.types,
-                            interner: interner,
-                            elementType: elementType
-                        )
-                    }
-                }
                 if let expectedType, explicitTypeArgs.isEmpty {
                     let expectedElementType = typeArgs(from: expectedType).first
                     if let expectedElementType,
-                       sema.types.isSubtype(collectionType(elementType: expectedElementType), expectedType)
+                       let expectedResultType = factoryReturnType(first: expectedElementType, second: expectedElementType),
+                       sema.types.isSubtype(expectedResultType, expectedType)
                     {
                         return (expectedType, typeArgs(from: expectedType))
                     }
@@ -354,36 +329,15 @@ extension CallTypeChecker {
                     }
                     : argTypes
                 let explicitElementType = resolvedExplicitTypeArgument(at: 0, in: explicitTypeArgs)
-                let integerConstantArguments = args.indices.filter { index in
-                    guard !args[index].isSpread else { return false }
-                    let literal = integerLiteralValues(args[index].expr, ast: ctx.ast)
-                    return literal.signed != nil || literal.unsigned != nil
-                }
-                let nonLiteralElementTypes = zip(args, argTypes).compactMap { argument, type -> TypeID? in
-                    guard !argument.isSpread else { return nil }
-                    let literal = integerLiteralValues(argument.expr, ast: ctx.ast)
-                    guard literal.signed == nil, literal.unsigned == nil else { return nil }
-                    if name == knownNames.setOfNotNull, type == sema.types.nullableNothingType {
-                        return nil
-                    }
-                    return name == knownNames.setOfNotNull ? sema.types.makeNonNullable(type) : type
-                }
-                let contextualIntegerType = explicitElementType
-                    ?? (nonLiteralElementTypes.isEmpty ? nil : sema.types.lub(nonLiteralElementTypes))
-                let canContextualizeIntegerConstants = !args.contains(where: \.isSpread)
-                    && !integerConstantArguments.isEmpty
-                    && contextualIntegerType.map { targetType in
-                        integerConstantArguments.allSatisfy { index in
-                            integerLiteralFitsParameter(args[index].expr, parameterType: targetType, ctx: ctx)
-                        }
-                    } == true
-                let fallbackElementType = elementTypes.isEmpty
-                    ? sema.types.nothingType : sema.types.lub(elementTypes)
-                let inferredElementType = canContextualizeIntegerConstants
-                    ? contextualIntegerType ?? fallbackElementType
-                    : fallbackElementType
+                let inferredElementType = inferredFactoryElementType(
+                    elementTypes: elementTypes,
+                    explicitElementType: explicitElementType,
+                    dropsNulls: name == knownNames.setOfNotNull,
+                    whenEmpty: sema.types.nothingType
+                )
                 let elementType = explicitElementType ?? inferredElementType
-                return (collectionType(elementType: elementType), [elementType])
+                guard let resultType = factoryReturnType(first: elementType, second: elementType) else { return nil }
+                return (resultType, [elementType])
 
             case knownNames.emptyMap, knownNames.mapOf, knownNames.mutableMapOf, knownNames.hashMapOf, knownNames.linkedMapOf:
                 let expectedType = expectedCollectionType(withArity: 2)
@@ -403,23 +357,9 @@ extension CallTypeChecker {
                     ?? inferred?.valueType
                     ?? sema.types.nothingType
                 let resultType: TypeID
-                if name == knownNames.mapOf || name == knownNames.emptyMap {
-                    resultType = makeSyntheticMapType(
-                        symbols: sema.symbols,
-                        types: sema.types,
-                        interner: interner,
-                        keyType: keyType,
-                        valueType: valueType
-                    )
-                } else if name == knownNames.linkedMapOf {
-                    resultType = makeSourceBackedLinkedHashMapType(
-                        symbols: sema.symbols,
-                        types: sema.types,
-                        interner: interner,
-                        keyType: keyType,
-                        valueType: valueType
-                    )
-                } else {
+                if name == knownNames.hashMapOf {
+                    // Preserve the existing inferred-result route for hashMapOf;
+                    // the expected-type probe uses the HashMap declaration.
                     resultType = makeSyntheticMutableMapType(
                         symbols: sema.symbols,
                         types: sema.types,
@@ -427,6 +367,9 @@ extension CallTypeChecker {
                         keyType: keyType,
                         valueType: valueType
                     )
+                } else {
+                    guard let produced = factoryReturnType(first: keyType, second: valueType) else { return nil }
+                    resultType = produced
                 }
                 return (resultType, [keyType, valueType])
 
@@ -526,14 +469,7 @@ extension CallTypeChecker {
                 // incompatible inputs must go through ordinary diagnostics and
                 // allow the enclosing speculative hint to be discarded.
                 if ctx.validatesLiftedHintCollectionArguments, expectedType != nil, !args.isEmpty {
-                    let callArgs = zip(args, argTypes).map { argument, type in
-                        let literal = integerLiteralValues(argument.expr, ast: ctx.ast)
-                        return CallArg(
-                            label: argument.label, isSpread: argument.isSpread, type: type,
-                            signedIntegerLiteral: literal.signed, unsignedIntegerLiteral: literal.unsigned,
-                            isTrailingLambda: argument.isTrailingLambda
-                        )
-                    }
+                    let callArgs = resolverArguments()
                     guard let range = ctx.ast.arena.exprRange(id),
                           !ctx.resolver.probeCall(
                               candidates: [chosen],
@@ -551,9 +487,7 @@ extension CallTypeChecker {
                 // the literal against that element type it stays Int, the
                 // lowering boxes it with kk_box_int, and a later Long unbox
                 // reads the wrong box.
-                if [knownNames.emptyListFn, knownNames.listOf, knownNames.listOfNotNull, knownNames.mutableListOf, knownNames.arrayListOf,
-                    knownNames.emptySet, knownNames.setOf, knownNames.setOfNotNull, knownNames.mutableSetOf, knownNames.hashSetOf, knownNames.linkedSetOf]
-                    .contains(calleeName),
+                if factoryTypeArity == 1,
                    let elementType = sourceBackedFactory.typeArgs.first
                 {
                     var contextualizedLocals = locals
@@ -579,15 +513,7 @@ extension CallTypeChecker {
                 if let expectedType, !args.isEmpty,
                    sourceBackedFactory.type == sema.types.makeNonNullable(expectedType)
                 {
-                    let callArgs = zip(args, argTypes).map { argument, type in
-                        let literal = integerLiteralValues(argument.expr, ast: ctx.ast)
-                        return CallArg(
-                            label: argument.label, isSpread: argument.isSpread,
-                            type: sema.bindings.exprType(for: argument.expr) ?? type,
-                            signedIntegerLiteral: literal.signed, unsignedIntegerLiteral: literal.unsigned,
-                            isTrailingLambda: argument.isTrailingLambda
-                        )
-                    }
+                    let callArgs = resolverArguments(useReboundTypes: true)
                     let factoryCandidates = candidates.filter { candidate in
                         guard let symbol = ctx.cachedSymbol(candidate) else { return false }
                         return isKotlinCollectionsFactorySymbol(symbol, named: calleeName)
@@ -655,14 +581,7 @@ extension CallTypeChecker {
             // stayed unresolved, which the synthetic typing below supplies
             // itself (e.g. `ArrayList()` inside a generic bound).
             if let callRange = ctx.ast.arena.exprRange(id) {
-                let callArgs = zip(args, argTypes).map { argument, type in
-                    let literal = integerLiteralValues(argument.expr, ast: ctx.ast)
-                    return CallArg(
-                        label: argument.label, isSpread: argument.isSpread, type: type,
-                        signedIntegerLiteral: literal.signed, unsignedIntegerLiteral: literal.unsigned,
-                        isTrailingLambda: argument.isTrailingLambda
-                    )
-                }
+                let callArgs = resolverArguments()
                 // Viability here means "some constructor accepts these
                 // arguments" — the assignment-context expected type must not
                 // participate, or calls like `LinkedHashMap()` inside a
@@ -683,15 +602,9 @@ extension CallTypeChecker {
                 }
             }
             let expectedCollectionArgs: [TypeID] = if let expectedType,
-                                                       expectedType != sema.types.errorType,
-                                                       case let .classType(expectedClassType) = sema.types.kind(of: expectedType)
+                                                       expectedType != sema.types.errorType
             {
-                expectedClassType.args.map { arg in
-                    switch arg {
-                    case let .invariant(type), let .in(type), let .out(type): type
-                    case .star: sema.types.anyType
-                    }
-                }
+                typeArgs(from: expectedType)
             } else {
                 []
             }

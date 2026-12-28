@@ -8,7 +8,7 @@ import Testing
 struct BundledStdlibTemplateTests {
     private static let layoutTemplate = """
     // Ordinary comments may precede the directives.
-    //@ file Ints Int Long
+    //@   file  Ints Int  Long
     //@ file Small Byte
     //@ header
     package p
@@ -86,7 +86,7 @@ struct BundledStdlibTemplateTests {
             ("//@ file A Int\n//@ header\n", "missing //@ file, //@ header or //@ body"),
             ("//@ file A Int\n//@ file A Long\n//@ body\n", "duplicate output A"),
             ("//@ file a/b Int\n//@ body\n", "usage: //@ file"),
-            (prelude + "//@ nope\n", "unexpected directive //@ nope"),
+            (prelude + "//@   nope\t未知😀  ignored\n", "line 4: unexpected directive //@ nope\t未知😀"),
             (prelude + "//@ only Short\n//@ end\n", "needs Types declared by //@ file"),
             (prelude + "//@ only Int\n//@ except Int\n", "conditionals do not nest"),
             (prelude + "//@ else\n", "unexpected //@ else"),

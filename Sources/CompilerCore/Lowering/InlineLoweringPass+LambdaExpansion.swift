@@ -177,8 +177,7 @@ extension InlineLoweringPass {
 
         var localExprMap: [KIRExprID: KIRExprID] = [:]
         var lowered = KIRLoweringEmitContext()
-        var callAncestries: [Int: [SymbolID]] = [:]
-        var callExternalLoopAliases: [Int: [InlineLoopLabelAliases]] = [:]
+        var pendingCalls: [Int: InlinePendingCall] = [:]
         let lambdaAncestry = budget.ancestry.filter { !budget.inlineSymbols.contains($0) }
         lowered.instructions.reserveCapacity(lambdaFunction.body.count)
         for param in lambdaFunction.params {
@@ -243,11 +242,10 @@ extension InlineLoweringPass {
             let outputStart = lowered.instructions.count
             defer {
                 for offset in outputStart ..< lowered.instructions.count {
-                    if case .call = lowered.instructions[offset], callAncestries[offset] == nil {
-                        callAncestries[offset] = lambdaAncestry
-                    }
-                    if case .call = lowered.instructions[offset], callExternalLoopAliases[offset] == nil {
-                        callExternalLoopAliases[offset] = enclosingCallAliases
+                    if case .call = lowered.instructions[offset], pendingCalls[offset] == nil {
+                        pendingCalls[offset] = InlinePendingCall(
+                            ancestry: lambdaAncestry, externalLoopAliases: enclosingCallAliases
+                        )
                     }
                 }
             }
@@ -369,8 +367,7 @@ extension InlineLoweringPass {
             returnedExpr: returnedExpr,
             hasNonLocalReturn: hasNonLocalReturn,
             hasNormalReturn: hasNormalReturn,
-            callAncestries: callAncestries,
-            callExternalLoopAliases: callExternalLoopAliases
+            pendingCalls: pendingCalls
         )
     }
 
@@ -379,8 +376,7 @@ extension InlineLoweringPass {
         callThrownResult: KIRExprID?,
         localExprMap: [KIRExprID: KIRExprID],
         labels: inout InlineLabelAllocator,
-        callAncestries: inout [Int: [SymbolID]],
-        callExternalLoopAliases: inout [Int: [InlineLoopLabelAliases]],
+        pendingCalls: inout [Int: InlinePendingCall],
         into lowered: inout KIRLoweringEmitContext
     ) {
         let routedSlot = callThrownResult.map {
@@ -403,9 +399,7 @@ extension InlineLoweringPass {
         var callIndex = 0
         for instruction in routed.instructions {
             if case .call = instruction {
-                let call = calls[callIndex]
-                callAncestries[lowered.instructions.count] = call.ancestry
-                callExternalLoopAliases[lowered.instructions.count] = call.externalLoopAliases
+                pendingCalls[lowered.instructions.count] = calls[callIndex]
                 callIndex += 1
             }
             lowered.append(instruction)
