@@ -133,7 +133,7 @@ extension CallLowerer {
 
         guard let enumTypeArgument else { return nil }
         return emitEnumEntryCollection(
-            classType: enumTypeArgument.classType, nominalSymbol: enumTypeArgument.nominalSymbol,
+            nominalSymbol: enumTypeArgument.nominalSymbol,
             boundType: sema.bindings.exprTypes[exprID] ?? sema.types.anyType, runtimeCalleeName: runtimeCalleeName,
             sema: sema, arena: arena, interner: interner, instructions: &instructions
         )
@@ -274,14 +274,13 @@ func emitEnumLazyInitGuard(
     let lazyInitName = companionSymbol.map {
         interner.intern("__companion_lazy_init_\($0.rawValue)")
     }
-    let localCompanionInit = lazyInitName.flatMap { name in
-        arena.declarations.first(where: { decl in
-            guard case let .function(function) = decl else { return false }
-            return function.name == name
-        }).flatMap { decl -> SymbolID? in
-            guard case let .function(function) = decl else { return nil }
-            return function.symbol
+    let localCompanionInit = lazyInitName.flatMap { name -> SymbolID? in
+        for decl in arena.declarations {
+            if case let .function(function) = decl, function.name == name {
+                return function.symbol
+            }
         }
+        return nil
     }
     let importedCompanionInit = companionSymbol.flatMap {
         sema.symbols.objectLazyInitializerSymbol(for: $0)
@@ -327,7 +326,6 @@ func emitEnumLazyInitGuard(
 }
 
 func emitEnumEntryCollection(
-    classType: ClassType,
     nominalSymbol: SemanticSymbol,
     boundType: TypeID,
     runtimeCalleeName: String,
@@ -346,7 +344,7 @@ func emitEnumEntryCollection(
     // the first time any enum API is touched, including these entry-point
     // collections.
     emitEnumLazyInitGuard(
-        enumSymbol: classType.classSymbol,
+        enumSymbol: nominalSymbol.id,
         entryFieldSymbols: entries.map(\.id),
         sema: sema,
         arena: arena,
@@ -362,7 +360,7 @@ func emitEnumEntryCollection(
     let stringType = sema.types.stringType
     let boxOrdinalCallee = interner.intern("kk_enum_box_ordinal")
     let classID = RuntimeTypeCheckToken.stableNominalTypeID(
-        symbol: classType.classSymbol,
+        symbol: nominalSymbol.id,
         symbols: sema.symbols,
         interner: interner
     )
