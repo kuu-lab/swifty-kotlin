@@ -164,6 +164,25 @@ private fun casePrimitiveStreamsAreSingleUse() {
     try { boxed.count(); println("boxed-reuse=accepted") }
     catch (e: IllegalStateException) { println("boxed-reuse=rejected") }
 
+    println("[double_stream_compensated_average]")
+    println(DoubleStream.of(1.0e16, 1.0, 1.0, -1.0e16).average().getAsDouble())
+    println(DoubleStream.of(7.5, 8.0, -1.5).average().getAsDouble())
+    println(DoubleStream.of(Double.MAX_VALUE, Double.MAX_VALUE).average().getAsDouble())
+    println(DoubleStream.of(Double.POSITIVE_INFINITY, 1.0).average().getAsDouble())
+    println(DoubleStream.of(Double.NEGATIVE_INFINITY, 1.0).average().getAsDouble())
+    println(DoubleStream.of(Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY).average().getAsDouble().isNaN())
+    println(DoubleStream.of(Double.NaN, 1.0).average().getAsDouble().isNaN())
+    println(DoubleStream.of(-0.0).average().getAsDouble().toBits())
+    println(DoubleStream.of(0.0, -0.0).average().getAsDouble().toBits())
+    println(DoubleStream.empty().average().isPresent())
+    val averageOnce = DoubleStream.of(2.5)
+    println(averageOnce.average().getAsDouble())
+    try {
+        println(averageOnce.average().getAsDouble())
+    } catch (e: IllegalStateException) {
+        println(e.message)
+    }
+
     val longConverted = Stream.of("a", "bb").mapToLong(ToLongFunction<String> { it.length.toLong() })
     println("long-sum=${longConverted.sum()}")
     try { longConverted.sum(); println("long-reuse=accepted") }
