@@ -203,6 +203,17 @@ public fun CharSequence?.contentEquals(other: CharSequence?, ignoreCase: Boolean
     val value = this
     if (value == null) return other == null
     if (other == null) return false
+    if (value !is String && other !is String) {
+        if (value === other) return true
+        if (value.length != other.length) return false
+        val endIndex = value.length
+        var index = 0
+        while (index < endIndex) {
+            if (!__kkCharsEqual(value[index], other[index], ignoreCase)) return false
+            index++
+        }
+        return true
+    }
     return __kkContentEquals(value!!.toString().toList(), other!!.toString().toList(), ignoreCase)
 }
 

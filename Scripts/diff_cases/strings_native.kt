@@ -3140,6 +3140,30 @@ private fun caseEdgeSubstringAfterEdgeCases() {
     println("こんにちは。世界".substringAfter("。"))
 }
 
+private class ContentEqualsText(
+    private val label: String,
+    private val text: String,
+    private val trace: StringBuilder,
+    private val mode: Int = 0
+) : CharSequence {
+    private var reads = 0
+    override val length: Int get() {
+        reads++
+        trace.append("$label.length$reads;")
+        if (mode == 1) error("length-stop")
+        if (mode == 2 && reads == 2) return 1
+        return text.length
+    }
+    override fun get(index: Int): Char {
+        trace.append("$label.get$index;")
+        if (mode == 3 && index == 1) error("get-stop")
+        return text[index]
+    }
+    override fun subSequence(startIndex: Int, endIndex: Int): CharSequence =
+        text.subSequence(startIndex, endIndex)
+    override fun toString(): String = error("render-stop")
+}
+
 private fun caseEdgeStringContentEqualsEdgeCases() {
     val a: String? = "hello"
     val b: String? = "hello"
@@ -3157,6 +3181,32 @@ private fun caseEdgeStringContentEqualsEdgeCases() {
     println(a.contentEquals(c, true))
     println(a.contentEquals(c, false))
     println(d.contentEquals(e, true))
+
+    val trace = StringBuilder()
+    val self: CharSequence? = ContentEqualsText("self", "abc", trace, 1)
+    println(self.contentEquals(self))
+    println(self.contentEquals(self, true))
+    println(self.contentEquals(null))
+    println(trace.toString())
+    trace.clear()
+    val left: CharSequence? = ContentEqualsText("L", "Ab", trace)
+    val right: CharSequence? = ContentEqualsText("R", "ab", trace)
+    println(left.contentEquals(right))
+    println(trace.toString())
+    trace.clear()
+    println(left.contentEquals(right, true))
+    println(trace.toString())
+    trace.clear()
+    val drift: CharSequence? = ContentEqualsText("L", "ab", trace, 2)
+    val different: CharSequence? = ContentEqualsText("R", "ax", trace)
+    println(drift.contentEquals(different))
+    println(trace.toString())
+    trace.clear()
+    val failing: CharSequence? = ContentEqualsText("L", "ab", trace, 3)
+    val same: CharSequence? = ContentEqualsText("R", "ab", trace)
+    try { println(failing.contentEquals(same)) }
+    catch (e: IllegalStateException) { println(e.message) }
+    println(trace.toString())
 }
 
 private fun caseEdgeNumberFormatExceptionCatch() {
