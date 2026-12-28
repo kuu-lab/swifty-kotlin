@@ -70,12 +70,13 @@ public inline fun <T> List<T>.dropWhile(predicate: (T) -> Boolean): List<T> {
 }
 
 public fun <T> List<T>.dropLastWhile(predicate: (T) -> Boolean): List<T> {
-    var i = size - 1
-    while (i >= 0) {
-        if (!predicate(this[i])) {
-            return subList(0, i + 1)
+    if (!isEmpty()) {
+        val iterator = listIterator(size)
+        while (iterator.hasPrevious()) {
+            if (!predicate(iterator.previous())) {
+                return take(iterator.nextIndex() + 1)
+            }
         }
-        i--
     }
     return emptyList()
 }
