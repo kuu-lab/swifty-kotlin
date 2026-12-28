@@ -608,32 +608,32 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
         }
     }
 
-    func containsTypeParameter(_ typeID: TypeID, symbols: Set<SymbolID>, locals: inout LocalBindings) -> Bool {
+    func containsTypeParameter(_ typeID: TypeID, symbols: Set<SymbolID>) -> Bool {
         switch sema.types.kind(of: typeID) {
         case let .typeParam(typeParam):
             symbols.contains(typeParam.symbol)
         case let .classType(classType):
             classType.args.contains { arg in
-                containsTypeParameter(arg, symbols: symbols, locals: &locals)
+                containsTypeParameter(arg, symbols: symbols)
             }
         case let .functionType(functionType):
-            (functionType.receiver.map { containsTypeParameter($0, symbols: symbols, locals: &locals) } ?? false)
-                || functionType.params.contains { containsTypeParameter($0, symbols: symbols, locals: &locals) }
-                || containsTypeParameter(functionType.returnType, symbols: symbols, locals: &locals)
-                || functionType.contextReceivers.contains { containsTypeParameter($0, symbols: symbols, locals: &locals) }
+            (functionType.receiver.map { containsTypeParameter($0, symbols: symbols) } ?? false)
+                || functionType.params.contains { containsTypeParameter($0, symbols: symbols) }
+                || containsTypeParameter(functionType.returnType, symbols: symbols)
+                || functionType.contextReceivers.contains { containsTypeParameter($0, symbols: symbols) }
         case let .kClassType(kClassType):
-            containsTypeParameter(kClassType.argument, symbols: symbols, locals: &locals)
+            containsTypeParameter(kClassType.argument, symbols: symbols)
         case let .intersection(parts):
-            parts.contains { containsTypeParameter($0, symbols: symbols, locals: &locals) }
+            parts.contains { containsTypeParameter($0, symbols: symbols) }
         default:
             false
         }
     }
 
-    func containsTypeParameter(_ typeArg: TypeArg, symbols: Set<SymbolID>, locals: inout LocalBindings) -> Bool {
+    func containsTypeParameter(_ typeArg: TypeArg, symbols: Set<SymbolID>) -> Bool {
         switch typeArg {
         case let .invariant(type), let .out(type), let .in(type):
-            containsTypeParameter(type, symbols: symbols, locals: &locals)
+            containsTypeParameter(type, symbols: symbols)
         case .star:
             false
         }
@@ -644,11 +644,10 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
         actualLambdaReturnType: TypeID,
         extraSymbol: SymbolID,
         sema: SemaModule,
-        interner: StringInterner,
-        locals: inout LocalBindings
+        interner: StringInterner
     ) -> TypeID? {
         let extraSymbols: Set<SymbolID> = [extraSymbol]
-        guard containsTypeParameter(signatureReturnType, symbols: extraSymbols, locals: &locals) else {
+        guard containsTypeParameter(signatureReturnType, symbols: extraSymbols) else {
             return nil
         }
         switch sema.types.kind(of: signatureReturnType) {
@@ -659,7 +658,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             return actualLambdaReturnType
         case let .classType(classType):
             if classType.args.count == 1,
-               containsTypeParameter(typeIDFromTypeArg(classType.args[0]), symbols: extraSymbols, locals: &locals) {
+               containsTypeParameter(typeIDFromTypeArg(classType.args[0]), symbols: extraSymbols) {
                 return extractIterableOrSequenceElementType(actualLambdaReturnType, sema: sema, interner: interner)
             }
         default:
@@ -672,7 +671,6 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
     func bindBundledCollectionOwnerSourceFunction(
         receiverTypeArgumentCount: Int,
         matchingLambdaReturnType: TypeID? = nil,
-        locals: inout LocalBindings,
         isOwnerSymbol: (SemanticSymbol) -> Bool
     ) -> Bool {
         let sourceFQName = [
@@ -769,7 +767,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                     continue
                 }
                 let paramReturnType = fn.returnType
-                guard containsTypeParameter(paramReturnType, symbols: Set(extraParamSymbols), locals: &locals) else {
+                guard containsTypeParameter(paramReturnType, symbols: Set(extraParamSymbols)) else {
                     continue
                 }
                 let actualArgExpr = args[argIndex].expr
@@ -786,7 +784,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                         extraSymbol: extraSymbol,
                         sema: sema,
                         interner: interner
-                    , locals: &locals) {
+                    ) {
                         extrasForParam.append(inferred)
                     } else {
                         extrasForParam.append(sema.types.anyType)
@@ -810,14 +808,14 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
     }
 
     @discardableResult
-    func bindBundledMapSourceFunction(matchingLambdaReturnType: TypeID? = nil, locals: inout LocalBindings) -> Bool {
+    func bindBundledMapSourceFunction(matchingLambdaReturnType: TypeID? = nil, locals _: inout LocalBindings) -> Bool {
         guard isMapReceiver, !isSequenceReceiver else {
             return false
         }
         return bindBundledCollectionOwnerSourceFunction(
             receiverTypeArgumentCount: 2,
             matchingLambdaReturnType: matchingLambdaReturnType
-        , locals: &locals) {
+        ) {
             knownNames.isMapLikeSymbol($0)
         }
     }
@@ -888,11 +886,11 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
     }
 
     @discardableResult
-    func bindBundledSetSourceFunction(locals: inout LocalBindings) -> Bool {
+    func bindBundledSetSourceFunction(locals _: inout LocalBindings) -> Bool {
         guard isSetReceiver, !isSequenceReceiver, !isMapReceiver else {
             return false
         }
-        return bindBundledCollectionOwnerSourceFunction(receiverTypeArgumentCount: 1, locals: &locals) {
+        return bindBundledCollectionOwnerSourceFunction(receiverTypeArgumentCount: 1) {
             knownNames.isSetLikeSymbol($0)
         }
     }
