@@ -1,7 +1,7 @@
 import CompilerCore
 
 extension NativeEmitter.FunctionEmissionContext {
-    func prepareGCRootFrame(allocaBuilder: LLVMCAPIBindings.LLVMBuilderRef?) throws {
+    func prepareGCRootFrame() throws {
         let parameterIndices = function.params.indices.filter {
             usesRuntimeCallbackRawABI || isGCRootReferenceType(function.params[$0].type)
         }
@@ -72,7 +72,7 @@ extension NativeEmitter.FunctionEmissionContext {
                   type: arrayType,
                   name: "gc_root_slots",
                   entryBlock: builderState.entryBlock,
-                  allocaBuilder: allocaBuilder,
+                  allocaBuilder: builderState.allocaBuilder,
                   fallbackBuilder: builder
               )
         else {
@@ -276,9 +276,7 @@ extension NativeEmitter.FunctionEmissionContext {
             declaredGlobal: emitter.declaredGlobalsBySymbol[symbol],
             typeSystem: typeSystem,
             importedThreadLocal: {
-                symbols?.annotations(for: symbol).contains {
-                    KnownCompilerAnnotation.nativeThreadLocal.matches($0.annotationFQName)
-                } == true
+                emitter.hasNativeThreadLocalAnnotation(symbol)
             },
             importedKind: { symbols?.symbol(symbol)?.kind }
         )

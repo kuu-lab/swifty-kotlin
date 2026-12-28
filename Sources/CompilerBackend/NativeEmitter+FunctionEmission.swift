@@ -343,7 +343,7 @@ extension NativeEmitter.FunctionEmissionContext {
         // mutator and publishes them together. The frame (and its stack-trace
         // entry) is entered before the overflow check so a StackOverflowError
         // still records the overflowing frame.
-        try prepareGCRootFrame(allocaBuilder: allocaBuilder)
+        try prepareGCRootFrame()
         try emitGCFrameEnter()
         emitStackOverflowGuard()
         emitGCShadowParameterRoots()
