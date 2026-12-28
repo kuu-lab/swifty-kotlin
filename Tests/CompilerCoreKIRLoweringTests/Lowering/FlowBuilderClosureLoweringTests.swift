@@ -5,10 +5,14 @@ import Testing
 @Suite
 struct FlowArgumentClosureLoweringTests {
 
-    @Test(arguments: ["kk_array_set", "kk_coroutine_launcher_arg_set"])
-    func loweringSeedsCallbackSymbolsThroughProducersAndContainerWrites(containerWriteCallee: String) throws {
-        let (rewritten, interner) = try lowerContainerSeededGraph(writeCallee: containerWriteCallee)
-        #expect(containsFlowEmitBridge(rewritten, interner: interner))
+    @Test(arguments: ["kk_array_set", "kk_coroutine_launcher_arg_set"], [false, true], [false, true])
+    func loweringSeedsCallbackSymbolsThroughProducersAndContainerWrites(
+        containerWriteCallee: String, virtual: Bool, overwrite: Bool
+    ) throws {
+        let (rewritten, interner) = try lowerContainerSeededGraph(
+            writeCallee: containerWriteCallee, virtualProducer: virtual, overwriteProducer: overwrite
+        )
+        #expect(containsFlowEmitBridge(rewritten, interner: interner) == !overwrite)
     }
 
     @Test(arguments: ["kk_array_set", "kk_coroutine_launcher_arg_set", "writeOpaque"])
@@ -42,7 +46,8 @@ struct FlowArgumentClosureLoweringTests {
     }
 
     private func lowerContainerSeededGraph(
-        writeCallee: String, seedCallee: String = "flow", reverseCopyChain: Bool = false
+        writeCallee: String, seedCallee: String = "flow", reverseCopyChain: Bool = false,
+        virtualProducer: Bool = false, overwriteProducer: Bool = false
     ) throws -> (KIRFunction, StringInterner) {
         let interner = StringInterner()
         let arena = KIRArena()
@@ -68,10 +73,16 @@ struct FlowArgumentClosureLoweringTests {
             ]
             callbackInput = secondAlias
         }
+        let producer: KIRInstruction = virtualProducer
+            ? .virtualCall(callee: interner.intern("produceCallback"), receiver: callbackInput, arguments: [],
+                           result: producedCallback, canThrow: false, dispatch: .vtable(slot: 0))
+            : .call(callee: interner.intern("produceCallback"), arguments: [callbackInput],
+                    result: producedCallback, canThrow: false)
+        let overwrite: [KIRInstruction] = overwriteProducer
+            ? [.call(callee: interner.intern("replaceCallback"), arguments: [], result: producedCallback, canThrow: false)] : []
         let ownerBody: [KIRInstruction] = reverseCopies + [
-            .constValue(result: callbackSymbolExpr, value: .symbolRef(callbackSymbol)),
-            .call(callee: interner.intern("produceCallback"), arguments: [callbackInput],
-                  result: producedCallback, canThrow: false),
+            .constValue(result: callbackSymbolExpr, value: .symbolRef(callbackSymbol)), producer,
+        ] + overwrite + [
             .copy(from: producedCallback, to: callbackAlias),
             .call(callee: interner.intern(writeCallee), arguments: [container, zero, callbackAlias],
                   result: nil, canThrow: false),
