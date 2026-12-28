@@ -945,9 +945,10 @@ final class WasmModuleContext {
                     case "sortedByDescending":
                         return "__kk_wasm_iterable_sorted_by_desc"
                     case "sum":
-                        if receiverIsPrimArray(
-                            sig, names: ["DoubleArray", "FloatArray"]
-                        ) {
+                        if receiverIsPrimArray(sig, names: ["FloatArray"]) {
+                            return "__kk_wasm_prim_array_sum_float"
+                        }
+                        if receiverIsPrimArray(sig, names: ["DoubleArray"]) {
                             return "__kk_wasm_prim_array_sum_fp"
                         }
                         if receiverIsPrimArray(sig, names: [
