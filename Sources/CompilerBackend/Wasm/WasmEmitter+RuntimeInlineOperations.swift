@@ -235,17 +235,9 @@ extension WasmRuntimeHelpers {
             // operand can be reinterpreted in turn (reinterpret only touches
             // the stack top).
             code.localSet(scratch)
-            if isFloat {
-                code.op(WasmOpcode.i32WrapI64)
-                code.op(WasmOpcode.f32ReinterpretI32)
-                code.localGet(scratch)
-                code.op(WasmOpcode.i32WrapI64)
-                code.op(WasmOpcode.f32ReinterpretI32)
-            } else {
-                code.op(WasmOpcode.f64ReinterpretI64)
-                code.localGet(scratch)
-                code.op(WasmOpcode.f64ReinterpretI64)
-            }
+            code.bitsToFloatingPoint(isFloat: isFloat)
+            code.localGet(scratch)
+            code.bitsToFloatingPoint(isFloat: isFloat)
             code.op(op)
             if op == WasmOpcode.f64Eq || op == WasmOpcode.f64Ne ||
                op == WasmOpcode.f64Lt || op == WasmOpcode.f64Le ||
@@ -255,11 +247,8 @@ extension WasmRuntimeHelpers {
                op == WasmOpcode.f32Gt || op == WasmOpcode.f32Ge
             {
                 code.i64ExtendFromComparison()
-            } else if isFloat {
-                code.op(WasmOpcode.i32ReinterpretF32)
-                code.op(WasmOpcode.i64ExtendI32U)
             } else {
-                code.op(WasmOpcode.i64ReinterpretF64)
+                code.floatingPointToBits(isFloat: isFloat)
             }
             return
         }
@@ -268,26 +257,21 @@ extension WasmRuntimeHelpers {
         code.localSet(bL)
         code.localSet(aL)
         code.localGet(aL)
-        if isFloat { code.op(WasmOpcode.i32WrapI64); code.op(WasmOpcode.f32ReinterpretI32) }
-        else { code.op(WasmOpcode.f64ReinterpretI64) }
+        code.bitsToFloatingPoint(isFloat: isFloat)
         code.localGet(aL)
-        if isFloat { code.op(WasmOpcode.i32WrapI64); code.op(WasmOpcode.f32ReinterpretI32) }
-        else { code.op(WasmOpcode.f64ReinterpretI64) }
+        code.bitsToFloatingPoint(isFloat: isFloat)
         code.localGet(bL)
-        if isFloat { code.op(WasmOpcode.i32WrapI64); code.op(WasmOpcode.f32ReinterpretI32) }
-        else { code.op(WasmOpcode.f64ReinterpretI64) }
+        code.bitsToFloatingPoint(isFloat: isFloat)
         code.op(isFloat ? WasmOpcode.f32Div : WasmOpcode.f64Div)
         code.op(floorMod
             ? (isFloat ? WasmOpcode.f32Floor : WasmOpcode.f64Floor)
             : (isFloat ? WasmOpcode.f32Trunc : WasmOpcode.f64Trunc))
         code.localGet(bL)
-        if isFloat { code.op(WasmOpcode.i32WrapI64); code.op(WasmOpcode.f32ReinterpretI32) }
-        else { code.op(WasmOpcode.f64ReinterpretI64) }
+        code.bitsToFloatingPoint(isFloat: isFloat)
         code.op(isFloat ? WasmOpcode.f32Mul : WasmOpcode.f64Mul)
         code.op(isFloat ? WasmOpcode.f32Sub : WasmOpcode.f64Sub)
         if floorMod {
-            code.op(isFloat ? WasmOpcode.i32ReinterpretF32 : WasmOpcode.i64ReinterpretF64)
-            if isFloat { code.op(WasmOpcode.i64ExtendI32U) }
+            code.floatingPointToBits(isFloat: isFloat)
             code.localSet(rL)
             code.localGet(rL)
             code.i64Const(0x7FFF_FFFF_FFFF_FFFF)
@@ -295,28 +279,16 @@ extension WasmRuntimeHelpers {
             code.op(WasmOpcode.i64Eqz)
             code.openIf(result: .i64)
             code.i64Const(0)
-            if isFloat {
-                code.op(WasmOpcode.i32WrapI64)
-                code.op(WasmOpcode.f32ReinterpretI32)
-                code.localGet(bL)
-                code.op(WasmOpcode.i32WrapI64)
-                code.op(WasmOpcode.f32ReinterpretI32)
-                code.op(WasmOpcode.f32Copysign)
-                code.op(WasmOpcode.i32ReinterpretF32)
-                code.op(WasmOpcode.i64ExtendI32U)
-            } else {
-                code.op(WasmOpcode.f64ReinterpretI64)
-                code.localGet(bL)
-                code.op(WasmOpcode.f64ReinterpretI64)
-                code.op(WasmOpcode.f64Copysign)
-                code.op(WasmOpcode.i64ReinterpretF64)
-            }
+            code.bitsToFloatingPoint(isFloat: isFloat)
+            code.localGet(bL)
+            code.bitsToFloatingPoint(isFloat: isFloat)
+            code.op(isFloat ? WasmOpcode.f32Copysign : WasmOpcode.f64Copysign)
+            code.floatingPointToBits(isFloat: isFloat)
             code.elseBranch()
             code.localGet(rL)
             code.end()
         } else {
-            code.op(isFloat ? WasmOpcode.i32ReinterpretF32 : WasmOpcode.i64ReinterpretF64)
-            if isFloat { code.op(WasmOpcode.i64ExtendI32U) }
+            code.floatingPointToBits(isFloat: isFloat)
         }
     }
 

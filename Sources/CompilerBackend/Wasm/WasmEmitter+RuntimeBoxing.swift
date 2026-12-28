@@ -247,21 +247,11 @@ extension WasmRuntimeHelpers {
         code.localGet(1)
         code.call(ctx.emittedHelperIndex(for: unbox, argumentCount: 1))
         code.localSet(3)
-        if isFloat {
-            code.localGet(2)
-            code.op(WasmOpcode.i32WrapI64)
-            code.op(WasmOpcode.f32ReinterpretI32)
-            code.localGet(3)
-            code.op(WasmOpcode.i32WrapI64)
-            code.op(WasmOpcode.f32ReinterpretI32)
-            code.op(WasmOpcode.f32Eq)
-        } else {
-            code.localGet(2)
-            code.op(WasmOpcode.f64ReinterpretI64)
-            code.localGet(3)
-            code.op(WasmOpcode.f64ReinterpretI64)
-            code.op(WasmOpcode.f64Eq)
-        }
+        code.localGet(2)
+        code.bitsToFloatingPoint(isFloat: isFloat)
+        code.localGet(3)
+        code.bitsToFloatingPoint(isFloat: isFloat)
+        code.op(isFloat ? WasmOpcode.f32Eq : WasmOpcode.f64Eq)
         code.i64ExtendFromComparison()
     }
 }

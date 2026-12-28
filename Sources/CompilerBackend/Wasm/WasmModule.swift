@@ -216,6 +216,22 @@ struct WasmCode {
     mutating func openIf(result: WasmValType) { op(WasmOpcode.if); op(result.rawValue) }
     mutating func elseBranch() { op(WasmOpcode.else) }
     mutating func end() { op(WasmOpcode.end) }
+    mutating func bitsToFloatingPoint(isFloat: Bool) {
+        if isFloat {
+            op(WasmOpcode.i32WrapI64)
+            op(WasmOpcode.f32ReinterpretI32)
+        } else {
+            op(WasmOpcode.f64ReinterpretI64)
+        }
+    }
+    mutating func floatingPointToBits(isFloat: Bool) {
+        if isFloat {
+            op(WasmOpcode.i32ReinterpretF32)
+            op(WasmOpcode.i64ExtendI32U)
+        } else {
+            op(WasmOpcode.i64ReinterpretF64)
+        }
+    }
     mutating func i64ExtendFromComparison() { op(WasmOpcode.i64ExtendI32U) }
 }
 
