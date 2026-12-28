@@ -544,25 +544,9 @@ extension LeanParser {
     }
 
     static func uncheckedArrayViewLiteralDecision(
-        valueIsLiteral: Bool,
-        receiverIsUnsafeCast: Bool,
-        castOperandHasType: Bool,
-        sourceIsKotlinArray: Bool,
-        sourcePrimitive: LeanBindings.IndexedLiteralExpectedType.PrimitiveKind?,
-        viewIsKotlinArray: Bool,
-        viewElementIsNonNullAny: Bool
+        _ input: UncheckedArrayViewLiteralInput
     ) -> LeanBindings.IndexedLiteralExpectedType.PrimitiveKind?? {
-        uncheckedArrayViewLiteralScalarBinding?.call(
-            UncheckedArrayViewLiteralInput(
-                valueIsLiteral: valueIsLiteral,
-                receiverIsUnsafeCast: receiverIsUnsafeCast,
-                castOperandHasType: castOperandHasType,
-                sourceIsKotlinArray: sourceIsKotlinArray,
-                sourcePrimitive: sourcePrimitive,
-                viewIsKotlinArray: viewIsKotlinArray,
-                viewElementIsNonNullAny: viewElementIsNonNullAny
-            )
-        )?.expected
+        uncheckedArrayViewLiteralScalarBinding?.call(input)?.expected
     }
 }
 
