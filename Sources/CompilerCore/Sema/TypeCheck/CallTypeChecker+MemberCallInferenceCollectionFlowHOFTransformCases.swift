@@ -24,13 +24,15 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 didReturnNil = true
                 return nil
             }
-            // Collection<T> inherits the zero-argument Iterable numeric aggregates.
+            // Collection<T> and MutableCollection<T> inherit the zero-argument Iterable numeric aggregates.
             // Nonempty calls need ordinary applicability, including lexical overloads.
             if (calleeName == knownNames.sum || calleeName == knownNames.average),
                !args.isEmpty, isCollectionReceiver, !isListReceiver, !isSetReceiver,
                !isSequenceReceiver, !isMapReceiver, !isArrayReceiver, !isRangeReceiver,
                let (receiver, owner) = resolveClassTypeSymbol(receiverType, sema: sema),
-               receiver.args.count == 1, owner.fqName == knownNames.kotlinCollectionsCollectionFQName,
+               receiver.args.count == 1,
+               (owner.fqName == knownNames.kotlinCollectionsCollectionFQName
+                   || owner.fqName == knownNames.kotlinCollectionsMutableCollectionFQName),
                sema.symbols.lookupAll(fqName: knownNames.kotlinCollectionsPackage + [calleeName]).contains(where: { candidate in
                    guard sema.symbols.isSourceBackedSymbol(candidate),
                          !sema.symbols.isSyntheticStubSymbol(candidate),

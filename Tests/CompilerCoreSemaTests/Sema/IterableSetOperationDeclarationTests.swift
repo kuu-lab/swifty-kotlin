@@ -98,6 +98,14 @@ struct IterableSetOperationDeclarationTests {
             fun standardCollectionAverage(values: Collection<Double>): Double = values.average()
             fun badCollectionSum(badValues: Collection<Int>) = badValues.sum(1)
             fun badCollectionAverage(badValues: Collection<Int>) = badValues.average(1)
+            fun MutableCollection<Int>.sum(marker: Int, action: (Int) -> String): String = action(marker)
+            fun MutableCollection<Int>.average(marker: Int, action: (Int) -> String): String = action(marker)
+            fun ownMutableCollectionSum(mutableValues: MutableCollection<Int>): String = mutableValues.sum(1) { it.toString() }
+            fun ownMutableCollectionAverage(mutableValues: MutableCollection<Int>): String = mutableValues.average(2) { it.toString() }
+            fun standardMutableCollectionSum(mutableValues: MutableCollection<Int>): Int = mutableValues.sum()
+            fun standardMutableCollectionAverage(mutableValues: MutableCollection<Double>): Double = mutableValues.average()
+            fun badMutableCollectionSum(badValues: MutableCollection<Int>) = badValues.sum(1)
+            fun badMutableCollectionAverage(badValues: MutableCollection<Int>) = badValues.average(1)
             """, expecting: [.error(atLeast: true)], includeStdlib: true)
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -120,7 +128,7 @@ struct IterableSetOperationDeclarationTests {
                     })
                     continue
                 }
-                if receiverText == "values", arguments.isEmpty {
+                if ["values", "mutableValues"].contains(receiverText), arguments.isEmpty {
                     let expected = ctx.interner.resolve(name) == "sum" ? sema.types.intType : sema.types.doubleType
                     #expect(sema.bindings.exprType(for: id) == expected)
                     zeroArgumentCollectionCalls += 1
@@ -129,19 +137,29 @@ struct IterableSetOperationDeclarationTests {
             }
             let binding = try #require(sema.bindings.callBinding(for: id))
             if case let .nameRef(receiverName, _) = ast.arena.expr(receiver),
-               ctx.interner.resolve(receiverName) == "values" {
+               ["values", "mutableValues"].contains(ctx.interner.resolve(receiverName)) {
                 #expect(binding.parameterMapping == [0: 0, 1: 1])
                 #expect(sema.bindings.exprType(for: id) == sema.types.stringType)
+                let signature = try #require(sema.symbols.functionSignature(for: binding.chosenCallee))
+                let receiverType = try #require(signature.receiverType)
+                guard case let .classType(classType) = sema.types.kind(of: receiverType) else {
+                    Issue.record("Expected nominal extension receiver")
+                    continue
+                }
+                let owner = try #require(sema.symbols.symbol(classType.classSymbol))
+                let ownerName = ctx.interner.resolve(receiverName) == "mutableValues" ? "MutableCollection" : "Collection"
+                #expect(owner.fqName.map(ctx.interner.resolve) == ["kotlin", "collections", ownerName])
             }
             let symbol = try #require(sema.symbols.symbol(binding.chosenCallee))
             targets.append(symbol.fqName.map(ctx.interner.resolve).joined(separator: "."))
         }
         #expect(targets.sorted() == [
             "kotlin.collections.average", "kotlin.collections.sum",
-            "probe.average", "probe.average", "probe.sum", "probe.sum", "probe.sum",
+            "probe.average", "probe.average", "probe.average",
+            "probe.sum", "probe.sum", "probe.sum", "probe.sum",
         ])
-        #expect(zeroArgumentCollectionCalls == 2)
-        #expect(invalidRanges.count == 2)
+        #expect(zeroArgumentCollectionCalls == 4)
+        #expect(invalidRanges.count == 4)
         #expect(ctx.errorDiagnostics.allSatisfy { error in
             guard let range = error.primaryRange else { return false }
             return invalidRanges.contains { $0.contains(range.start.offset) }
