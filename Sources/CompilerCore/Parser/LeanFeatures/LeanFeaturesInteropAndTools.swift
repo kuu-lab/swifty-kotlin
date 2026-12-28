@@ -1001,7 +1001,7 @@ extension LeanParser {
         bytes.append(contentsOf: stringBytes)
     }
 
-    private static func readLombokAccessorU64(_ bytes: [UInt8], at index: Int) -> UInt64? {
+    private static func readLombokFrameU64(_ bytes: [UInt8], at index: Int) -> UInt64? {
         guard index + 8 <= bytes.count else { return nil }
         var value: UInt64 = 0
         for offset in 0 ..< 8 {
@@ -1010,8 +1010,8 @@ extension LeanParser {
         return value
     }
 
-    private static func readLombokAccessorString(_ bytes: [UInt8], at index: Int) -> (String, Int)? {
-        guard let count = readLombokAccessorU64(bytes, at: index), count <= UInt64(Int.max) else { return nil }
+    private static func readLombokFrameString(_ bytes: [UInt8], at index: Int) -> (String, Int)? {
+        guard let count = readLombokFrameU64(bytes, at: index), count <= UInt64(Int.max) else { return nil }
         let end = index + 8 + Int(count)
         guard end <= bytes.count else { return nil }
         return (String(decoding: bytes[(index + 8) ..< end], as: UTF8.self), end)
@@ -1051,9 +1051,9 @@ extension LeanParser {
             bytes.append(UInt8(truncatingIfNeeded: word >> UInt64((index % 8) * 8)))
         }
         guard bytes[0] == 1,
-              let base = readLombokAccessorString(bytes, at: 1),
-              let getter = readLombokAccessorString(bytes, at: base.1),
-              let setter = readLombokAccessorString(bytes, at: getter.1),
+              let base = readLombokFrameString(bytes, at: 1),
+              let getter = readLombokFrameString(bytes, at: base.1),
+              let setter = readLombokFrameString(bytes, at: getter.1),
               setter.1 == bytes.count
         else { return nil }
         return (base.0, getter.0, setter.0)
@@ -1071,22 +1071,6 @@ extension LeanParser {
         let stringBytes = [UInt8](string.utf8)
         appendLombokConfigU64(&bytes, UInt64(stringBytes.count))
         bytes.append(contentsOf: stringBytes)
-    }
-
-    private static func readLombokConfigU64(_ bytes: [UInt8], at index: Int) -> UInt64? {
-        guard index + 8 <= bytes.count else { return nil }
-        var value: UInt64 = 0
-        for offset in 0 ..< 8 {
-            value |= UInt64(bytes[index + offset]) << UInt64(offset * 8)
-        }
-        return value
-    }
-
-    private static func readLombokConfigString(_ bytes: [UInt8], at index: Int) -> (String, Int)? {
-        guard let count = readLombokConfigU64(bytes, at: index), count <= UInt64(Int.max) else { return nil }
-        let end = index + 8 + Int(count)
-        guard end <= bytes.count else { return nil }
-        return (String(decoding: bytes[(index + 8) ..< end], as: UTF8.self), end)
     }
 
     /// Evaluates already-loaded lombok.config lines in file order through Lean.
@@ -1128,17 +1112,17 @@ extension LeanParser {
         guard bytes[0] == 1 else { return nil }
         func boolAt(_ index: Int) -> Bool { bytes[index] != 0 }
         var position = 8
-        guard let prefixCountWord = readLombokConfigU64(bytes, at: position), prefixCountWord <= UInt64(Int.max) else { return nil }
+        guard let prefixCountWord = readLombokFrameU64(bytes, at: position), prefixCountWord <= UInt64(Int.max) else { return nil }
         position += 8
         var prefixes: [String] = []
         prefixes.reserveCapacity(Int(prefixCountWord))
         for _ in 0 ..< Int(prefixCountWord) {
-            guard let prefix = readLombokConfigString(bytes, at: position) else { return nil }
+            guard let prefix = readLombokFrameString(bytes, at: position) else { return nil }
             prefixes.append(prefix.0)
             position = prefix.1
         }
-        guard let builder = readLombokConfigString(bytes, at: position),
-              let logField = readLombokConfigString(bytes, at: builder.1),
+        guard let builder = readLombokFrameString(bytes, at: position),
+              let logField = readLombokFrameString(bytes, at: builder.1),
               logField.1 == bytes.count
         else { return nil }
         return (
