@@ -437,6 +437,11 @@ only_jvm_launcher_notes() {
     return 1
   fi
   stderr="${stderr%.}"
+  # Shell command substitution cannot preserve NUL bytes. Do not classify
+  # a lossy capture as empty or only launcher notes.
+  if ! cmp -s "$1" <(printf '%s' "$stderr"); then
+    return 1
+  fi
   for name in JDK_JAVA_OPTIONS JAVA_TOOL_OPTIONS _JAVA_OPTIONS JDK_AOT_VM_OPTIONS; do
     if [[ ${!name+x} ]]; then
       prefix=""
