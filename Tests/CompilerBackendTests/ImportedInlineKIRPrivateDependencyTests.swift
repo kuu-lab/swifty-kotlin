@@ -51,7 +51,7 @@ struct ImportedInlineKIRPrivateDependencyTests {
     }
 
     @Test
-    func inlineDependencyRootsUseTheEarliestAvailableBody() {
+    func inlineDependencyRootsUseTheEarliestAvailableBody() throws {
         let (sema, _, types, interner) = makeSemaModule()
         let arena = KIRArena()
         let module = KIRModule(files: [], arena: arena)
@@ -85,6 +85,23 @@ struct ImportedInlineKIRPrivateDependencyTests {
 
         #expect(InlineMetadataDependencies.collect(module: module, sema: sema) ==
             Set([SymbolID(rawValue: -20), SymbolID(rawValue: -22), SymbolID(rawValue: -12)]))
+
+        let functions = module.inlineArtifactFunctionsBySymbol()
+        #expect(functions.count == 5)
+        let first = try #require(functions[SymbolID(rawValue: -100)])
+        let second = try #require(functions[SymbolID(rawValue: -101)])
+        let ordinary = try #require(functions[SymbolID(rawValue: -102)])
+        let empty = try #require(functions[SymbolID(rawValue: -103)])
+        #expect(module.inlineArtifactBody(for: first) == [reference(-20)])
+        #expect(module.inlineArtifactBody(for: second) == [reference(-22)])
+        #expect(module.inlineArtifactBody(for: ordinary) == [reference(-12)])
+        #expect(module.inlineArtifactBody(for: empty).isEmpty)
+
+        var replacement = ordinary
+        replacement.replaceBody([reference(-99)], locations: [nil])
+        _ = arena.appendDecl(.function(replacement))
+        #expect(module.inlineArtifactFunctionsBySymbol()[ordinary.symbol]?.body == [reference(-99)])
+        #expect(functions[ordinary.symbol]?.body == [reference(-12)])
     }
 
     @Test
