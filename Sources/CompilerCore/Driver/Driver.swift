@@ -236,8 +236,26 @@ public final class CompilerDriver {
     }
 
     private func prepareContext(options: CompilerOptions, generatedTestRun: Bool = false) -> PreparedRunContext {
+        var preparedOptions = options
+        preparedOptions.lombokConfigSnapshot = nil
+        var incrementalEnabled = isIncrementalEnabled(
+            options: options, generatedTestRun: generatedTestRun
+        )
+        if incrementalEnabled, options.frontendFlags.contains(where: { $0.hasPrefix("plugin:") }) {
+            let configPaths = CompilerPluginConfig.parse(frontendFlags: options.frontendFlags)
+                .optionValues(for: "org.jetbrains.kotlin.lombok", key: "config")
+            if !configPaths.isEmpty {
+                if let snapshot = LombokConfigSnapshot.capture(paths: configPaths) {
+                    preparedOptions.lombokConfigSnapshot = snapshot
+                } else {
+                    // The aggregate snapshot budget is a cache policy, not
+                    // a new restriction on ordinary Lombok evaluation.
+                    incrementalEnabled = false
+                }
+            }
+        }
         let context = CompilationContext(
-            options: options,
+            options: preparedOptions,
             sourceManager: SourceManager(),
             diagnostics: DiagnosticEngine(),
             interner: KklibSemaSession.makeInterner(options: options) ?? StringInterner()
@@ -249,10 +267,7 @@ public final class CompilerDriver {
             context.installPhaseTimer(PhaseTimer())
         }
 
-        let incrementalEnabled = isIncrementalEnabled(
-            options: options, generatedTestRun: generatedTestRun
-        )
-        if incrementalEnabled, let cache = resolveIncrementalCache(options: options) {
+        if incrementalEnabled, let cache = resolveIncrementalCache(options: preparedOptions) {
             context.installIncrementalCache(cache)
         }
 

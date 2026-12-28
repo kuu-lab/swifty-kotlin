@@ -5,6 +5,38 @@ import Darwin
 import Glibc
 #endif
 
+// The incremental key and Sema must consume the exact same ordered input
+// snapshot. Never fingerprint one open of a mutable file and evaluate another.
+struct LombokConfigSnapshot: Equatable, Sendable {
+    let paths: [String]
+    let contents: [String?]
+    let fingerprintParts: [String]
+
+    static func capture(paths: [String], maximumBytes: Int = 8 * 1024 * 1024) -> LombokConfigSnapshot? {
+        guard maximumBytes >= 0 else { return nil }
+        var contents: [String?] = []
+        var parts = ["lombok-config-snapshot-v1"]
+        var totalBytes = 0
+        for (index, path) in paths.enumerated() {
+            let content = LombokPlugin.readLombokConfig(path)
+            let pathHash = FileFingerprint.sha256Hex(Data(path.utf8))
+            let prefix = "lombok-config:\(index):\(pathHash):"
+            if let content {
+                let bytes = Data(content.utf8)
+                guard bytes.count <= maximumBytes - totalBytes else { return nil }
+                totalBytes += bytes.count
+                parts.append(prefix + "accepted:" + FileFingerprint.sha256Hex(bytes))
+            } else {
+                // Missing, invalid and rejected files are all ignored by
+                // Lombok evaluation; an accepted empty file is distinct.
+                parts.append(prefix + "ignored")
+            }
+            contents.append(content)
+        }
+        return LombokConfigSnapshot(paths: paths, contents: contents, fingerprintParts: parts)
+    }
+}
+
 struct LombokPlugin: CompilerPlugin {
     let id = "org.jetbrains.kotlin.lombok"
 
@@ -46,7 +78,7 @@ struct LombokPlugin: CompilerPlugin {
         configPaths: [String],
         context: CompilerPluginSemaContext
     ) {
-        let config = loadLombokConfig(paths: configPaths)
+        let config = loadLombokConfig(paths: configPaths, snapshot: context.lombokConfigSnapshot)
         let symbols = context.symbols
 
         for symbol in symbols.allSymbols() {
@@ -1015,11 +1047,17 @@ struct LombokPlugin: CompilerPlugin {
         }
     }
 
-    private static func loadLombokConfig(paths: [String]) -> LombokConfigFile {
+    private static func loadLombokConfig(
+        paths: [String], snapshot: LombokConfigSnapshot?
+    ) -> LombokConfigFile {
         var loadedFiles: [[String]] = []
-        for rawPath in paths {
-            guard let content = readLombokConfig(rawPath) else { continue }
-            loadedFiles.append(content.components(separatedBy: .newlines))
+        if let snapshot, snapshot.paths == paths {
+            loadedFiles = snapshot.contents.compactMap { $0?.components(separatedBy: .newlines) }
+        } else {
+            for rawPath in paths {
+                guard let content = readLombokConfig(rawPath) else { continue }
+                loadedFiles.append(content.components(separatedBy: .newlines))
+            }
         }
 
         let evaluated = requireLeanResult(LeanParser.lombokConfig(files: loadedFiles))

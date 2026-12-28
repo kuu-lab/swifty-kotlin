@@ -33,6 +33,9 @@ enum IncrementalEnvironmentFingerprint {
         environment: [String: String]
     ) -> [String] {
         var parts = staticFingerprint(environment: environment)
+        if let snapshot = options.lombokConfigSnapshot {
+            parts.append(contentsOf: snapshot.fingerprintParts)
+        }
 
         for searchPath in options.effectiveLibrarySearchPaths {
             for kklib in kklibEntries(in: searchPath) {

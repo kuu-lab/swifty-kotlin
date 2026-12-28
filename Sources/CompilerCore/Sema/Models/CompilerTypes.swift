@@ -323,6 +323,11 @@ public struct CompilerOptions: Equatable {
     /// no-op builds restore the previous output artifact.
     public var incrementalCachePath: String?
 
+    // An internal, per-driver-run snapshot, never a user-supplied option.
+    // Equatable includes the stored SHA-256 fingerprint parts, so cache hash
+    // memoization cannot equate different accepted input byte sequences.
+    var lombokConfigSnapshot: LombokConfigSnapshot? = nil
+
     /// When true, compile only the bundled/residual stdlib into a .kklib.
     public var stdlibOnly: Bool
     /// Path to a prebuilt stdlib .kklib. Disables bundled source injection.
