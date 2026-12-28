@@ -5055,6 +5055,53 @@ private fun caseEdgeKotlinTextLastIndexOfAnyCharsEdgeCases() {
     println("abc".lastIndexOfAny(charArrayOf('x'), 2, false))
     println("abc".lastIndexOfAny(charArrayOf('C'), 2, true))
     println("abc".lastIndexOfAny(charArrayOf('a'), -1, false))
+    class ReverseSearchText(var value: String, private val firstLength: Int?, private val replacement: String?, private val failAt: Int) : CharSequence {
+        val trace = mutableListOf<String>()
+        private var lengths = 0
+        private var reads = 0
+        override val length: Int
+            get() {
+                lengths++
+                val size = if (lengths == 1 && firstLength != null) firstLength else value.length
+                trace.add("length:$size")
+                return size
+            }
+        override fun get(index: Int): Char {
+            trace.add("get:$index")
+            reads++
+            if (reads == failAt) error("reverse-search-get-failure")
+            val ch = value[index]
+            if (reads == 1 && replacement != null) value = replacement
+            return ch
+        }
+        override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = error("unused")
+        override fun toString(): String = error("reverse-search-rendered")
+    }
+    for (first in listOf(0, 1, 7)) {
+        for (single in listOf(false, true)) {
+            val receiver: CharSequence = ReverseSearchText("a\u0000B\uD800", first, null, 0)
+            val trace = receiver as ReverseSearchText
+            println(if (single) receiver.lastIndexOf('b', ignoreCase = true) else receiver.lastIndexOfAny(charArrayOf('b', '\u0000'), ignoreCase = true))
+            println(trace.trace)
+        }
+    }
+    for (start in listOf(-1, 0, 2, 99)) {
+        val receiver: CharSequence = ReverseSearchText("a\u0000b", null, null, 0)
+        val trace = receiver as ReverseSearchText
+        println(receiver.lastIndexOf('b', start, false))
+        println(receiver.lastIndexOfAny(charArrayOf(), start, false))
+        println(trace.trace)
+    }
+    val changing: CharSequence = ReverseSearchText("abc", null, "", 0)
+    val changingTrace = changing as ReverseSearchText
+    try { println(changing.lastIndexOfAny(charArrayOf('z'), 99, false)) }
+    catch (_: IndexOutOfBoundsException) { println("reverse-search:index-error") }
+    println(changingTrace.trace)
+    val failing: CharSequence = ReverseSearchText("abc", null, null, 2)
+    val failingTrace = failing as ReverseSearchText
+    try { println(failing.lastIndexOfAny(charArrayOf(), 99, false)) }
+    catch (error: IllegalStateException) { println(error.message) }
+    println(failingTrace.trace)
 }
 
 fun lastAny(value: CharSequence, strings: Collection<String>, start: Int, ignore: Boolean): Int {
