@@ -72,13 +72,36 @@ extension WasmCodegenTests {
                 body.append(println(interner.intern("__kk_println_raw"), text))
             }
         }
+        // Raw unsigned endpoints crossing the signed bit boundary must use
+        // unsigned comparison in the shared emptiness bridge, without iterating.
+        let zero = literal(0)
+        let high = literal(Int64.min)
+        let belowHigh = literal(Int64.max)
+        let allOnes = literal(-1)
+        let emptinessCases = [
+            call("__kk_ulong_rangeTo", [zero, allOnes]),
+            call("__kk_ulong_rangeTo", [allOnes, zero]),
+            call("__kk_ulong_rangeTo", [belowHigh, high]),
+            call("__kk_ulong_rangeTo", [high, belowHigh]),
+            call("__kk_ulong_downTo", [high, belowHigh]),
+            call("__kk_ulong_downTo", [belowHigh, high]),
+            call("__kk_ulong_rangeTo", [high, high]),
+            call("__kk_long_rangeTo", [high, belowHigh]),
+            call("__kk_long_rangeTo", [belowHigh, high]),
+        ]
+        for box in emptinessCases {
+            let empty = call("__kk_range_isEmpty", [box])
+            let text = call("kk_any_to_string", [empty, one])
+            body.append(println(interner.intern("__kk_println_raw"), text))
+        }
         body.append(.returnUnit)
         let main = makeFunction(symbol: mainSymbol, name: "main", params: [], body: body)
         let declID = arena.appendDecl(.function(main))
         let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: [declID])], arena: arena)
         let run = try #require(try runUnderNode(emit(module, entry: mainSymbol)))
         #expect(run.status == 0, Comment(rawValue: run.stderr))
-        #expect(run.stdout == String(repeating: "1\n0\n", count: boxes.count))
+        #expect(run.stdout == String(repeating: "1\n0\n", count: boxes.count)
+            + "0\n1\n0\n1\n0\n1\n0\n0\n1\n")
     }
 }
 

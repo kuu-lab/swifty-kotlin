@@ -759,6 +759,20 @@ extension WasmRuntimeHelpers {
     }
 
     static func emitRangeIsEmptyBody(_ code: inout WasmCode) {
+        // ULong endpoints use the entire unsigned payload; step remains signed.
+        emitLoadAt(&code, baseLocal: 0, byteOffset: L.typeIDOffset)
+        code.i64Const(stableNominalTypeID("kotlin.ranges.ULongRange"))
+        code.op(WasmOpcode.i64Eq)
+        emitLoadAt(&code, baseLocal: 0, byteOffset: L.typeIDOffset)
+        code.i64Const(stableNominalTypeID("kotlin.ranges.ULongProgression"))
+        code.op(WasmOpcode.i64Eq)
+        code.op(WasmOpcode.i32Or)
+        code.openIf()
+        emitRangeHasNextExpr(&code, unsignedBounds: true)
+        code.op(WasmOpcode.i32Eqz)
+        code.i64ExtendFromComparison()
+        code.op(WasmOpcode.return)
+        code.end()
         emitLoadAt(&code, baseLocal: 0, byteOffset: 32)
         code.i64Const(0)
         code.op(WasmOpcode.i64GtS)
