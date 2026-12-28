@@ -1319,12 +1319,8 @@ public final class SymbolTable {
     public func lookupNominal(fqName: [InternedString]) -> SymbolID? {
         let candidates = lookupAll(fqName: fqName)
         return candidates.first(where: { id in
-            switch symbol(id)?.kind {
-            case .class, .interface, .object, .enumClass, .annotationClass:
-                true
-            default:
-                false
-            }
+            guard let kind = symbol(id)?.kind else { return false }
+            return isNominalType(kind)
         }) ?? candidates.first
     }
 
@@ -1628,17 +1624,9 @@ public final class SymbolTable {
     private func canCoexistAsOverload(
         kind: SymbolKind,
         existingSymbols: [SemanticSymbol],
-        isExtensionProperty: Bool = false,
-        isContextProperty: Bool = false
+        isExtensionProperty: Bool,
+        isContextProperty: Bool
     ) -> Bool {
-        func isCallableLike(_ kind: SymbolKind) -> Bool {
-            switch kind {
-            case .function, .constructor:
-                true
-            default:
-                false
-            }
-        }
         func isParameterLike(_ kind: SymbolKind) -> Bool {
             switch kind {
             case .valueParameter, .typeParameter:
@@ -1666,7 +1654,6 @@ public final class SymbolTable {
         if existingNonPackage.isEmpty {
             return true
         }
-        let existingNonPackageKinds = existingNonPackage.map(\.kind)
         if kind == .property {
             if isExtensionProperty {
                 // Extension properties are disambiguated by receiver type at
@@ -1677,36 +1664,34 @@ public final class SymbolTable {
                 // an extension property. Mirrors the diagnostic-level check
                 // in HeaderHelpers.hasDeclarationConflict.
                 return existingNonPackage.allSatisfy { existing in
-                    isCallableLike(existing.kind)
+                    isOverloadable(existing.kind)
                         || existing.kind == .property
                 }
             }
             return existingNonPackage.allSatisfy { existing in
-                isCallableLike(existing.kind)
+                isOverloadable(existing.kind)
                     || (existing.kind == .property
                         && (hasExtensionPropertyReceiver(existing.id)
                             || isContextProperty
                             || hasContextParameterProperty(existing)))
             }
         }
-        if isCallableLike(kind) {
+        if isOverloadable(kind) {
             // Allow functions/constructors to coexist with nominal types and
             // type aliases; Kotlin supports factory functions with the same
             // name as a type surface (e.g. AutoCloseable { ... }).
             // Kotlin also permits callable declarations to share a name with a
             // property, such as `var port` and `fun port(value: Int)`.
-            return existingNonPackageKinds.allSatisfy {
-                isCallableLike($0) || isNominalType($0) || $0 == .typeAlias || $0 == .property
+            return existingNonPackage.allSatisfy { existing in
+                let kind = existing.kind
+                return isOverloadable(kind) || isNominalType(kind) || kind == .typeAlias || kind == .property
             }
         }
         // Classifiers and factory functions must coexist in either registration order.
         if isNominalType(kind) || kind == .typeAlias {
-            return existingNonPackageKinds.allSatisfy { isCallableLike($0) }
+            return existingNonPackage.allSatisfy { isOverloadable($0.kind) }
         }
-        guard isOverloadable(kind) else {
-            return false
-        }
-        return existingNonPackageKinds.allSatisfy { isOverloadable($0) }
+        return false
     }
 
     private func hasContextParameterProperty(_ property: SemanticSymbol) -> Bool {
