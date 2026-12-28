@@ -208,18 +208,27 @@ extension WasmRuntimeHelpers {
         code.i64Const(0)
     }
 
+    private static func emitFixedReglistAdd(
+        _ code: inout WasmCode,
+        ctx: WasmModuleContext,
+        kind: Int64,
+        values: [Int]
+    ) {
+        code.i64Const(kind)
+        code.i64Const(Int64(values.count))
+        for local in values { code.localGet(local) }
+        for _ in values.count..<8 { code.i64Const(0) }
+        emitHelperCall(&code, ctx: ctx, "$__kk_wasm_reglist_add", 11)
+        code.op(WasmOpcode.drop)
+    }
+
     static func emitOwnerRegisterBody(
         _ code: inout WasmCode,
         ctx: WasmModuleContext,
         kind: Int64
     ) {
         code.localGet(0)
-        code.i64Const(kind)
-        code.i64Const(1)
-        code.localGet(1)
-        for _ in 0..<7 { code.i64Const(0) }
-        emitHelperCall(&code, ctx: ctx, "$__kk_wasm_reglist_add", 11)
-        code.op(WasmOpcode.drop)
+        emitFixedReglistAdd(&code, ctx: ctx, kind: kind, values: [1])
         code.i64Const(0)
     }
 
@@ -431,14 +440,10 @@ extension WasmRuntimeHelpers {
         code.localGet(1)
         emitHelperCall(&code, ctx: ctx, "__kk_kclass_create", 2)
         code.localSet(kL)
-        code.i64Const(5)
-        code.i64Const(L.ktypeTypeID)
-        emitHelperCall(&code, ctx: ctx, "kk_object_new", 2)
-        code.localSet(ktL)
-        emitStoreAt(&code, baseLocal: ktL, byteOffset: 16, valueLocal: kL)
-        emitStoreAt(&code, baseLocal: ktL, byteOffset: 24, valueLocal: 2)
-        emitStoreAt(&code, baseLocal: ktL, byteOffset: 32, valueLocal: 3)
-        code.localGet(ktL)
+        emitSmallBoxBody(
+            &code, ctx: ctx, typeID: L.ktypeTypeID, slots: 5,
+            fields: [16: kL, 24: 2, 32: 3], boxLocal: ktL
+        )
     }
 
     /// Kotlin's STAR projection is a module-local singleton. Both the
@@ -468,14 +473,10 @@ extension WasmRuntimeHelpers {
         ctx: WasmModuleContext
     ) {
         let ktL = 3
-        code.i64Const(5)
-        code.i64Const(L.ktypeTypeID)
-        emitHelperCall(&code, ctx: ctx, "kk_object_new", 2)
-        code.localSet(ktL)
-        emitStoreAt(&code, baseLocal: ktL, byteOffset: 16, valueLocal: 0)
-        emitStoreAt(&code, baseLocal: ktL, byteOffset: 24, valueLocal: 1)
-        emitStoreAt(&code, baseLocal: ktL, byteOffset: 32, valueLocal: 2)
-        code.localGet(ktL)
+        emitSmallBoxBody(
+            &code, ctx: ctx, typeID: L.ktypeTypeID, slots: 5,
+            fields: [16: 0, 24: 1, 32: 2], boxLocal: ktL
+        )
     }
 
     /// Map internal IN/OUT/INVARIANT ordinals to the Kotlin enum declaration
@@ -927,12 +928,7 @@ extension WasmRuntimeHelpers {
         code.op(WasmOpcode.i64Ne)
         code.openIf()
         code.localGet(6)
-        code.i64Const(17)
-        code.i64Const(1)
-        code.localGet(cL)
-        for _ in 0..<7 { code.i64Const(0) }
-        emitHelperCall(&code, ctx: ctx, "$__kk_wasm_reglist_add", 11)
-        code.op(WasmOpcode.drop)
+        emitFixedReglistAdd(&code, ctx: ctx, kind: 17, values: [cL])
         code.end()
         code.localGet(cL)
     }
@@ -942,13 +938,7 @@ extension WasmRuntimeHelpers {
         ctx: WasmModuleContext
     ) {
         code.localGet(0)
-        code.i64Const(18)
-        code.i64Const(2)
-        code.localGet(1)
-        code.localGet(2)
-        for _ in 0..<6 { code.i64Const(0) }
-        emitHelperCall(&code, ctx: ctx, "$__kk_wasm_reglist_add", 11)
-        code.op(WasmOpcode.drop)
+        emitFixedReglistAdd(&code, ctx: ctx, kind: 18, values: [1, 2])
         code.i64Const(0)
     }
 
@@ -1015,12 +1005,7 @@ extension WasmRuntimeHelpers {
         _ code: inout WasmCode,
         ctx: WasmModuleContext
     ) {
-        let recL = 3
-        code.localGet(0)
-        emitHelperCall(&code, ctx: ctx, "$__kk_wasm_token_record", 1)
-        code.localSet(recL)
-        emitStoreAt(&code, baseLocal: recL, byteOffset: 40, valueLocal: 1)
-        code.i64Const(0)
+        emitObjectOverrideRegisterBody(&code, ctx: ctx, slotOffset: 40, recordLocal: 3)
     }
 
     static func emitEnumValuesForTokenBody(_ code: inout WasmCode, ctx: WasmModuleContext) {
@@ -1050,11 +1035,7 @@ extension WasmRuntimeHelpers {
         emitHelperCall(&code, ctx: ctx, "kk_enum_make_values_array", 3)
     }
 
-    static func emitEnumMakeValuesArrayBody(
-        _ code: inout WasmCode,
-        ctx: WasmModuleContext
-    ) {
-        let safeL = 3, arrL = 4, iL = 5
+    private static func emitEnumSafeCount(_ code: inout WasmCode, safeLocal: Int) {
         code.localGet(0)
         code.op(WasmOpcode.i64Eqz)
         code.openIf(result: .i64)
@@ -1062,9 +1043,9 @@ extension WasmRuntimeHelpers {
         code.elseBranch()
         emitLoadAt(&code, baseLocal: 0, byteOffset: L.metaOffset)
         code.end()
-        code.localSet(safeL)
+        code.localSet(safeLocal)
         code.localGet(1)
-        code.localGet(safeL)
+        code.localGet(safeLocal)
         code.op(WasmOpcode.i64LtS)
         code.localGet(1)
         code.i64Const(0)
@@ -1072,8 +1053,16 @@ extension WasmRuntimeHelpers {
         code.op(WasmOpcode.i32And)
         code.openIf()
         code.localGet(1)
-        code.localSet(safeL)
+        code.localSet(safeLocal)
         code.end()
+    }
+
+    static func emitEnumMakeValuesArrayBody(
+        _ code: inout WasmCode,
+        ctx: WasmModuleContext
+    ) {
+        let safeL = 3, arrL = 4, iL = 5
+        emitEnumSafeCount(&code, safeLocal: safeL)
         code.localGet(safeL)
         code.i64Const(8)
         code.op(WasmOpcode.i64Mul)
@@ -1195,25 +1184,7 @@ extension WasmRuntimeHelpers {
         code.localTee(boxL)
         code.op(WasmOpcode.i64Eqz)
         code.openIf()
-        code.localGet(0)
-        code.op(WasmOpcode.i64Eqz)
-        code.openIf(result: .i64)
-        code.i64Const(0)
-        code.elseBranch()
-        emitLoadAt(&code, baseLocal: 0, byteOffset: L.metaOffset)
-        code.end()
-        code.localSet(safeL)
-        code.localGet(1)
-        code.localGet(safeL)
-        code.op(WasmOpcode.i64LtS)
-        code.localGet(1)
-        code.i64Const(0)
-        code.op(WasmOpcode.i64GeS)
-        code.op(WasmOpcode.i32And)
-        code.openIf()
-        code.localGet(1)
-        code.localSet(safeL)
-        code.end()
+        emitEnumSafeCount(&code, safeLocal: safeL)
         code.localGet(0)
         code.localSet(arrL)
         emitEnumEntriesListViewBody(
@@ -1229,9 +1200,9 @@ extension WasmRuntimeHelpers {
     static func emitObjectOverrideRegisterBody(
         _ code: inout WasmCode,
         ctx: WasmModuleContext,
-        slotOffset: Int64
+        slotOffset: Int64,
+        recordLocal recL: Int = 2
     ) {
-        let recL = 2
         code.localGet(0)
         emitHelperCall(&code, ctx: ctx, "$__kk_wasm_token_record", 1)
         code.localSet(recL)
@@ -1282,21 +1253,15 @@ extension WasmRuntimeHelpers {
         code.localGet(0)
         emitHelperCall(&code, ctx: ctx, "$__kk_wasm_token_record", 1)
         code.localSet(recL)
+        emitLoadAt(&code, baseLocal: recL, byteOffset: 48)
+        code.i64Const(L.dataClassMarkerBit)
         if withMask {
-            emitLoadAt(&code, baseLocal: recL, byteOffset: 48)
-            code.i64Const(L.dataClassMarkerBit)
             code.op(WasmOpcode.i64And)
             code.localGet(1)
-            code.op(WasmOpcode.i64Or)
-            code.localSet(tmpL)
-            emitStoreAt(&code, baseLocal: recL, byteOffset: 48, valueLocal: tmpL)
-        } else {
-            emitLoadAt(&code, baseLocal: recL, byteOffset: 48)
-            code.i64Const(L.dataClassMarkerBit)
-            code.op(WasmOpcode.i64Or)
-            code.localSet(tmpL)
-            emitStoreAt(&code, baseLocal: recL, byteOffset: 48, valueLocal: tmpL)
         }
+        code.op(WasmOpcode.i64Or)
+        code.localSet(tmpL)
+        emitStoreAt(&code, baseLocal: recL, byteOffset: 48, valueLocal: tmpL)
         code.i64Const(0)
     }
 }

@@ -537,12 +537,9 @@ extension WasmRuntimeHelpers {
         argumentCount: Int
     ) {
         let obj = argumentCount
-        code.i64Const(5)
-        code.i64Const(stableNominalTypeID("kotlin.collections.IndexedValue"))
-        emitHelperCall(&code, ctx: ctx, "kk_object_new", 2)
-        code.localSet(obj)
-        emitStoreAt(&code, baseLocal: obj, byteOffset: L.pairFirstOffset, valueLocal: 0)
-        emitStoreAt(&code, baseLocal: obj, byteOffset: L.pairSecondOffset, valueLocal: 1)
-        code.localGet(obj)
+        emitSmallBoxBody(
+            &code, ctx: ctx, typeID: stableNominalTypeID("kotlin.collections.IndexedValue"), slots: 5,
+            fields: [L.pairFirstOffset: 0, L.pairSecondOffset: 1], boxLocal: obj
+        )
     }
 }
