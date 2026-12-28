@@ -459,9 +459,15 @@ public enum StdlibArtifactCache {
             return .invalid(compatibility.reason ?? "unknown compatibility failure")
         }
 
+        // Keep containment resolution before the regular-file check; callers
+        // retain their role-specific diagnostics and failure ordering.
+        func regularFile(_ relativePath: String) -> URL? {
+            CompilerFileSystem.containedURL(relativePath: relativePath, under: rootURL)
+                .flatMap { CompilerFileSystem.isRegularFile(at: $0) ? $0 : nil }
+        }
+
         guard let metadata = manifest["metadata"] as? String,
-              let metadataURL = CompilerFileSystem.containedURL(relativePath: metadata, under: rootURL),
-              CompilerFileSystem.isRegularFile(at: metadataURL)
+              let metadataURL = regularFile(metadata)
         else {
             return .invalid("metadata file is missing or escapes the artifact")
         }
@@ -472,11 +478,7 @@ public enum StdlibArtifactCache {
         }
         let bundledMemberIndexURL: URL?
         if let bundledMemberIndex = manifest["bundledMemberIndex"] as? String {
-            guard let resolved = CompilerFileSystem.containedURL(
-                relativePath: bundledMemberIndex,
-                under: rootURL
-            ),
-                CompilerFileSystem.isRegularFile(at: resolved)
+            guard let resolved = regularFile(bundledMemberIndex)
             else {
                 return .invalid("bundled member index is missing or escapes the artifact")
             }
@@ -499,18 +501,14 @@ public enum StdlibArtifactCache {
             return .invalid("manifest objects are missing")
         }
         for objectPath in objects {
-            guard let objectURL = CompilerFileSystem.containedURL(relativePath: objectPath, under: rootURL),
-                  CompilerFileSystem.isRegularFile(at: objectURL)
+            guard regularFile(objectPath) != nil
             else {
                 return .invalid("an object path is missing or escapes the artifact")
             }
         }
 
         if let prelinkedObject = manifest["prelinkedObject"] as? String {
-            guard let prelinkedURL = CompilerFileSystem.containedURL(
-                relativePath: prelinkedObject,
-                under: rootURL
-            ), CompilerFileSystem.isRegularFile(at: prelinkedURL),
+            guard regularFile(prelinkedObject) != nil,
                manifest["prelinkedObjectIncludesRuntime"] as? Bool == true,
                manifest["prelinkedCompilerVersion"] as? String == compilerVersion,
                manifest["prelinkedFormatVersion"] as? Int == 1,
@@ -525,8 +523,7 @@ public enum StdlibArtifactCache {
 
         if let bitcode = manifest["bitcode"] as? [String] {
             for bitcodePath in bitcode {
-                guard let bitcodeURL = CompilerFileSystem.containedURL(relativePath: bitcodePath, under: rootURL),
-                      CompilerFileSystem.isRegularFile(at: bitcodeURL)
+                guard regularFile(bitcodePath) != nil
                 else {
                     return .invalid("a bitcode path is missing or escapes the artifact")
                 }
@@ -591,8 +588,7 @@ public enum StdlibArtifactCache {
                 )
             }
             let blobRelativePath = inlineKIRDir + "/" + fileName
-            guard let blobURL = CompilerFileSystem.containedURL(relativePath: blobRelativePath, under: rootURL),
-                  CompilerFileSystem.isRegularFile(at: blobURL)
+            guard regularFile(blobRelativePath) != nil
             else {
                 return .invalid(
                     "inline KIR blob for '\(mangledName)' is missing or is not a regular file"
