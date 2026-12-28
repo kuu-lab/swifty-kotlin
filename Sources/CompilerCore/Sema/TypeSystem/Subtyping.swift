@@ -1480,29 +1480,19 @@ extension TypeSystem {
         return inputs.allSatisfy({ isSubtype($0, candidate) }) ? candidate : nil
     }
 
-    private func functionNArity(of classSymbol: SymbolID) -> Int? {
-        for (arity, symbolID) in functionNInterfaceSymbols where symbolID == classSymbol {
-            return arity
-        }
-        return nil
-    }
-
-    private func suspendFunctionNArity(of classSymbol: SymbolID) -> Int? {
-        for (arity, symbolID) in suspendFunctionNInterfaceSymbols where symbolID == classSymbol {
-            return arity
-        }
-        return nil
-    }
-
     private func functionInterfaceArity(of classSymbol: SymbolID, isSuspend: Bool) -> Int? {
-        isSuspend ? suspendFunctionNArity(of: classSymbol) : functionNArity(of: classSymbol)
+        let interfaces = isSuspend ? suspendFunctionNInterfaceSymbols : functionNInterfaceSymbols
+        for (arity, symbolID) in interfaces where symbolID == classSymbol {
+            return arity
+        }
+        return nil
     }
 
     func nominalFunctionInterfaceShape(of classSymbol: SymbolID) -> (arity: Int, isSuspend: Bool)? {
-        if let arity = functionNArity(of: classSymbol) {
+        if let arity = functionInterfaceArity(of: classSymbol, isSuspend: false) {
             return (arity, false)
         }
-        if let arity = suspendFunctionNArity(of: classSymbol) {
+        if let arity = functionInterfaceArity(of: classSymbol, isSuspend: true) {
             return (arity, true)
         }
         return nil
@@ -1576,8 +1566,9 @@ extension TypeSystem {
         guard case let .classType(classType) = kind(of: type) else {
             return nil
         }
-        let isSuspend = suspendFunctionNArity(of: classType.classSymbol) != nil
-        if let arity = functionInterfaceArity(of: classType.classSymbol, isSuspend: isSuspend),
+        let suspendArity = functionInterfaceArity(of: classType.classSymbol, isSuspend: true)
+        let isSuspend = suspendArity != nil
+        if let arity = suspendArity ?? functionInterfaceArity(of: classType.classSymbol, isSuspend: false),
            classType.args.count == arity + 1
         {
             return nominalFunctionType(for: classType, arity: arity, isSuspend: isSuspend)

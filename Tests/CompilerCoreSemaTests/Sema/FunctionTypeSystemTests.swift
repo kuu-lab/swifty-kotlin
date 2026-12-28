@@ -136,6 +136,43 @@ extension TypeSystemTests {
     }
 
     @Test
+    func nominalFunctionArityKeepsOrdinaryShapeAndSuspendConversionPrecedence() {
+        let types = TypeSystem()
+        let ordinary = SymbolID(rawValue: 70)
+        let suspended = SymbolID(rawValue: 71)
+        let shared = SymbolID(rawValue: 72)
+        let duplicated = SymbolID(rawValue: 73)
+        let unknown = SymbolID(rawValue: 74)
+        types.functionNInterfaceSymbols = [0: ordinary, 2: shared, 3: duplicated, 4: duplicated]
+        types.suspendFunctionNInterfaceSymbols = [0: suspended, 1: shared]
+
+        func nominal(_ symbol: SymbolID, _ arguments: [TypeID]) -> TypeID {
+            types.make(.classType(ClassType(classSymbol: symbol, args: arguments.map { .invariant($0) })))
+        }
+        #expect(types.nominalFunctionType(for: nominal(ordinary, [types.unitType])) == FunctionType(
+            params: [], returnType: types.unitType
+        ))
+        #expect(types.nominalFunctionType(for: nominal(suspended, [types.unitType])) == FunctionType(
+            params: [], returnType: types.unitType, isSuspend: true
+        ))
+
+        // Synthetic overlapping registrations preserve the two existing
+        // callers' different priorities rather than merging the catalogs.
+        #expect(types.nominalFunctionInterfaceShape(of: shared)?.arity == 2)
+        #expect(types.nominalFunctionInterfaceShape(of: shared)?.isSuspend == false)
+        #expect(types.nominalFunctionType(for: nominal(shared, [types.intType, types.unitType])) == FunctionType(
+            params: [types.intType], returnType: types.unitType, isSuspend: true
+        ))
+        #expect(types.nominalFunctionType(for: nominal(shared, [types.intType, types.intType, types.unitType])) == nil)
+
+        let firstDuplicate = types.functionNInterfaceSymbols.first { $0.value == duplicated }?.key
+        #expect(firstDuplicate != nil)
+        #expect(types.nominalFunctionInterfaceShape(of: duplicated)?.arity == firstDuplicate)
+        #expect(types.nominalFunctionInterfaceShape(of: unknown) == nil)
+        #expect(types.nominalFunctionType(for: nominal(unknown, [types.unitType])) == nil)
+    }
+
+    @Test
     func functionLUBUsesGreatestLowerBoundForInputs() {
         let types = TypeSystem()
         let broadInput = types.make(.functionType(FunctionType(
