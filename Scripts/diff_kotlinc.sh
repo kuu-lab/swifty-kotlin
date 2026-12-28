@@ -101,14 +101,20 @@ declare -a CASES=()
 if [[ -f "$TARGET" ]]; then
   CASES=("$TARGET")
 else
-  # Reject partial directory listings; process substitution hides producer
-  # failures even when the discovered prefix contains runnable cases.
-  if ! case_list="$(find "$TARGET" -type f -name '*.kt' | LC_ALL=C sort)"; then
+  # Preserve literal path records, including embedded newlines. The empty
+  # NUL record is emitted only after the complete pipe succeeds; no path can
+  # be empty. A partial find/sort result or interrupted read must not run.
+  discovery_complete=0
+  while IFS= read -r -d '' file; do
+    if [[ -z "$file" ]]; then
+      discovery_complete=1
+      break
+    fi
+    CASES+=("$file")
+  done < <(find "$TARGET" -type f -name '*.kt' -print0 | LC_ALL=C sort -z && printf '\0')
+  if [[ $discovery_complete -ne 1 ]]; then
     echo "Failed to discover .kt cases: $TARGET" >&2
     exit 1
-  fi
-  if [[ -n "$case_list" ]]; then
-    while IFS= read -r file; do CASES+=("$file"); done <<< "$case_list"
   fi
 fi
 if [[ ${#CASES[@]} -eq 0 ]]; then echo "No .kt files found: $TARGET" >&2; exit 1; fi
