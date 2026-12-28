@@ -285,8 +285,8 @@ final class JVMClasspathIndex {
                 facade.methods[index].kotlinSuspendFunction = part.kotlinSuspendFunction
             }
 
-            var inheritedMethods: [String: JVMForeignMethod] = [:]
-            var inheritedMethodOrder: [String] = []
+            var facadeSignatures = Set(facade.methods.filter(\.isStatic).map { $0.name + $0.descriptor })
+            var inheritedMethods: [JVMForeignMethod] = []
             var visitedSuperclasses: Set<String> = [facade.name]
             var nextSuperclass = facade.superclass
             while let superclassName = nextSuperclass,
@@ -296,19 +296,16 @@ final class JVMClasspathIndex {
                     for method in superclass.methods where method.isStatic
                         && (method.kotlinFunction != nil || method.kotlinSuspendFunction != nil) {
                         let signature = method.name + method.descriptor
-                        if inheritedMethods[signature] == nil {
-                            inheritedMethodOrder.append(signature)
-                            inheritedMethods[signature] = method
+                        if facadeSignatures.insert(signature).inserted {
+                            inheritedMethods.append(method)
                         }
                     }
                 }
                 nextSuperclass = superclass.superclass
             }
 
-            var facadeSignatures = Set(facade.methods.filter(\.isStatic).map { $0.name + $0.descriptor })
             var defaultArgumentSignatures = Set(facade.defaultArgumentMethods.map { $0.name + $0.descriptor })
-            for signature in inheritedMethodOrder where facadeSignatures.insert(signature).inserted {
-                guard let method = inheritedMethods[signature] else { continue }
+            for method in inheritedMethods {
                 facade.methods.append(method.withOwner(facade.name))
                 guard let part = hierarchyClasses[method.owner],
                       let defaultMethod = defaultArgumentMethod(for: method, in: part) else { continue }
