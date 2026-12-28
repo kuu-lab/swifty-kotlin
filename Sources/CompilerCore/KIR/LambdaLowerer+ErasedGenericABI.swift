@@ -34,8 +34,7 @@ extension LambdaLowerer {
     ) -> KIRExprID {
         let returnedValue: KIRExprID
         if returnType == sema.types.unitType {
-            let unit = arena.appendExpr(.unit, type: sema.types.unitType)
-            instructions.append(.constValue(result: unit, value: .unit))
+            let unit = emitConstant(.unit, type: sema.types.unitType, arena: arena, into: &instructions)
             returnedValue = unit
         } else {
             returnedValue = value

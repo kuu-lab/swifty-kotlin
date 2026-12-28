@@ -62,8 +62,7 @@ extension LambdaLowerer {
         )))
         driver.ctx.appendGeneratedCallableDecl(declaration)
 
-        let callableExpr = arena.appendExpr(.symbolRef(callableSymbol), type: boundType)
-        instructions.append(.constValue(result: callableExpr, value: .symbolRef(callableSymbol)))
+        let callableExpr = emitConstant(.symbolRef(callableSymbol), type: boundType, arena: arena, into: &instructions)
         let isCollectionHOFReference = sema.bindings.isCollectionHOFLambdaExpr(expression)
         driver.ctx.registerCallableValue(
             callableExpr,

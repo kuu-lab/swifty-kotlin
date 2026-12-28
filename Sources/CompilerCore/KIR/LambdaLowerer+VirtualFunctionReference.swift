@@ -137,8 +137,7 @@ extension LambdaLowerer {
         var parameterSymbols: [SymbolID] = []
         var argExprs: [KIRExprID] = []
         var body: [KIRInstruction] = [.beginBlock]
-        let receiverExpr = arena.appendExpr(.symbolRef(receiverSymbol), type: ownerType)
-        body.append(.constValue(result: receiverExpr, value: .symbolRef(receiverSymbol)))
+        let receiverExpr = emitConstant(.symbolRef(receiverSymbol), type: ownerType, arena: arena, into: &body)
         for (index, elementType) in signature.parameterTypes.enumerated() {
             let type = signature.valueParameterIsVararg.indices.contains(index) && signature.valueParameterIsVararg[index]
                 ? primitiveVarargArrayType(elementType: elementType, sema: sema, interner: interner)
@@ -155,8 +154,7 @@ extension LambdaLowerer {
             sema.symbols.setPropertyType(type, for: paramSymbol)
             parameterSymbols.append(paramSymbol)
             params.append(KIRParameter(symbol: paramSymbol, type: type))
-            let argExpr = arena.appendExpr(.symbolRef(paramSymbol), type: type)
-            body.append(.constValue(result: argExpr, value: .symbolRef(paramSymbol)))
+            let argExpr = emitConstant(.symbolRef(paramSymbol), type: type, arena: arena, into: &body)
             argExprs.append(argExpr)
         }
         switch selectedCallee {
