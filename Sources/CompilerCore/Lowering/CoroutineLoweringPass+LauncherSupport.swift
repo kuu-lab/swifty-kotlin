@@ -1232,26 +1232,16 @@ extension CoroutineLoweringPass {
         var instructions: [KIRInstruction] = []
 
         let entryExpr: KIRExprID
-        let envExpr: KIRExprID
+        let captures: [KIRExprID]
         if let callableInfo = arena.callableValueInfo(for: suspendArgExpr) {
             entryExpr = arena.appendExpr(.symbolRef(callableInfo.symbol), type: rewrite.intType)
             instructions.append(.constValue(result: entryExpr, value: .symbolRef(callableInfo.symbol)))
-            switch callableInfo.captureArguments.count {
-            case 0:
-                envExpr = arena.appendExpr(.intLiteral(0), type: rewrite.intType)
-                instructions.append(.constValue(result: envExpr, value: .intLiteral(0)))
-            default:
-                envExpr = emitPackedCaptureEnvironment(
-                    callableInfo.captureArguments,
-                    using: rewrite,
-                    into: &instructions
-                )
-            }
+            captures = callableInfo.captureArguments
         } else {
             entryExpr = suspendArgExpr
-            envExpr = arena.appendExpr(.intLiteral(0), type: rewrite.intType)
-            instructions.append(.constValue(result: envExpr, value: .intLiteral(0)))
+            captures = []
         }
+        let envExpr = emitLauncherCaptureEnvironment(captures, using: rewrite, into: &instructions)
 
         instructions.append(
             .call(
@@ -1265,6 +1255,19 @@ extension CoroutineLoweringPass {
             )
         )
         return instructions
+    }
+
+    func emitLauncherCaptureEnvironment(
+        _ captures: [KIRExprID],
+        using rewrite: SuspendRewriteContext,
+        into instructions: inout [KIRInstruction]
+    ) -> KIRExprID {
+        guard !captures.isEmpty else {
+            let envExpr = rewrite.module.arena.appendExpr(.intLiteral(0), type: rewrite.intType)
+            instructions.append(.constValue(result: envExpr, value: .intLiteral(0)))
+            return envExpr
+        }
+        return emitPackedCaptureEnvironment(captures, using: rewrite, into: &instructions)
     }
 
     func emitPackedCaptureEnvironment(
