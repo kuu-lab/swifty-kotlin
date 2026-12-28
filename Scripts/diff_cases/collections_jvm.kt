@@ -7889,6 +7889,24 @@ private fun casePrimitiveArrayReductions() {
     var calls = ""
     println(ints.reduceIndexed { index, acc, value -> calls += "$index:$acc:$value;"; value })
     println(calls)
+    val live = longArrayOf(Long.MIN_VALUE, 2L, 3L)
+    val observed = mutableListOf<Long>()
+    println(live.reduce { _, value -> observed.add(value); if (value == 2L) live[2] = Long.MAX_VALUE; value })
+    println(observed)
+    observed.clear()
+    try { live.reduceOrNull { _, value -> observed.add(value); if (value == 2L) error("reduce stop"); value } }
+    catch (e: IllegalStateException) { println("${e.message}:$observed") }
+    println(floatArrayOf(-0.0f, Float.NaN).reduce { acc, _ -> acc }.toBits())
+    println(doubleArrayOf(-0.0, Double.NaN).reduceOrNull { acc, _ -> acc }?.toBits())
+    println(floatArrayOf(-0.0f, Float.NaN).reduceOrNull { _, value -> value }?.isNaN())
+    println(doubleArrayOf(-0.0, Double.NaN).reduce { _, value -> value }.isNaN())
+    fun escapeSignedReduce(nullable: Boolean): String {
+        if (nullable) ints.reduceOrNull { acc, value -> if (value == 2) return "nullable:$acc:$value"; value }
+        else ints.reduce { acc, value -> if (value == 2) return "required:$acc:$value"; value }
+        return "miss"
+    }
+    println(escapeSignedReduce(false))
+    println(escapeSignedReduce(true))
     println(primitiveReduceNonLocal(ints))
     println(primitiveUnsignedReduceNonLocal(ulongs))
     println(intArrayOf(4).reduceOrNull { _, _ -> error("unexpected callback") })
